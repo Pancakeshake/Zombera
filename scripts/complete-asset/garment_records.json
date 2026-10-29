@@ -51,7 +51,7 @@
     "253": "artifacts/jacket-adopt/lab/configs.json flags=BEST; build253 report signature",
     "266": "fit-args task proof: --extra-args <BEST>, report 40/44 = build 253's numbers"
   },
-  "generated": "2026-10-28",
+  "generated": "2026-10-29",
   "items": [
     {
       "checks": {
@@ -3549,76 +3549,75 @@
           "passed": 11
         }
       },
-      "checks_source": "report",
-      "evidence": "report",
+      "checks_source": "report (inherited from Fire_Mans_Gloves)",
+      "evidence": "spec.json only",
       "expected_checks_per_body": 11,
       "failing": [],
       "fingerprints": {
         "F": {
           "bounds": {
             "max": [
-              21.356474,
-              73.863495,
-              -0.217878
+              21.122494,
+              73.595314,
+              -0.464269
             ],
             "min": [
-              -0.623657,
-              -73.728088,
-              -16.55006
+              -0.172338,
+              -73.595833,
+              -15.488833
             ]
           },
           "object": "Swat_Gloves_F",
-          "polys": 932,
-          "sha1": "7d91a88415ba2dfb5979d2fa756b199b8cda0882",
+          "polys": 1012,
+          "sha1": "63a14ad38dea0cf6913060e46ab8a94cea78e1de",
           "texture_dir": "",
           "textures": {
-            "base_color": "04a98b10993736cf510ff9b51feb228b6f817ebc",
-            "metallic": "778d9f3d1c5474c7ba09d30b56bdc78a33f88bbd",
-            "normal": "79989042299295f850fd88e1616e79a768fd7839",
-            "roughness": "a4818adf1a83bddba5ffc35c3ac96f84ad51e440"
+            "base_color": "ed60f130c75fe0251243c3b82af8da1c7cf854ed",
+            "metallic": "fd56cf7973dac2a74e1e40d01b5c0b38066fe035",
+            "roughness": "79d90d8e8cfb16a3298d5b2fd1a65fdc8e26c7fe"
           },
-          "verts": 944
+          "verts": 523
         },
         "M": {
           "bounds": {
             "max": [
-              26.215282,
-              78.678329,
-              1.731415
+              26.596264,
+              78.240662,
+              1.515497
             ],
             "min": [
-              3.003049,
-              -78.359901,
-              -17.042393
+              3.5747,
+              -78.185326,
+              -16.700956
             ]
           },
           "object": "Swat_Gloves_M",
-          "polys": 937,
-          "sha1": "b75fc4e4166994b7fa1ed298a29ac8079479f786",
+          "polys": 1012,
+          "sha1": "ae8ef528fc5de9b9dfb2ddea99b70a702d019dc1",
           "texture_dir": "",
           "textures": {
-            "base_color": "04a98b10993736cf510ff9b51feb228b6f817ebc",
-            "metallic": "778d9f3d1c5474c7ba09d30b56bdc78a33f88bbd",
-            "normal": "79989042299295f850fd88e1616e79a768fd7839",
-            "roughness": "a4818adf1a83bddba5ffc35c3ac96f84ad51e440"
+            "base_color": "8829a9be2be9fdeb199ef98c7bd313884c6e4eb6",
+            "metallic": "66e9c9383df46519387250a6865f3286aa5b738d",
+            "roughness": "fb9f386603340e86ac9834975905d2fed7edb34d"
           },
-          "verts": 953
+          "verts": 520
         }
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted.blend",
-      "fitted_blend_source": "steps/04-fit/fitted.blend",
-      "good_build": 347,
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\fitted-bodyshell.blend",
+      "fitted_blend_source": "steps/04-fit/fitted-bodyshell.blend",
+      "good_build": 1047,
       "good_build_fit_args": "",
       "item": "Swat_Gloves",
       "keep_builds": [
+        "build1047",
         "build347",
         "retopo-build177"
       ],
       "pin_disagrees_with_shipped": 218,
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 218 (oldest match), not the pinned 347",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Swat_Gloves\" --race both --until fit --build 347",
+      "reason": "build 1047: borrows Fire_Mans_Gloves' fitted mesh (mesh/position/weight SHA1 EXACT to the donor per race: M e4d931971149/ae8ef528fc5d/8b5b53f72729, F f51eed00e74d/63a14ad38dea/a6cbb2f0b12b); Swat 2048 kit transfer-baked onto the borrowed UVs. GLOVESWAP4: a mesh_from row resolves through the donor's delivered blend (fitted-bodyshell.blend) and the retired 937-poly object is dropped from fitted.blend; the explicit normal-transfer atlas is baked and recorded but NOT wired - measured 4.89 % back-facing nearest-source hits (lined shell, median 1.35 mm) gave cos(n_world,targetN) mean 0.851 / p05 -0.197 and rendered as mirror shards; unlinked is the proven matte look. Fire_Mans fingerprint+textures EXACT and every other glove cell EXACT; user adopted (\"Pin 1047\"); artifacts/gloveswap4/REPORT.md; PIN DISAGREES WITH FINGERPRINT: the base object's SHA1 is carried by build 218 (oldest match), not the pinned 1047",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Swat_Gloves\" --race both --until fit --build 1047",
       "slot": "Hands",
       "source": {
         "clothes_source_object": "Swat_Gloves",
@@ -3630,39 +3629,126 @@
         "F": {
           "acceptance": "cloth",
           "apertures": null,
+          "atlas_from_authored": false,
+          "atlas_source": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
-          "drop_invented": true,
+          "detail_bind": false,
+          "drop_invented": false,
           "explicit_switches": {},
           "fit_args": "",
           "fit_method": {},
-          "glove_conform": true,
-          "glove_fingers": false,
-          "glove_girth": 2.8,
-          "glove_max_move": 0.028,
-          "glove_offset": true,
-          "glove_offset_mm": 2.0,
-          "glove_placer": "frames",
-          "glove_register": true,
-          "glove_register_gain": 0.5,
-          "glove_slide": true,
-          "glove_standoff": 0.003,
-          "glove_thumb": true,
-          "glove_xform": "0.3925; 141.1,13.4,85.7; 0.6791,0.0064,1.1391; 140.5,-13.7,-85.6; -0.7097,0.0066,1.1395",
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Swat_Gloves_F",
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "M"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.06,
+          "mesh_from": "Fire_Mans_Gloves",
+          "mesh_from_result": {
+            "F": {
+              "donor": "Fire_Mans_Gloves_F",
+              "identities": {
+                "mesh": true,
+                "positions": true,
+                "weights": true
+              },
+              "mesh_from": "Fire_Mans_Gloves",
+              "mesh_sha1": "9cfce9027817f7fa808364f1829916c44b74478a",
+              "pos_sha1": "63a14ad38dea0cf6913060e46ab8a94cea78e1de",
+              "roles": {
+                "basecolor": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_F_basecolor_2048.png",
+                  "out_sha1": "ed60f130c75fe0251243c3b82af8da1c7cf854ed",
+                  "size": [
+                    2048,
+                    2048
+                  ]
+                },
+                "metallic": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_F_metallic_1024.png",
+                  "out_sha1": "fd56cf7973dac2a74e1e40d01b5c0b38066fe035",
+                  "size": [
+                    1024,
+                    1024
+                  ]
+                },
+                "normal": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_F_normal_1024.png",
+                  "out_sha1": "68bd7566f02495588f8fbc12d4a4fbe88c1bf389",
+                  "size": [
+                    1024,
+                    1024
+                  ]
+                },
+                "roughness": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_F_roughness_1024.png",
+                  "out_sha1": "79d90d8e8cfb16a3298d5b2fd1a65fdc8e26c7fe",
+                  "size": [
+                    1024,
+                    1024
+                  ]
+                }
+              },
+              "texture_transfer": "bake",
+              "weight_sha1": "fb11b02887e7ba732179d64158de21ea844dbb51"
+            },
+            "M": {
+              "donor": "Fire_Mans_Gloves_M",
+              "identities": {
+                "mesh": true,
+                "positions": true,
+                "weights": true
+              },
+              "mesh_from": "Fire_Mans_Gloves",
+              "mesh_sha1": "c5d6078391727ce728a74bf3f4094ba4bbaf4bd0",
+              "pos_sha1": "ae8ef528fc5de9b9dfb2ddea99b70a702d019dc1",
+              "roles": {
+                "basecolor": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_M_basecolor_2048.png",
+                  "out_sha1": "8829a9be2be9fdeb199ef98c7bd313884c6e4eb6",
+                  "size": [
+                    2048,
+                    2048
+                  ]
+                },
+                "metallic": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_M_metallic_1024.png",
+                  "out_sha1": "66e9c9383df46519387250a6865f3286aa5b738d",
+                  "size": [
+                    1024,
+                    1024
+                  ]
+                },
+                "normal": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_M_normal_1024.png",
+                  "out_sha1": "671a439a6291f856d53a866c730e799907981796",
+                  "size": [
+                    1024,
+                    1024
+                  ]
+                },
+                "roughness": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_M_roughness_1024.png",
+                  "out_sha1": "fb9f386603340e86ac9834975905d2fed7edb34d",
+                  "size": [
+                    1024,
+                    1024
+                  ]
+                }
+              },
+              "texture_transfer": "bake",
+              "weight_sha1": "680ef91b9abb77c1d039aedf07c43d2ab547ddf1"
+            }
+          },
           "openings": "none",
           "pants": false,
           "placer": "gloves",
@@ -3678,6 +3764,8 @@
           "set_name": "Swat",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Swat_Gloves",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -3690,45 +3778,136 @@
           "source_clean": false,
           "source_method": false,
           "source_object": "Swat_Gloves",
+          "strap_conform": false,
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "texture_source": "Swat_Gloves",
+          "texture_transfer": "bake",
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
+          "atlas_from_authored": false,
+          "atlas_source": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
-          "drop_invented": true,
+          "detail_bind": false,
+          "drop_invented": false,
           "explicit_switches": {},
           "fit_args": "",
           "fit_method": {},
-          "glove_conform": true,
-          "glove_fingers": false,
-          "glove_girth": 2.8,
-          "glove_max_move": 0.028,
-          "glove_offset": true,
-          "glove_offset_mm": 2.0,
-          "glove_placer": "frames",
-          "glove_register": true,
-          "glove_register_gain": 0.5,
-          "glove_slide": true,
-          "glove_standoff": 0.003,
-          "glove_thumb": true,
-          "glove_xform": "0.3925; 141.1,13.4,85.7; 0.6791,0.0064,1.1391; 140.5,-13.7,-85.6; -0.7097,0.0066,1.1395",
           "hem_lift_m": 0.0,
           "islands_expected": null,
           "item_name": "Swat_Gloves_M",
           "jacket_point_clear": null,
           "jacket_ring_map": null,
           "keep_closed": false,
-          "keep_selected": [
-            "M"
-          ],
+          "keep_selected": false,
           "median_allowed_m": 0.06,
+          "mesh_from": "Fire_Mans_Gloves",
+          "mesh_from_result": {
+            "F": {
+              "donor": "Fire_Mans_Gloves_F",
+              "identities": {
+                "mesh": true,
+                "positions": true,
+                "weights": true
+              },
+              "mesh_from": "Fire_Mans_Gloves",
+              "mesh_sha1": "9cfce9027817f7fa808364f1829916c44b74478a",
+              "pos_sha1": "63a14ad38dea0cf6913060e46ab8a94cea78e1de",
+              "roles": {
+                "basecolor": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_F_basecolor_2048.png",
+                  "out_sha1": "ed60f130c75fe0251243c3b82af8da1c7cf854ed",
+                  "size": [
+                    2048,
+                    2048
+                  ]
+                },
+                "metallic": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_F_metallic_1024.png",
+                  "out_sha1": "fd56cf7973dac2a74e1e40d01b5c0b38066fe035",
+                  "size": [
+                    1024,
+                    1024
+                  ]
+                },
+                "normal": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_F_normal_1024.png",
+                  "out_sha1": "68bd7566f02495588f8fbc12d4a4fbe88c1bf389",
+                  "size": [
+                    1024,
+                    1024
+                  ]
+                },
+                "roughness": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_F_roughness_1024.png",
+                  "out_sha1": "79d90d8e8cfb16a3298d5b2fd1a65fdc8e26c7fe",
+                  "size": [
+                    1024,
+                    1024
+                  ]
+                }
+              },
+              "texture_transfer": "bake",
+              "weight_sha1": "fb11b02887e7ba732179d64158de21ea844dbb51"
+            },
+            "M": {
+              "donor": "Fire_Mans_Gloves_M",
+              "identities": {
+                "mesh": true,
+                "positions": true,
+                "weights": true
+              },
+              "mesh_from": "Fire_Mans_Gloves",
+              "mesh_sha1": "c5d6078391727ce728a74bf3f4094ba4bbaf4bd0",
+              "pos_sha1": "ae8ef528fc5de9b9dfb2ddea99b70a702d019dc1",
+              "roles": {
+                "basecolor": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_M_basecolor_2048.png",
+                  "out_sha1": "8829a9be2be9fdeb199ef98c7bd313884c6e4eb6",
+                  "size": [
+                    2048,
+                    2048
+                  ]
+                },
+                "metallic": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_M_metallic_1024.png",
+                  "out_sha1": "66e9c9383df46519387250a6865f3286aa5b738d",
+                  "size": [
+                    1024,
+                    1024
+                  ]
+                },
+                "normal": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_M_normal_1024.png",
+                  "out_sha1": "671a439a6291f856d53a866c730e799907981796",
+                  "size": [
+                    1024,
+                    1024
+                  ]
+                },
+                "roughness": {
+                  "out": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\textures\\Swat_Gloves_M_roughness_1024.png",
+                  "out_sha1": "fb9f386603340e86ac9834975905d2fed7edb34d",
+                  "size": [
+                    1024,
+                    1024
+                  ]
+                }
+              },
+              "texture_transfer": "bake",
+              "weight_sha1": "680ef91b9abb77c1d039aedf07c43d2ab547ddf1"
+            }
+          },
           "openings": "none",
           "pants": false,
           "placer": "gloves",
@@ -3744,6 +3923,8 @@
           "set_name": "Swat",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Swat_Gloves",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -3756,11 +3937,15 @@
           "source_clean": false,
           "source_method": false,
           "source_object": "Swat_Gloves",
+          "strap_conform": false,
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "texture_source": "Swat_Gloves",
+          "texture_transfer": "bake",
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -3831,17 +4016,18 @@
       },
       "fit_args": "",
       "fit_args_source": "spec.json",
-      "fitted_blend": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\fitted-bodyshell.blend",
+      "fitted_blend": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\fitted-bodyshell.blend",
       "fitted_blend_source": "steps/04-fit/fitted-bodyshell.blend",
-      "good_build": 347,
+      "good_build": 1047,
       "good_build_fit_args": "",
       "item": "Fire_Mans_Gloves",
       "keep_builds": [
+        "build1047",
         "build347",
         "retopo-build140"
       ],
-      "reason": "build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/",
-      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Fire_Mans_Gloves\" --race both --until fit --build 347",
+      "reason": "build 1047: fingerprint EXACT vs 347 (ae8ef528.../63a14ad3...) and its 1024 shell basecolor EXACT (TEXTURES|...|EXACT|1 role(s)); stays the donor of Swat_Gloves' borrowed mesh and keeps its shell material's constant metallic 0.0 / roughness 0.68. NOTE: the same recipe run from build 347's *fitted-bodyshell* base (build 1044) re-bakes the shell basecolor to different bytes, so the pin is 1047; user adopted (\"Pin 1047\"); artifacts/gloveswap4/REPORT.md",
+      "refit_command": "python scripts\\complete-asset\\pipeline.py --base A:\\Zombera\\clothes-fit\\build261.blend --items \"Fire_Mans_Gloves\" --race both --until fit --build 1047",
       "slot": "Hands",
       "source": {
         "clothes_source_object": "Fire_Mans_Gloves",
@@ -3853,13 +4039,18 @@
         "F": {
           "acceptance": "cloth",
           "apertures": null,
+          "atlas_from_authored": false,
+          "atlas_source": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
-          "drop_invented": true,
+          "detail_bind": false,
+          "drop_invented": false,
           "explicit_switches": {},
           "fit_args": "",
           "fit_method": {
@@ -3872,30 +4063,7 @@
               "method": "bodyshell"
             }
           },
-          "fit_method_result": {
-            "F": {
-              "args": "",
-              "input": "",
-              "input_recorded": false,
-              "max_displacement_m": null,
-              "method": "bodyshell",
-              "report": null,
-              "source": null,
-              "staged_co_sha1": null,
-              "weights": null
-            },
-            "M": {
-              "args": "",
-              "input": "",
-              "input_recorded": false,
-              "max_displacement_m": null,
-              "method": "bodyshell",
-              "report": null,
-              "source": null,
-              "staged_co_sha1": null,
-              "weights": null
-            }
-          },
+          "fit_method_result": {},
           "glove_conform": true,
           "glove_fingers": false,
           "glove_girth": 1.0,
@@ -3929,6 +4097,8 @@
           "set_name": "General",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Fire_Mans_Gloves",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -3941,19 +4111,26 @@
           "source_clean": false,
           "source_method": false,
           "source_object": "Fire_Mans_Gloves",
+          "strap_conform": false,
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "M": {
           "acceptance": "cloth",
           "apertures": null,
+          "atlas_from_authored": false,
+          "atlas_source": null,
           "basecolor_guard": false,
           "body_built": false,
+          "boot_ankle_clear": false,
+          "boot_shaft_from_trousers": false,
           "collar_dip_m": 0.0,
           "collar_lift_m": 0.0,
           "collar_radius_m": 0.0,
           "conform": false,
-          "drop_invented": true,
+          "detail_bind": false,
+          "drop_invented": false,
           "explicit_switches": {},
           "fit_args": "",
           "fit_method": {
@@ -3966,30 +4143,7 @@
               "method": "bodyshell"
             }
           },
-          "fit_method_result": {
-            "F": {
-              "args": "",
-              "input": "",
-              "input_recorded": false,
-              "max_displacement_m": null,
-              "method": "bodyshell",
-              "report": null,
-              "source": null,
-              "staged_co_sha1": null,
-              "weights": null
-            },
-            "M": {
-              "args": "",
-              "input": "",
-              "input_recorded": false,
-              "max_displacement_m": null,
-              "method": "bodyshell",
-              "report": null,
-              "source": null,
-              "staged_co_sha1": null,
-              "weights": null
-            }
-          },
+          "fit_method_result": {},
           "glove_conform": true,
           "glove_fingers": false,
           "glove_girth": 1.0,
@@ -4023,6 +4177,8 @@
           "set_name": "General",
           "shaped": false,
           "shell_clear": false,
+          "shoe_scale": null,
+          "shoe_source": "Fire_Mans_Gloves",
           "shoulder_pad": false,
           "size_from": "",
           "skip_retopo": false,
@@ -4035,11 +4191,13 @@
           "source_clean": false,
           "source_method": false,
           "source_object": "Fire_Mans_Gloves",
+          "strap_conform": false,
           "strip_fins": false,
-          "torso_hem_bone": ""
+          "torso_hem_bone": "",
+          "trouser_cuff_anchor": ""
         },
         "note": "spec.json holds one row per item; the pipeline mirrors it to _F (pipeline.py SUFFIX); all other keys are identical",
-        "path": "A:\\Zombera\\clothes-fit\\build347\\steps\\04-fit\\spec.json"
+        "path": "A:\\Zombera\\clothes-fit\\build1047\\steps\\04-fit\\spec.json"
       },
       "status": "pinned"
     },
@@ -10602,6 +10760,7 @@
     "build1000",
     "build1008",
     "build1016",
+    "build1047",
     "retopo-build140",
     "retopo-build177",
     "retopo-build218",
@@ -10649,6 +10808,19 @@
         {
           "bytes": 1641558472,
           "path": "build1016/"
+        }
+      ]
+    },
+    "build1047": {
+      "bytes": 1357898830,
+      "items": [
+        "Swat_Gloves",
+        "Fire_Mans_Gloves"
+      ],
+      "paths": [
+        {
+          "bytes": 1357898830,
+          "path": "build1047/"
         }
       ]
     },
@@ -11173,8 +11345,8 @@
       ]
     }
   },
-  "keep_builds_size": "81.8 GiB",
-  "keep_builds_size_bytes": 87881945869,
+  "keep_builds_size": "83.1 GiB",
+  "keep_builds_size_bytes": 89239844699,
   "pins": {
     "Backpack": {
       "build": 347,
@@ -11241,8 +11413,8 @@
       "reason": "build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
     },
     "Fire_Mans_Gloves": {
-      "build": 347,
-      "reason": "build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 1047,
+      "reason": "build 1047: fingerprint EXACT vs 347 (ae8ef528.../63a14ad3...) and its 1024 shell basecolor EXACT (TEXTURES|...|EXACT|1 role(s)); stays the donor of Swat_Gloves' borrowed mesh and keeps its shell material's constant metallic 0.0 / roughness 0.68. NOTE: the same recipe run from build 347's *fitted-bodyshell* base (build 1044) re-bakes the shell basecolor to different bytes, so the pin is 1047; user adopted (\"Pin 1047\"); artifacts/gloveswap4/REPORT.md"
     },
     "Fur_Rimmed_Jacket": {
       "build": 1016,
@@ -11329,8 +11501,8 @@
       "reason": "build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/"
     },
     "Swat_Gloves": {
-      "build": 347,
-      "reason": "build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/"
+      "build": 1047,
+      "reason": "build 1047: borrows Fire_Mans_Gloves' fitted mesh (mesh/position/weight SHA1 EXACT to the donor per race: M e4d931971149/ae8ef528fc5d/8b5b53f72729, F f51eed00e74d/63a14ad38dea/a6cbb2f0b12b); Swat 2048 kit transfer-baked onto the borrowed UVs. GLOVESWAP4: a mesh_from row resolves through the donor's delivered blend (fitted-bodyshell.blend) and the retired 937-poly object is dropped from fitted.blend; the explicit normal-transfer atlas is baked and recorded but NOT wired - measured 4.89 % back-facing nearest-source hits (lined shell, median 1.35 mm) gave cos(n_world,targetN) mean 0.851 / p05 -0.197 and rendered as mirror shards; unlinked is the proven matte look. Fire_Mans fingerprint+textures EXACT and every other glove cell EXACT; user adopted (\"Pin 1047\"); artifacts/gloveswap4/REPORT.md"
     },
     "White_Shirt": {
       "build": 347,

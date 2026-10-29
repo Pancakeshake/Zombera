@@ -166,9 +166,11 @@ KEEP_SELECTED = frozenset({
 # Items whose shipped object is only in the fitted RECORD snapshot (`clothes-base.blend`); the
 # record's `good_build` report is not the blend that carries the fingerprint (Swat Helmet's M).
 KEEP_SELECTED_FROM_BASE = frozenset({"Swat Helmet"})
-# One body only. `White_Shirt` F is the equip fit that regressed; `Swat Helmet` F and `Swat_Gloves` M
-# keep the body whose from-source fit did not pass the render/verdict/detach judgement in
-# artifacts/unfreeze/REPORT.md. The lower-body cells that used to live here now derive from source.
+# One body only. `White_Shirt` F is the equip fit that regressed; `Swat Helmet` F keeps the body
+# whose from-source fit did not pass the render/verdict/detach judgement in
+# artifacts/unfreeze/REPORT.md. Swat_Gloves LEFT this table in GLOVESWAP2: its cell borrows
+# Fire_Mans_Gloves' fitted mesh instead of staging the old 953-vertex object. The
+# lower-body cells that used to live here now derive from source.
 KEEP_SELECTED_BODIES = dict([
     ("White_Shirt", {"F"}),
     # Swat Armour F re-frozen by the architect: the from-source fit shows skin through the back of
@@ -180,7 +182,6 @@ KEEP_SELECTED_BODIES = dict([
     # their rows now carry the cuff anchor (and Police_Pants the trouser behaviour), so both bodies
     # derive from source.
     ("Swat Helmet", {"F"}),
-    ("Swat_Gloves", {"M"}),
 ])
 
 # RECORDED INPUT BLEND for a method cell whose adopted build has no `steps/04-fit/stage.json`.
@@ -782,253 +783,18 @@ ITEMS = {
     # These numbers ARE `HEADWEAR_SEAT_DEFAULT` now, so the row no longer spells them out: every helmet gets the
     # seat that was measured to work here, and this row is the measurement behind it.
     "Swat Helmet":   dict(slot="Helmet", median_allowed_m=0.060, rotate_z=True, poly_budget=500),
-    # 500, not 1000: measured side by side, the 500-quad gloves are indistinguishable from the 1000 ones at
-    # knuckle pad, palm pad, strap and all five fingers, and the atlas is no coarser - 1174 tex/m against 1188,
-    # because half the mesh means less surface to pack (uv area 0.491 against 0.507). The cut also gets cheaper:
-    # 14 quads sealed instead of 33 for the same two wrist openings.
-    #
-    # REAUTHORED, 2026-10-22. Four independent attempts to place the IMPORTED pair - the rigid placer, the +45
-    # roll, per-finger lengthening, and a by-eye hand placement - all leave 55-64 % of the hand skin outside the
-    # glove, because the authored fingers are 22-91 mm short of this hand's and spaced differently. The glove is
-    # therefore generated from the hand itself, retopo'd with knuckle loops, given its own UV and an external
-    # retexture kit. NOTE: `source_method` is no longer written here - it is the `Hands` SLOT's default in
-    # `resolve()` below, so any future glove gets the same treatment without remembering this row.
-    # NAMED AFTER THE SOURCE OBJECT, because the retopo chain is: `run_clothes_source_remesh.ps1 -Garments
-    # <name>` extracts that object out of the master's `Clothes Source`, remeshes it to `-Quads`, re-UVs it,
-    # bakes and pads, and writes `work/<name>_<quads>_padded.blend` with the object still called <name>. The
-    # object in `Clothes Source` is `Swat_Gloves` (1,188 verts, re-authored 2026-10-22), so the row is spelled
-    # the same way - an alias would have to be undone inside three separate blends.
-    #
-    # NO HAND REBUILD. The rebuilt glove was the answer while the only source was the imported pair, whose
-    # fingers measure 22-91 mm short of this hand and are spaced differently - no placement could cover the hand
-    # with it. `source_method=False` opts out of that path, which matters for more than the mesh: `hand-rebuild`
-    # makes the pipeline pass `--glove-prefitted`, and that flag skips BOTH `place_gloves` and the shell
-    # clearance, dropping the pair wherever the source happened to sit. Measured on builds 111/112: median
-    # stand-off 0.334 m, 245 unweighted vertices on the female, 19 of 482 face centres inside the body.
-    #
-    # SET TO 500 QUADS. `poly_budget` is the `-Quads` argument for that chain.
-    #
-    # RE-SOURCED AND RE-PLACED, 2026-10-23. The master's `Swat_Gloves` is now the 522-vertex pair that
-    # `Fire_Mans_Gloves` uses - identical geometry, retextured - so the frozen `glove_place` (solved against a
-    # 521-vertex-per-hand authoring) and the 521-vertex `glove_field` no longer describe the mesh in the build:
-    # build 111 refused the field ("field holds 521 vertices, the mesh has 133") and the mirror threw the
-    # shells 184-562 mm off, leaving them by the feet. Both are cleared, and the row now uses the same
-    # frame-matching placer as `Fire_Mans_Gloves`: the thumb side decides the hand, one rotation decides the
-    # pose, the hand's own middle finger decides the size, the cuff lands on the wrist. The conform numbers
-    # below were measured on this glove family and are kept.
-    # `openings="none"`: PINNED. The Hands slot now defaults to the `gloves` (one wrist per hand) gate added
-    # 2026-10-25; this row's cut output was not measured against that rule, so it keeps the old no-gate behaviour.
-    "Swat_Gloves": dict(slot="Hands", openings="none", median_allowed_m=0.060, shell_clear=False, poly_budget=1000,
-                        glove_conform=True, source_method=False, glove_fingers=False, glove_slide=True,
-                        glove_placer="frames", glove_register=True,
-                        # THE FROZEN SEAT IS KEPT, MEASURED. Removing it so the frame placer owns the seat was
-                        # tried and is WORSE: the pair then measures 17.7 mm off the hand, against 12.8 mm with
-                        # this transform. The frame placer still decides the hand, the pose and the size - the log
-                        # prints `glove L: 476 verts, scale 0.2969, thumb alignment +0.901` - and this only
-                        # replaces where the resulting pair sits.
-                        #
-                        # SOLVED AGAINST THE MASTER, 2026-10-24. The 6.1 mm pair was NOT an unreachable
-                        # hand-adjustment: it is this seat, with the roll and the scale corrected. Measured by
-                        # solving `source -> master` as a similarity per shell in this exact convention (scale
-                        # about the shell centroid, Euler XYZ, centroid at `loc`), then running the result back
-                        # through `glove_xform.apply_xform` itself:
-                        #
-                        #   scale 0.4      -> 0.3925   (the pair was 1.9 % too small)
-                        #   Z     55       -> 85.7     (roll 30.7 deg short; X/Y move by <=2.7 deg)
-                        #   loc            -> unchanged to 4 mm. Only the rotation and the scale were wrong.
-                        #   seat alone: 17.96 mm -> 6.45 mm median; master's stored pair is 6.12 mm.
-                        #
-                        # The reason the old numbers could never self-correct downstream: `glove_conform` only
-                        # pushes cloth OUT, so it rescues penetration but cannot pull a stand-off back in - the
-                        # build's p95 stayed at 42.74 mm against this seat's 43.29 mm, i.e. the pass changed
-                        # nothing about the seat it inherited. `--only fit` was verified to reproduce both numbers.
-                        #
-                        # WHAT THAT BUYS (build 188, `--only fit`, male / female, same probe as the master's 6.12):
-                        #   median  13.18 -> 8.32 mm / 14.05 -> 11.27   (master 6.12 / 15.52)
-                        #   p95     42.74 -> 15.48 mm / 41.30 -> 26.92   (master 14.75 / 31.76)
-                        #   inside      10 -> 5 verts /    12 -> 7        (master     1 /      0)
-                        # The male is the point: p95 now matches the master to 0.7 mm. She is better than the
-                        # master on every column, which is why the seat is not a male-only correction.
-                        #
-                        # STILL 2.2 mm OFF ON THE MEDIAN, and the cause is measured, not guessed. Per stage
-                        # (the fit dumps each one): seat 6.45 (98 verts inside) -> register 6.50 (94) -> conform
-                        # 8.32 (5). The conform is what buys the penetration fix and it pays for it in median,
-                        # because a glove 6 mm from a hand has ~half its vertices inside the stand-off, so
-                        # pushing them all out to 6 mm lifts the distribution. Dropping its face-centre rounds
-                        # recovers the median (7.66) and the worst vertex (-10.83 -> -3.08) but lands 2.99 % of
-                        # face centres inside the body, over the 1.0 % gate - so the rounds stay. The master's
-                        # own pair is within 4.53 mm of a pure scaled placement with only 1 vertex inside, i.e.
-                        # it was SHAPED, not pushed; matching it bit-for-bit needs a per-vertex correction, and
-                        # `glove_field` cannot carry this mesh because its two shells have different vertex
-                        # counts (476 against 477) while the field holds one island and mirrors it.
-                        #
-                        # `glove_slide` IS OFF, AND THE CLEARANCE TABLE SAID OTHERWISE. It reported 10.45 mm
-                        # against 11.27 on the female, which is why it was briefly kept - but a slide pass
-                        # shrinks each finger's cloth to 0.72 of the hand's finger length, and cloth that has
-                        # withdrawn off a fingertip is simply NEARER nothing, so the median improves by exposing
-                        # skin. Rendered, it detached the male thumb into a floating stub and pulled the
-                        # female's cloth short of her fingertips; with it off both hands match the master's own
-                        # render. A clearance median cannot see a garment that has backed off the end of its
-                        # host - check the render before trusting a lower number.
-                        glove_xform="0.3925; 141.1,13.4,85.7; 0.6791,0.0064,1.1391; 140.5,-13.7,-85.6; -0.7097,0.0066,1.1395",
-                        # GIRTH IS THE FINGER FIX, and it had never run. `glove_girth` is the CAP passed to
-                        # `glove_register` as `widen_cap`, and 1.0 means OFF - which is what this row said while
-                        # the digits came out narrower than the fingers. Measured cloth/skin radius per digit:
-                        # 04 at 0.52-0.69, 03 at 0.63-0.94, 01 at 0.71-0.81, 02 at 0.90-0.95 - and the thumb at
-                        # 1.39 was the ONLY digit fully covered (0 % skin outside, against 52-65 % on 03/04).
-                        # So the exposure is not placement and not flatness (the tubes measure round, 0.85-1.58
-                        # width-against-thickness); the cloth digits are simply thinner than the fingers.
-                        # 2.8 is the cap, not the factor: the factor is measured per digit as
-                        # (finger radius + standoff) / cloth radius, and it self-limits because the second
-                        # register pass re-measures and finds nothing left to do.
-                        #
-                        # TWO MORE THINGS HAD TO CHANGE, both in `glove_register`, before the digits covered:
-                        #   * THE GIRTH FADE. It faded the widening from the knuckle to the TIP, as the lateral
-                        #     slide does, so mid-finger only 37 % of it applied (smoothstep(0.41)) and digits
-                        #     measured 1.03-1.28 of the finger's radius against a target of ~1.3-1.5. It now
-                        #     reaches full width 0.25 of the way past the knuckle and holds it.
-                        #   * THE LENGTH PASS. `slide_fingers` rescaled the WHOLE digit about the knuckle to make
-                        #     its tip reach the fingertip, which also pulled back the part that was correctly
-                        #     covering the finger - with the girth fixed that exposed the fingertips again. It now
-                        #     trims only the cloth hanging PAST the fingertip (37 vertices on finger 01) and
-                        #     leaves the rest exactly where it is.
-                        #
-                        # MEASURED AS VISIBLE SKIN, per digit, by casting a ray out of each finger's own skin
-                        # along its normal and asking whether it hits cloth - which is what the eye does, and
-                        # unlike a vertex-to-vertex distance it does not miscount skin sitting in a fold between
-                        # two digits. MALE, exposed skin vertices per digit, build 188 (before any of this):
-                        #   01 0, 02 0, 03 3.4 %, 04 16.7 %, 05 0  |  right: 03 10.3 %, 04 16.7 %, rest 0
-                        # now: right 03 3.4 % (ONE vertex), every other digit 0. Twelve exposed vertices -> one.
-                        #
-                        # THE THUMB WAS THE FEMALE'S. Two separate faults, both now fixed:
-                        #   * `glove_xform.hand_frame` took the hand's roll from the BONE's Z column, and UMA's
-                        #     male rig is not mirrored in its bone rolls (his left frame euler (-141.2, 22.9,
-                        #     91.2) against his right's (-144.3, -8.8, -80.1)). The carry `F_female @ inv(F_male)`
-                        #     inherited it - 14.1 deg on her left hand, 0.5 deg on her right - so her right
-                        #     thumb landed 31.7 mm off against 10.7 mm on the left. The frame is now built from
-                        #     wrist / middle knuckle / index knuckle, which is mirrored by construction: the
-                        #     carry is 1.3 deg on BOTH sides and each thumb carries exactly as well as finger 03.
-                        #   * `glove_register` skipped the thumb (`THUMB = "05"`), and it is the one digit no
-                        #     other pass touches - so nothing could correct what the carry got wrong. With
-                        #     `glove_thumb` on, both her thumbs went 71.4 % -> 0 % and the male was unchanged.
-                        # HER 03/04 ARE STILL EXPOSED (24 / 31 % left, 21 / 28 % right) and the CONFORM is what
-                        # re-exposes them: per stage, her left 03 reads 42.4 % after the seat, 36.4 % after the
-                        # trim, 21.2 % after the register and 39.4 % after the conform, while her thumbs go the
-                        # other way (53.6 % -> 0). A global push in the gap between two digits takes cloth off one
-                        # and puts it on its neighbour. `glove_regirth` therefore replays the widening AFTER the
-                        # conform (gain 0, so nothing it settled is undone): 46 exposed vertices -> 38, male
-                        # unchanged. A 14 mm standoff instead of the item's 6 reaches 31 but inflates every digit
-                        # to 1.8x the finger's radius and makes the sections less round, so it is not taken.
-                        # THE LAST TWO FIXES, both in `glove_register`, and both found by counting the RIGHT
-                        # thing. The digits are now centred on the FLESH rather than on the bone: measured per
-                        # digit, a finger's flesh centre sits 13-15 mm off its straight bone chain (3-5 mm on the
-                        # thumb), more than the finger's own 9-12 mm radius, so the chain is a chord across a
-                        # curve. `flesh_gain` 0.6 is measured, not chosen: 1.0 overshoots and cost the male
-                        # vertices he already had covered, 0.6 is the point where both races improve.
-                        # And the overhang trim keeps 35 % of the excess past the fingertip, because the source
-                        # glove's digit tips are OPEN tubes - ending the cloth level with the fingertip shows
-                        # skin through the opening, which is exactly what a thumb did in build 203.
-                        # LENGTH: the digits now end ~1.19x the finger's length, i.e. PAST the fingertips -
-                        # `slide_fingers` keeps 55 % of the overhang instead of 35 %. Longer is not free: the
-                        # longer the digit, the more of it the conform can fold, but it measured level on
-                        # coverage (male exposed skin 32 either way) and it puts cloth where a glove has it.
-                        #
-                        # REALISTIC SIZE IS NOT REACHABLE YET, and this was tried four ways, all measured with
-                        # the tip-aware count (exposed skin vertices, male / female):
-                        #   6 mm standoff (this row)      32 / 15   <- best coverage, and it is what clubs them
-                        #   4 mm standoff                 38 / 44
-                        #   2 mm standoff                 55 / 67
-                        #   per-vertex radial profile     62 / 52
-                        #   projection onto the finger    48 / 67  (see glove_register.project_digits)
-                        # The blocker is not the size, it is that the tube's AXIS is only good to a few mm and
-                        # clearance has to exceed that error to stay covered. Projection is the right idea and
-                        # fails for a specific reason: a digit carries WEBBING between two fingers, so on the
-                        # concave side the nearest surface belongs to the neighbour. It needs a per-vertex
-                        # "which finger is this" decision before projecting.
-                        # WHAT IS NOT A BUG: the thin panels hanging between the finger stubs. They are in the
-                        # source glove's webbing, hidden between digits there, and they are identical with the
-                        # trim switched off and on - cutting them away is a source change, not a fit one.
-                        # A CONSTANT OFFSET FROM EACH DIGIT'S OWN FINGER, on top of the girth scale. The
-                        # two are complementary, not alternatives: the girth pass SUPPLIES the material (a
-                        # tube 0.5-0.95x the finger's girth has less circumference than the finger and no
-                        # projection can add it), and `glove_offset` then puts that material at 2.2 mm from
-                        # the finger's own surface - in as well as out - instead of leaving it at the 6 mm
-                        # garment-wide standoff that clubbed the digits to 1.3-2.3x.
-                        # The pass projects RADIALLY FROM THE FLESH CENTRE LINE (the bone sits ~2 mm under
-                        # the palm-side skin, so nearest-surface collapses a closed tube onto one side) and
-                        # FADES its move across the palm boundary (`knuckle` 0.12, `fade` 0.32) - without the
-                        # fade the faces spanning snapped digits and pinned palm tore open, which was the
-                        # pink slashes through the fingers in builds 208/209.
-                        # MEASURED, textured: builds 208/209 showed slashes; 211 (1.8 mm) and 213 (2.2 mm) did
-                        # not, on either race. REMAINING: his digits still fold between the fingers - excess
-                        # material in the gaps, which needs a cut/gusset, not a placement.
-                        # THE SLASHES ARE SKIN IN FRONT OF CLOTH, NOT TEARS, and that decides the fix.
-                        # `AgentScripts/probe_glove_boundaries.py` counts open boundary loops: the fitted glove
-                        # has 953 verts, 937 faces, 32 boundary edges in exactly TWO 16-edge loops at the cuffs,
-                        # and ZERO non-manifold edges - identical in builds 213 and 215. So nothing is torn and
-                        # no hole can be closed by pushing geometry around: the body crosses the cloth inside a
-                        # face. (208/209 themselves were not probed; the "tore open" line above is now the
-                        # weaker claim, kept for its history.) Two consequences, both measured:
-                        #   * the conform's face-centre loop, not its magnitude, was the binding constraint.
-                        #     Each round gives a face's three corners `deficit / 3`, so three rounds recover
-                        #     about 70 % of a deficit and the residue measured 0.0059 m (209), 0.0083 m (213)
-                        #     and 0.0096 m (214) - 7-9 mm inside the skin is exactly the visible slash. Eight
-                        #     rounds (glove_conform.face_rounds) took the female's worst deficit 0.0096 -> 0.0025
-                        #     and the male's 0.0071 -> 0.0019, which removed most of the slashes.
-                        #   * the remaining FINGERTIP pink was length, not girth: `slide_fingers` stretched each
-                        #     digit to exactly the hand finger's length, so the closed tip of the tube sat level
-                        #     with a DOME of skin and the dome crossed the end face. TIP_EXTEND = 1.06 puts the
-                        #     tube's end 6 % past the fingertip - it cannot re-club anything because it only
-                        #     moves along the digit's own axis.
-                        # SO THE ROW BELOW IS BUILD 217, which is the slim hand with the fingertip closed: her
-                        # left hand shows one small sliver beside the index knuckle and nothing at any fingertip.
-                        # 2 -> 3 mm of stand-off was taken WITH the offset at 2.0 mm: at 2 mm the digits are
-                        # slimmer still but the knuckle slivers survive, and since the offset owns digit radius
-                        # while the conform owns everything the offset did not touch, 3 mm costs the digits
-                        # almost nothing and buys the palm a millimetre.
-                        # NOTE the exposure probe is NOT monotonic with the visible defect: a ray that misses
-                        # cloth also counts cloth TUCKED INSIDE the skin, which is hidden. That is why 213
-                        # scores worse than 206 on that metric while visibly showing less skin. Judge these
-                        # with the textured render (AgentScripts/render_glove_textured.py) until the probe
-                        # separates "no cloth" from "cloth inside".
-                        # WHY 213 LOOKED NOTHING LIKE 209, read off the two logs. Same passes, same 953 placed
-                        # points, same seat; only three numbers differ. The female's per-digit girth multipliers
-                        # in the FIRST register read 1.26/1.75/1.63/1.72/1.20 at a 6 mm stand-off against
-                        # 1.00/1.43/1.34/1.40/0.97 at 2 mm - a 1.21-1.27x bigger tube on every digit, the same
-                        # factor on the male (1.22-1.26x), because the girth target is `(finger_r + standoff)/
-                        # cloth_r` and 4 mm is a large share of a finger's radius. It then costs twice more:
-                        # the 6 mm conform pushed every digit out another 4 mm (worst correction 21.1 mm against
-                        # 4.0 mm at 2 mm), and `glove_regirth` replayed the widening AFTER the offset
-                        # (x1.43-1.71 per digit), so the one pass that had slimmed the digit was undone last.
-                        # 209 has no post-conform register at all: its last digit-touching pass is the offset,
-                        # landing 820 vertices at exactly 1.80 mm (p05 = p95 = 1.80 on all ten digits).
-                        # THE OFFSET VALUE WAS NEVER THE CAUSE - build 211 (offset 1.8 + 6 mm + regirth) is as
-                        # puffed as 213. So: ONE PASS OWNS DIGIT RADIUS. The offset sizes the digit, the conform
-                        # stand-off is kept close to it so the conform cannot re-inflate what the offset placed,
-                        # and nothing touches the digits afterwards.
-                        # FROZEN 2026-10-24 - BUILD 217 IS THE FINISHED SWAT SET. It was hand-edited in the GUI
-                        # and saved as the deliverable `clothes-fit/build217.blend` (byte-identical copy of
-                        # `build217/steps/04-fit/fitted.blend`, sha256 198685B8...1098, 317,156,682 bytes).
-                        # NO FURTHER PIPELINE RUN FOR THIS SET: nothing in this row reproduces the saved hand,
-                        # because the last pass on it was a person. Measured on the deliverable, textured
-                        # (clothes-fit/build217/tex-final*/): both hands covered, no skin visible at any
-                        # fingertip or knuckle on the male, and one 1-2 mm speck at her left wrist - against two
-                        # exposed fingertips and a sliver at the knuckle in the pipeline's own 217 output.
-                        # The step folder still records gate 7 as FAIL (`follows its rig`, the known false
-                        # negative for gloves), and that is now a historical detail, not a blocker: the
-                        # deliverable did not come from the gate.
-                        # CONTENT CHECK of the file, so "completed set" is a reading and not a hope:
-                        #   Weighted_Optimised_Clothes_Male   Swat_M: Armour 4056, Boots 514, Helmet 587,
-                        #                                     Pants 1452, Gloves 953 (the PAIR in one object)
-                        #   Weighted_Optimised_Clothes_Female Swat_F: Armour 3988, Boots 514, Helmet 587,
-                        #                                     Pants 1504, Gloves 476 + 477 (the pair as TWO
-                        #                                     objects: Swat_Gloves_F and Swat_Gloves_F.001)
-                        # The female pair being two objects is the only thing in the file that would matter at
-                        # an export: one UMA item is one object, so joining them is required if this set is
-                        # ever published, and it does not change the hand edit (counts are 953 either way).
-                        glove_offset=True, glove_offset_mm=2.0,
-                        glove_standoff=0.003, glove_max_move=0.028, glove_register_gain=0.5, glove_girth=2.8,
-                        glove_thumb=True),
+    # RETIRED, GLOVESWAP2 (2026-10-29). The 944/953-vertex fitted Swat glove is no longer fitted or
+    # delivered: it does not fit the hand. This cell now BORROWS the `Fire_Mans_Gloves` fitted mesh - the
+    # same race's donor cell, byte-identical positions, weights and topology (prototype mesh sha1 M
+    # 4b6ca64b... / F 0190a918...) - and wears the Swat 2048 kit transfer-baked onto those borrowed UVs.
+    # The old object is read inside step 04-fit for its four maps and then removed from that build's
+    # blend; nothing is deleted from any source blend. Both keys are resolved at 04-fit, after the donor
+    # has been delivered; see `glove_texture_transfer.py` for the bake/fill/normal rule.
+    "Swat_Gloves": dict(slot="Hands", openings="none", median_allowed_m=0.060,
+                        mesh_from="Fire_Mans_Gloves",      # donor cell, same race
+                        texture_transfer="bake",           # A: transfer-bake (UV transfer was rejected)
+                        texture_source="Swat_Gloves",      # its own 2048 kit, read from the retired object
+                        poly_budget=1000),
     # A SECOND, UNSEEN PAIR - the generality test. Nothing here is measured against it: no frozen placement, no
     # stored field, no hand-tuned roll. It gets the pipeline's own defaults, so the result says what the fit does
     # for a new mesh - the question `Swat_Gloves` cannot answer after this many builds of hand-tuning. 522 verts
@@ -1474,6 +1240,10 @@ def resolve(source_object, overrides=None):
     # still opt out with `source_method=False` (use the imported mesh), which is what the pre-reauthor builds do.
     if merged.get("source_method") is None:
         merged["source_method"] = "hand-rebuild" if slot == "Hands" else False
+    # A BORROWED-MESH CELL IS NEITHER SOURCED NOR FITTED (`mesh_from`): its delivered object is
+    # a byte copy of the donor's fit, so the Hands slot's hand-rebuild default must not run.
+    if merged.get("mesh_from"):
+        merged["source_method"] = False
     merged["source_object"] = source_object
     merged["item_name"] = merged.get("item_name") or (source_object + "_M")
     merged["slug"] = merged.get("slug") or slug(source_object)
@@ -1880,6 +1650,48 @@ def validate_atlas_source(name, value, atlas_from_authored):
                         "explicit source for that stage, not a second stage" % name)
 
 
+def validate_mesh_from(name, row):
+    """`mesh_from` / `texture_transfer` / `texture_source`: a mesh-borrow cell.
+
+    A borrowed cell is not fitted at all, so a fit key on it is a contradiction rather than a
+    harmless extra: the fit would run and then be thrown away. `bake` is the only implemented
+    transfer (`uv` was measured and rejected in artifacts/gloveswap/REPORT.md section 2-B).
+    """
+    donor = row.get("mesh_from")
+    transfer = row.get("texture_transfer")
+    kit = row.get("texture_source")
+    if not donor:
+        if transfer or kit:
+            raise ItemError("%r sets texture_transfer/texture_source without mesh_from; a transfer "
+                            "needs a donor mesh to bake onto" % name)
+        return
+    if not isinstance(donor, str) or donor == name:
+        raise ItemError("%r has mesh_from %r; it must name ANOTHER item" % (name, donor))
+    donor_row = ITEMS.get(donor) or ITEMS.get(ALIASES.get(donor, ""))
+    if donor_row is None:
+        raise ItemError("%r borrows %r, which is not a registered item (known: %s)"
+                        % (name, donor, ", ".join(sorted(ITEMS))))
+    if donor_row.get("mesh_from"):
+        raise ItemError("%r borrows %r, which itself borrows %r; a chain is not allowed"
+                        % (name, donor, donor_row["mesh_from"]))
+    if donor_row.get("slot") != row.get("slot"):
+        raise ItemError("%r borrows %r from slot %r, not %r"
+                        % (name, donor, donor_row.get("slot"), row.get("slot")))
+    if transfer != "bake":
+        raise ItemError("%r has texture_transfer %r; the only implemented transfer is 'bake' "
+                        "(a UV transfer was measured and rejected)" % (name, transfer))
+    if kit and kit not in (name, ALIASES.get(name)):
+        raise ItemError("%r has texture_source %r; the kit must be its own (the retired object's)"
+                        % (name, kit))
+    for key in ("fit_method", "fit_keep", "keep_selected", "atlas_from_authored", "detail_bind"):
+        if row.get(key):
+            raise ItemError("%r borrows a mesh but also sets %r; a borrowed cell is not fitted or "
+                            "sourced" % (name, key))
+    for key in row:
+        if key.startswith("glove_") and key not in ("glove_standoff",):
+            raise ItemError("%r borrows a mesh but still carries the fit key %r" % (name, key))
+
+
 def validate_fit_method(name, value):
     """`fit_method` is `{}` or `{"M"|"F": (method, args_string)}`; refuse anything the pipeline cannot run."""
     if not isinstance(value, dict):
@@ -2015,6 +1827,7 @@ def validate(row):
     validate_sleeve_zip(name, row)
     validate_shoe_scale(name, row)
     validate_strap_conform(name, row)
+    validate_mesh_from(name, row)
     validate_detail_bind(name, row.get("detail_bind", False), row.get("fit_method", {}),
                          row.get("keep_selected", False), row.get("fit_keep", False))
     validate_atlas_from_authored(name, row.get("atlas_from_authored", False),

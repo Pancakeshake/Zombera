@@ -124,6 +124,10 @@ CUT_TRANSFER = os.path.join(HERE, "cut_transfer.py")
 # Opens the cuff of a glove that arrives as a CLOSED shell - see `stage_cut`. The rule is geometric (one wide
 # tube at the wrist against five at the fingers), because a closed shell has no sealing patch to recognise.
 OPEN_CUFFS = os.path.join(REPO, "AgentScripts", "open_cuffs.py")
+# GLOVESWAP: a `mesh_from` cell is a byte copy of its donor's fitted object, then its own kit is
+# transfer-baked onto the borrowed UVs (clone + hit-mask/nearest-colour bake + explicit normal
+# transfer). One launch per build; see the script for the measured normal-bake defect it fixes.
+GLOVE_TRANSFER = os.path.join(REPO, "scripts", "blender", "glove_texture_transfer.py")
 # Opens the ankles of a legwear shell that arrives closed, where the cut's patch rule has nothing to recognise.
 # ONE opener for every missing label a closed shell can carry (waist/collar/neck/hem/cuff/leg), driven by the
 # probe's `missing=` list. Measured on build 236: Hi_Vis_Pants missing=waist, Brown_Leather_Jacket
@@ -878,6 +882,12 @@ def stage_source(run, ctx):
     reuse_padded = []
     kept = []
     for row in ctx.rows:
+        if row.get("mesh_from"):
+            # A BORROWED-MESH ROW HAS NO SOURCE OF ITS OWN: its delivered object is a byte copy of
+            # its donor's fit (step 04-fit). Sourcing it would rebuild the very mesh it retires.
+            run.note("source: %s borrows %s - no source chain (mesh_from)"
+                     % (row["source_object"], row["mesh_from"]))
+            continue
         if row.get("source_method") == "hand-rebuild":
             hand.append(row)
             continue
@@ -1970,6 +1980,150 @@ def stage_bodyshell_cells(run, ctx, cells):
     return cells
 
 
+def mesh_from_cells(rows, bodies):
+    """(row, body) cells that borrow another cell's fitted mesh, in registry/body order."""
+    cells = []
+    for row in rows:
+        donor = row.get("mesh_from")
+        if not donor:
+            continue
+        for body in bodies:
+            tag = TAG_OF[body]
+            cells.append({"row": row, "item": row["source_object"], "body": body, "tag": tag,
+                          "object": row["source_object"] + SUFFIX[body],
+                          "donor": donor + SUFFIX[body],
+                          "source": row["source_object"] + SUFFIX[body]})
+    return cells
+
+
+def stage_mesh_from_cells(run, ctx, cells):
+    """GLOVESWAP: deliver the Swat cell as a copy of the donor's fitted mesh + its kit on those UVs.
+
+    The donor is this build's own object, so this runs AFTER the body-shell pass (that is where a
+    body-shell donor is delivered). The script clones the donor, transfer-bakes the cell's kit from
+    the retired object, removes the retired object from THIS build's delivered body-shell blend and
+    from the fit step's own `fitted.blend`, and renames the clone into its place. It asserts the
+    clone's mesh/position/weight SHA1s equal the donor's, so "same mesh" is proven in the build, not
+    assumed from the prototype.
+    """
+    if not cells:
+        return []
+    if not ctx.fitted:
+        raise SystemExit("mesh_from cells need the fit step's own fitted.blend")
+    for cell in cells:
+        if (cell["row"].get("fit_method") or {}).get(cell["tag"]):
+            raise SystemExit("%s sets both mesh_from and a fit_method for %s"
+                             % (cell["item"], cell["tag"]))
+    spec_path = run.log("glove-transfer-cells.json")
+    with open(spec_path, "w", encoding="utf-8") as handle:
+        json.dump([{"object": c["object"], "tag": c["tag"], "donor": c["donor"],
+                    "source": c["source"]} for c in cells], handle, indent=1)
+    report_path = run.log("glove-transfer.json")
+    log = run.log("glove-transfer.log")
+    for cell in cells:
+        run.line("MESH_FROM|%s|%s|bake" % (cell["object"], cell["donor"]))
+    args = [ctx.fitted, "--python", GLOVE_TRANSFER, "--", "--out", ctx.fitted,
+            "--textures", run.log("textures"), "--report", report_path,
+            "--cells", spec_path, "--retire-blend", run.log("fitted.blend")]
+    use_stage("bind")
+    text = blender(args, log)
+    saved = "GLOVE_TRANSFER_SAVED|" in text and os.path.isfile(report_path)
+    run.gate("20 glove transfer saved the borrowed cells",
+             (saved, "%d cell(s) in %s" % (len(cells), short(ctx.fitted)) if saved else
+              "no GLOVE_TRANSFER_SAVED marker or no report - see %s" % short(log)))
+    if not saved:
+        return cells
+    report = {}
+    try:
+        with open(report_path, encoding="utf-8") as handle:
+            report = json.load(handle)
+    except (OSError, ValueError):
+        report = {}
+    rows = {row["object"]: row for row in report.get("cells") or []}
+    bad_identity, bad_normal, bad_black = [], [], []
+    for cell in cells:
+        row = rows.get(cell["object"]) or {}
+        if not row or not all((row.get("identities") or {}).values()):
+            bad_identity.append(cell["object"])
+            continue
+        normal = (row.get("roles") or {}).get("normal") or {}
+        if float(normal.get("blue_mean") or 0.0) < 0.9:
+            bad_normal.append("%s B=%.3f" % (cell["object"], float(normal.get("blue_mean") or 0.0)))
+        for role in ("basecolor", "roughness"):
+            rec = (row.get("roles") or {}).get(role) or {}
+            if rec.get("black_inside_coverage_after"):
+                bad_black.append("%s %s=%d" % (cell["object"], role,
+                                               rec["black_inside_coverage_after"]))
+    run.gate("21 borrowed mesh == donor (mesh/pos/weights SHA1)",
+             (not bad_identity, "%d cell(s) byte-identical to the donor mesh" % len(cells)
+              if not bad_identity else ", ".join(bad_identity)))
+    run.gate("22 transferred normal B >= 0.9 and 0 black texels",
+             (not bad_normal and not bad_black,
+              ", ".join("%s B=%.3f" % (c["object"],
+                                       rows[c["object"]]["roles"]["normal"]["blue_mean"])
+                        for c in cells if c["object"] in rows) if not bad_normal and not bad_black
+              else "normal: %s; black: %s" % (", ".join(bad_normal) or "none",
+                                              ", ".join(bad_black) or "none")))
+    # GLOVESWAP4: the OTHER deliverable. The bake runs on the body-shell copy, so `fitted.blend`
+    # still carried the retired object under the live name and a reader resolving that file
+    # fingerprinted the retired mesh. It is dropped there too; prove every retired cell is gone.
+    retire_blend = run.log("fitted.blend")
+    retired_dropped = report.get("retired_dropped") or []
+    retired_absent = report.get("retired_absent") or []
+    retired_names = sorted(cell["source"] for cell in cells)
+    retired_ok = (os.path.abspath(report.get("retired_blend") or "") == os.path.abspath(retire_blend)
+                  and sorted(retired_dropped) == retired_names and not retired_absent)
+    run.gate("23 retired object dropped from fitted.blend",
+             (retired_ok, "dropped %s from %s" % (", ".join(retired_dropped) or "none",
+                                                  short(retire_blend))
+              if retired_ok else "dropped: %s; absent: %s; blend: %s"
+              % (", ".join(retired_dropped) or "none", ", ".join(retired_absent) or "none",
+                 report.get("retired_blend") or "-")))
+    try:
+        with open(ctx.fit_report, "a", encoding="utf-8") as handle:
+            handle.write("\n  --- glove texture transfer (mesh_from + bake) ---\n")
+            for cell in cells:
+                row = rows.get(cell["object"]) or {}
+                handle.write("  MESH_FROM|%s|%s|mesh=%s|normal_B=%.4f\n"
+                             % (cell["object"], cell["donor"], row.get("mesh_sha1"),
+                                ((row.get("roles") or {}).get("normal") or {}).get("blue_mean", 0.0)))
+            handle.write("  RETIRED|%s|dropped=%s|absent=%s\n"
+                         % (short(retire_blend), ",".join(retired_dropped) or "-",
+                            ",".join(retired_absent) or "-"))
+    except OSError:
+        pass
+    update_spec_methods(run.log("spec.json"), [], {"cells": []})
+    try:
+        spec_path = run.log("spec.json")
+        with open(spec_path, encoding="utf-8") as handle:
+            spec_rows = json.load(handle)
+        by_item = {}
+        for cell in cells:
+            row = rows.get(cell["object"]) or {}
+            by_item.setdefault(cell["item"], {})[cell["tag"]] = {
+                "donor": cell["donor"], "mesh_from": cell["row"].get("mesh_from"),
+                "texture_transfer": cell["row"].get("texture_transfer"),
+                "mesh_sha1": row.get("mesh_sha1"), "pos_sha1": row.get("pos_sha1"),
+                "weight_sha1": row.get("weight_sha1"),
+                "identities": row.get("identities"),
+                "roles": {role: {"out": (rec or {}).get("out"),
+                                 "out_sha1": (rec or {}).get("out_sha1"),
+                                 "size": (rec or {}).get("size")}
+                          for role, rec in (row.get("roles") or {}).items()},
+            }
+        for spec_row in spec_rows:
+            if spec_row.get("source_object") in by_item:
+                spec_row["mesh_from_result"] = by_item[spec_row["source_object"]]
+        with open(spec_path, "w", encoding="utf-8") as handle:
+            json.dump(spec_rows, handle, indent=2)
+    except (OSError, ValueError):
+        pass
+    run.note("mesh_from: %d cell(s) borrow their donor's fitted mesh; kits transfer-baked in %s"
+             % (len(cells), short(run.log("textures"))))
+    run.record(log, report_path, spec_path, run.log("textures"), ctx.fitted)
+    return cells
+
+
 def stage_shoe_cells(run, ctx, cells):
     """The rigid authored-shoe recipe, on THIS build's own equip objects.
 
@@ -2308,8 +2462,9 @@ def stage_fit(run, ctx):
     # Backpack_M/F (2,562/2,551 v) include the straps joined into the fitted object, while the
     # source `Backpack` is the 2,524-v pack alone. Re-fitting the source drops the straps and
     # floats the pack off the back (build 337). Keeping the base's own object reproduces build27.
-    fit_rows = [row for row in ctx.rows if not row.get("fit_keep")]
+    fit_rows = [row for row in ctx.rows if not row.get("fit_keep") and not row.get("mesh_from")]
     kept_rows = [row for row in ctx.rows if row.get("fit_keep")]
+    borrowed = mesh_from_cells(ctx.rows, run.bodies)
     keep = keep_cells(ctx.rows, run.bodies)
     for row in kept_rows:
         run.note("fit: %s kept from the base (fit_keep; its shipped fitted object contains geometry "
@@ -2366,6 +2521,9 @@ def stage_fit(run, ctx):
                          "all detail islands bound after the drape" % (cell["object"], cell["item"]))
         if equip:
             run.note("(dry-run) equip cell(s): %s" % ", ".join(equip))
+        for cell in borrowed:
+            run.note("(dry-run) would clone %s <- %s and transfer-bake its kit"
+                     % (cell["object"], cell["donor"]))
         for cell in keep:
             run.note("(dry-run) would stage committed %s <- %s"
                      % (cell["object"], short(cell["input_blend"] or "-")))
@@ -2484,6 +2642,10 @@ def stage_fit(run, ctx):
     # requested glove in one session (the body's hand is loaded once), so there is no per-cell launch
     # to schedule. Splitting it would re-read the same 400 MB blend once per cell to save nothing.
     stage_bodyshell_cells(run, ctx, shells)
+    # A BORROWED-MESH CELL READS THE DONOR THIS BUILD JUST DELIVERED. The body-shell pass above is
+    # where the Fire_Mans donor is produced, so the clone cannot run before it; the shoes below only
+    # replace footwear, so they are unaffected.
+    stage_mesh_from_cells(run, ctx, borrowed)
     # RIGID AUTHORED SHOES LAST: they source the authored shoe + its own textures from a recorded
     # input, and replace this build's equip object with that exact geometry.
     # NOT PARALLELISED: one launch builds every shoe cell, it must read the blend `bodyshell` just
@@ -3221,6 +3383,7 @@ def script_reach(rows=None):
     add(BAKE_ATLAS, [row["source_object"] for row in rows
                      if (row.get("atlas_source") or {}).get("mode") == "bake"])
     add(OPEN_CUFFS, [row["source_object"] for row in rows if row.get("slot") == "Hands"])
+    add(GLOVE_TRANSFER, [row["source_object"] for row in rows if row.get("mesh_from")])
     add(OPEN_MISSING, [row["source_object"] for row in rows
                        if row.get("openings") in OPEN_MISSING_KINDS])
     add(OPENINGS_PROBE, [row["source_object"] for row in rows

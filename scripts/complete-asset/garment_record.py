@@ -184,8 +184,8 @@ PINS = {
         'build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD (circ 0.995/0.995, stretch 1.10/1.06); architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/'),
     'Fire_Man_Helmet': (347,
         'build 347: M reproduced (EXACT vs shipped); F reproduced (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
-    'Fire_Mans_Gloves': (347,
-        'build 347: M body-shell (DIFFERENT vs shipped); F body-shell (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Fire_Mans_Gloves': (1047,
+        'build 1047: fingerprint EXACT vs 347 (ae8ef528.../63a14ad3...) and its 1024 shell basecolor EXACT (TEXTURES|...|EXACT|1 role(s)); stays the donor of Swat_Gloves\' borrowed mesh and keeps its shell material\'s constant metallic 0.0 / roughness 0.68. NOTE: the same recipe run from build 347\'s *fitted-bodyshell* base (build 1044) re-bakes the shell basecolor to different bytes, so the pin is 1047; user adopted ("Pin 1047"); artifacts/gloveswap4/REPORT.md'),
     'Fur_Rimmed_Jacket': (1016,
         'build 1016: the Fur `template` fit method (furpipe_template.py + 9 furpipe modules) rebuilds '
         'both bodies from Brown_Leather_Jacket build 347; stage_fit.py --cell ...|template stages the '
@@ -240,8 +240,8 @@ PINS = {
         'build 347: M from-source (DIFFERENT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
     'Swat Pants': (383,
         'build 383: full 40-item --until fit from clothes-base.blend with the committed lower-body code 752e48d86; READY, committed scorecard GOOD -> GOOD, 0 body vertices outside the cuff; architect adopted M+F; artifacts/lowerfix2/REPORT.md section 10, artifacts/loweradopt/'),
-    'Swat_Gloves': (347,
-        'build 347: M staged shipped (EXACT vs shipped); F from-source (DIFFERENT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
+    'Swat_Gloves': (1047,
+        'build 1047: borrows Fire_Mans_Gloves\' fitted mesh (mesh/position/weight SHA1 EXACT to the donor per race: M e4d931971149/ae8ef528fc5d/8b5b53f72729, F f51eed00e74d/63a14ad38dea/a6cbb2f0b12b); Swat 2048 kit transfer-baked onto the borrowed UVs. GLOVESWAP4: a mesh_from row resolves through the donor\'s delivered blend (fitted-bodyshell.blend) and the retired 937-poly object is dropped from fitted.blend; the explicit normal-transfer atlas is baked and recorded but NOT wired - measured 4.89 % back-facing nearest-source hits (lined shell, median 1.35 mm) gave cos(n_world,targetN) mean 0.851 / p05 -0.197 and rendered as mirror shards; unlinked is the proven matte look. Fire_Mans fingerprint+textures EXACT and every other glove cell EXACT; user adopted ("Pin 1047"); artifacts/gloveswap4/REPORT.md'),
     'White_Shirt': (347,
         'build 347: M reproduced (EXACT vs shipped); F staged shipped (EXACT vs shipped); EXACT (SHA1) vs build 346 for every moved cell; commit b0f920542; artifacts/adoptbuild/'),
 }
@@ -545,6 +545,21 @@ def get_build(number, builds=None):
     return BuildInfo(number, build_dir)
 
 
+def mesh_from_donor(item):
+    """The donor item a `mesh_from` row borrows its fitted mesh from, or "".
+
+    GLOVESWAP4: a `mesh_from` row (registry `mesh_from`, no `fit_method`) is not fitted at all - the
+    pipeline clones the donor cell and transfer-bakes the borrower's kit onto it. Its delivered blend
+    and its fit checks therefore belong to the DONOR, never to the borrower's own `equip` fallback.
+    """
+    try:
+        row = rm.load_items().resolve(item)
+    except (OSError, ValueError, KeyError):
+        return ""
+    donor = row.get("mesh_from") or ""
+    return donor if donor and donor != item else ""
+
+
 def registry_method(item, tag):
     """The method TODAY'S registry declares for a cell, or `equip` when it declares none."""
     try:
@@ -568,6 +583,16 @@ def build_cell_method(build, item, tag):
     """
     if build is None:
         return registry_method(item, tag)
+    donor = mesh_from_donor(item)
+    # Only a build that ran the borrow (its glove-transfer.json exists) holds the borrowed cell; an
+    # older adopted build still delivers the row's own object, so it keeps the normal resolution.
+    if donor and os.path.isfile(os.path.join(build.fit_dir, "glove-transfer.json")):
+        # A BORROWED CELL IS DELIVERED WHERE ITS DONOR WAS. `stage_mesh_from_cells` runs after the
+        # body-shell pass and writes into `ctx.fitted` - i.e. into `fitted-bodyshell.blend` when the
+        # donor is a body-shell cell. Without this the row falls back to `equip` and the record (and
+        # `--verify-records`) reads `fitted.blend`, which still holds the RETIRED object under the
+        # live name. Resolve through the donor instead of guessing from the borrower's empty recipe.
+        return build_cell_method(build, donor, tag)
     entry = (build.spec_by_item or {}).get(item) or {}
     cell = (entry.get("fit_method") or {}).get(tag)
     method = cell.get("method") if isinstance(cell, dict) else (
@@ -665,8 +690,15 @@ def committed_cell_blend(rec, tag, builds=None):
 
 def body_checks(build, item):
     out = {}
+    donor = mesh_from_donor(item)
     for body in BODIES:
         rows = build.checks.get((body, item), [])
+        if not rows and donor:
+            # GLOVESWAP4: a `mesh_from` cell is a byte copy of the donor's fitted object, so the
+            # fit never runs its per-body checks and the report has no `Male/Female <Item>:` lines
+            # for it. The donor's rows ARE its rows (same mesh) - inherit them instead of recording
+            # a misleading 0/0 with no evidence.
+            rows = build.checks.get((body, donor), [])
         failing = [check for check, status, _ in rows if status != "OK"]
         passed = sum(1 for _, status, _ in rows if status == "OK")
         out[body] = {"passed": passed, "expected": len(rows), "failing": failing,
@@ -1516,6 +1548,12 @@ def build_records(builds, retopo, shipped, committed=None):
         expected = expected_per_body(item)
         picked = pick(item, builds, row_args, shipped.get(item), expected, committed, geo_cache)
         number = picked["build"]
+        # A BORROWED CELL HAS NO CHECKS OF ITS OWN, so its rows come from the donor's report. Say so
+        # instead of reporting the spec-only evidence the borrower's empty recipe would imply.
+        picked_checks_source = picked.get("checks_source", picked["evidence"])
+        donor = mesh_from_donor(item)
+        if donor and picked_checks_source == "spec.json only":
+            picked_checks_source = "report (inherited from %s)" % donor
         # THE DELIVERED OBJECT, FROM THE METHOD THE BUILD RAN. A body-shell/shoe cell is delivered in
         # `fitted-bodyshell.blend`; every other method in `fitted.blend`. The mapping comes from
         # `pipeline.DELIVERED_BLEND`, so the record cannot drift from the staging table. The row-level
@@ -1596,7 +1634,7 @@ def build_records(builds, retopo, shipped, committed=None):
             "good_build_fit_args": (picked.get("fit_args") or ""),
             "fit_args_source": (_fit_args_source_for(number, item, builds)),
             "checks": strip_rows(picked_checks),
-            "checks_source": picked.get("checks_source", picked["evidence"]),
+            "checks_source": picked_checks_source,
             "failing": list(dict.fromkeys(list(picked["failing"]) + pin_failing)),
             "spec": picked["spec"],
             "fitted_blend": blend,

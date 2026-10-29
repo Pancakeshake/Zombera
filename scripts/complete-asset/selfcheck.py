@@ -3396,6 +3396,41 @@ def check_record_delivered_blends():
     check("record: the shipped-match evidence is frozen at build 347",
           record.SHIPPED_MATCH_MAX == 347, str(record.SHIPPED_MATCH_MAX))
 
+    # GLOVESWAP4: a `mesh_from` cell has no fit method of its own. Its object is a byte copy of the
+    # donor's and is saved where the donor was delivered, so the record must resolve the DONOR's
+    # method and inherit the donor's check rows - never fall back to the borrower's `equip`.
+    class _BorrowBuild:
+        number = 1047
+        stage = {}
+        fit_dir = ""
+        spec_by_item = {
+            "Fire_Mans_Gloves": {"fit_method": {"M": {"method": "bodyshell"},
+                                                "F": {"method": "bodyshell"}}},
+            "Swat_Gloves": {"fit_method": {"M": {}, "F": {}}},
+        }
+        checks = {("Male", "Fire_Mans_Gloves"): [("borrowed donor check", "OK", "")],
+                  ("Female", "Fire_Mans_Gloves"): [("borrowed donor check", "OK", "")]}
+
+    donor = record.mesh_from_donor("Swat_Gloves")
+    # Only a build that ran the borrow holds the borrowed cell: its fit dir has glove-transfer.json.
+    # A build without it (e.g. the old Swat pin 347) keeps the row's own resolution.
+    own = record.build_cell_method(_BorrowBuild, "Swat_Gloves", "M")
+    with tempfile.TemporaryDirectory() as tmp:
+        open(os.path.join(tmp, "glove-transfer.json"), "w").close()
+        _BorrowBuild.fit_dir = tmp
+        inherited = record.build_cell_method(_BorrowBuild, "Swat_Gloves", "M")
+        _BorrowBuild.fit_dir = ""
+    check("record mesh_from: %s borrows its donor's delivered method" % (donor or "?"),
+          donor == "Fire_Mans_Gloves" and inherited == "bodyshell",
+          "donor=%s method=%s" % (donor or "-", inherited))
+    check("record mesh_from: a build that did not run the borrow keeps the row's own method",
+          own == "equip", "method=%s" % own)
+    borrowed = record.body_checks(_BorrowBuild, "Swat_Gloves")
+    check("record mesh_from: the borrowed cell inherits the donor's check rows",
+          borrowed["Male"]["passed"] == 1 and borrowed["Female"]["passed"] == 1,
+          "M=%d/%d F=%d/%d" % (borrowed["Male"]["passed"], borrowed["Male"]["expected"],
+                               borrowed["Female"]["passed"], borrowed["Female"]["expected"]))
+
     payload = json.load(open(os.path.join(HERE, "garment_records.json"), encoding="utf-8"))
     builds = {}
     cells, bad = 0, []
@@ -3833,6 +3868,73 @@ def check_strap_conform():
           and shoe_strap.max_in_mask([], []) == 0.0, "5.0")
 
 
+def check_glove_transfer():
+    """GLOVESWAP2: the borrowed-mesh cell, its new keys, and the script that implements them.
+
+    The pipeline side is pure data + one new script, so these checks pin the contract without a
+    Blender launch: exactly one row borrows, it borrows the right donor, the retired fit keys are
+    gone, the alias still resolves, and every refusal the validator promises actually fires.
+    """
+    row = items.resolve("Swat_Gloves")
+    check("glove_transfer: Swat_Gloves borrows Fire_Mans_Gloves",
+          row.get("mesh_from") == "Fire_Mans_Gloves", repr(row.get("mesh_from")))
+    check("glove_transfer: the transfer is the proved bake",
+          row.get("texture_transfer") == "bake" and row.get("texture_source") == "Swat_Gloves",
+          "%r / %r" % (row.get("texture_transfer"), row.get("texture_source")))
+    check("glove_transfer: the old fit keys are gone",
+          not row.get("fit_method") and not row.get("keep_selected")
+          and not row.get("glove_conform") and not row.get("glove_xform")
+          and row.get("source_method") is False,
+          "fit_method=%r keep=%r glove_conform=%r source_method=%r"
+          % (row.get("fit_method"), row.get("keep_selected"), row.get("glove_conform"),
+             row.get("source_method")))
+    check("glove_transfer: the deprecated alias still resolves to the new cell",
+          items.resolve("Black_Armoured_Gloves")["mesh_from"] == "Fire_Mans_Gloves",
+          "Black_Armoured_Gloves -> Swat_Gloves")
+    check("glove_transfer: Swat_Gloves M is no longer a staged body",
+          "Swat_Gloves" not in items.KEEP_SELECTED_BODIES
+          and "Swat_Gloves" not in items.KEEP_SELECTED, repr(sorted(items.KEEP_SELECTED_BODIES)))
+    check("glove_transfer: it is the only borrowing row",
+          [n for n in items.ITEMS if items.ITEMS[n].get("mesh_from")] == ["Swat_Gloves"],
+          ", ".join(n for n in items.ITEMS if items.ITEMS[n].get("mesh_from")))
+    cells = pipeline.mesh_from_cells([row], ["Male", "Female"])
+    check("glove_transfer: both races get the race-suffixed donor",
+          [c["object"] for c in cells] == ["Swat_Gloves_M", "Swat_Gloves_F"]
+          and [c["donor"] for c in cells] == ["Fire_Mans_Gloves_M", "Fire_Mans_Gloves_F"],
+          ", ".join("%s<-%s" % (c["object"], c["donor"]) for c in cells))
+    check("glove_transfer: the bake script is registered and reaches only the borrowing row",
+          os.path.isfile(pipeline.GLOVE_TRANSFER)
+          and set(pipeline.script_reach()[pipeline.GLOVE_TRANSFER]) == {"Swat_Gloves"},
+          os.path.basename(pipeline.GLOVE_TRANSFER))
+    bad = [
+        ("unknown donor", dict(mesh_from="Not_An_Item", texture_transfer="bake")),
+        ("a self borrow", dict(mesh_from="Swat_Gloves", texture_transfer="bake")),
+        ("a chain", dict(mesh_from="Fire_Mans_Gloves", texture_transfer="bake",
+                         fit_method={"M": ("bodyshell", "")})),
+        ("the rejected UV transfer", dict(mesh_from="Fire_Mans_Gloves", texture_transfer="uv")),
+        ("a foreign kit", dict(mesh_from="Fire_Mans_Gloves", texture_transfer="bake",
+                               texture_source="Fire_Mans_Gloves")),
+        ("a fit key", dict(mesh_from="Fire_Mans_Gloves", texture_transfer="bake",
+                           glove_xform="0.4; 0,0,0")),
+    ]
+    refused = []
+    for label, patch in bad:
+        probe = dict(row)
+        probe.update(patch)
+        try:
+            items.validate(probe)
+            refused.append(label)
+        except items.ItemError:
+            pass
+    check("glove_transfer: every invalid borrow is refused", not refused,
+          ", ".join(refused) or "%d cases" % len(bad))
+    src = open(pipeline.GLOVE_TRANSFER, encoding="utf-8").read()
+    check("glove_transfer: the script proves identity + transfers the normal explicitly",
+          '"identities"' in src and "BVHTree.FromPolygons" in src
+          and "normal_space" not in src and "bake(type=\"EMIT\")" in src,
+          "identity + nearest-surface normal, EMIT colour bakes")
+
+
 def main():
     print("=" * 96)
     print("COMPLETE ASSET PIPELINE - self-checks")
@@ -3882,6 +3984,7 @@ def main():
     check_strap_conform()
     print("\n-- welded-shell detail bind (Police_Shirt)")
     check_detail_bind()
+    check_glove_transfer()
     print("\n-- authored atlas rebind")
     check_detail_atlas()
     print("\n-- record mechanisms")
