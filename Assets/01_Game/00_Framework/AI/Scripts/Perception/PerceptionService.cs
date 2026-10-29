@@ -174,10 +174,11 @@ namespace Zombera.AI.Perception
             WorldSeed = unchecked((int)ResolveSeed());
             _lightSource = new DayNightPerceptionLightSource();
             _navMeshPath = new NavMeshPath();
-            _sightHits = new RaycastHit[16];
+            _sightHits = new RaycastHit[32];
+            _portalHits = new RaycastHit[32];
             _soundHits = new RaycastHit[16];
-            _sightBlockers = new PerceptionBlockerKind[16];
-            _sightBlockerFactors = new float[16];
+            _sightBlockers = new PerceptionBlockerKind[32];
+            _sightBlockerFactors = new float[32];
             _soundBlockers = new PerceptionBlockerKind[16];
             _soundBlockerFactors = new float[16];
             _navCornerBuffer = new Vector3[64];

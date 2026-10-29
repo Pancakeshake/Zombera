@@ -171,13 +171,14 @@ namespace Zombera.AI.Perception
             var distance = delta.magnitude;
             if (distance <= 0.01f) return 1f;
 
+            var cast = PerceptionCast.Sound(_occlusionMask);
             var hitCount = Physics.RaycastNonAlloc(
                 origin,
                 delta / distance,
                 _soundHits,
                 distance,
-                _occlusionMask,
-                QueryTriggerInteraction.Ignore);
+                cast.Mask,
+                cast.Triggers);
 
             var blockerCount = CollectBlockers(_soundHits, hitCount, _soundBlockers, _soundBlockerFactors, false);
             return PerceptionOcclusionRules.SoundTransmission(_soundBlockers, _soundBlockerFactors, blockerCount, Tuning);

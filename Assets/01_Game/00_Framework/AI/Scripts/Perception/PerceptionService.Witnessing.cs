@@ -163,7 +163,7 @@ namespace Zombera.AI.Perception
             var exposure = BuildExposure(actor);
             if (SightModel.ConeFactor(in fullSense, exposure.Position, 1f, Tuning) <= 0f) return 0f;
 
-            var transmission = SightTransmission(observerPosition, targetPosition);
+            var transmission = SightTransmission(observerPosition, targetPosition, ref budget);
             return ApplyWeatherFog(SightModel.Visibility(in fullSense, in exposure, transmission, Tuning));
         }
 

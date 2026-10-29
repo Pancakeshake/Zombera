@@ -191,7 +191,7 @@ namespace Zombera.AI.Perception
             // Over budget: keep the last computed visibility instead of dropping the pair or paying a ray.
             if (!budget.TryConsume()) return LastVisibilityOf(sense.Id, exposure.Id);
 
-            var transmission = SightTransmission(observerPosition, targetPosition);
+            var transmission = SightTransmission(observerPosition, targetPosition, ref budget);
             return ApplyWeatherFog(SightModel.Visibility(in sense, in exposure, transmission, Tuning));
         }
 

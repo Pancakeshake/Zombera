@@ -11,7 +11,10 @@ namespace Zombera.AI.Perception
         DoorClosed = 2,
         Solid = 3,
 
-        /// <summary>A collider carrying an <see cref="IPerceptionOccluder" /> (window, shutter, tent wall).</summary>
+        /// <summary>
+        ///     A collider carrying an <see cref="IPerceptionOccluder" /> (window glass, shutter, closed door proxy),
+        ///     or a hit point that answers as a sight portal on the world-space provider.
+        /// </summary>
         Occluder = 4
     }
 
