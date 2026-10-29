@@ -1,9 +1,0 @@
-{
-    "runtimeOptions":  {
-                           "framework":  {
-                                             "version":  "10.0.0",
-                                             "name":  "Microsoft.NETCore.App"
-                                         },
-                           "tfm":  "net10.0"
-                       }
-}
