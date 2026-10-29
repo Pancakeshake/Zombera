@@ -289,6 +289,7 @@ namespace Zombera.World
                 entry.Datas.Add(data);
                 entry.Instances.Add(instance);
                 entry.LoadedFromCache.Add(cached != null);
+                entry.AgentTypeIds.Add(agentTypeId);
                 anyInstance = true;
 
                 if (cached == null)

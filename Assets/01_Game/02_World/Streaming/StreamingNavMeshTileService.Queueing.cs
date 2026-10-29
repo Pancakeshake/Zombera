@@ -21,6 +21,7 @@ namespace Zombera.World
         private void QueueTileBake(WorldTileInfo tile)
         {
             if (tile.Terrain == null) return;
+            if (!IsTileContentFinalForRegionBake(tile)) return;
 
             var coord = tile.Coord;
             _tileBakeVersions[coord] = _nextTileBakeVersion++;
@@ -292,6 +293,8 @@ namespace Zombera.World
 
         private void RemoveTile(WorldTileCoord coord)
         {
+            FailRegionRebakeForRemovedTile(coord);
+
             if (_pendingAsyncTileBakes.TryGetValue(coord, out var pending))
                 CancelPendingAsyncTileBakeInternal(coord, pending);
 
@@ -310,10 +313,15 @@ namespace Zombera.World
             // permitted to avoid data loss") - which used to spray an error per cached tile on every teardown.
             // Removing the instance above is what actually unregisters the geometry; the in-memory data built by a
             // bake still has to be released, so only that half is destroyed.
+            //
+            // A REGION UPDATE OWNS ITS DATA UNTIL ITS ASYNC OP FINISHES. Destroying that object here while
+            // NavMeshBuilder still writes to it is a use-after-free; the region tick destroys it instead, once
+            // the operation reports done.
             for (var i = 0; i < entry.Datas.Count; i++)
             {
                 if (entry.Datas[i] == null) continue;
                 if (i < entry.LoadedFromCache.Count && entry.LoadedFromCache[i]) continue;
+                if (IsDataOwnedByInFlightRegionBake(entry.Datas[i])) continue;
 
                 Destroy(entry.Datas[i]);
             }

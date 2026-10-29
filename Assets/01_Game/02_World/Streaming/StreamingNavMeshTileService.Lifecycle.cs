@@ -73,6 +73,7 @@ namespace Zombera.World
             _pendingTileBakeSet.Clear();
             _pendingTileByCoord.Clear();
             CancelAllPendingAsyncTileBakes();
+            ClearRegionRebakeState();
             RemoveAllTiles();
         }
 
@@ -86,6 +87,7 @@ namespace Zombera.World
             }
 
             ProcessQueuedTileBakes();
+            TickRegionRebakes();
             ProcessSeamLinkQueue();
         }
     }

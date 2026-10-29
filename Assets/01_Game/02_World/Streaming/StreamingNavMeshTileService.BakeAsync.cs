@@ -119,6 +119,7 @@ namespace Zombera.World
 
                 pending.Entry.Datas.Add(data);
                 pending.Entry.Instances.Add(instance);
+                pending.Entry.AgentTypeIds.Add(agentTypeId);
                 pending.Operations.Add(operation);
             }
 

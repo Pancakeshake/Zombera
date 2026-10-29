@@ -98,6 +98,7 @@ namespace Zombera.World
             if (!useBakedNavMeshCache || agentTypeIds.Count == 0) return false;
 
             _cachedTileScratch.Clear();
+            _cachedTileAgentTypeScratch.Clear();
             foreach (var agentTypeId in agentTypeIds)
             {
                 var cached = TryLoadCachedTileNavMesh(coord, agentTypeId, expectedBounds);
@@ -105,10 +106,12 @@ namespace Zombera.World
                 {
                     // Undo the partial lookup so the caller's counters describe one decision, not a half-hit.
                     _cachedTileScratch.Clear();
+                    _cachedTileAgentTypeScratch.Clear();
                     return false;
                 }
 
                 _cachedTileScratch.Add(cached);
+                _cachedTileAgentTypeScratch.Add(agentTypeId);
             }
 
             var entry = new TileNavInstances();
@@ -120,9 +123,11 @@ namespace Zombera.World
                 entry.Datas.Add(_cachedTileScratch[i]);
                 entry.Instances.Add(instance);
                 entry.LoadedFromCache.Add(true);
+                entry.AgentTypeIds.Add(_cachedTileAgentTypeScratch[i]);
             }
 
             _cachedTileScratch.Clear();
+            _cachedTileAgentTypeScratch.Clear();
             if (entry.Instances.Count == 0) return false;
 
             _tiles[coord] = entry;
@@ -131,6 +136,7 @@ namespace Zombera.World
         }
 
         private readonly List<NavMeshData> _cachedTileScratch = new(4);
+        private readonly List<int> _cachedTileAgentTypeScratch = new(4);
 
         /// <summary>
         ///     Loads the cached bake for one tile and agent type, or null when there is none for the current

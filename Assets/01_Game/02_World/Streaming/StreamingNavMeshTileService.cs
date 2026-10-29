@@ -224,6 +224,9 @@ namespace Zombera.World
             public readonly List<NavMeshData> Datas = new(4);
             public readonly List<NavMeshDataInstance> Instances = new(4);
 
+            /// <summary>Parallel to <see cref="Datas" />: the agent type each registered NavMeshData belongs to.</summary>
+            public readonly List<int> AgentTypeIds = new(4);
+
             /// <summary>
             ///     Parallel to <see cref="Datas" />: true when that entry is a CACHE asset rather than a bake this
             ///     session produced. Tracked per entry because a tile can hold several agent types, and only the

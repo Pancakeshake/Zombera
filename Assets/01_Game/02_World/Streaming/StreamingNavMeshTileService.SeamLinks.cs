@@ -136,6 +136,9 @@ namespace Zombera.World
         /// </summary>
         private void OnTileNavMeshRegistered(WorldTileCoord coord)
         {
+            // The region-rebake bookkeeping must run even when seam links are switched off.
+            OnTileRegisteredForRegionRebake(coord);
+
             if (!CanMaintainSeamLinks) return;
 
             EnqueueSeamEdgeWithNeighbour(coord, new WorldTileCoord(coord.X - 1, coord.Z));

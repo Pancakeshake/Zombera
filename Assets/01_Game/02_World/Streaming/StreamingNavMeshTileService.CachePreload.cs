@@ -30,8 +30,13 @@ namespace Zombera.World
             if (!worldTileStream.TryGetTile(coord, out var tile)) return false;
             if (!IsTileTerrainActive(tile)) return false;
 
-            // Already live: never remove/re-add it under standing agents.
+            // Already live: never remove/re-add it under standing agents - and a live tile must not be
+            // deferred, or a provider answering about it would create a timeout for work already done.
             if (_tiles.ContainsKey(coord)) return true;
+
+            // A content provider that is still re-applying saved structures/heights owns this tile: skip it
+            // now and re-enter through this same method on NotifyTileContentFinal (or on the timeout).
+            if (!IsTileContentFinalForRegionBake(tile)) return false;
 
             if (TryRegisterCachedTileNavMesh(tile)) return true;
 
@@ -86,6 +91,14 @@ namespace Zombera.World
             {
                 var tile = candidates[i];
                 if (_tiles.ContainsKey(tile.Coord)) continue;
+
+                // A tile a content provider still owns stays in the caller's list so the ordinary streaming
+                // path (or the release hook) can pick it up once the provider is done.
+                if (!IsTileContentFinalForRegionBake(tile))
+                {
+                    candidates[kept++] = tile;
+                    continue;
+                }
 
                 if (runPreload && TryRegisterCachedTileNavMesh(tile))
                 {
