@@ -107,7 +107,7 @@ namespace Zombera.Characters
             // Friendly-fire guard: skip targets on the same faction. A non-Unit target (door, barricade,
             // destructible) has no faction and stays attackable.
             if (enableFriendlyFireGuard && _selfUnit != null && targetUnit != null
-                && !FactionManager.AreUnitsHostile(_selfUnit, targetUnit))
+                && !CombatPermission.CanAttack(_selfUnit, targetUnit))
                 return false;
 
             if (requireLineOfSight && !HasLineOfSightTo(target)) return true;

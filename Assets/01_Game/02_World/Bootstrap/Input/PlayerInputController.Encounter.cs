@@ -13,6 +13,7 @@ using Zombera.Factions;
 using Zombera.Inventory;
 using Zombera.Systems.Digging;
 using Zombera.UI;
+using Zombera.Wanted;
 
 #endregion
 
@@ -61,7 +62,7 @@ namespace Zombera.Systems
             }
 
             var target = ResolveEncounterStartTarget(preferredTarget);
-            if (!IsValidEncounterTarget(target))
+            if (!IsValidChosenEncounterTarget(target))
             {
                 _pendingEncounterTarget = null;
                 return false;
@@ -110,7 +111,7 @@ namespace Zombera.Systems
 
         private Unit ResolveEncounterStartTarget(Unit preferredTarget)
         {
-            return IsValidEncounterTarget(preferredTarget) ? preferredTarget : FindNearestEncounterTarget();
+            return IsValidChosenEncounterTarget(preferredTarget) ? preferredTarget : FindNearestEncounterTarget();
         }
 
 
@@ -178,6 +179,7 @@ namespace Zombera.Systems
 
         private void TickPendingEncounterJoin()
         {
+            TickForceAttackIntents();
             if (IsMoveOrderFacingSuppressed())
             {
                 _pendingEncounterTarget = null;
@@ -192,7 +194,7 @@ namespace Zombera.Systems
 
             if (_pendingEncounterTarget == null) return;
 
-            if (!IsValidEncounterTarget(_pendingEncounterTarget) || playerUnit == null || !playerUnit.IsAlive)
+            if (!IsValidChosenEncounterTarget(_pendingEncounterTarget) || playerUnit == null || !playerUnit.IsAlive)
             {
                 _pendingEncounterTarget = null;
                 return;
@@ -255,20 +257,33 @@ namespace Zombera.Systems
         {
             if (target == null) return false;
 
-            var preferredDistance = GetPreferredEncounterStartDistance();
             var toTarget = target.transform.position - transform.position;
             toTarget.y = 0f;
-            return toTarget.sqrMagnitude <= preferredDistance * preferredDistance;
+
+            // The agent counts itself "arrived" within UnitController.ArrivalTolerance of the approach
+            // point, so it can legally stop outside the preferred distance. Include that slack; the rule
+            // clamps the widened limit to EngageRange, the manager's own start limit.
+            var arrivalSlack = unitController != null ? unitController.ArrivalTolerance : 0f;
+            return EncounterStartDistanceRule.IsWithinStartDistance(
+                toTarget.magnitude,
+                GetPreferredEncounterStartDistance(),
+                arrivalSlack,
+                GetEngageRange());
         }
 
 
         private float GetPreferredEncounterStartDistance()
         {
-            var engageRange = encounterManager != null
+            var distanceFactor = Mathf.Clamp(preferredEncounterStartDistanceFactor, 0.1f, 1f);
+            return Mathf.Max(0.2f, GetEngageRange() * distanceFactor);
+        }
+
+
+        private float GetEngageRange()
+        {
+            return encounterManager != null
                 ? encounterManager.EngageRange
                 : Zombera.Combat.CombatTuningConfig.EngageRangeOr(1.9f);
-            var distanceFactor = Mathf.Clamp(preferredEncounterStartDistanceFactor, 0.1f, 1f);
-            return Mathf.Max(0.2f, engageRange * distanceFactor);
         }
 
 
@@ -299,7 +314,7 @@ namespace Zombera.Systems
 
             if (_combatFacingAssistTarget == null) return;
 
-            if (!IsValidEncounterTarget(_combatFacingAssistTarget) || Time.time > _combatFacingAssistExpiresAt)
+            if (!IsValidChosenEncounterTarget(_combatFacingAssistTarget) || Time.time > _combatFacingAssistExpiresAt)
             {
                 _combatFacingAssistTarget = null;
                 _combatFacingAssistExpiresAt = 0f;

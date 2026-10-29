@@ -5,6 +5,8 @@ using UnityEngine.InputSystem;
 using Zombera.Characters;
 using Zombera.Factions;
 
+using Zombera.Combat;
+
 namespace Zombera.Systems
 {
     public sealed partial class SelectionManager
@@ -54,7 +56,7 @@ namespace Zombera.Systems
             if (!requireHostileTargetsForAttack) return true;
 
             if (sourceUnit == null) return true;
-            return FactionManager.AreUnitsHostile(sourceUnit, targetUnit);
+            return CombatPermission.CanAttack(sourceUnit, targetUnit);
         }
 
         private bool IsSelectedSquadUnit(Unit targetUnit)

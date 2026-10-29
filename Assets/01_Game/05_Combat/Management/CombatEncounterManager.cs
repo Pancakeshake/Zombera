@@ -336,7 +336,7 @@ namespace Zombera.Combat
 
             if (!initiator.IsAlive || !target.IsAlive) return false;
 
-            if (!FactionManager.AreUnitsHostile(initiator, target)) return false;
+            if (!CombatPermission.CanAttack(initiator, target)) return false;
 
             var engageRangeSqr = EngageRange * EngageRange;
             var distanceSqr = (initiator.transform.position - target.transform.position).sqrMagnitude;

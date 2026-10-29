@@ -104,6 +104,13 @@ namespace Zombera.Characters
                 : Mathf.Max(_agent != null ? _agent.stoppingDistance : stoppingDistance, 0.35f);
         }
 
+        /// <summary>
+        ///     Maximum distance from a move target at which this controller counts the order as arrived.
+        ///     The encounter-start check includes this slack so the point the agent actually stops at
+        ///     still counts as within the preferred start distance.
+        /// </summary>
+        public float ArrivalTolerance => ResolveActiveArrivalTolerance();
+
         private Vector3 ResolveNavMeshMoveDestination(Vector3 worldPosition)
         {
             var sampleInput = worldPosition;

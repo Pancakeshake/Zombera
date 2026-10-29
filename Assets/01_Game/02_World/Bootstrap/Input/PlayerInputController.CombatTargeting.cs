@@ -84,6 +84,7 @@ namespace Zombera.Systems
 
         private bool TryHandleHostileTargetEngagement(Unit preferredTarget)
         {
+            GrantForceAttackIntentsIfRequested(preferredTarget);
             _suppressCombatFacingUntilMoveOrderCompletes = false;
 
             if (TryIssueSelectedSquadAttack(preferredTarget))
@@ -250,6 +251,7 @@ namespace Zombera.Systems
             if (!requireHostileTargetsForCursorAndClick) return true;
 
             var candidateUnit = candidateHealth.GetComponentInParent<Unit>();
+            if (IsForceAttackCursorTarget(candidateUnit)) return true;
             return IsValidEncounterTarget(candidateUnit);
         }
     }

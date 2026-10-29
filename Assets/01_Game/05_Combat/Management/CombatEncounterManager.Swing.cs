@@ -31,7 +31,7 @@ namespace Zombera.Combat
         {
             if (attacker == null || defender == null || attacker == defender) return false;
             if (!attacker.IsAlive || !defender.IsAlive) return false;
-            if (!FactionManager.AreUnitsHostile(attacker, defender)) return false;
+            if (!CombatPermission.CanAttack(attacker, defender)) return false;
 
             var unitKey = attacker.GetInstanceID();
             var profile = ResolveSwingProfile(attacker);

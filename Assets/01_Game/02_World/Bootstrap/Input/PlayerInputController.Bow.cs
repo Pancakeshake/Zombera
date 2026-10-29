@@ -64,7 +64,7 @@ namespace Zombera.Systems
         {
             if (IsBowRangedModeActive()
                 && _activeBowRangedTarget != null
-                && IsValidEncounterTarget(_activeBowRangedTarget))
+                && IsValidChosenEncounterTarget(_activeBowRangedTarget))
                 return true;
 
             if (_activeBowRangedTarget != null || IsBowShotCharging) ClearBowRangedCombatState(true);
@@ -119,7 +119,7 @@ namespace Zombera.Systems
 
         private void StartBowRangedCombat(Unit target)
         {
-            if (!enableBowRangedCombatState || !IsBowRangedModeActive() || !IsValidEncounterTarget(target)) return;
+            if (!enableBowRangedCombatState || !IsBowRangedModeActive() || !IsValidChosenEncounterTarget(target)) return;
 
             if (ResolveEncounterManager() != null && playerUnit != null && encounterManager.IsUnitInEncounter(playerUnit))
                 encounterManager.TryDisengageUnit(playerUnit, "player-bow-ranged");
@@ -141,7 +141,7 @@ namespace Zombera.Systems
 
         private void QueueBowShot()
         {
-            if (_activeBowRangedTarget == null || !IsValidEncounterTarget(_activeBowRangedTarget)) return;
+            if (_activeBowRangedTarget == null || !IsValidChosenEncounterTarget(_activeBowRangedTarget)) return;
 
             if (!IsReadyToInitiateBowAim(_activeBowRangedTarget)) return;
 
@@ -160,7 +160,7 @@ namespace Zombera.Systems
 
         private bool IsReadyToInitiateBowAim(Unit target)
         {
-            if (target == null || !IsValidEncounterTarget(target)) return false;
+            if (target == null || !IsValidChosenEncounterTarget(target)) return false;
 
             if (unitController != null)
             {
@@ -183,7 +183,7 @@ namespace Zombera.Systems
         {
             if (!IsBowShotCharging || !IsBowChargeComplete()) return;
 
-            if (_activeBowRangedTarget == null || !IsValidEncounterTarget(_activeBowRangedTarget))
+            if (_activeBowRangedTarget == null || !IsValidChosenEncounterTarget(_activeBowRangedTarget))
             {
                 IsBowShotCharging = false;
                 _bowQueuedRapidFire = false;
