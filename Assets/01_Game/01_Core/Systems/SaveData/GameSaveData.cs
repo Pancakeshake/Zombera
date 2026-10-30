@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine.Serialization;
+using Zombera.Wanted.Host;
 
 namespace Zombera.Core
 {
@@ -30,6 +31,9 @@ namespace Zombera.Core
         public JobSystemSaveData jobs = new();
         public FactionSystemSaveData factions = new();
         public HouseOwnershipSaveData houseOwnership = new();
+
+        /// <summary>Wanted stars and police-response state (WantedSaveProvider).</summary>
+        public WantedSaveData wanted = new();
 
         /// <summary>PopulationSavePayload document: seed + world time + one delta per city. Empty when not booted.</summary>
         public string populationState = string.Empty;

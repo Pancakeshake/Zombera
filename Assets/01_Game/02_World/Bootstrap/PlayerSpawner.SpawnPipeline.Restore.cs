@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.AI;
 using Zombera.Characters;
 using Zombera.Systems;
+using Zombera.Wanted.Host;
 
 namespace Zombera.Characters
 {
@@ -76,6 +77,7 @@ namespace Zombera.Characters
                 if (unit == SpawnedPlayer) continue;
                 if (unit.Health != null && unit.Health.IsDead) continue;
 
+                if (PoliceOfficerTag.IsOfficer(unit)) continue;
                 if (unit.Role == UnitRole.SquadMember || unit.Role == UnitRole.Survivor)
                     count++;
             }

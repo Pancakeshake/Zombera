@@ -7,5 +7,6 @@ namespace Zombera.Factions
         public const string BanditRaiders = "bandit.raiders";
         public const string SurvivorNeutral = "survivor.neutral";
         public const string SettlementIronhaven = "settlement.ironhaven";
+        public const string LawPolice = "law.police";
     }
 }

@@ -4,6 +4,7 @@ using UnityEngine;
 using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Inventory;
+using Zombera.Wanted.Host;
 
 namespace Zombera.Systems
 {
@@ -47,7 +48,7 @@ namespace Zombera.Systems
                         CaptureUnitState(unit, saveData.player);
                         if (unit.Inventory != null) saveData.inventory = BuildInventorySaveData(unit.Inventory);
                         break;
-                    case UnitRole.SquadMember or UnitRole.Survivor:
+                    case UnitRole.SquadMember or UnitRole.Survivor when !PoliceOfficerTag.IsOfficer(unit):
                         TryCaptureSquadMember(unit, saveData, false);
                         break;
                 }

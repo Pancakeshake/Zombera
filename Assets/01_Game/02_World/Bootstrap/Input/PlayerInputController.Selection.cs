@@ -13,6 +13,7 @@ using Zombera.Combat;
 using Zombera.Inventory;
 using Zombera.Systems.Digging;
 using Zombera.UI;
+using Zombera.Wanted.Host;
 
 #endregion
 
@@ -251,7 +252,8 @@ namespace Zombera.Systems
 
             member = unit.GetComponent<SquadMember>();
 
-            if (member == null && unit.Role is UnitRole.Player or UnitRole.SquadMember or UnitRole.Survivor)
+            if (member == null && !PoliceOfficerTag.IsOfficer(unit)
+                && unit.Role is UnitRole.Player or UnitRole.SquadMember or UnitRole.Survivor)
             {
                 member = unit.gameObject.AddComponent<SquadMember>();
                 member.RefreshReferences();

@@ -5,6 +5,7 @@ using Zombera.Combat;
 using Zombera.Core;
 using Zombera.Inventory;
 using Zombera.UI.Menus.CharacterCreation;
+using Zombera.Wanted.Host;
 
 namespace Zombera.Systems
 {
@@ -49,6 +50,7 @@ namespace Zombera.Systems
         private void TryCaptureSquadMember(Unit unit, GameSaveData saveData, bool fromSquadRoster)
         {
             if (unit == null || unit.Health == null) return;
+            if (PoliceOfficerTag.IsOfficer(unit)) return;
             if (!fromSquadRoster && unit.Role == UnitRole.Player) return;
 
             if (fromSquadRoster && unit.Role == UnitRole.Player)

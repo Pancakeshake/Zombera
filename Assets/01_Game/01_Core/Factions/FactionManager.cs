@@ -370,6 +370,12 @@ namespace Zombera.Factions
                 "A fortified settlement known for cautious trade.",
                 FactionCategory.Trader, FactionDiplomacyState.Friendly, 40, true,
                 new Color(0.28f, 0.42f, 0.58f)));
+
+            RegisterBuiltIn(FactionDefinition.CreateRuntime(
+                FactionIds.LawPolice, "City Police",
+                "The municipal police force. It answers crimes while the city still has law.",
+                FactionCategory.Survivor, FactionDiplomacyState.Neutral, 0, true,
+                new Color(0.16f, 0.29f, 0.52f)));
         }
 
         private void RegisterBuiltIn(FactionDefinition definition)

@@ -6,6 +6,7 @@ using Zombera.Combat;
 using Zombera.Core;
 using Zombera.Inventory;
 using Zombera.UI.Menus.CharacterCreation;
+using Zombera.Wanted.Host;
 
 namespace Zombera.Systems
 {
@@ -60,7 +61,8 @@ namespace Zombera.Systems
             var allUnits = unitManager.GetAllActiveUnits(_unitBuffer);
             foreach (var unit in allUnits)
             {
-                if (unit != null && (unit.Role == UnitRole.SquadMember || unit.Role == UnitRole.Survivor))
+                if (unit != null && !PoliceOfficerTag.IsOfficer(unit)
+                    && (unit.Role == UnitRole.SquadMember || unit.Role == UnitRole.Survivor))
                 {
                     availableUnits.Add(unit);
                 }
@@ -152,6 +154,7 @@ namespace Zombera.Systems
                 var unit = allUnits[i];
                 if (unit == null) continue;
                 if (unit.Role != UnitRole.SquadMember && unit.Role != UnitRole.Survivor) continue;
+                if (PoliceOfficerTag.IsOfficer(unit)) continue;
                 candidates.Add(unit);
             }
 

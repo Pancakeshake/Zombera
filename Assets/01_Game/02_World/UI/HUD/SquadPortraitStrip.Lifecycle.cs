@@ -10,6 +10,7 @@ using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Systems;
 using Zombera.UI.SquadManagement;
+using Zombera.Wanted.Host;
 
 #endregion
 
@@ -239,6 +240,7 @@ namespace Zombera.UI
             {
                 if (u == null) continue;
                 if (!u.IsAlive) continue;
+                if (PoliceOfficerTag.IsOfficer(u)) continue;
                 if (!BelongsOnSquadRoster(u.Role)) continue;
 
                 var unitKey = GetUnitKey(u);

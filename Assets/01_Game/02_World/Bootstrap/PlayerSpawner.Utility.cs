@@ -17,6 +17,7 @@ using Zombera.Systems;
 using Zombera.UI;
 using Zombera.World;
 using Zombera.World.CityPipeline.WorldBuilder.Tiles;
+using Zombera.Wanted.Host;
 using Random = UnityEngine.Random;
 
 #endregion
@@ -271,6 +272,7 @@ namespace Zombera.Characters
         private static SquadMember EnsureSquadMemberForControllableUnit(Unit unit)
         {
             if (unit == null) return null;
+            if (PoliceOfficerTag.IsOfficer(unit)) return null;
 
             if (unit.Role is not (UnitRole.Player or UnitRole.SquadMember or UnitRole.Survivor))
                 return null;
@@ -314,6 +316,7 @@ namespace Zombera.Characters
             // Spawn-time safety: allow the freshly spawned player to become controllable
             // even if IsAlive has not flipped true yet this frame.
             if (unit == SpawnedPlayer) return true;
+            if (PoliceOfficerTag.IsOfficer(unit)) return false;
 
             if (!unit.IsAlive) return false;
 
