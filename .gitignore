@@ -194,3 +194,6 @@ clothes-fit/
 # Baked NavMesh tile cache: a pipeline output (QueueNavMesh writes it on every world build), kept local, never committed.
 # The folder .meta is included so a clean clone has no orphan meta.
 /Assets/01_Game/02_World/Streaming/Resources/NavMeshTiles*
+
+# Offline street-dress lab build output (about 20,000 generated files)
+tools/offline-world/street-dress/build/
