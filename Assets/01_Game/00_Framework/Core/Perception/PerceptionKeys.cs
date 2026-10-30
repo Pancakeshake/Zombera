@@ -9,6 +9,7 @@ namespace Zombera.Perception
         private const long UnitKind = 0L;
         private const long PersonKind = 1L;
         private const long HouseKind = 2L;
+        private const long VehicleKind = 3L;
 
         public static long Unit(int id) => Key(UnitKind, id);
 
@@ -16,6 +17,9 @@ namespace Zombera.Perception
 
         /// <summary>Key of a registered house, for property crimes (burglary / trespass / vandalism).</summary>
         public static long House(int houseId) => Key(HouseKind, houseId);
+
+        /// <summary>Key of a vehicle (the host's stable VehicleKey), the victim of a vehicle theft.</summary>
+        public static long Vehicle(int vehicleKey) => Key(VehicleKind, vehicleKey);
 
         private static long Key(long kind, int id) => (kind << 32) | (uint)id;
     }

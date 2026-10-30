@@ -6,6 +6,8 @@
 // IsTakedown: Melee publishes CombatTickResolvedEvent with IsTakedown = true only on a FAILED or degraded
 // takedown. StealthActions already recorded that act's Assassination / Knockout witnesses, so the tick is
 // skipped here — otherwise one botched takedown would also be witnessed as an Assault.
+// VEHICLES: a run-over kill is reported from VehicleHitEvent (PerceptionService.Vehicles.cs); whichever of that
+// and this death event arrives first reports the one Murder, and the other is deduped.
 using UnityEngine;
 using Zombera.AI.Perception.Actions;
 using Zombera.Characters;
@@ -21,8 +23,10 @@ namespace Zombera.AI.Perception
 
         private void SubscribeCombatWitness()
         {
-            // The knockout-wake handler shares this bus lifecycle (PerceptionService.Knockout.cs).
+            // The knockout-wake and vehicle handlers share this bus lifecycle
+            // (PerceptionService.Knockout.cs, PerceptionService.Vehicles.cs).
             SubscribeKnockout();
+            SubscribeVehicles();
             if (_combatWitnessSubscribed) return;
 
             var bus = CoreEventBus.Instance;
@@ -36,6 +40,7 @@ namespace Zombera.AI.Perception
         private void UnsubscribeCombatWitness()
         {
             UnsubscribeKnockout();
+            UnsubscribeVehicles();
             if (!_combatWitnessSubscribed) return;
 
             _combatWitnessSubscribed = false;
@@ -85,6 +90,8 @@ namespace Zombera.AI.Perception
             if (!IsWorldState(CurrentGameState())) return;
 
             var victim = death.UnitObject != null ? death.UnitObject.GetComponent<Unit>() : null;
+            // A run-over already reported this death as Murder from its VehicleHitEvent.
+            if (IsRecentVehicleKill(victim)) return;
             var killer = ResolveKillerUnit(death.DamageSource);
 
             var hostile = killer != null && victim != null && FactionManager.AreUnitsHostile(killer, victim);
@@ -102,6 +109,7 @@ namespace Zombera.AI.Perception
                 death.PersonId,
                 victim != null ? victim.gameObject.GetInstanceID() : 0);
             ReportWitnessableAct(killer, WitnessKind.Murder, death.Position, victimKey);
+            RememberMurderReported(victim, killer);
         }
 
         /// <summary>DamageSource -> the killer Unit. Only called on a death event, so the parent walk is rare.</summary>

@@ -56,6 +56,7 @@ namespace Zombera.Perception
         public float NoiseRadiusDoor = 6f;
         public float NoiseRadiusGlassBreak = 20f;
         public float NoiseRadiusHorn = 40f;
+        public float NoiseRadiusEngine = 20f;
         public float NoiseRadiusVoice = 12f;
         public float NoiseRadiusExplosion = 80f;
         public float NoiseRadiusGeneric = 8f;

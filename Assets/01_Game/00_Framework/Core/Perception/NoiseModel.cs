@@ -57,6 +57,7 @@ namespace Zombera.Perception
                 case NoiseKind.Door: return t.NoiseRadiusDoor;
                 case NoiseKind.GlassBreak: return t.NoiseRadiusGlassBreak;
                 case NoiseKind.Horn: return t.NoiseRadiusHorn;
+                case NoiseKind.Engine: return t.NoiseRadiusEngine;
                 case NoiseKind.Voice: return t.NoiseRadiusVoice;
                 case NoiseKind.Explosion: return t.NoiseRadiusExplosion;
                 default: return t.NoiseRadiusGeneric;

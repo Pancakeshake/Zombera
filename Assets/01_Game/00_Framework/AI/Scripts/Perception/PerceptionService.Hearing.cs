@@ -3,6 +3,7 @@
 using UnityEngine;
 using UnityEngine.AI;
 using Zombera.Characters;
+using Zombera.Characters.Vehicles;
 using Zombera.Core;
 using Zombera.Interiors;
 using Zombera.Perception;
@@ -85,6 +86,8 @@ namespace Zombera.AI.Perception
             {
                 var unit = _footstepUnitBuffer[i];
                 if (!IsStealthMover(unit)) continue;
+                // A seated driver makes engine noise, not footsteps.
+                if (VehicleOccupancy.IsSeated(unit)) continue;
 
                 var stats = unit.Stats;
                 // Rain masks footsteps only: a shower shortens the radius, it never muffles other noises.
@@ -210,6 +213,10 @@ namespace Zombera.AI.Perception
                 case NoiseType.Gunshot: return NoiseKind.Gunshot;
                 case NoiseType.Explosion: return NoiseKind.Explosion;
                 case NoiseType.Voice: return NoiseKind.Voice;
+                case NoiseType.Engine: return NoiseKind.Engine;
+                case NoiseType.Horn: return NoiseKind.Horn;
+                // A crash is breaking glass and metal.
+                case NoiseType.Crash: return NoiseKind.GlassBreak;
                 default: return NoiseKind.Generic;
             }
         }

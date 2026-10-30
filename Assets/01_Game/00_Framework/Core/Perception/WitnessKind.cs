@@ -19,6 +19,12 @@ namespace Zombera.Perception
         Assault = 7,
 
         /// <summary>A kill of a non-zombie (Wanted maps this to CrimeKind.Murder).</summary>
-        Murder = 8
+        Murder = 8,
+
+        /// <summary>Taking a vehicle that is not yours (Wanted maps this to its vehicle-theft crime).</summary>
+        VehicleTheft = 9,
+
+        /// <summary>Taking a police or armed-response vehicle (Wanted maps this to its vehicle-theft crime).</summary>
+        PoliceVehicleTheft = 10
     }
 }

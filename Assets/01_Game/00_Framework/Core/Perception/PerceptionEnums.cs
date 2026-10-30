@@ -29,7 +29,8 @@ namespace Zombera.Perception
         GlassBreak = 5,
         Horn = 6,
         Voice = 7,
-        Explosion = 8
+        Explosion = 8,
+        Engine = 9
     }
 
     /// <summary>The three thieving action kinds.</summary>
