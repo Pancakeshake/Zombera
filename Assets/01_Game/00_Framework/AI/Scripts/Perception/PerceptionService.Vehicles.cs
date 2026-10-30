@@ -1,6 +1,6 @@
 // PerceptionService — vehicle perception: taking a car that is not yours is a witnessed theft (a police or
-// armed-response vehicle is the worse kind), pulling its previous occupant out is an assault, a run-over is
-// an Assault or a Murder, and a hotwire's car alarm is a heard Horn noise.
+// armed-response vehicle is the worse kind), pulling its previous occupant out is an assault, a run-over (of a
+// unit or a street civilian) is an Assault or a Murder, and a hotwire's car alarm is a heard Horn noise.
 //
 // Subscription rides SubscribeCombatWitness/UnsubscribeCombatWitness, the same bus lifecycle as every other
 // handler; both ends clear the run-over / death dedupe memories because GameTime restarts between sessions.
@@ -81,9 +81,16 @@ namespace Zombera.AI.Perception
 
         private void OnVehicleHit(VehicleHitEvent hit)
         {
-            if (hit.Driver == null || hit.Victim == null) return;
+            if (hit.Driver == null) return;
             if (!IsWorldState(CurrentGameState())) return;
 
+            if (hit.IsCivilian)
+            {
+                ReportCivilianRunOver(hit);
+                return;
+            }
+
+            if (hit.Victim == null) return;
             if (!hit.Killed)
             {
                 ReportHitAssault(hit.Driver, hit.Victim, hit.Point);
@@ -115,6 +122,19 @@ namespace Zombera.AI.Perception
                 victimId);
             ReportWitnessableAct(driver, WitnessKind.Murder, hit.Point, victimKey);
             _vehicleKillVictims.Record(victimId, TargetIdOf(driver), driver, GameTime);
+        }
+
+        /// <summary>
+        ///     A street civilian has no Unit, and the crowd releases its body before the event is published, so
+        ///     there is no person to key it by: the victim key is 0, the anonymous-civilian key a pickpocket uses.
+        ///     No UnitDeathEvent follows a civilian, so the run-over / death dedupe does not apply.
+        /// </summary>
+        private void ReportCivilianRunOver(VehicleHitEvent hit)
+        {
+            if (!VehicleWitnessRules.TryCivilianRunOverKind(true, IsZombie(hit.Driver), hit.Killed, out var kind))
+                return;
+
+            ReportWitnessableAct(hit.Driver, kind, hit.Point, 0L);
         }
 
         private void OnVehicleAlarm(VehicleAlarmEvent alarm)

@@ -1,5 +1,5 @@
-// Vehicle perception core: theft classification, append-only kind values, the engine noise radius and the
-// vehicle witness key.
+// Vehicle perception core: theft and civilian run-over classification, append-only kind values, the engine noise
+// radius and the vehicle witness key.
 using NUnit.Framework;
 using Zombera.Perception;
 
@@ -34,6 +34,29 @@ namespace Zombera.Tests.Perception
         {
             Assert.That(VehicleWitnessRules.TryTheftKind(true, true, true, out var kind), Is.True);
             Assert.That(kind, Is.EqualTo(WitnessKind.PoliceVehicleTheft));
+        }
+
+        [Test]
+        public void TryCivilianRunOverKindIgnoresADriverlessCarAndAZombieDriver()
+        {
+            Assert.That(VehicleWitnessRules.TryCivilianRunOverKind(false, false, true, out var kind), Is.False);
+            Assert.That(kind, Is.EqualTo(WitnessKind.Assault));
+            Assert.That(VehicleWitnessRules.TryCivilianRunOverKind(true, true, true, out kind), Is.False);
+            Assert.That(kind, Is.EqualTo(WitnessKind.Assault));
+        }
+
+        [Test]
+        public void TryCivilianRunOverKindReportsAKnockdownAsAssault()
+        {
+            Assert.That(VehicleWitnessRules.TryCivilianRunOverKind(true, false, false, out var kind), Is.True);
+            Assert.That(kind, Is.EqualTo(WitnessKind.Assault));
+        }
+
+        [Test]
+        public void TryCivilianRunOverKindReportsAKillAsMurder()
+        {
+            Assert.That(VehicleWitnessRules.TryCivilianRunOverKind(true, false, true, out var kind), Is.True);
+            Assert.That(kind, Is.EqualTo(WitnessKind.Murder));
         }
 
         [Test]

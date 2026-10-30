@@ -1,5 +1,5 @@
-// Pure vehicle-witness rules: which entry into a vehicle is a reported theft, and the window that folds a
-// run-over kill and its UnitDeathEvent into one Murder.
+// Pure vehicle-witness rules: which entry into a vehicle is a reported theft, what a civilian run-over is, and
+// the window that folds a run-over kill and its UnitDeathEvent into one Murder.
 namespace Zombera.Perception
 {
     public static class VehicleWitnessRules
@@ -18,6 +18,20 @@ namespace Zombera.Perception
             if (!hasDriver || !stolen) return false;
 
             kind = isPoliceVehicle ? WitnessKind.PoliceVehicleTheft : WitnessKind.VehicleTheft;
+            return true;
+        }
+
+        /// <summary>
+        ///     Classifies a run-over of a street civilian (no Unit, never hostile, never a zombie): a kill is a
+        ///     Murder, anything less an Assault. A driverless car or a zombie at the wheel commits no crime; false
+        ///     leaves <paramref name="kind" /> on <see cref="WitnessKind.Assault" /> (the ignored value).
+        /// </summary>
+        public static bool TryCivilianRunOverKind(bool hasDriver, bool driverIsZombie, bool killed, out WitnessKind kind)
+        {
+            kind = WitnessKind.Assault;
+            if (!hasDriver || driverIsZombie) return false;
+
+            if (killed) kind = WitnessKind.Murder;
             return true;
         }
     }
