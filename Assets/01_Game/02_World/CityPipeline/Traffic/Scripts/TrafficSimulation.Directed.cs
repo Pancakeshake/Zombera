@@ -118,6 +118,8 @@ namespace Zombera.World.Traffic
             _arrived.Clear();
             _directedFailures.Clear();
             _failedDirectedIds.Clear();
+            // A carjack between steps queued its failure already; surface it in this step's list.
+            PublishPendingDirectedFailures();
         }
 
         /// <summary>

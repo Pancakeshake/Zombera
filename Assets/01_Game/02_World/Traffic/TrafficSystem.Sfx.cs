@@ -26,7 +26,27 @@ namespace Zombera.World.Traffic
                 return false;
             }
 
-            var agent = _cars[index];
+            return TryBuildSnapshot(_cars[index], out car);
+        }
+
+        /// <summary>
+        ///     Copies the bound car with <paramref name="carId" />, looked up through the id map (no scan).
+        ///     Same snapshot and failure rules as <see cref="TryGetActiveCar" />: false when the id is
+        ///     unknown, unbound or the instance is gone.
+        /// </summary>
+        public bool TryGetCarById(int carId, out TrafficCarSnapshot car)
+        {
+            if (!_carsById.TryGetValue(carId, out var agent))
+            {
+                car = default;
+                return false;
+            }
+
+            return TryBuildSnapshot(agent, out car);
+        }
+
+        private static bool TryBuildSnapshot(TrafficCarAgent agent, out TrafficCarSnapshot car)
+        {
             if (agent.Instance == null)
             {
                 car = default;

@@ -399,6 +399,16 @@ namespace Zombera.World.Traffic
 
         private void RemoveCarAt(int index, TrafficDespawnReason reason)
         {
+            RemoveCarAt(index, reason, reportDespawn: true);
+        }
+
+        /// <summary>
+        ///     Frees a car exactly like a despawn (reservation, spacing/neighbour state, free list) and
+        ///     optionally publishes the despawn event. <paramref name="reportDespawn" /> is false for a
+        ///     carjack: the host keeps the instance, so it must never appear in the recycle list.
+        /// </summary>
+        private void RemoveCarAt(int index, TrafficDespawnReason reason, bool reportDespawn)
+        {
             var car = _cars[index];
             _cars.RemoveAt(index);
             ReturnedTotal++;
@@ -409,7 +419,7 @@ namespace Zombera.World.Traffic
                 car.ReservationLaneId = -1;
             }
 
-            _despawned.Add(new TrafficDespawnEvent(car.Id, reason));
+            if (reportDespawn) _despawned.Add(new TrafficDespawnEvent(car.Id, reason));
             _free.Push(car);
         }
 

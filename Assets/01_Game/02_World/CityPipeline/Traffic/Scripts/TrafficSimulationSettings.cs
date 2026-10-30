@@ -216,7 +216,10 @@ namespace Zombera.World.Traffic
         DeadEndRecycle = 3,
 
         /// <summary>A directed car could not re-route after its route broke.</summary>
-        DirectedFailed = 4
+        DirectedFailed = 4,
+
+        /// <summary>A carjack took the car out of the simulation; never published in the despawn list.</summary>
+        Detached = 5
     }
 
     /// <summary>A directed car reached its goal and parked at the kerb.</summary>
