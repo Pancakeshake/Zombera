@@ -15,8 +15,8 @@ namespace Zombera.Audio.Tests
         {
             var expected = ReadMappingCues();
             var actual = ReadManifestCues().Keys;
-            Assert.That(expected.Count, Is.EqualTo(40), "mapping.md rows (33 v1+A1 + 5 A2 + 2 A3)");
-            Assert.That(actual.Count, Is.EqualTo(40), "manifest cues (38 live + Melee.Parry + Melee.BlockBreak)");
+            Assert.That(expected.Count, Is.EqualTo(41), "mapping.md rows (33 v1+A1 + 5 A2 + 2 A3 + Vehicle.Crash)");
+            Assert.That(actual.Count, Is.EqualTo(41), "manifest cues (40 live + Vehicle.Crash)");
             CollectionAssert.AreEquivalent(expected, actual);
         }
 
@@ -43,6 +43,7 @@ namespace Zombera.Audio.Tests
         [TestCase("Thunder.Strike", "_thunderStrike")]
         [TestCase("Melee.Parry", "_meleeParry")]
         [TestCase("Melee.BlockBreak", "_meleeBlockBreak")]
+        [TestCase("Vehicle.Crash", "_vehicleCrash")]
         public void CueFieldName_MatchesSerializedLibraryField(string cue, string expected)
         {
             Assert.That(SfxContentBuilder.CueFieldName(cue), Is.EqualTo(expected));

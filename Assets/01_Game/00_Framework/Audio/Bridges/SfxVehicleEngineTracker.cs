@@ -11,7 +11,7 @@ namespace Zombera.Audio
     ///     live loop from the snapshot speed. Honks are event-driven, so no car state is polled for them.
     /// </summary>
     [AddComponentMenu("Zombera/Audio/Sfx Vehicle Engine Tracker")]
-    public sealed class SfxVehicleEngineTracker : MonoBehaviour
+    public sealed partial class SfxVehicleEngineTracker : MonoBehaviour
     {
         private const int VehicleCapacity = 32;
         private const int LoopTableCapacity = 64;
@@ -19,6 +19,7 @@ namespace Zombera.Audio
         private const int CandidateBike = 1;
         private const string TagEngine = "vehicle.engine";
         private const string TagHorn = "vehicle.horn";
+        private const string TagCrash = "vehicle.crash";
 
         [SerializeField] [Min(1f)] private float _pollHz = 4f;
         [SerializeField] [Min(0f)] private float _radius = 70f;
@@ -49,8 +50,16 @@ namespace Zombera.Audio
         private float _nextListenerResolveTime;
         private int _pickedCount;
 
+        private void OnEnable()
+        {
+            SfxVehicleOneShots.HornRequested += OnVehicleHorn;
+            SfxVehicleOneShots.CrashRequested += OnVehicleCrash;
+        }
+
         private void OnDisable()
         {
+            SfxVehicleOneShots.HornRequested -= OnVehicleHorn;
+            SfxVehicleOneShots.CrashRequested -= OnVehicleCrash;
             StopAllLoops();
             Unsubscribe();
             _pickedCount = 0;
@@ -65,7 +74,7 @@ namespace Zombera.Audio
                 StopAllLoops();
             }
 
-            if (traffic == null || !GameplayActive())
+            if (!GameplayActive() || (traffic == null && SfxEngineSources.Count == 0))
             {
                 StopAllLoops();
                 return;
@@ -91,6 +100,9 @@ namespace Zombera.Audio
             var listenerPosition = _listener != null ? _listener.position : transform.position;
             var carCount = FillCars(traffic, listenerPosition);
             var bikeCount = FillBikes(traffic, listenerPosition);
+            var sourceCount = FillSources();
+            AppendSourceCandidates(_sourceSnapshot, sourceCount, listenerPosition, _radius * _radius,
+                _carCandidates, carCount, _bikeCandidates, bikeCount, out carCount, out bikeCount);
             var maxCars = Mathf.Clamp(_maxCars, 0, _carPicked.Length);
             var maxBikes = Mathf.Clamp(_maxBikes, 0, _bikePicked.Length);
             var cars = SfxNearestSelector.Select(listenerPosition, _carCandidates, carCount, maxCars, _carPicked);
@@ -108,6 +120,7 @@ namespace Zombera.Audio
         private int FillCars(TrafficSystem traffic, Vector3 listenerPosition)
         {
             var count = 0;
+            if (traffic == null) return 0;
             var radiusSqr = _radius * _radius;
             var total = traffic.ActiveCarCount;
             for (var i = 0; i < total && count < _carCandidates.Length; i++)
@@ -127,6 +140,7 @@ namespace Zombera.Audio
         private int FillBikes(TrafficSystem traffic, Vector3 listenerPosition)
         {
             var count = 0;
+            if (traffic == null) return 0;
             var radiusSqr = _radius * _radius;
             var total = traffic.ActiveCarCount;
             for (var i = 0; i < total && count < _bikeCandidates.Length; i++)
@@ -179,9 +193,7 @@ namespace Zombera.Audio
             {
                 if (!TryFindPicked(_startIds[i], out var candidate)) continue;
                 if (service == null || _library == null) continue;
-                var cue = _library.Get(candidate.Kind == CandidateBike
-                    ? SfxCueKind.BikeEngineLoop
-                    : SfxCueKind.CarEngineLoop);
+                var cue = _library.Get(CueKindFor(candidate));
                 if (cue == null) continue;
                 var follow = TransformFor(candidate);
                 if (follow == null) continue;
@@ -226,6 +238,12 @@ namespace Zombera.Audio
 
         private float SpeedFor(SfxCandidate candidate)
         {
+            if (candidate.Kind == CandidateSourceKind)
+            {
+                var source = SourceFor(candidate);
+                return source != null ? source.SpeedMetersPerSecond : 0f;
+            }
+
             if (candidate.Payload < 0) return 0f;
             if (candidate.Kind == CandidateBike)
                 return candidate.Payload < _bikeSnapshots.Length
@@ -238,6 +256,12 @@ namespace Zombera.Audio
 
         private Transform TransformFor(SfxCandidate candidate)
         {
+            if (candidate.Kind == CandidateSourceKind)
+            {
+                var source = SourceFor(candidate);
+                return source != null ? source.Transform : null;
+            }
+
             if (candidate.Payload < 0) return null;
             if (candidate.Kind == CandidateBike)
                 return candidate.Payload < _bikeSnapshots.Length
@@ -277,10 +301,29 @@ namespace Zombera.Audio
 
         private void OnCarHonked(int carId, Vector3 position)
         {
+            PlayHorn(position);
+        }
+
+        private void OnVehicleHorn(Vector3 position)
+        {
+            PlayHorn(position);
+        }
+
+        private void PlayHorn(Vector3 position)
+        {
             var service = ResolveService();
             if (service == null || _library == null) return;
             var cue = _library.Get(SfxCueKind.CarHorn);
             if (cue != null) service.Play(cue, position, TagHorn);
+        }
+
+        private void OnVehicleCrash(Vector3 position, float intensity01)
+        {
+            if (intensity01 <= 0f) return;
+            var service = ResolveService();
+            if (service == null || _library == null) return;
+            var cue = _library.Get(SfxCueKind.VehicleCrash);
+            if (cue != null) service.Play(cue, position, TagCrash, intensity01);
         }
 
         private static bool GameplayActive()

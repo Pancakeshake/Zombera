@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Zombera.Audio
 {
-    /// <summary>Every cue authored for v1, A1, A2 and A3, plus <see cref="None" /> for unmapped branches.</summary>
+    /// <summary>Every cue authored for v1, A1, A2 and A3, plus the v3j player-vehicle crash.</summary>
     public enum SfxCueKind
     {
         None = 0,
@@ -45,10 +45,11 @@ namespace Zombera.Audio
         ThunderStrike,
         ThunderDistant,
         MeleeParry,
-        MeleeBlockBreak
+        MeleeBlockBreak,
+        VehicleCrash
     }
 
-    /// <summary>Scene-visible index of the 33 v1 + A1 cues, 5 A2 weather cues and 2 A3 combat cues.</summary>
+    /// <summary>Scene-visible index of the 33 v1 + A1 cues, 5 A2 weather cues, 2 A3 combat cues and the v3j crash.</summary>
     [CreateAssetMenu(menuName = "Zombera/Audio/Sfx Cue Library", fileName = "SfxCueLibrary")]
     public sealed class SfxCueLibrary : ScriptableObject
     {
@@ -92,6 +93,7 @@ namespace Zombera.Audio
         [SerializeField] private SfxCue _thunderDistant;
         [SerializeField] private SfxCue _meleeParry;
         [SerializeField] private SfxCue _meleeBlockBreak;
+        [SerializeField] private SfxCue _vehicleCrash;
 
         public SfxCue FootstepConcrete => _footstepConcrete;
         public SfxCue FootstepDirt => _footstepDirt;
@@ -133,6 +135,7 @@ namespace Zombera.Audio
         public SfxCue ThunderDistant => _thunderDistant;
         public SfxCue MeleeParry => _meleeParry;
         public SfxCue MeleeBlockBreak => _meleeBlockBreak;
+        public SfxCue VehicleCrash => _vehicleCrash;
 
         /// <summary>Switch lookup: no dictionary and no allocation.</summary>
         public SfxCue Get(SfxCueKind kind)
@@ -179,6 +182,7 @@ namespace Zombera.Audio
                 case SfxCueKind.ThunderDistant: return _thunderDistant;
                 case SfxCueKind.MeleeParry: return _meleeParry;
                 case SfxCueKind.MeleeBlockBreak: return _meleeBlockBreak;
+                case SfxCueKind.VehicleCrash: return _vehicleCrash;
                 default: return null;
             }
         }

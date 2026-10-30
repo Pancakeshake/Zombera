@@ -52,3 +52,4 @@ MonoBehaviour:
   _thunderDistant: {fileID: 11400000, guid: c423fc3f2a1586c439b30c949dfb3e4c, type: 2}
   _meleeParry: {fileID: 11400000, guid: 444aec3beb4ce5f43a2a249fea30ce21, type: 2}
   _meleeBlockBreak: {fileID: 11400000, guid: 40a99d2c490f21f4a9613aa59ed07879, type: 2}
+  _vehicleCrash: {fileID: 11400000, guid: cfbb97d77d975de42b55bdb05326a6af, type: 2}

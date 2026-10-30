@@ -79,6 +79,7 @@ namespace Zombera.Audio
             _bus.Subscribe<UnitTurnedEvent>(OnTurned);
             _bus.Subscribe<SquadCommandIssuedEvent>(OnCommand);
             SubscribeDirectControl(_bus);
+            SubscribeStealth(_bus);
             _busSubscribed = true;
         }
 
@@ -102,6 +103,7 @@ namespace Zombera.Audio
                 _bus.Unsubscribe<UnitTurnedEvent>(OnTurned);
                 _bus.Unsubscribe<SquadCommandIssuedEvent>(OnCommand);
                 UnsubscribeDirectControl(_bus);
+                UnsubscribeStealth(_bus);
             }
 
             if (_worldSubscribed)

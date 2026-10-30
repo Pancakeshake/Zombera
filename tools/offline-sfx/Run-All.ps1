@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h, v3i, live).
+    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h, v3i, v3j, live, v3f-live, v3fj).
     No Unity, no dotnet test.
 
       -Stage v1 (default) reads artifacts\sfx\stage; -Stage v2a reads stage-v2a; -Stage v2b reads stage-v2b;
@@ -17,10 +17,21 @@
       stage-v3h\mapping.md (38 rows); no harness-only stub is needed (v3h has no stealth/weapon partial).
       -Stage v3i reads stage-v3i (live folders + v3e + block/break wiring) and points ZOMBERA_SFX_MAPPING at
       stage-v3i\mapping.md (40 rows).
+      -Stage v3j reads stage-v3j (live folders + player-vehicle engine sources, horn/crash and Vehicle.Crash)
+      and points ZOMBERA_SFX_MAPPING at stage-v3j\mapping.md (41 rows).
       -Stage live compiles and tests the CURRENT live Assets\...\Audio folders as-is (no patches), with
-      ZOMBERA_SFX_MAPPING unset (the manifest test then reads the live 38-row artifacts\sfx\mapping.md).
+      ZOMBERA_SFX_MAPPING unset (the manifest test then reads the live 40-row artifacts\sfx\mapping.md).
+      -Stage v3f-live copies the CURRENT live Audio, Editor\Audio and Tests\EditMode\Audio folders into
+      runs\v3f-live\snapshot (deleted first), git-inits that scratch repo and applies
+      artifacts\sfx\apply\sfx-v3f.diff (loud failure if it does not apply), then compiles and tests exactly
+      like -Stage live, with no stealth stub and ZOMBERA_SFX_MAPPING unset.
+      -Stage v3fj copies the CURRENT live Audio, Editor\Audio and Tests\EditMode\Audio folders into
+      runs\v3fj\snapshot (deleted first), git-inits that scratch repo and applies BOTH
+      artifacts\sfx\apply\sfx-v3f.diff and then artifacts\sfx\apply\sfx-v3j.diff (loud failure if either
+      does not apply), then compiles and tests like -Stage live with ZOMBERA_SFX_MAPPING pointing at
+      artifacts\sfx\stage-v3j\mapping.md (41 rows) and no harness-only stub.
 
-      v3i and live additionally compile-check every AgentScripts\sfx\*.cs against the stage assemblies
+      v3i, v3j, v3f-live, v3fj and live additionally compile-check every AgentScripts\sfx\*.cs against the stage assemblies
       (one build per file; a run_script body is compiled inside a generated method).
 
       -RunRootOverride <path> redirects every build/log/test output (and the legacy test root) under that path,
@@ -38,7 +49,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'live')] [string]$Stage = 'v1',
+    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'live', 'v3f-live', 'v3fj')] [string]$Stage = 'v1',
     [string]$RunRootOverride = ''
 )
 
@@ -46,13 +57,42 @@ $ErrorActionPreference = 'Stop'
 $labRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = (Resolve-Path (Join-Path $labRoot '..\..')).Path
 $compileRoot = Join-Path $labRoot 'compile'
+# Resolve the override up front: v3f-live/v3fj derive their snapshot root from the run root, so an
+# override must be known before that snapshot is built (otherwise it would still write runs\<stage>\snapshot).
+$runRootOverridePath = if ([string]::IsNullOrWhiteSpace($RunRootOverride)) {
+    ''
+}
+else {
+    [System.IO.Path]::GetFullPath($(if ([System.IO.Path]::IsPathRooted($RunRootOverride)) {
+        $RunRootOverride
+    }
+    else {
+        Join-Path $repoRoot $RunRootOverride
+    }))
+}
 if ($Stage -eq 'v3i') {
     $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3i'
     $runRoot = Join-Path $repoRoot 'artifacts\sfx\runs\v3i'
 }
+elseif ($Stage -eq 'v3j') {
+    $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3j'
+    $runRoot = Join-Path $repoRoot 'artifacts\sfx\runs\v3j'
+}
 elseif ($Stage -eq 'live') {
     $stageRoot = $repoRoot
     $runRoot = Join-Path $repoRoot 'artifacts\sfx\runs\live'
+}
+elseif ($Stage -eq 'v3fj') {
+    $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+        Join-Path $repoRoot 'artifacts\sfx\runs\v3fj'
+    }
+    $stageRoot = Join-Path $runRoot 'snapshot'
+}
+elseif ($Stage -eq 'v3f-live') {
+    $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+        Join-Path $repoRoot 'artifacts\sfx\runs\v3f-live'
+    }
+    $stageRoot = Join-Path $runRoot 'snapshot'
 }
 elseif ($Stage -eq 'v3h') {
     $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3h'
@@ -98,13 +138,8 @@ else {
     $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage'
     $runRoot = Join-Path $repoRoot 'artifacts\sfx\runs\v1b'
 }
-if (-not [string]::IsNullOrWhiteSpace($RunRootOverride)) {
-    $runRoot = [System.IO.Path]::GetFullPath($(if ([System.IO.Path]::IsPathRooted($RunRootOverride)) {
-        $RunRootOverride
-    }
-    else {
-        Join-Path $repoRoot $RunRootOverride
-    }))
+if ($runRootOverridePath) {
+    $runRoot = $runRootOverridePath
 }
 $buildRoot = Join-Path $runRoot 'build'
 $logRoot = Join-Path $runRoot 'logs'
@@ -162,6 +197,72 @@ function Test-AssemblyTypeName([string]$AssemblyPath, [string]$TypeName) {
     return $text.IndexOf($TypeName, [StringComparison]::Ordinal) -ge 0
 }
 
+# v3f-live/v3fj: rebuild a snapshot from the CURRENT live audio folders, then prove and apply the given
+# delta(s) in order (v3f-live = sfx-v3f.diff; v3fj = sfx-v3f.diff then sfx-v3j.diff). The scratch repo is
+# git-initialised so every patch is validated by git itself; a failed check or apply throws (never silently
+# tests an unpatched copy). Only the three live folders are copied.
+function Initialize-LiveSfxSnapshot([string]$RepoRootPath, [string]$SnapshotRoot,
+    [string]$RunRootPath, [string[]]$DiffPaths) {
+    $snapshot = [System.IO.Path]::GetFullPath($SnapshotRoot)
+    $guardRoot = [System.IO.Path]::GetFullPath($RunRootPath)
+    if (-not $snapshot.StartsWith($guardRoot + [System.IO.Path]::DirectorySeparatorChar,
+            [StringComparison]::OrdinalIgnoreCase)) {
+        throw "refusing to touch a snapshot outside the run root $guardRoot`: $snapshot"
+    }
+
+    if (Test-Path -LiteralPath $snapshot) {
+        Remove-Item -LiteralPath $snapshot -Recurse -Force
+    }
+
+    $folders = @(
+        'Assets\01_Game\00_Framework\Audio',
+        'Assets\Editor\Audio',
+        'Assets\Tests\EditMode\Audio'
+    )
+    foreach ($relative in $folders) {
+        $source = Join-Path $RepoRootPath $relative
+        if (-not (Test-Path -LiteralPath $source)) { throw "live folder missing: $source" }
+        $destination = Join-Path $snapshot $relative
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+        Copy-Item -LiteralPath $source -Destination $destination -Recurse -Force
+    }
+
+    $initOutput = & git -C $snapshot init 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw ("git init failed in ${snapshot}:`n" + ($initOutput -join "`n"))
+    }
+
+    $applied = @()
+    foreach ($diffPath in $DiffPaths) {
+        $diffName = Split-Path -Leaf $diffPath
+        $checkOutput = & git -C $snapshot apply --check $diffPath 2>&1
+        $checkExit = $LASTEXITCODE
+        if ($checkExit -ne 0) {
+            throw ("$diffName does not apply to the live snapshot (check exit $checkExit):`n" +
+                ($checkOutput -join "`n"))
+        }
+
+        $applyOutput = & git -C $snapshot apply $diffPath 2>&1
+        $applyExit = $LASTEXITCODE
+        if ($applyExit -ne 0) {
+            throw ("$diffName failed to apply to the live snapshot (apply exit $applyExit):`n" +
+                ($applyOutput -join "`n"))
+        }
+
+        # git status collapses untracked directories in a never-committed scratch repo, so count the diff's
+        # own paths instead rather than reporting "1 changed entry".
+        $numstat = @(& git -C $snapshot apply --numstat $diffPath 2>&1 | Where-Object { $_ -match '\S' })
+        $applied += [pscustomobject]@{
+            Diff = $diffPath
+            CheckExit = $checkExit
+            ApplyExit = $applyExit
+            ChangedFiles = $numstat.Count
+        }
+    }
+
+    return [pscustomobject]@{ Root = $snapshot; Applied = $applied }
+}
+
 # v3i/live: compile-check every AgentScripts\sfx\*.cs, one build per file. A run_script body (top-level
 # statements, no type declaration) is compiled inside a generated method, exactly as run_script wraps it.
 function Invoke-AgentSfxProbeAllBuilds([string]$StageRootPath, [string]$BuildRootPath, [string]$ProbeLogRoot) {
@@ -211,8 +312,29 @@ function Invoke-AgentSfxProbeAllBuilds([string]$StageRootPath, [string]$BuildRoo
 }
 
 if ($Stage -eq 'live') {
-    # Live folders as-is: the manifest test must fall back to the live 38-row artifacts\sfx\mapping.md.
+    # Live folders as-is: the manifest test must fall back to the live 40-row artifacts\sfx\mapping.md.
     $env:ZOMBERA_SFX_MANIFEST = Join-Path $repoRoot 'Assets\Editor\Audio\sfx-manifest.json'
+    Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
+    Remove-Item Env:ZOMBERA_SFX_MAPPING -ErrorAction SilentlyContinue
+}
+elseif ($Stage -eq 'v3fj') {
+    # Fresh live copy + sfx-v3f.diff then sfx-v3j.diff, in that order. The manifest test reads the patched
+    # snapshot manifest; ZOMBERA_SFX_MAPPING is stage-v3j's 41-row file. No harness-only stub.
+    $liveApply = Initialize-LiveSfxSnapshot -RepoRootPath $repoRoot -SnapshotRoot $stageRoot `
+        -RunRootPath $runRoot -DiffPaths @(
+            (Join-Path $repoRoot 'artifacts\sfx\apply\sfx-v3f.diff'),
+            (Join-Path $repoRoot 'artifacts\sfx\apply\sfx-v3j.diff'))
+    $env:ZOMBERA_SFX_MANIFEST = Join-Path $stageRoot 'Assets\Editor\Audio\sfx-manifest.json'
+    Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
+    $env:ZOMBERA_SFX_MAPPING = Join-Path $repoRoot 'artifacts\sfx\stage-v3j\mapping.md'
+}
+elseif ($Stage -eq 'v3f-live') {
+    # Fresh live copy + sfx-v3f.diff. The manifest test reads the applied snapshot manifest; the mapping
+    # stays unset so it reads the live 40-row artifacts\sfx\mapping.md, exactly like -Stage live.
+    $liveApply = Initialize-LiveSfxSnapshot -RepoRootPath $repoRoot -SnapshotRoot $stageRoot `
+        -RunRootPath $runRoot -DiffPaths @(
+            (Join-Path $repoRoot 'artifacts\sfx\apply\sfx-v3f.diff'))
+    $env:ZOMBERA_SFX_MANIFEST = Join-Path $stageRoot 'Assets\Editor\Audio\sfx-manifest.json'
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     Remove-Item Env:ZOMBERA_SFX_MAPPING -ErrorAction SilentlyContinue
 }
@@ -222,7 +344,7 @@ elseif ($Stage -eq 'v3a' -or $Stage -eq 'v3c') {
     Remove-Item Env:ZOMBERA_SFX_MANIFEST -ErrorAction SilentlyContinue
     Remove-Item Env:ZOMBERA_SFX_MAPPING -ErrorAction SilentlyContinue
 }
-elseif ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h' -or $Stage -eq 'v3i') {
+elseif ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h' -or $Stage -eq 'v3i' -or $Stage -eq 'v3j') {
     $env:ZOMBERA_SFX_MANIFEST = Join-Path $stageRoot 'Assets\Editor\Audio\sfx-manifest.json'
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     $env:ZOMBERA_SFX_MAPPING = Join-Path $stageRoot 'mapping.md'
@@ -278,10 +400,10 @@ foreach ($item in $projects) {
     $summary += [pscustomobject]@{ Assembly = $item.Name; Exit = $buildExit; Errors = $errors.Count; Ok = $ok }
 }
 
-# v3i/live only: every AgentScripts\sfx\*.cs must still compile against these assemblies.
+# v3i/v3j/v3f-live/v3fj/live only: every AgentScripts\sfx\*.cs must still compile against these assemblies.
 $probeAllOk = $true
 $probeAllSummary = @()
-if ($Stage -eq 'v3i' -or $Stage -eq 'live') {
+if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'live' -or $Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
     $probeAll = Invoke-AgentSfxProbeAllBuilds $stageRoot $buildRoot (Join-Path $logRoot 'probeall')
     $probeAllOk = $probeAll.Ok
     $probeAllSummary = $probeAll.Rows
@@ -309,6 +431,13 @@ if (Test-Path $testsDll) {
 
 $testsOk = ($testExit -eq 0 -and $failed -eq 0 -and $passed -gt 0)
 Write-Host ''
+if ($Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
+    foreach ($apply in $liveApply.Applied) {
+        Write-Host ("APPLY {0} check={1} apply={2} files={3}" -f
+            (Split-Path -Leaf $apply.Diff), $apply.CheckExit,
+            $apply.ApplyExit, $apply.ChangedFiles)
+    }
+}
 foreach ($row in $summary) {
     Write-Host ("{0,-24} exit={1} errors={2}" -f $row.Assembly, $row.Exit, $row.Errors)
 }

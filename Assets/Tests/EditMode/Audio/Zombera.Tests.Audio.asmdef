@@ -2,10 +2,12 @@
   "name": "Zombera.Tests.Audio",
   "rootNamespace": "Zombera.Audio.Tests",
   "references": [
+    "Zombera.Core",
     "Zombera.Audio",
     "Zombera.Audio.Bridges",
     "Zombera.Editor.Audio",
     "Zombera.Gameplay",
+    "Zombera.AI",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],
