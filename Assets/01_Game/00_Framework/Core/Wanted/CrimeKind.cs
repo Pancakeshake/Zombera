@@ -17,6 +17,7 @@ namespace Zombera.Wanted
         AssaultPolice,
         KillPolice,
         Vandalism,
-        PoliceVehicleTheft
+        PoliceVehicleTheft,
+        GunDischarge
     }
 }

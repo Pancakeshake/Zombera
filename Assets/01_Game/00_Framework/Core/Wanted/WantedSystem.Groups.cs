@@ -5,6 +5,7 @@ namespace Zombera.Wanted
     {
         private void AdmitRecord(WitnessView record)
         {
+            if (HandleGunDischarge(record)) return;
             float window = CrimeCatalog.GroupWindowSeconds(record.Crime, _tuning);
             int groupIndex = FindGroup(record.TargetKey, record.Crime, record.VictimKey, record.TimeSeconds, window);
             if (groupIndex < 0)

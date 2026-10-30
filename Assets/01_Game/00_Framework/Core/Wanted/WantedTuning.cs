@@ -22,11 +22,15 @@ namespace Zombera.Wanted
         public int KillPoliceHeat = 100;
         public int VandalismHeat = 10;
         public int PoliceVehicleTheftHeat = 40;
+        public int GunDischargeHeat = 6;
 
-        // Assault combo and grouping.
+        // Assault combo and grouping, plus the quieter gun-discharge stack.
         public int AssaultPerExtraActHeat = 5;
         public int AssaultExtraCap = 20;
         public float AssaultWindowSeconds = 10f;
+        public int GunDischargePerExtraActHeat = 1;
+        public int GunDischargeExtraCap = 6;
+        public float GunDischargeWindowSeconds = 10f;
         public float DedupeWindowSeconds = 5f;
         public float TrespassGraceSeconds = 10f;
 
@@ -115,7 +119,7 @@ namespace Zombera.Wanted
 
         public WantedTuning()
         {
-            BaseHeatByCrime = new int[(int)CrimeKind.PoliceVehicleTheft + 1];
+            BaseHeatByCrime = new int[(int)CrimeKind.GunDischarge + 1];
             RebuildBaseHeat();
         }
 
@@ -140,6 +144,7 @@ namespace Zombera.Wanted
             BaseHeatByCrime[(int)CrimeKind.KillPolice] = KillPoliceHeat;
             BaseHeatByCrime[(int)CrimeKind.Vandalism] = VandalismHeat;
             BaseHeatByCrime[(int)CrimeKind.PoliceVehicleTheft] = PoliceVehicleTheftHeat;
+            BaseHeatByCrime[(int)CrimeKind.GunDischarge] = GunDischargeHeat;
         }
 
         public static WantedTuning CreateDefault()

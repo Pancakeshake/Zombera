@@ -19,6 +19,7 @@ namespace Zombera.Wanted
         public const int Murder = 8;
         public const int VehicleTheft = 9;          // hotwire or carjack of a civilian car
         public const int PoliceVehicleTheft = 10;   // the same act on a police / armed-response car
+        public const int GunDischarge = 11;         // a shot seen by a witness, VictimKey 0
 
         /// <summary>The coarse witness kind to the precise crime the wanted catalogue knows.</summary>
         public static CrimeKind Map(int witnessKind)
@@ -36,6 +37,7 @@ namespace Zombera.Wanted
                 case Murder: return CrimeKind.Murder;
                 case VehicleTheft: return CrimeKind.VehicleTheft;
                 case PoliceVehicleTheft: return CrimeKind.PoliceVehicleTheft;
+                case GunDischarge: return CrimeKind.GunDischarge;
                 default: return CrimeKind.None;
             }
         }

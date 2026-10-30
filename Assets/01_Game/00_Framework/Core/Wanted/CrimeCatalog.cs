@@ -14,20 +14,50 @@ namespace Zombera.Wanted
 
         public static int PerExtraAct(CrimeKind crime, WantedTuning tuning)
         {
-            if (tuning == null || crime != CrimeKind.Assault) return 0;
-            return tuning.AssaultPerExtraActHeat;
+            if (tuning == null) return 0;
+            switch (crime)
+            {
+                case CrimeKind.Assault: return tuning.AssaultPerExtraActHeat;
+                case CrimeKind.GunDischarge: return tuning.GunDischargePerExtraActHeat;
+                default: return 0;
+            }
         }
 
         public static int ExtraCap(CrimeKind crime, WantedTuning tuning)
         {
-            if (tuning == null || crime != CrimeKind.Assault) return 0;
-            return tuning.AssaultExtraCap;
+            if (tuning == null) return 0;
+            switch (crime)
+            {
+                case CrimeKind.Assault: return tuning.AssaultExtraCap;
+                case CrimeKind.GunDischarge: return tuning.GunDischargeExtraCap;
+                default: return 0;
+            }
         }
 
         public static float GroupWindowSeconds(CrimeKind crime, WantedTuning tuning)
         {
             if (tuning == null) return 0f;
-            return crime == CrimeKind.Assault ? tuning.AssaultWindowSeconds : tuning.DedupeWindowSeconds;
+            switch (crime)
+            {
+                case CrimeKind.Assault: return tuning.AssaultWindowSeconds;
+                case CrimeKind.GunDischarge: return tuning.GunDischargeWindowSeconds;
+                default: return tuning.DedupeWindowSeconds;
+            }
+        }
+
+        /// <summary>Violent crimes that consume a nearby gun discharge instead of reporting it separately.</summary>
+        public static bool AbsorbsGunDischarge(CrimeKind crime)
+        {
+            switch (crime)
+            {
+                case CrimeKind.Assault:
+                case CrimeKind.Murder:
+                case CrimeKind.AssaultPolice:
+                case CrimeKind.KillPolice:
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         public static bool HasGrace(CrimeKind crime)
