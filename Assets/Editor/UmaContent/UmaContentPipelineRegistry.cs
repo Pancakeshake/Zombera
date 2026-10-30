@@ -163,7 +163,7 @@ namespace Zombera.Editor
         ///     slot and leaves the rest of it alone.
         ///     </para>
         /// </summary>
-        public static IReadOnlyList<string> BodySlotFragmentsToHide(string wardrobeSlot)
+        public static IReadOnlyList<string> BodySlotFragmentsToHide(string wardrobeSlot, string itemName = null)
         {
             switch (wardrobeSlot)
             {
@@ -187,7 +187,9 @@ namespace Zombera.Editor
                 // mechanism for that does not exist yet; see BodySlotFragmentsToHide's remarks above, which
                 // already commit to the same rule for the torso.
                 case "Legs": return new[] { "Legs" };
-                case "Feet": return new[] { "Feet" };
+                // Feet keeps the fragment unless the item is named in ItemsKeepingFeet - see
+                // UmaContentPipelineRegistry.FeetHiding.cs and its KeepsFeet helper.
+                case "Feet": return KeepsFeet(itemName) ? new string[0] : new[] { "Feet" };
                 case "Hands": return new[] { "Hands" };
                 default: return new string[0];
             }

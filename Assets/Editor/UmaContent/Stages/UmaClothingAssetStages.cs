@@ -275,6 +275,7 @@ namespace Zombera.Editor
         /// <summary>
         ///     Resolves <c>Hides</c> to the race's ACTUAL base-recipe slot names. Hardcoding them would hide
         ///     nothing, silently, because the male and female base recipes name their slots differently.
+        ///     The item name is passed through because the hide is PER ITEM - see <c>ItemsKeepingFeet</c>.
         /// </summary>
         private static List<string> ResolveHides(
             string wardrobeSlot,
@@ -282,7 +283,7 @@ namespace Zombera.Editor
             UmaContentContext context)
         {
             var hides = new List<string>();
-            var fragments = UmaContentPipelineRegistry.BodySlotFragmentsToHide(wardrobeSlot);
+            var fragments = UmaContentPipelineRegistry.BodySlotFragmentsToHide(wardrobeSlot, context.ItemName);
             if (fragments.Count == 0)
                 return hides;
 
