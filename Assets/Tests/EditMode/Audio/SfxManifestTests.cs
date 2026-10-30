@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -10,6 +11,11 @@ namespace Zombera.Audio.Tests
 {
     public sealed class SfxManifestTests
     {
+        // Source: PlayerFollowCamera.maxZoom = 20 m (Assets/01_Game/03_Characters/Camera/PlayerFollowCamera.cs:37).
+        // The authored offset (0, 12, -8) is 14.42 m away and zoom clamps the orbit distance to 5..20 m, so 20 m
+        // is the farthest normal camera-to-player distance a cue must survive.
+        private const float MaxCameraDistanceMeters = 20f;
+
         [Test]
         public void Manifest_CoversEveryCueInMapping()
         {
@@ -18,6 +24,34 @@ namespace Zombera.Audio.Tests
             Assert.That(expected.Count, Is.EqualTo(51), "mapping.md rows (33 v1+A1 + 5 A2 + 2 A3 + Vehicle.Crash + 10 A4)");
             Assert.That(actual.Count, Is.EqualTo(51), "manifest cues (41 live + 10 A4)");
             CollectionAssert.AreEquivalent(expected, actual);
+        }
+
+        [Test]
+        public void Manifest_GunCuesClearTheFarthestNormalCameraDistance()
+        {
+            var manifest = ReadManifestText();
+            var below = new List<string>();
+            foreach (var cue in new[]
+                     {
+                         "Gun.DryFire", "Gun.Reload", "Gun.ReloadDone", "Gun.ReloadShotgun", "Gun.Pump"
+                     })
+            {
+                var match = Regex.Match(manifest,
+                    "\"cue\"\\s*:\\s*\"" + Regex.Escape(cue) + "\"[\\s\\S]*?\"maxDistance\"\\s*:\\s*([0-9.]+)");
+                if (!match.Success)
+                {
+                    below.Add(cue + ": maxDistance missing");
+                    continue;
+                }
+
+                var maxDistance = float.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+                if (maxDistance < MaxCameraDistanceMeters)
+                    below.Add(cue + ": " + maxDistance.ToString(CultureInfo.InvariantCulture) + " m");
+            }
+
+            Assert.That(below, Is.Empty,
+                "maxDistance below the farthest normal camera distance (" + MaxCameraDistanceMeters + " m):\n" +
+                string.Join("\n", below));
         }
 
         [Test]

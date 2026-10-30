@@ -277,7 +277,7 @@
     },
     {
       "cue": "Gun.Reload", "bus": "SFX", "loop": false, "spatial": true,
-      "maxInstances": 2, "minInterval": 0.1, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 12,
+      "maxInstances": 2, "minInterval": 0.1, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 30,
       "clips": [
         "WEAPONS/Firearms/Reloading/RELOAD_Mechanical_01_mono.wav",
         "WEAPONS/Firearms/Reloading/RELOAD_Mechanical_02_mono.wav",
@@ -287,7 +287,7 @@
     },
     {
       "cue": "Gun.ReloadShotgun", "bus": "SFX", "loop": false, "spatial": true,
-      "maxInstances": 2, "minInterval": 0.1, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 12,
+      "maxInstances": 2, "minInterval": 0.1, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 30,
       "clips": [
         "WEAPONS/Firearms/Reloading/RELOAD_Shotgun_01_mono.wav",
         "WEAPONS/Firearms/Reloading/RELOAD_Shotgun_02_mono.wav"
@@ -295,7 +295,7 @@
     },
     {
       "cue": "Gun.ReloadDone", "bus": "SFX", "loop": false, "spatial": true,
-      "maxInstances": 2, "minInterval": 0.1, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 12,
+      "maxInstances": 2, "minInterval": 0.1, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 30,
       "clips": [
         "WEAPONS/Firearms/Reloading/RELOAD_Chamber_01_mono.wav",
         "WEAPONS/Firearms/Reloading/RELOAD_Chamber_02_mono.wav",
@@ -304,14 +304,14 @@
     },
     {
       "cue": "Gun.Pump", "bus": "SFX", "loop": false, "spatial": true,
-      "maxInstances": 2, "minInterval": 0.1, "volume": 0.7, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 15,
+      "maxInstances": 2, "minInterval": 0.1, "volume": 0.7, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 30,
       "clips": [
         "WEAPONS/Firearms/Reloading/RELOAD_Pump_mono.wav"
       ]
     },
     {
       "cue": "Gun.DryFire", "bus": "SFX", "loop": false, "spatial": true,
-      "maxInstances": 2, "minInterval": 0.1, "volume": 0.5, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 8,
+      "maxInstances": 2, "minInterval": 0.1, "volume": 0.8, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 30,
       "clips": [
         "WEAPONS/Firearms/Reloading/RELOAD_Dry_Fire_mono.wav",
         "WEAPONS/Firearms/Handling/HANDLING_B_FS92_9mm_Dry_Fire_Press_Trigger_Safety_Off_mono.wav"

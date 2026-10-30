@@ -113,6 +113,7 @@ public static class GunSfxProbe
         var dry = 0;
         var cueHits = 0;
         var worstDistance = 0f;
+        var listenerDistance = 0f;
         for (var i = 0; i < count; i++)
         {
             var entry = buffer[i];
@@ -124,6 +125,7 @@ public static class GunSfxProbe
             if (entry.CueId != expectedCueId) continue;
 
             cueHits++;
+            listenerDistance = Mathf.Max(listenerDistance, DistanceToListener(entry.Position));
             var distance = (entry.Position - player.position).magnitude;
             if (distance > worstDistance) worstDistance = distance;
         }
@@ -132,7 +134,42 @@ public static class GunSfxProbe
         var pass = shots > 0 && fire == shots && cueHits == fire && worstDistance <= MatchRadius;
         return (pass ? "PASS" : "FAIL") + " fired=" + fire + " impacts=" + impacts + " reload=" + reload +
                " dry=" + dry + " cue=" + expectedCueId +
-               " distToPlayer=" + worstDistance.ToString("0.0", CultureInfo.InvariantCulture);
+               " distToPlayer=" + worstDistance.ToString("0.0", CultureInfo.InvariantCulture) +
+               " listenerDist=" + listenerDistance.ToString("0.0", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    ///     Empty-magazine proof: call FireOnce() on an empty magazine, then Reload(), then wait past the reload
+    ///     time before calling this. PASS means exactly one dry fire and exactly one Started + one Completed cue
+    ///     were actually played since the FireOnce mark. A culled cue never reaches SfxPlaybackLog, so this is
+    ///     the "was it heard" check, not just a request check.
+    /// </summary>
+    public static string CheckEmpty()
+    {
+        if (!Application.isPlaying) return "not in play mode";
+        if (_markTime <= 0f) return "FAIL no mark (call FireOnce first)";
+
+        var buffer = new SfxPlaybackEntry[SfxPlaybackLog.Capacity];
+        var count = SfxPlaybackLog.Shared.CopyRecent(buffer);
+        var dry = 0;
+        var started = 0;
+        var completed = 0;
+        var listenerDistance = 0f;
+        for (var i = 0; i < count; i++)
+        {
+            var entry = buffer[i];
+            if (entry.Time < _markTime) continue;
+            if (entry.CueId == "Gun.DryFire") dry++;
+            if (entry.CueId == "Gun.Reload" || entry.CueId == "Gun.ReloadShotgun") started++;
+            if (entry.CueId.StartsWith("Gun.")) listenerDistance = Mathf.Max(listenerDistance, DistanceToListener(entry.Position));
+            if (entry.CueId == "Gun.ReloadDone" || entry.CueId == "Gun.Pump") completed++;
+        }
+
+        var reload = started + completed;
+        var pass = dry == 1 && started == 1 && completed == 1;
+        return (pass ? "PASS" : "FAIL") + " dry=" + dry + " reload=" + reload +
+               " started=" + started + " completed=" + completed +
+               " listenerDist=" + listenerDistance.ToString("0.0", CultureInfo.InvariantCulture);
     }
 
     public static string Restore()
@@ -155,6 +192,17 @@ public static class GunSfxProbe
         _markTime = 0f;
         return "Restored " + previousName + " matches=" + matches + " HasFirearmEquipped=" +
                weapons.HasFirearmEquipped;
+    }
+
+    private static float DistanceToListener(Vector3 position)
+    {
+        var listeners = UnityEngine.Object.FindObjectsByType<AudioListener>(FindObjectsSortMode.None);
+        for (var i = 0; i < listeners.Length; i++)
+        {
+            if (listeners[i].isActiveAndEnabled) return (listeners[i].transform.position - position).magnitude;
+        }
+
+        return -1f;
     }
 
     private static bool IsFireCue(string cueId)

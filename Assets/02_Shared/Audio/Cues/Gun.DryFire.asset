@@ -17,13 +17,13 @@ MonoBehaviour:
   - {fileID: 8300000, guid: c97f0637fa0b2db4a8b65093d9fd1506, type: 3}
   - {fileID: 8300000, guid: 4dd66f3e18ac3834c9fc96b10446fd4e, type: 3}
   _bus: 0
-  _volume: 0.5
+  _volume: 0.8
   _volumeJitter: 0.1
   _pitchMin: 0.95
   _pitchMax: 1.05
   _spatialBlend: 1
   _minDistance: 2
-  _maxDistance: 8
+  _maxDistance: 30
   _maxInstances: 2
   _minIntervalSeconds: 0.1
   _priority: 128
