@@ -63,6 +63,10 @@ namespace Zombera.Characters
         private readonly List<IDamageable> _damageableTargetBuffer = new();
         private float _lastAttackTime = float.MinValue;
 
+        // Frame of the last weapon lookup, so a unit that genuinely has no WeaponSystem pays at most one
+        // GetComponent per frame instead of one per attack read (see ResolveWeaponSystem).
+        private int _weaponLookupFrame = -1;
+
         private Unit _selfUnit;
 
         public IDamageable MarkedTarget { get; private set; }
@@ -82,9 +86,10 @@ namespace Zombera.Characters
         private bool TryResolveFirearmCooldown(out float cooldown)
         {
             cooldown = 0f;
-            if (weaponSystem == null || !weaponSystem.HasFirearmEquipped) return false;
+            var weapon = ResolveWeaponSystem();
+            if (weapon == null || !weapon.HasFirearmEquipped) return false;
 
-            var data = weaponSystem.EquippedWeapon;
+            var data = weapon.EquippedWeapon;
             if (data == null || data.roundsPerMinute <= 0.01f) return false;
 
             var interval = 60f / data.roundsPerMinute;
@@ -136,9 +141,10 @@ namespace Zombera.Characters
             if (requireLineOfSight && !HasLineOfSightTo(target)) return true;
 
             // Ranged/bow stays on the legacy route: its projectile owns hit timing and is out of this brief.
-            if (weaponSystem != null && weaponSystem.IsRangedWeaponEquipped)
+            var weapon = ResolveWeaponSystem();
+            if (weapon != null && weapon.IsRangedWeaponEquipped)
             {
-                var hit = weaponSystem.TryAttackTarget(target);
+                var hit = weapon.TryAttackTarget(target);
                 if (hit) _lastAttackTime = Time.time;
                 return hit;
             }
@@ -174,8 +180,9 @@ namespace Zombera.Characters
 
         private bool IsArmedMelee()
         {
-            return weaponSystem != null && weaponSystem.EquippedWeapon != null
-                   && weaponSystem.EquippedWeapon.weaponCategory == WeaponCategory.Melee;
+            var weapon = ResolveWeaponSystem();
+            return weapon != null && weapon.EquippedWeapon != null
+                   && weapon.EquippedWeapon.weaponCategory == WeaponCategory.Melee;
         }
 
         /// <summary>
@@ -230,7 +237,30 @@ namespace Zombera.Characters
 
         public void Reload()
         {
-            weaponSystem?.Reload();
+            ResolveWeaponSystem()?.Reload();
+        }
+
+        /// <summary>
+        ///     The weapon this unit is holding, resolved on demand.
+        /// </summary>
+        /// <remarks>
+        ///     THE SERIALIZED FIELD ALONE IS NOT ENOUGH. Survivor.prefab carries no WeaponSystem, and the inventory
+        ///     panel adds one to an already-active unit (InventoryPanelController.Equipment.cs,
+        ///     EnsureWeaponSystemProvisioning) long after Awake ran. A recruited survivor given a gun that way kept
+        ///     a null cached reference, skipped the ranged branch and fought with fists while holding the gun.
+        ///
+        ///     A unit that genuinely has none is looked up at most once per frame. These reads sit on the attack
+        ///     and cooldown paths, not in Update - the squad scan calls them about twice a second - so the guard
+        ///     only keeps a long fight from paying a GetComponent on every swing.
+        /// </remarks>
+        private WeaponSystem ResolveWeaponSystem()
+        {
+            if (weaponSystem != null) return weaponSystem;
+            if (_weaponLookupFrame == Time.frameCount) return null;
+
+            _weaponLookupFrame = Time.frameCount;
+            weaponSystem = GetComponent<WeaponSystem>();
+            return weaponSystem;
         }
 
         public bool IsOnCooldown()
