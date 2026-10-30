@@ -36,7 +36,35 @@ namespace Zombera.World.Roads
         /// </remarks>
         private const int KerbCurveSegments = 4;
 
-        internal const int BeveledBandProfilePoints = 2 * KerbCurveSegments + 1;
+        /// <summary>
+        ///     Vertices appended to one station's ring: 2 * <see cref="KerbCurveSegments" />.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///         The lot loop emits S+1 points (k = 0..S, ending at the LOT-side top edge) and the road
+        ///         loop emits S-1 points (k = 0..S-2, starting near the ROAD-side top edge), so the ring
+        ///         is S+1 + S-1 = 2S. It is NOT 2S+1: the two loops do not overlap, because their end
+        ///         points are the two different edges of the slab top, not the same vertex.
+        ///     </para>
+        ///     <para>
+        ///         That off-by-one is not cosmetic. This constant is the TRIANGULATION STRIDE
+        ///         (<c>ringCount = verts.Count / BeveledBandProfilePoints</c>, <c>i0 = i * ...</c>), so a
+        ///         9-wide stride over 8-wide rings connects profile point k of one station to point k-1
+        ///         of the next. Measured on a 55-station band: every top quad became a sheared sliver,
+        ///         mean face-normal 76.9 degrees off +Y and 47.6 % of the top footprint's area facing
+        ///         DOWN (backface-culled: that is the grass showing through the pavement).
+        ///     </para>
+        /// </remarks>
+        internal const int BeveledBandProfilePoints = 2 * KerbCurveSegments;
+
+        /// <summary>Ring index of the lot-side slab-top edge (the lot loop's last point).</summary>
+        internal const int LotTopProfileIndex = KerbCurveSegments;
+
+        /// <summary>Ring index of the road-side slab-top edge (the road loop's first point).</summary>
+        internal const int RoadTopProfileIndex = KerbCurveSegments + 1;
+
+        /// <summary>Ring quad that spans the slab top; replaced by the dedicated top ribbon.</summary>
+        internal const int TopFaceProfileIndex = KerbCurveSegments;
 
         /// <summary>
         ///     Thickness of the kerb's vertical face at the base, in metres.

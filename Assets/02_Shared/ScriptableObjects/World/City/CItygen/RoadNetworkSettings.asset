@@ -132,7 +132,7 @@ MonoBehaviour:
   roadGroundClearanceMeters: 0.05
   roadUvWorldUnitsPerTile: 4
   kerbMaterial: {fileID: 0}
-  sidewalkMaterial: {fileID: 2100000, guid: 986f83d8870076f47b270ea1078f9036, type: 2}
+  sidewalkMaterial: {fileID: 2100000, guid: a2880d15dd9ab44c494825d71b47f841, type: 2}
   highwayMeshSegmentLengthMeters: 1.25
   combineProceduralMeshesPerLayer: 1
   tileBorderContinuityMarginMeters: 12

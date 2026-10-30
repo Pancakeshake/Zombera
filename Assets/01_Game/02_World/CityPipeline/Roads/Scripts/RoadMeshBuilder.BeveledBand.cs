@@ -32,7 +32,11 @@ namespace Zombera.World.Roads
         // The kerb section dimensions and the driveway-crossing dip live in
         // RoadMeshBuilder.KerbSection.cs. They are the numbers this sweep asks for, not part of it.
 
-        internal static Mesh BuildBeveledBandMeshBetweenPolylines(
+        /// <summary>
+        ///     Builds the band's vertices, UVs and triangle indices. Pure: no Mesh and no engine object,
+        ///     so the profile and its triangulation can be measured offline by a patch check.
+        /// </summary>
+        internal static bool TryBuildBeveledBandGeometry(
             List<Vector2> outerPolyline,
             List<Vector2> innerPolyline,
             Func<Vector2, float> sampleHeight,
@@ -40,18 +44,25 @@ namespace Zombera.World.Roads
             float bevelWidthMeters,
             float topLiftMeters,
             float outerEdgeDropMeters,
-            float baseHeightMeters = -0.02f,
-            float endBevelMeters = 0f,
-            BandRampEnds rampEnds = BandRampEnds.None,
-            IReadOnlyList<SidewalkDrivewayCrossing> crossings = null,
-            float sampleLiftMeters = 0f,
-            float crossingTopOffsetMeters = 0f,
-            float crossingLengthMultiplier = 1f)
+            float baseHeightMeters,
+            float endBevelMeters,
+            BandRampEnds rampEnds,
+            IReadOnlyList<SidewalkDrivewayCrossing> crossings,
+            float sampleLiftMeters,
+            float crossingTopOffsetMeters,
+            float crossingLengthMultiplier,
+            out List<Vector3> outVerts,
+            out List<Vector2> outUvs,
+            out List<int> outTris)
         {
+            outVerts = null;
+            outUvs = null;
+            outTris = null;
+
             if (!TryPrepareMatchedBandPolylines(outerPolyline, innerPolyline, out var outer, out var inner, out var avgWidth))
-                return null;
+                return false;
             if (sampleHeight == null)
-                return null;
+                return false;
 
             var bevel = Mathf.Clamp(bevelWidthMeters, 0.05f, avgWidth * 0.45f);
 
@@ -65,6 +76,7 @@ namespace Zombera.World.Roads
             var uvs = new List<Vector2>(stationCount * BeveledBandProfilePoints);
             var tris = new List<int>((stationCount - 1) * (BeveledBandProfilePoints - 1) * 6);
             var alongMeters = 0f;
+            var innerAlongMeters = 0f;
 
             var ends = ResolveEndBevel(outer, endBevelMeters, rampEnds, out var totalLength, out var rampLength);
 
@@ -201,7 +213,10 @@ namespace Zombera.World.Roads
                 }
 
                 if (i > 0)
+                {
                     alongMeters += Vector2.Distance(outer[i - 1], outerPoint);
+                    innerAlongMeters += Vector2.Distance(inner[i - 1], innerPoint);
+                }
 
                 // U = 0 is the FLAT EDGE on the road side, not the mesh edge, and it grows toward
                 // the lot. Two reasons, both of which the mesh edge gets wrong:
@@ -218,7 +233,15 @@ namespace Zombera.World.Roads
                 //
                 // The kerb face therefore takes NEGATIVE U and wraps. It is a 0.30 m steep drop that
                 // faces the road, and no surface anyone reads.
-                var uvAlong = alongMeters / tile;
+                // V IS THE MID-SURFACE DISTANCE ALONG THE BAND, not the road edge's distance shared by
+                // both sides and not each side's own distance. A curved band is an annulus, and no single
+                // rectangular along coordinate is an isometry on one: each side's own V shears every
+                // across line (measured on a 10 m / 12.5 m corner: local stretch 0.446..2.249), while
+                // one edge's V stretches the other by the radius ratio (the old road-edge datum put the
+                // lot edge at 0.8197 of world scale). The mean is symmetric and keeps every across line
+                // at constant V: measured 0.9221 (lot edge) .. 1.1221 (road edge) on that corner, and
+                // exactly 1.000 on a straight band, where both edges are the same length.
+                var uvAlong = (alongMeters + innerAlongMeters) * 0.5f / tile;
                 var uvRoadTop = 0f;
                 var uvRoadBase = -stationBevel / tile;
                 var uvLotTop = (bandWidth - 2f * stationBevel) / tile;
@@ -253,12 +276,13 @@ namespace Zombera.World.Roads
                 // back on itself.
                 var faceW = Mathf.Min(KerbFaceThicknessMeters, stationBevel * 0.5f);
                 var arrisW = Mathf.Min(KerbArrisMeters, stationBevel - faceW);
-                // ONE FEWER point than the lot side, and that is deliberate. The lot loop emits
-                // k = 0..Segments inclusive, so it already contributes the shared vertex at the
-                // slab top on its OUTER end. Emitting it again here puts two vertices on the same
-                // position - measured, both at x=-0.3000 - which produces a zero-area quad and a
-                // vertex with an undefined normal. The ring is still 2*Segments+1 because the two
-                // loops overlap at that one point.
+                // ONE FEWER point than the lot side, and that is deliberate. The lot loop emits k = 0..S
+                // inclusive (the LOT-side slab-top edge) and this loop emits k = 0..S-2 (the road-side
+                // top edge, the arris and the base), so the ring is (S+1) + (S-1) = 2S. The two loops do
+                // NOT share a vertex - their end points are the two different edges of the slab top -
+                // which is why BeveledBandProfilePoints is 2S and not 2S+1. Emitting a fourth point
+                // here would duplicate the base and produce the zero-area quad this loop was shortened
+                // to avoid.
                 for (var k = 0; k < KerbCurveSegments - 1; k++)
                 {
                     // Fractions of the bevel, in the order the profile is swept outward from the
@@ -289,24 +313,15 @@ namespace Zombera.World.Roads
             }
 
             if (verts.Count < BeveledBandProfilePoints * 2)
-                return null;
+                return false;
 
-            var ringCount = verts.Count / BeveledBandProfilePoints;
-            for (var i = 0; i < ringCount - 1; i++)
-            {
-                var i0 = i * BeveledBandProfilePoints;
-                var i1 = (i + 1) * BeveledBandProfilePoints;
-                for (var k = 0; k < BeveledBandProfilePoints - 1; k++)
-                    AddQuad(tris, i0 + k, i0 + k + 1, i1 + k + 1, i1 + k);
-            }
+            // The slab top gets its own vertices and its own triangles. See AppendBandTriangles.
+            AppendBandTriangles(verts, uvs, tris);
 
-            var mesh = new Mesh { name = "BeveledSidewalkBand" };
-            mesh.SetVertices(verts);
-            mesh.SetUVs(0, uvs);
-            mesh.SetTriangles(tris, 0, true);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
+            outVerts = verts;
+            outUvs = uvs;
+            outTris = tris;
+            return true;
         }
 
         /// <summary>
