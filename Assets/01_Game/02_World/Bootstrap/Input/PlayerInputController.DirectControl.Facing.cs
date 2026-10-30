@@ -28,12 +28,11 @@ namespace Zombera.Systems
             var hasCursorAim = ReadDirectCursorAim(out var cursorAim);
             var hasCameraForward = ReadDirectCameraFacing(out var cameraForward);
 
-            // true from WeaponSystem.IsAiming once the firearm branch is wired
-            var firearmAiming = false;
+            var firearmAiming = IsDirectFirearmFacingCursor();
 
             var source = DirectFacingMath.ChooseSource(
                 firearmAiming,
-                ReadDirectBlockHeld(),
+                ReadDirectBlockHeld() && !HasDirectFirearm(),
                 TryGetDirectCombatFacingTarget(out var combatTarget),
                 hasCursorAim,
                 hasCameraForward);

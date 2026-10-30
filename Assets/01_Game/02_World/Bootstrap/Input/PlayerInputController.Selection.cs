@@ -30,7 +30,8 @@ namespace Zombera.Systems
             if (squadManager == null) return;
 
             // Suspended direct control owns selection: keep the latched unit and drop any drag candidate.
-            if (DirectControlRegistry.IsSuspended)
+            // A held trigger is aim tracking, not a drag box, so it owns selection the same way.
+            if (DirectControlRegistry.IsSuspended || _directFirearmTrigger.Firing)
             {
                 _isDragSelectCandidateActive = false;
                 return;

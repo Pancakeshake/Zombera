@@ -18,6 +18,7 @@ namespace Zombera.World.Input
         public static bool Enabled;
         public static Vector2 Move;
         public static bool BlockHeld;
+        public static bool FireHeld;
         public static bool DodgeRequested;
         public static bool AttackRequested;
 
@@ -48,6 +49,7 @@ namespace Zombera.World.Input
             Enabled = false;
             Move = Vector2.zero;
             BlockHeld = false;
+            FireHeld = false;
             DodgeRequested = false;
             AttackRequested = false;
             AimOverride = false;

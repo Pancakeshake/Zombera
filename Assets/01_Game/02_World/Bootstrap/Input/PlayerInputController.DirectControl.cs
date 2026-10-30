@@ -152,6 +152,11 @@ namespace Zombera.Systems
             if (!DirectControlRegistry.Acquire(unit)) return;
 
             _directControlledUnit = unit;
+            BindDirectWeapon(unit);
+
+            // An RTS firearm state must not keep driving standoff moves while WASD owns the unit.
+            ClearFirearmRangedCombatState();
+
             _directDefense = UnitDirectDefense.Ensure(unit);
             _directDefense?.Configure(directDefenseTuning);
             controller.BeginDirectDrive();
@@ -165,6 +170,7 @@ namespace Zombera.Systems
         private void ReleaseControlledUnit(bool restoreCamera)
         {
             var unit = _directControlledUnit;
+            ReleaseDirectWeapon();
             _directControlledUnit = null;
             _directDefense = null;
             _directClickPressActive = false;
@@ -275,6 +281,8 @@ namespace Zombera.Systems
         /// </summary>
         private void TickSuspendedDirectControl(UnitController controlledController)
         {
+            PauseDirectFirearm();
+
             var defense = _directDefense;
             if (defense != null) defense.SetBlockHeld(false);
 
@@ -287,10 +295,14 @@ namespace Zombera.Systems
 
         private void TickDirectDefense(Unit unit, Vector3 worldMove)
         {
+            var rmbHeld = ReadDirectBlockHeld();
+            TickDirectAiming(rmbHeld);
+
             var defense = _directDefense;
             if (defense == null) return;
 
-            defense.SetBlockHeld(ReadDirectBlockHeld());
+            // RMB is block only while no firearm is in hand; a gun turns it into aim.
+            defense.SetBlockHeld(rmbHeld && !HasDirectFirearm());
 
             if (!ReadDirectDodgeRequested()) return;
 
@@ -326,6 +338,7 @@ namespace Zombera.Systems
 
             var speed = controlledController.DirectDriveSpeed;
             var multiplier = defense != null ? defense.MoveSpeedMultiplier : 1f;
+            multiplier *= ResolveDirectFirearmSpeedMultiplier();
             controlledController.SetDirectDriveVelocity(worldMove * (speed * multiplier));
         }
     }

@@ -17,6 +17,10 @@ namespace Zombera.Systems
         private void TickDirectAttack(Unit unit, bool pointerOverUi)
         {
             if (unit == null) return;
+
+            // A firearm in hand owns LMB: fire, or hold the trigger silently — never a melee swing.
+            if (TickDirectFirearm(unit, pointerOverUi)) return;
+
             if (!IsDirectAttackRequested(pointerOverUi)) return;
 
             var defense = _directDefense;
