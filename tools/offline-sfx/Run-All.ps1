@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h, v3i, v3j, live, v3f-live, v3fj).
+    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h, v3i, v3j, v3k, live, v3f-live, v3fj).
     No Unity, no dotnet test.
 
       -Stage v1 (default) reads artifacts\sfx\stage; -Stage v2a reads stage-v2a; -Stage v2b reads stage-v2b;
@@ -19,8 +19,13 @@
       stage-v3i\mapping.md (40 rows).
       -Stage v3j reads stage-v3j (live folders + player-vehicle engine sources, horn/crash and Vehicle.Crash)
       and points ZOMBERA_SFX_MAPPING at stage-v3j\mapping.md (41 rows).
+      -Stage v3k reads stage-v3k (live folders + the real WeaponEvents firearm bridge, manifest and tests) and
+      points ZOMBERA_SFX_MAPPING at stage-v3k\mapping.md (51 rows). It has NO weapon stub: it compiles against
+      the live Zombera.Gameplay.dll. With -BreakBridgesWeaponAsmdef it copies stage-v3k\Assets to
+      runs\v3k\control\snapshot, removes "Zombera.Gameplay" from the Bridges asmdef, and exits 0 only when the
+      strict Bridges build fails on the weapon types (the negative control).
       -Stage live compiles and tests the CURRENT live Assets\...\Audio folders as-is (no patches), with
-      ZOMBERA_SFX_MAPPING unset (the manifest test then reads the live 40-row artifacts\sfx\mapping.md).
+      ZOMBERA_SFX_MAPPING unset (the manifest test then reads the live 41-row artifacts\sfx\mapping.md).
       -Stage v3f-live copies the CURRENT live Audio, Editor\Audio and Tests\EditMode\Audio folders into
       runs\v3f-live\snapshot (deleted first), git-inits that scratch repo and applies
       artifacts\sfx\apply\sfx-v3f.diff (loud failure if it does not apply), then compiles and tests exactly
@@ -31,10 +36,10 @@
       does not apply), then compiles and tests like -Stage live with ZOMBERA_SFX_MAPPING pointing at
       artifacts\sfx\stage-v3j\mapping.md (41 rows) and no harness-only stub.
 
-      v3i, v3j, v3f-live, v3fj and live additionally compile-check every AgentScripts\sfx\*.cs against the stage assemblies
+      v3i, v3j, v3k, v3f-live, v3fj and live additionally compile-check every AgentScripts\sfx\*.cs against the stage assemblies
       (one build per file; a run_script body is compiled inside a generated method).
 
-      REFERENCE MODE. live, v3f-live, v3i, v3j, v3fj and asmdef-control build the four audio assemblies
+      REFERENCE MODE. live, v3f-live, v3i, v3j, v3k, v3fj and asmdef-control build the four audio assemblies
       ASMDEF-STRICT: tools\offline-sfx\Asmdef-Strict.ps1 parses each assembly's own .asmdef and passes only
       the references it lists (plus the Unity engine/editor refs), failing loudly on an unresolvable one.
       Frozen stages (v1, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h) keep the LEGACY wide reference
@@ -61,9 +66,10 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'live', 'v3f-live', 'v3fj', 'asmdef-control')] [string]$Stage = 'v1',
+    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'v3k', 'live', 'v3f-live', 'v3fj', 'asmdef-control')] [string]$Stage = 'v1',
     [string]$RunRootOverride = '',
-    [switch]$BreakTestsAsmdef
+    [switch]$BreakTestsAsmdef,
+    [switch]$BreakBridgesWeaponAsmdef
 )
 
 $ErrorActionPreference = 'Stop'
@@ -75,7 +81,7 @@ $unityDataRoot = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Data'
 
 # Reference mode per stage. Strict = only the references the assembly's own .asmdef lists.
 # Frozen stages keep the legacy wide lists they were authored and verified against.
-$strictStages = @('live', 'v3f-live', 'v3i', 'v3j', 'v3fj', 'asmdef-control')
+$strictStages = @('live', 'v3f-live', 'v3i', 'v3j', 'v3k', 'v3fj', 'asmdef-control')
 $legacyStages = @('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h')
 $useAsmdefStrict = $strictStages -contains $Stage
 if (-not $useAsmdefStrict -and -not ($legacyStages -contains $Stage)) {
@@ -83,6 +89,9 @@ if (-not $useAsmdefStrict -and -not ($legacyStages -contains $Stage)) {
 }
 if ($BreakTestsAsmdef -and $Stage -ne 'asmdef-control') {
     throw '-BreakTestsAsmdef is only valid with -Stage asmdef-control'
+}
+if ($BreakBridgesWeaponAsmdef -and $Stage -ne 'v3k') {
+    throw '-BreakBridgesWeaponAsmdef is only valid with -Stage v3k'
 }
 # Resolve the override up front: v3f-live/v3fj derive their snapshot root from the run root, so an
 # override must be known before that snapshot is built (otherwise it would still write runs\<stage>\snapshot).
@@ -104,6 +113,13 @@ if ($Stage -eq 'v3i') {
 elseif ($Stage -eq 'v3j') {
     $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3j'
     $runRoot = Join-Path $repoRoot 'artifacts\sfx\runs\v3j'
+}
+elseif ($Stage -eq 'v3k') {
+    $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3k'
+    $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+        Join-Path $repoRoot 'artifacts\sfx\runs\v3k'
+    }
+    if ($BreakBridgesWeaponAsmdef) { $stageRoot = Join-Path $runRoot 'snapshot' }
 }
 elseif ($Stage -eq 'live') {
     $stageRoot = $repoRoot
@@ -345,7 +361,7 @@ function Invoke-AgentSfxProbeAllBuilds([string]$StageRootPath, [string]$BuildRoo
 }
 
 if ($Stage -eq 'live') {
-    # Live folders as-is: the manifest test must fall back to the live 40-row artifacts\sfx\mapping.md.
+    # Live folders as-is: the manifest test must fall back to the live 41-row artifacts\sfx\mapping.md.
     $env:ZOMBERA_SFX_MANIFEST = Join-Path $repoRoot 'Assets\Editor\Audio\sfx-manifest.json'
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     Remove-Item Env:ZOMBERA_SFX_MAPPING -ErrorAction SilentlyContinue
@@ -382,7 +398,7 @@ elseif ($Stage -eq 'v3fj') {
 }
 elseif ($Stage -eq 'v3f-live') {
     # Fresh live copy + sfx-v3f.diff. The manifest test reads the applied snapshot manifest; the mapping
-    # stays unset so it reads the live 40-row artifacts\sfx\mapping.md, exactly like -Stage live.
+    # stays unset so it reads the live 41-row artifacts\sfx\mapping.md, exactly like -Stage live.
     $liveApply = Initialize-LiveSfxSnapshot -RepoRootPath $repoRoot -SnapshotRoot $stageRoot `
         -RunRootPath $runRoot -DiffPaths @(
             (Join-Path $repoRoot 'artifacts\sfx\apply\sfx-v3f.diff'))
@@ -395,6 +411,24 @@ elseif ($Stage -eq 'v3a' -or $Stage -eq 'v3c') {
     $env:ZOMBERA_ROOT = Initialize-LegacyTestRoot $stageRoot $legacyRoot 33
     Remove-Item Env:ZOMBERA_SFX_MANIFEST -ErrorAction SilentlyContinue
     Remove-Item Env:ZOMBERA_SFX_MAPPING -ErrorAction SilentlyContinue
+}
+elseif ($Stage -eq 'v3k') {
+    if ($BreakBridgesWeaponAsmdef) {
+        if (Test-Path -LiteralPath $stageRoot) { Remove-Item -LiteralPath $stageRoot -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
+        Copy-Item -Path (Join-Path $repoRoot 'artifacts\sfx\stage-v3k\Assets') -Destination $stageRoot -Recurse -Force
+        $bridgesAsmdef = Join-Path $stageRoot 'Assets\01_Game\00_Framework\Audio\Bridges\Zombera.Audio.Bridges.asmdef'
+        $text = [System.IO.File]::ReadAllText($bridgesAsmdef)
+        $updated = [regex]::Replace($text, '(?m)^[ \t]*"Zombera\.Gameplay",[ \t]*\r?\n', '')
+        if ($updated -eq $text) {
+            throw "control: $bridgesAsmdef has no 'Zombera.Gameplay' reference line to remove"
+        }
+        [System.IO.File]::WriteAllText($bridgesAsmdef, $updated, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host 'CONTROL: removed "Zombera.Gameplay" from the snapshot Bridges asmdef' -ForegroundColor Yellow
+    }
+    $env:ZOMBERA_SFX_MANIFEST = Join-Path $stageRoot 'Assets\Editor\Audio\sfx-manifest.json'
+    Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
+    $env:ZOMBERA_SFX_MAPPING = Join-Path $repoRoot 'artifacts\sfx\stage-v3k\mapping.md'
 }
 elseif ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h' -or $Stage -eq 'v3i' -or $Stage -eq 'v3j') {
     $env:ZOMBERA_SFX_MANIFEST = Join-Path $stageRoot 'Assets\Editor\Audio\sfx-manifest.json'
@@ -478,7 +512,7 @@ foreach ($item in $projects) {
 # v3i/v3j/v3f-live/v3fj/live only: every AgentScripts\sfx\*.cs must still compile against these assemblies.
 $probeAllOk = $true
 $probeAllSummary = @()
-if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'live' -or $Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
+if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3k' -or $Stage -eq 'live' -or $Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
     $probeAll = Invoke-AgentSfxProbeAllBuilds $stageRoot $buildRoot (Join-Path $logRoot 'probeall')
     $probeAllOk = $probeAll.Ok
     $probeAllSummary = $probeAll.Rows
@@ -523,6 +557,22 @@ Write-Host ("MODE stage={0} references={1}" -f $Stage,
     $(if ($useAsmdefStrict) { 'asmdef-strict' } else { 'legacy-wide' }))
 Write-Host ("tests passed={0} failed={1} exit={2}" -f $passed, $failed, $testExit)
 
+if ($BreakBridgesWeaponAsmdef) {
+    $failLog = Join-Path $logRoot 'Zombera.Audio.Bridges.build.log'
+    $failText = if (Test-Path -LiteralPath $failLog) { Get-Content -LiteralPath $failLog -Raw } else { '' }
+    $weaponErrors = @($failText -split "`r?`n" | Where-Object {
+        $_ -match 'error CS(0234|0246)' -and
+        ($_ -match 'SfxWeaponCueSelector\.cs' -or $_ -match 'SfxGameplayBridge\.Weapons\.cs')
+    })
+    if ($weaponErrors.Count -gt 0 -and -not $buildsOk) {
+        foreach ($line in $weaponErrors) { Write-Host ('CONTROL: ' + $line) }
+        Write-Host 'CONTROL: FAIL AS EXPECTED - strict Bridges build cannot see the weapon types' -ForegroundColor Green
+        exit 0
+    }
+    Write-Host 'CONTROL: DID NOT FAIL AS EXPECTED' -ForegroundColor Red
+    exit 1
+}
+
 if ($BreakTestsAsmdef) {
     $failLog = Join-Path $logRoot 'Zombera.Audio.Tests.build.log'
     $failText = if (Test-Path -LiteralPath $failLog) { Get-Content -LiteralPath $failLog -Raw } else { '' }
@@ -543,3 +593,4 @@ if ($buildsOk -and $testsOk) {
 
 Write-Host 'SFX OFFLINE: RED' -ForegroundColor Red
 exit 1
+

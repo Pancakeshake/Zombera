@@ -53,3 +53,13 @@ MonoBehaviour:
   _meleeParry: {fileID: 11400000, guid: 444aec3beb4ce5f43a2a249fea30ce21, type: 2}
   _meleeBlockBreak: {fileID: 11400000, guid: 40a99d2c490f21f4a9613aa59ed07879, type: 2}
   _vehicleCrash: {fileID: 11400000, guid: cfbb97d77d975de42b55bdb05326a6af, type: 2}
+  _gunPistolFire: {fileID: 11400000, guid: dcd5086d4f5ba6641bc4e4f4fc86e29b, type: 2}
+  _gunShotgunFire: {fileID: 11400000, guid: 7ef7723289a4af443b4216d2b195b23b, type: 2}
+  _gunSuppressedFire: {fileID: 11400000, guid: 3223b7d6b05ed4b44bccac8cb9acff1e, type: 2}
+  _gunReload: {fileID: 11400000, guid: 90ecdf1b2daeedc4fb807a2354b6d9fd, type: 2}
+  _gunReloadShotgun: {fileID: 11400000, guid: 9b003a7a22bfb5f49a137983bfac65cb, type: 2}
+  _gunReloadDone: {fileID: 11400000, guid: 17ac6af8b85506744a6db00206d14f6e, type: 2}
+  _gunPump: {fileID: 11400000, guid: 0f78d9260983411478f71d2555d29229, type: 2}
+  _gunDryFire: {fileID: 11400000, guid: affea89cb25fda9489ffd339cd2f9f33, type: 2}
+  _bulletImpactWorld: {fileID: 11400000, guid: 541395586602e46448d3ac0a5ed0ae03, type: 2}
+  _bulletImpactFlesh: {fileID: 11400000, guid: 5683db37033f3e14fafff04dbaec936c, type: 2}

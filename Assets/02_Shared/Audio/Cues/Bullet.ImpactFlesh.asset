@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5666646ca4a52644e9d2a14313a1b955, type: 3}
+  m_Name: Bullet.ImpactFlesh
+  m_EditorClassIdentifier: Zombera.Audio::Zombera.Audio.SfxCue
+  _cueId: Bullet.ImpactFlesh
+  _clips:
+  - {fileID: 8300000, guid: 63c45c0e383ebb047893e2ea6049060f, type: 3}
+  - {fileID: 8300000, guid: a4c0c797024d49f4f9cc7787363d99f4, type: 3}
+  - {fileID: 8300000, guid: 3ca0eca9e659b6a40abab2249aff6a56, type: 3}
+  - {fileID: 8300000, guid: 71dee7c60b06d88418bf8bbcc2ba19d4, type: 3}
+  _bus: 0
+  _volume: 0.7
+  _volumeJitter: 0.1
+  _pitchMin: 0.95
+  _pitchMax: 1.05
+  _spatialBlend: 1
+  _minDistance: 2
+  _maxDistance: 25
+  _maxInstances: 4
+  _minIntervalSeconds: 0.03
+  _priority: 128
+  _loop: 0

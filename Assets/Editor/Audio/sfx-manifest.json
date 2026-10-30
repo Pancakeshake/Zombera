@@ -248,6 +248,96 @@
       ]
     },
     {
+      "cue": "Gun.PistolFire", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.05, "volume": 0.9, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 80,
+      "clips": [
+        "WEAPONS/Firearms/Fire_First_Person_Shooter_FPS/FIREARM_Handgun_B_FS92_9mm_Fire_RR1_mono.wav",
+        "WEAPONS/Firearms/Fire_First_Person_Shooter_FPS/FIREARM_Handgun_B_FS92_9mm_Fire_RR2_mono.wav",
+        "WEAPONS/Firearms/Fire_First_Person_Shooter_FPS/FIREARM_Handgun_H_P30L_9mm_Fire_RR1_mono.wav",
+        "WEAPONS/Firearms/Fire_First_Person_Shooter_FPS/FIREARM_Handgun_H_P30L_9mm_Fire_RR2_mono.wav"
+      ]
+    },
+    {
+      "cue": "Gun.ShotgunFire", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 3, "minInterval": 0.05, "volume": 1.0, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 100,
+      "clips": [
+        "WEAPONS/Firearms/Fire_First_Person_Shooter_FPS/FIREARM_Shotgun_Model_01_Fire_Single_RR1_mono.wav",
+        "WEAPONS/Firearms/Fire_First_Person_Shooter_FPS/FIREARM_Shotgun_Model_01_Fire_Single_RR2_mono.wav",
+        "WEAPONS/Firearms/Fire_First_Person_Shooter_FPS/FIREARM_Shotgun_Model_01_Fire_Single_RR3_mono.wav"
+      ]
+    },
+    {
+      "cue": "Gun.SuppressedFire", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.05, "volume": 0.5, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 25,
+      "clips": [
+        "WEAPONS/Firearms/Fire_First_Person_Shooter_FPS/FIREARM_Sniper_Rifle_Model_02_Silencer_Fire_Single_RR1_mono.wav",
+        "WEAPONS/Firearms/Fire_First_Person_Shooter_FPS/FIREARM_Sniper_Rifle_Model_02_Silencer_Fire_Single_RR2_mono.wav",
+        "WEAPONS/Firearms/Fire_First_Person_Shooter_FPS/FIREARM_Sniper_Rifle_Model_02_Silencer_Fire_Single_RR3_mono.wav"
+      ]
+    },
+    {
+      "cue": "Gun.Reload", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.1, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 12,
+      "clips": [
+        "WEAPONS/Firearms/Reloading/RELOAD_Mechanical_01_mono.wav",
+        "WEAPONS/Firearms/Reloading/RELOAD_Mechanical_02_mono.wav",
+        "WEAPONS/Firearms/Reloading/RELOAD_Mechanical_03_mono.wav",
+        "WEAPONS/Firearms/Reloading/RELOAD_Mechanical_04_mono.wav"
+      ]
+    },
+    {
+      "cue": "Gun.ReloadShotgun", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.1, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 12,
+      "clips": [
+        "WEAPONS/Firearms/Reloading/RELOAD_Shotgun_01_mono.wav",
+        "WEAPONS/Firearms/Reloading/RELOAD_Shotgun_02_mono.wav"
+      ]
+    },
+    {
+      "cue": "Gun.ReloadDone", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.1, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 12,
+      "clips": [
+        "WEAPONS/Firearms/Reloading/RELOAD_Chamber_01_mono.wav",
+        "WEAPONS/Firearms/Reloading/RELOAD_Chamber_02_mono.wav",
+        "WEAPONS/Firearms/Reloading/RELOAD_Chamber_03_mono.wav"
+      ]
+    },
+    {
+      "cue": "Gun.Pump", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.1, "volume": 0.7, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 15,
+      "clips": [
+        "WEAPONS/Firearms/Reloading/RELOAD_Pump_mono.wav"
+      ]
+    },
+    {
+      "cue": "Gun.DryFire", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.1, "volume": 0.5, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 8,
+      "clips": [
+        "WEAPONS/Firearms/Reloading/RELOAD_Dry_Fire_mono.wav",
+        "WEAPONS/Firearms/Handling/HANDLING_B_FS92_9mm_Dry_Fire_Press_Trigger_Safety_Off_mono.wav"
+      ]
+    },
+    {
+      "cue": "Bullet.ImpactWorld", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.03, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 30,
+      "clips": [
+        "WEAPONS/Firearms/Ricochets/RICOCHET_Bullet_02_mono.wav",
+        "WEAPONS/Firearms/Ricochets/RICOCHET_Bullet_04_mono.wav",
+        "WEAPONS/Firearms/Ricochets/RICOCHET_Bullet_07_mono.wav",
+        "WEAPONS/Firearms/Ricochets/RICOCHET_Bullet_11_mono.wav"
+      ]
+    },
+    {
+      "cue": "Bullet.ImpactFlesh", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.03, "volume": 0.7, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 25,
+      "clips": [
+        "GORE_SPLATS/GORE_Deep_Short_Splat_01_mono.wav",
+        "GORE_SPLATS/GORE_Deep_Short_Splat_02_mono.wav",
+        "GORE_SPLATS/GORE_Deep_Short_Squash_01_mono.wav",
+        "GORE_SPLATS/GORE_Deep_Short_Squish_01_mono.wav"
+      ]
+    },
+    {
       "cue": "Amb.Day", "bus": "Ambient", "loop": true, "spatial": false,
       "maxInstances": 1, "minInterval": 1.0, "volume": 0.7, "pitchMin": 1.0, "pitchMax": 1.0, "maxDistance": 200,
       "clips": [

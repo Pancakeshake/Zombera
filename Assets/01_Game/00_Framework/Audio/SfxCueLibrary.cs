@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Zombera.Audio
 {
-    /// <summary>Every cue authored for v1, A1, A2 and A3, plus the v3j player-vehicle crash.</summary>
+    /// <summary>Every cue authored for v1, A1, A2, A3, A4 and the v3j player-vehicle crash, plus <see cref="None" />.</summary>
     public enum SfxCueKind
     {
         None = 0,
@@ -46,10 +46,20 @@ namespace Zombera.Audio
         ThunderDistant,
         MeleeParry,
         MeleeBlockBreak,
-        VehicleCrash
+        VehicleCrash,
+        GunPistolFire,
+        GunShotgunFire,
+        GunSuppressedFire,
+        GunReload,
+        GunReloadShotgun,
+        GunReloadDone,
+        GunPump,
+        GunDryFire,
+        BulletImpactWorld,
+        BulletImpactFlesh
     }
 
-    /// <summary>Scene-visible index of the 33 v1 + A1 cues, 5 A2 weather cues, 2 A3 combat cues and the v3j crash.</summary>
+    /// <summary>Scene-visible index of the 33 v1 + A1 cues, 5 A2 weather cues, 2 A3 combat cues, the v3j crash and 10 A4 firearm cues.</summary>
     [CreateAssetMenu(menuName = "Zombera/Audio/Sfx Cue Library", fileName = "SfxCueLibrary")]
     public sealed class SfxCueLibrary : ScriptableObject
     {
@@ -94,6 +104,16 @@ namespace Zombera.Audio
         [SerializeField] private SfxCue _meleeParry;
         [SerializeField] private SfxCue _meleeBlockBreak;
         [SerializeField] private SfxCue _vehicleCrash;
+        [SerializeField] private SfxCue _gunPistolFire;
+        [SerializeField] private SfxCue _gunShotgunFire;
+        [SerializeField] private SfxCue _gunSuppressedFire;
+        [SerializeField] private SfxCue _gunReload;
+        [SerializeField] private SfxCue _gunReloadShotgun;
+        [SerializeField] private SfxCue _gunReloadDone;
+        [SerializeField] private SfxCue _gunPump;
+        [SerializeField] private SfxCue _gunDryFire;
+        [SerializeField] private SfxCue _bulletImpactWorld;
+        [SerializeField] private SfxCue _bulletImpactFlesh;
 
         public SfxCue FootstepConcrete => _footstepConcrete;
         public SfxCue FootstepDirt => _footstepDirt;
@@ -136,6 +156,16 @@ namespace Zombera.Audio
         public SfxCue MeleeParry => _meleeParry;
         public SfxCue MeleeBlockBreak => _meleeBlockBreak;
         public SfxCue VehicleCrash => _vehicleCrash;
+        public SfxCue GunPistolFire => _gunPistolFire;
+        public SfxCue GunShotgunFire => _gunShotgunFire;
+        public SfxCue GunSuppressedFire => _gunSuppressedFire;
+        public SfxCue GunReload => _gunReload;
+        public SfxCue GunReloadShotgun => _gunReloadShotgun;
+        public SfxCue GunReloadDone => _gunReloadDone;
+        public SfxCue GunPump => _gunPump;
+        public SfxCue GunDryFire => _gunDryFire;
+        public SfxCue BulletImpactWorld => _bulletImpactWorld;
+        public SfxCue BulletImpactFlesh => _bulletImpactFlesh;
 
         /// <summary>Switch lookup: no dictionary and no allocation.</summary>
         public SfxCue Get(SfxCueKind kind)
@@ -183,6 +213,16 @@ namespace Zombera.Audio
                 case SfxCueKind.MeleeParry: return _meleeParry;
                 case SfxCueKind.MeleeBlockBreak: return _meleeBlockBreak;
                 case SfxCueKind.VehicleCrash: return _vehicleCrash;
+                case SfxCueKind.GunPistolFire: return _gunPistolFire;
+                case SfxCueKind.GunShotgunFire: return _gunShotgunFire;
+                case SfxCueKind.GunSuppressedFire: return _gunSuppressedFire;
+                case SfxCueKind.GunReload: return _gunReload;
+                case SfxCueKind.GunReloadShotgun: return _gunReloadShotgun;
+                case SfxCueKind.GunReloadDone: return _gunReloadDone;
+                case SfxCueKind.GunPump: return _gunPump;
+                case SfxCueKind.GunDryFire: return _gunDryFire;
+                case SfxCueKind.BulletImpactWorld: return _bulletImpactWorld;
+                case SfxCueKind.BulletImpactFlesh: return _bulletImpactFlesh;
                 default: return null;
             }
         }
