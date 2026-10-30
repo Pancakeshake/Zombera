@@ -59,6 +59,7 @@ MonoBehaviour:
   validationZombieSpawnLateralJitter: 1.5
   validationZombieType: {fileID: 0}
   logValidationZombieSpawn: 1
+  spawnOnlyMainCharacterAtWorldStart: 1
   spawnStartupSquadOnWorldStart: 0
   startupSquadTotalCount: 20
   startupInitialCharacterCount: 20
@@ -223,4 +224,8 @@ MonoBehaviour:
   devModeSpawnMinimumWeightLimit: 500
   logDevModeSpawnInventory: 1
   portraitStripBindRefreshIntervalSeconds: 0.35
+  _spawnInHouse: 1
+  _houseSearchRadius: 120
+  _houseMaxCandidates: 8
+  _houseNavMeshSnapRadius: 1
   alwaysSpawnInCity: 1
