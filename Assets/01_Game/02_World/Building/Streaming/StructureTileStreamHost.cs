@@ -65,6 +65,11 @@ namespace Zombera.World.Building.Streaming
             public IStructureGateState Gate;
             public bool NavTracked;
             public bool HpRestored;
+            public StructureFootprint Footprint;
+            public bool HasFootprint;
+            public bool Killed;
+            public StructureHealth Health;
+            public Action DestroyedHandler;
         }
 
         private sealed class TileContent

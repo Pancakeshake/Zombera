@@ -113,6 +113,7 @@ namespace Zombera.World.Building.Streaming
 
             RestoreHealth(piece);
             ApplyNavState(piece, record, position);
+            SubscribeBreak(piece);
         }
 
         /// <summary>Restores saved HP without a SetCurrentHealth API and only claims the value it actually set.</summary>
@@ -144,6 +145,9 @@ namespace Zombera.World.Building.Streaming
             {
                 return;
             }
+
+            piece.Footprint = footprint;
+            piece.HasFootprint = true;
 
             switch (record.State)
             {
@@ -201,11 +205,17 @@ namespace Zombera.World.Building.Streaming
                 var piece = content.Pieces[i];
                 _piecesById.Remove(piece.StructureId);
 
+                UnsubscribeBreak(piece);
+
                 // Released even when the GameObject is already gone: a lease left behind would keep a
                 // pending rebake (and its retry sweep) alive for a piece that no longer exists.
                 if (piece.NavTracked) navHost?.Release(piece.StructureId);
 
-                if (piece.Root == null) continue;
+                if (piece.Root == null)
+                {
+                    StructureBreakRules.ApplyReleasedWithoutRoot(piece.Record, piece.Killed);
+                    continue;
+                }
 
                 WriteBackRecord(content, piece);
             }
