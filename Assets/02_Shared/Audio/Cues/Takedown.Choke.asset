@@ -24,7 +24,7 @@ MonoBehaviour:
   _pitchMax: 1.05
   _spatialBlend: 1
   _minDistance: 2
-  _maxDistance: 10
+  _maxDistance: 30
   _maxInstances: 2
   _minIntervalSeconds: 0.05
   _priority: 128

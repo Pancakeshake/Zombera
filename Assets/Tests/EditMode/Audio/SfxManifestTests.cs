@@ -29,13 +29,27 @@ namespace Zombera.Audio.Tests
         [Test]
         public void Manifest_GunCuesClearTheFarthestNormalCameraDistance()
         {
+            AssertCuesClearFarthestNormalCameraDistance(new[]
+            {
+                "Gun.DryFire", "Gun.Reload", "Gun.ReloadDone", "Gun.ReloadShotgun", "Gun.Pump",
+                "Gun.Explosion"
+            });
+        }
+
+        [Test]
+        public void Manifest_StealthCuesClearTheFarthestNormalCameraDistance()
+        {
+            AssertCuesClearFarthestNormalCameraDistance(new[]
+            {
+                "Pickpocket.Fumble", "Takedown.Choke", "Takedown.KnifeStab"
+            });
+        }
+
+        private static void AssertCuesClearFarthestNormalCameraDistance(string[] cues)
+        {
             var manifest = ReadManifestText();
             var below = new List<string>();
-            foreach (var cue in new[]
-                     {
-                         "Gun.DryFire", "Gun.Reload", "Gun.ReloadDone", "Gun.ReloadShotgun", "Gun.Pump",
-                         "Gun.Explosion"
-                     })
+            foreach (var cue in cues)
             {
                 var match = Regex.Match(manifest,
                     "\"cue\"\\s*:\\s*\"" + Regex.Escape(cue) + "\"[\\s\\S]*?\"maxDistance\"\\s*:\\s*([0-9.]+)");

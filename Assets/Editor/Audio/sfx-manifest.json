@@ -410,7 +410,7 @@
     },
     {
       "cue": "Takedown.KnifeStab", "bus": "SFX", "loop": false, "spatial": true,
-      "maxInstances": 2, "minInterval": 0.05, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 15,
+      "maxInstances": 2, "minInterval": 0.05, "volume": 0.6, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 30,
       "clips": [
         "GORE_SPLATS/GORE_Deep_Short_Stab_01_mono.wav",
         "GORE_SPLATS/GORE_Deep_Short_Stab_02_mono.wav",
@@ -419,7 +419,7 @@
     },
     {
       "cue": "Takedown.Choke", "bus": "SFX", "loop": false, "spatial": true,
-      "maxInstances": 2, "minInterval": 0.05, "volume": 0.55, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 10,
+      "maxInstances": 2, "minInterval": 0.05, "volume": 0.55, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 30,
       "clips": [
         "FRICTION/Body/FRICTION_Deep_Body_Drag_01_mono.wav",
         "FRICTION/Body/FRICTION_Deep_Body_Drag_02_mono.wav",
@@ -454,7 +454,7 @@
     },
     {
       "cue": "Pickpocket.Fumble", "bus": "SFX", "loop": false, "spatial": true,
-      "maxInstances": 2, "minInterval": 0.05, "volume": 0.5, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 8,
+      "maxInstances": 2, "minInterval": 0.05, "volume": 0.5, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 30,
       "clips": [
         "FABRIC_CLOTHING/FABRIC_Flap_01_mono.wav",
         "FABRIC_CLOTHING/FABRIC_Flap_02_mono.wav"
