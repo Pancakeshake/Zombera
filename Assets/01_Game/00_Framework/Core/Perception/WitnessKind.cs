@@ -25,6 +25,9 @@ namespace Zombera.Perception
         VehicleTheft = 9,
 
         /// <summary>Taking a police or armed-response vehicle (Wanted maps this to its vehicle-theft crime).</summary>
-        PoliceVehicleTheft = 10
+        PoliceVehicleTheft = 10,
+
+        /// <summary>Firing a gun in sight of someone with no fight nearby (Wanted maps this to a low-heat crime).</summary>
+        GunDischarge = 11
     }
 }

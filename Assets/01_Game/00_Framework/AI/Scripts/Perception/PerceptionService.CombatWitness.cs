@@ -23,10 +23,11 @@ namespace Zombera.AI.Perception
 
         private void SubscribeCombatWitness()
         {
-            // The knockout-wake and vehicle handlers share this bus lifecycle
-            // (PerceptionService.Knockout.cs, PerceptionService.Vehicles.cs).
+            // The knockout-wake, vehicle and gun handlers share this bus lifecycle
+            // (PerceptionService.Knockout.cs, PerceptionService.Vehicles.cs, PerceptionService.Weapons.cs).
             SubscribeKnockout();
             SubscribeVehicles();
+            SubscribeWeapons();
             if (_combatWitnessSubscribed) return;
 
             var bus = CoreEventBus.Instance;
@@ -41,6 +42,7 @@ namespace Zombera.AI.Perception
         {
             UnsubscribeKnockout();
             UnsubscribeVehicles();
+            UnsubscribeWeapons();
             if (!_combatWitnessSubscribed) return;
 
             _combatWitnessSubscribed = false;
@@ -52,8 +54,8 @@ namespace Zombera.AI.Perception
         }
 
         /// <summary>
-        ///     The ONE assault entry point (Melee's CombatTickResolvedEvent path and Weapons' future
-        ///     WeaponHitEvent bridge both call it). Classifies and reports; a hostile/zombie/self hit is ignored.
+        ///     The ONE assault entry point (Melee's CombatTickResolvedEvent path and the WeaponHitEvent bridge
+        ///     both call it). Classifies and reports; a hostile/zombie/self hit is ignored.
         /// </summary>
         public void ReportHitAssault(Unit attacker, Unit victim, Vector3 point)
         {
