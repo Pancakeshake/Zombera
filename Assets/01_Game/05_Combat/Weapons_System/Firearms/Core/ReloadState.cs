@@ -6,8 +6,8 @@ namespace Zombera.Combat.Firearms
     public sealed class ReloadState
     {
         private readonly MagazineState _magazine;
-        private readonly IAmmoSource _ammoSource;
         private readonly string _ammoId;
+        private IAmmoSource _ammoSource;
         private double _startedAt;
         private float _durationSeconds;
         private bool _isReloading;
@@ -29,6 +29,16 @@ namespace Zombera.Combat.Firearms
         }
 
         public bool IsReloading => _isReloading;
+
+        /// <summary>
+        ///     Rebinds this reload (in progress or not) to <paramref name="ammoSource" />. Null returns it
+        ///     to the magazine's own reserve. A reload already running finishes on the new source because
+        ///     Tick reads the field at completion, not at TryStart.
+        /// </summary>
+        public void Rebind(IAmmoSource ammoSource)
+        {
+            _ammoSource = ammoSource;
+        }
 
         public bool TryStart(double now, float reloadSeconds)
         {
@@ -63,16 +73,22 @@ namespace Zombera.Combat.Firearms
                 moved = available;
             }
 
-            if (moved > 0 && _ammoSource != null)
+            if (_ammoSource != null)
             {
-                moved = _ammoSource.Take(_ammoId, moved);
+                // An external source OWNS the rounds: only Take moves them. Magazine.Reserve is the
+                // ledger entry owed to the bag, so decrementing it here would spend the debt twice.
+                moved = moved > 0 ? _ammoSource.Take(_ammoId, moved) : 0;
+                _magazine.Rounds += moved;
             }
-
-            _magazine.Rounds += moved;
-            _magazine.Reserve -= moved;
-            if (_magazine.Reserve < 0)
+            else
             {
-                _magazine.Reserve = 0;
+                // Default path: the magazine's own reserve is the store, byte-for-byte as before the seam.
+                _magazine.Rounds += moved;
+                _magazine.Reserve -= moved;
+                if (_magazine.Reserve < 0)
+                {
+                    _magazine.Reserve = 0;
+                }
             }
 
             _isReloading = false;

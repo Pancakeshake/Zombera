@@ -76,12 +76,16 @@ namespace Zombera.Combat
         /// <summary>Rounds currently in the magazine (the saved `currentAmmo` value).</summary>
         public int LoadedRounds => _firearm != null ? _firearm.Magazine.Rounds : CurrentAmmo;
 
-        /// <summary>Reserve rounds for the equipped firearm.</summary>
-        public int ReserveRounds => _firearm != null ? _firearm.Magazine.Reserve : 0;
+        /// <summary>
+        ///     Reserve rounds for the equipped firearm. Reads the bound source when inventory owns the
+        ///     ammo (a HUD may poll this every frame); unchanged magazine value otherwise.
+        /// </summary>
+        public int ReserveRounds => ReadReserveRounds();
 
         /// <summary>
         ///     Where reloads read and take reserve ammo. Null (the default) uses the per-weapon reserve
         ///     dictionary; inventory can swap in a shared pool without touching the firearm runtime.
+        ///     Setting it rebinds the reload already in progress, so a swap finishes on the new source.
         /// </summary>
         public IAmmoSource AmmoSource
         {
@@ -91,7 +95,21 @@ namespace Zombera.Combat
                 _defaultAmmoSource ??= new ReserveAmmoSource(_reserveRoundsByWeapon, CurrentReserveKey);
                 return _defaultAmmoSource;
             }
-            set => _ammoSource = value;
+            set
+            {
+                _ammoSource = value;
+                if (_firearm == null)
+                {
+                    return;
+                }
+
+                _firearm.Reload.Rebind(value);
+                if (value != null)
+                {
+                    // A gun equipped before this bind has no later EquipWeapon to settle it.
+                    SettleActiveReserve();
+                }
+            }
         }
 
         // The existing reserve dictionary is keyed by weaponId; the seam speaks ammoId. Today's default
@@ -135,7 +153,11 @@ namespace Zombera.Combat
                 return false;
             }
 
-            if (_firearm.Magazine.IsFull || AmmoSource.CountAvailable(_firearm.Data.ammoId) <= 0)
+            // A full bag kept the starting grant out of the bag, so ReserveRounds still reads 0. Retry
+            // before the reserve guard: this is the "next reload" event the debt is owed at.
+            RetrySettleActiveReserve();
+
+            if (_firearm.Magazine.IsFull || ReserveRounds <= 0)
             {
                 return false;
             }
@@ -188,13 +210,17 @@ namespace Zombera.Combat
                 //
                 // Publish the click only when no reload starts: a gun with reserve ammo auto-reloads, and a
                 // click before that reload was the reported nit. Reserve 0 still clicks every cadence slot.
+                // Re-offer a debt the full bag refused BEFORE the gate reads ReserveRounds, so the shot that
+                // empties the magazine also pays the grant if there is room again. Cadence-gated: the
+                // per-frame HUD path (ReadReserveRounds) never settles.
+                RetrySettleActiveReserve();
                 var reloading = _firearm.Reload.IsReloading;
                 var reloadStarted = false;
                 if (EmptyMagazineResponse.ShouldAttemptReload(
                         autoReloadOnEmpty,
                         _firearm.Magazine.IsFull,
                         reloading,
-                        AmmoSource.CountAvailable(_firearm.Data.ammoId)))
+                        ReserveRounds))
                 {
                     reloadStarted = TryReload();
                 }
@@ -274,11 +300,13 @@ namespace Zombera.Combat
             }
 
             var weaponId = weaponData.weaponId ?? string.Empty;
-            if (!_reserveRoundsByWeapon.TryGetValue(weaponId, out var reserve))
-            {
-                reserve = weaponData.StartingReserveRounds;
-                _reserveRoundsByWeapon[weaponId] = reserve;
-            }
+
+            // Grant once per weapon: an entry left AT ZERO by ClearActiveReserve is "already granted"
+            // and must never be refilled, or unequip/re-equip (or a save round-trip) would duplicate it.
+            var reserve = AmmoReserveLedger.GrantIfAbsent(
+                _reserveRoundsByWeapon,
+                weaponId,
+                weaponData.StartingReserveRounds);
 
             var capacity = weaponData.magazineSize > 0 ? weaponData.magazineSize : 0;
             var sameWeapon = _activeFirearmId == weaponId;
@@ -297,11 +325,18 @@ namespace Zombera.Combat
                 Data = weaponData,
                 WeaponId = weaponId,
                 Magazine = magazine,
-                Reload = new ReloadState(magazine, AmmoSource, weaponData.ammoId),
+                // The RAW field, not the getter: null is the explicit default path in ReloadState (the
+                // magazine's own reserve). Passing the default ReserveAmmoSource here would hide which
+                // store owns the rounds and make an external reload spend Magazine.Reserve twice.
+                Reload = new ReloadState(magazine, _ammoSource, weaponData.ammoId),
                 Cadence = new FireCadence(weaponData.TriggerMode, rpm, weaponData.BurstCount),
                 Bloom = default
             };
             _lastFirearmTick = Time.timeAsDouble;
+
+            // Every EquipWeapon path (police AI, grip slot switch, quick swap) lands here, so one call
+            // here pays the starting reserve the bag was owed without repeating it in each caller.
+            SettleActiveReserve();
         }
 
         private void TickFirearm(double now)
