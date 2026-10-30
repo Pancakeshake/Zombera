@@ -1,0 +1,1591 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 37421d2d26af4cc418f6c56d8129be60, type: 3}
+  m_Name: BakedBodyOutfitTable
+  m_EditorClassIdentifier: Zombera.AI::Zombera.AI.BakedBodyOutfitTable
+  _entries:
+  - bodyId: HumanFemale_20262027
+    raceName: HumanFemale
+    raceSuffix: _F
+    slots:
+    - Hair
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - FemalePonyTail_Recipe
+    - Backpack_F_Recipe
+    - Police_Shirt_F_Recipe
+    - Camo_Boots_F_Recipe
+    - Camo_Hat_F_Recipe
+    - Camo_Pants_F_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanFemale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"height\",\n            \"dnaValue\": 0.5199999809265137\n       
+      },\n        {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"headWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"neckThickness\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"armLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"armWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"forearmWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legSeparation\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"upperMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"lowerWeight\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"legsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"belly\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"waist\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"gluteusSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseCurve\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"breastCleavage\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSpacing\",\n           
+      \"dnaValue\": 0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\":
+      {\n        \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"FemalePonyTail_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Cape\",\n                \"recipeName\": \"Backpack_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Chest\",\n               
+      \"recipeName\": \"Police_Shirt_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Feet\",\n                \"recipeName\": \"Camo_Boots_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Helmet\",\n               
+      \"recipeName\": \"Camo_Hat_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Legs\",\n                \"recipeName\": \"Camo_Pants_F_Recipe\"\n           
+      }\n        ]\n    },\n    \"skinColor\": {\n        \"r\": 0.9800000190734863,\n       
+      \"g\": 0.8600000143051148,\n        \"b\": 0.7799999713897705,\n        \"a\":
+      1.0\n    },\n    \"hairColor\": {\n        \"r\": 0.24203671514987946,\n       
+      \"g\": 0.19261954724788667,\n        \"b\": 0.12961037456989289,\n        \"a\":
+      1.0\n    },\n    \"eyeColor\": {\n        \"r\": 0.3109825849533081,\n       
+      \"g\": 0.4388551115989685,\n        \"b\": 0.5393626689910889,\n        \"a\":
+      1.0\n    }\n}"
+  - bodyId: HumanFemale_20262028
+    raceName: HumanFemale
+    raceSuffix: _F
+    slots:
+    - Hair
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - BoneyTail_Recipe
+    - Backpack_F_Recipe
+    - Police_Shirt_F_Recipe
+    - Camo_Boots_F_Recipe
+    - Camo_Hat_F_Recipe
+    - Camo_Pants_F_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanFemale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"height\",\n            \"dnaValue\": 0.47999998927116396\n       
+      },\n        {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"headWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"neckThickness\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"armLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"armWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"forearmWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legSeparation\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"upperMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"lowerWeight\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"legsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"belly\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"waist\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"gluteusSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseCurve\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"breastCleavage\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSpacing\",\n           
+      \"dnaValue\": 0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\":
+      {\n        \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"BoneyTail_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Cape\",\n                \"recipeName\": \"Backpack_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Chest\",\n               
+      \"recipeName\": \"Police_Shirt_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Feet\",\n                \"recipeName\": \"Camo_Boots_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Helmet\",\n               
+      \"recipeName\": \"Camo_Hat_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Legs\",\n                \"recipeName\": \"Camo_Pants_F_Recipe\"\n           
+      }\n        ]\n    },\n    \"skinColor\": {\n        \"r\": 0.7400000095367432,\n       
+      \"g\": 0.5400000214576721,\n        \"b\": 0.3799999952316284,\n        \"a\":
+      1.0\n    },\n    \"hairColor\": {\n        \"r\": 0.29333361983299258,\n       
+      \"g\": 0.23637279868125916,\n        \"b\": 0.1605393886566162,\n        \"a\":
+      1.0\n    },\n    \"eyeColor\": {\n        \"r\": 0.3931666910648346,\n       
+      \"g\": 0.5470975637435913,\n        \"b\": 0.6696544885635376,\n        \"a\":
+      1.0\n    }\n}"
+  - bodyId: HumanFemale_20262029
+    raceName: HumanFemale
+    raceSuffix: _F
+    slots:
+    - Hair
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - woman-haircard 4_Recipe
+    - Backpack_F_Recipe
+    - Police_Shirt_F_Recipe
+    - Camo_Boots_F_Recipe
+    - Police_Hat_F_Recipe
+    - Camo_Pants_F_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanFemale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"height\",\n            \"dnaValue\": 0.5187684893608093\n       
+      },\n        {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"headWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"neckThickness\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"armLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"armWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"forearmWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legSeparation\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"upperMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"lowerWeight\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"legsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"belly\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"waist\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"gluteusSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseCurve\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"breastCleavage\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSpacing\",\n           
+      \"dnaValue\": 0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\":
+      {\n        \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"woman-haircard 4_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Cape\",\n                \"recipeName\": \"Backpack_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Chest\",\n               
+      \"recipeName\": \"Police_Shirt_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Feet\",\n                \"recipeName\": \"Camo_Boots_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Helmet\",\n               
+      \"recipeName\": \"Police_Hat_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Legs\",\n                \"recipeName\": \"Camo_Pants_F_Recipe\"\n           
+      }\n        ]\n    },\n    \"skinColor\": {\n        \"r\": 0.27000001072883608,\n       
+      \"g\": 0.18000000715255738,\n        \"b\": 0.11999999731779099,\n        \"a\":
+      1.0\n    },\n    \"hairColor\": {\n        \"r\": 0.2889426648616791,\n       
+      \"g\": 0.23262755572795869,\n        \"b\": 0.1578918993473053,\n        \"a\":
+      1.0\n    },\n    \"eyeColor\": {\n        \"r\": 0.42732855677604678,\n       
+      \"g\": 0.5920912623405457,\n        \"b\": 0.723813533782959,\n        \"a\":
+      1.0\n    }\n}"
+  - bodyId: HumanFemale_20262030
+    raceName: HumanFemale
+    raceSuffix: _F
+    slots:
+    - Hair
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - FemaleHair1
+    - Backpack_F_Recipe
+    - Police_Shirt_F_Recipe
+    - Camo_Boots_F_Recipe
+    - Police_Hat_F_Recipe
+    - Camo_Pants_F_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanFemale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"height\",\n            \"dnaValue\": 0.47999998927116396\n       
+      },\n        {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"headWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"neckThickness\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"armLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"armWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"forearmWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legSeparation\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"upperMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"lowerWeight\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"legsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"belly\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"waist\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"gluteusSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseCurve\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"breastCleavage\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSpacing\",\n           
+      \"dnaValue\": 0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\":
+      {\n        \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"FemaleHair1\"\n            },\n            {\n               
+      \"slotName\": \"Cape\",\n                \"recipeName\": \"Backpack_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Chest\",\n               
+      \"recipeName\": \"Police_Shirt_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Feet\",\n                \"recipeName\": \"Camo_Boots_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Helmet\",\n               
+      \"recipeName\": \"Police_Hat_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Legs\",\n                \"recipeName\": \"Camo_Pants_F_Recipe\"\n           
+      }\n        ]\n    },\n    \"skinColor\": {\n        \"r\": 0.9300000071525574,\n       
+      \"g\": 0.7799999713897705,\n        \"b\": 0.6399999856948853,\n        \"a\":
+      1.0\n    },\n    \"hairColor\": {\n        \"r\": 0.21467995643615724,\n       
+      \"g\": 0.169285848736763,\n        \"b\": 0.11311585456132889,\n        \"a\":
+      1.0\n    },\n    \"eyeColor\": {\n        \"r\": 0.3908396065235138,\n       
+      \"g\": 0.544032633304596,\n        \"b\": 0.6659652590751648,\n        \"a\":
+      1.0\n    }\n}"
+  - bodyId: HumanFemale_20262031
+    raceName: HumanFemale
+    raceSuffix: _F
+    slots:
+    - Hair
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - woman-haircard 7_Recipe
+    - Backpack_F_Recipe
+    - White_Shirt_F_Recipe
+    - Camo_Boots_F_Recipe
+    - Police_Hat_F_Recipe
+    - Camo_Pants_F_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanFemale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"height\",\n            \"dnaValue\": 0.4810173511505127\n       
+      },\n        {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"headWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"neckThickness\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"armLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"armWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"forearmWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legSeparation\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"upperMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"lowerWeight\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"legsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"belly\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"waist\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"gluteusSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseCurve\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"breastCleavage\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSpacing\",\n           
+      \"dnaValue\": 0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\":
+      {\n        \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"woman-haircard 7_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Cape\",\n                \"recipeName\": \"Backpack_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Chest\",\n               
+      \"recipeName\": \"White_Shirt_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Feet\",\n                \"recipeName\": \"Camo_Boots_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Helmet\",\n               
+      \"recipeName\": \"Police_Hat_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Legs\",\n                \"recipeName\": \"Camo_Pants_F_Recipe\"\n           
+      }\n        ]\n    },\n    \"skinColor\": {\n        \"r\": 0.9300000071525574,\n       
+      \"g\": 0.7799999713897705,\n        \"b\": 0.6399999856948853,\n        \"a\":
+      1.0\n    },\n    \"hairColor\": {\n        \"r\": 0.31313884258270266,\n       
+      \"g\": 0.25326547026634219,\n        \"b\": 0.1724807620048523,\n        \"a\":
+      1.0\n    },\n    \"eyeColor\": {\n        \"r\": 0.3407975435256958,\n       
+      \"g\": 0.47812360525131228,\n        \"b\": 0.5866302847862244,\n        \"a\":
+      1.0\n    }\n}"
+  - bodyId: HumanFemale_20262032
+    raceName: HumanFemale
+    raceSuffix: _F
+    slots:
+    - Hair
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - FemaleHair3
+    - Backpack_F_Recipe
+    - White_Shirt_F_Recipe
+    - Camo_Boots_F_Recipe
+    - Police_Hat_F_Recipe
+    - Camo_Pants_F_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanFemale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"height\",\n            \"dnaValue\": 0.5199999809265137\n       
+      },\n        {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"headWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"neckThickness\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"armLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"armWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"forearmWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legSeparation\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"upperMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"lowerWeight\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"legsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"belly\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"waist\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"gluteusSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseCurve\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"breastCleavage\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSpacing\",\n           
+      \"dnaValue\": 0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\":
+      {\n        \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"FemaleHair3\"\n            },\n            {\n               
+      \"slotName\": \"Cape\",\n                \"recipeName\": \"Backpack_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Chest\",\n               
+      \"recipeName\": \"White_Shirt_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Feet\",\n                \"recipeName\": \"Camo_Boots_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Helmet\",\n               
+      \"recipeName\": \"Police_Hat_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Legs\",\n                \"recipeName\": \"Camo_Pants_F_Recipe\"\n           
+      }\n        ]\n    },\n    \"skinColor\": {\n        \"r\": 0.9300000071525574,\n       
+      \"g\": 0.7799999713897705,\n        \"b\": 0.6399999856948853,\n        \"a\":
+      1.0\n    },\n    \"hairColor\": {\n        \"r\": 0.29919371008872988,\n       
+      \"g\": 0.24137109518051148,\n        \"b\": 0.1640726774930954,\n        \"a\":
+      1.0\n    },\n    \"eyeColor\": {\n        \"r\": 0.284487783908844,\n       
+      \"g\": 0.4039595127105713,\n        \"b\": 0.49735867977142336,\n        \"a\":
+      1.0\n    }\n}"
+  - bodyId: HumanFemale_20262033
+    raceName: HumanFemale
+    raceSuffix: _F
+    slots:
+    - Hair
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - woman-haircard 4_Recipe
+    - Backpack_F_Recipe
+    - White_Shirt_F_Recipe
+    - Camo_Boots_F_Recipe
+    - Camo_Hat_F_Recipe
+    - Camo_Pants_F_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanFemale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"height\",\n            \"dnaValue\": 0.47999998927116396\n       
+      },\n        {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"headWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"neckThickness\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"armLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"armWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"forearmWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legSeparation\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"upperMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"lowerWeight\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"legsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"belly\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"waist\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"gluteusSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseCurve\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"breastCleavage\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSpacing\",\n           
+      \"dnaValue\": 0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\":
+      {\n        \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"woman-haircard 4_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Cape\",\n                \"recipeName\": \"Backpack_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Chest\",\n               
+      \"recipeName\": \"White_Shirt_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Feet\",\n                \"recipeName\": \"Camo_Boots_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Helmet\",\n               
+      \"recipeName\": \"Camo_Hat_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Legs\",\n                \"recipeName\": \"Camo_Pants_F_Recipe\"\n           
+      }\n        ]\n    },\n    \"skinColor\": {\n        \"r\": 0.7400000095367432,\n       
+      \"g\": 0.5400000214576721,\n        \"b\": 0.3799999952316284,\n        \"a\":
+      1.0\n    },\n    \"hairColor\": {\n        \"r\": 0.4760628342628479,\n       
+      \"g\": 0.3922300636768341,\n        \"b\": 0.2707143723964691,\n        \"a\":
+      1.0\n    },\n    \"eyeColor\": {\n        \"r\": 0.3111898899078369,\n       
+      \"g\": 0.4391281306743622,\n        \"b\": 0.5396912693977356,\n        \"a\":
+      1.0\n    }\n}"
+  - bodyId: HumanFemale_20262034
+    raceName: HumanFemale
+    raceSuffix: _F
+    slots:
+    - Hair
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - FemaleHair1
+    - Backpack_F_Recipe
+    - Police_Shirt_F_Recipe
+    - Camo_Boots_F_Recipe
+    - Police_Hat_F_Recipe
+    - Camo_Pants_F_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanFemale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"height\",\n            \"dnaValue\": 0.5199999809265137\n       
+      },\n        {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"headWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"neckThickness\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"armLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"armWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"forearmWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legSeparation\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"upperMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"lowerWeight\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"legsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"belly\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"waist\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"gluteusSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseCurve\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"breastCleavage\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSpacing\",\n           
+      \"dnaValue\": 0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\":
+      {\n        \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"FemaleHair1\"\n            },\n            {\n               
+      \"slotName\": \"Cape\",\n                \"recipeName\": \"Backpack_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Chest\",\n               
+      \"recipeName\": \"Police_Shirt_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Feet\",\n                \"recipeName\": \"Camo_Boots_F_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Helmet\",\n               
+      \"recipeName\": \"Police_Hat_F_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Legs\",\n                \"recipeName\": \"Camo_Pants_F_Recipe\"\n           
+      }\n        ]\n    },\n    \"skinColor\": {\n        \"r\": 0.27000001072883608,\n       
+      \"g\": 0.18000000715255738,\n        \"b\": 0.11999999731779099,\n        \"a\":
+      1.0\n    },\n    \"hairColor\": {\n        \"r\": 0.3864136338233948,\n       
+      \"g\": 0.31576457619667055,\n        \"b\": 0.21666115522384644,\n        \"a\":
+      1.0\n    },\n    \"eyeColor\": {\n        \"r\": 0.3921879231929779,\n       
+      \"g\": 0.5458084940910339,\n        \"b\": 0.6681028008460999,\n        \"a\":
+      1.0\n    }\n}"
+  - bodyId: HumanMale_20261027
+    raceName: HumanMale
+    raceSuffix: _M
+    slots:
+    - Hair
+    - Beard
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - MaleShortHair_Recipe
+    - MaleBeard2
+    - Backpack_M_Recipe
+    - White_Shirt_M_Recipe
+    - Camo_Boots_M_Recipe
+    - Police_Hat_M_Recipe
+    - Camo_Pants_M_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanMale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"skinGreenness\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"skinBlueness\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"skinRedness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"height\",\n            \"dnaValue\": 0.5177198648452759\n        },\n       
+      {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"headWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"neckThickness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"armLength\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"armWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"forearmWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"legSeparation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"upperMuscle\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowerWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"belly\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"waist\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"gluteusSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"earsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseCurve\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"eyeSpacing\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"bodyFitness\",\n            \"dnaValue\":
+      0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\": {\n       
+      \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"MaleShortHair_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Beard\",\n                \"recipeName\": \"MaleBeard2\"\n           
+      },\n            {\n                \"slotName\": \"Cape\",\n               
+      \"recipeName\": \"Backpack_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Chest\",\n                \"recipeName\": \"White_Shirt_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Feet\",\n               
+      \"recipeName\": \"Camo_Boots_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Helmet\",\n                \"recipeName\": \"Police_Hat_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Legs\",\n               
+      \"recipeName\": \"Camo_Pants_M_Recipe\"\n            }\n        ]\n    },\n   
+      \"skinColor\": {\n        \"r\": 0.9300000071525574,\n        \"g\": 0.7799999713897705,\n       
+      \"b\": 0.6399999856948853,\n        \"a\": 1.0\n    },\n    \"hairColor\":
+      {\n        \"r\": 0.46597132086753847,\n        \"g\": 0.38362258672714236,\n       
+      \"b\": 0.2646297514438629,\n        \"a\": 1.0\n    },\n    \"eyeColor\": {\n       
+      \"r\": 0.36368775367736819,\n        \"g\": 0.5082716345787048,\n        \"b\":
+      0.6229196190834045,\n        \"a\": 1.0\n    }\n}"
+  - bodyId: HumanMale_20261028
+    raceName: HumanMale
+    raceSuffix: _M
+    slots:
+    - Hair
+    - Beard
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - MaleHairSlick01_Recipe
+    - MaleBeard2
+    - Backpack_M_Recipe
+    - White_Shirt_M_Recipe
+    - Camo_Boots_M_Recipe
+    - Camo_Hat_M_Recipe
+    - Camo_Pants_M_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanMale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"skinGreenness\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"skinBlueness\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"skinRedness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"height\",\n            \"dnaValue\": 0.47999998927116396\n        },\n       
+      {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"headWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"neckThickness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"armLength\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"armWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"forearmWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"legSeparation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"upperMuscle\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowerWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"belly\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"waist\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"gluteusSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"earsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseCurve\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"eyeSpacing\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"bodyFitness\",\n            \"dnaValue\":
+      0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\": {\n       
+      \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"MaleHairSlick01_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Beard\",\n                \"recipeName\": \"MaleBeard2\"\n           
+      },\n            {\n                \"slotName\": \"Cape\",\n               
+      \"recipeName\": \"Backpack_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Chest\",\n                \"recipeName\": \"White_Shirt_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Feet\",\n               
+      \"recipeName\": \"Camo_Boots_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Helmet\",\n                \"recipeName\": \"Camo_Hat_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Legs\",\n               
+      \"recipeName\": \"Camo_Pants_M_Recipe\"\n            }\n        ]\n    },\n   
+      \"skinColor\": {\n        \"r\": 0.9300000071525574,\n        \"g\": 0.7799999713897705,\n       
+      \"b\": 0.6399999856948853,\n        \"a\": 1.0\n    },\n    \"hairColor\":
+      {\n        \"r\": 0.45219942927360537,\n        \"g\": 0.3718760013580322,\n       
+      \"b\": 0.2563261389732361,\n        \"a\": 1.0\n    },\n    \"eyeColor\": {\n       
+      \"r\": 0.3491908311843872,\n        \"g\": 0.4891781508922577,\n        \"b\":
+      0.5999366641044617,\n        \"a\": 1.0\n    }\n}"
+  - bodyId: HumanMale_20261029
+    raceName: HumanMale
+    raceSuffix: _M
+    slots:
+    - Hair
+    - Beard
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - MaleHair2
+    - MaleBeard1
+    - Backpack_M_Recipe
+    - White_Shirt_M_Recipe
+    - Camo_Boots_M_Recipe
+    - Police_Hat_M_Recipe
+    - Camo_Pants_M_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanMale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"skinGreenness\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"skinBlueness\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"skinRedness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"height\",\n            \"dnaValue\": 0.5199999809265137\n        },\n       
+      {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"headWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"neckThickness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"armLength\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"armWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"forearmWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"legSeparation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"upperMuscle\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowerWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"belly\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"waist\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"gluteusSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"earsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseCurve\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"eyeSpacing\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"bodyFitness\",\n            \"dnaValue\":
+      0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\": {\n       
+      \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"MaleHair2\"\n            },\n            {\n               
+      \"slotName\": \"Beard\",\n                \"recipeName\": \"MaleBeard1\"\n           
+      },\n            {\n                \"slotName\": \"Cape\",\n               
+      \"recipeName\": \"Backpack_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Chest\",\n                \"recipeName\": \"White_Shirt_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Feet\",\n               
+      \"recipeName\": \"Camo_Boots_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Helmet\",\n                \"recipeName\": \"Police_Hat_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Legs\",\n               
+      \"recipeName\": \"Camo_Pants_M_Recipe\"\n            }\n        ]\n    },\n   
+      \"skinColor\": {\n        \"r\": 0.7400000095367432,\n        \"g\": 0.5400000214576721,\n       
+      \"b\": 0.3799999952316284,\n        \"a\": 1.0\n    },\n    \"hairColor\":
+      {\n        \"r\": 0.37554967403411868,\n        \"g\": 0.306498259305954,\n       
+      \"b\": 0.2101108431816101,\n        \"a\": 1.0\n    },\n    \"eyeColor\": {\n       
+      \"r\": 0.283388614654541,\n        \"g\": 0.4025118350982666,\n        \"b\":
+      0.4956161081790924,\n        \"a\": 1.0\n    }\n}"
+  - bodyId: HumanMale_20261030
+    raceName: HumanMale
+    raceSuffix: _M
+    slots:
+    - Hair
+    - Beard
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - MaleHair3
+    - MaleBeard3
+    - Backpack_M_Recipe
+    - White_Shirt_M_Recipe
+    - Camo_Boots_M_Recipe
+    - Camo_Hat_M_Recipe
+    - Camo_Pants_M_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanMale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"skinGreenness\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"skinBlueness\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"skinRedness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"height\",\n            \"dnaValue\": 0.47999998927116396\n        },\n       
+      {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"headWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"neckThickness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"armLength\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"armWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"forearmWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"legSeparation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"upperMuscle\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowerWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"belly\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"waist\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"gluteusSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"earsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseCurve\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"eyeSpacing\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"bodyFitness\",\n            \"dnaValue\":
+      0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\": {\n       
+      \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"MaleHair3\"\n            },\n            {\n               
+      \"slotName\": \"Beard\",\n                \"recipeName\": \"MaleBeard3\"\n           
+      },\n            {\n                \"slotName\": \"Cape\",\n               
+      \"recipeName\": \"Backpack_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Chest\",\n                \"recipeName\": \"White_Shirt_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Feet\",\n               
+      \"recipeName\": \"Camo_Boots_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Helmet\",\n                \"recipeName\": \"Camo_Hat_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Legs\",\n               
+      \"recipeName\": \"Camo_Pants_M_Recipe\"\n            }\n        ]\n    },\n   
+      \"skinColor\": {\n        \"r\": 0.27000001072883608,\n        \"g\": 0.18000000715255738,\n       
+      \"b\": 0.11999999731779099,\n        \"a\": 1.0\n    },\n    \"hairColor\":
+      {\n        \"r\": 0.44154399633407595,\n        \"g\": 0.36278751492500307,\n       
+      \"b\": 0.24990151822566987,\n        \"a\": 1.0\n    },\n    \"eyeColor\":
+      {\n        \"r\": 0.31647247076034548,\n        \"g\": 0.44608569145202639,\n       
+      \"b\": 0.5480661392211914,\n        \"a\": 1.0\n    }\n}"
+  - bodyId: HumanMale_20261031
+    raceName: HumanMale
+    raceSuffix: _M
+    slots:
+    - Hair
+    - Beard
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - MaleHairSlick01_Recipe
+    - MaleBeard3
+    - Backpack_M_Recipe
+    - White_Shirt_M_Recipe
+    - Camo_Boots_M_Recipe
+    - Police_Hat_M_Recipe
+    - Camo_Pants_M_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanMale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"skinGreenness\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"skinBlueness\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"skinRedness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"height\",\n            \"dnaValue\": 0.5199999809265137\n        },\n       
+      {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"headWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"neckThickness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"armLength\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"armWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"forearmWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"legSeparation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"upperMuscle\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowerWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"belly\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"waist\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"gluteusSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"earsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseCurve\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"eyeSpacing\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"bodyFitness\",\n            \"dnaValue\":
+      0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\": {\n       
+      \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"MaleHairSlick01_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Beard\",\n                \"recipeName\": \"MaleBeard3\"\n           
+      },\n            {\n                \"slotName\": \"Cape\",\n               
+      \"recipeName\": \"Backpack_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Chest\",\n                \"recipeName\": \"White_Shirt_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Feet\",\n               
+      \"recipeName\": \"Camo_Boots_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Helmet\",\n                \"recipeName\": \"Police_Hat_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Legs\",\n               
+      \"recipeName\": \"Camo_Pants_M_Recipe\"\n            }\n        ]\n    },\n   
+      \"skinColor\": {\n        \"r\": 0.7400000095367432,\n        \"g\": 0.5400000214576721,\n       
+      \"b\": 0.3799999952316284,\n        \"a\": 1.0\n    },\n    \"hairColor\":
+      {\n        \"r\": 0.3955509066581726,\n        \"g\": 0.32355812191963198,\n       
+      \"b\": 0.2221703976392746,\n        \"a\": 1.0\n    },\n    \"eyeColor\": {\n       
+      \"r\": 0.2914263904094696,\n        \"g\": 0.41309815645217898,\n        \"b\":
+      0.508358895778656,\n        \"a\": 1.0\n    }\n}"
+  - bodyId: HumanMale_20261032
+    raceName: HumanMale
+    raceSuffix: _M
+    slots:
+    - Hair
+    - Beard
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - ShavedHead
+    - MaleBeard3
+    - Backpack_M_Recipe
+    - White_Shirt_M_Recipe
+    - Camo_Boots_M_Recipe
+    - Police_Hat_M_Recipe
+    - Camo_Pants_M_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanMale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"skinGreenness\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"skinBlueness\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"skinRedness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"height\",\n            \"dnaValue\": 0.5199999809265137\n        },\n       
+      {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"headWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"neckThickness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"armLength\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"armWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"forearmWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"legSeparation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"upperMuscle\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowerWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"belly\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"waist\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"gluteusSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"earsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseCurve\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"eyeSpacing\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"bodyFitness\",\n            \"dnaValue\":
+      0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\": {\n       
+      \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"ShavedHead\"\n            },\n            {\n               
+      \"slotName\": \"Beard\",\n                \"recipeName\": \"MaleBeard3\"\n           
+      },\n            {\n                \"slotName\": \"Cape\",\n               
+      \"recipeName\": \"Backpack_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Chest\",\n                \"recipeName\": \"White_Shirt_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Feet\",\n               
+      \"recipeName\": \"Camo_Boots_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Helmet\",\n                \"recipeName\": \"Police_Hat_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Legs\",\n               
+      \"recipeName\": \"Camo_Pants_M_Recipe\"\n            }\n        ]\n    },\n   
+      \"skinColor\": {\n        \"r\": 0.9800000190734863,\n        \"g\": 0.8600000143051148,\n       
+      \"b\": 0.7799999713897705,\n        \"a\": 1.0\n    },\n    \"hairColor\":
+      {\n        \"r\": 0.4168911874294281,\n        \"g\": 0.34176012873649599,\n       
+      \"b\": 0.23503732681274415,\n        \"a\": 1.0\n    },\n    \"eyeColor\":
+      {\n        \"r\": 0.3435720205307007,\n        \"g\": 0.48177775740623476,\n       
+      \"b\": 0.5910288095474243,\n        \"a\": 1.0\n    }\n}"
+  - bodyId: HumanMale_20261033
+    raceName: HumanMale
+    raceSuffix: _M
+    slots:
+    - Hair
+    - Beard
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - MaleHairSlick01_Recipe
+    - MaleBeard1
+    - Backpack_M_Recipe
+    - White_Shirt_M_Recipe
+    - Camo_Boots_M_Recipe
+    - Camo_Hat_M_Recipe
+    - Camo_Pants_M_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanMale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"skinGreenness\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"skinBlueness\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"skinRedness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"height\",\n            \"dnaValue\": 0.47999998927116396\n        },\n       
+      {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"headWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"neckThickness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"armLength\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"armWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"forearmWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"legSeparation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"upperMuscle\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowerWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"belly\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"waist\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"gluteusSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"earsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseCurve\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"eyeSpacing\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"bodyFitness\",\n            \"dnaValue\":
+      0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\": {\n       
+      \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"MaleHairSlick01_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Beard\",\n                \"recipeName\": \"MaleBeard1\"\n           
+      },\n            {\n                \"slotName\": \"Cape\",\n               
+      \"recipeName\": \"Backpack_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Chest\",\n                \"recipeName\": \"White_Shirt_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Feet\",\n               
+      \"recipeName\": \"Camo_Boots_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Helmet\",\n                \"recipeName\": \"Camo_Hat_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Legs\",\n               
+      \"recipeName\": \"Camo_Pants_M_Recipe\"\n            }\n        ]\n    },\n   
+      \"skinColor\": {\n        \"r\": 0.9800000190734863,\n        \"g\": 0.8600000143051148,\n       
+      \"b\": 0.7799999713897705,\n        \"a\": 1.0\n    },\n    \"hairColor\":
+      {\n        \"r\": 0.2839072346687317,\n        \"g\": 0.22833263874053956,\n       
+      \"b\": 0.15485583245754243,\n        \"a\": 1.0\n    },\n    \"eyeColor\":
+      {\n        \"r\": 0.35820817947387698,\n        \"g\": 0.5010547041893005,\n       
+      \"b\": 0.6142324805259705,\n        \"a\": 1.0\n    }\n}"
+  - bodyId: HumanMale_20261034
+    raceName: HumanMale
+    raceSuffix: _M
+    slots:
+    - Hair
+    - Beard
+    - Cape
+    - Chest
+    - Feet
+    - Helmet
+    - Legs
+    recipeNames:
+    - MilCut
+    - MaleBeard3
+    - Backpack_M_Recipe
+    - White_Shirt_M_Recipe
+    - Camo_Boots_M_Recipe
+    - Camo_Hat_M_Recipe
+    - Camo_Pants_M_Recipe
+    appearanceJson: "{\n    \"raceName\": \"HumanMale\",\n    \"bodyValues\": [\n       
+      {\n            \"dnaName\": \"skinGreenness\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"skinBlueness\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"skinRedness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"height\",\n            \"dnaValue\": 0.5113487243652344\n        },\n       
+      {\n            \"dnaName\": \"headSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"headWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"neckThickness\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"armLength\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"forearmLength\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"armWidth\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"forearmWidth\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"handsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"feetSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"legSeparation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"upperMuscle\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowerMuscle\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"upperWeight\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowerWeight\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"legsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"belly\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"waist\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"gluteusSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"earsSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"earsPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"earsRotation\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"noseSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"noseCurve\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"noseWidth\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseInclination\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"nosePosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"nosePronounced\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"noseFlatten\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"chinSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"chinPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"chinPosition\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mandibleSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"jawsSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"jawsPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"cheekSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"cheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"lowCheekPronounced\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lowCheekPosition\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"foreheadSize\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"foreheadPosition\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"lipsSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"mouthSize\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"eyeRotation\",\n            \"dnaValue\":
+      0.501960813999176\n        },\n        {\n            \"dnaName\": \"eyeSize\",\n           
+      \"dnaValue\": 0.501960813999176\n        },\n        {\n            \"dnaName\":
+      \"breastSize\",\n            \"dnaValue\": 0.501960813999176\n        },\n       
+      {\n            \"dnaName\": \"eyeSpacing\",\n            \"dnaValue\": 0.501960813999176\n       
+      },\n        {\n            \"dnaName\": \"bodyFitness\",\n            \"dnaValue\":
+      0.501960813999176\n        }\n    ],\n    \"wardrobeSelection\": {\n       
+      \"entries\": [\n            {\n                \"slotName\": \"Hair\",\n               
+      \"recipeName\": \"MilCut\"\n            },\n            {\n               
+      \"slotName\": \"Beard\",\n                \"recipeName\": \"MaleBeard3\"\n           
+      },\n            {\n                \"slotName\": \"Cape\",\n               
+      \"recipeName\": \"Backpack_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Chest\",\n                \"recipeName\": \"White_Shirt_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Feet\",\n               
+      \"recipeName\": \"Camo_Boots_M_Recipe\"\n            },\n            {\n               
+      \"slotName\": \"Helmet\",\n                \"recipeName\": \"Camo_Hat_M_Recipe\"\n           
+      },\n            {\n                \"slotName\": \"Legs\",\n               
+      \"recipeName\": \"Camo_Pants_M_Recipe\"\n            }\n        ]\n    },\n   
+      \"skinColor\": {\n        \"r\": 0.7400000095367432,\n        \"g\": 0.5400000214576721,\n       
+      \"b\": 0.3799999952316284,\n        \"a\": 1.0\n    },\n    \"hairColor\":
+      {\n        \"r\": 0.37789496779441836,\n        \"g\": 0.30849865078926089,\n       
+      \"b\": 0.21152490377426148,\n        \"a\": 1.0\n    },\n    \"eyeColor\":
+      {\n        \"r\": 0.29530417919158938,\n        \"g\": 0.41820549964904787,\n       
+      \"b\": 0.5145066380500794,\n        \"a\": 1.0\n    }\n}"

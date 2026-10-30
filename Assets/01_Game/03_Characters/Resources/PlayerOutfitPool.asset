@@ -1,0 +1,90 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ad7a5afc229c3f64c85a96da9ed543b7, type: 3}
+  m_Name: PlayerOutfitPool
+  m_EditorClassIdentifier: Zombera.AI::Zombera.AI.PlayerOutfitPool
+  _entries:
+  - recipeName: Backpack_F_Recipe
+    wardrobeSlot: Cape
+    races:
+    - HumanFemale
+    hidesTorso: 0
+  - recipeName: Backpack_M_Recipe
+    wardrobeSlot: Cape
+    races:
+    - HumanMale
+    hidesTorso: 0
+  - recipeName: Backpack_Straps_F_Recipe
+    wardrobeSlot: Shoulders
+    races:
+    - HumanFemale
+    hidesTorso: 0
+  - recipeName: Backpack_Straps_M_Recipe
+    wardrobeSlot: Shoulders
+    races:
+    - HumanMale
+    hidesTorso: 0
+  - recipeName: Camo_Boots_F_Recipe
+    wardrobeSlot: Feet
+    races:
+    - HumanFemale
+    hidesTorso: 0
+  - recipeName: Camo_Boots_M_Recipe
+    wardrobeSlot: Feet
+    races:
+    - HumanMale
+    hidesTorso: 0
+  - recipeName: Camo_Hat_F_Recipe
+    wardrobeSlot: Helmet
+    races:
+    - HumanFemale
+    hidesTorso: 0
+  - recipeName: Camo_Hat_M_Recipe
+    wardrobeSlot: Helmet
+    races:
+    - HumanMale
+    hidesTorso: 0
+  - recipeName: Camo_Pants_F_Recipe
+    wardrobeSlot: Legs
+    races:
+    - HumanFemale
+    hidesTorso: 0
+  - recipeName: Camo_Pants_M_Recipe
+    wardrobeSlot: Legs
+    races:
+    - HumanMale
+    hidesTorso: 0
+  - recipeName: Police_Hat_F_Recipe
+    wardrobeSlot: Helmet
+    races:
+    - HumanFemale
+    hidesTorso: 0
+  - recipeName: Police_Hat_M_Recipe
+    wardrobeSlot: Helmet
+    races:
+    - HumanMale
+    hidesTorso: 0
+  - recipeName: Police_Shirt_F_Recipe
+    wardrobeSlot: Chest
+    races:
+    - HumanFemale
+    hidesTorso: 0
+  - recipeName: White_Shirt_F_Recipe
+    wardrobeSlot: Chest
+    races:
+    - HumanFemale
+    hidesTorso: 0
+  - recipeName: White_Shirt_M_Recipe
+    wardrobeSlot: Chest
+    races:
+    - HumanMale
+    hidesTorso: 0
