@@ -10,21 +10,73 @@ using Zombera.Inventory;
 namespace Zombera.Characters
 {
     /// <summary>
-    ///     Unit-level weight-based inventory with encumbrance support.
+    ///     Unit-level inventory. This is now a thin adapter over the Unity-free
+    ///     <see cref="ItemContainer" /> bag: the public <see cref="IInventoryHolder" /> API and the
+    ///     serialized <c>weightLimit</c> field are preserved so existing callers keep working.
     /// </summary>
     public sealed class UnitInventory : MonoBehaviour, IInventoryHolder
     {
+        // Kept for serialization compatibility. The live limit comes from CarryCapacity + Strength;
+        // this value is only the fallback when a unit has no UnitStats component.
         [SerializeField] private float weightLimit = 35f;
 
         private readonly List<ItemStack> _items = new();
 
-        public IReadOnlyList<ItemStack> Items => _items;
+        private ItemContainer _bag;
+        private UnitStats _stats;
+        private EquipmentSystem _equipment;
+        private int _projectedVersion = -1;
+        private bool _missingDefinitionLogged;
 
-        // ReSharper disable once UnusedMember.Global
+        public IReadOnlyList<ItemStack> Items
+        {
+            get
+            {
+                EnsureBag();
+                RefreshProjection();
+                return _items;
+            }
+        }
+
+        /// <summary>The core bag. Equipment and save code move instances through this store.</summary>
+        public ItemContainer Bag
+        {
+            get
+            {
+                EnsureBag();
+                return _bag;
+            }
+        }
+
+        public IItemStore Store { get { return Bag; } }
+
+        /// <summary>This unit's core equipment (null when the unit has no EquipmentSystem).</summary>
+        public UnitEquipment Equipment
+        {
+            get
+            {
+                var equipmentSystem = ResolveEquipmentSystem();
+                return equipmentSystem != null ? equipmentSystem.CoreEquipment : null;
+            }
+        }
+
         public bool IsEncumbered => CurrentWeight > WeightLimit;
         public float CarryRatio => WeightLimit > 0f ? CurrentWeight / WeightLimit : 0f;
-        public float WeightLimit => weightLimit;
-        public float CurrentWeight { get; private set; }
+        public float WeightLimit => ComputeTotalLimit();
+
+        public float CurrentWeight
+        {
+            get
+            {
+                EnsureBag();
+                return _bag.UsedWeightKg + EquippedWeightKg();
+            }
+        }
+
+        private void Awake()
+        {
+            _stats = GetComponent<UnitStats>();
+        }
 
         public bool AddItem(ItemDefinition itemDefinition, int quantity)
         {
@@ -34,33 +86,19 @@ namespace Zombera.Characters
         public bool RemoveItem(ItemDefinition itemDefinition, int quantity)
         {
             if (itemDefinition == null || quantity <= 0) return false;
+            EnsureBag();
 
-            for (var i = 0; i < _items.Count; i++)
-            {
-                if (_items[i].item != itemDefinition) continue;
+            if (!_bag.TryRemove(itemDefinition.itemId, quantity, null)) return false;
 
-                var current = _items[i];
-
-                if (current.quantity < quantity) return false;
-
-                current.quantity -= quantity;
-
-                if (current.quantity <= 0)
-                    _items.RemoveAt(i);
-                else
-                    _items[i] = current;
-
-                RecalculateWeight();
-                return true;
-            }
-
-            return false;
+            NotifyInventoryChanged();
+            return true;
         }
 
         public void ClearInventory()
         {
-            _items.Clear();
-            RecalculateWeight();
+            EnsureBag();
+            _bag.RemoveAll(null);
+            NotifyInventoryChanged();
         }
 
         public float GetWeight()
@@ -72,55 +110,41 @@ namespace Zombera.Characters
         public bool TryAddItem(ItemDefinition itemDefinition, int quantity)
         {
             if (itemDefinition == null || quantity <= 0) return false;
+            EnsureBag();
 
-            var addedWeight = itemDefinition.weight * quantity;
+            if (!InventoryRuntime.TryGetDef(itemDefinition.itemId, out var def)) return false;
 
-            if (CurrentWeight + addedWeight > WeightLimit) return false;
+            if (def.Stackable)
+            {
+                if (!_bag.TryAdd(def.Id, quantity)) return false;
+                NotifyInventoryChanged();
+                return true;
+            }
 
-            if (itemDefinition.stackable)
-                for (var i = 0; i < _items.Count; i++)
-                {
-                    if (_items[i].item != itemDefinition) continue;
-
-                    var stacked = _items[i];
-                    stacked.quantity += quantity;
-                    _items[i] = stacked;
-                    RecalculateWeight();
-                    return true;
-                }
-
-            _items.Add(new ItemStack(itemDefinition, quantity));
-            RecalculateWeight();
-            return true;
+            return TryAddNonStackable(def, quantity);
         }
 
         // ReSharper disable once UnusedMember.Global
         public bool HasItem(ItemDefinition itemDefinition)
         {
-            // ReSharper disable once LoopCanBeConvertedToQuery
-            for (var i = 0; i < _items.Count; i++)
-                if (_items[i].item == itemDefinition)
-                    return true;
-
-            return false;
+            if (itemDefinition == null) return false;
+            EnsureBag();
+            return _bag.Count(itemDefinition.itemId) > 0;
         }
 
         public int GetQuantity(ItemDefinition itemDefinition)
         {
             if (itemDefinition == null) return 0;
-
-            // ReSharper disable once LoopCanBeConvertedToQuery
-            for (var i = 0; i < _items.Count; i++)
-                if (_items[i].item == itemDefinition)
-                    return _items[i].quantity;
-
-            return 0;
+            EnsureBag();
+            return _bag.Count(itemDefinition.itemId);
         }
 
         public void SetWeightLimit(float value)
         {
+            // Fallback-only field: kept so existing character-creation callers compile and save data
+            // stays compatible. Strength-derived capacity wins whenever UnitStats is present.
             weightLimit = Mathf.Max(1f, value);
-            RecalculateWeight();
+            NotifyInventoryChanged();
         }
 
         // ReSharper disable once UnusedMember.Global
@@ -160,23 +184,121 @@ namespace Zombera.Characters
         }
 
         /// <summary>
-        ///     Raised whenever <see cref="CurrentWeight" /> changes (items added or removed).
-        ///     Subscribe in <see cref="UnitController" /> to reactively refresh movement speed.
+        ///     Raised whenever <see cref="CurrentWeight" /> changes (items added or removed, or an
+        ///     equip/unequip moving an instance in or out of the bag).
         /// </summary>
         public event Action OnInventoryChanged;
 
-        private void RecalculateWeight()
+        /// <summary>
+        ///     Called by the equipment bridge and by save restore after they mutate the bag directly.
+        ///     Idempotent: it only raises the event; callers never need to know the previous weight.
+        /// </summary>
+        public void NotifyInventoryChanged()
         {
-            var total = 0f;
-            // ReSharper disable once ForeachCanBeConvertedToQueryUsingAnotherGetEnumerator
-            foreach (var stack in _items)
+            OnInventoryChanged?.Invoke();
+        }
+
+        /// <summary>Refreshes the legacy equipment bindings after a core restore changed the slots.</summary>
+        public void SyncEquipmentFromCore()
+        {
+            var equipmentSystem = ResolveEquipmentSystem();
+            if (equipmentSystem != null) equipmentSystem.RebuildFromCoreEquipment();
+        }
+
+        private bool TryAddNonStackable(ItemDef def, int quantity)
+        {
+            var added = 0;
+            while (added < quantity)
             {
-                if (stack.item == null) continue;
-                total += stack.item.weight * stack.quantity;
+                if (!_bag.TryAdd(def.Id, 1)) break;
+                added++;
             }
 
-            CurrentWeight = total;
-            OnInventoryChanged?.Invoke();
+            if (added == quantity)
+            {
+                NotifyInventoryChanged();
+                return true;
+            }
+
+            if (added > 0) _bag.TryRemove(def.Id, added, null);
+            return false;
+        }
+
+        private void EnsureBag()
+        {
+            if (_bag != null) return;
+
+            _bag = new ItemContainer(
+                "unit:" + GetInstanceID(),
+                ResolveOwner(),
+                new WeightCapacity(ComputeBagCapacityKg),
+                InventoryRuntime.Ids,
+                InventoryRuntime.Catalog);
+            _projectedVersion = -1;
+        }
+
+        private ItemOwner ResolveOwner()
+        {
+            var unit = GetComponent<Unit>();
+            return unit != null && unit.Role == UnitRole.Player ? ItemOwner.Player : ItemOwner.None;
+        }
+
+        private float ComputeBagCapacityKg()
+        {
+            return Mathf.Max(0f, ComputeTotalLimit() - EquippedWeightKg());
+        }
+
+        private float ComputeTotalLimit()
+        {
+            if (_stats == null) _stats = GetComponent<UnitStats>();
+            if (_stats == null) return Mathf.Max(1f, weightLimit);
+
+            var context = new CarryContext(
+                _stats.Strength,
+                ResolveEquipmentSystem() != null ? ResolveEquipmentSystem().CarryBonusKg : 0f,
+                CurrentWeight);
+            return CarryCapacity.LimitKg(in context);
+        }
+
+        private float EquippedWeightKg()
+        {
+            var equipmentSystem = ResolveEquipmentSystem();
+            return equipmentSystem != null ? equipmentSystem.TotalEquippedWeightKg : 0f;
+        }
+
+        private EquipmentSystem ResolveEquipmentSystem()
+        {
+            if (_equipment == null) _equipment = GetComponent<EquipmentSystem>();
+            return _equipment;
+        }
+
+        private void RefreshProjection()
+        {
+            if (_projectedVersion == _bag.Version && _items.Count == _bag.Contents.Count) return;
+
+            _items.Clear();
+            var contents = _bag.Contents;
+            for (var i = 0; i < contents.Count; i++)
+            {
+                var instance = contents[i];
+                if (!InventoryRuntime.TryGetDefinition(instance.DefId, out var definition))
+                {
+                    LogMissingDefinition(instance.DefId);
+                    continue;
+                }
+
+                _items.Add(new ItemStack(definition, instance.Quantity));
+            }
+
+            _projectedVersion = _bag.Version;
+        }
+
+        private void LogMissingDefinition(string defId)
+        {
+            if (_missingDefinitionLogged) return;
+            _missingDefinitionLogged = true;
+            Debug.LogWarning("[UnitInventory] No ItemDefinition asset for id '" + defId +
+                             "'; it is omitted from the legacy Items projection.", this);
         }
     }
 }

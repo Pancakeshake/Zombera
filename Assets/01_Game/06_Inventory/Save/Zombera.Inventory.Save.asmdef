@@ -1,0 +1,19 @@
+{
+  "name": "Zombera.Inventory.Save",
+  "rootNamespace": "Zombera",
+  "references": [
+    "Zombera.Core",
+    "Zombera.Gameplay",
+    "Zombera.Save",
+    "Zombera.World"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

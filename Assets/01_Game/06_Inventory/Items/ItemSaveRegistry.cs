@@ -16,8 +16,15 @@ namespace Zombera.Inventory
 
         private readonly Dictionary<string, ItemDefinition> _lookup = new(StringComparer.OrdinalIgnoreCase);
         private bool _isInitialized;
+        private static bool _bootValidated;
 
         public void Initialize()
+        {
+            RebuildLookup();
+            ValidateAtBoot();
+        }
+
+        private void RebuildLookup()
         {
             _lookup.Clear();
             foreach (var item in items)
@@ -35,6 +42,68 @@ namespace Zombera.Inventory
                 }
             }
             _isInitialized = true;
+        }
+
+        /// <summary>
+        /// Boot-time self-validation. The serialized asset is not edited: any <see cref="ItemDefinition" />
+        /// the project knows about but the list misses is added in memory, once, with one log line.
+        /// This is what closes the 53-vs-54 gap (<c>clothes_chest_t_shirt</c>) without touching content.
+        /// </summary>
+        public void ValidateAtBoot()
+        {
+            var alreadyLogged = _bootValidated;
+            _bootValidated = true;
+
+            var added = 0;
+#if UNITY_EDITOR
+            // Resources.FindObjectsOfTypeAll only sees loaded assets; the editor can enumerate the
+            // whole project, which is what makes the missing T-shirt resolve at boot.
+            var guids = UnityEditor.AssetDatabase.FindAssets("t:ItemDefinition");
+            for (var i = 0; i < guids.Length; i++)
+            {
+                var path = UnityEditor.AssetDatabase.GUIDToAssetPath(guids[i]);
+                AddMissing(UnityEditor.AssetDatabase.LoadAssetAtPath<ItemDefinition>(path), ref added);
+            }
+#else
+            var allItems = Resources.FindObjectsOfTypeAll<ItemDefinition>();
+            for (var i = 0; i < allItems.Length; i++)
+            {
+                AddMissing(allItems[i], ref added);
+            }
+#endif
+
+            if (added > 0 && !alreadyLogged)
+            {
+                Debug.Log($"[ItemSaveRegistry] Boot validation added {added} missing item(s) to the in-memory " +
+                          $"registry (asset untouched); {_lookup.Count} id(s) now resolve.");
+            }
+        }
+
+        private void AddMissing(ItemDefinition item, ref int added)
+        {
+            if (item == null || string.IsNullOrWhiteSpace(item.itemId)) return;
+            if (_lookup.ContainsKey(item.itemId)) return;
+
+            // Lookup-only on purpose: mutating the serialized `items` list would dirty the asset.
+            _lookup[item.itemId] = item;
+            added++;
+        }
+
+        /// <summary>Number of ids the registry currently resolves, including boot-validated ones.</summary>
+        public int ResolvedCount { get { return _lookup.Count; } }
+
+        /// <summary>Copies the resolved defs without touching the serialized asset list.</summary>
+        public void CopyResolved(List<ItemDefinition> into)
+        {
+            if (into == null) return;
+            into.Clear();
+            foreach (var item in _lookup.Values) into.Add(item);
+        }
+
+        /// <summary>Test hook: lets a fresh registry object re-run boot validation.</summary>
+        public static void ResetBootValidationForTests()
+        {
+            _bootValidated = false;
         }
 
         public ItemDefinition GetItem(string itemId)

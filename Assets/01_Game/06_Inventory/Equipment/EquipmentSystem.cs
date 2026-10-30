@@ -56,6 +56,8 @@ namespace Zombera.Inventory
             _cachedAvatar = GetComponentInChildren<DynamicCharacterAvatar>();
             _cachedAnimator = GetComponentInChildren<Animator>();
 
+            EnsureCoreBridge();
+            SeedCoreEquipmentFromBindings();
             RebuildEquippedVisuals();
             RefreshWeaponFromEquipment();
         }

@@ -1,0 +1,42 @@
+{
+  "version": 2,
+  "nextInstanceId": 1000,
+  "units": [
+    {
+      "unitSaveId": "unit:player",
+      "bag": [
+        { "id": 2, "defId": "bandage", "qty": 2, "quality": 2, "condition": 0.75, "maxCondition": 1, "loadedRounds": 0, "stolenFrom": 123, "flags": 2 },
+        { "id": 3, "defId": "currency_cash", "qty": 50, "quality": 1, "condition": 1, "maxCondition": 1, "loadedRounds": 0, "stolenFrom": 0, "flags": 0 },
+        { "id": 4, "defId": "mat_plank", "qty": 3, "quality": 3, "condition": 1, "maxCondition": 1, "loadedRounds": 0, "stolenFrom": 0, "flags": 0 }
+      ],
+      "equipped": [
+        { "slot": 1, "item": { "id": 5, "defId": "sword", "qty": 1, "quality": 4, "condition": 0.6, "maxCondition": 0.9, "loadedRounds": 0, "stolenFrom": 0, "flags": 1 } },
+        { "slot": 10, "item": { "id": 6, "defId": "backpack", "qty": 1, "quality": 1, "condition": 1, "maxCondition": 1, "loadedRounds": 0, "stolenFrom": 0, "flags": 0 } }
+      ],
+      "activeSlot": 1
+    }
+  ],
+  "containers": [
+    {
+      "containerId": "house:golden:1",
+      "kind": 13,
+      "ownerKind": 1,
+      "ownerKey": "house-golden",
+      "ownerPersonId": 0,
+      "x": 12.5,
+      "y": 0,
+      "z": -3.25,
+      "baseId": 7,
+      "hasGeneration": true,
+      "generationSeed": 1234567890123,
+      "generationStage": 1,
+      "generationWealthTier": 2,
+      "generationTableId": "crate_general",
+      "generationTableVersion": 1,
+      "items": [
+        { "id": 10, "defId": "food_can", "qty": 2, "quality": 1, "condition": 1, "maxCondition": 1, "loadedRounds": 0, "stolenFrom": 0, "flags": 0 },
+        { "id": 11, "defId": "bandage", "qty": 1, "quality": 0, "condition": 0.25, "maxCondition": 1, "loadedRounds": 9, "stolenFrom": 77, "flags": 1 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>InventoryLab</AssemblyName>
+    <RootNamespace>Zombera.InventoryLab</RootNamespace>
+    <AssetsDir Condition="'$(AssetsDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\Assets\</AssetsDir>
+    <StealthCoreDir Condition="'$(StealthCoreDir)' == ''">$(AssetsDir)01_Game\00_Framework\Core\</StealthCoreDir>
+  </PropertyGroup>
+
+  <!-- The offline scenario runner (this lab's own source). -->
+  <ItemGroup>
+    <Compile Include="src\**\*.cs">
+      <Link>Lab\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Inventory core, linked READ-ONLY (never copied). -->
+  <ItemGroup>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Inventory\**\*.cs">
+      <Link>Linked\Inventory\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Props\**\*.cs">
+      <Link>Linked\Props\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Stealth's shared core types, linked READ-ONLY until they land on main. -->
+  <ItemGroup>
+    <Compile Include="$(StealthCoreDir)Skills\SkillProgressionCurve.cs">
+      <Link>Linked\Stealth\SkillProgressionCurve.cs</Link>
+    </Compile>
+    <Compile Include="$(StealthCoreDir)Random\IRandomSource.cs">
+      <Link>Linked\Stealth\IRandomSource.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,25 @@
+{
+  "kinds": [
+    { "kind": "None", "volumeL": 0.0, "baseSearchSeconds": 1.0, "noiseRadiusM": 0.0, "defaultLootTable": "", "filterTags": [] },
+    { "kind": "Fridge", "volumeL": 320.0, "baseSearchSeconds": 2.5, "noiseRadiusM": 2.0, "defaultLootTable": "fridge_food", "filterTags": [] },
+    { "kind": "Freezer", "volumeL": 200.0, "baseSearchSeconds": 3.0, "noiseRadiusM": 2.0, "defaultLootTable": "freezer_food", "filterTags": [] },
+    { "kind": "KitchenCupboard", "volumeL": 150.0, "baseSearchSeconds": 2.0, "noiseRadiusM": 2.0, "defaultLootTable": "cupboard_kitchen", "filterTags": [] },
+    { "kind": "Pantry", "volumeL": 400.0, "baseSearchSeconds": 3.0, "noiseRadiusM": 2.0, "defaultLootTable": "pantry_dry", "filterTags": [] },
+    { "kind": "Wardrobe", "volumeL": 500.0, "baseSearchSeconds": 3.5, "noiseRadiusM": 2.0, "defaultLootTable": "wardrobe_clothes", "filterTags": [] },
+    { "kind": "Dresser", "volumeL": 180.0, "baseSearchSeconds": 2.0, "noiseRadiusM": 2.0, "defaultLootTable": "dresser_clothes", "filterTags": [] },
+    { "kind": "Desk", "volumeL": 120.0, "baseSearchSeconds": 2.5, "noiseRadiusM": 2.0, "defaultLootTable": "desk_office", "filterTags": [] },
+    { "kind": "BathroomCabinet", "volumeL": 60.0, "baseSearchSeconds": 1.5, "noiseRadiusM": 1.5, "defaultLootTable": "bathroom_misc", "filterTags": [] },
+    { "kind": "MedicineCabinet", "volumeL": 40.0, "baseSearchSeconds": 2.0, "noiseRadiusM": 1.5, "defaultLootTable": "medical_cabinet", "filterTags": [] },
+    { "kind": "Bookshelf", "volumeL": 120.0, "baseSearchSeconds": 3.0, "noiseRadiusM": 2.0, "defaultLootTable": "bookshelf_misc", "filterTags": [] },
+    { "kind": "Toolbox", "volumeL": 40.0, "baseSearchSeconds": 2.0, "noiseRadiusM": 2.0, "defaultLootTable": "tools_small", "filterTags": [] },
+    { "kind": "Workbench", "volumeL": 150.0, "baseSearchSeconds": 3.0, "noiseRadiusM": 3.0, "defaultLootTable": "workbench_tools", "filterTags": [] },
+    { "kind": "Crate", "volumeL": 300.0, "baseSearchSeconds": 4.0, "noiseRadiusM": 4.0, "defaultLootTable": "crate_general", "filterTags": [] },
+    { "kind": "Locker", "volumeL": 250.0, "baseSearchSeconds": 4.0, "noiseRadiusM": 4.5, "defaultLootTable": "locker_personal", "filterTags": [] },
+    { "kind": "Safe", "volumeL": 40.0, "baseSearchSeconds": 6.0, "noiseRadiusM": 3.0, "defaultLootTable": "safe_valuables", "filterTags": [] },
+    { "kind": "Trash", "volumeL": 80.0, "baseSearchSeconds": 1.0, "noiseRadiusM": 2.0, "defaultLootTable": "trash_junk", "filterTags": [] },
+    { "kind": "Stash", "volumeL": 200.0, "baseSearchSeconds": 3.0, "noiseRadiusM": 2.5, "defaultLootTable": "stash_general", "filterTags": [] },
+    { "kind": "Corpse", "volumeL": 120.0, "baseSearchSeconds": 2.0, "noiseRadiusM": 2.0, "defaultLootTable": "corpse_body", "filterTags": [] },
+    { "kind": "Evidence", "volumeL": 200.0, "baseSearchSeconds": 4.0, "noiseRadiusM": 3.5, "defaultLootTable": "evidence_seized", "filterTags": [] },
+    { "kind": "Bulk", "volumeL": 2000.0, "baseSearchSeconds": 5.0, "noiseRadiusM": 5.0, "defaultLootTable": "bulk_material", "filterTags": ["bulk"] }
+  ]
+}

@@ -272,7 +272,11 @@ namespace Zombera.Editor
             // own wall, which is what a bathroom wants; a fitted run is a single unbroken line and takes its own
             // path. Measured before this existed: an 11.8 x 5.9 m kitchen dressed with 4 props, one per role.
             if (palette.fittedRun)
-                return PlaceFittedRun(session, room, palette, request, modules, seed);
+            {
+                var fitted = PlaceFittedRun(session, room, palette, request, modules, seed);
+                HousePropTagStamper.StampHouse(session, modules);
+                return fitted;
+            }
 
             if (!RoomPropPlacer.TryPack(request, modules, palette.RequiredRoles, palette.OptionalRoles,
                     placements, out var reason))
@@ -286,6 +290,7 @@ namespace Zombera.Editor
             result.Placements = placements;
             result.Placed = InstantiateAll(container.transform, session.Root.transform, room,
                 palette, placements);
+            HousePropTagStamper.StampHouse(session, modules);
             result.Ok = result.Placed > 0;
             result.Reason = result.Ok
                 ? $"placed {result.Placed} prop(s) for {room.Label}"

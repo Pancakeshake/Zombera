@@ -1784,8 +1784,49 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3863209850541357093, guid: c3e56cc7520c6da47ad522944dcaca6c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6334752677555800966}
+    - targetCorrespondingSourceObject: {fileID: 3863209850541357093, guid: c3e56cc7520c6da47ad522944dcaca6c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7330147858020119244}
   m_SourcePrefab: {fileID: 100100000, guid: c3e56cc7520c6da47ad522944dcaca6c, type: 3}
+--- !u!1 &3868142047251227452 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3863209850541357093, guid: c3e56cc7520c6da47ad522944dcaca6c, type: 3}
+  m_PrefabInstance: {fileID: 14221455066127129}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &6334752677555800966
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3868142047251227452}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 2004
+  _roomIndex: 2
+  _roomType: Bedroom
+  _role: 4
+  _containerKind: Dresser
+  _volumeOverrideL: 0
+--- !u!114 &7330147858020119244
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3868142047251227452}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!4 &4098853801008198096 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4093925469764561609, guid: c3e56cc7520c6da47ad522944dcaca6c, type: 3}
@@ -1805,11 +1846,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: d4f4-a4eb-b841
+      value: 31aa-53ec-101f
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 59ec-3f6a-9998
+      value: 5a3f-9380-ea36
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalScale.y
@@ -1857,7 +1898,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 8a73-9d0c-b350
+      value: 400d-47ad-1588
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -1869,15 +1910,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: a92e-ee68-edf3
+      value: 6827-2617-b0d1
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: a60f-6f9b-7142
+      value: ef2e-a77c-a5e9
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 7fd2-ea6b-0eed
+      value: 2e44-bbbb-d7c6
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -2014,13 +2055,39 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 618498098692233755, guid: 1d303993704e216478d364da8eda27f2, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1185776902331714843}
   m_SourcePrefab: {fileID: 100100000, guid: 1d303993704e216478d364da8eda27f2, type: 3}
 --- !u!4 &769149282601583044 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 641220143087697138, guid: 1d303993704e216478d364da8eda27f2, type: 3}
   m_PrefabInstance: {fileID: 165088785416584502}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &783586607820826413 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 618498098692233755, guid: 1d303993704e216478d364da8eda27f2, type: 3}
+  m_PrefabInstance: {fileID: 165088785416584502}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1185776902331714843
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 783586607820826413}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 5
+  _roomIndex: 0
+  _roomType: LivingRoom
+  _role: 11
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!1001 &362470176466520639
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2035,11 +2102,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1414660679198550047, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: cd8c-db19-2305
+      value: beab-6696-7251
       objectReference: {fileID: 0}
     - target: {fileID: 2827749249246228987, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: c7b3-be25-747f
+      value: 52fa-4d03-afa9
       objectReference: {fileID: 0}
     - target: {fileID: 4888806326787295999, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -2051,11 +2118,11 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 5285671473814608899, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: cda7-562c-a3f3
+      value: 3265-d7c2-f01b
       objectReference: {fileID: 0}
     - target: {fileID: 6251661660960918328, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: 112c-0e7b-85ad
+      value: acd0-da65-1453
       objectReference: {fileID: 0}
     - target: {fileID: 6376694783696193384, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_LocalPosition.x
@@ -2162,13 +2229,54 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8728108039928789824, guid: b8d295568be48254b87838c2616c12b1, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7985312656272315407}
+    - targetCorrespondingSourceObject: {fileID: 8728108039928789824, guid: b8d295568be48254b87838c2616c12b1, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8427161285924313892}
   m_SourcePrefab: {fileID: 100100000, guid: b8d295568be48254b87838c2616c12b1, type: 3}
 --- !u!4 &8910898330444944434 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 9092389139537526589, guid: b8d295568be48254b87838c2616c12b1, type: 3}
   m_PrefabInstance: {fileID: 398420607446428431}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &8982149539463270479 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8728108039928789824, guid: b8d295568be48254b87838c2616c12b1, type: 3}
+  m_PrefabInstance: {fileID: 398420607446428431}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7985312656272315407
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8982149539463270479}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 2001
+  _roomIndex: 2
+  _roomType: Bedroom
+  _role: 4
+  _containerKind: Dresser
+  _volumeOverrideL: 0
+--- !u!114 &8427161285924313892
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8982149539463270479}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!1001 &452945613799190757
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2183,11 +2291,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 09d5-ad18-9d4f
+      value: 0903-9c33-932a
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 79f4-2642-5397
+      value: 7441-5a15-f6b6
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalPosition.x
@@ -2231,7 +2339,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 5364-2466-35c4
+      value: 8d0a-8470-692e
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -2239,15 +2347,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: f149ccbc585003147bfe0742ac9c43ae, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 55b3-9ee1-7cea
+      value: 473a-cb9b-2f61
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 4d55-7afa-644c
+      value: bb47-076e-dca8
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 0775-6819-8f1c
+      value: 20d4-0bfc-d97d
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -2376,8 +2484,34 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5128872262917021084, guid: 0ddac4530646fdd4aadbd6f679fe9399, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4428753826266567293}
   m_SourcePrefab: {fileID: 100100000, guid: 0ddac4530646fdd4aadbd6f679fe9399, type: 3}
+--- !u!1 &5708159086791844267 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5128872262917021084, guid: 0ddac4530646fdd4aadbd6f679fe9399, type: 3}
+  m_PrefabInstance: {fileID: 583812449705180215}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &4428753826266567293
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5708159086791844267}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 4000
+  _roomIndex: 4
+  _roomType: Dining
+  _role: 7
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!4 &7839505628554876620 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7264757553246038779, guid: 0ddac4530646fdd4aadbd6f679fe9399, type: 3}
@@ -2438,13 +2572,39 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 7436208592175647476, guid: 1cab4b75ae064b04e9596480f94d6747, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8802740285234791510}
   m_SourcePrefab: {fileID: 100100000, guid: 1cab4b75ae064b04e9596480f94d6747, type: 3}
 --- !u!4 &7051900779899386961 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7631577331935446567, guid: 1cab4b75ae064b04e9596480f94d6747, type: 3}
   m_PrefabInstance: {fileID: 591569432981830262}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &8000386434471702658 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 7436208592175647476, guid: 1cab4b75ae064b04e9596480f94d6747, type: 3}
+  m_PrefabInstance: {fileID: 591569432981830262}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8802740285234791510
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8000386434471702658}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 5004
+  _roomIndex: 5
+  _roomType: Bathroom
+  _role: 2
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!1001 &630879796376415299
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2500,13 +2660,54 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6595339819403886189, guid: 593528bd81d7470419b4bee164014e04, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 680406824615336663}
+    - targetCorrespondingSourceObject: {fileID: 6595339819403886189, guid: 593528bd81d7470419b4bee164014e04, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4616290833137195675}
   m_SourcePrefab: {fileID: 100100000, guid: 593528bd81d7470419b4bee164014e04, type: 3}
 --- !u!4 &458041715828541727 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1052187919499519324, guid: 593528bd81d7470419b4bee164014e04, type: 3}
   m_PrefabInstance: {fileID: 630879796376415299}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &6000500365268750894 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6595339819403886189, guid: 593528bd81d7470419b4bee164014e04, type: 3}
+  m_PrefabInstance: {fileID: 630879796376415299}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &680406824615336663
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6000500365268750894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 5003
+  _roomIndex: 5
+  _roomType: Bathroom
+  _role: 2
+  _containerKind: BathroomCabinet
+  _volumeOverrideL: 0
+--- !u!114 &4616290833137195675
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6000500365268750894}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!1001 &630895834511068131
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2521,11 +2722,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 2c02-339b-3198
+      value: 9785-820e-cb64
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 6063-e493-deda
+      value: 7d30-1346-47d1
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalPosition.x
@@ -2569,7 +2770,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 889a-1809-c4db
+      value: d370-242d-d495
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -2577,15 +2778,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: f149ccbc585003147bfe0742ac9c43ae, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: a89f-681d-b6bd
+      value: 1de8-2435-5ae3
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 7562-f993-2a54
+      value: e109-809c-8efd
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 232c-0bae-d473
+      value: b411-06f4-4652
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -2656,8 +2857,34 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2102414956551970360, guid: 3ef6becf5560f0a449840b153fd818f1, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7688988259409171832}
   m_SourcePrefab: {fileID: 100100000, guid: 3ef6becf5560f0a449840b153fd818f1, type: 3}
+--- !u!1 &1442902379946490874 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2102414956551970360, guid: 3ef6becf5560f0a449840b153fd818f1, type: 3}
+  m_PrefabInstance: {fileID: 660761761946346946}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7688988259409171832
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1442902379946490874}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 3008
+  _roomIndex: 3
+  _roomType: Kitchen
+  _role: 6
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!4 &4699547498832117534 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5193594710673824476, guid: 3ef6becf5560f0a449840b153fd818f1, type: 3}
@@ -2808,6 +3035,7 @@ MonoBehaviour:
   openAngleSign: 1
   swingDuration: 0.25
   startsOpen: 0
+  _startsLocked: 0
   openClip: {fileID: 0}
   closeClip: {fileID: 0}
 --- !u!4 &710650422626442992 stripped
@@ -2829,11 +3057,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 0767-4e53-c7e8
+      value: 89a5-a560-abfa
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 0dde-7e8f-589f
+      value: 9672-5abc-5db3
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalScale.y
@@ -2881,7 +3109,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: cf9f-7cc3-1b75
+      value: cb61-f1d0-c622
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -2893,15 +3121,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 4ca7-566d-9006
+      value: db57-8e14-bc52
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: e852-075c-1101
+      value: b791-c690-caad
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 323e-2a57-3297
+      value: d5fc-5b91-5755
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -2923,7 +3151,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: acf0-74a2-f6e6
+      value: cd65-458d-89df
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -2979,15 +3207,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 4a069f9294c1957429e1aa605930c089, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 7189-a150-535d
+      value: 8b85-52bc-f2a9
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 31b3-6157-6cf6
+      value: 51fb-fbbb-617b
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 515f-e3ce-90e6
+      value: 0179-a597-1ced
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -3054,8 +3282,49 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 611113080741325429, guid: abcea76a41ff6a6479a5dd1f4a239cc9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6160664926319370201}
+    - targetCorrespondingSourceObject: {fileID: 611113080741325429, guid: abcea76a41ff6a6479a5dd1f4a239cc9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1616488497978634679}
   m_SourcePrefab: {fileID: 100100000, guid: abcea76a41ff6a6479a5dd1f4a239cc9, type: 3}
+--- !u!1 &525968847875252066 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 611113080741325429, guid: abcea76a41ff6a6479a5dd1f4a239cc9, type: 3}
+  m_PrefabInstance: {fileID: 1096487947372918039}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &6160664926319370201
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 525968847875252066}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 1001
+  _roomIndex: 1
+  _roomType: Hallway
+  _role: 9
+  _containerKind: Bookshelf
+  _volumeOverrideL: 0
+--- !u!114 &1616488497978634679
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 525968847875252066}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!4 &8111291999570887561 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 9198207392163886750, guid: abcea76a41ff6a6479a5dd1f4a239cc9, type: 3}
@@ -3116,13 +3385,39 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8641233357583879395, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4193861443857043695}
   m_SourcePrefab: {fileID: 100100000, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
 --- !u!4 &5287391042380642922 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5044046084267140598, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
   m_PrefabInstance: {fileID: 1108056017710571420}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &8686116464678425471 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8641233357583879395, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
+  m_PrefabInstance: {fileID: 1108056017710571420}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &4193861443857043695
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8686116464678425471}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 4004
+  _roomIndex: 4
+  _roomType: Dining
+  _role: 8
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!1001 &1247351515160634035
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -3133,7 +3428,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2075112329256500169, guid: b12b90b5420b22f4bbfe2eb7dfe97367, type: 3}
       propertyPath: m_uniqueId
-      value: 7ce1-7487-d2f3
+      value: 180b-01b2-6174
       objectReference: {fileID: 0}
     - target: {fileID: 5959745521160986340, guid: b12b90b5420b22f4bbfe2eb7dfe97367, type: 3}
       propertyPath: m_Name
@@ -3248,8 +3543,49 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2543093034371329299, guid: dec6b690dadcea74cb71acdebd031089, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6466092605580658258}
+    - targetCorrespondingSourceObject: {fileID: 2543093034371329299, guid: dec6b690dadcea74cb71acdebd031089, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7937807935982984557}
   m_SourcePrefab: {fileID: 100100000, guid: dec6b690dadcea74cb71acdebd031089, type: 3}
+--- !u!1 &3654251226701200120 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2543093034371329299, guid: dec6b690dadcea74cb71acdebd031089, type: 3}
+  m_PrefabInstance: {fileID: 1296020216730769387}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &6466092605580658258
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3654251226701200120}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 2002
+  _roomIndex: 2
+  _roomType: Bedroom
+  _role: 4
+  _containerKind: Dresser
+  _volumeOverrideL: 0
+--- !u!114 &7937807935982984557
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3654251226701200120}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!4 &4731809801773609364 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5788990795211810431, guid: dec6b690dadcea74cb71acdebd031089, type: 3}
@@ -3310,13 +3646,39 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 9106573699707092998, guid: 6fb35b72d8119d94aa8c62c916adff53, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5535962979679375175}
   m_SourcePrefab: {fileID: 100100000, guid: 6fb35b72d8119d94aa8c62c916adff53, type: 3}
 --- !u!4 &4962866839296019190 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5828092440208536551, guid: 6fb35b72d8119d94aa8c62c916adff53, type: 3}
   m_PrefabInstance: {fileID: 1458654090174855441}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &7664883218658507031 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 9106573699707092998, guid: 6fb35b72d8119d94aa8c62c916adff53, type: 3}
+  m_PrefabInstance: {fileID: 1458654090174855441}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &5535962979679375175
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7664883218658507031}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 5007
+  _roomIndex: 5
+  _roomType: Bathroom
+  _role: 11
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!1001 &1516221576529741571
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -3331,7 +3693,7 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0b8959627c3b8614897d549e5b323e6b, type: 2}
     - target: {fileID: 4087296401089960688, guid: a44d68a577a0f554588d1b31d86a74e3, type: 3}
       propertyPath: m_uniqueId
-      value: 4e79-dbd3-f486
+      value: b6b5-dad0-9c53
       objectReference: {fileID: 0}
     - target: {fileID: 4109646328742523168, guid: a44d68a577a0f554588d1b31d86a74e3, type: 3}
       propertyPath: m_LocalPosition.x
@@ -3407,11 +3769,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1414660679198550047, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: e607-4402-593e
+      value: e0db-ac61-475c
       objectReference: {fileID: 0}
     - target: {fileID: 2827749249246228987, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: e536-1fb9-6ca9
+      value: 6114-f8bb-3453
       objectReference: {fileID: 0}
     - target: {fileID: 4888806326787295999, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -3423,11 +3785,11 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 5285671473814608899, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: 0f81-79d9-ff36
+      value: 5cae-83e0-3e70
       objectReference: {fileID: 0}
     - target: {fileID: 6251661660960918328, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: ba71-e95a-854a
+      value: d22e-89b5-3596
       objectReference: {fileID: 0}
     - target: {fileID: 6376694783696193384, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_LocalPosition.x
@@ -3493,11 +3855,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 29b1-9f94-6c97
+      value: 37fc-6949-f452
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: bfd2-20a1-9b3f
+      value: fa69-20f0-0aa3
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalPosition.x
@@ -3541,7 +3903,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 1d92-326f-bd6f
+      value: 9118-8edf-aa42
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -3549,15 +3911,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: f149ccbc585003147bfe0742ac9c43ae, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: f611-e093-b952
+      value: 6c32-4bdb-2bf1
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 04b8-d2c5-a846
+      value: df28-d9ed-a65d
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 11fd-3b38-f6dd
+      value: d937-3cde-fa21
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -3583,7 +3945,7 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0b8959627c3b8614897d549e5b323e6b, type: 2}
     - target: {fileID: 4087296401089960688, guid: a44d68a577a0f554588d1b31d86a74e3, type: 3}
       propertyPath: m_uniqueId
-      value: 0969-81b0-2d74
+      value: 70f0-0e45-6824
       objectReference: {fileID: 0}
     - target: {fileID: 4109646328742523168, guid: a44d68a577a0f554588d1b31d86a74e3, type: 3}
       propertyPath: m_LocalPosition.x
@@ -3700,8 +4062,34 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1731687395912637843, guid: 803a350eea8cfbe4297bd7762c8dda4f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6692035646772012843}
   m_SourcePrefab: {fileID: 100100000, guid: 803a350eea8cfbe4297bd7762c8dda4f, type: 3}
+--- !u!1 &16887479473259231 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1731687395912637843, guid: 803a350eea8cfbe4297bd7762c8dda4f, type: 3}
+  m_PrefabInstance: {fileID: 1743965699317112652}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &6692035646772012843
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 16887479473259231}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 5000
+  _roomIndex: 5
+  _roomType: Bathroom
+  _role: 0
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!4 &6120858244239284443 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5531097319185074071, guid: 803a350eea8cfbe4297bd7762c8dda4f, type: 3}
@@ -3721,11 +4109,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: e53d-b682-5ec4
+      value: 94e8-98c4-4d88
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: b47e-9334-118c
+      value: 6a70-bb7a-5d3c
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalPosition.x
@@ -3769,7 +4157,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 5913-7abf-e0cd
+      value: 0b25-925c-804f
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -3777,15 +4165,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: f149ccbc585003147bfe0742ac9c43ae, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 6d9d-a1a2-ceea
+      value: 7516-c859-a04a
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: d9c9-f998-4686
+      value: 365d-2a0d-0ef5
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: f3ac-98b0-f002
+      value: a506-67a3-3376
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -3852,13 +4240,39 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8641233357583879395, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 821607155448578801}
   m_SourcePrefab: {fileID: 100100000, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
 --- !u!4 &6633864195363669729 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5044046084267140598, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
   m_PrefabInstance: {fileID: 1878059760836993815}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &7925181485969043444 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8641233357583879395, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
+  m_PrefabInstance: {fileID: 1878059760836993815}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &821607155448578801
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7925181485969043444}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 4001
+  _roomIndex: 4
+  _roomType: Dining
+  _role: 8
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!1001 &1948913376336286193
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -3873,11 +4287,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 45d1-6f30-b07a
+      value: fdc6-b893-9eff
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 2a41-32a7-b0ab
+      value: c288-6131-bbe0
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalScale.y
@@ -3925,7 +4339,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: fc0e-8c97-3af1
+      value: 367d-1323-3720
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -3937,15 +4351,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: f918-456d-2cfd
+      value: 26b2-1990-63ac
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 02d5-ba4a-4495
+      value: c711-be43-b8fe
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 1419-3979-d9cf
+      value: aaf0-869d-c1ae
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -3971,11 +4385,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 75f8-197b-4528
+      value: 2036-aac9-6f29
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: ca5f-db4f-a2c8
+      value: 7e54-e944-cc33
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalScale.y
@@ -4023,7 +4437,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 368c-9c03-b5aa
+      value: 92f9-9035-9483
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -4035,15 +4449,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 2948-1df9-75da
+      value: 182e-0df7-5090
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 9a0f-3f29-d144
+      value: 9e83-169e-efbe
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: bf22-a699-5ae0
+      value: 583f-524c-8865
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -4069,11 +4483,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: b891-b86c-a131
+      value: 7b9f-1c43-2a35
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: b4e1-4035-db75
+      value: 4aa1-7645-bffc
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalPosition.x
@@ -4117,7 +4531,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 728f-bd83-bee3
+      value: aada-5f19-d1cf
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -4125,15 +4539,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: f149ccbc585003147bfe0742ac9c43ae, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 7250-df40-6688
+      value: ab48-f050-a85f
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 983f-268a-38bd
+      value: 57f1-1e65-76fa
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 40aa-6feb-1f64
+      value: 61af-c24c-8b8e
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -4159,11 +4573,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 42f8-98f7-cb9f
+      value: 25a9-f579-6ba8
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 187c-0d67-e6a8
+      value: 29c8-af23-b8d4
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalPosition.x
@@ -4207,7 +4621,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 79d2-4e93-dad9
+      value: d222-4586-0af1
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -4215,15 +4629,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: f149ccbc585003147bfe0742ac9c43ae, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: db66-2c0d-8903
+      value: 9526-7898-a992
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 106c-b19f-76bc
+      value: 1483-682a-a59c
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 9391-c19f-bfee
+      value: 8623-1b20-a48f
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -4245,7 +4659,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: cbc5-6c47-0502
+      value: fd96-700a-b134
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -4301,15 +4715,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 4a069f9294c1957429e1aa605930c089, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 8481-a606-54f8
+      value: a0d0-b1f2-d3c4
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: b624-ee99-706e
+      value: 8f23-94a6-9eb5
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 064f-7ded-db2d
+      value: 8938-03eb-3ce9
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -4335,11 +4749,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1414660679198550047, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: 833e-ad98-d574
+      value: 4c5f-a5d9-1756
       objectReference: {fileID: 0}
     - target: {fileID: 2827749249246228987, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: 47b8-1aa3-3548
+      value: dfc9-c02b-0c71
       objectReference: {fileID: 0}
     - target: {fileID: 4888806326787295999, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -4351,11 +4765,11 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 4a069f9294c1957429e1aa605930c089, type: 2}
     - target: {fileID: 5285671473814608899, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: 52c6-5d55-3311
+      value: 324a-3f85-aef8
       objectReference: {fileID: 0}
     - target: {fileID: 6251661660960918328, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: da4d-d17c-ea69
+      value: 1b22-520f-98ab
       objectReference: {fileID: 0}
     - target: {fileID: 6376694783696193384, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_LocalPosition.x
@@ -4417,7 +4831,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: d3a4-68a8-b2a0
+      value: 353b-409d-4e9c
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -4473,15 +4887,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: bc6e-84ec-e16f
+      value: 9043-bfe7-6b3c
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 1d48-6413-16e2
+      value: e178-1d1e-fc64
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: b46c-efe6-112b
+      value: 8b7b-cc77-caa4
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -4507,7 +4921,7 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0b8959627c3b8614897d549e5b323e6b, type: 2}
     - target: {fileID: 4087296401089960688, guid: a44d68a577a0f554588d1b31d86a74e3, type: 3}
       propertyPath: m_uniqueId
-      value: 5a78-e5a9-8656
+      value: 4ac0-a71a-af04
       objectReference: {fileID: 0}
     - target: {fileID: 4109646328742523168, guid: a44d68a577a0f554588d1b31d86a74e3, type: 3}
       propertyPath: m_LocalPosition.x
@@ -4580,11 +4994,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 29a8-7d59-eed0
+      value: 52e8-4b0b-c4e2
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 721c-7d4e-d628
+      value: 3803-b1c3-30df
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalScale.y
@@ -4632,7 +5046,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 1dbf-75ba-771e
+      value: 7d67-3707-c5ab
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -4644,15 +5058,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 9d82-9de4-502a
+      value: 4778-bc8e-14f6
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 5afc-854d-b9e5
+      value: afad-791b-18f1
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: f5b9-4e80-14bd
+      value: e1c7-fa56-7b80
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -4719,13 +5133,39 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1116067972006072063, guid: 0ec40779ee3564140bbcfc3b41a84ea0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1942637773928964594}
   m_SourcePrefab: {fileID: 100100000, guid: 0ec40779ee3564140bbcfc3b41a84ea0, type: 3}
 --- !u!4 &1811283094944901258 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4086049426886792559, guid: 0ec40779ee3564140bbcfc3b41a84ea0, type: 3}
   m_PrefabInstance: {fileID: 2420236399851273701}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &3380929838948168474 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1116067972006072063, guid: 0ec40779ee3564140bbcfc3b41a84ea0, type: 3}
+  m_PrefabInstance: {fileID: 2420236399851273701}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1942637773928964594
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3380929838948168474}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 0
+  _roomIndex: 0
+  _roomType: LivingRoom
+  _role: 7
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!1001 &2624473865066325752
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -4736,7 +5176,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 2744-2b6f-2045
+      value: 8821-cdac-c6bf
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -4792,15 +5232,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 4a069f9294c1957429e1aa605930c089, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 53f3-4627-8e84
+      value: 7554-9a5b-bc76
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: cc04-12c0-65d7
+      value: 4c8c-2638-6992
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 6a1a-6670-01d1
+      value: 4e7b-f3cd-316a
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -4867,13 +5307,54 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5119393234863173454, guid: ed2c5ef562a09f84992abd8f4448cb26, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 236788780189227154}
+    - targetCorrespondingSourceObject: {fileID: 5119393234863173454, guid: ed2c5ef562a09f84992abd8f4448cb26, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 430800999481915187}
   m_SourcePrefab: {fileID: 100100000, guid: ed2c5ef562a09f84992abd8f4448cb26, type: 3}
 --- !u!4 &6709724739610790363 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8779759467951119675, guid: ed2c5ef562a09f84992abd8f4448cb26, type: 3}
   m_PrefabInstance: {fileID: 2651005692948747488}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &7188306461329537966 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5119393234863173454, guid: ed2c5ef562a09f84992abd8f4448cb26, type: 3}
+  m_PrefabInstance: {fileID: 2651005692948747488}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &236788780189227154
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7188306461329537966}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 3006
+  _roomIndex: 3
+  _roomType: Kitchen
+  _role: 5
+  _containerKind: KitchenCupboard
+  _volumeOverrideL: 0
+--- !u!114 &430800999481915187
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7188306461329537966}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!1001 &2724676119781416776
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -4884,7 +5365,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 898191211555325473, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 949c-c35f-19ab
+      value: 3eb6-b387-f7f9
       objectReference: {fileID: 0}
     - target: {fileID: 2593536948897168179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_Name
@@ -4892,7 +5373,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2827327607855570560, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: e1a5-8523-7efa
+      value: 7ab4-7344-2483
       objectReference: {fileID: 0}
     - target: {fileID: 3595235173908477783, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_LocalPosition.x
@@ -4936,19 +5417,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3837052146163492778, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 123c-eecd-f1aa
+      value: d6ea-829a-ec1a
       objectReference: {fileID: 0}
     - target: {fileID: 4286853765799059179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 06ce-bdaf-bcbb
+      value: 78b7-7dd1-e783
       objectReference: {fileID: 0}
     - target: {fileID: 7598118449309294333, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: e6d0-dfdb-cd6e
+      value: 6393-976e-85ad
       objectReference: {fileID: 0}
     - target: {fileID: 7968461946120894577, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: edfe-f90c-bbc3
+      value: 7f7f-ddba-df5f
       objectReference: {fileID: 0}
     - target: {fileID: 8735149925139333569, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -4978,7 +5459,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 898191211555325473, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: ba14-fb78-f7ce
+      value: e11d-53cc-4349
       objectReference: {fileID: 0}
     - target: {fileID: 2593536948897168179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_Name
@@ -4986,7 +5467,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2827327607855570560, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 442d-171b-ec8f
+      value: 502a-b49c-2512
       objectReference: {fileID: 0}
     - target: {fileID: 3595235173908477783, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_LocalPosition.x
@@ -5030,19 +5511,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3837052146163492778, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: c426-07a9-a123
+      value: c26a-4f8b-a739
       objectReference: {fileID: 0}
     - target: {fileID: 4286853765799059179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 526f-998d-c331
+      value: b829-98bc-9fd5
       objectReference: {fileID: 0}
     - target: {fileID: 7598118449309294333, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 1ff6-2e71-581a
+      value: 2e8e-744a-d68b
       objectReference: {fileID: 0}
     - target: {fileID: 7968461946120894577, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 3635-11c8-6863
+      value: abee-f893-a322
       objectReference: {fileID: 0}
     - target: {fileID: 8735149925139333569, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -5076,11 +5557,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 4447-5af6-995f
+      value: 8dc9-7a85-4e4b
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: c2c9-7587-946a
+      value: a9fd-ae22-6b61
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalPosition.x
@@ -5124,7 +5605,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: d75d-0972-16ab
+      value: 26de-acd0-8b7b
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -5132,15 +5613,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: f149ccbc585003147bfe0742ac9c43ae, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 1977-0bd2-eeb4
+      value: 0be9-bba7-29c8
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: f708-00b4-c245
+      value: 44b3-5e5e-e11c
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 3311-2f0a-fc16
+      value: 9376-f4df-6fd5
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -5162,7 +5643,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2075112329256500169, guid: b12b90b5420b22f4bbfe2eb7dfe97367, type: 3}
       propertyPath: m_uniqueId
-      value: a9f9-5a43-2c64
+      value: 7b4a-8907-8f79
       objectReference: {fileID: 0}
     - target: {fileID: 5959745521160986340, guid: b12b90b5420b22f4bbfe2eb7dfe97367, type: 3}
       propertyPath: m_Name
@@ -5277,8 +5758,49 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1773921337786207640, guid: f29913c474b6e604f9524711a4d1cb6c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6718574601051447216}
+    - targetCorrespondingSourceObject: {fileID: 1773921337786207640, guid: f29913c474b6e604f9524711a4d1cb6c, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6252415275203406030}
   m_SourcePrefab: {fileID: 100100000, guid: f29913c474b6e604f9524711a4d1cb6c, type: 3}
+--- !u!1 &3534693283951515267 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1773921337786207640, guid: f29913c474b6e604f9524711a4d1cb6c, type: 3}
+  m_PrefabInstance: {fileID: 2996016210595289883}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &6718574601051447216
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3534693283951515267}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 3002
+  _roomIndex: 3
+  _roomType: Kitchen
+  _role: 5
+  _containerKind: KitchenCupboard
+  _volumeOverrideL: 0
+--- !u!114 &6252415275203406030
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3534693283951515267}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!4 &5125467348061166314 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7976628909113639409, guid: f29913c474b6e604f9524711a4d1cb6c, type: 3}
@@ -5294,7 +5816,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 898191211555325473, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: c8be-d8d6-0c9e
+      value: 0d46-a9b3-c760
       objectReference: {fileID: 0}
     - target: {fileID: 2593536948897168179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_Name
@@ -5302,7 +5824,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2827327607855570560, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: bfe0-cf57-0b36
+      value: 3bcf-873a-0590
       objectReference: {fileID: 0}
     - target: {fileID: 3595235173908477783, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_LocalPosition.x
@@ -5346,19 +5868,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3837052146163492778, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 065c-ad67-ffba
+      value: 81d9-b350-5c17
       objectReference: {fileID: 0}
     - target: {fileID: 4286853765799059179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 4544-de07-d297
+      value: f2f0-622d-bee5
       objectReference: {fileID: 0}
     - target: {fileID: 7598118449309294333, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: c33c-8f3c-9f71
+      value: b4b3-b78a-d937
       objectReference: {fileID: 0}
     - target: {fileID: 7968461946120894577, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: b60d-638d-ff86
+      value: 0d7e-aee0-5f83
       objectReference: {fileID: 0}
     - target: {fileID: 8735149925139333569, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -5388,7 +5910,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: c58d-33f4-1786
+      value: 2820-439a-1837
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -5444,15 +5966,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 4a069f9294c1957429e1aa605930c089, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: c13d-dd61-8d44
+      value: 31a3-0224-22f0
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 9641-c087-1f06
+      value: be8e-445a-9a74
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 2d5f-45c5-d57b
+      value: fae1-8250-da32
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -5519,13 +6041,39 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5200153789648437593, guid: 52d19feeb3acd9e48b88a1912c2e0e28, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2369711851134958663}
   m_SourcePrefab: {fileID: 100100000, guid: 52d19feeb3acd9e48b88a1912c2e0e28, type: 3}
 --- !u!4 &5131956664585839311 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7981121403376255439, guid: 52d19feeb3acd9e48b88a1912c2e0e28, type: 3}
   m_PrefabInstance: {fileID: 3025008018591064832}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &7048226419917300313 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5200153789648437593, guid: 52d19feeb3acd9e48b88a1912c2e0e28, type: 3}
+  m_PrefabInstance: {fileID: 3025008018591064832}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &2369711851134958663
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7048226419917300313}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 4
+  _roomIndex: 0
+  _roomType: LivingRoom
+  _role: 10
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!1001 &3109278617322057860
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -5588,7 +6136,7 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0b8959627c3b8614897d549e5b323e6b, type: 2}
     - target: {fileID: 3876484047009584611, guid: 5510feed9057b304f80fa8caf31ba008, type: 3}
       propertyPath: m_uniqueId
-      value: 229c-ef93-dca0
+      value: d5cc-4552-f4a0
       objectReference: {fileID: 0}
     - target: {fileID: 6590739586254916484, guid: 5510feed9057b304f80fa8caf31ba008, type: 3}
       propertyPath: m_Name
@@ -5622,11 +6170,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1414660679198550047, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: 4ee6-11f3-2bd2
+      value: 04cc-25a9-c173
       objectReference: {fileID: 0}
     - target: {fileID: 2827749249246228987, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: 3465-ec15-a082
+      value: 1747-ab11-98e3
       objectReference: {fileID: 0}
     - target: {fileID: 4888806326787295999, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -5638,11 +6186,11 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 5285671473814608899, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: e1fa-e74e-da7c
+      value: 8b13-338a-351d
       objectReference: {fileID: 0}
     - target: {fileID: 6251661660960918328, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: 75ee-704d-b1d7
+      value: 6418-5ae6-c88f
       objectReference: {fileID: 0}
     - target: {fileID: 6376694783696193384, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_LocalPosition.x
@@ -5704,7 +6252,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 898191211555325473, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: c5f9-82db-f2bc
+      value: 3ba1-3539-c111
       objectReference: {fileID: 0}
     - target: {fileID: 2593536948897168179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_Name
@@ -5712,7 +6260,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2827327607855570560, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 60fd-b1b3-48ba
+      value: bf4c-e74f-8efc
       objectReference: {fileID: 0}
     - target: {fileID: 3595235173908477783, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_LocalPosition.x
@@ -5756,19 +6304,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3837052146163492778, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: a807-781e-bcdd
+      value: b840-66bd-bbe9
       objectReference: {fileID: 0}
     - target: {fileID: 4286853765799059179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: a2ba-b452-1e07
+      value: 80a4-3f33-0181
       objectReference: {fileID: 0}
     - target: {fileID: 7598118449309294333, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 920b-2352-e2a3
+      value: edc8-e521-f633
       objectReference: {fileID: 0}
     - target: {fileID: 7968461946120894577, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 37dc-5c84-69aa
+      value: 190a-5acb-80e6
       objectReference: {fileID: 0}
     - target: {fileID: 8735149925139333569, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -5798,7 +6346,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2075112329256500169, guid: b12b90b5420b22f4bbfe2eb7dfe97367, type: 3}
       propertyPath: m_uniqueId
-      value: 4980-27f9-ae8e
+      value: e600-bf61-1fc6
       objectReference: {fileID: 0}
     - target: {fileID: 5959745521160986340, guid: b12b90b5420b22f4bbfe2eb7dfe97367, type: 3}
       propertyPath: m_Name
@@ -5913,8 +6461,34 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8641233357583879395, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8256123014385256626}
   m_SourcePrefab: {fileID: 100100000, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
+--- !u!1 &6449746501591332667 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8641233357583879395, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
+  m_PrefabInstance: {fileID: 3344425963610995672}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8256123014385256626
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6449746501591332667}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 4003
+  _roomIndex: 4
+  _roomType: Dining
+  _role: 8
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!4 &7523760713678003758 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5044046084267140598, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
@@ -5934,11 +6508,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: c3f5-5f11-5758
+      value: cdd9-8322-1042
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 4b97-8f2a-dd3c
+      value: 786c-3bd7-ec21
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalScale.y
@@ -5986,7 +6560,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 77bb-2516-327f
+      value: 724e-f549-a9fa
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -5998,15 +6572,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 239a-79fc-4ee9
+      value: e3e0-ee02-4a9b
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: bf99-dc91-170f
+      value: 2b83-a7e4-2664
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: cb04-054d-416d
+      value: 96a3-e610-ea1e
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -6073,13 +6647,54 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1743699424769892284, guid: aac538d0e183167459c3cc75ffd5ccae, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 179674804436845476}
+    - targetCorrespondingSourceObject: {fileID: 1743699424769892284, guid: aac538d0e183167459c3cc75ffd5ccae, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3693643862129025202}
   m_SourcePrefab: {fileID: 100100000, guid: aac538d0e183167459c3cc75ffd5ccae, type: 3}
 --- !u!4 &2779088478570690088 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1653508870924193524, guid: aac538d0e183167459c3cc75ffd5ccae, type: 3}
   m_PrefabInstance: {fileID: 3486700568254281948}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &2905352629968480096 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1743699424769892284, guid: aac538d0e183167459c3cc75ffd5ccae, type: 3}
+  m_PrefabInstance: {fileID: 3486700568254281948}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &179674804436845476
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2905352629968480096}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 2005
+  _roomIndex: 2
+  _roomType: Bedroom
+  _role: 4
+  _containerKind: Dresser
+  _volumeOverrideL: 0
+--- !u!114 &3693643862129025202
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2905352629968480096}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!1001 &3669362041477428502
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -6098,7 +6713,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1863088762257432786, guid: 79fd69a58b1ff0247908ba46d824ca49, type: 3}
       propertyPath: m_uniqueId
-      value: 7a1f-e183-30e5
+      value: 3007-31e5-101d
       objectReference: {fileID: 0}
     - target: {fileID: 5134821185694261255, guid: 79fd69a58b1ff0247908ba46d824ca49, type: 3}
       propertyPath: m_LocalPosition.x
@@ -6270,6 +6885,7 @@ MonoBehaviour:
   openAngleSign: 1
   swingDuration: 0.25
   startsOpen: 0
+  _startsLocked: 0
   openClip: {fileID: 0}
   closeClip: {fileID: 0}
 --- !u!1 &3730772703709844581 stripped
@@ -6325,11 +6941,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 7f9e-5a4c-940c
+      value: bb55-94a2-0ef2
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 27a1-d3d6-6e63
+      value: 925e-c9b4-565c
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalPosition.x
@@ -6373,7 +6989,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 8783-5d97-009a
+      value: e2ed-b1e5-baf8
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -6381,15 +6997,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: f149ccbc585003147bfe0742ac9c43ae, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: db6d-677f-584b
+      value: f870-0591-0cf4
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 0a55-cedf-8f9c
+      value: 97b3-eb39-6e06
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 81b2-9cde-1f9e
+      value: 78e9-0a2e-d85c
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -6456,8 +7072,34 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3686303574245360062, guid: 538a839b3feddb7458a0eb453a882cee, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 792558915100776703}
   m_SourcePrefab: {fileID: 100100000, guid: 538a839b3feddb7458a0eb453a882cee, type: 3}
+--- !u!1 &533359902102420067 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3686303574245360062, guid: 538a839b3feddb7458a0eb453a882cee, type: 3}
+  m_PrefabInstance: {fileID: 3769092396506528733}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &792558915100776703
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 533359902102420067}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 5005
+  _roomIndex: 5
+  _roomType: Bathroom
+  _role: 11
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!4 &5020735933223218301 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8206610935589803936, guid: 538a839b3feddb7458a0eb453a882cee, type: 3}
@@ -6518,8 +7160,34 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8726219967220354509, guid: 4930effefb5e8854a87c98c26d0e8911, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3000658284067756732}
   m_SourcePrefab: {fileID: 100100000, guid: 4930effefb5e8854a87c98c26d0e8911, type: 3}
+--- !u!1 &5735737054590842596 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8726219967220354509, guid: 4930effefb5e8854a87c98c26d0e8911, type: 3}
+  m_PrefabInstance: {fileID: 3927328702387043113}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &3000658284067756732
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5735737054590842596}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 5002
+  _roomIndex: 5
+  _roomType: Bathroom
+  _role: 1
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!4 &7050632059781086212 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6293864202000058157, guid: 4930effefb5e8854a87c98c26d0e8911, type: 3}
@@ -6535,7 +7203,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: e509-7c10-3d7b
+      value: 6c3c-a92e-a6f2
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -6591,15 +7259,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 215e-12ce-2c7e
+      value: 7355-9656-08f3
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: fc9f-2dd1-ab3c
+      value: e548-2bec-40aa
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 0512-21a4-ac02
+      value: e468-3b33-cb54
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -6666,8 +7334,34 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 362404050683418229, guid: 345ce8fcd23c14742acdd4bbdc3c8460, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5840069934383003211}
   m_SourcePrefab: {fileID: 100100000, guid: 345ce8fcd23c14742acdd4bbdc3c8460, type: 3}
+--- !u!1 &4352082478851184141 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 362404050683418229, guid: 345ce8fcd23c14742acdd4bbdc3c8460, type: 3}
+  m_PrefabInstance: {fileID: 4134928313385058424}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &5840069934383003211
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4352082478851184141}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 2
+  _roomIndex: 0
+  _roomType: LivingRoom
+  _role: 8
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!4 &6073888102877481995 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7865816475364117619, guid: 345ce8fcd23c14742acdd4bbdc3c8460, type: 3}
@@ -6683,7 +7377,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2075112329256500169, guid: b12b90b5420b22f4bbfe2eb7dfe97367, type: 3}
       propertyPath: m_uniqueId
-      value: b720-c5cf-b892
+      value: 8bb2-dcb2-b19d
       objectReference: {fileID: 0}
     - target: {fileID: 5959745521160986340, guid: b12b90b5420b22f4bbfe2eb7dfe97367, type: 3}
       propertyPath: m_Name
@@ -6753,7 +7447,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2075112329256500169, guid: b12b90b5420b22f4bbfe2eb7dfe97367, type: 3}
       propertyPath: m_uniqueId
-      value: 323c-76e9-4a78
+      value: 3e6e-c254-f340
       objectReference: {fileID: 0}
     - target: {fileID: 5959745521160986340, guid: b12b90b5420b22f4bbfe2eb7dfe97367, type: 3}
       propertyPath: m_Name
@@ -6868,13 +7562,39 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 9000568191001942655, guid: 61859febc5965aa4f92c1d724bec99a9, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8947326401022650843}
   m_SourcePrefab: {fileID: 100100000, guid: 61859febc5965aa4f92c1d724bec99a9, type: 3}
 --- !u!4 &2805287824956256964 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2017118986515002124, guid: 61859febc5965aa4f92c1d724bec99a9, type: 3}
   m_PrefabInstance: {fileID: 4400119563502666184}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &4753598314397244343 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 9000568191001942655, guid: 61859febc5965aa4f92c1d724bec99a9, type: 3}
+  m_PrefabInstance: {fileID: 4400119563502666184}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8947326401022650843
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4753598314397244343}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 2000
+  _roomIndex: 2
+  _roomType: Bedroom
+  _role: 3
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!1001 &4509859052606877509
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -6885,7 +7605,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2075112329256500169, guid: b12b90b5420b22f4bbfe2eb7dfe97367, type: 3}
       propertyPath: m_uniqueId
-      value: 078f-2a53-9006
+      value: 35ab-0413-9768
       objectReference: {fileID: 0}
     - target: {fileID: 5959745521160986340, guid: b12b90b5420b22f4bbfe2eb7dfe97367, type: 3}
       propertyPath: m_Name
@@ -7000,13 +7720,39 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2584184586942548647, guid: 8dbd43cb660670f418254f8eb4a9d05d, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7941319946379520969}
   m_SourcePrefab: {fileID: 100100000, guid: 8dbd43cb660670f418254f8eb4a9d05d, type: 3}
 --- !u!4 &5024991514349063655 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 294232886650375042, guid: 8dbd43cb660670f418254f8eb4a9d05d, type: 3}
   m_PrefabInstance: {fileID: 4731322129623565925}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &7094812463398931650 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2584184586942548647, guid: 8dbd43cb660670f418254f8eb4a9d05d, type: 3}
+  m_PrefabInstance: {fileID: 4731322129623565925}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7941319946379520969
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7094812463398931650}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 1
+  _roomIndex: 0
+  _roomType: LivingRoom
+  _role: 8
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!1001 &4733838718016489668
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -7017,7 +7763,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: c502-c09f-28fd
+      value: cb47-5fb5-5a44
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -7073,15 +7819,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 5631-8886-1600
+      value: c841-2636-bcf4
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 5c85-6e7e-0e3c
+      value: db3b-32b2-e5a6
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: e65e-1777-5d1e
+      value: d503-4b65-8241
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -7103,7 +7849,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: b600-c3a9-b9a3
+      value: 82c0-33bf-2fc3
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -7159,15 +7905,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 4a069f9294c1957429e1aa605930c089, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 27a4-d54d-8c8b
+      value: 6f91-3d30-d7ac
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 79ea-15b3-5a13
+      value: 8b0a-2f9e-27b4
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 37c6-716c-d0a5
+      value: ebdd-0936-3598
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -7234,8 +7980,34 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6650385391329842517, guid: bc7f79a9e04ade24584f9563d13aa4d8, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1536930749393274420}
   m_SourcePrefab: {fileID: 100100000, guid: bc7f79a9e04ade24584f9563d13aa4d8, type: 3}
+--- !u!1 &2009691139998719766 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6650385391329842517, guid: bc7f79a9e04ade24584f9563d13aa4d8, type: 3}
+  m_PrefabInstance: {fileID: 5163712558413515331}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1536930749393274420
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2009691139998719766}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 3000
+  _roomIndex: 3
+  _roomType: Kitchen
+  _role: 2
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!4 &2932247896341424701 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8005252634768777342, guid: bc7f79a9e04ade24584f9563d13aa4d8, type: 3}
@@ -7251,7 +8023,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 00bf-e20e-d30b
+      value: a9f4-0c2e-5037
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -7307,15 +8079,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: a737-f995-808c
+      value: 7fbb-2a57-419b
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 1006-b469-cbdf
+      value: 54ce-beab-2c65
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: e05f-be36-1a8b
+      value: aeba-8cbb-d865
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -7337,7 +8109,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 898191211555325473, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: ad27-7e38-4f5c
+      value: 29d9-2b7c-fe68
       objectReference: {fileID: 0}
     - target: {fileID: 2593536948897168179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_Name
@@ -7345,7 +8117,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2827327607855570560, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 32ec-28a0-7357
+      value: 67e9-51ee-7a54
       objectReference: {fileID: 0}
     - target: {fileID: 3595235173908477783, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_LocalPosition.x
@@ -7389,19 +8161,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3837052146163492778, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 2857-66b6-0c0f
+      value: dcfb-8afe-5b31
       objectReference: {fileID: 0}
     - target: {fileID: 4286853765799059179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 97f6-4ae3-adbc
+      value: 9a5f-9862-ebb3
       objectReference: {fileID: 0}
     - target: {fileID: 7598118449309294333, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 20ad-8869-f9cc
+      value: f79e-2864-75b7
       objectReference: {fileID: 0}
     - target: {fileID: 7968461946120894577, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: f3d9-737a-7d6f
+      value: 861c-f03e-e535
       objectReference: {fileID: 0}
     - target: {fileID: 8735149925139333569, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -7435,11 +8207,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 875a-a1c5-7718
+      value: c43d-a0a3-61be
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 2089-b122-f5a1
+      value: 50b3-7f80-c702
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalScale.y
@@ -7487,7 +8259,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 4c6d-cb86-26fc
+      value: 08d2-fbf7-9939
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -7499,15 +8271,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: b527-ddb3-c5b1
+      value: b988-3770-f547
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: edce-ab42-fcb2
+      value: af67-0900-a4e7
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: fa09-141b-c043
+      value: b4c4-9782-d20e
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -7529,7 +8301,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 7972-87d3-9069
+      value: a7b1-dbee-9b76
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -7585,15 +8357,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 959a-b12e-88ec
+      value: d45d-72ef-4a82
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: b7d3-1018-2bd1
+      value: a8cd-3abf-5fff
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: c2d1-2a71-528b
+      value: ec10-bfc6-6f25
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -7619,11 +8391,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 8730-d1d5-38ee
+      value: 7014-fdc3-8725
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: a74e-dc82-e6a9
+      value: 7fb1-cf41-b47f
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalPosition.x
@@ -7667,7 +8439,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: b67e-6eec-86b5
+      value: 8dfe-a21b-44f9
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -7675,15 +8447,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: f149ccbc585003147bfe0742ac9c43ae, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: b492-33ba-cf33
+      value: 433f-9cc4-dd57
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: ad40-6131-b308
+      value: ea49-373f-7668
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 4e6b-5056-d2ae
+      value: d9e2-47fa-2528
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -7705,7 +8477,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 4e41-1b85-963c
+      value: 0134-dc17-5600
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -7761,15 +8533,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 4a069f9294c1957429e1aa605930c089, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: cc0c-37c1-a3fc
+      value: b2b5-9a2f-dc0c
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: a658-237a-2037
+      value: 310e-566c-f58e
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 3d78-f7ba-cd62
+      value: 0ff3-cc9a-73f3
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -7791,7 +8563,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: db14-df1f-f8c6
+      value: 7e67-5ca1-b2da
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -7847,15 +8619,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 4a069f9294c1957429e1aa605930c089, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: cbf9-b765-d07c
+      value: ce77-2d58-9e22
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 5eec-0176-9ae0
+      value: 105f-01ad-d5dd
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 3ec6-67e9-8dcb
+      value: b48c-22e3-0554
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -7877,7 +8649,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 898191211555325473, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 8312-10ee-dea9
+      value: 26d9-89a6-60ea
       objectReference: {fileID: 0}
     - target: {fileID: 2593536948897168179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_Name
@@ -7885,7 +8657,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2827327607855570560, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: b201-2d55-d19f
+      value: f167-4498-19db
       objectReference: {fileID: 0}
     - target: {fileID: 3595235173908477783, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_LocalPosition.x
@@ -7929,19 +8701,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3837052146163492778, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 437e-f6fe-9b1a
+      value: 61e9-ced9-5385
       objectReference: {fileID: 0}
     - target: {fileID: 4286853765799059179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 334d-3e4d-e17a
+      value: 40d3-5fa7-15e6
       objectReference: {fileID: 0}
     - target: {fileID: 7598118449309294333, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 6c4c-21a2-6b2c
+      value: 32e8-f077-b92c
       objectReference: {fileID: 0}
     - target: {fileID: 7968461946120894577, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: f6b7-518b-8147
+      value: 4e60-2be4-84fc
       objectReference: {fileID: 0}
     - target: {fileID: 8735149925139333569, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -7975,7 +8747,7 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0b8959627c3b8614897d549e5b323e6b, type: 2}
     - target: {fileID: 4087296401089960688, guid: a44d68a577a0f554588d1b31d86a74e3, type: 3}
       propertyPath: m_uniqueId
-      value: 2628-d8ca-ea34
+      value: 84a8-79b7-b946
       objectReference: {fileID: 0}
     - target: {fileID: 4109646328742523168, guid: a44d68a577a0f554588d1b31d86a74e3, type: 3}
       propertyPath: m_LocalPosition.x
@@ -8048,11 +8820,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 9087-58ce-dc0c
+      value: a938-6652-7cf7
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 8594-46db-eddb
+      value: 7191-8573-052e
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalScale.y
@@ -8100,7 +8872,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: b043-c435-5be9
+      value: 1dd0-1524-e62b
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -8112,15 +8884,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: ea3a-0823-f40b
+      value: d487-bbe1-5d4e
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: d447-8593-5e21
+      value: 1e8c-1baf-1b12
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 146b-38e3-6557
+      value: fbf1-d33d-0e6f
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -8187,13 +8959,39 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 8641233357583879395, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7092738695596738549}
   m_SourcePrefab: {fileID: 100100000, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
 --- !u!4 &1405111076998766641 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5044046084267140598, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
   m_PrefabInstance: {fileID: 6160915649255900615}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &2491664668360182052 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 8641233357583879395, guid: cec6a64c221d46749af926ae54c7e5e4, type: 3}
+  m_PrefabInstance: {fileID: 6160915649255900615}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7092738695596738549
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2491664668360182052}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 4002
+  _roomIndex: 4
+  _roomType: Dining
+  _role: 8
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!1001 &6344550387169777915
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -8204,7 +9002,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: b7e4-63ae-0737
+      value: 6a5c-a34d-a50a
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -8260,15 +9058,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 4a069f9294c1957429e1aa605930c089, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: fd26-1a04-2486
+      value: 7e90-6e9d-ca9b
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 9ef3-21f9-5a6a
+      value: a1f3-47e5-4c2e
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 2ddc-c992-141f
+      value: 9b88-8f39-f3d3
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -8290,7 +9088,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 898191211555325473, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 6e63-737a-91b9
+      value: 9bd1-8439-55c4
       objectReference: {fileID: 0}
     - target: {fileID: 2593536948897168179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_Name
@@ -8298,7 +9096,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2827327607855570560, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 0cd9-79ee-c9f6
+      value: 1c43-adc2-8203
       objectReference: {fileID: 0}
     - target: {fileID: 3595235173908477783, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_LocalPosition.x
@@ -8342,19 +9140,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3837052146163492778, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 61f7-4334-601f
+      value: 0a22-b6e6-e7c3
       objectReference: {fileID: 0}
     - target: {fileID: 4286853765799059179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 3682-3296-5580
+      value: 8139-9a56-96c5
       objectReference: {fileID: 0}
     - target: {fileID: 7598118449309294333, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 77f2-167e-851b
+      value: ce60-f632-85fd
       objectReference: {fileID: 0}
     - target: {fileID: 7968461946120894577, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: ea93-24ce-e256
+      value: d931-2b09-4762
       objectReference: {fileID: 0}
     - target: {fileID: 8735149925139333569, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -8429,8 +9227,34 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 4760959990844931865, guid: 72cad2f1b658bba409213b2147f2531b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5026598282393147040}
   m_SourcePrefab: {fileID: 100100000, guid: 72cad2f1b658bba409213b2147f2531b, type: 3}
+--- !u!1 &1739410518695505389 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 4760959990844931865, guid: 72cad2f1b658bba409213b2147f2531b, type: 3}
+  m_PrefabInstance: {fileID: 6499243217924707060}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &5026598282393147040
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1739410518695505389}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 5006
+  _roomIndex: 5
+  _roomType: Bathroom
+  _role: 11
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!4 &4507075739071116024 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7259145936978944012, guid: 72cad2f1b658bba409213b2147f2531b, type: 3}
@@ -8450,11 +9274,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 4934-ce0a-889a
+      value: 3797-19e2-541e
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 9178-f0cc-708e
+      value: 1217-5c72-f1dd
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalScale.y
@@ -8502,7 +9326,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 29a1-6fba-7a22
+      value: d35f-68f2-b827
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -8514,15 +9338,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: fa5a-fc22-d398
+      value: 50ad-4be5-c3f6
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: a593-0d1b-4c33
+      value: 7a80-1440-ff56
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: f47e-baea-ffe8
+      value: edfe-42a5-6cd4
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -8552,7 +9376,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1863088762257432786, guid: 79fd69a58b1ff0247908ba46d824ca49, type: 3}
       propertyPath: m_uniqueId
-      value: d0a5-5ba4-1b49
+      value: 4270-140e-41ec
       objectReference: {fileID: 0}
     - target: {fileID: 5134821185694261255, guid: 79fd69a58b1ff0247908ba46d824ca49, type: 3}
       propertyPath: m_LocalPosition.x
@@ -8668,8 +9492,49 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6301767050098564983, guid: 2addd7f30216e0c4b856253744f51794, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3887185824345075277}
+    - targetCorrespondingSourceObject: {fileID: 6301767050098564983, guid: 2addd7f30216e0c4b856253744f51794, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3258083572836502021}
   m_SourcePrefab: {fileID: 100100000, guid: 2addd7f30216e0c4b856253744f51794, type: 3}
+--- !u!1 &652099863391584962 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6301767050098564983, guid: 2addd7f30216e0c4b856253744f51794, type: 3}
+  m_PrefabInstance: {fileID: 6807444688764378549}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &3887185824345075277
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 652099863391584962}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 3007
+  _roomIndex: 3
+  _roomType: Kitchen
+  _role: 5
+  _containerKind: KitchenCupboard
+  _volumeOverrideL: 0
+--- !u!114 &3258083572836502021
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 652099863391584962}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!4 &6954179723154303474 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 4538172110555427911, guid: 2addd7f30216e0c4b856253744f51794, type: 3}
@@ -8685,7 +9550,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 898191211555325473, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: a517-4d80-a532
+      value: b481-0428-eb58
       objectReference: {fileID: 0}
     - target: {fileID: 2593536948897168179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_Name
@@ -8693,7 +9558,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2827327607855570560, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 51aa-e8ab-ddf3
+      value: b1d8-ed13-e538
       objectReference: {fileID: 0}
     - target: {fileID: 3595235173908477783, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_LocalPosition.x
@@ -8737,19 +9602,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3837052146163492778, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 1c89-521e-602f
+      value: ea42-fc89-6e53
       objectReference: {fileID: 0}
     - target: {fileID: 4286853765799059179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: ebdf-ece6-9712
+      value: ea17-834f-8ad7
       objectReference: {fileID: 0}
     - target: {fileID: 7598118449309294333, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 99f7-26d2-05e0
+      value: cdb0-91ac-33b7
       objectReference: {fileID: 0}
     - target: {fileID: 7968461946120894577, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: e366-257d-03b1
+      value: 1982-46b6-d203
       objectReference: {fileID: 0}
     - target: {fileID: 8735149925139333569, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -8783,11 +9648,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 3f70-8374-6b6e
+      value: ec41-93b5-279c
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: baab-a1e6-5cce
+      value: 9047-a845-3d29
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalPosition.x
@@ -8831,7 +9696,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 19a5-cc15-d7b6
+      value: 799d-9b1d-2fb3
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -8839,15 +9704,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: f149ccbc585003147bfe0742ac9c43ae, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: cf33-3742-2d50
+      value: fae0-4ec3-de83
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 3079-05ad-7136
+      value: cd88-ff0d-4ced
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 4ec0-e005-0c20
+      value: 7b53-ae71-a9ce
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -8873,11 +9738,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 79c0-3199-d868
+      value: 3e25-1749-5899
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 5926-0291-4fb2
+      value: 32c8-30aa-776a
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalScale.y
@@ -8925,7 +9790,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 0db1-6f7a-1795
+      value: 3871-cbc8-3eb0
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -8937,15 +9802,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 4f4c-10b3-4bbc
+      value: 366f-5744-840a
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 2352-b6c8-4dc7
+      value: 5910-cdb9-dcc9
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: daeb-cee9-dea2
+      value: ccf1-c6b3-5f7c
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -9012,13 +9877,54 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 3087161133682375482, guid: b7c6dde99e9cbe844b244b2ed230900d, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 7685810172779968364}
+    - targetCorrespondingSourceObject: {fileID: 3087161133682375482, guid: b7c6dde99e9cbe844b244b2ed230900d, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1961697756475148459}
   m_SourcePrefab: {fileID: 100100000, guid: b7c6dde99e9cbe844b244b2ed230900d, type: 3}
 --- !u!4 &1367518144197389775 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8309370689885805247, guid: b7c6dde99e9cbe844b244b2ed230900d, type: 3}
   m_PrefabInstance: {fileID: 7037637614889269104}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &5439638814771465290 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 3087161133682375482, guid: b7c6dde99e9cbe844b244b2ed230900d, type: 3}
+  m_PrefabInstance: {fileID: 7037637614889269104}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &7685810172779968364
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5439638814771465290}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 3003
+  _roomIndex: 3
+  _roomType: Kitchen
+  _role: 5
+  _containerKind: KitchenCupboard
+  _volumeOverrideL: 0
+--- !u!114 &1961697756475148459
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5439638814771465290}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!1001 &7050239174801153297
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -9074,8 +9980,49 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6468533110308293451, guid: e3c9ef38d7f7c5d4aa35baeebff2b03b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3287222735800843809}
+    - targetCorrespondingSourceObject: {fileID: 6468533110308293451, guid: e3c9ef38d7f7c5d4aa35baeebff2b03b, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2609793401675520238}
   m_SourcePrefab: {fileID: 100100000, guid: e3c9ef38d7f7c5d4aa35baeebff2b03b, type: 3}
+--- !u!1 &4040753316019803738 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6468533110308293451, guid: e3c9ef38d7f7c5d4aa35baeebff2b03b, type: 3}
+  m_PrefabInstance: {fileID: 7050239174801153297}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &3287222735800843809
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4040753316019803738}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 3001
+  _roomIndex: 3
+  _roomType: Kitchen
+  _role: 4
+  _containerKind: Fridge
+  _volumeOverrideL: 0
+--- !u!114 &2609793401675520238
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4040753316019803738}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!4 &5468268075629724225 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 3041139190916194128, guid: e3c9ef38d7f7c5d4aa35baeebff2b03b, type: 3}
@@ -9136,8 +10083,49 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 6011840358048493664, guid: d8dc96a71745bce4cbcd060544c82514, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 892141409827107514}
+    - targetCorrespondingSourceObject: {fileID: 6011840358048493664, guid: d8dc96a71745bce4cbcd060544c82514, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1629585356454056233}
   m_SourcePrefab: {fileID: 100100000, guid: d8dc96a71745bce4cbcd060544c82514, type: 3}
+--- !u!1 &3552029710650953961 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 6011840358048493664, guid: d8dc96a71745bce4cbcd060544c82514, type: 3}
+  m_PrefabInstance: {fileID: 7072059648130261129}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &892141409827107514
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3552029710650953961}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 2006
+  _roomIndex: 2
+  _roomType: Bedroom
+  _role: 11
+  _containerKind: Wardrobe
+  _volumeOverrideL: 0
+--- !u!114 &1629585356454056233
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3552029710650953961}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!4 &8863696550577321802 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 1812467724189276099, guid: d8dc96a71745bce4cbcd060544c82514, type: 3}
@@ -9157,11 +10145,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: fa99-b4f7-5fb7
+      value: c16b-e481-4d54
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 49fc-d549-386a
+      value: 86d5-a9f7-988e
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalScale.y
@@ -9209,7 +10197,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: f021-b2b6-00d3
+      value: 8432-b96a-f724
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -9221,15 +10209,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: ad87-9aed-fa88
+      value: d6d8-9d2e-af88
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 046f-6759-ec5d
+      value: acff-a630-621e
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 882a-ce56-7bb5
+      value: 8c7a-82e0-5f97
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -9299,7 +10287,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8281878055774888698, guid: d54fb2b47da978640a85634f07e4d862, type: 3}
       propertyPath: m_uniqueId
-      value: 6eef-438f-c146
+      value: 6df6-c7b3-0409
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -9391,7 +10379,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 898191211555325473, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: a369-d361-990b
+      value: 35cf-dcac-f4a5
       objectReference: {fileID: 0}
     - target: {fileID: 2593536948897168179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_Name
@@ -9399,7 +10387,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2827327607855570560, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: cf6d-26d9-5f51
+      value: 15c1-37d9-b5bf
       objectReference: {fileID: 0}
     - target: {fileID: 3595235173908477783, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_LocalPosition.x
@@ -9443,19 +10431,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3837052146163492778, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: d80b-0a37-8da8
+      value: 1bde-5198-0cca
       objectReference: {fileID: 0}
     - target: {fileID: 4286853765799059179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: a901-75b1-236d
+      value: 30fe-d723-22fe
       objectReference: {fileID: 0}
     - target: {fileID: 7598118449309294333, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 1080-3a7b-1a6d
+      value: 7f7d-b433-7dd1
       objectReference: {fileID: 0}
     - target: {fileID: 7968461946120894577, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: fd3b-d0df-cf0a
+      value: 20e1-fcb5-9fde
       objectReference: {fileID: 0}
     - target: {fileID: 8735149925139333569, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -9489,7 +10477,7 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0b8959627c3b8614897d549e5b323e6b, type: 2}
     - target: {fileID: 4087296401089960688, guid: a44d68a577a0f554588d1b31d86a74e3, type: 3}
       propertyPath: m_uniqueId
-      value: bb8e-094b-ee41
+      value: bb15-462a-ed8d
       objectReference: {fileID: 0}
     - target: {fileID: 4109646328742523168, guid: a44d68a577a0f554588d1b31d86a74e3, type: 3}
       propertyPath: m_LocalPosition.x
@@ -9562,11 +10550,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1414660679198550047, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: 1aad-1df8-5f82
+      value: 7f64-8b08-41db
       objectReference: {fileID: 0}
     - target: {fileID: 2827749249246228987, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: 5801-7a96-b4c2
+      value: 7c27-9384-3a8f
       objectReference: {fileID: 0}
     - target: {fileID: 4888806326787295999, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -9578,11 +10566,11 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 5285671473814608899, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: cc6a-52b6-ca8b
+      value: 1c77-42c0-b6d7
       objectReference: {fileID: 0}
     - target: {fileID: 6251661660960918328, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_uniqueId
-      value: 1472-608b-418d
+      value: 4212-f675-ba7d
       objectReference: {fileID: 0}
     - target: {fileID: 6376694783696193384, guid: 03988a357e7eb5c48a95c8320eb0da8d, type: 3}
       propertyPath: m_LocalPosition.x
@@ -9750,6 +10738,7 @@ MonoBehaviour:
   openAngleSign: 1
   swingDuration: 0.25
   startsOpen: 0
+  _startsLocked: 0
   openClip: {fileID: 0}
   closeClip: {fileID: 0}
 --- !u!1 &7475125631693960529 stripped
@@ -9800,11 +10789,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 61b6-50b1-da83
+      value: 5aaa-79fa-bde1
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: e3b7-bee8-336e
+      value: dcbc-c4aa-558b
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalPosition.x
@@ -9848,7 +10837,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 7ad5-d099-d268
+      value: 6bc6-9b1c-de7e
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -9856,15 +10845,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: f149ccbc585003147bfe0742ac9c43ae, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: effc-56dc-e2d5
+      value: 1ca5-6f96-a99a
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: b424-2d7d-d1b5
+      value: ac8f-6c18-0e93
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 6e61-e85a-94d4
+      value: 78ed-e5b0-e783
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -9886,7 +10875,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 7704-db01-15a9
+      value: 441a-ab25-ce65
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -9942,15 +10931,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 4a069f9294c1957429e1aa605930c089, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: ccbc-b8cd-829c
+      value: 01a7-711c-83d6
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 0a56-4487-533b
+      value: 022b-928e-b811
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 580a-6b63-b130
+      value: 0e68-0a12-3b69
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -9972,11 +10961,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 396536181204302834, guid: cca99ed7bd3ca384f8e01072baf34a20, type: 3}
       propertyPath: m_uniqueId
-      value: d55c-7493-12c2
+      value: c798-5055-f0db
       objectReference: {fileID: 0}
     - target: {fileID: 1736456254149479503, guid: cca99ed7bd3ca384f8e01072baf34a20, type: 3}
       propertyPath: m_uniqueId
-      value: 6cfa-f11b-8a3c
+      value: c8ba-63b8-e6d0
       objectReference: {fileID: 0}
     - target: {fileID: 3437374872478757376, guid: cca99ed7bd3ca384f8e01072baf34a20, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -10028,11 +11017,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6982552099827027717, guid: cca99ed7bd3ca384f8e01072baf34a20, type: 3}
       propertyPath: m_uniqueId
-      value: b5bf-324e-3cd5
+      value: 6e6f-d0f7-e9fa
       objectReference: {fileID: 0}
     - target: {fileID: 8081917883249469809, guid: cca99ed7bd3ca384f8e01072baf34a20, type: 3}
       propertyPath: m_uniqueId
-      value: c6b7-b0cd-0624
+      value: d759-31f3-15ed
       objectReference: {fileID: 0}
     - target: {fileID: 9152429339934914928, guid: cca99ed7bd3ca384f8e01072baf34a20, type: 3}
       propertyPath: m_Name
@@ -10139,7 +11128,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5906071647658437729, guid: 113f87fa35577c84aa52c82b752cc512, type: 3}
       propertyPath: m_uniqueId
-      value: 13a7-15c3-412a
+      value: abc8-8eb4-6dce
       objectReference: {fileID: 0}
     - target: {fileID: 7530783932772618698, guid: 113f87fa35577c84aa52c82b752cc512, type: 3}
       propertyPath: m_Name
@@ -10205,7 +11194,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5906071647658437729, guid: 113f87fa35577c84aa52c82b752cc512, type: 3}
       propertyPath: m_uniqueId
-      value: 3400-7670-fff9
+      value: 7910-ab96-a97f
       objectReference: {fileID: 0}
     - target: {fileID: 7530783932772618698, guid: 113f87fa35577c84aa52c82b752cc512, type: 3}
       propertyPath: m_Name
@@ -10235,7 +11224,7 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0b8959627c3b8614897d549e5b323e6b, type: 2}
     - target: {fileID: 4087296401089960688, guid: a44d68a577a0f554588d1b31d86a74e3, type: 3}
       propertyPath: m_uniqueId
-      value: 2bf2-be58-10e6
+      value: 53d0-6e6a-5b12
       objectReference: {fileID: 0}
     - target: {fileID: 4109646328742523168, guid: a44d68a577a0f554588d1b31d86a74e3, type: 3}
       propertyPath: m_LocalPosition.x
@@ -10349,8 +11338,49 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 7173394798716953545, guid: 48d8cc42468d0bc42b9d7731b8894ac4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6796148121565073232}
+    - targetCorrespondingSourceObject: {fileID: 7173394798716953545, guid: 48d8cc42468d0bc42b9d7731b8894ac4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8952034629760859265}
   m_SourcePrefab: {fileID: 100100000, guid: 48d8cc42468d0bc42b9d7731b8894ac4, type: 3}
+--- !u!1 &901032217799662587 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 7173394798716953545, guid: 48d8cc42468d0bc42b9d7731b8894ac4, type: 3}
+  m_PrefabInstance: {fileID: 8001797675052251186}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &6796148121565073232
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 901032217799662587}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 3004
+  _roomIndex: 3
+  _roomType: Kitchen
+  _role: 5
+  _containerKind: KitchenCupboard
+  _volumeOverrideL: 0
+--- !u!114 &8952034629760859265
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 901032217799662587}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!4 &3834447924547507165 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6501696501451484143, guid: 48d8cc42468d0bc42b9d7731b8894ac4, type: 3}
@@ -10366,7 +11396,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 898191211555325473, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 3801-6138-b75b
+      value: ac47-8242-4205
       objectReference: {fileID: 0}
     - target: {fileID: 2593536948897168179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_Name
@@ -10374,7 +11404,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2827327607855570560, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 27ca-ee40-662d
+      value: fd4e-e90f-968b
       objectReference: {fileID: 0}
     - target: {fileID: 3595235173908477783, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_LocalPosition.x
@@ -10418,19 +11448,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3837052146163492778, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 561c-6b9f-7d89
+      value: 2330-d295-939e
       objectReference: {fileID: 0}
     - target: {fileID: 4286853765799059179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: c89c-1f82-ab49
+      value: 231b-a3a4-0e8b
       objectReference: {fileID: 0}
     - target: {fileID: 7598118449309294333, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 6be6-fd07-259f
+      value: 6003-0af4-b274
       objectReference: {fileID: 0}
     - target: {fileID: 7968461946120894577, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: eb38-8f36-56a1
+      value: 7be1-18cc-4321
       objectReference: {fileID: 0}
     - target: {fileID: 8735149925139333569, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -10460,7 +11490,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 898191211555325473, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 1b13-aed9-3e56
+      value: b45a-6973-14c3
       objectReference: {fileID: 0}
     - target: {fileID: 2593536948897168179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_Name
@@ -10468,7 +11498,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2827327607855570560, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 490f-2861-f2b3
+      value: bc9e-ccc1-ef61
       objectReference: {fileID: 0}
     - target: {fileID: 3595235173908477783, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_LocalPosition.x
@@ -10512,19 +11542,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3837052146163492778, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: cae4-ab1a-3807
+      value: 3e98-3874-f92a
       objectReference: {fileID: 0}
     - target: {fileID: 4286853765799059179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: a5f7-0c51-fdb1
+      value: 8e78-27fa-1ebe
       objectReference: {fileID: 0}
     - target: {fileID: 7598118449309294333, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 2c2c-b50b-76ae
+      value: 1be3-7761-a5ce
       objectReference: {fileID: 0}
     - target: {fileID: 7968461946120894577, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 4890-2222-cc5d
+      value: 6647-9b7a-8cb4
       objectReference: {fileID: 0}
     - target: {fileID: 8735149925139333569, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -10554,7 +11584,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 2046-dea7-c2d2
+      value: 8537-95ed-a439
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -10610,15 +11640,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 4a069f9294c1957429e1aa605930c089, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: c6b1-38e6-f6c7
+      value: 1ee0-79c9-f428
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 185c-af26-0e9c
+      value: df64-9214-89a1
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: d572-ebd8-36d4
+      value: 58eb-3c1f-6002
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -10644,11 +11674,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: dfba-76df-e6cd
+      value: db70-33aa-78a2
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 6a6c-0d77-6887
+      value: 26ca-65fc-3e05
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalPosition.x
@@ -10692,7 +11722,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 83ae-4661-4316
+      value: 5ae4-ccb1-5c75
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -10700,15 +11730,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: f149ccbc585003147bfe0742ac9c43ae, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: a7d7-affc-0a39
+      value: 2eb9-bdf7-dfcf
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 4731-cf64-122b
+      value: 0c65-7ad5-b90c
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: e48b-a0e5-20d7
+      value: 98fa-93ad-2f7b
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -10775,8 +11805,49 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 7173394798716953545, guid: 48d8cc42468d0bc42b9d7731b8894ac4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8274312375326407829}
+    - targetCorrespondingSourceObject: {fileID: 7173394798716953545, guid: 48d8cc42468d0bc42b9d7731b8894ac4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3935428805208503249}
   m_SourcePrefab: {fileID: 100100000, guid: 48d8cc42468d0bc42b9d7731b8894ac4, type: 3}
+--- !u!1 &1172929809300795430 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 7173394798716953545, guid: 48d8cc42468d0bc42b9d7731b8894ac4, type: 3}
+  m_PrefabInstance: {fileID: 8343500923611354095}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8274312375326407829
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1172929809300795430}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 3005
+  _roomIndex: 3
+  _roomType: Kitchen
+  _role: 5
+  _containerKind: KitchenCupboard
+  _volumeOverrideL: 0
+--- !u!114 &3935428805208503249
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1172929809300795430}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!4 &3022121401434109952 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6501696501451484143, guid: 48d8cc42468d0bc42b9d7731b8894ac4, type: 3}
@@ -10836,7 +11907,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5666048942140640052, guid: a2c138a989d45d54e818db0e3c348fbc, type: 3}
       propertyPath: m_uniqueId
-      value: eb95-8f66-a9cb
+      value: 05c4-0109-cbb1
       objectReference: {fileID: 0}
     - target: {fileID: 6608123773185708397, guid: a2c138a989d45d54e818db0e3c348fbc, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -10907,13 +11978,54 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 883930744980114335, guid: c416c81cea560924bbd411e1f9f3c138, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6662887012508061615}
+    - targetCorrespondingSourceObject: {fileID: 883930744980114335, guid: c416c81cea560924bbd411e1f9f3c138, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6253610741263991409}
   m_SourcePrefab: {fileID: 100100000, guid: c416c81cea560924bbd411e1f9f3c138, type: 3}
 --- !u!4 &1076921541914742254 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 8915959671423666206, guid: c416c81cea560924bbd411e1f9f3c138, type: 3}
   m_PrefabInstance: {fileID: 8451607760644195824}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &8723048266959670895 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 883930744980114335, guid: c416c81cea560924bbd411e1f9f3c138, type: 3}
+  m_PrefabInstance: {fileID: 8451607760644195824}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &6662887012508061615
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8723048266959670895}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 1000
+  _roomIndex: 1
+  _roomType: Hallway
+  _role: 4
+  _containerKind: Dresser
+  _volumeOverrideL: 0
+--- !u!114 &6253610741263991409
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8723048266959670895}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!1001 &8625964247315839917
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -10972,7 +12084,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8281878055774888698, guid: d54fb2b47da978640a85634f07e4d862, type: 3}
       propertyPath: m_uniqueId
-      value: 91af-b04a-fea9
+      value: a7b6-d8ba-e5a5
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -10994,7 +12106,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 898191211555325473, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 0730-fc30-6eaa
+      value: 6f73-54aa-94a6
       objectReference: {fileID: 0}
     - target: {fileID: 2593536948897168179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_Name
@@ -11002,7 +12114,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2827327607855570560, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 0d22-2484-d1f4
+      value: 20e4-0824-50ee
       objectReference: {fileID: 0}
     - target: {fileID: 3595235173908477783, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_LocalPosition.x
@@ -11046,19 +12158,19 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3837052146163492778, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 2cf8-35e7-f1d7
+      value: 4818-2c07-06ac
       objectReference: {fileID: 0}
     - target: {fileID: 4286853765799059179, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 7035-1d5c-5885
+      value: f164-318f-a42c
       objectReference: {fileID: 0}
     - target: {fileID: 7598118449309294333, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: ea32-5aa3-b162
+      value: a554-6f1a-e739
       objectReference: {fileID: 0}
     - target: {fileID: 7968461946120894577, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: m_uniqueId
-      value: 8175-89fb-a38b
+      value: 3ba5-241c-c53e
       objectReference: {fileID: 0}
     - target: {fileID: 8735149925139333569, guid: a8df548c2f3f35f4bb4faa20e620656b, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -11133,13 +12245,39 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 1510686867295477508, guid: dec5f0582af8d5540a8c822abcf01d20, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1734950658059208986}
   m_SourcePrefab: {fileID: 100100000, guid: dec5f0582af8d5540a8c822abcf01d20, type: 3}
 --- !u!4 &3487858953112746583 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5337822549546060017, guid: dec5f0582af8d5540a8c822abcf01d20, type: 3}
   m_PrefabInstance: {fileID: 8823849570165338790}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &7963373343729429922 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 1510686867295477508, guid: dec5f0582af8d5540a8c822abcf01d20, type: 3}
+  m_PrefabInstance: {fileID: 8823849570165338790}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1734950658059208986
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7963373343729429922}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 5001
+  _roomIndex: 5
+  _roomType: Bathroom
+  _role: 0
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!1001 &8843074284240634617
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -11290,6 +12428,7 @@ MonoBehaviour:
   openAngleSign: -1
   swingDuration: 0.25
   startsOpen: 0
+  _startsLocked: 0
   openClip: {fileID: 0}
   closeClip: {fileID: 0}
 --- !u!1001 &8845253984672304377
@@ -11403,6 +12542,7 @@ MonoBehaviour:
   openAngleSign: 1
   swingDuration: 0.25
   startsOpen: 0
+  _startsLocked: 0
   openClip: {fileID: 0}
   closeClip: {fileID: 0}
 --- !u!1 &8846588334605250963 stripped
@@ -11499,13 +12639,54 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2543093034371329299, guid: dec6b690dadcea74cb71acdebd031089, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 5182738036039752840}
+    - targetCorrespondingSourceObject: {fileID: 2543093034371329299, guid: dec6b690dadcea74cb71acdebd031089, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8667204526898065935}
   m_SourcePrefab: {fileID: 100100000, guid: dec6b690dadcea74cb71acdebd031089, type: 3}
 --- !u!4 &3108540987776568846 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 5788990795211810431, guid: dec6b690dadcea74cb71acdebd031089, type: 3}
   m_PrefabInstance: {fileID: 8896124373743773809}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &6358942348252546402 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2543093034371329299, guid: dec6b690dadcea74cb71acdebd031089, type: 3}
+  m_PrefabInstance: {fileID: 8896124373743773809}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &5182738036039752840
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6358942348252546402}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 2003
+  _roomIndex: 2
+  _roomType: Bedroom
+  _role: 4
+  _containerKind: Dresser
+  _volumeOverrideL: 0
+--- !u!114 &8667204526898065935
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6358942348252546402}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7049799d736ea347b63a6dafe44f687, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.ContainerBehaviour
 --- !u!1001 &8896823425817013802
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -11516,7 +12697,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 255542818287160926, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 0df1-506b-d3d6
+      value: 78d3-fdde-d32f
       objectReference: {fileID: 0}
     - target: {fileID: 857001714248068540, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_Name
@@ -11572,15 +12753,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 4a069f9294c1957429e1aa605930c089, type: 2}
     - target: {fileID: 6775462850411393820, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 5bf4-43e9-446f
+      value: 2e20-a197-c8fe
       objectReference: {fileID: 0}
     - target: {fileID: 7210147017591287580, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 49e1-3bb4-809f
+      value: 6f32-026d-4be4
       objectReference: {fileID: 0}
     - target: {fileID: 8948202871525356560, guid: 01863bc4720187241b8b2ff7714bbf41, type: 3}
       propertyPath: m_uniqueId
-      value: 30d4-65a7-f07e
+      value: e866-962e-c1da
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -11609,11 +12790,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2919790901579977168, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 042d-d379-739d
+      value: d9f1-7f42-02b3
       objectReference: {fileID: 0}
     - target: {fileID: 3849848173332748357, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 3cb9-621a-08d9
+      value: 28a2-4c99-5602
       objectReference: {fileID: 0}
     - target: {fileID: 4205483692149634996, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_LocalScale.y
@@ -11661,7 +12842,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4868037079943111763, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 59e4-ccbb-1d0d
+      value: 6b9e-7cb3-9fe9
       objectReference: {fileID: 0}
     - target: {fileID: 6536858674498638823, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -11673,15 +12854,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: 0d73183f24337c4489f23754aaf8c910, type: 2}
     - target: {fileID: 7053642884495144989, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 4352-d5f6-3bb0
+      value: b912-a8df-1fa4
       objectReference: {fileID: 0}
     - target: {fileID: 7696765121671397528, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: 6aa8-c122-196b
+      value: 7b2b-618c-7dbd
       objectReference: {fileID: 0}
     - target: {fileID: 8005302568236522991, guid: 8d83e1ed7af49b94190e8ffd2616ac97, type: 3}
       propertyPath: m_uniqueId
-      value: a702-51f9-6e41
+      value: 0b83-4f2b-7164
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -11703,11 +12884,11 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 396536181204302834, guid: cca99ed7bd3ca384f8e01072baf34a20, type: 3}
       propertyPath: m_uniqueId
-      value: 94c2-d4ea-746a
+      value: 82c5-ea87-0d96
       objectReference: {fileID: 0}
     - target: {fileID: 1736456254149479503, guid: cca99ed7bd3ca384f8e01072baf34a20, type: 3}
       propertyPath: m_uniqueId
-      value: e5f0-88cb-ab37
+      value: 3c56-36ff-7f5a
       objectReference: {fileID: 0}
     - target: {fileID: 3437374872478757376, guid: cca99ed7bd3ca384f8e01072baf34a20, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
@@ -11759,11 +12940,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6982552099827027717, guid: cca99ed7bd3ca384f8e01072baf34a20, type: 3}
       propertyPath: m_uniqueId
-      value: 0dba-c2c0-c3f6
+      value: 307c-ef93-31a4
       objectReference: {fileID: 0}
     - target: {fileID: 8081917883249469809, guid: cca99ed7bd3ca384f8e01072baf34a20, type: 3}
       propertyPath: m_uniqueId
-      value: 4012-277d-2270
+      value: 816c-5bd0-3ecd
       objectReference: {fileID: 0}
     - target: {fileID: 9152429339934914928, guid: cca99ed7bd3ca384f8e01072baf34a20, type: 3}
       propertyPath: m_Name
@@ -11875,13 +13056,39 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 5200153789648437593, guid: 52d19feeb3acd9e48b88a1912c2e0e28, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8924186742623153786}
   m_SourcePrefab: {fileID: 100100000, guid: 52d19feeb3acd9e48b88a1912c2e0e28, type: 3}
 --- !u!4 &1423388559667796719 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 7981121403376255439, guid: 52d19feeb3acd9e48b88a1912c2e0e28, type: 3}
   m_PrefabInstance: {fileID: 9007841351980079904}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &3830574996917148281 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5200153789648437593, guid: 52d19feeb3acd9e48b88a1912c2e0e28, type: 3}
+  m_PrefabInstance: {fileID: 9007841351980079904}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &8924186742623153786
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3830574996917148281}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0713619bb8e70434ea71c09985a83aa1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Inventory.HousePropTag
+  _propIndex: 3
+  _roomIndex: 0
+  _roomType: LivingRoom
+  _role: 10
+  _containerKind: 
+  _volumeOverrideL: 0
 --- !u!43 &8587231471339705616
 Mesh:
   m_ObjectHideFlags: 0

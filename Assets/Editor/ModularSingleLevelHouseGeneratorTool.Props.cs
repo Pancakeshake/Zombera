@@ -47,6 +47,15 @@ namespace Zombera.Editor
         /// </summary>
         private static void PlaceInteriorProps(GenerationContext context, Transform root)
         {
+            PlaceInteriorPropsCore(context, root);
+
+            // Generated paths never call RoomPropPlacementTool.Place, so this whole-house pass is what gives
+            // their props house indices — once, after all four furnish paths and on every early return.
+            HousePropTagStamper.StampWholeHouse(root.gameObject);
+        }
+
+        private static void PlaceInteriorPropsCore(GenerationContext context, Transform root)
+        {
             // Hand-authored room layouts run FIRST and take precedence over scatter, and EVERY type the
             // layout tree covers gets a turn. A kitchen layout and a bathroom layout are not alternatives
             // to each other, so this cannot return after the first type that succeeds — that early return

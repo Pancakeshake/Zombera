@@ -44,7 +44,12 @@ namespace Zombera.Inventory
 
         public event Action OnEquipmentChanged;
 
-        public bool Equip(EquipmentSlot slot, ItemDefinition itemDefinition)
+        /// <summary>
+        ///     Legacy-only equip path, used for slots the core model does not represent (Face) and
+        ///     when a def is not in the catalog. The public <c>Equip</c> lives in the CoreBridge
+        ///     partial and moves the instance out of the bag through <see cref="UnitEquipment" />.
+        /// </summary>
+        private bool EquipLegacyOnly(EquipmentSlot slot, ItemDefinition itemDefinition)
         {
             if (itemDefinition == null) return false;
 
@@ -94,14 +99,21 @@ namespace Zombera.Inventory
 
         public void ClearAll()
         {
-            for (var i = equippedItems.Count - 1; i >= 0; i--)
-            {
-                Unequip(equippedItems[i].slot);
-            }
+            EnsureCoreBridge();
+
+            // Save restore calls this before rebuilding the inventory from its own document. Returning
+            // the old instances to the bag would duplicate them, so the core slots are dropped only.
+            _coreEquipment.Clear();
+            equippedItems.Clear();
+
+            RebuildEquippedVisuals();
+            RefreshWeaponFromEquipment();
+            SyncEquipmentAppearanceFromEquipment();
+            OnEquipmentChanged?.Invoke();
         }
 
         // ReSharper disable once UnusedMember.Global
-        public bool Unequip(EquipmentSlot slot)
+        private bool UnequipLegacyOnly(EquipmentSlot slot)
         {
             for (var i = 0; i < equippedItems.Count; i++)
             {

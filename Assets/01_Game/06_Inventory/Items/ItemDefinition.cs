@@ -127,6 +127,31 @@ namespace Zombera.Inventory
         public bool stackable = true;
         public int maxStack = 99;
 
+        // ── Core item-model fields (PLAN §12.4) ─────────────────────────────────────────────
+        // APPENDED, NOT RENAMED. The 54 existing assets keep every serialized name above; these
+        // six fields simply default to "off" for content that predates the core item model.
+        [Tooltip("Durability in uses. 0 = the item never wears out.")]
+        [Min(0)]
+        public int maxDurability;
+
+        [Tooltip("Volume in litres, used by container volume capacity. 0 = weight-only item.")]
+        [Min(0f)]
+        public float volumeL;
+
+        [Tooltip("Tool tier consumed by Terrain landscaping (0 = not a tool).")]
+        [Min(0)]
+        public int toolTier;
+
+        [Tooltip("Extra carry capacity in kg granted while equipped (backpacks, capes).")]
+        [Min(0f)]
+        public float carryBonusKg;
+
+        [Tooltip("Race-neutral wardrobe recipe base name, e.g. Camo_Boots for Camo_Boots_M_Recipe.")]
+        public string recipeBaseName = string.Empty;
+
+        [Tooltip("Which core equipment slot this item is allowed into. None falls back to the legacy forced slot.")]
+        public EquipSlotHint equipSlotHint = EquipSlotHint.None;
+
         [Header("Consumable")] [Min(0f)] public float healAmount;
 
         public float mealQuality = 1f;

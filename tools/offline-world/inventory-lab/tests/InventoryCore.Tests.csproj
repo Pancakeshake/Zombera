@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TieredCompilation>false</TieredCompilation>
+    <RootNamespace>Zombera.Tests.Inventory</RootNamespace>
+    <AssemblyName>InventoryCore.Tests</AssemblyName>
+    <AssetsDir Condition="'$(AssetsDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\Assets\</AssetsDir>
+    <StealthCoreDir Condition="'$(StealthCoreDir)' == ''">$(AssetsDir)01_Game\00_Framework\Core\</StealthCoreDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <!-- The Unity-free inventory core, linked read-only (never copied). -->
+  <ItemGroup>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Inventory\**\*.cs">
+      <Link>Linked\Inventory\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Props\**\*.cs">
+      <Link>Linked\Props\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- The same EditMode tests that Unity runs, linked unchanged. The Adapters and Editor folders are
+       Unity-only (MonoBehaviour + AssetDatabase) and are excluded from the offline lab; they still
+       compile in the Unity/offline Zombera.Tests.Inventory assembly. -->
+  <ItemGroup>
+    <Compile Include="$(AssetsDir)Tests\EditMode\Inventory\**\*.cs"
+             Exclude="$(AssetsDir)Tests\EditMode\Inventory\Adapters\**\*.cs;$(AssetsDir)Tests\EditMode\Inventory\Editor\**\*.cs">
+      <Link>Linked\Tests\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Stealth's shared core types, linked READ-ONLY until they land on main. -->
+  <ItemGroup>
+    <Compile Include="$(StealthCoreDir)Skills\SkillProgressionCurve.cs">
+      <Link>Linked\Stealth\SkillProgressionCurve.cs</Link>
+    </Compile>
+    <Compile Include="$(StealthCoreDir)Random\IRandomSource.cs">
+      <Link>Linked\Stealth\IRandomSource.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>

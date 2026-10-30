@@ -1,0 +1,20 @@
+{
+  "inventory": {
+    "itemIds": ["bandage", "currency_cash", "backpack", "ghost_item"],
+    "quantities": [2, 50, 1, 1],
+    "currentWeight": 3.5,
+    "itemInstances": []
+  },
+  "equipment": [
+    { "slot": 6, "itemInstanceId": "", "itemId": "backpack" },
+    { "slot": 0, "itemInstanceId": "", "itemId": "sword" },
+    { "slot": 2, "itemInstanceId": "", "itemId": "ghost_equip" }
+  ],
+  "lootContainer": {
+    "containerId": "house:old:1",
+    "position": { "x": 1.5, "y": 0.0, "z": 2.5 },
+    "lootGenerated": true,
+    "itemIds": ["food_can", "ghost_item"],
+    "quantities": [3, 1]
+  }
+}

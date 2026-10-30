@@ -1,0 +1,239 @@
+{
+  "stageModifiers": [
+    { "stage": "Outbreak", "tag": "consumable", "quantity": 0.55, "chance": 1.0 },
+    { "stage": "Outbreak", "tag": "valuable", "quantity": 0.7, "chance": 0.5 },
+    { "stage": "Outbreak", "tag": "material", "quantity": 0.75, "chance": 1.0 },
+    { "stage": "Outbreak", "tag": "tool", "quantity": 0.7, "chance": 1.0 },
+    { "stage": "Outbreak", "tag": "clothing", "quantity": 0.55, "chance": 0.55 },
+    { "stage": "Outbreak", "tag": "weapon", "quantity": 0.9, "chance": 0.8 },
+    { "stage": "Outbreak", "tag": "ammo", "quantity": 0.9, "chance": 0.8 },
+    { "stage": "Outbreak", "tag": "currency", "quantity": 0.7, "chance": 1.0 },
+    { "stage": "Outbreak", "tag": "junk", "quantity": 1.0, "chance": 0.9 },
+    { "stage": "Collapse", "tag": "medical", "quantity": 0.5, "chance": 0.8 },
+    { "stage": "Collapse", "tag": "consumable", "quantity": 0.3, "chance": 0.8 },
+    { "stage": "Collapse", "tag": "valuable", "quantity": 0.5, "chance": 0.4 },
+    { "stage": "Collapse", "tag": "material", "quantity": 0.55, "chance": 0.8 },
+    { "stage": "Collapse", "tag": "tool", "quantity": 0.5, "chance": 0.6 },
+    { "stage": "Collapse", "tag": "clothing", "quantity": 0.3, "chance": 0.3 },
+    { "stage": "Collapse", "tag": "weapon", "quantity": 0.5, "chance": 0.5 },
+    { "stage": "Collapse", "tag": "ammo", "quantity": 0.5, "chance": 0.5 },
+    { "stage": "Collapse", "tag": "currency", "quantity": 0.5, "chance": 1.0 },
+    { "stage": "Collapse", "tag": "junk", "quantity": 1.2, "chance": 0.6 }
+  ],
+  "tables": [
+    {
+      "id": "fridge_food", "kind": "Fridge", "roomType": "", "archetypeKey": "", "rolls": 5, "version": 1,
+      "entries": [
+        { "defId": "food_canned", "weight": 30, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "food_canned_soup", "weight": 25, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "food_water", "weight": 20, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "food_energy_bar", "weight": 15, "minQty": 1, "maxQty": 4, "chance": 1.0 },
+        { "defId": "med_bandage", "weight": 10, "minQty": 1, "maxQty": 2, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "fridge_kitchen", "kind": "Fridge", "roomType": "Kitchen", "archetypeKey": "", "rolls": 5, "version": 1,
+      "entries": [
+        { "defId": "food_canned", "weight": 25, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "food_water", "weight": 20, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "food_dried_meat", "weight": 15, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "med_antibiotics", "weight": 5, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "food_coffee", "weight": 10, "minQty": 1, "maxQty": 2, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "fridge_kitchen_wealthy", "kind": "Fridge", "roomType": "Kitchen", "archetypeKey": "suburban_wealthy", "rolls": 5, "version": 1,
+      "entries": [
+        { "defId": "food_dried_meat", "weight": 20, "minQty": 1, "maxQty": 3, "chance": 1.0, "minQuality": "Common", "maxQuality": "Good" },
+        { "defId": "food_water", "weight": 20, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "med_suture_kit", "weight": 10, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "food_coffee", "weight": 10, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "valuable_watch", "weight": 4, "minQty": 1, "maxQty": 1, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "freezer_food", "kind": "Freezer", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "food_dried_meat", "weight": 30, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "food_pasta_box", "weight": 20, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "food_crackers", "weight": 20, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "food_water", "weight": 15, "minQty": 1, "maxQty": 2, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "cupboard_kitchen", "kind": "KitchenCupboard", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "food_canned", "weight": 30, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "food_rice_bag", "weight": 20, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "food_pasta_box", "weight": 20, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "food_coffee", "weight": 10, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "mat_duct_tape", "weight": 8, "minQty": 1, "maxQty": 2, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "pantry_dry", "kind": "Pantry", "roomType": "", "archetypeKey": "", "rolls": 5, "version": 1,
+      "entries": [
+        { "defId": "food_rice_bag", "weight": 30, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "food_pasta_box", "weight": 25, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "food_canned_soup", "weight": 20, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "food_crackers", "weight": 15, "minQty": 1, "maxQty": 4, "chance": 1.0 },
+        { "defId": "food_coffee", "weight": 10, "minQty": 1, "maxQty": 2, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "wardrobe_clothes", "kind": "Wardrobe", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "clothes_chest_hoodie", "weight": 25, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "clothes_legs_jeans", "weight": 25, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "clothes_feet_boots", "weight": 20, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "clothes_chest_t_shirt", "weight": 20, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "clothes_helmet_cap", "weight": 10, "minQty": 1, "maxQty": 1, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "dresser_clothes", "kind": "Dresser", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "clothes_chest_t_shirt", "weight": 30, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "clothes_legs_jeans", "weight": 20, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "clothes_shoulders_straps", "weight": 15, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "clothes_helmet_cap", "weight": 15, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "clothes_chest_hoodie", "weight": 10, "minQty": 1, "maxQty": 1, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "desk_office", "kind": "Desk", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "mat_paper", "weight": 30, "minQty": 1, "maxQty": 4, "chance": 1.0 },
+        { "defId": "valuable_laptop", "weight": 8, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "valuable_camera", "weight": 8, "minQty": 1, "maxQty": 1, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "bathroom_misc", "kind": "BathroomCabinet", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "med_bandage", "weight": 30, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "med_alcohol", "weight": 20, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "med_disinfectant", "weight": 20, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "mat_cloth", "weight": 15, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "med_gauze", "weight": 15, "minQty": 1, "maxQty": 3, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "medical_cabinet", "kind": "MedicineCabinet", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "med_bandage", "weight": 30, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "med_painkillers", "weight": 25, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "med_antibiotics", "weight": 15, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "med_suture_kit", "weight": 10, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "med_vitamins", "weight": 20, "minQty": 1, "maxQty": 2, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "bookshelf_misc", "kind": "Bookshelf", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "mat_paper", "weight": 35, "minQty": 1, "maxQty": 5, "chance": 1.0 },
+        { "defId": "valuable_camera", "weight": 10, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "valuable_watch", "weight": 8, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "food_energy_bar", "weight": 10, "minQty": 1, "maxQty": 2, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "tools_small", "kind": "Toolbox", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "tool_shovel", "weight": 20, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "mat_screw", "weight": 30, "minQty": 2, "maxQty": 8, "chance": 1.0 },
+        { "defId": "mat_duct_tape", "weight": 25, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "mat_bolts", "weight": 20, "minQty": 2, "maxQty": 6, "chance": 1.0 },
+        { "defId": "mat_wire", "weight": 15, "minQty": 1, "maxQty": 3, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "workbench_tools", "kind": "Workbench", "roomType": "", "archetypeKey": "", "rolls": 5, "version": 1,
+      "entries": [
+        { "defId": "tool_pickaxe", "weight": 15, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "mat_scrap_metal", "weight": 30, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "mat_nails", "weight": 20, "minQty": 4, "maxQty": 12, "chance": 1.0 },
+        { "defId": "mat_plank", "weight": 20, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "weapon_pipe", "weight": 10, "minQty": 1, "maxQty": 1, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "crate_general", "kind": "Crate", "roomType": "", "archetypeKey": "", "rolls": 5, "version": 1,
+      "entries": [
+        { "defId": "food_canned", "weight": 20, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "mat_nails", "weight": 20, "minQty": 4, "maxQty": 10, "chance": 1.0 },
+        { "defId": "med_bandage", "weight": 15, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "ammo_9mm", "weight": 15, "minQty": 5, "maxQty": 20, "chance": 1.0 },
+        { "defId": "mat_rope", "weight": 10, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "mat_duct_tape", "weight": 10, "minQty": 1, "maxQty": 2, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "locker_personal", "kind": "Locker", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "clothes_chest_hoodie", "weight": 20, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "clothes_feet_boots", "weight": 20, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "valuable_watch", "weight": 15, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "tool_knife", "weight": 10, "minQty": 1, "maxQty": 1, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "safe_valuables", "kind": "Safe", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "currency_cash", "weight": 10, "minQty": 1, "maxQty": 10, "chance": 1.0 },
+        { "defId": "valuable_ring", "weight": 20, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "valuable_watch", "weight": 20, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "valuable_laptop", "weight": 15, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "valuable_camera", "weight": 15, "minQty": 1, "maxQty": 1, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "trash_junk", "kind": "Trash", "roomType": "", "archetypeKey": "", "rolls": 5, "version": 1,
+      "entries": [
+        { "defId": "mat_cloth", "weight": 30, "minQty": 1, "maxQty": 4, "chance": 1.0 },
+        { "defId": "mat_paper", "weight": 25, "minQty": 1, "maxQty": 5, "chance": 1.0 },
+        { "defId": "mat_duct_tape", "weight": 15, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "mat_scrap_metal", "weight": 10, "minQty": 1, "maxQty": 2, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "stash_general", "kind": "Stash", "roomType": "", "archetypeKey": "", "rolls": 5, "version": 1,
+      "entries": [
+        { "defId": "food_canned", "weight": 20, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "med_bandage", "weight": 20, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "ammo_9mm", "weight": 15, "minQty": 5, "maxQty": 25, "chance": 1.0 },
+        { "defId": "mat_scrap_metal", "weight": 15, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "tool_shovel", "weight": 5, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "tool_knife", "weight": 5, "minQty": 1, "maxQty": 1, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "corpse_body", "kind": "Corpse", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "clothes_chest_police_shirt", "weight": 15, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "clothes_legs_jeans", "weight": 15, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "med_bandage", "weight": 25, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "med_painkillers", "weight": 15, "minQty": 1, "maxQty": 2, "chance": 1.0 },
+        { "defId": "valuable_watch", "weight": 10, "minQty": 1, "maxQty": 1, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "evidence_seized", "kind": "Evidence", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "tool_knife", "weight": 20, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "ammo_9mm", "weight": 20, "minQty": 5, "maxQty": 20, "chance": 1.0 },
+        { "defId": "valuable_ring", "weight": 15, "minQty": 1, "maxQty": 1, "chance": 1.0 },
+        { "defId": "currency_cash", "weight": 10, "minQty": 5, "maxQty": 30, "chance": 1.0 },
+        { "defId": "weapon_pipe", "weight": 10, "minQty": 1, "maxQty": 1, "chance": 1.0 }
+      ]
+    },
+    {
+      "id": "bulk_material", "kind": "Bulk", "roomType": "", "archetypeKey": "", "rolls": 4, "version": 1,
+      "entries": [
+        { "defId": "mat_dirt", "weight": 35, "minQty": 1, "maxQty": 4, "chance": 1.0 },
+        { "defId": "mat_stone", "weight": 35, "minQty": 1, "maxQty": 3, "chance": 1.0 },
+        { "defId": "mat_clay", "weight": 30, "minQty": 1, "maxQty": 3, "chance": 1.0 }
+      ]
+    }
+  ]
+}
