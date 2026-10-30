@@ -27,6 +27,7 @@ namespace Zombera.Characters
         private EquipmentSystem _equipment;
         private int _projectedVersion = -1;
         private bool _missingDefinitionLogged;
+        private float _devMinimumLimitKg;
 
         public IReadOnlyList<ItemStack> Items
         {
@@ -147,6 +148,13 @@ namespace Zombera.Characters
             NotifyInventoryChanged();
         }
 
+        /// <summary>Dev spawn only: raises the total limit above Strength capacity for this session. Never lowers it.</summary>
+        public void SetDevMinimumLimit(float kg)
+        {
+            _devMinimumLimitKg = Mathf.Max(_devMinimumLimitKg, kg);
+            NotifyInventoryChanged();
+        }
+
         // ReSharper disable once UnusedMember.Global
         public bool IsHeavyCarry(float threshold01)
         {
@@ -251,13 +259,13 @@ namespace Zombera.Characters
         private float ComputeTotalLimit()
         {
             if (_stats == null) _stats = GetComponent<UnitStats>();
-            if (_stats == null) return Mathf.Max(1f, weightLimit);
+            if (_stats == null) return Mathf.Max(Mathf.Max(1f, weightLimit), _devMinimumLimitKg);
 
             var context = new CarryContext(
                 _stats.Strength,
                 ResolveEquipmentSystem() != null ? ResolveEquipmentSystem().CarryBonusKg : 0f,
                 CurrentWeight);
-            return CarryCapacity.LimitKg(in context);
+            return Mathf.Max(CarryCapacity.LimitKg(in context), _devMinimumLimitKg);
         }
 
         private float EquippedWeightKg()

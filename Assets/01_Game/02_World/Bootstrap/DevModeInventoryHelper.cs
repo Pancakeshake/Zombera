@@ -50,7 +50,7 @@ namespace Zombera.Characters
 
             var safeQuantityPerItem = Mathf.Max(1, quantityPerItem);
             var safeQuantityPerAmmoItem = Mathf.Max(1, quantityPerAmmoItem);
-            var requiredWeightLimit = Mathf.Max(1f, inventory.WeightLimit);
+            var neededKg = 0f;
 
             foreach (var item in loadoutItems.Where(item => item != null))
             {
@@ -59,12 +59,10 @@ namespace Zombera.Characters
                 var neededQuantity = Mathf.Max(0, targetQuantity - currentQuantity);
                 if (neededQuantity <= 0) continue;
 
-                requiredWeightLimit += Mathf.Max(0f, item.weight) * neededQuantity;
+                neededKg += Mathf.Max(0f, item.weight) * neededQuantity;
             }
 
-            requiredWeightLimit = Mathf.Max(requiredWeightLimit, minimumWeightLimit);
-            if (inventory.WeightLimit < requiredWeightLimit) 
-                inventory.SetWeightLimit(requiredWeightLimit);
+            inventory.SetDevMinimumLimit(DevSpawnCapacity.RequiredKg(inventory.CurrentWeight, neededKg, minimumWeightLimit));
 
             var addedOrSatisfied = 0;
             var failedAdds = 0;
@@ -97,7 +95,7 @@ namespace Zombera.Characters
 
         public static bool ShouldApply()
         {
-            if (!IsDevModeEnabled()) return false;
+            if (!Debug.isDebugBuild || !IsDevModeEnabled()) return false;
 
             var debugSettings = DebugManager.Instance != null ? DebugManager.Instance.Settings : null;
             return debugSettings == null || debugSettings.enableDevSpawnFullInventory;
