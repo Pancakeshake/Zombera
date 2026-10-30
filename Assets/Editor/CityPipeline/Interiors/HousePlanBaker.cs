@@ -32,7 +32,23 @@ namespace Zombera.World.City.Editor.Interiors
             if (!AssetDatabase.IsValidFolder(SourceRoot))
                 return "source folder not found: " + SourceRoot;
 
-            var paths = CollectPrefabPaths();
+            var summary = BakePaths(CollectPrefabPaths());
+
+            // The chunk prefabs only exist as imported assets now, so the references the bake wrote are null.
+            // Relink outside StartAssetEditing, then persist the corrected plan assets.
+            var relink = RelinkChunks();
+            // Stamping must follow the source re-save's import, or the stamp is the pre-save hash.
+            var stamped = StampBaked(summary);
+            AssetDatabase.SaveAssets();
+            return summary + " | " + relink + " | stamped=" + stamped;
+        }
+
+        /// <summary>
+        ///     One batched bake pass over exactly these sources, shared by <see cref="BakeAll"/> and the freshness
+        ///     repair. The caller relinks and saves afterwards.
+        /// </summary>
+        private static BakeSummary BakePaths(List<string> paths)
+        {
             var showProgress = !Application.isBatchMode;
             var summary = new BakeSummary();
             AssetDatabase.StartAssetEditing();
@@ -52,11 +68,7 @@ namespace Zombera.World.City.Editor.Interiors
                 AssetDatabase.SaveAssets();
             }
 
-            // The chunk prefabs only exist as imported assets now, so the references the bake wrote are null.
-            // Relink outside StartAssetEditing, then persist the corrected plan assets.
-            var relink = RelinkChunks();
-            AssetDatabase.SaveAssets();
-            return summary + " | " + relink;
+            return summary;
         }
 
         private static void BakeOne(string prefabPath, BakeSummary summary)
@@ -77,7 +89,9 @@ namespace Zombera.World.City.Editor.Interiors
                     return;
                 }
 
-                if (!TrySaveChunks(contents, walk, plan, prefabPath, summary, out var chunks, out reason))
+                var wallEdges = HouseWallEdgePlan.Build(walk, plan);
+                if (!TrySaveChunks(contents, walk, plan, prefabPath, summary, wallEdges,
+                        out var chunks, out reason))
                 {
                     summary.AddFailure(prefabPath, reason);
                     return;
@@ -95,7 +109,9 @@ namespace Zombera.World.City.Editor.Interiors
                     return;
                 }
 
+                summary.AddWallEdges(prefabPath, wallEdges);
                 summary.Baked++;
+                summary.BakedPaths.Add(prefabPath);
             }
             catch (Exception exception)
             {
@@ -150,7 +166,12 @@ namespace Zombera.World.City.Editor.Interiors
         {
             internal int Baked;
             internal int Chunks;
+            internal int WallEdgesTagged;
+            internal int WallEdgesUnmapped0;
+            internal int WallEdgesMulti;
             internal readonly List<string> Failures = new();
+            internal readonly List<string> BakedPaths = new();
+            internal readonly List<string> WallEdgeHouses = new();
 
             internal void AddFailure(string prefabPath, string reason)
             {
@@ -159,9 +180,30 @@ namespace Zombera.World.City.Editor.Interiors
                 Debug.LogWarning("[HousePlanBaker] skipped " + line);
             }
 
-            public override string ToString() =>
-                "baked=" + Baked + " chunks=" + Chunks + " failed=" + Failures.Count
-                + (Failures.Count == 0 ? string.Empty : " | " + string.Join("; ", Failures));
+            internal void AddWallEdges(string prefabPath, HouseWallEdgePlan plan)
+            {
+                var tagged = plan != null ? plan.Tagged : 0;
+                var unmapped0 = plan != null ? plan.Unmapped0 : 0;
+                var multi = plan != null ? plan.Multi : 0;
+                WallEdgesTagged += tagged;
+                WallEdgesUnmapped0 += unmapped0;
+                WallEdgesMulti += multi;
+                WallEdgeHouses.Add(Path.GetFileName(prefabPath) + " " + FormatWallEdges(tagged, unmapped0, multi));
+            }
+
+            private static string FormatWallEdges(int tagged, int unmapped0, int multi) =>
+                "wallEdges tagged=" + tagged + " unmapped0=" + unmapped0 + " multi=" + multi;
+
+            public override string ToString()
+            {
+                var totals = FormatWallEdges(WallEdgesTagged, WallEdgesUnmapped0, WallEdgesMulti);
+                var text = "baked=" + Baked + " chunks=" + Chunks + " failed=" + Failures.Count
+                           + " " + totals
+                           + (Failures.Count == 0 ? string.Empty : " | " + string.Join("; ", Failures));
+                return WallEdgeHouses.Count == 0
+                    ? text
+                    : text + " | walls: " + string.Join("; ", WallEdgeHouses);
+            }
         }
     }
 }

@@ -15,6 +15,8 @@ namespace Zombera.World.City.Interiors
     {
         [SerializeField] private HousePlanData _plan;
         [SerializeField] private string _archetypeKey;
+        [SerializeField] private string _sourceHash;
+        [SerializeField] private int _bakerVersion;
         [SerializeField] private GameObject[] _storeyChunks;
         [SerializeField] private GameObject _roofChunk;
 
@@ -24,6 +26,12 @@ namespace Zombera.World.City.Interiors
         public HousePlanData Plan => _plan;
 
         public string ArchetypeKey => _archetypeKey;
+
+        /// <summary>Hash of the source prefab's dependencies at the last successful bake.</summary>
+        public string SourceHash => _sourceHash;
+
+        /// <summary>Baker output version at the last successful bake.</summary>
+        public int BakerVersion => _bakerVersion;
 
         /// <summary>Chunk prefab per storey. A storey with no parts has a null entry.</summary>
         public IReadOnlyList<GameObject> StoreyChunks => _storeyChunks ?? Array.Empty<GameObject>();
@@ -36,6 +44,13 @@ namespace Zombera.World.City.Interiors
 #if UNITY_EDITOR
         /// <summary>Bake-time only: the plan is a plain class, which SerializedObject cannot assign as a reference.</summary>
         public void EditorSetPlan(HousePlanData plan) => _plan = plan;
+
+        /// <summary>Bake-time only: stamps the source hash and baker version after a successful bake.</summary>
+        public void EditorSetFreshness(string sourceHash, int bakerVersion)
+        {
+            _sourceHash = sourceHash;
+            _bakerVersion = bakerVersion;
+        }
 #endif
     }
 }

@@ -26,7 +26,7 @@ namespace Zombera.World.City.Editor.Interiors
             var folder = ResolveChunkFolder(prefabPath);
             EnsureFolder(folder);
             var baseName = Path.GetFileNameWithoutExtension(prefabPath);
-            var assetPath = folder + "/" + baseName + "_Plan.asset";
+            var assetPath = ResolvePlanAssetPath(prefabPath);
 
             asset = AssetDatabase.LoadAssetAtPath<HousePlanAsset>(assetPath);
             if (asset == null)
@@ -45,6 +45,10 @@ namespace Zombera.World.City.Editor.Interiors
             EditorUtility.SetDirty(asset);
             return true;
         }
+
+        /// <summary>The plan asset path beside the source's chunk folder; shared with the freshness check.</summary>
+        private static string ResolvePlanAssetPath(string prefabPath) =>
+            ResolveChunkFolder(prefabPath) + "/" + Path.GetFileNameWithoutExtension(prefabPath) + "_Plan.asset";
 
         private static bool TryBindSourceIdentity(
             GameObject contents, string prefabPath, HousePlanAsset asset, out string reason)

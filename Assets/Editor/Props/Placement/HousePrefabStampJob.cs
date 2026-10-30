@@ -7,6 +7,7 @@ using UnityEditor;
 using UnityEngine;
 using Zombera.Data;
 using Zombera.Inventory;
+using Zombera.World.City.Editor.Interiors;
 
 namespace Zombera.Editor
 {
@@ -119,6 +120,21 @@ namespace Zombera.Editor
             return true;
         }
 
+        /// <summary>
+        ///     Runs the same container marking the save pass does, on a house that is still in memory, and
+        ///     returns how many tagged props mapped to a container kind. Idempotent; writes nothing.
+        /// </summary>
+        public static int StampContainers(GameObject root)
+        {
+            if (root == null) return 0;
+
+            var counts = new Dictionary<ContainerKind, int>();
+            MarkContainers(root, counts, new List<string>());
+            var total = 0;
+            foreach (var count in counts.Values) total += count;
+            return total;
+        }
+
         private static bool TryQueue(string jobName, bool save)
         {
             var started = EditorJobQueue.TryBegin(jobName, () => RunJob(save), out var error);
@@ -195,6 +211,8 @@ namespace Zombera.Editor
 
             var report = BuildReport(save, paths.Count, withRooms, saved, wouldSave, tagged,
                 counts, unmatched, false, stopwatch);
+            if (save && saved >= 1)
+                report += "houseChunksFreshness=" + HousePlanBaker.EnsureFresh() + System.Environment.NewLine;
             WriteReport(report);
             return report;
         }
