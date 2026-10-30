@@ -1,0 +1,32 @@
+{
+  "name": "03-construction-1-to-4-builders",
+  "kind": "construction-builders",
+  "expectFail": false,
+  "note": "T1 wall (30 game-min at skill 0) built by 1, 2, 3 and 4 workers. dtWork = gameMinutes x (1 + 1.0 x EasedStub(level)) x fatigue; EasedStub is a LAB STUB smoothstep, not Squad Jobs' curve. Level 0 makes it exactly 0, so 1 worker = 30 game-min = 25 real s at 0.833333 real s per game-min.",
+  "construction": {
+    "pieceId": "wall",
+    "tier": 1,
+    "workers": [1, 2, 3, 4],
+    "level": 0,
+    "maxLevel": 20,
+    "fatigue": 1.0,
+    "realSecondsPerGameMinute": 0.8333333333,
+    "frameEverySeconds": 2.0,
+    "limitSeconds": 30.0
+  },
+  "assertions": [
+    { "metric": "construction.workGameMinutes", "approx": 30.0, "tol": 1e-6 },
+    { "metric": "construction.eased", "equals": 0 },
+    { "metric": "construction.easedCurve", "text": "LAB STUB smoothstep(level/maxLevel), not Squad Jobs' curve" },
+    { "metric": "workers.1.completedSeconds", "approx": 25.0, "tol": 0.02 },
+    { "metric": "workers.2.completedSeconds", "approx": 12.5, "tol": 0.02 },
+    { "metric": "workers.3.completedSeconds", "approx": 8.333333, "tol": 0.02 },
+    { "metric": "workers.4.completedSeconds", "approx": 6.25, "tol": 0.02 },
+    { "metric": "workers.monotoneSpeedup", "equals": 1 },
+    { "metric": "workers.1.consumedCalls", "equals": 1 },
+    { "metric": "workers.2.consumedCalls", "equals": 1 },
+    { "metric": "workers.3.consumedCalls", "equals": 1 },
+    { "metric": "workers.4.consumedCalls", "equals": 1 },
+    { "metric": "construction.frameCount", "equals": 16 }
+  ]
+}

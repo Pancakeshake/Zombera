@@ -1,0 +1,33 @@
+{
+  "name": "09-siege-expect-fail-control",
+  "kind": "siege",
+  "seed": 7,
+  "expectFail": true,
+  "note": "The same siege as scenario 08, but the control asserts that a deliberately corrupted elapsed stamp (negative) is identical to the good run. That assertion must FAIL (corruptedIdentical = 0); expectFail keeps the suite at exit 0. This proves the determinism check can fail rather than silently passing.",
+  "siege": {
+    "pieceId": "wall",
+    "wallTiers": [1, 1, 2, 2, 3, 3, 4, 4],
+    "traps": 2,
+    "raiders": 24,
+    "arrivalDistanceMetres": 300.0,
+    "speedMetresPerHour": 100.0,
+    "damagePerRaiderHour": 8.0,
+    "trapKillsPerHour": 4.0,
+    "towerKillsPerHour": 0.0,
+    "approachAngleDegrees": 0.0,
+    "hours": 12.0,
+    "seed": 7,
+    "killJitter": 0.0,
+    "tamper": "negative-stamp"
+  },
+  "assertions": [
+    { "metric": "siege.control.tamper", "text": "negative-stamp" },
+    { "metric": "siege.arrivalHour", "approx": 3.0, "tol": 1e-6 },
+    { "metric": "siege.damage.total", "approx": 672.0, "tol": 1e-6 },
+    { "metric": "siege.brokenCount", "equals": 2 },
+    { "metric": "siege.determinism.sameSeedIdentical", "equals": 1 },
+    { "metric": "siege.determinism.stepMatchesResolve", "equals": 1 },
+    { "metric": "siege.control.corruptedSteps", "equals": 0 },
+    { "metric": "siege.determinism.corruptedIdentical", "equals": 1, "detail": "deliberately impossible: the corrupted stamp must differ" }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "06-tile-save-roundtrip",
+  "kind": "tile-save",
+  "expectFail": false,
+  "note": "3 tiles, 20 structures (7 + 7 + 6), 6 fortifications, 2 base claims. Serialize -> deserialize -> re-serialize must be byte-identical; a version-99 copy of the file must be rejected.",
+  "assertions": [
+    { "metric": "save.tileCount", "equals": 3 },
+    { "metric": "save.structureCount", "equals": 20 },
+    { "metric": "save.reloadedStructureCount", "equals": 20 },
+    { "metric": "save.fortificationCount", "equals": 6 },
+    { "metric": "save.baseCount", "equals": 2 },
+    { "metric": "save.roundtripIdentical", "equals": 1 },
+    { "metric": "save.corruptVersionRejected", "equals": 1 },
+    { "metric": "save.corruptVersion", "equals": 99 },
+    { "metric": "save.formatVersion", "equals": 1 },
+    { "metric": "save.tile.0_0.structures", "equals": 7 },
+    { "metric": "save.tile.0_1.structures", "equals": 7 },
+    { "metric": "save.tile.1_0.structures", "equals": 6 },
+    { "metric": "save.tile.1_1.structures", "equals": 0 },
+    { "metric": "save.roundtripBytes", "atLeast": 1 }
+  ]
+}

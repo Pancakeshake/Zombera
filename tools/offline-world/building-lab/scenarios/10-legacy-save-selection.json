@@ -1,0 +1,22 @@
+{
+  "name": "10-legacy-save-selection",
+  "kind": "legacy-selection",
+  "expectFail": true,
+  "note": "K1: 158 streamed chunk proxies carry BuildPiece, plus 12 real player pieces (also BuildPiece + PlayerStructure marker). The legacy selector picks 170, the fixed selector 12 and 0 under streamer roots. The assertion that the legacy selector picks ONLY player pieces is deliberately false; expectFail keeps the suite green.",
+  "legacy": {
+    "chunkObjects": 158,
+    "playerPieces": 12
+  },
+  "assertions": [
+    { "metric": "legacy.totalObjects", "equals": 170 },
+    { "metric": "legacy.count", "equals": 170 },
+    { "metric": "legacy.chunkProxies", "equals": 158 },
+    { "metric": "legacy.expectedWithBug", "equals": 170 },
+    { "metric": "fixed.count", "equals": 12 },
+    { "metric": "fixed.playerPieces", "equals": 12 },
+    { "metric": "fixed.streamerRootCount", "equals": 0 },
+    { "metric": "fixed.underStreamerRoots", "equals": 0 },
+    { "metric": "fixed.allPlayer", "equals": 1 },
+    { "metric": "legacy.playerOnly", "equals": 1, "detail": "documented K1 bug: measured 0 because 158 chunk proxies are selected" }
+  ]
+}

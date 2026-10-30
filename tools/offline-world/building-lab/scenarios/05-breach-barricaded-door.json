@@ -1,0 +1,26 @@
+{
+  "name": "05-breach-barricaded-door",
+  "kind": "breach-door",
+  "expectFail": false,
+  "note": "door_barricade T1 (140 HP) in front of a 200 HP door; 8 attackers x 5 damage/s = 40 dps. Boards break first, so breach times are 140/40 = 3.5 s and 340/40 = 8.5 s.",
+  "breach": {
+    "barricadePieceId": "door_barricade",
+    "barricadeTier": 1,
+    "doorHp": 200.0,
+    "attackers": 8,
+    "damagePerSecond": 5.0,
+    "frameEverySeconds": 1.0
+  },
+  "assertions": [
+    { "metric": "breach.boardMaxHp", "approx": 140.0, "tol": 1e-6 },
+    { "metric": "breach.doorMaxHp", "approx": 200.0, "tol": 1e-6 },
+    { "metric": "breach.dps", "approx": 40.0, "tol": 1e-6 },
+    { "metric": "breach.boardBreakSeconds", "approx": 3.5, "tol": 0.02 },
+    { "metric": "breach.doorBreakSeconds", "approx": 8.5, "tol": 0.02 },
+    { "metric": "breach.doorDamageBeforeBoardBreak", "equals": 0 },
+    { "metric": "breach.boardBroken", "equals": 1 },
+    { "metric": "breach.doorBroken", "equals": 1 },
+    { "metric": "breach.order", "text": "door_barricade>door" },
+    { "metric": "breach.frameCount", "equals": 11 }
+  ]
+}

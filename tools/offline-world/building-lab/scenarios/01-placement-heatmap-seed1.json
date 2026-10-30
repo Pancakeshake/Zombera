@@ -1,0 +1,39 @@
+{
+  "name": "01-placement-heatmap-seed1",
+  "kind": "placement-heatmap",
+  "seed": 1,
+  "note": "600 m x 600 m window at world origin (0,0), sampled on a 3 m grid. Slope and footprint height come from HeightGrid.LoadChain(A:\\Zombera, 1); slope is a 15 m-cell approximation.",
+  "placement": {
+    "terrainRepoRoot": "A:\\Zombera",
+    "originX": 0.0,
+    "originZ": 0.0,
+    "windowMeters": 600.0,
+    "stepMeters": 3.0,
+    "yawDegrees": 0.0
+  },
+  "assertions": [
+    { "metric": "sample.count", "equals": 40401 },
+    { "metric": "terrain.cellSizeMeters", "equals": 15 },
+    { "metric": "terrain.slopeIsApproximation", "equals": 1 },
+    { "metric": "all.share", "min": 0.5528, "max": 0.5529, "detail": "measured 0.552858 over 40401 cells; band recorded from the seed-1 run" },
+    { "metric": "wall.share", "approx": 0.720626, "tol": 1e-5 },
+    { "metric": "foundation.share", "approx": 0.580505, "tol": 1e-5 },
+    { "metric": "workbench.share", "approx": 0.608129, "tol": 1e-5 },
+    { "metric": "all.valid", "equals": 22336 },
+    { "metric": "cell.slope", "equals": 15494 },
+    { "metric": "cell.pad", "equals": 2571 },
+    { "metric": "cell.other", "equals": 0 },
+    { "metric": "reason.Slope.count", "equals": 27673 },
+    { "metric": "reason.NeedsPad.count", "equals": 16394 },
+    { "metric": "reason.Slope.present", "equals": 1 },
+    { "metric": "reason.NeedsPad.present", "equals": 1 },
+    { "metric": "reason.Overlap.count", "equals": 0 },
+    { "metric": "reason.Unreachable.count", "equals": 0 },
+    { "metric": "reason.BlocksEntrance.count", "equals": 0 },
+    { "metric": "reason.NoMaterials.count", "equals": 0 },
+    { "metric": "reason.Vandalism.count", "equals": 0 },
+    { "metric": "reason.OutOfTile.count", "equals": 0 },
+    { "metric": "reason.TileNotReady.count", "equals": 0 },
+    { "metric": "reason.NotPlaying.count", "equals": 0 }
+  ]
+}

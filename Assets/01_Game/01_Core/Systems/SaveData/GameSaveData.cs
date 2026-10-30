@@ -36,5 +36,8 @@ namespace Zombera.Core
 
         /// <summary>NpcSocialSavePayload document: schemaVersion + one entry per NPC the player has talked to.</summary>
         public string npcSocialState = string.Empty;
+
+        /// <summary>PlayerStructureSaveProvider payload: base64 of the StructureTileStore bytes. Empty in old saves.</summary>
+        public string playerStructures = string.Empty;
     }
 }

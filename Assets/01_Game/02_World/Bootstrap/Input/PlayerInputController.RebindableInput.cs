@@ -32,6 +32,12 @@ namespace Zombera.Systems
         public const string InputActionNameSquadFollowCommand = "SquadFollowCommand";
         public const string InputActionNameSquadDefendCommand = "SquadDefendCommand";
 
+        /// <summary>Toggles the player placement host's build mode (PLAN §5.5). Default B.</summary>
+        public const string InputActionNameBuildMenu = "BuildMenu";
+
+        /// <summary>Steps the ghost yaw by its snap kind's step (PLAN §5.5). Default R.</summary>
+        public const string InputActionNameBuildRotate = "BuildRotate";
+
         [Header("Input Rebinding")] [SerializeField]
         private InputActionAsset gameplayInputActionAsset;
 
@@ -115,6 +121,21 @@ namespace Zombera.Systems
 
             if (_runtimeGameplayActionMap != null && !_runtimeGameplayActionMap.enabled)
                 _runtimeGameplayActionMap.Enable();
+        }
+
+        /// <summary>
+        /// True on the frame a gameplay action was pressed. Public so a mode host (e.g. the placement
+        /// host) can read its own rebindable action without the controller hard-coding that feature.
+        /// </summary>
+        public bool WasGameplayActionPressedThisFrame(string actionName)
+        {
+            return WasActionPressedThisFrame(actionName);
+        }
+
+        /// <summary>True while a gameplay action is held; the public read for the same reason.</summary>
+        public bool IsGameplayActionPressed(string actionName)
+        {
+            return IsActionPressed(actionName);
         }
 
         public string GetBindingDisplayString(string actionName, int bindingIndex = 0)

@@ -136,6 +136,7 @@ namespace Zombera.Systems
             EnsureProviderComponent<MapSaveProvider>();
             EnsureProviderComponent<ZombieSaveProvider>();
             EnsureProviderComponent<BuildingSaveProvider>();
+            EnsureProviderComponent<PlayerStructureSaveProvider>();
             EnsureProviderComponent<LootSaveProvider>();
             EnsureProviderComponent<PickupSaveProvider>();
             EnsureProviderComponent<CraftingSaveProvider>();

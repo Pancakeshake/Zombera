@@ -108,6 +108,14 @@ namespace Zombera.Systems
             AddButtonAction(map, InputActionNameSquadFollowCommand, "<Keyboard>/4");
             AddButtonAction(map, InputActionNameSquadDefendCommand, "<Keyboard>/5");
 
+            // Base building (PLAN §5.5). B is also read raw by the live Easy Build radial bridge and R by
+            // Reload; both new actions are additive, and the placement host that reads them is OFF by
+            // default until B-1b deletes the legacy B read. R matches the legacy BuildGhostPreview rotate
+            // key; Reload also reads raw R (CombatTargeting), so enabling the host must gate Reload while
+            // build mode is active (PLAN §5.5, B3) - rebinding BuildRotate alone cannot stop that read.
+            AddButtonAction(map, InputActionNameBuildMenu, "<Keyboard>/b");
+            AddButtonAction(map, InputActionNameBuildRotate, "<Keyboard>/r");
+
             var selectAllAction = map.FindAction(InputActionNameSelectAll, false) ??
                                   map.AddAction(InputActionNameSelectAll, InputActionType.Button);
 

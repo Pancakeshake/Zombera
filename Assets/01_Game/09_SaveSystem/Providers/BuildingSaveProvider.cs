@@ -14,6 +14,8 @@ namespace Zombera.Systems
         [SerializeField] private BuildingSaveRegistry buildingSaveRegistry;
         [SerializeField] private Transform placedPiecesRoot;
 
+        private readonly List<PlayerStructure> _playerStructures = new();
+
         public int Priority => 30; // Load after player but before loot
 
         public void OnSave(GameSaveData saveData)
@@ -49,19 +51,25 @@ namespace Zombera.Systems
                 saveData.bases.Add(entry);
             }
 
-            // Capture all BuildPiece instances in the world
-            var allPieces = Object.FindObjectsByType<BuildPiece>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            // K1 fix (PLAN §8.7): only PlayerStructure markers are captured. The old
+            // FindObjectsByType<BuildPiece> scan also picked up the 158 pooled/streamed
+            // house-chunk proxies, which bloated the save and orphaned the chunk pool.
+            PlayerStructureSelection.SelectPlayerStructures(_playerStructures);
             if (saveData.bases.Count > 0)
             {
                 var primaryBase = saveData.bases[0];
-                foreach (var piece in allPieces)
+                for (var i = 0; i < _playerStructures.Count; i++)
                 {
+                    var piece = _playerStructures[i];
+                    if (piece == null) continue;
+
+                    var health = piece.Health;
                     primaryBase.placedPieces.Add(new PlacedPieceSaveData
                     {
                         prefabName = piece.gameObject.name.Replace("(Clone)", "").Trim(),
                         position = piece.transform.position,
                         rotation = piece.transform.rotation,
-                        health = piece.Health != null ? piece.Health.CurrentHealth : 100f
+                        health = health != null ? health.CurrentHealth : 100f
                     });
                 }
             }
@@ -114,12 +122,19 @@ namespace Zombera.Systems
 
         private void ClearExistingPieces()
         {
-            var allPieces = Object.FindObjectsByType<BuildPiece>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
-            foreach (var piece in allPieces)
+            // K1 fix: never destroy a streamed chunk proxy. The selector is marker-only and
+            // skips the whole tile-stream hierarchy; chunks stay owned by their pool.
+            PlayerStructureSelection.SelectPlayerStructures(_playerStructures);
+            for (var i = 0; i < _playerStructures.Count; i++)
             {
+                var piece = _playerStructures[i];
+                if (piece == null) continue;
+
                 if (Application.isPlaying) Destroy(piece.gameObject);
                 else DestroyImmediate(piece.gameObject);
             }
+
+            _playerStructures.Clear();
         }
 
         private void SpawnPiece(PlacedPieceSaveData data)

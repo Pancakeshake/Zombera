@@ -1,6 +1,7 @@
 #region
 
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 using Zombera.Characters;
@@ -63,6 +64,18 @@ namespace Zombera.BuildingSystem
         {
             CurrentHealth = maxHealth;
             IsDestroyed = false;
+        }
+
+        /// <summary>
+        ///     Clears <paramref name="buffer" /> and fills it with the health of player-built structures
+        ///     within <paramref name="radius" /> of <paramref name="origin" /> (full 3D sqr magnitude).
+        ///     Only objects carrying the <see cref="PlayerStructure" /> marker are considered — streamed
+        ///     world content is never a target. Mirrors <see cref="DoorHealth.FindNearbyDoors" /> and
+        ///     allocates nothing.
+        /// </summary>
+        public static int FindNearbyStructures(Vector3 origin, float radius, List<StructureHealth> buffer)
+        {
+            return PlayerStructureRegistry.FindNearbyHealth(origin, radius, buffer);
         }
 
         // ReSharper disable once UnusedMember.Global

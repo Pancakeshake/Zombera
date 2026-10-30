@@ -1,0 +1,21 @@
+{
+  "name": "02-pad-bands",
+  "kind": "pad-bands",
+  "expectFail": false,
+  "note": "PadRules boundary behaviour: 0.3 flattens (inclusive), 1.0 is absorbed (inclusive), 1.01 needs a pad.",
+  "assertions": [
+    { "metric": "pad.0_10.decision", "text": "FlattenImmediate" },
+    { "metric": "pad.0_30.decision", "text": "FlattenImmediate" },
+    { "metric": "pad.0_31.decision", "text": "Absorbed" },
+    { "metric": "pad.1_00.decision", "text": "Absorbed" },
+    { "metric": "pad.1_01.decision", "text": "NeedsPad" },
+    { "metric": "pad.0_10.code", "equals": 0 },
+    { "metric": "pad.0_30.code", "equals": 0 },
+    { "metric": "pad.0_31.code", "equals": 1 },
+    { "metric": "pad.1_00.code", "equals": 1 },
+    { "metric": "pad.1_01.code", "equals": 2 },
+    { "metric": "pad.negative.0_3.decision", "text": "FlattenImmediate" },
+    { "metric": "pad.flattenMaxMeters", "approx": 0.3, "tol": 1e-6 },
+    { "metric": "pad.absorbedMaxMeters", "approx": 1.0, "tol": 1e-6 }
+  ]
+}
