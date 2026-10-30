@@ -91,6 +91,21 @@ namespace Zombera.World.Crowd
             if (!_simulation.Release(civilianId, mode)) return false;
             if (mode != CivilianReleaseMode.Detach) return true;
 
+            DetachCivilianBinding(civilianId, personId, bound);
+            return true;
+        }
+
+        /// <summary>
+        ///     Drops the binding for a civilian that is already out of the simulation, exactly like the
+        ///     <see cref="CivilianReleaseMode.Detach" /> release: the binding is forgotten, the body stays
+        ///     visible and the gate forgets its pooled id, and the body joins <see cref="_detached" /> only
+        ///     when one had bound, so <see cref="ReturnDetached" /> can pool it later. Raises
+        ///     <see cref="CivilianDetached" /> once and returns the handed-over body (null when no body had
+        ///     bound yet).
+        /// </summary>
+        private GameObject DetachCivilianBinding(int civilianId, int personId, BoundCivilian bound)
+        {
+            var body = bound != null ? bound.Instance : null;
             if (bound != null)
             {
                 _bindings.Remove(civilianId);
@@ -99,12 +114,12 @@ namespace Zombera.World.Crowd
                 ReleaseCivilianVisual(bound, AgentVisualGate.Current);
             }
 
-            if (instance != null)
-                _detached[instance] = new DetachedCivilian(civilianId, bound != null ? bound.Prefab : null);
+            if (body != null)
+                _detached[body] = new DetachedCivilian(civilianId, bound != null ? bound.Prefab : null);
 
             var handler = CivilianDetached;
-            handler?.Invoke(civilianId, personId, instance);
-            return true;
+            handler?.Invoke(civilianId, personId, body);
+            return body;
         }
 
         /// <summary>

@@ -2,6 +2,7 @@
   "name": "Zombera.Tests.Crowd",
   "rootNamespace": "Zombera.Tests.Crowd",
   "references": [
+    "Zombera.World",
     "Zombera.World.City",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
