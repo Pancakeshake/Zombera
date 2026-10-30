@@ -1,7 +1,14 @@
 using System;
+using Zombera.Jobs;
 
 namespace Zombera.Characters.Work
 {
+    /// <summary>
+    ///     Legacy priority row kept only so the current Jobs tab and version-0 saves keep working.
+    ///     When attached to a <see cref="MemberJobProfile" /> it is a live 1-9 view over the 1-4 board profile:
+    ///     reads show 1/3/5/7 and writes migrate 1-9 onto 1-4 (<see cref="JobSaveMigration.MigrateLegacyPriority" />).
+    ///     Retires with the Jobs tab when P3 ships the grid.
+    /// </summary>
     [Serializable]
     public sealed class WorkAssignmentProfile
     {
@@ -13,14 +20,43 @@ namespace Zombera.Characters.Work
         public int cookingPriority;
         public int craftingPriority;
 
+        [NonSerialized] private MemberJobProfile _profile;
+        [NonSerialized] private Action _changed;
+
+        public MemberJobProfile MemberProfile => _profile;
+
+        internal void Attach(MemberJobProfile profile, Action changed)
+        {
+            _profile = profile;
+            _changed = changed;
+            if (profile == null)
+            {
+                return;
+            }
+
+            // Keep the serialized legacy fields truthful for an older reader of memberProfiles.
+            var jobTypes = LegacyJobTypeMap.All;
+            for (var i = 0; i < jobTypes.Length; i++)
+            {
+                SetRaw(jobTypes[i], (int)DisplayOf(profile.Effective(LegacyJobTypeMap.ColumnIndexOf(jobTypes[i]))));
+            }
+        }
+
         public WorkPriorityLevel GetPriority(WorkJobType jobType)
         {
+            if (_profile != null)
+            {
+                return DisplayOf(_profile.Effective(LegacyJobTypeMap.ColumnIndexOf(jobType)));
+            }
+
             return (WorkPriorityLevel)GetRaw(jobType);
         }
 
         public void SetPriority(WorkJobType jobType, WorkPriorityLevel level)
         {
             SetRaw(jobType, (int)level);
+            WriteThrough(jobType, level);
+            _changed?.Invoke();
         }
 
         public WorkPriorityLevel CyclePriority(WorkJobType jobType)
@@ -87,8 +123,39 @@ namespace Zombera.Characters.Work
 
         private void SetAll(WorkPriorityLevel level)
         {
-            for (var i = 0; i < 6; i++)
-                SetPriority((WorkJobType)i, level);
+            var jobTypes = LegacyJobTypeMap.All;
+            for (var i = 0; i < jobTypes.Length; i++)
+            {
+                SetPriority(jobTypes[i], level);
+            }
+        }
+
+        private void WriteThrough(WorkJobType jobType, WorkPriorityLevel level)
+        {
+            if (_profile == null)
+            {
+                return;
+            }
+
+            var column = LegacyJobTypeMap.ColumnIndexOf(jobType);
+            if (column < 0)
+            {
+                return;
+            }
+
+            _profile.SetByPlayer(column, (int)JobSaveMigration.MigrateLegacyPriority((int)level));
+        }
+
+        private static WorkPriorityLevel DisplayOf(int effective)
+        {
+            switch (effective)
+            {
+                case 1: return WorkPriorityLevel.Priority1;
+                case 2: return WorkPriorityLevel.Priority3;
+                case 3: return WorkPriorityLevel.Priority5;
+                case 4: return WorkPriorityLevel.Priority7;
+                default: return WorkPriorityLevel.Off;
+            }
         }
 
         private int GetRaw(WorkJobType jobType)

@@ -25,6 +25,10 @@ namespace Zombera.Systems
             workManager.RefreshRosterFromSquad();
             saveData.jobs.hasData = true;
             saveData.jobs.manualPrioritiesEnabled = workManager.ManualPrioritiesEnabled;
+            saveData.jobs.version = 1;
+            saveData.jobs.board = workManager.CaptureBoard();
+
+            // Keep the legacy list populated so a build without the board DTO still reads its priorities.
             saveData.jobs.memberProfiles = workManager.CaptureProfiles();
         }
 
@@ -34,7 +38,21 @@ namespace Zombera.Systems
             if (saveData?.jobs is not { hasData: true }) return;
             if (workManager == null) return;
 
-            workManager.RestoreProfiles(saveData.jobs.memberProfiles, saveData.jobs.manualPrioritiesEnabled);
+            workManager.SetManualPrioritiesEnabled(saveData.jobs.manualPrioritiesEnabled);
+
+            if (saveData.jobs.version <= 0)
+            {
+                // Legacy 1-9 rows: migrate once, keyed by Unit.UnitId (then MemberId), and re-post nothing.
+                workManager.ImportLegacyProfiles(saveData.jobs.memberProfiles);
+                workManager.RefreshRosterFromSquad();
+                return;
+            }
+
+            if (saveData.jobs.board != null)
+            {
+                workManager.RestoreBoard(saveData.jobs.board);
+            }
+
             workManager.RefreshRosterFromSquad();
         }
 

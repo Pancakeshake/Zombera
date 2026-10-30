@@ -1,10 +1,11 @@
+// WorkerBrain lifecycle and gates. Direct Control releases the claim immediately and a release marks the
+// worker dirty; a manual order is released by WorkManager, which also covers Follow.
 using UnityEngine;
 using UnityEngine.AI;
-using Zombera.BaseBuilding;
 using Zombera.Characters;
-using Zombera.Core;
+using Zombera.Characters.DirectControl;
 using Zombera.Core.Simulation;
-using Zombera.Debugging;
+using Zombera.Jobs;
 using Zombera.Systems;
 
 namespace Zombera.Characters.Work
@@ -14,140 +15,169 @@ namespace Zombera.Characters.Work
         private void Awake()
         {
             if (squadMember == null) squadMember = GetComponent<SquadMember>();
-            if (workerAI == null) workerAI = GetComponent<WorkerAI>();
             if (navAgent == null) navAgent = GetComponent<NavMeshAgent>();
         }
 
         private void OnEnable()
         {
-            if (squadMember != null)
-            {
-                squadMember.RefreshReferences();
-                _memberId = squadMember.MemberId;
-            }
+            if (squadMember != null) squadMember.RefreshReferences();
 
-            CoreEventBus.Instance?.Subscribe<SquadCommandIssuedEvent>(OnSquadCommandIssued);
-
-            if (WorkManager.Instance != null)
-                WorkManager.Instance.WorkStateChanged += OnWorkStateChanged;
+            WorkManager.Instance?.RegisterWorkerBrain(this);
+            DirectControlRegistry.Changed += OnDirectControlChanged;
+            _hasClaim = false;
+            _monitorTimer = 0f;
         }
 
         private void OnDisable()
         {
-            CoreEventBus.Instance?.Unsubscribe<SquadCommandIssuedEvent>(OnSquadCommandIssued);
+            DirectControlRegistry.Changed -= OnDirectControlChanged;
+            if (_hasClaim)
+            {
+                WorkManager.Instance?.ReleaseWorker(squadMember, InterruptReason.Died);
+            }
 
-            if (WorkManager.Instance != null)
-                WorkManager.Instance.WorkStateChanged -= OnWorkStateChanged;
-
-            ReleaseActiveTask();
+            WorkManager.Instance?.UnregisterWorkerBrain(this);
+            ClearClaim();
         }
 
-        private void OnWorkStateChanged()
+        internal void Bind(long workerId)
         {
-            if (!_activeTask.IsValid) _pollTimer = 0f;
+            _workerId = workerId;
+            _hasClaim = false;
             _monitorTimer = 0f;
+        }
+
+        /// <summary>Called by WorkManager for this worker's board ClaimChanged (a claim, a retarget, or a release).</summary>
+        internal void HandleClaimChanged(JobId jobId)
+        {
+            if (jobId.IsNone)
+            {
+                ClearClaim();
+                return;
+            }
+
+            var manager = WorkManager.Instance;
+            if (manager == null || !manager.TryGetWorkerClaim(_workerId, out var claim))
+            {
+                ClearClaim();
+                return;
+            }
+
+            _hasClaim = true;
+            _monitorTimer = 0f;
+            MoveToClaim(in claim);
         }
 
         private void Update()
         {
-            if (!PassesActivationGate()) return;
-
-            if (_activeTask.IsValid)
+            if (!PassesActivationGate())
             {
-                _monitorTimer -= Time.deltaTime;
-                if (_monitorTimer > 0f) return;
-                _monitorTimer = ResolveMonitorInterval();
-                MonitorActiveTask();
                 return;
             }
 
-            _pollTimer -= Time.deltaTime;
-            if (_pollTimer > 0f) return;
-            _pollTimer = ResolvePollInterval();
+            _monitorTimer -= Time.deltaTime;
+            if (_monitorTimer > 0f)
+            {
+                return;
+            }
 
-            TryAcquireTask();
+            _monitorTimer = ResolveMonitorInterval();
+            MonitorClaim();
         }
 
-        /// <summary>
-        ///     The per-frame guard. Split out of <see cref="Update" /> so it can be profiled on its own: it runs
-        ///     for every worker on every frame, so a cost hiding among the null checks is paid once per worker per
-        ///     frame and would otherwise be indistinguishable from the task work next to it.
-        /// </summary>
         private bool PassesActivationGate()
         {
-            using var scope = PerfTrace.Measure("Work: activation gate", this, log: false);
+            if (!IsWorldSessionActive() || squadMember == null || !squadMember.IsAvailableForOrders())
+            {
+                ReleaseIfDead();
+                return false;
+            }
 
-            if (!IsWorldSessionActive() || squadMember == null || !squadMember.IsAvailableForOrders()) return false;
+            if (squadMember.Unit != null && DirectControlRegistry.IsDirectlyControlled(squadMember.Unit))
+            {
+                ReleaseClaim(InterruptReason.DirectControl);
+                return false;
+            }
 
-            return ShouldRunAutonomousWork();
+            return WorkManager.Instance != null;
         }
 
-        private float ResolvePollInterval()
+        private void ReleaseIfDead()
         {
-            return WorkManager.Instance != null
-                ? WorkManager.Instance.FallbackPollIntervalSeconds
-                : pollIntervalSeconds;
+            if (!_hasClaim)
+            {
+                return;
+            }
+
+            WorkManager.Instance?.ReleaseWorker(squadMember, InterruptReason.Died);
+            ClearClaim();
         }
 
-        /// <summary>
-        ///     Base monitor interval, stretched by distance from the player. A worker in view is checked at the
-        ///     full rate; one across the map is checked <see cref="SimulationLod.FarScale" /> times less often and
-        ///     still finishes the same task, just with a coarser reaction time nobody can see.
-        /// </summary>
         private float ResolveMonitorInterval()
         {
-            return monitorIntervalSeconds * SimulationLod.CadenceScale(transform.position);
+            var scaled = monitorIntervalSeconds * SimulationLod.CadenceScale(transform.position);
+            return Mathf.Min(scaled, pollIntervalSeconds);
         }
 
-        private bool ShouldRunAutonomousWork()
+        private void MonitorClaim()
         {
-            if (squadMember.CurrentState is SquadUnitState.Attacking or SquadUnitState.Moving or SquadUnitState.Following)
-                return false;
-
-            return squadMember.CurrentState == SquadUnitState.Idle;
-        }
-
-        private void OnSquadCommandIssued(SquadCommandIssuedEvent evt)
-        {
-            if (evt.CommandType == SquadCommandType.Move
-                || evt.CommandType == SquadCommandType.Attack
-                || evt.CommandType == SquadCommandType.HoldPosition
-                || evt.CommandType == SquadCommandType.Defend)
-            {
-                ReleaseActiveTask();
-            }
-        }
-
-        private void TryAcquireTask()
-        {
-            using var scope = PerfTrace.Measure("Work: acquire task", this, log: false);
-
             var manager = WorkManager.Instance;
-            if (manager == null) return;
-
-            if (!manager.TryAssignNextTask(squadMember, out var task) || !task.IsValid) return;
-
-            _activeTask = task;
-            ClearResolvedTargets();
-            _monitorTimer = 0f;
-            manager.MarkTaskInProgress(_memberId);
-
-            switch (task.jobType)
+            if (manager == null)
             {
-                case WorkJobType.Building:
-                    ExecuteBuildingTask(task);
-                    break;
-                case WorkJobType.Looting:
-                    ExecuteLootTask(task);
-                    break;
-                case WorkJobType.Crafting:
-                    ExecuteCraftingTask(task);
-                    break;
-                default:
-                    manager.CompleteTask(_memberId, task.taskId, failed: true);
-                    _activeTask = default;
-                    break;
+                return;
             }
+
+            if (!manager.TryGetWorkerClaim(_workerId, out var claim))
+            {
+                ClearClaim();
+                return;
+            }
+
+            _hasClaim = true;
+            if (IsInsideClaim(in claim))
+            {
+                StopNavigation();
+                return;
+            }
+
+            if (IsNavigationActive())
+            {
+                return;
+            }
+
+            MoveToClaim(in claim);
         }
+
+        private void OnDirectControlChanged(Unit unit)
+        {
+            var own = squadMember != null ? squadMember.Unit : null;
+            if (own != null && ReferenceEquals(unit, own))
+            {
+                _wasDirectlyControlled = true;
+                ReleaseClaim(InterruptReason.DirectControl);
+                return;
+            }
+
+            if (!_wasDirectlyControlled)
+            {
+                return;
+            }
+
+            _wasDirectlyControlled = false;
+            WorkManager.Instance?.MarkWorkerDirty(_workerId);
+        }
+
+        private void ReleaseClaim(InterruptReason reason)
+        {
+            if (!_hasClaim)
+            {
+                return;
+            }
+
+            WorkManager.Instance?.ReleaseWorker(squadMember, reason);
+            ClearClaim();
+        }
+
+        private static bool IsWorldSessionActive() => WorkManager.IsWorldSessionActive();
     }
 }

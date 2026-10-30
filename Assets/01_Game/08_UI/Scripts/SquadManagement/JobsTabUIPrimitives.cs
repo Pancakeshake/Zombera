@@ -13,7 +13,13 @@ namespace Zombera.UI.SquadManagement
         public static void ClearChildren(RectTransform root)
         {
             for (var i = root.childCount - 1; i >= 0; i--)
-                Object.Destroy(root.GetChild(i).gameObject);
+            {
+                var child = root.GetChild(i).gameObject;
+                // Deactivate before the deferred Destroy so a rebuilt grid cannot render on top of its
+                // old copy for one frame.
+                child.SetActive(false);
+                Object.Destroy(child);
+            }
         }
 
         public static RectTransform CreateRect(string name, Transform parent)
