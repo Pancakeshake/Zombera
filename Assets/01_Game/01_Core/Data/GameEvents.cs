@@ -203,12 +203,19 @@ namespace Zombera.Core
         public GameObject Source { get; set; }
     }
 
+    /// <summary>
+    ///     Append-only, with explicit values: Stealth allocates new members so chats never clash.
+    /// </summary>
     public enum NoiseType
     {
-        Generic,
-        Gunshot,
-        Explosion,
-        Voice
+        Generic = 0,
+        Gunshot = 1,
+        Explosion = 2,
+        Voice = 3,
+        Work = 4,
+        Engine = 5,
+        Horn = 6,
+        Crash = 7
     }
 
     /// <summary>

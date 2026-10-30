@@ -7,19 +7,27 @@ namespace Zombera.Perception
 {
     public static class ThieveryModel
     {
+        /// <summary>How much of witness detection thieving skill removes at level 100.</summary>
+        public const float WitnessDetectSkillReduction = 0.5f;
+
         /// <summary>Chance that the act itself succeeds, before any roll.</summary>
         public static float SuccessChance(in TheftContext c, PerceptionTuning t)
         {
             return c.Kind == TheftKind.Pickpocket ? PickpocketChance(in c, t) : LegacyChance(in c, t);
         }
 
+        /// <summary>Witness detection multiplier from thieving skill: 1 at level 1, 0.5 at level 100.</summary>
+        public static float WitnessDetectMultiplier(int thievingLevel)
+        {
+            return 1f - WitnessDetectSkillReduction * SkillProgressionCurve.Eased(thievingLevel);
+        }
+
         /// <summary>Chance that a witness notices the act; a failed attempt is easier to spot.</summary>
         public static float DetectChance(in TheftContext c, bool failed, PerceptionTuning t)
         {
-            float skill = SkillProgressionCurve.Eased(c.ThievingLevel);
             float detect = t.TheftWitnessDetectScale
                 * PerceptionMath.Clamp01(c.BestWitnessVisibility01)
-                * (1f - 0.5f * skill);
+                * WitnessDetectMultiplier(c.ThievingLevel);
             if (failed) detect += t.TheftFailDetectBonus;
             return PerceptionMath.Clamp01(detect);
         }
@@ -77,13 +85,19 @@ namespace Zombera.Perception
             }
         }
 
+        /// <summary>Pickpocket chance bonus from thieving skill, in [0, PickpocketThiefWeight].</summary>
+        public static float PickpocketSkillBonus(int thievingLevel, PerceptionTuning t)
+        {
+            return t.PickpocketThiefWeight * SkillProgressionCurve.Eased(thievingLevel);
+        }
+
         /// <summary>v2 skill contest: thief skill vs victim perception, light, position, crowd, awareness.</summary>
         private static float PickpocketChance(in TheftContext c, PerceptionTuning t)
         {
             if (c.VictimAwareness == AwarenessState.Alerted) return 0f;
 
             float chance = t.PickpocketBase
-                + t.PickpocketThiefWeight * SkillProgressionCurve.Eased(c.ThievingLevel)
+                + PickpocketSkillBonus(c.ThievingLevel, t)
                 - t.PickpocketPerceptionWeight * SkillProgressionCurve.Eased(c.VictimPerceptionLevel)
                 + t.PickpocketDarknessWeight * (1f - PerceptionMath.Clamp01(c.Light01));
             chance += PositionBonus(in c, t);
@@ -112,11 +126,16 @@ namespace Zombera.Perception
             }
         }
 
+        /// <summary>Container/burglary chance bonus from thieving skill, in [0, TheftSkillBonusAt100].</summary>
+        public static float TheftSkillBonus(int thievingLevel, PerceptionTuning t)
+        {
+            return t.TheftSkillBonusAt100 * SkillProgressionCurve.Eased(thievingLevel);
+        }
+
         /// <summary>Container / burglary keep the v1 shape, on the shared eased skill curve and without a cap.</summary>
         private static float LegacyChance(in TheftContext c, PerceptionTuning t)
         {
-            float skill = SkillProgressionCurve.Eased(c.ThievingLevel);
-            float chance = BaseSuccess(c.Kind, t) + t.TheftSkillBonusAt100 * skill;
+            float chance = BaseSuccess(c.Kind, t) + TheftSkillBonus(c.ThievingLevel, t);
             chance *= 1f - t.TheftAwarenessPenalty * AwarenessFraction(c.VictimAwareness, t);
             chance += t.TheftDarknessBonus * (1f - PerceptionMath.Clamp01(c.Light01));
             return PerceptionMath.Clamp01(chance);

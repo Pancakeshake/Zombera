@@ -71,11 +71,17 @@ namespace Zombera.Perception
             return weapon == TakedownWeaponClass.Blunt || weapon == TakedownWeaponClass.Unarmed;
         }
 
+        /// <summary>Takedown success bonus from takedown skill, in [0, TakedownSkillWeight].</summary>
+        public static float SkillBonus(int takedownLevel, PerceptionTuning t)
+        {
+            return t.TakedownSkillWeight * SkillProgressionCurve.Eased(takedownLevel);
+        }
+
         private static float SuccessChance(in TakedownContext c, PerceptionTuning t)
         {
             float perceptionSkill = IsZombie(c.TargetType) ? 0f : SkillProgressionCurve.Eased(c.TargetPerceptionLevel);
             float chance = t.TakedownBase
-                + t.TakedownSkillWeight * SkillProgressionCurve.Eased(c.TakedownLevel)
+                + SkillBonus(c.TakedownLevel, t)
                 - t.TakedownPerceptionWeight * perceptionSkill
                 + t.TakedownDarknessWeight * (1f - PerceptionMath.Clamp01(c.Light01))
                 - AwarenessPenalty(c.TargetAwareness, t)

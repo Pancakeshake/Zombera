@@ -327,8 +327,13 @@ namespace Zombera.UI
                 UnitStatKey.Medical => "How to level: Heal allies and recover health on units.",
                 UnitStatKey.Engineering => "How to level: Place and build construction pieces.",
                 UnitStatKey.Scavenging => "How to level: Search and loot containers in the world.",
-                UnitStatKey.Stealth => "How to level: Move in a low posture (crouch or crawl).",
+                UnitStatKey.Stealth =>
+                    "How to level: Stay unseen close to zombies or people. Crouching or crawling trains it faster.",
                 UnitStatKey.Crafting => "How to level: Complete items at a crafting station.",
+                UnitStatKey.Thieving =>
+                    "How to level: Pick pockets, steal from containers and burgle houses. A success trains more than a failure.",
+                UnitStatKey.Takedown =>
+                    "How to level: Knock out or silently kill unaware targets from behind. A success trains more than a failure.",
 
                 // ── Appended skills whose training system does not exist yet ────────────────
                 UnitStatKey.Cooking => "Not yet trained: there is no food or cooking system.",
@@ -381,10 +386,11 @@ namespace Zombera.UI
                     $"Effects: +{(stats.GetEngineeringBuildSpeedMultiplier() - 1f) * 100f:0.#}% build speed.",
                 UnitStatKey.Scavenging =>
                     $"Effects: +{(stats.GetScavengingLootMultiplier() - 1f) * 100f:0.#}% loot yield.",
-                UnitStatKey.Stealth =>
-                    $"Effects: Crouch/crawl speed scales with level. The {Mathf.Abs((stats.GetStealthDetectionRadiusMultiplier() - 1f) * 100f):0.#}% detection-radius reduction is not consumed by gameplay yet.",
+                UnitStatKey.Stealth => GetStealthEffectsText(stats.GetStatLevel(UnitStatKey.Stealth)),
                 UnitStatKey.Crafting =>
                     $"Effects: +{(stats.GetCraftingSpeedMultiplier() - 1f) * 100f:0.#}% craft speed, +{stats.GetCraftingQualityBonus() * 100f:0.#}% quality chance.",
+                UnitStatKey.Thieving => GetThievingEffectsText(stats.GetStatLevel(UnitStatKey.Thieving)),
+                UnitStatKey.Takedown => GetTakedownEffectsText(stats.GetStatLevel(UnitStatKey.Takedown)),
 
                 UnitStatKey.Cooking =>
                     $"Effects: +{(stats.GetCookingNutritionMultiplier() - 1f) * 100f:0.#}% food nutrition, {stats.GetCookingPoisonResistance() * 100f:0.#}% food-poisoning resistance. No system consumes these yet.",
