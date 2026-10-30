@@ -4,6 +4,7 @@
   "references": [
     "Zombera.Gameplay",
     "Zombera.Core",
+    "Zombera.World",
     "Zombera.World.City",
     "Zombera.World.Enviro",
     "UnityEngine.TestRunner",

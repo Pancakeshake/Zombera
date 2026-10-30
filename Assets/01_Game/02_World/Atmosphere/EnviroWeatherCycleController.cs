@@ -20,6 +20,7 @@ namespace Zombera.Environment
         private float _nextRainFixTimer;
         private float _nextAudioSuppressionTimer;
         private bool _enviroAudioSuppressed;
+        private bool _persistenceSkipLogged;
         private static Type _enviroManagerType;
 
         private void Start()
@@ -27,13 +28,7 @@ namespace Zombera.Environment
             if (!Application.isPlaying) return;
 
             if (suppressEnviroAudioOnPlay)
-            {
-                _enviroAudioSuppressed = TrySuppressEnviroAudio();
-                _nextAudioSuppressionTimer = Mathf.Max(0.5f, audioSuppressionRescanIntervalSeconds);
-
-                if (_enviroAudioSuppressed && logEnviroAudioSuppression)
-                    Debug.Log("[EnviroWeatherCycleController] Suppressed Enviro runtime audio module for this play session.", this);
-            }
+                AttemptEnviroAudioSuppression(fromStart: true);
 
             if (!startOnPlay) return;
 
@@ -52,19 +47,8 @@ namespace Zombera.Environment
         {
             if (!Application.isPlaying) return;
 
-            if (suppressEnviroAudioOnPlay && keepSuppressingEnviroAudio)
-            {
-                _nextAudioSuppressionTimer -= Time.deltaTime;
-                if (_nextAudioSuppressionTimer <= 0f)
-                {
-                    var suppressedNow = TrySuppressEnviroAudio();
-                    if (!_enviroAudioSuppressed && suppressedNow && logEnviroAudioSuppression)
-                        Debug.Log("[EnviroWeatherCycleController] Re-applied Enviro audio suppression after module refresh.", this);
-
-                    _enviroAudioSuppressed |= suppressedNow;
-                    _nextAudioSuppressionTimer = Mathf.Max(0.5f, audioSuppressionRescanIntervalSeconds);
-                }
-            }
+            if (suppressEnviroAudioOnPlay)
+                TickEnviroAudioSuppression();
 
             if (!startOnPlay) return;
             if (!TryGetEnviroWeatherModule(out _)) return;
@@ -77,12 +61,85 @@ namespace Zombera.Environment
             _nextRainFixTimer = Mathf.Max(1f, rainFixRescanIntervalSeconds);
         }
 
-        private static bool TrySuppressEnviroAudio()
+        private void TickEnviroAudioSuppression()
         {
+            // Keep retrying while the clone has not been muted once, so a persistence skip is
+            // retried next frame even with keep-alive rescans disabled.
+            if (_enviroAudioSuppressed && !keepSuppressingEnviroAudio) return;
+
+            _nextAudioSuppressionTimer -= Time.deltaTime;
+            if (_nextAudioSuppressionTimer > 0f) return;
+
+            AttemptEnviroAudioSuppression(fromStart: false);
+        }
+
+        private void AttemptEnviroAudioSuppression(bool fromStart)
+        {
+            var suppressed = TrySuppressEnviroAudio(out var skippedPersistent);
+            _nextAudioSuppressionTimer = EnviroAudioSuppressionPolicy.ResolveNextDelaySeconds(
+                skippedPersistent,
+                _enviroAudioSuppressed,
+                keepSuppressingEnviroAudio,
+                Mathf.Max(0.5f, audioSuppressionRescanIntervalSeconds));
+
+            if (skippedPersistent)
+            {
+                LogPersistenceSkipOnce();
+                return;
+            }
+
+            if (!suppressed) return;
+
+            var shouldLog = logEnviroAudioSuppression && !_enviroAudioSuppressed;
+            _enviroAudioSuppressed = true;
+
+            if (!shouldLog) return;
+
+            Debug.Log(
+                fromStart
+                    ? "[EnviroWeatherCycleController] Suppressed Enviro runtime audio module for this play session."
+                    : "[EnviroWeatherCycleController] Re-applied Enviro audio suppression after module refresh.",
+                this);
+        }
+
+        private void LogPersistenceSkipOnce()
+        {
+            if (_persistenceSkipLogged || !logEnviroAudioSuppression) return;
+
+            _persistenceSkipLogged = true;
+            Debug.Log("[EnviroWeatherCycleController] Enviro audio module is a persistent asset; retrying until the runtime clone is available.", this);
+        }
+
+        private static bool TrySuppressEnviroAudio(out bool skippedPersistent)
+        {
+            skippedPersistent = false;
+
             if (!TryGetEnviroManager(out var manager)) return false;
 
             var audioModule = GetMemberValue(manager, "Audio");
             if (audioModule == null) return false;
+
+            if (audioModule is UnityEngine.Object audioObject && IsPersistentAudioModule(audioObject))
+            {
+                skippedPersistent = true;
+                return false;
+            }
+
+            return TryZeroEnviroAudioModule(audioModule, IsPersistentAudioModule);
+        }
+
+        /// <summary>
+        /// Zeroes and disables an Enviro audio module, but never a persistent asset.
+        /// Public so EditMode tests can drive the write path directly.
+        /// </summary>
+        /// <param name="audioModule">The module to mute.</param>
+        /// <param name="isPersistent">Persistence predicate; players pass a constant false.</param>
+        /// <returns>True when the module was written; false when it was skipped or invalid.</returns>
+        public static bool TryZeroEnviroAudioModule(object audioModule, Func<UnityEngine.Object, bool> isPersistent)
+        {
+            if (audioModule == null || isPersistent == null) return false;
+            if (!(audioModule is UnityEngine.Object audioObject)) return false;
+            if (isPersistent(audioObject)) return false;
 
             // Enviro's audio module recreates runtime AudioSource objects; disable it and zero module volumes.
             SetBoolMember(audioModule, "active", false);
@@ -100,6 +157,15 @@ namespace Zombera.Environment
 
             InvokeMethod(audioModule, "Disable");
             return true;
+        }
+
+        private static bool IsPersistentAudioModule(UnityEngine.Object audioModule)
+        {
+#if UNITY_EDITOR
+            return UnityEditor.EditorUtility.IsPersistent(audioModule);
+#else
+            return false;
+#endif
         }
 
         private static bool TryGetEnviroManager(out object manager)
