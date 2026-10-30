@@ -46,7 +46,7 @@ namespace Zombera.Interiors
         private const int MaxHousesPerQuery = 8;
 
         private readonly HouseHandle[] _houses = new HouseHandle[MaxHousesPerQuery];
-        private readonly Dictionary<HousePlanData, WindowSpan[]> _windowSpansByPlan = new();
+        private static readonly Dictionary<HousePlanData, WindowSpan[]> _windowSpansByPlan = new();
         private static HouseWindowSightPortals _active;
         private bool _loggedRegisteredLine;
 
@@ -75,6 +75,7 @@ namespace Zombera.Interiors
         /// <summary>Clears the registry only when the current provider is ours; safe to call twice.</summary>
         public static void Unregister()
         {
+            _windowSpansByPlan.Clear();
             var active = _active;
             _active = null;
             if (active == null) return;
@@ -166,7 +167,7 @@ namespace Zombera.Interiors
             return alongSquared <= DoorHalfWidthSquared;
         }
 
-        private WindowSpan[] GetWindowSpans(HousePlanData plan)
+        private static WindowSpan[] GetWindowSpans(HousePlanData plan)
         {
             if (_windowSpansByPlan.TryGetValue(plan, out var spans)) return spans;
 
@@ -201,7 +202,8 @@ namespace Zombera.Interiors
                     var min = plan.originLocal.z + span * plan.cellSize + WindowEndInsetMeters;
                     var max = plan.originLocal.z + (span + 1) * plan.cellSize - WindowEndInsetMeters;
                     if (max <= min) continue;
-                    spans.Add(new WindowSpan(true, across, min, max, bottom, top));
+                    var sign = OutwardSign(plan, storey, line - 1, span, line, span);
+                    spans.Add(new WindowSpan(true, across, min, max, bottom, top, sign));
                 }
             }
         }
@@ -220,7 +222,8 @@ namespace Zombera.Interiors
                     var min = plan.originLocal.x + span * plan.cellSize + WindowEndInsetMeters;
                     var max = plan.originLocal.x + (span + 1) * plan.cellSize - WindowEndInsetMeters;
                     if (max <= min) continue;
-                    spans.Add(new WindowSpan(false, across, min, max, bottom, top));
+                    var sign = OutwardSign(plan, storey, span, line - 1, span, line);
+                    spans.Add(new WindowSpan(false, across, min, max, bottom, top, sign));
                 }
             }
         }
@@ -229,6 +232,62 @@ namespace Zombera.Interiors
         {
             HouseRegistry.HouseRegistered -= OnHouseRegistered;
             HouseRegistry.HouseRegistered += OnHouseRegistered;
+        }
+
+        /// <summary>How many world window quads <see cref="GetWindowWorldQuads" /> writes for this house.</summary>
+        internal static int GetWindowQuadCount(HouseInstance instance)
+        {
+            if (instance == null) return 0;
+            var plan = instance.Plan;
+            return plan != null ? GetWindowSpans(plan).Length : 0;
+        }
+
+        /// <summary>
+        /// Copies every baked window opening of one house as a world quad, reusing the same per-plan span cache
+        /// the sight query uses so the two can never disagree about an opening's span or storey band.
+        /// </summary>
+        internal static int GetWindowWorldQuads(HouseInstance instance, PortalQuad[] destination)
+        {
+            if (instance == null || destination == null || destination.Length == 0) return 0;
+            var plan = instance.Plan;
+            if (plan == null) return 0;
+
+            var spans = GetWindowSpans(plan);
+            var count = spans.Length < destination.Length ? spans.Length : destination.Length;
+            for (var i = 0; i < count; i++) destination[i] = ToWorldQuad(instance, spans[i]);
+            return count;
+        }
+
+        private static PortalQuad ToWorldQuad(HouseInstance instance, in WindowSpan span)
+        {
+            span.CornersLocal(out var a, out var b, out var c, out var d);
+            span.CentreLocal(out var centre, out var outward);
+
+            var wa = instance.LocalToWorld(a);
+            var wb = instance.LocalToWorld(b);
+            var wc = instance.LocalToWorld(c);
+            var wd = instance.LocalToWorld(d);
+
+            // The normal faces the interior: the opposite of the wall's outward XZ direction.
+            var outside = instance.LocalToWorld(centre + outward);
+            var centreWorld = instance.LocalToWorld(centre);
+            return new PortalQuad(wa, wb, wc, wd, NormalizeOrZero(centreWorld - outside));
+        }
+
+        private static Vector3 NormalizeOrZero(Vector3 value)
+        {
+            var lengthSquared = value.x * value.x + value.y * value.y + value.z * value.z;
+            if (lengthSquared <= 1e-12f) return Vector3.zero;
+            var inverse = 1f / Mathf.Sqrt(lengthSquared);
+            return new Vector3(value.x * inverse, value.y * inverse, value.z * inverse);
+        }
+
+        /// <summary>+1 when only the negative-side cell is occupied (the outside is positive), else -1.</summary>
+        private static float OutwardSign(HousePlanData plan, int storey, int negX, int negZ, int posX, int posZ)
+        {
+            var negativeSide = plan.IsOccupied(storey, negX, negZ);
+            var positiveSide = plan.IsOccupied(storey, posX, posZ);
+            return negativeSide && !positiveSide ? 1f : -1f;
         }
 
         /// <summary>Sizes the registry's shared near-house buffer before the first sight ray needs it.</summary>
@@ -271,8 +330,10 @@ namespace Zombera.Interiors
             private readonly float _alongMax;
             private readonly float _bottom;
             private readonly float _top;
+            private readonly float _sign;
 
-            public WindowSpan(bool vertical, float across, float alongMin, float alongMax, float bottom, float top)
+            public WindowSpan(bool vertical, float across, float alongMin, float alongMax, float bottom, float top,
+                float sign)
             {
                 _vertical = vertical;
                 _across = across;
@@ -280,6 +341,7 @@ namespace Zombera.Interiors
                 _alongMax = alongMax;
                 _bottom = bottom;
                 _top = top;
+                _sign = sign;
             }
 
             public bool Contains(Vector3 local)
@@ -292,6 +354,40 @@ namespace Zombera.Interiors
                 var across = _vertical ? local.x : local.z;
                 var offset = across - _across;
                 return offset >= -PortalHalfDepthMeters && offset <= PortalHalfDepthMeters;
+            }
+
+            /// <summary>Bottom-a, bottom-b, top-b, top-a: the same cyclic order for either wall axis.</summary>
+            public void CornersLocal(out Vector3 a, out Vector3 b, out Vector3 c, out Vector3 d)
+            {
+                if (_vertical)
+                {
+                    a = new Vector3(_across, _bottom, _alongMin);
+                    b = new Vector3(_across, _bottom, _alongMax);
+                    c = new Vector3(_across, _top, _alongMax);
+                    d = new Vector3(_across, _top, _alongMin);
+                    return;
+                }
+
+                a = new Vector3(_alongMin, _bottom, _across);
+                b = new Vector3(_alongMax, _bottom, _across);
+                c = new Vector3(_alongMax, _top, _across);
+                d = new Vector3(_alongMin, _top, _across);
+            }
+
+            /// <summary>Plan-local quad centre and the wall's outward direction (away from the house).</summary>
+            public void CentreLocal(out Vector3 centre, out Vector3 outward)
+            {
+                var midY = (_bottom + _top) * 0.5f;
+                var midAlong = (_alongMin + _alongMax) * 0.5f;
+                if (_vertical)
+                {
+                    centre = new Vector3(_across, midY, midAlong);
+                    outward = new Vector3(_sign, 0f, 0f);
+                    return;
+                }
+
+                centre = new Vector3(midAlong, midY, _across);
+                outward = new Vector3(0f, 0f, _sign);
             }
         }
     }
