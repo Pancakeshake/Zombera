@@ -21,8 +21,8 @@ namespace Zombera.Audio.Tests
         {
             var expected = ReadMappingCues();
             var actual = ReadManifestCues().Keys;
-            Assert.That(expected.Count, Is.EqualTo(51), "mapping.md rows (33 v1+A1 + 5 A2 + 2 A3 + Vehicle.Crash + 10 A4)");
-            Assert.That(actual.Count, Is.EqualTo(51), "manifest cues (41 live + 10 A4)");
+            Assert.That(expected.Count, Is.EqualTo(52), "mapping.md rows (33 v1+A1 + 5 A2 + 2 A3 + Vehicle.Crash + 10 A4 + RPR blast)");
+            Assert.That(actual.Count, Is.EqualTo(52), "manifest cues (51 live + RPR blast)");
             CollectionAssert.AreEquivalent(expected, actual);
         }
 
@@ -33,7 +33,8 @@ namespace Zombera.Audio.Tests
             var below = new List<string>();
             foreach (var cue in new[]
                      {
-                         "Gun.DryFire", "Gun.Reload", "Gun.ReloadDone", "Gun.ReloadShotgun", "Gun.Pump"
+                         "Gun.DryFire", "Gun.Reload", "Gun.ReloadDone", "Gun.ReloadShotgun", "Gun.Pump",
+                         "Gun.Explosion"
                      })
             {
                 var match = Regex.Match(manifest,

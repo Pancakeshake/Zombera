@@ -459,6 +459,15 @@
         "FABRIC_CLOTHING/FABRIC_Flap_01_mono.wav",
         "FABRIC_CLOTHING/FABRIC_Flap_02_mono.wav"
       ]
+    },
+    {
+      "cue": "Gun.Explosion", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.05, "volume": 1.0, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 150,
+      "clips": [
+        "EXPLOSIONS/Flak/EXPLOSION_Flak_Close_01_mono.wav",
+        "EXPLOSIONS/Medium/EXPLOSION_Medium_Blast_Scatter_Debris_mono.wav",
+        "EXPLOSIONS/Medium/EXPLOSION_Medium_Blast_Kickback_Fading_Tail_mono.wav"
+      ]
     }
   ]
 }

@@ -27,6 +27,10 @@
       -Stage v3l reads stage-v3l (the CURRENT live audio folders + manifest-only cull/volume values for the five
       gun handling cues) and points ZOMBERA_SFX_MAPPING at stage-v3l\mapping.md (51 rows). It compiles
       asmdef-strict and compile-checks AgentScripts\sfx (incl. GunSfxProbe.CheckEmpty).
+      -Stage v3m reads stage-v3m (live audio folders + the RPR WeaponExplosionEvent bridge, Gun.Explosion cue,
+      manifest and tests) and points ZOMBERA_SFX_MAPPING at stage-v3m\mapping.md (52 rows). It compiles
+      asmdef-strict against the live Zombera.Gameplay.dll (which already defines WeaponExplosionEvent) and
+      compile-checks AgentScripts\sfx (incl. the GunSfxProbe explosion row).
       -Stage live compiles and tests the CURRENT live Assets\...\Audio folders as-is (no patches), with
       ZOMBERA_SFX_MAPPING unset (the manifest test then reads the live 41-row artifacts\sfx\mapping.md).
       -Stage v3f-live copies the CURRENT live Audio, Editor\Audio and Tests\EditMode\Audio folders into
@@ -39,7 +43,7 @@
       does not apply), then compiles and tests like -Stage live with ZOMBERA_SFX_MAPPING pointing at
       artifacts\sfx\stage-v3j\mapping.md (41 rows) and no harness-only stub.
 
-      v3i, v3j, v3k, v3l, v3f-live, v3fj and live additionally compile-check every AgentScripts\sfx\*.cs against the stage assemblies
+      v3i, v3j, v3k, v3l, v3m, v3f-live, v3fj and live additionally compile-check every AgentScripts\sfx\*.cs against the stage assemblies
       (one build per file; a run_script body is compiled inside a generated method).
 
       REFERENCE MODE. live, v3f-live, v3i, v3j, v3k, v3l, v3fj and asmdef-control build the four audio assemblies
@@ -69,7 +73,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'v3k', 'v3l', 'live', 'v3f-live', 'v3fj', 'asmdef-control')] [string]$Stage = 'v1',
+    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'live', 'v3f-live', 'v3fj', 'asmdef-control')] [string]$Stage = 'v1',
     [string]$RunRootOverride = '',
     [switch]$BreakTestsAsmdef,
     [switch]$BreakBridgesWeaponAsmdef
@@ -84,7 +88,7 @@ $unityDataRoot = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Data'
 
 # Reference mode per stage. Strict = only the references the assembly's own .asmdef lists.
 # Frozen stages keep the legacy wide lists they were authored and verified against.
-$strictStages = @('live', 'v3f-live', 'v3i', 'v3j', 'v3k', 'v3l', 'v3fj', 'asmdef-control')
+$strictStages = @('live', 'v3f-live', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3fj', 'asmdef-control')
 $legacyStages = @('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h')
 $useAsmdefStrict = $strictStages -contains $Stage
 if (-not $useAsmdefStrict -and -not ($legacyStages -contains $Stage)) {
@@ -128,6 +132,12 @@ elseif ($Stage -eq 'v3l') {
     $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3l'
     $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
         Join-Path $repoRoot 'artifacts\sfx\runs\v3l'
+    }
+}
+elseif ($Stage -eq 'v3m') {
+    $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3m'
+    $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+        Join-Path $repoRoot 'artifacts\sfx\runs\v3m'
     }
 }
 elseif ($Stage -eq 'live') {
@@ -439,7 +449,7 @@ elseif ($Stage -eq 'v3k') {
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     $env:ZOMBERA_SFX_MAPPING = Join-Path $repoRoot 'artifacts\sfx\stage-v3k\mapping.md'
 }
-elseif ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h' -or $Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3l') {
+elseif ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h' -or $Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m') {
     $env:ZOMBERA_SFX_MANIFEST = Join-Path $stageRoot 'Assets\Editor\Audio\sfx-manifest.json'
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     $env:ZOMBERA_SFX_MAPPING = Join-Path $stageRoot 'mapping.md'
@@ -521,7 +531,7 @@ foreach ($item in $projects) {
 # v3i/v3j/v3f-live/v3fj/live only: every AgentScripts\sfx\*.cs must still compile against these assemblies.
 $probeAllOk = $true
 $probeAllSummary = @()
-if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3k' -or $Stage -eq 'v3l' -or $Stage -eq 'live' -or $Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
+if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3k' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'live' -or $Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
     $probeAll = Invoke-AgentSfxProbeAllBuilds $stageRoot $buildRoot (Join-Path $logRoot 'probeall')
     $probeAllOk = $probeAll.Ok
     $probeAllSummary = $probeAll.Rows

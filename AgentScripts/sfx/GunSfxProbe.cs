@@ -15,6 +15,7 @@ public static class GunSfxProbe
 {
     private const float MatchRadius = 3f;
     private const float AimDistance = 5f;
+    private const float FarAimDistance = 25f;
     private const string WeaponRoot = "Assets/01_Game/05_Combat/Weapons";
 
     // run_script compiles a fresh assembly per call, so plain statics would reset between steps. SessionState survives.
@@ -52,6 +53,17 @@ public static class GunSfxProbe
 
     public static string FireOnce()
     {
+        return FireAt(AimDistance);
+    }
+
+    /// <summary>For the RPR: its blast radius is 6 m and hurts the shooter, so aim well clear of the player.</summary>
+    public static string FireFar()
+    {
+        return FireAt(FarAimDistance);
+    }
+
+    private static string FireAt(float distance)
+    {
         if (!Application.isPlaying) return "not in play mode";
         var player = FindPlayer();
         if (player == null) return "no player unit";
@@ -64,7 +76,7 @@ public static class GunSfxProbe
         _markTime = Time.time;
         _shotsAtMark = _shotsFired;
 
-        var aim = player.position + player.forward * AimDistance;
+        var aim = player.position + player.forward * distance;
         var fired = weapons.TryFireAt(aim, true);
         if (fired) _shotsFired++;
         return "FireOnce fired=" + fired + " loaded=" + weapons.LoadedRounds + " reserve=" + weapons.ReserveRounds +
@@ -111,6 +123,7 @@ public static class GunSfxProbe
         var impacts = 0;
         var reload = 0;
         var dry = 0;
+        var explosions = 0;
         var cueHits = 0;
         var worstDistance = 0f;
         var listenerDistance = 0f;
@@ -122,6 +135,7 @@ public static class GunSfxProbe
             if (IsImpactCue(entry.CueId)) impacts++;
             if (IsReloadCue(entry.CueId)) reload++;
             if (entry.CueId == "Gun.DryFire") dry++;
+            if (entry.CueId == "Gun.Explosion") explosions++;
             if (entry.CueId != expectedCueId) continue;
 
             cueHits++;
@@ -131,9 +145,12 @@ public static class GunSfxProbe
         }
 
         var shots = _shotsFired - _shotsAtMark;
-        var pass = shots > 0 && fire == shots && cueHits == fire && worstDistance <= MatchRadius;
+        // The blast is authored at the impact/max-range Point, not at the shooter: its distance from the
+        // player is expected to exceed MatchRadius (up to the RPR's 130 m range), so only the count is gated.
+        var distanceOk = expectedCueId == "Gun.Explosion" || worstDistance <= MatchRadius;
+        var pass = shots > 0 && fire == shots && cueHits == fire && distanceOk;
         return (pass ? "PASS" : "FAIL") + " fired=" + fire + " impacts=" + impacts + " reload=" + reload +
-               " dry=" + dry + " cue=" + expectedCueId +
+               " dry=" + dry + " explosions=" + explosions + " cue=" + expectedCueId +
                " distToPlayer=" + worstDistance.ToString("0.0", CultureInfo.InvariantCulture) +
                " listenerDist=" + listenerDistance.ToString("0.0", CultureInfo.InvariantCulture);
     }

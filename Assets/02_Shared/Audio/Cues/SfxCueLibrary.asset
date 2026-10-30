@@ -63,3 +63,4 @@ MonoBehaviour:
   _gunDryFire: {fileID: 11400000, guid: affea89cb25fda9489ffd339cd2f9f33, type: 2}
   _bulletImpactWorld: {fileID: 11400000, guid: 541395586602e46448d3ac0a5ed0ae03, type: 2}
   _bulletImpactFlesh: {fileID: 11400000, guid: 5683db37033f3e14fafff04dbaec936c, type: 2}
+  _gunExplosion: {fileID: 11400000, guid: 01195e3e11730424da5982a986589595, type: 2}

@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Zombera.Audio
 {
-    /// <summary>Every cue authored for v1, A1, A2, A3, A4 and the v3j player-vehicle crash, plus <see cref="None" />.</summary>
+    /// <summary>Every cue authored for v1, A1, A2, A3, A4, the v3j player-vehicle crash and the v3m RPR blast, plus <see cref="None" />.</summary>
     public enum SfxCueKind
     {
         None = 0,
@@ -56,10 +56,11 @@ namespace Zombera.Audio
         GunPump,
         GunDryFire,
         BulletImpactWorld,
-        BulletImpactFlesh
+        BulletImpactFlesh,
+        GunExplosion
     }
 
-    /// <summary>Scene-visible index of the 33 v1 + A1 cues, 5 A2 weather cues, 2 A3 combat cues, the v3j crash and 10 A4 firearm cues.</summary>
+    /// <summary>Scene-visible index of the 33 v1 + A1 cues, 5 A2 weather cues, 2 A3 combat cues, the v3j crash, 10 A4 firearm cues and the v3m RPR blast.</summary>
     [CreateAssetMenu(menuName = "Zombera/Audio/Sfx Cue Library", fileName = "SfxCueLibrary")]
     public sealed class SfxCueLibrary : ScriptableObject
     {
@@ -114,6 +115,7 @@ namespace Zombera.Audio
         [SerializeField] private SfxCue _gunDryFire;
         [SerializeField] private SfxCue _bulletImpactWorld;
         [SerializeField] private SfxCue _bulletImpactFlesh;
+        [SerializeField] private SfxCue _gunExplosion;
 
         public SfxCue FootstepConcrete => _footstepConcrete;
         public SfxCue FootstepDirt => _footstepDirt;
@@ -166,6 +168,7 @@ namespace Zombera.Audio
         public SfxCue GunDryFire => _gunDryFire;
         public SfxCue BulletImpactWorld => _bulletImpactWorld;
         public SfxCue BulletImpactFlesh => _bulletImpactFlesh;
+        public SfxCue GunExplosion => _gunExplosion;
 
         /// <summary>Switch lookup: no dictionary and no allocation.</summary>
         public SfxCue Get(SfxCueKind kind)
@@ -223,6 +226,7 @@ namespace Zombera.Audio
                 case SfxCueKind.GunDryFire: return _gunDryFire;
                 case SfxCueKind.BulletImpactWorld: return _bulletImpactWorld;
                 case SfxCueKind.BulletImpactFlesh: return _bulletImpactFlesh;
+                case SfxCueKind.GunExplosion: return _gunExplosion;
                 default: return null;
             }
         }

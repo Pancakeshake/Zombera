@@ -1,4 +1,4 @@
-// Scope: firearm cues (shot, bullet impact, reload, dry fire) from the live Zombera.Combat weapon events.
+// Scope: firearm cues (shot, bullet impact, reload, dry fire, explosive blast) from the live Zombera.Combat weapon events.
 
 #region
 
@@ -11,10 +11,11 @@ using Zombera.Core;
 namespace Zombera.Audio
 {
     /// <summary>
-    ///     Partial of <see cref="SfxGameplayBridge" />: subscribes the four weapon events in the same world-session
+    ///     Partial of <see cref="SfxGameplayBridge" />: subscribes the five weapon events in the same world-session
     ///     gate as the other bridges and plays the cue <see cref="SfxWeaponCueSelector" /> picks. Tags are
     ///     <c>weapon.&lt;cue&gt;</c> constants, so a played cue never allocates a string. PelletCount is not read:
     ///     one event is one cue. A dry fire is kept (click, then the auto-reload), so the selector never suppresses it.
+    ///     The blast is its own event at <c>Point</c>; Radius and VictimCount are not read.
     /// </summary>
     public sealed partial class SfxGameplayBridge
     {
@@ -30,6 +31,7 @@ namespace Zombera.Audio
         private const string TagWeaponDryFire = "weapon.Gun.DryFire";
         private const string TagWeaponImpactWorld = "weapon.Bullet.ImpactWorld";
         private const string TagWeaponImpactFlesh = "weapon.Bullet.ImpactFlesh";
+        private const string TagWeaponExplosion = "weapon.Gun.Explosion";
 
         private void SubscribeWeapons(CoreEventBus bus)
         {
@@ -37,6 +39,7 @@ namespace Zombera.Audio
             bus.Subscribe<WeaponHitEvent>(OnWeaponHit);
             bus.Subscribe<WeaponReloadEvent>(OnWeaponReload);
             bus.Subscribe<WeaponDryFireEvent>(OnWeaponDryFire);
+            bus.Subscribe<WeaponExplosionEvent>(OnWeaponExplosion);
         }
 
         private void UnsubscribeWeapons(CoreEventBus bus)
@@ -45,6 +48,7 @@ namespace Zombera.Audio
             bus.Unsubscribe<WeaponHitEvent>(OnWeaponHit);
             bus.Unsubscribe<WeaponReloadEvent>(OnWeaponReload);
             bus.Unsubscribe<WeaponDryFireEvent>(OnWeaponDryFire);
+            bus.Unsubscribe<WeaponExplosionEvent>(OnWeaponExplosion);
         }
 
         private void OnWeaponFired(WeaponFiredEvent gameEvent)
@@ -72,6 +76,12 @@ namespace Zombera.Audio
             PlayWeaponCue(SfxWeaponCueSelector.SelectDryFire(gameEvent.Kind), gameEvent.Position);
         }
 
+        private void OnWeaponExplosion(WeaponExplosionEvent gameEvent)
+        {
+            if (!GameplayActive()) return;
+            Play(SfxCueKind.GunExplosion, gameEvent.Point, TagWeaponExplosion);
+        }
+
         private void PlayWeaponCue(SfxCueKind? kind, Vector3 position)
         {
             if (!kind.HasValue) return;
@@ -93,6 +103,7 @@ namespace Zombera.Audio
                 case SfxCueKind.GunDryFire: return TagWeaponDryFire;
                 case SfxCueKind.BulletImpactWorld: return TagWeaponImpactWorld;
                 case SfxCueKind.BulletImpactFlesh: return TagWeaponImpactFlesh;
+                case SfxCueKind.GunExplosion: return TagWeaponExplosion;
                 default: return TagWeapon;
             }
         }
