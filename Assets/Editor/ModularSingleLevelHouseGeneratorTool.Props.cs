@@ -52,6 +52,11 @@ namespace Zombera.Editor
             // Generated paths never call RoomPropPlacementTool.Place, so this whole-house pass is what gives
             // their props house indices — once, after all four furnish paths and on every early return.
             HousePropTagStamper.StampWholeHouse(root.gameObject);
+
+            // The stamp JOB adds ContainerBehaviour after stamping; generation must do the same or a fresh
+            // house needs a save pass before containers exist. Idempotent, so the job's dry run reports 0.
+            HousePrefabStampJob.StampContainers(root.gameObject);
+            PlacePropBlockers(context, root.gameObject);
         }
 
         private static void PlaceInteriorPropsCore(GenerationContext context, Transform root)

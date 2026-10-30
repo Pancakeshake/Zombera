@@ -4,6 +4,7 @@ using UnityEditor;
 using UnityEngine;
 using Zombera.Data;
 using Zombera.World.City;
+using Zombera.World.City.Editor.Interiors;
 
 namespace Zombera.Editor
 {
@@ -61,7 +62,14 @@ namespace Zombera.Editor
                     out var validationError))
                 return FailGeneration(validationError);
 
-            return GenerateNormalized(normalizedSettings);
+            // Clone is not exhaustive; carry the overwrite target across so it reaches the planner.
+            if (settings != null && !string.IsNullOrWhiteSpace(settings.OverwritePrefabPath))
+                normalizedSettings.OverwritePrefabPath = settings.OverwritePrefabPath;
+
+            var assetPath = GenerateNormalized(normalizedSettings);
+            if (assetPath != null)
+                RunPostGenerateFreshness(normalizedSettings);
+            return assetPath;
         }
 
         private static void TouchSplitConstantsForAnalysis()
@@ -85,7 +93,7 @@ namespace Zombera.Editor
     }
 
     [Serializable]
-    public sealed class GeneratorSettings
+    public sealed partial class GeneratorSettings
     {
         [Header("Kit & Output")]
         [Tooltip("Optional. When assigned, kit paths and override prefabs are read from this SO instead of the inline fields below.")]
@@ -396,7 +404,7 @@ namespace Zombera.Editor
             }
         }
 
-        private static T LoadDefault<T>(string path) where T : UnityEngine.Object
+        internal static T LoadDefault<T>(string path) where T : UnityEngine.Object
         {
             var asset = AssetDatabase.LoadAssetAtPath<T>(path);
             if (asset != null)
@@ -404,7 +412,7 @@ namespace Zombera.Editor
             return asset;
         }
 
-        private static BuildingKitConfig FindOrCreateKitConfig()
+        internal static BuildingKitConfig FindOrCreateKitConfig()
         {
             // 1. Try the known default path.
             const string defaultPath = "Assets/02_Shared/ScriptableObjects/Buildings/BuildingKitConfig.asset";

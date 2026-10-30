@@ -58,12 +58,8 @@ namespace Zombera.Editor
             using (Step("Ledger"))
                 HousePlanLedger.FinishRun();
 
-            // Bake a game-ready proxy prefab beside the generated building.
-            if (context.Settings.GenerateProxyPrefab)
-            {
-                using (Step("Proxy prefab"))
-                    TryBuildProxyForBuilding(context, assetPath);
-            }
+            // The proxy is NOT baked here any more. It has to be built AFTER the plan exists (the proxy stamps
+            // the plan's hash) and in place when it already exists — Generate() runs that order at the end.
 
             EndGenerationTimings(assetPath);
             return assetPath;
@@ -443,6 +439,23 @@ namespace Zombera.Editor
             var categoryOutputFolder =
                 $"{context.OutputFolder.TrimEnd('/')}/{context.BuildingCategory}/{footprintSubFolder}";
             EnsureFolderExists(categoryOutputFolder);
+
+            // In-place regeneration pins the output to an asset that already exists. Both SaveAsPrefabAsset
+            // calls in Building.cs use context.AssetPath, so writing this path overwrites in place and keeps
+            // the .meta/GUID. The folder is validated here: a mismatched category/size would silently write a
+            // building into another archetype's tree.
+            if (!string.IsNullOrWhiteSpace(context.Settings.OverwritePrefabPath))
+            {
+                if (!TryApplyOverwritePath(context, categoryOutputFolder, out var overwriteError))
+                {
+                    errorMessage = overwriteError;
+                    return false;
+                }
+
+                HousePlanLedger.SetRunName(context.AssetFileName);
+                errorMessage = null;
+                return true;
+            }
 
             if (context.ActiveTemplate != null)
             {

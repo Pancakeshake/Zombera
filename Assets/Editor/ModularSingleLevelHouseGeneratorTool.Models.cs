@@ -1,5 +1,6 @@
-#if UNITY_EDITOR
 using System;
+
+#if UNITY_EDITOR
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Data;
@@ -527,6 +528,17 @@ namespace Zombera.Editor
                 UnityEngine.Random.state = _captured;
             }
         }
+    }
+
+    /// <summary>See ModularSingleLevelHouseGeneratorTool.Regenerate.cs.</summary>
+    public sealed partial class GeneratorSettings
+    {
+        /// <summary>
+        ///     When set, generation writes exactly this prefab path instead of resolving a unique name.
+        ///     Overwriting an existing asset keeps its .meta and GUID; the category and WxD folders in the
+        ///     path must match the resolved building, or generation fails rather than writing elsewhere.
+        /// </summary>
+        public string OverwritePrefabPath;
     }
 }
 #endif
