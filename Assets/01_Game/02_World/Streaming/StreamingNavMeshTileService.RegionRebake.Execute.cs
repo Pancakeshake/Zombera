@@ -144,6 +144,16 @@ namespace Zombera.World
                 return false;
             }
 
+            // A region rebake always bakes the FULL padded tile. With an inactive terrain BuildNavMeshSources would
+            // skip the terrain source and the blocker registry would still supply the blockers, so the update would
+            // replace a walkable tile with one that has blockers and no ground - the worst variant of this hole.
+            // The stream-in path (CachePreload) and the sync bake already refuse this state; the rebake must too.
+            if (!tile.Terrain.gameObject.activeInHierarchy)
+            {
+                failure = "tile terrain is inactive";
+                return false;
+            }
+
             // The bake volume is always the full padded tile, the same bounds a full bake of this tile uses:
             // a partial localBounds drops every NavMesh triangle outside it (measured 2026-10-29,
             // artifacts/navmesh-fix/update-semantics-findings.md). The requested region only chooses the tile
@@ -152,7 +162,7 @@ namespace Zombera.World
             // A blocker placed or moved this frame is invisible to the OverlapBoxNonAlloc blocker pass until synced.
             Physics.SyncTransforms();
             EnsureSceneObjectCachesFresh();
-            var sources = BuildNavMeshSources(tile.Terrain, tileBounds);
+            var sources = BuildNavMeshSources(tile.Terrain, tileBounds, coord);
             if (sources.Count == 0)
             {
                 failure = "no NavMesh sources for the tile";

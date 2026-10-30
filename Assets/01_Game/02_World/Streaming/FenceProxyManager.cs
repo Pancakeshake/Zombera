@@ -36,7 +36,7 @@ namespace Zombera.World
     ///         <c>RegionManager</c> unsafe.
     ///     </para>
     /// </remarks>
-    public sealed class FenceProxyManager : MonoBehaviour
+    public sealed partial class FenceProxyManager : MonoBehaviour
     {
         [Header("Distance (metres)")]
         [Tooltip("A far group returns to its real pieces once the player is closer than this.")]
@@ -110,6 +110,17 @@ namespace Zombera.World
             TickSwaps();
         }
 
+        private void OnEnable()
+        {
+            if (!_liveManagers.Contains(this)) _liveManagers.Add(this);
+        }
+
+        private void OnDisable()
+        {
+            _liveManagers.Remove(this);
+            _lodDisabledColliders.Clear();
+        }
+
         // ------------------------------------------------------------ registry
 
         private bool EnsureRegistry()
@@ -172,6 +183,7 @@ namespace Zombera.World
                 if (!TryAttachProxy(group)) continue;
 
                 _groups.Add(group);
+                group.Owner = this;
                 PieceCount += group.PieceCount;
             }
         }
@@ -432,6 +444,7 @@ namespace Zombera.World
 
             _groups.Clear();
             _proxyMaterials.Clear();
+            _lodDisabledColliders.Clear();
             _registryResolved = false;
             RegistryNote = "released";
             PieceCount = 0;

@@ -24,7 +24,7 @@ namespace Zombera.World
             var planarBounds = BuildTileBounds(terrain, tile.WorldRectXZ);
             EnsureSceneObjectCachesFresh();
 
-            var sources = BuildNavMeshSources(terrain, planarBounds);
+            var sources = BuildNavMeshSources(terrain, planarBounds, tile.Coord);
             sourceCount = sources.Count;
             if (sourceCount == 0) return TileBakeOutcome.NoSources;
 

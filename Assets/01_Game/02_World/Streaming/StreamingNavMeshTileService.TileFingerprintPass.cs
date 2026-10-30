@@ -14,6 +14,7 @@
 
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Text;
 using UnityEngine;
 using UnityEngine.AI;
 using Zombera.World.CityPipeline.WorldBuilder.Tiles;
@@ -31,6 +32,13 @@ namespace Zombera.World
             private readonly Dictionary<int, SourceContentHash> _contentHashes = new();
             private readonly Dictionary<int, bool> _decisions = new();
             private readonly Dictionary<int, ulong> _fingerprintsByAgentType = new();
+
+            /// <summary>
+            ///     Tiles this pass MISSed at least one agent type for, in bake order. The count is already in the
+            ///     report; the coordinates are what a caller can act on - the slot parity probe writes them out so
+            ///     a human can compare those tiles' cache assets instead of guessing which 34 of 143 they were.
+            /// </summary>
+            private readonly List<WorldTileCoord> _missCoords = new();
 
             private TileFingerprintPass(
                 StreamingNavMeshTileService owner,
@@ -102,6 +110,7 @@ namespace Zombera.World
 
                 var center = planarBounds.center;
                 var size = planarBounds.size;
+                var tileMiss = false;
                 foreach (var agentTypeId in agentTypeIds)
                 {
                     var fingerprint = NavMeshTileFingerprintRules.ComputeFingerprint(
@@ -117,12 +126,45 @@ namespace Zombera.World
                     var hit = _manifest.TryHit(
                         _owner.BuildNavMeshCacheAssetPath(coord, agentTypeId), fingerprint);
                     _decisions[agentTypeId] = hit;
-                    if (hit) Hits++;
-                    else Misses++;
+                    if (hit)
+                    {
+                        Hits++;
+                    }
+                    else
+                    {
+                        Misses++;
+                        tileMiss = true;
+                    }
                 }
+
+                if (tileMiss) _missCoords.Add(coord);
 
                 watch.Stop();
                 FingerprintMs += (float)watch.Elapsed.TotalMilliseconds;
+            }
+
+            /// <summary>
+            ///     The MISSed tiles as <c>x,z;x,z</c>, or <c>none</c> when every tile hit.
+            /// </summary>
+            /// <remarks>
+            ///     Deliberately parseable and space-free: the bake report is a single line of <c>token=value</c>
+            ///     pairs, so a value with spaces in it would truncate the token after it (and the parity probe reads
+            ///     tokens by scanning to the next space).
+            /// </remarks>
+            public string FormatMissTileCoords()
+            {
+                if (_missCoords.Count == 0) return "none";
+
+                var builder = new StringBuilder(_missCoords.Count * 9);
+                for (var i = 0; i < _missCoords.Count; i++)
+                {
+                    if (i > 0) builder.Append(';');
+                    builder.Append(_missCoords[i].X);
+                    builder.Append(',');
+                    builder.Append(_missCoords[i].Z);
+                }
+
+                return builder.ToString();
             }
 
             /// <summary>Records a cache asset this pass wrote, under the fingerprint already computed for its tile.</summary>
@@ -171,9 +213,12 @@ namespace Zombera.World
             public readonly int ManifestEntries;
             public readonly bool ManifestLoaded;
 
+            /// <summary>MISSed tile coordinates as <c>x,z;x,z</c>, or <c>none</c>.</summary>
+            public readonly string MissTileCoords;
+
             private TileFingerprintReport(
                 int hits, int misses, int weakFingerprints, float fingerprintMs,
-                int manifestEntries, bool manifestLoaded)
+                int manifestEntries, bool manifestLoaded, string missTileCoords)
             {
                 Hits = hits;
                 Misses = misses;
@@ -181,6 +226,7 @@ namespace Zombera.World
                 FingerprintMs = fingerprintMs;
                 ManifestEntries = manifestEntries;
                 ManifestLoaded = manifestLoaded;
+                MissTileCoords = missTileCoords;
             }
 
             /// <summary>Zeroed counters when this bake was not a cache-policy pipeline pass.</summary>
@@ -189,7 +235,7 @@ namespace Zombera.World
                     ? default
                     : new TileFingerprintReport(
                         pass.Hits, pass.Misses, pass.WeakFingerprints, pass.FingerprintMs,
-                        pass.ManifestEntryCount, pass.ManifestLoaded);
+                        pass.ManifestEntryCount, pass.ManifestLoaded, pass.FormatMissTileCoords());
         }
     }
 }

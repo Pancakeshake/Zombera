@@ -54,6 +54,13 @@ namespace Zombera.World
         /// <summary>World-space bounds of the REAL pieces, used for the distance test.</summary>
         public Bounds WorldBounds;
 
+        /// <summary>
+        ///     The manager that owns this group. Set when the group is registered, so a far/near swap can tell the
+        ///     manager which colliders it disabled for LOD - the one fact the NavMesh blocker registry needs to
+        ///     separate "disabled by distance" from "removed by a breach".
+        /// </summary>
+        public FenceProxyManager Owner;
+
         /// <summary>Whether the group is currently showing its proxy instead of its pieces.</summary>
         public bool IsFar { get; private set; }
 
@@ -74,6 +81,10 @@ namespace Zombera.World
             SetRenderersEnabled(!far);
             SetScriptsEnabled(!far);
             SetCollidersEnabled(!far);
+
+            // AFTER the collider flags: the manager's set must describe the state that is now true, because a
+            // NavMesh bake may run in the same frame and asks it whether a disabled collider is a breach.
+            if (Owner != null) Owner.ApplyColliderLodState(PieceColliders, far);
         }
 
         // Renderer, Collider and Behaviour each expose an `enabled` property but share no base

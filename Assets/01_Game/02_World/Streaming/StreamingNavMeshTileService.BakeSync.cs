@@ -43,7 +43,7 @@ namespace Zombera.World
             var planarBounds = BuildTileBounds(terrain, tile.WorldRectXZ);
             EnsureSceneObjectCachesFresh();
 
-            var sources = BuildNavMeshSources(terrain, planarBounds);
+            var sources = BuildNavMeshSources(terrain, planarBounds, coord);
             sourceCount = sources.Count;
             if (sourceCount == 0) return Complete(TileBakeOutcome.NoSources);
 
@@ -160,8 +160,13 @@ namespace Zombera.World
         /// The blocker pass is what makes a fence something a unit paths AROUND. It is additive and terrain stays
         /// primary: blockers only remove walkable area, they never add a surface to walk on.
         /// </summary>
-        private List<NavMeshBuildSource> BuildNavMeshSources(Terrain primaryTerrain, Bounds planarBounds)
+        private List<NavMeshBuildSource> BuildNavMeshSources(
+            Terrain primaryTerrain, Bounds planarBounds, WorldTileCoord coord)
         {
+            // c5b: the activation-independent registry. Built/revalidated before the blocker pass so a bake that
+            // starts after content was switched off still sees the blockers the world builder indexed.
+            EnsureBlockerRegistryForBake();
+
             var sources = _navMeshSourceBuffer;
             sources.Clear();
 
@@ -176,7 +181,7 @@ namespace Zombera.World
                     ref skipOutside);
                 if (includeAllowlistedTunnelFloorSources)
                     TryAddAllowlistedTunnelFloors(planarBounds, sources);
-                AppendNavMeshBlockerSources(sources, planarBounds);
+                AppendNavMeshBlockerSources(sources, planarBounds, coord);
                 return sources;
             }
 
@@ -197,7 +202,7 @@ namespace Zombera.World
             if (includeAllowlistedTunnelFloorSources)
                 TryAddAllowlistedTunnelFloors(planarBounds, sources);
 
-            AppendNavMeshBlockerSources(sources, planarBounds);
+            AppendNavMeshBlockerSources(sources, planarBounds, coord);
 
             return sources;
         }
@@ -218,7 +223,17 @@ namespace Zombera.World
                 var col = _tunnelFloorScratch[i];
                 if (col == null || col.sharedMesh == null)
                     continue;
-                if (!col.gameObject.activeInHierarchy)
+
+                // ACTIVATION IS DELIBERATELY NOT TESTED HERE. A tunnel floor is registered once, at placement, and
+                // its Collider keeps its own `enabled` flag when content streaming switches the tunnel root off.
+                // Skipping an inactive object is what let a later rebake cut the tunnel out of the NavMesh: the
+                // floor still exists, and an all-active pipeline bake emitted it. c5b restored layer-7 BLOCKERS on
+                // this principle; walkable tunnel floors are the same activation bug on a different source list.
+                //
+                // A DISABLED COLLIDER IS STILL EXCLUDED. `enabled == false` is how a removal is expressed elsewhere
+                // in the game (StructureNavMeshHost.TrackBroken sets exactly that), and a disabled collider never
+                // reached the all-active pipeline bake either, so including it would invent walkable ground.
+                if (!col.enabled)
                     continue;
 
                 sources.Add(new NavMeshBuildSource

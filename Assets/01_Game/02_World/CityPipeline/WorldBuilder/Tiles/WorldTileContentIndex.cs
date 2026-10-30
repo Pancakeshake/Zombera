@@ -32,6 +32,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Tiles
         // type, and the lists above are the asset of record.
         private Dictionary<WorldTileCoord, TileEntry> _byCoord;
 
+        /// <summary>
+        ///     Increments whenever the recorded MEMBERSHIP changes: configure, clear, add terrain/content/spanning.
+        ///     The NavMesh blocker registry rebuilds on a change of this value and does nothing otherwise, so it
+        ///     never polls.
+        /// </summary>
+        /// <remarks>
+        ///     Activation is deliberately NOT a change. Toggling a content root's active state does not alter which
+        ///     colliders belong to the tile - the registry is activation-independent by design - so a version bump
+        ///     there would rebuild a 50k-collider registry on every streaming pass for no new information.
+        /// </remarks>
+        public int Version { get; private set; }
+
         /// <summary>World XZ of the min corner of tile (0,0).</summary>
         public Vector2 OriginXZ => _originXZ;
 
@@ -140,6 +152,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Tiles
             Clear();
             _originXZ = originXZ;
             if (tileSizeMeters > 0f) { _tileSizeMeters = tileSizeMeters; }
+            Version++;
         }
 
         /// <summary>Forgets every assignment. The origin and tile size are kept.</summary>
@@ -148,6 +161,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Tiles
             _tiles.Clear();
             _spanning.Clear();
             _byCoord = null;
+            Version++;
         }
 
         /// <summary>Tile containing a world position, by flooring the offset from the origin.</summary>
@@ -177,6 +191,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Tiles
         {
             if (terrainObject == null) { return; }
             GetOrCreateTile(coord).Terrains.Add(terrainObject);
+            Version++;
         }
 
         /// <summary>Adds a content object to a tile. Same no-duplicate-check contract as AddTerrain.</summary>
@@ -184,6 +199,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Tiles
         {
             if (contentObject == null) { return; }
             GetOrCreateTile(coord).Content.Add(contentObject);
+            Version++;
         }
 
         /// <summary>Adds an object that crosses tile seams; it is tested by its own bounds, not by a tile.</summary>
@@ -191,6 +207,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Tiles
         {
             if (spanningObject == null) { return; }
             _spanning.Add(new SpanningEntry(spanningObject, worldBoundsXZ));
+            Version++;
         }
 
         /// <summary>

@@ -358,6 +358,11 @@ namespace Zombera.World
             // edited (this class is deliberately not [ExecuteAlways]), so force them before baking.
             EnsureSceneObjectCachesFresh(force: true);
 
+            // c5b: a pipeline pass rebuilds the activation-independent blocker registry (a regeneration leaves old
+            // references dead) and starts the pass's registry-only counter at zero.
+            RebuildBlockerRegistryForPipelinePass();
+            _passRegistryOnlySources = 0;
+
             // AFTER the forced refresh, never before it: on a scene-edited component the agent cache is empty until
             // this call, and a submerged tile's cache asset is named per agent type - resolving the ids early would
             // delete nothing (or the wrong file) on exactly the world-build path this exists for.
@@ -453,19 +458,22 @@ namespace Zombera.World
                 // so the finally below only writes when the loop threw. The save moved BELOW the prune (and below the
                 // report) so it is one write per pass, and so the manifest can carry the report text itself.
                 var failures = missingTerrain + noSources + noInstances + notContentReady;
-                var pruned = PruneAfterPipelineBake(
-                    bypassed, timedOut, failures, requested, catalogCount, out var pruneSkipReason);
+                var diagnostics = CapturePipelinePassDiagnostics(
+                    bypassed, timedOut, failures, requested, catalogCount, baked);
                 var fingerprints = TileFingerprintReport.Capture(fingerprintPass);
 
                 var report = new EditorBakeReport(
                     requested, alreadyReady, baked, submergedSkipped, missingTerrain,
                     noSources, noInstances, notContentReady, timedOut,
-                    trianglesBefore, AggregateNavMeshTriangles(),
+                    trianglesBefore, diagnostics.TrianglesAfterBake,
                     CachedTileReadsBypassed - cacheReadsBefore,
                     WrittenCacheAssetCount - cacheWrittenBefore,
-                    submergedCacheDeleted, pruned, pruneSkipReason,
+                    submergedCacheDeleted, diagnostics.Pruned, diagnostics.PruneSkipReason,
                     fingerprints.Hits, fingerprints.Misses, fingerprints.WeakFingerprints,
-                    fingerprints.FingerprintMs, fingerprints.ManifestEntries, fingerprints.ManifestLoaded);
+                    fingerprints.FingerprintMs, fingerprints.ManifestEntries, fingerprints.ManifestLoaded,
+                    diagnostics.TrianglesBeforePrune, diagnostics.SumPerTileLiveTris,
+                    BlockerRegistryColliderCount, _passRegistryOnlySources,
+                    fingerprints.MissTileCoords);
 
                 // c3: the manifest records whether THIS pass was complete, so a later player build can refuse a cache
                 // that was left half-built. A SCOPED pass counts as complete: it does not regenerate tiles outside
