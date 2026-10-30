@@ -86,10 +86,16 @@ Each of these cost a run. They apply to every brief.
   by "looks related" killed a different chat's work.
 - **Write the brief with the Write tool, not a shell heredoc.** Backslashes in Windows paths were
   mangled (`A:\Zombera\artifacts\remesh` became `A:\Zomberartifactsemesh`) by two layers of escaping.
-- **The bridge writes nothing until the run ends.** A long run looks frozen. Always pass
-  `-TimeoutSec` sized for the job (trivial 30-60, Blender stage 300-420). At the cap it kills only
-  the `dsh` node process: the report is lost and child processes may be orphaned. Check the process
-  tree (`Get-CimInstance Win32_Process`) before assuming it is clean.
+- **Watch a run through `events.ndjson`.** It is written live in the run directory; the other evidence
+  files appear at the end. Always pass `-TimeoutSec` sized for the job (trivial 30-60, Blender stage
+  300-420). At the cap the bridge stops the `dsh` process chain by PID and exits 2, so `-Continue` resumes.
+- **Dead starts are handled for you.** A `dsh` with no first event in `-StartCapSec` (default 180), or a
+  batch task host that has not launched `dsh` in `-HostCapSec` (default 60), is stopped by PID and launched
+  again, `-StartRetries` times (default 1). After that the record says `startHung: true`, exit 2: nothing
+  ran, so send the same task again. No watcher of your own is needed.
+- **Never name a variable `$input` in a bridge script**, even in code that never runs. PowerShell then
+  blocks on stdin before running the script. The Bash tool leaves stdin open when a command contains a
+  heredoc, and that is what hung every "first dispatch". `tests/Test-DeepSeekBridge.ps1` checks for it.
 - **Judge success from files on disk, never the exit code.** `run_clothes_source_remesh.ps1` exits 0
   when a garment fails. The bridge itself exits 0 on a DeepSeek "success" that describes a failure
   correctly, which is fine, but read what it says. Use `last-batch.txt`, the stage logs, and the

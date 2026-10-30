@@ -14,12 +14,23 @@
 
     Every run leaves its evidence under artifacts/agent-bridge/<stamp>/:
         task.txt       the task exactly as sent
-        events.ndjson  the raw --json stream
+        events.ndjson  the raw --json stream, written as it arrives
         stderr.txt     dsh diagnostics (reasoning deltas)
         final.txt      the answer
         summary.txt    the human-readable trace
 
-    Exit codes: 0 answered, 1 dsh failed, 2 timed out, 3 bridge/config error.
+    Start check: a dsh that has produced no event within -StartCapSec is dead.
+    Its process chain is stopped by PID and it is launched again, up to
+    -StartRetries times. Once the first event has arrived the check is over, and
+    only -TimeoutSec applies, so a long quiet run is never touched.
+
+    Do not name a variable `$input` anywhere in this script, even in code that
+    never runs. In a [CmdletBinding()] script PowerShell then reads stdin to
+    end-of-file before running the first line, so a caller whose stdin stays
+    open hangs here with no run dir.
+
+    Exit codes: 0 answered, 1 dsh failed, 2 timed out (including a dead start),
+    3 bridge/config error.
 
 .PARAMETER Task
     The task text. Everything not bound to a named parameter is joined with
@@ -58,6 +69,16 @@ param(
 
     [int] $TimeoutSec = 1200,
 
+    # Seconds dsh gets to produce its first event. 0 turns the start check off.
+    # Measured over 1140 runs: median 9 s, slowest 77 s, under load.
+    [int] $StartCapSec = 180,
+
+    # Extra launches after a dead start.
+    [int] $StartRetries = 1,
+
+    # Appended with each start-up stage, so the batch runner can see this host is alive.
+    [string] $StartMarker,
+
     # Machine-readable single-record output, for the batch fan-out runner. Keeps
     # stdout to one bounded JSON object instead of the full answer.
     [switch] $ResultJson,
@@ -68,6 +89,20 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Write-StartStage([string] $Stage) {
+    if (-not $StartMarker) { return }
+    # Retried, because a lost stage would make the batch runner stop a healthy host.
+    for ($try = 0; $try -lt 40; $try++) {
+        try {
+            [System.IO.File]::AppendAllText($StartMarker, ("{0:o} {1} pid={2}`r`n" -f (Get-Date), $Stage, $PID))
+            return
+        }
+        catch { Start-Sleep -Milliseconds 50 }
+    }
+}
+
+Write-StartStage 'script-body'
 
 function Write-Trace([string] $Message) {
     [Console]::Error.WriteLine($Message)
@@ -81,6 +116,30 @@ function Fail([string] $Message, [int] $Code) {
 function Quote-Arg([string] $Value) {
     if ($Value -match '[\s"]') { return '"' + ($Value -replace '"', '\"') + '"' }
     return $Value
+}
+
+# Stops a process and everything it started, children first, by PID only: the
+# user may have their own node, dsh web or blender running. A child older than
+# its parent is a reused PID, not a child. Same function in Invoke-DeepSeekBatch.ps1.
+function Stop-ProcessChain([int] $RootPid) {
+    $all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
+    $root = $all | Where-Object { $_.ProcessId -eq $RootPid } | Select-Object -First 1
+    if (-not $root) { return @() }
+    $chain = New-Object System.Collections.ArrayList
+    $queue = New-Object System.Collections.Queue
+    $queue.Enqueue($root)
+    while ($queue.Count -gt 0) {
+        $parent = $queue.Dequeue()
+        [void]$chain.Add([int]$parent.ProcessId)
+        foreach ($p in $all) {
+            if ($p.ParentProcessId -eq $parent.ProcessId -and $p.CreationDate -ge $parent.CreationDate) { $queue.Enqueue($p) }
+        }
+    }
+    $chain.Reverse()
+    foreach ($id in $chain) {
+        try { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } catch { }
+    }
+    return @($chain)
 }
 
 # --- resolve the dsh entry point ------------------------------------------------
@@ -128,6 +187,7 @@ $runDir = Join-Path $bridgeRoot ((Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $P
 $null = New-Item -ItemType Directory -Path $runDir -Force
 $lastSessionFile = Join-Path $bridgeRoot 'last-session.txt'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText((Join-Path $runDir 'task.txt'), $taskText, $utf8)
 
 if (-not $SessionId -and $Continue -and (Test-Path $lastSessionFile)) {
     $SessionId = (Get-Content $lastSessionFile -Raw).Trim()
@@ -138,52 +198,121 @@ if (-not $SessionId -and $Continue -and (Test-Path $lastSessionFile)) {
 $dshArgs = @('--profile', 'headless', '--json')
 if ($SessionId) { $dshArgs += @('--session-id', $SessionId) }
 
-$psi = New-Object System.Diagnostics.ProcessStartInfo
-$psi.FileName = $node.Source
-$psi.Arguments = ((@($DshEntry) + $dshArgs) | ForEach-Object { Quote-Arg $_ }) -join ' '
-$psi.WorkingDirectory = $WorkDir
-$psi.UseShellExecute = $false
-$psi.CreateNoWindow = $true
-$psi.RedirectStandardInput = $true
-$psi.RedirectStandardOutput = $true
-$psi.RedirectStandardError = $true
-$psi.EnvironmentVariables['DSH_PERMISSION_MODE'] = $PermissionMode
-
 Write-Trace "[mode] $PermissionMode"
 
-$proc = New-Object System.Diagnostics.Process
-$proc.StartInfo = $psi
-$null = $proc.Start()
+$eventsWriter = New-Object System.IO.StreamWriter((Join-Path $runDir 'events.ndjson'), $false, $utf8)
+$eventsWriter.NewLine = "`n"
+$eventsWriter.AutoFlush = $true
+$stdoutLines = New-Object System.Text.StringBuilder
 
-$stdoutTask = $proc.StandardOutput.ReadToEndAsync()
-$stderrTask = $proc.StandardError.ReadToEndAsync()
+function Start-Dsh {
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $node.Source
+    $psi.Arguments = ((@($DshEntry) + $dshArgs) | ForEach-Object { Quote-Arg $_ }) -join ' '
+    $psi.WorkingDirectory = $WorkDir
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.EnvironmentVariables['DSH_PERMISSION_MODE'] = $PermissionMode
 
-$launchedAt = Get-Date
-try {
-    $proc.StandardInput.Write($taskText)
-    $proc.StandardInput.Close()
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    $null = $proc.Start()
+    Write-StartStage "dsh-launched node=$($proc.Id)"
+
+    return @{
+        proc       = $proc
+        startedAt  = Get-Date
+        lineTask   = $proc.StandardOutput.ReadLineAsync()
+        stderrTask = $proc.StandardError.ReadToEndAsync()
+        # Async, because a dsh that never reads stdin must not stall the checks below.
+        stdinTask  = $proc.StandardInput.WriteAsync($taskText)
+        stdinOpen  = $true
+        sawEvent   = $false
+        atEnd      = $false
+    }
 }
-catch {
+
+function Close-DshStdin($run) {
+    if (-not $run.stdinOpen -or -not $run.stdinTask.IsCompleted) { return }
     # A process that exits before reading stdin has already failed; the exit
     # code and stderr below are the real diagnosis.
+    try { $run.proc.StandardInput.Close() } catch { }
+    $run.stdinOpen = $false
 }
 
-$timedOut = -not $proc.WaitForExit($TimeoutSec * 1000)
-if ($timedOut) {
-    try { $proc.Kill() } catch { }
+# Takes every line already read. Returns whether any arrived.
+function Read-DshEvents($run) {
+    $got = $false
+    while (-not $run.atEnd -and $run.lineTask.IsCompleted) {
+        $line = $null
+        try { $line = $run.lineTask.GetAwaiter().GetResult() } catch { }
+        if ($null -eq $line) { $run.atEnd = $true; break }
+        $eventsWriter.WriteLine($line)
+        [void]$stdoutLines.Append($line).Append("`n")
+        if (-not $run.sawEvent) {
+            $run.sawEvent = $true
+            Write-StartStage ('first-event after {0:n1}s' -f ((Get-Date) - $run.startedAt).TotalSeconds)
+        }
+        $got = $true
+        $run.lineTask = $run.proc.StandardOutput.ReadLineAsync()
+    }
+    return $got
 }
-$proc.WaitForExit()
 
-try { $stdout = $stdoutTask.GetAwaiter().GetResult() } catch { $stdout = '' }
-try { $stderr = $stderrTask.GetAwaiter().GetResult() } catch { $stderr = '' }
-$exitCode = $proc.ExitCode
+# Returns 'exited', 'timeout' or 'dead-start'.
+function Wait-Dsh($run) {
+    while ($true) {
+        Close-DshStdin $run
+        $got = Read-DshEvents $run
+        if ($run.proc.HasExited) { return 'exited' }
+        $age = ((Get-Date) - $run.startedAt).TotalSeconds
+        if ($StartCapSec -gt 0 -and -not $run.sawEvent -and $age -ge $StartCapSec) { return 'dead-start' }
+        if ($age -ge $TimeoutSec) { return 'timeout' }
+        if (-not $got) { Start-Sleep -Milliseconds 100 }
+    }
+}
+
+# A child of dsh can outlive it and hold its pipes open forever, so reading to
+# end-of-file is bounded: give up after 5 s with nothing new.
+function Complete-DshOutput($run) {
+    $lastData = Get-Date
+    while (-not $run.atEnd -and ((Get-Date) - $lastData).TotalSeconds -lt 5) {
+        if (Read-DshEvents $run) { $lastData = Get-Date } else { Start-Sleep -Milliseconds 50 }
+    }
+    try { if ($run.stderrTask.Wait(3000)) { return $run.stderrTask.Result } } catch { }
+    return ''
+}
+
+$launchedAt = Get-Date
+$startAttempts = 0
+$startHung = $false
+$timedOut = $false
+$stderr = ''
+$stopped = @()
+while ($true) {
+    $startAttempts++
+    $run = Start-Dsh
+    $outcome = Wait-Dsh $run
+    if ($outcome -ne 'exited') { $stopped = Stop-ProcessChain $run.proc.Id }
+    $null = $run.proc.WaitForExit(5000)
+    $stderr = Complete-DshOutput $run
+    $exitCode = if ($run.proc.HasExited) { $run.proc.ExitCode } else { -1 }
+    # Dispose blocks on a read still pending, which is what a surviving child causes.
+    if ($run.atEnd -and $run.stderrTask.IsCompleted) { $run.proc.Dispose() }
+
+    if ($outcome -eq 'timeout') { $timedOut = $true; break }
+    if ($outcome -eq 'exited') { break }
+    Write-Trace "[start] no event from dsh in ${StartCapSec}s (attempt $startAttempts); stopped PIDs $($stopped -join ',')"
+    if ($startAttempts -gt $StartRetries) { $timedOut = $true; $startHung = $true; break }
+}
 $elapsed = [math]::Round(((Get-Date) - $launchedAt).TotalSeconds, 1)
-$proc.Dispose()
+$eventsWriter.Dispose()
 
-$eventsFile = Join-Path $runDir 'events.ndjson'
-[System.IO.File]::WriteAllText($eventsFile, $stdout, $utf8)
+$stdout = $stdoutLines.ToString()
 [System.IO.File]::WriteAllText((Join-Path $runDir 'stderr.txt'), $stderr, $utf8)
-[System.IO.File]::WriteAllText((Join-Path $runDir 'task.txt'), $taskText, $utf8)
 
 # --- summarize ------------------------------------------------------------------
 $summary = New-Object System.Collections.Generic.List[string]
@@ -192,6 +321,7 @@ $summary.Add("workdir: $WorkDir")
 $summary.Add("mode: $PermissionMode")
 $summary.Add("elapsed: ${elapsed}s")
 $summary.Add("exit: $exitCode")
+if ($startAttempts -gt 1) { $summary.Add("start attempts: $startAttempts") }
 
 $finalText = ''
 $newSession = $null
@@ -207,10 +337,10 @@ foreach ($line in ($stdout -split "`r?`n")) {
         'tool_call' {
             $toolCount++
             if ($e.input -and $e.input.file_path) { $files += [string]$e.input.file_path }
-            $input = ''
-            if ($e.input) { $input = ($e.input | ConvertTo-Json -Compress -Depth 3) }
-            if ($input.Length -gt 160) { $input = $input.Substring(0, 160) + '...' }
-            $summary.Add("[$toolCount] $($e.tool) $input")
+            $toolArgs = ''
+            if ($e.input) { $toolArgs = ($e.input | ConvertTo-Json -Compress -Depth 3) }
+            if ($toolArgs.Length -gt 160) { $toolArgs = $toolArgs.Substring(0, 160) + '...' }
+            $summary.Add("[$toolCount] $($e.tool) $toolArgs")
         }
         'error' { $errors += "$($e.message)" }
         'final' { $finalText = "$($e.text)" }
@@ -218,6 +348,7 @@ foreach ($line in ($stdout -split "`r?`n")) {
     }
 }
 
+if ($startHung) { $errors += "dead start: no event from dsh in ${StartCapSec}s on all $startAttempts attempt(s)" }
 if ($newSession) { [System.IO.File]::WriteAllText($lastSessionFile, $newSession, $utf8) }
 foreach ($err in $errors) { $summary.Add("error: $err") }
 $summary.Add("run: $runDir")
@@ -232,8 +363,12 @@ foreach ($line in $summary) {
 }
 
 $finalExit = 0
-if ($timedOut) {
-    Write-Trace "bridge: timed out after ${TimeoutSec}s; resume with -Continue"
+if ($startHung) {
+    Write-Trace "bridge: dsh never started after $startAttempts attempt(s); nothing ran, so send the same task again"
+    $finalExit = 2
+}
+elseif ($timedOut) {
+    Write-Trace "bridge: timed out after ${TimeoutSec}s; stopped PIDs $($stopped -join ','); resume with -Continue"
     $finalExit = 2
 }
 elseif ($exitCode -ne 0) {
@@ -258,16 +393,18 @@ if ($ResultJson) {
     if ($bounded.Length -gt $MaxFinalChars) { $bounded = $bounded.Substring(0, $MaxFinalChars) + '...' }
 
     $record = [ordered]@{
-        ok           = ($finalExit -eq 0)
-        exitCode     = $finalExit
-        timedOut     = [bool]$timedOut
-        elapsedSec   = $elapsed
-        sessionId    = $newSession
-        toolCalls    = $toolCount
-        filesWritten = @($relativeFiles)
-        final        = $bounded
-        errors       = @($errors)
-        runDir       = $runDir
+        ok            = ($finalExit -eq 0)
+        exitCode      = $finalExit
+        timedOut      = [bool]$timedOut
+        startHung     = [bool]$startHung
+        startAttempts = $startAttempts
+        elapsedSec    = $elapsed
+        sessionId     = $newSession
+        toolCalls     = $toolCount
+        filesWritten  = @($relativeFiles)
+        final         = $bounded
+        errors        = @($errors)
+        runDir        = $runDir
     }
     [Console]::Out.WriteLine(($record | ConvertTo-Json -Compress -Depth 5))
     exit $finalExit

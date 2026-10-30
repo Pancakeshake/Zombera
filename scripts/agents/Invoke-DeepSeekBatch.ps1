@@ -23,7 +23,11 @@
     to -MaxParallel. stdout carries the NDJSON records; stderr carries the human
     digest and warnings.
 
-    Evidence: <OutDir>/tasks/<id>/brief.md and results.ndjson,
+    Start check: a task host that has not launched dsh within -HostCapSec is dead.
+    Its process chain is stopped by PID and it is launched again, up to
+    -StartRetries times. Once dsh is launched, the bridge's own check takes over.
+
+    Evidence: <OutDir>/tasks/<id>/brief.md, start-<attempt>.log and results.ndjson,
               <OutDir>/changes.txt (working-tree delta this batch produced).
 
 .EXAMPLE
@@ -40,6 +44,15 @@ param(
 
     [int] $TimeoutSec = 1200,
 
+    # Seconds a task host gets to launch dsh. 0 turns this check off.
+    [int] $HostCapSec = 60,
+
+    # Passed to the bridge: seconds dsh gets to produce its first event.
+    [int] $StartCapSec = 180,
+
+    # Extra launches after a dead start, at each level.
+    [int] $StartRetries = 1,
+
     [int] $MaxFinalChars = 500,
 
     [string] $OutDir,
@@ -54,6 +67,30 @@ function Write-Trace([string] $Message) { [Console]::Error.WriteLine($Message) }
 function Quote-Arg([string] $Value) {
     if ($Value -match '[\s"]') { return '"' + ($Value -replace '"', '\"') + '"' }
     return $Value
+}
+
+# Stops a process and everything it started, children first, by PID only: the
+# user may have their own node, dsh web or blender running. A child older than
+# its parent is a reused PID, not a child. Same function in Invoke-DeepSeek.ps1.
+function Stop-ProcessChain([int] $RootPid) {
+    $all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
+    $root = $all | Where-Object { $_.ProcessId -eq $RootPid } | Select-Object -First 1
+    if (-not $root) { return @() }
+    $chain = New-Object System.Collections.ArrayList
+    $queue = New-Object System.Collections.Queue
+    $queue.Enqueue($root)
+    while ($queue.Count -gt 0) {
+        $parent = $queue.Dequeue()
+        [void]$chain.Add([int]$parent.ProcessId)
+        foreach ($p in $all) {
+            if ($p.ParentProcessId -eq $parent.ProcessId -and $p.CreationDate -ge $parent.CreationDate) { $queue.Enqueue($p) }
+        }
+    }
+    $chain.Reverse()
+    foreach ($id in $chain) {
+        try { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } catch { }
+    }
+    return @($chain)
 }
 
 if (-not (Test-Path $WorkDir)) { throw "work directory does not exist: $WorkDir" }
@@ -117,25 +154,35 @@ $before = Get-TreeState
 Write-Trace "[batch] $($tasks.Count) task(s), max $MaxParallel in parallel, $OutDir"
 
 # --- launch ---------------------------------------------------------------------
-function Start-Task($task, $exe, $bridge, $workdir, $timeout, $maxFinal) {
-    $briefPath = Join-Path (Join-Path (Join-Path $OutDir 'tasks') $task.id) 'brief.md'
+function Start-Task($task, $exe, $bridge, $workdir, $timeout, $maxFinal, [int] $attempt = 1) {
+    $taskDir = Join-Path (Join-Path $OutDir 'tasks') $task.id
+    $briefPath = Join-Path $taskDir 'brief.md'
+    $marker = Join-Path $taskDir "start-$attempt.log"
     $args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $bridge,
               '-TaskFile', $briefPath, '-WorkDir', $workdir, '-ResultJson',
-              '-TimeoutSec', "$timeout", '-MaxFinalChars', "$maxFinal")
+              '-TimeoutSec', "$timeout", '-MaxFinalChars', "$maxFinal",
+              '-StartCapSec', "$StartCapSec", '-StartRetries', "$StartRetries", '-StartMarker', $marker)
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $exe
     $psi.Arguments = (($args | ForEach-Object { Quote-Arg $_ }) -join ' ')
     $psi.WorkingDirectory = $workdir
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
+    $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
 
     $proc = New-Object System.Diagnostics.Process
     $proc.StartInfo = $psi
     $null = $proc.Start()
+    # A task host has nothing to read, and must not inherit an open stdin from the caller.
+    $proc.StandardInput.Close()
     return [pscustomobject]@{
         id = $task.id
+        task = $task
+        attempt = $attempt
+        marker = $marker
+        hostReady = $false
         proc = $proc
         outTask = $proc.StandardOutput.ReadToEndAsync()
         errTask = $proc.StandardError.ReadToEndAsync()
@@ -144,13 +191,36 @@ function Start-Task($task, $exe, $bridge, $workdir, $timeout, $maxFinal) {
     }
 }
 
+# Shares the file for writing, so this poll can never block the host's own append.
+function Read-StartMarker([string] $Path) {
+    if (-not (Test-Path $Path)) { return '' }
+    try {
+        $stream = New-Object System.IO.FileStream($Path, 'Open', 'Read', 'ReadWrite')
+        try { return (New-Object System.IO.StreamReader($stream)).ReadToEnd() } finally { $stream.Dispose() }
+    }
+    catch { return '' }
+}
+
+# True once the task host has been silent past its cap without launching dsh.
+function Test-HostDead($run) {
+    if ($HostCapSec -le 0 -or $run.hostReady) { return $false }
+    if ((Read-StartMarker $run.marker) -match 'dsh-launched') { $run.hostReady = $true; return $false }
+    return ((Get-Date) - $run.started).TotalSeconds -gt $HostCapSec
+}
+
+function Get-TaskText($streamTask) {
+    # Bounded: an orphan that inherited this pipe must not stall the whole batch.
+    try { if ($streamTask.Wait(3000)) { return $streamTask.Result } } catch { }
+    return ''
+}
+
 function Complete-Task($run) {
-    $stdout = ''; $stderrText = ''
-    try { $stdout = $run.outTask.GetAwaiter().GetResult() } catch { }
-    try { $stderrText = $run.errTask.GetAwaiter().GetResult() } catch { }
+    $stdout = Get-TaskText $run.outTask
+    $stderrText = Get-TaskText $run.errTask
     $run.proc.WaitForExit(3000) | Out-Null
-    $procExit = $run.proc.ExitCode
-    $run.proc.Dispose()
+    $procExit = if ($run.proc.HasExited) { $run.proc.ExitCode } else { -1 }
+    # Dispose blocks on a read still pending, which is what a surviving child causes.
+    if ($run.outTask.IsCompleted -and $run.errTask.IsCompleted) { $run.proc.Dispose() }
 
     $jsonLine = $stdout -split "`r?`n" | Where-Object { $_.Trim().StartsWith('{') } | Select-Object -Last 1
     $rec = $null
@@ -176,12 +246,28 @@ function Complete-Task($run) {
         sessionId    = $rec.sessionId
         errors       = @($rec.errors)
         runDir       = $rec.runDir
+        startHung    = [bool]$rec.startHung
+    }
+}
+
+# The dead-start record: exit code 2 keeps its meaning, timed out.
+function New-DeadHostRecord($run) {
+    return [ordered]@{
+        id = $run.id; ok = $false; exitCode = 2
+        elapsedSec = [math]::Round(((Get-Date) - $run.started).TotalSeconds, 1); toolCalls = 0
+        filesWritten = @(); final = ''
+        errors = @("dead start: task host did not launch dsh in ${HostCapSec}s on all $($run.attempt) attempt(s)")
+        sessionId = $null; runDir = $null; startHung = $true
     }
 }
 
 $pending = @($tasks)
 $running = New-Object System.Collections.ArrayList
 $results = New-Object System.Collections.ArrayList
+
+# A dead start can use its caps before the real run begins, so they extend the
+# last-resort kill. The bridge's own -TimeoutSec is still what ends a long run.
+$killAfterSec = $TimeoutSec + 30 + ($StartCapSec * ($StartRetries + 1))
 
 while ($pending.Count -gt 0 -or $running.Count -gt 0) {
     while ($running.Count -lt $MaxParallel -and $pending.Count -gt 0) {
@@ -196,8 +282,20 @@ while ($pending.Count -gt 0 -or $running.Count -gt 0) {
     $still = New-Object System.Collections.ArrayList
     foreach ($run in $running) {
         $finished = $run.proc.HasExited
-        if (-not $finished -and -not $run.killed -and ((Get-Date) - $run.started).TotalSeconds -gt ($TimeoutSec + 30)) {
-            try { $run.proc.Kill() } catch { }
+        if (-not $finished -and (Test-HostDead $run)) {
+            $stopped = Stop-ProcessChain $run.proc.Id
+            Write-Trace "[batch] start check: $($run.id) host did not launch dsh in ${HostCapSec}s (attempt $($run.attempt)); stopped PIDs $($stopped -join ',')"
+            if ($run.attempt -le $StartRetries) {
+                [void]$still.Add((Start-Task $run.task $psExe $BridgeScript $WorkDir $TimeoutSec $MaxFinalChars ($run.attempt + 1)))
+                continue
+            }
+            $record = New-DeadHostRecord $run
+            [void]$results.Add($record)
+            Write-Trace ("[batch] <- {0} FAILED (2) in {1}s, dead start" -f $record.id, $record.elapsedSec)
+            continue
+        }
+        if (-not $finished -and -not $run.killed -and ((Get-Date) - $run.started).TotalSeconds -gt $killAfterSec) {
+            $null = Stop-ProcessChain $run.proc.Id
             $run.killed = $true
             $finished = $true
         }
