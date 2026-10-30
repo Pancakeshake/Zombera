@@ -139,6 +139,24 @@ namespace Zombera.World
         private readonly List<int> _cachedTileAgentTypeScratch = new(4);
 
         /// <summary>
+        ///     Whether THIS tile/agent cache read must be refused.
+        /// </summary>
+        /// <remarks>
+        ///     A c2 fingerprint pass answers per agent type: a HIT allows the ordinary read (which still checks the
+        ///     cached bounds), a MISS refuses it so the tile is rebuilt and its entry rewritten. Outside such a pass -
+        ///     which is every runtime bake - the pass-wide c1 flag applies, and at runtime that flag is false, so this
+        ///     is exactly the pre-c2 cache path.
+        /// </remarks>
+        private bool ShouldBypassCacheForAgent(int agentTypeId)
+        {
+#if UNITY_EDITOR
+            var pass = _tileFingerprintPass;
+            if (pass != null && pass.TryGetDecision(agentTypeId, out var hit)) return !hit;
+#endif
+            return _bypassNavMeshCacheReads;
+        }
+
+        /// <summary>
         ///     Loads the cached bake for one tile and agent type, or null when there is none for the current
         ///     geometry and settings.
         /// </summary>
@@ -147,8 +165,22 @@ namespace Zombera.World
         ///     returns null for a name that does not exist, which is the intended path on a cache miss, so a miss
         ///     costs one failed lookup and nothing else.
         /// </remarks>
-        private NavMeshData TryLoadCachedTileNavMesh(WorldTileCoord coord, int agentTypeId, Bounds expectedBounds)
+        private NavMeshData TryLoadCachedTileNavMesh(WorldTileCoord coord, int agentTypeId, Bounds expectedBounds) =>
+            TryLoadCachedTileNavMesh(coord, agentTypeId, expectedBounds, _bypassNavMeshCacheReads);
+
+        /// <summary>The same read, with the bypass decided by the caller (a fingerprint pass answers per agent).</summary>
+        private NavMeshData TryLoadCachedTileNavMesh(
+            WorldTileCoord coord, int agentTypeId, Bounds expectedBounds, bool bypassed)
         {
+            // CHECKED BEFORE THE MISS COUNTER, ON PURPOSE. A pipeline bake refusing the cache is not a miss: the
+            // cache may hold a perfectly good entry, it is simply older than the world being built. Counting it as a
+            // miss would make the pipeline's own diagnostics report the cache as broken rather than bypassed.
+            if (bypassed)
+            {
+                _cachedTileReadsBypassed++;
+                return null;
+            }
+
             if (!useBakedNavMeshCache) return null;
 
             var path = BuildNavMeshCacheResourcePath(coord, agentTypeId);
@@ -268,16 +300,36 @@ namespace Zombera.World
 
         public int CachedTileRejections => cachedTileRejected;
 
+        /// <summary>Cache reads the world-build pipeline refused, because it must bake fresh rather than reuse.</summary>
+        /// <remarks>
+        ///     Separate from <see cref="CachedTileMisses" /> so a pipeline bake cannot be read as "the cache is
+        ///     empty". A bypassing pass should report a bypass count equal to the number of agent-type lookups it
+        ///     attempted and a miss count of zero.
+        /// </remarks>
+        public int CachedTileReadsBypassed => _cachedTileReadsBypassed;
+
         /// <summary>Clears the hit/miss counters so one measurement is not contaminated by an earlier pass.</summary>
         public void ResetNavMeshCacheCounters()
         {
             cachedTileHits = 0;
             cachedTileMisses = 0;
             cachedTileRejected = 0;
+            _cachedTileReadsBypassed = 0;
         }
+
+        /// <summary>
+        ///     When true <see cref="TryLoadCachedTileNavMesh" /> refuses every read, so the caller builds with Recast.
+        /// </summary>
+        /// <remarks>
+        ///     NON-SERIALIZED and set only by the world-build pipeline's synchronous bake, which clears it in a
+        ///     finally. A serialized flag would be a second source of truth for a decision that is true for exactly
+        ///     one method call; keeping it a transient field means it cannot be left on in a saved scene.
+        /// </remarks>
+        private bool _bypassNavMeshCacheReads;
 
         private int cachedTileHits;
         private int cachedTileMisses;
         private int cachedTileRejected;
+        private int _cachedTileReadsBypassed;
     }
 }

@@ -37,11 +37,8 @@ namespace Zombera.World
             if (!useBakedNavMeshCache) return null;
             if (data == null) return null;
 
-            var fileName = Path.GetFileName(BuildNavMeshCacheResourcePath(coord, agentTypeId)) + ".asset";
-            var directory = NavMeshCacheAssetRoot;
-            EnsureAssetFolder(directory);
-
-            var assetPath = directory + "/" + fileName;
+            EnsureAssetFolder(NavMeshCacheAssetRoot);
+            var assetPath = BuildNavMeshCacheAssetPath(coord, agentTypeId);
 
             // An existing asset at this exact name is the same tile, agent type and settings hash, so it is a
             // rewrite of identical content. Replacing it keeps the resource name stable and avoids a duplicate.
@@ -50,7 +47,38 @@ namespace Zombera.World
 
             AssetDatabase.CreateAsset(data, assetPath);
             writtenCacheAssetPaths.Add(assetPath);
+
+            // c2: remember this asset's identity against the fingerprint the pass computed for this tile/agent, so the
+            // NEXT pipeline bake can call it a HIT. No pass (a runtime bake under the editor) writes nothing here.
+            _tileFingerprintPass?.RecordWritten(assetPath, agentTypeId);
             return assetPath;
+        }
+
+        /// <summary>
+        ///     The asset path one tile and agent type occupies in THIS session's settings generation.
+        /// </summary>
+        /// <remarks>
+        ///     The single place the write path and the delete path agree on a name, so a submerged tile's stale
+        ///     entry cannot be deleted under a subtly different path from the one that would have been written.
+        /// </remarks>
+        private string BuildNavMeshCacheAssetPath(WorldTileCoord coord, int agentTypeId)
+        {
+            var fileName = Path.GetFileName(BuildNavMeshCacheResourcePath(coord, agentTypeId)) + ".asset";
+            return NavMeshCacheAssetRoot + "/" + fileName;
+        }
+
+        /// <summary>
+        ///     Deletes this session's cached asset for one tile and agent type, if it exists. True when a file went.
+        /// </summary>
+        private bool DeleteCurrentGenerationCachedTileNavMesh(WorldTileCoord coord, int agentTypeId)
+        {
+            var assetPath = BuildNavMeshCacheAssetPath(coord, agentTypeId);
+            if (AssetDatabase.LoadAssetAtPath<NavMeshData>(assetPath) == null) return false;
+            if (!AssetDatabase.DeleteAsset(assetPath)) return false;
+
+            // The manifest must not keep describing a file that is gone: a submerged tile has no entry to hit.
+            _tileFingerprintPass?.ForgetAsset(assetPath);
+            return true;
         }
 
         /// <summary>Creates a nested asset folder, one level at a time, as AssetDatabase requires.</summary>
@@ -71,21 +99,20 @@ namespace Zombera.World
         }
 
         /// <summary>
-        ///     Deletes cached tiles whose settings hash no longer matches, and reports how many went.
+        ///     Deletes cached tiles whose settings hash no longer matches THIS service's hash, and reports how many
+        ///     went.
         /// </summary>
         /// <remarks>
         ///     Only meaningful after a successful bake pass: it is what keeps a settings change from silently
         ///     doubling the cache's size on disk. Scoped to files this class named, so nothing else in the folder is
-        ///     at risk, and it is opt-in so a partial build cannot delete a good cache.
+        ///     at risk, and its caller decides when it is safe - see <c>NavMeshCachePruneRules</c>, which refuses to
+        ///     let a scoped, partial, timed-out or non-pipeline bake prune at all.
         /// </remarks>
-        public static int PruneStaleCachedTiles()
+        public int PruneOtherGenerationCachedTiles()
         {
             if (!AssetDatabase.IsValidFolder(NavMeshCacheAssetRoot)) return 0;
 
-            var service = Object.FindFirstObjectByType<StreamingNavMeshTileService>(FindObjectsInactive.Include);
-            if (service == null) return 0;
-
-            var expectedSuffix = "_" + service.ResolveNavMeshCacheSettingsHash().ToString("x8");
+            var expectedSuffix = "_" + ResolveNavMeshCacheSettingsHash().ToString("x8");
             var guids = AssetDatabase.FindAssets("t:NavMeshData", new[] { NavMeshCacheAssetRoot });
             var removed = 0;
 
@@ -100,6 +127,23 @@ namespace Zombera.World
             }
 
             return removed;
+        }
+
+        /// <summary>
+        ///     Prunes using the first service in the scene - a convenience wrapper over
+        ///     <see cref="PruneOtherGenerationCachedTiles" />.
+        /// </summary>
+        /// <remarks>
+        ///     WHICH SERVICE'S GENERATION IS KEPT IS AMBIGUOUS HERE, and that is exactly why the pipeline must not
+        ///     use this overload: <c>FindFirstObjectByType</c> picks by search order, and a hub scene can carry two
+        ///     services with different hashes (the same ambiguity <c>BakeTilesForBoundsEditor</c> documents for its
+        ///     service/backend pair). The pipeline prunes through its own instance instead, so the generation it
+        ///     keeps is the one it just wrote.
+        /// </remarks>
+        public static int PruneStaleCachedTiles()
+        {
+            var service = Object.FindFirstObjectByType<StreamingNavMeshTileService>(FindObjectsInactive.Include);
+            return service != null ? service.PruneOtherGenerationCachedTiles() : 0;
         }
 
         /// <summary>Counts cached tile assets currently on disk, whatever their settings hash.</summary>

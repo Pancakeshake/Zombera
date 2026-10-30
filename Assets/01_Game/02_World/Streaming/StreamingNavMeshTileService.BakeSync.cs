@@ -50,6 +50,13 @@ namespace Zombera.World
             var agentTypeIds = CollectAgentTypeIds();
             agentTypeCount = agentTypeIds.Count;
 
+#if UNITY_EDITOR
+            // c2: the per-tile cache decision. Computed HERE, after BuildNavMeshSources and before the builder, so the
+            // fingerprint is the exact source list Recast is about to consume. A no-op outside a cache-policy pipeline
+            // bake, which is what keeps play mode's cache path untouched.
+            TryComputeTileFingerprint(coord, planarBounds, sources, agentTypeIds);
+#endif
+
             // From here to the end of the method is the part that actually rasterises and builds the tile.
             StreamedTileRecastBakeTimer.Begin();
             var anyInstance = BuildAndRegisterInstances(coord, planarBounds, sources, agentTypeIds);
@@ -264,12 +271,16 @@ namespace Zombera.World
                 var settings = NavMesh.GetSettingsByID(agentTypeId);
                 ApplyActiveNavMeshBuildSettings(ref settings);
 
-                // THE CACHE IS TRIED BEFORE THE BUILDER, NOT INSTEAD OF IT. A hit means this tile was baked from
-                // these same sources and settings by the world-build pipeline, so the result is identical and
-                // Recast - the 2.0-2.7 s that made the loading stage burn its whole timeout - is skipped
-                // entirely. A miss falls through to the build below and behaves exactly as before.
+                // THE CACHE IS TRIED BEFORE THE BUILDER, NOT INSTEAD OF IT, AND ONLY ON A FINGERPRINT HIT IN A
+                // PIPELINE BAKE. At RUNTIME a hit means this tile was baked from these same sources and settings by
+                // the world-build pipeline - and that bake wrote this exact entry - so the result is identical and
+                // Recast, the 2.0-2.7 s that made the loading stage burn its whole timeout, is skipped entirely. A
+                // PIPELINE bake asks the fingerprint pass per agent: HIT allows this normal read (bounds are still
+                // checked), MISS refuses it so Recast rebuilds. Outside a pass the c1 flag decides, and at runtime it
+                // is false.
                 var hitsBefore = cachedTileHits;
-                var cached = TryLoadCachedTileNavMesh(coord, agentTypeId, planarBounds);
+                var cached = TryLoadCachedTileNavMesh(
+                    coord, agentTypeId, planarBounds, ShouldBypassCacheForAgent(agentTypeId));
 
                 var data = cached ?? BuildTileNavMeshData(coord, agentTypeId, settings, planarBounds, sources);
                 if (data == null) continue;
@@ -277,7 +288,9 @@ namespace Zombera.World
                 if (cached != null && cachedTileHits == hitsBefore)
                 {
                     // Guarded rather than assumed: if the counters did not move, this NavMeshData did NOT come from
-                    // the cache, and writing it would file a runtime build under the cache's name.
+                    // the cache, and writing it would file a runtime build under the cache's name. A BYPASSED read
+                    // leaves cached null, so this guard is not entered at all on the pipeline path - the counter it
+                    // tests (cachedTileHits) is deliberately untouched by a bypass.
                     data = BuildTileNavMeshData(coord, agentTypeId, settings, planarBounds, sources);
                     if (data == null) continue;
                     cached = null;

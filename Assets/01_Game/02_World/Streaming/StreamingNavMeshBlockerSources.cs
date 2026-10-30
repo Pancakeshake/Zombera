@@ -72,9 +72,24 @@ namespace Zombera.World
         [SerializeField]
         private int navMeshBlockerArea = 1;
 
-        /// <summary>Reused across tiles; the bake is single-threaded and non-reentrant. 4096 covers a 256 m tile
-        /// holding several hundred fence runs with room to spare, and a query that exceeds it says so.</summary>
-        private static readonly Collider[] BlockerQueryBuffer = new Collider[4096];
+        /// <summary>Colliders the buffer holds before its first growth.</summary>
+        private const int BlockerQueryBufferInitialLength = 8192;
+
+        /// <summary>
+        ///     Largest the blocker query buffer may grow to. A <see cref="Collider" /> reference is 8 bytes on a
+        ///     64-bit player, so the cap costs 65536 x 8 = 512 KB - and only on a tile that actually needs it.
+        /// </summary>
+        private const int BlockerQueryBufferMaxLength = 65536;
+
+        /// <summary>
+        ///     Reused across tiles; the bake is single-threaded and non-reentrant, so the array needs no locking.
+        ///     Sized for the 1 km world tiles this project now builds (bake bounds about 1032 m), not the 256 m
+        ///     tile the original 4096 was chosen for: the last full world build measured 8 tiles whose query
+        ///     filled that buffer at 4097/4098 colliders, which baked those tiles with an arbitrary subset of
+        ///     their fences and walls missing. It starts at 8192 and doubles while a query still fills it, up to
+        ///     <see cref="BlockerQueryBufferMaxLength" />, so the cost follows the tile instead of a guess.
+        /// </summary>
+        private static Collider[] BlockerQueryBuffer = new Collider[BlockerQueryBufferInitialLength];
 
         /// <summary>Blocker sources the most recent collection added, and whether its buffer overflowed.</summary>
         private int _lastBlockerSourceCount;
@@ -97,23 +112,19 @@ namespace Zombera.World
             if (!includeNavMeshBlockerSources || sources == null) return 0;
             if (navMeshBlockerLayerMask.value == 0) return 0;
 
-            var found = Physics.OverlapBoxNonAlloc(
-                queryBounds.center,
-                queryBounds.extents,
-                BlockerQueryBuffer,
-                Quaternion.identity,
-                navMeshBlockerLayerMask.value,
-                QueryTriggerInteraction.Ignore);
+            var found = QueryBlockerColliders(queryBounds);
 
             if (found >= BlockerQueryBuffer.Length)
             {
                 // Reported rather than swallowed: a truncated blocker set leaves holes a unit can walk through,
-                // and that failure looks exactly like "the blocker system does not work".
+                // and that failure looks exactly like "the blocker system does not work". Reaching here means
+                // the query still filled the buffer at its cap.
                 _lastBlockerQueryOverflowed = true;
                 Debug.LogWarning(
                     "[StreamingNavMeshTileService] NavMesh blocker query filled its " + BlockerQueryBuffer.Length +
-                    "-collider buffer at " + queryBounds.center + "; some blockers were NOT baked into this tile. " +
-                    "Raise BlockerQueryBuffer or split the tile.",
+                    "-collider buffer, the " + BlockerQueryBufferMaxLength + "-collider cap, at " +
+                    queryBounds.center + "; some blockers were NOT baked into this tile. " +
+                    "Split the bake bounds or raise " + nameof(BlockerQueryBufferMaxLength) + ".",
                     this);
             }
 
@@ -132,6 +143,44 @@ namespace Zombera.World
 
             _lastBlockerSourceCount = added;
             return added;
+        }
+
+        /// <summary>
+        ///     Runs the blocker overlap query into <see cref="BlockerQueryBuffer" />, doubling the buffer and
+        ///     re-querying while the result still fills it, and returns how many colliders are now in the buffer.
+        ///     Growth stops at <see cref="BlockerQueryBufferMaxLength" />, where the caller reports the overflow.
+        /// </summary>
+        private int QueryBlockerColliders(Bounds queryBounds)
+        {
+            var mask = navMeshBlockerLayerMask.value;
+            var found = Physics.OverlapBoxNonAlloc(
+                queryBounds.center,
+                queryBounds.extents,
+                BlockerQueryBuffer,
+                Quaternion.identity,
+                mask,
+                QueryTriggerInteraction.Ignore);
+
+            while (found >= BlockerQueryBuffer.Length && BlockerQueryBuffer.Length < BlockerQueryBufferMaxLength)
+            {
+                var current = BlockerQueryBuffer.Length;
+                var grown = Mathf.Min(current * 2, BlockerQueryBufferMaxLength);
+                BlockerQueryBuffer = new Collider[grown];
+                Debug.Log(
+                    "[StreamingNavMeshTileService] grew blocker query buffer " + current + " -> " + grown +
+                    " at " + queryBounds.center,
+                    this);
+
+                found = Physics.OverlapBoxNonAlloc(
+                    queryBounds.center,
+                    queryBounds.extents,
+                    BlockerQueryBuffer,
+                    Quaternion.identity,
+                    mask,
+                    QueryTriggerInteraction.Ignore);
+            }
+
+            return found;
         }
 
         /// <summary>

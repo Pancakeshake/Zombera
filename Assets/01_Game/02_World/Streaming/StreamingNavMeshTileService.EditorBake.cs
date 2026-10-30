@@ -264,50 +264,8 @@ namespace Zombera.World
             return maxY;
         }
 
-        /// <summary>One synchronous editor bake pass over an explicit tile list.</summary>
-        public readonly struct EditorBakeReport
-        {
-            public readonly int Requested;
-            public readonly int AlreadyReady;
-            public readonly int Baked;
-            public readonly int SubmergedSkipped;
-            public readonly int MissingTerrain;
-            public readonly int NoSources;
-            public readonly int NoInstances;
-            public readonly int NotContentReady;
-            public readonly bool TimedOut;
-            public readonly int TrianglesBeforeClear;
-            public readonly int TrianglesAfterBake;
-
-            public EditorBakeReport(
-                int requested, int alreadyReady, int baked, int submergedSkipped, int missingTerrain,
-                int noSources, int noInstances, int notContentReady, bool timedOut,
-                int trianglesBeforeClear = 0, int trianglesAfterBake = 0)
-            {
-                Requested = requested;
-                AlreadyReady = alreadyReady;
-                Baked = baked;
-                SubmergedSkipped = submergedSkipped;
-                MissingTerrain = missingTerrain;
-                NoSources = noSources;
-                NoInstances = noInstances;
-                NotContentReady = notContentReady;
-                TimedOut = timedOut;
-                TrianglesBeforeClear = trianglesBeforeClear;
-                TrianglesAfterBake = trianglesAfterBake;
-            }
-
-            /// <summary>True when every requested tile is usable or legitimately has no walkable surface.</summary>
-            public bool AllReady => Requested > 0 && AlreadyReady + Baked + SubmergedSkipped >= Requested;
-
-            public string Describe() =>
-                "requested=" + Requested + " alreadyReady=" + AlreadyReady + " baked=" + Baked +
-                " submergedSkipped=" + SubmergedSkipped +
-                " notContentReady=" + NotContentReady +
-                " missingTerrain=" + MissingTerrain + " noSources=" + NoSources +
-                " noInstances=" + NoInstances + (TimedOut ? " TIMED-OUT" : string.Empty) +
-                " navMeshTrisBeforeClear=" + TrianglesBeforeClear + " afterBake=" + TrianglesAfterBake;
-        }
+        // The bake report itself lives in StreamingNavMeshTileService.PipelineCacheRefresh.cs, with the cache work
+        // whose counters it carries.
 
         /// <summary>Samples per axis when deciding whether a tile has any walkable surface.</summary>
         private const int SubmergedProbeSamples = 33;
@@ -351,6 +309,15 @@ namespace Zombera.World
         ///     through <paramref name="backend" /> so the tile state machine advances honestly rather than
         ///     being asserted.
         /// </summary>
+        /// <remarks>
+        ///     A PIPELINE BAKE REUSES A CACHED TILE ONLY WHEN THE TILE'S BAKE INPUTS ARE UNCHANGED. c1 bypassed every
+        ///     read, which was correct but re-baked all 143 scoped tiles (881.7 s). c2 computes a fingerprint from the
+        ///     exact source list and bake bounds per agent type, and the per-tile decision replaces the blanket bypass:
+        ///     a HIT (fingerprint + asset file identity) allows the ordinary cache read, a MISS rebuilds and rewrites
+        ///     the entry. A settings change or a NavMeshCacheVersion bump changes every fingerprint and the manifest
+        ///     file name, so it can never serve an older generation. <c>pipelineBakeIgnoresCache</c> is the serialized
+        ///     opt-out; with it off the pre-c2 cache-first path is used unchanged.
+        /// </remarks>
         /// <param name="seaLevelWorldY">
         ///     Water line for the submerged-tile skip. Pass <c>float.NaN</c> to bake every tile.
         /// </param>
@@ -364,8 +331,21 @@ namespace Zombera.World
             System.Action<int, int> onTileBaked = null)
         {
             var requested = coords?.Count ?? 0;
+            var bypassed = PipelineBakeIgnoresCache;
+            var catalogCount = CatalogTileCount(catalog);
+
             if (catalog == null || requested == 0)
-                return new EditorBakeReport(requested, 0, 0, 0, 0, 0, 0, 0, false);
+            {
+                return new EditorBakeReport(requested, 0, 0, 0, 0, 0, 0, 0, false,
+                    pruneSkipReason: NavMeshCachePruneRules.SkipReason(bypassed, false, 0, requested, catalogCount));
+            }
+
+            // Counters are read BEFORE the pass and diffed after it, so the report describes THIS bake even when the
+            // session already baked (or bypassed) something earlier. WrittenCacheAssetCount only ever grows, and a
+            // bypass never touches a hit/miss counter, so a diff is exact.
+            var cacheReadsBefore = CachedTileReadsBypassed;
+            var cacheWrittenBefore = WrittenCacheAssetCount;
+            var submergedCacheDeleted = 0;
 
             // ALWAYS START FROM A CLEAN NAVMESH. Without this a previous build's data survives - both the
             // un-removed submerged tile and, worse, anything orphaned by a domain reload, whose handles
@@ -378,6 +358,17 @@ namespace Zombera.World
             // edited (this class is deliberately not [ExecuteAlways]), so force them before baking.
             EnsureSceneObjectCachesFresh(force: true);
 
+            // AFTER the forced refresh, never before it: on a scene-edited component the agent cache is empty until
+            // this call, and a submerged tile's cache asset is named per agent type - resolving the ids early would
+            // delete nothing (or the wrong file) on exactly the world-build path this exists for.
+            var cacheAgentTypeIds = ResolveSubmergedCacheAgentTypeIds(bypassed);
+
+            // c2: ONE manifest load per pass. A pass-wide bypass is still armed as the safety net (a source the
+            // fingerprint could not read would leave a decision absent), but each agent now gets a per-tile answer:
+            // unchanged inputs allow the cache read, changed inputs bypass it. A non-bypassing bake loads nothing and
+            // keeps the pre-c2 cache-first behaviour.
+            var fingerprintPass = bypassed ? BeginTileFingerprintPass() : null;
+
             var alreadyReady = 0;
             var baked = 0;
             var submergedSkipped = 0;
@@ -389,71 +380,111 @@ namespace Zombera.World
             var skipSubmerged = !float.IsNaN(seaLevelWorldY);
             var deadline = Time.realtimeSinceStartup + Mathf.Max(1f, budgetSeconds);
 
-            for (var i = 0; i < requested; i++)
+            try
             {
-                var coord = coords[i];
-                if (!catalog.TryGetTile(coord, out var info))
-                {
-                    notContentReady++;
-                    continue;
-                }
+                _bypassNavMeshCacheReads = bypassed;
 
-                if (info.State >= WorldTileState.NavigationReady)
+                for (var i = 0; i < requested; i++)
                 {
-                    alreadyReady++;
-                    onTileBaked?.Invoke(i + 1, requested);
-                    continue;
-                }
+                    var coord = coords[i];
+                    if (!catalog.TryGetTile(coord, out var info))
+                    {
+                        notContentReady++;
+                        continue;
+                    }
 
-                // Baking a tile that never reached ContentReady would build against half-built terrain.
-                if (info.State < WorldTileState.ContentReady)
-                {
-                    notContentReady++;
-                    onTileBaked?.Invoke(i + 1, requested);
-                    continue;
-                }
+                    if (info.State >= WorldTileState.NavigationReady)
+                    {
+                        alreadyReady++;
+                        onTileBaked?.Invoke(i + 1, requested);
+                        continue;
+                    }
 
-                // Deep water is swim-only, so a fully submerged tile has nothing to walk on. Report it ready
-                // WITHOUT baking: the tile genuinely needs no NavMesh, and this is where the build wins back
-                // the ocean tiles' ~2 s each. It is reported, never silent.
-                if (skipSubmerged && IsFullySubmerged(info.Terrain, seaLevelWorldY))
-                {
-                    submergedSkipped++;
-                    backend?.ReportNavigationResult(coord, true);
-                    onTileBaked?.Invoke(i + 1, requested);
-                    continue;
-                }
+                    // Baking a tile that never reached ContentReady would build against half-built terrain.
+                    if (info.State < WorldTileState.ContentReady)
+                    {
+                        notContentReady++;
+                        onTileBaked?.Invoke(i + 1, requested);
+                        continue;
+                    }
 
-                if (Time.realtimeSinceStartup > deadline)
-                {
-                    timedOut = true;
-                    break;
-                }
-
-                switch (BakeTileDetailed(info))
-                {
-                    case TileBakeOutcome.Success:
-                        baked++;
+                    // Deep water is swim-only, so a fully submerged tile has nothing to walk on. Report it ready
+                    // WITHOUT baking: the tile genuinely needs no NavMesh, and this is where the build wins back
+                    // the ocean tiles' ~2 s each. It is reported, never silent. Its PREVIOUS generation's cache
+                    // entry is deleted here, because the water is only new if the world was; leaving it would let
+                    // the runtime serve walkable ground over what is now sea.
+                    if (skipSubmerged && IsFullySubmerged(info.Terrain, seaLevelWorldY))
+                    {
+                        submergedSkipped++;
+                        submergedCacheDeleted +=
+                            DeleteSubmergedTileCacheIfBypassing(coord, cacheAgentTypeIds, bypassed);
                         backend?.ReportNavigationResult(coord, true);
+                        onTileBaked?.Invoke(i + 1, requested);
+                        continue;
+                    }
+
+                    if (Time.realtimeSinceStartup > deadline)
+                    {
+                        timedOut = true;
                         break;
-                    case TileBakeOutcome.MissingTerrain:
-                        missingTerrain++;
-                        break;
-                    case TileBakeOutcome.NoSources:
-                        noSources++;
-                        break;
-                    case TileBakeOutcome.NoInstances:
-                        noInstances++;
-                        break;
+                    }
+
+                    switch (BakeTileDetailed(info))
+                    {
+                        case TileBakeOutcome.Success:
+                            baked++;
+                            backend?.ReportNavigationResult(coord, true);
+                            break;
+                        case TileBakeOutcome.MissingTerrain:
+                            missingTerrain++;
+                            break;
+                        case TileBakeOutcome.NoSources:
+                            noSources++;
+                            break;
+                        case TileBakeOutcome.NoInstances:
+                            noInstances++;
+                            break;
+                    }
+
+                    onTileBaked?.Invoke(i + 1, requested);
                 }
 
-                onTileBaked?.Invoke(i + 1, requested);
-            }
+                // END-OF-PASS SAVE. A normal pass and a timed-out pass both land here; Save() is a no-op once clean,
+                // so the finally below only writes when the loop threw. The save moved BELOW the prune (and below the
+                // report) so it is one write per pass, and so the manifest can carry the report text itself.
+                var failures = missingTerrain + noSources + noInstances + notContentReady;
+                var pruned = PruneAfterPipelineBake(
+                    bypassed, timedOut, failures, requested, catalogCount, out var pruneSkipReason);
+                var fingerprints = TileFingerprintReport.Capture(fingerprintPass);
 
-            return new EditorBakeReport(
-                requested, alreadyReady, baked, submergedSkipped, missingTerrain,
-                noSources, noInstances, notContentReady, timedOut,
-                trianglesBefore, AggregateNavMeshTriangles());
+                var report = new EditorBakeReport(
+                    requested, alreadyReady, baked, submergedSkipped, missingTerrain,
+                    noSources, noInstances, notContentReady, timedOut,
+                    trianglesBefore, AggregateNavMeshTriangles(),
+                    CachedTileReadsBypassed - cacheReadsBefore,
+                    WrittenCacheAssetCount - cacheWrittenBefore,
+                    submergedCacheDeleted, pruned, pruneSkipReason,
+                    fingerprints.Hits, fingerprints.Misses, fingerprints.WeakFingerprints,
+                    fingerprints.FingerprintMs, fingerprints.ManifestEntries, fingerprints.ManifestLoaded);
+
+                // c3: the manifest records whether THIS pass was complete, so a later player build can refuse a cache
+                // that was left half-built. A SCOPED pass counts as complete: it does not regenerate tiles outside
+                // its scope, so its failures (and only its failures) are what matter.
+                fingerprintPass?.RecordPassOutcome(
+                    !timedOut && failures == 0,
+                    System.DateTime.UtcNow.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+                    report.Describe());
+                fingerprintPass?.Save();
+                return report;
+            }
+            finally
+            {
+                // Cleared on every exit, including an exception or a cancel, so a failed pipeline bake can never
+                // leave the service refusing its own cache for the rest of the session. The manifest is saved and the
+                // pass released here too, so a pass that throws cannot lose the entries it already wrote.
+                _bypassNavMeshCacheReads = false;
+                EndTileFingerprintPass(fingerprintPass);
+            }
         }
     }
 }
