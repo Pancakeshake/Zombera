@@ -57,6 +57,19 @@ namespace Zombera.Combat
         public WeaponReloadPhase Phase { get; set; }
     }
 
+    /// <summary>
+    /// Published once per explosive shot, at the blast centre. <see cref="VictimCount" /> is the number
+    /// of distinct roots that actually took blast damage (line-of-sight blocked victims are excluded),
+    /// never the number of colliders in the radius.
+    /// </summary>
+    public struct WeaponExplosionEvent : IGameEvent
+    {
+        public Unit Shooter { get; set; }
+        public Vector3 Point { get; set; }
+        public float Radius { get; set; }
+        public int VictimCount { get; set; }
+    }
+
     public struct WeaponDryFireEvent : IGameEvent
     {
         public Unit Shooter { get; set; }

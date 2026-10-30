@@ -42,6 +42,8 @@ namespace Zombera.Combat
             var range = data.FalloffMaxRange > 0f ? data.FalloffMaxRange : data.effectiveRange;
             range = Mathf.Max(1f, range);
 
+            if (TryFireExplosive(data, muzzle, axis, range)) return;
+
             ResolveAimTargetForShot(muzzle, axis, range, out var hasTarget, out var targetDistance,
                 out var targetRadius, out var targetHeight, out var aimedTarget);
             if (aimedTarget != null)

@@ -185,10 +185,23 @@ namespace Zombera.Combat
                 // The cadence gate above already rate-limits this branch: Semi needs a fresh press, Auto one
                 // shot interval. Keying it on `pressed` alone is why the play test measured NEITHER a reload nor
                 // a dry fire - a held trigger never produces a second press, so an empty magazine was silent.
-                PublishDryFire();
-                if (autoReloadOnEmpty)
+                //
+                // Publish the click only when no reload starts: a gun with reserve ammo auto-reloads, and a
+                // click before that reload was the reported nit. Reserve 0 still clicks every cadence slot.
+                var reloading = _firearm.Reload.IsReloading;
+                var reloadStarted = false;
+                if (EmptyMagazineResponse.ShouldAttemptReload(
+                        autoReloadOnEmpty,
+                        _firearm.Magazine.IsFull,
+                        reloading,
+                        AmmoSource.CountAvailable(_firearm.Data.ammoId)))
                 {
-                    TryReload();
+                    reloadStarted = TryReload();
+                }
+
+                if (EmptyMagazineResponse.ShouldPublishDryFire(reloadStarted, reloading))
+                {
+                    PublishDryFire();
                 }
 
                 return false;

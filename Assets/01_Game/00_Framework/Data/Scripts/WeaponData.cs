@@ -94,6 +94,18 @@ namespace Zombera.Data
         [Range(0.1f, 1f)]
         public float aimMoveSpeedMultiplier = 0.55f;
 
+        [Header("Explosive (optional)")]
+        [Tooltip("The hitscan impact detonates a radial blast instead of damaging only the hit victim. False = the ordinary rifle shot.")]
+        public bool explosive;
+
+        [Tooltip("Blast radius in metres, measured from the impact point. 0 = inert (no blast damage).")]
+        [Min(0f)]
+        public float blastRadius;
+
+        [Tooltip("Damage multiplier at blastRadius, falling off linearly from 1 at the centre. 0.25 = quarter damage at the edge.")]
+        [Range(0f, 1f)]
+        public float blastMinDamageMultiplier = 0.25f;
+
         /// <summary>Gun class; None means this asset is not a firearm.</summary>
         public FirearmClass FirearmClass => firearmClass;
 
@@ -112,6 +124,11 @@ namespace Zombera.Data
         public string AmmoId => ammoId;
         public bool Suppressed => suppressed;
         public float AimMoveSpeedMultiplier => aimMoveSpeedMultiplier;
+
+        /// <summary>True when the impact detonates a radial blast. False keeps the ordinary rifle shot.</summary>
+        public bool Explosive => explosive;
+        public float BlastRadius => blastRadius;
+        public float BlastMinDamageMultiplier => blastMinDamageMultiplier;
 
         /// <summary>True when this asset describes a gun rather than a bow or melee weapon.</summary>
         public bool IsFirearm => firearmClass != FirearmClass.None;

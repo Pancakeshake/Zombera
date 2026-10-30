@@ -39,3 +39,6 @@ MonoBehaviour:
   ammoId: ammo_rocket
   suppressed: 0
   aimMoveSpeedMultiplier: 0.55
+  explosive: 1
+  blastRadius: 6
+  blastMinDamageMultiplier: 0.25
