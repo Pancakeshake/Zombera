@@ -240,6 +240,7 @@ namespace Zombera.Inventory
             if (weaponSystem?.EquippedWeapon == desiredWeapon) return;
 
             weaponSystem?.EquipWeapon(desiredWeapon);
+            SettleAmmoReserve();
         }
 
         private WeaponData ResolveEquippedWeaponData()

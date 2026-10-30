@@ -30,6 +30,19 @@
     </Compile>
   </ItemGroup>
 
+  <!-- I6 ammo seam: the Unity-free source the firearm runtime reads. -->
+  <ItemGroup>
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\IAmmoSource.cs">
+      <Link>Linked\Combat\IAmmoSource.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\IAmmoReserveLedger.cs">
+      <Link>Linked\Combat\IAmmoReserveLedger.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Runtime\InventoryAmmoSource.cs">
+      <Link>Linked\Inventory\InventoryAmmoSource.cs</Link>
+    </Compile>
+  </ItemGroup>
+
   <!-- The same EditMode tests that Unity runs, linked unchanged. The Adapters and Editor folders are
        Unity-only (MonoBehaviour + AssetDatabase) and are excluded from the offline lab; they still
        compile in the Unity/offline Zombera.Tests.Inventory assembly. -->

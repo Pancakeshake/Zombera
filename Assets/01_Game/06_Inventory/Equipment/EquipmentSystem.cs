@@ -59,6 +59,7 @@ namespace Zombera.Inventory
             EnsureCoreBridge();
             SeedCoreEquipmentFromBindings();
             RebuildEquippedVisuals();
+            BindAmmoSource();
             RefreshWeaponFromEquipment();
         }
 

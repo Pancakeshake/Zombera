@@ -130,6 +130,7 @@ namespace Zombera.Systems
                 if (pair.Value != null) pair.Value.SyncEquipmentFromCore();
             }
 
+            SettleAmmoReserves();
             NotifyAll();
             Debug.Log(LogPrefix + "Restored " + restored + " inventory instance(s).", this);
         }
@@ -171,6 +172,7 @@ namespace Zombera.Systems
             InventorySaveRestore.Apply(
                 new InventorySaveDataV2 { units = new[] { migrated } },
                 context);
+            SettleAmmoReserves();
             player.NotifyInventoryChanged();
         }
 
@@ -215,6 +217,22 @@ namespace Zombera.Systems
         private UnitEquipment EquipmentFor(string unitSaveId)
         {
             return _unitsById.TryGetValue(unitSaveId, out var inventory) ? inventory.Equipment : null;
+        }
+
+        /// <summary>
+        ///     Player load applies equipment before this restore, so an ammo reserve granted then is
+        ///     wiped when the bag is replaced. Settling after the restore puts those rounds into the
+        ///     final bag; the ledger clears only on success, so a full bag retries later.
+        /// </summary>
+        private void SettleAmmoReserves()
+        {
+            foreach (var pair in _unitsById)
+            {
+                if (pair.Value == null) continue;
+
+                var equipment = pair.Value.GetComponent<EquipmentSystem>();
+                if (equipment != null) equipment.SettleAmmoReserve();
+            }
         }
 
         private void NotifyAll()
