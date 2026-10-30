@@ -15,12 +15,27 @@ MonoBehaviour:
   weaponId: weapon_m14_default
   displayName: M14
   weaponCategory: 1
-  baseDamage: 24
+  baseDamage: 28
   effectiveRange: 65
-  fireRate: 8.2
-  magazineSize: 10
+  fireRate: 5
+  magazineSize: 20
   recoilForce: 0.55
-  spreadAngle: 2.5
+  spreadAngle: 1.25
   reloadTimeSeconds: 2.2
   animationProfileId: rifle
   bowWeaponData: {fileID: 0}
+  meleeWeaponData: {fileID: 0}
+  firearmClass: 2
+  fireMode: 0
+  roundsPerMinute: 300
+  burstCount: 1
+  pelletCount: 1
+  bloomPerShotDegrees: 0.3
+  bloomMaxDegrees: 3
+  bloomRecoveryDegreesPerSecond: 5
+  falloffMaxRange: 130
+  falloffMinMultiplier: 0.4
+  startingReserveRounds: 60
+  ammoId: ammo_762
+  suppressed: 0
+  aimMoveSpeedMultiplier: 0.55

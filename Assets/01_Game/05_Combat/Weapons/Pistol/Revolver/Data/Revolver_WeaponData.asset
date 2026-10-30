@@ -15,12 +15,27 @@ MonoBehaviour:
   weaponId: weapon_revolver_default
   displayName: Revolver
   weaponCategory: 0
-  baseDamage: 14
+  baseDamage: 22
   effectiveRange: 30
-  fireRate: 1.4
-  magazineSize: 10
+  fireRate: 2.5
+  magazineSize: 6
   recoilForce: 0.28
-  spreadAngle: 1.8
-  reloadTimeSeconds: 1.4
+  spreadAngle: 2.1
+  reloadTimeSeconds: 2.6
   animationProfileId: pistol
   bowWeaponData: {fileID: 0}
+  meleeWeaponData: {fileID: 0}
+  firearmClass: 1
+  fireMode: 0
+  roundsPerMinute: 150
+  burstCount: 1
+  pelletCount: 1
+  bloomPerShotDegrees: 0.35
+  bloomMaxDegrees: 3
+  bloomRecoveryDegreesPerSecond: 6
+  falloffMaxRange: 60
+  falloffMinMultiplier: 0.4
+  startingReserveRounds: 24
+  ammoId: ammo_357
+  suppressed: 0
+  aimMoveSpeedMultiplier: 0.55

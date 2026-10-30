@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Combat;
+using Zombera.Combat.Firearms;
 using Zombera.Factions;
 
 #endregion
@@ -47,6 +48,12 @@ namespace Zombera.Characters
         [Min(0f)]
         private float attackCooldownSeconds = 0.5f;
 
+        [Tooltip("AI semi-auto firearms add this multiplier to the cyclic interval, so a rifle is not fired at its " +
+                 "full cyclic rate by a squad member.")]
+        [SerializeField]
+        [Min(0.01f)]
+        private float semiCadenceAIMultiplier = 1.5f;
+
         [Tooltip("Refuse a new attack while the previous swing is still playing. Without this the fixed " +
                  "cooldown is the only limit, and a clip longer than the cooldown lets a unit land several hits " +
                  "during one animation.")]
@@ -60,14 +67,30 @@ namespace Zombera.Characters
 
         public IDamageable MarkedTarget { get; private set; }
 
-        /// <summary>Effective attack cooldown reduced by the owner's Melee attack-speed bonus.</summary>
+        /// <summary>Effective attack cooldown: firearm cyclic rate, else the Melee attack-speed bonus.</summary>
         public float EffectiveAttackCooldown
         {
             get
             {
+                if (TryResolveFirearmCooldown(out var firearmCooldown)) return firearmCooldown;
+
                 var multiplier = unitStats != null ? unitStats.GetMeleeAttackSpeedMultiplier() : 1f;
                 return Mathf.Max(0.1f, attackCooldownSeconds / Mathf.Max(0.01f, multiplier));
             }
+        }
+
+        private bool TryResolveFirearmCooldown(out float cooldown)
+        {
+            cooldown = 0f;
+            if (weaponSystem == null || !weaponSystem.HasFirearmEquipped) return false;
+
+            var data = weaponSystem.EquippedWeapon;
+            if (data == null || data.roundsPerMinute <= 0.01f) return false;
+
+            var interval = 60f / data.roundsPerMinute;
+            if (data.TriggerMode == FireMode.Semi) interval *= Mathf.Max(0.01f, semiCadenceAIMultiplier);
+            cooldown = Mathf.Max(0.1f, interval);
+            return true;
         }
 
         // ReSharper disable once MemberCanBePrivate.Global

@@ -20,6 +20,14 @@ namespace Zombera.Core
         public int currentAmmo;
         public string activeMode = string.Empty;
         public float reloadProgress = 0f;
+        public List<WeaponReserveSaveEntry> reserves = new();
+    }
+
+    [Serializable]
+    public sealed class WeaponReserveSaveEntry
+    {
+        public string weaponId;
+        public int rounds;
     }
 
     [Serializable]

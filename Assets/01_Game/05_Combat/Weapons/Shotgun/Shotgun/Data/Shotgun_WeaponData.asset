@@ -18,9 +18,24 @@ MonoBehaviour:
   baseDamage: 40
   effectiveRange: 18
   fireRate: 1
-  magazineSize: 10
+  magazineSize: 6
   recoilForce: 1.1
-  spreadAngle: 7
+  spreadAngle: 2.1
   reloadTimeSeconds: 3
   animationProfileId: shotgun
   bowWeaponData: {fileID: 0}
+  meleeWeaponData: {fileID: 0}
+  firearmClass: 4
+  fireMode: 3
+  roundsPerMinute: 60
+  burstCount: 1
+  pelletCount: 8
+  bloomPerShotDegrees: 1
+  bloomMaxDegrees: 3
+  bloomRecoveryDegreesPerSecond: 4
+  falloffMaxRange: 36
+  falloffMinMultiplier: 0.4
+  startingReserveRounds: 24
+  ammoId: ammo_12_gauge
+  suppressed: 0
+  aimMoveSpeedMultiplier: 0.55

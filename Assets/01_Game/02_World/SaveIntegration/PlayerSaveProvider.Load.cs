@@ -269,6 +269,16 @@ namespace Zombera.Systems
             }
 
             weaponSystem.RestoreAmmo(weaponRuntime.currentAmmo);
+
+            // Old saves have no `reserves` list: leave the starting reserves seeded on equip.
+            if (weaponRuntime.reserves != null)
+            {
+                for (var i = 0; i < weaponRuntime.reserves.Count; i++)
+                {
+                    var entry = weaponRuntime.reserves[i];
+                    if (entry != null) weaponSystem.SetReserveRounds(entry.weaponId, entry.rounds);
+                }
+            }
         }
 
         private static void ApplyTransformState(Unit unit, Vector3 position, Quaternion rotation)

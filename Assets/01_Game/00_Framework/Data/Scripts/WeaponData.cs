@@ -2,6 +2,7 @@
 
 using UnityEngine;
 using Zombera.Combat;
+using Zombera.Combat.Firearms;
 
 #endregion
 
@@ -39,5 +40,80 @@ namespace Zombera.Data
 
         [Tooltip("Optional melee tuning override used when this weapon category is Melee.")]
         public MeleeWeaponData meleeWeaponData;
+
+        [Header("Firearm")]
+        [Tooltip("Gun behaviour class (accuracy preset + ammo semantics). None keeps this asset a bow/melee weapon.")]
+        public FirearmClass firearmClass = FirearmClass.None;
+
+        [Tooltip("Trigger behaviour: Semi, Auto, Burst or Pump. Ignored when firearmClass is None.")]
+        public FireMode fireMode = FireMode.Semi;
+
+        [Tooltip("Cyclic rate in rounds per minute. 0 = derive the cadence from fireRate (legacy behaviour).")]
+        [Min(0f)]
+        public float roundsPerMinute;
+
+        [Tooltip("Shots fired per trigger pull when fireMode is Burst. 1 = single shot.")]
+        [Min(1)]
+        public int burstCount = 1;
+
+        [Tooltip("Projectiles per shot. 1 = single bullet; 8 = buckshot.")]
+        [Min(1)]
+        public int pelletCount = 1;
+
+        [Tooltip("Cone half-angle added per shot in degrees. 0 = no bloom (legacy behaviour).")]
+        [Min(0f)]
+        public float bloomPerShotDegrees;
+
+        [Tooltip("Cone half-angle bloom cannot exceed, in degrees. Only read when bloomPerShotDegrees > 0.")]
+        [Min(0f)]
+        public float bloomMaxDegrees;
+
+        [Tooltip("Cone half-angle recovered per second, in degrees. Only read when bloomPerShotDegrees > 0.")]
+        [Min(0f)]
+        public float bloomRecoveryDegreesPerSecond;
+
+        [Tooltip("Distance at which damage reaches the minimum multiplier. 0 = no falloff (legacy behaviour).")]
+        [Min(0f)]
+        public float falloffMaxRange;
+
+        [Tooltip("Damage multiplier at falloffMaxRange. 1 = no damage loss with distance.")]
+        [Range(0f, 1f)]
+        public float falloffMinMultiplier = 1f;
+
+        [Tooltip("Rounds carried in reserve at spawn, on top of the loaded magazine. 0 = legacy infinite reloads.")]
+        [Min(0)]
+        public int startingReserveRounds;
+
+        [Tooltip("Ammo pool id shared between weapons (9mm, 762, 12g, ...). Empty = unpooled.")]
+        public string ammoId = string.Empty;
+
+        [Tooltip("Suppressed weapons do not publish a gunshot NoiseEvent at full radius.")]
+        public bool suppressed;
+
+        [Tooltip("Movement speed multiplier while aiming down sights. 1 = no slowdown.")]
+        [Range(0.1f, 1f)]
+        public float aimMoveSpeedMultiplier = 0.55f;
+
+        /// <summary>Gun class; None means this asset is not a firearm.</summary>
+        public FirearmClass FirearmClass => firearmClass;
+
+        /// <summary>Trigger behaviour. Named TriggerMode so the property does not shadow the enum type.</summary>
+        public FireMode TriggerMode => fireMode;
+
+        public float RoundsPerMinute => roundsPerMinute;
+        public int BurstCount => burstCount;
+        public int PelletCount => pelletCount;
+        public float BloomPerShotDegrees => bloomPerShotDegrees;
+        public float BloomMaxDegrees => bloomMaxDegrees;
+        public float BloomRecoveryDegreesPerSecond => bloomRecoveryDegreesPerSecond;
+        public float FalloffMaxRange => falloffMaxRange;
+        public float FalloffMinMultiplier => falloffMinMultiplier;
+        public int StartingReserveRounds => startingReserveRounds;
+        public string AmmoId => ammoId;
+        public bool Suppressed => suppressed;
+        public float AimMoveSpeedMultiplier => aimMoveSpeedMultiplier;
+
+        /// <summary>True when this asset describes a gun rather than a bow or melee weapon.</summary>
+        public bool IsFirearm => firearmClass != FirearmClass.None;
     }
 }

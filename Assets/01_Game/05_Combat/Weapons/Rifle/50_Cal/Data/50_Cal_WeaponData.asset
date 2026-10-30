@@ -15,12 +15,27 @@ MonoBehaviour:
   weaponId: weapon_50_cal_default
   displayName: 50_Cal
   weaponCategory: 1
-  baseDamage: 24
+  baseDamage: 70
   effectiveRange: 65
-  fireRate: 8.2
-  magazineSize: 30
+  fireRate: 0.833333
+  magazineSize: 10
   recoilForce: 0.55
-  spreadAngle: 2.5
-  reloadTimeSeconds: 2.2
+  spreadAngle: 1.25
+  reloadTimeSeconds: 3.2
   animationProfileId: rifle
   bowWeaponData: {fileID: 0}
+  meleeWeaponData: {fileID: 0}
+  firearmClass: 2
+  fireMode: 0
+  roundsPerMinute: 50
+  burstCount: 1
+  pelletCount: 1
+  bloomPerShotDegrees: 0.3
+  bloomMaxDegrees: 3
+  bloomRecoveryDegreesPerSecond: 5
+  falloffMaxRange: 130
+  falloffMinMultiplier: 0.4
+  startingReserveRounds: 30
+  ammoId: ammo_50bmg
+  suppressed: 0
+  aimMoveSpeedMultiplier: 0.55

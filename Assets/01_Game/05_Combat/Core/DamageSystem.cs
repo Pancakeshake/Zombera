@@ -53,6 +53,7 @@ namespace Zombera.Combat
                 return;
             }
 
+            var wasAliveBeforeHit = !target.IsDead;
             target.TakeDamage(mitigated, sourceObject);
             LogXpDebug(
                 $"ApplyDamage target={DescribeDamageable(target)} raw={amount:0.###} mitigated={mitigated:0.###} type={damageType} source={DescribeSource(sourceObject)}");
@@ -60,7 +61,7 @@ namespace Zombera.Combat
             RecordTrace(target, mitigated, damageType, sourceObject);
 
             if (sourceStats != null)
-                AwardAttackerSkillProgressionInternal(sourceStats, damageType);
+                AwardAttackerSkillProgressionInternal(sourceStats, damageType, target, sourceObject, mitigated, wasAliveBeforeHit);
         }
 
         // ── Damage trace ────────────────────────────────────────────────────────────────────────────────
@@ -170,15 +171,29 @@ namespace Zombera.Combat
             ApplyDamage((IDamageable)target, amount, damageType, source);
         }
 
-        private static void AwardAttackerSkillProgressionInternal(UnitStats sourceStats, DamageType damageType)
+        private static void AwardAttackerSkillProgressionInternal(
+            UnitStats sourceStats,
+            DamageType damageType,
+            IDamageable target,
+            GameObject sourceObject,
+            float damage,
+            bool wasAliveBeforeHit)
         {
             // Melee XP is awarded once per melee route by CombatEncounterManager (PLAN §3 bug table);
             // DamageSystem no longer pays melee XP, so one swing cannot be paid twice. Shooting is
-            // left here untouched for Weapon Handling to move.
-            if (damageType == DamageType.Ranged)
-            {
-                sourceStats.RecordRangedHit();
-            }
+            // paid ON HIT for both arrows and bullets, once, through the confirmed-hit ring.
+            if (damageType != DamageType.Ranged) return;
+
+            var targetUnit = target is Component targetComponent
+                ? targetComponent.GetComponentInParent<Unit>()
+                : null;
+            var targetObject = targetUnit != null
+                ? targetUnit.gameObject
+                : target is Component component ? component.gameObject : null;
+            var attackerUnit = sourceObject != null ? sourceObject.GetComponentInParent<Unit>() : null;
+            var targetId = targetObject != null ? targetObject.GetInstanceID() : 0;
+            var eligible = FirearmXpEligibility.IsEligible(attackerUnit, targetObject, wasAliveBeforeHit, damage);
+            sourceStats.RecordConfirmedHit(UnitStatKey.Shooting, targetId, eligible, 3f, Time.time);
         }
 
         private static UnitStats ResolveSourceStats(GameObject source)

@@ -15,12 +15,27 @@ MonoBehaviour:
   weaponId: weapon_rocket_propelled_rifl_default
   displayName: Rocket_Propelled_Rifl
   weaponCategory: 1
-  baseDamage: 24
+  baseDamage: 90
   effectiveRange: 65
-  fireRate: 8.2
-  magazineSize: 10
+  fireRate: 0.5
+  magazineSize: 1
   recoilForce: 0.55
-  spreadAngle: 2.5
-  reloadTimeSeconds: 2.2
+  spreadAngle: 1.25
+  reloadTimeSeconds: 3.5
   animationProfileId: rifle
   bowWeaponData: {fileID: 0}
+  meleeWeaponData: {fileID: 0}
+  firearmClass: 2
+  fireMode: 0
+  roundsPerMinute: 30
+  burstCount: 1
+  pelletCount: 1
+  bloomPerShotDegrees: 0.3
+  bloomMaxDegrees: 3
+  bloomRecoveryDegreesPerSecond: 5
+  falloffMaxRange: 130
+  falloffMinMultiplier: 0.4
+  startingReserveRounds: 4
+  ammoId: ammo_rocket
+  suppressed: 0
+  aimMoveSpeedMultiplier: 0.55

@@ -43,6 +43,13 @@ namespace Zombera.Systems
 
         private void TickBowRangedCombatState()
         {
+            // A firearm in hand runs the firearm ranged state instead of the bow state machine.
+            if (ResolveWeaponSystem() is { HasFirearmEquipped: true })
+            {
+                TickFirearmRangedCombatState();
+                return;
+            }
+
             if (!TryValidateBowRangedState()) return;
             if (TryProcessQueuedBowShot()) return;
             if (IsMoveOrderFacingSuppressed()) return;
@@ -120,6 +127,15 @@ namespace Zombera.Systems
         private void StartBowRangedCombat(Unit target)
         {
             if (!enableBowRangedCombatState || !IsBowRangedModeActive() || !IsValidChosenEncounterTarget(target)) return;
+
+            // Shared hostile-click hook: a firearm keeps its own state, the bow keeps this one.
+            // Deliberately below Wanted's chosen-target gate: a Ctrl force-attack permission applies
+            // to a firearm click exactly as it does to a bow click.
+            if (ResolveWeaponSystem() is { HasFirearmEquipped: true })
+            {
+                StartFirearmRangedCombat(target);
+                return;
+            }
 
             if (ResolveEncounterManager() != null && playerUnit != null && encounterManager.IsUnitInEncounter(playerUnit))
                 encounterManager.TryDisengageUnit(playerUnit, "player-bow-ranged");
@@ -253,19 +269,9 @@ namespace Zombera.Systems
 
             var effectiveRange = ResolveCurrentBowRange();
 
-            var toTarget = target.transform.position - transform.position;
-            toTarget.y = 0f;
-
-            if (toTarget.sqrMagnitude <= 0.0001f) return;
-
-            var directionToTarget = toTarget.normalized;
-            var stepDistance = Mathf.Max(0.1f, bowRepositionStepMeters);
-
-            if (distanceToTarget > effectiveRange)
+            if (TryResolveStandoffApproach(transform.position, target.transform.position, distanceToTarget,
+                    effectiveRange, bowRepositionStepMeters, out var approachPosition))
             {
-                var desiredDistance = Mathf.Max(0.5f, effectiveRange - 0.5f);
-                var approachPosition = target.transform.position -
-                                       directionToTarget * Mathf.Max(desiredDistance, stepDistance);
                 TryBeginPostStandMoveRamp();
                 unitController.MoveTo(approachPosition);
                 return;
@@ -279,26 +285,12 @@ namespace Zombera.Systems
                 return;
             }
 
-            var preferredMin = Mathf.Clamp(bowPreferredMinDistanceMeters, 0f, Mathf.Max(0.1f, effectiveRange - 0.2f));
-            var preferredMax = Mathf.Clamp(
-                bowPreferredMaxDistanceMeters,
-                Mathf.Max(preferredMin + 0.1f, 0.2f),
-                Mathf.Max(preferredMin + 0.1f, effectiveRange));
-
-            if (distanceToTarget < preferredMin)
+            if (TryResolvePreferredStandoffMove(transform.position, target.transform.position, distanceToTarget,
+                    effectiveRange, bowPreferredMinDistanceMeters, bowPreferredMaxDistanceMeters,
+                    bowRepositionStepMeters, out var standoffPosition))
             {
-                var retreatPosition = transform.position - directionToTarget * stepDistance;
                 TryBeginPostStandMoveRamp();
-                unitController.MoveTo(retreatPosition);
-                return;
-            }
-
-            if (distanceToTarget > preferredMax)
-            {
-                var approachPosition = target.transform.position -
-                                       directionToTarget * Mathf.Max(preferredMax, stepDistance);
-                TryBeginPostStandMoveRamp();
-                unitController.MoveTo(approachPosition);
+                unitController.MoveTo(standoffPosition);
                 return;
             }
 
@@ -384,6 +376,7 @@ namespace Zombera.Systems
             _bowQueuedDurationSeconds = 0f;
             _bowQueuedRapidFire = false;
             _nextBowRepositionAt = 0f;
+            ClearFirearmRangedCombatState();
 
             if (clearAimTarget) playerAnimationController?.ClearBowAimTarget();
         }

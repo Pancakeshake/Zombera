@@ -109,6 +109,7 @@ namespace Zombera.Systems
                     equippedWeaponId = weaponSystem.EquippedWeapon != null ? weaponSystem.EquippedWeapon.weaponId : string.Empty,
                     currentAmmo = weaponSystem.CurrentAmmo
                 };
+                weaponSystem.WriteReserveRounds(data.weaponRuntime.reserves);
             }
         }
 
@@ -147,6 +148,7 @@ namespace Zombera.Systems
                     equippedWeaponId = weaponSystem.EquippedWeapon != null ? weaponSystem.EquippedWeapon.weaponId : string.Empty,
                     currentAmmo = weaponSystem.CurrentAmmo
                 };
+                weaponSystem.WriteReserveRounds(data.weaponRuntime.reserves);
             }
 
             Zombera.Social.NpcMemberSaveBridge.Capture(unit, data);

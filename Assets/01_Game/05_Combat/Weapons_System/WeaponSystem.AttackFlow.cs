@@ -13,6 +13,10 @@ namespace Zombera.Combat
 {
     public sealed partial class WeaponSystem
     {
+        [Header("Aim")]
+        [Tooltip("Aim point height above the feet when the target has no non-trigger collider.")]
+        [SerializeField] [Min(0f)] private float aimChestHeight = 1.2f;
+
         private readonly struct AttackExecutionContext
         {
             public readonly IDamageable Target;
@@ -36,6 +40,7 @@ namespace Zombera.Combat
         {
             public bool Execute(WeaponSystem owner, in AttackExecutionContext context)
             {
+                if (owner.HasFirearmEquipped) return owner.FireAtTarget(context.Target);
                 return owner.HandleRangedAttack(context);
             }
         }
@@ -206,7 +211,6 @@ namespace Zombera.Combat
             {
                 DamageSystem.ApplyDamage(target, scaledDamage, sourceObject);
                 TryAwardWeightedCombatStrengthXp(true);
-                OwnerStats?.RecordRangedHit();
                 return true;
             }
 
@@ -272,8 +276,6 @@ namespace Zombera.Combat
                         true);
                 }
 
-                if (!isBowShot || bowCanDamageTarget) OwnerStats?.RecordRangedHit();
-
                 return true;
             }
 
@@ -281,7 +283,6 @@ namespace Zombera.Combat
 
             DamageSystem.ApplyDamage(target, scaledDamage, sourceObject);
             TryAwardWeightedCombatStrengthXp(true);
-            OwnerStats?.RecordRangedHit();
 
             return true;
         }
@@ -362,6 +363,30 @@ namespace Zombera.Combat
                 if (rb != null && !rb.isKinematic)
                     rb.AddForce(dir.normalized * knockbackForce, ForceMode.Impulse);
             }
+        }
+
+        // RTS/AI firearm path: one press per call, so FireCadence still gates the real shots.
+        private bool FireAtTarget(IDamageable target)
+        {
+            if (!HasFirearmEquipped || target == null || target.IsDead) return false;
+
+            var aimPoint = target is Component targetComponent
+                ? ResolveTargetAimPoint(targetComponent)
+                : transform.position + (transform.forward * Mathf.Max(1f, GetEffectiveRangedRange()));
+            return TryFireAtInternal(aimPoint, true, true);
+        }
+
+        private Vector3 ResolveTargetAimPoint(Component target)
+        {
+            // Aim at the CAPSULE, not at the IDamageable component's own transform (often the feet) and not at
+            // a trigger volume. GetComponentsInChildren is fine here: this runs once per attack, not per frame.
+            var colliders = target.GetComponentsInChildren<Collider>(true);
+            for (var i = 0; i < colliders.Length; i++)
+            {
+                if (colliders[i] != null && !colliders[i].isTrigger) return colliders[i].bounds.center;
+            }
+
+            return target.transform.position + (Vector3.up * aimChestHeight);
         }
     }
 }

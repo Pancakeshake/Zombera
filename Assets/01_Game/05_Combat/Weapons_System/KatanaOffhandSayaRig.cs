@@ -1,8 +1,8 @@
 #region
 
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
+using Zombera.Combat.Firearms;
 using Zombera.Inventory;
 
 #endregion
@@ -189,7 +189,8 @@ namespace Zombera.Combat
             var builder = gameObject.GetComponent<RigBuilder>();
             if (builder == null) builder = gameObject.AddComponent<RigBuilder>();
 
-            builder.layers = new List<RigLayer> { new(_rig) };
+            // Never assign the whole list: the support-hand rig may have registered its layer first.
+            LayerMergeRule.AppendIfMissing(builder.layers, new RigLayer(_rig), layer => layer != null ? layer.rig : null);
             builder.Build();
 
             _built = true;

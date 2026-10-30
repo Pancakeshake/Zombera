@@ -79,6 +79,7 @@ namespace Zombera.Characters
                     DriveLocomotionParameters();
                     SyncCombatAnimatorState();
                     DriveBowParameters();
+                    DriveFirearmParameters();
                     TickBowVisualPlayback();
                     TickDodgeFaceLock();
                 }

@@ -6,6 +6,7 @@ using Zombera.Characters;
 using Zombera.Characters.DirectControl;
 using Zombera.Combat;
 using Zombera.Core;
+using Zombera.Data;
 
 #endregion
 
@@ -51,6 +52,11 @@ namespace Zombera.Systems
         [Min(0.1f)]
         private float approachDistance = 1.1f;
 
+        [Tooltip("Ranged standoff as a fraction of the weapon's effective range. Guns and bows stop and fire here.")]
+        [SerializeField]
+        [Range(0.1f, 1f)]
+        private float rangedStandoffRangeFraction = 0.8f;
+
         [Tooltip("Re-path toward the target at most this often, so a moving enemy does not restart the path " +
                  "every scan.")]
         [SerializeField]
@@ -95,6 +101,7 @@ namespace Zombera.Systems
         private Unit _unit;
         private UnitController _controller;
         private UnitCombat _combat;
+        private WeaponSystem _weaponSystem;
         private UnitHealth _health;
         private CombatEncounterManager _encounters;
 
@@ -110,6 +117,7 @@ namespace Zombera.Systems
             _unit = GetComponent<Unit>();
             _controller = GetComponent<UnitController>();
             _combat = GetComponent<UnitCombat>();
+            _weaponSystem = GetComponent<WeaponSystem>();
             _health = GetComponent<UnitHealth>();
         }
 
@@ -240,7 +248,11 @@ namespace Zombera.Systems
             var flat = target.transform.position - transform.position;
             flat.y = 0f;
             var planarDistance = flat.magnitude;
-            var stopDistance = Mathf.Max(0.1f, approachDistance);
+
+            var ranged = TryResolveRangedWeapon(out var rangedWeapon, out var rangedData);
+            var stopDistance = ranged
+                ? Mathf.Max(0.5f, rangedData.effectiveRange * Mathf.Clamp01(rangedStandoffRangeFraction))
+                : Mathf.Max(0.1f, approachDistance);
 
             if (planarDistance > stopDistance)
             {
@@ -254,10 +266,32 @@ namespace Zombera.Systems
                 return;
             }
 
-            // In range: stop and swing. Attack is cooldown-gated internally, so calling it on the scan tick is
-            // enough and cannot spam.
+            // Ranged members fire from the standoff, and only with a clear shot.
+            if (ranged && IsOccluded(target)) return;
+
+            if (ranged && rangedWeapon.HasFirearmEquipped)
+            {
+                if (rangedWeapon.LoadedRounds <= 0)
+                {
+                    rangedWeapon.TryReload();
+                    return;
+                }
+
+                if (rangedWeapon.IsReloading) return;
+            }
+
+            // In range: stop and swing/fire. Attack is cooldown-gated internally, so calling it on the scan tick
+            // is enough and cannot spam.
             if (_controller.IsMoving) _controller.Stop();
             _combat.Attack(BuildSingleTargetList(target));
+        }
+
+
+        private bool TryResolveRangedWeapon(out WeaponSystem weapon, out WeaponData data)
+        {
+            weapon = _weaponSystem;
+            data = weapon != null ? weapon.EquippedWeapon : null;
+            return data != null && weapon.IsRangedWeaponEquipped;
         }
 
         /// <summary>

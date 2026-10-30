@@ -65,7 +65,11 @@ namespace Zombera.Combat
             var visualSlot = ResolveVisualSlot(item, weaponSlot);
 
             var socket = ResolveSocketForSlot(visualSlot);
-            if (socket == null) return;
+            if (socket == null)
+            {
+                MarkVisualPending(visualSlot);
+                return;
+            }
 
             _lastResolvedHolsterSocketName = socket.name;
 
@@ -74,6 +78,7 @@ namespace Zombera.Combat
 
             var offset = ResolveVisualOffset(item, weaponSlot, visualSlot);
             ApplyOffset(visualInstance.transform, offset.position, offset.rotation, offset.scale);
+            ApplyGripIfAvailable(visualInstance, item, visualSlot);
 
             _visualInstances[weaponSlot] = visualInstance;
 
@@ -262,11 +267,13 @@ namespace Zombera.Combat
 
         private void OnEnable()
         {
+            SubscribeUmaEvents();
             RefreshAllSlotVisuals();
         }
 
         private void OnDisable()
         {
+            UnsubscribeUmaEvents();
             ClearVisuals();
         }
 
@@ -429,31 +436,9 @@ namespace Zombera.Combat
                 boneTransform = animator.GetBoneTransform(HumanBodyBones.Chest)
                                 ?? animator.GetBoneTransform(HumanBodyBones.Spine);
 
-            return boneTransform ?? transform;
-        }
-
-        private Transform ResolveNamedBoneSocket(WeaponSlot slot)
-        {
-            var candidates = slot switch
-            {
-                WeaponSlot.Hand_R => new[] { "RightHand", "Hand_R", "hand_r", "mixamorig:RightHand" },
-                WeaponSlot.Hand_L => new[] { "LeftHand", "Hand_L", "hand_l", "mixamorig:LeftHand" },
-                WeaponSlot.Back => new[] { "Spine", "Spine1", "spine_02", "mixamorig:Spine" },
-                WeaponSlot.Hip_R => new[] { "RightUpLeg", "Thigh_R", "mixamorig:RightUpLeg" },
-                WeaponSlot.Hip_L => new[] { "LeftUpLeg", "Thigh_L", "mixamorig:LeftUpLeg" },
-                WeaponSlot.Chest => new[] { "Chest", "Spine2", "spine_03", "mixamorig:Spine2" },
-                _ => null
-            };
-
-            if (candidates == null) return null;
-
-            foreach (var candidate in candidates)
-            {
-                var match = FindChildRecursiveIgnoreCase(transform, candidate);
-                if (match != null) return match;
-            }
-
-            return null;
+            // No socket yet is NOT the unit root: parenting a gun to the feet is worse than not building it.
+            // The slot is marked pending and retried on UMA CharacterCreated/Updated and every socketRetrySeconds.
+            return boneTransform;
         }
 
         public void EquipWeapon(WeaponData weaponData)
@@ -462,6 +447,7 @@ namespace Zombera.Combat
             _equippedItem = ResolveActiveWeaponItem(weaponData);
             equippedWeapon = weaponData;
             CurrentAmmo = weaponData != null ? weaponData.magazineSize : 0;
+            SyncFirearmState(weaponData);
 
             // THE VISUAL IS REBUILT HERE, not only when the item changes. Different weapons can share a
             // WeaponData, and returning to a weapon after a save restore has to re-create a visual that a
@@ -550,21 +536,6 @@ namespace Zombera.Combat
 
             muzzlePoint = hand;
             return muzzlePoint;
-        }
-
-        private static Transform FindChildRecursiveIgnoreCase(Transform root, string childName)
-        {
-            if (root == null || string.IsNullOrWhiteSpace(childName)) return null;
-
-            if (string.Equals(root.name, childName, StringComparison.OrdinalIgnoreCase)) return root;
-
-            for (var i = 0; i < root.childCount; i++)
-            {
-                var match = FindChildRecursiveIgnoreCase(root.GetChild(i), childName);
-                if (match != null) return match;
-            }
-
-            return null;
         }
     }
 }

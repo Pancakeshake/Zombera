@@ -130,6 +130,7 @@ namespace Zombera.Combat
         public void RestoreAmmo(int ammo)
         {
             CurrentAmmo = Mathf.Clamp(ammo, 0, MagazineSize);
+            if (_firearm != null) _firearm.Magazine.Rounds = CurrentAmmo;
         }
 
         private BowWeaponData GetActiveBowWeaponData()

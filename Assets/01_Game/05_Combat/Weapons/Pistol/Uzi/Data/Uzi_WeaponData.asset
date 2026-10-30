@@ -15,12 +15,27 @@ MonoBehaviour:
   weaponId: weapon_uzi_default
   displayName: Uzi
   weaponCategory: 0
-  baseDamage: 14
+  baseDamage: 10
   effectiveRange: 30
-  fireRate: 1.4
-  magazineSize: 10
+  fireRate: 10
+  magazineSize: 32
   recoilForce: 0.28
   spreadAngle: 1.8
-  reloadTimeSeconds: 1.4
+  reloadTimeSeconds: 1.8
   animationProfileId: pistol
   bowWeaponData: {fileID: 0}
+  meleeWeaponData: {fileID: 0}
+  firearmClass: 3
+  fireMode: 1
+  roundsPerMinute: 600
+  burstCount: 1
+  pelletCount: 1
+  bloomPerShotDegrees: 0.25
+  bloomMaxDegrees: 4
+  bloomRecoveryDegreesPerSecond: 5
+  falloffMaxRange: 60
+  falloffMinMultiplier: 0.4
+  startingReserveRounds: 96
+  ammoId: ammo_9mm
+  suppressed: 0
+  aimMoveSpeedMultiplier: 0.55

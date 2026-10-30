@@ -107,7 +107,8 @@ namespace Zombera.Systems
                 return;
             }
 
-            if ((playerInputController != null && playerInputController.IsRangedCombatActive)
+            if ((playerInputController != null && (playerInputController.IsRangedCombatActive
+                                                   || playerInputController.IsFirearmRangedCombatActive))
                 || IsMoveOrderFacingSuppressed())
             {
                 _dartRetreatAt = -1f;

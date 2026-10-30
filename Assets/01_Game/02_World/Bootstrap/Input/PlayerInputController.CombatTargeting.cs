@@ -183,6 +183,9 @@ namespace Zombera.Systems
 
         private void HandleReloadInput()
         {
+            // A firearm has a timed reload (magazine + reserve); never take the instant ammo path with one.
+            if (TryReloadSelectedFirearms()) return;
+
             if (combatSystem != null)
                 combatSystem.Reload(unitCombat);
             else if (combatManager != null)

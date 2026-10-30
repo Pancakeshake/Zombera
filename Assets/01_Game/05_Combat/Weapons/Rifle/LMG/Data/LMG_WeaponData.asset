@@ -15,12 +15,27 @@ MonoBehaviour:
   weaponId: weapon_lmg_default
   displayName: LMG
   weaponCategory: 1
-  baseDamage: 24
+  baseDamage: 22
   effectiveRange: 65
-  fireRate: 8.2
-  magazineSize: 10
+  fireRate: 10.833333
+  magazineSize: 100
   recoilForce: 0.55
-  spreadAngle: 2.5
-  reloadTimeSeconds: 2.2
+  spreadAngle: 1.25
+  reloadTimeSeconds: 4.5
   animationProfileId: rifle
   bowWeaponData: {fileID: 0}
+  meleeWeaponData: {fileID: 0}
+  firearmClass: 2
+  fireMode: 1
+  roundsPerMinute: 650
+  burstCount: 1
+  pelletCount: 1
+  bloomPerShotDegrees: 0.2
+  bloomMaxDegrees: 4
+  bloomRecoveryDegreesPerSecond: 4
+  falloffMaxRange: 130
+  falloffMinMultiplier: 0.4
+  startingReserveRounds: 200
+  ammoId: ammo_556
+  suppressed: 0
+  aimMoveSpeedMultiplier: 0.55

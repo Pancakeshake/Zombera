@@ -17,10 +17,25 @@ MonoBehaviour:
   weaponCategory: 0
   baseDamage: 14
   effectiveRange: 30
-  fireRate: 1.4
-  magazineSize: 10
+  fireRate: 6.666667
+  magazineSize: 17
   recoilForce: 0.28
-  spreadAngle: 1.8
+  spreadAngle: 2.1
   reloadTimeSeconds: 1.4
   animationProfileId: pistol
   bowWeaponData: {fileID: 0}
+  meleeWeaponData: {fileID: 0}
+  firearmClass: 1
+  fireMode: 0
+  roundsPerMinute: 400
+  burstCount: 1
+  pelletCount: 1
+  bloomPerShotDegrees: 0.35
+  bloomMaxDegrees: 3
+  bloomRecoveryDegreesPerSecond: 6
+  falloffMaxRange: 60
+  falloffMinMultiplier: 0.4
+  startingReserveRounds: 51
+  ammoId: ammo_9mm
+  suppressed: 0
+  aimMoveSpeedMultiplier: 0.55

@@ -84,8 +84,14 @@ namespace Zombera.Systems
         {
             if (!enableBowRangedCombatState) return false;
 
+            // Firearms share this gate: their ranged state is started from the same hostile-click hook.
+            // Callers verified: CombatTargeting:95 (delegates in StartBowRangedCombat), Bow:65/122/375
+            // (delegated at the top of TickBow/StartBow; IsRangedCombatActive is bow-target based),
+            // Encounter:28 (do not start a melee encounter while a gun is drawn) and
+            // PlayerCombatFootwork:110 (bails on firearm ranged combat separately).
             var resolvedWeaponSystem = ResolveWeaponSystem();
-            return resolvedWeaponSystem != null && resolvedWeaponSystem.IsBowEquipped;
+            return resolvedWeaponSystem != null
+                   && (resolvedWeaponSystem.IsBowEquipped || resolvedWeaponSystem.HasFirearmEquipped);
         }
 
         private void HandleSquadCommandInput()
