@@ -27,7 +27,6 @@ namespace Zombera.Characters
 
             _idleVariants.Clear();
             _locomotionVariants.Clear();
-            _attackVariants.Clear();
             _dodgeVariants.Clear();
             _hitVariants.Clear();
             _deadVariants.Clear();
@@ -45,8 +44,6 @@ namespace Zombera.Characters
                 if (ContainsAny(clipName, "idle")) AddUnique(_idleVariants, clip);
 
                 if (ContainsAny(clipName, "walk", "run", "strafe")) AddUnique(_locomotionVariants, clip);
-
-                if (ContainsAny(clipName, "attack", "punch", "kick")) AddUnique(_attackVariants, clip);
 
                 if (ContainsAny(clipName, "dodge", "strafe", "jump")) AddUnique(_dodgeVariants, clip);
 

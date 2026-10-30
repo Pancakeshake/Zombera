@@ -174,7 +174,6 @@ namespace Zombera.Characters
             DriveBowParameters();
 
             BuildFolderVariantCategories();
-            CacheWeightedAttackOptions();
         }
 
 

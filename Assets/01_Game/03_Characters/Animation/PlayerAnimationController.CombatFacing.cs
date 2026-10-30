@@ -26,18 +26,25 @@ namespace Zombera.Characters
 
             if (e.Attacker == unit || e.Defender == unit) RefreshCombatStateHold();
 
-            if (e.Attacker == unit && IsWithinAttackAnimationDistance(e.Defender))
-            {
-                var selectedAttack = TriggerAttack();
-                var timedReactionArea = ResolveReactionAreaForHitTiming(selectedAttack, e.WindupSeconds);
-                CombatAttackPresentationRegistry.RegisterSelection(
-                    e.EncounterId,
-                    e.Attacker,
-                    e.Defender,
-                    selectedAttack.AttackStyle,
-                    timedReactionArea,
-                    e.WindupSeconds + 0.5f);
-            }
+            if (e.Attacker != unit) return;
+
+            // The clip is CombatSwingAnimator's job: it is already subscribed to this same event and plays the
+            // catalog row for e.AttackStyle. The listener no longer rolls or picks. It keeps the combat-activity
+            // intent alive (the sheath system has no other attack hook) and the defensive-reaction suppression.
+            if (weaponSystem == null) weaponSystem = GetComponent<WeaponSystem>();
+            weaponSystem?.MarkCombatActivity();
+
+            if (!IsWithinAttackAnimationDistance(e.Defender)) return;
+
+            // Safety net: the component normally subscribes itself, but a player prefab that never got it would
+            // play nothing at all. Adding it now also makes every later windup play; only the newly created one
+            // needs this event played explicitly (the bus snapshotted its listener list before we subscribed).
+            if (EnsureRuntimeSwingAnimator()) _combatSwingAnimator.PlayAnnouncedSwing(e);
+
+            if (suppressDefensiveReactionsWhileAttacking)
+                _defensiveReactionSuppressUntilTime = Mathf.Max(
+                    _defensiveReactionSuppressUntilTime,
+                    Time.time + Mathf.Max(0f, defensiveReactionSuppressAfterAttackTriggerSeconds));
         }
 
 
@@ -236,18 +243,27 @@ namespace Zombera.Characters
 
         private bool IsAttackStateActive()
         {
-            if (_animator == null || string.IsNullOrWhiteSpace(attackStateName)) return false;
+            EnsureRuntimeSwingAnimator();
+            if (_combatSwingAnimator == null) return false;
 
-            var currentState = _animator.GetCurrentAnimatorStateInfo(0);
-            if (StateMatchesName(currentState, attackStateName)) return true;
+            // Every catalog state counts, not the single legacy "Attack" name: 12 of the 13 announced styles
+            // failed the old comparison, so a hit could interrupt a swing that was still playing.
+            return _combatSwingAnimator.IsSwingStateActive();
+        }
 
-            if (_animator.IsInTransition(0))
-            {
-                var nextState = _animator.GetNextAnimatorStateInfo(0);
-                if (StateMatchesName(nextState, attackStateName)) return true;
-            }
 
-            return false;
+        /// <summary>
+        ///     Returns true only when the presenter had to be created, so the caller can play the event that is
+        ///     already being dispatched. Idempotent; the creation itself logs once (AGENTS.md §3).
+        /// </summary>
+        private bool EnsureRuntimeSwingAnimator()
+        {
+            if (_combatSwingAnimator == null) _combatSwingAnimator = GetComponentInChildren<CombatSwingAnimator>();
+            if (_combatSwingAnimator != null) return false;
+
+            _combatSwingAnimator = CombatSwingAnimator.EnsureAttached(this, true, ref _loggedRuntimeSwingWiring,
+                out var created);
+            return created;
         }
 
 

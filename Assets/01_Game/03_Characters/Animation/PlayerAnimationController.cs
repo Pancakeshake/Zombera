@@ -61,145 +61,6 @@ namespace Zombera.Characters
         [SerializeField] [Min(0f)] private float defensiveReactionSuppressAfterAttackTriggerSeconds = 0.18f;
         [SerializeField] [Min(0f)] private float combatStateHoldSeconds = 1.1f;
 
-        [Header("Melee Combo")]
-        [Tooltip("Seconds after a swing during which another attack continues the chain instead of restarting it.")]
-        [SerializeField] [Min(0f)] private float swordComboWindowSeconds = 0.65f;
-
-        [Tooltip("State names played in order for consecutive melee swings. Wraps back to the first after the last.")]
-        [SerializeField]
-        private string[] swordComboStateNames =
-        {
-            "Attack_SwordSlash",
-            "Attack_Sword_LightB",
-            "Attack_Sword_LightC",
-            "Attack_Sword_LightD"
-        };
-
-        [Header("Weighted Attacks")] [SerializeField]
-        private WeightedAttackOption[] weightedAttackOptions =
-        {
-            new()
-            {
-                attackStyle = CombatAttackStyle.Jab,
-                weight = 3f,
-                triggerParameter = "AttackJabTrigger",
-                fallbackStateName = "Attack_Jab",
-                preferredReactionArea = CombatReactionArea.Chest,
-                clipNameKeywords = new[] { "jab" }
-            },
-            new()
-            {
-                attackStyle = CombatAttackStyle.Cross,
-                weight = 2.25f,
-                triggerParameter = "AttackCrossTrigger",
-                fallbackStateName = "Attack_Cross",
-                preferredReactionArea = CombatReactionArea.Head,
-                clipNameKeywords = new[] { "cross" }
-            },
-            new()
-            {
-                attackStyle = CombatAttackStyle.Hook,
-                weight = 1.75f,
-                triggerParameter = "AttackHookTrigger",
-                fallbackStateName = "Attack_Hook",
-                preferredReactionArea = CombatReactionArea.ShoulderRight,
-                clipNameKeywords = new[] { "hook" }
-            },
-            new()
-            {
-                attackStyle = CombatAttackStyle.Uppercut,
-                weight = 1.35f,
-                triggerParameter = "AttackUppercutTrigger",
-                fallbackStateName = "Attack_Uppercut",
-                preferredReactionArea = CombatReactionArea.Head,
-                clipNameKeywords = new[] { "uppercut" }
-            },
-            new()
-            {
-                attackStyle = CombatAttackStyle.Knee,
-                weight = 1.1f,
-                triggerParameter = "AttackKneeTrigger",
-                fallbackStateName = "Attack_Knee",
-                preferredReactionArea = CombatReactionArea.Stomach,
-                clipNameKeywords = new[] { "knee" }
-            },
-            new()
-            {
-                attackStyle = CombatAttackStyle.Combo,
-                weight = 0.95f,
-                triggerParameter = "AttackComboTrigger",
-                fallbackStateName = "Attack_Combo",
-                preferredReactionArea = CombatReactionArea.Chest,
-                clipNameKeywords = new[] { "combo" }
-            },
-            new()
-            {
-                attackStyle = CombatAttackStyle.LowKick,
-                weight = 0.8f,
-                triggerParameter = "AttackLowKickTrigger",
-                fallbackStateName = "Attack_LowKick",
-                preferredReactionArea = CombatReactionArea.Head,
-                clipNameKeywords = new[] { "kick" }
-            },
-            new()
-            {
-                // Weighted selection never reaches this - a held melee weapon prefers it outright (see
-                // TrySelectWeightedAttackOption). The weight exists only so the option is not filtered out of
-                // the cache, which drops entries with a zero weight.
-                attackStyle = CombatAttackStyle.SwordSlash,
-                weight = 1f,
-                triggerParameter = "AttackSwordSlashTrigger",
-                fallbackStateName = "Attack_SwordSlash",
-                preferredReactionArea = CombatReactionArea.Chest,
-                clipNameKeywords = new[] { "slash", "sword" }
-            }
-        };
-
-        [Header("Attack Reaction Timing")]
-        [Tooltip("When a hit lands, the latest cue at or before current attack time is used.")]
-        [SerializeField]
-        private AttackReactionTimeline[] attackReactionTimelines =
-        {
-            new()
-            {
-                attackStyle = CombatAttackStyle.Combo,
-                fallbackReactionArea = CombatReactionArea.Chest,
-                timedReactions = new TimedReactionArea[]
-                {
-                    new() { hitTimeSeconds = 0.14f, reactionArea = CombatReactionArea.Chest },
-                    new() { hitTimeSeconds = 1.04f, reactionArea = CombatReactionArea.Chest },
-                    new() { hitTimeSeconds = 1.17f, reactionArea = CombatReactionArea.Head }
-                }
-            },
-            new()
-            {
-                attackStyle = CombatAttackStyle.Hook,
-                fallbackReactionArea = CombatReactionArea.Chest,
-                timedReactions = new TimedReactionArea[]
-                {
-                    new() { hitTimeSeconds = 0.08f, reactionArea = CombatReactionArea.Chest }
-                }
-            },
-            new()
-            {
-                attackStyle = CombatAttackStyle.Uppercut,
-                fallbackReactionArea = CombatReactionArea.Head,
-                timedReactions = new TimedReactionArea[]
-                {
-                    new() { hitTimeSeconds = 0.10f, reactionArea = CombatReactionArea.Head }
-                }
-            },
-            new()
-            {
-                attackStyle = CombatAttackStyle.LowKick,
-                fallbackReactionArea = CombatReactionArea.Head,
-                timedReactions = new TimedReactionArea[]
-                {
-                    new() { hitTimeSeconds = 0.11f, reactionArea = CombatReactionArea.Head }
-                }
-            }
-        };
-
         [Header("Combat Entry")] [SerializeField]
         private string combatEntryTriggerParameter = "CombatEntryTrigger";
 
@@ -226,7 +87,6 @@ namespace Zombera.Characters
         [Header("Legacy Animator Fallback")] [SerializeField]
         private bool forceStateFallbackWhenTriggerSet;
 
-        [SerializeField] private string attackStateName = "Attack";
         [SerializeField] private string dodgeLeftStateName = "DodgeLeft";
         [SerializeField] private string dodgeRightStateName = "DodgeRight";
 
@@ -333,15 +193,11 @@ namespace Zombera.Characters
         private AnimationClip baseIdleClip;
 
         [SerializeField] private AnimationClip baseLocomotionClip;
-        [SerializeField] private AnimationClip baseAttackClip;
         [SerializeField] private AnimationClip baseDodgeClip;
         [SerializeField] private AnimationClip baseHitClip;
         [SerializeField] private AnimationClip baseDeadClip;
         [SerializeField] private AnimationClip baseTurnLeftClip;
         [SerializeField] private AnimationClip baseTurnRightClip;
-        private readonly List<AnimationClip> _attackVariantFilterBuffer = new();
-        private readonly List<AnimationClip> _attackVariants = new();
-        private readonly List<CachedWeightedAttackOption> _cachedWeightedAttackOptions = new();
         private readonly List<AnimationClip> _deadVariants = new();
         private readonly List<AnimationClip> _dodgeVariants = new();
         private readonly List<AnimationClip> _hitVariants = new();
@@ -351,14 +207,13 @@ namespace Zombera.Characters
         private readonly List<KeyValuePair<AnimationClip, AnimationClip>> _runtimeOverrides = new();
         private readonly List<AnimationClip> _turnLeftVariants = new();
         private readonly List<AnimationClip> _turnRightVariants = new();
-        private readonly List<int> _weightedAttackTriggerHashes = new();
-
-        // Melee combo chain. _swordComboIndex is the link currently playing; the window is the grace period
-        // after a swing during which the next attack continues the chain rather than restarting it.
-        private int _swordComboIndex;
-        private float _swordComboExpiresAt;
-
         private Animator _animator;
+
+        /// <summary>F7's one swing presenter. Resolved lazily because the prefab is added by step 13.</summary>
+        private CombatSwingAnimator _combatSwingAnimator;
+
+        /// <summary>Once flag for the runtime safety net that adds a missing presenter (AGENTS.md §3).</summary>
+        private bool _loggedRuntimeSwingWiring;
 
         // Cached hashes
         private int _attackHash;
@@ -468,61 +323,6 @@ namespace Zombera.Characters
                    && _animator.isInitialized
                    && _animator.runtimeAnimatorController != null
                    && !_animator.hasBoundPlayables;
-        }
-
-        [Serializable]
-        private sealed class WeightedAttackOption
-        {
-            public CombatAttackStyle attackStyle = CombatAttackStyle.Jab;
-            [Min(0f)] public float weight = 1f;
-            public string triggerParameter = "AttackTrigger";
-            public string fallbackStateName = "Attack";
-            public CombatReactionArea preferredReactionArea = CombatReactionArea.Chest;
-            public string[] clipNameKeywords = Array.Empty<string>();
-        }
-
-        [Serializable]
-        private sealed class TimedReactionArea
-        {
-            [Min(0f)] public float hitTimeSeconds;
-            public CombatReactionArea reactionArea = CombatReactionArea.Chest;
-        }
-
-        [Serializable]
-        private sealed class AttackReactionTimeline
-        {
-            public CombatAttackStyle attackStyle = CombatAttackStyle.Unknown;
-            public CombatReactionArea fallbackReactionArea = CombatReactionArea.Default;
-            public TimedReactionArea[] timedReactions = Array.Empty<TimedReactionArea>();
-        }
-
-        private readonly struct CachedWeightedAttackOption
-        {
-            public readonly CombatAttackStyle AttackStyle;
-            public readonly CombatReactionArea PreferredReactionArea;
-            public readonly float Weight;
-            public readonly int TriggerHash;
-            public readonly bool HasTrigger;
-            public readonly string FallbackStateName;
-            public readonly string[] ClipNameKeywords;
-
-            public CachedWeightedAttackOption(
-                CombatAttackStyle attackStyle,
-                CombatReactionArea preferredReactionArea,
-                float weight,
-                int triggerHash,
-                bool hasTrigger,
-                string fallbackStateName,
-                string[] clipNameKeywords)
-            {
-                AttackStyle = attackStyle;
-                PreferredReactionArea = preferredReactionArea;
-                Weight = weight;
-                TriggerHash = triggerHash;
-                HasTrigger = hasTrigger;
-                FallbackStateName = fallbackStateName;
-                ClipNameKeywords = clipNameKeywords;
-            }
         }
 
         private enum BowVisualPlaybackPhase
