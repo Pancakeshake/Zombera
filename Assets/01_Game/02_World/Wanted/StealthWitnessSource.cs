@@ -68,6 +68,7 @@ namespace Zombera.Wanted.Host
             long observerKey = StableKey(record.ObserverKey);
             CrimeKind crime = WitnessMapping.Map(kind);
             crime = WitnessMapping.WithPoliceVictim(crime, IsPolice(record.VictimKey));
+            crime = WitnessMapping.ForObserver(crime, IsZombieObserver(record.ObserverKey));
             float time = _clock.MapGameStamp(record.TimeSeconds);
 
             var view = new WitnessView
@@ -109,6 +110,15 @@ namespace Zombera.Wanted.Host
 
             int instanceId = unchecked((int)(ledgerKey & 0xFFFFFFFFL));
             return _world.TryGetUnitByInstanceId(instanceId, out Unit unit) && _world.IsPoliceUnit(unit);
+        }
+
+        /// <summary>True only for a live zombie unit; a data key or an unknown key is never a zombie.</summary>
+        private bool IsZombieObserver(long ledgerKey)
+        {
+            if (ledgerKey == 0L || IsDataKey(ledgerKey)) return false;
+
+            int instanceId = unchecked((int)(ledgerKey & 0xFFFFFFFFL));
+            return _world.IsZombieInstance(instanceId);
         }
 
         /// <summary>Keys that name data, not a live Unit — their low 32 bits are never an instance id.</summary>

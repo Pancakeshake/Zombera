@@ -14,6 +14,7 @@ namespace Zombera.Wanted.Host
 
         private readonly Dictionary<long, Unit> _byKey = new(InitialCapacity);
         private readonly Dictionary<int, Unit> _byInstanceId = new(InitialCapacity);
+        private readonly HashSet<int> _zombieInstanceIds = new(InitialCapacity);
         private readonly List<Unit> _buffer = new(InitialCapacity);
 
         public int Count => _byKey.Count;
@@ -27,11 +28,17 @@ namespace Zombera.Wanted.Host
             manager.GetAllActiveUnits(_buffer);
             _byKey.Clear();
             _byInstanceId.Clear();
+            _zombieInstanceIds.Clear();
 
             for (int i = 0; i < _buffer.Count; i++)
             {
                 Unit unit = _buffer[i];
-                if (unit == null || unit.Role == UnitRole.Zombie) continue;
+                if (unit == null) continue;
+                if (unit.Role == UnitRole.Zombie)
+                {
+                    _zombieInstanceIds.Add(unit.gameObject.GetInstanceID());
+                    continue;
+                }
                 _byInstanceId[unit.gameObject.GetInstanceID()] = unit;
                 long key = KeyOf(unit);
                 if (key != 0L && !_byKey.ContainsKey(key)) _byKey[key] = unit;
@@ -42,6 +49,7 @@ namespace Zombera.Wanted.Host
         {
             _byKey.Clear();
             _byInstanceId.Clear();
+            _zombieInstanceIds.Clear();
         }
 
         public bool TryGet(long key, out Unit unit)
@@ -52,6 +60,12 @@ namespace Zombera.Wanted.Host
         public bool TryGetByInstanceId(int instanceId, out Unit unit)
         {
             return _byInstanceId.TryGetValue(instanceId, out unit) && unit != null;
+        }
+
+        /// <summary>True while the instance id belongs to a live unit whose role is Zombie.</summary>
+        public bool IsZombieInstance(int instanceId)
+        {
+            return _zombieInstanceIds.Contains(instanceId);
         }
 
         /// <summary>

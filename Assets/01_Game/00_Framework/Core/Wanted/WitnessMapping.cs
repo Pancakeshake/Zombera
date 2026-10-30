@@ -49,6 +49,12 @@ namespace Zombera.Wanted
             return crime;
         }
 
+        /// <summary>A zombie never reports a crime, so its record maps to None whatever the act.</summary>
+        public static CrimeKind ForObserver(CrimeKind crime, bool observerIsZombie)
+        {
+            return observerIsZombie ? CrimeKind.None : crime;
+        }
+
         /// <summary>
         ///     Stable per-act identity for dedupe: one ledger record per witness per hit, so the act is the
         ///     (perpetrator, victim, kind, 0.25 s bucket) tuple. Never returns 0 (0 means "no act id" in core).

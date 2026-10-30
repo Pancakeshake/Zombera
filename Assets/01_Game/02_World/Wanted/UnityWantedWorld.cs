@@ -233,6 +233,12 @@ namespace Zombera.Wanted.Host
             return _units.TryGetByInstanceId(instanceId, out unit);
         }
 
+        /// <summary>Host-side role check for a ledger observer key that names a live unit.</summary>
+        public bool IsZombieInstance(int instanceId)
+        {
+            return _units.IsZombieInstance(instanceId);
+        }
+
         public bool TryGetUnit(long key, out Unit unit)
         {
             return _units.TryGet(key, out unit);
