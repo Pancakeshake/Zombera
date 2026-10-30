@@ -34,6 +34,18 @@
       v3i, v3j, v3f-live, v3fj and live additionally compile-check every AgentScripts\sfx\*.cs against the stage assemblies
       (one build per file; a run_script body is compiled inside a generated method).
 
+      REFERENCE MODE. live, v3f-live, v3i, v3j, v3fj and asmdef-control build the four audio assemblies
+      ASMDEF-STRICT: tools\offline-sfx\Asmdef-Strict.ps1 parses each assembly's own .asmdef and passes only
+      the references it lists (plus the Unity engine/editor refs), failing loudly on an unresolvable one.
+      Frozen stages (v1, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h) keep the LEGACY wide reference
+      lists in compile\*.csproj. The AgentScripts probe builds (probe, probeall) always keep the legacy
+      wide lists, because run_script bodies see every assembly like the Editor does.
+
+      -Stage asmdef-control copies the CURRENT live audio folders to runs\asmdef-strict\control\snapshot
+      like v3f-live (no patch) and builds strict. With -BreakTestsAsmdef it first removes the
+      "Zombera.Core" line from the snapshot Tests asmdef: the run must then FAIL with CS0246 IGameEvent at
+      SfxStealthCueSelectorTests.cs:282, and exits 0 only when that exact error is seen.
+
       -RunRootOverride <path> redirects every build/log/test output (and the legacy test root) under that path,
       so an earlier frozen stage can be re-verified without writing its own runs\<stage> folder.
 
@@ -49,14 +61,29 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'live', 'v3f-live', 'v3fj')] [string]$Stage = 'v1',
-    [string]$RunRootOverride = ''
+    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'live', 'v3f-live', 'v3fj', 'asmdef-control')] [string]$Stage = 'v1',
+    [string]$RunRootOverride = '',
+    [switch]$BreakTestsAsmdef
 )
 
 $ErrorActionPreference = 'Stop'
 $labRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = (Resolve-Path (Join-Path $labRoot '..\..')).Path
 $compileRoot = Join-Path $labRoot 'compile'
+$unityDataRoot = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Data'
+. (Join-Path $labRoot 'Asmdef-Strict.ps1')
+
+# Reference mode per stage. Strict = only the references the assembly's own .asmdef lists.
+# Frozen stages keep the legacy wide lists they were authored and verified against.
+$strictStages = @('live', 'v3f-live', 'v3i', 'v3j', 'v3fj', 'asmdef-control')
+$legacyStages = @('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h')
+$useAsmdefStrict = $strictStages -contains $Stage
+if (-not $useAsmdefStrict -and -not ($legacyStages -contains $Stage)) {
+    throw "stage '$Stage' has no reference-mode setting (add it to `$strictStages or `$legacyStages)"
+}
+if ($BreakTestsAsmdef -and $Stage -ne 'asmdef-control') {
+    throw '-BreakTestsAsmdef is only valid with -Stage asmdef-control'
+}
 # Resolve the override up front: v3f-live/v3fj derive their snapshot root from the run root, so an
 # override must be known before that snapshot is built (otherwise it would still write runs\<stage>\snapshot).
 $runRootOverridePath = if ([string]::IsNullOrWhiteSpace($RunRootOverride)) {
@@ -81,6 +108,12 @@ elseif ($Stage -eq 'v3j') {
 elseif ($Stage -eq 'live') {
     $stageRoot = $repoRoot
     $runRoot = Join-Path $repoRoot 'artifacts\sfx\runs\live'
+}
+elseif ($Stage -eq 'asmdef-control') {
+    $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+        Join-Path $repoRoot 'artifacts\sfx\runs\asmdef-strict\control'
+    }
+    $stageRoot = Join-Path $runRoot 'snapshot'
 }
 elseif ($Stage -eq 'v3fj') {
     $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
@@ -317,6 +350,25 @@ if ($Stage -eq 'live') {
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     Remove-Item Env:ZOMBERA_SFX_MAPPING -ErrorAction SilentlyContinue
 }
+elseif ($Stage -eq 'asmdef-control') {
+    # Fresh live copy with no patch; -BreakTestsAsmdef then removes Zombera.Core from the snapshot
+    # Tests asmdef so the strict build must reproduce Unity's CS0246 IGameEvent in the live slot.
+    $liveApply = Initialize-LiveSfxSnapshot -RepoRootPath $repoRoot -SnapshotRoot $stageRoot `
+        -RunRootPath $runRoot -DiffPaths @()
+    if ($BreakTestsAsmdef) {
+        $testsAsmdef = Join-Path $stageRoot 'Assets\Tests\EditMode\Audio\Zombera.Tests.Audio.asmdef'
+        $text = [System.IO.File]::ReadAllText($testsAsmdef)
+        $updated = [regex]::Replace($text, '(?m)^[ \t]*"Zombera\.Core",[ \t]*\r?\n', '')
+        if ($updated -eq $text) {
+            throw "control: $testsAsmdef has no 'Zombera.Core' reference line to remove"
+        }
+        [System.IO.File]::WriteAllText($testsAsmdef, $updated, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host 'CONTROL: removed "Zombera.Core" from the snapshot Tests asmdef' -ForegroundColor Yellow
+    }
+    $env:ZOMBERA_SFX_MANIFEST = Join-Path $stageRoot 'Assets\Editor\Audio\sfx-manifest.json'
+    Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
+    Remove-Item Env:ZOMBERA_SFX_MAPPING -ErrorAction SilentlyContinue
+}
 elseif ($Stage -eq 'v3fj') {
     # Fresh live copy + sfx-v3f.diff then sfx-v3j.diff, in that order. The manifest test reads the patched
     # snapshot manifest; ZOMBERA_SFX_MAPPING is stage-v3j's 41-row file. No harness-only stub.
@@ -358,14 +410,37 @@ else {
 New-Item -ItemType Directory -Force -Path $runRoot, $logRoot | Out-Null
 if (Test-Path $buildRoot) { Remove-Item -Recurse -Force $buildRoot }
 New-Item -ItemType Directory -Force -Path $buildRoot | Out-Null
+$assembliesRoot = if ($useAsmdefStrict) { Join-Path $buildRoot 'strict' } else { $buildRoot }
 
-$projects = @(
-    @{ Name = 'Zombera.Audio'; Project = Join-Path $compileRoot 'runtime\Zombera.Audio.csproj' },
-    @{ Name = 'Zombera.Audio.Bridges'; Project = Join-Path $compileRoot 'bridges\Zombera.Audio.Bridges.csproj' },
-    @{ Name = 'Zombera.Editor.Audio'; Project = Join-Path $compileRoot 'editor\Zombera.Editor.Audio.csproj' },
-    @{ Name = 'Zombera.Audio.Tests'; Project = Join-Path $compileRoot 'tests\Zombera.Audio.Tests.csproj' },
-    @{ Name = 'Zombera.Audio.Probe'; Project = Join-Path $compileRoot 'probe\Zombera.Audio.Probe.csproj' }
-)
+$strictPlan = @()
+if ($useAsmdefStrict) {
+    $strictPlan = @(New-AsmdefStrictProjects -StageRoot $stageRoot -RepoRootPath $repoRoot `
+        -CompileRoot $compileRoot -BuildRoot $buildRoot -UnityDataRoot $unityDataRoot)
+    foreach ($plan in $strictPlan) {
+        Write-Host ("ASMDEF {0,-24} editor={1,-5} refs=[{2}] external=[{3}] precompiled=[{4}] engine={5}" -f
+            $plan.Name, $plan.IsEditor, ($plan.ProjectNames -join ','),
+            (($plan.ExternalRefs | ForEach-Object { [System.IO.Path]::GetFileName($_) }) -join ','),
+            (($plan.PrecompiledRefs | ForEach-Object { [System.IO.Path]::GetFileName($_) }) -join ','),
+            $plan.EngineRefs.Count) -ForegroundColor DarkCyan
+    }
+}
+
+$projects = @()
+if ($useAsmdefStrict) {
+    # Only the four audio assemblies are strict; the AgentScripts probe below keeps the wide lists.
+    foreach ($plan in $strictPlan) {
+        $projects += @{ Name = $plan.Meta.AssemblyName; Project = $plan.ProjectPath }
+    }
+}
+else {
+    $projects += @(
+        @{ Name = 'Zombera.Audio'; Project = Join-Path $compileRoot 'runtime\Zombera.Audio.csproj' },
+        @{ Name = 'Zombera.Audio.Bridges'; Project = Join-Path $compileRoot 'bridges\Zombera.Audio.Bridges.csproj' },
+        @{ Name = 'Zombera.Editor.Audio'; Project = Join-Path $compileRoot 'editor\Zombera.Editor.Audio.csproj' },
+        @{ Name = 'Zombera.Audio.Tests'; Project = Join-Path $compileRoot 'tests\Zombera.Audio.Tests.csproj' }
+    )
+}
+$projects += @{ Name = 'Zombera.Audio.Probe'; Project = Join-Path $compileRoot 'probe\Zombera.Audio.Probe.csproj' }
 
 # The harness-only stubs are only needed while the live assembly lacks the type. Zombera.AI.dll now defines
 # StealthActionEvent, so v3f/v3g must use it instead of the stub; Zombera.Gameplay.dll still lacks the weapon
@@ -410,7 +485,7 @@ if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'live' -or $Stage -eq '
     if (-not $probeAllOk) { $buildsOk = $false }
 }
 
-$testsDll = Join-Path $buildRoot 'tests\Zombera.Audio.Tests.dll'
+$testsDll = Join-Path $assembliesRoot 'tests\Zombera.Audio.Tests.dll'
 $resultXml = Join-Path $runRoot 'test-results.xml'
 $testLog = Join-Path $logRoot 'tests.run.log'
 $passed = 0
@@ -444,7 +519,22 @@ foreach ($row in $summary) {
 foreach ($row in $probeAllSummary) {
     Write-Host ("PROBE {0,-30} exit={1} errors={2}" -f $row.File, $row.Exit, $row.Errors)
 }
+Write-Host ("MODE stage={0} references={1}" -f $Stage,
+    $(if ($useAsmdefStrict) { 'asmdef-strict' } else { 'legacy-wide' }))
 Write-Host ("tests passed={0} failed={1} exit={2}" -f $passed, $failed, $testExit)
+
+if ($BreakTestsAsmdef) {
+    $failLog = Join-Path $logRoot 'Zombera.Audio.Tests.build.log'
+    $failText = if (Test-Path -LiteralPath $failLog) { Get-Content -LiteralPath $failLog -Raw } else { '' }
+    $hasType = $failText -match 'CS0246.*IGameEvent'
+    $hasLine = $failText -match 'SfxStealthCueSelectorTests\.cs\(282'
+    if ($hasType -and $hasLine -and -not $testsOk) {
+        Write-Host 'CONTROL: FAIL AS EXPECTED - CS0246 IGameEvent at SfxStealthCueSelectorTests.cs:282' -ForegroundColor Green
+        exit 0
+    }
+    Write-Host 'CONTROL: DID NOT FAIL AS EXPECTED' -ForegroundColor Red
+    exit 1
+}
 
 if ($buildsOk -and $testsOk) {
     Write-Host 'SFX OFFLINE: GREEN' -ForegroundColor Green
