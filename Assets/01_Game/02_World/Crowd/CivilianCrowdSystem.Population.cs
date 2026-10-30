@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.Visibility;
+using Zombera.World.Traffic;
 
 namespace Zombera.World.Crowd
 {
@@ -18,8 +20,10 @@ namespace Zombera.World.Crowd
         /// </remarks>
         private void ApplySimulation()
         {
+            var gate = AgentVisualGate.Current;
+            var skipVisualGate = gate == null && _hiddenVisualCount == 0;
             var despawned = _simulation.DespawnedThisStep;
-            for (var i = 0; i < despawned.Count; i++) ReturnCivilian(despawned[i].CivilianId);
+            for (var i = 0; i < despawned.Count; i++) ReturnCivilian(despawned[i].CivilianId, gate);
 
             var active = _simulation.Civilians;
             for (var i = 0; i < active.Count; i++)
@@ -37,6 +41,7 @@ namespace Zombera.World.Crowd
                 bound.Transform.SetPositionAndRotation(civilian.Position,
                     Quaternion.Euler(0f, civilian.HeadingDegrees, 0f));
                 ApplyVisual(bound.Visual, civilian);
+                if (!skipVisualGate) ApplyCivilianVisualGate(bound, gate);
                 CacheSnapshotState(bound, civilian);
             }
         }
@@ -60,6 +65,9 @@ namespace Zombera.World.Crowd
             if (prefab == null) return null;
 
             var instance = TakeFromPool(prefab);
+            // Refresh (not a first-time cache) on every bind: a body/renderer built after the previous
+            // bind must join the cache, and a pooled instance always starts visible.
+            var view = new AgentVisualView(instance);
             EnsureClickCollider(instance);
             var visual = instance.GetComponent<CivilianVisual>();
             instance.transform.SetParent(_crowdRoot, false);
@@ -72,9 +80,12 @@ namespace Zombera.World.Crowd
                 visual.SetCivilianLocomotionController(_catalog.CivilianLocomotionController);
             ApplyVisual(visual, civilian);
 
-            var bound = new BoundCivilian(civilian.Id, instance, prefab, visual);
+            var bound = new BoundCivilian(civilian.Id, instance, prefab, visual, view);
             _bindings[civilian.Id] = bound;
             TrackBoundCivilian(bound);
+
+            // A reused pooled civilian must be current on its first frame, not one write loop later.
+            ApplyCivilianVisualGate(bound, AgentVisualGate.Current);
 
             if (_logSpawnActions)
                 Debug.Log($"[CivilianCrowdSystem] Spawned {prefab.name} on sidewalk path {civilian.PathIndex}.", this);
@@ -97,11 +108,12 @@ namespace Zombera.World.Crowd
             return instance;
         }
 
-        private void ReturnCivilian(int civilianId)
+        private void ReturnCivilian(int civilianId, IAgentVisualGate gate)
         {
             if (!_bindings.TryGetValue(civilianId, out var bound)) return;
             _bindings.Remove(civilianId);
             UntrackBoundCivilian(bound);
+            ReleaseCivilianVisual(bound, gate);
 
             if (bound.Instance == null) return;
             bound.Instance.SetActive(false);
@@ -110,8 +122,10 @@ namespace Zombera.World.Crowd
 
         private void ReturnAllCivilians()
         {
+            var gate = AgentVisualGate.Current;
             foreach (var bound in _bindings.Values)
             {
+                ReleaseCivilianVisual(bound, gate);
                 if (bound.Instance == null) continue;
                 bound.Instance.SetActive(false);
                 PoolFor(bound.Prefab).Enqueue(bound.Instance);
@@ -123,12 +137,14 @@ namespace Zombera.World.Crowd
 
         private sealed class BoundCivilian
         {
-            public BoundCivilian(int id, GameObject instance, GameObject prefab, CivilianVisual visual)
+            public BoundCivilian(int id, GameObject instance, GameObject prefab, CivilianVisual visual,
+                AgentVisualView view)
             {
                 Id = id;
                 Instance = instance;
                 Prefab = prefab;
                 Visual = visual;
+                View = view;
                 Transform = instance != null ? instance.transform : null;
             }
 
@@ -137,6 +153,10 @@ namespace Zombera.World.Crowd
             public GameObject Prefab { get; }
             public Transform Transform { get; }
             public CivilianVisual Visual { get; }
+            public AgentVisualView View { get; }
+
+            /// <summary>Cached gate visibility for this civilian's pooled body.</summary>
+            public AgentVisualFlip Flip;
 
             /// <summary>Snapshot state copied from the pure civilian each binding tick.</summary>
             public int PersonId = -1;

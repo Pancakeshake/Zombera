@@ -16,6 +16,13 @@ namespace Zombera.World.Traffic
         public GameObject Instance;
         public TrafficCarVisual Visual;
 
+        /// <summary>Renderers and animator cached once per pooled instance, with the gate's hide applied to them.</summary>
+        public AgentVisualView View;
+
+        /// <summary>Cached visibility of the car body and of its rider (a rider is keyed by the car id).</summary>
+        public AgentVisualFlip VisualFlip;
+        public AgentVisualFlip RiderFlip;
+
         public Vector3 Position;
         public Vector3 Tangent = Vector3.forward;
 

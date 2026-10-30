@@ -29,6 +29,7 @@ namespace Zombera.World.Traffic
         private Transform _leftKnee;
         private Transform _rightKnee;
         private GameObject _rider;
+        private AgentVisualView _view;
         private float _rootDropMeters;
 
         /// <summary>True once a rider body has been instantiated for this pooled bike.</summary>
@@ -36,6 +37,9 @@ namespace Zombera.World.Traffic
 
         /// <summary>The rider body, or null until the catalog is loaded and the attachment has run.</summary>
         public GameObject Rider => _rider;
+
+        /// <summary>Renderers/animator of the rider body, or null until a rider exists.</summary>
+        public AgentVisualView View => _view;
 
         /// <summary>Seat anchor transform; the rider root is parented to it.</summary>
         public Transform Seat => _seat;
@@ -96,6 +100,9 @@ namespace Zombera.World.Traffic
             }
 
             _rider = rider;
+            // Cache the finished body (the UMA prefab builds its renderers during Instantiate) so the gate
+            // path never searches the hierarchy per frame.
+            _view = new AgentVisualView(rider);
             return rider;
         }
 

@@ -1,5 +1,6 @@
 using UnityEngine;
 using Zombera.Characters;
+using Zombera.Visibility;
 
 namespace Zombera.World.Traffic
 {
@@ -10,6 +11,8 @@ namespace Zombera.World.Traffic
         private void ApplyCarTransforms(float deltaTime)
         {
             var simulated = _simulation.Cars;
+            var gate = AgentVisualGate.Current;
+            var skipVisualGate = gate == null && _hiddenVisualCount == 0;
             for (var i = 0; i < simulated.Count; i++)
             {
                 var car = simulated[i];
@@ -20,6 +23,7 @@ namespace Zombera.World.Traffic
                 agent.Tangent = car.Tangent;
                 ApplyHeightAndTransform(agent, deltaTime);
                 if (agent.Visual != null) agent.Visual.ApplySpin(car.Kinematics.Speed, deltaTime);
+                if (!skipVisualGate) ApplyCarVisualGate(agent, gate);
             }
         }
 

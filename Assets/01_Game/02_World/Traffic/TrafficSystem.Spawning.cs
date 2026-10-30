@@ -1,6 +1,7 @@
 using UnityEngine;
 using Zombera.Debugging;
 using Zombera.Systems;
+using Zombera.Visibility;
 using Zombera.World.Roads;
 
 namespace Zombera.World.Traffic
@@ -140,11 +141,17 @@ namespace Zombera.World.Traffic
                 : null;
             if (riderAttachment != null && riderAttachment.HasRider) riderAttachment.SetRiderVisible(true);
 
+            // The rider subtree is owned by the attachment: excluding it keeps a bike flip from showing a
+            // rider the gate still wants hidden (and vice versa).
+            var view = new AgentVisualView(instance,
+                riderAttachment != null ? riderAttachment.Rider?.transform : null);
+
             var agent = new TrafficCarAgent
             {
                 Id = spawn.CarId,
                 Instance = instance,
                 Visual = visual,
+                View = view,
                 Position = spawn.Position,
                 Tangent = spawn.Tangent,
                 Contacts = visual.Contacts,
@@ -160,6 +167,9 @@ namespace Zombera.World.Traffic
             ApplyCarPose(agent);
             _cars.Add(agent);
             _carsById[agent.Id] = agent;
+
+            // A reused pooled agent must be current on its first frame, not one write loop later.
+            ApplyCarVisualGate(agent, AgentVisualGate.Current);
         }
         /// <summary>Drops the binding for a car the simulation returned and recycles its instance.</summary>
         private void ReturnCarById(int carId)
@@ -168,6 +178,7 @@ namespace Zombera.World.Traffic
 
             _carsById.Remove(carId);
             _cars.Remove(agent);
+            ReleaseCarVisual(agent, AgentVisualGate.Current);
             _pool?.Return(agent.Instance);
         }
 
@@ -176,9 +187,11 @@ namespace Zombera.World.Traffic
         {
             using (PerfTrace.Measure("Traffic: return all cars", this, log: false))
             {
+                var gate = AgentVisualGate.Current;
                 for (var i = _cars.Count - 1; i >= 0; i--)
                 {
                     var car = _cars[i];
+                    ReleaseCarVisual(car, gate);
                     _pool?.Return(car.Instance);
                 }
 

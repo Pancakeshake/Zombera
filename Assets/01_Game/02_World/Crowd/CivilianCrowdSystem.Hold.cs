@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.Visibility;
 
 namespace Zombera.World.Crowd
 {
@@ -94,6 +95,8 @@ namespace Zombera.World.Crowd
             {
                 _bindings.Remove(civilianId);
                 UntrackBoundCivilian(bound);
+                // The body leaves the crowd visible and its pooled id stops being tracked by the gate.
+                ReleaseCivilianVisual(bound, AgentVisualGate.Current);
             }
 
             if (instance != null)

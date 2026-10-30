@@ -1,4 +1,5 @@
 using UnityEngine;
+using Zombera.Visibility;
 using Zombera.World.Crowd;
 
 namespace Zombera.World.Traffic
@@ -33,6 +34,8 @@ namespace Zombera.World.Traffic
             if (!TryResolveRiderCatalog(out var catalog)) return;
             if (catalog.Count == 0) return;
 
+            var gate = AgentVisualGate.Current;
+            var needsGate = gate != null || _hiddenVisualCount > 0;
             for (var i = 0; i < _cars.Count; i++)
             {
                 var car = _cars[i];
@@ -44,6 +47,8 @@ namespace Zombera.World.Traffic
                 car.RiderAttachment.AttachRider(prefab, catalog.RiderController);
                 car.RiderPending = false;
                 _adoption.NoteStep();
+                // The rider just bound: ask the gate now so its first visible frame is current.
+                if (needsGate) ApplyRiderVisualGate(car, gate);
                 return;
             }
         }
