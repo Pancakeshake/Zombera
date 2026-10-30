@@ -8,7 +8,8 @@ namespace Zombera.Combat
     /// <remarks>
     ///     The asset lives in Resources so the pooled shot path can resolve it without a scene reference.
     ///     When the asset is absent <see cref="Load" /> returns a procedural default, so a missing asset
-    ///     changes how the effect looks but never stops a shot.
+    ///     changes how the effect looks but never stops a shot. That procedural default is owned by the
+    ///     pool and destroyed by <see cref="ResetCached" /> so it cannot outlive a play session.
     /// </remarks>
     [CreateAssetMenu(menuName = "Zombera/Combat/Weapon VFX Settings", fileName = "WeaponVfxSettings")]
     public sealed class WeaponVfxSettings : ScriptableObject
@@ -42,6 +43,7 @@ namespace Zombera.Combat
         public Color bloodColor = new Color(0.45f, 0.03f, 0.03f, 0.9f);
 
         private static WeaponVfxSettings _cached;
+        private static bool _cachedIsProcedural;
 
         /// <summary>Resources asset, or a procedural default. Never null.</summary>
         public static WeaponVfxSettings Load()
@@ -49,12 +51,32 @@ namespace Zombera.Combat
             if (_cached != null) return _cached;
 
             _cached = Resources.Load<WeaponVfxSettings>(ResourcePath);
-            if (_cached != null) return _cached;
+            if (_cached != null)
+            {
+                _cachedIsProcedural = false;
+                return _cached;
+            }
 
             _cached = CreateInstance<WeaponVfxSettings>();
             _cached.name = "WeaponVfxSettings (Procedural Default)";
-            _cached.hideFlags = HideFlags.DontSave;
+            _cachedIsProcedural = true;
             return _cached;
+        }
+
+        /// <summary>
+        ///     Drops the cache and destroys the procedural default (never the Resources asset). Called by
+        ///     the pool reset so the settings object cannot outlive the pool that owns it.
+        /// </summary>
+        public static void ResetCached()
+        {
+            if (_cached != null && _cachedIsProcedural)
+            {
+                if (Application.isPlaying) Destroy(_cached);
+                else DestroyImmediate(_cached);
+            }
+
+            _cached = null;
+            _cachedIsProcedural = false;
         }
     }
 }

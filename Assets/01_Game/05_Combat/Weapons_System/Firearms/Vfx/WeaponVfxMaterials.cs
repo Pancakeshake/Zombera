@@ -9,6 +9,8 @@ namespace Zombera.Combat
     /// <remarks>
     ///     Nothing here runs per shot. The quad mesh and the per-kind materials are created once when the
     ///     pool is built; every pooled item then shares them, so a shot never news a material or a mesh.
+    ///     The quad template is a child of the pool root and is destroyed with it when play mode exits;
+    ///     the mesh it exposes is Unity's built-in shared Quad mesh, so it is never ours to destroy.
     /// </remarks>
     internal static class WeaponVfxMaterials
     {
@@ -19,6 +21,10 @@ namespace Zombera.Combat
         {
             var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
             quad.name = "~WeaponVfxQuad";
+
+            // No DontSave anywhere in the pool hierarchy: the root is the only DDOL object, so removing
+            // the root's DontSave lets play-mode exit destroy the whole tree, template included.
+            quad.hideFlags = HideFlags.None;
             quad.transform.SetParent(parent, false);
             quad.transform.localPosition = Vector3.zero;
             quad.transform.localRotation = Quaternion.identity;
@@ -35,12 +41,17 @@ namespace Zombera.Combat
             return filter != null ? filter.sharedMesh : null;
         }
 
+        /// <summary>
+        ///     Creates one runtime material owned by the pool. The pool destroys these in its teardown
+        ///     (a <c>new Material</c> is not part of any scene, so destroying the root alone leaks it).
+        /// </summary>
         internal static Material Create(Color color, bool additive, string name)
         {
             var shader = FindVfxShader();
             if (shader == null) return null;
 
             var material = new Material(shader) { name = name };
+            material.hideFlags = HideFlags.None;
             material.SetColor(BaseColorId, color);
             material.SetColor(LegacyColorId, color);
 

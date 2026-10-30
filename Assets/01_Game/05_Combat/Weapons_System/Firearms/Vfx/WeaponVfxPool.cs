@@ -12,6 +12,13 @@ namespace Zombera.Combat
     ///     every category has its own <see cref="ObjectPool{T}" />, and a shot takes and returns items
     ///     without creating anything once the pool is warm.
     /// </summary>
+    /// <remarks>
+    ///     The root is <see cref="Object.DontDestroyOnLoad" /> so an in-play scene load cannot kill the
+    ///     pool, but it deliberately carries no DontSave flag: that flag makes the whole hierarchy outlive
+    ///     play mode. Every runtime material is destroyed by <see cref="Dispose" />,
+    ///     and <see cref="ResetForSubsystemRegistration" /> drops the static cache for domain-reload-off
+    ///     play sessions. A pool whose root has been destroyed is never reused.
+    /// </remarks>
     public sealed class WeaponVfxPool
     {
         private const string GameSettingsTypeName = "Zombera.UI.SettingsV2.GameSettings";
@@ -22,6 +29,7 @@ namespace Zombera.Combat
         private const int MaxPoolSize = 64;
 
         private static WeaponVfxPool _shared;
+        private static bool _quittingSubscribed;
         private static bool _bloodResolved;
         private static bool _bloodAllowed;
         private static float _bloodNextRefresh;
@@ -41,24 +49,30 @@ namespace Zombera.Combat
         private readonly ObjectPool<WeaponVfxPooledItem> _bloodPool;
         private int _activeMuzzleLights;
         private Camera _camera;
+        private bool _disposed;
 
         public static WeaponVfxPool Shared
         {
             get
             {
-                if (_shared == null || !_shared.IsAlive) _shared = new WeaponVfxPool();
-                return _shared;
+                var current = _shared;
+                var reusable = current != null &&
+                               WeaponVfxPoolLifecycle.CanReuse(true, current._disposed, current._root != null);
+                if (reusable) return current;
+
+                if (current != null) current.Dispose();
+                current = new WeaponVfxPool();
+                _shared = current;
+                return current;
             }
         }
-
-        private bool IsAlive => _root != null;
 
         private WeaponVfxPool()
         {
             _settings = WeaponVfxSettings.Load();
 
             var rootObject = new GameObject("[WeaponVfxPool]");
-            rootObject.hideFlags = HideFlags.DontSave;
+            rootObject.hideFlags = HideFlags.None;
             UnityEngine.Object.DontDestroyOnLoad(rootObject);
             _root = rootObject.transform;
 
@@ -77,6 +91,28 @@ namespace Zombera.Combat
             Prewarm(_tracerPool, TracerPrewarm);
             Prewarm(_dustPool, ImpactPrewarm);
             Prewarm(_bloodPool, ImpactPrewarm);
+
+            if (_quittingSubscribed) return;
+            _quittingSubscribed = true;
+            Application.quitting += ResetShared;
+        }
+
+        /// <summary>
+        ///     Destroys the root hierarchy (which takes every pooled item and the quad template with it)
+        ///     and the runtime materials, which are not part of any scene. Idempotent.
+        /// </summary>
+        internal void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+
+            if (_root != null) DestroyRuntimeObject(_root.gameObject);
+            DestroyRuntimeObject(_muzzleMaterial);
+            DestroyRuntimeObject(_tracerMaterial);
+            DestroyRuntimeObject(_dustMaterial);
+            DestroyRuntimeObject(_bloodMaterial);
+            _camera = null;
+            _activeMuzzleLights = 0;
         }
 
         public void PlayMuzzleFlash(Vector3 position, Vector3 forward)
@@ -156,7 +192,15 @@ namespace Zombera.Combat
 
         private static void DestroyItem(WeaponVfxPooledItem item)
         {
-            if (item != null) UnityEngine.Object.Destroy(item.gameObject);
+            if (item != null) DestroyRuntimeObject(item.gameObject);
+        }
+
+        private static void DestroyRuntimeObject(UnityEngine.Object target)
+        {
+            if (target == null) return;
+
+            if (Application.isPlaying) UnityEngine.Object.Destroy(target);
+            else UnityEngine.Object.DestroyImmediate(target);
         }
 
         private WeaponVfxPooledItem CreateMuzzleItem()
@@ -173,6 +217,7 @@ namespace Zombera.Combat
                 return CreatePrefabItem(_settings.tracerPrefab, WeaponVfxKind.Tracer, _tracerPool, true);
 
             var itemObject = new GameObject("WeaponVfxTracer");
+            itemObject.hideFlags = HideFlags.None;
             itemObject.transform.SetParent(_root, false);
 
             var line = itemObject.AddComponent<LineRenderer>();
@@ -212,6 +257,7 @@ namespace Zombera.Combat
             bool withLight)
         {
             var itemObject = new GameObject(name);
+            itemObject.hideFlags = HideFlags.None;
             itemObject.transform.SetParent(_root, false);
 
             var filter = itemObject.AddComponent<MeshFilter>();
@@ -233,6 +279,7 @@ namespace Zombera.Combat
         private static Light CreateMuzzleLight(Transform parent)
         {
             var lightObject = new GameObject("MuzzleLight");
+            lightObject.hideFlags = HideFlags.None;
             lightObject.transform.SetParent(parent, false);
             lightObject.transform.localPosition = new Vector3(0f, 0f, 0.02f);
 
@@ -251,6 +298,7 @@ namespace Zombera.Combat
         {
             var instance = UnityEngine.Object.Instantiate(prefab, _root, false);
             instance.name = prefab.name;
+            ClearHideFlags(instance);
 
             var line = instance.GetComponentInChildren<LineRenderer>(true);
             if (addLineRenderer && line == null)
@@ -273,6 +321,47 @@ namespace Zombera.Combat
             item.Configure(this, pool, kind, renderer, line, light, false);
             instance.SetActive(false);
             return item;
+        }
+
+        /// <summary>
+        ///     An authored prefab can carry DontSave on its root or children; clear it so the instance
+        ///     dies with the pool instead of joining the leaked hierarchy.
+        /// </summary>
+        private static void ClearHideFlags(GameObject instance)
+        {
+            var transforms = instance.GetComponentsInChildren<Transform>(true);
+            for (var i = 0; i < transforms.Length; i++)
+            {
+                var target = transforms[i].gameObject;
+                if (target.hideFlags != HideFlags.None) target.hideFlags = HideFlags.None;
+            }
+        }
+
+        private static void ResetShared()
+        {
+            if (_shared != null)
+            {
+                _shared.Dispose();
+                _shared = null;
+            }
+
+            WeaponVfxSettings.ResetCached();
+        }
+
+        /// <summary>
+        ///     Domain reload may be disabled in this project, so statics survive between play sessions.
+        ///     Subsystem registration runs before the first scene of every play session: drop the dead
+        ///     pool (and its cached materials/template) and the reflection caches here.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetForSubsystemRegistration()
+        {
+            ResetShared();
+            _bloodResolved = false;
+            _bloodAllowed = false;
+            _bloodNextRefresh = 0f;
+            _gameSettingsCurrent = null;
+            _bloodAndGoreField = null;
         }
 
         /// <summary>
