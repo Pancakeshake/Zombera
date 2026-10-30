@@ -20,8 +20,7 @@ namespace Zombera.World.Enviro
             "Assets/02_Shared/Prefabs/Systems/Environment/Enviro 3.prefab";
         private const string ThirdPartyEnviroPrefabPath =
             "Assets/03_ThirdParty/Enviro 3 - Sky and Weather/Enviro 3.prefab";
-        private const string DefaultEnviroConfigPath =
-            "Assets/03_ThirdParty/Enviro 3 - Sky and Weather/Profiles/Configurations/Default Enviro Configuration 3_3_2.asset";
+        private const string DefaultEnviroConfigPath = EnviroFogLightPurge.DefaultConfigPath;
 
         [SerializeField] private WorldEnvironmentProfile _profile;
         [SerializeField] private GameObject _enviroPrefab;
