@@ -1,5 +1,6 @@
 // Scope: engine, horn and crash NoiseEvent publication through the shared one-per-second-per-source gates.
 using UnityEngine;
+using Zombera.Audio;
 using Zombera.Core;
 using Zombera.Driving;
 
@@ -25,6 +26,7 @@ namespace Zombera.World.Vehicles
             if (!horn) return;
             if (!_hornGate.TryFire(Time.time)) return;
 
+            SfxVehicleOneShots.PlayHorn(transform.position);
             PublishHornNoise();
         }
 

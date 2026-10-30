@@ -31,6 +31,30 @@ namespace Zombera.Driving
         public float CarDamagePerVictimHit = 3f;
         public float VictimSpeedRetention = 0.85f;
 
+        /// <summary>Below this planar speed the footprint scan is skipped entirely.</summary>
+        public float VictimMinSpeed = 2f;
+
+        /// <summary>Extra reach around the bodywork for a victim's centre point.</summary>
+        public float VictimFootprintPadding = 0.3f;
+
+        /// <summary>Seconds one body is immune to a second hit from the same moving car.</summary>
+        public float VictimRehitSeconds = 1f;
+
+        /// <summary>Knockback impulse per metre per second of impact speed.</summary>
+        public float VictimKnockbackPerMps = 1.2f;
+
+        /// <summary>Seconds a detached civilian body stays in the fling before it returns to the pool.</summary>
+        public float CivilianBodySeconds = 4f;
+
+        /// <summary>Extra reach around the car footprint that lets a zombie at a bumper count.</summary>
+        public float ZombieCarContactPadding = 1f;
+
+        /// <summary>Car damage per zombie in contact, applied once per tick.</summary>
+        public float ZombieCarDamagePerSecond = 4f;
+
+        /// <summary>Seconds between zombie-contact damage ticks while a driver is seated.</summary>
+        public float ZombieCarTickSeconds = 0.5f;
+
         public float EngineNoiseIdleRadius = 12f;
         public float EngineNoiseMaxRadius = 35f;
         public float HornRadius = 40f;

@@ -81,6 +81,7 @@ namespace Zombera.World.Vehicles
             _interactRegistered = true;
             InteractionTargetRegistry.Register(_provider);
             DirectControlRegistry.Changed += OnControlChanged;
+            RegisterCombatGate();
 
             var bus = CoreEventBus.Instance;
             if (bus != null) bus.Subscribe<GameStateChangedEvent>(OnGameStateChanged);
@@ -95,6 +96,7 @@ namespace Zombera.World.Vehicles
             if (_provider != null) InteractionTargetRegistry.Unregister(_provider);
             DirectControlRegistry.Changed -= OnControlChanged;
             DirectControlRegistry.Resume(this);
+            UnregisterCombatGate();
 
             var bus = CoreEventBus.Instance;
             if (bus != null) bus.Unsubscribe<GameStateChangedEvent>(OnGameStateChanged);
@@ -111,6 +113,7 @@ namespace Zombera.World.Vehicles
             var dt = Time.deltaTime;
             TickHotwire(dt);
             TickAlarm(dt);
+            TickZombieCarContact(dt);
         }
 
         /// <summary>E while seated: exits below 3 m/s, otherwise consumes the press and does nothing.</summary>

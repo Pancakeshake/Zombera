@@ -1,7 +1,9 @@
 // Scope: step-displacement BoxCast against static world geometry plus leading-corner NavMesh wall detection.
 using UnityEngine;
 using UnityEngine.AI;
+using Zombera.Audio;
 using Zombera.Characters;
+using Zombera.Combat;
 using Zombera.Driving;
 
 namespace Zombera.World.Vehicles
@@ -184,10 +186,32 @@ namespace Zombera.World.Vehicles
 
             var outcome = CrashRules.Resolve(impactSpeed, in _effects, _drivingTuning);
             _state.Health = Mathf.Max(0f, _state.Health - outcome.CarDamage);
+            if (outcome.DriverDamage > 0f) ApplyDriverImpactDamage(outcome.DriverDamage);
             if (outcome.NoiseRadius <= 0f) return;
             if (!_crashGate.TryFire(Time.time)) return;
 
+            SfxVehicleOneShots.PlayCrash(transform.position, Mathf.Clamp01(impactSpeed / 20f));
             PublishCrashNoise();
+        }
+
+        /// <summary>
+        ///     Seat invulnerability protects the driver from zombies, not from their own crash. It is dropped
+        ///     for this one damage call, then restored only while the driver is still seated: a fatal crash
+        ///     runs ExitVehicle inside the call and that path already restores the captured prior value.
+        /// </summary>
+        private void ApplyDriverImpactDamage(float amount)
+        {
+            var driver = _driver;
+            if (driver == null || driver.Health == null) return;
+
+            var health = driver.Health;
+            health.IsInvulnerable = false;
+            // The 4-arg overload resolves source stats and dereferences the GameObject, so a null source
+            // would throw. The explicit-stats overload is the same mitigation path with a null attacker.
+            DamageSystem.ApplyDamage(health, amount, (UnitStats)null, DamageType.Generic, null);
+            if (!ReferenceEquals(_driver, driver) || health.IsDead) return;
+
+            health.IsInvulnerable = true;
         }
 
         /// <summary>Planar offset of one footprint corner from the car's origin.</summary>

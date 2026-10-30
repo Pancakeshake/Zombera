@@ -24,7 +24,7 @@ namespace AgentScripts
     ///     Play-mode probe for taking, driving and leaving a parked car. Cross-call state lives only in
     ///     <see cref="VehicleSyntheticInput" />; each call recompiles, so nothing else survives between calls.
     /// </summary>
-    public static class VehicleProbe
+    public static partial class VehicleProbe
     {
         private const float WallSearchRadiusMeters = 30f;
         private const int WallRingSteps = 16;

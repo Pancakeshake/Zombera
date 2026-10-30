@@ -2,6 +2,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Zombera.Audio;
 using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Driving;
@@ -13,7 +14,7 @@ namespace Zombera.World.Vehicles
     ///     Added to one car root the first time it is taken. Runs the Unity-free bicycle model while a driver is
     ///     seated, then resolves collision, grounds the body, writes the pose and spins the named wheel meshes.
     /// </summary>
-    public sealed partial class DrivableVehicle : MonoBehaviour
+    public sealed partial class DrivableVehicle : MonoBehaviour, ISfxEngineSource
     {
         private const float ExitSpeedLimit = 3f;
         private const float GroundingIntervalSeconds = 0.05f;
@@ -76,10 +77,14 @@ namespace Zombera.World.Vehicles
             _engineGate.MinIntervalSeconds = 1f;
             _hornGate.MinIntervalSeconds = 1f;
             _crashGate.MinIntervalSeconds = 1f;
+            AssignSfxSourceId();
         }
 
         private void Update()
         {
+            var frameSeconds = Time.deltaTime;
+            if (frameSeconds > 0f) TickCivilianFlings(frameSeconds);
+
             if (_driver == null) return;
 
             var manager = GameManager.Instance;
@@ -96,6 +101,10 @@ namespace Zombera.World.Vehicles
             ResolveCollisions();
             TickGrounding(dt);
             WritePose();
+
+            var victimSpeed = Mathf.Abs(_state.ForwardSpeed);
+            TickRunOver(victimSpeed);
+            TickCivilianRunOver(victimSpeed);
 
             var movedX = _state.X - _preStepState.X;
             var movedZ = _state.Z - _preStepState.Z;
@@ -126,6 +135,8 @@ namespace Zombera.World.Vehicles
 
             CacheParts();
             SnapGrounding();
+            _victimCooldown.Clear();
+            SfxEngineSources.Register(this);
             _engineGate.Reset();
             _hornGate.Reset();
             _crashGate.Reset();
@@ -134,10 +145,19 @@ namespace Zombera.World.Vehicles
         /// <summary>Stops the car and forgets the driver; the health and XP totals stay with the owned car.</summary>
         public void ReleaseDriver()
         {
+            SfxEngineSources.Unregister(this);
             _driver = null;
             _state.ForwardSpeed = 0f;
             _state.LateralSpeed = 0f;
             _state.SteerAngle = 0f;
+        }
+
+        /// <summary>Applies car-body damage from any source (crash, zombie contact); never below zero.</summary>
+        public void ApplyDamage(float amount)
+        {
+            if (amount <= 0f) return;
+
+            _state.Health = Mathf.Max(0f, _state.Health - amount);
         }
 
         /// <summary>Parents the seated unit to the car's seat anchor with the footprint's local seat offset.</summary>

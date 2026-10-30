@@ -62,6 +62,12 @@ namespace Zombera.Characters.Vehicles
         public Vector3 Point { get; set; }
         public float ImpactSpeed { get; set; }
         public bool Killed { get; set; }
+
+        /// <summary>True for a street civilian, which has no <see cref="Unit" />; <see cref="Victim" /> is null.</summary>
+        public bool IsCivilian { get; set; }
+
+        /// <summary>Simulation id of the civilian hit, or -1 for a unit victim.</summary>
+        public int CivilianId { get; set; }
     }
 
     /// <summary>
