@@ -105,6 +105,10 @@ namespace Zombera.Systems
         private UnitHealth _health;
         private CombatEncounterManager _encounters;
 
+        // Frame of the last weapon lookup, so a member that genuinely has no WeaponSystem pays at most one
+        // GetComponent per frame instead of one per engagement scan (see ResolveWeaponSystem).
+        private int _weaponLookupFrame = -1;
+
         private readonly List<Unit> _scanBuffer = new(32);
 
         private float _nextScanAt;
@@ -289,9 +293,31 @@ namespace Zombera.Systems
 
         private bool TryResolveRangedWeapon(out WeaponSystem weapon, out WeaponData data)
         {
-            weapon = _weaponSystem;
+            weapon = ResolveWeaponSystem();
             data = weapon != null ? weapon.EquippedWeapon : null;
             return data != null && weapon.IsRangedWeaponEquipped;
+        }
+
+        /// <summary>
+        ///     The weapon this member is holding, resolved on demand.
+        /// </summary>
+        /// <remarks>
+        ///     THE CACHED FIELD ALONE IS NOT ENOUGH. Survivor.prefab carries no WeaponSystem, and the inventory
+        ///     panel adds one to an already-active unit (InventoryPanelController.Equipment.cs,
+        ///     EnsureWeaponSystemProvisioning) long after Awake ran. <see cref="SquadAutoEngageBootstrap" />
+        ///     attaches this component to a newly recruited member on its own 3 s sweep, which normally wins
+        ///     that race - so the member cached a null gun and kept closing to melee range with fists while
+        ///     holding a firearm. A member that genuinely has none is looked up at most once per frame; the
+        ///     scan is throttled to 0.5 s (Update) and Engage runs at most twice a second.
+        /// </remarks>
+        private WeaponSystem ResolveWeaponSystem()
+        {
+            if (_weaponSystem != null) return _weaponSystem;
+            if (_weaponLookupFrame == Time.frameCount) return null;
+
+            _weaponLookupFrame = Time.frameCount;
+            _weaponSystem = GetComponent<WeaponSystem>();
+            return _weaponSystem;
         }
 
         /// <summary>
