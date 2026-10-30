@@ -11,6 +11,7 @@ using Zombera.World.Regions;
 using Zombera.World.Simulation;
 using Zombera.World.Spawning;
 using Zombera.World.Traffic;
+using Zombera.World.Vehicles;
 
 namespace Zombera.Core
 {
@@ -26,6 +27,7 @@ namespace Zombera.Core
         private static bool _loggedZombieManagerBinding;
         private static bool _loggedHouseInteriorView;
         private static bool _loggedHouseDoorRuntime;
+        private static bool _loggedVehicleDrivingService;
 
         /// <summary>
         ///     Adopts a scene-wired <see cref="HouseInteriorViewService"/> when one is already on the runtime root,
@@ -57,6 +59,21 @@ namespace Zombera.Core
             Debug.Log("[WorldRuntimeProvisioner] HouseInteriorViewService bound on '" + view.gameObject.name +
                       "' (roof/storey cutaway).", view);
             return view;
+        }
+
+        /// <summary>
+        ///     Adopts a scene-wired <see cref="VehicleDrivingService"/> when one is already on the runtime root,
+        ///     otherwise adds it there. Idempotent: re-provisioning finds the component and does not add a second.
+        /// </summary>
+        private static VehicleDrivingService FindOrCreateVehicleDrivingService(ref GameObject runtimeRoot)
+        {
+            var service = FindOrCreateWorldComponent<VehicleDrivingService>(ref runtimeRoot);
+
+            if (_loggedVehicleDrivingService) return service;
+
+            _loggedVehicleDrivingService = true;
+            Debug.Log("[Vehicles] driving service provisioned on '" + service.gameObject.name + "'.", service);
+            return service;
         }
 
         private static bool _loggedWorldManagerBinding;
@@ -94,6 +111,9 @@ namespace Zombera.Core
             // Both self-initialise in Awake and gate their Update on GameState.Playing.
             _ = FindOrCreateWorldComponent<TrafficSystem>(ref runtimeRoot);
             _ = FindOrCreateWorldComponent<CivilianCrowdSystem>(ref runtimeRoot);
+
+            // Registers its interaction provider and hotwire UI in Awake, and gates Update on GameState.Playing.
+            _ = FindOrCreateVehicleDrivingService(ref runtimeRoot);
 
             // Fence proxying is one component for the whole world rather than a marker on every
             // piece, because 51,510 pieces carrying a script to discover themselves would cost
