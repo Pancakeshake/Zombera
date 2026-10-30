@@ -32,9 +32,21 @@ namespace Zombera.World.City.Interiors
         {
             if (_registered) return;
 
-            var plan = _plan != null ? _plan.Plan : null;
-            if (plan == null) WarnMissingPlan();
+            if (_plan == null || _plan.Plan == null) WarnMissingPlan();
 
+            _houseId = HouseRegistry.Register(CreateInstance());
+            _byId[_houseId] = this;
+            _registered = true;
+        }
+
+        /// <summary>
+        ///     Builds the same <see cref="HouseInstance" /> OnEnable registers, without registering it. Lets an editor
+        ///     writer (the population house manifest) record a house exactly as the runtime sees it. Call
+        ///     <see cref="HouseInstance.RecomputeBounds" /> on the result to fill <c>WorldBounds</c>.
+        /// </summary>
+        public HouseInstance CreateInstance()
+        {
+            var plan = _plan != null ? _plan.Plan : null;
             ResolveFallback(plan, out var footprint, out var height);
             var instance = new HouseInstance
             {
@@ -47,10 +59,7 @@ namespace Zombera.World.City.Interiors
                 IsInteractive = true,
             };
             ResolveFrontDoor(plan, instance);
-
-            _houseId = HouseRegistry.Register(instance);
-            _byId[_houseId] = this;
-            _registered = true;
+            return instance;
         }
 
         private void OnDisable()
