@@ -29,6 +29,7 @@ namespace Zombera.World.City.Editor.Interiors
             HousePlanData plan,
             string prefabPath,
             BakeSummary summary,
+            HouseWallEdgePlan wallEdges,
             out HouseChunkSet set,
             out string reason)
         {
@@ -48,9 +49,11 @@ namespace Zombera.World.City.Editor.Interiors
             var baseName = Path.GetFileNameWithoutExtension(prefabPath);
             var result = new HouseChunkSet { Storeys = new GameObject[plan.storeyCount], Weights = weights };
 
-            if (!TrySaveStoreyChunks(contents, chunkParts, partIndices, folder, baseName, summary, result, ref reason))
+            if (!TrySaveStoreyChunks(contents, chunkParts, partIndices, folder, baseName, summary, wallEdges,
+                    result, ref reason))
                 return false;
-            if (!TrySaveRoofChunk(contents, chunkParts, partIndices, folder, baseName, summary, result, ref reason))
+            if (!TrySaveRoofChunk(contents, chunkParts, partIndices, folder, baseName, summary, wallEdges,
+                    result, ref reason))
                 return false;
 
             set = result;
@@ -64,6 +67,7 @@ namespace Zombera.World.City.Editor.Interiors
             string folder,
             string baseName,
             BakeSummary summary,
+            HouseWallEdgePlan wallEdges,
             HouseChunkSet result,
             ref string reason)
         {
@@ -73,7 +77,7 @@ namespace Zombera.World.City.Editor.Interiors
                 var storeyIndex = storey;
                 var chunkPath = folder + "/" + baseName + "_S" + storeyIndex + ".prefab";
                 if (!TrySaveChunk(contents, chunkParts, partIndices,
-                        part => IsStorey(part, storeyIndex), chunkPath, out var chunk, out reason))
+                        part => IsStorey(part, storeyIndex), chunkPath, wallEdges, out var chunk, out reason))
                     return false;
 
                 result.Storeys[storeyIndex] = chunk;
@@ -90,12 +94,14 @@ namespace Zombera.World.City.Editor.Interiors
             string folder,
             string baseName,
             BakeSummary summary,
+            HouseWallEdgePlan wallEdges,
             HouseChunkSet result,
             ref string reason)
         {
             if (!HasRoof(chunkParts)) return true;
             var roofPath = folder + "/" + baseName + "_Roof.prefab";
-            if (!TrySaveChunk(contents, chunkParts, partIndices, IsRoof, roofPath, out var roof, out reason))
+            if (!TrySaveChunk(contents, chunkParts, partIndices, IsRoof, roofPath, wallEdges,
+                    out var roof, out reason))
                 return false;
 
             result.Roof = roof;
@@ -109,6 +115,7 @@ namespace Zombera.World.City.Editor.Interiors
             int[] partIndices,
             Func<HouseChunkPart, bool> belongs,
             string chunkPath,
+            HouseWallEdgePlan wallEdges,
             out GameObject chunk,
             out string reason)
         {
@@ -125,6 +132,8 @@ namespace Zombera.World.City.Editor.Interiors
                     reason = "chunk has no move units";
                     return false;
                 }
+
+                TagWallEdges(chunkParts, partIndices, transforms, belongs, wallEdges);
 
                 chunk = PrefabUtility.SaveAsPrefabAsset(clone, chunkPath, out var saved);
                 if (saved) return true;
@@ -160,6 +169,34 @@ namespace Zombera.World.City.Editor.Interiors
             }
 
             return kept;
+        }
+
+        /// <summary>Adds the edge tag to every kept wall unit the extractor mapped to exactly one blocking edge.</summary>
+        private static void TagWallEdges(
+            IReadOnlyList<HouseChunkPart> chunkParts,
+            int[] partIndices,
+            IReadOnlyList<Transform> transforms,
+            Func<HouseChunkPart, bool> belongs,
+            HouseWallEdgePlan wallEdges)
+        {
+            if (wallEdges == null) return;
+
+            for (var i = 0; i < chunkParts.Count; i++)
+            {
+                if (!belongs(chunkParts[i])) continue;
+
+                var partIndex = partIndices[i];
+                if (!wallEdges.TryGetEdge(partIndex, out var edgeIndex)) continue;
+                if (partIndex < 0 || partIndex >= transforms.Count) continue;
+
+                var unit = transforms[partIndex];
+                if (unit == null) continue;
+
+                var tag = unit.GetComponent<HouseWallEdge>();
+                if (tag == null) tag = unit.gameObject.AddComponent<HouseWallEdge>();
+                tag.SetEdgeIndex(edgeIndex);
+                wallEdges.MarkTagged();
+            }
         }
 
         private static void RemoveHouseIdentity(GameObject clone)

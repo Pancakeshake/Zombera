@@ -21,8 +21,22 @@ namespace Zombera.Interiors
             IReadOnlyList<HousePartRecord> parts,
             IReadOnlyList<HouseRoomRecord> rooms,
             float cellSize = 3f,
+            float storeyHeight = 3f) =>
+            Extract(parts, rooms, null, cellSize, storeyHeight);
+
+        /// <summary>
+        ///     Same extraction, also recording which ground-storey plan edge each wall part resolved to. Pass a
+        ///     list to receive <see cref="HousePartEdge"/> entries; an entry with EdgeIndex -1 means the part was
+        ///     recognised as a wall but mapped to no edge (a door frame, for example).
+        /// </summary>
+        public static HousePlanExtractResult Extract(
+            IReadOnlyList<HousePartRecord> parts,
+            IReadOnlyList<HouseRoomRecord> rooms,
+            List<HousePartEdge> partEdges,
+            float cellSize = 3f,
             float storeyHeight = 3f)
         {
+            partEdges?.Clear();
             var result = new HousePlanExtractResult { warnings = new List<string>(4) };
             var cell = cellSize > 0f ? cellSize : 3f;
             var storey = storeyHeight > 0f ? storeyHeight : 3f;
@@ -32,7 +46,7 @@ namespace Zombera.Interiors
             var floors = new List<FloorCell>(16);
             CollectFloors(parts, cell, result, floors);
             var grid = BuildGrid(floors, cell, storey, result);
-            MapWallParts(parts, grid, result);
+            MapWallParts(parts, grid, result, partEdges);
             BuildRooms(rooms, grid, result);
             BuildDoors(grid, CollectControllers(parts), parts);
             result.plan = grid.Plan;

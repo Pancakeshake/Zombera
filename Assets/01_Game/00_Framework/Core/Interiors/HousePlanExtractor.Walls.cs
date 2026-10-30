@@ -15,18 +15,21 @@ namespace Zombera.Interiors
         private static void MapWallParts(
             IReadOnlyList<HousePartRecord> parts,
             GridInfo grid,
-            HousePlanExtractResult result)
+            HousePlanExtractResult result,
+            List<HousePartEdge> partEdges)
         {
             if (parts == null) return;
 
             for (var i = 0; i < parts.Count; i++)
-                MapWallPart(parts[i], grid, result);
+                MapWallPart(parts[i], i, grid, result, partEdges);
         }
 
         private static void MapWallPart(
             in HousePartRecord part,
+            int partIndex,
             GridInfo grid,
-            HousePlanExtractResult result)
+            HousePlanExtractResult result,
+            List<HousePartEdge> partEdges)
         {
             var container = ClassifyStructuralParent(part.path);
             if (container == StructuralContainer.None) return;
@@ -44,10 +47,10 @@ namespace Zombera.Interiors
                     MapFloorLevelPart(part, name, result);
                     return;
                 case StructuralContainer.Exterior:
-                    MapExteriorContainerPart(part, name, grid, result);
+                    MapExteriorContainerPart(part, partIndex, name, grid, result, partEdges);
                     return;
                 default:
-                    MapInteriorContainerPart(part, name, grid, result);
+                    MapInteriorContainerPart(part, partIndex, name, grid, result, partEdges);
                     return;
             }
         }
@@ -64,13 +67,15 @@ namespace Zombera.Interiors
 
         private static void MapExteriorContainerPart(
             in HousePartRecord part,
+            int partIndex,
             string name,
             GridInfo grid,
-            HousePlanExtractResult result)
+            HousePlanExtractResult result,
+            List<HousePartEdge> partEdges)
         {
             if (name.StartsWith("Wall_L", StringComparison.Ordinal))
             {
-                MapExteriorWall(part, name, grid, result);
+                MapExteriorWall(part, partIndex, name, grid, result, partEdges);
                 return;
             }
 
@@ -80,14 +85,16 @@ namespace Zombera.Interiors
 
         private static void MapInteriorContainerPart(
             in HousePartRecord part,
+            int partIndex,
             string name,
             GridInfo grid,
-            HousePlanExtractResult result)
+            HousePlanExtractResult result,
+            List<HousePartEdge> partEdges)
         {
             if (name.StartsWith("IntWall_", StringComparison.Ordinal)
                 || name.StartsWith("Arch", StringComparison.Ordinal))
             {
-                MapInteriorWall(part, name, grid, result);
+                MapInteriorWall(part, partIndex, name, grid, result, partEdges);
                 return;
             }
 
@@ -99,17 +106,25 @@ namespace Zombera.Interiors
 
         private static void MapExteriorWall(
             in HousePartRecord part,
+            int partIndex,
             string name,
             GridInfo grid,
-            HousePlanExtractResult result)
+            HousePlanExtractResult result,
+            List<HousePartEdge> partEdges)
         {
-            // A perimeter door ships with a sibling Wall_L*_DoorFrame in front of the door prefab
-            // (Building.cs:415-425). It is decoration for a door edge and must never turn it Solid.
-            if (name.EndsWith("_DoorFrame", StringComparison.Ordinal)) return;
-
             if (!TryParseExteriorName(name, out var level, out var tag))
             {
+                // A door frame with an unparseable level is still decoration, never matched to an edge.
+                if (name.EndsWith("_DoorFrame", StringComparison.Ordinal)) return;
                 NoteUnmatched(result, part.path, "unparseable exterior wall name");
+                return;
+            }
+
+            // A perimeter door ships with a sibling Wall_L*_DoorFrame in front of the door prefab
+            // (Building.cs:415-425). It is decoration for a door edge and must never turn it Solid.
+            if (name.EndsWith("_DoorFrame", StringComparison.Ordinal))
+            {
+                AddUnmappedEdge(partEdges, partIndex, level);
                 return;
             }
 
@@ -119,30 +134,38 @@ namespace Zombera.Interiors
                 return;
             }
 
-            MapEdge(part.localPosition, part.localRotation, level, ExteriorKind(tag), grid, result, part.path);
+            MapEdge(partIndex, part.localPosition, part.localRotation, level, ExteriorKind(tag),
+                grid, result, partEdges, part.path);
         }
 
         private static void MapInteriorWall(
             in HousePartRecord part,
+            int partIndex,
             string name,
             GridInfo grid,
-            HousePlanExtractResult result)
+            HousePlanExtractResult result,
+            List<HousePartEdge> partEdges)
         {
-            var kind = InteriorKind(name);
-            if (kind == HouseEdgeKind.None) return;
-
             // Interior wall parts carry no level in their name; they are placed at floorPlan.FloorY, i.e.
             // originLocal.y + storey * storeyHeight (Building.cs:774-787). ArchHeader_* pieces sit at the top
             // of the same storey's opening, so the storey is the floor band containing the piece, not the
             // nearest level (a header 2.5 m up would round into the next storey).
             var storey = Mathf.FloorToInt((part.localPosition.y - grid.Origin.y) / grid.StoreyHeight);
+            var kind = InteriorKind(name);
+            if (kind == HouseEdgeKind.None)
+            {
+                AddUnmappedEdge(partEdges, partIndex, storey);
+                return;
+            }
+
             if (!grid.Plan.InStorey(storey))
             {
                 NoteUnmatched(result, part.path, "interior wall storey out of range");
                 return;
             }
 
-            MapEdge(part.localPosition, part.localRotation, storey, kind, grid, result, part.path);
+            MapEdge(partIndex, part.localPosition, part.localRotation, storey, kind,
+                grid, result, partEdges, part.path);
         }
 
         private static HouseEdgeKind ExteriorKind(string tag)
@@ -165,15 +188,21 @@ namespace Zombera.Interiors
         }
 
         private static void MapEdge(
+            int partIndex,
             Vector3 position,
             Quaternion rotation,
             int storey,
             HouseEdgeKind kind,
             GridInfo grid,
             HousePlanExtractResult result,
+            List<HousePartEdge> partEdges,
             string path)
         {
-            if (kind == HouseEdgeKind.None) return;
+            if (kind == HouseEdgeKind.None)
+            {
+                AddUnmappedEdge(partEdges, partIndex, storey);
+                return;
+            }
 
             var plan = grid.Plan;
             var alongX = RunAlongX(rotation);
@@ -186,12 +215,12 @@ namespace Zombera.Interiors
             if (alongX)
             {
                 ApplyHEdge(plan, storey, Mathf.RoundToInt(gz), Mathf.FloorToInt(gx + EdgeLineEpsilon),
-                    kind, result, path);
+                    kind, result, partIndex, partEdges, path);
                 return;
             }
 
             ApplyVEdge(plan, storey, Mathf.RoundToInt(gx), Mathf.FloorToInt(gz + EdgeLineEpsilon),
-                kind, result, path);
+                kind, result, partIndex, partEdges, path);
         }
 
         private static void ApplyVEdge(
@@ -201,15 +230,19 @@ namespace Zombera.Interiors
             int span,
             HouseEdgeKind kind,
             HousePlanExtractResult result,
+            int partIndex,
+            List<HousePartEdge> partEdges,
             string path)
         {
             if (line < 0 || line > plan.width || span < 0 || span >= plan.depth)
             {
+                AddUnmappedEdge(partEdges, partIndex, storey);
                 NoteUnmatched(result, path, "wall off the plan grid");
                 return;
             }
 
             ApplyKind(plan.vEdges, plan.VEdgeIndex(storey, line, span), kind);
+            AddMappedEdge(partEdges, partIndex, plan, kind, true, storey, line, span);
         }
 
         private static void ApplyHEdge(
@@ -219,15 +252,56 @@ namespace Zombera.Interiors
             int span,
             HouseEdgeKind kind,
             HousePlanExtractResult result,
+            int partIndex,
+            List<HousePartEdge> partEdges,
             string path)
         {
             if (line < 0 || line > plan.depth || span < 0 || span >= plan.width)
             {
+                AddUnmappedEdge(partEdges, partIndex, storey);
                 NoteUnmatched(result, path, "wall off the plan grid");
                 return;
             }
 
             ApplyKind(plan.hEdges, plan.HEdgeIndex(storey, line, span), kind);
+            AddMappedEdge(partEdges, partIndex, plan, kind, false, storey, line, span);
+        }
+
+        /// <summary>Records the ground-storey edge a wall part resolved to; upper storeys are not tagged.</summary>
+        private static void AddMappedEdge(
+            List<HousePartEdge> partEdges,
+            int partIndex,
+            HousePlanData plan,
+            HouseEdgeKind kind,
+            bool vertical,
+            int storey,
+            int line,
+            int span)
+        {
+            if (partEdges == null || storey != 0) return;
+
+            var edgeIndex = HouseWallEdges.EdgeIndex(plan, vertical, line, span);
+            if (edgeIndex < 0) return;
+
+            partEdges.Add(new HousePartEdge
+            {
+                PartIndex = partIndex,
+                EdgeIndex = edgeIndex,
+                Kind = kind,
+            });
+        }
+
+        /// <summary>Records a ground-storey wall part that mapped to no edge, so the baker can count it.</summary>
+        private static void AddUnmappedEdge(List<HousePartEdge> partEdges, int partIndex, int storey)
+        {
+            if (partEdges == null || storey != 0) return;
+
+            partEdges.Add(new HousePartEdge
+            {
+                PartIndex = partIndex,
+                EdgeIndex = -1,
+                Kind = HouseEdgeKind.None,
+            });
         }
 
         /// <summary>True when the piece runs along X (yaw 0/180); false when it runs along Z (yaw +-90).</summary>
