@@ -539,6 +539,15 @@ def measure(scene, cam, high, bake_sources, low, glass, box, out_dir, prov,
     }
     if not evaluated:
         gate["reason"] = "no material covered >= 1% of the reference pixels"
+    empty_views = sorted(v for v, px in view_totals.items() if not px)
+    if empty_views:
+        # A zero reference silhouette is a camera/framing error, never a
+        # material quality failure: the driver turns gate["error"] into ERROR.
+        gate["error"] = ("empty reference frame: reference_visible_px=0 for %s"
+                         % ", ".join(empty_views))
+        gate["reason"] = gate["error"]
+        gate["pass"] = False
+        log("VGATE ERROR %s" % gate["error"])
     log("VGATE_RESULT pass=%s worst=%s %.2f (%s)" % (
         gate["pass"], gate["worst_material"], gate["worst_median"] or -1,
         gate["worst_view"]))

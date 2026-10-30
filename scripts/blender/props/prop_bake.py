@@ -629,6 +629,37 @@ def run(args, report):
     _bake_dups = [ob for ob in split["bake_sources"] if ob not in high]
     _shift_world(_bake_dups, -mnz)
     log("SHIFT bake_sources duplicates=%d mnz=%.6f" % (len(_bake_dups), -mnz))
+    # The render cameras frame `box`, measured BEFORE the ground shift.  A prop
+    # that starts away from z=0 (ceiling fan: imported z 2.07 m, z 0.814 m after
+    # the catalogue scale) kept the old centre while the shipped low moved to
+    # z=0, so every beauty/ID render was an empty frame.  When the stale frame
+    # does not even intersect the shipped low, frame the low where it now is
+    # and put the reference high in the same box (uniform scale + centre); a
+    # high whose transform went stale during the reduce copies then still
+    # renders on the low (fan: 23.2 m high vs 0.59 m low) instead of 15x off.
+    # Boxes that still overlap are left exactly as they were.
+    if abs(mnz) > 1e-6:
+        low_box = pb_import.bbox_of(shipped)
+        overlap = all(box["min"][i] <= low_box["max"][i]
+                      and low_box["min"][i] <= box["max"][i] for i in range(3))
+        if not overlap:
+            box = low_box
+            hb = pb_import.bbox_of(high)
+            lc = [(box["min"][i] + box["max"][i]) / 2.0 for i in range(3)]
+            hc = [(hb["min"][i] + hb["max"][i]) / 2.0 for i in range(3)]
+            ratios = [box["size"][i] / hb["size"][i] if hb["size"][i] > 1e-9 else 1.0
+                      for i in range(3)]
+            ratio = sum(ratios) / 3.0
+            mu = __import__("mathutils")
+            align = (mu.Matrix.Translation(mu.Vector(lc))
+                     @ mu.Matrix.Scale(ratio, 4)
+                     @ mu.Matrix.Translation(-mu.Vector(hc)))
+            for ob in high:
+                ob.matrix_world = align @ ob.matrix_world
+            bpy.context.view_layer.update()
+            log("CAMERA_BOX grounded min=%s max=%s high_ratio=%.6f" % (
+                tuple(round(v, 4) for v in box["min"]),
+                tuple(round(v, 4) for v in box["max"]), ratio))
     cam = pb_render.setup(bpy.context.scene)
     low_tris = tri_count(low)
     glass_tris = tri_count(glass) if glass is not None else 0

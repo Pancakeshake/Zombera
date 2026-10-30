@@ -231,6 +231,12 @@ def gate_row(row, out):
             gate_error = "%s: %s" % (_name, _err or _reason)
             break
     vis = g.get("visible") or {}
+    empty_px = sorted(v for v, px in (vis.get("reference_visible_px") or {}).items()
+                      if not px)
+    if empty_px and not gate_error:
+        gate_error = ("visible: empty reference frame reference_visible_px=0 for %s"
+                      % ", ".join(empty_px))
+        fails.append("empty_reference_frame %s" % ",".join(empty_px))
     missing = vis.get("material_missing") or []
     if not vis.get("pass", False):
         if missing:
