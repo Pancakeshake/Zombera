@@ -208,6 +208,10 @@ namespace Zombera.Editor
                     "flags, and the duplicate-placement share that is the only load lever left once merging and " +
                     "instancing were refuted.",
                     RunFenceAudit),
+                (FenceTraversalAuditProbe, DefaultFenceTraversalAuditBudget,
+                    "S1 go/no-go: fence piece kinds, group sizes, collider/height/length distributions, runs " +
+                    "planned per 32 m cell with their wall times, and NavMesh endpoint acceptance. Read-only.",
+                    RunFenceTraversalAudit),
                 (StructureAuditProbe, DefaultStructureAuditBudget,
                     "Why you can walk into a house - the same measurement the fence audit made, for PLACED BUILDINGS. " +
                     "Reports what one building carries (renderers, multi-material renderers, collider types and " +
