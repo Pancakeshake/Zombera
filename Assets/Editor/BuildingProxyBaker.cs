@@ -109,141 +109,15 @@ namespace Zombera.Editor
             proxyPrefabPath = null;
             failureReason = string.Empty;
 
-            var sourcePrefab = AssetDatabase.LoadAssetAtPath<GameObject>(sourcePrefabPath);
-            if (sourcePrefab == null)
-            {
-                failureReason = "Source prefab could not be loaded: " + sourcePrefabPath;
+            if (!TryResolveProxyTarget(sourcePrefabPath, proxyOutputFolder, relativeSubFolder,
+                    out proxyPrefabPath, out var meshAssetPath, out failureReason))
                 return false;
-            }
 
-            var sourceGuid = AssetDatabase.AssetPathToGUID(sourcePrefabPath);
-            var guidSuffix = !string.IsNullOrWhiteSpace(sourceGuid) && sourceGuid.Length >= 8
-                ? sourceGuid[..8]
-                : "noguid";
-
-            var proxyName = sourcePrefab.name + "_" + guidSuffix + "_Proxy";
-            proxyPrefabPath = ResolveProxyPrefabPath(proxyOutputFolder, relativeSubFolder, proxyName);
-            if (string.IsNullOrWhiteSpace(proxyPrefabPath))
-            {
-                failureReason = "Proxy output folder is invalid: " + proxyOutputFolder;
-                return false;
-            }
-
-            var meshAssetPath = proxyPrefabPath[..^".prefab".Length] + ProxyMeshAssetSuffix;
             using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: delete old"))
                 DeleteExistingProxyAssets(proxyPrefabPath, meshAssetPath);
 
-            GameObject sourceRoot = null;
-            GameObject proxyRoot = null;
-
-            try
-            {
-                using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: load source"))
-                    sourceRoot = PrefabUtility.LoadPrefabContents(sourcePrefabPath);
-                if (sourceRoot == null)
-                {
-                    failureReason = "Could not load prefab contents: " + sourcePrefabPath;
-                    return false;
-                }
-
-                if (enableGpuInstancingOnSourceMaterials)
-                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: gpu instancing"))
-                        EnableGpuInstancingOnMaterials(sourceRoot);
-
-                using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: instantiate"))
-                {
-                    proxyRoot = Object.Instantiate(sourceRoot);
-                    proxyRoot.name = proxyName;
-                }
-
-                // StairSockets survive the visual-only strip so door-path
-                // generation still finds path origins on proxy prefabs.
-                var stairSockets = new List<Vector3>();
-                using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: collect sockets"))
-                    CollectStairSocketPositions(proxyRoot.transform, stairSockets);
-
-                using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: strip to visual"))
-                    StripToVisualHierarchy(proxyRoot.transform);
-
-                // Identity is a non-visual component, so it must be re-added after the strip above.
-                CarryHouseIdentity(sourceRoot, proxyRoot);
-
-                // ONE IMPORT FOR BOTH PROXY ASSETS, NOT ONE EACH.
-                //
-                // The collapse writes a mesh asset and the save below writes the proxy prefab, and each was
-                // paying its own import — the same doubling that made the building's own prefab write cost
-                // 1298 ms until its sequence was batched down to 838. Deferring the imports here lets both
-                // assets be imported together when StopAssetEditing runs.
-                //
-                // SAFE TO DEFER BECAUSE NOTHING IN BETWEEN READS AN ASSET BACK. The combine, the cull LOD, the
-                // sockets, the collider strip and the shell blocker all work on the in-memory proxy, and the
-                // old proxy assets were deleted BEFORE this point, so WriteMeshAsset's own delete finds
-                // nothing and CreateAsset cannot collide with a file still pending deletion.
-                AssetDatabase.StartAssetEditing();
-                try
-                {
-                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: collapse meshes"))
-                    {
-                        if (!GeometryHelper.TryCollapseMeshRenderersSplit(proxyRoot, meshAssetPath,
-                                ResolveInteriorClassifier(proxyRoot.transform), out var combineFailure))
-                        {
-                            failureReason = combineFailure;
-                            return false;
-                        }
-                    }
-
-                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: interior cull LOD"))
-                        AddInteriorCullLod(proxyRoot, InteriorCullMeters);
-
-                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: recreate sockets"))
-                        RecreateStairSockets(proxyRoot.transform, stairSockets);
-
-                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: remove colliders"))
-                        RemoveAllColliders(proxyRoot);
-
-                    // The shell IS the building's collision and its bake shape - see
-                    // StreamedCityProxyGeometryHelper.ShellBlocker.cs. Without it a unit walks through every wall,
-                    // because the bake collects blockers by layer and this proxy had nothing on that layer.
-                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: shell blocker"))
-                    {
-                        if (!GeometryHelper.EnsureProxyShellBlocker(proxyRoot, out var blockerFailure))
-                        {
-                            failureReason = blockerFailure;
-                            return false;
-                        }
-                    }
-
-                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: save"))
-                    {
-                        PrefabUtility.SaveAsPrefabAsset(proxyRoot, proxyPrefabPath, out var saveOk);
-                        if (!saveOk)
-                        {
-                            failureReason = "SaveAsPrefabAsset failed for " + proxyPrefabPath;
-                            return false;
-                        }
-                    }
-                }
-                finally
-                {
-                    using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: flush imports"))
-                        AssetDatabase.StopAssetEditing();
-                }
-
-                return true;
-            }
-            catch (Exception exception)
-            {
-                failureReason = exception.Message;
-                return false;
-            }
-            finally
-            {
-                if (proxyRoot != null)
-                    Object.DestroyImmediate(proxyRoot);
-
-                if (sourceRoot != null)
-                    PrefabUtility.UnloadPrefabContents(sourceRoot);
-            }
+            return TryBuildProxyCore(sourcePrefabPath, proxyPrefabPath, meshAssetPath,
+                enableGpuInstancingOnSourceMaterials, preserveExistingAssets: false, out failureReason);
         }
 
         /// <summary>
@@ -274,6 +148,17 @@ namespace Zombera.Editor
         internal static string ResolveProxyPrefabPath(
             string proxyOutputFolder, string relativeSubFolder, string proxyName)
         {
+            var targetFolder = ResolveProxyFolder(proxyOutputFolder, relativeSubFolder);
+            if (targetFolder == null)
+                return null;
+
+            EnsureFolderExists(targetFolder);
+            return targetFolder + "/" + proxyName + ".prefab";
+        }
+
+        /// <summary>Target folder without touching the disk; null when the output root is invalid.</summary>
+        private static string ResolveProxyFolder(string proxyOutputFolder, string relativeSubFolder)
+        {
             if (string.IsNullOrWhiteSpace(proxyOutputFolder))
                 return null;
 
@@ -281,8 +166,7 @@ namespace Zombera.Editor
             if (!string.IsNullOrWhiteSpace(relativeSubFolder))
                 targetFolder += "/" + relativeSubFolder.Trim('/');
 
-            EnsureFolderExists(targetFolder);
-            return targetFolder + "/" + proxyName + ".prefab";
+            return targetFolder;
         }
 
         private static void DeleteExistingProxyAssets(string proxyPrefabPath, string meshAssetPath)

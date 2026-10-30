@@ -149,25 +149,6 @@ namespace Zombera.Editor
             return built;
         }
 
-        /// <summary>
-        ///     Bakes a proxy for a freshly generated building. Failures are logged as
-        ///     warnings — the assembled prefab remains valid without a proxy.
-        /// </summary>
-        private static bool TryBuildProxyForBuilding(GenerationContext context, string prefabPath)
-        {
-            if (context == null || string.IsNullOrWhiteSpace(prefabPath))
-                return false;
-
-            var outputFolder = ResolveProxyOutputFolder(context.Settings);
-            var relativeSubFolder = $"{context.BuildingCategory}/{context.Plan.Width}x{context.Plan.Depth}";
-            if (TryBuildProxyForPrefab(prefabPath, outputFolder, relativeSubFolder, out _, out var failure))
-                return true;
-
-            Debug.LogWarning("[ModularSingleLevelHouseGeneratorTool] Proxy bake failed for '" +
-                             prefabPath + "': " + failure);
-            return false;
-        }
-
         private static bool TryBuildProxyForPrefab(
             string prefabPath, string outputFolder, string relativeSubFolder,
             out string proxyPath, out string failureReason)
@@ -186,20 +167,12 @@ namespace Zombera.Editor
             return ok;
         }
 
-        private static string ResolveProxyOutputFolder(GeneratorSettings settings)
-        {
-            var folder = settings != null && !string.IsNullOrWhiteSpace(settings.ProxyOutputFolder)
-                ? settings.ProxyOutputFolder
-                : DefaultProxyOutputFolder;
-            return folder;
-        }
-
         /// <summary>
         ///     Mirrors the source's subfolders under the assembled root for the proxy tree,
         ///     e.g. <c>Residential/1x1</c> for <c>…/Residential/1x1/Residential_123.prefab</c>
         ///     or just <c>Residential</c> for legacy flat-layout prefabs.
         /// </summary>
-        private static string ResolveProxyRelativeFolder(string sourcePath)
+        internal static string ResolveProxyRelativeFolder(string sourcePath)
         {
             var root = DefaultOutputFolder.TrimEnd('/') + "/";
             var normalized = sourcePath.Replace('\\', '/');

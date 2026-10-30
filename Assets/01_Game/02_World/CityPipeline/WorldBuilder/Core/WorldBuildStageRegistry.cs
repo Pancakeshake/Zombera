@@ -287,9 +287,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     }, new StageDescriptorOptions(false, true, new[] { "wildernessPois" }, none)),
                 D(WorldBuildStageId.PlaceWildernessNature, "Wilderness", "Place Wilderness Nature",
                     new[] { WorldBuildStageId.PlaceWildernessPois }, new StageDescriptorOptions(false, true, new[] { "wildernessNature" }, none)),
+                // Repairs only stale house plans + chunks; a fully fresh set writes nothing.
+                D(WorldBuildStageId.EnsureHouseInteriorChunks, "City", "Ensure House Interior Chunks",
+                    new[] { WorldBuildStageId.EnsureWorldBuilderStack }, new StageDescriptorOptions(false, false, new[] { "houseChunks" }, none)),
+                // Repairs only stale building proxies in place; a fully fresh set writes nothing.
+                D(WorldBuildStageId.EnsureBuildingProxies, "City", "Ensure Building Proxies",
+                    new[] { WorldBuildStageId.EnsureHouseInteriorChunks }, new StageDescriptorOptions(false, false, new[] { "buildingProxies" }, none)),
                 // Contiguous City block — volume content before StreetDressing (Run Section must stay unbroken).
                 D(WorldBuildStageId.PlaceBuildings, "City", "Place Buildings",
-                    new[] { WorldBuildStageId.GenerateDistrictLots, WorldBuildStageId.BuildEasyRoadsMeshes }, new StageDescriptorOptions(false, true, new[] { "buildings" }, none)),
+                    new[] { WorldBuildStageId.GenerateDistrictLots, WorldBuildStageId.BuildEasyRoadsMeshes, WorldBuildStageId.EnsureHouseInteriorChunks, WorldBuildStageId.EnsureBuildingProxies }, new StageDescriptorOptions(false, true, new[] { "buildings" }, none)),
                 D(WorldBuildStageId.GenerateLotTerrain, "City", "Generate Lot Terrain",
                     new[] { WorldBuildStageId.PaintNaturalSurfaces, WorldBuildStageId.PlaceBuildings }, new StageDescriptorOptions(false, true, new[] { "lotTerrain" }, none)),
                 D(WorldBuildStageId.GenerateFences, "City", "Generate Fences",
@@ -369,6 +375,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 { WorldBuildStageId.SyncInfrastructureSurfaces, () => new SyncInfrastructureSurfacesStage() },
                 { WorldBuildStageId.GenerateNamedAreas, () => new GenerateNamedAreasStage() },
                 { WorldBuildStageId.GenerateDistrictLots, () => new GenerateDistrictLotsStage() },
+                { WorldBuildStageId.EnsureHouseInteriorChunks, () => new EnsureHouseInteriorChunksStage() },
+                { WorldBuildStageId.EnsureBuildingProxies, () => new EnsureBuildingProxiesStage() },
                 { WorldBuildStageId.PlaceBuildings, () => new PlaceBuildingsStage() },
                 { WorldBuildStageId.GenerateLotTerrain, () => new GenerateLotTerrainStage() },
                 { WorldBuildStageId.GenerateFences, () => new GenerateFencesStage() },

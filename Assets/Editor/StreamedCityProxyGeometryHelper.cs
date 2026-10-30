@@ -127,7 +127,20 @@ namespace Zombera.Editor
             }
 
             using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: write mesh asset"))
-                WriteMeshAsset(outputMeshAssetPath, outputs);
+            {
+                if (PreserveExistingMeshAsset)
+                {
+                    if (!TryWriteMeshAssetInPlace(outputMeshAssetPath, outputs, out var meshFailure))
+                    {
+                        failureReason = meshFailure;
+                        return false;
+                    }
+                }
+                else
+                {
+                    WriteMeshAsset(outputMeshAssetPath, outputs);
+                }
+            }
 
             using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: respawn renderers"))
             {
@@ -255,38 +268,6 @@ namespace Zombera.Editor
             }
 
             return new ProxyOutput(name, mesh, materials);
-        }
-
-        private static void WriteMeshAsset(string outputMeshAssetPath, List<ProxyOutput> outputs)
-        {
-            using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: mesh delete old"))
-            {
-                var existingMeshAsset = AssetDatabase.LoadAssetAtPath<Object>(outputMeshAssetPath);
-                if (existingMeshAsset != null)
-                    AssetDatabase.DeleteAsset(outputMeshAssetPath);
-            }
-
-            using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: mesh create asset"))
-                AssetDatabase.CreateAsset(outputs[0].Mesh, outputMeshAssetPath);
-
-            using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: mesh add sub-assets"))
-                for (var i = 1; i < outputs.Count; i++)
-                    AssetDatabase.AddObjectToAsset(outputs[i].Mesh, outputMeshAssetPath);
-
-            using (ModularSingleLevelHouseGeneratorTool.Step("  · proxy: mesh persist"))
-            {
-                // FORCEUPDATE IS CHEAPER THAN SAVING, WHICH IS THE OPPOSITE OF WHAT IT LOOKS LIKE.
-                //
-                // It reads as redundant — CreateAsset has just created and imported the file, and DeleteAsset
-                // already made Unity notice the change — so it was replaced with SaveAssetIfDirty on the mesh
-                // objects. MEASURED: that cost 1416 ms for this method against 1267 ms with ForceUpdate, because
-                // CreateAsset's import has already happened either way and the save is work ON TOP of it,
-                // whereas ForceUpdate only re-runs the importer over a file Unity just read.
-                //
-                // The real cost here is CreateAsset at 828 ms — writing an 82,000-vertex, 26-submesh mesh into
-                // an asset. Reordering cannot avoid it; only writing less mesh would.
-                AssetDatabase.ImportAsset(outputMeshAssetPath, ImportAssetOptions.ForceUpdate);
-            }
         }
 
         private void SpawnOutputs(GameObject proxyRoot, List<ProxyOutput> outputs)

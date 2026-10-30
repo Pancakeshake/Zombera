@@ -27,6 +27,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         SyncInfrastructureSurfaces = 18,
         GenerateNamedAreas = 19,
         GenerateDistrictLots = 20,
+        /// <summary>Bakes only stale house plans and interior chunks, before buildings are placed.</summary>
+        EnsureHouseInteriorChunks = 51,
+        /// <summary>Rebuilds only stale building proxies in place, before buildings are placed.</summary>
+        EnsureBuildingProxies = 52,
         PlaceBuildings = 21,
         GenerateLotTerrain = 22,
         GenerateFences = 23,
