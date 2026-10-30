@@ -33,10 +33,11 @@ namespace Zombera.Characters
         /// <summary>Number of members in <see cref="UnitSkillType" />.</summary>
         /// <remarks>
         ///     A count of members, NOT a usable upper bound: the skill enum has gaps (13/14 are
-        ///     reserved for NPC Dialogue's Charm/Intimidation), so <c>(UnitSkillType)SkillCount</c> is
-        ///     not a skill. Iterate <see cref="AllSkillTypes" /> instead, never a numeric range.
+        ///     reserved for NPC Dialogue's Charm/Intimidation, 16 for Landscaping), so
+        ///     <c>(UnitSkillType)SkillCount</c> is not a skill. Iterate <see cref="AllSkillTypes" /> instead,
+        ///     never a numeric range.
         /// </remarks>
-        public const int SkillCount = 14;
+        public const int SkillCount = 15;
 
         /// <summary>
         ///     Every trainable stat, in storage-key order. Excludes the retired
@@ -64,8 +65,10 @@ namespace Zombera.Characters
 
             // Appended with the perception / stealth feature. Values 19/20 are reserved for NPC
             // Dialogue's Charm/Intimidation, so Thieving and Takedown are not adjacent here.
+            // Driving (23) follows a reserved Landscaping slot (22).
             UnitStatKey.Thieving,
-            UnitStatKey.Takedown
+            UnitStatKey.Takedown,
+            UnitStatKey.Driving
         };
 
         /// <summary>All five attributes. Iterate this, never an enum bound.</summary>
@@ -78,7 +81,7 @@ namespace Zombera.Characters
             UnitAttributeType.Perception
         };
 
-        /// <summary>All fourteen skills. Iterate this, never an enum bound.</summary>
+        /// <summary>All fifteen skills. Iterate this, never an enum bound.</summary>
         public static readonly UnitSkillType[] AllSkillTypes =
         {
             UnitSkillType.Shooting,
@@ -94,7 +97,8 @@ namespace Zombera.Characters
             UnitSkillType.Mechanics,
             UnitSkillType.Leadership,
             UnitSkillType.Thieving,
-            UnitSkillType.Takedown
+            UnitSkillType.Takedown,
+            UnitSkillType.Driving
         };
 
         /// <summary>Maps a tier-1 attribute onto its stable storage key.</summary>
@@ -128,7 +132,8 @@ namespace Zombera.Characters
                 UnitSkillType.Mechanics => UnitStatKey.Mechanics,
                 UnitSkillType.Leadership => UnitStatKey.Leadership,
                 UnitSkillType.Thieving => UnitStatKey.Thieving,
-                UnitSkillType.Takedown => UnitStatKey.Takedown
+                UnitSkillType.Takedown => UnitStatKey.Takedown,
+                UnitSkillType.Driving => UnitStatKey.Driving
             };
         }
 
@@ -142,12 +147,12 @@ namespace Zombera.Characters
                 or UnitStatKey.Perception;
         }
 
-        /// <summary>True when <paramref name="key" /> is one of the fourteen tier-2 skills.</summary>
+        /// <summary>True when <paramref name="key" /> is one of the fifteen tier-2 skills.</summary>
         public static bool IsSkill(UnitStatKey key)
         {
             // Goes through the switch table instead of "not an attribute and not Toughness": with
-            // gaps in the enum (19/20 reserved), a cast of an undefined integer would otherwise read
-            // as a skill.
+            // gaps in the enum (19/20 and 22 reserved), a cast of an undefined integer would otherwise
+            // read as a skill.
             return TryGetSkill(key, out _);
         }
 
@@ -157,7 +162,7 @@ namespace Zombera.Characters
         /// </summary>
         /// <remarks>
         ///     Expressed as "belongs to a tier" rather than "is not Toughness", so a cast of one of
-        ///     the reserved gap values (19/20) is rejected here instead of reaching a level switch
+        ///     the reserved gap values (19/20 and 22) is rejected here instead of reaching a level switch
         ///     that would throw.
         /// </remarks>
         public static bool IsTrainable(UnitStatKey key)
@@ -196,6 +201,7 @@ namespace Zombera.Characters
                 case UnitStatKey.Leadership: skill = UnitSkillType.Leadership; return true;
                 case UnitStatKey.Thieving: skill = UnitSkillType.Thieving; return true;
                 case UnitStatKey.Takedown: skill = UnitSkillType.Takedown; return true;
+                case UnitStatKey.Driving: skill = UnitSkillType.Driving; return true;
                 default: skill = default; return false;
             }
         }
@@ -243,6 +249,7 @@ namespace Zombera.Characters
                 UnitStatKey.Scavenging => FieldCategory,
                 UnitStatKey.Stealth => FieldCategory,
                 UnitStatKey.Thieving => FieldCategory,
+                UnitStatKey.Driving => FieldCategory,
                 UnitStatKey.Negotiation => FieldCategory,
                 UnitStatKey.Leadership => FieldCategory,
 
@@ -286,6 +293,7 @@ namespace Zombera.Characters
                 UnitStatKey.Scavenging => "Loot yield from containers.",
                 UnitStatKey.Stealth => "Noise, posture and detection radius.",
                 UnitStatKey.Thieving => "Pickpocket and theft success.",
+                UnitStatKey.Driving => "Handling, top speed and crash damage behind the wheel; faster hotwiring.",
                 UnitStatKey.Negotiation => "Faction standing gained and trade prices.",
                 UnitStatKey.Leadership => "Squad capacity and command aura.",
 

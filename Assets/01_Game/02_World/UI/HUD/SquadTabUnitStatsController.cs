@@ -4,6 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using Zombera.Characters;
+using Zombera.Driving;
 
 #endregion
 
@@ -51,6 +52,9 @@ namespace Zombera.UI
         private const float SelectionFallbackRetrySeconds = 0.25f;
 
         private float _selectionFallbackRetryAt;
+
+        // Shared preview tuning. A per-refresh DrivingTuning would allocate for no reason.
+        private static readonly DrivingTuning DrivingTuningDefaults = new DrivingTuning();
 
         private void Update()
         {
@@ -341,6 +345,7 @@ namespace Zombera.UI
                 UnitStatKey.Negotiation => "Not yet trained: there is no trade system yet.",
                 UnitStatKey.Mechanics => "Not yet trained: no vehicles, power grid or turrets exist yet.",
                 UnitStatKey.Leadership => "Not yet trained: there is no squad-size cap for it to raise.",
+                UnitStatKey.Driving => "How to level: Drive vehicles at speed, keep clean high-speed runs and hotwire parked cars.",
 
                 // ── Derived ────────────────────────────────────────────────────────────────
                 UnitStatKey.Toughness => "Derived from Constitution — not trained directly."
@@ -402,10 +407,21 @@ namespace Zombera.UI
                     $"Effects: +{(stats.GetMechanicsRepairSpeedMultiplier() - 1f) * 100f:0.#}% repair speed. No system consumes this yet.",
                 UnitStatKey.Leadership =>
                     $"Effects: +{stats.GetLeadershipSquadSizeBonus():0.#} squad capacity, +{(stats.GetLeadershipAuraRadiusMultiplier() - 1f) * 100f:0.#}% aura radius. No system consumes these yet.",
+                UnitStatKey.Driving =>
+                    GetDrivingEffectsText(stats.GetStatLevel(UnitStatKey.Driving)),
 
                 UnitStatKey.Toughness =>
                     $"Effects: {stats.GetToughnessDamageReduction() * 100f:0.#}% incoming damage reduction, derived from Constitution."
             };
+        }
+
+        private static string GetDrivingEffectsText(int drivingLevel)
+        {
+            var effects = DrivingSkillEffects.From(drivingLevel, DrivingTuningDefaults);
+            return
+                $"Effects: Top speed {effects.TopSpeedMultiplier * 100f:0.#}% · Handling {effects.HandlingMultiplier * 100f:0.#}% · " +
+                $"Crash damage {effects.CrashDamageMultiplier * 100f:0.#}% · Hotwire {effects.HotwireSeconds:0.#} s · " +
+                $"Alarm {effects.AlarmChance * 100f:0.#}%";
         }
 
         private static void SetText(TextMeshProUGUI target, string value)

@@ -14,6 +14,37 @@ namespace Zombera.Tests.Population
     {
         private const int Seed = 12345;
 
+        private static readonly int[] IdentitySeeds = { 1, 12345 };
+
+        // The PRE-change table, hard-coded verbatim so the identity test cannot silently follow a production
+        // edit: keys 0-21 (no 5, the retired Toughness slot), 16 rolled skills, in ascending key order.
+        private const int ReferenceOldSkillCount = 16;
+
+        private static readonly ReferenceRow[] ReferenceOldTable =
+        {
+            new ReferenceRow(0, false),
+            new ReferenceRow(1, true),
+            new ReferenceRow(2, true),
+            new ReferenceRow(3, true),
+            new ReferenceRow(4, true),
+            new ReferenceRow(6, false),
+            new ReferenceRow(7, false),
+            new ReferenceRow(8, false),
+            new ReferenceRow(9, true),
+            new ReferenceRow(10, true),
+            new ReferenceRow(11, false),
+            new ReferenceRow(12, true),
+            new ReferenceRow(13, true),
+            new ReferenceRow(14, true),
+            new ReferenceRow(15, true),
+            new ReferenceRow(16, true),
+            new ReferenceRow(17, true),
+            new ReferenceRow(18, true),
+            new ReferenceRow(19, true),
+            new ReferenceRow(20, true),
+            new ReferenceRow(21, true)
+        };
+
         [Test]
         public void SamePersonAndSeedRollTheSameBlock()
         {
@@ -105,6 +136,8 @@ namespace Zombera.Tests.Population
                 for (var i = 0; i < PersonStatKeys.Count; i++)
                 {
                     var spec = PersonStatKeys.Spec(i);
+                    if (!spec.Rolled) continue;
+
                     var level = block[spec.Key];
                     if (spec.Tier == PersonStatTier.Attribute)
                     {
@@ -135,6 +168,24 @@ namespace Zombera.Tests.Population
         }
 
         [Test]
+        public void AppendingDrivingLeavesEveryExistingRolledLevelUnchanged()
+        {
+            for (var s = 0; s < IdentitySeeds.Length; s++)
+            {
+                var worldSeed = IdentitySeeds[s];
+                for (var person = 0; person < 10000; person++)
+                {
+                    var block = PersonSkills.Roll(person, worldSeed);
+                    var reference = ReferenceRoll(person, worldSeed);
+                    AssertSameRolledLevels(block, reference, person, worldSeed);
+                    Assert.That(block[PersonStatKeys.Driving],
+                        Is.EqualTo(default(PersonSkillBlock)[PersonStatKeys.Driving]),
+                        "person " + person + " seed " + worldSeed + ": Driving must keep the block default");
+                }
+            }
+        }
+
+        [Test]
         public void OverridesReplaceOnlyTheKeysTheyKnow()
         {
             var overrides = new FixedOverrides(PersonStatKeys.Perception, 99);
@@ -145,6 +196,12 @@ namespace Zombera.Tests.Population
             Assert.That(overridden[PersonStatKeys.Strength], Is.EqualTo(rolled[PersonStatKeys.Strength]),
                 "a key the overrides do not name keeps its roll");
             Assert.That(PersonSkills.Roll(-1, Seed, overrides).IsEmpty, Is.True, "overrides never invent a person");
+
+            var driving = PersonSkills.Roll(7, Seed, new FixedOverrides(PersonStatKeys.Driving, 77));
+            Assert.That(driving[PersonStatKeys.Driving], Is.EqualTo(77),
+                "an override may still set the non-rolled Driving key");
+            Assert.That(driving[PersonStatKeys.Perception], Is.EqualTo(rolled[PersonStatKeys.Perception]),
+                "setting Driving must not disturb the rolled keys");
         }
 
         [Test]
@@ -181,7 +238,7 @@ namespace Zombera.Tests.Population
             for (var i = 0; i < PersonStatKeys.Count; i++)
             {
                 var spec = PersonStatKeys.Spec(i);
-                if (spec.Tier != PersonStatTier.Skill) continue;
+                if (spec.Tier != PersonStatTier.Skill || !spec.Rolled) continue;
 
                 var level = block[spec.Key];
                 if (level >= PersonSkills.MinSpecialtyLevel)
@@ -200,8 +257,113 @@ namespace Zombera.Tests.Population
 
             Assert.That(specialties, Is.InRange(PersonSkills.MinSpecialties, PersonSkills.MaxSpecialties),
                 "person " + person + " specialty count");
-            Assert.That(normal, Is.EqualTo(PersonStatKeys.CountOf(PersonStatTier.Skill) - specialties),
-                "person " + person + " every non-specialty skill is in the low band");
+            Assert.That(normal, Is.EqualTo(PersonStatKeys.CountRolled(PersonStatTier.Skill) - specialties),
+                "person " + person + " every non-specialty rolled skill is in the low band");
+        }
+
+        // ── A self-contained copy of the PRE-change roll. It deliberately does not read PersonSkills' constants
+        //    or table: only PersonSeed.Of and the storage type are shared, so a future production edit cannot
+        //    silently redefine the reference the identity test compares against. ──────────────────────────────
+
+        private static void AssertSameRolledLevels(
+            PersonSkillBlock actual, PersonSkillBlock reference, int personId, int worldSeed)
+        {
+            for (var i = 0; i < PersonStatKeys.Count; i++)
+            {
+                var spec = PersonStatKeys.Spec(i);
+                if (spec.Key == PersonStatKeys.Driving) continue;
+                Assert.That(actual[spec.Key], Is.EqualTo(reference[spec.Key]),
+                    "person " + personId + " seed " + worldSeed + " key " + spec.Name);
+            }
+        }
+
+        private static PersonSkillBlock ReferenceRoll(int personId, int worldSeed)
+        {
+            var state = PersonSeed.Of(worldSeed, personId);
+            var specialtyCount = 1 + (int)(ReferenceNext(ref state) % 2UL);
+            var firstSpecialty = ReferencePickSkillOrdinal(ref state, -1);
+            var secondSpecialty = specialtyCount > 1 ? ReferencePickSkillOrdinal(ref state, firstSpecialty) : -1;
+            return ReferenceBuildBlock(ref state, firstSpecialty, secondSpecialty);
+        }
+
+        private static PersonSkillBlock ReferenceBuildBlock(
+            ref ulong state, int firstSpecialty, int secondSpecialty)
+        {
+            var block = default(PersonSkillBlock);
+            var skillOrdinal = 0;
+            for (var i = 0; i < ReferenceOldTable.Length; i++)
+            {
+                var row = ReferenceOldTable[i];
+                if (!row.IsSkill)
+                {
+                    block = block.WithLevel(row.Key, ReferenceRollAttribute(ref state));
+                    continue;
+                }
+
+                var isSpecialty = skillOrdinal == firstSpecialty || skillOrdinal == secondSpecialty;
+                var level = isSpecialty ? ReferenceRollSpecialty(ref state) : ReferenceRollNormalSkill(ref state);
+                block = block.WithLevel(row.Key, level);
+                skillOrdinal++;
+            }
+
+            return block;
+        }
+
+        private static int ReferencePickSkillOrdinal(ref ulong state, int avoid)
+        {
+            if (avoid < 0) return (int)(ReferenceNext(ref state) % (ulong)ReferenceOldSkillCount);
+
+            var pick = (int)(ReferenceNext(ref state) % (ulong)(ReferenceOldSkillCount - 1));
+            return pick >= avoid ? pick + 1 : pick;
+        }
+
+        private static int ReferenceRollAttribute(ref ulong state)
+        {
+            const int min = 30;
+            const int max = 70;
+            var span = (ulong)(max - min + 1);
+            var low = (int)(ReferenceNext(ref state) % span);
+            var high = (int)(ReferenceNext(ref state) % span);
+            return min + (low + high) / 2;
+        }
+
+        private static int ReferenceRollNormalSkill(ref ulong state)
+        {
+            const int min = 1;
+            const int max = 39;
+            var span = (ulong)(max - min + 1);
+            var low = (int)(ReferenceNext(ref state) % span);
+            var high = (int)(ReferenceNext(ref state) % span);
+            return min + (low < high ? low : high);
+        }
+
+        private static int ReferenceRollSpecialty(ref ulong state)
+        {
+            const int min = 40;
+            const int max = 90;
+            var span = (ulong)(max - min + 1);
+            return min + (int)(ReferenceNext(ref state) % span);
+        }
+
+        private static ulong ReferenceNext(ref ulong state)
+        {
+            state += 0x9E3779B97F4A7C15UL;
+            var z = state;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return z ^ (z >> 31);
+        }
+
+        private readonly struct ReferenceRow
+        {
+            public ReferenceRow(int key, bool isSkill)
+            {
+                Key = key;
+                IsSkill = isSkill;
+            }
+
+            public int Key { get; }
+            public bool IsSkill { get; }
         }
 
         private sealed class FixedOverrides : IPersonSkillOverrides

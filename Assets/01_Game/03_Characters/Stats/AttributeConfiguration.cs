@@ -112,7 +112,11 @@ namespace Zombera.Characters
 
             // Perception / stealth feature. Same 20 + 4/level curve as Stealth.
             new() { statKey = UnitStatKey.Thieving, baseXpRequirement = 20f, growthPerLevel = 4f },
-            new() { statKey = UnitStatKey.Takedown, baseXpRequirement = 20f, growthPerLevel = 4f }
+            new() { statKey = UnitStatKey.Takedown, baseXpRequirement = 20f, growthPerLevel = 4f },
+
+            // Driving. The shared front-loaded curve is used at runtime (see EvaluateXpRequirement);
+            // the row remains for the data-driven layer and for any future retune.
+            new() { statKey = UnitStatKey.Driving, baseXpRequirement = 20f, growthPerLevel = 4f }
 
             // UnitStatKey.Toughness is intentionally absent: it is a reserved slot with no progression.
         };

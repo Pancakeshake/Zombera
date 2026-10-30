@@ -213,5 +213,19 @@ namespace Zombera.Characters
             AddExperienceInternal(UnitStatKey.Takedown,
                 success ? GetTakedownSuccessXpRate() : GetTakedownFailureXpRate());
         }
+
+        /// <summary>
+        ///     Driving XP handed over by the Unity-free meter. Called by the vehicle host when the
+        ///     meter flushes.
+        /// </summary>
+        /// <remarks>
+        ///     <c>Zombera.Driving.DrivingXpMeter</c> already decides the amount, so this adds exactly
+        ///     <paramref name="xp" /> — no extra rate multiplier. Non-positive amounts are ignored.
+        /// </remarks>
+        public void RecordDrivingExperience(float xp)
+        {
+            if (xp <= 0f) return;
+            AddExperienceInternal(UnitStatKey.Driving, xp);
+        }
     }
 }

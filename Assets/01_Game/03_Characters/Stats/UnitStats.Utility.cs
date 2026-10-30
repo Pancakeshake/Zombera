@@ -42,6 +42,7 @@ namespace Zombera.Characters
                 case UnitStatKey.Leadership: return ref leadership;
                 case UnitStatKey.Thieving: return ref thieving;
                 case UnitStatKey.Takedown: return ref takedown;
+                case UnitStatKey.Driving: return ref driving;
 
                 // Retired slot, kept only so values 6-10 above did not shift. There is no stored
                 // level to return: Toughness is derived from Constitution at read time.
@@ -78,6 +79,7 @@ namespace Zombera.Characters
                 case UnitStatKey.Leadership: return ref leadershipExperience;
                 case UnitStatKey.Thieving: return ref thievingExperience;
                 case UnitStatKey.Takedown: return ref takedownExperience;
+                case UnitStatKey.Driving: return ref drivingExperience;
 
                 case UnitStatKey.Toughness:
                     throw new InvalidOperationException(
@@ -387,8 +389,9 @@ namespace Zombera.Characters
 
             // P2 / PLAN §3 decision 1: Shooting, Melee and Strength share the approved front-loaded
             // curve. Strength is deliberately on the same curve (§4: "same curve as Melee/Shooting").
-            // The legacy AttributeConfiguration curve is bypassed for these three keys only.
-            if (key is UnitStatKey.Shooting or UnitStatKey.Melee or UnitStatKey.Strength)
+            // Driving joins them per the Driving design: its levels use the same front-loaded curve.
+            // The legacy AttributeConfiguration curve is bypassed for these four keys only.
+            if (key is UnitStatKey.Shooting or UnitStatKey.Melee or UnitStatKey.Strength or UnitStatKey.Driving)
                 return SkillXpCost.XpToNext(clampedLevel);
 
             if (attributeConfiguration != null)

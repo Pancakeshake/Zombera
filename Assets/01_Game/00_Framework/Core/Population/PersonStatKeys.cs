@@ -21,14 +21,21 @@ namespace Zombera.Core.Population
         Skill = 1
     }
 
-    /// <summary>One rollable stat: its append-only key, its tier, and the <c>UnitStatKey</c> member name.</summary>
+    /// <summary>One stat in the table: its append-only key, its tier, and the <c>UnitStatKey</c> member name.</summary>
     public readonly struct PersonStatSpec
     {
+        /// <summary>Rolled spec (the default): <see cref="PersonSkills.Roll" /> draws this key.</summary>
         public PersonStatSpec(int key, PersonStatTier tier, string name)
+            : this(key, tier, name, true)
+        {
+        }
+
+        public PersonStatSpec(int key, PersonStatTier tier, string name, bool rolled)
         {
             Key = key;
             Tier = tier;
             Name = name;
+            Rolled = rolled;
         }
 
         /// <summary>Value in the <c>UnitStatKey</c> domain; also the index into <see cref="PersonSkillBlock" />.</summary>
@@ -39,10 +46,18 @@ namespace Zombera.Core.Population
 
         /// <summary><c>UnitStatKey</c> member name, for diagnostics and the enum-drift test.</summary>
         public string Name { get; }
+
+        /// <summary>
+        ///     False for a stat that is in the table (and can be set by an override) but is never drawn by
+        ///     <see cref="PersonSkills.Roll" />: the roll consumes no stream value for it and the block keeps its
+        ///     default level. Driving is player-trained, so NPCs start without it.
+        /// </summary>
+        public bool Rolled { get; }
     }
 
     /// <summary>
-    ///     Every stat key a person is rolled for, in ascending key order.
+    ///     Every stat key a person's block can carry, in ascending key order. A spec's
+    ///     <see cref="PersonStatSpec.Rolled" /> flag says whether <see cref="PersonSkills.Roll" /> draws it.
     ///     <see cref="PersonSkillBlock" /> has <see cref="SlotCount" /> slots (32) so keys appended after
     ///     <see cref="MaxKey" /> need no storage change; only a key above the slot count would.
     /// </summary>
@@ -82,8 +97,11 @@ namespace Zombera.Core.Population
         public const int Intimidation = 20;
         public const int Takedown = 21;
 
+        // Claimed by Vehicle Driving in skill-ids.md; 22 is reserved for Landscaping.
+        public const int Driving = 23;
+
         /// <summary>Largest key in the table. 0 = "not a rollable key" once a key is above it.</summary>
-        public const int MaxKey = Takedown;
+        public const int MaxKey = Driving;
 
         /// <summary>Slots in one <see cref="PersonSkillBlock" /> — 32 keys of 8 bits, i.e. 32 bytes.</summary>
         public const int SlotCount = 32;
@@ -113,19 +131,32 @@ namespace Zombera.Core.Population
             new PersonStatSpec(Thieving, PersonStatTier.Skill, "Thieving"),
             new PersonStatSpec(Charm, PersonStatTier.Skill, "Charm"),
             new PersonStatSpec(Intimidation, PersonStatTier.Skill, "Intimidation"),
-            new PersonStatSpec(Takedown, PersonStatTier.Skill, "Takedown")
+            new PersonStatSpec(Takedown, PersonStatTier.Skill, "Takedown"),
+            new PersonStatSpec(Driving, PersonStatTier.Skill, "Driving", rolled: false)
         };
 
-        /// <summary>Number of rollable keys in the table (currently 21).</summary>
+        /// <summary>Number of keys in the table (currently 22), rolled or not.</summary>
         public static int Count => Specs.Length;
 
-        /// <summary>Number of keys in one tier, e.g. skills for the specialty rule.</summary>
+        /// <summary>Number of keys in one tier, rolled or not. For the specialty rule use <see cref="CountRolled" />.</summary>
         public static int CountOf(PersonStatTier tier)
         {
             var count = 0;
             for (var i = 0; i < Specs.Length; i++)
             {
                 if (Specs[i].Tier == tier) count++;
+            }
+
+            return count;
+        }
+
+        /// <summary>Number of keys in one tier that <see cref="PersonSkills.Roll" /> actually draws (16 skills today).</summary>
+        public static int CountRolled(PersonStatTier tier)
+        {
+            var count = 0;
+            for (var i = 0; i < Specs.Length; i++)
+            {
+                if (Specs[i].Tier == tier && Specs[i].Rolled) count++;
             }
 
             return count;
@@ -151,10 +182,13 @@ namespace Zombera.Core.Population
             return false;
         }
 
-        /// <summary>True when <paramref name="key" /> is rolled (and therefore non-zero) in a person's block.</summary>
+        /// <summary>
+        ///     True when <paramref name="key" /> is drawn by <see cref="PersonSkills.Roll" /> (and therefore non-zero).
+        ///     A non-rolled table key such as Driving returns false; an override can still set it.
+        /// </summary>
         public static bool IsRollable(int key)
         {
-            return TryGetSpec(key, out _);
+            return TryGetSpec(key, out var spec) && spec.Rolled;
         }
     }
 }

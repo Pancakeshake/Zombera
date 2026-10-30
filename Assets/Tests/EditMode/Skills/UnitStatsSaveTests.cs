@@ -10,8 +10,9 @@ using Zombera.Systems;
 namespace Zombera.Tests.Skills
 {
     /// <summary>
-    ///     Save/load coverage for the two skills appended with the perception / stealth feature,
-    ///     <see cref="UnitStatKey.Thieving" /> and <see cref="UnitStatKey.Takedown" />.
+    ///     Save/load coverage for the skills appended after the legacy snapshot:
+    ///     <see cref="UnitStatKey.Thieving" />, <see cref="UnitStatKey.Takedown" /> and
+    ///     <see cref="UnitStatKey.Driving" />.
     /// </summary>
     /// <remarks>
     ///     TWO THINGS CAN GO WRONG HERE, AND NEITHER OF THEM THROWS.
@@ -22,7 +23,7 @@ namespace Zombera.Tests.Skills
     ///             proves the new fields actually carry a value.
     ///         </item>
     ///         <item>
-    ///             An old save has no <c>thieving</c>/<c>takedown</c> keys at all, so
+    ///             An old save has no <c>thieving</c>/<c>takedown</c>/<c>driving</c> keys at all, so
     ///             <c>JsonUtility</c> leaves the ints at 0. That is only harmless because
     ///             <c>SetStatProgress</c> clamps a level up to <c>MinSkillLevel</c> — two independent
     ///             pieces of code agreeing by accident, which is exactly what a test is for.
@@ -41,11 +42,13 @@ namespace Zombera.Tests.Skills
         private const string BuildMethodName = "BuildUnitStatsSaveData";
         private const string ApplyMethodName = "ApplyUnitStatsSaveData";
 
+        private const int PostSnapshotStatCount = 3; // Thieving, Takedown, Driving (stats added after the legacy save snapshot)
+
         private readonly List<GameObject> _spawned = new();
 
         /// <summary>
         ///     The pre-feature field set, copied so the JSON really is old-format (no new keys).
-        ///     Keep this list frozen: it is a snapshot of what shipped before Thieving/Takedown.
+        ///     Keep this list frozen: it is a snapshot of what shipped before Thieving/Takedown/Driving.
         /// </summary>
         [Serializable]
         private sealed class UnitStatsSaveDataBeforeThieving
@@ -127,8 +130,8 @@ namespace Zombera.Tests.Skills
         [Test]
         public void OldFormatJson_WithoutNewFields_LoadsBothSkillsAtLevelOne()
         {
-            Assert.AreEqual(UnitStatCatalog.TrainableStatKeys.Length - 2, LegacyStats.Length,
-                "The old-format copy must list every stat that existed before Thieving/Takedown. " +
+            Assert.AreEqual(UnitStatCatalog.TrainableStatKeys.Length - PostSnapshotStatCount, LegacyStats.Length,
+                "The old-format copy must list every stat that existed before Thieving/Takedown/Driving. " +
                 "Extend UnitStatsSaveDataBeforeThieving and LegacyStats when a stat is appended.");
 
             var oldDto = new UnitStatsSaveDataBeforeThieving
@@ -142,10 +145,12 @@ namespace Zombera.Tests.Skills
             var json = JsonUtility.ToJson(oldDto);
             StringAssert.DoesNotContain("thieving", json, "The old-format fixture must not carry the new fields.");
             StringAssert.DoesNotContain("takedown", json, "The old-format fixture must not carry the new fields.");
+            StringAssert.DoesNotContain("driving", json, "The old-format fixture must not carry the new fields.");
 
             var data = JsonUtility.FromJson<UnitStatsSaveData>(json);
             Assert.AreEqual(0, data.thieving, "JsonUtility is expected to default a missing int to 0.");
             Assert.AreEqual(0, data.takedown, "JsonUtility is expected to default a missing int to 0.");
+            Assert.AreEqual(0, data.driving, "JsonUtility is expected to default a missing int to 0.");
 
             var stats = NewStats();
             Apply(stats, data);
@@ -156,6 +161,9 @@ namespace Zombera.Tests.Skills
             Assert.AreEqual(UnitStats.MinSkillLevel, stats.Takedown,
                 "An old save must load Takedown at level 1, not 0.");
             Assert.AreEqual(0f, stats.GetStatExperience(UnitStatKey.Takedown), 0.0001f);
+            Assert.AreEqual(UnitStats.MinSkillLevel, stats.Driving,
+                "An old save must load Driving at level 1, not 0.");
+            Assert.AreEqual(0f, stats.GetStatExperience(UnitStatKey.Driving), 0.0001f);
 
             for (var i = 0; i < LegacyStats.Length; i++)
             {
@@ -183,12 +191,16 @@ namespace Zombera.Tests.Skills
             Assert.AreEqual(source.GetStatExperience(UnitStatKey.Thieving), built.thievingXp, 0.0001f);
             Assert.AreEqual(source.Takedown, built.takedown, "Build must copy the Takedown level.");
             Assert.AreEqual(source.GetStatExperience(UnitStatKey.Takedown), built.takedownXp, 0.0001f);
+            Assert.AreEqual(source.Driving, built.driving, "Build must copy the Driving level.");
+            Assert.AreEqual(source.GetStatExperience(UnitStatKey.Driving), built.drivingXp, 0.0001f);
 
             var json = JsonUtility.ToJson(built);
             StringAssert.Contains("\"thieving\"", json, "Thieving must be written by name.");
             StringAssert.Contains("\"thievingXp\"", json, "Thieving XP must be written by name.");
             StringAssert.Contains("\"takedown\"", json, "Takedown must be written by name.");
             StringAssert.Contains("\"takedownXp\"", json, "Takedown XP must be written by name.");
+            StringAssert.Contains("\"driving\"", json, "Driving must be written by name.");
+            StringAssert.Contains("\"drivingXp\"", json, "Driving XP must be written by name.");
 
             var restored = NewStats();
             Apply(restored, JsonUtility.FromJson<UnitStatsSaveData>(json));
@@ -224,6 +236,35 @@ namespace Zombera.Tests.Skills
 
             Assert.AreEqual(UnitStats.MinSkillLevel, stats.GetStatLevel(UnitStatKey.Thieving));
             Assert.AreEqual(UnitStats.MinSkillLevel, stats.GetStatLevel(UnitStatKey.Takedown));
+        }
+
+        [Test]
+        public void RecordDrivingExperience_AwardsExactlyTheMeteredXp()
+        {
+            var stats = NewStats();
+            // Shared front-loaded curve at level 1: round(6 + 100 * Eased(1)) = 6. The legacy
+            // AttributeConfiguration row would give 20, so this pins Driving to the shared curve.
+            // (This asmdef does not reference Zombera.Core, so SkillXpCost is not visible here.)
+            var xpToNext = stats.GetExperienceRequiredForNextLevel(UnitSkillType.Driving);
+            Assert.AreEqual(6f, xpToNext, 0.0001f, "Driving must use the shared front-loaded XP curve.");
+            var firstAward = xpToNext / 2f;
+
+            stats.RecordDrivingExperience(firstAward);
+            Assert.AreEqual(firstAward, stats.GetStatExperience(UnitStatKey.Driving), 0.0001f,
+                "RecordDrivingExperience must add exactly the meter's XP.");
+            Assert.AreEqual(UnitStats.MinSkillLevel, stats.Driving);
+
+            stats.RecordDrivingExperience(xpToNext - firstAward);
+            Assert.AreEqual(UnitStats.MinSkillLevel + 1, stats.Driving,
+                "Driving must level up after exactly the level-1 requirement.");
+            Assert.AreEqual(0f, stats.GetStatExperience(UnitStatKey.Driving), 0.0001f);
+
+            stats.RecordDrivingExperience(0f);
+            stats.RecordDrivingExperience(-5f);
+            Assert.AreEqual(UnitStats.MinSkillLevel + 1, stats.Driving,
+                "Zero or negative XP must not change the Driving level.");
+            Assert.AreEqual(0f, stats.GetStatExperience(UnitStatKey.Driving), 0.0001f,
+                "Zero or negative XP must not change the Driving XP total.");
         }
 
         private UnitStats NewStats()

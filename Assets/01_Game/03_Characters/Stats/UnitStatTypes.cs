@@ -77,7 +77,12 @@ namespace Zombera.Characters
         // reserved number for a different stat would silently re-point authored data and saves.
 
         /// <summary>Silent kills and knockouts from behind.</summary>
-        Takedown = 21
+        Takedown = 21,
+
+        // 22 reserved: Landscaping
+
+        /// <summary>Handling, top speed and crash damage behind the wheel; faster hotwiring.</summary>
+        Driving = 23
     }
 
     /// <summary>
@@ -162,6 +167,14 @@ namespace Zombera.Characters
         // renumbering Thieving or Takedown. Values are append-only.
 
         /// <summary>Silent kills and knockouts from behind.</summary>
-        Takedown = 15
+        Takedown = 15,
+
+        // 16 reserved: Landscaping
+
+        /// <summary>
+        ///     Handling, top speed and crash damage behind the wheel. Player-trained from the vehicle
+        ///     host rather than a <c>WorkJobType</c> — a deliberate exception to "every skill maps to a job".
+        /// </summary>
+        Driving = 17
     }
 }

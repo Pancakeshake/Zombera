@@ -65,6 +65,8 @@ namespace Zombera.Systems
             data.thievingXp = stats.GetStatExperience(UnitStatKey.Thieving);
             data.takedown = stats.Takedown;
             data.takedownXp = stats.GetStatExperience(UnitStatKey.Takedown);
+            data.driving = stats.Driving;
+            data.drivingXp = stats.GetStatExperience(UnitStatKey.Driving);
 
             return data;
         }
@@ -94,12 +96,13 @@ namespace Zombera.Systems
             stats.SetStatProgress(UnitStatKey.Mechanics, data.mechanics, data.mechanicsXp);
             stats.SetStatProgress(UnitStatKey.Leadership, data.leadership, data.leadershipXp);
 
-            // Perception / stealth feature. A save written before these fields existed carries 0/0
-            // here; SetStatProgress clamps a 0 level up to MinSkillLevel, so both load at level 1
-            // with 0 XP. Do not "fix" that by skipping the call — then an old save would keep
-            // whatever level the freshly spawned unit happened to have.
+            // Perception / stealth and driving features. A save written before these fields existed
+            // carries 0/0 here; SetStatProgress clamps a 0 level up to MinSkillLevel, so the skills
+            // load at level 1 with 0 XP. Do not "fix" that by skipping the call — then an old save
+            // would keep whatever level the freshly spawned unit happened to have.
             stats.SetStatProgress(UnitStatKey.Thieving, data.thieving, data.thievingXp);
             stats.SetStatProgress(UnitStatKey.Takedown, data.takedown, data.takedownXp);
+            stats.SetStatProgress(UnitStatKey.Driving, data.driving, data.drivingXp);
 
             // Toughness is deliberately absent: it is derived from Constitution and holds no level.
             // Old saves carry toughness/toughnessXp keys, which JsonUtility ignores.

@@ -124,5 +124,11 @@ namespace Zombera.Core
         public float thievingXp;
         public int takedown;
         public float takedownXp;
+
+        // ── Appended with the driving feature ───────────────────────────────────────────────
+        // Old saves have no driving/drivingXp keys; JsonUtility leaves the int at 0, and
+        // SetStatProgress clamps it up to MinSkillLevel, so Driving loads at level 1 with 0 XP.
+        public int driving;
+        public float drivingXp;
     }
 }

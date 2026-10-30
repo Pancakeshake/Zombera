@@ -36,14 +36,20 @@ namespace Zombera.Core.Population
     ///         </item>
     ///         <item>
     ///             The bands meet at 40: the normal band stops at 39 and 40 belongs to the specialty band, so
-    ///             "level &gt;= 40" unambiguously means "specialty" for callers and tests. A key that is not in
-    ///             <see cref="PersonStatKeys" /> stays 0 ("not a rollable key").
+    ///             "level &gt;= 40" unambiguously means "specialty" for callers and tests. A key the roll does not
+    ///             draw (absent from <see cref="PersonStatKeys" />, or a spec with
+    ///             <see cref="PersonStatSpec.Rolled" /> false) stays 0 until an override sets it.
     ///         </item>
     ///         <item>
     ///             The draw order is part of the contract: specialty picks first, then attributes and skills in
-    ///             ascending key order. Appending a key adds its draws after the existing ones, but the specialty
-    ///             pick depends on the skill count, so appending a skill may re-pick specialties. Skills are not
-    ///             saved, so a deliberate table change re-rolling people is allowed — an accidental one is not.
+    ///             ascending key order. Appending a ROLLED key adds its draws after the existing ones, but the
+    ///             specialty pick depends on the rolled skill count, so appending a rolled skill may re-pick
+    ///             specialties. Skills are not saved, so a deliberate table change re-rolling people is allowed —
+    ///             an accidental one is not.
+    ///         </item>
+    ///         <item>
+    ///             A spec with <see cref="PersonStatSpec.Rolled" /> false is skipped before it could consume a
+    ///             stream value and does not advance the skill ordinal, so appending one changes no existing level.
     ///         </item>
     ///     </list>
     /// </remarks>
@@ -73,7 +79,7 @@ namespace Zombera.Core.Population
         /// <summary>Most specialties one person can have.</summary>
         public const int MaxSpecialties = 2;
 
-        private static readonly int SkillCount = PersonStatKeys.CountOf(PersonStatTier.Skill);
+        private static readonly int SkillCount = PersonStatKeys.CountRolled(PersonStatTier.Skill);
 
         /// <summary>
         ///     Roll one person's block: same (personId, worldSeed) always gives the same block, different persons
@@ -108,6 +114,8 @@ namespace Zombera.Core.Population
             for (var i = 0; i < PersonStatKeys.Count; i++)
             {
                 var spec = PersonStatKeys.Spec(i);
+                if (!spec.Rolled) continue;
+
                 if (spec.Tier == PersonStatTier.Attribute)
                 {
                     block = block.WithLevel(spec.Key, RollAttribute(ref state));

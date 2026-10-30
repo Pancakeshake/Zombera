@@ -122,6 +122,28 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
                 Assert.IsTrue(seen.Contains(key), $"{key} is in TrainableStatKeys but in neither tier.");
         }
 
+        /// <summary>
+        ///     Driving was appended after Takedown with two reserved slots kept free for Landscaping, so
+        ///     its ids and its display metadata are pinned here rather than inferred from the loops.
+        /// </summary>
+        [Test]
+        public void Driving_UsesTheClaimedAppendOnlyIdsAndFieldCategory()
+        {
+            Assert.AreEqual(23, (int)UnitStatKey.Driving,
+                "Driving claims UnitStatKey 23; 22 stays reserved for Landscaping.");
+            Assert.AreEqual(17, (int)UnitSkillType.Driving,
+                "Driving claims UnitSkillType 17; 16 stays reserved for Landscaping.");
+
+            Assert.IsTrue(UnitStatCatalog.TryGetSkill(UnitStatKey.Driving, out var skill));
+            Assert.AreEqual(UnitSkillType.Driving, skill);
+            Assert.AreEqual("Driving", UnitStatCatalog.GetDisplayName(UnitStatKey.Driving));
+            Assert.AreEqual(UnitStatCatalog.GetCategory(UnitStatKey.Thieving),
+                UnitStatCatalog.GetCategory(UnitStatKey.Driving),
+                "Driving belongs in the same category as Thieving.");
+            Assert.AreEqual("Handling, top speed and crash damage behind the wheel; faster hotwiring.",
+                UnitStatCatalog.GetBlurb(UnitStatKey.Driving));
+        }
+
         /// <summary>Each tier member maps to a key and back to itself.</summary>
         [Test]
         public void TierMembers_RoundTripThroughTheirStatKey()

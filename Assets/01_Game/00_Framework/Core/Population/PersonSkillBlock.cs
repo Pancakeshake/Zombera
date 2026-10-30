@@ -14,7 +14,7 @@ namespace Zombera.Core.Population
     /// </summary>
     /// <remarks>
     ///     <see cref="PersonStatKeys.SlotCount" /> is 32 against a current <see cref="PersonStatKeys.MaxKey" /> of
-    ///     21: appending keys to <c>UnitStatKey</c> needs no storage change until key 32. One slot is one byte, so
+    ///     23 (Driving): appending keys to <c>UnitStatKey</c> needs no storage change until key 32. One slot is one byte, so
     ///     a level above 100 would be clamped rather than wrapped.
     /// </remarks>
     public readonly struct PersonSkillBlock : IEquatable<PersonSkillBlock>
