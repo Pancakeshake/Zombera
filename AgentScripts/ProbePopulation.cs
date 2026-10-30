@@ -100,7 +100,9 @@ public static class ProbePopulation
         return "instances:" + proxy.LastInstanceCount + "/drawCalls:" + proxy.LastDrawCalls +
                "/visibleCells:" + proxy.LastVisibleCells + "/ungrounded:" + proxy.ProxiesUngrounded +
                "/bodiesNoInstancing:" + proxy.BodiesWithoutInstancing +
-               "/skippedUninstanced:" + proxy.ProxiesSkippedUninstanced;
+               "/skippedUninstanced:" + proxy.ProxiesSkippedUninstanced + "/gated:" + proxy.ProxiesGated +
+               "/noBody:" + proxy.ProxiesNoBody + "/builtCells:" + proxy.LastBuiltCells +
+               "/passAge:" + (Time.frameCount - proxy.LastPassFrame);
     }
 
     /// <summary>Compact per-city rows so one probe line carries the before/after city list.</summary>

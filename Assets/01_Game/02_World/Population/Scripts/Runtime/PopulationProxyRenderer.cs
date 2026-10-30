@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Zombera.Visibility;
 using Zombera.World.Crowd;
 using Zombera.World.Roads;
 
@@ -68,6 +69,7 @@ namespace Zombera.World.Population
         private bool[] _groundResolved = Array.Empty<bool>();
         private MaterializationPlanner _planner;
         private PopulationStore _store;
+        private IAgentVisualGate _gate;
         private Camera _camera;
         private RenderParams _renderParams;
         private int _cellCount;
@@ -91,6 +93,18 @@ namespace Zombera.World.Population
 
         /// <summary>Instances skipped on the last frame because their body cannot be GPU-instanced.</summary>
         public int ProxiesSkippedUninstanced { get; private set; }
+
+        /// <summary>T1 proxies hidden on the last frame because the House Interiors visual gate refused them.</summary>
+        public int ProxiesGated { get; private set; }
+
+        /// <summary>T1 people skipped on the last pass because the planner assigned them no body.</summary>
+        public int ProxiesNoBody { get; private set; }
+
+        /// <summary>Cells built on the last pass, before the frustum test; 0 with T1 > 0 means nothing reached a cell.</summary>
+        public int LastBuiltCells { get; private set; }
+
+        /// <summary>Time.frameCount of the last full pass; stale means Update returned early (no source, bodies or camera).</summary>
+        public int LastPassFrame { get; private set; } = -1;
 
         /// <summary>Builds the posed meshes once. Safe to call twice; the second call is a no-op.</summary>
         public void Initialize(CivilianCrowdCatalog catalog, int personCount = 0)
@@ -127,8 +141,10 @@ namespace Zombera.World.Population
             if (_camera == null) return;
 
             GeometryUtility.CalculateFrustumPlanes(_camera, _planes);
+            _gate = AgentVisualGate.Current;
             ClearBatches();
             BuildCells();
+            LastBuiltCells = _cellCount;
             FillVisibleBatches();
             DrawBatches();
         }
@@ -176,6 +192,9 @@ namespace Zombera.World.Population
             LastVisibleCells = 0;
             ProxiesUngrounded = 0;
             ProxiesSkippedUninstanced = 0;
+            ProxiesGated = 0;
+            ProxiesNoBody = 0;
+            LastPassFrame = Time.frameCount;
         }
 
         private void BuildCells()
@@ -186,7 +205,12 @@ namespace Zombera.World.Population
             {
                 var person = _planner.T1PersonAt(i);
                 if (person < 0 || person >= _store.PersonCount || person >= _groundY.Length) continue;
-                if (_planner.BodyIndexFor(person) < 0) continue;
+                if (_planner.BodyIndexFor(person) < 0)
+                {
+                    ProxiesNoBody++;
+                    continue;
+                }
+
                 var x = _store.X[person];
                 var z = _store.Z[person];
                 EnsureGround(person, x, z);
@@ -247,6 +271,12 @@ namespace Zombera.World.Population
             if (person < 0 || person >= _groundY.Length) return;
             var y = _groundY[person];
             if (float.IsNaN(y)) return;
+            if (!PopulationProxyGate.Allows(_gate, _store.PersonId[person], new Vector3(x, y, z)))
+            {
+                ProxiesGated++;
+                return;
+            }
+
             var zombie = _store.State[person] == (int)PersonState.Turned;
             var matrices = zombie ? _zombieMatrices[body] : _civMatrices[body];
             var index = zombie ? _zombieCounts[body] : _civCounts[body];
