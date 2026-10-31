@@ -87,7 +87,7 @@ namespace Zombera.Inventory
                     continue;
                 }
 
-                var offset = behaviour.transform.position - near;
+                var offset = behaviour.WorldCenter - near;
                 offset.y = 0f;
                 if (offset.sqrMagnitude > reachSqr)
                 {
@@ -154,7 +154,7 @@ namespace Zombera.Inventory
                 return false;
             }
 
-            var position = behaviour.transform.position;
+            var position = behaviour.WorldCenter;
             var offset = position - actorPosition;
             offset.y = 0f;
             var distance = offset.magnitude;

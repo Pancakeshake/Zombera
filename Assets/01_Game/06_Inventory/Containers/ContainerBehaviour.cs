@@ -36,6 +36,7 @@ namespace Zombera.Inventory
         private ItemOwner _owner;
         private int _activeIndex = -1;
         private bool _registered;
+        private Vector3 _worldCenter;
 
         /// <summary>Enabled behaviours, used by the interaction provider. Contains unregistered ones too.</summary>
         public static IReadOnlyList<ContainerBehaviour> Active { get { return _readOnlyActive; } }
@@ -52,6 +53,9 @@ namespace Zombera.Inventory
 
         /// <summary>The shared store; null while unregistered. Tests and probes read contents through it.</summary>
         public ItemContainer Store { get { return _store; } }
+
+        /// <summary>Where this container is: its body's centre at floor height. Set when it registers.</summary>
+        public Vector3 WorldCenter { get { return _worldCenter; } }
 
         /// <summary>
         ///     The bake job adds this component inside a prefab-contents preview scene, where no house is
@@ -130,7 +134,12 @@ namespace Zombera.Inventory
             var volume = ContainerKindSupport.VolumeFor(kind, _tag.VolumeOverrideL);
             _store = ContainerSessionCache.Rent(id, _owner, volume);
 
-            var position = transform.position;
+            if (!TryResolveWorldCenter(transform, out _worldCenter) && _warned.Add(name + "|no-renderer"))
+            {
+                Debug.LogWarning("[ContainerBehaviour] '" + name + "' has no active renderer; located at its root.", this);
+            }
+
+            var position = _worldCenter;
             registry.Register(new ContainerRecord(
                 id,
                 kind,
@@ -143,6 +152,30 @@ namespace Zombera.Inventory
                 house.Instance != null ? house.Instance.ArchetypeKey : string.Empty,
                 0u));
             _registered = true;
+        }
+
+        /// <summary>
+        ///     The centre of the prop's active renderers, at the root's height: fitted cabinets have pivots at
+        ///     either end of the body, so neighbouring roots can almost touch. False, with the root's position,
+        ///     when no renderer is active.
+        /// </summary>
+        public static bool TryResolveWorldCenter(Transform root, out Vector3 center)
+        {
+            center = root.position;
+            var renderers = root.GetComponentsInChildren<Renderer>(false);
+            if (renderers.Length == 0)
+            {
+                return false;
+            }
+
+            var bounds = renderers[0].bounds;
+            for (var i = 1; i < renderers.Length; i++)
+            {
+                bounds.Encapsulate(renderers[i].bounds);
+            }
+
+            center = new Vector3(bounds.center.x, root.position.y, bounds.center.z);
+            return true;
         }
 
         private bool TryResolveHouse(out HouseHandle house, out string stableKey)
