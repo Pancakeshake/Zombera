@@ -271,7 +271,7 @@ namespace Zombera.Systems
             var ranged = TryResolveRangedWeapon(out var rangedWeapon, out var rangedData);
             var stopDistance = ranged
                 ? Mathf.Max(0.5f, rangedData.effectiveRange * Mathf.Clamp01(rangedStandoffRangeFraction))
-                : Mathf.Max(0.1f, approachDistance);
+                : ResolveMeleeStopRadius();
 
             if (planarDistance > stopDistance)
             {
@@ -280,7 +280,9 @@ namespace Zombera.Systems
                 if (Time.time >= _nextRepathAt || !_controller.HasMoveTarget)
                 {
                     _nextRepathAt = Time.time + Mathf.Max(0.1f, repathIntervalSeconds);
-                    _controller.MoveTo(target.transform.position);
+                    // Ranged keeps the centre destination; melee stops short, inside the real hit reach.
+                    if (ranged) _controller.MoveTo(target.transform.position);
+                    else MoveToMeleeStop(target, stopDistance);
                 }
                 return;
             }
