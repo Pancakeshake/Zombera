@@ -26,6 +26,8 @@ namespace Zombera.Tests.Jobs
 
         public bool EligibleNow { get; set; } = true;
 
+        public bool IsHeldForCombat { get; set; }
+
         public bool IsAtWorkPoint { get; set; }
 
         public bool IsSleeping { get; set; }

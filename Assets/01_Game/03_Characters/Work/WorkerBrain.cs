@@ -22,10 +22,13 @@ namespace Zombera.Characters.Work
         private long _workerId;
         private float _monitorTimer;
         private bool _hasClaim;
+        private bool _resumeAfterCombatHold;
         private bool _wasDirectlyControlled;
 
         internal SquadMember Member => squadMember;
 
         internal long WorkerId => _workerId;
+
+        private bool IsCombatHeld => squadMember != null && squadMember.IsHeldForCombat;
     }
 }

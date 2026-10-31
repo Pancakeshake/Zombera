@@ -15,6 +15,9 @@ namespace Zombera.Jobs
         // Alive, not controlled/suspended/fighting/on orders.
         bool EligibleNow { get; }
 
+        // A renewed combat lease: the board pauses this worker's claim tick while it is held.
+        bool IsHeldForCombat { get; }
+
         bool IsAtWorkPoint { get; }
 
         bool IsSleeping { get; }

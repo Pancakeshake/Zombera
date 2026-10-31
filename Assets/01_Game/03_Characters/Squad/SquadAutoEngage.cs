@@ -143,7 +143,11 @@ namespace Zombera.Systems
             if (_currentTarget != null && IsOccluded(_currentTarget)) ReleaseTarget();
 
             if (_currentTarget == null) _currentTarget = FindTarget();
-            if (_currentTarget == null) return;
+            if (_currentTarget == null)
+            {
+                SetCombatHold(false);
+                return;
+            }
 
             // CLAIM A SHARE OF THE TARGET BEFORE ENGAGING.
             //
@@ -155,11 +159,15 @@ namespace Zombera.Systems
                 _currentTarget = null;
                 var alternative = FindTarget();
                 if (alternative == null || !SquadTargetClaims.TryClaim(_unit, alternative, maxSharersPerTarget))
+                {
+                    SetCombatHold(false);
                     return;
+                }
 
                 _currentTarget = alternative;
             }
 
+            SetCombatHold(true);
             Engage(_currentTarget);
         }
 
@@ -388,10 +396,20 @@ namespace Zombera.Systems
                 : FindFirstObjectByType<CombatEncounterManager>();
         }
 
+        /// <summary>Renews or releases the member's combat lease, so the null check lives in one place.</summary>
+        private void SetCombatHold(bool held)
+        {
+            if (_member == null) return;
+
+            if (held) _member.HoldForCombat();
+            else _member.ReleaseCombatHold();
+        }
+
         private void ReleaseTarget()
         {
             _currentTarget = null;
             _nextRepathAt = 0f;
+            SetCombatHold(false);
 
             // Hand the share back, or the target stays permanently full for the rest of the fight.
             SquadTargetClaims.Release(_unit);

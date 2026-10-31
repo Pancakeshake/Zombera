@@ -26,6 +26,7 @@ namespace Zombera.Characters.Work
             DirectControlRegistry.Changed += OnDirectControlChanged;
             _hasClaim = false;
             _monitorTimer = 0f;
+            _resumeAfterCombatHold = false;
         }
 
         private void OnDisable()
@@ -45,6 +46,7 @@ namespace Zombera.Characters.Work
             _workerId = workerId;
             _hasClaim = false;
             _monitorTimer = 0f;
+            _resumeAfterCombatHold = false;
         }
 
         /// <summary>Called by WorkManager for this worker's board ClaimChanged (a claim, a retarget, or a release).</summary>
@@ -65,6 +67,12 @@ namespace Zombera.Characters.Work
 
             _hasClaim = true;
             _monitorTimer = 0f;
+            if (IsCombatHeld)
+            {
+                _resumeAfterCombatHold = true;
+                return;
+            }
+
             MoveToClaim(in claim);
         }
 
@@ -73,6 +81,17 @@ namespace Zombera.Characters.Work
             if (!PassesActivationGate())
             {
                 return;
+            }
+
+            if (IsCombatHeld)
+            {
+                _resumeAfterCombatHold = true;
+                return;
+            }
+
+            if (_resumeAfterCombatHold)
+            {
+                _monitorTimer = 0f;
             }
 
             _monitorTimer -= Time.deltaTime;
@@ -127,25 +146,34 @@ namespace Zombera.Characters.Work
                 return;
             }
 
-            if (!manager.TryGetWorkerClaim(_workerId, out var claim))
+            var boardHasClaim = manager.TryGetWorkerClaim(_workerId, out var claim);
+            var brainHadClaim = _hasClaim;
+            var resumingFromHold = _resumeAfterCombatHold;
+            _resumeAfterCombatHold = false;
+
+            var insideClaim = false;
+            var navigationActive = false;
+            if (boardHasClaim)
             {
-                ClearClaim();
-                return;
+                _hasClaim = true;
+                insideClaim = IsInsideClaim(in claim);
+                navigationActive = IsNavigationActive();
             }
 
-            _hasClaim = true;
-            if (IsInsideClaim(in claim))
+            var action = WorkerBrainRules.Monitor(
+                boardHasClaim, brainHadClaim, insideClaim, navigationActive, resumingFromHold);
+            switch (action)
             {
-                StopNavigation();
-                return;
+                case WorkerBrainAction.ClearClaim:
+                    ClearClaim();
+                    return;
+                case WorkerBrainAction.Stop:
+                    StopNavigation();
+                    return;
+                case WorkerBrainAction.MoveToClaim:
+                    MoveToClaim(in claim);
+                    return;
             }
-
-            if (IsNavigationActive())
-            {
-                return;
-            }
-
-            MoveToClaim(in claim);
         }
 
         private void OnDirectControlChanged(Unit unit)

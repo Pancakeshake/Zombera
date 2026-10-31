@@ -86,6 +86,12 @@ namespace Zombera.Jobs
                 return;
             }
 
+            if (worker.IsHeldForCombat)
+            {
+                record.PausedThisTick = true;
+                return;
+            }
+
             var profile = ProfileOf(worker);
             if (!FatigueModel.MayClaim(profile))
             {
@@ -202,6 +208,7 @@ namespace Zombera.Jobs
                 if (record != null)
                 {
                     record.ProgressedThisTick = false;
+                    record.PausedThisTick = false;
                 }
             }
         }
@@ -214,7 +221,8 @@ namespace Zombera.Jobs
                 if (record == null ||
                     record.Spec.IsStanding ||
                     !record.HasClaims ||
-                    record.ProgressedThisTick)
+                    record.ProgressedThisTick ||
+                    record.PausedThisTick)
                 {
                     continue;
                 }

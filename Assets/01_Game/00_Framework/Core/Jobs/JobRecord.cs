@@ -21,6 +21,7 @@ namespace Zombera.Jobs
         public float HoursWithoutProgress;
         public bool AwaitingOwner;
         public bool ProgressedThisTick;
+        public bool PausedThisTick;
         public readonly ClaimSlot[] Claims = new ClaimSlot[MaxClaims];
 
         public int WorkerLimit

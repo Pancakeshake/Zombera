@@ -77,7 +77,10 @@ namespace Zombera.Characters.Work
         {
             _hasClaim = false;
             _monitorTimer = 0f;
-            StopNavigation();
+            if (!IsCombatHeld)
+            {
+                StopNavigation();
+            }
         }
     }
 }

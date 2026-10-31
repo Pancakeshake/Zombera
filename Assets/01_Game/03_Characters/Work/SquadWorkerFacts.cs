@@ -59,6 +59,8 @@ namespace Zombera.Characters.Work
 
         public bool IsPlayerLeader => _unit != null && _unit.Role == UnitRole.Player;
 
+        public bool IsHeldForCombat => _member != null && _member.IsHeldForCombat;
+
         public bool IsOnOrders => _order.HasValue;
 
         public OrderKind CurrentOrder => _order ?? OrderKind.Move;
@@ -82,6 +84,11 @@ namespace Zombera.Characters.Work
                 }
 
                 if (IsOnOrders || IsSleeping)
+                {
+                    return false;
+                }
+
+                if (IsHeldForCombat)
                 {
                     return false;
                 }

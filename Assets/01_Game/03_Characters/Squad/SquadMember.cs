@@ -3,6 +3,7 @@
 using System;
 using UnityEngine;
 using Zombera.Characters;
+using Zombera.Jobs;
 
 #endregion
 
@@ -59,6 +60,7 @@ namespace Zombera.Systems
 
         private SquadCommandType? _lastIssuedCommand;
         private float _attackStateExpiresAt;
+        private CombatHoldLease _combatHold;
 
         public string MemberId => memberId;
         public Unit Unit => unit;
@@ -134,6 +136,7 @@ namespace Zombera.Systems
 
         private void OnDisable()
         {
+            _combatHold.Clear();
             SquadManager.Instance?.UnregisterMember(this);
         }
 
@@ -148,6 +151,15 @@ namespace Zombera.Systems
         {
             return unitHealth != null && !unitHealth.IsDead;
         }
+
+        /// <summary>Renews the combat-hold lease; it is a lease, so it must be renewed to stay held.</summary>
+        public void HoldForCombat() => _combatHold.Renew(Time.time);
+
+        /// <summary>Releases the combat-hold lease at once.</summary>
+        public void ReleaseCombatHold() => _combatHold.Clear();
+
+        /// <summary>True while the renewed combat-hold lease is live and orders are still available.</summary>
+        public bool IsHeldForCombat => IsAvailableForOrders() && _combatHold.IsHeldAt(Time.time);
 
         public void SetCommandState(SquadCommandType commandType)
         {
