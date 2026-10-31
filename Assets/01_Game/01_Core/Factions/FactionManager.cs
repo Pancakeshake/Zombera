@@ -312,7 +312,9 @@ namespace Zombera.Factions
             {
                 var state = standings[i];
                 if (state == null || string.IsNullOrWhiteSpace(state.factionId)) continue;
-                _standings[state.factionId] = state.Clone();
+                var restored = state.Clone();
+                restored.standingValue = Mathf.Clamp(restored.standingValue, -100, 100);
+                _standings[state.factionId] = restored;
             }
 
             NotifyChanged();
@@ -403,7 +405,7 @@ namespace Zombera.Factions
             if (standingValue >= -10) return current == FactionDiplomacyState.Unknown
                 ? FactionDiplomacyState.Neutral
                 : FactionDiplomacyState.Suspicious;
-            if (standingValue >= -50) return FactionDiplomacyState.Hostile;
+            if (standingValue >= -60) return FactionDiplomacyState.Hostile;
             return FactionDiplomacyState.AtWar;
         }
 

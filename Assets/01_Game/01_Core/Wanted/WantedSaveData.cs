@@ -131,25 +131,34 @@ namespace Zombera.Wanted.Host
 
         private void UnpackKeys()
         {
-            for (int i = 0; i < perpetrators.Length; i++)
+            if (perpetrators != null)
             {
-                WantedPerpSnapshot perp = perpetrators[i];
-                perp.Key = Join(perpKeyLow, perpKeyHigh, i);
-                perpetrators[i] = perp;
+                for (int i = 0; i < perpetrators.Length; i++)
+                {
+                    WantedPerpSnapshot perp = perpetrators[i];
+                    perp.Key = Join(perpKeyLow, perpKeyHigh, i);
+                    perpetrators[i] = perp;
+                }
             }
-            for (int i = 0; i < groups.Length; i++)
+            if (groups != null)
             {
-                WantedGroupSnapshot group = groups[i];
-                group.TargetKey = Join(groupTargetLow, groupTargetHigh, i);
-                group.VictimKey = Join(groupVictimLow, groupVictimHigh, i);
-                groups[i] = group;
+                for (int i = 0; i < groups.Length; i++)
+                {
+                    WantedGroupSnapshot group = groups[i];
+                    group.TargetKey = Join(groupTargetLow, groupTargetHigh, i);
+                    group.VictimKey = Join(groupVictimLow, groupVictimHigh, i);
+                    groups[i] = group;
+                }
             }
-            for (int i = 0; i < reports.Length; i++)
+            if (reports != null)
             {
-                WantedReportSnapshot report = reports[i];
-                report.ObserverKey = Join(reportObserverLow, reportObserverHigh, i);
-                report.TargetKey = Join(reportTargetLow, reportTargetHigh, i);
-                reports[i] = report;
+                for (int i = 0; i < reports.Length; i++)
+                {
+                    WantedReportSnapshot report = reports[i];
+                    report.ObserverKey = Join(reportObserverLow, reportObserverHigh, i);
+                    report.TargetKey = Join(reportTargetLow, reportTargetHigh, i);
+                    reports[i] = report;
+                }
             }
         }
 

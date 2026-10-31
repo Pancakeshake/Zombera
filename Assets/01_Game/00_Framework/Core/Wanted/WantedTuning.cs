@@ -105,7 +105,6 @@ namespace Zombera.Wanted
         public int LawStandingKillPolice = -25;
         public int LawStandingFinePaid = 5;
         public int LawStandingIntimidate = -5;
-        public int LawAtWarThreshold = -50;
 
         // Fixed capacities.
         public int MaxPerpetrators = 32;
