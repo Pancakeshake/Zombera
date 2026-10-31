@@ -136,6 +136,25 @@ namespace Zombera.Social
             return SocialHash.SplitMix64(hash);
         }
 
+        /// <summary>
+        ///     Drops every cached profile AND the cash-seeded markers: a New Game must seed fresh NPC wallets.
+        ///     A load uses <see cref="ClearForLoad" /> instead, so a restored wallet is not seeded again.
+        /// </summary>
+        public void Clear()
+        {
+            _cache.Clear();
+            _cashSeeded.Clear();
+        }
+
+        /// <summary>
+        ///     Drops every cached profile but keeps the cash-seeded markers. Loading a slot must not call
+        ///     <see cref="ISocialCashService.SeedNpc" /> again for a key whose wallet the slot already holds.
+        /// </summary>
+        public void ClearForLoad()
+        {
+            _cache.Clear();
+        }
+
         /// <summary>Injects a profile read back from a save, so a recruited NPC keeps the name it was given.</summary>
         public void Seed(in NpcKey key, NpcProfile profile)
         {

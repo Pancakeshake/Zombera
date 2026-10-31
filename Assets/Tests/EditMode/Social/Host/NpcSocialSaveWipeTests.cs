@@ -43,7 +43,7 @@ namespace Zombera.Tests.Social.Host
             NpcSocialSaveProvider.CaptureState(second, store);
 
             var loaded = new NpcSocialStateStore();
-            NpcSocialSaveProvider.RestoreState(second, loaded);
+            NpcSocialSaveProvider.RestoreState(second, loaded, null);
 
             AssertAlpha(loaded);
             Assert.AreEqual(1, loaded.Count);
@@ -58,13 +58,13 @@ namespace Zombera.Tests.Social.Host
             NpcSocialSaveProvider.CaptureState(first, store);
 
             var serviceStore = new NpcSocialStateStore();
-            NpcSocialSaveProvider.RestoreState(first, serviceStore);
+            NpcSocialSaveProvider.RestoreState(first, serviceStore, null);
 
             var second = new GameSaveData();
             NpcSocialSaveProvider.CaptureState(second, serviceStore);
 
             var loaded = new NpcSocialStateStore();
-            NpcSocialSaveProvider.RestoreState(second, loaded);
+            NpcSocialSaveProvider.RestoreState(second, loaded, null);
 
             AssertAlpha(loaded);
         }
@@ -78,7 +78,7 @@ namespace Zombera.Tests.Social.Host
             var save = new GameSaveData();
             NpcSocialSaveProvider.CaptureState(save, payloadStore);
 
-            NpcSocialSaveProvider.RestoreState(save, live);
+            NpcSocialSaveProvider.RestoreState(save, live, null);
 
             NpcKey.TryParse("a:alpha", out var alpha);
             Assert.IsFalse(live.TryGet(alpha, out _), "loading a slot must drop NPCs the payload does not list");
@@ -95,7 +95,7 @@ namespace Zombera.Tests.Social.Host
 
             var oldSave = new GameSaveData();
             Assert.IsTrue(string.IsNullOrEmpty(oldSave.npcSocialState));
-            NpcSocialSaveProvider.RestoreState(oldSave, live);
+            NpcSocialSaveProvider.RestoreState(oldSave, live, null);
 
             Assert.AreEqual(0, live.Count);
         }
