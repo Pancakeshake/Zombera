@@ -78,7 +78,7 @@ namespace Zombera.Combat
 
             var offset = ResolveVisualOffset(item, weaponSlot, visualSlot);
             ApplyOffset(visualInstance.transform, offset.position, offset.rotation, offset.scale);
-            ApplyGripIfAvailable(visualInstance, item, visualSlot);
+            ApplyGripIfAvailable(visualInstance, item, visualSlot, offset);
 
             _visualInstances[weaponSlot] = visualInstance;
 
@@ -104,6 +104,7 @@ namespace Zombera.Combat
                 var instance = Instantiate(piece.prefab, socket);
                 instance.name = piece.prefab.name + "_WeaponView";
                 ApplyOffset(instance.transform, piece.localPosition, piece.localEulerAngles, piece.localScale);
+                ApplyWorldTrueScale(instance.transform, piece.localScale);
 
                 var key = NextPieceSlot();
                 _visualInstances[key] = instance;

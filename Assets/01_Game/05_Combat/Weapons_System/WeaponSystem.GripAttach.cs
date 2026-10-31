@@ -70,14 +70,23 @@ namespace Zombera.Combat
         }
 
         /// <summary>
-        ///     Applies the solved grip to the freshly parented hand view. Non-catalog items (melee, bow without
-        ///     an entry, holsters) keep the serialized offsets the caller already applied.
+        ///     Applies the solved grip to the freshly parented view and gives it its ONE world-true size.
+        ///     Every slot gets the size (hand, holster, sheath, offhand); only the hand pins the grip.
         /// </summary>
-        private void ApplyGripIfAvailable(GameObject view, ItemDefinition item, WeaponSlot slot)
+        private void ApplyGripIfAvailable(GameObject view, ItemDefinition item, WeaponSlot slot, WeaponVisualOffset authored)
         {
-            if (view == null || item == null || slot != WeaponSlot.Hand_R) return;
+            if (view == null || item == null) return;
 
             _pendingVisualSlots.Remove(slot);
+
+            if (slot != WeaponSlot.Hand_R)
+            {
+                // A stowed weapon / offhand / saya is not in the palm, so its authored attachment point IS
+                // the pin: keep that point and only cancel the socket bone's scale.
+                ApplyWorldTrueScale(view.transform, authored.scale);
+                return;
+            }
+
             if (_resolvedRace == null) _resolvedRace = ResolveGripRace();
 
             var catalog = WeaponGripCatalog.Load();
@@ -89,23 +98,77 @@ namespace Zombera.Combat
                     Debug.LogWarning("[WeaponSystem] WeaponGripCatalog resource missing; keeping serialized offsets.", this);
                 }
 
+                PinAuthoredHand(view.transform, authored);
                 return;
             }
 
-            if (!catalog.TryGet(item.name, _resolvedRace, out var entry)) return;
+            if (!catalog.TryGet(item.name, _resolvedRace, out var entry))
+            {
+                // No catalog entry (the frying pan). Same world-true size, but the view origin is NOT the
+                // grip: the pan's origin is its bowl rim and its handle is 0.19-0.30 m along mesh x. Scaling
+                // about the origin moves whatever point is in the palm today by (newScale - 1) x its distance
+                // from the origin, so that point is what is pinned.
+                PinAuthoredHand(view.transform, authored);
+                return;
+            }
 
             var transformToPlace = view.transform;
-            // The catalog pose was accepted on this same UMA hand (GripSheetRender parents the prefab to
-            // RightHand and writes the entry verbatim), so it is already hand-local. p2l divided it by the
-            // hand's lossyScale (1 / 0.5306 = 1.885x) and detached every long gun - do not reintroduce that.
-            transformToPlace.localScale = Vector3.one;
-            transformToPlace.localPosition =
-                ToVector3(GripAttachMath.RuntimeHandLocalPosition(ToFloat3(entry.handLocalPosition)));
+            // ONE TRUE SIZE: cancel the hand's lossy scale per axis, so the prefab draws at its model size.
+            // The catalog pose is hand-local and was accepted with the grip in the palm; scaling about the
+            // prefab root would move the M14 grip 326 mm out of the palm (its grip is 0.694 m from the root),
+            // so the GRIP POINT is re-pinned, not the root. The grip point is derived from the catalog pose
+            // itself (see TrueSizeGripMath): no new catalog field and no asset edit.
+            var parentLossy = transformToPlace.parent != null ? transformToPlace.parent.lossyScale : Vector3.one;
+            var trueLocalScale = ToVector3(TrueSizeGripMath.WorldTrueLocalScale(ToFloat3(parentLossy)));
+            // The palm is the one the CATALOG was solved with, never supportPalmOffsetRight: that field is
+            // per-instance and may legitimately be retuned for the support wrist goal, which would otherwise
+            // move every entry's derived grip point.
+            var gripLocal = TrueSizeGripMath.GripLocalFromCatalog(
+                ToFloat3(entry.handLocalPosition), ToQuat4(entry.handLocalRotation), TrueSizeGripMath.CatalogPalmOffset);
+            transformToPlace.localScale = trueLocalScale;
+            transformToPlace.localPosition = ToVector3(TrueSizeGripMath.PinnedHandLocalPosition(
+                ToFloat3(entry.handLocalPosition), ToQuat4(entry.handLocalRotation),
+                ToFloat3(trueLocalScale), gripLocal));
             transformToPlace.localRotation = entry.handLocalRotation;
 
             _hasSupportGrip = entry.hasSupport;
             _supportLocalPosition = entry.supportLocalPosition;
+            _gripLocalPosition = ToVector3(gripLocal);
+            _supportItemName = item.name;
             if (entry.hasSupport) EnsureSupportRig(view, entry);
+        }
+
+        /// <summary>
+        ///     A Hand_R item with no catalog entry: world-true size, with the point of the weapon that sits on
+        ///     the palm today pinned there. The authored offset is the whole placement, so the point is derived
+        ///     from it; at hand scale 1 the solve returns the authored position exactly and nothing moves.
+        /// </summary>
+        private static void PinAuthoredHand(Transform target, in WeaponVisualOffset authored)
+        {
+            if (target == null) return;
+            var lossy = target.parent != null ? target.parent.lossyScale : Vector3.one;
+            var localScale = ToVector3(
+                TrueSizeGripMath.AuthoredWorldTrueLocalScale(ToFloat3(authored.scale), ToFloat3(lossy)));
+            var authoredRotation = Quaternion.Euler(authored.rotation);
+            target.localScale = localScale;
+            target.localRotation = authoredRotation;
+            target.localPosition = ToVector3(TrueSizeGripMath.PinnedAuthoredHandLocalPosition(
+                ToFloat3(authored.position), ToQuat4(authoredRotation), ToFloat3(authored.scale),
+                ToFloat3(localScale), TrueSizeGripMath.CatalogPalmOffset));
+        }
+
+        /// <summary>Keeps an authored attachment at its authored world size under a scaled socket bone.</summary>
+        private static void ApplyWorldTrueScale(Transform target, Vector3 authoredScale)
+        {
+            if (target == null) return;
+            var lossy = target.parent != null ? target.parent.lossyScale : Vector3.one;
+            target.localScale = ToVector3(
+                TrueSizeGripMath.AuthoredWorldTrueLocalScale(ToFloat3(authoredScale), ToFloat3(lossy)));
+        }
+
+        private static Quat4 ToQuat4(Quaternion value)
+        {
+            return new Quat4(value.x, value.y, value.z, value.w);
         }
 
         // ── UMA lifecycle ─────────────────────────────────────────────────────────────────
@@ -156,7 +219,10 @@ namespace Zombera.Combat
             var supportTarget = inHand && _hasSupportGrip && !IsReloading && _supportConstraint != null ? 1f : 0f;
 
             _graspWeight = GripAttachMath.BlendWeight(_graspWeight, rightTarget, Time.deltaTime, graspBlendSeconds);
-            _supportWeight = GripAttachMath.BlendWeight(_supportWeight, supportTarget, Time.deltaTime, supportBlendSeconds);
+            // Resolve the reach BEFORE the blend: the shortfall can only reduce the wish, and both the
+            // slide and the residual weight are state carried into the next frame by the pure solver.
+            ResolveSupportReach(supportTarget);
+            _supportWeight = GripAttachMath.BlendWeight(_supportWeight, _supportReach.Weight, Time.deltaTime, supportBlendSeconds);
 
             ApplyGraspPose();
             ApplySupportWeight();
@@ -178,7 +244,13 @@ namespace Zombera.Combat
             var palm = new Vector3(supportPalmOffsetRight.x, -supportPalmOffsetRight.y, -supportPalmOffsetRight.z);
             var handRotation = leftHand != null ? leftHand.rotation : _supportView.rotation;
             var localOffset = _supportView.InverseTransformVector(handRotation * palm);
-            _supportTarget.localPosition = _supportLocalPosition - localOffset;
+            // SupportPointNow is the authored forend point, slid back along the weapon's axis this frame if
+            // the arm could not reach it. When the arm reaches, keep the authored local value verbatim:
+            // no TransformPoint/InverseTransformPoint round-trip, so the reach-fine path is byte-identical.
+            var supportLocal = _supportReachEngaged
+                ? _supportView.InverseTransformPoint(SupportPointNow())
+                : _supportLocalPosition;
+            _supportTarget.localPosition = supportLocal - localOffset;
             _supportTarget.rotation = handRotation;
         }
 

@@ -161,15 +161,6 @@ namespace Zombera.Combat.Firearms
             return parentPosition + Rotate(scaled, parentRotation);
         }
 
-        /// <summary>
-        ///     The hand-local pose the runtime must write: the catalog value verbatim. P1 and the game share the
-        ///     UMA hand, so their lossy scales cancel and any conversion changes the accepted world offset.
-        /// </summary>
-        public static Float3 RuntimeHandLocalPosition(in Float3 catalogHandLocalPosition)
-        {
-            return catalogHandLocalPosition;
-        }
-
         /// <summary>Race name the catalog is keyed by, with the baked-survivor fallback the runtime logs once.</summary>
         public static string RaceFallback(string race)
         {
