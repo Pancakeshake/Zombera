@@ -18,6 +18,8 @@ namespace Zombera.Core
     {
         public string UnitId { get; set; }
         public UnitRole Role { get; set; }
+
+        /// <summary>Damage actually applied, after Toughness reduction (the same value as <c>Damaged</c>).</summary>
         public float Amount { get; set; }
         public float CurrentHealth { get; set; }
         public float MaxHealth { get; set; }

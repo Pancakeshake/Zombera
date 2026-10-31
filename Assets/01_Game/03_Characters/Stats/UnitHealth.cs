@@ -99,7 +99,7 @@ namespace Zombera.Characters
             {
                 UnitId = _cachedUnit != null ? _cachedUnit.UnitId : gameObject.name,
                 Role = _cachedUnit != null ? _cachedUnit.Role : UnitRole.Enemy,
-                Amount = amount,
+                Amount = actualAmount,
                 CurrentHealth = CurrentHealth,
                 MaxHealth = maxHealth,
                 Position = transform.position,
