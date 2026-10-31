@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "note": "PLAN.md section 11 salvage tables. C0's SalvageTable has no JSON loader, so tools/offline-crafting/lab/SalvageCatalog.cs loads this file into it. Lookup order is defId, then item tag, then house-prop role. Yields are base ranges; SalvageRules applies condition * (0.6 + 0.4*Eased(level)) and the recipe-input cap. Every crafted defId has a line set whose max roll is <= what its recipe consumes (golden check). mat_nails yields 0 scrap because 1 scrap forges 5 nails; a positive per-nail yield would break that invariant (5 x max <= 1 consumed).",
+  "byDefId": [
+    { "defId": "weapon_spiked_bat", "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 1 },
+      { "defId": "mat_nails", "min": 2, "max": 2 },
+      { "defId": "mat_scrap_metal", "min": 1, "max": 1 } ] },
+    { "defId": "weapon_machete", "lines": [
+      { "defId": "mat_scrap_metal", "min": 2, "max": 2 },
+      { "defId": "mat_cloth", "min": 1, "max": 1 },
+      { "defId": "mat_duct_tape", "min": 1, "max": 1 } ] },
+    { "defId": "weapon_spear", "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 1 },
+      { "defId": "mat_scrap_metal", "min": 1, "max": 1 },
+      { "defId": "mat_cloth", "min": 1, "max": 1 } ] },
+    { "defId": "med_bandage", "lines": [
+      { "defId": "mat_cloth", "min": 1, "max": 1 } ] },
+    { "defId": "med_disinfectant", "lines": [
+      { "defId": "mat_chemical", "min": 1, "max": 1 },
+      { "defId": "mat_cloth", "min": 1, "max": 1 } ] },
+    { "defId": "med_splint", "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 1 },
+      { "defId": "mat_cloth", "min": 1, "max": 1 } ] },
+    { "defId": "med_medkit", "lines": [
+      { "defId": "mat_cloth", "min": 2, "max": 2 } ] },
+    { "defId": "food_cooked_meat", "lines": [
+      { "defId": "mat_meat", "min": 1, "max": 1 } ] },
+    { "defId": "food_canned_stew", "lines": [
+      { "defId": "mat_meat", "min": 1, "max": 1 },
+      { "defId": "mat_vegetable", "min": 1, "max": 1 } ] },
+    { "defId": "food_purified_water", "lines": [
+      { "defId": "mat_dirty_water", "min": 1, "max": 1 } ] },
+    { "defId": "mat_plank", "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 1 } ] },
+    { "defId": "mat_nails", "lines": [
+      { "defId": "mat_scrap_metal", "min": 0, "max": 0 } ] },
+    { "defId": "mat_metal_sheet", "lines": [
+      { "defId": "mat_scrap_metal", "min": 2, "max": 2 } ] },
+    { "defId": "mat_rope", "lines": [
+      { "defId": "mat_cloth", "min": 2, "max": 2 } ] },
+    { "defId": "trap_tincan_alarm", "lines": [
+      { "defId": "mat_wire", "min": 1, "max": 1 },
+      { "defId": "mat_scrap_metal", "min": 1, "max": 1 } ] },
+    { "defId": "trap_firecracker", "lines": [
+      { "defId": "mat_powder", "min": 1, "max": 1 },
+      { "defId": "mat_paper", "min": 1, "max": 1 } ] },
+    { "defId": "trap_bottle_noisemaker", "lines": [
+      { "defId": "mat_glass", "min": 1, "max": 1 },
+      { "defId": "mat_scrap_metal", "min": 1, "max": 1 } ] },
+    { "defId": "trap_spike", "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 1 },
+      { "defId": "mat_scrap_metal", "min": 1, "max": 1 } ] },
+    { "defId": "tool_shovel", "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 1 },
+      { "defId": "mat_scrap_metal", "min": 1, "max": 1 } ] },
+    { "defId": "tool_pickaxe", "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 1 },
+      { "defId": "mat_scrap_metal", "min": 2, "max": 2 } ] },
+    { "defId": "tool_crowbar", "lines": [
+      { "defId": "mat_scrap_metal", "min": 2, "max": 2 } ] },
+    { "defId": "tool_sewing_kit", "lines": [
+      { "defId": "mat_cloth", "min": 1, "max": 1 },
+      { "defId": "mat_scrap_metal", "min": 1, "max": 1 } ] },
+    { "defId": "tool_scoop_improvised", "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 1 },
+      { "defId": "mat_scrap_metal", "min": 1, "max": 1 } ] },
+    { "defId": "tool_shovel_steel", "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 1 },
+      { "defId": "mat_scrap_metal", "min": 2, "max": 2 } ] },
+    { "defId": "tool_pickaxe_steel", "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 1 },
+      { "defId": "mat_scrap_metal", "min": 2, "max": 2 } ] },
+    { "defId": "tool_wheelbarrow", "lines": [
+      { "defId": "mat_wood", "min": 2, "max": 2 },
+      { "defId": "mat_scrap_metal", "min": 1, "max": 1 } ] },
+    { "defId": "ammo_9mm", "lines": [
+      { "defId": "mat_brass", "min": 2, "max": 2 },
+      { "defId": "mat_lead", "min": 1, "max": 1 },
+      { "defId": "mat_powder", "min": 1, "max": 1 } ] },
+    { "defId": "ammo_12_gauge", "lines": [
+      { "defId": "mat_brass", "min": 1, "max": 1 },
+      { "defId": "mat_lead", "min": 2, "max": 2 },
+      { "defId": "mat_powder", "min": 1, "max": 1 },
+      { "defId": "mat_plastic", "min": 1, "max": 1 } ] },
+    { "defId": "ammo_crossbow_bolt", "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 1 },
+      { "defId": "mat_scrap_metal", "min": 1, "max": 1 },
+      { "defId": "mat_cloth", "min": 1, "max": 1 } ] }
+  ],
+  "byTag": [
+    { "tag": "garment", "lines": [
+      { "defId": "mat_cloth", "min": 1, "max": 2 } ] },
+    { "tag": "blade", "lines": [
+      { "defId": "mat_scrap_metal", "min": 1, "max": 2 },
+      { "defId": "mat_cloth", "min": 1, "max": 1 } ] },
+    { "tag": "blunt", "lines": [
+      { "defId": "mat_scrap_metal", "min": 1, "max": 2 },
+      { "defId": "mat_wood", "min": 1, "max": 1 } ] },
+    { "tag": "improvised", "lines": [
+      { "defId": "mat_scrap_metal", "min": 1, "max": 1 },
+      { "defId": "mat_wood", "min": 1, "max": 1 } ] },
+    { "tag": "firearm", "lines": [
+      { "defId": "mat_gun_parts", "min": 1, "max": 2 },
+      { "defId": "mat_scrap_metal", "min": 1, "max": 2 } ] }
+  ],
+  "byRole": [
+    { "role": "Seating", "workMinutes": 30, "noiseRadius": 14, "tools": ["tool_hammer", "tool_break"], "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 3 },
+      { "defId": "mat_nails", "min": 0, "max": 2 } ] },
+    { "role": "Table", "workMinutes": 45, "noiseRadius": 16, "tools": ["tool_hammer", "tool_break"], "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 4 },
+      { "defId": "mat_nails", "min": 0, "max": 2 } ] },
+    { "role": "Casegood", "workMinutes": 60, "noiseRadius": 18, "tools": ["tool_hammer", "tool_break"], "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 4 },
+      { "defId": "mat_nails", "min": 0, "max": 3 } ] },
+    { "role": "Appliance", "workMinutes": 70, "noiseRadius": 22, "tools": ["tool_hammer", "tool_break"], "lines": [
+      { "defId": "mat_scrap_metal", "min": 1, "max": 4 },
+      { "defId": "mat_wire", "min": 0, "max": 2 } ] },
+    { "role": "Storage", "workMinutes": 50, "noiseRadius": 20, "tools": ["tool_hammer", "tool_break"], "lines": [
+      { "defId": "mat_wood", "min": 1, "max": 3 },
+      { "defId": "mat_scrap_metal", "min": 0, "max": 3 } ] },
+    { "role": "Decor", "workMinutes": 25, "noiseRadius": 12, "tools": ["tool_hammer", "tool_break"], "lines": [
+      { "defId": "mat_cloth", "min": 0, "max": 2 },
+      { "defId": "mat_glass", "min": 0, "max": 2 } ] },
+    { "role": "Accessory", "workMinutes": 20, "noiseRadius": 12, "tools": ["tool_hammer", "tool_break"], "lines": [
+      { "defId": "mat_cloth", "min": 0, "max": 2 },
+      { "defId": "mat_glass", "min": 0, "max": 1 } ] },
+    { "role": "Sanitary", "workMinutes": 65, "noiseRadius": 20, "tools": ["tool_hammer", "tool_break"], "lines": [
+      { "defId": "mat_pipe", "min": 0, "max": 2 },
+      { "defId": "mat_scrap_metal", "min": 1, "max": 3 } ] }
+  ]
+}

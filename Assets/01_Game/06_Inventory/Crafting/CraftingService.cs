@@ -1,19 +1,26 @@
-using System;
+// C3 host: the persistent Boot component owns the recipe catalog and one CraftingWorld per JobBoard.
+// Execution now lives in the board handlers; this file only binds lifecycle and the UI-facing seams.
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
-using Zombera.Characters;
-using Zombera.Systems;
-using Zombera.Building.Crafting;
+using Zombera.Characters.Work;
+using Zombera.Core;
+using Zombera.Crafting;
+using Zombera.Jobs;
 
 namespace Zombera.Inventory.Crafting
 {
     /// <summary>
-    /// Global service for managing the crafting queue and executing crafting logic.
+    ///     Persistent crafting host. Subscribes to <see cref="WorkManager.BoardReady"/> so every world
+    ///     (including a second menu round-trip) gets a fresh <see cref="CraftingWorld"/>; save data that
+    ///     arrives before that board is held and applied at bind.
     /// </summary>
-    public class CraftingService : MonoBehaviour
+    public partial class CraftingService : MonoBehaviour
     {
+        public const string RecipesResourcePath = "Zombera/Crafting/recipes";
+
         private static CraftingService _instance;
+        private static bool _loggedSelfCreate;
+
         public static CraftingService Instance
         {
             get
@@ -21,20 +28,53 @@ namespace Zombera.Inventory.Crafting
                 if (_instance == null)
                 {
                     _instance = FindFirstObjectByType<CraftingService>();
-                    if (_instance == null)
+                }
+
+                if (_instance == null)
+                {
+                    var host = new GameObject("CraftingService");
+                    _instance = host.AddComponent<CraftingService>();
+                    if (!_loggedSelfCreate)
                     {
-                        GameObject go = new GameObject("CraftingService");
-                        _instance = go.AddComponent<CraftingService>();
+                        _loggedSelfCreate = true;
+                        Debug.LogWarning(
+                            "[CraftingService] Boot host not found; created one DontDestroyOnLoad host. " +
+                            "This should only happen in a test or a scene without the Boot persistent root.");
                     }
                 }
+
                 return _instance;
             }
         }
 
-        [SerializeField]
-        private List<CraftingQueueEntry> queue = new List<CraftingQueueEntry>();
+        /// <summary>
+        ///     Retired queue, kept non-null and empty for the Work folder's
+        ///     <c>CraftingWorkTaskProvider</c>/<c>LegacyProviderPoster</c> until Squad Jobs removes them.
+        /// </summary>
+        [SerializeField] private List<CraftingQueueEntry> queue = new List<CraftingQueueEntry>();
 
         public IReadOnlyList<CraftingQueueEntry> Queue => queue;
+
+        private RecipeCatalog _catalog;
+        [System.NonSerialized] private bool _catalogLoaded;
+        [System.NonSerialized] private bool _missingOutputsLogged;
+        private CraftingWorkerStores _workerStores;
+        private CraftingWorld _world;
+        [System.NonSerialized] private CraftingWorldState _pendingWorld;
+
+        public RecipeCatalog Catalog
+        {
+            get
+            {
+                EnsureCatalog();
+                return _catalog;
+            }
+        }
+
+        /// <summary>Null until a world board has been bound; the UI treats that as "no recipes yet".</summary>
+        public CraftingWorld World => _world;
+
+        public bool HasWorld => _world != null;
 
         private void Awake()
         {
@@ -43,275 +83,136 @@ namespace Zombera.Inventory.Crafting
                 Destroy(gameObject);
                 return;
             }
+
             _instance = this;
             DontDestroyOnLoad(gameObject);
+            // The old save shape is imported, never replayed; no path adds to this list any more.
+            queue.Clear();
+            _workerStores = new CraftingWorkerStores();
+            EnsureCatalog();
         }
 
-        private void Update()
+        private void OnEnable()
         {
-            TickQueue(Time.deltaTime);
-        }
-
-        /// <summary>
-        /// Checks if a recipe can be crafted immediately by a unit with a given inventory.
-        /// </summary>
-        public bool CanCraftNow(CraftingRecipe recipe, IUnit unit, IInventoryHolder inventory)
-        {
-            if (recipe == null || inventory == null) return false;
-
-            // Check station requirements
-            if (!IsStationRequirementMet(recipe, unit)) return false;
-
-            // Check skill level requirements
-            if (!string.IsNullOrEmpty(recipe.requiredSkillType))
+            WorkManager.BoardReady += OnBoardReady;
+            var host = WorkManager.Instance;
+            if (host != null && host.Board != null)
             {
-                // Fail CLOSED on an unparseable or retired stat name.
-                //
-                // This site used to fail OPEN: if Enum.TryParse failed, the whole skill gate was
-                // skipped and the recipe became craftable by anyone — while CraftingRecipeRegistry
-                // hid the very same recipe from the list. Two call sites, two opposite behaviours,
-                // neither of them an error. One helper now owns the failure mode.
-                if (!UnitStatCatalog.TryParseStatKey(recipe.requiredSkillType, out var requiredStat)) return false;
-
-                if (unit != null && unit.Stats != null)
-                {
-                    if (unit.Stats.GetStatLevel(requiredStat) < recipe.requiredSkillLevel)
-                    {
-                        return false;
-                    }
-                }
-                else if (recipe.requiredSkillLevel > 0)
-                {
-                    return false;
-                }
+                BindWorld(host.Board);
             }
-
-            // Check ingredients and weight capacity
-            return CraftingInventoryTransaction.CanFulfill(recipe, inventory);
         }
 
-        /// <summary>
-        /// Instantly executes a crafting recipe, bypassing the queue.
-        /// </summary>
-        public bool CraftInstant(CraftingRecipe recipe, IInventoryHolder inventory, int batchSize = 1)
+        private void OnDisable()
         {
-            return CraftingInventoryTransaction.Execute(recipe, inventory, batchSize);
+            WorkManager.BoardReady -= OnBoardReady;
         }
 
-        /// <summary>
-        /// Adds a crafting task to the queue.
-        /// </summary>
-        public void QueueCraft(CraftingRecipe recipe, IUnit unit, IInventoryHolder inventory, int quantity)
+        private void OnBoardReady(JobBoard board)
         {
-            if (recipe == null || inventory == null || quantity <= 0) return;
+            BindWorld(board);
+        }
 
-            // Check station requirements
-            if (!IsStationRequirementMet(recipe, unit))
+        private void BindWorld(JobBoard board)
+        {
+            if (board == null)
             {
-                Debug.LogWarning($"[CraftingService] Cannot queue {recipe.displayName}: Required station {recipe.requiredStationType} not found or not powered near unit.");
                 return;
             }
 
-            float duration = recipe.baseCraftSeconds;
-            
-            // Apply skill speed bonuses: 2% faster per level.
-            // A stat name that does not resolve simply grants no bonus here — CanCraftNow is the gate
-            // that rejects the recipe outright, so this path is not load-bearing.
-            if (unit != null && unit.Stats != null && !string.IsNullOrEmpty(recipe.requiredSkillType))
-            {
-                if (UnitStatCatalog.TryParseStatKey(recipe.requiredSkillType, out var requiredStat))
-                {
-                    int skillLevel = unit.Stats.GetStatLevel(requiredStat);
-                    // Formula: craftSpeedMultiplier = 1 + (skillLevel * 0.02)
-                    float speedMultiplier = 1f + (skillLevel * 0.02f);
-                    
-                    // Integrate Traits
-                    if (unit is Component unitComp)
-                    {
-                        var survivor = unitComp.GetComponent<Zombera.Systems.SurvivorController>();
-                        if (survivor != null)
-                        {
-                            if (survivor.Traits.Contains("Handy")) speedMultiplier += 0.25f; // 25% bonus
-                            if (survivor.Traits.Contains("Expert")) speedMultiplier += 0.50f; // 50% bonus
-                        }
-                    }
+            EnsureCatalog();
+            _workerStores.Clear();
+            var world = new CraftingWorld(
+                board,
+                _catalog,
+                _workerStores.StoresFor,
+                _workerStores.ToolsFor,
+                new SystemRandomSource(System.Environment.TickCount),
+                outputDefinitionExists: HasItemDefinition);
 
-                    duration /= speedMultiplier;
-                }
-            }
-
-            var entry = new CraftingQueueEntry(recipe.recipeId, quantity, duration, unit?.UnitId);
-            
-            // If it's the only item in the queue for this unit/station, start it immediately
-            if (!HasActiveEntryForCrafter(entry.crafterUnitId))
-            {
-                entry.status = CraftingStatus.Active;
-                entry.startedAtGameTime = Time.timeAsDouble;
-            }
-
-            queue.Add(entry);
+            RegisterHandlers(board, world);
+            _world = world;
+            ApplyPendingWorld();
+            _world.Rebind();
         }
 
-        private bool IsStationRequirementMet(CraftingRecipe recipe, IUnit unit)
+        private void RegisterHandlers(JobBoard board, CraftingWorld world)
         {
-            if (recipe.requiredStationType == CraftingStationType.None) return true;
-
-            Vector3 unitPos = Vector3.zero;
-            if (unit is Component comp)
+            var host = WorkManager.Instance;
+            if (host != null)
             {
-                unitPos = comp.transform.position;
-            }
-            else if (unit != null && UnitManager.HasInstance)
-            {
-                var activeUnit = UnitManager.Instance.GetAllActiveUnits().FirstOrDefault(u => u.UnitId == unit.UnitId);
-                if (activeUnit != null) unitPos = activeUnit.transform.position;
+                host.RegisterOwnerHandler(CraftBillBook.CraftTypeId, world.CraftHandler);
+                host.RegisterOwnerHandler(CraftBillBook.CookTypeId, world.CookHandler);
+                return;
             }
 
-            return CraftingStation.FindAvailable(recipe.requiredStationType, unitPos) != null;
+            // BoardReady runs from WorkManager.Awake after _instance is set, so this is a guard only.
+            board.RegisterHandler(CraftBillBook.CraftTypeId, world.CraftHandler);
+            board.RegisterHandler(CraftBillBook.CookTypeId, world.CookHandler);
         }
 
-        private bool HasActiveEntryForCrafter(string crafterUnitId)
+        private void ApplyPendingWorld()
         {
-            for (int i = 0; i < queue.Count; i++)
+            if (_pendingWorld == null)
             {
-                var e = queue[i];
-                if (e.crafterUnitId == crafterUnitId && e.status == CraftingStatus.Active)
-                    return true;
+                return;
             }
 
-            return false;
+            var state = _pendingWorld;
+            _pendingWorld = null;
+            _world.Load(state);
         }
 
-        /// <summary>
-        /// Updates the progress of active crafting entries and handles completion.
-        /// </summary>
-        public void TickQueue(float deltaTime)
+        private void EnsureCatalog()
         {
-            if (queue.Count == 0) return;
-
-            // Use a copy of the list to allow modification during iteration if needed
-            // though we are mostly updating properties.
-            for (int i = 0; i < queue.Count; i++)
+            if (_catalogLoaded)
             {
-                var entry = queue[i];
-
-                if (entry.status == CraftingStatus.Queued)
-                {
-                    // If nothing else is active for this crafter, start this one
-                    if (!HasActiveEntryForCrafter(entry.crafterUnitId))
-                    {
-                        entry.status = CraftingStatus.Active;
-                        entry.startedAtGameTime = Time.timeAsDouble;
-                    }
-                }
-
-                if (entry.status == CraftingStatus.Active)
-                {
-                    entry.progressSeconds += deltaTime;
-                    
-                    if (entry.progressSeconds >= entry.perItemDurationSeconds)
-                    {
-                        if (TryCompleteItem(entry))
-                        {
-                            entry.progressSeconds = 0; // Reset for next item in batch
-                            entry.quantityRemaining--;
-
-                            if (entry.quantityRemaining <= 0)
-                            {
-                                entry.status = CraftingStatus.Complete;
-                            }
-                        }
-                        else
-                        {
-                            // Failed to complete (e.g., inventory full or ingredients missing)
-                            entry.status = CraftingStatus.Failed;
-                        }
-                    }
-                }
+                return;
             }
+
+            _catalogLoaded = true;
+            var asset = Resources.Load<TextAsset>(RecipesResourcePath);
+            if (asset == null)
+            {
+                Debug.LogError(
+                    "[CraftingService] Missing Resources TextAsset '" + RecipesResourcePath +
+                    "' (expected Assets/Resources/Zombera/Crafting/recipes.json). Crafting is disabled.");
+                _catalog = new RecipeCatalog();
+                return;
+            }
+
+            var errors = new List<string>();
+            _catalog = RecipeCatalog.Parse(asset.text, out errors);
+            for (var i = 0; i < errors.Count; i++)
+            {
+                Debug.LogError("[CraftingService] recipes.json: " + errors[i]);
+            }
+
+            LogMissingOutputsOnce();
         }
 
-        private bool TryCompleteItem(CraftingQueueEntry entry)
+        /// <summary>One line per catalog load; never per frame or per row.</summary>
+        private void LogMissingOutputsOnce()
         {
-            var recipe = CraftingRecipeRegistry.Instance.GetRecipeById(entry.recipeId);
-            if (recipe == null)
+            if (_missingOutputsLogged || _catalog == null)
             {
-                Debug.LogError($"[CraftingService] Recipe not found: {entry.recipeId}");
-                return false;
+                return;
             }
 
-            IInventoryHolder inventory = ResolveInventory(entry);
-            if (inventory == null)
+            _missingOutputsLogged = true;
+            var missing = CraftOutputGuard.MissingOutputRecipes(_catalog, HasItemDefinition);
+            if (missing.Count == 0)
             {
-                Debug.LogError($"[CraftingService] Could not resolve inventory for entry: {entry.queueEntryId}");
-                return false;
+                return;
             }
 
-            if (CraftingInventoryTransaction.Execute(recipe, inventory, 1))
-            {
-                // Grant XP if a unit was involved
-                if (!string.IsNullOrEmpty(entry.crafterUnitId) && UnitManager.HasInstance)
-                {
-                    var unit = UnitManager.Instance.GetAllActiveUnits().FirstOrDefault(u => u.UnitId == entry.crafterUnitId);
-                    if (unit != null && unit.Stats != null && !string.IsNullOrEmpty(recipe.requiredSkillType))
-                    {
-                        if (UnitStatCatalog.TryParseStatKey(recipe.requiredSkillType, out var requiredStat))
-                        {
-                            // Baseline XP: 10 + recipeLevel * 2
-                            float xp = 10f + (recipe.requiredSkillLevel * 2f);
-                            unit.Stats.RecordStatExperience(requiredStat, xp);
-                        }
-                    }
-                }
-                return true;
-            }
-            return false;
+            Debug.LogWarning(
+                "[CraftingService] " + missing.Count + " recipe(s) have outputs with no ItemDefinition; " +
+                "they are hidden from F3 and AddBill/QueueCraft refuse them: " + string.Join("; ", missing));
         }
 
-        private IInventoryHolder ResolveInventory(CraftingQueueEntry entry)
+        private static bool HasItemDefinition(string defId)
         {
-            // If unit ID is provided, try to find the unit's inventory
-            if (!string.IsNullOrEmpty(entry.crafterUnitId))
-            {
-                if (UnitManager.HasInstance)
-                {
-                    var unit = UnitManager.Instance.GetAllActiveUnits().FirstOrDefault(u => u.UnitId == entry.crafterUnitId);
-                    if (unit != null) return unit.Inventory;
-                }
-            }
-
-            // Fallback to global InventoryManager
-            return FindFirstObjectByType<InventoryManager>();
-        }
-
-        /// <summary>
-        /// Cancels a specific entry in the queue.
-        /// </summary>
-        public void CancelEntry(string entryId)
-        {
-            var entry = queue.FirstOrDefault(e => e.queueEntryId == entryId);
-            if (entry != null)
-            {
-                entry.status = CraftingStatus.Cancelled;
-            }
-        }
-
-        /// <summary>
-        /// Removes all completed, failed, or cancelled entries from the queue.
-        /// </summary>
-        public void ClearFinishedEntries()
-        {
-            queue.RemoveAll(e => e.status == CraftingStatus.Complete || 
-                                 e.status == CraftingStatus.Failed || 
-                                 e.status == CraftingStatus.Cancelled);
-        }
-
-        // Internal method to set the queue, used by persistence
-        /// <summary>Replaces the crafting queue wholesale; used by save/load restore.</summary>
-        public void SetQueue(List<CraftingQueueEntry> newQueue)
-        {
-            queue = newQueue ?? new List<CraftingQueueEntry>();
+            return InventoryRuntime.TryGetDefinition(defId, out _);
         }
     }
 }
-

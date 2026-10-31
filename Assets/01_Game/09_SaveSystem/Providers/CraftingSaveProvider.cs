@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Core;
 using Zombera.Inventory.Crafting;
@@ -6,7 +5,9 @@ using Zombera.Inventory.Crafting;
 namespace Zombera.Systems
 {
     /// <summary>
-    /// Handles persistence for the crafting system.
+    ///     Persists the bill world (bills + held inputs + recipe book) in place of the retired queue.
+    ///     Priority 50 runs after the job board restore at 95 and before the owner reconcile, which is
+    ///     what lets <c>Rebind</c> clear AwaitingOwner before anything can cancel it.
     /// </summary>
     public class CraftingSaveProvider : MonoBehaviour, ISaveProvider
     {
@@ -14,50 +15,40 @@ namespace Zombera.Systems
 
         public void OnSave(GameSaveData saveData)
         {
-            if (CraftingService.Instance == null) return;
-
-            saveData.crafting.queueEntries.Clear();
-            foreach (var entry in CraftingService.Instance.Queue)
+            var service = CraftingService.Instance;
+            if (service == null || saveData == null)
             {
-                saveData.crafting.queueEntries.Add(new CraftingQueueEntrySaveData
-                {
-                    queueEntryId = entry.queueEntryId,
-                    recipeId = entry.recipeId,
-                    quantityRemaining = entry.quantityRemaining,
-                    totalQuantity = entry.totalQuantity,
-                    crafterUnitId = entry.crafterUnitId,
-                    stationId = entry.stationId,
-                    startedAtGameTime = entry.startedAtGameTime,
-                    progressSeconds = entry.progressSeconds,
-                    perItemDurationSeconds = entry.perItemDurationSeconds,
-                    status = (int)entry.status
-                });
+                return;
             }
+
+            var crafting = saveData.crafting;
+            if (crafting == null)
+            {
+                crafting = new CraftingSaveData();
+                saveData.crafting = crafting;
+            }
+
+            crafting.version = CraftingSaveData.CurrentVersion;
+            crafting.world = service.CaptureWorld();
+            crafting.queueEntries.Clear();
         }
 
         public void OnLoad(GameSaveData saveData)
         {
-            if (CraftingService.Instance == null) return;
-
-            var newQueue = new List<CraftingQueueEntry>();
-            foreach (var entryData in saveData.crafting.queueEntries)
+            var service = CraftingService.Instance;
+            if (service == null || saveData == null || saveData.crafting == null)
             {
-                // Note: Using constructor then manually setting fields to match saved state.
-                var entry = new CraftingQueueEntry(entryData.recipeId, entryData.totalQuantity, entryData.perItemDurationSeconds, entryData.crafterUnitId, entryData.stationId)
-                {
-                    queueEntryId = entryData.queueEntryId,
-                    quantityRemaining = entryData.quantityRemaining,
-                    startedAtGameTime = entryData.startedAtGameTime,
-                    progressSeconds = entryData.progressSeconds,
-                    status = (CraftingStatus)entryData.status
-                };
-                newQueue.Add(entry);
+                return;
             }
 
-            // We use an internal method or direct assignment if accessible.
-            // Since we are in the same assembly or it's public/internal, it should work.
-            // In the previous step I added SetQueue to CraftingService.
-            CraftingService.Instance.SetQueue(newQueue);
+            var crafting = saveData.crafting;
+            if (crafting.version < CraftingSaveData.CurrentVersion)
+            {
+                service.ImportLegacyQueue(crafting.queueEntries);
+                return;
+            }
+
+            service.RestoreWorld(crafting.world);
         }
     }
 }

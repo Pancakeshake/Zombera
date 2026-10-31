@@ -1,12 +1,11 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using Zombera.Inventory.Crafting;
 using Zombera.Characters;
+using Zombera.Crafting;
 using Zombera.Inventory;
+using Zombera.Inventory.Crafting;
 using Zombera.UI;
 
 namespace Zombera.UI.SquadManagement
@@ -83,9 +82,9 @@ namespace Zombera.UI.SquadManagement
         [Header("Context")]
         [SerializeField] private TMP_Text contextText;
 
-        private CraftingRecipe _selectedRecipe;
+        private RecipeDef _selectedRecipe;
         private int _craftQuantity = 1;
-        private CraftingCategory? _selectedCategory;
+        private CraftCategory? _selectedCategory;
         private IUnit _currentUnit;
         private IInventoryHolder _currentInventory;
 
@@ -98,7 +97,7 @@ namespace Zombera.UI.SquadManagement
             if (minusButton) minusButton.onClick.AddListener(() => AdjustQuantity(-1));
             if (plusButton) plusButton.onClick.AddListener(() => AdjustQuantity(1));
             if (maxButton) maxButton.onClick.AddListener(SetMaxQuantity);
-            if (craftButton) craftButton.onClick.AddListener(CraftInstant);
+            if (craftButton) craftButton.onClick.AddListener(CraftNow);
             if (queueButton) queueButton.onClick.AddListener(QueueCraft);
 
             InitializeCategoryButtons();
@@ -117,18 +116,19 @@ namespace Zombera.UI.SquadManagement
 
             UILayoutPreviewUtility.ClearAllChildren(categoryButtonContainer);
 
-            // Add "ALL" button
             var allBtn = Instantiate(categoryButtonPrefab, categoryButtonContainer);
             ApplyCapturedRowLayout(allBtn.transform as RectTransform, categoryRowLayout);
             allBtn.GetComponentInChildren<TMP_Text>().text = "ALL";
-            allBtn.onClick.AddListener(() => SelectCategory(null));
+            allBtn.onClick.AddListener(() => SelectCategoryByKind(null));
 
-            foreach (CraftingCategory cat in Enum.GetValues(typeof(CraftingCategory)))
+            // CraftCategory (not the retired CraftingCategory) so Medical gets its own row without a
+            // prefab change; the editor preview still enumerates the legacy enum.
+            foreach (CraftCategory cat in Enum.GetValues(typeof(CraftCategory)))
             {
                 var btn = Instantiate(categoryButtonPrefab, categoryButtonContainer);
                 ApplyCapturedRowLayout(btn.transform as RectTransform, categoryRowLayout);
-                btn.GetComponentInChildren<TMP_Text>().text = cat.ToString().ToUpper();
-                btn.onClick.AddListener(() => SelectCategory(cat));
+                btn.GetComponentInChildren<TMP_Text>().text = cat.ToString().ToUpperInvariant();
+                btn.onClick.AddListener(() => SelectCategoryByKind(cat));
             }
 
             if (categoryRowLayout.hasCapture && categoryButtonContainer is RectTransform categoryRect)
@@ -178,7 +178,13 @@ namespace Zombera.UI.SquadManagement
             }
         }
 
+        /// <summary>Kept for scene/prefab callers; Medical has no legacy enum value and is not mapped.</summary>
         public void SelectCategory(CraftingCategory? category)
+        {
+            SelectCategoryByKind(ToCraftCategory(category));
+        }
+
+        private void SelectCategoryByKind(CraftCategory? category)
         {
             _selectedCategory = category;
             RefreshRecipeList();
@@ -186,47 +192,61 @@ namespace Zombera.UI.SquadManagement
 
         public void RefreshRecipeList()
         {
+            if (!Application.isPlaying) return;
             if (recipeListContent == null || recipeListItemPrefab == null) return;
 
-            // Clear existing
-            foreach (Transform child in recipeListContent)
+            ClearChildren(recipeListContent);
+            var service = CraftingService.Instance;
+            if (service == null)
             {
-                if (Application.isPlaying) Destroy(child.gameObject);
-                else DestroyImmediate(child.gameObject);
+                ClearDetails();
+                return;
             }
 
-            var allRecipes = CraftingRecipeRegistry.Instance.GetAllRecipes();
-            var filtered = allRecipes.AsEnumerable();
-
-            if (_selectedCategory.HasValue)
+            var known = service.KnownRecipes();
+            RecipeDef firstVisible = null;
+            for (var i = 0; i < known.Count; i++)
             {
-                filtered = filtered.Where(r => r.category == _selectedCategory.Value);
-            }
+                var recipe = known[i];
+                if (!PassesFilter(recipe)) continue;
 
-            if (searchBar != null && !string.IsNullOrWhiteSpace(searchBar.text))
-            {
-                string query = searchBar.text.ToLower();
-                filtered = filtered.Where(r => r.displayName.ToLower().Contains(query));
-            }
-
-            foreach (var recipe in filtered)
-            {
                 var item = Instantiate(recipeListItemPrefab, recipeListContent);
                 ApplyCapturedRowLayout(item.transform as RectTransform, recipeRowLayout);
                 item.Setup(recipe, () => SelectRecipe(recipe));
+                if (firstVisible == null) firstVisible = recipe;
             }
 
-            if (_selectedRecipe == null && filtered.Any())
+            if (_selectedRecipe != null &&
+                (!service.IsKnown(_selectedRecipe.Id) || !PassesFilter(_selectedRecipe)))
             {
-                SelectRecipe(filtered.First());
+                _selectedRecipe = null;
             }
-            else if (!filtered.Any())
+
+            if (_selectedRecipe == null && firstVisible != null)
+            {
+                SelectRecipe(firstVisible);
+                return;
+            }
+
+            if (_selectedRecipe == null)
             {
                 ClearDetails();
             }
+            else
+            {
+                UpdateDetailsDisplay();
+            }
         }
 
-        private void SelectRecipe(CraftingRecipe recipe)
+        private bool PassesFilter(RecipeDef recipe)
+        {
+            if (recipe == null) return false;
+            if (_selectedCategory.HasValue && recipe.Category != _selectedCategory.Value) return false;
+            return searchBar == null || string.IsNullOrWhiteSpace(searchBar.text) ||
+                   recipe.DisplayName.IndexOf(searchBar.text, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private void SelectRecipe(RecipeDef recipe)
         {
             _selectedRecipe = recipe;
             _craftQuantity = 1;
@@ -255,62 +275,77 @@ namespace Zombera.UI.SquadManagement
                 return;
             }
 
-            if (detailIcon)
-            {
-                detailIcon.enabled = _selectedRecipe.icon != null;
-                detailIcon.sprite = _selectedRecipe.icon;
-            }
-            if (detailName) detailName.text = _selectedRecipe.displayName;
-            if (detailCategory) detailCategory.text = _selectedRecipe.category.ToString();
-            if (detailDescription) detailDescription.text = _selectedRecipe.description;
-            
-            if (detailSkillReq) 
-            {
-                detailSkillReq.text = string.IsNullOrEmpty(_selectedRecipe.requiredSkillType) 
-                    ? "Required Skill: None" 
-                    : $"Required: {_selectedRecipe.requiredSkillType} {_selectedRecipe.requiredSkillLevel}";
-            }
-
-            if (detailStationReq)
-            {
-                detailStationReq.text = _selectedRecipe.requiredStationType == CraftingStationType.None 
-                    ? "Station: None" 
-                    : $"Station: {_selectedRecipe.requiredStationType}";
-            }
+            UpdateDetailIcon(_selectedRecipe);
+            if (detailName) detailName.text = _selectedRecipe.DisplayName;
+            if (detailCategory) detailCategory.text = _selectedRecipe.Category.ToString();
+            if (detailDescription) detailDescription.text = ResolveDescription(_selectedRecipe);
+            if (detailSkillReq) detailSkillReq.text =
+                $"Required: {SkillDisplayName(_selectedRecipe.SkillKey)} {_selectedRecipe.MinLevel}";
+            if (detailStationReq) detailStationReq.text = StationText(_selectedRecipe);
 
             UpdateIngredientList();
             UpdateQuantityDisplay();
             UpdateCraftButtonState();
         }
 
+        private void UpdateDetailIcon(RecipeDef recipe)
+        {
+            if (detailIcon == null) return;
+            var sprite = ResolveIcon(recipe);
+            detailIcon.enabled = sprite != null;
+            detailIcon.sprite = sprite;
+        }
+
+        /// <summary>Small key -> display map; unknown keys show the key verbatim.</summary>
+        private static string SkillDisplayName(string skillKey)
+        {
+            switch (skillKey)
+            {
+                case "crafting": return "Crafting";
+                case "cooking": return "Cooking";
+                case "mechanics": return "Mechanics";
+                case "medical": return "Medical";
+                case "engineering": return "Engineering";
+                case "vigilance": return "Vigilance";
+                case "scavenging": return "Scavenging";
+                default: return string.IsNullOrEmpty(skillKey) ? "Crafting" : skillKey;
+            }
+        }
+
+        private static string StationText(RecipeDef recipe)
+        {
+            var station = recipe.Station;
+            if (string.IsNullOrEmpty(station.TypeId) ||
+                string.Equals(station.TypeId, StationTypes.None, StringComparison.Ordinal))
+            {
+                return "Station: None";
+            }
+
+            return $"Station: {station.TypeId} (tier {station.MinTier})";
+        }
+
         private void UpdateIngredientList()
         {
             if (ingredientListContent == null || ingredientListItemPrefab == null) return;
 
-            foreach (Transform child in ingredientListContent)
-            {
-                if (Application.isPlaying) Destroy(child.gameObject);
-                else DestroyImmediate(child.gameObject);
-            }
-
+            ClearChildren(ingredientListContent);
             if (_selectedRecipe == null) return;
 
-            foreach (var ingredient in _selectedRecipe.ingredients)
+            var stores = StoresForSelected();
+            var inputs = _selectedRecipe.Inputs;
+            for (var i = 0; i < inputs.Count; i++)
             {
                 var item = Instantiate(ingredientListItemPrefab, ingredientListContent);
                 ApplyCapturedRowLayout(item.transform as RectTransform, ingredientRowLayout);
-                item.Setup(ingredient, _currentInventory);
+                item.Setup(inputs[i], stores);
             }
         }
 
         private void AdjustQuantity(int delta)
         {
             if (_selectedRecipe == null) return;
-            _craftQuantity = Mathf.Max(1, _craftQuantity + delta);
-            if (_selectedRecipe.canBatch && _selectedRecipe.maxBatchSize > 0)
-            {
-                _craftQuantity = Mathf.Min(_craftQuantity, _selectedRecipe.maxBatchSize);
-            }
+            _craftQuantity = Mathf.Clamp(
+                _craftQuantity + delta, 1, CraftingService.MaxBillQuantity);
             UpdateQuantityDisplay();
             UpdateCraftButtonState();
         }
@@ -323,36 +358,24 @@ namespace Zombera.UI.SquadManagement
             UpdateCraftButtonState();
         }
 
-        private int CalculateMaxAffordable(CraftingRecipe recipe)
+        private int CalculateMaxAffordable(RecipeDef recipe)
         {
-            if (recipe == null || _currentInventory == null) return 1;
-            int max = int.MaxValue;
-            foreach (var ing in recipe.ingredients)
-            {
-                int owned = 0;
-                if (ing.useTag)
-                {
-                    foreach (var stack in _currentInventory.Items)
-                    {
-                        if (stack.item != null && stack.item.tags != null && System.Array.Exists(stack.item.tags, t => t == ing.requiredTag))
-                        {
-                            owned += stack.quantity;
-                        }
-                    }
-                }
-                else
-                {
-                    owned = _currentInventory.GetQuantity(ing.item);
-                }
-                
-                if (ing.amount > 0)
-                    max = Mathf.Min(max, owned / ing.amount);
-            }
-            
-            if (recipe.canBatch && recipe.maxBatchSize > 0)
-                max = Mathf.Min(max, recipe.maxBatchSize);
+            var stores = StoresForSelected();
+            if (recipe == null || stores == null) return 1;
 
-            return Mathf.Max(1, max);
+            var max = CraftingService.MaxBillQuantity;
+            var inputs = recipe.Inputs;
+            for (var i = 0; i < inputs.Count; i++)
+            {
+                var line = inputs[i];
+                var owned = line.UsesTag ? stores.CountTag(line.Tag) : stores.Count(line.DefId);
+                if (line.Qty > 0)
+                {
+                    max = Mathf.Min(max, owned / line.Qty);
+                }
+            }
+
+            return Mathf.Clamp(max, 1, CraftingService.MaxBillQuantity);
         }
 
         private void UpdateQuantityDisplay()
@@ -362,27 +385,79 @@ namespace Zombera.UI.SquadManagement
 
         private void UpdateCraftButtonState()
         {
-            bool canCraft = _selectedRecipe != null && 
-                CraftingService.Instance.CanCraftNow(_selectedRecipe, _currentUnit, _currentInventory);
-            
+            var service = CraftingService.Instance;
+            var canCraft = _selectedRecipe != null &&
+                           service != null &&
+                           service.CanCraftNow(_selectedRecipe, _currentUnit, _currentInventory);
+
             if (craftButton) craftButton.interactable = canCraft;
             if (queueButton) queueButton.interactable = canCraft;
         }
 
-        private void CraftInstant()
+        // Both actions post a Count bill at the unit's position; the board works it.
+        private void CraftNow()
+        {
+            PostBill();
+        }
+
+        private void QueueCraft()
+        {
+            PostBill();
+        }
+
+        private void PostBill()
         {
             if (_selectedRecipe == null) return;
-            if (CraftingService.Instance.CraftInstant(_selectedRecipe, _currentInventory, _craftQuantity))
+            var service = CraftingService.Instance;
+            if (service == null) return;
+
+            if (service.QueueCraft(_selectedRecipe, _currentUnit, _currentInventory, _craftQuantity) != null)
             {
                 UpdateDetailsDisplay();
             }
         }
 
-        private void QueueCraft()
+        private ICraftStores StoresForSelected()
         {
-            if (_selectedRecipe == null) return;
-            CraftingService.Instance.QueueCraft(_selectedRecipe, _currentUnit, _currentInventory, _craftQuantity);
-            UpdateDetailsDisplay();
+            var service = CraftingService.Instance;
+            return service != null ? service.StoresFor(_currentUnit, _currentInventory) : null;
+        }
+
+        private static Sprite ResolveIcon(RecipeDef recipe)
+        {
+            var outputs = recipe.Outputs;
+            if (outputs == null || outputs.Count == 0) return null;
+            return InventoryRuntime.TryGetDefinition(outputs[0].DefId, out var def) ? def.inventoryIcon : null;
+        }
+
+        private static string ResolveDescription(RecipeDef recipe)
+        {
+            var outputs = recipe.Outputs;
+            if (outputs == null || outputs.Count == 0) return string.Empty;
+            return InventoryRuntime.TryGetDefinition(outputs[0].DefId, out var def) ? def.description : string.Empty;
+        }
+
+        private static CraftCategory? ToCraftCategory(CraftingCategory? category)
+        {
+            if (!category.HasValue) return null;
+            switch (category.Value)
+            {
+                case CraftingCategory.Tools: return CraftCategory.Tools;
+                case CraftingCategory.Weapons: return CraftCategory.Weapons;
+                case CraftingCategory.Supplies: return CraftCategory.Supplies;
+                case CraftingCategory.Food: return CraftCategory.Food;
+                case CraftingCategory.Ammo: return CraftCategory.Ammo;
+                default: return CraftCategory.Misc;
+            }
+        }
+
+        private static void ClearChildren(Transform root)
+        {
+            foreach (Transform child in root)
+            {
+                if (Application.isPlaying) Destroy(child.gameObject);
+                else DestroyImmediate(child.gameObject);
+            }
         }
     }
 }

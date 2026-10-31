@@ -1,0 +1,55 @@
+// PLAN.md §5 skill table: Eased, xpToNext and hand-craft preview speed.
+using NUnit.Framework;
+using Zombera.Characters;
+using Zombera.Crafting;
+
+namespace Zombera.Tests.EditMode.Crafting
+{
+    [TestFixture]
+    public sealed class SkillCurveTests
+    {
+        [TestCase(1f, 0f)]
+        [TestCase(10f, 0.1402f)]
+        [TestCase(25f, 0.3560f)]
+        [TestCase(50f, 0.6613f)]
+        [TestCase(99f, 0.9993f)]
+        public void EasedMatchesPlanTable(float level, float expected)
+        {
+            Assert.That(SkillProgressionCurve.Eased(level), Is.EqualTo(expected).Within(1e-3f));
+        }
+
+        [TestCase(1, 6)]
+        [TestCase(10, 20)]
+        [TestCase(25, 42)]
+        [TestCase(50, 72)]
+        [TestCase(99, 106)]
+        public void XpToNextMatchesPlanTable(int level, int expected)
+        {
+            Assert.That(SkillXpCost.XpToNext(level), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void XpToNextAtMaxLevelIsZero()
+        {
+            Assert.That(SkillXpCost.XpToNext(100), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void HandCraftSpeedIsOneAtLevelOne()
+        {
+            Assert.That(CraftRules.HandCraftSpeed(1f), Is.EqualTo(1f).Within(1e-5f));
+        }
+
+        [Test]
+        public void HandCraftSpeedIsTwoAtLevelHundred()
+        {
+            Assert.That(CraftRules.HandCraftSpeed(100f), Is.EqualTo(2f).Within(1e-5f));
+        }
+
+        [Test]
+        public void HandCraftSpeedClampsBelowLevelOne()
+        {
+            Assert.That(CraftRules.HandCraftSpeed(0f), Is.EqualTo(1f).Within(1e-5f));
+        }
+    }
+}

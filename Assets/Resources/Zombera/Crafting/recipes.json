@@ -1,0 +1,586 @@
+{
+  "version": 1,
+  "recipes": [
+    {
+      "id": "weapon_spiked_bat",
+      "displayName": "Spiked Bat",
+      "category": "Weapons",
+      "inputs": [
+        { "tag": "wood", "qty": 3 },
+        { "tag": "nails", "qty": 6 },
+        { "tag": "scrap", "qty": 2 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 0 }
+      ],
+      "station": { "typeId": "workbench", "minTier": 1 },
+      "workMinutes": 35,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "weapon_spiked_bat", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Starter"
+    },
+    {
+      "id": "weapon_machete",
+      "displayName": "Machete",
+      "category": "Weapons",
+      "inputs": [
+        { "tag": "scrap", "qty": 5 },
+        { "tag": "cloth", "qty": 1 },
+        { "defId": "mat_duct_tape", "qty": 1 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "forge", "minTier": 1 },
+      "workMinutes": 50,
+      "minLevel": 10,
+      "outputs": [
+        { "defId": "weapon_machete", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Book:book_metalwork"
+    },
+    {
+      "id": "weapon_spear",
+      "displayName": "Spear",
+      "category": "Weapons",
+      "inputs": [
+        { "tag": "wood", "qty": 3 },
+        { "tag": "scrap", "qty": 1 },
+        { "tag": "cloth", "qty": 1 }
+      ],
+      "tools": [
+        { "tag": "tool_knife", "minTier": 0 }
+      ],
+      "station": { "typeId": "none", "minTier": 1 },
+      "workMinutes": 20,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "weapon_spear", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Starter"
+    },
+    {
+      "id": "repair_blade",
+      "displayName": "Repair Blade",
+      "category": "Misc",
+      "inputs": [
+        { "tag": "blade", "qty": 1 },
+        { "tag": "scrap", "qty": 1 },
+        { "tag": "cloth", "qty": 1 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "workbench", "minTier": 1 },
+      "workMinutes": 25,
+      "minLevel": 0,
+      "outputs": [],
+      "qualityMode": "None",
+      "discovery": "Starter",
+      "repairOf": "blade"
+    },
+    {
+      "id": "repair_blunt",
+      "displayName": "Repair Blunt / Improvised",
+      "category": "Misc",
+      "inputs": [
+        { "tag": "blunt", "qty": 1 },
+        { "tag": "wood", "qty": 1 },
+        { "tag": "scrap", "qty": 1 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "workbench", "minTier": 1 },
+      "workMinutes": 25,
+      "minLevel": 0,
+      "outputs": [],
+      "qualityMode": "None",
+      "discovery": "Starter",
+      "repairOf": "blunt|improvised"
+    },
+    {
+      "id": "repair_firearm",
+      "displayName": "Repair Firearm",
+      "category": "Misc",
+      "inputs": [
+        { "tag": "firearm", "qty": 1 },
+        { "tag": "gun_parts", "qty": 2 },
+        { "tag": "scrap", "qty": 1 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "workbench", "minTier": 2 },
+      "workMinutes": 45,
+      "minLevel": 20,
+      "outputs": [],
+      "qualityMode": "None",
+      "discovery": "Book:book_gunsmithing",
+      "repairOf": "firearm"
+    },
+    {
+      "id": "repair_garment",
+      "displayName": "Repair Garment",
+      "category": "Misc",
+      "inputs": [
+        { "tag": "garment", "qty": 1 },
+        { "tag": "cloth", "qty": 2 }
+      ],
+      "tools": [
+        { "tag": "tool_sew", "minTier": 1 }
+      ],
+      "station": { "typeId": "sewing_table", "minTier": 1 },
+      "workMinutes": 20,
+      "minLevel": 0,
+      "outputs": [],
+      "qualityMode": "None",
+      "discovery": "Starter",
+      "repairOf": "garment"
+    },
+    {
+      "id": "med_bandage",
+      "displayName": "Bandage",
+      "category": "Medical",
+      "inputs": [
+        { "tag": "cloth", "qty": 2 }
+      ],
+      "tools": [],
+      "station": { "typeId": "none", "minTier": 1 },
+      "workMinutes": 8,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "med_bandage", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Starter"
+    },
+    {
+      "id": "med_disinfectant",
+      "displayName": "Disinfectant",
+      "category": "Medical",
+      "inputs": [
+        { "tag": "chemical", "qty": 2 },
+        { "tag": "cloth", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "chem_bench", "minTier": 1 },
+      "workMinutes": 25,
+      "minLevel": 10,
+      "outputs": [
+        { "defId": "med_disinfectant", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Book:book_first_aid"
+    },
+    {
+      "id": "med_splint",
+      "displayName": "Splint",
+      "category": "Medical",
+      "inputs": [
+        { "tag": "wood", "qty": 2 },
+        { "tag": "cloth", "qty": 1 }
+      ],
+      "tools": [
+        { "tag": "tool_knife", "minTier": 0 }
+      ],
+      "station": { "typeId": "none", "minTier": 1 },
+      "workMinutes": 10,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "med_splint", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "med_medkit",
+      "displayName": "Medkit",
+      "category": "Medical",
+      "inputs": [
+        { "defId": "med_bandage", "qty": 2 },
+        { "defId": "med_disinfectant", "qty": 1 },
+        { "tag": "cloth", "qty": 2 }
+      ],
+      "tools": [],
+      "station": { "typeId": "chem_bench", "minTier": 1 },
+      "workMinutes": 40,
+      "minLevel": 25,
+      "outputs": [
+        { "defId": "med_medkit", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Book:book_first_aid"
+    },
+    {
+      "id": "food_cooked_meat",
+      "displayName": "Cooked Meat",
+      "category": "Food",
+      "skillKey": "cooking",
+      "inputs": [
+        { "tag": "meat", "qty": 1 },
+        { "tag": "fuel", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "campfire", "minTier": 1 },
+      "workMinutes": 15,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "food_cooked_meat", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Starter"
+    },
+    {
+      "id": "food_canned_stew",
+      "displayName": "Canned Stew",
+      "category": "Food",
+      "skillKey": "cooking",
+      "inputs": [
+        { "tag": "meat", "qty": 1 },
+        { "tag": "vegetable", "qty": 1 },
+        { "tag": "dirty_water", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "cooking_stove", "minTier": 1 },
+      "workMinutes": 30,
+      "minLevel": 5,
+      "outputs": [
+        { "defId": "food_canned_stew", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Book:book_home_cooking"
+    },
+    {
+      "id": "food_purified_water",
+      "displayName": "Purified Water",
+      "category": "Food",
+      "skillKey": "cooking",
+      "inputs": [
+        { "tag": "dirty_water", "qty": 1 },
+        { "tag": "fuel", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "campfire", "minTier": 1 },
+      "workMinutes": 10,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "food_purified_water", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "mat_plank",
+      "displayName": "Plank",
+      "category": "Supplies",
+      "inputs": [
+        { "tag": "wood", "qty": 2 }
+      ],
+      "tools": [
+        { "tag": "tool_saw", "minTier": 1 }
+      ],
+      "station": { "typeId": "sawhorse", "minTier": 1 },
+      "workMinutes": 12,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "mat_plank", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "mat_nails",
+      "displayName": "Nails",
+      "category": "Supplies",
+      "inputs": [
+        { "tag": "scrap", "qty": 1 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "forge", "minTier": 1 },
+      "workMinutes": 8,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "mat_nails", "qty": 5 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "mat_metal_sheet",
+      "displayName": "Metal Sheet",
+      "category": "Supplies",
+      "inputs": [
+        { "tag": "scrap", "qty": 3 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "forge", "minTier": 1 },
+      "workMinutes": 20,
+      "minLevel": 5,
+      "outputs": [
+        { "defId": "mat_metal_sheet", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Book:book_metalwork"
+    },
+    {
+      "id": "mat_rope",
+      "displayName": "Rope",
+      "category": "Supplies",
+      "inputs": [
+        { "tag": "cloth", "qty": 3 }
+      ],
+      "tools": [],
+      "station": { "typeId": "none", "minTier": 1 },
+      "workMinutes": 10,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "mat_rope", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "trap_tincan_alarm",
+      "displayName": "Tin Can Alarm",
+      "category": "Supplies",
+      "inputs": [
+        { "defId": "mat_can", "qty": 2 },
+        { "tag": "wire", "qty": 1 },
+        { "tag": "scrap", "qty": 1 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 0 }
+      ],
+      "station": { "typeId": "workbench", "minTier": 1 },
+      "workMinutes": 12,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "trap_tincan_alarm", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "trap_firecracker",
+      "displayName": "Firecracker",
+      "category": "Supplies",
+      "inputs": [
+        { "tag": "powder", "qty": 1 },
+        { "tag": "paper", "qty": 1 },
+        { "tag": "cloth", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "chem_bench", "minTier": 1 },
+      "workMinutes": 10,
+      "minLevel": 10,
+      "outputs": [
+        { "defId": "trap_firecracker", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Book:book_improvised_explosives"
+    },
+    {
+      "id": "trap_bottle_noisemaker",
+      "displayName": "Bottle Noisemaker",
+      "category": "Supplies",
+      "inputs": [
+        { "tag": "glass", "qty": 1 },
+        { "tag": "scrap", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "none", "minTier": 1 },
+      "workMinutes": 6,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "trap_bottle_noisemaker", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "trap_spike",
+      "displayName": "Spike Trap",
+      "category": "Supplies",
+      "inputs": [
+        { "tag": "wood", "qty": 1 },
+        { "tag": "scrap", "qty": 2 }
+      ],
+      "tools": [
+        { "tag": "tool_saw", "minTier": 1 }
+      ],
+      "station": { "typeId": "workbench", "minTier": 1 },
+      "workMinutes": 15,
+      "minLevel": 5,
+      "outputs": [
+        { "defId": "trap_spike", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "tool_shovel",
+      "displayName": "Shovel",
+      "category": "Tools",
+      "inputs": [
+        { "tag": "wood", "qty": 2 },
+        { "tag": "scrap", "qty": 2 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "workbench", "minTier": 1 },
+      "workMinutes": 25,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "tool_shovel", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Starter"
+    },
+    {
+      "id": "tool_pickaxe",
+      "displayName": "Pickaxe",
+      "category": "Tools",
+      "inputs": [
+        { "tag": "wood", "qty": 2 },
+        { "tag": "scrap", "qty": 3 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "forge", "minTier": 1 },
+      "workMinutes": 30,
+      "minLevel": 10,
+      "outputs": [
+        { "defId": "tool_pickaxe", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Book:book_metalwork"
+    },
+    {
+      "id": "tool_crowbar",
+      "displayName": "Crowbar",
+      "category": "Tools",
+      "inputs": [
+        { "tag": "scrap", "qty": 3 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "forge", "minTier": 1 },
+      "workMinutes": 20,
+      "minLevel": 5,
+      "outputs": [
+        { "defId": "tool_crowbar", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Book:book_metalwork"
+    },
+    {
+      "id": "tool_sewing_kit",
+      "displayName": "Sewing Kit",
+      "category": "Tools",
+      "inputs": [
+        { "tag": "cloth", "qty": 1 },
+        { "tag": "scrap", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "workbench", "minTier": 1 },
+      "workMinutes": 15,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "tool_sewing_kit", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "tool_scoop_improvised",
+      "displayName": "Improvised Scoop",
+      "category": "Tools",
+      "inputs": [
+        { "tag": "wood", "qty": 1 },
+        { "tag": "scrap", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "none", "minTier": 1 },
+      "workMinutes": 10,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "tool_scoop_improvised", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "tool_shovel_steel",
+      "displayName": "Steel Shovel",
+      "category": "Tools",
+      "inputs": [
+        { "tag": "wood", "qty": 1 },
+        { "tag": "scrap", "qty": 3 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "forge", "minTier": 1 },
+      "workMinutes": 35,
+      "minLevel": 10,
+      "outputs": [
+        { "defId": "tool_shovel_steel", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Book:book_metalwork"
+    },
+    {
+      "id": "tool_pickaxe_steel",
+      "displayName": "Steel Pickaxe",
+      "category": "Tools",
+      "inputs": [
+        { "tag": "wood", "qty": 2 },
+        { "tag": "scrap", "qty": 4 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "forge", "minTier": 2 },
+      "workMinutes": 45,
+      "minLevel": 20,
+      "outputs": [
+        { "defId": "tool_pickaxe_steel", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Book:book_metalwork"
+    },
+    {
+      "id": "tool_wheelbarrow",
+      "displayName": "Wheelbarrow",
+      "category": "Tools",
+      "inputs": [
+        { "tag": "wood", "qty": 3 },
+        { "tag": "scrap", "qty": 3 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "workbench", "minTier": 2 },
+      "workMinutes": 40,
+      "minLevel": 10,
+      "outputs": [
+        { "defId": "tool_wheelbarrow", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    }
+  ]
+}

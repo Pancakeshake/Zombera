@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "note": "PLAN.md section 7 ammo rows. The C0 RecipeCatalog has no blockedUntil field, so these live in their own file with the same schema until Weapons P3 makes reload consume ammo items (IAmmoSource). They are deliberately excluded from recipes.json, the golden economy loop and recipes-export.json.",
+  "blockedUntil": "weapons-p3",
+  "recipes": [
+    {
+      "id": "ammo_9mm",
+      "displayName": "9mm Rounds",
+      "category": "Ammo",
+      "inputs": [
+        { "tag": "brass", "qty": 5 },
+        { "tag": "lead", "qty": 2 },
+        { "tag": "powder", "qty": 1 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "ammo_press", "minTier": 1 },
+      "workMinutes": 15,
+      "minLevel": 20,
+      "outputs": [
+        { "defId": "ammo_9mm", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Book:book_reloading"
+    },
+    {
+      "id": "ammo_12_gauge",
+      "displayName": "12 Gauge Shells",
+      "category": "Ammo",
+      "inputs": [
+        { "tag": "brass", "qty": 2 },
+        { "tag": "lead", "qty": 3 },
+        { "tag": "powder", "qty": 2 },
+        { "tag": "plastic", "qty": 2 }
+      ],
+      "tools": [
+        { "tag": "tool_hammer", "minTier": 1 }
+      ],
+      "station": { "typeId": "ammo_press", "minTier": 1 },
+      "workMinutes": 18,
+      "minLevel": 20,
+      "outputs": [
+        { "defId": "ammo_12_gauge", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Book:book_reloading"
+    },
+    {
+      "id": "ammo_crossbow_bolt",
+      "displayName": "Crossbow Bolt",
+      "category": "Ammo",
+      "inputs": [
+        { "tag": "wood", "qty": 2 },
+        { "tag": "scrap", "qty": 1 },
+        { "tag": "cloth", "qty": 1 }
+      ],
+      "tools": [
+        { "tag": "tool_knife", "minTier": 0 }
+      ],
+      "station": { "typeId": "workbench", "minTier": 1 },
+      "workMinutes": 10,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "ammo_crossbow_bolt", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "food_roast_potato",
+      "displayName": "Roast Potato",
+      "category": "Food",
+      "skillKey": "cooking",
+      "inputs": [
+        { "tag": "potato", "qty": 1 },
+        { "tag": "fuel", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "campfire", "minTier": 1 },
+      "workMinutes": 15,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "food_roast_potato", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Starter"
+    },
+    {
+      "id": "food_vegetable_soup",
+      "displayName": "Vegetable Soup",
+      "category": "Food",
+      "skillKey": "cooking",
+      "inputs": [
+        { "tag": "vegetable", "qty": 2 },
+        { "tag": "dirty_water", "qty": 1 },
+        { "tag": "fuel", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "campfire", "minTier": 1 },
+      "workMinutes": 25,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "food_vegetable_soup", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Starter"
+    },
+    {
+      "id": "food_corn_bread",
+      "displayName": "Corn Bread",
+      "category": "Food",
+      "skillKey": "cooking",
+      "inputs": [
+        { "tag": "corn", "qty": 3 },
+        { "tag": "fuel", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "cooking_stove", "minTier": 1 },
+      "workMinutes": 30,
+      "minLevel": 5,
+      "outputs": [
+        { "defId": "food_corn_bread", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Starter"
+    },
+    {
+      "id": "food_tomato_stew",
+      "displayName": "Tomato Stew",
+      "category": "Food",
+      "skillKey": "cooking",
+      "inputs": [
+        { "tag": "tomato", "qty": 2 },
+        { "tag": "vegetable", "qty": 1 },
+        { "tag": "dirty_water", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "cooking_stove", "minTier": 1 },
+      "workMinutes": 30,
+      "minLevel": 10,
+      "outputs": [
+        { "defId": "food_tomato_stew", "qty": 1 }
+      ],
+      "qualityMode": "Rolled",
+      "discovery": "Starter"
+    },
+    {
+      "id": "vehicle_repair_kit",
+      "displayName": "Vehicle Repair Kit",
+      "category": "Misc",
+      "skillKey": "mechanics",
+      "inputs": [
+        { "tag": "scrap", "qty": 2 }
+      ],
+      "tools": [],
+      "station": { "typeId": "workbench", "minTier": 1 },
+      "workMinutes": 20,
+      "minLevel": 1,
+      "outputs": [
+        { "defId": "vehicle_repair_kit", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "vehicle_armour_plate",
+      "displayName": "Vehicle Armour Plate",
+      "category": "Misc",
+      "skillKey": "smithing",
+      "inputs": [
+        { "tag": "scrap", "qty": 4 }
+      ],
+      "tools": [],
+      "station": { "typeId": "forge", "minTier": 1 },
+      "workMinutes": 30,
+      "minLevel": 1,
+      "outputs": [
+        { "defId": "vehicle_armour_plate", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    }
+  ]
+}

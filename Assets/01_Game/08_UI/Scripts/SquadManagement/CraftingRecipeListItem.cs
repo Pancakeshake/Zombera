@@ -2,7 +2,8 @@ using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using Zombera.Inventory.Crafting;
+using Zombera.Crafting;
+using Zombera.Inventory;
 
 namespace Zombera.UI.SquadManagement
 {
@@ -13,11 +14,22 @@ namespace Zombera.UI.SquadManagement
         [SerializeField] private TMP_Text categoryText;
         [SerializeField] private Button button;
 
-        public void Setup(CraftingRecipe recipe, Action onClick)
+        public void Setup(RecipeDef recipe, Action onClick)
         {
-            if (icon) icon.sprite = recipe.icon;
-            if (nameText) nameText.text = recipe.displayName;
-            if (categoryText) categoryText.text = recipe.category.ToString();
+            if (recipe == null)
+            {
+                return;
+            }
+
+            var sprite = ResolveIcon(recipe);
+            if (icon)
+            {
+                icon.enabled = sprite != null;
+                icon.sprite = sprite;
+            }
+
+            if (nameText) nameText.text = recipe.DisplayName;
+            if (categoryText) categoryText.text = recipe.Category.ToString();
             if (button)
             {
                 button.onClick.RemoveAllListeners();
@@ -38,6 +50,18 @@ namespace Zombera.UI.SquadManagement
 
             if (button)
                 button.onClick.RemoveAllListeners();
+        }
+
+        // Icon comes from the first output's ItemDefinition (PLAN C3 decision 9); no recipe icon field.
+        private static Sprite ResolveIcon(RecipeDef recipe)
+        {
+            var outputs = recipe.Outputs;
+            if (outputs == null || outputs.Count == 0)
+            {
+                return null;
+            }
+
+            return InventoryRuntime.TryGetDefinition(outputs[0].DefId, out var def) ? def.inventoryIcon : null;
         }
     }
 }
