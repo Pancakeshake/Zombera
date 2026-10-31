@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Profiling;
 using UnityEngine.SceneManagement;
 using Zombera.Characters;
 using Zombera.UI;
@@ -131,24 +132,26 @@ namespace Zombera.Core
                 // Avoid one-frame duplicate UGUI EventSystem overlap during async scene activation.
                 DisableUnityUiEventSystemsForSceneTransition();
 
-                // WALL CLOCK, deliberately. Time.unscaledDeltaTime only advances on a COMPLETED frame, so the
-                // loop below cannot accumulate any time during the blocking part - which is why the 30 s
-                // timeout it checks never fired on a 420 s activation. realtimeSinceStartup reads the system
-                // timer, so it still spans the block.
+                // NO-PROGRESS WINDOW, not a wall-clock limit. The old loop summed unscaledDeltaTime and threw
+                // away an activation still running at 30 s, which is how a slow load ended up back at the menu.
+                // The watchdog trips only when a frame shows no evidence of work; the wall clock is kept solely
+                // to report how long an uninterruptible activation took.
                 var activationWallClockStart = Time.realtimeSinceStartup;
                 loadOperation.allowSceneActivation = true;
 
                 var activationElapsed = 0f;
                 var activationTimeoutSeconds = Mathf.Max(2f, worldSceneActivationTimeoutSeconds);
+                var watchdog = new WorldSceneActivationWatchdog(activationTimeoutSeconds);
 
                 while (!loadOperation.isDone)
                 {
                     activationElapsed += Time.unscaledDeltaTime;
-
-                    if (activationElapsed >= activationTimeoutSeconds)
+                    if (watchdog.Tick(Time.unscaledDeltaTime, loadOperation.progress,
+                            Profiler.GetTotalAllocatedMemoryLong()))
                     {
                         yield return RecoverFromWorldLoadFailure(
-                            $"Timed out activating world scene '{targetWorldSceneName}'.");
+                            $"World scene '{targetWorldSceneName}' activation is stuck: no progress for " +
+                            $"{watchdog.SecondsSinceEvidence:F1}s (activation has run {Time.realtimeSinceStartup - activationWallClockStart:F1}s).");
                         yield break;
                     }
 
@@ -170,9 +173,12 @@ namespace Zombera.Core
                     Debug.LogWarning(
                         "[GameManager] World scene activation blocked the main thread for " +
                         activationBlockedSeconds.ToString("F1") + "s, over the " +
-                        activationTimeoutSeconds.ToString("F1") + "s activation timeout. That timeout cannot " +
-                        "fire during the block, so it is reported here instead of enforced. Compare this number " +
-                        "against the scene's object count before assuming the activation itself is the problem.",
+                        activationTimeoutSeconds.ToString("F1") + "s no-progress window. That window is not a " +
+                        "wall-clock limit: activation is uninterruptible, so a slow activation is reported here " +
+                        "and never abandoned. It fails only when many frames in a row show no evidence of work - no scene " +
+                        "progress, no 16 MiB allocation change, and no second-long frame while memory is " +
+                        "unreadable. Compare this number against the scene's object count before assuming the " +
+                        "activation itself is the problem.",
                         this);
                 }
 
