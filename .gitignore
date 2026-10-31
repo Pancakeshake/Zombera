@@ -133,8 +133,10 @@ Assets/02_Shared/Art/BuildingIcons/
 Assets/02_Shared/Art/BuildingIcons.meta
 Assets/02_Shared/Art/Character_Portraits/
 Assets/02_Shared/Art/Character_Portraits.meta
-Assets/02_Shared/Art/UI/
-Assets/02_Shared/Art/UI.meta
+# UI is bulk art except HudPreview: the live HUD prefab binds those sprites by GUID, as with Cursors.
+Assets/02_Shared/Art/UI/*
+!Assets/02_Shared/Art/UI/HudPreview/
+!Assets/02_Shared/Art/UI/HudPreview.meta
 Assets/02_Shared/Art/HDR/
 Assets/02_Shared/Art/HDR.meta
 Assets/02_Shared/Art/InventoryIcons/
