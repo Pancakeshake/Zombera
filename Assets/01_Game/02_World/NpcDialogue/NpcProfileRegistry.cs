@@ -1,4 +1,5 @@
 // Scope: lazy, LRU-256 profile cache + the seed-source adapters (authored + region survivor; P3 adds population/crowd).
+using System;
 using System.Collections.Generic;
 
 namespace Zombera.Social
@@ -17,18 +18,29 @@ namespace Zombera.Social
         {
             public NpcProfile Profile;
             public long Stamp;
+            public bool Pinned;
         }
 
         private readonly Dictionary<NpcKey, CacheEntry> _cache = new Dictionary<NpcKey, CacheEntry>(Capacity);
         private readonly HashSet<NpcKey> _cashSeeded = new HashSet<NpcKey>();
         private readonly NamePoolSet _names;
-        private readonly int _worldSeed;
+        private readonly Func<int> _worldSeed;
         private readonly List<INpcProfileSource> _sources;
         private long _stamp;
         private NpcSeedInputs _lastSeedInputs;
         private bool _lastBuiltFromSeed;
 
+        /// <summary>Fixed seed, for tests and probes. The service passes a <see cref="Func{TResult}" /> instead.</summary>
         public NpcProfileRegistry(NamePoolSet names, int worldSeed, List<INpcProfileSource> sources)
+            : this(names, () => worldSeed, sources)
+        {
+        }
+
+        /// <summary>
+        ///     The seed is read when a profile is GENERATED, not when the registry is built: the service outlives
+        ///     scenes, so a New Game in the same run must not keep the previous slot's seed.
+        /// </summary>
+        public NpcProfileRegistry(NamePoolSet names, Func<int> worldSeed, List<INpcProfileSource> sources)
         {
             _names = names;
             _worldSeed = worldSeed;
@@ -57,7 +69,7 @@ namespace Zombera.Social
             var profile = Build(key, authored);
             if (profile == null) return null;
 
-            Insert(key, profile);
+            Insert(key, profile, false);
             TrySeedCash(key);
             return profile;
         }
@@ -122,8 +134,11 @@ namespace Zombera.Social
 
         private ulong SeedFor(in NpcKey key)
         {
+            // Read per generation, never cached: a New Game in this run replaces the active world seed.
+            var worldSeed = _worldSeed != null ? _worldSeed() : 0;
+
             // FNV-1a over the key value, mixed with the world seed. Never hash our own two ways elsewhere.
-            var hash = 1469598103934665603UL ^ unchecked((ulong)(uint)_worldSeed);
+            var hash = 1469598103934665603UL ^ unchecked((ulong)(uint)worldSeed);
             var value = key.Value;
             for (var i = 0; i < value.Length; i++)
             {
@@ -138,7 +153,8 @@ namespace Zombera.Social
 
         /// <summary>
         ///     Drops every cached profile AND the cash-seeded markers: a New Game must seed fresh NPC wallets.
-        ///     A load uses <see cref="ClearForLoad" /> instead, so a restored wallet is not seeded again.
+        ///     Pins live in the entries, so this drops them too. A load uses <see cref="ClearForLoad" /> instead,
+        ///     so a restored wallet is not seeded again.
         /// </summary>
         public void Clear()
         {
@@ -147,35 +163,40 @@ namespace Zombera.Social
         }
 
         /// <summary>
-        ///     Drops every cached profile but keeps the cash-seeded markers. Loading a slot must not call
-        ///     <see cref="ISocialCashService.SeedNpc" /> again for a key whose wallet the slot already holds.
+        ///     Drops every cached profile (and therefore every pin) but keeps the cash-seeded markers. Loading a slot
+        ///     must not call <see cref="ISocialCashService.SeedNpc" /> again for a key whose wallet the slot already
+        ///     holds.
         /// </summary>
         public void ClearForLoad()
         {
             _cache.Clear();
         }
 
-        /// <summary>Injects a profile read back from a save, so a recruited NPC keeps the name it was given.</summary>
+        /// <summary>
+        ///     Injects a profile read back from a save, so a recruited NPC keeps the name it was given. The entry is
+        ///     pinned: a rebuild would generate a different NPC, and the next capture would save that impostor.
+        /// </summary>
         public void Seed(in NpcKey key, NpcProfile profile)
         {
             if (!key.IsValid || profile == null) return;
-            Insert(key, profile);
+            Insert(key, profile, true);
             _cashSeeded.Add(key);
         }
 
-        private void Insert(in NpcKey key, NpcProfile profile)
+        private void Insert(in NpcKey key, NpcProfile profile, bool pinned)
         {
             if (_cache.Count >= Capacity) EvictOldest();
-            _cache[key] = new CacheEntry { Profile = profile, Stamp = ++_stamp };
+            _cache[key] = new CacheEntry { Profile = profile, Stamp = ++_stamp, Pinned = pinned };
         }
 
+        /// <summary>Oldest-first, skipping pinned entries. When every entry is pinned nothing is evicted: insert past capacity.</summary>
         private void EvictOldest()
         {
             var oldestKey = default(NpcKey);
             var oldestStamp = long.MaxValue;
             foreach (var pair in _cache)
             {
-                if (pair.Value.Stamp >= oldestStamp) continue;
+                if (pair.Value.Pinned || pair.Value.Stamp >= oldestStamp) continue;
                 oldestStamp = pair.Value.Stamp;
                 oldestKey = pair.Key;
             }

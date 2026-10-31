@@ -197,8 +197,11 @@ namespace Zombera.Social
                 SurnamePool.All,
                 NicknamePool.All);
 
-            var worldSeed = ProceduralWorldSession.IsActive ? ProceduralWorldSession.WorldSeed : 0;
-            _profiles = new NpcProfileRegistry(_namePools, worldSeed, _sources);
+            // Read live on every generation: the service outlives scenes, so the seed must not be captured at Awake.
+            _profiles = new NpcProfileRegistry(
+                _namePools,
+                () => ProceduralWorldSession.IsActive ? ProceduralWorldSession.WorldSeed : 0,
+                _sources);
             _profiles.CashService = _cashService;
             _states = new NpcSocialStateStore();
         }
@@ -251,7 +254,13 @@ namespace Zombera.Social
         /// </summary>
         public static void ResetForNewGame()
         {
-            if (_instance == null) return;
+            var installed = _instance != null;
+            var states = installed && _instance._states != null ? _instance._states.Count : 0;
+            var profiles = installed && _instance._profiles != null ? _instance._profiles.Count : 0;
+            Debug.Log("[NpcDialogue] New game reset (service=" + (installed ? "true" : "false") + ", states=" + states +
+                      ", profiles=" + profiles + ")");
+
+            if (!installed) return;
 
             _instance.Close();
             if (_instance._states != null) _instance._states.Clear();
