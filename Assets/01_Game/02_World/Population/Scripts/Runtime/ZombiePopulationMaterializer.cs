@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Zombera.AI;
 using Zombera.AI.Turning;
+using Zombera.Characters;
 using Zombera.Core;
 
 namespace Zombera.World.Population
@@ -19,6 +20,19 @@ namespace Zombera.World.Population
     public sealed class ZombiePopulationMaterializer : IPopulationZombieMaterializer, IPopulationZombieStoreCleanup
     {
         private const int EventCapacity = 256;
+
+        // The near ground probe casts from query.y + 3 m down 123 m, so y = 0 sits UNDER terrain that
+        // stands above the origin (the reported world ground is y≈30) and only the long-range fallback
+        // answers. Query from the top of that near ray's useful band instead; the long-range physics probe
+        // still covers ground above it.
+        private const float GroundQueryHeightMeters = 120f;
+
+        // One warning per session, not one per failed spawn: a body id that does not resolve is a data
+        // fault, and the planner's back-off would otherwise repeat it every step and bury the message.
+        private static bool _bodyIdMismatchLogged;
+
+        // Same rule for a body that lands away from its requested spot.
+        private static bool _placementMissLogged;
 
         private readonly ZombieSpawner _spawner;
         private readonly PopulationZombieEvent[] _events = new PopulationZombieEvent[EventCapacity];
@@ -61,10 +75,12 @@ namespace Zombera.World.Population
         {
             if (!IsAvailable || _view.Store == null || personIndex < 0 || personIndex >= _view.Store.PersonCount)
                 return false;
-            if (!_spawner.TryResolveUmaBodyById(bodyId, out var prefab) || prefab == null) return false;
+            if (!TryResolveBody(bodyId, out var prefab)) return false;
+            if (!TryResolveSpawnPosition(x, z, out var position)) return false;
 
             var yaw = (personIndex * 73) % 360;
-            var zombie = _spawner.SpawnZombieFromPrefab(prefab, null, new Vector3(x, 0f, z), yaw);
+            var zombie = _spawner.SpawnZombieFromPrefab(prefab, null, position, yaw);
+            if (!TryAcceptSpawn(zombie, x, z)) return false;
             if (!AssignId(zombie, personIndex)) return false;
             _spawnedByStore[zombie] = _view.Store;
             return true;
@@ -75,13 +91,47 @@ namespace Zombera.World.Population
             if (!IsAvailable || _view.Store == null || personIndex < 0 || personIndex >= _view.Store.PersonCount)
                 return false;
             if (personIndex < _dormantSpawned.Length && _dormantSpawned[personIndex]) return true;
-            if (!_spawner.TryResolveUmaBodyById(bodyId, out var prefab) || prefab == null) return false;
+            if (!TryResolveBody(bodyId, out var prefab)) return false;
+            if (!TryResolveSpawnPosition(x, z, out var position)) return false;
 
-            var zombie = _spawner.SpawnDormantBody(prefab, null, new Vector3(x, 0f, z), seed);
+            var zombie = _spawner.SpawnDormantBody(prefab, null, position, seed);
+            if (!TryAcceptSpawn(zombie, x, z)) return false;
             if (!AssignId(zombie, personIndex)) return false;
             if (personIndex < _dormantSpawned.Length) _dormantSpawned[personIndex] = true;
             _spawnedByStore[zombie] = _view.Store;
             return true;
+        }
+
+        /// <summary>
+        ///     Resolves the requested XZ to a real ground height. A spot with no resolvable ground is
+        ///     refused (false) instead of spawning at y = 0, so the planner backs off and retries.
+        /// </summary>
+        private static bool TryResolveSpawnPosition(float x, float z, out Vector3 position)
+        {
+            position = default;
+
+            var query = new Vector3(x, GroundQueryHeightMeters, z);
+            if (!UnitNavUtils.TryResolveGroundReferenceY(query, out var groundY)) return false;
+            if (!float.IsFinite(groundY)) return false;
+
+            position = new Vector3(x, groundY, z);
+            return true;
+        }
+
+        /// <summary>
+        ///     Rejects a body the host left away from its wanted XZ. It goes back to the pool before any
+        ///     population id is written, so nothing tracks it; the planner retries later.
+        /// </summary>
+        private bool TryAcceptSpawn(ZombieController zombie, float wantedX, float wantedZ)
+        {
+            if (zombie == null) return false;
+
+            var actual = zombie.transform.position;
+            if (PopulationSpawnPlacement.IsPlacedAt(wantedX, wantedZ, actual.x, actual.z)) return true;
+
+            _spawner.ReturnToPool(zombie);
+            LogPlacementMissOnce(wantedX, wantedZ, actual.x, actual.z);
+            return false;
         }
 
         public bool TryDespawn(int personIndex, out float x, out float z)
@@ -147,6 +197,44 @@ namespace Zombera.World.Population
             bus.Unsubscribe<UnitDeathEvent>(OnUnitDeath);
             bus.Unsubscribe<UnitCollapsedEvent>(OnUnitCollapsed);
             bus.Unsubscribe<UnitTurnedEvent>(OnUnitTurned);
+        }
+
+        /// <summary>
+        ///     Resolves the zombie prefab for a crowd catalog id. The crowd id is the civilian prefab name
+        ///     ("Civilian_&lt;race&gt;_&lt;seed&gt;"), so it is mapped to the zombie catalog's id first; a
+        ///     mapped id that still does not resolve stays a refusal, never a random body.
+        /// </summary>
+        private bool TryResolveBody(string bodyId, out ZombieController prefab)
+        {
+            prefab = null;
+            if (_spawner == null) return false;
+
+            var zombieBodyId = PopulationBodyIds.ToZombieBodyId(bodyId);
+            if (_spawner.TryResolveUmaBodyById(zombieBodyId, out prefab) && prefab != null) return true;
+
+            prefab = null;
+            LogBodyIdMismatchOnce(bodyId, zombieBodyId);
+            return false;
+        }
+
+        private static void LogBodyIdMismatchOnce(string bodyId, string zombieBodyId)
+        {
+            if (_bodyIdMismatchLogged) return;
+
+            _bodyIdMismatchLogged = true;
+            Debug.LogWarning("[ZombiePopulationMaterializer] no UMA zombie body resolves for '" + bodyId +
+                             "' (zombie body id '" + zombieBodyId + "'); the spawn stays refused.");
+        }
+
+        private static void LogPlacementMissOnce(float wantedX, float wantedZ, float actualX, float actualZ)
+        {
+            if (_placementMissLogged) return;
+
+            _placementMissLogged = true;
+            Debug.LogWarning("[ZombiePopulationMaterializer] spawn landed away from its request: wanted (" +
+                             wantedX.ToString("F1") + ", " + wantedZ.ToString("F1") + "), actual (" +
+                             actualX.ToString("F1") + ", " + actualZ.ToString("F1") +
+                             "); the body was returned to the pool and the spawn stays refused.");
         }
 
         private bool AssignId(ZombieController zombie, int personIndex)
