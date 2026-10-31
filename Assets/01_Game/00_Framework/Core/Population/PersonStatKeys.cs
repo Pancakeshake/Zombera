@@ -58,7 +58,7 @@ namespace Zombera.Core.Population
     /// <summary>
     ///     Every stat key a person's block can carry, in ascending key order. A spec's
     ///     <see cref="PersonStatSpec.Rolled" /> flag says whether <see cref="PersonSkills.Roll" /> draws it.
-    ///     <see cref="PersonSkillBlock" /> has <see cref="SlotCount" /> slots (32) so keys appended after
+    ///     <see cref="PersonSkillBlock" /> has <see cref="SlotCount" /> slots (64) so keys appended after
     ///     <see cref="MaxKey" /> need no storage change; only a key above the slot count would.
     /// </summary>
     public static class PersonStatKeys
@@ -100,11 +100,14 @@ namespace Zombera.Core.Population
         // Claimed by Vehicle Driving in skill-ids.md; 22 is reserved for Landscaping.
         public const int Driving = 23;
 
-        /// <summary>Largest key in the table. 0 = "not a rollable key" once a key is above it.</summary>
-        public const int MaxKey = Driving;
+        /// <summary>Last id claimed by the skill id registry. Keys 24 and 25 belong to Vehicle.</summary>
+        public const int LastClaimedKey = 56;
 
-        /// <summary>Slots in one <see cref="PersonSkillBlock" /> — 32 keys of 8 bits, i.e. 32 bytes.</summary>
-        public const int SlotCount = 32;
+        /// <summary>Largest key in the table. 0 = "not a rollable key" once a key is above it.</summary>
+        public const int MaxKey = LastClaimedKey;
+
+        /// <summary>Slots in one <see cref="PersonSkillBlock" /> — 64 keys of 8 bits, i.e. 64 bytes.</summary>
+        public const int SlotCount = 64;
 
         /// <summary>Highest level a slot can carry (one byte per slot, so 100 fits with room to spare).</summary>
         public const int MaxLevel = 100;
@@ -132,10 +135,45 @@ namespace Zombera.Core.Population
             new PersonStatSpec(Charm, PersonStatTier.Skill, "Charm"),
             new PersonStatSpec(Intimidation, PersonStatTier.Skill, "Intimidation"),
             new PersonStatSpec(Takedown, PersonStatTier.Skill, "Takedown"),
-            new PersonStatSpec(Driving, PersonStatTier.Skill, "Driving", rolled: false)
+            new PersonStatSpec(Driving, PersonStatTier.Skill, "Driving", rolled: false),
+
+            // Claimed ids 26-56 stay out of UnitStatKey until their gameplay lands, but the block
+            // reserves a slot for each now so a person can carry it without a storage change.
+            // 22, 24 and 25 are deliberately absent: Landscaping is reserved, and Vehicle owns 24/25.
+            new PersonStatSpec(26, PersonStatTier.Skill, "Pistols", rolled: false),
+            new PersonStatSpec(27, PersonStatTier.Skill, "Rifles", rolled: false),
+            new PersonStatSpec(28, PersonStatTier.Skill, "Shotguns", rolled: false),
+            new PersonStatSpec(29, PersonStatTier.Skill, "Blades", rolled: false),
+            new PersonStatSpec(30, PersonStatTier.Skill, "Blunt", rolled: false),
+            new PersonStatSpec(31, PersonStatTier.Skill, "Polearms", rolled: false),
+            new PersonStatSpec(32, PersonStatTier.Skill, "Unarmed", rolled: false),
+            new PersonStatSpec(33, PersonStatTier.Skill, "Archery", rolled: false),
+            new PersonStatSpec(34, PersonStatTier.Skill, "Throwing", rolled: false),
+            new PersonStatSpec(35, PersonStatTier.Skill, "ShieldUse", rolled: false),
+            new PersonStatSpec(36, PersonStatTier.Skill, "DualWielding", rolled: false),
+            new PersonStatSpec(37, PersonStatTier.Skill, "Riding", rolled: false),
+            new PersonStatSpec(38, PersonStatTier.Skill, "Explosives", rolled: false),
+            new PersonStatSpec(39, PersonStatTier.Skill, "Carpentry", rolled: false),
+            new PersonStatSpec(40, PersonStatTier.Skill, "Masonry", rolled: false),
+            new PersonStatSpec(41, PersonStatTier.Skill, "Weaponsmithing", rolled: false),
+            new PersonStatSpec(42, PersonStatTier.Skill, "Armoursmithing", rolled: false),
+            new PersonStatSpec(43, PersonStatTier.Skill, "Gunsmithing", rolled: false),
+            new PersonStatSpec(44, PersonStatTier.Skill, "Tailoring", rolled: false),
+            new PersonStatSpec(45, PersonStatTier.Skill, "Leatherworking", rolled: false),
+            new PersonStatSpec(46, PersonStatTier.Skill, "Chemistry", rolled: false),
+            new PersonStatSpec(47, PersonStatTier.Skill, "Farming", rolled: false),
+            new PersonStatSpec(48, PersonStatTier.Skill, "Hunting", rolled: false),
+            new PersonStatSpec(49, PersonStatTier.Skill, "Fishing", rolled: false),
+            new PersonStatSpec(50, PersonStatTier.Skill, "Woodcutting", rolled: false),
+            new PersonStatSpec(51, PersonStatTier.Skill, "Mining", rolled: false),
+            new PersonStatSpec(52, PersonStatTier.Skill, "Taming", rolled: false),
+            new PersonStatSpec(53, PersonStatTier.Skill, "Swimming", rolled: false),
+            new PersonStatSpec(54, PersonStatTier.Skill, "Lockpicking", rolled: false),
+            new PersonStatSpec(55, PersonStatTier.Skill, "Disguise", rolled: false),
+            new PersonStatSpec(56, PersonStatTier.Skill, "Music", rolled: false)
         };
 
-        /// <summary>Number of keys in the table (currently 22), rolled or not.</summary>
+        /// <summary>Number of keys in the table, rolled or not.</summary>
         public static int Count => Specs.Length;
 
         /// <summary>Number of keys in one tier, rolled or not. For the specialty rule use <see cref="CountRolled" />.</summary>

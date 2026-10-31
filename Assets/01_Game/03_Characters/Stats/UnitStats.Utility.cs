@@ -12,9 +12,9 @@ namespace Zombera.Characters
         // to be re-cut as the design moves, and a case missing from these switches must be a loud
         // failure rather than a silent miss.
         //
-        // Every switch below ends in a throw. That is deliberate — the previous revision of this
-        // file was correct in this respect, and the one place that undermined it was
-        // TryGetProgressionParameters, which swallowed the throw. See the note there.
+        // Every named switch below ends in a throw. The ref accessors' default arms first resolve a
+        // table row, so an extended key returns its array element and every unknown key still throws.
+        // TryGetProgressionParameters used to swallow that throw; see the note there.
 
         private ref int GetLevelRef(UnitStatKey key)
         {
@@ -51,7 +51,14 @@ namespace Zombera.Characters
                         "UnitStatKey.Toughness is a reserved slot and has no stored level. " +
                         "Read the derived value from GetToughnessDamageReduction() instead.");
 
-                default: throw new ArgumentOutOfRangeException(nameof(key));
+                default:
+                    if (UnitStatCatalog.TryGetExtendedIndex(key, out var index))
+                    {
+                        EnsureExtendedStore();
+                        return ref _extendedLevels[index];
+                    }
+
+                    throw new ArgumentOutOfRangeException(nameof(key));
             }
         }
 
@@ -85,7 +92,14 @@ namespace Zombera.Characters
                     throw new InvalidOperationException(
                         "UnitStatKey.Toughness is a reserved slot and accrues no experience.");
 
-                default: throw new ArgumentOutOfRangeException(nameof(key));
+                default:
+                    if (UnitStatCatalog.TryGetExtendedIndex(key, out var index))
+                    {
+                        EnsureExtendedStore();
+                        return ref _extendedExperience[index];
+                    }
+
+                    throw new ArgumentOutOfRangeException(nameof(key));
             }
         }
 
@@ -94,7 +108,7 @@ namespace Zombera.Characters
         /// <summary>Raw level for any stat, including the tier-agnostic ones the UI iterates.</summary>
         public int GetStatLevel(UnitStatKey key)
         {
-            return GetLevelRef(key);
+            return ReadLevel(key);
         }
 
         public int GetAttributeLevel(UnitAttributeType attribute)
@@ -104,7 +118,7 @@ namespace Zombera.Characters
 
         public float GetStatExperience(UnitStatKey key)
         {
-            return GetExperienceRef(key);
+            return ReadExperience(key);
         }
 
         // ── Progression constants ────────────────────────────────────────────────────────────
@@ -193,7 +207,7 @@ namespace Zombera.Characters
         /// <summary>Normalized 0-1 progression for any stat, for curve-driven effects.</summary>
         private float StatT(UnitStatKey key)
         {
-            return SkillT(GetLevelRef(key));
+            return SkillT(ReadLevel(key));
         }
 
         private bool TryGetProgressionParameters(
@@ -216,8 +230,8 @@ namespace Zombera.Characters
                 return false;
             }
 
-            level = GetLevelRef(key);
-            currentXp = GetExperienceRef(key);
+            level = ReadLevel(key);
+            currentXp = ReadExperience(key);
             var (b, g) = GetProgressionConstants(key);
             baseReq = b;
             growthPerLevel = g;
@@ -390,9 +404,8 @@ namespace Zombera.Characters
             // P2 / PLAN §3 decision 1: Shooting, Melee and Strength share the approved front-loaded
             // curve. Strength is deliberately on the same curve (§4: "same curve as Melee/Shooting").
             // Driving joins them per the Driving design: its levels use the same front-loaded curve.
-            // The legacy AttributeConfiguration curve is bypassed for these four keys only.
-            if (key is UnitStatKey.Shooting or UnitStatKey.Melee or UnitStatKey.Strength or UnitStatKey.Driving)
-                return SkillXpCost.XpToNext(clampedLevel);
+            // A table row opts in with sharedXpCurve: true, so combat specialities use it too.
+            if (UsesSharedXpCurve(key)) return SkillXpCost.XpToNext(clampedLevel);
 
             if (attributeConfiguration != null)
                 return attributeConfiguration.EvaluateXpRequirement(
@@ -406,6 +419,14 @@ namespace Zombera.Characters
             return Mathf.Max(0f, baseReq + (clampedLevel - MinSkillLevel) * growthPerLevel);
         }
 
+        private static bool UsesSharedXpCurve(UnitStatKey key)
+        {
+            if (key is UnitStatKey.Shooting or UnitStatKey.Melee or UnitStatKey.Strength or UnitStatKey.Driving)
+                return true;
+
+            return UnitStatCatalog.TryGetDefinition(key, out var definition) && definition.UsesSharedXpCurve;
+        }
+
         /// <summary>
         ///     Clamps every trainable stat into range.
         /// </summary>
@@ -417,12 +438,17 @@ namespace Zombera.Characters
         /// </remarks>
         private void ClampSkillsToBounds()
         {
-            var keys = UnitStatCatalog.TrainableStatKeys;
+            var keys = UnitStatCatalog.NamedTrainableStatKeys;
             for (var i = 0; i < keys.Length; i++)
             {
                 ref var val = ref GetLevelRef(keys[i]);
                 val = Mathf.Clamp(val, MinSkillLevel, MaxSkillLevel);
             }
+
+            if (_extendedLevels == null) return;
+
+            for (var i = 0; i < _extendedLevels.Length; i++)
+                _extendedLevels[i] = Mathf.Clamp(_extendedLevels[i], MinSkillLevel, MaxSkillLevel);
         }
 
         private void AutoResolveReferences()

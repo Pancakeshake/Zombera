@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Offline skills lab. Links the real stat, catalog, population and save-mapping sources plus the
+    EditMode tests under Assets/Tests, and swaps UnityEngine for the managed shims in Shims/.
+    Never writes under Assets. Run with:
+      dotnet test Zombera.SkillsTests.csproj
+    Override the checkout with -p:SkillsSourceRoot=<tree holding Assets\...>.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.SkillsTests</RootNamespace>
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649;CS0414</NoWarn>
+    <SkillsSourceRoot Condition="'$(SkillsSourceRoot)' == ''">..\..\..</SkillsSourceRoot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\03_Characters\Stats\UnitStats*.cs" Link="Linked\Stats\%(Filename)%(Extension)" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\03_Characters\Stats\UnitStatTypes.cs" Link="Linked\Stats\UnitStatTypes.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\03_Characters\Stats\UnitStatCatalog*.cs" Link="Linked\Stats\%(Filename)%(Extension)" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\03_Characters\Stats\UnitStatDefinition*.cs" Link="Linked\Stats\%(Filename)%(Extension)" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\03_Characters\Stats\AttributeConfiguration.cs" Link="Linked\Stats\AttributeConfiguration.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\SkillXpCost.cs" Link="Linked\Core\SkillXpCost.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs" Link="Linked\Core\SkillProgressionCurve.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\TargetXpFalloff.cs" Link="Linked\Core\TargetXpFalloff.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\SpecialityRules.cs" Link="Linked\Core\SpecialityRules.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonStatKeys.cs" Link="Linked\Population\PersonStatKeys.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonSkillBlock.cs" Link="Linked\Population\PersonSkillBlock.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonSkills.cs" Link="Linked\Population\PersonSkills.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonSeed.cs" Link="Linked\Population\PersonSeed.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\02_World\Population\Scripts\Model\PopulationIds.cs" Link="Linked\Population\PopulationIds.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\PlayerSaveData.cs" Link="Linked\SaveData\PlayerSaveData.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\FormationSaveData.cs" Link="Linked\SaveData\FormationSaveData.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\02_World\SaveIntegration\PlayerSaveProvider.Stats.cs" Link="Linked\SaveData\PlayerSaveProvider.Stats.cs" />
+
+    <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Skills\UnitStatsSaveTests.cs" Link="Tests\UnitStatsSaveTests.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Skills\ExtendedStatStoreTests.cs" Link="Tests\ExtendedStatStoreTests.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Skills\UnitStatDefinitionTests.cs" Link="Tests\UnitStatDefinitionTests.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Population\PersonStatKeysTests.cs" Link="Tests\PersonStatKeysTests.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Population\PersonSkillsTests.cs" Link="Tests\PersonSkillsTests.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\Tests\Editor\WorldSessionLoad\UnitStatCatalogTests.cs" Link="Tests\UnitStatCatalogTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Shims\*.cs" />
+  </ItemGroup>
+
+</Project>

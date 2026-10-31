@@ -10,18 +10,18 @@ namespace Zombera.Characters
 
         public int GetSkillLevel(UnitSkillType skillType)
         {
-            return GetLevelRef(skillType.ToStatKey());
+            return ReadLevel(skillType.ToStatKey());
         }
 
         public float GetCurrentExperience(UnitSkillType skillType)
         {
-            return GetExperienceRef(skillType.ToStatKey());
+            return ReadExperience(skillType.ToStatKey());
         }
 
         public float GetExperienceRequiredForNextLevel(UnitSkillType skillType)
         {
             var key = skillType.ToStatKey();
-            return GetXpRequiredForLevel(key, GetLevelRef(key));
+            return GetXpRequiredForLevel(key, ReadLevel(key));
         }
 
         /// <summary>
@@ -42,7 +42,7 @@ namespace Zombera.Characters
         public int GetStatValue(UnitStatKey key)
         {
             var bonus = _equipmentBonuses.GetValueOrDefault(key);
-            return Mathf.Clamp(GetLevelRef(key) + bonus, MinSkillLevel, MaxSkillLevel);
+            return Mathf.Clamp(ReadLevel(key) + bonus, MinSkillLevel, MaxSkillLevel);
         }
 
         public void AddEquipmentBonus(UnitStatKey stat, int flat)
@@ -93,7 +93,7 @@ namespace Zombera.Characters
         public float GetStatExperienceRequiredForNextLevel(UnitStatKey key)
         {
             if (!UnitStatCatalog.IsTrainable(key)) return 0f;
-            return GetXpRequiredForLevel(key, GetLevelRef(key));
+            return GetXpRequiredForLevel(key, ReadLevel(key));
         }
 
         // ── Generic write path ───────────────────────────────────────────────────────────────
@@ -101,6 +101,8 @@ namespace Zombera.Characters
         public void SetStat(UnitStatKey key, int value)
         {
             var clampedValue = Mathf.Clamp(value, MinSkillLevel, MaxSkillLevel);
+            if (CanSkipExtendedWrite(key, clampedValue, 0f)) return;
+
             ref var level = ref GetLevelRef(key);
 
             if (level == clampedValue) return;
@@ -124,6 +126,8 @@ namespace Zombera.Characters
                 clampedXp = maxXpForLevel > 0f ? Mathf.Clamp(clampedXp, 0f, maxXpForLevel - 0.0001f) : 0f;
             }
 
+            if (CanSkipExtendedWrite(key, clampedLevel, clampedXp)) return;
+
             ref var currentLevel = ref GetLevelRef(key);
             ref var currentXpField = ref GetExperienceRef(key);
 
@@ -132,6 +136,14 @@ namespace Zombera.Characters
             currentXpField = clampedXp;
 
             if (changed) RecomputeHealthIfScaling(key);
+        }
+
+        private bool CanSkipExtendedWrite(UnitStatKey key, int level, float experience)
+        {
+            return !HasExtendedStore
+                   && level == MinSkillLevel
+                   && experience <= 0f
+                   && UnitStatCatalog.IsExtended(key);
         }
 
         public void SetSkill(UnitSkillType skillType, int value)
@@ -164,13 +176,14 @@ namespace Zombera.Characters
         /// </remarks>
         public void ResetAllSkillsToLevelOne()
         {
-            var keys = UnitStatCatalog.TrainableStatKeys;
+            var keys = UnitStatCatalog.NamedTrainableStatKeys;
             for (var i = 0; i < keys.Length; i++)
             {
                 GetLevelRef(keys[i]) = MinSkillLevel;
                 GetExperienceRef(keys[i]) = 0f;
             }
 
+            ResetExtendedStats();
             ApplyAllHealthBonuses(false);
         }
 
@@ -199,14 +212,15 @@ namespace Zombera.Characters
                 return;
             }
 
-            ref var level = ref GetLevelRef(key);
-            if (level >= MaxSkillLevel)
+            var currentLevel = ReadLevel(key);
+            if (currentLevel >= MaxSkillLevel)
             {
-                LogXpDebug(key, $"SKIP add XP at max level {level}");
+                LogXpDebug(key, $"SKIP add XP at max level {currentLevel}");
                 return;
             }
 
             var (baseReq, growth) = GetProgressionConstants(key);
+            ref var level = ref GetLevelRef(key);
             AddExperience(key, ref GetExperienceRef(key), ref level, amount,
                 baseReq, growth,
                 _ => RecomputeHealthIfScaling(key));
@@ -247,8 +261,8 @@ namespace Zombera.Characters
 
         public float GetTotalStatExperienceEarned(UnitStatKey key)
         {
-            var level = GetLevelRef(key);
-            var currentXp = GetExperienceRef(key);
+            var level = ReadLevel(key);
+            var currentXp = ReadExperience(key);
             var (baseReq, growthPerLevel) = GetProgressionConstants(key);
 
             var spentXp = 0f;

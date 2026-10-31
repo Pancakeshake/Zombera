@@ -303,10 +303,8 @@ namespace Zombera.UI
         ///     Explains how a stat is trained.
         /// </summary>
         /// <remarks>
-        ///     Deliberately has NO catch-all arm. The previous revision ended in
-        ///     <c>_ =&gt; "Perform actions related to this skill."</c>, which meant a newly added stat
-        ///     silently rendered placeholder text instead of failing the build. Exhaustive coverage
-        ///     makes the compiler point at this method instead.
+        ///     The discard arm covers table rows only; a named stat still gets compiler coverage from
+        ///     the named arms, and <c>UnitStatDefinitionTests</c> replaces that warning for rows.
         ///     <para>
         ///         PUBLIC so <c>WorldHudPrefabSquadPanelPatch</c> can seed the skill modal's preview text from
         ///         the same source the runtime uses. A copy of these strings in the patch would drift, and a
@@ -348,7 +346,8 @@ namespace Zombera.UI
                 UnitStatKey.Driving => "How to level: Drive vehicles at speed, keep clean high-speed runs and hotwire parked cars.",
 
                 // ── Derived ────────────────────────────────────────────────────────────────
-                UnitStatKey.Toughness => "Derived from Constitution — not trained directly."
+                UnitStatKey.Toughness => "Derived from Constitution — not trained directly.",
+                _ => UnitStatCatalog.GetHowToLevel(statKey)
             };
         }
 
@@ -356,9 +355,9 @@ namespace Zombera.UI
         ///     Describes what a stat currently does to gameplay.
         /// </summary>
         /// <remarks>
-        ///     Also has no catch-all, for the same reason as <see cref="GetHowToLevelText" />. Where an
-        ///     effect is declared but no system consumes it yet, this says so rather than implying the
-        ///     number does something.
+        ///     The discard arm covers table rows only, the same rule as <see cref="GetHowToLevelText" />.
+        ///     Where an effect is declared but no system consumes it yet, the text says so rather than
+        ///     implying the number does something.
         ///     <para>
         ///         PUBLIC so the prefab patch can seed the modal preview with real computed values by passing a
         ///         throwaway level-1 <see cref="UnitStats" />. <paramref name="unit" /> may be null; only the
@@ -411,7 +410,8 @@ namespace Zombera.UI
                     GetDrivingEffectsText(stats.GetStatLevel(UnitStatKey.Driving)),
 
                 UnitStatKey.Toughness =>
-                    $"Effects: {stats.GetToughnessDamageReduction() * 100f:0.#}% incoming damage reduction, derived from Constitution."
+                    $"Effects: {stats.GetToughnessDamageReduction() * 100f:0.#}% incoming damage reduction, derived from Constitution.",
+                _ => "Effects: " + UnitStatCatalog.GetBlurb(statKey)
             };
         }
 

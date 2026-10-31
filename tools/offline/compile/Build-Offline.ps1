@@ -78,6 +78,7 @@ if (-not $NetFrameworkRoot) {
 # Test asmdefs have no Unity csproj; they borrow an existing EditMode test csproj's
 # engine/editor/nunit/TestRunner references and add their asmdef references by name.
 $Targets = @(
+    @{ Name = 'Zombera.Core';            Template = 'Zombera.Core.csproj';            Root = 'Assets\01_Game\00_Framework\Core';      Asmdef = $null },
     @{ Name = 'Zombera.Gameplay';        Template = 'Zombera.Gameplay.csproj';        Root = 'Assets\01_Game';                       Asmdef = $null },
     @{ Name = 'Zombera.AI';              Template = 'Zombera.AI.csproj';              Root = 'Assets\01_Game\00_Framework\AI';       Asmdef = $null },
     @{ Name = 'Zombera.World.City';      Template = 'Zombera.World.City.csproj';      Root = 'Assets\01_Game\02_World\CityPipeline'; Asmdef = $null },
@@ -86,7 +87,10 @@ $Targets = @(
     @{ Name = 'Zombera.Editor';          Template = 'Zombera.Editor.csproj';          Root = 'Assets\Editor';                        Asmdef = $null },
     @{ Name = 'Zombera.Tests.Outbreak';  Template = 'Zombera.Tests.BathroomLayout.csproj'; Root = 'Assets\Tests\EditMode\Outbreak';  Asmdef = 'Zombera.Tests.Outbreak' },
     @{ Name = 'Zombera.Tests.Traffic';   Template = 'Zombera.Tests.BathroomLayout.csproj'; Root = 'Assets\Tests\EditMode\Traffic';   Asmdef = 'Zombera.Tests.Traffic' },
-    @{ Name = 'Zombera.Tests.Save';      Template = 'Zombera.Tests.BathroomLayout.csproj'; Root = 'Assets\Tests\EditMode\Save';      Asmdef = 'Zombera.Tests.Save' }
+    @{ Name = 'Zombera.Tests.Save';      Template = 'Zombera.Tests.BathroomLayout.csproj'; Root = 'Assets\Tests\EditMode\Save';      Asmdef = 'Zombera.Tests.Save' },
+    @{ Name = 'Zombera.Tests.Skills';    Template = 'Zombera.Tests.BathroomLayout.csproj'; Root = 'Assets\Tests\EditMode\Skills';    Asmdef = 'Zombera.Tests.Skills' },
+    @{ Name = 'Zombera.Tests.Population'; Template = 'Zombera.Tests.BathroomLayout.csproj'; Root = 'Assets\Tests\EditMode\Population'; Asmdef = 'Zombera.Tests.Population' },
+    @{ Name = 'Zombera.Tests.WorldSessionLoad'; Template = 'Zombera.Tests.BathroomLayout.csproj'; Root = 'Assets\Tests\Editor\WorldSessionLoad'; Asmdef = 'Zombera.Tests.WorldSessionLoad' }
 )
 
 $script:MsbuildNs = 'http://schemas.microsoft.com/developer/msbuild/2003'

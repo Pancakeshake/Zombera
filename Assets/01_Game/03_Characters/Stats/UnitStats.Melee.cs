@@ -1,5 +1,7 @@
 // Scope: Melee P2 confirmed-hit / kill / takedown XP. One Record API for both melee and Shooting;
 // per-skill 8-target falloff lives here so a caller cannot award without it.
+using System.Collections.Generic;
+
 namespace Zombera.Characters
 {
     public sealed partial class UnitStats
@@ -10,6 +12,10 @@ namespace Zombera.Characters
         private readonly TargetXpFalloff _shootingFalloff = new();
         private readonly TargetXpFalloff _strengthFalloff = new();
 
+        // Extended owners and bases without a named ring share this lazily created map. It stays null
+        // until the first such hit, so a unit that never touches a table row allocates nothing.
+        private Dictionary<UnitStatKey, TargetXpFalloff> _extendedFalloffs;
+
         private const float MeleeTakedownAssassinateXp = 10f;
         private const float MeleeTakedownKnockoutXp = 6f;
 
@@ -17,8 +23,9 @@ namespace Zombera.Characters
         ///     Records ONE confirmed hit and returns the XP actually awarded (after the per-target ring).
         /// </summary>
         /// <param name="skill">
-        ///     The stat to train. Melee, Shooting and Strength are accepted; other stats return 0 so a
-        ///     caller cannot use this path to bypass their own trigger.
+        ///     The stat to train. Melee, Shooting and Strength are accepted, as is any table row (which
+        ///     also pays its base); other named stats return 0 so a caller cannot use this path to
+        ///     bypass their own trigger.
         /// </param>
         /// <param name="targetId">Instance id of the damaged unit.</param>
         /// <param name="targetEligible">
@@ -32,28 +39,51 @@ namespace Zombera.Characters
         {
             if (!targetEligible || baseXp <= 0f) return 0f;
 
-            var falloff = FalloffFor(skill);
+            var owner = ResolveFalloffOwner(skill);
+            if (!IsAcceptedHitOwner(owner, skill)) return 0f;
+
+            var falloff = FalloffFor(owner);
             if (falloff == null) return 0f;
 
             var awarded = baseXp * falloff.NextMultiplier(targetId, nowSeconds);
             if (awarded <= 0f) return 0f;
 
-            AddExperienceInternal(skill, awarded);
+            AddExperienceInternal(owner, awarded);
+            if (skill != owner) AddExperienceInternal(skill, awarded);
             return awarded;
+        }
+
+        private static UnitStatKey ResolveFalloffOwner(UnitStatKey skill)
+        {
+            return UnitStatCatalog.TryGetBase(skill, out var baseKey) ? baseKey : skill;
+        }
+
+        private static bool IsAcceptedHitOwner(UnitStatKey owner, UnitStatKey skill)
+        {
+            if (owner is UnitStatKey.Melee or UnitStatKey.Shooting or UnitStatKey.Strength) return true;
+            return UnitStatCatalog.IsExtended(skill);
         }
 
         /// <summary>
         ///     Records the lethal application only. Kill XP is flat (it is not a hit the ring should
         ///     diminish) and pays once because the caller reaches it only on the killing application.
+        ///     A table row also pays its base; other named stats still return 0.
         /// </summary>
         public float RecordKill(UnitStatKey skill, int targetId, bool targetEligible, float baseXp,
             float nowSeconds)
         {
             if (!targetEligible || baseXp <= 0f) return 0f;
-            if (skill is not (UnitStatKey.Melee or UnitStatKey.Shooting or UnitStatKey.Strength)) return 0f;
+            if (!IsAcceptedKillStat(skill)) return 0f;
 
+            if (UnitStatCatalog.TryGetBase(skill, out var baseKey)) AddExperienceInternal(baseKey, baseXp);
             AddExperienceInternal(skill, baseXp);
             return baseXp;
+        }
+
+        private static bool IsAcceptedKillStat(UnitStatKey skill)
+        {
+            return skill is UnitStatKey.Melee or UnitStatKey.Shooting or UnitStatKey.Strength
+                   || UnitStatCatalog.IsExtended(skill);
         }
 
         /// <summary>Successful takedown XP: +10 Melee assassinate, +6 Melee knockout (PLAN §5).</summary>
@@ -64,9 +94,9 @@ namespace Zombera.Characters
             return award;
         }
 
-        private TargetXpFalloff FalloffFor(UnitStatKey skill)
+        private TargetXpFalloff FalloffFor(UnitStatKey owner)
         {
-            switch (skill)
+            switch (owner)
             {
                 case UnitStatKey.Melee:
                     return _meleeFalloff;
@@ -75,8 +105,18 @@ namespace Zombera.Characters
                 case UnitStatKey.Strength:
                     return _strengthFalloff;
                 default:
-                    return null;
+                    return GetExtendedFalloff(owner);
             }
+        }
+
+        private TargetXpFalloff GetExtendedFalloff(UnitStatKey owner)
+        {
+            _extendedFalloffs ??= new Dictionary<UnitStatKey, TargetXpFalloff>();
+            if (_extendedFalloffs.TryGetValue(owner, out var falloff)) return falloff;
+
+            falloff = new TargetXpFalloff();
+            _extendedFalloffs.Add(owner, falloff);
+            return falloff;
         }
     }
 }

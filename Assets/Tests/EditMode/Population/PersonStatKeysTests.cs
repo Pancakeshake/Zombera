@@ -75,14 +75,24 @@ namespace Zombera.Tests.Population
             }
 
             var inEnum = 0;
+            var ahead = 0;
             for (var i = 0; i < PersonStatKeys.Count; i++)
             {
-                if (Enum.IsDefined(typeof(UnitStatKey), PersonStatKeys.Spec(i).Key)) inEnum++;
+                var key = PersonStatKeys.Spec(i).Key;
+                if (Enum.IsDefined(typeof(UnitStatKey), key))
+                {
+                    inEnum++;
+                    continue;
+                }
+
+                // A row may be ahead of the enum once it is a claimed table id. Any enum member
+                // that catches up later is covered by the loop above and needs no edit here.
+                if (key >= UnitStatCatalog.FirstExtendedKey) ahead++;
             }
 
             Assert.That(inEnum, Is.EqualTo(expected), "one table row per current, non-retired UnitStatKey");
-            Assert.That(PersonStatKeys.Count, Is.EqualTo(expected + PendingKeys.Length),
-                "the table is every current key plus the explicit pending set");
+            Assert.That(PersonStatKeys.Count, Is.EqualTo(expected + PendingKeys.Length + ahead),
+                "the table is every current key plus the explicit pending set and claimed table rows");
         }
 
         [Test]
@@ -100,11 +110,13 @@ namespace Zombera.Tests.Population
                 Assert.That(string.IsNullOrEmpty(spec.Name), Is.False, "PendingKeys entry " + key + " needs a name");
             }
 
-            // The set is exact in both directions: a table key the enum does not know must be listed above.
+            // The set is exact in both directions: a table key the enum does not know is either a
+            // claimed table row (>= 26) or must be listed in PendingKeys.
             for (var i = 0; i < PersonStatKeys.Count; i++)
             {
                 var key = PersonStatKeys.Spec(i).Key;
                 if (Enum.IsDefined(typeof(UnitStatKey), key)) continue;
+                if (key >= UnitStatCatalog.FirstExtendedKey) continue;
                 Assert.That(Array.IndexOf(PendingKeys, key), Is.GreaterThanOrEqualTo(0),
                     "table key " + key + " is not in UnitStatKey and is not listed in PendingKeys");
             }
@@ -145,8 +157,9 @@ namespace Zombera.Tests.Population
                            CountPending(PersonStatTier.Attribute)));
             Assert.That(PersonStatKeys.CountOf(PersonStatTier.Skill),
                 Is.EqualTo(Enum.GetValues(typeof(UnitSkillType)).Length +
-                           CountPending(PersonStatTier.Skill)),
-                "current skills + the explicit pending skills");
+                           CountPending(PersonStatTier.Skill) +
+                           CountAhead(PersonStatTier.Skill)),
+                "current skills + the explicit pending skills + claimed rows ahead of the enum");
         }
 
         [Test]
@@ -172,24 +185,66 @@ namespace Zombera.Tests.Population
         {
             Assert.That(PersonStatKeys.Driving, Is.EqualTo(23),
                 "Vehicle Driving claims 23 in skill-ids.md; 22 is reserved for Landscaping");
-            Assert.That(PersonStatKeys.MaxKey, Is.EqualTo(PersonStatKeys.Driving));
+            Assert.That(PersonStatKeys.MaxKey, Is.EqualTo(PersonStatKeys.LastClaimedKey));
             Assert.That(PersonStatKeys.MaxKey, Is.LessThan(PersonStatKeys.SlotCount));
             Assert.That(PersonStatKeys.TryGetSpec(22, out _), Is.False, "22 must stay free for Landscaping");
-            Assert.That(PersonStatKeys.Spec(PersonStatKeys.Count - 1).Key, Is.EqualTo(PersonStatKeys.Driving),
-                "Driving is appended at the end, never inserted between existing rows");
-            Assert.That(PersonStatKeys.IsRollable(PersonStatKeys.Driving), Is.False,
-                "Driving is player-trained, so the NPC roll must not draw it");
 
             Assert.That(PersonStatKeys.TryGetSpec(PersonStatKeys.Driving, out var spec), Is.True,
                 "Driving must still occupy a table row and a block slot");
             Assert.That(spec.Tier, Is.EqualTo(PersonStatTier.Skill));
             Assert.That(spec.Rolled, Is.False);
-            Assert.That(PersonStatKeys.CountRolled(PersonStatTier.Skill),
-                Is.EqualTo(PersonStatKeys.CountOf(PersonStatTier.Skill) - 1),
-                "Driving is the only skill the roll skips");
+
+            // Data-driven so Vehicle's Electrician 24 and Smithing 25 keep passing: every row below
+            // Driving is rolled, every row at Driving or above is not.
+            for (var i = 0; i < PersonStatKeys.Count; i++)
+            {
+                var row = PersonStatKeys.Spec(i);
+                Assert.That(row.Rolled, Is.EqualTo(row.Key < PersonStatKeys.Driving),
+                    "row " + row.Name + " (" + row.Key + ") has the wrong roll flag");
+            }
+
             Assert.That(PersonStatKeys.CountRolled(PersonStatTier.Attribute),
                 Is.EqualTo(PersonStatKeys.CountOf(PersonStatTier.Attribute)),
                 "every attribute is still rolled");
+        }
+
+        [Test]
+        public void BlockCoversKeysUpToSixtyThreeAndIgnoresOutOfRange()
+        {
+            foreach (var key in new[] { 26, 32, 56, 63 })
+            {
+                var block = default(PersonSkillBlock).WithLevel(key, 50 + key % 50);
+                Assert.That(block[key], Is.EqualTo(50 + key % 50), "key " + key + " must round-trip");
+            }
+
+            var original = default(PersonSkillBlock).WithLevel(26, 42);
+            Assert.That(original.WithLevel(64, 99), Is.EqualTo(original), "key 64 is out of range");
+            Assert.That(original.WithLevel(-1, 99), Is.EqualTo(original), "negative keys are ignored");
+            Assert.That(original[64], Is.Zero);
+            Assert.That(original[-1], Is.Zero);
+        }
+
+        [Test]
+        public void FourWordConstructorEqualsEightWordWithZeroUpperWordsAndKeepsTheSameHash()
+        {
+            var four = new PersonSkillBlock(1UL, 2UL, 3UL, 4UL);
+            var eight = new PersonSkillBlock(1UL, 2UL, 3UL, 4UL, 0UL, 0UL, 0UL, 0UL);
+
+            Assert.That(four, Is.EqualTo(eight));
+            Assert.That(four.GetHashCode(), Is.EqualTo(eight.GetHashCode()));
+            Assert.That(four.IsEmpty, Is.False);
+        }
+
+        private static int CountAhead(PersonStatTier tier)
+        {
+            var count = 0;
+            for (var i = 0; i < PersonStatKeys.Count; i++)
+            {
+                var spec = PersonStatKeys.Spec(i);
+                if (spec.Tier == tier && spec.Key >= UnitStatCatalog.FirstExtendedKey) count++;
+            }
+
+            return count;
         }
 
         private static int CountPending(PersonStatTier tier)

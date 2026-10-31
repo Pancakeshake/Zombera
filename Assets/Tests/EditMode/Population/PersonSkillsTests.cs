@@ -216,12 +216,36 @@ namespace Zombera.Tests.Population
         }
 
         [Test]
-        public void BlockIsThirtyTwoBytesWithHeadroomOverTheLargestKey()
+        public void BlockIsSixtyFourBytesWithHeadroomOverTheLargestKey()
         {
-            Assert.That(Marshal.SizeOf(typeof(PersonSkillBlock)), Is.EqualTo(32));
+            Assert.That(Marshal.SizeOf(typeof(PersonSkillBlock)), Is.EqualTo(64));
             Assert.That(PersonStatKeys.SlotCount % 8, Is.Zero, "one byte per slot needs whole words");
             Assert.That(PersonStatKeys.SlotCount, Is.GreaterThan(PersonStatKeys.MaxKey),
                 "appending a key needs no storage change until the slot count");
+        }
+
+        [Test]
+        public void RollHashIsFrozenAcrossTheTableAppend()
+        {
+            // Obtained by running this exact loop against f92de5daa with DayOneDump --roll.
+            const ulong baselineHash = 11542255209877004589UL;
+            var hash = 14695981039346656037UL;
+
+            foreach (var seed in new[] { 1, 7, 42 })
+            {
+                for (var person = 0; person < 5000; person++)
+                {
+                    var block = PersonSkills.Roll(person, seed);
+                    for (var key = 0; key <= 23; key++)
+                    {
+                        hash = Fnv1a(hash, (byte)key);
+                        hash = Fnv1a(hash, (byte)block[key]);
+                    }
+                }
+            }
+
+            Assert.That(hash, Is.EqualTo(baselineHash),
+                "the person roll changed for keys 0-23; appending non-rolled rows must consume no stream value");
         }
 
         [Test]
@@ -229,6 +253,12 @@ namespace Zombera.Tests.Population
         {
             Assert.That(PopulationIds.PersonSeed(Seed, 77), Is.EqualTo(PersonSeed.Of(Seed, 77)),
                 "PopulationIds.PersonSeed must forward to the one shared helper");
+        }
+
+        private static ulong Fnv1a(ulong hash, byte value)
+        {
+            hash ^= value;
+            return hash * 1099511628211UL;
         }
 
         private static void AssertSpecialtyBands(PersonSkillBlock block, int person)

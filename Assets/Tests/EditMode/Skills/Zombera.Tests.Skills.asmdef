@@ -2,6 +2,7 @@
   "name": "Zombera.Tests.Skills",
   "rootNamespace": "Zombera.Tests.Skills",
   "references": [
+    "Zombera.Core",
     "Zombera.Gameplay",
     "Zombera.World",
     "UnityEngine.TestRunner",

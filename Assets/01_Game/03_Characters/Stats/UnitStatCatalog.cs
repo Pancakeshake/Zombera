@@ -15,24 +15,23 @@ namespace Zombera.Characters
     ///         <c>for (var i = 0; i &lt;= (int)UnitSkillType.Stealth; i++)</c> — using the last
     ///         member as a numeric upper bound. That silently stops covering the enum the moment a
     ///         member is appended after <c>Stealth</c>, and <c>ClampSkillsToBounds</c> runs in both
-    ///         <c>Awake</c> and <c>OnValidate</c>. The <c>All*</c> arrays below are what those loops
+    ///         <c>Awake</c> and <c>OnValidate</c>. The canonical lists below are what those loops
     ///         iterate instead, so adding a stat cannot silently escape them.
     ///     </para>
     ///     <para>
-    ///         The mapping methods are deliberately written as exhaustive <c>switch</c> expressions
-    ///         with <b>no discard arm</b>. Adding a member to either tier then produces compiler
-    ///         warning CS8509 rather than a silent runtime fallthrough — the whole point, given this
-    ///         codebase's history of effects that were declared and never consumed.
+    ///         The mapping methods are exhaustive for the named keys. The discard arms cover table rows
+    ///         only, so a row needs no compiler warning; <c>UnitStatDefinitionTests</c> replaces that
+    ///         warning for rows and fails when an enum member and the table drift apart.
     ///     </para>
     /// </remarks>
-    public static class UnitStatCatalog
+    public static partial class UnitStatCatalog
     {
         /// <summary>Number of members in <see cref="UnitAttributeType" />.</summary>
         public const int AttributeCount = 5;
 
-        /// <summary>Number of members in <see cref="UnitSkillType" />.</summary>
+        /// <summary>Number of named skills, keys up to 25. Table rows are added separately.</summary>
         /// <remarks>
-        ///     A count of members, NOT a usable upper bound: the skill enum has gaps (13/14 are
+        ///     A count of named members, NOT a usable upper bound: the skill enum has gaps (13/14 are
         ///     reserved for NPC Dialogue's Charm/Intimidation, 16 for Landscaping), so
         ///     <c>(UnitSkillType)SkillCount</c> is not a skill. Iterate <see cref="AllSkillTypes" /> instead,
         ///     never a numeric range.
@@ -40,10 +39,10 @@ namespace Zombera.Characters
         public const int SkillCount = 15;
 
         /// <summary>
-        ///     Every trainable stat, in storage-key order. Excludes the retired
+        ///     Every named trainable stat, in storage-key order. Excludes the retired
         ///     <see cref="UnitStatKey.Toughness" /> slot, which is reserved but no longer leveled.
         /// </summary>
-        public static readonly UnitStatKey[] TrainableStatKeys =
+        public static readonly UnitStatKey[] NamedTrainableStatKeys =
         {
             UnitStatKey.Strength,
             UnitStatKey.Shooting,
@@ -71,6 +70,19 @@ namespace Zombera.Characters
             UnitStatKey.Driving
         };
 
+        /// <summary>
+        ///     Every named trainable stat plus one key per table row. Cached and rebuilt when the table
+        ///     changes, so it never depends on static-initialiser order across the partial files.
+        /// </summary>
+        public static UnitStatKey[] TrainableStatKeys
+        {
+            get
+            {
+                EnsureDefinitions();
+                return _trainableStatKeys;
+            }
+        }
+
         /// <summary>All five attributes. Iterate this, never an enum bound.</summary>
         public static readonly UnitAttributeType[] AllAttributeTypes =
         {
@@ -81,8 +93,8 @@ namespace Zombera.Characters
             UnitAttributeType.Perception
         };
 
-        /// <summary>All fifteen skills. Iterate this, never an enum bound.</summary>
-        public static readonly UnitSkillType[] AllSkillTypes =
+        /// <summary>All fifteen named skills. Table rows are added to the <see cref="AllSkillTypes" /> property.</summary>
+        public static readonly UnitSkillType[] NamedSkillTypes =
         {
             UnitSkillType.Shooting,
             UnitSkillType.Melee,
@@ -100,6 +112,16 @@ namespace Zombera.Characters
             UnitSkillType.Takedown,
             UnitSkillType.Driving
         };
+
+        /// <summary>All named skills plus one per table row, cached like <see cref="TrainableStatKeys" />.</summary>
+        public static UnitSkillType[] AllSkillTypes
+        {
+            get
+            {
+                EnsureDefinitions();
+                return _allSkillTypes;
+            }
+        }
 
         /// <summary>Maps a tier-1 attribute onto its stable storage key.</summary>
         public static UnitStatKey ToStatKey(this UnitAttributeType attribute)
@@ -133,8 +155,17 @@ namespace Zombera.Characters
                 UnitSkillType.Leadership => UnitStatKey.Leadership,
                 UnitSkillType.Thieving => UnitStatKey.Thieving,
                 UnitSkillType.Takedown => UnitStatKey.Takedown,
-                UnitSkillType.Driving => UnitStatKey.Driving
+                UnitSkillType.Driving => UnitStatKey.Driving,
+                _ => ResolveTableSkillStatKey(skill)
             };
+        }
+
+        private static UnitStatKey ResolveTableSkillStatKey(UnitSkillType skill)
+        {
+            var key = (UnitStatKey)((int)skill + 6);
+            if (TryGetDefinition(key, out _)) return key;
+
+            throw new ArgumentOutOfRangeException(nameof(skill), skill, "No stat definition row exists for this skill.");
         }
 
         /// <summary>True when <paramref name="key" /> is one of the five tier-1 attributes.</summary>
@@ -202,7 +233,15 @@ namespace Zombera.Characters
                 case UnitStatKey.Thieving: skill = UnitSkillType.Thieving; return true;
                 case UnitStatKey.Takedown: skill = UnitSkillType.Takedown; return true;
                 case UnitStatKey.Driving: skill = UnitSkillType.Driving; return true;
-                default: skill = default; return false;
+                default:
+                    if (TryGetDefinition(key, out var definition))
+                    {
+                        skill = definition.Skill;
+                        return true;
+                    }
+
+                    skill = default;
+                    return false;
             }
         }
 
@@ -212,7 +251,7 @@ namespace Zombera.Characters
         /// </summary>
         public static string GetDisplayName(UnitStatKey key)
         {
-            return key.ToString();
+            return TryGetDefinition(key, out var definition) ? definition.Name : key.ToString();
         }
 
         /// <summary>
@@ -253,7 +292,8 @@ namespace Zombera.Characters
                 UnitStatKey.Negotiation => FieldCategory,
                 UnitStatKey.Leadership => FieldCategory,
 
-                UnitStatKey.Toughness => DerivedCategory
+                UnitStatKey.Toughness => DerivedCategory,
+                _ => RequireDefinition(key).Category
             };
         }
 
@@ -297,8 +337,15 @@ namespace Zombera.Characters
                 UnitStatKey.Negotiation => "Faction standing gained and trade prices.",
                 UnitStatKey.Leadership => "Squad capacity and command aura.",
 
-                UnitStatKey.Toughness => "Incoming damage reduction. Derived, not trained."
+                UnitStatKey.Toughness => "Incoming damage reduction. Derived, not trained.",
+                _ => RequireDefinition(key).Blurb
             };
+        }
+
+        /// <summary>How the stat is trained. Named text stays on the HUD; table rows read their own row.</summary>
+        public static string GetHowToLevel(UnitStatKey key)
+        {
+            return RequireDefinition(key).HowToLevel;
         }
 
         /// <summary>

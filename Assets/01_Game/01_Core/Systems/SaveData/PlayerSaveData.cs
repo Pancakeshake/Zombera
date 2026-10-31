@@ -103,11 +103,10 @@ namespace Zombera.Core
         // ── Stats appended with the attribute/skill split ────────────────────────────────────
         // These are new in the schema, so they carry no [FormerlySerializedAs].
         //
-        // FRAGILITY, DELIBERATELY GUARDED BY A TEST: this DTO mirrors UnitStatCatalog.TrainableStatKeys
-        // by hand, so a stat added to the catalog without a pair here is silently never saved or
-        // loaded — the failure is invisible in play. UnitStatCatalogTests reflects over these fields
-        // (EveryTrainableStat_HasLevelAndXpFieldsInTheSaveDto) and fails when the two drift apart. If
-        // you add a stat, expect that test to tell you.
+        // FRAGILITY, DELIBERATELY GUARDED BY A TEST: these named fields cover keys up to 25 only.
+        // UnitStatCatalogTests reflects over them (EveryNamedStat_HasLevelAndXpFieldsInTheSaveDto) so a
+        // named stat added without a pair here cannot be silently dropped. Keys from 26 up are covered
+        // by extendedStats below instead; do not add a named field for a table row.
 
         public int perception;
         public float perceptionXp;
@@ -138,5 +137,18 @@ namespace Zombera.Core
         // SetStatProgress clamps it up to MinSkillLevel, so Driving loads at level 1 with 0 XP.
         public int driving;
         public float drivingXp;
+
+        // ── Table-backed stats (keys from 26 up) ────────────────────────────────────────────
+        // Old saves have no extendedStats key; JsonUtility leaves this empty, and every row then
+        // loads at level 1 with 0 XP unless its row has a seed source.
+        public List<ExtendedStatSaveEntry> extendedStats = new();
+    }
+
+    [Serializable]
+    public sealed class ExtendedStatSaveEntry
+    {
+        public int key;
+        public int level;
+        public float xp;
     }
 }

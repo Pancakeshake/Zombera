@@ -10,11 +10,10 @@ namespace Zombera.Systems
         //  Stats + inventory serialization
         // ──────────────────────────────────────────────
         //
-        // The save DTO is name-keyed (JsonUtility + [FormerlySerializedAs]), so these two methods and
-        // UnitStatsSaveData must stay in step with UnitStatCatalog.TrainableStatKeys. A stat missing
-        // from either is silently never persisted — old save files simply load it at MinSkillLevel
-        // because SetStatProgress clamps. UnitStatCatalogTests.EveryTrainableStat_HasLevelAndXpFieldsInTheSaveDto
-        // fails when they drift.
+        // Named keys up to 25 use the name-keyed fields (JsonUtility + [FormerlySerializedAs]); keys
+        // from 26 up use the extendedStats list and the catalog table. A named stat missing from either
+        // path is silently never persisted, so UnitStatCatalogTests.EveryNamedStat_HasLevelAndXpFieldsInTheSaveDto
+        // fails when the named pair drifts.
 
         private static UnitStatsSaveData BuildUnitStatsSaveData(UnitStats stats)
         {
@@ -67,6 +66,7 @@ namespace Zombera.Systems
             data.takedownXp = stats.GetStatExperience(UnitStatKey.Takedown);
             data.driving = stats.Driving;
             data.drivingXp = stats.GetStatExperience(UnitStatKey.Driving);
+            stats.WriteExtendedStats(data.extendedStats);
 
             return data;
         }
@@ -103,6 +103,9 @@ namespace Zombera.Systems
             stats.SetStatProgress(UnitStatKey.Thieving, data.thieving, data.thievingXp);
             stats.SetStatProgress(UnitStatKey.Takedown, data.takedown, data.takedownXp);
             stats.SetStatProgress(UnitStatKey.Driving, data.driving, data.drivingXp);
+
+            // Table-backed stats load after the named stats because a seed source may be a named key.
+            stats.ApplyExtendedStats(data.extendedStats);
 
             // Toughness is deliberately absent: it is derived from Constitution and holds no level.
             // Old saves carry toughness/toughnessXp keys, which JsonUtility ignores.

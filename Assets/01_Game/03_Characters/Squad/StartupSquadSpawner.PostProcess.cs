@@ -115,7 +115,13 @@ namespace Zombera.Characters
             var clampedTier = Mathf.Clamp(tier, UnitStats.MinSkillLevel, UnitStats.MaxSkillLevel);
             var stats = unit.Stats;
             var keys = UnitStatCatalog.TrainableStatKeys;
-            for (var i = 0; i < keys.Length; i++) stats.SetStat(keys[i], clampedTier);
+            for (var i = 0; i < keys.Length; i++)
+            {
+                // A speciality starts at 1; a tier-40 start would stack speciality 40 on base 40.
+                if (UnitStatCatalog.HasBase(keys[i])) continue;
+
+                stats.SetStat(keys[i], clampedTier);
+            }
 
             unit.Health?.ResetHealthToMax();
         }

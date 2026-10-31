@@ -130,7 +130,7 @@ namespace Zombera.Tests.Skills
         [Test]
         public void OldFormatJson_WithoutNewFields_LoadsBothSkillsAtLevelOne()
         {
-            Assert.AreEqual(UnitStatCatalog.TrainableStatKeys.Length - PostSnapshotStatCount, LegacyStats.Length,
+            Assert.AreEqual(UnitStatCatalog.NamedTrainableStatKeys.Length - PostSnapshotStatCount, LegacyStats.Length,
                 "The old-format copy must list every stat that existed before Thieving/Takedown/Driving. " +
                 "Extend UnitStatsSaveDataBeforeThieving and LegacyStats when a stat is appended.");
 
@@ -244,7 +244,6 @@ namespace Zombera.Tests.Skills
             var stats = NewStats();
             // Shared front-loaded curve at level 1: round(6 + 100 * Eased(1)) = 6. The legacy
             // AttributeConfiguration row would give 20, so this pins Driving to the shared curve.
-            // (This asmdef does not reference Zombera.Core, so SkillXpCost is not visible here.)
             var xpToNext = stats.GetExperienceRequiredForNextLevel(UnitSkillType.Driving);
             Assert.AreEqual(6f, xpToNext, 0.0001f, "Driving must use the shared front-loaded XP curve.");
             var firstAward = xpToNext / 2f;
@@ -277,7 +276,7 @@ namespace Zombera.Tests.Skills
         /// <summary>Every trainable stat, with a distinct level and a small XP below its requirement.</summary>
         private static (UnitStatKey Key, int Level, float Xp)[] BuildAllStatRows()
         {
-            var keys = UnitStatCatalog.TrainableStatKeys;
+            var keys = UnitStatCatalog.NamedTrainableStatKeys;
             var rows = new (UnitStatKey Key, int Level, float Xp)[keys.Length];
             for (var i = 0; i < keys.Length; i++)
                 rows[i] = (keys[i], 5 + i, 0.5f + i * 0.25f);

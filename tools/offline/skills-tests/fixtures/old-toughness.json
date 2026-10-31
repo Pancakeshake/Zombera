@@ -1,0 +1,22 @@
+{
+  "hasSkillProgressionData": true,
+  "stamina": 90.0,
+  "strength": 44,
+  "strengthXp": 3.0,
+  "shooting": 50,
+  "shootingXp": 2.0,
+  "melee": 46,
+  "meleeXp": 1.0,
+  "toughness": 77,
+  "toughnessXp": 12.5,
+  "constitution": 58,
+  "constitutionXp": 7.0,
+  "agility": 40,
+  "agilityXp": 1.5,
+  "endurance": 41,
+  "enduranceXp": 0.5,
+  "perception": 39,
+  "perceptionXp": 0.25,
+  "driving": 20,
+  "drivingXp": 1.0
+}

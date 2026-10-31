@@ -105,7 +105,9 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
         public void TrainableStatKeys_CoverEveryTierMemberExactlyOnce()
         {
             Assert.AreEqual(UnitStatCatalog.AttributeCount, UnitStatCatalog.AllAttributeTypes.Length);
-            Assert.AreEqual(UnitStatCatalog.SkillCount, UnitStatCatalog.AllSkillTypes.Length);
+            Assert.AreEqual(UnitStatCatalog.SkillCount, UnitStatCatalog.NamedSkillTypes.Length);
+            Assert.AreEqual(UnitStatCatalog.SkillCount + UnitStatCatalog.ExtendedDefinitions.Length,
+                UnitStatCatalog.AllSkillTypes.Length);
 
             var seen = new HashSet<UnitStatKey>();
             foreach (var attribute in UnitStatCatalog.AllAttributeTypes)
@@ -114,9 +116,10 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
             foreach (var skill in UnitStatCatalog.AllSkillTypes)
                 Assert.IsTrue(seen.Add(skill.ToStatKey()), $"{skill} appears twice in the catalog.");
 
-            Assert.AreEqual(UnitStatCatalog.AttributeCount + UnitStatCatalog.SkillCount,
+            Assert.AreEqual(UnitStatCatalog.AttributeCount + UnitStatCatalog.SkillCount +
+                            UnitStatCatalog.ExtendedDefinitions.Length,
                 UnitStatCatalog.TrainableStatKeys.Length,
-                "TrainableStatKeys must be exactly the two tiers combined, with Toughness excluded.");
+                "TrainableStatKeys must be the two named tiers plus one key per table row.");
 
             foreach (var key in UnitStatCatalog.TrainableStatKeys)
                 Assert.IsTrue(seen.Contains(key), $"{key} is in TrainableStatKeys but in neither tier.");
@@ -190,12 +193,12 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
         ///     without someone being told.
         /// </remarks>
         [Test]
-        public void EveryTrainableStat_HasLevelAndXpFieldsInTheSaveDto()
+        public void EveryNamedStat_HasLevelAndXpFieldsInTheSaveDto()
         {
             var dtoType = typeof(UnitStatsSaveData);
             var missing = new List<string>();
 
-            foreach (var key in UnitStatCatalog.TrainableStatKeys)
+            foreach (var key in UnitStatCatalog.NamedTrainableStatKeys)
             {
                 var pascalName = key.ToString();
                 var levelFieldName = char.ToLowerInvariant(pascalName[0]) + pascalName.Substring(1);
@@ -215,8 +218,8 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
             }
 
             Assert.IsEmpty(missing,
-                "UnitStatsSaveData is out of step with UnitStatCatalog.TrainableStatKeys. Every stat needs " +
-                "an int level field and a float xp field, or it is silently never saved or loaded:\n  " +
+                "UnitStatsSaveData is out of step with UnitStatCatalog.NamedTrainableStatKeys. Every named " +
+                "stat needs an int level field and a float xp field, or it is silently never saved or loaded:\n  " +
                 string.Join("\n  ", missing));
         }
 
