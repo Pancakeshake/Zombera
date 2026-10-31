@@ -48,7 +48,6 @@ namespace Zombera.Combat
         private ReserveAmmoSource _defaultAmmoSource;
 
         private FirearmRuntime _firearm;
-        private string _activeFirearmId;
         private IRandomSource _firearmRandom;
         private FirearmTriggerLatch _triggerLatch;
         private GunshotNoiseThrottle _noiseThrottle;
@@ -272,6 +271,9 @@ namespace Zombera.Combat
         {
             if (_firearm != null)
             {
+                // Remember what this gun had BEFORE it leaves the hand (see WeaponSystem.Firearm.MagazineMemory.cs).
+                RememberLoadedRounds(_firearm);
+
                 if (_firearm.Reload.IsReloading)
                 {
                     _firearm.Reload.Cancel();
@@ -289,7 +291,6 @@ namespace Zombera.Combat
 
             if (weaponData == null || !weaponData.IsFirearm)
             {
-                _activeFirearmId = null;
                 return;
             }
 
@@ -309,8 +310,10 @@ namespace Zombera.Combat
                 weaponData.StartingReserveRounds);
 
             var capacity = weaponData.magazineSize > 0 ? weaponData.magazineSize : 0;
-            var sameWeapon = _activeFirearmId == weaponId;
-            var loaded = sameWeapon ? Mathf.Clamp(CurrentAmmo, 0, capacity) : capacity;
+
+            // A weaponId seen for the first time is still a full magazine. A weapon that was put away
+            // restores the rounds it actually had instead of a free refill.
+            var loaded = ResolveLoadedOnEquip(weaponId, capacity);
             var magazine = new MagazineState(capacity, loaded, reserve);
             magazine.Reserve = reserve;
             CurrentAmmo = magazine.Rounds;
@@ -319,7 +322,6 @@ namespace Zombera.Combat
             var rpm = weaponData.RoundsPerMinute > 0f
                 ? weaponData.RoundsPerMinute
                 : weaponData.fireRate * 60f;
-            _activeFirearmId = weaponId;
             _firearm = new FirearmRuntime
             {
                 Data = weaponData,
