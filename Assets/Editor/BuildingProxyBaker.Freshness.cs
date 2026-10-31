@@ -23,8 +23,9 @@ namespace Zombera.Editor
         /// <summary>
         ///     Bump whenever proxy OUTPUT changes, so every proxy rebuilds once. v3: per-edge plan blockers.
         ///     v4: NavBlocker boxes carry the prop's scale in box.size, with localScale 1.
+        ///     v5: PlanEdges is one object holding N BoxColliders (not one child per edge).
         /// </summary>
-        public const int ProxyBakerVersion = 4;
+        public const int ProxyBakerVersion = 5;
 
         private const string ManifestFileName = "_proxy-bake-manifest.txt";
         private const string ManifestPath = ModularSingleLevelHouseGeneratorTool.DefaultProxyOutputFolder

@@ -223,4 +223,45 @@ namespace Zombera.Interiors
             };
         }
     }
+
+    /// <summary>
+    ///     Index-only lookup over the parallel arrays a <c>HouseWallEdgeBlockers</c> stores. Kept free of Unity
+    ///     component types so the index contract can be tested offline.
+    /// </summary>
+    public static class HouseWallEdgeIndexLookup
+    {
+        /// <summary>
+        ///     Appends the collider indices for <paramref name="edgeIndex"/> in stored order and returns how many
+        ///     were appended. A door edge returns both of its side colliders.
+        /// </summary>
+        public static int GetColliders(int[] edgeIndices, int edgeIndex, List<int> results)
+        {
+            if (edgeIndices == null || results == null) return 0;
+
+            var added = 0;
+            for (var i = 0; i < edgeIndices.Length; i++)
+            {
+                if (edgeIndices[i] != edgeIndex) continue;
+                results.Add(i);
+                added++;
+            }
+
+            return added;
+        }
+
+        /// <summary>Reads the edge index and part stored for one collider slot.</summary>
+        public static bool TryGetPart(
+            int[] edgeIndices, byte[] parts, int colliderIndex, out int edgeIndex, out char part)
+        {
+            edgeIndex = -1;
+            part = HouseWallEdges.WholeEdgePart;
+            if (edgeIndices == null || parts == null) return false;
+            if (colliderIndex < 0 || colliderIndex >= edgeIndices.Length || colliderIndex >= parts.Length)
+                return false;
+
+            edgeIndex = edgeIndices[colliderIndex];
+            part = (char)parts[colliderIndex];
+            return true;
+        }
+    }
 }

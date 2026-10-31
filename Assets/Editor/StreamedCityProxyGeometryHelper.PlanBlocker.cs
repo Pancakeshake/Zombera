@@ -1,9 +1,10 @@
 // Plan-based proxy blocker: when the proxy root carries a HouseIdentity with a baked plan, the ProxyShellBlocker
-// is replaced by a "PlanEdges" child holding one bare BoxCollider per ground-storey plan edge. Solid/Window
+// is replaced by ONE "PlanEdges" child holding one bare BoxCollider per ground-storey plan edge. Solid/Window
 // edges keep the whole cell blocked; a Door edge blocks only its two side walls so the 1.2 m opening stays
-// walkable; Arch and open edges stay fully open. One collider per edge (rather than one merged mesh) is what lets
-// the NavMesh host disable a single destroyed wall and re-bake. No mesh sub-asset is written any more; a legacy
-// ProxyPlanBlockerMesh is removed from the proxy's mesh bundle when present.
+// walkable; Arch and open edges stay fully open. Keeping the boxes as components (rather than child objects or
+// one merged mesh) is what lets the NavMesh host disable a single destroyed wall and re-bake, while costing one
+// GameObject instead of one per edge. No mesh sub-asset is written any more; a legacy ProxyPlanBlockerMesh is
+// removed from the proxy's mesh bundle when present.
 
 #if UNITY_EDITOR
 using System.Collections.Generic;
@@ -18,7 +19,6 @@ namespace Zombera.Editor
     {
         private const string PlanBlockerMeshName = "ProxyPlanBlockerMesh";
         private const string PlanEdgesChildName = "PlanEdges";
-        private const string PlanEdgeNamePrefix = "PlanEdge_";
         private const float PlanBlockerWallThickness = 0.2f;
 
         /// <summary>
@@ -48,8 +48,8 @@ namespace Zombera.Editor
         /// </summary>
         internal bool TryRebuildPlanBlockerInPlace(GameObject proxyRoot, out string failureReason)
         {
-            failureReason = "plan blockers are per-edge BoxColliders under '" + PlanEdgesChildName +
-                            "'; re-bake the proxy instead of rewriting a mesh";
+            failureReason = "plan blockers are BoxColliders under one '" + PlanEdgesChildName +
+                            "' object; re-bake the proxy instead of rewriting a mesh";
             return false;
         }
 
@@ -69,31 +69,38 @@ namespace Zombera.Editor
         {
             var root = new GameObject(PlanEdgesChildName);
             root.transform.SetParent(proxyRoot.transform, false);
+            root.transform.localPosition = Vector3.zero;
+            root.transform.localRotation = Quaternion.identity;
+            root.transform.localScale = Vector3.one;
             root.layer = Zombera.World.StreamingNavMeshTileService.NavMeshBlockerLayer;
 
-            for (var i = 0; i < boxes.Count; i++) CreatePlanEdge(root.transform, boxes[i]);
+            // Deliberately NO MeshFilter or renderer: the bake checks a blocker's MeshFilter first and would bake
+            // that mesh once per BoxCollider. The PlanEdges object must carry colliders only. Breach disables one
+            // collider with collider.enabled = false and NEVER SetActive on this object, which would drop them all.
+            var colliders = new BoxCollider[boxes.Count];
+            var edgeIndices = new int[boxes.Count];
+            var parts = new byte[boxes.Count];
+            for (var i = 0; i < boxes.Count; i++)
+            {
+                var box = boxes[i];
+                var collider = root.AddComponent<BoxCollider>();
+                collider.center = box.Box.center;
+                collider.size = box.Box.size;
+                collider.isTrigger = false;
+                collider.enabled = true;
+                colliders[i] = collider;
+                edgeIndices[i] = box.EdgeIndex;
+                parts[i] = (byte)box.Part;
+            }
+
+            var blockers = root.AddComponent<HouseWallEdgeBlockers>();
+            blockers.SetBlockers(colliders, edgeIndices, parts);
         }
 
-        private static void CreatePlanEdge(Transform root, HouseEdgeBox box)
-        {
-            var child = new GameObject(PlanEdgeName(box));
-            child.transform.SetParent(root, false);
-            child.layer = Zombera.World.StreamingNavMeshTileService.NavMeshBlockerLayer;
-
-            var collider = child.AddComponent<BoxCollider>();
-            collider.center = box.Box.center;
-            collider.size = box.Box.size;
-            collider.isTrigger = false;
-            collider.enabled = true;
-        }
-
-        private static string PlanEdgeName(HouseEdgeBox box)
-        {
-            var name = PlanEdgeNamePrefix + box.EdgeIndex;
-            return box.Part == HouseWallEdges.WholeEdgePart ? name : name + "_" + box.Part;
-        }
-
-        /// <summary>Removes every stale PlanEdges child, not only the first, so a re-bake cannot stack blockers.</summary>
+        /// <summary>
+        ///     Removes every stale PlanEdges child, whatever shape it had (per-edge children or one object with N
+        ///     colliders), so an in-place re-bake cannot stack blockers.
+        /// </summary>
         private static void RemoveExistingPlanEdges(Transform proxyRoot)
         {
             for (var i = proxyRoot.childCount - 1; i >= 0; i--)
