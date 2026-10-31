@@ -71,6 +71,7 @@ namespace Zombera.AI.Perception
                 RefreshHumanObservers();
                 ResolvePlayerHouse(now);
                 PruneTrespassReports(now);
+                TickCivilianTrespass(now);
             }
 
             if (_humanObservers.Count == 0) return;

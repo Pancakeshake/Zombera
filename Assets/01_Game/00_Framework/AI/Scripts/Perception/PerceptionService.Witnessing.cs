@@ -1,5 +1,6 @@
 // PerceptionService — the one witness path: who can see the actor right now, the ledger record, and the Alerted
-// reaction. StealthActions, combat witnessing and trespass all funnel through ReportWitnessableAct.
+// reaction. StealthActions, combat witnessing and trespass all funnel through ReportWitnessableAct, which walks
+// zombies, human observers and (except for Trespass, which has its own scan) identified street civilians.
 using UnityEngine;
 using Zombera.Characters;
 using Zombera.Core;
@@ -30,13 +31,30 @@ namespace Zombera.AI.Perception
         /// </summary>
         public int ReportWitnessableAct(Unit actor, WitnessKind kind, Vector3 position, long victimKey, float dedupeSince)
         {
+            return ReportWitnessableAct(actor, kind, position, victimKey, dedupeSince, VictimAwareness.Unknown);
+        }
+
+        /// <summary>
+        ///     As the 5-argument overload, with what the victim already knew when the act happened. A pickpocket
+        ///     passes <see cref="VictimAwareness.Unaware" /> on success and <see cref="VictimAwareness.Noticed" /> on
+        ///     failure, so an unaware victim never witnesses its own pocket being picked.
+        /// </summary>
+        public int ReportWitnessableAct(
+            Unit actor,
+            WitnessKind kind,
+            Vector3 position,
+            long victimKey,
+            float dedupeSince,
+            VictimAwareness victimAwareness)
+        {
             if (actor == null || Tuning == null || Awareness == null || Witnesses == null) return 0;
             if (!IsWorldState(CurrentGameState())) return 0;
 
-            var act = new WitnessAct(actor, kind, position, victimKey, dedupeSince);
+            var act = new WitnessAct(actor, kind, position, victimKey, dedupeSince, victimAwareness);
             var budget = new PerceptionLinecastBudget(_maxWitnessLinecasts);
             var witnesses = RecordZombieWitnesses(in act, ref budget);
             witnesses += RecordHumanWitnesses(in act, ref budget);
+            if (CivilianWitnessRules.ScansOnReport(kind)) witnesses += RecordCivilianWitnesses(in act);
             return witnesses;
         }
 
@@ -117,6 +135,8 @@ namespace Zombera.AI.Perception
             var observerKey = WitnessKeyMath.ObserverKey(
                 PopulationPersonId.Of(observerUnit),
                 observerUnit.gameObject.GetInstanceID());
+            if (CivilianWitnessRules.IsUnawareVictim(observerKey, act.VictimKey, act.VictimAwareness))
+                return false;
             if (act.DedupeSince > 0f && Witnesses.HasWitnessed(observerKey, act.ActorKey, act.DedupeSince))
                 return false;
 
@@ -125,6 +145,18 @@ namespace Zombera.AI.Perception
                 visibility = FreshVisibility(observerUnit, in sense, act.Actor, ref budget);
             if (visibility < Tuning.WitnessMinVisibility) return false;
 
+            AddWitnessRecord(observerKey, in act);
+
+            // The witness now knows exactly where the actor is: force Alerted instead of waiting for the meter.
+            var before = Awareness.StateOf(sense.Id, act.ActorId);
+            Awareness.RaiseTo(sense.Id, act.ActorId, 1f, act.ActorPosition);
+            RaiseIfStateChanged(sense.Id, act.ActorId, before);
+            return true;
+        }
+
+        /// <summary>Writes one ledger record for an observer that already qualified; shared by humans and civilians.</summary>
+        private void AddWitnessRecord(long observerKey, in WitnessAct act)
+        {
             Witnesses.Add(new WitnessRecord
             {
                 ObserverKey = observerKey,
@@ -135,12 +167,6 @@ namespace Zombera.AI.Perception
                 Z = act.Position.z,
                 VictimKey = act.VictimKey
             });
-
-            // The witness now knows exactly where the actor is: force Alerted instead of waiting for the meter.
-            var before = Awareness.StateOf(sense.Id, act.ActorId);
-            Awareness.RaiseTo(sense.Id, act.ActorId, 1f, act.ActorPosition);
-            RaiseIfStateChanged(sense.Id, act.ActorId, before);
-            return true;
         }
 
         /// <summary>One budgeted sight evaluation that does not mutate the awareness table.</summary>
@@ -177,9 +203,16 @@ namespace Zombera.AI.Perception
             public readonly Vector3 Position;
             public readonly long VictimKey;
             public readonly float DedupeSince;
+            public readonly VictimAwareness VictimAwareness;
             public readonly PVec2 ActorPosition;
 
-            public WitnessAct(Unit actor, WitnessKind kind, Vector3 position, long victimKey, float dedupeSince)
+            public WitnessAct(
+                Unit actor,
+                WitnessKind kind,
+                Vector3 position,
+                long victimKey,
+                float dedupeSince,
+                VictimAwareness victimAwareness)
             {
                 Actor = actor;
                 ActorId = TargetIdOf(actor);
@@ -188,6 +221,7 @@ namespace Zombera.AI.Perception
                 Position = position;
                 VictimKey = victimKey;
                 DedupeSince = dedupeSince;
+                VictimAwareness = victimAwareness;
                 ActorPosition = ToPVec2(actor.transform.position);
             }
         }

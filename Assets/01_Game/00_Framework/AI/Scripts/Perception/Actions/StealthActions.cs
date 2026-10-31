@@ -88,6 +88,9 @@ namespace Zombera.AI.Perception.Actions
             if (ReferenceEquals(_civilianAdapter, adapter)) _civilianAdapter = null;
         }
 
+        /// <summary>The live civilian seam, or null when no crowd host has registered one (a fresh session).</summary>
+        internal static ICivilianStealthAdapter CivilianAdapter => _civilianAdapter;
+
         /// <summary>
         ///     Built-in fallback table for a session with no loot source. A static class cannot carry a Unity
         ///     serialized field, so the content bootstrap pushes the table once (set before the first act).

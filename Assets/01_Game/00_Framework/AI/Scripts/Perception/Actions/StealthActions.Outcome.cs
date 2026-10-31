@@ -69,7 +69,13 @@ namespace Zombera.AI.Perception.Actions
             var victimKey = ResolvePickpocketVictimKey(victim, personId);
             var perception = PerceptionService.Instance;
             if (perception != null)
-                perception.ReportWitnessableAct(thief, witnessKind, position, victimKey);
+                perception.ReportWitnessableAct(
+                    thief,
+                    witnessKind,
+                    position,
+                    victimKey,
+                    0f,
+                    outcome.Success ? VictimAwareness.Unaware : VictimAwareness.Noticed);
 
             PublishResolved(thief, victim, civilian?.Id ?? civilianId, personId, StealthActionKind.Pickpocket,
                 outcome.Success, position);
