@@ -9,6 +9,7 @@ using Zombera.Characters;
 using Zombera.Interiors;
 using Zombera.Perception;
 using Zombera.Wanted;
+using Zombera.World.Crowd;
 using Zombera.World.Population;
 
 namespace Zombera.Wanted.Host
@@ -98,12 +99,21 @@ namespace Zombera.Wanted.Host
             view = default;
             if (WantedKeys.IsPersonKey(observerKey))
             {
-                if (!TryGetPerson(WantedKeys.PersonIdOf(observerKey), out PopulationPersonView person))
+                int personId = WantedKeys.PersonIdOf(observerKey);
+                if (!TryGetPerson(personId, out PopulationPersonView person))
                     return false;
                 view.Alive = IsLivePerson(person.State);
                 view.Incapacitated = person.State == PersonState.Collapsed;
                 view.X = person.PositionXZ.x;
                 view.Z = person.PositionXZ.y;
+                // A population record only freezes a position when the body despawns, so a live body's own
+                // transform is the current source; without it FleeDistanceExceeded can fire at once.
+                CivilianCrowdSystem crowd = CivilianCrowdSystem.Active;
+                if (crowd != null && crowd.TryGetLivePersonPosition(personId, out Vector3 live))
+                {
+                    view.X = live.x;
+                    view.Z = live.z;
+                }
                 return true;
             }
 

@@ -110,6 +110,7 @@ namespace Zombera.Wanted
         // Fixed capacities.
         public int MaxPerpetrators = 32;
         public int MaxPendingReports = 64;
+        public int MaxReportsPerGroup = 8;
         public int MaxGroups = 64;
         public int EventCapacity = 128;
         public int FeedBatch = 64;

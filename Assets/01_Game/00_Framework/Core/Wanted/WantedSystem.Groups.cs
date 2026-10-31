@@ -121,6 +121,8 @@ namespace Zombera.Wanted
 
         private void AddPendingReport(WitnessView record, int groupIndex)
         {
+            if (IsReportSuppressed(record, groupIndex)) return;
+
             if (_reportCount >= _reports.Length)
             {
                 _rejectedItems++;
@@ -144,6 +146,18 @@ namespace Zombera.Wanted
             report.CompleteAt = start + PathSeconds(report.Path);
             report.Started = !grace;
             if (!grace) EmitReportStarted(report);
+        }
+
+        private bool IsReportSuppressed(in WitnessView record, int groupIndex)
+        {
+            int groupReports = 0;
+            for (int i = 0; i < _reportCount; i++)
+            {
+                if (_reports[i].GroupIndex != groupIndex) continue;
+                if (_reports[i].ObserverKey == record.ObserverKey) return true;
+                groupReports++;
+            }
+            return !record.ObserverIsPolice && groupReports >= _tuning.MaxReportsPerGroup;
         }
 
         private ReportPath ChoosePath(WitnessView record)

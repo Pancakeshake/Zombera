@@ -160,11 +160,12 @@ namespace Zombera.Tests.Wanted
             tuning.MaxPendingReports = 1;
             var h = new WantedHarness(tuning);
             h.World.SetObserver(1);
+            h.World.SetObserver(2);
             h.World.SetPerpetrator(100);
             h.World.SetCity();
             h.World.RouteMeters = 0f;
             h.Witness(1, 100, CrimeKind.Murder, 0f, actId: 1u, seed: 2, sequence: 1u);
-            h.Witness(1, 100, CrimeKind.Murder, 0f, actId: 1u, seed: 3, sequence: 2u);
+            h.Witness(2, 100, CrimeKind.Murder, 0f, actId: 1u, seed: 3, sequence: 2u);
 
             h.System.Tick(0f);
             Assert.AreEqual(1, h.System.RejectedItems);
