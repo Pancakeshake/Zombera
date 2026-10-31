@@ -66,7 +66,7 @@ MonoBehaviour:
     muzzleLocalPosition: {x: 0, y: 0.128483585, z: -0.000399649}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.459055769, y: -0.023424872, z: 0.031412946}
+    supportLocalPosition: {x: -0.347022106, y: 0.081522584, z: 0.006254578}
   - weaponName: 50_Cal
     race: HumanMale
     holdStyle: 1
@@ -75,7 +75,7 @@ MonoBehaviour:
     muzzleLocalPosition: {x: 0, y: 0.082559665, z: -0.002192286}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.587976579, y: -0.153055197, z: 0.024131901}
+    supportLocalPosition: {x: -0.683359948, y: 0.024837755, z: 0.009047454}
   - weaponName: Rocket_Propelled_Rifl
     race: HumanMale
     holdStyle: 1
@@ -147,7 +147,7 @@ MonoBehaviour:
     muzzleLocalPosition: {x: 0, y: 0.128483585, z: -0.000399649}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.459055769, y: -0.023424872, z: 0.031412946}
+    supportLocalPosition: {x: -0.347022106, y: 0.081522584, z: 0.006254578}
   - weaponName: 50_Cal
     race: HumanFemale
     holdStyle: 1
@@ -156,7 +156,7 @@ MonoBehaviour:
     muzzleLocalPosition: {x: 0, y: 0.082559665, z: -0.002192286}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.587976579, y: -0.153055197, z: 0.024131901}
+    supportLocalPosition: {x: -0.683359948, y: 0.024837755, z: 0.009047454}
   - weaponName: Rocket_Propelled_Rifl
     race: HumanFemale
     holdStyle: 1

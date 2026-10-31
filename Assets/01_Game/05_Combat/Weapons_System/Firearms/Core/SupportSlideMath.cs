@@ -37,8 +37,8 @@ namespace Zombera.Combat.Firearms
             {
                 case "M14": return 95f;
                 case "Shotgun": return 100f;
-                case "LMG": return 108f;
-                case "50_Cal": return 250f;
+                case "LMG": return 170f;
+                case "50_Cal": return 185f;
                 case "Rocket_Propelled_Rifl": return 70f;
                 case "CrossBow": return 155f;
                 default: return 0f;
