@@ -74,11 +74,13 @@ namespace Zombera.World.Roads
 
                 for (var i = 0; i < fills.Count; i++)
                 {
-                    // The fill is FLAT at one height. Sampling per vertex would let a junction twist across
-                    // its own surface, and the point of the fill is to be coplanar with the arms it joins -
-                    // which are flat too, because the strip sweep clamps every vertex against the ground.
-                    var y = resolveHeight(fills[i].CentreXZ) + lift;
-                    fills[i].Triangulate(verts, uvs, uv1, tris, y, tile);
+                    // PER-VERTEX, like the arms. A single centre sample makes the fill flat over a polygon
+                    // that is not flat underneath it: on a cross-slope the centre sits lower than the rim and
+                    // the whole fill sinks (measured -2.24 m at seed 1, 1890/6711). The strips now sample the
+                    // terrain at each corner they span, so the fill samples the same resolve function at each
+                    // of its own vertices and meets them instead of hanging below them.
+                    fills[i].Triangulate(verts, uvs, uv1, tris,
+                        point => resolveHeight(point) + lift, tile);
                 }
 
                 var mesh = new Mesh { name = "Junctions_" + material.name };

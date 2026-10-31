@@ -10,6 +10,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         AllocateTerrainGrid = 4,
         GenerateBaseLandforms = 5,
         ReserveCityPads = 47,
+        /// <summary>Brief 33: carve a city-to-city pass between linked pads (after pads, before erosion).</summary>
+        CarveCityPasses = 50,
         ErodeLandforms = 6,
         SolveHydrology = 7,
         CarveWaterFeatures = 8,

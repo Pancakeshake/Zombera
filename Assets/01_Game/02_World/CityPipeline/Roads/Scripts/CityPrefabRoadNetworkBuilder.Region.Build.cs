@@ -183,6 +183,21 @@ namespace Zombera.World.Roads
                 }
             }
 
+            // Artifact highways are anchored by the world builder at the site's HighwayEntryXZ (the
+            // 0.55*half+margin arterial-core plateau), while the city ring is generated from the region hub
+            // at 0.72*max(halfW, halfD). The two do not meet, so terminate every highway dead end on the
+            // city network before it is published. See HighwayCityJoinBuilder for the measurement.
+            var highwayJoin = HighwayCityJoinBuilder.Apply(network);
+            if (highwayJoin.Joins > 0 || highwayJoin.Unjoined > 0)
+            {
+                Debug.Log(
+                    "[CityPrefabRoadNetworkBuilder] Highway-city joins: " + highwayJoin.Joins +
+                    " dead end(s) terminated on the city network (max " + highwayJoin.MaxMeters.ToString("F2") +
+                    " m, total " + highwayJoin.TotalMeters.ToString("F2") + " m), " + highwayJoin.Welded +
+                    " highway-highway end(s) left alone, " + highwayJoin.Unjoined + " unjoined.",
+                    this);
+            }
+
             if (!ValidateRegionJunctionBudget(totalSegments))
                 return false;
 
@@ -285,6 +300,10 @@ namespace Zombera.World.Roads
                 network.AddRoad(CloneHighway(road));
                 imported++;
             }
+
+            // Defensive: a highway end must T into the ring, never run across the blocks inside it.
+            if (imported > 0)
+                ClipImportedHighwaysAtRings(network);
 
             return imported > 0;
         }

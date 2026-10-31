@@ -39,6 +39,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         internal const float ApproachGradeMeters = 80f;
         internal const int MaxFaceRetries = 4;
 
+        /// <summary>
+        ///     Plans with no ring-anchor inputs. Kept as its own overload (rather than an optional
+        ///     parameter on the ring version) so existing compiled callers keep binding to the original
+        ///     8-parameter signature.
+        /// </summary>
         public InterCityHighwayPlanResult Plan(
             WorldMapSession session,
             IReadOnlyList<WorldCitySite> cities,
@@ -47,7 +52,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             bool assignSiteEntries = true,
             OrogenPlan orogen = null,
             LandformField landformField = null,
-            IWorldHydrologyQuery hydrologyQuery = null)
+            IWorldHydrologyQuery hydrologyQuery = null) =>
+            Plan(session, cities, profile, terrainQuery, assignSiteEntries, orogen, landformField,
+                hydrologyQuery, default);
+
+        public InterCityHighwayPlanResult Plan(
+            WorldMapSession session,
+            IReadOnlyList<WorldCitySite> cities,
+            WorldGenerationProfile profile,
+            IWorldTerrainQuery terrainQuery,
+            bool assignSiteEntries,
+            OrogenPlan orogen,
+            LandformField landformField,
+            IWorldHydrologyQuery hydrologyQuery,
+            InterCityHighwayAnchorSource cityAnchors)
         {
             var result = new InterCityHighwayPlanResult
             {
@@ -101,29 +119,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Vector2 end = default;
                 List<Vector2> routed = null;
                 string failReason = null;
-                var forcedChord = ShouldForceInfrastructureChord(forceChordKeys, indexA, indexB) &&
-                    TryRouteTerrainValidatedInfrastructure(
-                        siteA, siteB, profile, terrainQuery, landforms, landformField, orogen,
-                        hydrologyQuery,
-                        out start, out end, out routed, out failReason);
-                if (!forcedChord &&
-                    !TryRoutePinnedHighway(
-                        siteA, siteB, settings, costField, terrainQuery, landforms,
-                        out start, out end, out routed, out failReason))
-                {
-                    var astarFailReason = failReason;
-                    if (TryRouteTerrainValidatedInfrastructure(
-                            siteA, siteB, profile, terrainQuery, landforms, landformField, orogen,
-                            hydrologyQuery,
-                            out start, out end, out routed, out var fallbackFailReason))
-                    {
-                        failReason = null;
-                    }
-                    else
-                    {
-                        failReason = astarFailReason + "/" + fallbackFailReason;
-                    }
-                }
+                RouteLinkWithForeignRings(
+                    siteA, siteB, cities, indexA, indexB, profile, settings, costField,
+                    terrainQuery, landforms, landformField, orogen, hydrologyQuery, cityAnchors,
+                    forceChordKeys, out start, out end, out routed, out failReason);
 
                 if (routed == null || routed.Count < 2)
                 {
@@ -139,8 +138,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         PathfindingSucceeded = false,
                         IsMstEdge = isMst,
                         EdgeLengthMeters = Vector2.Distance(
-                            ResolveSiteAnchor(siteA, siteB.CenterXZ, landforms, terrainQuery, 0),
-                            ResolveSiteAnchor(siteB, siteA.CenterXZ, landforms, terrainQuery, 0)),
+                            ResolveSiteAnchor(cityAnchors, indexA, siteA, siteB.CenterXZ, landforms, terrainQuery, 0),
+                            ResolveSiteAnchor(cityAnchors, indexB, siteB, siteA.CenterXZ, landforms, terrainQuery, 0)),
                         FailReason = failReason
                     });
                     continue;
@@ -159,8 +158,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (isMst)
                     result.RoutedMstEdgeCount++;
 
-                ResolvePlateauRect(siteA, landforms, out var plateauA);
-                ResolvePlateauRect(siteB, landforms, out var plateauB);
+                ResolvePlateauRect(cityAnchors, indexA, siteA, landforms, out var plateauA);
+                ResolvePlateauRect(cityAnchors, indexB, siteB, landforms, out var plateauB);
                 result.Edges.Add(new InterCityHighwayEdgeDiagnostic
                 {
                     SiteIndexA = indexA,
@@ -190,14 +189,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             RoadNetworkSettings settings,
             TerrainRoadCostField costField,
             IWorldTerrainQuery terrainQuery = null,
-            LandformProfile landforms = null)
+            LandformProfile landforms = null,
+            InterCityHighwayAnchorSource anchors = default,
+            int siteIndexA = 0,
+            int siteIndexB = 0)
         {
             if (siteA == null || siteB == null || settings == null)
                 return false;
 
             return TryRoutePinnedHighway(
                 siteA, siteB, settings, costField, terrainQuery, landforms,
-                out _, out _, out _, out _);
+                out _, out _, out _, out _, anchors, siteIndexA, siteIndexB);
         }
 
         public static TerrainRoadCostField BuildCostField(

@@ -48,6 +48,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
             var cities = context.Artifacts.Sites.CitySites;
             var planner = new InterCityHighwayPlanner();
+            // The anchor must use the SAME city layout template and region seed BuildCityCorePads uses;
+            // both come from the stage's own builder input, so the planner never scans the scene for them.
+            var cityAnchors = new InterCityHighwayAnchorSource(
+                context.CityBuilder != null ? context.CityBuilder.Layout : null,
+                context.CityBuilder != null ? context.CityBuilder.ResolveRegionSeed() : 0);
             var planResult = planner.Plan(
                 context.Session,
                 cities,
@@ -56,7 +61,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 assignSiteEntries: true,
                 orogen: context.Artifacts.Orogen,
                 landformField: context.Artifacts.Landforms,
-                hydrologyQuery: context.WorldBuilder?.HydrologyQuery);
+                hydrologyQuery: context.WorldBuilder?.HydrologyQuery,
+                cityAnchors: cityAnchors);
 
             if (cities.Count >= 2 && planResult.RoutedMstEdgeCount == 0)
             {

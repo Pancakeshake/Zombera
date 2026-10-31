@@ -68,7 +68,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     Rng = rng,
                     Bounds = siteBounds,
                     TileCatalog = catalog,
-                    Orogen = context.Artifacts.Orogen
+                    Orogen = context.Artifacts.Orogen,
+                    // Same ring-anchor inputs the pad builder and the highway plan use.
+                    CityLayout = context.CityBuilder != null ? context.CityBuilder.Layout : null,
+                    RegionSeed = context.CityBuilder != null ? context.CityBuilder.ResolveRegionSeed() : 0
                 });
 
                 context.Artifacts.SetSites(plan);
@@ -88,6 +91,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     Bounds = siteBounds,
                     TileCatalog = catalog,
                     Orogen = context.Artifacts.Orogen,
+                    // Same ring-anchor inputs the pad builder and the highway plan use.
+                    CityLayout = context.CityBuilder != null ? context.CityBuilder.Layout : null,
+                    RegionSeed = context.CityBuilder != null ? context.CityBuilder.ResolveRegionSeed() : 0,
                     // Reserved pads are already-carved terrain, so no reroll may move a city off one.
                     ReservedPads = context.Artifacts.CityPads
                 });

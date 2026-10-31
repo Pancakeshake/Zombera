@@ -31,6 +31,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public OrogenPlan Orogen { get; init; }
 
         /// <summary>
+        ///     City layout template the highway anchors must use (the same object the pad builder passes).
+        ///     Null keeps the legacy 0.55 x half-extent heuristic.
+        /// </summary>
+        public CityMathRoadLayout CityLayout { get; init; }
+
+        /// <summary>Region seed paired with <see cref="CityLayout"/> for the anchor site seed.</summary>
+        public int RegionSeed { get; init; }
+
+        /// <summary>
         ///     Pads already carved for these cities. A reroll may <b>not</b> move a city off its reserved pad:
         ///     the pad is frozen terrain (erosion and hydrology were shaped around it), so relocating the site
         ///     afterwards leaves the city off the ground built for it. Leave null before reservation.

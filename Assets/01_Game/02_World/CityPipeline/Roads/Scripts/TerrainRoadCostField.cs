@@ -23,6 +23,16 @@ namespace Zombera.World.Roads
         private bool _heightRangeCached;
         private float _cachedMinHeight;
         private float _cachedMaxHeight;
+        private readonly System.Collections.Generic.List<int> _newlyTraversable = new();
+
+        /// <summary>Cells that became traversable after construction, in activation order (pre-check labels).</summary>
+        internal void DrainNewlyTraversable(System.Collections.Generic.List<int> into)
+        {
+            if (_newlyTraversable.Count == 0)
+                return;
+            into.AddRange(_newlyTraversable);
+            _newlyTraversable.Clear();
+        }
 
         /// <summary>Soft preference floor used by A* heuristic (must stay ≤ real soft mul).</summary>
         internal const float SoftPreferenceMulMin = 0.55f;
@@ -305,6 +315,7 @@ namespace Zombera.World.Roads
 
             // Heights are retained when FromWorldCostField soft-blocks a cell.
             _hasSample[index] = true;
+            _newlyTraversable.Add(index);
             InvalidateHeightRangeCache();
             if (!HasNeighborHeight(cellX, cellZ) && _heights[index] == 0f)
                 FillPinnedHeightFromNeighbors(cellX, cellZ, index);

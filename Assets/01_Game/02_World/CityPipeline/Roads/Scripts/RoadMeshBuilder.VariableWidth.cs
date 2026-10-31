@@ -42,7 +42,7 @@ namespace Zombera.World.Roads
                     alongMeters += Vector2.Distance(samples[i - 1], samples[i]);
                 AppendVariableWidthPair(samples, i, sampleWidth, sampleHeight, tile, alongMeters, verts, uvs, uvs1);
             }
-            AppendStripTriangles(samples.Count, tris);
+            AppendStripTriangles(verts, samples.Count, tris);
 
             var mesh = new Mesh { name = "RoadStripVariableWidth" };
             mesh.SetVertices(verts);
@@ -69,11 +69,30 @@ namespace Zombera.World.Roads
             var tangent = ResolveTangent(samples, index);
             var right = new Vector2(tangent.y, -tangent.x);
             var halfWidth = Mathf.Max(0.5f, sampleWidth(point)) * 0.5f;
-            var y = sampleHeight(point);
-            var leftXZ = point - right * halfWidth;
-            var rightXZ = point + right * halfWidth;
-            verts.Add(new Vector3(leftXZ.x, y, leftXZ.y));
-            verts.Add(new Vector3(rightXZ.x, y, rightXZ.y));
+            var leftOffset = -right * halfWidth;
+            var rightOffset = right * halfWidth;
+
+            // Miter limit and per-corner height, identical in purpose to the fixed-width strip builder:
+            // a corner may not step further back along travel than a fraction of the adjoining segment,
+            // and each corner takes the height sampled at its own XZ instead of the centreline's.
+            var hasPrev = index > 0;
+            var hasNext = index < samples.Count - 1;
+            var dIn = hasPrev ? (point - samples[index - 1]).normalized : tangent;
+            var dOut = hasNext ? (samples[index + 1] - point).normalized : tangent;
+            var lenIn = hasPrev ? Vector2.Distance(samples[index - 1], point) : float.MaxValue;
+            var lenOut = hasNext ? Vector2.Distance(point, samples[index + 1]) : float.MaxValue;
+            var turn = MiterPinch(dIn, dOut);
+            leftOffset *= turn;
+            rightOffset *= turn;
+            leftOffset = ClampMiterStep(leftOffset, dIn, lenIn);
+            leftOffset = ClampMiterStep(leftOffset, dOut, lenOut);
+            rightOffset = ClampMiterStep(rightOffset, dIn, lenIn);
+            rightOffset = ClampMiterStep(rightOffset, dOut, lenOut);
+
+            var leftXZ = point + leftOffset;
+            var rightXZ = point + rightOffset;
+            verts.Add(new Vector3(leftXZ.x, sampleHeight(leftXZ), leftXZ.y));
+            verts.Add(new Vector3(rightXZ.x, sampleHeight(rightXZ), rightXZ.y));
             uvs.Add(leftXZ / tile);
             uvs.Add(rightXZ / tile);
             // See RoadMeshBuilder.MeshBuild.cs for the TEXCOORD1 contract.
@@ -93,17 +112,13 @@ namespace Zombera.World.Roads
             return tangent.sqrMagnitude > 0.0001f ? tangent.normalized : Vector2.up;
         }
 
-        private static void AppendStripTriangles(int sampleCount, List<int> tris)
+        private static void AppendStripTriangles(List<Vector3> verts, int sampleCount, List<int> tris)
         {
             for (var i = 0; i < sampleCount - 1; i++)
             {
                 var i0 = i * 2;
-                tris.Add(i0);
-                tris.Add(i0 + 2);
-                tris.Add(i0 + 1);
-                tris.Add(i0 + 2);
-                tris.Add(i0 + 3);
-                tris.Add(i0 + 1);
+                AddUpwardTriangle(verts, tris, i0, i0 + 2, i0 + 1);
+                AddUpwardTriangle(verts, tris, i0 + 2, i0 + 3, i0 + 1);
             }
         }
     }

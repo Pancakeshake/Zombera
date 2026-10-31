@@ -30,6 +30,14 @@ namespace Zombera.World.Roads
 
         public IReadOnlyList<Vector2> PointsXZ => _points;
 
+        /// <summary>Build a profile from an already-resampled station list and its solved heights.</summary>
+        public static PolylineHeightProfile FromHeights(IReadOnlyList<Vector2> points, float[] heights)
+        {
+            if (points == null || heights == null || points.Count < 2 || points.Count != heights.Length)
+                return null;
+            return new PolylineHeightProfile(points, heights);
+        }
+
         public static PolylineHeightProfile Build(
             IReadOnlyList<Vector2> pointsXZ,
             Func<Vector2, float> sampleHeight,
@@ -49,14 +57,7 @@ namespace Zombera.World.Roads
             if (resampled == null || resampled.Count < 2)
                 return null;
 
-            var heights = new float[resampled.Count];
-            var softPinned = softPinAt != null ? new bool[resampled.Count] : null;
-            for (var i = 0; i < resampled.Count; i++)
-            {
-                heights[i] = sampleHeight(resampled[i]);
-                if (softPinned != null)
-                    softPinned[i] = softPinAt(resampled[i]);
-            }
+            var heights = SampleHeights(resampled, sampleHeight, softPinAt, out var softPinned);
 
             // Soft-pin replaces hard endpoint pin (avoids propagating pad Y along the whole path).
             if (softPinned != null)
@@ -76,21 +77,46 @@ namespace Zombera.World.Roads
             }
 
             if (pinEndpoints && maxSlopeDegrees > 0f)
-            {
-                SmoothHeightsInPlace(heights, 1);
-                heights[0] = sampleHeight(resampled[0]);
-                heights[heights.Length - 1] = sampleHeight(resampled[resampled.Count - 1]);
-                ClampSlopesInPlace(
-                    heights,
-                    resampled,
-                    Mathf.Tan(maxSlopeDegrees * Mathf.Deg2Rad),
-                    pinEndpoints: true);
-            }
+                ApplyEndpointPins(heights, resampled, sampleHeight, maxSlopeDegrees);
 
             if (softPinned != null && original != null && maxSlopeDegrees > 0f)
                 ApplySoftPins(heights, original, resampled, softPinned, maxSlopeDegrees);
 
             return new PolylineHeightProfile(resampled, heights);
+        }
+
+        private static float[] SampleHeights(
+            IReadOnlyList<Vector2> resampled,
+            Func<Vector2, float> sampleHeight,
+            Func<Vector2, bool> softPinAt,
+            out bool[] softPinned)
+        {
+            var heights = new float[resampled.Count];
+            softPinned = softPinAt != null ? new bool[resampled.Count] : null;
+            for (var i = 0; i < resampled.Count; i++)
+            {
+                heights[i] = sampleHeight(resampled[i]);
+                if (softPinned != null)
+                    softPinned[i] = softPinAt(resampled[i]);
+            }
+
+            return heights;
+        }
+
+        private static void ApplyEndpointPins(
+            float[] heights,
+            IReadOnlyList<Vector2> resampled,
+            Func<Vector2, float> sampleHeight,
+            float maxSlopeDegrees)
+        {
+            SmoothHeightsInPlace(heights, 1);
+            heights[0] = sampleHeight(resampled[0]);
+            heights[heights.Length - 1] = sampleHeight(resampled[resampled.Count - 1]);
+            ClampSlopesInPlace(
+                heights,
+                resampled,
+                Mathf.Tan(maxSlopeDegrees * Mathf.Deg2Rad),
+                pinEndpoints: true);
         }
 
         /// <summary>
@@ -165,28 +191,36 @@ namespace Zombera.World.Roads
                 return;
 
             var ratio = Mathf.Tan(maxSlopeDegrees * Mathf.Deg2Rad);
-            for (var pass = 0; pass < 2; pass++)
-            {
-                for (var i = 1; i < heights.Length; i++)
-                {
-                    if (softPinned[i])
-                        continue;
-                    ClampStep(heights, points, i, i - 1, ratio);
-                }
-
-                for (var i = heights.Length - 2; i >= 0; i--)
-                {
-                    if (softPinned[i])
-                        continue;
-                    ClampStep(heights, points, i, i + 1, ratio);
-                }
-            }
+            ApplySoftPinPass(heights, points, softPinned, ratio, forward: true);
+            ApplySoftPinPass(heights, points, softPinned, ratio, forward: false);
+            ApplySoftPinPass(heights, points, softPinned, ratio, forward: true);
+            ApplySoftPinPass(heights, points, softPinned, ratio, forward: false);
 
             for (var i = 0; i < softPinned.Length; i++)
             {
                 if (softPinned[i])
                     heights[i] = original[i];
             }
+        }
+
+        private static void ApplySoftPinPass(
+            float[] heights,
+            IReadOnlyList<Vector2> points,
+            bool[] softPinned,
+            float ratio,
+            bool forward)
+        {
+            if (forward)
+            {
+                for (var i = 1; i < heights.Length; i++)
+                    if (!softPinned[i])
+                        ClampStep(heights, points, i, i - 1, ratio);
+                return;
+            }
+
+            for (var i = heights.Length - 2; i >= 0; i--)
+                if (!softPinned[i])
+                    ClampStep(heights, points, i, i + 1, ratio);
         }
 
         public PolylineHeightProfile WithSmoothedHeights(int iterations = 2)
@@ -204,6 +238,30 @@ namespace Zombera.World.Roads
 
         public float DistanceToPath(Vector2 worldPoint, out Vector2 closestPoint) =>
             QueryNearest(worldPoint, out closestPoint, out _);
+
+        /// <summary>
+        ///     Nearest-path query that also reports the nearest STATION (polyline vertex). The structure and
+        ///     infeasible-span carve exclusions are defined on stations, not on a radius around a span chord, so
+        ///     this is what keeps the uncarved footprint exactly the reported span.
+        /// </summary>
+        public float DistanceToPath(Vector2 worldPoint, out Vector2 closestPoint, out int nearestStationIndex)
+        {
+            nearestStationIndex = 0;
+            if (!IsValid)
+            {
+                closestPoint = worldPoint;
+                return float.MaxValue;
+            }
+
+            var distance = DistancePointToPolyline(
+                worldPoint, _points, _heights, _segmentGrid, _bounds, float.PositiveInfinity,
+                out closestPoint, out var segmentIndex, out var segmentT, out _);
+            if (distance >= float.MaxValue)
+                return distance;
+            segmentIndex = Mathf.Clamp(segmentIndex, 0, _heights.Length - 2);
+            nearestStationIndex = segmentT < 0.5f ? segmentIndex : segmentIndex + 1;
+            return distance;
+        }
 
         public float SampleHeightAlongPath(Vector2 worldPoint)
         {

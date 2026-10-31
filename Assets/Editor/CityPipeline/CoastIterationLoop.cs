@@ -13,6 +13,7 @@ using System.IO;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
+using Zombera.Debugging;
 using Zombera.World.CityPipeline.WorldBuilder;
 
 namespace Zombera.Editor
@@ -193,6 +194,10 @@ namespace Zombera.Editor
             var startedUtc = DateTime.UtcNow;
             var ok = false;
             string error = null;
+            // An editor world build never runs GameManager.InitializeSystems/OnValidate, so nothing turns
+            // PerfTrace logging on for it. Enable it here, for this diagnostic step only: PerfTrace.Enabled
+            // gates the [PerfTrace] log line, not the scope or any build logic.
+            PerfTrace.Enabled = true;
             try
             {
                 ok = WorldBuilderHubPipelineRunner.TryRunHydrologyStageRangeSync(

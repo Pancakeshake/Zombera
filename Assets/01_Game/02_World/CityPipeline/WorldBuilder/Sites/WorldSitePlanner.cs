@@ -128,33 +128,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return new WorldSitePlan(cities, landmarks);
         }
 
-        /// <summary>Re-rolls city positions when MST highway edges fail pathfinding.</summary>
-        public void ImproveHighwayConnectivity(in ImproveHighwayConnectivityArgs args)
-        {
-            if (!TryCreateHighwayImproveContext(args, out var ctx))
-                return;
-
-            var rerollCounts = new int[args.Cities.Count];
-            var edgeCache = new Dictionary<long, bool>(64);
-            var guard = 0;
-            while (guard++ < 64)
-            {
-                var failed = CollectFailedHighwayEdges(
-                    args.Cities,
-                    ctx.RoadSettings,
-                    ctx.CostField,
-                    args.TerrainQuery,
-                    _landforms,
-                    edgeCache,
-                    args.Session.Seed);
-                if (failed.Count == 0)
-                    return;
-
-                if (!TryImproveAnyFailedEdge(args, ctx, failed, rerollCounts, edgeCache))
-                    return;
-            }
-        }
-
         private bool TryCreateHighwayImproveContext(
             in ImproveHighwayConnectivityArgs args,
             out HighwayImproveContext ctx)
@@ -344,41 +317,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 "highway_reroll_ok",
                 $"Re-rolled city {indexToReroll} for highway connectivity.",
                 newCenter));
-        }
-
-        private static List<(int, int)> CollectFailedHighwayEdges(
-            IReadOnlyList<WorldCitySite> cities,
-            RoadNetworkSettings settings,
-            TerrainRoadCostField costField,
-            IWorldTerrainQuery terrainQuery,
-            LandformProfile landforms,
-            Dictionary<long, bool> edgeCache,
-            int seed)
-        {
-            var failed = new List<(int, int)>();
-            var links = InterCityHighwayPlanner.BuildLinks(cities, settings, seed);
-            for (var i = 0; i < links.Count; i++)
-            {
-                var indexA = links[i].IndexA;
-                var indexB = links[i].IndexB;
-                var key = EdgeCacheKey(indexA, indexB);
-                if (edgeCache != null && edgeCache.TryGetValue(key, out var cachedOk))
-                {
-                    if (!cachedOk)
-                        failed.Add((indexA, indexB));
-                    continue;
-                }
-
-                var ok = InterCityHighwayPlanner.TryValidateEdge(
-                    cities[indexA], cities[indexB], settings, costField, terrainQuery, landforms);
-                if (edgeCache != null)
-                    edgeCache[key] = ok;
-                if (ok)
-                    continue;
-                failed.Add((indexA, indexB));
-            }
-
-            return failed;
         }
 
         private static long EdgeCacheKey(int indexA, int indexB)

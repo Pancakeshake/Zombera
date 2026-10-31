@@ -126,6 +126,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private static float[] _vertical = System.Array.Empty<float>();
         private static float[] _weights = System.Array.Empty<float>();
 
+        /// <summary>Per-row span of cells whose weight exceeds <see cref="Epsilon" />; min &gt; max means empty.</summary>
+        private static int[] _rowMin = System.Array.Empty<int>();
+        private static int[] _rowMax = System.Array.Empty<int>();
+
         /// <summary>Samples the pass rewrote on the last bake pass.</summary>
         public static long LastSamplesWritten { get; private set; }
 
@@ -170,58 +174,71 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             InlandWaterHeightmapOverlay overlay,
             float terrainVerticalSizeMeters)
         {
-            if (raster == null || overlay == null || rasterResolution < KernelRadius * 2 + 1)
-                return 0;
-            if (worldXByColumn == null || worldZByRow == null)
-                return 0;
-            if (worldXByColumn.Length < rasterResolution || worldZByRow.Length < rasterResolution)
+            if (!CanApply(raster, rasterResolution, worldXByColumn, worldZByRow, overlay))
                 return 0;
 
             var count = rasterResolution * rasterResolution;
-            if (raster.Length < count)
-                return 0;
             EnsureBuffers(count);
+            EnsureBand(rasterResolution);
 
-            var any = false;
-            for (var z = 0; z < rasterResolution; z++)
-            {
-                var row = z * rasterResolution;
-                var worldZ = worldZByRow[z];
-                for (var x = 0; x < rasterResolution; x++)
-                {
-                    var weight = overlay.BankSmoothWeight(worldXByColumn[x], worldZ);
-                    _weights[row + x] = weight;
-                    if (weight > Epsilon)
-                        any = true;
-                }
-            }
-
-            if (!any)
+            if (!ScanWeights(rasterResolution, worldXByColumn, worldZByRow, overlay))
                 return 0;
 
             System.Array.Copy(raster, _current, count);
 
             for (var sweep = 0; sweep < Sweeps; sweep++)
             {
-                BlurHorizontally(_current, _horizontal, rasterResolution);
-                BlurVertically(_horizontal, _vertical, rasterResolution);
-                for (var i = 0; i < count; i++)
-                {
-                    var weight = _weights[i];
-                    if (weight > Epsilon)
-                        _current[i] = Mathf.Lerp(_current[i], _vertical[i], weight);
-                }
+                BlurHorizontallyBanded(_current, _horizontal, rasterResolution);
+                BlurVerticallyBanded(_horizontal, _vertical, rasterResolution);
+                ApplyMaskedBand(rasterResolution);
             }
 
-            // ONLY THE INNER REGION IS WRITTEN BACK. The halo exists so the blur has real neighbours to read; the
-            // ground it computes out there belongs to the tile next door, which computes its own and must not be
-            // overwritten with this tile's copy of it.
+            var changed = CopyBackInner(raster, rasterResolution, innerResolution, halo, out var maxMove);
+            if (changed == 0)
+                return 0;
+
+            LastTilesSmoothed++;
+            LastSamplesWritten += changed;
+            var movedMetres = maxMove * Mathf.Max(1f, terrainVerticalSizeMeters);
+            if (movedMetres > LastMaxMoveMeters)
+                LastMaxMoveMeters = movedMetres;
+            return changed;
+        }
+
+        private static bool CanApply(
+            float[] raster,
+            int rasterResolution,
+            float[] worldXByColumn,
+            float[] worldZByRow,
+            InlandWaterHeightmapOverlay overlay)
+        {
+            if (raster == null || overlay == null || rasterResolution < KernelRadius * 2 + 1)
+                return false;
+            if (worldXByColumn == null || worldZByRow == null)
+                return false;
+            if (worldXByColumn.Length < rasterResolution || worldZByRow.Length < rasterResolution)
+                return false;
+            return raster.Length >= rasterResolution * rasterResolution;
+        }
+
+        /// <summary>
+        ///     ONLY THE INNER REGION IS WRITTEN BACK. The halo exists so the blur has real neighbours to read; the
+        ///     ground it computes out there belongs to the tile next door, which computes its own and must not be
+        ///     overwritten with this tile's copy of it. The per-row span keeps the walk over the halo out of this
+        ///     loop as well; a row with no weighted cell is skipped whole.
+        /// </summary>
+        private static int CopyBackInner(
+            float[] raster, int rasterResolution, int innerResolution, int halo, out float maxMove)
+        {
             var changed = 0;
-            var maxMove = 0f;
+            maxMove = 0f;
             for (var z = 0; z < innerResolution; z++)
             {
-                var row = (halo + z) * rasterResolution + halo;
-                for (var x = 0; x < innerResolution; x++)
+                var rasterRow = halo + z;
+                var minX = Mathf.Max(_rowMin[rasterRow], halo);
+                var maxX = Mathf.Min(_rowMax[rasterRow], halo + innerResolution - 1);
+                var row = rasterRow * rasterResolution;
+                for (var x = minX; x <= maxX; x++)
                 {
                     var i = row + x;
                     var value = _current[i];
@@ -236,24 +253,79 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 }
             }
 
-            if (changed == 0)
-                return 0;
-
-            LastTilesSmoothed++;
-            LastSamplesWritten += changed;
-            var movedMetres = maxMove * Mathf.Max(1f, terrainVerticalSizeMeters);
-            if (movedMetres > LastMaxMoveMeters)
-                LastMaxMoveMeters = movedMetres;
             return changed;
         }
 
-        /// <summary>One separable pass along X. Edges replicate, so the tile's rim is not pulled toward zero.</summary>
-        private static void BlurHorizontally(float[] source, float[] destination, int resolution)
+        /// <summary>
+        ///     Scans the weight mask once and records, per row, the span of cells it actually writes.
+        /// </summary>
+        /// <remarks>
+        ///     THE BAND IS EXACT, NOT A MARGIN, AND THAT IS THE WHOLE ARGUMENT FOR B2. A cell is written only by
+        ///     the masked lerp, and only when its weight exceeds <see cref="Epsilon" />; every other cell of
+        ///     <c>_current</c> is therefore identical to the input raster at every sweep, in the full-raster
+        ///     algorithm and in this one. The span recorded here is the set of cells that can be written, so the
+        ///     blur and the lerp can be restricted to it without changing a single value.
+        /// </remarks>
+        private static bool ScanWeights(
+            int resolution, float[] worldXByColumn, float[] worldZByRow, InlandWaterHeightmapOverlay overlay)
         {
+            var any = false;
             for (var z = 0; z < resolution; z++)
             {
                 var row = z * resolution;
+                var worldZ = worldZByRow[z];
+                var min = resolution;
+                var max = -1;
                 for (var x = 0; x < resolution; x++)
+                {
+                    var weight = overlay.BankSmoothWeight(worldXByColumn[x], worldZ);
+                    _weights[row + x] = weight;
+                    if (weight <= Epsilon)
+                        continue;
+                    any = true;
+                    if (x < min)
+                        min = x;
+                    if (x > max)
+                        max = x;
+                }
+
+                _rowMin[z] = min;
+                _rowMax[z] = max;
+            }
+
+            return any;
+        }
+
+        /// <summary>
+        ///     Horizontal pass over only the columns the vertical pass will read.
+        /// </summary>
+        /// <remarks>
+        ///     Row <c>r</c>'s columns are the union of the weighted spans of the rows within
+        ///     <see cref="KernelRadius" /> of it, because those are exactly the rows whose vertical result reads
+        ///     row <c>r</c>'s horizontal value at its own column. Everything else is never read by a written
+        ///     cell, and leaving it stale costs nothing - it is not in any band.
+        /// </remarks>
+        private static void BlurHorizontallyBanded(float[] source, float[] destination, int resolution)
+        {
+            for (var z = 0; z < resolution; z++)
+            {
+                var lo = resolution;
+                var hi = -1;
+                var first = Mathf.Max(0, z - KernelRadius);
+                var last = Mathf.Min(resolution - 1, z + KernelRadius);
+                for (var r = first; r <= last; r++)
+                {
+                    if (_rowMin[r] > _rowMax[r])
+                        continue;
+                    lo = Mathf.Min(lo, _rowMin[r]);
+                    hi = Mathf.Max(hi, _rowMax[r]);
+                }
+
+                if (hi < 0)
+                    continue;
+
+                var row = z * resolution;
+                for (var x = lo; x <= hi; x++)
                 {
                     var sum = 0f;
                     for (var k = -KernelRadius; k <= KernelRadius; k++)
@@ -264,27 +336,58 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
-        ///     One separable pass along Z, with edges replicated.
+        ///     Vertical pass at the weighted cells only - the only cells the masked lerp reads.
         /// </summary>
         /// <remarks>
-        ///     THE CLAMP IS NOW HARMLESS BECAUSE THE RASTER IS EXTENDED FIRST. It only ever bites at the outside of the
-        ///     halo, which is <see cref="HaloSamples" /> samples beyond anything the inner region can read - so a
-        ///     clamped value there cannot reach a sample that is written back. Before the halo existed this same clamp
-        ///     sat directly on the tile edge and bent every tile's border toward its own edge value, which is the
-        ///     1000 m square lifting the owner photographed.
+        ///     THE CLAMP IS HARMLESS BECAUSE THE RASTER IS EXTENDED FIRST: it only ever bites outside the halo,
+        ///     which is <see cref="HaloSamples" /> samples beyond anything written back. Each source cell read here
+        ///     has already been computed by <see cref="BlurHorizontallyBanded" />, because row <c>z</c> is inside
+        ///     the radius of every row this loop reads.
         /// </remarks>
-        private static void BlurVertically(float[] source, float[] destination, int resolution)
+        private static void BlurVerticallyBanded(float[] source, float[] destination, int resolution)
         {
             for (var z = 0; z < resolution; z++)
             {
-                for (var x = 0; x < resolution; x++)
+                if (_rowMin[z] > _rowMax[z])
+                    continue;
+
+                var row = z * resolution;
+                for (var x = _rowMin[z]; x <= _rowMax[z]; x++)
                 {
                     var sum = 0f;
                     for (var k = -KernelRadius; k <= KernelRadius; k++)
-                        sum += source[Mathf.Clamp(z + k, 0, resolution - 1) * resolution + x] * Kernel[k + KernelRadius];
-                    destination[z * resolution + x] = sum;
+                        sum += source[Mathf.Clamp(z + k, 0, resolution - 1) * resolution + x] *
+                               Kernel[k + KernelRadius];
+                    destination[row + x] = sum;
                 }
             }
+        }
+
+        /// <summary>The masked lerp, restricted to the same written band. Same operator order as before.</summary>
+        private static void ApplyMaskedBand(int resolution)
+        {
+            for (var z = 0; z < resolution; z++)
+            {
+                if (_rowMin[z] > _rowMax[z])
+                    continue;
+
+                var row = z * resolution;
+                for (var x = _rowMin[z]; x <= _rowMax[z]; x++)
+                {
+                    var i = row + x;
+                    var weight = _weights[i];
+                    if (weight > Epsilon)
+                        _current[i] = Mathf.Lerp(_current[i], _vertical[i], weight);
+                }
+            }
+        }
+
+        private static void EnsureBand(int resolution)
+        {
+            if (_rowMin.Length >= resolution)
+                return;
+            _rowMin = new int[resolution];
+            _rowMax = new int[resolution];
         }
 
         /// <summary>Grows the scratch buffers once and never per tile - a tile is 263,169 samples.</summary>

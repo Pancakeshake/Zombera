@@ -9,6 +9,7 @@ namespace Zombera.World.Roads
         private const float DefaultWaterBedClearanceMeters = 0.5f;
 
         private InlandWaterFootprintPlan _inlandWaterFootprintPlan;
+        private InlandWaterProtectionIndex _inlandWaterProtectionIndex;
         private float _waterBedClearanceMeters = DefaultWaterBedClearanceMeters;
 
         public InlandWaterFootprintPlan InlandWaterFootprintPlan => _inlandWaterFootprintPlan;
@@ -19,6 +20,13 @@ namespace Zombera.World.Roads
         {
             _inlandWaterFootprintPlan = footprintPlan;
             _waterBedClearanceMeters = Mathf.Max(0f, minimumBedClearanceMeters);
+            // Built once per plan. The plan's feature/point lists are only mutated by CarveWaterFeatures
+            // (stage 8), which precedes both hand-off sites - StampInfrastructureTerrain (id 16) and
+            // BuildEasyRoadsMeshes (id 17). Later rebuilds replace HydrologyPlan.FootprintPlan with a new
+            // instance instead of mutating this one, so no version check is needed.
+            _inlandWaterProtectionIndex = footprintPlan?.Features != null
+                ? new InlandWaterProtectionIndex(footprintPlan)
+                : null;
             InstallTerrainWriteGuard();
         }
 
@@ -71,6 +79,19 @@ namespace Zombera.World.Roads
         ///     river channel or lake bed footprint.
         /// </summary>
         public bool TryResolveProtectedSurface(Vector2 worldXZ, out float surfaceWorldY)
+        {
+            var index = _inlandWaterProtectionIndex;
+            if (index != null && index.IsUsable)
+                return index.TryResolve(worldXZ, out surfaceWorldY);
+
+            return TryResolveProtectedSurfaceLinear(worldXZ, out surfaceWorldY);
+        }
+
+        /// <summary>
+        ///     The original all-segment walk, kept as the reference path for a plan the index cannot index
+        ///     (a non-finite control, or a grid beyond the index budget). Bit-identical to the pre-index rule.
+        /// </summary>
+        private bool TryResolveProtectedSurfaceLinear(Vector2 worldXZ, out float surfaceWorldY)
         {
             surfaceWorldY = 0f;
             var plan = _inlandWaterFootprintPlan;

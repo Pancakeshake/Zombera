@@ -15,6 +15,12 @@ namespace Zombera.World.Roads
         private static bool[] _reuseClosed;
         private static int _reuseCapacity;
 
+        /// <summary>
+        ///     Diagnostic counter, never read by product logic: A* attempts answered "unreachable" by
+        ///     <see cref="ComponentPrecheck" /> instead of by expanding a search that cannot succeed.
+        /// </summary>
+        public static long ComponentSkipCount;
+
         private static readonly (int dx, int dz, float step)[] Neighbors =
         {
             (1, 0, 1f), (-1, 0, 1f), (0, 1, 1f), (0, -1, 1f),
@@ -133,6 +139,12 @@ namespace Zombera.World.Roads
             return path;
         }
 
+        private static List<Vector2> SkipUnreachable()
+        {
+            ComponentSkipCount++;
+            return null;
+        }
+
         public static void EnforcePinnedEnds(List<Vector2> path, Vector2 startXZ, Vector2 endXZ)
         {
             if (path == null || path.Count < 2)
@@ -150,13 +162,20 @@ namespace Zombera.World.Roads
             int depth,
             bool pinEndpoints)
         {
-            var direct = FindPathInternal(field, startXZ, endXZ, roadClass, settings);
+            var maxSlopeDegrees = ResolveMaxSlopeDegrees(settings, roadClass);
+            var maxSlopeRatio = maxSlopeDegrees > 0f ? Mathf.Tan(maxSlopeDegrees * Mathf.Deg2Rad) : float.MaxValue;
+
+            // The split can only fail when start and goal sit in regions the search's admissibility rules
+            // cannot connect; the label answers that in O(1) and returns the same null the direct A*
+            // would, without touching the search buffers. Pinned-endpoint relaxations are modelled by
+            // the pre-check itself, so this only skips a provably unreachable pair.
+            var direct = ComponentPrecheck.ProvablyUnreachable(field, maxSlopeRatio, startXZ, endXZ)
+                ? SkipUnreachable()
+                : FindPathInternal(field, startXZ, endXZ, roadClass, settings);
             if (direct != null || depth >= 2)
                 return direct;
 
             var mid = Vector2.Lerp(startXZ, endXZ, 0.5f);
-            var maxSlopeDegrees = ResolveMaxSlopeDegrees(settings, roadClass);
-            var maxSlopeRatio = maxSlopeDegrees > 0f ? Mathf.Tan(maxSlopeDegrees * Mathf.Deg2Rad) : float.MaxValue;
             if (!TrySnapEndpointToTraversable(field, ref mid, maxSlopeRatio))
                 return null;
 

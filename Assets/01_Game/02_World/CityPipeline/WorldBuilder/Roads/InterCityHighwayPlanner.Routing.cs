@@ -17,7 +17,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             out Vector2 start,
             out Vector2 end,
             out List<Vector2> routed,
-            out string failReason)
+            out string failReason,
+            InterCityHighwayAnchorSource anchors = default,
+            int siteIndexA = 0,
+            int siteIndexB = 0,
+            IReadOnlyList<Rect> foreignRings = null)
         {
             start = default;
             end = default;
@@ -34,9 +38,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             {
                 if (settings.fallbackToStraightPathWhenPathfindingFails)
                 {
-                    start = ResolveSiteAnchor(siteA, siteB.CenterXZ, landforms, terrainQuery, 0);
-                    end = ResolveSiteAnchor(siteB, siteA.CenterXZ, landforms, terrainQuery, 0);
-                    routed = new List<Vector2> { start, end };
+                    start = ResolveSiteAnchor(anchors, siteIndexA, siteA, siteB.CenterXZ, landforms, terrainQuery, 0);
+                    end = ResolveSiteAnchor(anchors, siteIndexB, siteB, siteA.CenterXZ, landforms, terrainQuery, 0);
+                    if (!TryBuildFallbackChord(start, end, foreignRings, out routed))
+                    {
+                        failReason = "foreign_ring_chord_blocked";
+                        return false;
+                    }
+
                     failReason = null;
                     return true;
                 }
@@ -59,8 +68,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         if (faceA > 0 && faceB > 0)
                             continue;
 
-                        start = ResolveSiteAnchor(siteA, siteB.CenterXZ, landforms, terrainQuery, faceA);
-                        end = ResolveSiteAnchor(siteB, siteA.CenterXZ, landforms, terrainQuery, faceB);
+                        start = ResolveSiteAnchor(anchors, siteIndexA, siteA, siteB.CenterXZ, landforms, terrainQuery, faceA);
+                        end = ResolveSiteAnchor(anchors, siteIndexB, siteB, siteA.CenterXZ, landforms, terrainQuery, faceB);
                         if ((start - end).sqrMagnitude < 1f)
                         {
                             failReason = "degenerate_anchors";
@@ -82,6 +91,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         path = TerrainRoadPathfinder.PostProcessPath(path, settings);
                         TerrainRoadPathfinder.EnforcePinnedEnds(path, start, end);
 
+                        // Pinned endpoint cells are inward, so A* may touch its own city's ring on the way
+                        // in/out; the ring metric cannot tell that from through traffic, so trim it here.
+                        path = TrimOwnRingExcursions(
+                            path, anchors, siteIndexA, siteA, siteIndexB, siteB, landforms);
+
+                        // Simplification can shave a corner back into a foreign ring; reject that candidate
+                        // instead of shipping a through-city highway.
+                        if (PathCrossesAnyRect(path, foreignRings))
+                        {
+                            failReason = "foreign_ring_path";
+                            continue;
+                        }
+
                         if (!MeetsApproachGrade(path, costField, maxSlope, ApproachGradeMeters))
                         {
                             failReason = "approach_grade";
@@ -97,12 +119,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                 if (settings.fallbackToStraightPathWhenPathfindingFails)
                 {
-                    start = ResolveSiteAnchor(siteA, siteB.CenterXZ, landforms, terrainQuery, 0);
-                    end = ResolveSiteAnchor(siteB, siteA.CenterXZ, landforms, terrainQuery, 0);
-                    routed = new List<Vector2> { start, end };
-                    failReason = null;
+                    start = ResolveSiteAnchor(anchors, siteIndexA, siteA, siteB.CenterXZ, landforms, terrainQuery, 0);
+                    end = ResolveSiteAnchor(anchors, siteIndexB, siteB, siteA.CenterXZ, landforms, terrainQuery, 0);
+                    var ok = TryBuildFallbackChord(start, end, foreignRings, out routed);
+                    failReason = ok ? null : "foreign_ring_chord_blocked";
                     costField.ClearPinnedCells();
-                    return true;
+                    return ok;
                 }
 
                 costField.ClearPinnedCells();
@@ -113,6 +135,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (ownsRouteSettings && routeSettings != null)
                     Object.DestroyImmediate(routeSettings);
             }
+        }
+
+        /// <summary>
+        ///     A fallback is only allowed to be a straight chord when it does not cross a foreign ring;
+        ///     otherwise it is routed around the ring's corners (brief 41).
+        /// </summary>
+        private static bool TryBuildFallbackChord(
+            Vector2 start,
+            Vector2 end,
+            IReadOnlyList<Rect> foreignRings,
+            out List<Vector2> routed)
+        {
+            if (foreignRings == null || foreignRings.Count == 0)
+            {
+                routed = new List<Vector2>(2) { start, end };
+                return true;
+            }
+
+            return TryBuildRingAvoidingChord(start, end, foreignRings, out routed);
         }
 
         /// <summary>

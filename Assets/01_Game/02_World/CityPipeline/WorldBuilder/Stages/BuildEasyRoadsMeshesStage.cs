@@ -243,16 +243,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
             if (completeRoads != null && completeRoads.Count > 0)
             {
-                var strips = ProceduralCityRoadBuilder.RebuildAsphalt(
-                    cityBuilder.transform,
-                    completeRoads,
-                    settings,
-                    SampleTerrainHeight,
-                    RebuildGroundClampOptions(settings));
-                Debug.Log(
-                    $"[BuildEasyRoadsMeshesStage] Tunnel approach link: tunnels={snapped.Count} " +
-                    $"artifactHighwaysLinked={artifactLinks} meshHighwaysLinked={meshLinks} " +
-                    $"asphaltStrips={strips}.");
+                if (BridgeStepWillRebuildAsphalt(context, settings, completeRoads))
+                {
+                    // The bridge step below rebuilds the SAME completeRoads, and RebuildAsphalt starts by
+                    // clearing the asphalt folder: this tunnel-step output is destroyed unread. Skip it.
+                    Debug.Log(
+                        $"[BuildEasyRoadsMeshesStage] Tunnel approach link: tunnels={snapped.Count} " +
+                        $"artifactHighwaysLinked={artifactLinks} meshHighwaysLinked={meshLinks} " +
+                        "asphalt rebuild deferred to bridge step.");
+                }
+                else
+                {
+                    var strips = RebuildApproachAsphalt(cityBuilder, completeRoads, settings);
+                    Debug.Log(
+                        $"[BuildEasyRoadsMeshesStage] Tunnel approach link: tunnels={snapped.Count} " +
+                        $"artifactHighwaysLinked={artifactLinks} meshHighwaysLinked={meshLinks} " +
+                        $"asphaltStrips={strips}.");
+                }
             }
 
             try
@@ -287,6 +294,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
         }
 
         /// <summary>
+        ///     One asphalt rebuild for the stage's approach-link path. The sampler is created per rebuild, so
+        ///     it reads <c>Terrain.activeTerrains</c> once instead of once per sample, and its arithmetic
+        ///     lookup returns the same tiles (and bits) the linear scan returned.
+        /// </summary>
+        private static int RebuildApproachAsphalt(
+            CityPrefabRoadNetworkBuilder cityBuilder,
+            IReadOnlyList<RoadPolyline> completeRoads,
+            RoadNetworkSettings settings)
+        {
+            var sampler = new ActiveTerrainHeightSampler();
+            return ProceduralCityRoadBuilder.RebuildAsphalt(
+                cityBuilder.transform,
+                completeRoads,
+                settings,
+                sampler.Sample,
+                RebuildGroundClampOptions(settings, sampler));
+        }
+
+        /// <summary>
         ///     Rebuild options for a corridor whose terrain is already final: the RAW terrain as the ground reference,
         ///     so each rebuilt vertex is lifted clear of ground that rises above it.
         /// </summary>
@@ -301,6 +327,31 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 GroundHeight = SampleTerrainHeight,
                 GroundClearanceMeters = settings != null ? settings.roadGroundClearanceMeters : 0f
             };
+
+        /// <summary>Clamp options over the cached sampler: same closed-rect first-wins result, no per-sample scan.</summary>
+        private static ProceduralCityRoadBuildOptions RebuildGroundClampOptions(
+            RoadNetworkSettings settings,
+            ActiveTerrainHeightSampler sampler) =>
+            new()
+            {
+                GroundHeight = sampler.Sample,
+                GroundClearanceMeters = settings != null ? settings.roadGroundClearanceMeters : 0f
+            };
+
+        /// <summary>
+        ///     True when <see cref="PlaceWaterCrossingBridges" /> will run its own asphalt rebuild over the same
+        ///     <paramref name="completeRoads" /> list, so this tunnel-step rebuild can only be destroyed unread.
+        /// </summary>
+        private static bool BridgeStepWillRebuildAsphalt(
+            WorldBuildContext context,
+            RoadNetworkSettings settings,
+            IReadOnlyList<RoadPolyline> completeRoads)
+        {
+            var crossings = context?.Artifacts?.Crossings;
+            return settings != null &&
+                   crossings != null && crossings.Count > 0 &&
+                   completeRoads != null && completeRoads.Count > 0;
+        }
 
         private static void PlaceWaterCrossingBridges(
             WorldBuildContext context,
@@ -346,12 +397,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
             if (completeRoads != null && completeRoads.Count > 0)
             {
-                var strips = ProceduralCityRoadBuilder.RebuildAsphalt(
-                    cityBuilder.transform,
-                    completeRoads,
-                    settings,
-                    SampleTerrainHeight,
-                    RebuildGroundClampOptions(settings));
+                var strips = RebuildApproachAsphalt(cityBuilder, completeRoads, settings);
                 Debug.Log(
                     $"[BuildEasyRoadsMeshesStage] Bridge approach link: bridges={resolved.Count} " +
                     $"artifactRoadsLinked={artifactLinks} meshRoadsLinked={meshLinks} " +

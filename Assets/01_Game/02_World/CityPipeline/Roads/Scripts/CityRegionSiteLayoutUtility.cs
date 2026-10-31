@@ -1,3 +1,5 @@
+using System;
+using System.Reflection;
 using UnityEngine;
 
 namespace Zombera.World.Roads
@@ -7,7 +9,7 @@ namespace Zombera.World.Roads
     {
         public static CityMathRoadLayout ApplySiteToLayout(CityMathRoadLayout template, CityHubSite site)
         {
-            var clone = JsonUtility.FromJson<CityMathRoadLayout>(JsonUtility.ToJson(template)) ?? new CityMathRoadLayout();
+            var clone = CloneLayout(template);
             clone.centerXZ = site.centerXZ;
             clone.layoutSeed = site.layoutSeed;
             clone.generateStreetGrid = site.generateStreetGrid;
@@ -20,6 +22,31 @@ namespace Zombera.World.Roads
             clone.cityHalfWidthMaxMeters = site.halfWidthMeters;
             clone.cityHalfDepthMinMeters = site.halfDepthMeters;
             clone.cityHalfDepthMaxMeters = site.halfDepthMeters;
+            return clone;
+        }
+
+        /// <summary>
+        ///     Field-for-field clone of the layout template. Replaces the
+        ///     <c>JsonUtility.FromJson(JsonUtility.ToJson(template))</c> round-trip: that call is a native
+        ///     ECall, so the offline chain could not resolve an arterial ring at all. Every field of
+        ///     <see cref="CityMathRoadLayout"/> is a public serialized field, so a reflection copy covers the
+        ///     same set JsonUtility would — <c>[NonSerialized]</c> fields are skipped on both sides.
+        /// </summary>
+        public static CityMathRoadLayout CloneLayout(CityMathRoadLayout template)
+        {
+            var clone = new CityMathRoadLayout();
+            if (template == null)
+                return clone;
+
+            var fields = typeof(CityMathRoadLayout).GetFields(BindingFlags.Instance | BindingFlags.Public);
+            for (var i = 0; i < fields.Length; i++)
+            {
+                var field = fields[i];
+                if (field.IsNotSerialized)
+                    continue;
+                field.SetValue(clone, field.GetValue(template));
+            }
+
             return clone;
         }
 

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
+using Zombera.Debugging;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
@@ -99,27 +100,30 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (!_enabled || field == null)
                 return;
 
-            _currentOwner = owner;
-            _currentId = ResolveOwnerId(owner);
-            _inPass = true;
-
-            var count = field.WorldHeights.Length;
-            _heightBefore ??= new float[count];
-            if (_heightBefore.Length != count)
-                _heightBefore = new float[count];
-            System.Array.Copy(field.WorldHeights, _heightBefore, count);
-
-            if (plan?.SurfaceWorldY == null)
+            using (PerfTrace.Measure("Carve.Ledger.Begin"))
             {
-                _levelBefore = null;
-                return;
-            }
+                _currentOwner = owner;
+                _currentId = ResolveOwnerId(owner);
+                _inPass = true;
 
-            var levels = plan.SurfaceWorldY.Length;
-            _levelBefore ??= new float[levels];
-            if (_levelBefore.Length != levels)
-                _levelBefore = new float[levels];
-            System.Array.Copy(plan.SurfaceWorldY, _levelBefore, levels);
+                var count = field.WorldHeights.Length;
+                _heightBefore ??= new float[count];
+                if (_heightBefore.Length != count)
+                    _heightBefore = new float[count];
+                System.Array.Copy(field.WorldHeights, _heightBefore, count);
+
+                if (plan?.SurfaceWorldY == null)
+                {
+                    _levelBefore = null;
+                    return;
+                }
+
+                var levels = plan.SurfaceWorldY.Length;
+                _levelBefore ??= new float[levels];
+                if (_levelBefore.Length != levels)
+                    _levelBefore = new float[levels];
+                System.Array.Copy(plan.SurfaceWorldY, _levelBefore, levels);
+            }
         }
 
         /// <summary>Diffs against the snapshot and records any cell or level another pass had already left.</summary>
@@ -128,48 +132,51 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (!_enabled || !_inPass || field == null)
                 return;
 
-            _inPass = false;
-            var count = field.WorldHeights.Length;
-            _heightOwner ??= new int[count];
-            _heightValue ??= new float[count];
-            if (_heightOwner.Length != count)
+            using (PerfTrace.Measure("Carve.Ledger.End"))
             {
-                _heightOwner = new int[count];
-                _heightValue = new float[count];
-            }
+                _inPass = false;
+                var count = field.WorldHeights.Length;
+                _heightOwner ??= new int[count];
+                _heightValue ??= new float[count];
+                if (_heightOwner.Length != count)
+                {
+                    _heightOwner = new int[count];
+                    _heightValue = new float[count];
+                }
 
-            for (var i = 0; i < count; i++)
-            {
-                var now = field.WorldHeights[i];
-                if (Mathf.Approximately(now, _heightBefore[i]))
-                    continue;
+                for (var i = 0; i < count; i++)
+                {
+                    var now = field.WorldHeights[i];
+                    if (Mathf.Approximately(now, _heightBefore[i]))
+                        continue;
 
-                Note(i, _heightOwner[i], _heightValue[i], now, false);
-                _heightOwner[i] = _currentId;
-                _heightValue[i] = now;
-            }
+                    Note(i, _heightOwner[i], _heightValue[i], now, false);
+                    _heightOwner[i] = _currentId;
+                    _heightValue[i] = now;
+                }
 
-            if (plan?.SurfaceWorldY == null || _levelBefore == null)
-                return;
+                if (plan?.SurfaceWorldY == null || _levelBefore == null)
+                    return;
 
-            var levels = Mathf.Min(plan.SurfaceWorldY.Length, _levelBefore.Length);
-            _levelOwner ??= new int[levels];
-            _levelValue ??= new float[levels];
-            if (_levelOwner.Length != levels)
-            {
-                _levelOwner = new int[levels];
-                _levelValue = new float[levels];
-            }
+                var levels = Mathf.Min(plan.SurfaceWorldY.Length, _levelBefore.Length);
+                _levelOwner ??= new int[levels];
+                _levelValue ??= new float[levels];
+                if (_levelOwner.Length != levels)
+                {
+                    _levelOwner = new int[levels];
+                    _levelValue = new float[levels];
+                }
 
-            for (var i = 0; i < levels; i++)
-            {
-                var now = plan.SurfaceWorldY[i];
-                if (Mathf.Approximately(now, _levelBefore[i]))
-                    continue;
+                for (var i = 0; i < levels; i++)
+                {
+                    var now = plan.SurfaceWorldY[i];
+                    if (Mathf.Approximately(now, _levelBefore[i]))
+                        continue;
 
-                Note(i, _levelOwner[i], _levelValue[i], now, true);
-                _levelOwner[i] = _currentId;
-                _levelValue[i] = now;
+                    Note(i, _levelOwner[i], _levelValue[i], now, true);
+                    _levelOwner[i] = _currentId;
+                    _levelValue[i] = now;
+                }
             }
         }
 

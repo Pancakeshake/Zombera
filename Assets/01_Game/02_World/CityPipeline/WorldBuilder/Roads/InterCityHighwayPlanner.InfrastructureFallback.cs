@@ -22,7 +22,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             out Vector2 start,
             out Vector2 end,
             out List<Vector2> routed,
-            out string failReason)
+            out string failReason,
+            InterCityHighwayAnchorSource anchors = default,
+            int siteIndexA = 0,
+            int siteIndexB = 0,
+            IReadOnlyList<Rect> foreignRings = null)
         {
             start = default;
             end = default;
@@ -38,8 +42,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return false;
             }
 
-            start = ResolveSiteAnchor(siteA, siteB.CenterXZ, landforms, terrainQuery, 0);
-            end = ResolveSiteAnchor(siteB, siteA.CenterXZ, landforms, terrainQuery, 0);
+            start = ResolveSiteAnchor(anchors, siteIndexA, siteA, siteB.CenterXZ, landforms, terrainQuery, 0);
+            end = ResolveSiteAnchor(anchors, siteIndexB, siteB, siteA.CenterXZ, landforms, terrainQuery, 0);
 
             var direct = CreateDirectHighway(start, end, settings);
             var crossings = WaterCrossingScanner.Scan(direct, terrainQuery, hydrologyQuery, hydrology);
@@ -54,6 +58,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (HasInfrastructure(crossings, tunnels) ||
                 IsProtectedDirectRoute(start, end, terrainQuery, settings, null, null))
             {
+                // A safe direct chord may still cut through a THIRD city. Route it around the foreign
+                // ring(s) and require every bypass leg to be terrain-supported on its own.
+                if (SegmentCrossesAnyRect(start, end, foreignRings))
+                {
+                    if (!TryBuildRingAvoidingChord(start, end, foreignRings, out var detour) ||
+                        !AllLegsProtected(detour, terrainQuery, settings))
+                    {
+                        failReason = "foreign_ring_infrastructure_blocked";
+                        return false;
+                    }
+
+                    routed = detour;
+                    failReason = null;
+                    return true;
+                }
+
                 routed = new List<Vector2>(2) { start, end };
                 failReason = null;
                 return true;
@@ -61,6 +81,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             failReason = "no_safe_direct_route";
             return false;
+        }
+
+        /// <summary>Every leg of a ring bypass must pass the same dry/supported test as a direct route.</summary>
+        private static bool AllLegsProtected(
+            IReadOnlyList<Vector2> path,
+            IWorldTerrainQuery terrainQuery,
+            RoadNetworkSettings settings)
+        {
+            if (path == null || path.Count < 2)
+                return false;
+            for (var i = 1; i < path.Count; i++)
+            {
+                if (!IsProtectedDirectRoute(path[i - 1], path[i], terrainQuery, settings, null, null))
+                    return false;
+            }
+
+            return true;
         }
 
         private static bool CanUseInfrastructureFallback(

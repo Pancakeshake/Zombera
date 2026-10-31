@@ -85,6 +85,56 @@ namespace Zombera.World.Roads
 
         private static Vector3 ToV3(Vector2 xz) => new Vector3(xz.x, 0f, xz.y);
 
+        /// <summary>Fraction of an adjoining segment a corner offset may step backward along travel.</summary>
+        private const float MiterStepFraction = 0.45f;
+
+        /// <summary>
+        ///     Width scale for a corner, ramping from 1 at 90 degrees of turn to 0 at a full reversal.
+        ///     This is the miter limit: it is the widest band whose inner and outer corners can still be
+        ///     joined without the quad crossing itself.
+        /// </summary>
+        private static float MiterPinch(Vector2 incoming, Vector2 outgoing)
+        {
+            var dot = Vector2.Dot(incoming.normalized, outgoing.normalized);
+            return Mathf.Clamp01((1f + dot) * 2f);
+        }
+
+        /// <summary>
+        ///     Limits a corner offset's component opposite <paramref name="direction" /> to a fraction of
+        ///     <paramref name="segmentMeters" />. A step longer than the segment puts the corner behind the
+        ///     previous cross-section, which is what reverses a quad's winding at a sharp turn; pulling it
+        ///     forward keeps the quad convex. Straight runs and gentle curves are untouched.
+        /// </summary>
+        private static Vector2 ClampMiterStep(Vector2 offset, Vector2 direction, float segmentMeters)
+        {
+            if (segmentMeters <= 0.0001f || segmentMeters == float.MaxValue)
+                return offset;
+
+            var along = offset.x * direction.x + offset.y * direction.y;
+            var limit = -MiterStepFraction * segmentMeters;
+            if (along >= limit)
+                return offset;
+
+            return offset - direction * (along - limit);
+        }
+
+        /// <summary>
+        ///     Emits a triangle only when it faces up. A residual reversed quad - a hairpin the miter limit
+        ///     could not pinch without collapsing the whole cross-section - is dropped rather than shipped
+        ///     inverted; a downward face renders as a hole from above and as a black shard from below, which
+        ///     is worse than the missing sliver. Also keeps degenerate (zero-area) slivers out of the mesh.
+        /// </summary>
+        private static void AddUpwardTriangle(List<Vector3> verts, List<int> tris, int a, int b, int c)
+        {
+            var cross = Vector3.Cross(verts[b] - verts[a], verts[c] - verts[a]);
+            if (cross.magnitude * 0.5f < 1e-6f || cross.y <= 0f)
+                return;
+
+            tris.Add(a);
+            tris.Add(b);
+            tris.Add(c);
+        }
+
         private static Mesh BuildStripMeshFromPolylines(
             IReadOnlyList<Vector3> sourceMarkers,
             List<Vector2> polylineXZ,
@@ -219,7 +269,6 @@ namespace Zombera.World.Roads
             for (var i = 0; i < samples.Count; i++)
             {
                 var p = samples[i];
-                var y = sampleHeight(p);
                 Vector3 tangent = i switch
                 {
                     0 => (ToV3(samples[1]) - ToV3(samples[0])).normalized,
@@ -231,34 +280,60 @@ namespace Zombera.World.Roads
                     tangent = Vector3.forward;
 
                 var right = Vector3.Cross(Vector3.up, tangent).normalized;
-                Vector3 innerV;
-                Vector3 outerV;
+                var right2 = new Vector2(right.x, right.z);
+                Vector2 innerOffset;
+                Vector2 outerOffset;
                 if (useCenterlineOffsets)
                 {
                     var sign = sideSign < 0 ? -1f : 1f;
-                    innerV = new Vector3(
-                        p.x + right.x * innerOffsetMeters * sign,
-                        y,
-                        p.y + right.z * innerOffsetMeters * sign);
-                    outerV = new Vector3(
-                        p.x + right.x * outerOffsetMeters * sign,
-                        y,
-                        p.y + right.z * outerOffsetMeters * sign);
+                    innerOffset = right2 * (innerOffsetMeters * sign);
+                    outerOffset = right2 * (outerOffsetMeters * sign);
                 }
                 else
                 {
-                    innerV = new Vector3(p.x - right.x * half, y, p.y - right.z * half);
-                    outerV = new Vector3(p.x + right.x * half, y, p.y + right.z * half);
+                    innerOffset = -right2 * half;
+                    outerOffset = right2 * half;
                 }
 
-                // PER-CORNER GROUND CLAMP. The strip is a FLAT band - both corners take the height sampled at the
-                // CENTRELINE - so where the ground rises toward the edge of the carriageway the band passes under it
-                // and the road clips into its own shoulder. Clamping the centreline sample (which the caller already
-                // does) cannot fix that: the ground that matters is the ground under the CORNER, and it is not
-                // consulted until here, where the corner's own XZ is finally known.
-                //
-                // Only ever RAISES: a corner the surface already clears keeps the profile exactly, so a road on flat
-                // ground is unchanged and the deform is confined to the places that were clipping.
+                // MITER LIMIT. At a sharp turn the inner corner's offset has a component pointing BACK along the
+                // travel direction. When that backward step is larger than the segment it joins, the corner lands
+                // behind the previous cross-section and the quad between them reverses - the flipped triangles.
+                // Clamp that step to a fraction of each adjoining segment, so the band pinches at the corner
+                // instead of folding through itself. Only the backward component is touched, and only when it
+                // exceeds the limit, so a straight or gently curving run keeps its exact width and profile.
+                var hasPrev = i > 0;
+                var hasNext = i < samples.Count - 1;
+                var dIn = hasPrev ? (p - samples[i - 1]).normalized : new Vector2(tangent.x, tangent.z);
+                var dOut = hasNext ? (samples[i + 1] - p).normalized : new Vector2(tangent.x, tangent.z);
+                var lenIn = hasPrev ? Vector2.Distance(samples[i - 1], p) : float.MaxValue;
+                var lenOut = hasNext ? Vector2.Distance(p, samples[i + 1]) : float.MaxValue;
+
+                // A band cannot be as wide as its own corner radius: past roughly 120 degrees of turn the
+                // inner edge is longer than the segment it joins, and no offset placement keeps the quad
+                // convex. Pinch the band as the turn approaches a reversal (dot -> -1), which keeps the
+                // quad convex instead of folding it. Straight runs and ordinary bends stay at full width.
+                var turn = MiterPinch(dIn, dOut);
+                innerOffset *= turn;
+                outerOffset *= turn;
+
+                innerOffset = ClampMiterStep(innerOffset, dIn, lenIn);
+                innerOffset = ClampMiterStep(innerOffset, dOut, lenOut);
+                outerOffset = ClampMiterStep(outerOffset, dIn, lenIn);
+                outerOffset = ClampMiterStep(outerOffset, dOut, lenOut);
+
+                // PER-CORNER HEIGHT. The band used to take the CENTRELINE sample for both corners, so on a
+                // cross-sloped bed the downhill corner was held at the centreline height and floated above the
+                // ground - measured up to 18.8 m. Sampling each corner's own XZ makes the strip follow the
+                // terrain across its width: on a levelled bed the two samples are equal and the band is still
+                // flat, and where the bed is not level the surface meets it instead of hanging over it.
+                var innerXZ = p + innerOffset;
+                var outerXZ = p + outerOffset;
+                var innerV = new Vector3(innerXZ.x, sampleHeight(innerXZ), innerXZ.y);
+                var outerV = new Vector3(outerXZ.x, sampleHeight(outerXZ), outerXZ.y);
+
+                // PER-CORNER GROUND CLAMP. Kept as a final raise-only guard: the corner sample above is the
+                // caller's design surface (profile + lift, or a graded approach), and this guarantees it can
+                // never finish under the ground it spans.
                 if (sampleGround != null && groundClearanceMeters > 0f)
                 {
                     innerV.y = Mathf.Max(innerV.y, sampleGround(new Vector2(innerV.x, innerV.z)) + groundClearanceMeters);
@@ -317,12 +392,8 @@ namespace Zombera.World.Roads
             for (var i = 0; i < samples.Count - 1; i++)
             {
                 var i0 = i * 2;
-                tris.Add(i0);
-                tris.Add(i0 + 2);
-                tris.Add(i0 + 1);
-                tris.Add(i0 + 2);
-                tris.Add(i0 + 3);
-                tris.Add(i0 + 1);
+                AddUpwardTriangle(verts, tris, i0, i0 + 2, i0 + 1);
+                AddUpwardTriangle(verts, tris, i0 + 2, i0 + 3, i0 + 1);
             }
 
             var mesh = new Mesh { name = "RoadStrip" };

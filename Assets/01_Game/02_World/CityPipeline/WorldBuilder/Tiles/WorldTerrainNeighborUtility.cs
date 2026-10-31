@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace Zombera.World.CityPipeline.WorldBuilder.Tiles
@@ -5,6 +6,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Tiles
     /// <summary>
     ///     Links Unity Terrain neighbors across the catalog and stitches shared heightmap edges
     ///     so LOD seams do not leave cyan slits (ocean / clear color) between tiles.
+    ///     <para>
+    ///         T: an edge whose destination cells already hold the source values bitwise is not uploaded.
+    ///         <c>SyncHeightmap</c> is still issued for every stitched pair, because
+    ///         <c>CityPrefabRoadNetworkBuilder.Publishing</c> deliberately bakes highway road beds with
+    ///         <c>syncGpu: false</c> and relies on this stitch to flush those delayed writes.
+    ///     </para>
     /// </summary>
     public static class WorldTerrainNeighborUtility
     {
@@ -86,7 +93,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Tiles
 
             var res = westData.heightmapResolution;
             var edge = westData.GetHeights(res - 1, 0, 1, res);
-            eastData.SetHeights(0, 0, edge);
+            var current = eastData.GetHeights(0, 0, 1, res);
+            if (!EdgesMatch(edge, current))
+                eastData.SetHeights(0, 0, edge);
             eastData.SyncHeightmap();
         }
 
@@ -101,8 +110,32 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Tiles
 
             var res = southData.heightmapResolution;
             var edge = southData.GetHeights(0, res - 1, res, 1);
-            northData.SetHeights(0, 0, edge);
+            var current = northData.GetHeights(0, 0, res, 1);
+            if (!EdgesMatch(edge, current))
+                northData.SetHeights(0, 0, edge);
             northData.SyncHeightmap();
+        }
+
+        /// <summary>True when every destination cell already holds the source value bitwise.</summary>
+        private static bool EdgesMatch(float[,] source, float[,] destination)
+        {
+            if (source == null || destination == null)
+                return false;
+            if (source.GetLength(0) != destination.GetLength(0) ||
+                source.GetLength(1) != destination.GetLength(1))
+                return false;
+
+            var rows = source.GetLength(0);
+            var cols = source.GetLength(1);
+            for (var z = 0; z < rows; z++)
+            for (var x = 0; x < cols; x++)
+            {
+                if (BitConverter.SingleToInt32Bits(source[z, x]) !=
+                    BitConverter.SingleToInt32Bits(destination[z, x]))
+                    return false;
+            }
+
+            return true;
         }
     }
 }

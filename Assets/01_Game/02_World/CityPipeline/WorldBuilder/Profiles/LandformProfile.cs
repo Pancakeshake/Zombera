@@ -230,6 +230,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private float highwayPassMaxSlopeDegrees = 8f;
         [SerializeField] private float passCorridorHalfWidthMeters = 120f;
 
+        [Header("City Passes (brief 33 W)")]
+        [Tooltip(
+            "When enabled, a low-slope pass is carved between every pair of city-linked pads after the pads " +
+            "are reserved and before thermal erosion. Offline the profile loader skips field initializers, " +
+            "so an all-zero block (an asset that predates these fields) is read as the documented defaults.")]
+        [SerializeField] private bool enableCityPasses = true;
+        [Tooltip("Design floor grade of a city pass, in degrees. 6 leaves ~2 degrees of margin for erosion.")]
+        [SerializeField, Range(1f, 20f)] private float passDesignGradeDegrees = 6f;
+        [Tooltip("Half-width of a pass floor, in meters.")]
+        [SerializeField, Min(10f)] private float passFloorHalfWidthMeters = 60f;
+        [Tooltip("Pass valley wall slope, in degrees. Must stay under the erosion talus angle.")]
+        [SerializeField, Range(5f, 40f)] private float passWallSlopeDegrees = 28f;
+
         [Header("Thermal Erosion")]
         [SerializeField] private int thermalErosionIterations = 28;
         [SerializeField] private float thermalTalusAngleDegrees = 32f;
@@ -370,6 +383,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public int MinPassCountPerRange => minPassCountPerRange;
         public float HighwayPassMaxSlopeDegrees => highwayPassMaxSlopeDegrees;
         public float PassCorridorHalfWidthMeters => passCorridorHalfWidthMeters;
+
+        /// <summary>
+        ///     True when the pass block was never authored (all three numerics zero, i.e. an asset older than
+        ///     these fields), which the offline loader produces through GetUninitializedObject. Read as the
+        ///     documented defaults so the code default reproduces the W variant.
+        /// </summary>
+        private bool PassSettingsAuthored =>
+            passDesignGradeDegrees > 0f || passFloorHalfWidthMeters > 0f || passWallSlopeDegrees > 0f;
+
+        public bool EnableCityPasses => enableCityPasses || !PassSettingsAuthored;
+        public float PassDesignGradeDegrees => passDesignGradeDegrees > 0f ? passDesignGradeDegrees : 6f;
+        public float PassFloorHalfWidthMeters => passFloorHalfWidthMeters > 0f ? passFloorHalfWidthMeters : 60f;
+        public float PassWallSlopeDegrees => passWallSlopeDegrees > 0f ? passWallSlopeDegrees : 28f;
 
         public int ThermalErosionIterations => thermalErosionIterations;
         public float ThermalTalusAngleDegrees => thermalTalusAngleDegrees;

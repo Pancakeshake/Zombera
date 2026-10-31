@@ -69,7 +69,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     PadAnchors = PadScratch.Count > 0 ? PadScratch : null,
                     MaxReclaimDepthMeters = CityPadReclaimPolicy.MaxReclaimDepthMeters(
                         context.Profile.Landforms),
-                    Tunnels = context.Artifacts.Tunnels
+                    Tunnels = context.Artifacts.Tunnels,
+                    Crossings = context.Artifacts.Crossings
                 });
 
             var catalog = context.WorldBuilder?.TileCatalog;

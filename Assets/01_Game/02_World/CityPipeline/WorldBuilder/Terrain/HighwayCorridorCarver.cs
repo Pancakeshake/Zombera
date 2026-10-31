@@ -5,23 +5,25 @@ using Zombera.World.Roads;
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
     /// <summary>Coarse highway corridor shaping on the landform planning grid.</summary>
-    public static class HighwayCorridorCarver
+    public static partial class HighwayCorridorCarver
     {
-        private const float SoftPinEntryRadiusMeters = 48f;
-        private const float FillCapAllowanceMeters = 0.35f;
-
         private struct CorridorCarveContext
         {
             public LandformField Field;
             public RoadPolyline Road;
             public HydrologyPlan Hydrology;
-            public IReadOnlyList<MountainTunnel> Tunnels;
             public PolylineHeightProfile Profile;
+            public IReadOnlyList<CityFlattenPad> PadAnchors;
+            /// <summary>Per design-bed station: inside a tunnel/bridge span, so the cell must not be carved.</summary>
+            public bool[] StructureStations;
+            /// <summary>Per design-bed station: inside an infeasible envelope span, so the ground is kept.</summary>
+            public bool[] NoCarveStations;
             public float HalfWidth;
             public float Blend;
             public float Radius;
-            public float LateralSlop;
             public float MaxReclaimDepthMeters;
+            public float MaxCutMeters;
+            public float MaxFillMeters;
             public int X0;
             public int X1;
             public int Z0;
@@ -37,6 +39,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public IReadOnlyList<CityFlattenPad> PadAnchors;
             public float MaxReclaimDepthMeters;
             public IReadOnlyList<MountainTunnel> Tunnels;
+            public IReadOnlyList<WaterCrossing> Crossings;
         }
 
         public struct HighwayCarveOptions
@@ -45,6 +48,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public IReadOnlyList<CityFlattenPad> PadAnchors;
             public float MaxReclaimDepthMeters;
             public IReadOnlyList<MountainTunnel> Tunnels;
+            /// <summary>Resolved bridge spans; their abutment stations pin the envelope and the span is not carved.</summary>
+            public IReadOnlyList<WaterCrossing> Crossings;
         }
 
         public static int Carve(
@@ -53,8 +58,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             RoadNetworkSettings settings,
             HighwayCarveOptions options = default)
         {
-            if (field == null || roads == null || roads.Count == 0 || settings == null)
+            if (field == null || roads == null || roads.Count == 0 || settings == null ||
+                field.WorldHeights == null)
                 return 0;
+
+            // Two-phase carve. Targets are collected first, against the PRE-carve ground, then applied once.
+            // Overlapping corridors therefore combine (max fill / min cut) instead of summing, which is what
+            // keeps the combined earthwork inside the cut/fill caps.
+            var count = field.WorldHeights.Length;
+            var ground = (float[])field.WorldHeights.Clone();
+            var fillOffset = new float[count];
+            var cutOffset = new float[count];
+            var weightMax = new float[count];
+            var maxCut = ResolveMaxCut(settings);
+            var maxFill = ResolveMaxFill(settings);
 
             var carved = 0;
             for (var r = 0; r < roads.Count; r++)
@@ -71,17 +88,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     Hydrology = options.Hydrology,
                     PadAnchors = options.PadAnchors,
                     MaxReclaimDepthMeters = options.MaxReclaimDepthMeters,
-                    Tunnels = options.Tunnels
+                    Tunnels = options.Tunnels,
+                    Crossings = options.Crossings
                 };
-                if (CarveHighway(inputs))
-                    carved++;
+                if (!TryBuildCorridorContext(inputs, maxCut, maxFill, out var ctx))
+                    continue;
+                AccumulateCorridor(ctx, ground, fillOffset, cutOffset, weightMax);
+                carved++;
             }
 
+            ApplyAccumulated(field, ground, fillOffset, cutOffset, weightMax);
             return carved;
         }
 
         /// <summary>
-        ///     Rasterize highway corridor cells (shoulder + blend) into a full-field bool mask.
+        ///     Rasterize highway corridor cells (shoulder + blend) into a full-field bool mask. The design bed now
+        ///     comes from the same cut/fill envelope as the carve, so the mask and the carve share one footprint.
         /// </summary>
         public static bool[] RasterizeCorridorMask(
             LandformField field,
@@ -101,6 +123,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (road?.roadClass != RoadClass.Highway || road.pointsXZ == null || road.pointsXZ.Count < 2)
                     continue;
 
+                var profile = BuildCorridorProfile(field, road, settings, null, null, null, null);
+                if (profile == null || !profile.IsValid)
+                    continue;
+
                 var width = road.widthMeters > 0f
                     ? road.widthMeters
                     : settings.ResolveWidthMeters(RoadClass.Highway);
@@ -108,19 +134,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 var blend = Mathf.Max(
                     settings.highwayCoarseCorridorBlendMeters,
                     settings.highwayTerrainBlendMeters * 0.35f);
-                var halfWidth = width * 0.5f + shoulder;
-                var radius = halfWidth + blend;
-
-                var profile = PolylineHeightProfile.Build(
-                    road.pointsXZ,
-                    xz => LandformFieldSampling.SampleBilinear(field, xz.x, xz.y),
-                    resampleSpacingMeters: Mathf.Max(8f, field.CellSize),
-                    smoothingIterations: 0,
-                    maxSlopeDegrees: 0f);
-                if (profile == null || !profile.IsValid)
-                    continue;
-
-                RasterizeProfile(field, profile, radius, mask);
+                RasterizeProfile(field, profile, width * 0.5f + shoulder + blend, mask);
             }
 
             return mask;
@@ -155,22 +169,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
         }
 
-        private static bool CarveHighway(in CarveInputs inputs)
-        {
-            if (!TryBuildCorridorContext(inputs, out var ctx))
-                return false;
-
-            ApplyCorridorCells(ctx);
-            return true;
-        }
-
-        private static bool TryBuildCorridorContext(in CarveInputs inputs, out CorridorCarveContext ctx)
+        private static bool TryBuildCorridorContext(
+            in CarveInputs inputs, float maxCut, float maxFill, out CorridorCarveContext ctx)
         {
             ctx = default;
             var field = inputs.Field;
             var road = inputs.Road;
             var settings = inputs.Settings;
-            var padAnchors = inputs.PadAnchors;
+            var profile = BuildCorridorDesign(
+                field, road, settings, inputs.PadAnchors, inputs.Tunnels, inputs.Crossings, out var envelope);
+            if (profile == null || envelope == null)
+                return false;
 
             var width = road.widthMeters > 0f
                 ? road.widthMeters
@@ -179,31 +188,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var blend = Mathf.Max(settings.highwayCoarseCorridorBlendMeters, settings.highwayTerrainBlendMeters * 0.35f);
             var halfWidth = width * 0.5f + shoulder;
             var radius = halfWidth + blend;
-            var useSoftPin = padAnchors != null && padAnchors.Count > 0;
 
-            System.Func<Vector2, float> sampleHeight = xz =>
-            {
-                if (TryResolvePadAnchorHeight(padAnchors, xz, out var padY))
-                    return padY;
-                return LandformFieldSampling.SampleBilinear(field, xz.x, xz.y);
-            };
-
-            System.Func<Vector2, bool> softPinAt = useSoftPin
-                ? xz => IsSoftPinStation(padAnchors, xz)
-                : null;
-
-            // Terrain-follow only: slope-clamped design beds are reserved for tunnel detection.
-            var profile = PolylineHeightProfile.Build(
-                road.pointsXZ,
-                sampleHeight,
-                resampleSpacingMeters: Mathf.Max(8f, field.CellSize),
-                smoothingIterations: 1,
-                maxSlopeDegrees: 0f,
-                pinEndpoints: false,
-                softPinAt: softPinAt);
-            if (profile == null || !profile.IsValid)
-                return false;
-
+            var structureStations = BuildStructureStations(
+                profile.PointsXZ, road.id, inputs.Tunnels, inputs.Crossings);
             var bounds = profile.BoundsXZ;
             var expanded = Rect.MinMaxRect(
                 bounds.xMin - radius,
@@ -216,13 +203,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Field = field,
                 Road = road,
                 Hydrology = inputs.Hydrology,
-                Tunnels = inputs.Tunnels,
                 Profile = profile,
+                PadAnchors = inputs.PadAnchors,
+                StructureStations = structureStations,
+                NoCarveStations = envelope.NoCarve,
                 HalfWidth = halfWidth,
                 Blend = blend,
                 Radius = radius,
-                LateralSlop = halfWidth + 4f,
                 MaxReclaimDepthMeters = inputs.MaxReclaimDepthMeters,
+                MaxCutMeters = maxCut,
+                MaxFillMeters = maxFill,
                 X0 = Mathf.Max(0, Mathf.FloorToInt((expanded.xMin - field.OriginXZ.x) / field.CellSize)),
                 X1 = Mathf.Min(field.Width - 1, Mathf.CeilToInt((expanded.xMax - field.OriginXZ.x) / field.CellSize)),
                 Z0 = Mathf.Max(0, Mathf.FloorToInt((expanded.yMin - field.OriginXZ.y) / field.CellSize)),
@@ -231,27 +221,46 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return true;
         }
 
-        private static void ApplyCorridorCells(in CorridorCarveContext ctx)
+        private static void AccumulateCorridor(
+            in CorridorCarveContext ctx,
+            float[] ground,
+            float[] fillOffset,
+            float[] cutOffset,
+            float[] weightMax)
         {
             for (var z = ctx.Z0; z <= ctx.Z1; z++)
             {
                 for (var x = ctx.X0; x <= ctx.X1; x++)
-                    TryCarveCell(ctx, x, z);
+                    AccumulateCell(ctx, ground, fillOffset, cutOffset, weightMax, x, z);
             }
         }
 
-        private static void TryCarveCell(in CorridorCarveContext ctx, int x, int z)
+        private static void AccumulateCell(
+            in CorridorCarveContext ctx,
+            float[] ground,
+            float[] fillOffset,
+            float[] cutOffset,
+            float[] weightMax,
+            int x,
+            int z)
         {
             if (CityPadReclaimPolicy.ShouldSkipWaterForTerrainWrite(
                     ctx.Hydrology, x, z, ctx.MaxReclaimDepthMeters))
                 return;
 
             var center = ctx.Field.CellCenterXZ(x, z);
-            if (IsTunnelCoreSkip(ctx.Tunnels, ctx.Road.id, center, ctx.LateralSlop))
+            if (TryResolvePadAnchorHeight(ctx.PadAnchors, center, out _))
                 return;
 
-            var dist = ctx.Profile.DistanceToPath(center, out _);
+            // Span exclusion is keyed on the nearest design-bed STATION, across the whole corridor radius:
+            // wherever the cell sits laterally, it must not be carved if that station belongs to a tunnel,
+            // a bridge or an infeasible envelope span. (A radius around the span chord would also eat the
+            // approach beyond each portal and leave uncarved tails outside every reported span.)
+            var dist = ctx.Profile.DistanceToPath(center, out _, out var station);
             if (dist > ctx.Radius)
+                return;
+            if (station >= 0 && station < ctx.NoCarveStations.Length &&
+                (ctx.NoCarveStations[station] || ctx.StructureStations[station]))
                 return;
 
             var weight = CorridorWeight(dist, ctx.HalfWidth, ctx.Blend);
@@ -259,54 +268,56 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return;
 
             var i = ctx.Field.Index(x, z);
-            var current = ctx.Field.WorldHeights[i];
-            var targetY = ctx.Profile.SampleHeightAlongPath(center);
-            // Global fill-cap: never raise corridors into embankment walls/plateaus.
-            if (targetY > current + FillCapAllowanceMeters)
-                targetY = current + FillCapAllowanceMeters;
+            var current = ground[i];
+            var target = ctx.Profile.SampleHeightAlongPath(center);
+            // An embankment may never bury a river or lake cell, whatever the fill cap.
+            if (target > current && IsRiverOrLake(ctx.Hydrology, x, z))
+                target = current;
 
-            ctx.Field.WorldHeights[i] = Mathf.Lerp(current, targetY, weight);
+            // The cap is applied per CELL against the pre-carve ground, so the combined earthwork of two
+            // overlapping corridors can never sum past it.
+            var offset = Mathf.Clamp(target - current, -ctx.MaxCutMeters, ctx.MaxFillMeters);
+            if (offset > 0f)
+                fillOffset[i] = Mathf.Max(fillOffset[i], offset);
+            else if (offset < 0f)
+                cutOffset[i] = Mathf.Min(cutOffset[i], offset);
+            weightMax[i] = Mathf.Max(weightMax[i], weight);
         }
 
-        private static bool IsTunnelCoreSkip(
-            IReadOnlyList<MountainTunnel> tunnels,
-            int roadId,
-            Vector2 center,
-            float lateralSlop)
+        private static void ApplyAccumulated(
+            LandformField field,
+            float[] ground,
+            float[] fillOffset,
+            float[] cutOffset,
+            float[] weightMax)
         {
-            if (tunnels == null || tunnels.Count == 0)
-                return false;
-
-            for (var i = 0; i < tunnels.Count; i++)
+            var heights = field.WorldHeights;
+            for (var i = 0; i < heights.Length; i++)
             {
-                var tunnel = tunnels[i];
-                if (tunnel.RoadId != 0 && tunnel.RoadId != roadId)
+                var weight = weightMax[i];
+                if (weight <= 0f)
                     continue;
-                if (tunnel.IsInCoreCarveSkip(center, lateralSlop))
-                    return true;
-            }
 
-            return false;
+                // Overlap rule: fill uses the MAX of the corridors' fill targets, cut uses the MIN of their cut
+                // targets - never the sum. A cell pulled both ways takes the larger earthwork, so one corridor's
+                // cut cannot be undone by another's weaker fill.
+                var fill = fillOffset[i];
+                var cut = cutOffset[i];
+                var offset = fill > 0f && cut < 0f
+                    ? (fill >= -cut ? fill : cut)
+                    : fill > 0f ? fill : cut;
+                if (Mathf.Abs(offset) < 0.0001f)
+                    continue;
+                heights[i] = Mathf.Lerp(ground[i], ground[i] + offset, weight);
+            }
         }
 
-        private static bool IsSoftPinStation(IReadOnlyList<CityFlattenPad> pads, Vector2 worldXZ)
+        private static bool IsRiverOrLake(HydrologyPlan hydrology, int x, int z)
         {
-            if (TryResolvePadAnchorHeight(pads, worldXZ, out _))
-                return true;
-
-            if (pads == null)
+            if (hydrology == null || x < 0 || z < 0 || x >= hydrology.Width || z >= hydrology.Height)
                 return false;
-
-            for (var i = 0; i < pads.Count; i++)
-            {
-                var pad = pads[i];
-                if (pad == null || !pad.HasHighwayEntry)
-                    continue;
-                if (Vector2.Distance(worldXZ, pad.HighwayEntryXZ) <= SoftPinEntryRadiusMeters)
-                    return true;
-            }
-
-            return false;
+            var waterClass = hydrology.WaterClass[hydrology.Index(x, z)];
+            return waterClass == WorldWaterClass.Lake || waterClass == WorldWaterClass.River;
         }
 
         private static bool TryResolvePadAnchorHeight(

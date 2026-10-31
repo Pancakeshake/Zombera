@@ -272,19 +272,42 @@ namespace Zombera.World.Roads
             List<Vector3> uv1,
             List<int> tris,
             float y,
+            float tile) =>
+            Triangulate(verts, uvs, uv1, tris, _ => y, tile);
+
+        /// <summary>
+        ///     As the flat-height overload, but every vertex takes <paramref name="heightAt" /> at its own
+        ///     XZ, so the fill follows the ground it spans exactly the way the arm strips do.
+        /// </summary>
+        /// <remarks>
+        ///     A fill sampled once at its centre is flat over its whole polygon. Where that centre sits lower
+        ///     than the rim - a junction on a cross-slope, or one whose arms were carved to a level bed - the
+        ///     flat fill sinks below the terrain at its edges; measured -2.24 m on seed 1 at (1890, 6711).
+        ///     Sampling per vertex keeps the rim on the arms' surface and removes the sink without needing a
+        ///     single height for a polygon that is not flat underneath.
+        /// </remarks>
+        public void Triangulate(
+            List<Vector3> verts,
+            List<Vector2> uvs,
+            List<Vector3> uv1,
+            List<int> tris,
+            System.Func<Vector2, float> heightAt,
             float tile)
         {
+            if (heightAt == null)
+                return;
+
             var count = Outline.Count;
             var centreIndex = verts.Count;
 
-            verts.Add(new Vector3(CentreXZ.x, y, CentreXZ.y));
+            verts.Add(new Vector3(CentreXZ.x, heightAt(CentreXZ), CentreXZ.y));
             uvs.Add(new Vector2(CentreXZ.x / tile, CentreXZ.y / tile));
             uv1.Add(new Vector3(0f, 0f, DominantHalfWidthMeters));
 
             for (var i = 0; i < count; i++)
             {
                 var p = Outline[i];
-                verts.Add(new Vector3(p.x, y, p.y));
+                verts.Add(new Vector3(p.x, heightAt(p), p.y));
                 uvs.Add(new Vector2(p.x / tile, p.y / tile));
                 uv1.Add(ResolveUv1(p));
             }

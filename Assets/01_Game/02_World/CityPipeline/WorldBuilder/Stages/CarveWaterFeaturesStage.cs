@@ -7,7 +7,7 @@ using Zombera.World.CityPipeline.WorldBuilder;
 namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 {
     /// <summary>Carve channels/basins on LandformField and bake scoped Terrain heightmaps.</summary>
-    public sealed class CarveWaterFeaturesStage : WorldBuildStageBase
+    public sealed partial class CarveWaterFeaturesStage : WorldBuildStageBase
     {
         private readonly List<WorldTileCoord> _tiles = new(64);
 
@@ -79,7 +79,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var preCarveHeights = (float[])context.Artifacts.Landforms.WorldHeights.Clone();
             // No baseline capture here any more: the pipeline runner snapshots the field after EVERY successful
             // stage, so the pre-carve state is simply the post-SolveHydrology snapshot. One store, one copy.
-            var report = CarveWithRepairLoop(context, oceanMask, preCarveHeights);
+            var report = CarveWithRepairLoopTraced(context, oceanMask, preCarveHeights);
 
             // PUBLISHED BEFORE THE PAD STAMP BELOW, and that ordering is the whole point. The mask names the cells
             // that carry the river's connection to the sea; the carve has just opened the channel through them, and
@@ -206,7 +206,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // cross-section extent at the controls that cross the shoreline. It was published above, before the pad
             // stamp, and is reused here rather than rebuilt: the footprint has not moved since.
             var tailTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-            var coastCells = LandformOceanCoastAssertion.Apply(context.Artifacts.Landforms, keepOpen);
+            var coastCells = ApplyOceanCoastTraced(context.Artifacts.Landforms, keepOpen);
             var coastMs = ElapsedMsSince(tailTicks);
             if (coastCells > 0 || LandformOceanCoastAssertion.LastSkipped > 0)
             {
@@ -217,26 +217,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             }
 
             tailTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-            var overlay = BuildHeightmapOverlay(context, preCarveHeights);
+            var overlay = BuildHeightmapOverlayTraced(context, preCarveHeights);
             var overlayMs = ElapsedMsSince(tailTicks);
             context.Artifacts.SetInlandWaterOverlay(overlay);
             LogRouteAndCarveMetrics(context, report, overlay);
             LogWriteLedger();
 
             tailTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-            LandformHeightmapBaker.BakeScopedTiles(
-                context.Artifacts.Landforms,
-                context.Profile.TerrainGrid,
-                context.Profile.Hydrology,
-                catalog,
-                _tiles,
-                detailSeed,
-                applyDetailNoise: false,
-                inlandWaterOverlay: overlay);
+            BakeScopedTilesTraced(context, catalog, detailSeed, overlay);
             var bakeMs = ElapsedMsSince(tailTicks);
 
             tailTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-            SyncScopedHeightmaps(catalog, _tiles);
+            SyncScopedHeightmapsTraced(catalog);
             var syncMs = ElapsedMsSince(tailTicks);
 
             // THE RASTER GOES LAST, AFTER EVERY PASS THAT CAN MOVE A RIVER LEVEL.
@@ -251,8 +243,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // and doubled each crossing's apparent width. Re-publishing here, once, means no later pass can be
             // silently out of date, and the rendered river is untouched - this rewrites levels the mesh never read.
             tailTicks = System.Diagnostics.Stopwatch.GetTimestamp();
-            var republishedCells = context.Artifacts.Hydrology?.FootprintPlan
-                ?.RepublishRiverRaster(context.Artifacts.Landforms) ?? 0;
+            var republishedCells = RepublishRiverRasterTraced(context);
             var rasterMs = ElapsedMsSince(tailTicks);
             if (republishedCells > 0)
             {

@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using UnityEngine;
+using Zombera.Debugging;
 using Zombera.World.CityPipeline.WorldBuilder.Tiles;
 using Debug = UnityEngine.Debug;
 
@@ -25,34 +26,55 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var catalog = ResolveCatalog(context);
             var paintMode = ConfigurePainter(context, painter);
             WorldBuildScopeUtility.CollectTiles(context.Scope, context.Session, _tiles);
-            painter.PreparePaintSession(
-                context.Artifacts.Landforms,
-                context.Artifacts.Hydrology,
-                context.Artifacts.Biomes);
+            using (PerfTrace.Measure("Paint.Prepare"))
+            {
+                painter.PreparePaintSession(
+                    context.Artifacts.Landforms,
+                    context.Artifacts.Hydrology,
+                    context.Artifacts.Biomes);
+            }
             painter.ResetPaintTimingAccumulators();
 
             context.Artifacts?.SetLotTerrainComposedDuringPaint(false);
 
             var bindWatch = Stopwatch.StartNew();
-            PrebindAllocatedTiles(painter, catalog);
+            using (PerfTrace.Measure("Paint.Prebind"))
+                PrebindAllocatedTiles(painter, catalog);
             bindWatch.Stop();
             painter.AddBindTimingMs(bindWatch.ElapsedMilliseconds);
 
             var paint = PaintAllocatedTiles(context, painter, catalog, paintMode);
-            while (paint.MoveNext())
+            while (true)
+            {
+                using (PerfTrace.Measure("Paint.Batch"))
+                {
+                    if (!paint.MoveNext()) break;
+                }
                 yield return paint.Current;
+            }
 
             context.Progress?.Report(Descriptor.Id, 0.88f, "Stamping coastal quay rock strips");
             var quayWatch = Stopwatch.StartNew();
-            var quayTiles = StampCoastalQuaySurfaces(context, painter, catalog);
+            int quayTiles;
+            using (PerfTrace.Measure("Paint.QuayStamp"))
+                quayTiles = StampCoastalQuaySurfaces(context, painter, catalog);
             quayWatch.Stop();
 
             var flush = FlushSyncAndLog(painter, quayWatch.ElapsedMilliseconds, quayTiles);
-            while (flush.MoveNext())
+            while (true)
+            {
+                using (PerfTrace.Measure("Paint.SyncChunk"))
+                {
+                    if (!flush.MoveNext()) break;
+                }
                 yield return flush.Current;
+            }
 
-            LogUnboundTiles(context, catalog);
-            TransitionAllocatedTiles(catalog);
+            using (PerfTrace.Measure("Paint.Finalize"))
+            {
+                LogUnboundTiles(context, catalog);
+                TransitionAllocatedTiles(catalog);
+            }
             context.Progress?.Report(Descriptor.Id, 1f, "Natural surfaces flushed");
         }
 
@@ -137,9 +159,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 yield break;
             }
 
-            var jobs = CollectNaturalSurfaceJobs(context, painter, catalog);
-
-            painter.EnsureNaturalRecordIndicesForParallel(context.Artifacts.Biomes);
+            List<WorldSurfacePainter.NaturalSurfaceCpuJob> jobs;
+            using (PerfTrace.Measure("Paint.CollectJobs"))
+            {
+                jobs = CollectNaturalSurfaceJobs(context, painter, catalog);
+                painter.EnsureNaturalRecordIndicesForParallel(context.Artifacts.Biomes);
+            }
             if (jobs.Count == 0)
                 yield break;
 

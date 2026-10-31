@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 {
     /// <summary>
-    ///     After refine + water crossings: scan mountain tunnels, then carve/bake highways
+    ///     Brief 32 T2: two-pass tunnels - scan, then convert the envelope cut spans into tunnels - then carve/bake highways
     ///     with tunnel core skip + portal daylighting.
     /// </summary>
     public sealed class ResolveMountainTunnelsStage : WorldBuildStageBase
@@ -40,7 +40,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     hydrology.SeaLevelWorldY);
 
                 var pads = context.Artifacts.CityPads ?? BuildPadScratch(context.Artifacts.Sites);
-                var tunnels = MountainTunnelScanner.Scan(
+                var tunnels = MountainTunnelScanner.ScanWithEnvelope(
                     context.Artifacts.Roads,
                     context.Artifacts.Landforms,
                     settings,

@@ -200,8 +200,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // nulled by ResetGeneratedWorld) and pads are flattened onto eroded, carved terrain.
                 D(WorldBuildStageId.ReserveCityPads, "Planning Field", "Reserve City Pads",
                     new[] { WorldBuildStageId.GenerateBaseLandforms }, new StageDescriptorOptions(true, true, new[] { "sites", "cityPads", "landforms" }, none)),
+                // Brief 33 W: a pass between every linked pair of pads. It must run after the pads exist
+                // (their highway anchors pin the corridor) and before erosion (the carved walls are then
+                // shaped by the same thermal process as natural ground).
+                D(WorldBuildStageId.CarveCityPasses, "Planning Field", "Carve City Passes",
+                    new[] { WorldBuildStageId.ReserveCityPads }, new StageDescriptorOptions(true, true, new[] { "landforms" }, none)),
                 D(WorldBuildStageId.ErodeLandforms, "Planning Field", "Erode Landforms",
-                    new[] { WorldBuildStageId.GenerateBaseLandforms, WorldBuildStageId.ReserveCityPads }, new StageDescriptorOptions(true, true, new[] { "landforms" }, none)),
+                    new[] { WorldBuildStageId.GenerateBaseLandforms, WorldBuildStageId.ReserveCityPads, WorldBuildStageId.CarveCityPasses }, new StageDescriptorOptions(true, true, new[] { "landforms" }, none)),
                 D(WorldBuildStageId.SolveHydrology, "Planning Field", "Solve Hydrology",
                     new[] { WorldBuildStageId.ErodeLandforms, WorldBuildStageId.ReserveCityPads }, new StageDescriptorOptions(true, true, new[] { "hydrology" }, none)),
                 D(WorldBuildStageId.CarveWaterFeatures, "Planning Field", "Carve Water Features",
@@ -357,6 +362,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 { WorldBuildStageId.AllocateTerrainGrid, () => new AllocateTerrainGridStage() },
                 { WorldBuildStageId.GenerateBaseLandforms, () => new GenerateBaseLandformsStage() },
                 { WorldBuildStageId.ReserveCityPads, () => new ReserveCityPadsStage() },
+                { WorldBuildStageId.CarveCityPasses, () => new CarveCityPassesStage() },
                 { WorldBuildStageId.ErodeLandforms, () => new ErodeLandformsStage() },
                 { WorldBuildStageId.SolveHydrology, () => new SolveHydrologyStage() },
                 { WorldBuildStageId.CarveWaterFeatures, () => new CarveWaterFeaturesStage() },
