@@ -85,6 +85,12 @@ namespace Zombera.World
         ///     <c>NavMeshTileBoundsPadding</c> (16 m), so a collider 10 m outside a tile is inside that tile's bake
         ///     bounds and must be in its bin. Growing the bounds by the same padding before flooring is what puts
         ///     a near-seam collider in BOTH neighbours' bins - one bin would lose it from one of the two bakes.
+        ///     THE LOWER EDGE IS CLOSED. A bound that sits exactly on a tile boundary is inside the tile BELOW as
+        ///     well, because that tile's padded limit is that boundary and the live overlap query counts a touch
+        ///     as overlap. Flooring alone put such a bound one tile too high: the measured PlanEdge boxes at
+        ///     x == 1016.00 (tile 0's padded limit) were binned in tile 1 only, so tile (0,1) never offered them
+        ///     to a rebake. Only the lower edge needs the extra tile; the upper edge already floors
+        ///     <c>max + padding</c>, which is the closed condition.
         /// </remarks>
         /// <param name="tileSizeMeters">Tile side. Not positive means "no bins", reported as 0,0.</param>
         /// <param name="paddingMeters">Bake padding; negative is treated as zero.</param>
@@ -106,9 +112,9 @@ namespace Zombera.World
             }
 
             var padding = paddingMeters > 0f ? paddingMeters : 0f;
-            minTileX = FloorToTile(minX - padding, originX, tileSizeMeters);
+            minTileX = FloorToTileOnLowerEdge(minX - padding, originX, tileSizeMeters);
             maxTileX = FloorToTile(maxX + padding, originX, tileSizeMeters);
-            minTileZ = FloorToTile(minZ - padding, originZ, tileSizeMeters);
+            minTileZ = FloorToTileOnLowerEdge(minZ - padding, originZ, tileSizeMeters);
             maxTileZ = FloorToTile(maxZ + padding, originZ, tileSizeMeters);
         }
 
@@ -259,6 +265,31 @@ namespace Zombera.World
 
             // Clamped so an absurd bound cannot overflow the int cast or make the caller's bin loop spin for
             // billions of entries. Real tile coordinates are far inside this range (a 1 km grid over 12 km).
+            if (tile < -1000000d) return -1000000;
+            if (tile > 1000000d) return 1000000;
+            return (int)tile;
+        }
+
+        /// <summary>
+        ///     <see cref="FloorToTile" /> for the LOWER edge of a padded bound: one tile lower when the value lands
+        ///     exactly on a tile boundary, because the tile below's padded volume ends on that boundary and the
+        ///     overlap test is closed.
+        /// </summary>
+        /// <remarks>
+        ///     The comparison is against the same double the floor used, so 1016.00 - 16.00 = 1000.00 over a 1000 m
+        ///     tile takes the branch (quotient 1.0), while the next float down (quotient 0.99999994) and the next
+        ///     float up (1.00000006) do not. That is deliberate: the extra bin exists for touching, not for a
+        ///     near miss in either direction.
+        /// </remarks>
+        private static int FloorToTileOnLowerEdge(float value, float origin, float tileSize)
+        {
+            var quotient = (value - origin) / (double)tileSize;
+            var tile = Math.Floor(quotient);
+
+            if (tile == quotient) tile -= 1d;
+
+            // Same clamp as FloorToTile, applied AFTER the decrement so an exact boundary at the clamp cannot
+            // escape the range the caller's bin loop can survive.
             if (tile < -1000000d) return -1000000;
             if (tile > 1000000d) return 1000000;
             return (int)tile;

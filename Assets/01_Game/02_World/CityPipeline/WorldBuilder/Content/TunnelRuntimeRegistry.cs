@@ -1,12 +1,14 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using Zombera.Systems;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
     /// <summary>
     ///     Session-scoped enterable tunnel floors + bore volumes for NavMesh and grounding.
-    ///     Cleared on reset / SetTunnels(null) / placer Clear.
+    ///     Cleared on reset / SetTunnels(null) / placer Clear; re-filled from the scene's markers on the next
+    ///     bake that needs them (see <see cref="EnsureSceneFloorsRegistered" />).
     /// </summary>
     public static class TunnelRuntimeRegistry
     {
@@ -22,13 +24,142 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private static readonly List<MeshCollider> Floors = new(64);
         private static readonly List<BoreVolume> Bores = new(16);
 
+        // The scene fill's once-only stamp. Clear() bumps the version and resets the stamp so the next bake after
+        // a world reset / rebuild re-reads the scene. Both start at NeverFilled so the very first bake fills.
+        private static int _registryVersion;
+        private static int _filledRegistryVersion = TunnelFloorFillRules.NeverFilled;
+        private static int _filledSceneHandle = TunnelFloorFillRules.NeverFilled;
+        private static bool _fillLogged;
+
         public static int FloorCount => Floors.Count;
 
         public static void Clear()
         {
             Floors.Clear();
             Bores.Clear();
+
+            // A rebuild replaces every TunnelNavFloor object, so the scene must be read again. Wrapping rather
+            // than failing at the theoretical int.MaxValue: an equality mismatch is all the rule needs.
+            unchecked
+            {
+                _registryVersion++;
+            }
+
+            _filledRegistryVersion = TunnelFloorFillRules.NeverFilled;
+            _filledSceneHandle = TunnelFloorFillRules.NeverFilled;
+            _fillLogged = false;
             SyncUndergroundGate();
+        }
+
+        /// <summary>
+        ///     Fills <see cref="Floors" /> from the scene's <see cref="TunnelNavFloor" /> markers, once per
+        ///     registry generation and scene.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///         WHY THIS EXISTS. Placement is the only other writer, and it runs only inside a world build.
+        ///         A player join, a fresh editor session and a runtime region rebake all start from an empty
+        ///         registry, so the bake dropped every walkable tunnel floor. Measured: the 14 tiles that lost
+        ///         17 sources between the 13:14 bake and a fresh gather are exactly the tiles the 7 saved floors
+        ///         overlap (their padded world AABBs), with the per-tile counts matching one for one.
+        ///     </para>
+        ///     <para>
+        ///         INACTIVE ROOTS ARE INCLUDED. The saved scene keeps each Tunnel_R* group switched off until
+        ///         its content streams in, and the floors themselves are only alive for a bake that ignores
+        ///         activation (as <see cref="CollectFloorsIntersecting" /> already does), so
+        ///         <c>FindObjectsInactive.Include</c> is the only filter that matches what a world build
+        ///         registered.
+        ///     </para>
+        ///     <para>
+        ///         NOT A PER-BAKE SCAN. The first call stamps the registry version and scene; later bakes return
+        ///         on the pure rule. Clear() resets the stamp, and a different active scene re-reads too.
+        ///     </para>
+        /// </remarks>
+        /// <returns>How many colliders this call added; 0 when the fill was not needed or had nothing to add.</returns>
+        public static int EnsureSceneFloorsRegistered()
+        {
+            var scene = SceneManager.GetActiveScene();
+            if (!TunnelFloorFillRules.ShouldFill(
+                    _filledRegistryVersion, _registryVersion, _filledSceneHandle, scene.handle))
+            {
+                return 0;
+            }
+
+            var liveFloors = RemoveDestroyedFloors();
+            var added = 0;
+            var markerCount = 0;
+
+            // A world build in this session already registered these floors from the same objects; adding the
+            // scan's copies would put every floor in the bake twice.
+            if (TunnelFloorFillRules.NeedsSceneScan(liveFloors))
+                added = RegisterSceneFloorColliders(out markerCount);
+
+            _filledRegistryVersion = _registryVersion;
+            if (_filledSceneHandle != scene.handle)
+                _fillLogged = false;
+            _filledSceneHandle = scene.handle;
+
+            if (_fillLogged)
+                return added;
+
+            _fillLogged = true;
+            Debug.Log("[TunnelRuntimeRegistry] scene fill markers=" + markerCount +
+                      " added=" + added +
+                      " floors=" + Floors.Count +
+                      " alreadyRegistered=" + liveFloors +
+                      " scene='" + scene.name + "'");
+            return added;
+        }
+
+        /// <summary>Drops floors destroyed since they were registered and returns how many are still alive.</summary>
+        private static int RemoveDestroyedFloors()
+        {
+            var live = 0;
+            for (var i = Floors.Count - 1; i >= 0; i--)
+            {
+                // Unity's overloaded == reports a destroyed collider as null; its list slot is then dead weight
+                // the intersection pass would skip on every tile.
+                if (Floors[i] == null)
+                    Floors.RemoveAt(i);
+                else
+                    live++;
+            }
+
+            return live;
+        }
+
+        /// <summary>
+        ///     Registers every MeshCollider under every scene marker. Returns the collider count added.
+        /// </summary>
+        /// <remarks>
+        ///     This is the same enumeration the placer runs (<c>GetComponentsInChildren&lt;MeshCollider&gt;(true)</c>
+        ///     on the Bore object that carries the marker), which is what makes a fresh path produce the same
+        ///     bake sources as the build path: same collider objects, meshes, transforms and enabled flags.
+        /// </remarks>
+        private static int RegisterSceneFloorColliders(out int markerCount)
+        {
+            var markers = UnityEngine.Object.FindObjectsByType<TunnelNavFloor>(
+                FindObjectsInactive.Include, FindObjectsSortMode.None);
+            markerCount = markers.Length;
+
+            var added = 0;
+            for (var m = 0; m < markers.Length; m++)
+            {
+                var marker = markers[m];
+                if (marker == null)
+                    continue;
+
+                var colliders = marker.GetComponentsInChildren<MeshCollider>(true);
+                for (var c = 0; c < colliders.Length; c++)
+                {
+                    if (colliders[c] == null)
+                        continue;
+                    Floors.Add(colliders[c]);
+                    added++;
+                }
+            }
+
+            return added;
         }
 
         public static void RegisterBore(MountainTunnel tunnel, float clearHalfWidthMeters, float clearHeightMeters)
@@ -81,8 +212,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     for a collider on an inactive GameObject or on a disabled collider - Unity returns a zero-size
         ///     bounds at the origin - so an inactive tunnel floor used to intersect no tile away from the origin
         ///     and a later bake silently cut the tunnel out of the NavMesh. Tile content streaming switches whole
-        ///     roots off, and floors are registered once at placement, so the registry still holds the collider
-        ///     while it is inactive; its mesh and transform are the facts the intersection needs.
+        ///     roots off, and a floor is registered while it exists (at placement, or by the scene fill for a
+        ///     session that did not build the world), so the registry still holds the collider while it is
+        ///     inactive; its mesh and transform are the facts the intersection needs.
         /// </remarks>
         public static void CollectFloorsIntersecting(Bounds worldBounds, List<MeshCollider> results)
         {

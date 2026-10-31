@@ -211,6 +211,11 @@ namespace Zombera.World
 
         private void TryAddAllowlistedTunnelFloors(Bounds planarBounds, List<NavMeshBuildSource> sources)
         {
+            // A bake in another session starts with an empty registry: placement is the only other writer and it
+            // only runs inside a world build. Fill from the scene's markers first (once per Clear/scene), or the
+            // early return below silently drops every walkable tunnel floor.
+            EnsureSceneTunnelFloorsForBake();
+
             if (TunnelRuntimeRegistry.FloorCount == 0)
                 return;
 
@@ -224,8 +229,9 @@ namespace Zombera.World
                 if (col == null || col.sharedMesh == null)
                     continue;
 
-                // ACTIVATION IS DELIBERATELY NOT TESTED HERE. A tunnel floor is registered once, at placement, and
-                // its Collider keeps its own `enabled` flag when content streaming switches the tunnel root off.
+                // ACTIVATION IS DELIBERATELY NOT TESTED HERE. A tunnel floor is registered while it exists - at
+                // placement, or by the scene fill for a session that never built the world - and its Collider keeps
+                // its own `enabled` flag when content streaming switches the tunnel root off.
                 // Skipping an inactive object is what let a later rebake cut the tunnel out of the NavMesh: the
                 // floor still exists, and an all-active pipeline bake emitted it. c5b restored layer-7 BLOCKERS on
                 // this principle; walkable tunnel floors are the same activation bug on a different source list.
