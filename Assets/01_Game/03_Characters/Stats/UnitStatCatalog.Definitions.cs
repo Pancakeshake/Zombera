@@ -8,6 +8,10 @@ namespace Zombera.Characters
         // changes in play until a stat's gameplay lands.
         private static readonly UnitStatDefinition[] _productionDefinitions =
         {
+            new(UnitStatKey.Riding, "Riding", FieldCategory,
+                "Handling, gallop speed and crash safety on horseback.",
+                "How to level: ride a horse at a trot or faster.",
+                sharedXpCurve: true)
         };
     }
 }

@@ -257,6 +257,7 @@ namespace Zombera.Systems
             if (DirectControlRegistry.IsSuspended)
             {
                 TickSuspendedDirectControl(controlledController);
+                TickMountedSuspendedFire(unit, pointerOverUi);
                 return;
             }
 

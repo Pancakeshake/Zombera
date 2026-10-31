@@ -174,6 +174,9 @@ namespace Zombera.Characters
 
             if (_unitController.IsSprinting) return false;
 
+            // R6b: the horse owns movement, so the mounted draw skips the move, speed and facing gates.
+            if (Zombera.Characters.Riding.MountOccupancy.IsRiding(unit)) return true;
+
             if (_unitController.HasMoveTarget || _unitController.IsMoving) return false;
 
             var speed = LocomotionWorldVelocityAfterDeadZone().magnitude;

@@ -178,6 +178,8 @@ namespace Zombera.Systems
         {
             if (target == null || !IsValidChosenEncounterTarget(target)) return false;
 
+            if (MountedBowAllowsAim(unitController, target)) return true;
+
             if (unitController != null)
             {
                 var maxSpeed = Mathf.Max(0f, bowAimInitiationMaxSpeedMetersPerSecond);

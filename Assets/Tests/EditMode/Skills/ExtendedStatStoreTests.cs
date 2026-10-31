@@ -310,12 +310,25 @@ namespace Zombera.Tests.Skills
         }
 
         [Test]
-        public void ProductionTableEmptyKeepsTheNamedKeyListAndNamedSaveValues()
+        public void ProductionTableAddsItsRowsAfterTheNamedListsAndKeepsNamedSaveValues()
         {
             UnitStatCatalog.SetDefinitionsForTests(null);
 
-            CollectionAssert.AreEqual(UnitStatCatalog.NamedTrainableStatKeys, UnitStatCatalog.TrainableStatKeys);
-            Assert.AreEqual(UnitStatCatalog.NamedSkillTypes.Length, UnitStatCatalog.AllSkillTypes.Length);
+            var rows = UnitStatCatalog.ExtendedDefinitions;
+            var namedKeys = UnitStatCatalog.NamedTrainableStatKeys;
+            var expectedKeys = new UnitStatKey[namedKeys.Length + rows.Length];
+            Array.Copy(namedKeys, expectedKeys, namedKeys.Length);
+            for (var i = 0; i < rows.Length; i++) expectedKeys[namedKeys.Length + i] = rows[i].Key;
+
+            var namedSkills = UnitStatCatalog.NamedSkillTypes;
+            var expectedSkills = new UnitSkillType[namedSkills.Length + rows.Length];
+            Array.Copy(namedSkills, expectedSkills, namedSkills.Length);
+            for (var i = 0; i < rows.Length; i++) expectedSkills[namedSkills.Length + i] = rows[i].Skill;
+
+            CollectionAssert.AreEqual(expectedKeys, UnitStatCatalog.TrainableStatKeys,
+                "TrainableStatKeys must be the named keys plus every production row, in order");
+            CollectionAssert.AreEqual(expectedSkills, UnitStatCatalog.AllSkillTypes,
+                "AllSkillTypes must be the named skills plus every production row, in order");
 
             var stats = NewStats();
             Apply(stats, JsonUtility.FromJson<UnitStatsSaveData>(OldSaveJson));

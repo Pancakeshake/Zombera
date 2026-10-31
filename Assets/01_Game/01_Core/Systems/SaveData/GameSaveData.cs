@@ -14,6 +14,9 @@ namespace Zombera.Core
         [FormerlySerializedAs("Inventory")] public InventorySaveData inventory = new();
         [FormerlySerializedAs("WorldChunks")] public List<WorldChunkSaveData> worldChunks = new();
         [FormerlySerializedAs("Zombies")] public List<ZombieSaveData> zombies = new();
+
+        /// <summary>Every owned or dead horse (HorseSaveProvider). Older saves load this list empty.</summary>
+        public List<HorseSaveData> horses = new();
         [FormerlySerializedAs("Bases")] public List<BaseSaveData> bases = new();
 
         [FormerlySerializedAs("LootContainers")]

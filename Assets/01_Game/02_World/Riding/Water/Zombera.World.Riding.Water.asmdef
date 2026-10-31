@@ -1,0 +1,17 @@
+{
+  "name": "Zombera.World.Riding.Water",
+  "rootNamespace": "Zombera.World.Riding.Water",
+  "references": [
+    "Zombera.Core",
+    "Zombera.World.Water"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

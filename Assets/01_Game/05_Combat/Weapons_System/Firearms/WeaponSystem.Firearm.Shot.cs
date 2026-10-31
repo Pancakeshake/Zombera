@@ -52,6 +52,7 @@ namespace Zombera.Combat
                 RememberAimTarget(aimedTarget);
             }
             var inputs = BuildPlannerInputs(data, profile, hasTarget, targetDistance, targetRadius, targetHeight);
+            inputs.Profile = ResolveMountedProfile(inputs.Profile, ResolveMountSpreadMultiplier());
             var pellets = FirearmShotPlanner.Plan(inputs, _firearmRandom, _pelletDirections, out _);
             if (pellets <= 0)
             {

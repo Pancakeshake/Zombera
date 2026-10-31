@@ -8,6 +8,7 @@ using Zombera.World;
 using Zombera.World.Crowd;
 using Zombera.World.Interiors;
 using Zombera.World.Regions;
+using Zombera.World.Riding;
 using Zombera.World.Simulation;
 using Zombera.World.Spawning;
 using Zombera.World.Traffic;
@@ -114,6 +115,9 @@ namespace Zombera.Core
 
             // Registers its interaction provider and hotwire UI in Awake, and gates Update on GameState.Playing.
             _ = FindOrCreateVehicleDrivingService(ref runtimeRoot);
+
+            // Registers the horse interaction provider and the E route in Awake, and gates Update on Playing.
+            _ = RidingProvisioning.Ensure(ref runtimeRoot);
 
             // Fence proxying is one component for the whole world rather than a marker on every
             // piece, because 51,510 pieces carrying a script to discover themselves would cost

@@ -152,6 +152,31 @@ namespace Zombera.Combat.Melee
             wearPerHit: 1f,
             wearPerBlock: 1f);
 
+        /// <summary>
+        ///     R7 lance: a two-handed reach weapon whose real damage comes from the couched charge. On foot it
+        ///     reuses the existing Sword_Light_B stab row and lands as a deliberately weak poke.
+        /// </summary>
+        private static readonly MeleeClassProfile _lanceRow = new MeleeClassProfile(
+            meleeClass: MeleeClass.Lance,
+            reachMeters: 2.20f,
+            lightSwingSeconds: 0.433f,
+            heavySwingSeconds: 0.733f,
+            lightStaminaCost: 4f,
+            heavyStaminaCost: 8f,
+            hitChanceAtMeleeOne: 0.52f,
+            hitChanceAtMeleeHundred: 0.86f,
+            grazeChanceAtMeleeOne: 0.22f,
+            grazeChanceAtMeleeHundred: 0.08f,
+            grazeDamageFraction: 0.35f,
+            lightDamage: 10f,
+            heavyDamage: 15f,
+            lightKnockbackMeters: 0.05f,
+            heavyKnockbackMeters: 0.10f,
+            baseStaggerChance: 0.04f,
+            staggerDurationMultiplier: 0.9f,
+            wearPerHit: 1f,
+            wearPerBlock: 1f);
+
         private static readonly MeleeClassProfile UnarmedRow = new MeleeClassProfile(
             meleeClass: MeleeClass.Unarmed,
             reachMeters: 1.35f,
@@ -185,6 +210,8 @@ namespace Zombera.Combat.Melee
                     return ImprovisedRow;
                 case MeleeClass.Unarmed:
                     return UnarmedRow;
+                case MeleeClass.Lance:
+                    return _lanceRow;
                 default:
                     return BladeRow;
             }

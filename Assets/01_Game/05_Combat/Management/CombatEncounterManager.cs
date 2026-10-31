@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Characters;
+using Zombera.Characters.Riding;
 using Zombera.Core;
 using Zombera.Factions;
 
@@ -333,6 +334,9 @@ namespace Zombera.Combat
         private bool CanStartEncounter(Unit initiator, Unit target)
         {
             if (initiator == null || target == null || initiator == target) return false;
+
+            // A seated rider has a disabled controller and animates on foot.
+            if (MountOccupancy.IsRiding(initiator) || MountOccupancy.IsRiding(target)) return false;
 
             if (!initiator.IsAlive || !target.IsAlive) return false;
 

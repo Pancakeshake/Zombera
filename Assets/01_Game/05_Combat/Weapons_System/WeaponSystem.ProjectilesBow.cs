@@ -227,7 +227,7 @@ namespace Zombera.Combat
                 var minChanceAtMaxRange = Mathf.Clamp01(bowData != null ? bowData.hitChanceAtMaxRange : 0.35f);
                 var distanceChance = Mathf.Lerp(1f, minChanceAtMaxRange, normalizedDistance);
                 var skillBonus = _owner.OwnerStats != null ? _owner.OwnerStats.GetShootingHitChanceBonus() : 0f;
-                return Mathf.Clamp01(distanceChance + skillBonus);
+                return Mathf.Clamp01((distanceChance + skillBonus) * MountedBowEffect.HitMultiplier(_owner.OwnerUnit));
             }
 
             public float ResolveMaximumRangeMeters()

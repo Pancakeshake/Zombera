@@ -91,7 +91,7 @@ namespace Zombera.Systems
             // Mirrors the RTS path: a reload owns the trigger, so no dry-fire noise while it runs.
             if (_directWeapon.IsReloading) return true;
 
-            if (TryResolveDirectFirearmAimPoint(out var aim)) _directWeapon.TryFireAt(aim, true);
+            if (TryResolveDirectFirearmAimPoint(out var aim) && CanMountedFireAt(unit, aim)) _directWeapon.TryFireAt(aim, true);
 
             return true;
         }

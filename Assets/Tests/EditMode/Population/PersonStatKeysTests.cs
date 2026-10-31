@@ -241,6 +241,7 @@ namespace Zombera.Tests.Population
             for (var i = 0; i < PersonStatKeys.Count; i++)
             {
                 var spec = PersonStatKeys.Spec(i);
+                if (Enum.IsDefined(typeof(UnitStatKey), spec.Key)) continue;
                 if (spec.Tier == tier && spec.Key >= UnitStatCatalog.FirstExtendedKey) count++;
             }
 

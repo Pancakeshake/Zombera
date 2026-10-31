@@ -82,7 +82,13 @@ namespace Zombera.Characters
         // 22 reserved: Landscaping
 
         /// <summary>Handling, top speed and crash damage behind the wheel; faster hotwiring.</summary>
-        Driving = 23
+        Driving = 23,
+
+        // Values 24-36 are claimed by the combat specialities and crafting rows in the skill id
+        // registry; they enter this enum only when their gameplay lands. Riding claims 37.
+
+        /// <summary>Handling, gallop speed and crash safety on horseback.</summary>
+        Riding = 37
     }
 
     /// <summary>
@@ -175,6 +181,9 @@ namespace Zombera.Characters
         ///     Handling, top speed and crash damage behind the wheel. Player-trained from the vehicle
         ///     host rather than a <c>WorkJobType</c> — a deliberate exception to "every skill maps to a job".
         /// </summary>
-        Driving = 17
+        Driving = 17,
+
+        /// <summary>Riding: gallop speed, stamina drain, crash safety and mount time on horseback.</summary>
+        Riding = 31
     }
 }

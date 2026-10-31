@@ -25,6 +25,7 @@ namespace Zombera.Systems
         /// </summary>
         private void UpdateDirectFacing(UnitController controlledController)
         {
+            if (_directControlledUnit != null && Zombera.Characters.Riding.MountOccupancy.IsRiding(_directControlledUnit)) return;
             var hasCursorAim = ReadDirectCursorAim(out var cursorAim);
             var hasCameraForward = ReadDirectCameraFacing(out var cameraForward);
 

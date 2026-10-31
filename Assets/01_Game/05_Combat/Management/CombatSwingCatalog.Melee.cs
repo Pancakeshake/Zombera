@@ -22,7 +22,7 @@ namespace Zombera.Combat
         /// </summary>
         private static CombatSwingRow[] AppendMeleeRows(CombatSwingRow[] baseline)
         {
-            var rows = new CombatSwingRow[baseline.Length + 6];
+            var rows = new CombatSwingRow[baseline.Length + 7];
             Array.Copy(baseline, rows, baseline.Length);
 
             rows[baseline.Length] = MeleeRow(CombatAttackStyle.SwordHeavyA, MeleeClass.Blade,
@@ -41,6 +41,13 @@ namespace Zombera.Combat
                 "Attack_SwordSlash", "Assets/02_Shared/Animations/UAL_Converted/Sword_Light_A.anim",
                 SwordLightASeconds, false);
             rows[baseline.Length + 5] = MeleeRow(CombatAttackStyle.ImprovisedHeavy, MeleeClass.Improvised,
+                "Attack_Sword_LightB", "Assets/02_Shared/Animations/UAL_Converted/Sword_Light_B.anim",
+                SwordLightBSeconds, false);
+
+            // R7 lance: no new animation. The on-foot poke reuses the existing Sword_Light_B stab row; only
+            // the MeleeClass (and therefore the damage profile) is new. No Polearms skill exists: that id is
+            // reserved by Combat Specialities, so the on-foot lance keeps paying Melee XP at the normal call site.
+            rows[baseline.Length + 6] = MeleeRow(CombatAttackStyle.SwordLightB, MeleeClass.Lance,
                 "Attack_Sword_LightB", "Assets/02_Shared/Animations/UAL_Converted/Sword_Light_B.anim",
                 SwordLightBSeconds, false);
             return rows;
@@ -75,6 +82,14 @@ namespace Zombera.Combat
 
         private static void ConfigureRow(CombatSwingRow row)
         {
+            // The lance row deliberately reuses SwordLightB's clip/state, so its class must be recognized
+            // before the style switch would relabel it Blade. It is the only row created with Lance already set.
+            if (row.MeleeClass == MeleeClass.Lance)
+            {
+                RowData(row, MeleeClass.Lance, 4f, 0.6154f);
+                return;
+            }
+
             switch (row.AttackStyle)
             {
                 case CombatAttackStyle.Jab: RowData(row, MeleeClass.Unarmed, 3f, 0.2692f); break;
