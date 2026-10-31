@@ -181,9 +181,9 @@ namespace Zombera.Characters
                 EnsureSquadMemberForControllableUnit(unit);
 
                 // Input controllers are attached on promotion (ActivateControlledUnit) instead of for
-                // every controllable unit here: PlayerInputController.Awake auto-adds the EasyBuild
-                // binder, BuildPlacementController and BuildGhostPreview, so a per-unit attach put 23
-                // complete input/build stacks into one frame. The SquadMember stays for the roster.
+                // every controllable unit here: PlayerInputController.Awake used to auto-add the Easy Build
+                // binder and legacy placement stack, so a per-unit attach put 23 complete input/build
+                // stacks into one frame. The SquadMember stays for the roster.
                 //
                 // [AB F4]
                 if (!LoadFlowAb.IsOn("F4"))

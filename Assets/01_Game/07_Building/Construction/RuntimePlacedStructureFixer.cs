@@ -1,9 +1,6 @@
 #region
 
-using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -17,34 +14,6 @@ namespace Zombera.BuildingSystem
     [DisallowMultipleComponent]
     public sealed partial class RuntimePlacedStructureFixer : MonoBehaviour
     {
-        private const string BuildingPartTypeName =
-            "MindCodeInteractive.EasyBuildSystem.Framework.Code.Runtime.Systems.Parts.BuildingPart";
-
-        private const string BuildingPartStateTypeName =
-            "MindCodeInteractive.EasyBuildSystem.Framework.Code.Runtime.Systems.Parts.BuildingPart+BuildingState";
-
-        private const string BuildingManagerTypeName =
-            "MindCodeInteractive.EasyBuildSystem.Framework.Code.Runtime.Systems.Managers.BuildingManager";
-
-        [Header("EasyBuild Detection")]
-        [SerializeField]
-        [Tooltip("Poll EasyBuild's placed-part state so radial-menu placements get post-processing too.")]
-        private bool processEasyBuildPlacements = true;
-
-        [SerializeField] [Min(0.05f)]
-        private float easyBuildFallbackScanIntervalSeconds = 0.35f;
-
-        [SerializeField] [Min(0.05f)]
-        private float easyBuildLastPlacedPollIntervalSeconds = 0.2f;
-
-        [SerializeField]
-        [Tooltip("Allow this component to own global EasyBuild placement polling. Only one fixer polls to avoid duplicate scans.")]
-        private bool allowGlobalPlacementPolling = true;
-
-        [SerializeField]
-        [Tooltip("When enabled, pre-existing placed parts are marked as seen so only newly placed parts are processed.")]
-        private bool skipExistingPlacedPartsOnStartup = true;
-
         [Header("Collision + NavMesh")]
         [SerializeField]
         private bool ensureSolidColliders = true;
@@ -98,94 +67,6 @@ namespace Zombera.BuildingSystem
         private bool verboseLogs;
 
         private readonly HashSet<int> _processedRootIds = new();
-        private static RuntimePlacedStructureFixer s_globalPollingOwner;
-        private readonly object[] _getPartsByStateInvokeArgs = new object[1];
-
-#pragma warning disable S2933 // Assigned in RuntimePlacedStructureFixer.EasyBuild.cs partial class
-        private bool _seededExistingPlacedParts = false;
-        private float _nextEasyBuildScanAt;
-        private float _nextLastPlacedPollAt;
-#pragma warning disable S2933 // Assigned in RuntimePlacedStructureFixer.EasyBuild.cs partial class
-        private int _lastObservedPlacedFrame = -1;
-        private int _lastFallbackScanObservedPlacedFrame = -1;
-        private bool _isGlobalPollingOwner;
-
-        private Type _buildingPartType;
-        private Type _buildingPartStateType;
-        private Type _buildingManagerType;
-        private PropertyInfo _lastPlacedPartProperty;
-        private PropertyInfo _lastPlacedFrameProperty;
-        private PropertyInfo _buildingManagerInstanceProperty;
-        private MethodInfo _getPartsByStateMethod;
-        private object _placedStateValue;
-
-#pragma warning disable S2325 // Unity message method — must be instance, called via reflection
-        private void Awake()
-        {
-            PrimeEasyBuildReflectionCache();
-        }
-
-        private void OnEnable()
-        {
-            ResolveGlobalPollingOwnership();
-
-            if (!processEasyBuildPlacements) return;
-
-            if (skipExistingPlacedPartsOnStartup)
-                TrySeedExistingPlacedParts();
-        }
-
-        private void OnDisable()
-        {
-            if (s_globalPollingOwner == this)
-                s_globalPollingOwner = null;
-
-            _isGlobalPollingOwner = false;
-        }
-
-        private void Update()
-        {
-            if (!processEasyBuildPlacements) return;
-
-            if (allowGlobalPlacementPolling && !_isGlobalPollingOwner)
-            {
-                ResolveGlobalPollingOwnership();
-            }
-            if (!_isGlobalPollingOwner) return;
-
-            if (!_seededExistingPlacedParts && skipExistingPlacedPartsOnStartup)
-                TrySeedExistingPlacedParts();
-
-            if (Time.unscaledTime >= _nextLastPlacedPollAt)
-            {
-                _nextLastPlacedPollAt = Time.unscaledTime + Mathf.Max(0.05f, easyBuildLastPlacedPollIntervalSeconds);
-                TryProcessLastPlacedPart();
-            }
-
-            if (Time.unscaledTime < _nextEasyBuildScanAt) return;
-
-            _nextEasyBuildScanAt = Time.unscaledTime + Mathf.Max(1.5f, easyBuildFallbackScanIntervalSeconds);
-
-            if (!TryGetLastPlacedPart(out _, out var latestPlacedFrame)) return;
-            if (latestPlacedFrame <= _lastFallbackScanObservedPlacedFrame) return;
-
-            _lastFallbackScanObservedPlacedFrame = latestPlacedFrame;
-            TryProcessUntrackedPlacedParts();
-        }
-
-        private void ResolveGlobalPollingOwnership()
-        {
-            if (!allowGlobalPlacementPolling)
-            {
-                _isGlobalPollingOwner = true;
-                return;
-            }
-
-            if (s_globalPollingOwner == null || !s_globalPollingOwner.isActiveAndEnabled)
-                s_globalPollingOwner = this;
-
-            _isGlobalPollingOwner = s_globalPollingOwner == this;
-        }
 
         public void ProcessPlacedStructure(GameObject placedRoot)
         {

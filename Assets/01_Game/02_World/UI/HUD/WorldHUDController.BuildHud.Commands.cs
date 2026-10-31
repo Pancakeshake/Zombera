@@ -1,17 +1,8 @@
 #region
 
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.UI;
-using Zombera.BuildingSystem;
-using Zombera.Characters;
-using Zombera.Core;
-using Zombera.Systems;
-using Random = UnityEngine.Random;
 
 #endregion
 
@@ -141,10 +132,8 @@ namespace Zombera.UI
 
         private bool TrySetEasyBuildMode(int commandIndex)
         {
-            RefreshBuildHudDependencies(BuildHudDependencyRefreshPolicy.IfMissing);
-            if (_easyBuildRadialMenuInputBridge == null) return false;
-
-            return BuildCommandModeHelper.TrySetEasyBuildMode(_easyBuildRadialMenuInputBridge, commandIndex);
+            // B-1b removed the Easy Build placement bridge; build mode is stubbed until B3.
+            return false;
         }
 
 
@@ -190,62 +179,9 @@ namespace Zombera.UI
 
         private bool TryActivateBottomBuildItem(int itemIndex)
         {
-            var activated = false;
+            // B-1b removed the Easy Build placement bridge; build mode is stubbed until B3.
             BuildLog($"Activate build tile requested: visibleIndex={itemIndex}");
-
-            RefreshBuildHudDependencies(BuildHudDependencyRefreshPolicy.IfMissing);
-
-            if (itemIndex == 9)
-            {
-                if (_easyBuildRadialMenuInputBridge != null)
-                    activated = _easyBuildRadialMenuInputBridge.TryCancelBuildUi();
-
-                // Ensure legacy ghost is also cleared even if EasyBuild handles the cancel
-                if (EnsureLegacyBuildPlacementController())
-                {
-                    _legacyBuildPlacementController.ExitBuildMode();
-                    activated = true;
-                }
-
-                if (!activated) return false;
-
-                _explicitBuildItemBoxIndex = -1;
-                _showingBuildItems = IsBuildModeActive();
-                BuildLog("Build cancel triggered from tile 9 / Esc");
-                ApplyBottomSquadsExpandedVisualState();
-                UpdateLayoutForTabState(ActiveTab != TabId.None);
-                RefreshBottomBuildItemHighlights();
-                return true;
-            }
-
-            var sourceItemIndex = ResolveBuildSourceItemIndex(itemIndex);
-            if (sourceItemIndex < 0)
-            {
-                BuildLog($"Activate build tile aborted: no source item for visibleIndex={itemIndex}");
-                return false;
-            }
-
-            BuildLog($"Resolved build tile: visibleIndex={itemIndex} -> sourceIndex={sourceItemIndex}", true);
-
-            if (_easyBuildRadialMenuInputBridge != null)
-                activated = _easyBuildRadialMenuInputBridge.TryActivateHudItem(sourceItemIndex);
-
-            if (!activated && EnsureLegacyBuildPlacementController())
-                activated = _legacyBuildPlacementController.TryActivateHudItem(sourceItemIndex);
-
-            if (!activated)
-            {
-                BuildLog($"Activate build tile failed: sourceIndex={sourceItemIndex}");
-                return false;
-            }
-
-            _explicitBuildItemBoxIndex = itemIndex;
-            _showingBuildItems = IsBuildModeActive();
-            BuildLog($"Build tile activated: visibleIndex={itemIndex}, sourceIndex={sourceItemIndex}");
-            ApplyBottomSquadsExpandedVisualState();
-            UpdateLayoutForTabState(ActiveTab != TabId.None);
-            RefreshBottomBuildItemHighlights();
-            return true;
+            return false;
         }
 
 
@@ -283,21 +219,6 @@ namespace Zombera.UI
 
         private static class BuildCommandModeHelper
         {
-            internal static bool TrySetEasyBuildMode(EasyBuildRadialMenuInputBridge bridge, int commandIndex)
-            {
-                if (bridge == null) return false;
-
-                return commandIndex switch
-                {
-                    2 => bridge.TrySetPlacementMode(),
-                    3 => bridge.TrySetDestructionMode(),
-                    4 => bridge.TrySetEditionMode(),
-                    5 => bridge.TrySetReplacementMode(),
-                    _ => false
-                };
-            }
-
-
             internal static void UpdateBuildCommandButtonVisuals(
                 IReadOnlyList<BuildCommandButtonView> commandButtons,
                 int activeModeCommandIndex)
@@ -323,35 +244,6 @@ namespace Zombera.UI
                     command.Label.color = isActive
                         ? new Color(0.95f, 0.98f, 0.96f, 1f)
                         : new Color(0.93f, 0.96f, 0.98f, 0.98f);
-            }
-
-
-            internal static int ResolveActiveBuildModeCommandIndex(EasyBuildRadialMenuInputBridge bridge)
-            {
-                if (bridge == null) return -1;
-
-                var mode = bridge.GetCurrentControllerModeName();
-                if (string.IsNullOrWhiteSpace(mode)) return -1;
-
-                return ResolveModeIndex(mode);
-            }
-
-            private static int ResolveModeIndex(string mode)
-            {
-                if (MatchesToken(mode, "place")) return 2;
-                if (MatchesToken(mode, "destroy", "demol", "remov")) return 3;
-                if (MatchesToken(mode, "edit", "adjust", "select")) return 4;
-                if (MatchesToken(mode, "replac")) return 5;
-                return -1;
-            }
-
-            private static bool MatchesToken(string mode, params string[] tokens)
-            {
-                for (var i = 0; i < tokens.Length; i++)
-                    if (mode.IndexOf(tokens[i], StringComparison.OrdinalIgnoreCase) >= 0)
-                        return true;
-
-                return false;
             }
         }
     }

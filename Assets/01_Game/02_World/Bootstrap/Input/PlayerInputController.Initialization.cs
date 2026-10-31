@@ -25,8 +25,6 @@ namespace Zombera.Systems
             worldCamera = worldCam;
             if (digProgressWorldUI != null) digProgressWorldUI.SetWorldCamera(worldCam);
             if (bowShotProgressWorldUI != null) bowShotProgressWorldUI.SetWorldCamera(worldCam);
-
-            if (easyBuildCursorPlacementBinder != null) easyBuildCursorPlacementBinder.SetGameplayCamera(worldCam);
         }
 
 
@@ -70,31 +68,6 @@ namespace Zombera.Systems
             EnsureDoorInteractorBound();
 
             if (itemPickupInteractor == null) EnsureItemPickupInteractorBound();
-
-            if (easyBuildCursorPlacementBinder == null) easyBuildCursorPlacementBinder = GetComponent<EasyBuildCursorPlacementBinder>();
-            if (easyBuildCursorPlacementBinder == null && autoAttachEasyBuildCursorPlacementBinder)
-                easyBuildCursorPlacementBinder = gameObject.AddComponent<EasyBuildCursorPlacementBinder>();
-
-            // EasyBuild is the only supported build style; ensure cursor-driven placement binder exists.
-            if (easyBuildCursorPlacementBinder == null)
-                easyBuildCursorPlacementBinder = gameObject.AddComponent<EasyBuildCursorPlacementBinder>();
-
-            if (easyBuildRadialMenuInputBridge == null)
-                easyBuildRadialMenuInputBridge = GetComponent<EasyBuildRadialMenuInputBridge>();
-            if (easyBuildRadialMenuInputBridge == null && autoAttachEasyBuildRadialMenuInputBridge)
-                easyBuildRadialMenuInputBridge = gameObject.AddComponent<EasyBuildRadialMenuInputBridge>();
-
-            // Keep B-key build radial menu flow available even in scenes/prefabs missing explicit bridge wiring.
-            if (easyBuildRadialMenuInputBridge == null)
-                easyBuildRadialMenuInputBridge = gameObject.AddComponent<EasyBuildRadialMenuInputBridge>();
-
-            if (easyBuildRadialMenuInputBridge != null && !easyBuildRadialMenuInputBridge.enabled)
-                easyBuildRadialMenuInputBridge.enabled = true;
-
-            if (legacyBuildPlacementController == null)
-                legacyBuildPlacementController = GetComponent<BuildPlacementController>();
-            if (legacyBuildPlacementController == null && autoAttachBuildPlacementControllerForHudBuilds)
-                legacyBuildPlacementController = gameObject.AddComponent<BuildPlacementController>();
         }
 
 

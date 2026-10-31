@@ -200,6 +200,36 @@ namespace Zombera.Building
         /// <summary>Applies a work tick using the job's stored work amount.</summary>
         public WorkTickResult AddWork(float dtWorkGameMinutes) => AddWork(dtWorkGameMinutes, WorkAmount);
 
+        /// <summary>
+        /// Restores the persisted progress and consumed flag of a resumed job (PLAN §6.2, §8.2).
+        /// A ghost is first turned into a site so the reserved list matches the saved record; the
+        /// consumed flag is taken from the record so a resumed tick never charges the cost twice.
+        /// </summary>
+        public bool TryRestoreProgress(float progress01, bool consumed)
+        {
+            if (IsCancelled || float.IsNaN(progress01))
+            {
+                return false;
+            }
+
+            if (State == StructureState.Ghost && !TryBeginSite())
+            {
+                return false;
+            }
+
+            if (State == StructureState.Complete || State == StructureState.Broken)
+            {
+                return false;
+            }
+
+            var clamped = progress01 < 0f ? 0f : (progress01 > 1f ? 1f : progress01);
+            Progress = clamped;
+            Consumed = consumed;
+            State = clamped > 0f ? StructureState.Building : StructureState.Site;
+            IsInterrupted = false;
+            return true;
+        }
+
         /// <summary>Keeps progress and the consumed flag; a later worker resumes from here.</summary>
         public bool Interrupt()
         {

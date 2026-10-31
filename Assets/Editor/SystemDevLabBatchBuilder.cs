@@ -265,10 +265,6 @@ namespace Zombera.Editor.SystemDev
             var ground = roots.Environment != null ? roots.Environment.Find("Ground") : null;
             if (ground != null) ground.localScale = new Vector3(8f, 1f, 8f);
 
-            var binder = new GameObject("EasyBuildCursorPlacementBinder");
-            binder.transform.SetParent(roots.Systems, false);
-            binder.AddComponent<EasyBuildCursorPlacementBinder>();
-
             CreateMarker(roots.Spawns, "BuildOrigin", new Vector3(0, 0.05f, 0), new Color(0.6f, 0.4f, 1f));
             new GameObject("_LabNote_EasyBuild_BuildingManager_via_package")
                 .transform.SetParent(roots.Systems, false);

@@ -97,9 +97,6 @@ PrefabInstance:
       addedObject: {fileID: 5965977774987398896}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 3b9826caf535cd545b89f04862bb9db4, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 938120273425112112}
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 3b9826caf535cd545b89f04862bb9db4, type: 3}
-      insertIndex: -1
       addedObject: {fileID: 2239166284392220803}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 3b9826caf535cd545b89f04862bb9db4, type: 3}
       insertIndex: -1
@@ -700,60 +697,6 @@ MonoBehaviour:
   feetItem: {fileID: 0}
   leftHandItem: {fileID: 0}
   rightHandItem: {fileID: 0}
---- !u!114 &938120273425112112
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2251377041606543259}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: eb2816c76b7f8164ca68db80e1143167, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Zombera.Runtime::Zombera.BuildingSystem.EasyBuildRadialMenuInputBridge
-  rightClickTogglesRadialMenu: 1
-  ignoreRightClickWhenPointerOverUi: 0
-  toggleRadialMenuKey: 16
-  toggleRadialMenuWithKeyboard: 1
-  buildPlacementController: {fileID: 0}
-  requireLocalBuilderModeForRadialToggle: 1
-  enforceBKeyOnlyMenuAccess: 1
-  enableHoldRotatePreview: 1
-  holdRotatePreviewKey: 36
-  holdRotateRepeatSeconds: 0.08
-  enableRealtimeHeightHotkeys: 1
-  heightUpPrimaryKey: 63
-  heightDownPrimaryKey: 64
-  heightUpAlternateKey: 14
-  heightDownAlternateKey: 13
-  heightUpNumpadKey: 80
-  heightDownNumpadKey: 81
-  realtimeHeightStep: 0.25
-  realtimeHeightRepeatSeconds: 0.08
-  placementHeightStep: 0.25
-  placementHeightRange: {x: -6, y: 6}
-  removeSampleBuildingGroupCubeOnPlay: 1
-  sampleArtifactCleanupDelaySeconds: 6
-  sampleArtifactCleanupScanBatchSize: 256
-  restrictCatalogToExtensionFolders: 1
-  buildPrefabSpriteLibrary: {fileID: 11400000, guid: 0df3f8bf63d3ab9458e59c3deddd916a, type: 2}
-  deferExtensionCatalogBuildUntilBuildUiActive: 1
-  extensionCatalogFolders:
-  - Assets/Prefabs/Prefab_Modular
-  - Assets/ThirdParty/Mind Code Interactive/Easy Build System/Packages/Extensions/Survival
-    Blueprint
-  - Assets/ThirdParty/Mind Code Interactive/Easy Build System/Packages/Extensions/Survival
-    Upgradable
-  radialMenuVerticalScreenOffsetPercent: 0.1
-  radialMenuUsesUnscaledTime: 1
-  enableBridgeDebugLogs: 1
-  verboseBridgeDebugLogs: 0
-  disableBridgeDiagnosticsInPlayMode: 1
-  enableFilteredPlacementDiagnostics: 1
-  placementDiagnosticsPartFilter: barrel
-  placementDiagnosticsRepeatIntervalSeconds: 0.4
-  ensureSelectedPartDiagnosticsIntervalSeconds: 2
 --- !u!114 &2239166284392220803
 MonoBehaviour:
   m_ObjectHideFlags: 0

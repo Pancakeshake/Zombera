@@ -148,38 +148,8 @@ namespace Zombera.World
         {
             if (inputController == null || !inputController.isActiveAndEnabled) return false;
 
-            var suppressedAny = false;
-
-            var radialBridge = inputController.GetComponent<EasyBuildRadialMenuInputBridge>();
-            if (radialBridge != null && radialBridge.enabled)
-            {
-                suppressedAny = true;
-
-                if (radialBridge.IsBuildUiActive)
-                    radialBridge.TryCancelBuildUi();
-
-                radialBridge.enabled = false;
-            }
-
-            var cursorBinder = inputController.GetComponent<EasyBuildCursorPlacementBinder>();
-            if (cursorBinder != null && cursorBinder.enabled)
-            {
-                suppressedAny = true;
-                cursorBinder.enabled = false;
-            }
-
-            var legacyBuilder = inputController.GetComponent<BuildPlacementController>();
-            if (legacyBuilder != null && legacyBuilder.enabled)
-            {
-                suppressedAny = true;
-
-                if (legacyBuilder.IsBuildModeActive)
-                    legacyBuilder.ExitBuildMode();
-
-                legacyBuilder.enabled = false;
-            }
-
-            return suppressedAny;
+            // B-1b removed the Easy Build placement components and leaves no build mode until B3.
+            return BuildModeState.IsActive;
         }
 
         private bool SuppressEasyBuildRuntimeBehaviours(int disableBudget, out int disabledCount)

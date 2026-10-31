@@ -25,6 +25,35 @@
     </Compile>
   </ItemGroup>
 
+  <!-- The board's handler seam and its value types, so the four construction handlers compile here.
+       Only the Unity-free job files are linked; JobBoard itself stays out of this project. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\IJobWorkHandler.cs">
+      <Link>Linked\Jobs\IJobWorkHandler.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\IJobWorker.cs">
+      <Link>Linked\Jobs\IJobWorker.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\JobView.cs">
+      <Link>Linked\Jobs\JobView.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\JobSpec.cs">
+      <Link>Linked\Jobs\JobSpec.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\JobId.cs">
+      <Link>Linked\Jobs\JobId.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\JobVec2.cs">
+      <Link>Linked\Jobs\JobVec2.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\JobEnums.cs">
+      <Link>Linked\Jobs\JobEnums.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\JobColumns.cs">
+      <Link>Linked\Jobs\JobColumns.cs</Link>
+    </Compile>
+  </ItemGroup>
+
   <!-- The same EditMode tests that Unity runs, linked unchanged. -->
   <ItemGroup>
     <Compile Include="..\..\..\..\Assets\Tests\EditMode\Building\**\*.cs">

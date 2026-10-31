@@ -1,6 +1,6 @@
 /// <summary>
 /// Zombera — SurvivalBlueprintGridSnapTool.cs
-/// Scene-view grid snap overlay for Survival Blueprint building pieces.
+/// Scene-view grid snap overlay for Survival building pieces.
 /// Toggle via Tools → Zombera → Building → Building Grid Snap (Scene View).
 /// When active, any selected GameObject snaps to the configured building grid on
 /// mouse-up, keeping pieces aligned without leaving the scene view.

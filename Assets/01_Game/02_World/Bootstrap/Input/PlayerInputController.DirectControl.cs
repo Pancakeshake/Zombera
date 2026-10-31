@@ -5,6 +5,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Zombera.BuildingSystem;
 using Zombera.Characters;
 using Zombera.Characters.DirectControl;
 using Zombera.Factions;
@@ -137,9 +138,7 @@ namespace Zombera.Systems
 
         private bool IsDirectControlSuspended()
         {
-            return suspendGameplayInputWhileBuilding
-                   && easyBuildCursorPlacementBinder != null
-                   && easyBuildCursorPlacementBinder.IsEasyBuildPlacementModeActive;
+            return suspendGameplayInputWhileBuilding && BuildModeState.IsActive;
         }
 
         private void EnterDirectControl(Unit unit)

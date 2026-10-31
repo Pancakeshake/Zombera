@@ -1,5 +1,5 @@
-// def id -> piece visual prefab, authored on the placement host. Shape mirrors the existing
-// BuildPrefabSpriteLibrary asset (public serialized rows + an ordinal lookup rebuilt on demand).
+// def id -> piece visual prefab, authored on the placement host. Shape mirrors the legacy sprite-library
+// asset (public serialized rows + an ordinal lookup rebuilt on demand).
 using System;
 using System.Collections.Generic;
 using UnityEngine;

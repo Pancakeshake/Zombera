@@ -7,7 +7,6 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
-using Zombera.BuildingSystem;
 using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Systems;
@@ -151,21 +150,6 @@ namespace Zombera.UI
         [SerializeField]
         private Color enemyMissPopupColor = new(0.35f, 0.65f, 1f, 1f);
 
-        [Header("Easy Build")]
-        [Tooltip(
-            "Optional. Assign the same Easy Build bridge used by the Player (radial catalog → HUD tiles). Leave empty to auto-resolve from PlayerInputController / scene.")]
-        [SerializeField]
-        private EasyBuildRadialMenuInputBridge easyBuildRadialMenuBridge;
-
-        [Tooltip("Optional. Cursor/orbital placement binder on the Player; used for selection highlight sync.")]
-        [SerializeField]
-        private EasyBuildCursorPlacementBinder easyBuildCursorPlacementBinder;
-
-        [Tooltip(
-            "Optional. Drag the spawned Player root here so the HUD can find Easy Build components before global searches (recommended).")]
-        [SerializeField]
-        private Transform easyBuildOwnerTransform;
-
         [Header("Build Debug")]
         [SerializeField] private bool enableBuildDebugLogs = true;
         [SerializeField] private bool verboseBuildDebugLogs;
@@ -232,19 +216,14 @@ namespace Zombera.UI
         /// <summary>World HUD bottom strip shows 9 item tiles per page (digits 1–9); catalog entries beyond that paginate.</summary>
         private const int BuildHudItemsPerPage = 9;
         private const float BuildSearchApplyDelaySeconds = 0.10f;
-        private const float BuildCatalogPollIntervalSeconds = 0.40f;
 
         private int _buildItemPageOffset;
         private RectTransform _bottomBuildItemsRoot;
         private readonly List<BuildItemBoxView> _bottomBuildItemBoxes = new(12);
         private readonly List<int> _filteredBuildSourceIndices = new(128);
-        private readonly Dictionary<int, string> _buildLabelCache = new(256);
-        private readonly Dictionary<int, Sprite> _buildIconSpriteCache = new(16);
         private bool _buildFilterDirty = true;
         private bool _buildVisualsDirty = true;
         private bool _buildPageIndicatorDirty = true;
-        private int _lastKnownBuildItemCount = -1;
-        private float _nextBuildCatalogPollAt;
         private string _pendingBuildSearchQuery = string.Empty;
         private bool _hasPendingBuildSearchQuery;
         private float _buildSearchApplyAt;
@@ -252,13 +231,8 @@ namespace Zombera.UI
         private FormationsTabController _formationsTab;
         private JobsTabController _jobsTab;
         private FactionsTabController _factionsTab;
-        private EasyBuildCursorPlacementBinder _easyBuildCursorPlacementBinder;
-private EasyBuildRadialMenuInputBridge _easyBuildRadialMenuInputBridge;
-        private BuildPlacementController _legacyBuildPlacementController;
-        private float _nextBuildModeResolveAt;
         private int _activeBuildItemBoxIndex = -1;
         private int _explicitBuildItemBoxIndex = -2;
-        private int _activeBuildCategoryIndex = -1;
         private bool _showingBuildItems;
         private bool _damageEventsSubscribed;
         private RectTransform _damagePopupRoot;

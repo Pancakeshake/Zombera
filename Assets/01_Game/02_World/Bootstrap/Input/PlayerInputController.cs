@@ -104,12 +104,6 @@ namespace Zombera.Systems
         [SerializeField] private BowShotProgressWorldUI bowShotProgressWorldUI;
         [SerializeField] [Range(0f, 180f)] private float bowStartFacingToleranceDegrees = 12f;
 
-        [Header("Building")] [SerializeField] private EasyBuildCursorPlacementBinder easyBuildCursorPlacementBinder;
-        [SerializeField] private bool autoAttachEasyBuildCursorPlacementBinder = true;
-        [SerializeField] private EasyBuildRadialMenuInputBridge easyBuildRadialMenuInputBridge;
-        [SerializeField] private bool autoAttachEasyBuildRadialMenuInputBridge = true;
-        [SerializeField] private BuildPlacementController legacyBuildPlacementController;
-        [SerializeField] private bool autoAttachBuildPlacementControllerForHudBuilds = true;
         [SerializeField] [Range(0f, 180f)] private float combatFaceAssistCompleteAngleDegrees = 4f;
         [SerializeField] [Min(0f)] private float combatFaceAssistDurationSeconds = 0.4f;
         [SerializeField] [Min(0f)] private float combatFaceTurnSpeedDegreesPerSecond = 720f;
@@ -294,9 +288,7 @@ namespace Zombera.Systems
             // SelectionManager owns SquadRts mode publication when it is capturing RTS mouse input.
             if (externalMouseInputOverride) return;
 
-            var isBuildMode = suspendGameplayInputWhileBuilding
-                              && easyBuildCursorPlacementBinder != null
-                              && easyBuildCursorPlacementBinder.IsEasyBuildPlacementModeActive;
+            var isBuildMode = suspendGameplayInputWhileBuilding && BuildModeState.IsActive;
 
             if (isBuildMode)
             {
@@ -315,12 +307,6 @@ namespace Zombera.Systems
 
             EnableRebindableInputActions();
             EnableOptionalInputActions();
-
-            if (easyBuildRadialMenuInputBridge != null && !easyBuildRadialMenuInputBridge.enabled)
-                easyBuildRadialMenuInputBridge.enabled = true;
-
-            if (easyBuildCursorPlacementBinder != null && !easyBuildCursorPlacementBinder.enabled)
-                easyBuildCursorPlacementBinder.enabled = true;
         }
 
         private void OnDisable()
@@ -331,15 +317,6 @@ namespace Zombera.Systems
 
             DisableOptionalInputActions();
             DisableRebindableInputActions();
-
-            if (easyBuildRadialMenuInputBridge != null)
-            {
-                easyBuildRadialMenuInputBridge.TryCancelBuildUi();
-                easyBuildRadialMenuInputBridge.enabled = false;
-            }
-
-            if (easyBuildCursorPlacementBinder != null)
-                easyBuildCursorPlacementBinder.enabled = false;
 
             if (selectionBoxUi != null) selectionBoxUi.Hide();
 
@@ -410,9 +387,7 @@ namespace Zombera.Systems
 
         private bool ShouldSuspendForBuildMode()
         {
-            if (!suspendGameplayInputWhileBuilding
-                || easyBuildCursorPlacementBinder == null
-                || !easyBuildCursorPlacementBinder.IsEasyBuildPlacementModeActive)
+            if (!suspendGameplayInputWhileBuilding || !BuildModeState.IsActive)
                 return false;
 
             if (diggingSystem != null && diggingSystem.IsDigging) diggingSystem.CancelDig();

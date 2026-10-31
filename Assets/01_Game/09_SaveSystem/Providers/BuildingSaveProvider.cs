@@ -80,20 +80,7 @@ namespace Zombera.Systems
             EnsureReferences();
             if (saveData.bases == null || saveData.bases.Count == 0) return;
 
-            // 1. Restore Blueprints
-            var blueprints = Object.FindObjectsByType<Zombera.BaseBuilding.Blueprint>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-            var completedIds = new HashSet<string>(saveData.bases.Select(b => b.baseId));
-
-            foreach (var blueprint in blueprints)
-            {
-                if (blueprint == null || blueprint.BuildingData == null) continue;
-                if (completedIds.Contains(blueprint.BuildingData.buildingId))
-                {
-                    blueprint.MarkCompleted();
-                }
-            }
-
-            // 2. Restore Storage
+            // 1. Restore Storage
             var storage = baseManager != null ? baseManager.GetBaseStorage() : null;
             if (storage != null && saveData.bases.Count > 0)
             {
@@ -109,7 +96,7 @@ namespace Zombera.Systems
                 }
             }
 
-            // 3. Restore Modular Pieces
+            // 2. Restore Modular Pieces
             ClearExistingPieces();
             foreach (var baseData in saveData.bases)
             {

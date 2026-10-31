@@ -14,7 +14,8 @@ namespace Zombera.Systems
     /// </summary>
     public sealed class BaseManager : MonoBehaviour, IGameSystem
     {
-        [SerializeField] private BuildManager buildManager;
+        private const float BuildGridSizeMeters = 3f;
+        private const float BuildRotationSnapDegrees = 90f;
 
         private readonly List<string> _completedBuildingIds = new();
         public IReadOnlyList<string> CompletedBuildingIds => _completedBuildingIds;
@@ -40,17 +41,21 @@ namespace Zombera.Systems
 
         public BaseStorage GetBaseStorage()
         {
-            return buildManager != null ? buildManager.BaseStorage : null;
+            return null;
         }
 
         public Vector3 GetSnappedBuildPosition(Vector3 worldPosition)
         {
-            return buildManager == null ? worldPosition : buildManager.GetSnappedPosition(worldPosition);
+            var step = Mathf.Max(0.1f, BuildGridSizeMeters);
+            worldPosition.x = Mathf.Round(worldPosition.x / step) * step;
+            worldPosition.z = Mathf.Round(worldPosition.z / step) * step;
+            return worldPosition;
         }
 
         public float GetSnappedBuildYaw(float yawDegrees)
         {
-            return buildManager == null ? yawDegrees : buildManager.GetSnappedYaw(yawDegrees);
+            var step = Mathf.Max(1f, BuildRotationSnapDegrees);
+            return Mathf.Round(yawDegrees / step) * step;
         }
 
         private void OnBuildingCompleted(BuildingCompletedEvent gameEvent)

@@ -11,7 +11,7 @@
 // They are not a bake-only artefact. Every consumer that raycasts the default/all layers sees them:
 //   - Projectile, CombatEncounterManager.CombatMath, TargetingSystem, UnitCombat, SquadAutoEngage;
 //   - SelectionManager, DoorInteractor, ContainerInteractor, ItemPickupInteractor;
-//   - BuildGhostPreview, EasyBuildCursorPlacementBinder.
+//   - placement ghosts and cursor placement.
 // They sit exactly on the real props' bounds. With the interior SHOWN, the prop's own Default-layer box (the
 // c46b pass) already blocks the same space, so the proxy box is redundant but harmless. With the interior
 // HIDDEN, a shot or a line of sight through a window can stop on a real prop that is no longer drawn. That is

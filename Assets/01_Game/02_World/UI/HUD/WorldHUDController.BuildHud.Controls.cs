@@ -1,15 +1,6 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using TMPro;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UI;
-using Zombera.BuildingSystem;
-using Zombera.Characters;
-using Zombera.Core;
-using Zombera.Systems;
-using Random = UnityEngine.Random;
 
 namespace Zombera.UI
 {
@@ -123,28 +114,13 @@ namespace Zombera.UI
 
         private string ResolveBuildControlsPopupText()
         {
-            RefreshBuildHudDependencies(BuildHudDependencyRefreshPolicy.IfMissing);
-            if (_easyBuildRadialMenuInputBridge == null)
-                return buildControlsPopupText;
-
-            var resolved = _easyBuildRadialMenuInputBridge.GetBuildControlsHelpText();
-            if (string.IsNullOrWhiteSpace(resolved))
-                return buildControlsPopupText;
-
-            // Keep custom HUD shortcuts visible alongside EasyBuild control bindings.
-            return resolved + "\nItems: 1-9\nPage: [ ]";
+            return buildControlsPopupText;
         }
 
 
         private void HandleBuildHeightButtonClicked(int direction)
         {
-            if (direction == 0 || !_showingBuildItems) return;
-
-            RefreshBuildHudDependencies(BuildHudDependencyRefreshPolicy.IfMissing);
-            if (_easyBuildRadialMenuInputBridge == null) return;
-
-            _easyBuildRadialMenuInputBridge.TryAdjustPlacementHeight(direction * buildHeightStepMeters);
-            UpdateBuildHeightButtonsState(true);
+            // B-1b removed the Easy Build placement bridge; build mode is stubbed until B3.
         }
 
 
@@ -159,16 +135,11 @@ namespace Zombera.UI
 
             if (!canShow) return;
 
-            RefreshBuildHudDependencies(BuildHudDependencyRefreshPolicy.IfMissing);
-            var hasBridge = _easyBuildRadialMenuInputBridge != null;
+            if (_buildHeightDownButton != null) _buildHeightDownButton.interactable = false;
+            if (_buildHeightUpButton != null) _buildHeightUpButton.interactable = false;
 
-            if (_buildHeightDownButton != null) _buildHeightDownButton.interactable = hasBridge;
-            if (_buildHeightUpButton != null) _buildHeightUpButton.interactable = hasBridge;
-
-            if (_buildHeightValueLabel == null) return;
-
-            var offset = hasBridge ? _easyBuildRadialMenuInputBridge.GetPlacementHeightOffset() : 0f;
-            _buildHeightValueLabel.text = $"Height {offset:+0.00;-0.00;0.00}m";
+            if (_buildHeightValueLabel != null)
+                _buildHeightValueLabel.text = "Height 0.00m";
         }
 
 
@@ -317,10 +288,7 @@ namespace Zombera.UI
 
         private int ResolveActiveBuildModeCommandIndex()
         {
-            RefreshBuildHudDependencies(BuildHudDependencyRefreshPolicy.IfMissing);
-            if (_easyBuildRadialMenuInputBridge == null) return -1;
-
-            return BuildCommandModeHelper.ResolveActiveBuildModeCommandIndex(_easyBuildRadialMenuInputBridge);
+            return -1;
         }
 
 

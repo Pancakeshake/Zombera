@@ -1,4 +1,3 @@
-using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -122,11 +121,7 @@ namespace Zombera.UI
         {
             if (_bottomBuildItemBoxes.Count == 0) return;
 
-            RefreshBuildHudDependencies(BuildHudDependencyRefreshPolicy.IfMissing);
-            _ = EnsureLegacyBuildPlacementController();
-
             var missingSourceCount = 0;
-            var missingIconCount = 0;
 
             for (var i = 0; i < _bottomBuildItemBoxes.Count; i++)
             {
@@ -144,82 +139,15 @@ namespace Zombera.UI
                     continue;
                 }
 
-                if (sourceIndex < 0)
-                {
-                    missingSourceCount++;
-                    box.Label.text = "-";
-                    box.Icon.sprite = null;
-                    box.Icon.color = new Color(1f, 1f, 1f, 0.08f);
-                    continue;
-                }
-
-                string labelText = null;
-                Texture2D texture = null;
-
-                Sprite spriteFromEasyBuild = null;
-
-                if (_easyBuildRadialMenuInputBridge != null)
-                {
-                    labelText = GetCachedBuildLabel(sourceIndex);
-                    texture = _easyBuildRadialMenuInputBridge.GetHudItemTexture(sourceIndex);
-                    if (texture == null)
-                        spriteFromEasyBuild = _easyBuildRadialMenuInputBridge.GetHudItemSprite(sourceIndex);
-                }
-
-                if (string.IsNullOrWhiteSpace(labelText))
-                    labelText = $"Item {sourceIndex + 1}";
-
-                labelText = WithBuildHotkeySuffix(labelText, box.ItemIndex);
-
-                box.Label.text = labelText;
-
-                if (texture == null && _legacyBuildPlacementController != null)
-                    texture = _legacyBuildPlacementController.GetHudItemTexture(sourceIndex);
-
-                if (texture == null && spriteFromEasyBuild == null)
-                {
-                    missingIconCount++;
-                    box.Icon.sprite = null;
-                    box.Icon.color = new Color(1f, 1f, 1f, 0.10f);
-                    continue;
-                }
-
-                if (spriteFromEasyBuild != null)
-                {
-                    box.Icon.sprite = spriteFromEasyBuild;
-                }
-                else
-                {
-                    box.Icon.sprite = BuildRuntimeSprite(texture);
-                }
-
-                box.Icon.type = Image.Type.Simple;
-                box.Icon.preserveAspect = true;
-                box.Icon.color = new Color(1f, 1f, 1f, 0.92f);
+                missingSourceCount++;
+                box.Label.text = "-";
+                box.Icon.sprite = null;
+                box.Icon.color = new Color(1f, 1f, 1f, 0.08f);
             }
 
             BuildLog(
-                $"Build visuals refreshed: boxes={_bottomBuildItemBoxes.Count}, missingSource={missingSourceCount}, missingIcons={missingIconCount}",
+                $"Build visuals refreshed: boxes={_bottomBuildItemBoxes.Count}, missingSource={missingSourceCount}",
                 true);
-        }
-
-
-        private Sprite BuildRuntimeSprite(Texture2D texture)
-        {
-            if (texture == null) return null;
-
-            var textureId = texture.GetInstanceID();
-            if (_buildIconSpriteCache.TryGetValue(textureId, out var cachedSprite) && cachedSprite != null)
-                return cachedSprite;
-
-            var sprite = Sprite.Create(
-                texture,
-                new Rect(0f, 0f, texture.width, texture.height),
-                new Vector2(0.5f, 0.5f),
-                100f);
-
-            _buildIconSpriteCache[textureId] = sprite;
-            return sprite;
         }
 
 
@@ -251,78 +179,11 @@ namespace Zombera.UI
 
         private int ResolveActiveBuildItemBoxIndex()
         {
-            if (_explicitBuildItemBoxIndex >= -1)
-            {
-                BuildLog($"Highlight source: explicit index={_explicitBuildItemBoxIndex}", true);
-                return _explicitBuildItemBoxIndex;
-            }
+            if (_explicitBuildItemBoxIndex < -1)
+                return -1;
 
-            var bridgeVisibleIndex = -1;
-            if (_easyBuildRadialMenuInputBridge != null
-                && _easyBuildRadialMenuInputBridge.isActiveAndEnabled)
-            {
-                var bridgeIndex = _easyBuildRadialMenuInputBridge.CurrentHudSelectionIndex;
-                if (bridgeIndex >= 0)
-                {
-                    bridgeVisibleIndex = MapBuildSourceToVisibleIndex(bridgeIndex);
-                    if (bridgeVisibleIndex >= 0)
-                        BuildLog($"Highlight source candidate: bridge source={bridgeIndex} -> visible={bridgeVisibleIndex}", true);
-                }
-            }
-
-            var binderVisibleIndex = -1;
-
-            if (_easyBuildCursorPlacementBinder != null)
-            {
-                var easyBuildIndex = _easyBuildCursorPlacementBinder.GetEasyBuildSelectedHudBoxIndex();
-                if (easyBuildIndex >= 0)
-                {
-                    binderVisibleIndex = MapBuildSourceToVisibleIndex(easyBuildIndex);
-                    if (binderVisibleIndex >= 0)
-                        BuildLog($"Highlight source candidate: cursor binder source={easyBuildIndex} -> visible={binderVisibleIndex}", true);
-                }
-            }
-
-            if (bridgeVisibleIndex >= 0)
-            {
-                if (binderVisibleIndex >= 0 && binderVisibleIndex != bridgeVisibleIndex)
-                    BuildLog($"Highlight source conflict: bridge visible={bridgeVisibleIndex}, binder visible={binderVisibleIndex}; using bridge", true);
-
-                return bridgeVisibleIndex;
-            }
-
-            if (binderVisibleIndex >= 0)
-                return binderVisibleIndex;
-
-            if (_explicitBuildItemBoxIndex >= -1)
-                return _explicitBuildItemBoxIndex;
-
-            if (_legacyBuildPlacementController != null)
-            {
-                if (_legacyBuildPlacementController.IsSkinSelectionEnabled)
-                {
-                    var skinIndex = _legacyBuildPlacementController.SelectedSkinSlotIndex;
-                    if (skinIndex >= 0 && skinIndex <= 4)
-                        return 4 + skinIndex;
-                }
-
-                var wallIndex = _legacyBuildPlacementController.SelectedWallSlotIndex;
-                if (wallIndex >= 0 && wallIndex <= 3) return wallIndex;
-            }
-
-            return -1;
-        }
-
-
-        private static string WithBuildHotkeySuffix(string label, int visibleItemIndex)
-        {
-            if (visibleItemIndex < 0 || visibleItemIndex > 8) return label;
-
-            var hotkey = (visibleItemIndex + 1).ToString();
-            if (!string.IsNullOrWhiteSpace(label) && label.IndexOf("[", StringComparison.Ordinal) >= 0)
-                return label;
-
-            return string.IsNullOrWhiteSpace(label) ? $"[{hotkey}]" : $"{label} [{hotkey}]";
+            BuildLog($"Highlight source: explicit index={_explicitBuildItemBoxIndex}", true);
+            return _explicitBuildItemBoxIndex;
         }
     }
 }
