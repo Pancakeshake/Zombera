@@ -163,10 +163,33 @@ namespace Zombera.Combat
         private void TeardownSupportRig()
         {
             var builder = gameObject.GetComponent<RigBuilder>();
+            var removedLayer = false;
             if (builder != null && builder.layers != null && _supportRig != null)
             {
                 for (var i = builder.layers.Count - 1; i >= 0; i--)
-                    if (builder.layers[i] == null || builder.layers[i].rig == _supportRig) builder.layers.RemoveAt(i);
+                {
+                    if (builder.layers[i] != null && builder.layers[i].rig != _supportRig)
+                    {
+                        continue;
+                    }
+
+                    if (builder.layers[i] != null) removedLayer = true;
+                    builder.layers.RemoveAt(i);
+                }
+            }
+
+            if (builder != null && removedLayer)
+            {
+                // The graph is a COPY of the layer list taken at Build time
+                // (RigBuilder.cs:140 m_RuntimeRigLayers = layers.ToArray()), so removing the entry alone
+                // leaves the graph executing the destroyed constraint. Rebuild it while the rig object is
+                // still alive: Build() -> Clear() (RigBuilder.cs:133) resets m_RuntimeRigLayers (:187-193),
+                // so a destroyed rig must not still be in that array. Zero layers is safe - Clear() runs
+                // before the layers.Count == 0 return (:136-137), so the stale graph is destroyed and no
+                // graph is created. A katana offhand layer still in builder.layers is rebuilt with it (:140),
+                // not lost. Nothing here runs per frame: this method is called from OnUmaCharacterChanged
+                // and from EnsureSupportRig when the constraint drives replaced bones.
+                builder.Build();
             }
 
             if (_supportRig != null)
