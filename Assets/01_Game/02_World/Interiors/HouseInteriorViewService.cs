@@ -10,6 +10,7 @@ using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Interiors;
 using Zombera.Systems;
+using Zombera.World.Building.Navigation;
 using Zombera.World.City.Interiors;
 
 namespace Zombera.World.Interiors
@@ -255,6 +256,9 @@ namespace Zombera.World.Interiors
                 }
 
                 var instance = RentOrCreate(index, prefab, pose);
+                // Hidden wiring for the breach host: idempotent on the chunk root and logged once, so the
+                // 0.2 s sync can call it every tick without adding a component or allocating.
+                HouseWallBreachWatcher.EnsureOn(instance);
                 ApplyChunkState(instance, state, index);
                 BindChunkDoors(houseId, instance);
             }

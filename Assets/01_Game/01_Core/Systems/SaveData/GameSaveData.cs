@@ -43,5 +43,11 @@ namespace Zombera.Core
 
         /// <summary>PlayerStructureSaveProvider payload: base64 of the StructureTileStore bytes. Empty in old saves.</summary>
         public string playerStructures = string.Empty;
+
+        /// <summary>
+        ///     HouseWallBreachSaveProvider payload: one line per breached house (stable key, plan source hash,
+        ///     breached edge indices). Empty in old saves and when no house wall has been blown out.
+        /// </summary>
+        public string houseWallBreaches = string.Empty;
     }
 }

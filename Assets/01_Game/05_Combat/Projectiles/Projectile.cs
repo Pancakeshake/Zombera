@@ -27,6 +27,7 @@ namespace Zombera.Combat
         [SerializeField] [Range(0f, 1f)] private float enemyBodyHitVolume = 0.9f;
 
         private readonly RaycastHit[] _sphereCastHits = new RaycastHit[32];
+        private readonly PlanEdgeHit[] _planHits = new PlanEdgeHit[32];
         private bool _armedAttack;
         private float _damage;
         private float _destroyAtTime;
@@ -248,25 +249,20 @@ namespace Zombera.Combat
 
             if (hitCount <= 0) return false;
 
-            var hasBestHit = false;
-            var bestHit = default(RaycastHit);
-            var bestDistance = float.MaxValue;
-            var processedHits = 0;
-            foreach (var hit in _sphereCastHits)
+            var kept = 0;
+            for (var i = 0; i < hitCount; i++)
             {
-                if (processedHits++ >= hitCount) break;
-                if (hit.collider == null || IsSourceCollider(hit.collider)) continue;
+                if (_sphereCastHits[i].collider == null || IsSourceCollider(_sphereCastHits[i].collider))
+                    continue;
 
-                if (hit.distance >= bestDistance) continue;
-
-                bestDistance = hit.distance;
-                bestHit = hit;
-                hasBestHit = true;
+                if (kept != i) _sphereCastHits[kept] = _sphereCastHits[i];
+                kept++;
             }
 
-            if (!hasBestHit) return false;
+            var selected = PlanEdgeHitResolver.Select(_sphereCastHits, kept, _planHits, distance);
+            if (selected < 0) return false;
 
-            nearestHit = bestHit;
+            nearestHit = _sphereCastHits[selected];
             impactDamageable = ResolveDamageable(nearestHit.collider);
             return true;
         }

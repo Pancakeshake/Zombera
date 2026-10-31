@@ -16,6 +16,7 @@ namespace Zombera.Combat
         private const int MaxPelletBuffer = FirearmShotPlanner.MaxPellets;
 
         private readonly RaycastHit[] _shotHits = new RaycastHit[16];
+        private readonly PlanEdgeHit[] _shotPlanHits = new PlanEdgeHit[16];
         private readonly Float3[] _pelletDirections = new Float3[MaxPelletBuffer];
         private readonly GameObject[] _victimObjects = new GameObject[ShotVictimAggregator.Capacity];
         private readonly IDamageable[] _victimDamageables = new IDamageable[ShotVictimAggregator.Capacity];
@@ -197,6 +198,10 @@ namespace Zombera.Combat
             height = 1.75f;
             aimedTarget = null;
 
+            // HEAD's single Raycast first: its nearest hit is the answer for every ordinary shot, the shooter
+            // return included, and a miss is a miss. RaycastNonAlloc can drop the true nearest when its 16 slots
+            // fill, so the unsorted list is read only when this hit is a blocker - the one case where the answer
+            // may be the wall behind it.
             if (!Physics.Raycast(muzzle, axis, out var hit, range, Physics.DefaultRaycastLayers,
                     QueryTriggerInteraction.Ignore))
             {
@@ -206,6 +211,20 @@ namespace Zombera.Combat
             if (IsShooterCollider(hit.collider))
             {
                 return;
+            }
+
+            if (!PlanEdgeBlockerRules.AimRaycastIsConclusive(PlanEdgeHitResolver.IsBlocker(hit.collider)))
+            {
+                var count = Physics.RaycastNonAlloc(muzzle, axis, _shotHits, range,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+                var kept = CompactShooterHits(count);
+                var selected = PlanEdgeHitResolver.Select(_shotHits, kept, _shotPlanHits, range);
+                if (selected < 0)
+                {
+                    return;
+                }
+
+                hit = _shotHits[selected];
             }
 
             var victim = hit.collider.GetComponentInParent<IDamageable>();
@@ -243,27 +262,14 @@ namespace Zombera.Combat
 
             var count = Physics.RaycastNonAlloc(origin, direction, _shotHits, range,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            var found = false;
-            var nearest = range;
-            var nearestHit = default(RaycastHit);
-            for (var i = 0; i < count; i++)
-            {
-                var candidate = _shotHits[i];
-                if (candidate.distance > nearest || IsShooterCollider(candidate.collider))
-                {
-                    continue;
-                }
-
-                nearest = candidate.distance;
-                nearestHit = candidate;
-                found = true;
-            }
-
-            if (!found)
+            var kept = CompactShooterHits(count);
+            var selected = PlanEdgeHitResolver.Select(_shotHits, kept, _shotPlanHits, range);
+            if (selected < 0)
             {
                 return false;
             }
 
+            var nearestHit = _shotHits[selected];
             hitDistance = nearestHit.distance;
             point = nearestHit.point;
             normal = nearestHit.normal;

@@ -83,29 +83,15 @@ namespace Zombera.Combat
             out GameObject victimRoot,
             out bool hasWorldHit)
         {
-            point = muzzle + (axis * range);
-            normal = -axis;
-            victimRoot = null;
-            hasWorldHit = false;
-
-            var count = Physics.RaycastNonAlloc(muzzle, axis, _shotHits, range,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            var nearest = range;
-            for (var i = 0; i < count; i++)
+            // The launcher is a hitscan too, so it uses the gun's resolver directly: the same answer about the
+            // same plan-edge box, and the shot's buffer already gives the cast a home.
+            if (!ResolvePelletHit(muzzle, axis, range, out _, out _, out victimRoot, out point, out normal))
             {
-                var hit = _shotHits[i];
-                if (hit.distance > nearest || IsShooterCollider(hit.collider))
-                {
-                    continue;
-                }
-
-                nearest = hit.distance;
-                point = hit.point;
-                normal = hit.normal;
-                var victim = hit.collider.GetComponentInParent<IDamageable>();
-                victimRoot = victim is Component component ? component.gameObject : null;
-                hasWorldHit = victimRoot == null;
+                hasWorldHit = false;
+                return;
             }
+
+            hasWorldHit = victimRoot == null;
         }
 
         /// <summary>
@@ -254,13 +240,20 @@ namespace Zombera.Combat
             return !ExplosiveBlast.IsBlockedByGeometry(_blastLosDamageable, count);
         }
 
+        /// <summary>
+        ///     A plan-edge blocker is not geometry that shields: it is the proxy's stand-in for a wall, and a real
+        ///     wall carries StructureHealth (damageable, therefore not shielding) once the chunk is loaded. Treating
+        ///     the blocker as solid would make blast shielding depend on whether the chunk happens to be loaded.
+        /// </summary>
         private void FillBlastLosDamageable(int count)
         {
             var limit = Mathf.Min(count, _blastLosDamageable.Length);
             for (var i = 0; i < limit; i++)
             {
                 var collider = _blastLosHits[i].collider;
-                _blastLosDamageable[i] = collider != null && collider.GetComponentInParent<IDamageable>() != null;
+                _blastLosDamageable[i] = collider != null &&
+                                         (PlanEdgeHitResolver.IsBlocker(collider) ||
+                                          collider.GetComponentInParent<IDamageable>() != null);
             }
         }
 
