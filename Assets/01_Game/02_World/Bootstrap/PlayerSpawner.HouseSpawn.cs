@@ -4,9 +4,11 @@
 // streamed in yet, so SpawnPlayer retries it.
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using Zombera.Core;
 using Zombera.Interiors;
 using Zombera.World;
 
@@ -38,12 +40,18 @@ namespace Zombera.Characters
         [Min(0.1f)]
         private float _houseNavMeshSnapRadius = 1f;
 
+        [Tooltip("How long (real seconds) the final spawn waits for the runtime NavMesh before it gives up.")]
+        [SerializeField]
+        [Min(0f)]
+        private float _houseSpawnReadyWaitSeconds = 30f;
+
         private enum HouseSpawnFailure
         {
             None,
             NoHouses,
             NoPlan,
             NoNavMesh,
+            RuntimeNavMeshNotReady,
         }
 
         private readonly List<HouseInstance> _houseInstances = new(32);
@@ -54,26 +62,39 @@ namespace Zombera.Characters
         private bool _hasHouseSpawnPose;
         private bool _loggedHouseSpawnFallback;
         private bool _loggedHouseSpawnReseat;
+        private bool _houseSpawnRetryPending;
+        private bool _houseSpawnRetryStarted;
         private bool _playerHomeClaimed;
         private Vector3 _houseSpawnPosition;
+        private Vector3 _houseSpawnRetryCentre;
         private Quaternion _houseSpawnRotation;
 
         /// <summary>
         ///     The player-spawn position: a validated house room near ResolveMainSpawnPosition when one exists,
-        ///     otherwise that centre unchanged. A NaN "waiting" centre passes straight through.
+        ///     otherwise that centre unchanged. A NaN "waiting" centre passes straight through. A provisional
+        ///     attempt (<paramref name="isFinalSpawn" /> false) requires <see cref="RuntimeNavMeshReadiness.Ready" />
+        ///     and never consults the tile stream: that catalog is not serialized in World.unity and appears only
+        ///     late, so its absence cannot be read as "no stream to wait for". The final attempt may instead ask for
+        ///     a bounded retry once the runtime NavMesh is ready.
         /// </summary>
-        private Vector3 ResolveHouseAwareSpawnPosition()
+        private Vector3 ResolveHouseAwareSpawnPosition(bool isFinalSpawn = false)
         {
             var basePosition = ResolveMainSpawnPosition();
             if (!IsResolvableSpawnPosition(basePosition)) return basePosition;
-            return TryResolveHouseSpawnPose(basePosition, out var housePosition, out _) ? housePosition : basePosition;
+            return TryResolveHouseSpawnPose(basePosition, isFinalSpawn, out var housePosition, out _)
+                ? housePosition
+                : basePosition;
         }
 
         /// <summary>
         ///     The cached house pose when one was resolved this session, otherwise a fresh pick around
         ///     <paramref name="centre" />. Never caches a failure.
         /// </summary>
-        private bool TryResolveHouseSpawnPose(Vector3 centre, out Vector3 position, out Quaternion rotation)
+        private bool TryResolveHouseSpawnPose(
+            Vector3 centre,
+            bool isFinalSpawn,
+            out Vector3 position,
+            out Quaternion rotation)
         {
             if (_hasHouseSpawnPose)
             {
@@ -86,7 +107,30 @@ namespace Zombera.Characters
             rotation = default;
             _houseSpawnFailure = HouseSpawnFailure.None;
 
-            if (!_spawnInHouse || isLoadingSaveSession) return false;
+            // Ready first: the stream lookup runs FindObjectsByType and is only consulted when the gate uses it.
+            var runtimeNavMeshReady = RuntimeNavMeshReadiness.Ready;
+            var needsStreamLookup =
+                _spawnInHouse && !isLoadingSaveSession && isFinalSpawn && !runtimeNavMeshReady;
+            var decision = HouseSpawnNavMeshGate.Decide(
+                _spawnInHouse,
+                isLoadingSaveSession,
+                isFinalSpawn,
+                needsStreamLookup && IsStreamedWorldForHouseSpawn(),
+                runtimeNavMeshReady);
+
+            if (decision == HouseSpawnPickDecision.Skip) return false;
+
+            if (decision != HouseSpawnPickDecision.Pick)
+            {
+                _houseSpawnFailure = HouseSpawnFailure.RuntimeNavMeshNotReady;
+                if (decision == HouseSpawnPickDecision.RetryWhenReady)
+                {
+                    _houseSpawnRetryPending = true;
+                    _houseSpawnRetryCentre = centre;
+                }
+
+                return false;
+            }
 
             var houses = GatherHousesNear(centre);
             if (houses.Count == 0)
@@ -126,6 +170,17 @@ namespace Zombera.Characters
 
             _houseSpawnFailure = HouseSpawnFailure.NoNavMesh;
             return false;
+        }
+
+        /// <summary>
+        ///     A streamed world is one whose manager says so, or one that already carries a tile stream. No manager
+        ///     and no stream in the scene is the only "no stream ever" case.
+        /// </summary>
+        private bool IsStreamedWorldForHouseSpawn()
+        {
+            var worldManager = ResolveWorldManagerForSpawnOrder();
+            if (worldManager != null && worldManager.UseProceduralStreamingWorld) return true;
+            return SpawnPointSelector.HasTileStreamInScene(gameObject.scene);
         }
 
         private List<HouseInstance> GatherHousesNear(Vector3 centre)
@@ -242,13 +297,64 @@ namespace Zombera.Characters
         /// <summary>Final-path only: one fallback line per session, never from the provisional resolution.</summary>
         private void LogHouseSpawnFallbackOnce()
         {
-            if (_loggedHouseSpawnFallback || _hasHouseSpawnPose) return;
+            if (_loggedHouseSpawnFallback || _hasHouseSpawnPose || _houseSpawnRetryPending) return;
             if (_houseSpawnFailure == HouseSpawnFailure.None) return;
 
             _loggedHouseSpawnFallback = true;
             Debug.Log(
                 "[PlayerSpawner] house spawn unavailable (" + DescribeHouseSpawnFailure() +
                 ") - using the existing spawn logic.", this);
+        }
+
+        /// <summary>
+        ///     Starts the one retry that waits for the runtime NavMesh when the final pick could not run yet.
+        ///     Started after the player has been seated, so the fallback is visible while the retry waits.
+        /// </summary>
+        private void StartHouseSpawnRetryIfPending(GameObject player)
+        {
+            if (!_houseSpawnRetryPending || _houseSpawnRetryStarted || player == null) return;
+            if (isLoadingSaveSession) return;
+
+            _houseSpawnRetryStarted = true;
+            StartCoroutine(RetryHouseSpawnWhenReady(player));
+        }
+
+        private IEnumerator RetryHouseSpawnWhenReady(GameObject player)
+        {
+            var startedAt = Time.realtimeSinceStartup;
+            while (HouseSpawnNavMeshGate.ShouldKeepWaiting(
+                       Time.realtimeSinceStartup - startedAt,
+                       _houseSpawnReadyWaitSeconds,
+                       RuntimeNavMeshReadiness.Ready,
+                       player != null))
+            {
+                yield return new WaitForSecondsRealtime(0.25f);
+            }
+
+            _houseSpawnRetryPending = false;
+            if (_hasHouseSpawnPose || player == null || isLoadingSaveSession) yield break;
+
+            if (!RuntimeNavMeshReadiness.Ready)
+            {
+                LogHouseSpawnRetryGaveUp("timeout");
+                yield break;
+            }
+
+            if (!TryResolveHouseSpawnPose(_houseSpawnRetryCentre, isFinalSpawn: true, out _, out _))
+            {
+                LogHouseSpawnRetryGaveUp(DescribeHouseSpawnFailure());
+                yield break;
+            }
+
+            SeatPlayerOnHouseSpawn(player);
+        }
+
+        private void LogHouseSpawnRetryGaveUp(string reason)
+        {
+            _loggedHouseSpawnFallback = true;
+            Debug.Log(
+                "[PlayerSpawner] house spawn retry gave up (" + reason + ") - player stays at the existing spawn.",
+                this);
         }
 
         /// <summary>
@@ -302,6 +408,7 @@ namespace Zombera.Characters
                     "no houses within " + _houseSearchRadius.ToString("0") + " m; registered=" + _houseRegistryCountAtFailure,
                 HouseSpawnFailure.NoPlan => "no plan",
                 HouseSpawnFailure.NoNavMesh => "no NavMesh hit",
+                HouseSpawnFailure.RuntimeNavMeshNotReady => "runtime NavMesh not ready",
                 _ => "unavailable",
             };
     }

@@ -121,7 +121,7 @@ namespace Zombera.Characters
 
         private void SpawnPlayer()
         {
-            var spawnPosition = ResolveHouseAwareSpawnPosition();
+            var spawnPosition = ResolveHouseAwareSpawnPosition(isFinalSpawn: true);
             if (float.IsNaN(spawnPosition.x))
             {
                 if (ShouldDeferSpawnUntilMapMagicTerrainReady(spawnPosition))
@@ -207,6 +207,7 @@ namespace Zombera.Characters
             }
 
             SeatPlayerOnHouseSpawn(instance);
+            StartHouseSpawnRetryIfPending(instance);
 
             EnsureStartupTestSquad(SpawnedPlayer);
             InitializeSquadControlSwap(SpawnedPlayer);

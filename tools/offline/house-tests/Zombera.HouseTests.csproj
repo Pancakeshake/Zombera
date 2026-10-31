@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.HouseTests</RootNamespace>
+    <AssemblyName>Zombera.HouseTests</AssemblyName>
+    <!-- Linked Unity-adjacent Core sources use target-typed new and switch expressions; no unsafe code. -->
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <!--
+    Sources under test, linked (never copied).
+  -->
+  <ItemGroup>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\HouseSpawnNavMeshGate.cs">
+      <Link>Linked\HouseSpawnNavMeshGate.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\HouseOwnershipStore.cs">
+      <Link>Linked\HouseOwnershipStore.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\HouseOwner.cs">
+      <Link>Linked\HouseOwner.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Shims\**\*.cs" />
+    <Compile Include="*.cs" />
+  </ItemGroup>
+
+</Project>
