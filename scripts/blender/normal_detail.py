@@ -152,7 +152,10 @@ def low_frequency(n, valid, labels, radius, boxes=None):
         if got is None:
             continue
         (y0, y1, x0, x1), out = got
-        low[y0:y1, x0:x1] = out
+        # Padded boxes overlap between neighbouring islands, so write only this island's texels. Assigning the
+        # whole box zeroed the neighbour's low-frequency normal, which reorient_to_detail turned into a sideways axis.
+        own = labels[y0:y1, x0:x1] == label
+        low[y0:y1, x0:x1][own] = out[own]
     return low
 
 
@@ -165,7 +168,7 @@ def reorient_to_detail(n, low, valid):
     b = np.cross(low, t)
     out = np.stack((np.sum(t * n, axis=2), np.sum(b * n, axis=2),
                     np.sum(low * n, axis=2)), axis=2)
-    out[~valid] = (0.0, 0.0, 1.0)
+    out[~valid | (np.linalg.norm(low, axis=2) < 1e-6)] = (0.0, 0.0, 1.0)
     length = np.linalg.norm(out, axis=2, keepdims=True)
     length[length < 1e-6] = 1.0
     return out / length
