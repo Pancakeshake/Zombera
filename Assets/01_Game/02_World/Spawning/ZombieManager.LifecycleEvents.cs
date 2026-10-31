@@ -43,6 +43,12 @@ namespace Zombera.Systems
                 TickAmbientSpawnFromSchedulers(playerPosition);
         }
 
+        /// <summary>A pooled body is no longer active. Idempotent: the death path may already have removed it.</summary>
+        private void OnZombieReturnedToPool(ZombieController zombie)
+        {
+            UnregisterZombie(zombie);
+        }
+
         private void OnZombieSpawned(ZombieSpawnedEvent gameEvent)
         {
             if (gameEvent.Zombie == null) return;

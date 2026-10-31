@@ -147,8 +147,27 @@ namespace Zombera.World.Population
 
         bool TrySpawnDormant(int personIndex, string bodyId, float x, float z, int seed);
 
+        /// <summary>
+        ///     Returns the live body known for <paramref name="personIndex" /> to the pool and reports its last
+        ///     position. False when no live body is known (already gone, or not spawned by this materialiser).
+        /// </summary>
+        bool TryDespawn(int personIndex, out float x, out float z);
+
         /// <summary>Copies up to <paramref name="buffer" />.Length pending events and clears the queue.</summary>
         int DrainEvents(PopulationZombieEvent[] buffer);
+    }
+
+    /// <summary>
+    ///     Optional cleanup half of a zombie materialiser, separate from <see cref="IPopulationZombieMaterializer" />
+    ///     so an implementation that does not track its bodies still satisfies the main seam.
+    /// </summary>
+    public interface IPopulationZombieStoreCleanup
+    {
+        /// <summary>
+        ///     Returns every body this materialiser spawned for <paramref name="store" /> to the host pool. The
+        ///     host calls it before replacing a city's store, so no old person index stays in the scene.
+        /// </summary>
+        void DespawnFor(PopulationStore store);
     }
 
 }

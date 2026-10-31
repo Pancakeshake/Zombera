@@ -13,7 +13,7 @@ namespace Zombera.World.Population
     ///     set to <see cref="PopulationProxyRenderer" />. Event handlers only copy into a preallocated buffer;
     ///     the next step drains it. It restores the crowd's previous desired count and cap on dispose.
     /// </summary>
-    public sealed class CrowdPopulationMaterializer : IPopulationMaterializer
+    public sealed partial class CrowdPopulationMaterializer : IPopulationMaterializer
     {
         public const int RuntimeMaxCivilians = 40;
         private const int BufferedEventCapacity = 512;
@@ -51,6 +51,7 @@ namespace Zombera.World.Population
         private float[] _progress = Array.Empty<float>();
         private int _eventCount;
         private int _eventOverflow;
+        private bool _releasingBodies;
         private int _activeCity = -1;
         private double _now;
         private float _focusX;
@@ -199,6 +200,9 @@ namespace Zombera.World.Population
                     case MaterializationCommandKind.SpawnDormant:
                         SpawnDormant(command, planner, view);
                         break;
+                    case MaterializationCommandKind.DespawnZombie:
+                        DespawnZombie(command, planner, view);
+                        break;
                     case MaterializationCommandKind.CancelCrowd:
                         _crowd?.CancelSpawn(view.Store.PersonId[command.Person]);
                         break;
@@ -270,10 +274,12 @@ namespace Zombera.World.Population
                 if (!_cities.TryFindPerson(buffered.PersonId, out var view, out var person)) continue;
                 var city = IndexOfView(view);
                 if (city < 0 || city >= _planners.Count) continue;
+                var planner = _planners[city];
+                if (!planner.IsBoundTo(view.Store)) continue;
                 if (buffered.Kind == BufferedEventKind.Cancelled)
-                    _planners[city].NotifyCancelled(person, _now);
+                    planner.NotifyCancelled(person, _now);
                 else
-                    _planners[city].NotifyDespawned(person, _now, buffered.X, buffered.Z, buffered.Alive);
+                    planner.NotifyDespawned(person, _now, buffered.X, buffered.Z, buffered.Alive);
             }
 
             _eventCount = 0;
@@ -289,6 +295,7 @@ namespace Zombera.World.Population
                 var zombieEvent = _zombieEvents[i];
                 if (!_cities.TryFindPerson(zombieEvent.PersonId, out var found, out var person)) continue;
                 if (!ReferenceEquals(found.Store, view.Store)) continue;
+                if (!planner.IsBoundTo(view.Store)) continue;
                 switch (zombieEvent.Kind)
                 {
                     case PopulationZombieEventKind.Turned:
@@ -316,6 +323,8 @@ namespace Zombera.World.Population
 
         private void BufferEvent(int personId, float x, float z, bool alive, BufferedEventKind kind)
         {
+            // The old store's callbacks are expected while it is released and must not reach the new planner.
+            if (_releasingBodies) return;
             if (_eventCount >= _events.Length)
             {
                 _eventOverflow++;
@@ -427,8 +436,53 @@ namespace Zombera.World.Population
 
             for (var i = 0; i < cityCount; i++)
             {
-                if (_planners[i] != null || !_cities.TryGetCity(i, out var view) || !view.IsValid) continue;
+                if (!_cities.TryGetCity(i, out var view) || !view.IsValid) continue;
+                var planner = _planners[i];
+                if (planner != null && planner.IsBoundTo(view.Store)) continue;
+                if (planner != null) ReleasePlannerBodies(planner);
                 _planners[i] = new MaterializationPlanner(view.Store, _bodies, view.PlanSeed);
+            }
+        }
+
+        /// <summary>
+        ///     A load replaced this city's store. Drop everything indexed against the old one before the new
+        ///     planner exists: live/requested civilians and zombies, the T1 proxy source, and any buffered event
+        ///     that still carries an old person id.
+        /// </summary>
+        private void ReleasePlannerBodies(MaterializationPlanner planner)
+        {
+            var store = planner.Store;
+            _proxy?.SetSource(null, null);
+            if (_zombies is IPopulationZombieStoreCleanup cleanup) cleanup.DespawnFor(store);
+            _releasingBodies = true;
+            try
+            {
+                if (_crowd != null && store != null)
+                {
+                    for (var person = 0; person < store.PersonCount; person++)
+                    {
+                        var personId = store.PersonId[person];
+                        if (personId < 0) continue;
+                        _crowd.CancelSpawn(personId);
+                        _crowd.MarkDead(personId);
+                    }
+                }
+            }
+            finally
+            {
+                _releasingBodies = false;
+            }
+
+            // Those calls raise despawn/cancel callbacks for the old store; they must not reach the new planner.
+            _eventCount = 0;
+            DiscardZombieEvents();
+        }
+
+        private void DiscardZombieEvents()
+        {
+            if (_zombies == null || !_zombies.IsAvailable) return;
+            while (_zombies.DrainEvents(_zombieEvents) == _zombieEvents.Length)
+            {
             }
         }
     }

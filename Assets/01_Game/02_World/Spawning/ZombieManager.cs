@@ -266,6 +266,7 @@ namespace Zombera.Systems
             CoreEventBus.Instance?.Subscribe<ZombieSpawnedEvent>(OnZombieSpawned);
             CoreEventBus.Instance?.Subscribe<UnitDeathEvent>(OnUnitDeath);
             CoreEventBus.Instance?.Subscribe<WorldSimulationTickEvent>(OnWorldSimulationTick);
+            ZombieSpawner.ZombieReturnedToPool += OnZombieReturnedToPool;
 
             BootstrapFromWorldState();
         }
@@ -278,6 +279,7 @@ namespace Zombera.Systems
             CoreEventBus.Instance?.Unsubscribe<ZombieSpawnedEvent>(OnZombieSpawned);
             CoreEventBus.Instance?.Unsubscribe<UnitDeathEvent>(OnUnitDeath);
             CoreEventBus.Instance?.Unsubscribe<WorldSimulationTickEvent>(OnWorldSimulationTick);
+            ZombieSpawner.ZombieReturnedToPool -= OnZombieReturnedToPool;
             _activeZombies.Clear();
             _pendingDeadZombieReturns.Clear();
             _pendingDeadZombieReturnBuffer.Clear();

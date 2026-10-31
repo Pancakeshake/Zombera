@@ -8,6 +8,7 @@
 // because the pool resets PopulationPersonId.Value to -1.
 
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using Zombera.AI;
 using Zombera.AI.Turning;
@@ -15,12 +16,19 @@ using Zombera.Core;
 
 namespace Zombera.World.Population
 {
-    public sealed class ZombiePopulationMaterializer : IPopulationZombieMaterializer
+    public sealed class ZombiePopulationMaterializer : IPopulationZombieMaterializer, IPopulationZombieStoreCleanup
     {
         private const int EventCapacity = 256;
 
         private readonly ZombieSpawner _spawner;
         private readonly PopulationZombieEvent[] _events = new PopulationZombieEvent[EventCapacity];
+
+        // Which store each live body came from. A load replaces that store, and the old body must leave with it.
+        private readonly Dictionary<ZombieController, PopulationStore> _spawnedByStore = new();
+
+        // Global person id -> the one live body this materialiser knows for it. No allocation on lookup.
+        private readonly Dictionary<int, ZombieController> _liveByPersonId = new();
+        private readonly List<ZombieController> _despawnBuffer = new();
         private PopulationCityView _view;
         private bool[] _dormantSpawned = Array.Empty<bool>();
         private int _eventCount;
@@ -32,6 +40,7 @@ namespace Zombera.World.Population
             _spawner = spawner;
             var bus = CoreEventBus.Instance;
             if (bus == null) return;
+            ZombieSpawner.ZombieReturnedToPool += OnZombieReturnedToPool;
             bus.Subscribe<UnitDeathEvent>(OnUnitDeath);
             bus.Subscribe<UnitCollapsedEvent>(OnUnitCollapsed);
             bus.Subscribe<UnitTurnedEvent>(OnUnitTurned);
@@ -56,7 +65,9 @@ namespace Zombera.World.Population
 
             var yaw = (personIndex * 73) % 360;
             var zombie = _spawner.SpawnZombieFromPrefab(prefab, null, new Vector3(x, 0f, z), yaw);
-            return AssignId(zombie, personIndex);
+            if (!AssignId(zombie, personIndex)) return false;
+            _spawnedByStore[zombie] = _view.Store;
+            return true;
         }
 
         public bool TrySpawnDormant(int personIndex, string bodyId, float x, float z, int seed)
@@ -69,7 +80,49 @@ namespace Zombera.World.Population
             var zombie = _spawner.SpawnDormantBody(prefab, null, new Vector3(x, 0f, z), seed);
             if (!AssignId(zombie, personIndex)) return false;
             if (personIndex < _dormantSpawned.Length) _dormantSpawned[personIndex] = true;
+            _spawnedByStore[zombie] = _view.Store;
             return true;
+        }
+
+        public bool TryDespawn(int personIndex, out float x, out float z)
+        {
+            x = 0f;
+            z = 0f;
+            if (!IsAvailable || _view.Store == null || personIndex < 0 || personIndex >= _view.Store.PersonCount)
+                return false;
+
+            var personId = _view.Store.PersonId[personIndex];
+            if (personId < 0 || !_liveByPersonId.TryGetValue(personId, out var zombie)) return false;
+            if (zombie == null)
+            {
+                _liveByPersonId.Remove(personId);
+                return false;
+            }
+
+            var position = zombie.transform.position;
+            x = position.x;
+            z = position.z;
+            _liveByPersonId.Remove(personId);
+            _spawner.ReturnToPool(zombie);
+            return true;
+        }
+
+        public void DespawnFor(PopulationStore store)
+        {
+            if (_spawner == null || store == null) return;
+
+            _despawnBuffer.Clear();
+            foreach (var pair in _spawnedByStore)
+                if (ReferenceEquals(pair.Value, store)) _despawnBuffer.Add(pair.Key);
+
+            for (var i = 0; i < _despawnBuffer.Count; i++)
+            {
+                var zombie = _despawnBuffer[i];
+                _spawnedByStore.Remove(zombie);
+                if (zombie != null) _spawner.ReturnToPool(zombie);
+            }
+
+            _despawnBuffer.Clear();
         }
 
         public int DrainEvents(PopulationZombieEvent[] buffer)
@@ -85,6 +138,10 @@ namespace Zombera.World.Population
         {
             if (_disposed) return;
             _disposed = true;
+            ZombieSpawner.ZombieReturnedToPool -= OnZombieReturnedToPool;
+            _spawnedByStore.Clear();
+            _liveByPersonId.Clear();
+            _despawnBuffer.Clear();
             var bus = CoreEventBus.Instance;
             if (bus == null) return;
             bus.Unsubscribe<UnitDeathEvent>(OnUnitDeath);
@@ -103,11 +160,24 @@ namespace Zombera.World.Population
             var identity = zombie.GetComponent<PopulationPersonId>();
             if (identity == null) identity = zombie.gameObject.AddComponent<PopulationPersonId>();
             identity.Value = personId;
+            _liveByPersonId[personId] = zombie;
             return true;
+        }
+
+        // A pooled body may be handed out again for something else, so a later store cleanup must not reach it.
+        private void OnZombieReturnedToPool(ZombieController zombie)
+        {
+            if (zombie == null) return;
+            var personId = PopulationPersonId.Of(zombie);
+            if (personId >= 0 && _liveByPersonId.TryGetValue(personId, out var live)
+                && ReferenceEquals(live, zombie))
+                _liveByPersonId.Remove(personId);
+            _spawnedByStore.Remove(zombie);
         }
 
         private void OnUnitDeath(UnitDeathEvent gameEvent)
         {
+            if (gameEvent.PersonId >= 0) _liveByPersonId.Remove(gameEvent.PersonId);
             Buffer(PopulationZombieEventKind.Death, gameEvent.PersonId, gameEvent.Position, null);
         }
 

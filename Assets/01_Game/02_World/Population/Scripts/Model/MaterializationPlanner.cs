@@ -76,6 +76,12 @@ namespace Zombera.World.Population
             for (var i = 0; i < _bodyIndex.Length; i++) _bodyIndex[i] = -1;
         }
 
+        /// <summary>The store this planner's person indices belong to. A load replaces the city's store.</summary>
+        public PopulationStore Store => _store;
+
+        /// <summary>True while this planner's arrays still line up with <paramref name="store" />.</summary>
+        public bool IsBoundTo(PopulationStore store) => ReferenceEquals(_store, store);
+
         public int T2Civilians => _t2Civilians;
         public int T2Zombies => _t2Zombies;
         public int T1Proxies => _t1Proxies;

@@ -214,6 +214,8 @@ namespace Zombera.AI
         {
             if (zombie == null) return;
 
+            ZombieReturnedToPool?.Invoke(zombie);
+
             zombie.SetActive(false);
             zombie.gameObject.SetActive(false);
             zombie.transform.SetParent(poolParent != null ? poolParent : transform);
