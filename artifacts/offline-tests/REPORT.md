@@ -1,8 +1,8 @@
 # Offline logic tests: report
 
-**Status: done.** Five no-Unity suites link the real game code: 649 tests pass, 0 fail unexpectedly, and 4 are known-bug tests that fail on purpose. All 268 mutations were killed, so every suite is proven to fail when its logic breaks. No game code changed.
+**Status: done.** Five no-Unity suites link the real game code: 650 tests pass, 0 fail unexpectedly, and 3 are known-bug tests that fail on purpose. All 269 mutations were killed, so every suite is proven to fail when its logic breaks. No game code changed.
 
-Base: `6f4802eb1` on the live line.
+Base: `46c8942db` on the live line, merged into this branch.
 
 ## Commands
 
@@ -14,7 +14,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/offline/logic-tests/Ru
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/offline/logic-tests/Run-Mutations.ps1
 ```
 
-`Run-All.ps1` ends in one line, last result: `LOGIC-TESTS suites=5 pass=649 fail=0 knownBug=4 skip=0 verdict=PASS`.
+`Run-All.ps1` ends in one line, last result: `LOGIC-TESTS suites=5 pass=650 fail=0 knownBug=3 skip=0 verdict=PASS`.
 
 `Run-Mutations.ps1` waits before each mutation until CPU reads under `-MaxCpu` (default 70) and while `artifacts/offline-tests/PAUSE` exists. `-Suite` and `-OnlyId` narrow a run. Harness builds run one at a time on one node; start them at idle priority while Unity slots are active. No Unity, and nothing is written under `Assets/`.
 
@@ -25,13 +25,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/offline/logic-tests/Ru
 | firearm | 176 | 0 | 0 | 116 of 116 | Magazines, reloads, ammo reserve, out-of-ammo, damage falloff, blast, shot planning, accuracy, recoil, cadence |
 | melee-skill | 131 | 0 | 0 | 33 of 33 | Melee damage, strength, accuracy, block, takedown, XP; skill curve and XP cost; swing clock |
 | inventory-craft | 121 | 0 | 0 | 34 of 34 | Crafting transactions, queue, recipes, service; loot transfer, capacity, equip slots, confiscation |
-| stats-damage | 85 | 0 | 1 | 42 of 42 | `UnitStats`, stat catalog, `UnitHealth`, `DamageSystem` |
+| stats-damage | 86 | 0 | 0 | 43 of 43 | `UnitStats`, stat catalog, `UnitHealth`, `DamageSystem` |
 | wanted-faction-save | 136 | 0 | 3 | 43 of 43 | Faction standing and hostility, wanted save data and stars, save-data round trips |
-| **Total** | **649** | **0** | **4** | **268 of 268** | |
+| **Total** | **650** | **0** | **3** | **269 of 269** | |
 
 **How the breakage check was done:** each mutation breaks one line in a scratch copy under the suite's `out/` folder, never under `Assets/`, and the script hashes the real file before and after. Per-mutation results are in `artifacts/offline-tests/mutations.json`.
 
-The mutations for firearm, melee-skill and inventory-craft ran one fast-forward before the base commit. No file those mutations target changed in that move, and all three suites still pass at the base commit; inventory-craft only needed relinking to the split stat catalog. The firearm flinch mutation and all of wanted-faction-save and stats-damage ran at the base commit.
+The mutations for firearm, melee-skill and inventory-craft ran one fast-forward before the base commit. No file those mutations target changed in that move, and all three suites still pass at the base commit; inventory-craft only needed relinking to the split stat catalog. The firearm flinch mutation and all of wanted-faction-save and stats-damage ran one merge before the base commit, and the `UnitHealth` mutation ran at it.
 
 Mutations removed as unusable, 3 in total:
 - `encounter-zero-engage-still-computes`: no test can catch it, because `Math.Min` still returns 0.
@@ -43,7 +43,6 @@ Each has a test tagged `[Category("KnownBug")]`, left failing and unfixed.
 
 | file:line | Failing test | Expected vs actual | Reach |
 |---|---|---|---|
-| `Assets/01_Game/03_Characters/Stats/UnitHealth.cs:102` | `KnownBugTests.KnownBug_UnitDamagedEventAmount_IsThePostToughnessAmount` | With 50% Toughness, a 40 hit lands 20, but the event says 40, so popups overstate damage. | Normal play, display only. Also bug hunt #28. |
 | `Assets/01_Game/01_Core/Factions/FactionManager.cs:406` | `FactionManagerTests.SetStanding_ReproducesTheSeededBanditRow` | Bandits seed as Hostile at -60 (`:359`), but any standing write re-derives AtWar. | Normal play. Gameplay effect not checked. |
 | `Assets/01_Game/01_Core/Factions/FactionManager.cs:315` | `FactionManagerTests.RestoreStandings_ClampsStandingToTheDocumentedScale` | `SetStanding` clamps to -100..100 (`:124`), but restore stores 500 as 500. | Corrupt or edited saves only. |
 | `Assets/01_Game/01_Core/Wanted/WantedSaveData.cs:134` | `WantedSaveDataTests.ToSnapshot_NullArrays_AreSafe` | Null arrays should load safely, as `:93` tolerates for groups, but `UnpackKeys` throws. | Low. Field initialisers keep a missing JSON field empty, so only an explicit null reaches it. |
@@ -51,6 +50,8 @@ Each has a test tagged `[Category("KnownBug")]`, left failing and unfixed.
 Line numbers are at the base commit. I read each one in the source.
 
 **Already fixed elsewhere:** the stamina pool bug (`UnitStats.Skills.cs:275`, bug hunt #1) reproduced here. The Skills session fixed it on live in `55117cbe2` with its own tests in `Assets/Tests/EditMode/Skills/UnitStatsStaminaSaveTests.cs`, so I dropped my two tests.
+
+**Also fixed elsewhere:** damage popups showing the amount before Toughness (`UnitHealth.cs:102`, bug hunt #28) reproduced here too. Weapons fixed it on live in `46c8942db`. The test is now a normal test, `HealthTests.UnitDamagedEventAmount_IsThePostToughnessAmount`, with a mutation proving it fails if the fix is undone.
 
 ### Open questions, not called bugs
 

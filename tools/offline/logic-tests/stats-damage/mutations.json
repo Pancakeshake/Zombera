@@ -250,5 +250,11 @@
     "file": "01_Game/05_Combat/Core/DamageSystem.cs",
     "find": "if (damageType != DamageType.Ranged) return;",
     "replace": "if (damageType == DamageType.Ranged) return;"
+  },
+  {
+    "id": "damaged-event-amount-raw",
+    "file": "01_Game/03_Characters/Stats/UnitHealth.cs",
+    "find": "Amount = actualAmount,",
+    "replace": "Amount = amount,"
   }
 ]
