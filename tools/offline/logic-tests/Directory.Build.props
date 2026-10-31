@@ -1,0 +1,29 @@
+<Project>
+
+  <!-- Shared settings for no-Unity logic suites. Each suite csproj lists its own Compile items. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TieredCompilation>false</TieredCompilation>
+    <UseSharedCompilation>false</UseSharedCompilation>
+    <NoWarn>CS0618;CS0169;CS0649;CS0414</NoWarn>
+    <AssetsDir Condition="'$(AssetsDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\Assets\</AssetsDir>
+  </PropertyGroup>
+
+  <!-- Mutation builds must not share obj/bin with normal builds. -->
+  <PropertyGroup Condition="'$(MutantFile)' != ''">
+    <IntermediateOutputPath>$(MSBuildProjectDirectory)\out\mutant\obj\</IntermediateOutputPath>
+    <OutputPath>$(MSBuildProjectDirectory)\out\mutant\bin\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+</Project>

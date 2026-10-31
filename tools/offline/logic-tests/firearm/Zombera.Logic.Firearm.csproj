@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Zombera.Logic.Firearm</AssemblyName>
+    <RootNamespace>Zombera.LogicTests.Firearm</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Ammo and reload rules. -->
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\MagazineState.cs" Link="Linked\MagazineState.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\ReloadState.cs" Link="Linked\ReloadState.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\AmmoReserveLedger.cs" Link="Linked\AmmoReserveLedger.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\AmmoReserveRetry.cs" Link="Linked\AmmoReserveRetry.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\ReserveAmmoSource.cs" Link="Linked\ReserveAmmoSource.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\MagazineMemory.cs" Link="Linked\MagazineMemory.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\GunAmmoResume.cs" Link="Linked\GunAmmoResume.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\EmptyMagazineResponse.cs" Link="Linked\EmptyMagazineResponse.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\OutOfAmmoResponse.cs" Link="Linked\OutOfAmmoResponse.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\IAmmoSource.cs" Link="Linked\IAmmoSource.cs" />
+
+    <!-- Damage and hit aggregation. -->
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\FirearmDamageFalloff.cs" Link="Linked\FirearmDamageFalloff.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\ExplosiveBlast.cs" Link="Linked\ExplosiveBlast.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\ShotVictimAggregator.cs" Link="Linked\ShotVictimAggregator.cs" />
+
+    <!-- Accuracy, cadence and shot planning. -->
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\FirearmShotPlanner.cs" Link="Linked\FirearmShotPlanner.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\FirearmAccuracyInputs.cs" Link="Linked\FirearmAccuracyInputs.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\FirearmAccuracyModel.cs" Link="Linked\FirearmAccuracyModel.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\FirearmAccuracyProfile.cs" Link="Linked\FirearmAccuracyProfile.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\FirearmAccuracyTuning.cs" Link="Linked\FirearmAccuracyTuning.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\FirearmStance.cs" Link="Linked\FirearmStance.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\ShotPattern.cs" Link="Linked\ShotPattern.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\ShotSpreadSampler.cs" Link="Linked\ShotSpreadSampler.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\ShotGeometry.cs" Link="Linked\ShotGeometry.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\FireMode.cs" Link="Linked\FireMode.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\FireCadence.cs" Link="Linked\FireCadence.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\FirearmTriggerLatch.cs" Link="Linked\FirearmTriggerLatch.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\GunshotNoiseThrottle.cs" Link="Linked\GunshotNoiseThrottle.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\RecoilBloom.cs" Link="Linked\RecoilBloom.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\FlinchSampler.cs" Link="Linked\FlinchSampler.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Weapons_System\Firearms\Core\LayerMergeRule.cs" Link="Linked\LayerMergeRule.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Random\IRandomSource.cs" Link="Linked\IRandomSource.cs" />
+
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

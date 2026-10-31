@@ -1,0 +1,254 @@
+[
+  {
+    "id": "max-stamina-ignores-endurance",
+    "file": "01_Game/03_Characters/Stats/UnitStats.cs",
+    "find": "public float MaxStamina => baseMaxStamina * GetEnduranceStaminaMultiplier();",
+    "replace": "public float MaxStamina => baseMaxStamina;"
+  },
+  {
+    "id": "stamina-ratio-ignores-the-pool",
+    "file": "01_Game/03_Characters/Stats/UnitStats.cs",
+    "find": "public float StaminaRatio => MaxStamina > 0f ? Mathf.Clamp01(stamina / MaxStamina) : 0f;",
+    "replace": "public float StaminaRatio => Mathf.Clamp01(stamina);"
+  },
+  {
+    "id": "idle-regen-ignores-endurance",
+    "file": "01_Game/03_Characters/Stats/UnitStats.cs",
+    "find": "public float StaminaRegenPerSecondIdle => staminaRegenPerSecondIdle * GetEnduranceRegenMultiplier();",
+    "replace": "public float StaminaRegenPerSecondIdle => staminaRegenPerSecondIdle;"
+  },
+  {
+    "id": "stat-value-drops-the-clamp",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Skills.cs",
+    "find": "return Mathf.Clamp(ReadLevel(key) + bonus, MinSkillLevel, MaxSkillLevel);",
+    "replace": "return ReadLevel(key) + bonus;"
+  },
+  {
+    "id": "equipment-bonus-guard-inverted",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Skills.cs",
+    "find": "if (!UnitStatCatalog.IsTrainable(stat))",
+    "replace": "if (UnitStatCatalog.IsTrainable(stat))"
+  },
+  {
+    "id": "drain-stamina-can-go-negative",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Skills.cs",
+    "find": "            if (amount <= 0f) return;\n            stamina = Mathf.Max(0f, stamina - amount);",
+    "replace": "            if (amount <= 0f) return;\n            stamina = stamina - amount;"
+  },
+  {
+    "id": "regen-stamina-passes-the-cap",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Skills.cs",
+    "find": "stamina = Mathf.Min(max, stamina + amount);",
+    "replace": "stamina = stamina + amount;"
+  },
+  {
+    "id": "stat-progress-xp-not-clamped",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Skills.cs",
+    "find": "clampedXp = maxXpForLevel > 0f ? Mathf.Clamp(clampedXp, 0f, maxXpForLevel - 0.0001f) : 0f;",
+    "replace": "clampedXp = maxXpForLevel > 0f ? clampedXp : 0f;"
+  },
+  {
+    "id": "level-read-returns-the-floor",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Extended.cs",
+    "find": "return GetLevelRef(key);",
+    "replace": "return MinSkillLevel;"
+  },
+  {
+    "id": "xp-growth-sign-inverted",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Utility.cs",
+    "find": "return Mathf.Max(0f, baseReq + (clampedLevel - MinSkillLevel) * growthPerLevel);",
+    "replace": "return Mathf.Max(0f, baseReq - (clampedLevel - MinSkillLevel) * growthPerLevel);"
+  },
+  {
+    "id": "constitution-no-longer-recomputes-health",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Utility.cs",
+    "find": "return attribute is UnitAttributeType.Strength or UnitAttributeType.Constitution;",
+    "replace": "return attribute is UnitAttributeType.Strength;"
+  },
+  {
+    "id": "clamp-skills-drops-the-upper-bound",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Utility.cs",
+    "find": "val = Mathf.Clamp(val, MinSkillLevel, MaxSkillLevel);",
+    "replace": "val = Mathf.Max(val, MinSkillLevel);"
+  },
+  {
+    "id": "endurance-stamina-multiplier-subtracts",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Effects.cs",
+    "find": "        public float GetEnduranceStaminaMultiplier()\n        {\n            return 1f + Mathf.Lerp(0f, enduranceStaminaBonusAtLevel100, StatT(UnitStatKey.Endurance));\n        }",
+    "replace": "        public float GetEnduranceStaminaMultiplier()\n        {\n            return 1f - Mathf.Lerp(0f, enduranceStaminaBonusAtLevel100, StatT(UnitStatKey.Endurance));\n        }"
+  },
+  {
+    "id": "toughness-reduction-adds-damage",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Effects.cs",
+    "find": "return Mathf.Max(0f, incomingDamage * (1f - reduction));",
+    "replace": "return Mathf.Max(0f, incomingDamage * (1f + reduction));"
+  },
+  {
+    "id": "heavy-carry-boundary-exclusive",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Effects.cs",
+    "find": "return Mathf.Clamp01(carryRatio01) >= heavyCarryThreshold01;",
+    "replace": "return Mathf.Clamp01(carryRatio01) > heavyCarryThreshold01;"
+  },
+  {
+    "id": "constitution-health-bonus-reads-strength",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Health.cs",
+    "find": "* GetHealthMultiplier(UnitAttributeType.Constitution, constitutionHealthBonusPerLevelPercent);",
+    "replace": "* GetHealthMultiplier(UnitAttributeType.Strength, constitutionHealthBonusPerLevelPercent);"
+  },
+  {
+    "id": "confirmed-hit-eligibility-inverted",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Melee.cs",
+    "find": "            if (!targetEligible || baseXp <= 0f) return 0f;\n\n            var owner = ResolveFalloffOwner(skill);",
+    "replace": "            if (targetEligible || baseXp <= 0f) return 0f;\n\n            var owner = ResolveFalloffOwner(skill);"
+  },
+  {
+    "id": "kill-xp-drops-strength",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Melee.cs",
+    "find": "return skill is UnitStatKey.Melee or UnitStatKey.Shooting or UnitStatKey.Strength",
+    "replace": "return skill is UnitStatKey.Melee or UnitStatKey.Shooting"
+  },
+  {
+    "id": "takedown-amounts-swapped",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Melee.cs",
+    "find": "var award = assassinate ? MeleeTakedownAssassinateXp : MeleeTakedownKnockoutXp;",
+    "replace": "var award = assassinate ? MeleeTakedownKnockoutXp : MeleeTakedownAssassinateXp;"
+  },
+  {
+    "id": "damage-xp-divides-by-rate",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Activities.cs",
+    "find": "AddExperienceInternal(UnitStatKey.Constitution, damageAmount * rate);",
+    "replace": "AddExperienceInternal(UnitStatKey.Constitution, damageAmount / rate);"
+  },
+  {
+    "id": "weight-training-intensity-floor-raised",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Activities.cs",
+    "find": "var clampedIntensity = Mathf.Max(0.1f, intensity);",
+    "replace": "var clampedIntensity = Mathf.Max(1f, intensity);"
+  },
+  {
+    "id": "heal-xp-adds-the-rate",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Activities.cs",
+    "find": "AddExperienceInternal(UnitStatKey.Medical, healAmount * GetMedicalHealXpRate());",
+    "replace": "AddExperienceInternal(UnitStatKey.Medical, healAmount + GetMedicalHealXpRate());"
+  },
+  {
+    "id": "driving-xp-scaled-tenfold",
+    "file": "01_Game/03_Characters/Stats/UnitStats.Activities.cs",
+    "find": "AddExperienceInternal(UnitStatKey.Driving, xp);",
+    "replace": "AddExperienceInternal(UnitStatKey.Driving, xp * 10f);"
+  },
+  {
+    "id": "is-trainable-ignores-skills",
+    "file": "01_Game/03_Characters/Stats/UnitStatCatalog.cs",
+    "find": "return IsAttribute(key) || TryGetSkill(key, out _);",
+    "replace": "return IsAttribute(key);"
+  },
+  {
+    "id": "parse-skips-the-trainable-check",
+    "file": "01_Game/03_Characters/Stats/UnitStatCatalog.cs",
+    "find": "return Enum.TryParse(statName.Trim(), true, out key) && IsTrainable(key);",
+    "replace": "return Enum.TryParse(statName.Trim(), true, out key);"
+  },
+  {
+    "id": "is-skill-accepts-enum-gaps",
+    "file": "01_Game/03_Characters/Stats/UnitStatCatalog.cs",
+    "find": "return TryGetSkill(key, out _);",
+    "replace": "return !IsAttribute(key) && key != UnitStatKey.Toughness;"
+  },
+  {
+    "id": "trainable-list-drops-driving",
+    "file": "01_Game/03_Characters/Stats/UnitStatCatalog.cs",
+    "find": "            UnitStatKey.Thieving,\n            UnitStatKey.Takedown,\n            UnitStatKey.Driving\n        };",
+    "replace": "            UnitStatKey.Thieving,\n            UnitStatKey.Takedown,\n            UnitStatKey.Toughness\n        };"
+  },
+  {
+    "id": "driving-skill-renumbered",
+    "file": "01_Game/03_Characters/Stats/UnitStatTypes.cs",
+    "find": "        Driving = 17",
+    "replace": "        Driving = 16"
+  },
+  {
+    "id": "progression-row-scan-inverted",
+    "file": "01_Game/03_Characters/Stats/AttributeConfiguration.cs",
+    "find": "if (skillProgression[i].statKey != key) continue;",
+    "replace": "if (skillProgression[i].statKey == key) continue;"
+  },
+  {
+    "id": "config-xp-growth-subtracts",
+    "file": "01_Game/03_Characters/Stats/AttributeConfiguration.cs",
+    "find": "var baseRequiredXp = baseReq + (clampedLevel - minLevel) * growth;",
+    "replace": "var baseRequiredXp = baseReq - (clampedLevel - minLevel) * growth;"
+  },
+  {
+    "id": "activity-rate-content-negated",
+    "file": "01_Game/03_Characters/Stats/AttributeConfiguration.cs",
+    "find": "return Mathf.Max(0f, activityRates[i].rate);",
+    "replace": "return Mathf.Min(0f, activityRates[i].rate);"
+  },
+  {
+    "id": "eased-drops-the-one-minus",
+    "file": "01_Game/00_Framework/Core/Skills/SkillProgressionCurve.cs",
+    "find": "return 1f - (float)Math.Pow(remaining, EaseExponent);",
+    "replace": "return (float)Math.Pow(remaining, EaseExponent);"
+  },
+  {
+    "id": "xp-cost-subtracts-the-curve",
+    "file": "01_Game/00_Framework/Core/Skills/SkillXpCost.cs",
+    "find": "return (int)Math.Round(XpCostBase + (XpCostScale * eased), MidpointRounding.AwayFromZero);",
+    "replace": "return (int)Math.Round(XpCostBase - (XpCostScale * eased), MidpointRounding.AwayFromZero);"
+  },
+  {
+    "id": "award-table-fifth-hit-pays",
+    "file": "01_Game/00_Framework/Core/Skills/TargetXpFalloff.cs",
+    "find": "private static readonly float[] AwardMultipliers = { 1f, 0.6f, 0.3f, 0.1f, 0f };",
+    "replace": "private static readonly float[] AwardMultipliers = { 1f, 0.6f, 0.3f, 0.1f, 0.1f };"
+  },
+  {
+    "id": "idle-reset-boundary-exclusive",
+    "file": "01_Game/00_Framework/Core/Skills/TargetXpFalloff.cs",
+    "find": "if (nowSeconds - entry.LastAtSeconds >= IdleResetSeconds)",
+    "replace": "if (nowSeconds - entry.LastAtSeconds > IdleResetSeconds)"
+  },
+  {
+    "id": "multiplier-index-allows-one-past",
+    "file": "01_Game/00_Framework/Core/Skills/TargetXpFalloff.cs",
+    "find": "return index < AwardMultipliers.Length ? AwardMultipliers[index] : 0f;",
+    "replace": "return index <= AwardMultipliers.Length ? AwardMultipliers[index] : 0f;"
+  },
+  {
+    "id": "invulnerable-guard-dropped",
+    "file": "01_Game/03_Characters/Stats/UnitHealth.cs",
+    "find": "if (IsDead || _isInvulnerable || amount <= 0f) return;",
+    "replace": "if (IsDead || amount <= 0f) return;"
+  },
+  {
+    "id": "heal-passes-the-maximum",
+    "file": "01_Game/03_Characters/Stats/UnitHealth.cs",
+    "find": "CurrentHealth = Mathf.Min(maxHealth, CurrentHealth + amount);",
+    "replace": "CurrentHealth = CurrentHealth + amount;"
+  },
+  {
+    "id": "resistance-multiplier-inverted",
+    "file": "01_Game/03_Characters/Stats/UnitHealth.cs",
+    "find": "return 1f - Mathf.Clamp01(baseResistance + runtimeResistance);",
+    "replace": "return 1f + Mathf.Clamp01(baseResistance + runtimeResistance);"
+  },
+  {
+    "id": "null-target-guard-dropped",
+    "file": "01_Game/05_Combat/Core/DamageSystem.cs",
+    "find": "            if (target == null || target.IsDead || amount <= 0f)\n            {\n                LogXpDebug(",
+    "replace": "            if (target.IsDead || amount <= 0f)\n            {\n                LogXpDebug("
+  },
+  {
+    "id": "mitigation-adds-instead-of-multiplies",
+    "file": "01_Game/05_Combat/Core/DamageSystem.cs",
+    "find": "if (target is UnitHealth unitHealth) mitigated *= unitHealth.GetDamageMultiplier(damageType);",
+    "replace": "if (target is UnitHealth unitHealth) mitigated += unitHealth.GetDamageMultiplier(damageType);"
+  },
+  {
+    "id": "non-ranged-hits-pay-xp",
+    "file": "01_Game/05_Combat/Core/DamageSystem.cs",
+    "find": "if (damageType != DamageType.Ranged) return;",
+    "replace": "if (damageType == DamageType.Ranged) return;"
+  }
+]

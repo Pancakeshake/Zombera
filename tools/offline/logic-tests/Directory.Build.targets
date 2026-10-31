@@ -1,0 +1,28 @@
+<Project>
+
+  <!--
+    Mutation overlay: replace one real Assets compile item with a broken copy outside Assets.
+    MutantOriginal is relative to AssetsDir; MutantFile is an absolute path.
+  -->
+  <Target Name="ApplyLogicTestMutant"
+          BeforeTargets="CoreCompile"
+          Condition="'$(MutantOriginal)' != '' and '$(MutantFile)' != ''">
+    <PropertyGroup>
+      <_MutantOriginalFullPath>$([System.IO.Path]::GetFullPath('$(AssetsDir)$(MutantOriginal)'))</_MutantOriginalFullPath>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_MutantCompileToRemove Include="@(Compile)"
+                              Condition="'%(Compile.FullPath)' == '$(_MutantOriginalFullPath)'" />
+    </ItemGroup>
+
+    <Error Condition="'@(_MutantCompileToRemove)' == ''"
+           Text="MutantOriginal '$(MutantOriginal)' did not match any Compile item (expected '$(_MutantOriginalFullPath)')." />
+
+    <ItemGroup>
+      <Compile Remove="@(_MutantCompileToRemove)" />
+      <Compile Include="$(MutantFile)" Link="Mutant\%(Filename)%(Extension)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

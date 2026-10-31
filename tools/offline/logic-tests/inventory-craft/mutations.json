@@ -1,0 +1,206 @@
+[
+  {
+    "id": "craft-txn-ignores-batch-size",
+    "file": "01_Game/06_Inventory/Crafting/CraftingInventoryTransaction.cs",
+    "find": "int required = ingredient.amount * batchSize;",
+    "replace": "int required = ingredient.amount;"
+  },
+  {
+    "id": "craft-txn-projected-weight-adds-ingredients",
+    "file": "01_Game/06_Inventory/Crafting/CraftingInventoryTransaction.cs",
+    "find": "float projectedWeight = inventory.CurrentWeight - totalIngredientWeight + totalOutputWeight;",
+    "replace": "float projectedWeight = inventory.CurrentWeight + totalIngredientWeight + totalOutputWeight;"
+  },
+  {
+    "id": "craft-txn-tag-take-drains-the-whole-stack",
+    "file": "01_Game/06_Inventory/Crafting/CraftingInventoryTransaction.cs",
+    "find": "int take = System.Math.Min(stack.quantity, toRemove);",
+    "replace": "int take = stack.quantity;"
+  },
+  {
+    "id": "craft-txn-refunds-one-unit-short",
+    "file": "01_Game/06_Inventory/Crafting/CraftingInventoryTransaction.cs",
+    "find": "inventory.AddItem(itemPair.item, itemPair.qty);",
+    "replace": "inventory.AddItem(itemPair.item, itemPair.qty - 1);"
+  },
+  {
+    "id": "recipe-registry-id-lookup-case-folded",
+    "file": "01_Game/06_Inventory/Crafting/CraftingRecipeRegistry.cs",
+    "find": "return allRecipes.FirstOrDefault(r => r.recipeId == recipeId);",
+    "replace": "return allRecipes.FirstOrDefault(r => string.Equals(r.recipeId, recipeId, System.StringComparison.OrdinalIgnoreCase));"
+  },
+  {
+    "id": "recipe-registry-tag-count-off-by-one",
+    "file": "01_Game/06_Inventory/Crafting/CraftingRecipeRegistry.cs",
+    "find": "if (count < ingredient.amount) return false;",
+    "replace": "if (count <= ingredient.amount) return false;"
+  },
+  {
+    "id": "recipe-registry-skill-parse-fails-open",
+    "file": "01_Game/06_Inventory/Crafting/CraftingRecipeRegistry.cs",
+    "find": "if (!UnitStatCatalog.TryParseStatKey(r.requiredSkillType, out var requiredStat)) return false;",
+    "replace": "if (!UnitStatCatalog.TryParseStatKey(r.requiredSkillType, out var requiredStat)) return true;"
+  },
+  {
+    "id": "recipe-registry-station-filter-inverted",
+    "file": "01_Game/06_Inventory/Crafting/CraftingRecipeRegistry.cs",
+    "find": "return allRecipes.Where(r => r.requiredStationType == stationType);",
+    "replace": "return allRecipes.Where(r => r.requiredStationType != stationType);"
+  },
+  {
+    "id": "craft-service-completes-before-the-duration",
+    "file": "01_Game/06_Inventory/Crafting/CraftingService.cs",
+    "find": "if (entry.progressSeconds >= entry.perItemDurationSeconds)",
+    "replace": "if (entry.progressSeconds > entry.perItemDurationSeconds)"
+  },
+  {
+    "id": "craft-service-batch-stops-one-item-late",
+    "file": "01_Game/06_Inventory/Crafting/CraftingService.cs",
+    "find": "if (entry.quantityRemaining <= 0)",
+    "replace": "if (entry.quantityRemaining < 0)"
+  },
+  {
+    "id": "craft-service-overshoot-carried-into-the-next-item",
+    "file": "01_Game/06_Inventory/Crafting/CraftingService.cs",
+    "find": "entry.progressSeconds = 0;",
+    "replace": "entry.progressSeconds = 1;"
+  },
+  {
+    "id": "craft-service-skill-bonus-too-strong",
+    "file": "01_Game/06_Inventory/Crafting/CraftingService.cs",
+    "find": "float speedMultiplier = 1f + (skillLevel * 0.02f);",
+    "replace": "float speedMultiplier = 1f + (skillLevel * 0.05f);"
+  },
+  {
+    "id": "craft-service-queued-entry-added-to-the-front",
+    "file": "01_Game/06_Inventory/Crafting/CraftingService.cs",
+    "find": "queue.Add(entry);",
+    "replace": "queue.Insert(0, entry);"
+  },
+  {
+    "id": "loot-transfer-counts-stacks-not-units",
+    "file": "01_Game/06_Inventory/Containers/ContainerLootTransfer.cs",
+    "find": "moved += takenQuantity;",
+    "replace": "moved += 1;"
+  },
+  {
+    "id": "loot-transfer-reports-theft-even-when-empty",
+    "file": "01_Game/06_Inventory/Containers/ContainerLootTransfer.cs",
+    "find": "if (decision.IsTheft && moved > 0)",
+    "replace": "if (decision.IsTheft)"
+  },
+  {
+    "id": "loot-transfer-live-stack-lookup-inverted",
+    "file": "01_Game/06_Inventory/Containers/ContainerLootTransfer.cs",
+    "find": "if (contents[i].InstanceId == instanceId)",
+    "replace": "if (contents[i].InstanceId != instanceId)"
+  },
+  {
+    "id": "loot-transfer-lapse-uses-resident-count-as-living",
+    "file": "01_Game/06_Inventory/Containers/ContainerLootTransfer.cs",
+    "find": "return HouseResidencyRules.IsUninhabited(residents, living);",
+    "replace": "return HouseResidencyRules.IsUninhabited(residents, residents);"
+  },
+  {
+    "id": "container-kind-zero-override-beats-the-default",
+    "file": "01_Game/06_Inventory/Containers/ContainerKindSupport.cs",
+    "find": "if (volumeOverrideL > 0f)",
+    "replace": "if (volumeOverrideL >= 0f)"
+  },
+  {
+    "id": "container-kind-none-parses-as-a-kind",
+    "file": "01_Game/06_Inventory/Containers/ContainerKindSupport.cs",
+    "find": "return Enum.TryParse(kindName, true, out kind) && kind != ContainerKind.None;",
+    "replace": "return Enum.TryParse(kindName, true, out kind);"
+  },
+  {
+    "id": "container-kind-faction-house-is-unowned",
+    "file": "01_Game/06_Inventory/Containers/ContainerKindSupport.cs",
+    "find": "return ItemOwner.Household(houseStableKey);",
+    "replace": "return ItemOwner.None;"
+  },
+  {
+    "id": "container-kind-military-falls-back-to-stash",
+    "file": "01_Game/06_Inventory/Containers/ContainerKindSupport.cs",
+    "find": "case LootLocationType.MilitaryBase:\n                    return ContainerKind.Crate;",
+    "replace": "case LootLocationType.MilitaryBase:\n                    return ContainerKind.Stash;"
+  },
+  {
+    "id": "session-cache-reuses-a-store-for-a-new-owner",
+    "file": "01_Game/06_Inventory/Containers/ContainerSessionCache.cs",
+    "find": "if (_stores.TryGetValue(containerId, out var existing) && existing.Owner == owner)",
+    "replace": "if (_stores.TryGetValue(containerId, out var existing) && existing.Owner != owner)"
+  },
+  {
+    "id": "session-cache-drops-contents-on-re-own",
+    "file": "01_Game/06_Inventory/Containers/ContainerSessionCache.cs",
+    "find": "if (existing != null)\n            {\n                CopyContents(existing, store);\n            }",
+    "replace": "if (existing != null)\n            {\n            }"
+  },
+  {
+    "id": "capacity-usage-passes-the-quantity-as-the-current-total",
+    "file": "01_Game/00_Framework/Core/Inventory/CapacityUsage.cs",
+    "find": "return capacity.CanAccept(def, quantity, 0, out reason);",
+    "replace": "return capacity.CanAccept(def, quantity, quantity, out reason);"
+  },
+  {
+    "id": "capacity-usage-weight-limit-is-infinite",
+    "file": "01_Game/00_Framework/Core/Inventory/CapacityUsage.cs",
+    "find": "return weight.MaxWeightKg;",
+    "replace": "return float.PositiveInfinity;"
+  },
+  {
+    "id": "equip-slots-feet-name-typo",
+    "file": "01_Game/00_Framework/Core/Inventory/EquipSlots.cs",
+    "find": "return \"Feet\";",
+    "replace": "return \"Foot\";"
+  },
+  {
+    "id": "equip-slots-cape-name-changed",
+    "file": "01_Game/00_Framework/Core/Inventory/EquipSlots.cs",
+    "find": "if (EqualsIgnoreCase(wardrobeSlot, \"Cape\"))",
+    "replace": "if (EqualsIgnoreCase(wardrobeSlot, \"Cloak\"))"
+  },
+  {
+    "id": "equip-slots-melee-is-not-a-weapon-slot",
+    "file": "01_Game/00_Framework/Core/Inventory/EquipSlots.cs",
+    "find": "slot == EquipSlot.Melee ||\n                   slot == EquipSlot.Tool;",
+    "replace": "slot == EquipSlot.Tool;"
+  },
+  {
+    "id": "equip-slots-cape-is-not-a-garment-slot",
+    "file": "01_Game/00_Framework/Core/Inventory/EquipSlots.cs",
+    "find": "slot == EquipSlot.Cape ||\n                   slot == EquipSlot.Shoulders;",
+    "replace": "slot == EquipSlot.Shoulders;"
+  },
+  {
+    "id": "unit-item-stores-wrong-exception-type",
+    "file": "01_Game/06_Inventory/Runtime/UnitItemStores.cs",
+    "find": "throw new ArgumentNullException(nameof(unit));",
+    "replace": "throw new InvalidOperationException(nameof(unit));"
+  },
+  {
+    "id": "confiscator-missing-locker-guard",
+    "file": "01_Game/02_World/Wanted/InventoryStolenGoodsConfiscator.cs",
+    "find": "if (from == null || _locker == null) return 0;",
+    "replace": "if (from == null || _locker != null) return 0;"
+  },
+  {
+    "id": "queue-entry-loses-one-remaining-item",
+    "file": "01_Game/06_Inventory/Crafting/CraftingQueueEntry.cs",
+    "find": "this.quantityRemaining = quantity;",
+    "replace": "this.quantityRemaining = quantity - 1;"
+  },
+  {
+    "id": "queue-entry-starts-active",
+    "file": "01_Game/06_Inventory/Crafting/CraftingQueueEntry.cs",
+    "find": "this.status = CraftingStatus.Queued;",
+    "replace": "this.status = CraftingStatus.Active;"
+  },
+  {
+    "id": "house-residency-lapse-needs-a-negative-living-count",
+    "file": "01_Game/06_Inventory/Runtime/InventorySeams.cs",
+    "find": "return residents > 0 && living <= 0;",
+    "replace": "return residents > 0 && living < 0;"
+  }
+]

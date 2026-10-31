@@ -1,0 +1,200 @@
+[
+  {
+    "id": "curve-normalize-does-not-clamp-above-max",
+    "file": "01_Game/00_Framework/Core/Skills/SkillProgressionCurve.cs",
+    "find": "return t > 1f ? 1f : t;",
+    "replace": "return t > 2f ? 1f : t;"
+  },
+  {
+    "id": "xp-cost-does-not-stop-at-max-level",
+    "file": "01_Game/00_Framework/Core/Skills/SkillXpCost.cs",
+    "find": "if (level >= MaxLevel)",
+    "replace": "if (level > MaxLevel)"
+  },
+  {
+    "id": "damage-failure-not-doubled",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeDamageModel.cs",
+    "find": "return normalHitDamage * 2f;",
+    "replace": "return normalHitDamage;"
+  },
+  {
+    "id": "strength-damage-ceiling-three",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeStrengthModel.cs",
+    "find": "return Lerp(1f, MaxDamageMultiplier, Strength01(strengthLevel));",
+    "replace": "return Lerp(1f, 3f, Strength01(strengthLevel));"
+  },
+  {
+    "id": "strength-stagger-duration-cap-dropped",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeStrengthModel.cs",
+    "find": "return Math.Min(MaxStaggerSeconds, seconds);",
+    "replace": "return seconds;"
+  },
+  {
+    "id": "strength-hit-penalty-cap-halved",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeStrengthModel.cs",
+    "find": "return -Math.Min(MaxHitPenalty, HitPenaltyPerShortfall * NonNegative(shortfall));",
+    "replace": "return -Math.Min(0.10f, HitPenaltyPerShortfall * NonNegative(shortfall));"
+  },
+  {
+    "id": "accuracy-hit-floor-removed",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeAccuracyModel.cs",
+    "find": "var hit = Math.Clamp(hitRaw, MinHitChance, MaxHitChance);",
+    "replace": "var hit = Math.Clamp(hitRaw, 0f, MaxHitChance);"
+  },
+  {
+    "id": "accuracy-graze-cap-ignores-miss-floor",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeAccuracyModel.cs",
+    "find": "var grazeCap = Math.Max(0f, 1f - hit - MinMissChance);",
+    "replace": "var grazeCap = Math.Max(0f, 1f - hit);"
+  },
+  {
+    "id": "accuracy-hit-boundary-inclusive",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeAccuracyModel.cs",
+    "find": "if (roll < chances.Hit)",
+    "replace": "if (roll <= chances.Hit)"
+  },
+  {
+    "id": "defense-block-arc-strict",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeDefenseRules.cs",
+    "find": "return dot >= BlockArcDot;",
+    "replace": "return dot > BlockArcDot;"
+  },
+  {
+    "id": "defense-break-boundary-inclusive",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeDefenseRules.cs",
+    "find": "return defenderStamina < staminaCost;",
+    "replace": "return defenderStamina <= staminaCost;"
+  },
+  {
+    "id": "defense-normal-block-inverts-damage",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeDefenseRules.cs",
+    "find": "incomingDamage * (1f - reduction)",
+    "replace": "incomingDamage * reduction"
+  },
+  {
+    "id": "takedown-blade-maps-to-knockout",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeTakedownModel.cs",
+    "find": "return TakedownKind.Assassinate;",
+    "replace": "return TakedownKind.Knockout;"
+  },
+  {
+    "id": "takedown-degrade-condition-becomes-or",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeTakedownModel.cs",
+    "find": "return targetType == TakedownTargetType.Zombie && For(meleeClass) == TakedownKind.Knockout;",
+    "replace": "return targetType == TakedownTargetType.Zombie || For(meleeClass) == TakedownKind.Knockout;"
+  },
+  {
+    "id": "takedown-failure-not-doubled",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeTakedownModel.cs",
+    "find": "return new MeleeTakedownResult(kind, false, false, true, 2f, noise, perform, 0f, false);",
+    "replace": "return new MeleeTakedownResult(kind, false, false, true, 1f, noise, perform, 0f, false);"
+  },
+  {
+    "id": "xp-melee-kill-bonus-dropped",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeXpAwards.cs",
+    "find": "return killed ? award + MeleeXpOnKill : award;",
+    "replace": "return award;"
+  },
+  {
+    "id": "xp-strength-weight-cap-at-two-kg",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeXpAwards.cs",
+    "find": "Math.Min(1f, weight / 4f)",
+    "replace": "Math.Min(1f, weight / 2f)"
+  },
+  {
+    "id": "xp-strength-graze-pays-quarter",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeXpAwards.cs",
+    "find": "award *= 0.5f;",
+    "replace": "award *= 0.25f;"
+  },
+  {
+    "id": "class-blade-hit-endpoint-wrong",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeClassProfile.cs",
+    "find": "hitChanceAtMeleeHundred: 0.88f",
+    "replace": "hitChanceAtMeleeHundred: 0.87f"
+  },
+  {
+    "id": "class-blunt-row-returns-blade",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeClassProfile.cs",
+    "find": "return BluntRow;",
+    "replace": "return BladeRow;"
+  },
+  {
+    "id": "class-unarmed-heavy-damage-wrong",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeClassProfile.cs",
+    "find": "heavyDamage: 12f",
+    "replace": "heavyDamage: 13f"
+  },
+  {
+    "id": "weapon-katana-requirement-nine",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeWeaponDefaults.cs",
+    "find": "MeleeClass.Blade, false, 10, 1.2f",
+    "replace": "MeleeClass.Blade, false, 9, 1.2f"
+  },
+  {
+    "id": "weapon-sledge-not-two-handed",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeWeaponDefaults.cs",
+    "find": "MeleeClass.Blunt, true, 40",
+    "replace": "MeleeClass.Blunt, false, 40"
+  },
+  {
+    "id": "weapon-lookup-inverted",
+    "file": "01_Game/05_Combat/Core/Melee/MeleeWeaponDefaults.cs",
+    "find": "if (Rows[i].ItemId == itemId)",
+    "replace": "if (Rows[i].ItemId != itemId)"
+  },
+  {
+    "id": "falloff-fourth-hit-pays-twenty-percent",
+    "file": "01_Game/00_Framework/Core/Skills/TargetXpFalloff.cs",
+    "find": "private static readonly float[] AwardMultipliers = { 1f, 0.6f, 0.3f, 0.1f, 0f };",
+    "replace": "private static readonly float[] AwardMultipliers = { 1f, 0.6f, 0.3f, 0.2f, 0f };"
+  },
+  {
+    "id": "falloff-idle-reset-strictly-after-sixty",
+    "file": "01_Game/00_Framework/Core/Skills/TargetXpFalloff.cs",
+    "find": "if (nowSeconds - entry.LastAtSeconds >= IdleResetSeconds)",
+    "replace": "if (nowSeconds - entry.LastAtSeconds > IdleResetSeconds)"
+  },
+  {
+    "id": "falloff-evicts-most-recent",
+    "file": "01_Game/00_Framework/Core/Skills/TargetXpFalloff.cs",
+    "find": "if (_entries[i].LastAtSeconds < oldestAt)",
+    "replace": "if (_entries[i].LastAtSeconds > oldestAt)"
+  },
+  {
+    "id": "swing-clock-overlap-guard-broken",
+    "file": "01_Game/05_Combat/Management/CombatSwingClock.cs",
+    "find": "if (IsSwinging(unitKey, now)) return false;",
+    "replace": "if (IsSwinging(unitKey, now + 100f)) return false;"
+  },
+  {
+    "id": "swing-clock-hit-not-clamped-low",
+    "file": "01_Game/05_Combat/Management/CombatSwingClock.cs",
+    "find": "var hitOffset = Math.Max(0f, Math.Min(hitAtSeconds, swingSeconds));",
+    "replace": "var hitOffset = Math.Min(hitAtSeconds, swingSeconds);"
+  },
+  {
+    "id": "swing-profile-fallback-fraction-wrong",
+    "file": "01_Game/05_Combat/Management/CombatSwingProfile.cs",
+    "find": "private const float FallbackHitFraction = 0.45f;",
+    "replace": "private const float FallbackHitFraction = 0.50f;"
+  },
+  {
+    "id": "swing-profile-keeps-equal-fractions",
+    "file": "01_Game/05_Combat/Management/CombatSwingProfile.cs",
+    "find": "if (value <= previous) continue;",
+    "replace": "if (value < previous) continue;"
+  },
+  {
+    "id": "swing-profile-keeps-five-hits",
+    "file": "01_Game/05_Combat/Management/CombatSwingProfile.cs",
+    "find": "count < MaxHitCount; i++",
+    "replace": "count <= MaxHitCount; i++"
+  },
+  {
+    "id": "swing-profile-hit-time-drops-swing-length",
+    "file": "01_Game/05_Combat/Management/CombatSwingProfile.cs",
+    "find": "return SwingSeconds * HitFractionAt(index);",
+    "replace": "return HitFractionAt(index);"
+  }
+]

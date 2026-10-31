@@ -1,0 +1,260 @@
+[
+  {
+    "id": "faction-clamp-high-allows-overflow",
+    "file": "01_Game/01_Core/Factions/FactionManager.cs",
+    "find": "standingValue = Mathf.Clamp(standingValue, -100, 100);",
+    "replace": "standingValue = Mathf.Clamp(standingValue, -100, 150);"
+  },
+  {
+    "id": "faction-friendly-band-moved",
+    "file": "01_Game/01_Core/Factions/FactionManager.cs",
+    "find": "if (standingValue >= 35) return FactionDiplomacyState.Friendly;",
+    "replace": "if (standingValue >= 45) return FactionDiplomacyState.Friendly;"
+  },
+  {
+    "id": "faction-allied-band-moved",
+    "file": "01_Game/01_Core/Factions/FactionManager.cs",
+    "find": "if (standingValue >= 75) return FactionDiplomacyState.Allied;",
+    "replace": "if (standingValue >= 105) return FactionDiplomacyState.Allied;"
+  },
+  {
+    "id": "faction-hostile-band-wrong-state",
+    "file": "01_Game/01_Core/Factions/FactionManager.cs",
+    "find": "if (standingValue >= -50) return FactionDiplomacyState.Hostile;",
+    "replace": "if (standingValue >= -50) return FactionDiplomacyState.Suspicious;"
+  },
+  {
+    "id": "faction-hostility-ignores-hostile",
+    "file": "01_Game/01_Core/Factions/FactionManager.cs",
+    "find": "return standing.diplomacyState is FactionDiplomacyState.Hostile or FactionDiplomacyState.AtWar;",
+    "replace": "return standing.diplomacyState is FactionDiplomacyState.AtWar;"
+  },
+  {
+    "id": "faction-capture-aliases-live-state",
+    "file": "01_Game/01_Core/Factions/FactionManager.cs",
+    "find": "captured.Add(pair.Value.Clone());",
+    "replace": "captured.Add(pair.Value);"
+  },
+  {
+    "id": "faction-restore-aliases-saved-state",
+    "file": "01_Game/01_Core/Factions/FactionManager.cs",
+    "find": "_standings[state.factionId] = state.Clone();",
+    "replace": "_standings[state.factionId] = state;"
+  },
+  {
+    "id": "faction-restore-keeps-unsaved-rows",
+    "file": "01_Game/01_Core/Factions/FactionManager.cs",
+    "find": "_standings.Clear();",
+    "replace": "_standings.Remove(\"__noop__\");"
+  },
+  {
+    "id": "faction-adjust-subtracts",
+    "file": "01_Game/01_Core/Factions/FactionManager.cs",
+    "find": "SetStanding(factionId, state.standingValue + delta, interactionSummary);",
+    "replace": "SetStanding(factionId, state.standingValue - delta, interactionSummary);"
+  },
+  {
+    "id": "standing-clone-drops-sign",
+    "file": "01_Game/01_Core/Factions/FactionStandingState.cs",
+    "find": "standingValue = standingValue,",
+    "replace": "standingValue = -standingValue,"
+  },
+  {
+    "id": "standing-clone-drops-diplomacy",
+    "file": "01_Game/01_Core/Factions/FactionStandingState.cs",
+    "find": "diplomacyState = diplomacyState,",
+    "replace": "diplomacyState = FactionDiplomacyState.Unknown,"
+  },
+  {
+    "id": "standing-clone-drops-discovered",
+    "file": "01_Game/01_Core/Factions/FactionStandingState.cs",
+    "find": "discovered = discovered,",
+    "replace": "discovered = !discovered,"
+  },
+  {
+    "id": "unitfaction-survivor-seeds-as-colony",
+    "file": "01_Game/03_Characters/Core/UnitFaction.cs",
+    "find": "UnitRole.Survivor => Factions.FactionIds.SurvivorNeutral,",
+    "replace": "UnitRole.Survivor => Factions.FactionIds.PlayerColony,"
+  },
+  {
+    "id": "unitfaction-zombie-prefix-maps-to-bandit",
+    "file": "01_Game/03_Characters/Core/UnitFaction.cs",
+    "find": "return UnitFaction.Zombie;",
+    "replace": "return UnitFaction.Bandit;"
+  },
+  {
+    "id": "unitfaction-bandit-hostile-only-to-bandits",
+    "file": "01_Game/03_Characters/Core/UnitFaction.cs",
+    "find": "UnitFaction.Bandit => targetFaction != UnitFaction.Bandit,",
+    "replace": "UnitFaction.Bandit => targetFaction == UnitFaction.Bandit,"
+  },
+  {
+    "id": "unitfaction-survivors-ignore-bandits",
+    "file": "01_Game/03_Characters/Core/UnitFaction.cs",
+    "find": "_ => targetFaction is UnitFaction.Zombie or UnitFaction.Bandit",
+    "replace": "_ => targetFaction is UnitFaction.Zombie"
+  },
+  {
+    "id": "wantedlaw-faction-id-drifts",
+    "file": "01_Game/02_World/Wanted/WantedLaw.cs",
+    "find": "public const string FactionId = \"law.police\";",
+    "replace": "public const string FactionId = \"law.police.2\";"
+  },
+  {
+    "id": "wantedlaw-missing-manager-answer",
+    "file": "01_Game/02_World/Wanted/WantedLaw.cs",
+    "find": "if (manager == null) return 0;",
+    "replace": "if (manager == null) return -1;"
+  },
+  {
+    "id": "wantedlaw-applies-opposite-delta",
+    "file": "01_Game/02_World/Wanted/WantedLaw.cs",
+    "find": "manager.AdjustStanding(FactionId, delta, reason);",
+    "replace": "manager.AdjustStanding(FactionId, -delta, reason);"
+  },
+  {
+    "id": "wantedsave-claims-data-when-empty",
+    "file": "01_Game/01_Core/Wanted/WantedSaveData.cs",
+    "find": "hasData = source != null;",
+    "replace": "hasData = false;"
+  },
+  {
+    "id": "wantedsave-drops-perp-count",
+    "file": "01_Game/01_Core/Wanted/WantedSaveData.cs",
+    "find": "perpCount = source.PerpCount;",
+    "replace": "perpCount = 0;"
+  },
+  {
+    "id": "wantedsave-splits-key-wrong-shift",
+    "file": "01_Game/01_Core/Wanted/WantedSaveData.cs",
+    "find": "high[index] = unchecked((int)(value >> 32));",
+    "replace": "high[index] = unchecked((int)(value >> 16));"
+  },
+  {
+    "id": "wantedsave-joins-key-wrong-shift",
+    "file": "01_Game/01_Core/Wanted/WantedSaveData.cs",
+    "find": "return ((long)high[index] << 32) | lowBits;",
+    "replace": "return ((long)high[index] << 16) | lowBits;"
+  },
+  {
+    "id": "wantedsave-flattens-wrong-act",
+    "file": "01_Game/01_Core/Wanted/WantedSaveData.cs",
+    "find": "groupActIds[i * ActIdsPerGroup + j] = acts[j];",
+    "replace": "groupActIds[i * ActIdsPerGroup + j] = acts[j] + 1u;"
+  },
+  {
+    "id": "wantedsave-restores-empty-acts",
+    "file": "01_Game/01_Core/Wanted/WantedSaveData.cs",
+    "find": "group.ActIds = RebuildActs(i, group.StoredActs);",
+    "replace": "group.ActIds = new uint[0];"
+  },
+  {
+    "id": "wantedstars-stale-unregister-clears",
+    "file": "01_Game/01_Core/Wanted/WantedStars.cs",
+    "find": "if (ReferenceEquals(_reader, reader)) _reader = null;",
+    "replace": "if (!ReferenceEquals(_reader, reader)) _reader = null;"
+  },
+  {
+    "id": "wantedstars-stars-for-null-unit",
+    "file": "01_Game/01_Core/Wanted/WantedStars.cs",
+    "find": "return _reader == null || unit == null ? 0 : _reader.StarsFor(unit);",
+    "replace": "return _reader == null ? 0 : _reader.StarsFor(unit);"
+  },
+  {
+    "id": "wantedstars-status-for-null-unit",
+    "file": "01_Game/01_Core/Wanted/WantedStars.cs",
+    "find": "if (_reader == null || unit == null)",
+    "replace": "if (_reader == null)"
+  },
+  {
+    "id": "wantedstars-fixed-shoot-on-sight",
+    "file": "01_Game/01_Core/Wanted/WantedStars.cs",
+    "find": "return reader != null ? reader.ShootOnSightStars : DefaultTuning.OfficerShootOnSightStars;",
+    "replace": "return reader != null ? 99 : DefaultTuning.OfficerShootOnSightStars;"
+  },
+  {
+    "id": "wantedstars-first-host-wins",
+    "file": "01_Game/01_Core/Wanted/WantedStars.cs",
+    "find": "_reader = reader;",
+    "replace": "if (_reader == null) _reader = reader;"
+  },
+  {
+    "id": "encounter-negative-preferred-stays-negative",
+    "file": "01_Game/00_Framework/Core/Wanted/EncounterStartDistanceRule.cs",
+    "find": "var preferred = Math.Max(0f, preferredDistance);",
+    "replace": "var preferred = Math.Min(0f, preferredDistance);"
+  },
+  {
+    "id": "encounter-clamp-becomes-floor",
+    "file": "01_Game/00_Framework/Core/Wanted/EncounterStartDistanceRule.cs",
+    "find": "return Math.Min(preferred + slack, engageRange);",
+    "replace": "return Math.Max(preferred + slack, engageRange);"
+  },
+  {
+    "id": "encounter-zero-distance-rejected",
+    "file": "01_Game/00_Framework/Core/Wanted/EncounterStartDistanceRule.cs",
+    "find": "if (distance < 0f || engageRange <= 0f) return false;",
+    "replace": "if (distance <= 0f || engageRange <= 0f) return false;"
+  },
+  {
+    "id": "encounter-limit-exclusive",
+    "file": "01_Game/00_Framework/Core/Wanted/EncounterStartDistanceRule.cs",
+    "find": "return distance <= ResolveStartLimit(preferredDistance, arrivalSlackMeters, engageRange);",
+    "replace": "return distance < ResolveStartLimit(preferredDistance, arrivalSlackMeters, engageRange);"
+  },
+  {
+    "id": "wantedlimits-act-capacity-off-by-one",
+    "file": "01_Game/00_Framework/Core/Wanted/WantedInternalTypes.cs",
+    "find": "public const int GroupActs = 32;",
+    "replace": "public const int GroupActs = 31;"
+  },
+  {
+    "id": "house-doors-legacy-flag-off-by-one",
+    "file": "01_Game/01_Core/Systems/SaveData/HouseOwnershipSaveData.cs",
+    "find": "IsLegacyWithoutDoors => version < 2;",
+    "replace": "IsLegacyWithoutDoors => version <= 2;"
+  },
+  {
+    "id": "house-barricades-legacy-flag-off-by-one",
+    "file": "01_Game/01_Core/Systems/SaveData/HouseOwnershipSaveData.cs",
+    "find": "IsLegacyWithoutBarricades => version < 3;",
+    "replace": "IsLegacyWithoutBarricades => version <= 3;"
+  },
+  {
+    "id": "house-home-key-null-not-empty",
+    "file": "01_Game/01_Core/Systems/SaveData/HouseOwnershipSaveData.cs",
+    "find": "key = playerHomeKey ?? string.Empty;",
+    "replace": "key = playerHomeKey;"
+  },
+  {
+    "id": "house-empty-key-is-a-home",
+    "file": "01_Game/01_Core/Systems/SaveData/HouseOwnershipSaveData.cs",
+    "find": "return key.Length > 0;",
+    "replace": "return key.Length >= 0;"
+  },
+  {
+    "id": "runtimesaveid-never-generates",
+    "file": "01_Game/09_SaveSystem/Core/RuntimeSaveId.cs",
+    "find": "if (string.IsNullOrWhiteSpace(id))",
+    "replace": "if (false)"
+  },
+  {
+    "id": "runtimesaveid-setid-keeps-suffix",
+    "file": "01_Game/09_SaveSystem/Core/RuntimeSaveId.cs",
+    "find": "id = newId;",
+    "replace": "id = newId + \".x\";"
+  },
+  {
+    "id": "runtimeregistry-unregister-ignores-instance",
+    "file": "01_Game/09_SaveSystem/Core/RuntimeSaveRegistry.cs",
+    "find": "existing == runtimeSaveId",
+    "replace": "existing != runtimeSaveId"
+  },
+  {
+    "id": "runtimeregistry-register-does-not-store",
+    "file": "01_Game/09_SaveSystem/Core/RuntimeSaveRegistry.cs",
+    "find": "_registry[runtimeSaveId.Id] = runtimeSaveId;",
+    "replace": "_registry.Remove(runtimeSaveId.Id);"
+  }
+]

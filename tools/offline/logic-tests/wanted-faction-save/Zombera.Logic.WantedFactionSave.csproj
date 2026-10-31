@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Offline suite: faction standing rules + wanted save/rules + save DTO round trips.
+       Every Assets file below is linked read-only; nothing is copied. -->
+  <PropertyGroup>
+    <AssemblyName>Zombera.Logic.WantedFactionSave</AssemblyName>
+    <RootNamespace>Zombera.Logic.WantedFactionSave</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Shims\**\*.cs" />
+    <Compile Include="Tests\**\*.cs" />
+
+    <!-- Faction rules -->
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionManager.cs" Link="Linked\FactionManager.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionStandingState.cs" Link="Linked\FactionStandingState.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionDefinition.cs" Link="Linked\FactionDefinition.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionDefinitionRegistry.cs" Link="Linked\FactionDefinitionRegistry.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionMember.cs" Link="Linked\FactionMember.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionIds.cs" Link="Linked\FactionIds.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionCategory.cs" Link="Linked\FactionCategory.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionDiplomacyState.cs" Link="Linked\FactionDiplomacyState.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionRuntimeEvents.cs" Link="Linked\FactionRuntimeEvents.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Core\UnitFaction.cs" Link="Linked\UnitFaction.cs" />
+    <Compile Include="$(AssetsDir)01_Game\02_World\Wanted\WantedLaw.cs" Link="Linked\WantedLaw.cs" />
+
+    <!-- Wanted save + pure rules -->
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Wanted\WantedSaveData.cs" Link="Linked\WantedSaveData.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Wanted\WantedStars.cs" Link="Linked\WantedStars.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\EncounterStartDistanceRule.cs" Link="Linked\EncounterStartDistanceRule.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\WantedInternalTypes.cs" Link="Linked\WantedInternalTypes.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\WantedSnapshot.cs" Link="Linked\WantedSnapshot.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\WantedTuning.cs" Link="Linked\WantedTuning.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\WantedStatus.cs" Link="Linked\WantedStatus.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\WantedPhase.cs" Link="Linked\WantedPhase.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\CrimeKind.cs" Link="Linked\CrimeKind.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\PolicePresenceModel.cs" Link="Linked\PolicePresenceModel.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\WitnessReportPolicy.cs" Link="Linked\WitnessReportPolicy.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\PoliceStopModel.cs" Link="Linked\PoliceStopModel.cs" />
+
+    <!-- Save DTO round trips -->
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Systems\SaveData\HouseOwnershipSaveData.cs" Link="Linked\HouseOwnershipSaveData.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Systems\SaveData\CraftingSaveData.cs" Link="Linked\CraftingSaveData.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Systems\SaveData\FactionSystemSaveData.cs" Link="Linked\FactionSystemSaveData.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Systems\SaveData\JobSystemSaveData.cs" Link="Linked\JobSystemSaveData.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Systems\SaveData\PlayerSaveData.cs" Link="Linked\PlayerSaveData.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Systems\SaveData\FormationSaveData.cs" Link="Linked\FormationSaveData.cs" />
+    <Compile Include="$(AssetsDir)01_Game\09_SaveSystem\Core\RuntimeSaveId.cs" Link="Linked\RuntimeSaveId.cs" />
+    <Compile Include="$(AssetsDir)01_Game\09_SaveSystem\Core\RuntimeSaveRegistry.cs" Link="Linked\RuntimeSaveRegistry.cs" />
+
+    <!-- JobSystemSaveData's nested DTO types (pure C#, no Unity dependency) -->
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\JobBoardSaveData.cs" Link="Linked\JobBoardSaveData.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\JobEnums.cs" Link="Linked\JobEnums.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\JobColumns.cs" Link="Linked\JobColumns.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\DaySchedule.cs" Link="Linked\DaySchedule.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\JobSaveMigration.cs" Link="Linked\JobSaveMigration.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\MemberJobProfile.cs" Link="Linked\MemberJobProfile.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Work\WorkAssignmentProfile.cs" Link="Linked\WorkAssignmentProfile.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Work\LegacyJobTypeMap.cs" Link="Linked\LegacyJobTypeMap.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Work\WorkTypes.cs" Link="Linked\WorkTypes.cs" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Zombera.Logic.MeleeSkill</AssemblyName>
+    <RootNamespace>Zombera.Logic.MeleeSkill</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Melee core -->
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Core\Melee\MeleeClass.cs" Link="Linked\MeleeClass.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Core\Melee\MeleeClassProfile.cs" Link="Linked\MeleeClassProfile.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Core\Melee\MeleeAccuracyModel.cs" Link="Linked\MeleeAccuracyModel.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Core\Melee\MeleeDamageModel.cs" Link="Linked\MeleeDamageModel.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Core\Melee\MeleeDefenseRules.cs" Link="Linked\MeleeDefenseRules.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Core\Melee\MeleeStrengthModel.cs" Link="Linked\MeleeStrengthModel.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Core\Melee\MeleeTakedownModel.cs" Link="Linked\MeleeTakedownModel.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Core\Melee\MeleeWeaponDefaults.cs" Link="Linked\MeleeWeaponDefaults.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Core\Melee\MeleeXpAwards.cs" Link="Linked\MeleeXpAwards.cs" />
+
+    <!-- Shared skill maths -->
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs" Link="Linked\SkillProgressionCurve.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Skills\SkillXpCost.cs" Link="Linked\SkillXpCost.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Skills\TargetXpFalloff.cs" Link="Linked\TargetXpFalloff.cs" />
+
+    <!-- Random seam (pure interface used by MeleeAccuracyModel) -->
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Random\IRandomSource.cs" Link="Linked\IRandomSource.cs" />
+
+    <!-- Swing timing -->
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Management\CombatSwingClock.cs" Link="Linked\CombatSwingClock.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Management\CombatSwingProfile.cs" Link="Linked\CombatSwingProfile.cs" />
+
+    <Compile Include="Shims\**\*.cs" />
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

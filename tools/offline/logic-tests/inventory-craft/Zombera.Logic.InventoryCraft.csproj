@@ -1,0 +1,106 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    inventory-craft: offline logic tests for the crafting transaction / queue, container loot
+    transfer / cache, capacity usage, equip slots, unit item stores and stolen-goods confiscation.
+
+    Every linked file below is the real game source, linked READ-ONLY from Assets/. This project does
+    NOT link ItemContainer or ItemTransactions as units under test (Assets/Tests/EditMode/Inventory
+    already covers them through tools/offline-world/inventory-lab); they arrive only as dependencies
+    of the container loot path, which is what the suite rules allow.
+
+    AssetsDir comes from ../Directory.Build.props.
+  -->
+
+  <PropertyGroup>
+    <RootNamespace>Zombera.LogicTests.InventoryCraft</RootNamespace>
+    <AssemblyName>Zombera.Logic.InventoryCraft</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Tests\**\*.cs" />
+    <Compile Include="Shims\**\*.cs" />
+  </ItemGroup>
+
+  <!-- Unity-free framework core, linked whole as the dependency floor (rule: no per-file wildcards
+       beyond a folder the brief explicitly allows). -->
+  <ItemGroup>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Inventory\**\*.cs">
+      <Link>Linked\Core\Inventory\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Props\ContainerKindTable.cs">
+      <Link>Linked\Core\Props\ContainerKindTable.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Interiors\HouseOwner.cs">
+      <Link>Linked\Core\Interiors\HouseOwner.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Random\IRandomSource.cs">
+      <Link>Linked\Core\Random\IRandomSource.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+      <Link>Linked\Core\Skills\SkillProgressionCurve.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Runtime\InventorySeams.cs">
+      <Link>Linked\Runtime\InventorySeams.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStatTypes.cs">
+      <Link>Linked\Characters\UnitStatTypes.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStatCatalog.Definitions.cs" Link="Linked\Characters\UnitStatCatalog.Definitions.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStatCatalog.Extended.cs" Link="Linked\Characters\UnitStatCatalog.Extended.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStatDefinition.cs" Link="Linked\Characters\UnitStatDefinition.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStatCatalog.cs">
+      <Link>Linked\Characters\UnitStatCatalog.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Files under test. -->
+  <ItemGroup>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Crafting\CraftingCategory.cs">
+      <Link>Linked\Crafting\CraftingCategory.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Crafting\CraftingStationType.cs">
+      <Link>Linked\Crafting\CraftingStationType.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Crafting\CraftingIngredient.cs">
+      <Link>Linked\Crafting\CraftingIngredient.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Crafting\CraftingOutput.cs">
+      <Link>Linked\Crafting\CraftingOutput.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Crafting\CraftingRecipe.cs">
+      <Link>Linked\Crafting\CraftingRecipe.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Crafting\CraftingInventoryTransaction.cs">
+      <Link>Linked\Crafting\CraftingInventoryTransaction.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Crafting\CraftingQueueEntry.cs">
+      <Link>Linked\Crafting\CraftingQueueEntry.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Crafting\CraftingRecipeRegistry.cs">
+      <Link>Linked\Crafting\CraftingRecipeRegistry.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Crafting\CraftingService.cs">
+      <Link>Linked\Crafting\CraftingService.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Containers\ContainerKindSupport.cs">
+      <Link>Linked\Containers\ContainerKindSupport.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Containers\ContainerLootTransfer.cs">
+      <Link>Linked\Containers\ContainerLootTransfer.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Containers\ContainerSessionCache.cs">
+      <Link>Linked\Containers\ContainerSessionCache.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Runtime\UnitItemStores.cs">
+      <Link>Linked\Runtime\UnitItemStores.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\02_World\Wanted\PolicePartnerSeams.cs">
+      <Link>Linked\Wanted\PolicePartnerSeams.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\02_World\Wanted\InventoryStolenGoodsConfiscator.cs">
+      <Link>Linked\Wanted\InventoryStolenGoodsConfiscator.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>

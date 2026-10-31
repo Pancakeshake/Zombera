@@ -1,0 +1,698 @@
+[
+  {
+    "id": "magazine-rounds-not-clamped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/MagazineState.cs",
+    "find": "Rounds = Clamp(rounds, 0, Capacity);",
+    "replace": "Rounds = rounds;"
+  },
+  {
+    "id": "magazine-dry-fire-goes-negative",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/MagazineState.cs",
+    "find": "if (Rounds <= 0)",
+    "replace": "if (Rounds < 0)"
+  },
+  {
+    "id": "magazine-add-reserve-accepts-negative",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/MagazineState.cs",
+    "find": "if (rounds > 0)",
+    "replace": "if (rounds != 0)"
+  },
+  {
+    "id": "magazine-missing-rounds-inverted",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/MagazineState.cs",
+    "find": "public int MissingRounds => Capacity - Rounds;",
+    "replace": "public int MissingRounds => Rounds - Capacity;"
+  },
+  {
+    "id": "reload-full-magazine-can-start",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ReloadState.cs",
+    "find": "if (_isReloading || _magazine.IsFull || AvailableReserve() <= 0)",
+    "replace": "if (_isReloading || AvailableReserve() <= 0)"
+  },
+  {
+    "id": "reload-completes-one-tick-early",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ReloadState.cs",
+    "find": "if (now < _startedAt + _durationSeconds)",
+    "replace": "if (now <= _startedAt + _durationSeconds)"
+  },
+  {
+    "id": "reload-overdraws-reserve",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ReloadState.cs",
+    "find": "if (moved > available)",
+    "replace": "if (moved > available + 1)"
+  },
+  {
+    "id": "reload-external-decrements-the-ledger",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ReloadState.cs",
+    "find": "moved = moved > 0 ? _ammoSource.Take(_ammoId, moved) : 0;",
+    "replace": "moved = moved > 0 ? _ammoSource.Take(_ammoId, moved) : 0; _magazine.Reserve -= moved;"
+  },
+  {
+    "id": "reload-progress-unclamped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ReloadState.cs",
+    "find": "return progress > 1.0 ? 1f : (float)progress;",
+    "replace": "return (float)progress;"
+  },
+  {
+    "id": "reload-availability-reads-magazine-reserve",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ReloadState.cs",
+    "find": "return _ammoSource != null ? _ammoSource.CountAvailable(_ammoId) : _magazine.Reserve;",
+    "replace": "return _magazine.Reserve;"
+  },
+  {
+    "id": "ledger-regrants-a-zero-entry",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/AmmoReserveLedger.cs",
+    "find": "if (reserves.TryGetValue(weaponId, out var owed))",
+    "replace": "if (reserves.TryGetValue(weaponId, out var owed) && owed > 0)"
+  },
+  {
+    "id": "ledger-clear-removes-the-key",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/AmmoReserveLedger.cs",
+    "find": "reserves[weaponId] = 0;",
+    "replace": "reserves.Remove(weaponId);"
+  },
+  {
+    "id": "ledger-visible-ignores-external-source",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/AmmoReserveLedger.cs",
+    "find": "return externalSource ? (externalCount > 0 ? externalCount : 0) : magazineReserve;",
+    "replace": "return magazineReserve;"
+  },
+  {
+    "id": "ledger-set-keeps-negative",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/AmmoReserveLedger.cs",
+    "find": "reserves[weaponId] = rounds > 0 ? rounds : 0;",
+    "replace": "reserves[weaponId] = rounds;"
+  },
+  {
+    "id": "retry-settles-a-zero-entry",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/AmmoReserveRetry.cs",
+    "find": "if (AmmoReserveLedger.Read(reserves, weaponId) <= 0)",
+    "replace": "if (AmmoReserveLedger.Read(reserves, weaponId) < 0)"
+  },
+  {
+    "id": "retry-null-settle-guard-inverted",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/AmmoReserveRetry.cs",
+    "find": "if (settle == null)",
+    "replace": "if (settle != null)"
+  },
+  {
+    "id": "reserve-take-overdraws",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ReserveAmmoSource.cs",
+    "find": "var taken = rounds < count ? rounds : count;",
+    "replace": "var taken = count;"
+  },
+  {
+    "id": "reserve-count-returns-negative",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ReserveAmmoSource.cs",
+    "find": "return key != null && _reserves.TryGetValue(key, out var rounds) && rounds > 0 ? rounds : 0;",
+    "replace": "return key != null && _reserves.TryGetValue(key, out var rounds) ? rounds : 0;"
+  },
+  {
+    "id": "reserve-negative-take-adds-rounds",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ReserveAmmoSource.cs",
+    "find": "if (count <= 0) return 0;",
+    "replace": "if (count == 0) return 0;"
+  },
+  {
+    "id": "reserve-key-resolver-ignored",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ReserveAmmoSource.cs",
+    "find": "if (_keyResolver == null) return ammoId;",
+    "replace": "if (_keyResolver != null) return ammoId;"
+  },
+  {
+    "id": "memory-negative-remembered-not-clamped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/MagazineMemory.cs",
+    "find": "if (remembered < 0)",
+    "replace": "if (remembered < -100)"
+  },
+  {
+    "id": "memory-remember-keeps-negative",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/MagazineMemory.cs",
+    "find": "loadedRoundsByWeapon[weaponId] = loadedRounds > 0 ? loadedRounds : 0;",
+    "replace": "loadedRoundsByWeapon[weaponId] = loadedRounds;"
+  },
+  {
+    "id": "memory-equip-ignores-capacity",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/MagazineMemory.cs",
+    "find": "return remembered > clampedCapacity ? clampedCapacity : remembered;",
+    "replace": "return remembered;"
+  },
+  {
+    "id": "memory-read-returns-negative",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/MagazineMemory.cs",
+    "find": "return loadedRoundsByWeapon.TryGetValue(weaponId, out var rounds) && rounds > 0 ? rounds : 0;",
+    "replace": "return loadedRoundsByWeapon.TryGetValue(weaponId, out var rounds) ? rounds : 0;"
+  },
+  {
+    "id": "resume-counts-melee-magazine-rounds",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/GunAmmoResume.cs",
+    "find": "RememberedGunRounds > 0 ||",
+    "replace": "RememberedGunRounds > 0 || MeleeMagazineRounds > 0 ||"
+  },
+  {
+    "id": "resume-ignores-bag-capacity",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/GunAmmoResume.cs",
+    "find": "(OwedRounds > 0 && BagCanAcceptOwed);",
+    "replace": "OwedRounds > 0;"
+  },
+  {
+    "id": "resume-single-bag-round-does-not-count",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/GunAmmoResume.cs",
+    "find": "BagRounds > 0 ||",
+    "replace": "BagRounds > 1 ||"
+  },
+  {
+    "id": "empty-attempts-without-reserve",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/EmptyMagazineResponse.cs",
+    "find": "return reserveRounds > 0;",
+    "replace": "return reserveRounds >= 0;"
+  },
+  {
+    "id": "empty-dryfire-ignores-a-running-reload",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/EmptyMagazineResponse.cs",
+    "find": "return !reloadStarted && !alreadyReloading;",
+    "replace": "return !reloadStarted;"
+  },
+  {
+    "id": "empty-ignores-the-auto-reload-setting",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/EmptyMagazineResponse.cs",
+    "find": "if (!autoReloadOnEmpty) { return false; }",
+    "replace": "if (autoReloadOnEmpty) { return false; }"
+  },
+  {
+    "id": "outofammo-empty-magazine-is-not-out",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/OutOfAmmoResponse.cs",
+    "find": "if (loadedRounds > 0) { return false; }",
+    "replace": "if (loadedRounds >= 0) { return false; }"
+  },
+  {
+    "id": "outofammo-decide-ignores-reserve",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/OutOfAmmoResponse.cs",
+    "find": "if (reserveRounds > 0) { return OutOfAmmoState.Reload; }",
+    "replace": "if (reserveRounds < 0) { return OutOfAmmoState.Reload; }"
+  },
+  {
+    "id": "outofammo-fight-is-a-branch",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/OutOfAmmoResponse.cs",
+    "find": "return state == OutOfAmmoState.SwapToMelee || state == OutOfAmmoState.Retreat;",
+    "replace": "return state != OutOfAmmoState.Reload;"
+  },
+  {
+    "id": "outofammo-reload-can-resume",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/OutOfAmmoResponse.cs",
+    "find": "if (branch != OutOfAmmoState.SwapToMelee && branch != OutOfAmmoState.Retreat) { return false; }",
+    "replace": "if (branch == OutOfAmmoState.Fight) { return false; }"
+  },
+  {
+    "id": "outofammo-failed-swap-is-a-swap",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/OutOfAmmoResponse.cs",
+    "find": "return swapSucceeded ? OutOfAmmoState.SwapToMelee : OutOfAmmoState.Retreat;",
+    "replace": "return OutOfAmmoState.SwapToMelee;"
+  },
+  {
+    "id": "falloff-max-range-exclusive",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmDamageFalloff.cs",
+    "find": "if (distance > maxRange)",
+    "replace": "if (distance >= maxRange)"
+  },
+  {
+    "id": "falloff-inside-range-is-half",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmDamageFalloff.cs",
+    "find": "return 1f;",
+    "replace": "return 0.5f;"
+  },
+  {
+    "id": "falloff-fixed-midpoint",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmDamageFalloff.cs",
+    "find": "return 1f + ((min - 1f) * t);",
+    "replace": "return 1f + ((min - 1f) * 0.5f);"
+  },
+  {
+    "id": "falloff-minimum-unclamped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmDamageFalloff.cs",
+    "find": "var min = minMultiplier < 0f ? 0f : (minMultiplier > 1f ? 1f : minMultiplier);",
+    "replace": "var min = minMultiplier;"
+  },
+  {
+    "id": "blast-zero-radius-not-inert",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ExplosiveBlast.cs",
+    "find": "if (!(radius > 0f))",
+    "replace": "if (radius < 0f)"
+  },
+  {
+    "id": "blast-negative-distance-unclamped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ExplosiveBlast.cs",
+    "find": "var clamped = distance < 0f ? 0f : distance;",
+    "replace": "var clamped = distance;"
+  },
+  {
+    "id": "blast-los-backoff-sign-flipped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ExplosiveBlast.cs",
+    "find": "var lean = centreToTargetDistance - (alignment * LosBackoff);",
+    "replace": "var lean = centreToTargetDistance + (alignment * LosBackoff);"
+  },
+  {
+    "id": "blast-blocked-ignores-count",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ExplosiveBlast.cs",
+    "find": "var limit = count < damageableHits.Length ? count : damageableHits.Length;",
+    "replace": "var limit = damageableHits.Length;"
+  },
+  {
+    "id": "blast-contains-ignores-count",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ExplosiveBlast.cs",
+    "find": "var limit = count < victimIds.Length ? count : victimIds.Length;",
+    "replace": "var limit = victimIds.Length;"
+  },
+  {
+    "id": "blast-append-accepts-duplicates",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ExplosiveBlast.cs",
+    "find": "if (Contains(victimIds, count, victimId))",
+    "replace": "if (victimId == int.MinValue)"
+  },
+  {
+    "id": "blast-append-full-writes-past-the-end",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ExplosiveBlast.cs",
+    "find": "count >= victimIds.Length",
+    "replace": "count > victimIds.Length"
+  },
+  {
+    "id": "aggregator-capacity-one-early",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotVictimAggregator.cs",
+    "find": "if (_count >= Capacity)",
+    "replace": "if (_count >= Capacity - 1)"
+  },
+  {
+    "id": "aggregator-damage-overwritten",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotVictimAggregator.cs",
+    "find": "_damages[i] += damage;",
+    "replace": "_damages[i] = damage;"
+  },
+  {
+    "id": "aggregator-pellets-overwritten",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotVictimAggregator.cs",
+    "find": "_pelletCounts[i] += pellets;",
+    "replace": "_pelletCounts[i] = pellets;"
+  },
+  {
+    "id": "aggregator-full-rejects-known-victim",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotVictimAggregator.cs",
+    "find": "for (var i = 0; i < _count; i++)",
+    "replace": "if (_count >= Capacity) { return false; } for (var i = 0; i < _count; i++)"
+  },
+  {
+    "id": "aggregator-reset-is-a-noop",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotVictimAggregator.cs",
+    "find": "_count = 0;",
+    "replace": "_count += 0;"
+  },
+  {
+    "id": "aggregator-index-allows-count",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotVictimAggregator.cs",
+    "find": "if (index < 0 || index >= _count)",
+    "replace": "if (index < 0 || index > _count)"
+  },
+  {
+    "id": "planner-null-tuning-runs",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmShotPlanner.cs",
+    "find": "if (inputs.Profile == null || inputs.Tuning == null)",
+    "replace": "if (inputs.Profile == null)"
+  },
+  {
+    "id": "planner-pellets-ignore-max",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmShotPlanner.cs",
+    "find": "var limit = capacity < MaxPellets ? capacity : MaxPellets;",
+    "replace": "var limit = capacity;"
+  },
+  {
+    "id": "planner-zero-pellets-means-zero",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmShotPlanner.cs",
+    "find": "var pellets = requested <= 0 ? 1 : requested;",
+    "replace": "var pellets = requested;"
+  },
+  {
+    "id": "planner-no-target-uses-the-target-path",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmShotPlanner.cs",
+    "find": "if (!inputs.HasTarget)",
+    "replace": "if (inputs.HasTarget)"
+  },
+  {
+    "id": "planner-pellets-skip-the-pattern",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmShotPlanner.cs",
+    "find": "directions[i] = ShotPattern.SamplePellet(random, centre, pattern);",
+    "replace": "directions[i] = new Float3(centre.X, centre.Y, centre.Z);"
+  },
+  {
+    "id": "planner-cone-not-reported",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmShotPlanner.cs",
+    "find": "coneHalfAngleDegrees = cone;",
+    "replace": "coneHalfAngleDegrees = 0f;"
+  },
+  {
+    "id": "planner-ignores-the-requested-pellet-count",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmShotPlanner.cs",
+    "find": "var pellets = ResolvePelletCount(inputs.PelletCount, directions.Length);",
+    "replace": "var pellets = ResolvePelletCount(inputs.Profile.PelletCount, directions.Length);"
+  },
+  {
+    "id": "model-fatigue-inverted",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyModel.cs",
+    "find": "var fatigue = Lerp(tuning.FatigueMultiplierAtZeroStamina, 1f, Clamp01(inputs.StaminaRatio));",
+    "replace": "var fatigue = Lerp(1f, tuning.FatigueMultiplierAtZeroStamina, Clamp01(inputs.StaminaRatio));"
+  },
+  {
+    "id": "model-perception-adds-to-the-cone",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyModel.cs",
+    "find": "(1f - perceptionReduction)",
+    "replace": "(1f + perceptionReduction)"
+  },
+  {
+    "id": "model-bloom-multiplied",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyModel.cs",
+    "find": "var cone = baseSpread * skillMultiplier * move * stance * fatigue * aim * (1f - perceptionReduction) + bloom;",
+    "replace": "var cone = (baseSpread + bloom) * skillMultiplier * move * stance * fatigue * aim * (1f - perceptionReduction);"
+  },
+  {
+    "id": "model-min-clamp-dropped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyModel.cs",
+    "find": "if (cone < min)",
+    "replace": "if (cone < 0f)"
+  },
+  {
+    "id": "model-max-below-min-dropped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyModel.cs",
+    "find": "if (max < min)",
+    "replace": "if (max < 0f)"
+  },
+  {
+    "id": "model-profile-base-ignored",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyModel.cs",
+    "find": "var baseSpread = profile.BaseSpreadDegrees > 0f ? profile.BaseSpreadDegrees : inputs.BaseSpreadDegrees;",
+    "replace": "var baseSpread = inputs.BaseSpreadDegrees;"
+  },
+  {
+    "id": "model-profile-skill-curve-ignored",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyModel.cs",
+    "find": "return Compute(inputs, tuning, baseSpread, profile.SkillMultiplier(inputs.Skill01));",
+    "replace": "return Compute(inputs, tuning, baseSpread, 1f);"
+  },
+  {
+    "id": "profile-linear-reversed",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyProfile.cs",
+    "find": "return Lerp(SkillMultiplierAtSkill0, SkillMultiplierAtSkill1, t);",
+    "replace": "return Lerp(SkillMultiplierAtSkill1, SkillMultiplierAtSkill0, t);"
+  },
+  {
+    "id": "profile-inverse-sqrt-power",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyProfile.cs",
+    "find": "return InverseInterpolate(SkillMultiplierAtSkill0, SkillMultiplierAtSkill1, t, 0.5f);",
+    "replace": "return InverseInterpolate(SkillMultiplierAtSkill0, SkillMultiplierAtSkill1, t, 0.25f);"
+  },
+  {
+    "id": "profile-pattern-factor-reversed",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyProfile.cs",
+    "find": "var factor = Lerp(1f, PelletPatternMultiplierAtSkill1, Clamp01(easedSkill01));",
+    "replace": "var factor = Lerp(PelletPatternMultiplierAtSkill1, 1f, Clamp01(easedSkill01));"
+  },
+  {
+    "id": "profile-effective-pellets-zero",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyProfile.cs",
+    "find": "public int EffectivePelletCount => PelletCount > 0 ? PelletCount : 1;",
+    "replace": "public int EffectivePelletCount => PelletCount >= 0 ? PelletCount : 1;"
+  },
+  {
+    "id": "profile-inverse-positive-becomes-zero",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyProfile.cs",
+    "find": "if (!(inverse > 0f))",
+    "replace": "if (inverse > 0f)"
+  },
+  {
+    "id": "tuning-skill-curve-reversed",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyTuning.cs",
+    "find": "return Lerp(SkillMultiplierAtSkill0, SkillMultiplierAtSkill1, Clamp01(skill01));",
+    "replace": "return Lerp(SkillMultiplierAtSkill1, SkillMultiplierAtSkill0, Clamp01(skill01));"
+  },
+  {
+    "id": "tuning-move-ratio-unclamped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyTuning.cs",
+    "find": "var ratio = Clamp01(moveSpeedRatio);",
+    "replace": "var ratio = moveSpeedRatio;"
+  },
+  {
+    "id": "tuning-sprint-ignored",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyTuning.cs",
+    "find": "return isSprinting ? MoveMultiplierSprint : moving;",
+    "replace": "return moving;"
+  },
+  {
+    "id": "tuning-crawl-uses-crouch",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyTuning.cs",
+    "find": "return StanceMultiplierCrawling;",
+    "replace": "return StanceMultiplierCrouching;"
+  },
+  {
+    "id": "tuning-clamp01-unclamped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmAccuracyTuning.cs",
+    "find": "return value > 1f ? 1f : value;",
+    "replace": "return value;"
+  },
+  {
+    "id": "pattern-roll-at-cap-is-not-flinch",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotPattern.cs",
+    "find": "if (roll >= cap)",
+    "replace": "if (roll > cap)"
+  },
+  {
+    "id": "pattern-pellet-not-sampled",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotPattern.cs",
+    "find": "var offset = ShotSpreadSampler.Sample(random, pelletPatternHalfAngleDegrees);",
+    "replace": "var offset = new ConeDirection(0f, 0f, 1f);"
+  },
+  {
+    "id": "pattern-aim-cone-inflated",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotPattern.cs",
+    "find": "return new ShotCentreSample(SampleCentre(random, aimConeHalfAngleDegrees), false);",
+    "replace": "return new ShotCentreSample(SampleCentre(random, aimConeHalfAngleDegrees + 1f), false);"
+  },
+  {
+    "id": "pattern-flinch-clearance-dropped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotPattern.cs",
+    "find": "FlinchSampler.Sample(random, distance, targetRadius, targetHeight, flinchClearanceDegrees)",
+    "replace": "FlinchSampler.Sample(random, distance, targetRadius, targetHeight, 0f)"
+  },
+  {
+    "id": "spread-negative-cone-not-forward",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotSpreadSampler.cs",
+    "find": "if (!(halfAngleDegrees > 0f))",
+    "replace": "if (halfAngleDegrees > 180f)"
+  },
+  {
+    "id": "spread-180-clamp-dropped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotSpreadSampler.cs",
+    "find": "var angle = halfAngleDegrees > 180f ? 180f : halfAngleDegrees;",
+    "replace": "var angle = halfAngleDegrees;"
+  },
+  {
+    "id": "spread-polar-draw-inverted",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotSpreadSampler.cs",
+    "find": "var cosTheta = cosMax + ((1f - cosMax) * random.NextFloat01());",
+    "replace": "var cosTheta = cosMax + ((1f - cosMax) * (1f - random.NextFloat01()));"
+  },
+  {
+    "id": "spread-azimuth-half-turn",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotSpreadSampler.cs",
+    "find": "var phi = random.NextFloat01() * TwoPi;",
+    "replace": "var phi = random.NextFloat01() * 3.14159265f;"
+  },
+  {
+    "id": "geometry-rotate-zero-axis-not-returned",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotGeometry.cs",
+    "find": "if (!(lengthSquared > Epsilon))",
+    "replace": "if (lengthSquared > Epsilon)"
+  },
+  {
+    "id": "geometry-rotate-wrong-component",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotGeometry.cs",
+    "find": "return (right * local.X) + (up * local.Y) + (forward * local.Z);",
+    "replace": "return (right * local.X) + (up * local.Y) + (forward * local.Y);"
+  },
+  {
+    "id": "geometry-cylinder-bottom-at-base",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotGeometry.cs",
+    "find": "var bottom = capsuleBase.Y + r;",
+    "replace": "var bottom = capsuleBase.Y;"
+  },
+  {
+    "id": "geometry-sphere-discriminant-plus",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotGeometry.cs",
+    "find": "var discriminant = (b * b) - c;",
+    "replace": "var discriminant = (b * b) + c;"
+  },
+  {
+    "id": "geometry-sphere-accepts-behind-origin",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotGeometry.cs",
+    "find": "if (t >= 0f && t < best)",
+    "replace": "if (t < best)"
+  },
+  {
+    "id": "geometry-normalize-is-a-noop",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/ShotGeometry.cs",
+    "find": "if (!(lengthSquared > 1e-12f))",
+    "replace": "if (lengthSquared > 1e-12f)"
+  },
+  {
+    "id": "cadence-minimum-interval-dropped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FireCadence.cs",
+    "find": "return interval < MinimumIntervalSeconds ? MinimumIntervalSeconds : interval;",
+    "replace": "return interval;"
+  },
+  {
+    "id": "cadence-semi-fires-early",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FireCadence.cs",
+    "find": "if (!pressed || now < _nextShotTime)",
+    "replace": "if (!pressed)"
+  },
+  {
+    "id": "cadence-auto-four-shot-cap",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FireCadence.cs",
+    "find": "while (shots < MaxShotsPerFrame && now >= _nextShotTime)",
+    "replace": "while (shots <= MaxShotsPerFrame && now >= _nextShotTime)"
+  },
+  {
+    "id": "cadence-backlog-banked",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FireCadence.cs",
+    "find": "if (shots == MaxShotsPerFrame && _nextShotTime < now)",
+    "replace": "if (shots == MaxShotsPerFrame && _nextShotTime < now - 100000.0)"
+  },
+  {
+    "id": "cadence-burst-zero-fires-nothing",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FireCadence.cs",
+    "find": "_burstRemaining = BurstCount > 0 ? BurstCount : 1;",
+    "replace": "_burstRemaining = BurstCount;"
+  },
+  {
+    "id": "cadence-schedule-clamp-inverted",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FireCadence.cs",
+    "find": "if (_nextShotTime < now)",
+    "replace": "if (_nextShotTime > now)"
+  },
+  {
+    "id": "cadence-rpm-inverted",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FireCadence.cs",
+    "find": "var interval = 60.0 / RoundsPerMinute;",
+    "replace": "var interval = RoundsPerMinute / 60.0;"
+  },
+  {
+    "id": "latch-every-held-call-is-a-press",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmTriggerLatch.cs",
+    "find": "var pressed = !_hasFrame || frame - _lastFrame > 1;",
+    "replace": "var pressed = true;"
+  },
+  {
+    "id": "latch-frame-gap-is-not-a-press",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmTriggerLatch.cs",
+    "find": "frame - _lastFrame > 1",
+    "replace": "frame - _lastFrame > 2"
+  },
+  {
+    "id": "latch-held-path-inverted",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FirearmTriggerLatch.cs",
+    "find": "if (!held)",
+    "replace": "if (held)"
+  },
+  {
+    "id": "noise-only-first-publish",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/GunshotNoiseThrottle.cs",
+    "find": "if (!_hasPublished || now - _lastPublishTime >= intervalSeconds)",
+    "replace": "if (!_hasPublished)"
+  },
+  {
+    "id": "noise-current-radius-only",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/GunshotNoiseThrottle.cs",
+    "find": "publishedRadius = _hasPending && _loudestPendingRadius > radius ? _loudestPendingRadius : radius;",
+    "replace": "publishedRadius = radius;"
+  },
+  {
+    "id": "noise-quietest-pending",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/GunshotNoiseThrottle.cs",
+    "find": "if (!_hasPending || radius > _loudestPendingRadius)",
+    "replace": "if (!_hasPending || radius < _loudestPendingRadius)"
+  },
+  {
+    "id": "bloom-cap-ignored",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/RecoilBloom.cs",
+    "find": "_degrees = next > cap ? cap : next;",
+    "replace": "_degrees = next;"
+  },
+  {
+    "id": "bloom-decay-adds",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/RecoilBloom.cs",
+    "find": "var next = _degrees - (recoveryDegreesPerSecond * deltaSeconds);",
+    "replace": "var next = _degrees + (recoveryDegreesPerSecond * deltaSeconds);"
+  },
+  {
+    "id": "bloom-decay-goes-negative",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/RecoilBloom.cs",
+    "find": "_degrees = next > 0f ? next : 0f;",
+    "replace": "_degrees = next;"
+  },
+  {
+    "id": "bloom-nan-add-accepted",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/RecoilBloom.cs",
+    "find": "if (!(perShotDegrees > 0f))",
+    "replace": "if (perShotDegrees < 0f)"
+  },
+  {
+    "id": "flinch-margin-dropped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FlinchSampler.cs",
+    "find": "var inner = SilhouetteRadiusDegrees(distance, targetRadius, targetHeight) + MarginDegrees + clearance;",
+    "replace": "var inner = SilhouetteRadiusDegrees(distance, targetRadius, targetHeight) + clearance;"
+  },
+  {
+    "id": "flinch-clearance-dropped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FlinchSampler.cs",
+    "find": "var clearance = clearanceDegrees > 0f ? clearanceDegrees : 0f;",
+    "replace": "var clearance = 0f;"
+  },
+  {
+    "id": "flinch-sphere-angle-dropped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FlinchSampler.cs",
+    "find": "var sphereAngle = (float)Math.Asin(r / centreDistance);",
+    "replace": "var sphereAngle = 0f;"
+  },
+  {
+    "id": "flinch-max-ring-not-clamped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FlinchSampler.cs",
+    "find": "if (outer > 179f)",
+    "replace": "if (outer > 180f)"
+  },
+  {
+    "id": "flinch-distance-not-clamped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FlinchSampler.cs",
+    "find": "var d = distance > MinDistance ? distance : MinDistance;",
+    "replace": "var d = distance;"
+  },
+  {
+    "id": "flinch-cap-dropped",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/FlinchSampler.cs",
+    "find": "return degrees > 89f ? 89f : degrees;",
+    "replace": "return degrees;"
+  },
+  {
+    "id": "layer-duplicate-returns-true",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/LayerMergeRule.cs",
+    "find": "if (EqualityComparer<TKey>.Default.Equals(keyOf(existing), key)) return false;",
+    "replace": "if (EqualityComparer<TKey>.Default.Equals(keyOf(existing), key)) return true;"
+  },
+  {
+    "id": "layer-prepends",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/LayerMergeRule.cs",
+    "find": "layers.Add(candidate);",
+    "replace": "layers.Insert(0, candidate);"
+  },
+  {
+    "id": "layer-null-entry-refuses",
+    "file": "01_Game/05_Combat/Weapons_System/Firearms/Core/LayerMergeRule.cs",
+    "find": "if (existing == null) continue;",
+    "replace": "if (existing == null) return false;"
+  }
+]

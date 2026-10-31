@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Offline suite: character stat progression / derived maths + damage intake.
+       Every Assets file below is linked read-only; nothing is copied. -->
+  <PropertyGroup>
+    <AssemblyName>Zombera.Logic.StatsDamage</AssemblyName>
+    <RootNamespace>Zombera.Logic.StatsDamage</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Shims\**\*.cs" />
+    <Compile Include="Tests\**\*.cs" />
+
+    <!-- Stats: UnitStats.cs + all seven partials (Extended is the table-backed store from Skills S1) -->
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.cs" Link="Linked\UnitStats.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Activities.cs" Link="Linked\UnitStats.Activities.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Effects.cs" Link="Linked\UnitStats.Effects.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Extended.cs" Link="Linked\UnitStats.Extended.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Health.cs" Link="Linked\UnitStats.Health.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Melee.cs" Link="Linked\UnitStats.Melee.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Skills.cs" Link="Linked\UnitStats.Skills.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Utility.cs" Link="Linked\UnitStats.Utility.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStatCatalog.cs" Link="Linked\UnitStatCatalog.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStatCatalog.Definitions.cs" Link="Linked\UnitStatCatalog.Definitions.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStatCatalog.Extended.cs" Link="Linked\UnitStatCatalog.Extended.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStatDefinition.cs" Link="Linked\UnitStatDefinition.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStatTypes.cs" Link="Linked\UnitStatTypes.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\AttributeConfiguration.cs" Link="Linked\AttributeConfiguration.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitHealth.cs" Link="Linked\UnitHealth.cs" />
+
+    <!-- UnitStats.Extended writes List<ExtendedStatSaveEntry>, which the player save DTO owns. -->
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Systems\SaveData\PlayerSaveData.cs" Link="Linked\PlayerSaveData.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Systems\SaveData\FormationSaveData.cs" Link="Linked\FormationSaveData.cs" />
+
+    <!-- Shared skill maths the stats read -->
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Skills\SpecialityRules.cs" Link="Linked\SpecialityRules.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs" Link="Linked\SkillProgressionCurve.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Skills\SkillXpCost.cs" Link="Linked\SkillXpCost.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Skills\TargetXpFalloff.cs" Link="Linked\TargetXpFalloff.cs" />
+
+    <!-- Damage intake -->
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Core\DamageSystem.cs" Link="Linked\DamageSystem.cs" />
+    <Compile Include="$(AssetsDir)01_Game\05_Combat\Core\DamageType.cs" Link="Linked\DamageType.cs" />
+  </ItemGroup>
+
+</Project>
