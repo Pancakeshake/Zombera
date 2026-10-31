@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace Zombera.World.Crowd
 {
@@ -37,6 +38,39 @@ namespace Zombera.World.Crowd
             civilian = new CivilianSnapshot(bound.Id, bound.PersonId, bound.Transform,
                 bound.SpeedMetersPerSecond, bound.Gait, bound.IsFleeing);
             return true;
+        }
+
+        /// <summary>
+        ///     Reads the world position of the bound body for <paramref name="personId" />. False for a
+        ///     negative identity (anonymous civilians are bound as -1, which must never match), an
+        ///     unbound identity, or a body that has been destroyed; <paramref name="position" /> is then
+        ///     <c>default</c>. A plain scan of the bound list, so it allocates nothing.
+        /// </summary>
+        public bool TryGetLivePersonPosition(int personId, out Vector3 position)
+        {
+            if (personId < 0)
+            {
+                position = default;
+                return false;
+            }
+
+            for (var i = 0; i < _activeCivilians.Count; i++)
+            {
+                var bound = _activeCivilians[i];
+                if (bound.PersonId != personId) continue;
+
+                if (bound.Transform == null)
+                {
+                    position = default;
+                    return false;
+                }
+
+                position = bound.Transform.position;
+                return true;
+            }
+
+            position = default;
+            return false;
         }
 
         private void OnEnable()
