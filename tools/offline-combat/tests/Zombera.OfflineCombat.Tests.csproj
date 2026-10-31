@@ -1,0 +1,255 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OfflineCombat</RootNamespace>
+    <AssemblyName>Zombera.OfflineCombat.Tests</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649;CS0414;CS0108</NoWarn>
+    <!--
+      A plain NUnitLite console host, not `dotnet test`: VSTest's testhost calls OpenProcess on its parent
+      and this sandbox denies that (Win32Exception 5), aborting the run before a single test executes.
+      NUnitLite runs the same NUnit 3.14 tests without testhost and writes an nunit3 result XML.
+    -->
+    <!--
+      CombatVariant selects the linked source set:
+        Baseline = the 9 Stage-1 files at git HEAD (the pre-fix reproduction).
+        Current  = the live Assets files (Stage 1 applied); F7 tests fail.
+        F7       = tools\offline-combat\f7\src; everything passes.
+      No UnityEngine.CoreModule reference: the linked code is compiled against the managed shim in
+      Shims\, because CoreModule's native members cannot be driven offline (see clock-probe\ and the report).
+    -->
+    <CombatVariant Condition="'$(CombatVariant)' == ''">Current</CombatVariant>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnitLite" Version="3.14.0" />
+  </ItemGroup>
+
+  <!-- Baseline: the 9 Stage-1 files as of git HEAD. -->
+  <ItemGroup Condition="'$(CombatVariant)' == 'Baseline'">
+    <Compile Include="..\baseline\src\*.cs">
+      <Link>Linked\Baseline\%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Current: REAL Stage-1 (fixed) source, linked (never copied) from A:\Zombera\Assets\... -->
+  <ItemGroup Condition="'$(CombatVariant)' == 'Current'">
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatTickScheduler.cs">
+      <Link>Linked\Current\CombatTickScheduler.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatEncounterManager.cs">
+      <Link>Linked\Current\CombatEncounterManager.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Resolution.cs">
+      <Link>Linked\Current\CombatEncounterManager.Resolution.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatEncounterManager.CombatMath.cs">
+      <Link>Linked\Current\CombatEncounterManager.CombatMath.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Targeting.cs">
+      <Link>Linked\Current\CombatEncounterManager.Targeting.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Swing.cs">
+      <Link>Linked\Current\CombatEncounterManager.Swing.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatSwingCatalog.cs">
+      <Link>Linked\Current\CombatSwingCatalog.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatSwingCatalogAsset.cs">
+      <Link>Linked\Current\CombatSwingCatalogAsset.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Visuals\CombatSwingAnimator.cs">
+      <Link>Linked\Current\CombatSwingAnimator.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatSwingClock.cs">
+      <Link>Linked\Current\CombatSwingClock.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Visuals\CombatAttackPresentationRegistry.cs">
+      <Link>Linked\Current\CombatAttackPresentationRegistry.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\01_Core\Data\GameEvents.cs">
+      <Link>Linked\Current\GameEvents.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\03_Characters\Core\UnitCombat.cs">
+      <Link>Linked\Current\UnitCombat.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Core\DamageSystem.cs">
+      <Link>Linked\Current\DamageSystem.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Core\CombatResolver.cs">
+      <Link>Linked\Current\CombatResolver.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Core\CombatResult.cs">
+      <Link>Linked\Current\CombatResult.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- F7: the unchanged Stage-1 files from Assets + the changed/new copies in f7\src. -->
+  <ItemGroup Condition="'$(CombatVariant)' == 'F7'">
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatTickScheduler.cs">
+      <Link>Linked\F7\CombatTickScheduler.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatEncounterManager.cs">
+      <Link>Linked\F7\CombatEncounterManager.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatEncounterManager.CombatMath.cs">
+      <Link>Linked\F7\CombatEncounterManager.CombatMath.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Targeting.cs">
+      <Link>Linked\F7\CombatEncounterManager.Targeting.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Swing.cs">
+      <Link>Linked\F7\CombatEncounterManager.Swing.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatSwingClock.cs">
+      <Link>Linked\F7\CombatSwingClock.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Visuals\CombatAttackPresentationRegistry.cs">
+      <Link>Linked\F7\CombatAttackPresentationRegistry.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\01_Core\Data\GameEvents.cs">
+      <Link>Linked\F7\GameEvents.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\03_Characters\Core\UnitCombat.cs">
+      <Link>Linked\F7\UnitCombat.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Core\DamageSystem.cs">
+      <Link>Linked\F7\DamageSystem.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Core\CombatResolver.cs">
+      <Link>Linked\F7\CombatResolver.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Core\CombatResult.cs">
+      <Link>Linked\F7\CombatResult.cs</Link>
+    </Compile>
+    <Compile Include="..\f7\src\CombatSwingCatalog.cs">
+      <Link>Linked\F7\CombatSwingCatalog.cs</Link>
+    </Compile>
+    <Compile Include="..\f7\src\CombatSwingCatalogAsset.cs">
+      <Link>Linked\F7\CombatSwingCatalogAsset.cs</Link>
+    </Compile>
+    <Compile Include="..\f7\src\CombatSwingAnimator.cs">
+      <Link>Linked\F7\CombatSwingAnimator.cs</Link>
+    </Compile>
+    <Compile Include="..\f7\src\CombatEncounterManager.Resolution.cs">
+      <Link>Linked\F7\CombatEncounterManager.Resolution.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Hits: the applied F7 tree plus the online-copy hit-frame / Combo work in hits\src.
+       React reuses this source set and adds the Brief 18 animation copies. -->
+  <ItemGroup Condition="'$(CombatVariant)' == 'Hits' Or '$(CombatVariant)' == 'React'">
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatTickScheduler.cs">
+      <Link>Linked\Hits\CombatTickScheduler.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatEncounterManager.CombatMath.cs">
+      <Link>Linked\Hits\CombatEncounterManager.CombatMath.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Targeting.cs">
+      <Link>Linked\Hits\CombatEncounterManager.Targeting.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatSwingClock.cs">
+      <Link>Linked\Hits\CombatSwingClock.cs</Link>
+    </Compile>
+    <Compile Include="..\hits\src\CombatAttackPresentationRegistry.cs">
+      <Link>Linked\Hits\CombatAttackPresentationRegistry.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Visuals\CombatSwingAnimator.cs">
+      <Link>Linked\Hits\CombatSwingAnimator.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Management\CombatSwingCatalogAsset.cs">
+      <Link>Linked\Hits\CombatSwingCatalogAsset.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\01_Core\Data\GameEvents.cs">
+      <Link>Linked\Hits\GameEvents.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\03_Characters\Core\UnitCombat.cs">
+      <Link>Linked\Hits\UnitCombat.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Core\DamageSystem.cs">
+      <Link>Linked\Hits\DamageSystem.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Core\CombatResolver.cs">
+      <Link>Linked\Hits\CombatResolver.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Core\CombatResult.cs">
+      <Link>Linked\Hits\CombatResult.cs</Link>
+    </Compile>
+    <Compile Include="..\hits\src\CombatEncounterManager.cs">
+      <Link>Linked\Hits\CombatEncounterManager.cs</Link>
+    </Compile>
+    <Compile Include="..\hits\src\CombatEncounterManager.Resolution.cs">
+      <Link>Linked\Hits\CombatEncounterManager.Resolution.cs</Link>
+    </Compile>
+    <Compile Include="..\hits\src\CombatEncounterManager.Swing.cs">
+      <Link>Linked\Hits\CombatEncounterManager.Swing.cs</Link>
+    </Compile>
+    <Compile Include="..\hits\src\CombatSwingCatalog.cs">
+      <Link>Linked\Hits\CombatSwingCatalog.cs</Link>
+    </Compile>
+    <Compile Include="..\hits\src\CombatSwingProfile.cs">
+      <Link>Linked\Hits\CombatSwingProfile.cs</Link>
+    </Compile>
+    <Compile Include="..\hits\src\CombatAttackPresentationRegistry.cs">
+      <Link>Linked\Hits\CombatAttackPresentationRegistry.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- React: the animation-side copies from react\src, driven through the test-only partial stubs. -->
+  <ItemGroup Condition="'$(CombatVariant)' == 'React'">
+    <Compile Include="..\react\src\ZombieAnimationController.CombatEvents.cs">
+      <Link>Linked\React\ZombieAnimationController.CombatEvents.cs</Link>
+    </Compile>
+    <Compile Include="..\react\src\ZombieAnimationController.HitReaction.cs">
+      <Link>Linked\React\ZombieAnimationController.HitReaction.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(CombatVariant)' != 'Baseline'">
+    <DefineConstants>$(DefineConstants);FIXED_VARIANT;FIXED_EVENT_SOURCE;REAL_CONTRACT</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(CombatVariant)' == 'Baseline'">
+    <DefineConstants>$(DefineConstants);BASELINE_VARIANT</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(CombatVariant)' == 'F7'">
+    <DefineConstants>$(DefineConstants);F7_VARIANT</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(CombatVariant)' == 'Hits'">
+    <DefineConstants>$(DefineConstants);HITS_VARIANT</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(CombatVariant)' == 'React'">
+    <DefineConstants>$(DefineConstants);HITS_VARIANT;REACT_VARIANT</DefineConstants>
+  </PropertyGroup>
+
+  <!-- Bow timing: pure source linked from the offline copy that bow.diff delivers (all variants). -->
+  <ItemGroup>
+    <Compile Include="..\bow\src\BowShotTiming.cs">
+      <Link>Linked\Bow\BowShotTiming.cs</Link>
+    </Compile>
+    <Compile Include="..\bow\src\BowShotPending.cs">
+      <Link>Linked\Bow\BowShotPending.cs</Link>
+    </Compile>
+    <Compile Include="..\bow\src\BowWeaponData.cs">
+      <Link>Linked\Bow\BowWeaponData.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Local harness: UnityEngine shim, domain stubs, scenario driver, tests. -->
+  <ItemGroup>
+    <Compile Include="Shims\**\*.cs" />
+    <Compile Include="Support\**\*.cs" />
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

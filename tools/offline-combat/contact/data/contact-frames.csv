@@ -1,0 +1,17 @@
+style,clip,length,effector,contactFrame,contactTime,hitFraction,authoredHitTime
+Jab,Armature_Punch_Jab,0.866667,LeftHand,7,0.233333,0.26923,
+Cross,Armature_Punch_Cross,1,RightHand,12,0.4,0.4,
+Hook,Armature_Melee_Hook,0.466667,RightHand,8,0.266667,0.571429,0.08
+Uppercut,Armature_Melee_Uppercut,1.066667,LeftHand,21,0.7,0.65625,0.1
+Knee,Armature_Melee_Knee,0.866667,RightFoot,9,0.3,0.346154,
+LowKick,Armature_Kick,1.1,RightFoot,15,0.5,0.454545,0.11
+Combo,Armature_Melee_Combo,2.266667,RightHand,34,1.133333,0.5,1.17
+SwordSlash,Sword_Light_A,0.366667,RightHand,7,0.233333,0.636362,
+SwordLightB,Sword_Light_B,0.433333,RightHand,6,0.2,0.461539,
+SwordLightC,Sword_Light_C,0.866667,RightHand,14,0.466667,0.538462,
+SwordLightD,Sword_Light_D,1.666667,RightHand,8,0.266667,0.16,
+SwordHeavyA,Sword_Heavy_A,0.733333,RightHand,14,0.466667,0.636364,
+BowShoot,Armature_Bow_Shoot,0.666667,LeftHand,12,0.4,0.6,
+BowNotch,Armature_Bow_Notch,2.5,RightHand,41,1.366667,0.546667,
+ZombieBite,Zombie_Bite,1.5,Head,19,0.633333,0.422222,
+ZombieScratch,Zombie_Scratch,1.8,RightHand,19,0.633333,0.351852,

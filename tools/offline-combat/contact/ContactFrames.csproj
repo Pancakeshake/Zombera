@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.ContactFrames</RootNamespace>
+    <AssemblyName>Zombera.ContactFrames</AssemblyName>
+    <!--
+      Explicit compile list: MeasureContactFrames.cs is a Unity editor job that references UnityEditor and
+      UnityEngine.Playables, so it must never be compiled by this offline net10 assembly. Tests live in
+      Tests/ and have their own project.
+    -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="SamplesCsv.cs" />
+    <Compile Include="ClipTrack.cs" />
+    <Compile Include="ContactAnalyzer.cs" />
+    <Compile Include="AuthoredHitTimes.cs" />
+  </ItemGroup>
+
+</Project>
