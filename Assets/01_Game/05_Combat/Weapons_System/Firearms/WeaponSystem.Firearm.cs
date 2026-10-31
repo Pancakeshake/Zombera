@@ -161,7 +161,7 @@ namespace Zombera.Combat
                 return false;
             }
 
-            if (!_firearm.Reload.TryStart(Time.timeAsDouble, _firearm.Data.reloadTimeSeconds))
+            if (!_firearm.Reload.TryStart(Time.timeAsDouble, SpecialityReloadSeconds(_firearm.Data)))
             {
                 return false;
             }

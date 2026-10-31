@@ -4,6 +4,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using Zombera.Characters;
+using Zombera.Combat;
 using Zombera.Driving;
 
 #endregion
@@ -381,9 +382,13 @@ namespace Zombera.UI
                     $"Effects: +{(stats.GetPerceptionDetectionMultiplier() - 1f) * 100f:0.#}% detection range. No system consumes this yet.",
 
                 UnitStatKey.Shooting =>
-                    $"Effects: +{stats.ApplyShootingDamageScaling(100f) - 100f:0.#}% ranged damage, +{(stats.GetShootingEffectiveRangeMultiplier() - 1f) * 100f:0.#}% range, +{stats.GetShootingHitChanceBonus() * 100f:0.#}% hit chance.",
+                    AppendSpecialityLine(
+                        $"Effects: +{stats.ApplyShootingDamageScaling(100f) - 100f:0.#}% ranged damage, +{(stats.GetShootingEffectiveRangeMultiplier() - 1f) * 100f:0.#}% range, +{stats.GetShootingHitChanceBonus() * 100f:0.#}% hit chance.",
+                        CombatSpecialityText.ForShooting(stats)),
                 UnitStatKey.Melee =>
-                    $"Effects: +{stats.ApplyMeleeDamageScaling(100f) - 100f:0.#}% melee damage, +{(stats.GetMeleeAttackSpeedMultiplier() - 1f) * 100f:0.#}% attack speed, +{stats.GetMeleeKnockbackChance() * 100f:0.#}% knockback chance.",
+                    AppendSpecialityLine(
+                        $"Effects: +{stats.ApplyMeleeDamageScaling(100f) - 100f:0.#}% melee damage, +{(stats.GetMeleeAttackSpeedMultiplier() - 1f) * 100f:0.#}% attack speed, +{stats.GetMeleeKnockbackChance() * 100f:0.#}% knockback chance.",
+                        CombatSpecialityText.ForMelee(stats)),
                 UnitStatKey.Medical =>
                     $"Effects: +{(stats.GetMedicalHealMultiplier() - 1f) * 100f:0.#}% healing output.",
                 UnitStatKey.Engineering =>
@@ -413,6 +418,12 @@ namespace Zombera.UI
                     $"Effects: {stats.GetToughnessDamageReduction() * 100f:0.#}% incoming damage reduction, derived from Constitution.",
                 _ => "Effects: " + UnitStatCatalog.GetBlurb(statKey)
             };
+        }
+
+        /// <summary>Appends the speciality line to a stat's effects text, keeping one line when there is none.</summary>
+        private static string AppendSpecialityLine(string effects, string specialities)
+        {
+            return string.IsNullOrEmpty(specialities) ? effects : effects + "\n" + specialities;
         }
 
         private static string GetDrivingEffectsText(int drivingLevel)

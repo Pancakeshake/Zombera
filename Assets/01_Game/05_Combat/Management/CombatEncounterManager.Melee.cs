@@ -240,7 +240,7 @@ namespace Zombera.Combat
         private static float ResolveMeleeLevel(Unit unit)
         {
             var stats = ResolveStats(unit);
-            return stats != null ? stats.GetStatValue(UnitStatKey.Melee) : MinStatLevel;
+            return stats != null ? EffectiveMeleeLevel(unit) : MinStatLevel;
         }
 
         private static float ResolveAgilityLevel(Unit unit)
@@ -261,7 +261,8 @@ namespace Zombera.Combat
         {
             var baseCost = heavy ? profile.HeavyStaminaCost : profile.LightStaminaCost;
             var strength = ResolveStrengthLevel(attacker);
-            return MeleeStrengthModel.SwingStamina(baseCost, strength, ResolveShortfall(attacker, strength));
+            return MeleeStrengthModel.SwingStamina(baseCost, strength, ResolveShortfall(attacker, strength)) *
+                   SwingStaminaSpecialityMultiplier(attacker);
         }
 
         /// <summary>
@@ -379,14 +380,14 @@ namespace Zombera.Combat
             var targetId = defender.GetInstanceID();
             var killed = defender.Health != null && defender.Health.IsDead;
 
-            stats.RecordConfirmedHit(UnitStatKey.Melee, targetId, true,
+            stats.RecordConfirmedHit(MeleeSkillKey(attacker), targetId, true,
                 MeleeXpAwards.MeleeXp(outcome, false), nowSeconds);
             stats.RecordConfirmedHit(UnitStatKey.Strength, targetId, true,
                 MeleeXpAwards.StrengthXp(outcome, weightKg, false), nowSeconds);
 
             if (!killed) return;
 
-            stats.RecordKill(UnitStatKey.Melee, targetId, true, MeleeXpAwards.MeleeXpOnKill, nowSeconds);
+            stats.RecordKill(MeleeSkillKey(attacker), targetId, true, MeleeXpAwards.MeleeXpOnKill, nowSeconds);
             stats.RecordKill(UnitStatKey.Strength, targetId, true, MeleeXpAwards.StrengthXpOnKill, nowSeconds);
         }
 

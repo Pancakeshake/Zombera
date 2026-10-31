@@ -339,6 +339,51 @@ namespace Zombera.Tests.Skills
         }
 
         [Test]
+        public void OldSaveReadsEveryBasedRowAtLevelOneAndItsBaseValue()
+        {
+            UnitStatCatalog.SetDefinitionsForTests(null);
+            var rows = UnitStatCatalog.ExtendedDefinitions;
+
+            var stats = NewStats();
+            Apply(stats, JsonUtility.FromJson<UnitStatsSaveData>(OldSaveJson));
+
+            var checkedRows = AssertBasedRows(stats, rows);
+            Assert.Greater(checkedRows, 1, "the production table must have more than one based row");
+
+            var baseKeys = new HashSet<UnitStatKey>();
+            for (var i = 0; i < rows.Length; i++)
+                if (rows[i].HasBase)
+                    baseKeys.Add(rows[i].BaseKey.Value);
+            Assert.Greater(baseKeys.Count, 1, "the production table must have more than one base stat");
+
+            // A second pass at the cap proves the equality is not just the loaded base value.
+            foreach (var baseKey in baseKeys) stats.SetStat(baseKey, UnitStats.MaxSkillLevel);
+            AssertBasedRows(stats, rows);
+        }
+
+        private static int AssertBasedRows(UnitStats stats, UnitStatDefinition[] rows)
+        {
+            var checkedRows = 0;
+            for (var i = 0; i < rows.Length; i++)
+            {
+                var row = rows[i];
+                if (!row.HasBase) continue;
+
+                var baseKey = row.BaseKey.Value;
+                var baseValue = stats.GetStatValue(baseKey);
+                Assert.AreEqual(UnitStats.MinSkillLevel, stats.GetStatLevel(row.Key),
+                    $"{row.Key} must load at level 1 on an old save");
+                Assert.AreEqual(0f, stats.GetStatExperience(row.Key), 0.0001f,
+                    $"{row.Key} must load at 0 XP on an old save");
+                Assert.AreEqual(baseValue, stats.GetEffectiveLevel(row.Key),
+                    $"{row.Key} effective level must equal {baseKey} value {baseValue}");
+                checkedRows++;
+            }
+
+            return checkedRows;
+        }
+
+        [Test]
         public void ApplyUniformSkillTierSkipsBasedRows()
         {
             var spawnerType = typeof(UnitStats).Assembly.GetType("Zombera.Characters.StartupSquadSpawner");

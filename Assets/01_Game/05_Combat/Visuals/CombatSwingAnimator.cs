@@ -36,10 +36,19 @@ namespace Zombera.Combat
         /// <summary>Matches the serialized setup <c>ApplyF7Prefabs</c> writes for every target prefab.</summary>
         public const float DefaultWindupDistance = 1.6f;
 
+        /// <summary>The float a scaled attack state reads. Added to the controller by AddSwingSpeedParam.</summary>
+        public const string SwingSpeedParameter = "SwingSpeed";
+
         /// <summary>How long Update keeps retrying for a bus that does not exist yet.</summary>
         private const float MissingBusRetrySeconds = 10f;
 
         private readonly HashSet<int> _loggedMissingStates = new();
+
+        // SupportsSwingSpeed is cached per animator AND per controller: Animator.parameters allocates, and the
+        // player's avatar recreates its Animator on a race change, so both can move under us.
+        private Animator _speedParameterAnimator;
+        private RuntimeAnimatorController _speedParameterController;
+        private bool _supportsSwingSpeed;
         private bool _loggedMissingAnimator;
         private bool _loggedMissingBus;
         private bool _subscribed;
@@ -48,6 +57,20 @@ namespace Zombera.Combat
 
         /// <summary>The unit this component presents; resolved from the same GameObject when unassigned.</summary>
         public Unit Unit => unit != null ? unit : unit = GetComponent<Unit>();
+
+        /// <summary>
+        ///     True when the current animator exposes the SwingSpeed float. Cached: the answer is re-read only
+        ///     when the animator reference or its controller changes, because <c>Animator.parameters</c>
+        ///     allocates.
+        /// </summary>
+        public bool SupportsSwingSpeed
+        {
+            get
+            {
+                var resolved = ResolveAnimator();
+                return resolved != null && SupportsSwingSpeedOn(resolved);
+            }
+        }
 
         private void Awake()
         {
@@ -138,8 +161,13 @@ namespace Zombera.Combat
             SetWindupSubscription(autoSubscribe);
         }
 
-        /// <summary>Play the row for the announced style. Returns false when this unit cannot play it.</summary>
+        /// <summary>Play the row for the announced style at authored speed. Returns false when it cannot play.</summary>
         public bool PlaySwing(CombatAttackStyle style)
+        {
+            return PlaySwing(style, 1f);
+        }
+
+        private bool PlaySwing(CombatAttackStyle style, float swingSpeed)
         {
             var row = CombatSwingCatalog.FindRow(style);
             if (row == null || string.IsNullOrEmpty(row.StateName))
@@ -148,7 +176,7 @@ namespace Zombera.Combat
                 return false;
             }
 
-            return PlayState(row.StateName, row.TriggerName);
+            return PlayState(row.StateName, row.TriggerName, swingSpeed);
         }
 
         /// <summary>Forwarded by a controller that gates the windup itself (the zombie path).</summary>
@@ -156,7 +184,7 @@ namespace Zombera.Combat
         {
             if (!IsOwnAttacker(windup) || !IsWithinDistance(windup.Defender)) return false;
 
-            return PlaySwing(windup.AttackStyle);
+            return PlaySwing(windup.AttackStyle, NormalizeSwingSpeed(windup.SwingSpeed));
         }
 
         /// <summary>True while the current state, or the next state of a transition, is a catalog attack state.</summary>
@@ -177,7 +205,7 @@ namespace Zombera.Combat
         {
             if (!IsOwnAttacker(windup) || !IsWithinDistance(windup.Defender)) return;
 
-            _ = PlaySwing(windup.AttackStyle);
+            _ = PlaySwing(windup.AttackStyle, NormalizeSwingSpeed(windup.SwingSpeed));
         }
 
         private bool IsOwnAttacker(CombatAttackWindupEvent windup)
@@ -195,7 +223,7 @@ namespace Zombera.Combat
             return delta.sqrMagnitude <= maxWindupDistance * maxWindupDistance;
         }
 
-        private bool PlayState(string stateName, string triggerName)
+        private bool PlayState(string stateName, string triggerName, float swingSpeed)
         {
             var resolved = ResolveAnimator();
             if (resolved == null)
@@ -218,8 +246,36 @@ namespace Zombera.Combat
             if (!string.IsNullOrEmpty(triggerName) && HasTrigger(resolved, triggerName))
                 resolved.ResetTrigger(triggerName);
 
+            // The float persists between states, so every swing writes it, including the unscaled 1. An animator
+            // without the parameter is left alone: its states run at authored speed either way.
+            ApplySwingSpeed(resolved, swingSpeed);
+
             resolved.CrossFadeInFixedTime(stateName, Mathf.Max(0f, crossFadeSeconds), 0);
             return true;
+        }
+
+        private void ApplySwingSpeed(Animator resolved, float swingSpeed)
+        {
+            if (!SupportsSwingSpeedOn(resolved)) return;
+
+            resolved.SetFloat(SwingSpeedParameter, NormalizeSwingSpeed(swingSpeed));
+        }
+
+        private static float NormalizeSwingSpeed(float swingSpeed)
+        {
+            return swingSpeed > 0f ? swingSpeed : 1f;
+        }
+
+        private bool SupportsSwingSpeedOn(Animator resolved)
+        {
+            var controller = resolved.runtimeAnimatorController;
+            if (resolved == _speedParameterAnimator && controller == _speedParameterController)
+                return _supportsSwingSpeed;
+
+            _speedParameterAnimator = resolved;
+            _speedParameterController = controller;
+            _supportsSwingSpeed = HasFloatParameter(resolved, SwingSpeedParameter);
+            return _supportsSwingSpeed;
         }
 
         private Animator ResolveAnimator()
@@ -243,6 +299,21 @@ namespace Zombera.Combat
             {
                 var parameter = parameters[i];
                 if (parameter.type == AnimatorControllerParameterType.Trigger && parameter.name == triggerName)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool HasFloatParameter(Animator resolved, string parameterName)
+        {
+            var parameters = resolved.parameters;
+            if (parameters == null) return false;
+
+            for (var i = 0; i < parameters.Length; i++)
+            {
+                var parameter = parameters[i];
+                if (parameter.type == AnimatorControllerParameterType.Float && parameter.name == parameterName)
                     return true;
             }
 

@@ -84,8 +84,25 @@ namespace Zombera.Characters
         /// <summary>Handling, top speed and crash damage behind the wheel; faster hotwiring.</summary>
         Driving = 23,
 
-        // Values 24-36 are claimed by the combat specialities and crafting rows in the skill id
-        // registry; they enter this enum only when their gameplay lands. Riding claims 37.
+        // ── Combat specialities. Each levels on its base and reads through SpecialityRules. ───
+
+        /// <summary>Pistols and SMGs: accuracy, recoil and reload.</summary>
+        Pistols = 26,
+
+        /// <summary>Rifles, machine guns and the rocket rifle: accuracy, recoil and reload.</summary>
+        Rifles = 27,
+
+        /// <summary>Shotguns: accuracy, recoil and reload.</summary>
+        Shotguns = 28,
+
+        /// <summary>Blades: accuracy, blocking, swing speed and swing stamina.</summary>
+        Blades = 29,
+
+        /// <summary>Blunt weapons: accuracy, blocking, swing speed and swing stamina.</summary>
+        Blunt = 30,
+
+        // 31 is reserved for Polearms. The other values up to 36 are claimed in the skill id registry and
+        // enter this enum only when their gameplay lands. Riding claims 37.
 
         /// <summary>Handling, gallop speed and crash safety on horseback.</summary>
         Riding = 37
@@ -182,6 +199,23 @@ namespace Zombera.Characters
         ///     host rather than a <c>WorkJobType</c> — a deliberate exception to "every skill maps to a job".
         /// </summary>
         Driving = 17,
+
+        // ── Combat specialities. The skill value is always the key minus 6. ────────────────
+
+        /// <summary>Pistols and SMGs.</summary>
+        Pistols = 20,
+
+        /// <summary>Rifles, machine guns and the rocket rifle.</summary>
+        Rifles = 21,
+
+        /// <summary>Shotguns.</summary>
+        Shotguns = 22,
+
+        /// <summary>Blades.</summary>
+        Blades = 23,
+
+        /// <summary>Blunt weapons.</summary>
+        Blunt = 24,
 
         /// <summary>Riding: gallop speed, stamina drain, crash safety and mount time on horseback.</summary>
         Riding = 31

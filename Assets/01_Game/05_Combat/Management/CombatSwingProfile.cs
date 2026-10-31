@@ -30,6 +30,13 @@ namespace Zombera.Combat
         private readonly float _hit2Fraction;
         private readonly float _hit3Fraction;
         private readonly float _hit4Fraction;
+        private readonly float _speed;
+
+        /// <summary>
+        ///     Clip and clock scale, 1 when nobody called <see cref="WithSpeed"/>. A value of zero means the
+        ///     profile was default-constructed, so it reads 1 rather than stopping the animation.
+        /// </summary>
+        public float Speed => _speed > 0f ? _speed : 1f;
 
         /// <summary>Single-hit profile; the pre-P1 constructor, unchanged.</summary>
         public CombatSwingProfile(float swingSeconds, float hitFraction, CombatAttackStyle style)
@@ -41,6 +48,7 @@ namespace Zombera.Combat
             _hit2Fraction = 0f;
             _hit3Fraction = 0f;
             _hit4Fraction = 0f;
+            _speed = 1f;
         }
 
         /// <summary>
@@ -98,6 +106,34 @@ namespace Zombera.Combat
             _hit2Fraction = hit2;
             _hit3Fraction = hit3;
             _hit4Fraction = hit4;
+            _speed = 1f;
+        }
+
+        /// <summary>Copy constructor for <see cref="WithSpeed"/>; the struct stays readonly.</summary>
+        private CombatSwingProfile(float swingSeconds, float hitFraction, CombatAttackStyle style, int hitCount,
+            float hit2Fraction, float hit3Fraction, float hit4Fraction, float speed)
+        {
+            SwingSeconds = swingSeconds;
+            HitFraction = hitFraction;
+            Style = style;
+            HitCount = hitCount;
+            _hit2Fraction = hit2Fraction;
+            _hit3Fraction = hit3Fraction;
+            _hit4Fraction = hit4Fraction;
+            _speed = speed;
+        }
+
+        /// <summary>
+        ///     The same swing played <paramref name="multiplier"/> times faster: the clock and the clip scale
+        ///     together, the contact fractions stay put, and the style and hit count are unchanged. A
+        ///     non-positive or exactly-1 multiplier returns the profile untouched. No allocation.
+        /// </summary>
+        public CombatSwingProfile WithSpeed(float multiplier)
+        {
+            if (multiplier <= 0f || multiplier == 1f) return this;
+
+            return new CombatSwingProfile(SwingSeconds / multiplier, HitFraction, Style, HitCount,
+                _hit2Fraction, _hit3Fraction, _hit4Fraction, multiplier);
         }
 
         /// <summary>Contact point of the first hit; identical to the pre-P1 single-hit value.</summary>

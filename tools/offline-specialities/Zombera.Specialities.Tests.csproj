@@ -1,0 +1,121 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.Specialities.Tests</RootNamespace>
+    <AssemblyName>Zombera.Specialities.Tests</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CS0169;CS0649;CS0414;CS0108</NoWarn>
+    <!--
+      Plain NUnitLite console host, not `dotnet test` (VSTest's testhost is denied here).
+      The REAL worktree product files are LINKED by relative path and never copied.
+      UnityEngine comes from tools\offline\skills-tests\Shims, the same shims the skills lab uses.
+      WeaponCategory and CombatAttackStyle are shimmed because their real homes need UnityEngine.
+    -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnitLite" Version="3.14.0" />
+  </ItemGroup>
+
+  <ItemGroup Label="Stats (real)">
+    <Compile Include="..\..\Assets\01_Game\03_Characters\Stats\UnitStats*.cs">
+      <Link>Linked\Stats\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\03_Characters\Stats\UnitStatTypes.cs">
+      <Link>Linked\Stats\UnitStatTypes.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\03_Characters\Stats\UnitStatCatalog*.cs">
+      <Link>Linked\Stats\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\03_Characters\Stats\UnitStatDefinition*.cs">
+      <Link>Linked\Stats\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\03_Characters\Stats\AttributeConfiguration.cs">
+      <Link>Linked\Stats\AttributeConfiguration.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\01_Core\Systems\SaveData\PlayerSaveData.cs">
+      <Link>Linked\SaveData\PlayerSaveData.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\01_Core\Systems\SaveData\FormationSaveData.cs">
+      <Link>Linked\SaveData\FormationSaveData.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup Label="Core.Skills (real)">
+    <Compile Include="..\..\Assets\01_Game\00_Framework\Core\Skills\SkillXpCost.cs">
+      <Link>Linked\Core\Skills\SkillXpCost.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+      <Link>Linked\Core\Skills\SkillProgressionCurve.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\00_Framework\Core\Skills\TargetXpFalloff.cs">
+      <Link>Linked\Core\Skills\TargetXpFalloff.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\00_Framework\Core\Skills\SpecialityRules.cs">
+      <Link>Linked\Core\Skills\SpecialityRules.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\00_Framework\Core\Skills\CombatSpecialityTuning.cs">
+      <Link>Linked\Core\Skills\CombatSpecialityTuning.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\00_Framework\Core\Random\IRandomSource.cs">
+      <Link>Linked\Core\Random\IRandomSource.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup Label="Combat.Core (real)">
+    <Compile Include="..\..\Assets\01_Game\05_Combat\Core\CombatSpecialityMap.cs">
+      <Link>Linked\Combat\CombatSpecialityMap.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\05_Combat\Core\CombatSpecialityStats.cs">
+      <Link>Linked\Combat\CombatSpecialityStats.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\05_Combat\Core\CombatSpecialityText.cs">
+      <Link>Linked\Combat\CombatSpecialityText.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\05_Combat\Management\CombatSwingProfile.cs">
+      <Link>Linked\Combat\CombatSwingProfile.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\05_Combat\Core\Melee\MeleeClass.cs">
+      <Link>Linked\Combat\Melee\MeleeClass.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\05_Combat\Core\Melee\MeleeClassProfile.cs">
+      <Link>Linked\Combat\Melee\MeleeClassProfile.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\05_Combat\Core\Melee\MeleeAccuracyModel.cs">
+      <Link>Linked\Combat\Melee\MeleeAccuracyModel.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\05_Combat\Core\Melee\MeleeStrengthModel.cs">
+      <Link>Linked\Combat\Melee\MeleeStrengthModel.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\05_Combat\Weapons_System\Firearms\Core\FirearmClass.cs">
+      <Link>Linked\Combat\Firearms\FirearmClass.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\05_Combat\Weapons_System\Firearms\Core\FirearmAccuracyProfile.cs">
+      <Link>Linked\Combat\Firearms\FirearmAccuracyProfile.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\05_Combat\Weapons_System\Firearms\Core\FirearmAccuracyPresets.cs">
+      <Link>Linked\Combat\Firearms\FirearmAccuracyPresets.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup Label="Shims (reused from the skills lab)">
+    <Compile Include="..\offline\skills-tests\Shims\UnityEngineShim.cs">
+      <Link>Shims\UnityEngineShim.cs</Link>
+    </Compile>
+    <Compile Include="..\offline\skills-tests\Shims\ZomberaShims.cs">
+      <Link>Shims\ZomberaShims.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

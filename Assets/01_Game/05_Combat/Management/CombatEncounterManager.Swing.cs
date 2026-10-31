@@ -34,7 +34,7 @@ namespace Zombera.Combat
             if (!CombatPermission.CanAttack(attacker, defender)) return false;
 
             var unitKey = attacker.GetInstanceID();
-            var profile = ResolveSwingProfile(attacker);
+            var profile = ResolveScaledSwingProfile(attacker);
             var meleeProfile = ResolveMeleeProfile(attacker);
             var staminaCost = ResolveSwingStaminaCost(attacker, meleeProfile, IsHeavyMeleeStyle(profile.Style));
             if (!HasSwingStamina(attacker, staminaCost)) return false;
@@ -73,7 +73,7 @@ namespace Zombera.Combat
             if (!attacker.IsAlive || target.IsDead) return false;
 
             var unitKey = attacker.GetInstanceID();
-            var profile = ResolveSwingProfile(attacker);
+            var profile = ResolveScaledSwingProfile(attacker);
             var meleeProfile = ResolveMeleeProfile(attacker);
             var staminaCost = ResolveSwingStaminaCost(attacker, meleeProfile, IsHeavyMeleeStyle(profile.Style));
             if (!HasSwingStamina(attacker, staminaCost)) return false;

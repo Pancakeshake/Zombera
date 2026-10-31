@@ -146,9 +146,18 @@ namespace Zombera.UI.SquadManagement
         private static UnitStatKey[] BuildSkillColumns()
         {
             var skills = UnitStatCatalog.AllSkillTypes;
-            var keys = new UnitStatKey[skills.Length];
-            for (var i = 0; i < skills.Length; i++) keys[i] = skills[i].ToStatKey();
-            return keys;
+            var keys = new List<UnitStatKey>(skills.Length);
+            for (var i = 0; i < skills.Length; i++)
+            {
+                var key = skills[i].ToStatKey();
+
+                // A speciality has no column of its own; its base level is the column.
+                if (UnitStatCatalog.HasBase(key)) continue;
+
+                keys.Add(key);
+            }
+
+            return keys.ToArray();
         }
 
         /// <summary>First three letters, upper-cased. Derives from the key so a new stat gets one free.</summary>

@@ -118,6 +118,12 @@ namespace Zombera.Core
         /// <summary>The full clip length the listener must play for this swing, in seconds.</summary>
         public float SwingSeconds { get; set; }
 
+        /// <summary>
+        ///     Clip and clock scale for this swing: 1 when unscaled. The listener sets the controller's
+        ///     SwingSpeed float to this value; a value of 0 or less means 1.
+        /// </summary>
+        public float SwingSpeed { get; set; }
+
         /// <summary>Contact time from this windup event, in seconds. Always inside the announced swing.</summary>
         public float HitAtSeconds { get; set; }
 

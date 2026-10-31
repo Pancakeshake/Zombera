@@ -193,7 +193,16 @@ namespace Zombera.Combat
             var attackerUnit = sourceObject != null ? sourceObject.GetComponentInParent<Unit>() : null;
             var targetId = targetObject != null ? targetObject.GetInstanceID() : 0;
             var eligible = FirearmXpEligibility.IsEligible(attackerUnit, targetObject, wasAliveBeforeHit, damage);
-            sourceStats.RecordConfirmedHit(UnitStatKey.Shooting, targetId, eligible, 3f, Time.time);
+            var skillKey = eligible ? ResolveRangedSkillKey(attackerUnit) : UnitStatKey.Shooting;
+            sourceStats.RecordConfirmedHit(skillKey, targetId, eligible, 3f, Time.time);
+        }
+
+        private static UnitStatKey ResolveRangedSkillKey(Unit attackerUnit)
+        {
+            if (attackerUnit == null) return UnitStatKey.Shooting;
+
+            var weaponSystem = attackerUnit.GetComponent<WeaponSystem>();
+            return weaponSystem != null ? weaponSystem.EquippedRangedSkillKey : UnitStatKey.Shooting;
         }
 
         private static UnitStats ResolveSourceStats(GameObject source)

@@ -96,7 +96,7 @@ namespace Zombera.Combat
 
         private void BeginEncounterSwing(EncounterState state, Unit attacker, Unit defender)
         {
-            var profile = ResolveSwingProfile(attacker);
+            var profile = ResolveScaledSwingProfile(attacker);
             var meleeProfile = ResolveMeleeProfile(attacker);
             var staminaCost = ResolveSwingStaminaCost(attacker, meleeProfile, IsHeavyMeleeStyle(profile.Style));
             if (!HasSwingStamina(attacker, staminaCost))
@@ -154,6 +154,7 @@ namespace Zombera.Combat
                 Defender = defender,
                 WindupSeconds = hitAtSeconds,
                 SwingSeconds = profile.SwingSeconds,
+                SwingSpeed = profile.Speed,
                 HitAtSeconds = hitAtSeconds,
                 AttackStyle = profile.Style,
                 HitChance01 = hitChance01

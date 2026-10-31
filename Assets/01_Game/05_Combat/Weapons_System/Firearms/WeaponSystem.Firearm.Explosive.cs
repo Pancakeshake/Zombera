@@ -277,10 +277,11 @@ namespace Zombera.Combat
             }
 
             var victimId = root.GetInstanceID();
-            OwnerStats.RecordConfirmedHit(UnitStatKey.Shooting, victimId, true, 3f, Time.time);
+            var key = EquippedRangedSkillKey;
+            OwnerStats.RecordConfirmedHit(key, victimId, true, 3f, Time.time);
             if (victim.IsDead)
             {
-                OwnerStats.RecordKill(UnitStatKey.Shooting, victimId, true, rangedKillExperience, Time.time);
+                OwnerStats.RecordKill(key, victimId, true, rangedKillExperience, Time.time);
             }
         }
 

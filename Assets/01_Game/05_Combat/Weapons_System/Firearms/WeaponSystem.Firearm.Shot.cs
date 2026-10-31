@@ -148,7 +148,7 @@ namespace Zombera.Combat
             {
                 Profile = profile,
                 Tuning = firearmAccuracyTuning,
-                Skill01 = stats != null ? SkillProgressionCurve.Eased(stats.GetStatValue(UnitStatKey.Shooting)) : 0f,
+                Skill01 = stats != null ? SkillProgressionCurve.Eased(GunEffectiveLevel(stats, data)) : 0f,
                 Perception01 = stats != null ? Mathf.Clamp01(stats.GetPerceptionAimBonus()) : 0f,
                 BaseSpreadDegrees = data.spreadAngle,
                 MoveSpeedRatio = Mathf.Clamp01(velocity.magnitude / moveSpeed),
@@ -326,7 +326,7 @@ namespace Zombera.Combat
                 if (wasAlive && victim.IsDead && OwnerStats != null &&
                     FirearmXpEligibility.IsEligible(OwnerUnit, victimRoot, wasAlive, damage))
                 {
-                    OwnerStats.RecordKill(UnitStatKey.Shooting, _victimAggregator.VictimIdAt(i), true,
+                    OwnerStats.RecordKill(GunSkillKey(data), _victimAggregator.VictimIdAt(i), true,
                         rangedKillExperience, Time.time);
                 }
             }
@@ -342,7 +342,8 @@ namespace Zombera.Combat
             var strength = OwnerStats != null
                 ? SkillProgressionCurve.Eased(OwnerStats.GetStatValue(UnitStatKey.Strength))
                 : 0f;
-            var perShot = data.BloomPerShotDegrees * Mathf.Lerp(1.15f, 0.75f, strength);
+            var perShot = data.BloomPerShotDegrees * Mathf.Lerp(1.15f, 0.75f, strength) *
+                          SpecialityRecoilMultiplier(data);
             _firearm.Bloom.AddShot(perShot, data.BloomMaxDegrees);
         }
 

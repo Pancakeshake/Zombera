@@ -1,0 +1,10 @@
+bin/
+obj/
+compile/gen/
+compile/out/
+compile/overlay/
+compile/refs/
+lint/bin/
+lint/obj/
+lint/out/
+probe/

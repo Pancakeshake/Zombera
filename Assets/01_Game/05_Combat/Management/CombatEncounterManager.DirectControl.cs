@@ -22,7 +22,7 @@ namespace Zombera.Combat
         {
             if (attacker == null || !attacker.IsAlive) return false;
 
-            var profile = ResolveSwingProfile(attacker);
+            var profile = ResolveScaledSwingProfile(attacker);
             if (!_swingClock.TryBeginSwing(attacker.GetInstanceID(), Time.time, profile.SwingSeconds,
                     profile.HitAtSeconds, out _))
                 return false;

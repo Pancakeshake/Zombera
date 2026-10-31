@@ -111,8 +111,7 @@ namespace Zombera.UI.SquadManagement
                 //
                 // Tiering costs nothing here: SkillsTabController already groups by entry category,
                 // and UnitStatCatalog.GetCategory supplies "Attributes" before any "Skills —" group.
-                var keys = UnitStatCatalog.TrainableStatKeys;
-                for (var i = 0; i < keys.Length; i++) AddStatEntry(keys[i], stats);
+                AddTrainableStatEntries(stats);
 
                 AddDerivedEntry(UnitStatKey.Toughness, stats);
             }
@@ -144,6 +143,18 @@ namespace Zombera.UI.SquadManagement
                     false,
                     1,
                     "No advanced skill profile is available for this unit."));
+        }
+
+        private void AddTrainableStatEntries(UnitStats stats)
+        {
+            var keys = UnitStatCatalog.TrainableStatKeys;
+            for (var i = 0; i < keys.Length; i++)
+            {
+                // Specialities read as text in Shooting/Melee details; they are not rows here.
+                if (UnitStatCatalog.HasBase(keys[i])) continue;
+
+                AddStatEntry(keys[i], stats);
+            }
         }
 
         private void AddStatEntry(UnitStatKey key, UnitStats stats)
