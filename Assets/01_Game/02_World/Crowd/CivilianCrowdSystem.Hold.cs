@@ -67,6 +67,12 @@ namespace Zombera.World.Crowd
             return _simulation != null && _simulation.TryHold(civilianId, faceTowards);
         }
 
+        /// <summary>Arms or clears one civilian's run gait; false while the simulation does not exist or for an unknown id.</summary>
+        public bool SetFleeing(int civilianId, bool fleeing)
+        {
+            return _simulation != null && _simulation.SetFleeing(civilianId, fleeing);
+        }
+
         /// <summary>Points a held civilian at a moving speaker; ignored when the id is not held.</summary>
         public void UpdateHoldFacing(int civilianId, Vector3 faceTowards)
         {

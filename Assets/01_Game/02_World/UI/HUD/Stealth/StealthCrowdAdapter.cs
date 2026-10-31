@@ -87,13 +87,11 @@ namespace Zombera.UI
                 snapshot.Id, snapshot.PersonId, snapshot.Transform.position, yaw, snapshot.IsFleeing);
         }
 
-        /// <summary>
-        ///     v1 has no public flee command: <c>CrowdSimulation.SetFleeing</c> is reachable only from inside the
-        ///     crowd host, which exposes no setter. Reported instead of pretending the civilian panicked.
-        /// </summary>
+        /// <summary>Arms or clears the run gait; false when the crowd or the civilian is gone.</summary>
         public bool SetFleeing(int civilianId, bool fleeing)
         {
-            return false;
+            var crowd = CivilianCrowdSystem.Active;
+            return crowd != null && crowd.SetFleeing(civilianId, fleeing);
         }
     }
 }
