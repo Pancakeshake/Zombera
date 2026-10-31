@@ -216,6 +216,11 @@ function Start-Dsh {
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $psi.EnvironmentVariables['DSH_PERMISSION_MODE'] = $PermissionMode
+    # Agent temp lives on A:. dsh snapshots and child compiles filled C: through %TEMP%.
+    $agentTemp = 'A:\ZomberaTemp'
+    [void][System.IO.Directory]::CreateDirectory($agentTemp)
+    $psi.EnvironmentVariables['TEMP'] = $agentTemp
+    $psi.EnvironmentVariables['TMP'] = $agentTemp
 
     $proc = New-Object System.Diagnostics.Process
     $proc.StartInfo = $psi
