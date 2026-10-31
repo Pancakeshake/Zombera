@@ -47,8 +47,6 @@ namespace Zombera.Social
 
             var label = ExecuteEffect(effect, conversation, in result);
             Publish(conversation, in result);
-            var dialogue = NpcDialogueService.Instance;
-            if (dialogue != null) dialogue.PersistState();
             return label;
         }
 

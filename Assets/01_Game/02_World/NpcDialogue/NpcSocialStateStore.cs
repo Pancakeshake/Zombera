@@ -52,7 +52,11 @@ namespace Zombera.Social
             return writer.ToJson();
         }
 
-        /// <summary>Adds the saved entries to the live store. An absent/blank payload (old save) is a no-op.</summary>
+        /// <summary>
+        ///     Adds the saved entries to the live store; a caller replacing a session must <see cref="Clear" />
+        ///     first, or NPCs missing from the payload keep their previous values. An absent/blank payload
+        ///     (old save) adds nothing and is not an error.
+        /// </summary>
         public bool Restore(string json, out string error)
         {
             error = null;

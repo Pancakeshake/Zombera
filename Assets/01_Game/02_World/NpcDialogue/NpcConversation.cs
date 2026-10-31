@@ -152,7 +152,6 @@ namespace Zombera.Social
             if (Npc != null && Npc.Unit != null && Npc.Unit.Health != null) Npc.Unit.Health.Damaged -= OnNpcDamaged;
             if (DirectMode) DirectControlRegistry.Resume(this);
             DirectMode = false;
-            if (Service != null) Service.PersistState();
         }
 
         /// <summary>money-trade's wallet when it knows the NPC, else -1 so the profile's generated cash is used.</summary>

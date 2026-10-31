@@ -333,6 +333,7 @@ namespace Zombera.Core
             }
 
             ClearEasyBuildPersistenceForFreshSession();
+            Zombera.Social.NpcDialogueService.ResetForNewGame();
 
             DisableUnityUiEventSystemsForSceneTransition();
 

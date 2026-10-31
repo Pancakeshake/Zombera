@@ -243,9 +243,17 @@ namespace Zombera.Social
             _conversation = null;
         }
 
-        internal void PersistState()
+        /// <summary>
+        ///     Drops the last session's NPCs when a new game starts. The service is DontDestroyOnLoad and outlives
+        ///     the scenes that host it, so without this a new game inherits every NPC's trust, fear, mood and
+        ///     cooldowns. Profiles are kept: they are seeded per service, not per save.
+        /// </summary>
+        public static void ResetForNewGame()
         {
-            NpcSocialSaveProvider.NotifyChanged();
+            if (_instance == null) return;
+
+            _instance.Close();
+            if (_instance._states != null) _instance._states.Clear();
         }
     }
 }

@@ -1,6 +1,5 @@
 // Scope: GameSaveData.npcSocialState - additive string beside populationState, absent in old saves.
 using UnityEngine;
-using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Systems;
 
@@ -13,23 +12,42 @@ namespace Zombera.Social
     [DisallowMultipleComponent]
     public sealed class NpcSocialSaveProvider : MonoBehaviour, ISaveProvider
     {
-        private static bool _hasUnsavedChanges;
-
         public int Priority => 50;
 
-        /// <summary>Told by the dialogue service whenever trust/fear/mood/cooldown state actually changed.</summary>
-        public static void NotifyChanged()
+        /// <summary>
+        ///     Always writes the live store. BuildSaveSnapshot starts from a fresh GameSaveData on every save, so
+        ///     skipping the write when "nothing changed" lost every NPC on the second save and on any save after
+        ///     a load. An absent service means this session never talked to an NPC: the payload is empty.
+        /// </summary>
+        public static void CaptureState(GameSaveData saveData, NpcSocialStateStore states)
         {
-            _hasUnsavedChanges = true;
+            if (saveData == null) return;
+
+            saveData.npcSocialState = states != null ? states.Capture() : string.Empty;
+        }
+
+        /// <summary>
+        ///     Replaces the live store with the payload, so NPCs from the slot that was open before do not
+        ///     survive. A blank/old payload leaves the store empty; an unreadable one leaves it empty and warns.
+        ///     The caller closes any open conversation, whose state object the replace discards.
+        /// </summary>
+        public static void RestoreState(GameSaveData saveData, NpcSocialStateStore states)
+        {
+            if (saveData == null || states == null) return;
+
+            states.Clear();
+            if (states.Restore(saveData.npcSocialState, out var error)) return;
+
+            states.Clear();
+            Debug.LogWarning("[NpcSocialSaveProvider] Ignoring unreadable npcSocialState: " + error);
         }
 
         public void OnSave(GameSaveData saveData)
         {
-            if (saveData == null || !_hasUnsavedChanges) return;
+            if (saveData == null) return;
 
             var service = NpcDialogueService.Instance;
-            saveData.npcSocialState = service != null && service.States != null ? service.States.Capture() : string.Empty;
-            _hasUnsavedChanges = false;
+            CaptureState(saveData, service != null ? service.States : null);
         }
 
         public void OnLoad(GameSaveData saveData)
@@ -39,18 +57,9 @@ namespace Zombera.Social
             var service = NpcDialogueService.EnsureInstalled();
             if (service == null || service.States == null) return;
 
-            if (!service.States.Restore(saveData.npcSocialState, out var error))
-            {
-                Debug.LogWarning("[NpcSocialSaveProvider] Ignoring unreadable npcSocialState: " + error, this);
-            }
-
-            _hasUnsavedChanges = false;
-        }
-
-        /// <summary>Test seam: a fresh provider must report clean so a capture is not skipped.</summary>
-        public static void ResetDirtyForTests()
-        {
-            _hasUnsavedChanges = false;
+            // The open conversation holds the state object the replace is about to discard.
+            service.Close();
+            RestoreState(saveData, service.States);
         }
     }
 }
