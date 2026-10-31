@@ -84,10 +84,7 @@ namespace Zombera.Core
         {
             if (string.IsNullOrWhiteSpace(slotId)) return;
 
-            lock (_saveSlots)
-            {
-                _saveSlots.Remove(slotId);
-            }
+            ForgetSlotInAllInstances(slotId);
 
             var path = GetSaveFilePath(slotId);
             var backupPath = path + ".bak";
@@ -111,24 +108,34 @@ namespace Zombera.Core
             if (string.IsNullOrWhiteSpace(slotId) || string.IsNullOrWhiteSpace(newName)) return;
             if (slotId == newName) return;
 
-            GameSaveData data = null;
-            lock (_saveSlots)
+            if (SlotExistsOnDisk(newName))
             {
-                if (_saveSlots.TryGetValue(slotId, out data))
-                {
-                    if (data != null)
-                    {
-                        data.metadata.slotId = newName;
-                        data.metadata.slotName = newName;
-                    }
-
-                    _saveSlots.Remove(slotId);
-                    _saveSlots[newName] = data;
-                }
+                Debug.LogError($"[SaveSystem] Cannot rename '{slotId}' to '{newName}': that slot already exists.");
+                return;
             }
 
-            if (data == null) return;
+            // Disk, not this instance's cache, holds the newest save: another instance may have written since.
+            ForgetSlotInAllInstances(slotId);
+            var data = ReadSaveFromDisk(slotId);
+            ForgetSlotInAllInstances(slotId);
+            if (data?.metadata == null) return;
 
+            data.metadata.slotId = newName;
+            data.metadata.slotName = newName;
+
+            if (!MoveSlotFiles(slotId, newName, data)) return;
+
+            lock (_saveSlots)
+            {
+                _saveSlots[newName] = data;
+            }
+
+            UpdateMetadataIndex();
+            SaveListChanged?.Invoke();
+        }
+
+        private bool MoveSlotFiles(string slotId, string newName, GameSaveData renamedData)
+        {
             var oldPath = GetSaveFilePath(slotId);
             var oldBackup = oldPath + ".bak";
             var newPath = GetSaveFilePath(newName);
@@ -138,14 +145,20 @@ namespace Zombera.Core
             {
                 if (File.Exists(oldPath)) File.Move(oldPath, newPath);
                 if (File.Exists(oldBackup)) File.Move(oldBackup, newBackup);
+                SaveFileCodec.RewriteKeepingBackup(newPath, SaveFileCodec.Serialize(renamedData));
+                return true;
             }
             catch (Exception e)
             {
                 Debug.LogError($"[SaveSystem] Failed to rename files from '{slotId}' to '{newName}': {e.Message}");
+                return false;
             }
+        }
 
-            UpdateMetadataIndex();
-            SaveListChanged?.Invoke();
+        private bool SlotExistsOnDisk(string slotId)
+        {
+            var path = GetSaveFilePath(slotId);
+            return File.Exists(path) || File.Exists(path + ".bak");
         }
 
         public List<SaveMetadata> GetAllSlotMetadata()

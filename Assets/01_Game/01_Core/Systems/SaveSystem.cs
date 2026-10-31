@@ -19,6 +19,8 @@ namespace Zombera.Core
         [SerializeField] private string saveFolderName = "Saves";
 
         private readonly Dictionary<string, GameSaveData> _saveSlots = new();
+        // Saves the player made that have not reached disk yet. _saveSlots is only a read cache.
+        private readonly Dictionary<string, GameSaveData> _unwrittenSlots = new();
         private readonly Dictionary<string, Task> _activeSlotWrites = new();
         private readonly object _writeLock = new();
         private readonly object _indexLock = new();
@@ -26,6 +28,9 @@ namespace Zombera.Core
 
         private string CurrentSlotId { get; set; }
         public event Action SaveListChanged;
+
+        /// <summary>Raised on every live instance when a slot is deleted or renamed away, whichever instance did it.</summary>
+        public event Action<string> SlotRemoved;
 
         public bool IsInitialized { get; private set; }
 
@@ -44,6 +49,7 @@ namespace Zombera.Core
                 _persistentDataPath = Application.persistentDataPath;
 
             IsInitialized = true;
+            RegisterLiveInstance();
             EnsureSaveFolderExists();
             LoadMetadataIndex();
         }
@@ -65,6 +71,12 @@ namespace Zombera.Core
             }
 
             FlushPendingWrites();
+            UnregisterLiveInstance();
+        }
+
+        private void OnDestroy()
+        {
+            UnregisterLiveInstance();
         }
 
         public void LoadGame(string slotId)
@@ -79,17 +91,23 @@ namespace Zombera.Core
 
         public void ApplySaveData(GameSaveData saveData)
         {
+            ApplySaveData(CurrentSlotId, saveData);
+        }
+
+        public void ApplySaveData(string slotId, GameSaveData saveData)
+        {
             // SaveManager handles pushing payloads to runtime managers.
             // SaveSystem caches the loaded data for downstream retrieval.
-            if (saveData == null) return;
+            if (saveData == null || string.IsNullOrWhiteSpace(slotId)) return;
 
-            if (!string.IsNullOrWhiteSpace(CurrentSlotId))
+            // A slot with no file was deleted or never saved; caching it would list a save that is not there.
+            if (!SlotExistsOnDisk(slotId)) return;
+
+            CurrentSlotId = slotId;
+            var cloned = CloneSaveData(saveData);
+            lock (_saveSlots)
             {
-                var cloned = CloneSaveData(saveData);
-                lock (_saveSlots)
-                {
-                    _saveSlots[CurrentSlotId] = cloned;
-                }
+                _saveSlots[slotId] = cloned;
             }
         }
     }

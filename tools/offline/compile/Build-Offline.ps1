@@ -85,7 +85,8 @@ $Targets = @(
     @{ Name = 'Zombera.World.City.Editor'; Template = 'Zombera.World.City.Editor.csproj'; Root = 'Assets\Editor\CityPipeline'; Asmdef = $null },
     @{ Name = 'Zombera.Editor';          Template = 'Zombera.Editor.csproj';          Root = 'Assets\Editor';                        Asmdef = $null },
     @{ Name = 'Zombera.Tests.Outbreak';  Template = 'Zombera.Tests.BathroomLayout.csproj'; Root = 'Assets\Tests\EditMode\Outbreak';  Asmdef = 'Zombera.Tests.Outbreak' },
-    @{ Name = 'Zombera.Tests.Traffic';   Template = 'Zombera.Tests.BathroomLayout.csproj'; Root = 'Assets\Tests\EditMode\Traffic';   Asmdef = 'Zombera.Tests.Traffic' }
+    @{ Name = 'Zombera.Tests.Traffic';   Template = 'Zombera.Tests.BathroomLayout.csproj'; Root = 'Assets\Tests\EditMode\Traffic';   Asmdef = 'Zombera.Tests.Traffic' },
+    @{ Name = 'Zombera.Tests.Save';      Template = 'Zombera.Tests.BathroomLayout.csproj'; Root = 'Assets\Tests\EditMode\Save';      Asmdef = 'Zombera.Tests.Save' }
 )
 
 $script:MsbuildNs = 'http://schemas.microsoft.com/developer/msbuild/2003'

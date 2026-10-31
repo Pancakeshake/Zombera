@@ -54,5 +54,15 @@ namespace Zombera.Core
             File.Move(tmpPath, path);
             return true;
         }
+
+        /// <summary>Replaces a save without rotating .bak, for edits that are not a new generation of the game state.</summary>
+        public static void RewriteKeepingBackup(string path, byte[] bytes)
+        {
+            var tmpPath = path + ".tmp";
+
+            File.WriteAllBytes(tmpPath, bytes);
+            if (File.Exists(path)) File.Replace(tmpPath, path, null);
+            else File.Move(tmpPath, path);
+        }
     }
 }

@@ -39,6 +39,11 @@ namespace Zombera.Core
                 return;
             }
 
+            lock (_saveSlots)
+            {
+                _unwrittenSlots[slotId] = cloned;
+            }
+
             var path = GetSaveFilePath(slotId);
 
             lock (_writeLock)
@@ -65,7 +70,10 @@ namespace Zombera.Core
                     }
 
                     if (success)
+                    {
+                        MarkWritten(slotId, cloned);
                         UpdateMetadataIndex();
+                    }
 
                     return success;
                 });
@@ -143,17 +151,28 @@ namespace Zombera.Core
             return cloned ?? new GameSaveData();
         }
 
-        private void WriteSaveToDisk(string slotId, GameSaveData saveData)
+        private bool WriteSaveToDisk(string slotId, GameSaveData saveData)
         {
             var path = GetSaveFilePath(slotId);
 
             try
             {
-                SaveFileCodec.TryWriteAtomic(path, SaveFileCodec.Serialize(saveData));
+                return SaveFileCodec.TryWriteAtomic(path, SaveFileCodec.Serialize(saveData));
             }
             catch (Exception e)
             {
                 Debug.LogError($"[SaveSystem] Failed to write save slot '{slotId}': {e.Message}");
+                return false;
+            }
+        }
+
+        // A newer save of the slot may have replaced this entry while the write ran; that one is still owed.
+        private void MarkWritten(string slotId, GameSaveData written)
+        {
+            lock (_saveSlots)
+            {
+                if (_unwrittenSlots.TryGetValue(slotId, out var latest) && ReferenceEquals(latest, written))
+                    _unwrittenSlots.Remove(slotId);
             }
         }
 
@@ -194,11 +213,14 @@ namespace Zombera.Core
             KeyValuePair<string, GameSaveData>[] pending;
             lock (_saveSlots)
             {
-                pending = _saveSlots.Where(pair => pair.Value != null).ToArray();
+                pending = _unwrittenSlots.ToArray();
             }
 
             foreach (var pair in pending)
-                WriteSaveToDisk(pair.Key, pair.Value);
+            {
+                if (WriteSaveToDisk(pair.Key, pair.Value))
+                    MarkWritten(pair.Key, pair.Value);
+            }
         }
     }
 }

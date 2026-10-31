@@ -117,6 +117,7 @@ namespace Zombera.Systems
             if (saveSystem != null && !saveSystem.IsInitialized) saveSystem.Initialize();
             if (itemSaveRegistry != null) itemSaveRegistry.Initialize();
 
+            SubscribeToSlotRemoval();
             EnsureDefaultProvidersPresent();
             RefreshProviders();
 
@@ -225,8 +226,24 @@ namespace Zombera.Systems
 
         public void Shutdown()
         {
+            if (saveSystem != null) saveSystem.SlotRemoved -= HandleSlotRemoved;
+
             if (!IsInitialized) return;
             IsInitialized = false;
+        }
+
+        private void SubscribeToSlotRemoval()
+        {
+            if (saveSystem == null) return;
+
+            saveSystem.SlotRemoved -= HandleSlotRemoved;
+            saveSystem.SlotRemoved += HandleSlotRemoved;
+        }
+
+        // Autosave targets ActiveSlotId, so a removed slot would come back. The next manual save picks a slot again.
+        private void HandleSlotRemoved(string slotId)
+        {
+            if (ActiveSlotId == slotId) ActiveSlotId = null;
         }
 
         public bool SaveGame(string slotId)
@@ -313,7 +330,7 @@ namespace Zombera.Systems
                     return false;
                 }
 
-                saveSystem.ApplySaveData(_deferredRestoreData);
+                saveSystem.ApplySaveData(slotId, _deferredRestoreData);
                 SetActiveSlot(slotId);
                 _hasDeferredRestore = true;
                 LastDeferredRestoreError = null;

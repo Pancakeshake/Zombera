@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Offline harness for SaveSystem. Links the real SaveSystem partials, codec, envelope and migration
+    plus the EditMode tests, and swaps UnityEngine and GameSaveData for shims. Never writes under Assets.
+    A/B against old code: -p:SaveSourceRoot=<tree holding Assets\01_Game\01_Core\Systems> -p:BaselineRun=true
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.SaveTests</RootNamespace>
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649;CS0414</NoWarn>
+    <SaveSourceRoot Condition="'$(SaveSourceRoot)' == ''">..\..\..</SaveSourceRoot>
+    <DefineConstants Condition="'$(BaselineRun)' == 'true'">$(DefineConstants);SAVE_BASELINE_RUN</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(SaveSourceRoot)\Assets\01_Game\01_Core\Systems\SaveSystem*.cs" Link="Linked\%(Filename)%(Extension)" />
+    <Compile Include="$(SaveSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\SaveFileCodec.cs" Link="Linked\SaveFileCodec.cs" />
+    <Compile Include="$(SaveSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\SaveEnvelope.cs" Link="Linked\SaveEnvelope.cs" />
+    <Compile Include="$(SaveSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\SaveMigrationService.cs" Link="Linked\SaveMigrationService.cs" />
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Managers\IGameSystem.cs" Link="Linked\IGameSystem.cs" />
+    <Compile Include="..\..\..\Assets\Tests\EditMode\Save\*.cs" Link="Linked\Tests\%(Filename)%(Extension)" />
+    <Compile Include="Shims\*.cs" />
+  </ItemGroup>
+
+</Project>
