@@ -70,6 +70,19 @@ namespace Zombera.World.Building.Navigation
         public static bool IsCarveOnlyCategory(BuildCategory category) =>
             category is BuildCategory.Barricade or BuildCategory.Trap or BuildCategory.Fortify;
 
+        /// <summary>
+        ///     Walkable rows (B3 `farm_plot`): no carve and no rebake at all, because the piece never blocks the
+        ///     NavMesh. Distinct from <see cref="IsCarveOnlyCategory"/>, which still creates an obstacle.
+        /// </summary>
+        public static bool IsPassableCategory(BuildCategory category) => category == BuildCategory.Farm;
+
+        /// <summary>Catalogue id -> passable row, without a caller-side catalogue lookup.</summary>
+        public static bool IsPassableDef(string defId) =>
+            !string.IsNullOrEmpty(defId) &&
+            BuildCatalog.TryGet(defId, out var def) &&
+            def != null &&
+            IsPassableCategory(def.Category);
+
         /// <summary>Catalogue id -> footprint at the pose; false when the def is unknown.</summary>
         public static bool TryFromDef(
             string defId,

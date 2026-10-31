@@ -1,11 +1,12 @@
-// Payload of PlayerPlacementHost.PlacementConfirmed: what B2b needs to create the site and post the job.
+// Payload of PlayerPlacementHost.PlacementConfirmed: the confirmed pose other listeners observe.
 using Zombera.Building;
 
 namespace Zombera.World.Placement
 {
     /// <summary>
-    /// One player-confirmed placement. The host raises this and does nothing else with it - no final
-    /// piece is instantiated and no build job is posted here (PLAN §5.4 commit is B2b's).
+    /// One player-confirmed placement, raised before the host commits it. B3's commit path
+    /// (PlayerPlacementHost.Commit.cs) creates the site and posts the build job; this event stays the
+    /// read-only notification for HUD/telemetry listeners.
     /// </summary>
     public readonly struct PlacementConfirmed
     {

@@ -9,6 +9,9 @@ namespace Zombera.Building
         Fortify = 3,
         Station = 4,
         Storage = 5,
-        Claim = 6
+        Claim = 6,
+
+        /// <summary>Farming rows (B3, approved). Appended so no serialized category value moves.</summary>
+        Farm = 7
     }
 }

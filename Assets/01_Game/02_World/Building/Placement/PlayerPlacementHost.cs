@@ -1,10 +1,12 @@
-// Player placement host (B2a). Wraps the pure core: camera ray -> snap -> validate -> ghost -> confirm
-// event. It instantiates NO final piece and posts NO job (that is B2b's commit path).
+// Player placement host (B3). Wraps the pure core: camera ray -> snap -> validate -> ghost -> confirm ->
+// site commit + build job. The ghost is the only collider-disabled view; the committed site is a real piece.
 using System;
 using UnityEngine;
 using Zombera.Building;
+using Zombera.BuildingSystem;
 using Zombera.Core;
 using Zombera.Systems;
+using Zombera.World.Building.Streaming;
 using Zombera.World.CityPipeline.WorldBuilder.Tiles;
 
 namespace Zombera.World.Placement
@@ -12,18 +14,18 @@ namespace Zombera.World.Placement
     /// <summary>
     /// The player's own build ghost: it follows the cursor, snaps through the core
     /// <see cref="PlacementGrid"/>/<see cref="SocketModel"/>, validates with <see cref="PlacementValidator"/>
-    /// and raises <see cref="PlacementConfirmed"/> when the player commits.
+    /// and commits a construction site when the player confirms.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// DISABLED BY DEFAULT ON PURPOSE. The live Easy Build radial bridge still reads the B key directly
-    /// (r7 §4) until phase B-1b deletes it, so this component must never consume B or open a second build
-    /// mode before then. <c>_enablePlayerPlacement</c> is false, which disables the component in Awake:
-    /// no Update, no input read, no ghost.
+    /// Build mode is the host's own state and its ONLY writer is <see cref="BuildModeState.SetActive"/>: the
+    /// existing suspended-input/HUD/cursor paths already read that type, so enabling placement needs no second
+    /// flag anywhere else. The host exits the mode when disabled or when the session leaves an allowed state.
     /// </para>
     /// <para>
-    /// Partial layout: ghost instance/material/tint (.Ghost), rebindable input + wheel (.Input),
-    /// camera ray/snap/socket mating (.Snap), validator call + result publishing (.Validate).
+    /// Partial layout: ghost instance/material/tint (.Ghost), rebindable input + wheel + hotkeys (.Input),
+    /// camera ray/snap/socket mating (.Snap), validator call + result publishing (.Validate), and the site
+    /// commit path (.Commit).
     /// </para>
     /// </remarks>
     [AddComponentMenu("Zombera/Building/Player Placement Host")]
@@ -34,10 +36,10 @@ namespace Zombera.World.Placement
         private const float ReferenceRetrySeconds = 1f;
 
         [Header("Enable")]
-        [Tooltip("OFF by default. The live Easy Build radial bridge still reads B directly until B-1b; turning " +
-                 "this on opens a second build mode, so keep it off in scenes that still run that bridge.")]
+        [Tooltip("ON by default in B3: the Easy Build bridge that owned B was deleted in B-1b, so this host is " +
+                 "the only build mode. Turn off only to park placement in a scene.")]
         [SerializeField]
-        private bool _enablePlayerPlacement = false;
+        private bool _enablePlayerPlacement = true;
 
         [SerializeField] [Tooltip("Catalogue id selected when build mode opens.")]
         private string _defaultPieceId = "wall";
@@ -119,6 +121,7 @@ namespace Zombera.World.Placement
         private bool _hasObservedState;
         private float _nextCameraLookupTime;
         private float _nextInputLookupTime;
+        private float _nextCatalogLookupTime;
         private bool _loggedMissingVisual;
         private bool _loggedGhostLayerFixup;
 
@@ -219,6 +222,7 @@ namespace Zombera.World.Placement
             }
 
             ObserveWorldState();
+            EnsureWorldTileCatalog();
             HandleBuildInput();
 
             if (!_buildModeActive)
@@ -243,8 +247,10 @@ namespace Zombera.World.Placement
             }
 
             _buildModeActive = true;
+            BuildModeState.SetActive(true);
             RebuildGhost();
             BuildModeChanged?.Invoke(true);
+            CoreEventBus.Instance?.Publish(new BuildModeChangedEvent(true, this));
             return true;
         }
 
@@ -256,9 +262,11 @@ namespace Zombera.World.Placement
             }
 
             _buildModeActive = false;
+            BuildModeState.SetActive(false);
             DestroyGhost();
             ClearPose();
             BuildModeChanged?.Invoke(false);
+            CoreEventBus.Instance?.Publish(new BuildModeChangedEvent(false, this));
         }
 
         public void ToggleBuildMode()
@@ -361,7 +369,8 @@ namespace Zombera.World.Placement
 
             if (_worldTileCatalog == null)
             {
-                _worldTileCatalog = FindFirstObjectByType<WorldTileCatalog>(FindObjectsInactive.Include);
+                _worldTileCatalog = StructureStreamResolver.FindPreferredCatalog();
+                _nextCatalogLookupTime = Time.unscaledTime + ReferenceRetrySeconds;
             }
 
             if (_worldCamera == null)
@@ -473,6 +482,39 @@ namespace Zombera.World.Placement
 
             _nextCameraLookupTime = Time.unscaledTime + ReferenceRetrySeconds;
             _worldCamera = Camera.main;
+        }
+
+        /// <summary>
+        ///     Re-resolves the tile catalog when the one adopted in Awake turned out to be the empty duplicate.
+        ///     World carries two catalogs, so the first one found is not necessarily the live one. Throttled,
+        ///     and it stops as soon as a configured catalog with tiles answers.
+        /// </summary>
+        private void EnsureWorldTileCatalog()
+        {
+            if (_worldTileCatalog != null &&
+                StructureStreamResolver.HasConfiguredSession(_worldTileCatalog) &&
+                _worldTileCatalog.Count > 0)
+            {
+                return;
+            }
+
+            if (Time.unscaledTime < _nextCatalogLookupTime)
+            {
+                return;
+            }
+
+            _nextCatalogLookupTime = Time.unscaledTime + ReferenceRetrySeconds;
+            var candidate = StructureStreamResolver.FindPreferredCatalog();
+            if (candidate == null || ReferenceEquals(candidate, _worldTileCatalog))
+            {
+                return;
+            }
+
+            _worldTileCatalog = candidate;
+            _placementWorld?.DetachOccupancyTracking();
+            _placementWorld = new UnityPlacementWorld(candidate, BuildWorldSettings());
+            _placementWorld.AttachOccupancyTracking();
+            _placementWorld.InvalidateTerrain();
         }
     }
 }

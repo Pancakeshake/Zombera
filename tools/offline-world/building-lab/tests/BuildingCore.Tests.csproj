@@ -25,6 +25,14 @@
     </Compile>
   </ItemGroup>
 
+  <!-- The Unity-free adopt rules live with the stream host (02_World/Building), so they are linked
+       explicitly. Everything they touch (StructureRecord/State/Id) is already in the Core glob above. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\..\Assets\01_Game\02_World\Building\Streaming\StructureAdoptRules.cs">
+      <Link>Linked\Building\Streaming\StructureAdoptRules.cs</Link>
+    </Compile>
+  </ItemGroup>
+
   <!-- The board's handler seam and its value types, so the four construction handlers compile here.
        Only the Unity-free job files are linked; JobBoard itself stays out of this project. -->
   <ItemGroup>

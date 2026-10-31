@@ -92,6 +92,15 @@ namespace Zombera.World.Placement
             _candidateSockets = null;
         }
 
+        /// <summary>B3 seam: the bootstrap hands over the authored URP transparent ghost material.</summary>
+        public void SetGhostMaterialAsset(Material material)
+        {
+            if (material != null)
+            {
+                _ghostMaterialAsset = material;
+            }
+        }
+
         /// <summary>Releases the runtime fallback material (the assigned asset is never ours to destroy).</summary>
         private void DestroyRuntimeGhostMaterial()
         {

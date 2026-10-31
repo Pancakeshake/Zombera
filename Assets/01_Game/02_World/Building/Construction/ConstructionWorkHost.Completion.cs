@@ -7,7 +7,6 @@ using UnityEngine;
 using Zombera.Building;
 using Zombera.BuildingSystem;
 using Zombera.Inventory;
-using Zombera.World.Building.Navigation;
 
 namespace Zombera.World.Building.Construction
 {
@@ -63,6 +62,13 @@ namespace Zombera.World.Building.Construction
 
             AttachWorld(record, def, piece, root, jobType, workerId);
 
+            // A build is the record's FIRST transition to a live, complete piece; upgrade and repair are not.
+            // A save/tile load raises the same event from StructureTileStreamHost.
+            if (jobType == ConstructionJobType.Build)
+            {
+                StructureLifecycle.RaisePlaced(record.StructureId, record.DefId);
+            }
+
             if (_logLifecycle)
             {
                 Debug.Log("[ConstructionWork] piece#" + id + " " + jobType + " complete tier=" + record.Tier, this);
@@ -83,12 +89,9 @@ namespace Zombera.World.Building.Construction
             }
 
             var position = root.transform.position;
-            var yawDegrees = root.transform.eulerAngles.y;
-            if (StructureFootprint.TryFromDef(def, position, yawDegrees, out var footprint))
-            {
-                StructureNavMeshHost.Instance?.TrackComplete(
-                    record.StructureId.Value, root, record.DefId, def.Category, footprint, record.Opened);
-            }
+
+            // §5.4 player-piece branch: colliders/layer, carve lease or rebake, and the session registry.
+            PlayerStructureFixup.ApplyComplete(record, root, position);
 
             StructurePerceptionHost.AttachToPiece(root, def);
 
@@ -118,8 +121,9 @@ namespace Zombera.World.Building.Construction
             _stationPort.Unregister(record);
 
             // Release the NavMesh lease before the root goes away: Release still needs the lease, and a
-            // Destroyed event would only add a TrackBroken rebake for a piece that no longer exists.
-            StructureNavMeshHost.Instance?.Release(id);
+            // Destroyed event would only add a TrackBroken rebake for a piece that no longer exists. The
+            // fixup also drops the registry entry; the lifecycle event says the RECORD was deleted.
+            PlayerStructureFixup.Release(record.StructureId);
             if (root != null)
             {
                 StructurePerceptionHost.Instance?.DetachStructure(root);
@@ -128,6 +132,7 @@ namespace Zombera.World.Building.Construction
 
             _records.Remove(id);
             _persistedIds.Remove(id);
+            StructureLifecycle.RaiseRemoved(record.StructureId, record.DefId);
 
             if (_logLifecycle)
             {

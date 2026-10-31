@@ -119,7 +119,6 @@ namespace Zombera.UI
         [SerializeField] private Color buildControlsPopupTextColor = new(0.92f, 0.94f, 0.96f, 0.98f);
         [SerializeField] [Min(10f)] private float buildControlsPopupFontSize = 16f;
         [SerializeField] private bool showBuildHeightButtons = true;
-        [SerializeField] [Min(0.05f)] private float buildHeightStepMeters = 0.25f;
         [SerializeField] [TextArea(3, 8)]
         private string buildControlsPopupText =
             "Build Controls\nLMB Place\nR / Mouse Wheel Rotate\n1-9 Select Item\nEsc Cancel";

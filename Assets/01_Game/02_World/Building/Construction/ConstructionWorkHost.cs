@@ -57,6 +57,11 @@ namespace Zombera.World.Building.Construction
         private float _nextRegisterAttemptAt;
         private bool _registered;
 
+        private static ConstructionWorkHost _instance;
+
+        /// <summary>The session's live construction host; null before a world session creates one.</summary>
+        public static ConstructionWorkHost Instance => _instance;
+
         /// <summary>True once all four handlers are registered on the live board.</summary>
         public bool IsRegistered => _registered;
 
@@ -65,12 +70,17 @@ namespace Zombera.World.Building.Construction
 
         private void OnEnable()
         {
+            _instance = this;
             _baseStorage ??= new BaseStorageNetwork(InventoryRuntime.Registry);
             _stationPort ??= NullStructureStationPort.Instance;
             TryRegisterHandlers();
         }
 
-        private void OnDisable() => UnregisterHandlers();
+        private void OnDisable()
+        {
+            if (_instance == this) _instance = null;
+            UnregisterHandlers();
+        }
 
         private void Update()
         {

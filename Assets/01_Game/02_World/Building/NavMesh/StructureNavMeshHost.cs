@@ -198,6 +198,27 @@ namespace Zombera.World.Building.Navigation
         }
 
         /// <summary>
+        ///     A walkable piece (B3 Farm rows): no carve, no bake, no blocker layer. It releases whatever
+        ///     mechanism the piece had before, so a row re-categorised to Farm cannot leave a stale carve.
+        /// </summary>
+        public void TrackPassable(long structureId, GameObject root, in StructureFootprint footprint)
+        {
+            if (root == null || structureId == 0L) return;
+
+            var lease = GetOrCreate(structureId, root, footprint);
+            lease.Permanent = false;
+            lease.IsGate = false;
+            lease.Category = BuildCategory.Farm;
+            lease.Footprint = footprint;
+            CancelPendingRebake(lease);
+            lease.RebakeSettled = false;
+            ClearBlockerLayer(lease);
+            DestroyCarve(lease);
+
+            if (_logLifecycle) LogPiece(lease, "passable");
+        }
+
+        /// <summary>
         ///     A piece reached Complete. Permanent pieces become blockers on layer 7 and ask for a region
         ///     rebake; the small destructible categories stay carve-only; a gate hands over to GateLinkHost.
         /// </summary>
@@ -214,6 +235,12 @@ namespace Zombera.World.Building.Navigation
             var lease = GetOrCreate(structureId, root, footprint);
             lease.Category = category;
             lease.Footprint = footprint;
+
+            if (StructureFootprint.IsPassableDef(defId))
+            {
+                TrackPassable(structureId, root, footprint);
+                return;
+            }
 
             if (StructureFootprint.IsGateDef(defId))
             {

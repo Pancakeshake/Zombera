@@ -34,11 +34,12 @@ namespace Zombera.Tests.Building
         }
 
         [Test]
-        public void BuildCategory_HasTheSevenPlannedMembers()
+        public void BuildCategory_HasTheEightMembers_FarmAppended()
         {
-            Assert.That(Enum.GetValues(typeof(BuildCategory)).Length, Is.EqualTo(7));
+            Assert.That(Enum.GetValues(typeof(BuildCategory)).Length, Is.EqualTo(8));
             Assert.That((int)BuildCategory.Structure, Is.EqualTo(0));
             Assert.That((int)BuildCategory.Claim, Is.EqualTo(6));
+            Assert.That((int)BuildCategory.Farm, Is.EqualTo(7));
         }
 
         [Test]

@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e0cb50907bb14a6aa3c075902c1586ea, type: 3}
+  m_Name: PlacementPieceVisualCatalog
+  m_EditorClassIdentifier: Zombera.World::Zombera.World.Placement.PlacementPieceVisualCatalog
+  _entries:
+  - _defId: claim_flag
+    _prefab: {fileID: 5652059505024507560, guid: 8cdf2ed2f5bd2834fbda644771a814c8, type: 3}
+  - _defId: wall
+    _prefab: {fileID: 1503564772369281499, guid: a6d5614d4d9b59649abfe4e06977ba7f, type: 3}
+  - _defId: gate_small
+    _prefab: {fileID: 7069611350467817290, guid: 94f0eda4dc68551449a92671ed970a7e, type: 3}
+  - _defId: barricade_planks
+    _prefab: {fileID: 6020013911551426484, guid: a0e1e99adad06a943a07c7a8671a2993, type: 3}
+  - _defId: workbench
+    _prefab: {fileID: 2542308902751345572, guid: 368b74af635f41345a3b6a4c0340728c, type: 3}
+  - _defId: storage_crate
+    _prefab: {fileID: 6512497960157369147, guid: c3b0be5486fed394494796619031050b, type: 3}
+  _ghostMaterial: {fileID: 2100000, guid: 61612e68ccdb16c439df4122c4066e5a, type: 2}

@@ -33,6 +33,7 @@ namespace Zombera.Building
             var defs = new List<BuildPieceDef>(32);
             AddStructural(defs);
             AddStationsAndStorage(defs);
+            AddFarming(defs);
             Definitions = defs.ToArray();
             Ids = BuildIds(Definitions);
             ById = new Dictionary<string, BuildPieceDef>(Definitions.Length, StringComparer.Ordinal);
@@ -144,7 +145,9 @@ namespace Zombera.Building
 
         private static Dictionary<BuildCategory, BuildPieceDef[]> BuildCategoryMap(BuildPieceDef[] defs)
         {
-            var lists = new List<BuildPieceDef>[7];
+            // One slot per BuildCategory member. Farm was appended in B3, so the count is 8; the loop below
+            // indexes by (int)category and would throw on any later member without a slot here.
+            var lists = new List<BuildPieceDef>[8];
             for (var i = 0; i < lists.Length; i++)
             {
                 lists[i] = new List<BuildPieceDef>();

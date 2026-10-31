@@ -15,15 +15,15 @@ namespace Zombera.Tests.Building
             "barricade_sandbag", "spike_trap", "barbed_wire", "noise_trap", "wall_plate",
             "window_boards", "door_barricade", "campfire", "workbench", "forge", "sewing_table",
             "chem_bench", "sawhorse", "ammo_press", "cooking_stove", "storage_crate", "storage_shelf",
-            "locker", "stash"
+            "locker", "stash", "farm_plot", "rain_barrel", "rain_tank", "generator"
         };
 
         [Test]
-        public void Count_IsTheThirtyTwoPlannedPieces()
+        public void Count_IsTheThirtySixPlannedPieces()
         {
-            Assert.That(BuildCatalog.Count, Is.EqualTo(32));
-            Assert.That(BuildCatalog.All.Count, Is.EqualTo(32));
-            Assert.That(BuildCatalog.AllIds.Count, Is.EqualTo(32));
+            Assert.That(BuildCatalog.Count, Is.EqualTo(36));
+            Assert.That(BuildCatalog.All.Count, Is.EqualTo(36));
+            Assert.That(BuildCatalog.AllIds.Count, Is.EqualTo(36));
         }
 
         [Test]
@@ -78,12 +78,13 @@ namespace Zombera.Tests.Building
             Assert.That(BuildCatalog.GetByCategory(BuildCategory.Barricade).Count, Is.EqualTo(2));
             Assert.That(BuildCatalog.GetByCategory(BuildCategory.Trap).Count, Is.EqualTo(3));
             Assert.That(BuildCatalog.GetByCategory(BuildCategory.Fortify).Count, Is.EqualTo(3));
-            Assert.That(BuildCatalog.GetByCategory(BuildCategory.Station).Count, Is.EqualTo(8));
-            Assert.That(BuildCatalog.GetByCategory(BuildCategory.Storage).Count, Is.EqualTo(4));
+            Assert.That(BuildCatalog.GetByCategory(BuildCategory.Station).Count, Is.EqualTo(9));
+            Assert.That(BuildCatalog.GetByCategory(BuildCategory.Storage).Count, Is.EqualTo(6));
             Assert.That(BuildCatalog.GetByCategory(BuildCategory.Claim).Count, Is.EqualTo(1));
+            Assert.That(BuildCatalog.GetByCategory(BuildCategory.Farm).Count, Is.EqualTo(1));
 
             var total = 0;
-            for (var category = BuildCategory.Structure; category <= BuildCategory.Claim; category++)
+            for (var category = BuildCategory.Structure; category <= BuildCategory.Farm; category++)
             {
                 total += BuildCatalog.GetByCategory(category).Count;
             }
@@ -185,7 +186,12 @@ namespace Zombera.Tests.Building
                 var def = BuildCatalog.Get(i);
                 if (def.StationTypeId == null)
                 {
-                    Assert.That(def.Category, Is.Not.EqualTo(BuildCategory.Station), def.Id + " is a station without a type id");
+                    // B3's `generator` is a Station row deliberately WITHOUT a station type (approved
+                    // farming/generator rows): it places and builds but registers with Crafting as nothing.
+                    Assert.That(
+                        def.Id == "generator" || def.Category != BuildCategory.Station,
+                        Is.True,
+                        def.Id + " is a station without a type id");
                     continue;
                 }
 
@@ -208,7 +214,14 @@ namespace Zombera.Tests.Building
                 var def = BuildCatalog.Get(i);
                 if (def.ContainerTypeId == null)
                 {
-                    Assert.That(def.Category, Is.Not.EqualTo(BuildCategory.Storage), def.Id + " is storage without a container type");
+                    // The B3 rain barrels/tank are Storage rows deliberately WITHOUT a container: they hold
+                    // water for farming later, not Inventory stacks. ConstructionWorkHost skips container
+                    // creation for them, and the placement validator never reads ContainerTypeId.
+                    Assert.That(
+                        def.Id == "rain_barrel" || def.Id == "rain_tank" ||
+                        def.Category != BuildCategory.Storage,
+                        Is.True,
+                        def.Id + " is storage without a container type");
                     continue;
                 }
 

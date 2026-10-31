@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Building;
+using Zombera.Core;
 
 namespace Zombera.World.Building
 {
@@ -30,6 +31,44 @@ namespace Zombera.World.Building
         public static bool TryGetTile(int tileX, int tileZ, out StructureTileRecord record)
         {
             return _store.TryGet(tileX, tileZ, out record);
+        }
+
+        /// <summary>
+        ///     The tile record for this coordinate, created if the cache has none. The placement commit uses
+        ///     this so a fresh piece is in the save/stream hand-off before the first job tick; without it the
+        ///     provider's snapshot would never see a tile that only existed as a live marker.
+        /// </summary>
+        public static StructureTileRecord GetOrAddTile(int tileX, int tileZ)
+        {
+            return _store.GetOrAdd(tileX, tileZ, ResolveWorldSeed());
+        }
+
+        /// <summary>Largest structure id currently cached; 0 when empty. Id allocation starts above it.</summary>
+        public static long MaxStructureId()
+        {
+            var max = 0L;
+            var tiles = _store.GetTiles();
+            for (var i = 0; i < tiles.Length; i++)
+            {
+                var structures = tiles[i].Structures;
+                for (var j = 0; j < structures.Count; j++)
+                {
+                    var record = structures[j];
+                    if (record != null && record.StructureId.Value > max) max = record.StructureId.Value;
+                }
+            }
+
+            return max;
+        }
+
+        private static int ResolveWorldSeed()
+        {
+            if (ProceduralWorldSession.IsActive && ProceduralWorldSession.WorldSeed != 0)
+            {
+                return ProceduralWorldSession.WorldSeed;
+            }
+
+            return WorldSeedFallback.RegisteredSeed;
         }
 
         /// <summary>Clears and fills <paramref name="buffer" /> with one tile's structures.</summary>

@@ -95,9 +95,13 @@ namespace Zombera.World.Placement
         public static bool IsStateAllowed(GameState state) =>
             state == GameState.LoadingWorld || state == GameState.Playing || state == GameState.Paused;
 
-        /// <summary>#2 A tile at the point exists and is at least ContentReady.</summary>
+        /// <summary>
+        ///     #2 A tile at the point exists and is ready for player structures. Readiness is the one pure rule
+        ///     (TerrainReady and above), because a loaded world stops at TerrainReady by design.
+        /// </summary>
         public bool TileReady(Vec3 position) =>
-            TryResolveTile(position, out var info) && info.State >= WorldTileState.ContentReady;
+            TryResolveTile(position, out var info) &&
+            StructureTileStateRule.IsReadyForStructures((int)info.State);
 
         /// <summary>#3 Terrain slope, read from TerrainData's interpolated normal.</summary>
         public float SlopeDegreesAt(float x, float z) =>

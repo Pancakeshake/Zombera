@@ -44,13 +44,13 @@ namespace Zombera.World.Building.Streaming
         private void HandleLiveBreak(SpawnedPiece piece)
         {
             piece.Killed = true;
+            StructureRegistryHost.Unregister(piece.Record.StructureId);
             if (!StructureBreakRules.MarkBroken(piece.Record)) return;
 
             var navHost = StructureNavMeshHost.Instance;
             if (navHost == null || !piece.HasFootprint || piece.Root == null) return;
 
             navHost.TrackBroken(piece.StructureId, piece.Root, piece.Footprint);
-            piece.NavTracked = true;
 
             if (_logSpawns)
                 Debug.Log("[StructureStream] piece#" + piece.StructureId + " broken live -> rebake", this);

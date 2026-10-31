@@ -99,7 +99,6 @@ namespace Zombera.World.Building.Streaming
             var piece = new SpawnedPiece
             {
                 StructureId = structureId,
-                Category = BuildCatalog.TryGet(record.DefId, out var def) ? def.Category : BuildCategory.Structure,
                 Record = record,
                 Root = instance,
                 Marker = marker,
@@ -137,11 +136,7 @@ namespace Zombera.World.Building.Streaming
 
         private void ApplyNavState(SpawnedPiece piece, StructureRecord record, Vector3 position)
         {
-            var navHost = StructureNavMeshHost.Instance;
-            if (navHost == null) return;
-
-            if (!StructureFootprint.TryFromDef(record.DefId, position, record.YawDeg, out var footprint) &&
-                !StructureFootprint.TryFromColliders(piece.Root, out footprint))
+            if (!PlayerStructureFixup.TryResolveFootprint(record, piece.Root, position, out var footprint))
             {
                 return;
             }
@@ -149,23 +144,16 @@ namespace Zombera.World.Building.Streaming
             piece.Footprint = footprint;
             piece.HasFootprint = true;
 
-            switch (record.State)
+            // The fixup owns the §5.4/§5.7 mechanics (site carve, complete layer-7 + rebake, passable rows)
+            // and feeds the session's StructureRegistryHost on the way through.
+            PlayerStructureFixup.ApplyRestored(record, piece.Root, position, footprint);
+
+            // Load registration: a Complete record that becomes a live piece raises Placed, exactly as a build
+            // completion does. Streaming OUT is not a removal, so the cache record changes nothing here.
+            if (record.State == StructureState.Complete)
             {
-                case StructureState.Broken:
-                    navHost.TrackBroken(piece.StructureId, piece.Root, footprint);
-                    break;
-
-                case StructureState.Complete:
-                    navHost.TrackComplete(
-                        piece.StructureId, piece.Root, record.DefId, piece.Category, footprint, record.Opened);
-                    break;
-
-                default:
-                    navHost.TrackSite(piece.StructureId, piece.Root, footprint);
-                    break;
+                StructureLifecycle.RaisePlaced(record.StructureId, record.DefId);
             }
-
-            piece.NavTracked = true;
         }
 
         // ------------------------------------------------------------------ despawn
@@ -198,8 +186,6 @@ namespace Zombera.World.Building.Streaming
 
         private void WriteBackAndRelease(TileContent content)
         {
-            var navHost = StructureNavMeshHost.Instance;
-
             for (var i = 0; i < content.Pieces.Count; i++)
             {
                 var piece = content.Pieces[i];
@@ -208,8 +194,9 @@ namespace Zombera.World.Building.Streaming
                 UnsubscribeBreak(piece);
 
                 // Released even when the GameObject is already gone: a lease left behind would keep a
-                // pending rebake (and its retry sweep) alive for a piece that no longer exists.
-                if (piece.NavTracked) navHost?.Release(piece.StructureId);
+                // pending rebake (and its retry sweep) alive for a piece that no longer exists. The release
+                // also drops the registry entry - streaming out is NOT a lifecycle Removed event.
+                PlayerStructureFixup.Release(piece.Record.StructureId);
 
                 if (piece.Root == null)
                 {

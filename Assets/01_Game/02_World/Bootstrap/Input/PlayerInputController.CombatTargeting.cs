@@ -41,8 +41,11 @@ namespace Zombera.Systems
                                      && TryReadPrimaryMouseState(out var leftPressed, out _, out _)
                                      && leftPressed
                                      && !pointerOverUi;
-            var rKeyThisFrame = WasActionPressedThisFrame(InputActionNameReload)
-                                || (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame);
+            // R is ALSO the B3 default for BuildRotate. While build mode is open the raw Keyboard read must
+            // be gated as well as the action: rebinding BuildRotate cannot stop a direct rKey read (PLAN §5.5).
+            var rKeyThisFrame = !BuildModeState.IsActive
+                                && (WasActionPressedThisFrame(InputActionNameReload)
+                                    || (Keyboard.current != null && Keyboard.current.rKey.wasPressedThisFrame));
 
             if (TryResolveClickedHostileTarget(rightClickThisFrame, leftClickThisFrame, out var preferredTarget)
                 && TryHandleHostileTargetEngagement(preferredTarget))

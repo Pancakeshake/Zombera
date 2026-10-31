@@ -58,12 +58,10 @@ namespace Zombera.World.Building.Streaming
         private sealed class SpawnedPiece
         {
             public long StructureId;
-            public BuildCategory Category;
             public StructureRecord Record;
             public GameObject Root;
             public PlayerStructure Marker;
             public IStructureGateState Gate;
-            public bool NavTracked;
             public bool HpRestored;
             public StructureFootprint Footprint;
             public bool HasFootprint;
@@ -86,14 +84,26 @@ namespace Zombera.World.Building.Streaming
         private readonly HashSet<string> _missingPrefabDefIds = new(StringComparer.Ordinal);
         private readonly List<StructureRecord> _recordBuffer = new(16);
         private readonly List<StructureRecord> _providerRecordBuffer = new(16);
+        private readonly List<StructureTileRecord> _cacheTileBuffer = new(8);
         private readonly List<WorldTileCoord> _tileBuffer = new(8);
         private readonly List<WorldTileInfo> _tileInfoBuffer = new(16);
+
+        private const float CacheRetryWindowSeconds = 120f;
+
+        private static StructureTileStreamHost _instance;
 
         private IPlayerStructurePrefabResolver _prefabResolverOverride;
         private StreamingNavMeshTileService _registeredService;
         private bool _providerRegistered;
         private bool _subscribedToGameplayEvents;
+        private bool _subscribedToStateChanges;
         private float _nextProviderAttemptAt;
+        private float _nextStreamResolveAt;
+        private float _nextCacheSpawnAt;
+        private float _cacheRetryUntil;
+
+        /// <summary>The session's live host; null when no stream host exists (the placement commit then skips adoption).</summary>
+        public static StructureTileStreamHost Instance => _instance;
 
         /// <summary>Pieces currently spawned (diagnostics).</summary>
         public int SpawnedPieceCount => _piecesById.Count;
@@ -103,6 +113,7 @@ namespace Zombera.World.Building.Streaming
 
         private void OnEnable()
         {
+            _instance = this;
             ResolveStream();
             if (_tileStream == null)
             {
@@ -115,6 +126,12 @@ namespace Zombera.World.Building.Streaming
             SubscribeTileStream();
             TryRegisterContentProvider();
 
+            // The save cache is filled by the save system AFTER the tiles announce TerrainReady, so the
+            // catch-up below is retried for a bounded window rather than read once. Without this, a loaded
+            // save's pieces would wait for the next tile unload to appear.
+            _cacheRetryUntil = Time.unscaledTime + CacheRetryWindowSeconds;
+            _nextCacheSpawnAt = 0f;
+
             // A host enabled after the stream already applied tiles would otherwise wait for the next
             // ContentReady transition, which may never come for a tile that is already live.
             SpawnAlreadyAppliedTiles();
@@ -122,6 +139,7 @@ namespace Zombera.World.Building.Streaming
 
         private void OnDisable()
         {
+            if (_instance == this) _instance = null;
             UnsubscribeTileStream();
             UnregisterContentProvider();
             DespawnAllTiles();
@@ -129,6 +147,9 @@ namespace Zombera.World.Building.Streaming
 
         private void Update()
         {
+            ResolveStreamWhenConfigured();
+            RetryCachedTiles();
+
             if (!_registerAsNavMeshContentProvider) return;
             if (_providerRegistered && _registeredService != null) return;
             if (_tileStream == null) return;
@@ -153,11 +174,36 @@ namespace Zombera.World.Building.Streaming
         private void ResolveStream()
         {
             if (_tileStream != null) return;
-            _tileStream = WorldTileStreamSourceUtility.FindBridge();
+            _tileStream = StructureStreamResolver.FindPreferredSource(null);
+        }
+
+        /// <summary>
+        ///     A host enabled before WorldBuilderService.Configure ran would otherwise subscribe to a catalog
+        ///     with no session. Throttled to once a second and only while the current source is unconfigured.
+        /// </summary>
+        private void ResolveStreamWhenConfigured()
+        {
+            if (StructureStreamResolver.HasConfiguredSession(_tileStream)) return;
+            if (!StructureWorldGate.IsAllowed) return;
+            if (Time.unscaledTime < _nextStreamResolveAt) return;
+
+            _nextStreamResolveAt = Time.unscaledTime + 1f;
+            var candidate = StructureStreamResolver.FindPreferredSource(_tileStream);
+            if (candidate == null || candidate == _tileStream) return;
+
+            UnsubscribeTileStream();
+            _tileStream = candidate;
+            SubscribeTileStream();
+            SpawnAlreadyAppliedTiles();
         }
 
         private void SubscribeTileStream()
         {
+            if (_tileStream == null) return;
+
+            // BOTH paths are kept. TileAppliedForGameplay is the gameplay event (ContentReady); the state
+            // transitions also carry TerrainReady, which is where a LOADED world stops by design. Spawning
+            // is deduped by _tiles, so a tile crossing both ContentReady and a later stage spawns once.
             var gameplayEvents = WorldTileStreamSourceUtility.AsGameplayEvents(_tileStream);
             _subscribedToGameplayEvents = gameplayEvents != null;
 
@@ -165,11 +211,9 @@ namespace Zombera.World.Building.Streaming
             {
                 gameplayEvents.TileAppliedForGameplay += HandleTileAppliedForGameplay;
             }
-            else
-            {
-                // Legacy/second-party stream sources expose only the transition event.
-                _tileStream.TileStateChanged += HandleTileStateChanged;
-            }
+
+            _tileStream.TileStateChanged += HandleTileStateChanged;
+            _subscribedToStateChanges = true;
 
             _tileStream.BeforeTileReset += HandleBeforeTileReset;
         }
@@ -183,24 +227,31 @@ namespace Zombera.World.Building.Streaming
                 var gameplayEvents = WorldTileStreamSourceUtility.AsGameplayEvents(_tileStream);
                 if (gameplayEvents != null) gameplayEvents.TileAppliedForGameplay -= HandleTileAppliedForGameplay;
             }
-            else
+
+            if (_subscribedToStateChanges)
             {
                 _tileStream.TileStateChanged -= HandleTileStateChanged;
             }
 
             _tileStream.BeforeTileReset -= HandleBeforeTileReset;
             _subscribedToGameplayEvents = false;
+            _subscribedToStateChanges = false;
         }
 
+        /// <summary>
+        ///     A tile reaching TerrainReady (the loaded-world stage) or any later stage spawns its saved
+        ///     pieces. It never advances a tile's state to get here.
+        /// </summary>
         private void HandleTileStateChanged(WorldTileTransition transition)
         {
-            if (transition.Current != WorldTileState.ContentReady) return;
+            if (!StructureTileStateRule.IsReadyForStructures((int)transition.Current)) return;
             HandleTileAppliedForGameplay(transition.Tile);
         }
 
         private void HandleTileAppliedForGameplay(WorldTileInfo tile)
         {
             if (!StructureWorldGate.IsAllowed) return;
+            if (!StructureTileStateRule.IsReadyForStructures((int)tile.State)) return;
             if (tile.WorldRectXZ.width <= 0f || tile.WorldRectXZ.height <= 0f) return;
 
             TryRegisterContentProvider();
@@ -216,23 +267,61 @@ namespace Zombera.World.Building.Streaming
             DespawnTile(tile.Coord);
         }
 
-        /// <summary>Catches up tiles that reached ContentReady before this host was enabled.</summary>
+        /// <summary>
+        ///     Catches up tiles this host missed. The threshold is TerrainReady, not ContentReady: a loaded
+        ///     world is adopted at TerrainReady (WorldBuilderService.RuntimeSession), so the gameplay event
+        ///     never fires for it.
+        /// </summary>
         private void SpawnAlreadyAppliedTiles()
         {
             if (_tileStream == null || !StructureWorldGate.IsAllowed) return;
 
             _tileInfoBuffer.Clear();
-            _tileStream.CopyTilesAtOrAbove(WorldTileState.ContentReady, _tileInfoBuffer);
+            _tileStream.CopyTilesAtOrAbove(WorldTileState.TerrainReady, _tileInfoBuffer);
 
             for (var i = 0; i < _tileInfoBuffer.Count; i++)
             {
                 var tile = _tileInfoBuffer[i];
+                if (!StructureTileStateRule.IsReadyForStructures((int)tile.State)) continue;
                 if (tile.WorldRectXZ.width <= 0f) continue;
                 if (_tiles.ContainsKey(tile.Coord)) continue;
                 SpawnTile(tile);
             }
 
             _tileInfoBuffer.Clear();
+        }
+
+        /// <summary>
+        ///     Spawns cached records whose tile announced readiness BEFORE the save system filled the cache.
+        ///     Bounded to <see cref="CacheRetryWindowSeconds"/> after enable so a new game (empty cache) does
+        ///     no recurring work.
+        /// </summary>
+        private void RetryCachedTiles()
+        {
+            if (_tileStream == null || !StructureWorldGate.IsAllowed) return;
+            if (!PlayerStructureSaveCache.HasTiles) return;
+            if (Time.unscaledTime > _cacheRetryUntil) return;
+            if (Time.unscaledTime < _nextCacheSpawnAt) return;
+
+            _nextCacheSpawnAt = Time.unscaledTime + 1f;
+            _cacheTileBuffer.Clear();
+            PlayerStructureSaveCache.CopyTiles(_cacheTileBuffer);
+
+            for (var i = 0; i < _cacheTileBuffer.Count; i++)
+            {
+                var tileRecord = _cacheTileBuffer[i];
+                if (tileRecord == null || tileRecord.Structures.Count == 0) continue;
+
+                var coord = new WorldTileCoord(tileRecord.TileX, tileRecord.TileZ);
+                if (_tiles.ContainsKey(coord)) continue;
+                if (!_tileStream.TryGetTile(coord, out var info)) continue;
+                if (!StructureTileStateRule.IsReadyForStructures((int)info.State)) continue;
+                if (info.WorldRectXZ.width <= 0f) continue;
+
+                SpawnTile(info);
+            }
+
+            _cacheTileBuffer.Clear();
         }
 
         // ------------------------------------------------------------------ INavMeshTileContentProvider
@@ -281,7 +370,7 @@ namespace Zombera.World.Building.Streaming
             for (var i = 0; i < content.Pieces.Count; i++)
             {
                 var piece = content.Pieces[i];
-                if (!piece.NavTracked || piece.Root == null) continue;
+                if (!piece.HasFootprint || piece.Root == null) continue;
                 if (!navHost.WantsDirtyRegion(piece.StructureId)) continue;
                 if (navHost.TryGetBounds(piece.StructureId, out var bounds)) into.Add(bounds);
             }
