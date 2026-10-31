@@ -93,7 +93,7 @@ namespace Zombera.World.Economy.UI
         private bool TryCondition(int side, StockEntry entry, out int percent)
         {
             percent = 0;
-            IItemStore store = side == 0 ? _session.PlayerStore : _session.Wallet;
+            IItemStore store = side == 0 ? _session.PlayerStore : _session.NpcStore;
             if (store == null) return false;
 
             var contents = store.Contents;

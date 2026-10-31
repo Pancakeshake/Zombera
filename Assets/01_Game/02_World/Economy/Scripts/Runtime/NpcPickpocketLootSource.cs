@@ -1,8 +1,7 @@
-// Stealth's one pickpocket loot hook: victim -> p:<PersonId> -> EconomyService.TakePocket.
+// Stealth's one pickpocket loot hook: victim key resolver -> EconomyService.TakePocket.
 using System.Globalization;
 using Zombera.AI.Perception.Actions;
 using Zombera.Characters;
-using Zombera.Core;
 
 namespace Zombera.Economy.Host
 {
@@ -19,13 +18,13 @@ namespace Zombera.Economy.Host
         {
             if (_owner == null || request.Thief == null) return 0;
 
-            var personId = request.CivilianPersonId;
-            if (request.VictimOrNull != null)
+            // Same resolver as OpenLoot: person id, then the victim's NpcTalkable key.
+            if (_owner.TryResolveNpcKey(request.VictimOrNull, out var resolved))
             {
-                var victimId = PopulationPersonId.Of(request.VictimOrNull);
-                if (victimId >= 0) personId = victimId;
+                return _owner.TakePocket(request.Thief, resolved, request.ThievingLevel, request.Seed);
             }
 
+            var personId = request.CivilianPersonId;
             if (personId < 0) return 0;
 
             var npcKey = "p:" + personId.ToString(CultureInfo.InvariantCulture);

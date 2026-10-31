@@ -1,7 +1,9 @@
 // Host wrapper over TradeOffer + evaluation for the UI. Loot mode is the same list, with no prices.
 using System;
 using System.Collections.Generic;
+using Zombera.AI.Turning;
 using Zombera.Characters;
+using Zombera.Core;
 using Zombera.Inventory;
 
 namespace Zombera.Economy.Host
@@ -42,6 +44,7 @@ namespace Zombera.Economy.Host
         private readonly Unit _talker;
         private readonly Unit _counterparty;
         private readonly NpcWallet _wallet;
+        private readonly IItemStore _lootStore;
         private readonly TraderContext _trader;
         private readonly PlayerTradeSkills _skills;
         private readonly double _collapse01;
@@ -63,13 +66,25 @@ namespace Zombera.Economy.Host
             double collapse01,
             int day,
             IItemStore playerStore,
-            Unit counterparty = null)
+            Unit counterparty = null,
+            IItemStore lootStore = null)
         {
             _owner = owner ?? throw new ArgumentNullException(nameof(owner));
             _mode = mode;
             _talker = talker;
             _counterparty = counterparty;
-            _wallet = wallet ?? throw new ArgumentNullException(nameof(wallet));
+            _wallet = wallet;
+            _lootStore = lootStore;
+            if (_mode == TradeSessionMode.Trade && _wallet == null)
+            {
+                throw new ArgumentNullException(nameof(wallet));
+            }
+
+            if (_mode == TradeSessionMode.Loot && _wallet == null && _lootStore == null)
+            {
+                throw new ArgumentException("Loot needs a wallet or a bag store.");
+            }
+
             _trader = trader;
             _skills = skills;
             _collapse01 = collapse01;
@@ -82,10 +97,11 @@ namespace Zombera.Economy.Host
         public event Action Changed;
 
         public TradeSessionMode Mode => _mode;
-        public string NpcKey => _wallet.Key;
+        public string NpcKey => _wallet != null ? _wallet.Key : string.Empty;
         public Unit Talker => _talker;
         public Unit Counterparty => _counterparty;
         public NpcWallet Wallet => _wallet;
+        public IItemStore NpcStore => _lootStore ?? (IItemStore)_wallet;
         public IItemStore PlayerStore => _playerStore;
         public IReadOnlyList<TradeSessionLine> PlayerLines => _playerLines;
         public IReadOnlyList<TradeSessionLine> NpcLines => _npcLines;
@@ -131,7 +147,7 @@ namespace Zombera.Economy.Host
 
         public void AddAllNpcGoods()
         {
-            var contents = _wallet.Contents;
+            var contents = NpcStore.Contents;
             for (var i = 0; i < contents.Count; i++)
             {
                 var item = contents[i];
@@ -260,12 +276,24 @@ namespace Zombera.Economy.Host
         {
             if (_npcLines.Count == 0) return Failure(TradeRefusal.NoStock);
 
+            // A target that woke (or stopped being downed) while the window was open cannot be looted stale.
+            if (_counterparty != null && !OwnerDeadOrTurned(_counterparty) &&
+                !EconomyService.IsDowned(_counterparty))
+            {
+                return Failure(TradeRefusal.StaleHoldings);
+            }
+
+            var personId = _counterparty != null ? PopulationPersonId.Of(_counterparty) : -1;
+            var ownerUnavailable = _counterparty == null || OwnerDeadOrTurned(_counterparty);
+            var walletKey = _wallet != null ? _wallet.Key : null;
+            var decision = LootTheftRules.Decide(personId, walletKey, ownerUnavailable);
+            var source = NpcStore;
             var tx = new ItemTransaction();
             for (var i = 0; i < _npcLines.Count; i++)
             {
                 var line = _npcLines[i];
                 var key = line.Key;
-                tx.Add(_wallet, _playerStore, in key, line.Quantity, 0);
+                tx.Add(source, _playerStore, in key, line.Quantity, decision.IsTheft ? decision.OwnerKey : 0L);
             }
 
             var applied = ItemTransactions.TryApply(in tx);
@@ -276,9 +304,28 @@ namespace Zombera.Economy.Host
                     : TradeRefusal.StaleHoldings);
             }
 
+            // Report only after the transfer succeeded; the witness check belongs to the reporter.
+            if (decision.IsTheft && _talker != null)
+            {
+                var point = _counterparty != null ? _counterparty.transform.position : _talker.transform.position;
+                InventorySeams.TheftReporter.ReportTheft(
+                    _talker,
+                    new WorldPoint(point.x, point.y, point.z),
+                    decision.OwnerKey);
+            }
+
             var value = 0.0;
             _owner.CloseSession();
             return new TradeCommitResult(true, TradeRefusal.None, 0, 0, 0, value);
+        }
+
+        private static bool OwnerDeadOrTurned(Unit unit)
+        {
+            if (unit == null) return true;
+            if (unit.Health != null && unit.Health.IsDead) return true;
+            if (unit.Role == UnitRole.Zombie) return true;
+            var turn = unit.GetComponent<TurnEligibility>();
+            return turn != null && turn.AlreadyTurned;
         }
 
         private void Refresh()

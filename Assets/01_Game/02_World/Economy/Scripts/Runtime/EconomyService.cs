@@ -6,6 +6,7 @@ using Zombera.AI.Perception.Actions;
 using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Inventory;
+using Zombera.Inventory.Runtime;
 using Zombera.Social;
 using Zombera.Systems;
 using Zombera.World.Population;
@@ -23,6 +24,7 @@ namespace Zombera.Economy.Host
         public const int CharmFallbackLevel = 1;
 
         private static string _stashedRestore;
+        private static Func<Unit, bool> _downedQuery;
 
         private NpcWalletLedger _ledger;
         private PriceModel _prices;
@@ -41,6 +43,21 @@ namespace Zombera.Economy.Host
         private string _pendingRestore;
 
         public static EconomyService Instance { get; private set; }
+
+        /// <summary>
+        ///     Melee's living-downed query. Last registration wins; null clears. Never cleared by ResetSession.
+        /// </summary>
+        public static void RegisterDownedQuery(Func<Unit, bool> query)
+        {
+            if (_downedQuery != null && query != null && !Equals(_downedQuery, query))
+                Debug.Log("[Economy] downed query replaced (last registration wins).");
+            _downedQuery = query;
+        }
+
+        internal static bool IsDowned(Unit unit)
+        {
+            return unit != null && _downedQuery != null && _downedQuery(unit);
+        }
 
         /// <summary>Called by the bootstrap after it destroyed leaked hosts, so a stale Instance cannot block install.</summary>
         public static void ClearInstanceOnInstall()
@@ -150,6 +167,32 @@ namespace Zombera.Economy.Host
             return false;
         }
 
+        /// <summary>
+        ///     Existing identity schemes only: population person id first, then the unit's NpcTalkable key.
+        ///     No key is invented for a unit with neither.
+        /// </summary>
+        internal bool TryResolveNpcKey(Unit target, out string npcKey)
+        {
+            npcKey = null;
+            if (target == null) return false;
+
+            var personId = PopulationPersonId.Of(target);
+            if (personId >= 0)
+            {
+                npcKey = BuildPersonKey(personId);
+                return true;
+            }
+
+            var talkable = target.GetComponent<NpcTalkable>();
+            if (talkable != null && talkable.Key.IsValid)
+            {
+                npcKey = talkable.Key.Format();
+                return true;
+            }
+
+            return false;
+        }
+
         public TradeSession Open(Unit talker, string npcKey)
         {
             return Open(talker, npcKey, null);
@@ -198,7 +241,14 @@ namespace Zombera.Economy.Host
         public bool OpenLoot(Unit looter, Unit target)
         {
             LastRefusal = TradeRefusal.None;
-            if (looter == null || target == null || !IsDead(target))
+            if (looter == null || target == null || ReferenceEquals(looter, target))
+            {
+                LastRefusal = TradeRefusal.WrongMode;
+                return false;
+            }
+
+            var dead = IsDead(target);
+            if (!dead && !IsDowned(target))
             {
                 LastRefusal = TradeRefusal.WrongMode;
                 return false;
@@ -211,21 +261,27 @@ namespace Zombera.Economy.Host
                 return false;
             }
 
-            var personId = PopulationPersonId.Of(target);
-            if (personId < 0)
+            var collapse = CollapseAt(target.transform.position);
+
+            // A living downed unit with its own bag is looted from that bag; no wallet and no NPC key.
+            if (!dead && UnitItemStores.TryGet(target, out var bag))
+            {
+                return OpenBagLoot(looter, target, bag, collapse, playerStore);
+            }
+
+            // No bag (or dead): the existing wallet route. A living downed unit still needs an existing key.
+            if (!TryResolveNpcKey(target, out var npcKey))
             {
                 LastRefusal = TradeRefusal.NoNpc;
                 return false;
             }
 
-            var npcKey = BuildPersonKey(personId);
             if (!TryEnsureWallet(npcKey, out var wallet))
             {
                 LastRefusal = TradeRefusal.NoNpc;
                 return false;
             }
 
-            var collapse = CollapseAt(target.transform.position);
             wallet.AdvanceDay(CurrentDay, collapse);
             var context = BuildTraderContext(wallet, collapse);
             var session = new TradeSession(
@@ -239,6 +295,31 @@ namespace Zombera.Economy.Host
                 CurrentDay,
                 playerStore,
                 target);
+            session.AddAllNpcGoods();
+            if (!session.HasNpcGoods)
+            {
+                LastRefusal = TradeRefusal.NoStock;
+                return false;
+            }
+
+            InstallSession(session);
+            return true;
+        }
+
+        private bool OpenBagLoot(Unit looter, Unit target, IItemStore bag, double collapse, IItemStore playerStore)
+        {
+            var session = new TradeSession(
+                this,
+                TradeSessionMode.Loot,
+                looter,
+                null,
+                TraderContext.Civilian(collapse),
+                BuildPlayerSkills(looter),
+                collapse,
+                CurrentDay,
+                playerStore,
+                target,
+                bag);
             session.AddAllNpcGoods();
             if (!session.HasNpcGoods)
             {

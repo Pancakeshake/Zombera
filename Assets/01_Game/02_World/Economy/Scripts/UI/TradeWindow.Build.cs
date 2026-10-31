@@ -58,8 +58,10 @@ namespace Zombera.World.Economy.UI
         private TextMeshProUGUI _goods;
         private Button _cancel;
         private Image _cancelImage;
+        private TextMeshProUGUI _cancelLabel;
         private Button _confirm;
         private Image _confirmImage;
+        private TextMeshProUGUI _confirmLabel;
         private Image _barterBar;
         private TextMeshProUGUI _barterLabel;
 
@@ -274,18 +276,26 @@ namespace Zombera.World.Economy.UI
 
         private void BuildActionButtons()
         {
-            // Both sprites carry baked labels; no live text is added over them.
+            // Both sprites carry baked labels: no live text over the sprite, but the plain-colour fallback needs it.
             _cancel = MakeButton("Cancel", _root, "Trade_Btn_Cancel", ButtonColor);
             Place((RectTransform)_cancel.transform, TradeWindowLayout.CancelX, TradeWindowLayout.CancelY,
                 TradeWindowLayout.CancelW, TradeWindowLayout.CancelH);
             _cancelImage = (Image)_cancel.targetGraphic;
             _cancel.onClick.AddListener(OnCancel);
+            _cancelLabel = MakeText("CancelLabel", _cancel.transform, "CANCEL", 16f,
+                TextAlignmentOptions.Center, TextColor, true);
+            Stretch(_cancelLabel.rectTransform);
+            _cancelLabel.gameObject.SetActive(GetSprite("Trade_Btn_Cancel") == null);
 
             _confirm = MakeButton("Confirm", _root, "Trade_Btn_ConfirmTrade_Red", ButtonColor);
             Place((RectTransform)_confirm.transform, TradeWindowLayout.ConfirmX, TradeWindowLayout.ConfirmY,
                 TradeWindowLayout.ConfirmW, TradeWindowLayout.ConfirmH);
             _confirmImage = (Image)_confirm.targetGraphic;
             _confirm.onClick.AddListener(OnAccept);
+            _confirmLabel = MakeText("ConfirmLabel", _confirm.transform, "CONFIRM TRADE", 18f,
+                TextAlignmentOptions.Center, TextColor, true);
+            Stretch(_confirmLabel.rectTransform);
+            _confirmLabel.gameObject.SetActive(GetSprite("Trade_Btn_ConfirmTrade_Red") == null);
         }
 
         private void BuildBarterBar()

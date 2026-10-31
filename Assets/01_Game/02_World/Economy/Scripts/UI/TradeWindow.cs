@@ -169,6 +169,13 @@ namespace Zombera.World.Economy.UI
                 return;
             }
 
+            if (_session.Mode == TradeSessionMode.Loot && npc.Health != null && !npc.Health.IsDead &&
+                !EconomyService.IsDowned(npc))
+            {
+                _session.Close();
+                return;
+            }
+
             var distance = Vector3.Distance(npc.transform.position, player.transform.position);
             if (distance > _reach) _session.Close();
         }

@@ -51,7 +51,7 @@ namespace Zombera.World.Economy.UI
 
         private void RefreshLoot()
         {
-            RefreshStock(_session.Wallet, _loot, StockCapacity);
+            RefreshStock(_session.NpcStore, _loot, StockCapacity);
             RefreshLootSlots();
             _lootCount.text = _loot.Count.ToString(CultureInfo.InvariantCulture)
                 + (_loot.Count == 1 ? " stack" : " stacks");
