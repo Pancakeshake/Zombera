@@ -24,6 +24,9 @@
     <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\HouseChunkFreshness.cs">
       <Link>Linked\HouseChunkFreshness.cs</Link>
     </Compile>
+    <Compile Include="..\..\..\Assets\Editor\CityPipeline\Interiors\HouseBakeGuidTable.cs">
+      <Link>Linked\HouseBakeGuidTable.cs</Link>
+    </Compile>
     <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\HouseSpawnNavMeshGate.cs">
       <Link>Linked\HouseSpawnNavMeshGate.cs</Link>
     </Compile>

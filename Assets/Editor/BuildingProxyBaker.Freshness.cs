@@ -61,7 +61,14 @@ namespace Zombera.Editor
         public static string EnsureProxiesFresh()
         {
             var sources = CollectSourcePrefabPaths(ModularSingleLevelHouseGeneratorTool.DefaultOutputFolder);
+            // Shells first: a fresh checkout has no proxy prefabs, and the bake updates an existing prefab in place.
+            var pins = HouseBakeGuidPin.EnsureProxyShells(sources, ResolveProxyPath, out var writtenPaths);
+            if (HouseChunkPipelineHook.IsFailure(pins)) return pins;
+
             var manifest = ReadManifest();
+            // A written shell is empty but can inherit a surviving manifest line, whose stamp still matches, so
+            // Evaluate would call it fresh and ship the shell. Dropping the line makes it "not in manifest".
+            DropShellManifestLines(sources, manifest, writtenPaths);
             var states = CollectProxyStates(sources, manifest);
             var rebuild = RebuildStale(states);
             var catalogRewired = false;
@@ -81,7 +88,16 @@ namespace Zombera.Editor
                 }
             }
 
-            return FormatSummary(sources.Count, CountOrphans(sources), rebuild, catalogRewired);
+            return FormatSummary(sources.Count, CountOrphans(sources), rebuild, catalogRewired)
+                   + PinSuffix(rebuild, pins);
+        }
+
+        /// <summary>A rebuild carries the full pin line; a fresh set only repeats a non-zero unpinned count.</summary>
+        private static string PinSuffix(RebuildSummary rebuild, string pins)
+        {
+            if (rebuild.Rebuilt > 0) return " | " + pins;
+            var unpinned = HouseBakeGuidPin.ReadCount(pins, "unpinned=");
+            return unpinned > 0 ? " unpinned=" + unpinned : string.Empty;
         }
 
         /// <summary>
@@ -161,6 +177,28 @@ namespace Zombera.Editor
                 states.Add(BuildProxyState(sources[i], manifest));
 
             return states;
+        }
+
+        /// <summary>
+        ///     Removes the manifest line for each written shell. The manifest key is the SOURCE prefab path
+        ///     (<see cref="ReadManifest" /> stores <see cref="ProxyManifestLine.SourcePath" /> and
+        ///     <see cref="CollectProxyStates" /> looks it up by the same source list), so a written proxy path is
+        ///     resolved back through <see cref="ResolveProxyPath" /> rather than used as a key.
+        /// </summary>
+        private static void DropShellManifestLines(
+            List<string> sources, Dictionary<string, ProxyManifestLine> manifest,
+            IReadOnlyList<string> writtenPaths)
+        {
+            if (manifest.Count == 0 || writtenPaths == null || writtenPaths.Count == 0)
+                return;
+
+            var written = new HashSet<string>(writtenPaths, StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < sources.Count; i++)
+            {
+                var proxyPath = ResolveProxyPath(sources[i]);
+                if (proxyPath != null && written.Contains(proxyPath))
+                    manifest.Remove(sources[i]);
+            }
         }
 
         private static ProxyState BuildProxyState(

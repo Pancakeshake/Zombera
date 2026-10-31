@@ -21,6 +21,7 @@ using System.Text;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
+using Zombera.World.CityPipeline.WorldBuilder.Stages;
 
 namespace Zombera.Editor.Build
 {
@@ -110,6 +111,13 @@ namespace Zombera.Editor.Build
             // the test entry points do.
             var clearedDirtyScenes = Zombera.Editor.SceneDirtiness.ClearForTests("before development build");
 
+            // House bakes run BEFORE the resources bake: the catalog rebuild finds proxies by name in the folder,
+            // so it must see the freshly pinned and baked proxies rather than a fresh checkout's empty folder.
+            var houseBakesOk = EnsureHouseBakes(out var houseBakes);
+            Debug.Log("[DevelopmentBuild] House bakes: " + houseBakes);
+            if (!houseBakesOk)
+                return EditorJobResult.Failure(houseBakes, houseBakes);
+
             // Bake the runtime content FIRST. An empty Assets/Resources produces a build that loads, renders terrain
             // and HUD at a healthy frame rate, and shows nothing else - the failure is silent, so it belongs here
             // rather than in someone's memory of a menu item.
@@ -155,7 +163,7 @@ namespace Zombera.Editor.Build
             var wall = DateTime.UtcNow - startedAt;
             var summary = report != null ? report.summary : default;
             var detail = BuildDetail(buildId, outputDirectory, scenes, summary, wall, clearedDirtyScenes,
-                resourcesReport);
+                resourcesReport, houseBakes);
 
             // A stable output folder holds every build, so stamp which one is there. Without this the only way to tell
             // a fresh build from a stale one is the exe timestamp.
@@ -186,6 +194,43 @@ namespace Zombera.Editor.Build
             return EditorJobResult.Success(detail);
         }
 
+        /// <summary>
+        ///     Runs the editor-installed house bakes in dependency order. False names the half that failed so the
+        ///     build stops before a player ships with unpinned or stale house content.
+        /// </summary>
+        private static bool EnsureHouseBakes(out string report)
+        {
+            report = string.Empty;
+            if (HouseChunkPipelineHook.Ensure == null)
+            {
+                report = "houseBakes failed: HouseChunkPipelineHook.Ensure is null (plans)";
+                return false;
+            }
+
+            if (HouseChunkPipelineHook.EnsureProxies == null)
+            {
+                report = "houseBakes failed: HouseChunkPipelineHook.EnsureProxies is null (proxies)";
+                return false;
+            }
+
+            var plans = HouseChunkPipelineHook.Ensure();
+            if (HouseChunkPipelineHook.IsFailure(plans))
+            {
+                report = "houseBakes failed: plans: " + plans;
+                return false;
+            }
+
+            var proxies = HouseChunkPipelineHook.EnsureProxies();
+            if (HouseChunkPipelineHook.IsFailure(proxies))
+            {
+                report = "houseBakes failed: proxies: " + proxies;
+                return false;
+            }
+
+            report = "plans: " + plans + " | proxies: " + proxies;
+            return true;
+        }
+
         private static List<string> CollectEnabledScenes()
         {
             var scenes = new List<string>();
@@ -211,7 +256,8 @@ namespace Zombera.Editor.Build
             BuildSummary summary,
             TimeSpan wall,
             int clearedDirtyScenes,
-            string resourcesReport)
+            string resourcesReport,
+            string houseBakes)
         {
             var builder = new StringBuilder();
             builder.AppendLine("buildId=" + buildId);
@@ -231,6 +277,8 @@ namespace Zombera.Editor.Build
                                " (-1 means the ClearSceneDirtiness API is gone)");
             builder.AppendLine("runtimeResourcesBake=" +
                                resourcesReport.Replace("\r\n", " | ").Replace("\n", " | "));
+            builder.AppendLine("houseBakes=" +
+                               houseBakes.Replace("\r\n", " | ").Replace("\n", " | "));
             builder.AppendLine("wallSeconds=" + wall.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture));
 
             if (summary.result != BuildResult.Unknown || summary.totalTime.TotalSeconds > 0d)

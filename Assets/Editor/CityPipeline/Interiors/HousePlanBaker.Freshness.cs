@@ -12,6 +12,7 @@ using UnityEngine;
 using Zombera.Editor;
 using Zombera.Interiors;
 using Zombera.World.City.Interiors;
+using Zombera.World.CityPipeline.WorldBuilder.Stages;
 
 namespace Zombera.World.City.Editor.Interiors
 {
@@ -59,8 +60,12 @@ namespace Zombera.World.City.Editor.Interiors
         public static string EnsureFresh()
         {
             var sources = CollectPrefabPaths();
+            // Shells first: a fresh checkout has no plan assets, and the bake updates an existing asset in place.
+            var pins = HouseBakeGuidPin.EnsurePlanShells(sources, ResolvePlanAssetPath);
+            if (HouseChunkPipelineHook.IsFailure(pins)) return pins;
+
             var stale = CheckFreshness(sources);
-            if (stale.Count == 0) return "house chunks fresh (" + sources.Count + " sources)";
+            if (stale.Count == 0) return "house chunks fresh (" + sources.Count + " sources)" + FreshPinSuffix(pins);
 
             var paths = new List<string>(stale.Count);
             for (var i = 0; i < stale.Count; i++) paths.Add(stale[i].Key);
@@ -71,7 +76,14 @@ namespace Zombera.World.City.Editor.Interiors
             var stamped = StampBaked(bake);
             AssetDatabase.SaveAssets();
             return "stale=" + stale.Count + "/" + sources.Count + " | " + FormatStale(stale)
-                   + " | " + bake + " | " + relink + " | stamped=" + stamped;
+                   + " | " + bake + " | " + relink + " | stamped=" + stamped + " | " + pins;
+        }
+
+        /// <summary>A fully fresh set keeps its old line; only an unpinned source adds the pin count.</summary>
+        private static string FreshPinSuffix(string pins)
+        {
+            var unpinned = HouseBakeGuidPin.ReadCount(pins, "unpinned=");
+            return unpinned > 0 ? " unpinned=" + unpinned : string.Empty;
         }
 
         /// <summary>
