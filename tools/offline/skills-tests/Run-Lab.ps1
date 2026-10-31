@@ -21,7 +21,7 @@ function Stop-Lab([string]$message)
 
 New-Item -ItemType Directory -Force -Path $outRoot | Out-Null
 
-# ── 1. DayOne against f92de5daa and this tree, compared byte for byte ─────────────────────────
+# ── 1. DayOne at f92de5daa and this tree: its lines in order, every extra line declared ───────
 $expectedBaseline = [System.IO.Path]::GetFullPath((Join-Path $lab 'out\baseline'))
 $resolvedBaseline = [System.IO.Path]::GetFullPath($baseline)
 if ($resolvedBaseline -ne $expectedBaseline) { Stop-Lab "refusing to clean unexpected baseline path $resolvedBaseline" }
@@ -68,28 +68,46 @@ $currentDll = Join-Path $currentBin 'Release\net10.0\DayOneDump.dll'
 & dotnet $currentDll $fixtures > $currentOut
 if ($LASTEXITCODE -ne 0) { Stop-Lab 'current DayOne did not run' }
 
-$baselineBytes = [System.IO.File]::ReadAllBytes($baselineOut)
-$currentBytes = [System.IO.File]::ReadAllBytes($currentOut)
-$identical = $baselineBytes.Length -eq $currentBytes.Length
-if ($identical)
+$baselineLines = @(Get-Content -LiteralPath $baselineOut)
+$currentLines = @(Get-Content -LiteralPath $currentOut)
+$additionsPath = Join-Path $lab 'dayone\additions.txt'
+if (-not (Test-Path -LiteralPath $additionsPath)) { Stop-Lab "missing additions file $additionsPath" }
+$declaredLines = @(Get-Content -LiteralPath $additionsPath)
+
+# The baseline commit never moves, so its lines must still appear in the current dump, in order.
+$addedLines = [System.Collections.Generic.List[string]]::new()
+$baselineIndex = 0
+foreach ($line in $currentLines)
 {
-    for ($i = 0; $i -lt $baselineBytes.Length; $i++)
+    if ($baselineIndex -lt $baselineLines.Count -and
+        [string]::Equals($line, $baselineLines[$baselineIndex], [System.StringComparison]::Ordinal))
     {
-        if ($baselineBytes[$i] -eq $currentBytes[$i]) { continue }
-        $identical = $false
-        break
+        $baselineIndex++
+        continue
     }
+
+    $addedLines.Add($line)
 }
-if (-not $identical)
+if ($baselineIndex -ne $baselineLines.Count)
 {
-    $baselineLines = Get-Content -LiteralPath $baselineOut
-    $currentLines = Get-Content -LiteralPath $currentOut
-    $diff = Compare-Object $baselineLines $currentLines | Select-Object -First 12
-    $diff | Format-Table -AutoSize | Out-String | Write-Host
-    Stop-Lab 'DayOne output differs between baseline and current'
+    Stop-Lab "baseline line $($baselineIndex + 1) is missing or out of order: '$($baselineLines[$baselineIndex])'"
 }
-$lineCount = (Get-Content -LiteralPath $currentOut).Count
-Write-Host "[1/4] dayone identical $lineCount lines"
+
+# Both ways: every line that is not in the baseline is declared, and every declared line is dumped once.
+$remainingAdded = [System.Collections.Generic.List[string]]::new()
+foreach ($line in $addedLines) { $remainingAdded.Add($line) }
+foreach ($declared in $declaredLines)
+{
+    $index = $remainingAdded.IndexOf($declared)
+    if ($index -lt 0) { Stop-Lab "additions.txt is stale: '$declared' is not in the current dump" }
+    $remainingAdded.RemoveAt($index)
+}
+if ($remainingAdded.Count -gt 0)
+{
+    Stop-Lab "undeclared line in the current dump: '$($remainingAdded[0])'"
+}
+
+Write-Host "[1/4] dayone $($baselineLines.Count) baseline + $($declaredLines.Count) declared = $($currentLines.Count) lines"
 
 # ── 2. Offline tests ───────────────────────────────────────────────────────────────────────────
 $testResults = Join-Path $outRoot 'test-results'

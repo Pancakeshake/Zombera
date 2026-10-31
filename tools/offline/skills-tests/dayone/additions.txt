@@ -1,0 +1,5 @@
+old-fresh|stat|Riding|level=1|xp=0|value=1|next=6
+old-high|stat|Riding|level=1|xp=0|value=1|next=6
+old-mid|stat|Riding|level=1|xp=0|value=1|next=6
+old-no-progress|stat|Riding|level=1|xp=0|value=1|next=6
+old-toughness|stat|Riding|level=1|xp=0|value=1|next=6
