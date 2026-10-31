@@ -36,9 +36,9 @@ namespace Zombera.Tests.Population
             var night = TrafficTargetPolicy.ResolveTrafficTarget(40, 2f, 0f, MaxCars, 45);
             Assert.That(day, Is.InRange(1, 4), "a village edge by day is 1-4 cars");
             Assert.That(day, Is.EqualTo(3), "round(45/130 x 10) = 3");
-            Assert.That(Math.Abs(night - day / 2.0), Is.LessThanOrEqualTo(1.0),
-                "village night is about half the day target");
-            Assert.That(night, Is.EqualTo(2), "round(45/130 x 5) = 2");
+            Assert.That(Math.Abs(night - day * 0.3), Is.LessThanOrEqualTo(1.0),
+                "village night is about 30% of the day target");
+            Assert.That(night, Is.EqualTo(1), "round(45/130 x 3) = 1");
         }
 
         [Test]
@@ -96,6 +96,15 @@ namespace Zombera.Tests.Population
                 "the at-least-one rule is a daytime rule");
             Assert.That(TrafficTargetPolicy.ResolveTrafficTarget(0, 12f, 0f, MaxCars, 0), Is.Zero,
                 "no residents means no car");
+        }
+
+        [Test]
+        public void ASettlementBelowTwentyTwoResidentsRoundsToNoCarsAtNight()
+        {
+            Assert.That(TrafficTargetPolicy.ResolveTrafficTarget(0, 2f, 0f, MaxCars, 21), Is.Zero,
+                "round(21/130 x 3) = 0");
+            Assert.That(TrafficTargetPolicy.ResolveTrafficTarget(0, 2f, 0f, MaxCars, 22), Is.EqualTo(1),
+                "round(22/130 x 3) = 1");
         }
 
         [Test]

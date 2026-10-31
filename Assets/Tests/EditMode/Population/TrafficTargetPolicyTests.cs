@@ -91,7 +91,7 @@ namespace Zombera.Tests.Population
             Assert.That(TrafficTargetPolicy.ResolveTrafficTarget(65, 12f, 0f, MaxCars),
                 Is.InRange(10, 12), "the busiest measured edge by day is 10-12");
             Assert.That(TrafficTargetPolicy.ResolveTrafficTarget(65, 2f, 0f, MaxCars),
-                Is.InRange(5, 6), "edge by night is 5-6");
+                Is.EqualTo(3), "edge by night is the 30% floor");
             Assert.That(TrafficTargetPolicy.ResolveTrafficTarget(234, 12f, 0f, MaxCars), Is.EqualTo(MaxCars),
                 "the lowest measured city-centre count still reaches the cap by day");
             Assert.That(TrafficTargetPolicy.ResolveTrafficTarget(311, 12f, 0f, MaxCars), Is.EqualTo(MaxCars),

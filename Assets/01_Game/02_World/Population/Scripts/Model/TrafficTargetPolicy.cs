@@ -33,9 +33,9 @@ namespace Zombera.World.Population
         ///     <see cref="ResolveTrafficTarget(int,float,float,int,int)" />:
         ///     <code>
         ///     focus        living       day        night
-        ///     edge         6-65         10-11      5
+        ///     edge         6-65         10-11      3
         ///     city centre  234-311      40 (cap)   -
-        ///     small town   34-142       10-24      5
+        ///     small town   34-142       10-24      3-6
         ///     </code>
         ///     5.9 keeps even the lowest city-centre count (234, seed 7 City_2) at the 40-car cap: 234 / 5.9 = 39.7,
         ///     which rounds to 40. 6.0 people per car would resolve that one centre at 39.
@@ -49,10 +49,11 @@ namespace Zombera.World.Population
         public const int DayFloor = 10;
 
         /// <summary>
-        ///     Minimum target in the 22:00-05:00 window: half the day floor, as before. The agreed edge-of-town night
-        ///     target is 5-6 cars and the same people term tapers to at most ~2.8 overnight, so a night target is 5.
+        ///     Minimum target in the 22:00-05:00 window: 30% of the day floor, the user's night-traffic decision. The
+        ///     people term at an edge reaches at most ~2.8 by 02:00 (~3.9 from 22:00 to midnight), so the edge target
+        ///     at 02:00 is this floor.
         /// </summary>
-        public const int NightFloor = 5;
+        public const int NightFloor = 3;
 
         /// <summary>
         ///     How much of the full-size target a settlement earns: <c>clamp01(settlementResidents /
@@ -80,15 +81,16 @@ namespace Zombera.World.Population
         ///         least one resident and progress below 1 gets at least one car during the day.
         ///     </para>
         ///     <para>
-        ///         Measured on the popsim2d seed sweep (seeds 1, 2, 3, 7, 42, 13-site fixture, 160 m radius; the
-        ///         village/small-town rows are the guide, towns and cities are unchanged):
+        ///         Measured on the popsim2d seed sweep (seeds 1, 2, 3, 7, 42, 13-site fixture, 160 m radius; day is
+        ///         12:00, night is 02:00):
         ///     </para>
         ///     <code>
         ///     focus                     residents  day       night
-        ///     village edge/centre       34-58      1-4       1-2
-        ///     small-town edge           59-129     3-9       2-4
-        ///     small-town centre (96)   96         12        4
-        ///     town/city edge            >= 130     10-12     5-6
+        ///     village edge/centre       34-58      1-4       1
+        ///     small-town edge           59-129     3-9       1-3
+        ///     small-town centre (96)   96         12        3
+        ///     town/city edge            >= 130     10-12     3
+        ///     town centre               130-999    19-24     5-6
         ///     city centre               >= 1000    40 (cap)  10-13
         ///     </code>
         /// </summary>

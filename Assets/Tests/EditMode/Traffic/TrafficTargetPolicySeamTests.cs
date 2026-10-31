@@ -84,10 +84,10 @@ namespace Zombera.Tests.Traffic
             var simulation = new TrafficSimulation(BuildStraightGraph(), Roads(), Settings(cap), 41);
 
             // The numbers in TrafficTargetPolicy's own doc table: city centre by day reaches the cap, the
-            // edge floor is 10 by day and 5 overnight, and a collapsed outbreak is exactly 0.
+            // edge floor is 10 by day and 3 overnight, and a collapsed outbreak is exactly 0.
             AssertPolicyTargetReachesTheSim(simulation, cap, 40, 311, 12f, 0f);
             AssertPolicyTargetReachesTheSim(simulation, cap, 10, 6, 12f, 0f);
-            AssertPolicyTargetReachesTheSim(simulation, cap, 5, 6, 2f, 0f);
+            AssertPolicyTargetReachesTheSim(simulation, cap, 3, 6, 2f, 0f);
             AssertPolicyTargetReachesTheSim(simulation, cap, 0, 311, 12f, 1f);
         }
 
