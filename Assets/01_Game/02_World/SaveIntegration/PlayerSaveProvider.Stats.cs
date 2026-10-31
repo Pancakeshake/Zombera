@@ -22,6 +22,7 @@ namespace Zombera.Systems
 
             data.hasSkillProgressionData = true;
             data.stamina = stats.Stamina;
+            data.staminaPool = stats.BaseMaxStamina;
 
             // ── Attributes (tier 1 — trained by living) ──────────────────────────────────────
             data.strength = stats.Strength;
@@ -110,7 +111,14 @@ namespace Zombera.Systems
             // Toughness is deliberately absent: it is derived from Constitution and holds no level.
             // Old saves carry toughness/toughnessXp keys, which JsonUtility ignores.
 
-            if (data.stamina > 0f) stats.SetStamina(data.stamina);
+            // Stamina loads after Endurance because RestoreStamina clamps to MaxStamina, which is
+            // baseMaxStamina * the Endurance multiplier. A save written before staminaPool existed
+            // has no such key and reads 0, and its stamina of 0 can't be told from a missing key, so
+            // the > 0 guard stays. A new save carries the pool, so a stamina of exactly 0 is restored.
+            if (data.staminaPool > 0f)
+                stats.RestoreStamina(data.staminaPool, data.stamina);
+            else if (data.stamina > 0f)
+                stats.RestoreStamina(0f, data.stamina);
         }
 
         private static InventorySaveData BuildInventorySaveData(UnitInventory inventory)

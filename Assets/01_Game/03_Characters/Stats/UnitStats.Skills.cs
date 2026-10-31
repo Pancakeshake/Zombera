@@ -284,6 +284,25 @@ namespace Zombera.Characters
 
         private float _meleeStaminaWindowUntil;
 
+        public float BaseMaxStamina => baseMaxStamina;
+
+        /// <summary>
+        ///     Restores a saved stamina pool and its current value.
+        /// </summary>
+        /// <remarks>
+        ///     This is the load path. <see cref="SetStamina" /> means "choose the pool" and sets both the
+        ///     pool and the current value; a save must not do that, or a unit saved tired rewrites its
+        ///     pool down to the tired value and a full unit rewrites it up to the multiplied maximum.
+        ///     A <paramref name="pool" /> of 0 means the save predates the pool, so the unit keeps its
+        ///     own and only the current value is restored.
+        /// </remarks>
+        public void RestoreStamina(float pool, float current)
+        {
+            if (pool > 0f) baseMaxStamina = Mathf.Max(1f, pool);
+            stamina = Mathf.Clamp(current, 0f, MaxStamina);
+            StaminaChanged?.Invoke(stamina, MaxStamina);
+        }
+
         public void SetStamina(float value)
         {
             baseMaxStamina = Mathf.Max(1f, value);

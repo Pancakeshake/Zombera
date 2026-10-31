@@ -69,6 +69,10 @@ namespace Zombera.Core
 
         [FormerlySerializedAs("Stamina")] public float stamina;
 
+        // The chosen pool, separate from current stamina. An old save has no staminaPool key and
+        // reads 0; the load path then keeps the unit's own pool and restores current stamina only.
+        public float staminaPool;
+
         [FormerlySerializedAs("Strength")] public int strength;
         [FormerlySerializedAs("StrengthXp")] public float strengthXp;
         [FormerlySerializedAs("Shooting")] public int shooting;
