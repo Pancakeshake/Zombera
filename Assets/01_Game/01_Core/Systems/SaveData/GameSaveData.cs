@@ -49,5 +49,8 @@ namespace Zombera.Core
         ///     breached edge indices). Empty in old saves and when no house wall has been blown out.
         /// </summary>
         public string houseWallBreaches = string.Empty;
+
+        /// <summary>Economy wallet ledger and transaction id counter. Empty on old saves.</summary>
+        public string economyState = string.Empty;
     }
 }

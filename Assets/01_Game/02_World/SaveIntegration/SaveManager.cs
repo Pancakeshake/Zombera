@@ -146,6 +146,7 @@ namespace Zombera.Systems
             EnsureProviderComponent<FactionSaveProvider>();
             EnsureProviderComponent<WantedSaveProvider>();
             EnsureProviderComponent<PopulationSaveProvider>();
+            EnsureProviderComponent<EconomySaveProvider>();
             EnsureProviderComponent<Zombera.Social.NpcSocialSaveProvider>();
         }
 
