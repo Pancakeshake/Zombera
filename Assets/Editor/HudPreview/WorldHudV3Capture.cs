@@ -77,7 +77,7 @@ namespace Zombera.Editor.HudPreview
         private static readonly Color Background = new Color32(0x16, 0x17, 0x1C, 0xFF);
 
         /// <summary>The direct root children of the canvas that carry the HUD; every other root is an overlay.</summary>
-        private static readonly string[] KeptRoots = { "TopBar", "BottomBar" };
+        private static readonly string[] KeptRoots = { "TopBar", "BottomBar", "WantedGroup" };
 
         /// <summary>
         ///     Renders the live HUD prefab at <paramref name="width" /> x <paramref name="height" /> (1920x1080
