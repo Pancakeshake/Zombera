@@ -34,7 +34,7 @@ namespace Zombera.Systems
     ///     would be twenty world walks every frame.
     /// </remarks>
     [DisallowMultipleComponent]
-    public sealed class SquadAutoEngage : MonoBehaviour
+    public sealed partial class SquadAutoEngage : MonoBehaviour
     {
         [Header("Engagement")]
         [Tooltip("Seconds between enemy scans. The scan walks the unit registry, so it is deliberately slow.")]
@@ -123,11 +123,14 @@ namespace Zombera.Systems
             _combat = GetComponent<UnitCombat>();
             _weaponSystem = GetComponent<WeaponSystem>();
             _health = GetComponent<UnitHealth>();
+            BindOutOfAmmoInventory();
         }
 
         private void OnDisable()
         {
             ReleaseTarget();
+            UnbindOutOfAmmoInventory();
+            EndOutOfAmmoBranch();
         }
 
         private void Update()
@@ -135,7 +138,11 @@ namespace Zombera.Systems
             if (Time.time < _nextScanAt) return;
             _nextScanAt = Time.time + Mathf.Max(0.05f, scanIntervalSeconds);
 
-            if (!CanEngage()) { ReleaseTarget(); return; }
+            if (!CanEngage()) { ReleaseTarget(); EndBranchOnLeavingEngagement(); return; }
+
+            // The out-of-ammo retreat owns this scan when it is still running; a melee swap falls through
+            // to the ordinary melee standoff below, and an ammo return ends the branch on the same scan.
+            if (TickOutOfAmmoResponse()) return;
 
             // Keep fighting what we already picked while it is alive; only look for a new target when it is not.
             if (_currentTarget != null && !_currentTarget.IsAlive) ReleaseTarget();
@@ -285,7 +292,7 @@ namespace Zombera.Systems
             {
                 if (rangedWeapon.LoadedRounds <= 0)
                 {
-                    rangedWeapon.TryReload();
+                    RespondToEmptyMagazine(rangedWeapon);
                     return;
                 }
 
