@@ -70,7 +70,7 @@ namespace Zombera.Tests.Social
             return SocialOptionCatalog.Parse(ReadDialogueFile("options.json"));
         }
 
-        /// <summary>The shipped multi-file catalog: the four P2 options plus the wanted-police options.</summary>
+        /// <summary>The shipped multi-file catalog: the five P2 options (Trade added by P5a) plus the police options.</summary>
         public static SocialOptionCatalog LoadAllOptions()
         {
             return SocialOptionCatalog.Merge(

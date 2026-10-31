@@ -293,6 +293,7 @@ namespace Zombera.Social
                 case SocialEffect.GiveCash: return "GiveCash";
                 case SocialEffect.Flee: return "Flee";
                 case SocialEffect.EndTalk: return "EndTalk";
+                case SocialEffect.Trade: return "Trade";
                 default: return "None";
             }
         }
@@ -313,6 +314,7 @@ namespace Zombera.Social
                 case "GiveCash": effect = SocialEffect.GiveCash; return true;
                 case "Flee": effect = SocialEffect.Flee; return true;
                 case "EndTalk": effect = SocialEffect.EndTalk; return true;
+                case "Trade": effect = SocialEffect.Trade; return true;
                 default: return false;
             }
         }

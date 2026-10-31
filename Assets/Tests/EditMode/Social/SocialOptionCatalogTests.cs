@@ -15,14 +15,17 @@ namespace Zombera.Tests.Social
             _options = SocialTestFixtures.LoadOptions();
         }
 
+        // P5a added the no-roll Trade option (order 5), so the shipped base file now holds five options;
+        // this test counted four before that, which is the only reason it changed.
         [Test]
-        public void LoadsTheFourP2OptionsInTableOrder()
+        public void LoadsTheFiveP2OptionsInTableOrder()
         {
-            Assert.AreEqual(4, _options.Count);
+            Assert.AreEqual(5, _options.Count);
             Assert.AreEqual(SocialOptionId.Follow, _options.Options[0].Id);
             Assert.AreEqual(SocialOptionId.Beg, _options.Options[1].Id);
             Assert.AreEqual(SocialOptionId.Recruit, _options.Options[2].Id);
             Assert.AreEqual(SocialOptionId.Seduce, _options.Options[3].Id);
+            Assert.AreEqual(SocialOptionId.Trade, _options.Options[4].Id);
             Assert.AreEqual("Flirt", _options.Get(SocialOptionId.Seduce).Label);
         }
 

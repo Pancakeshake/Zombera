@@ -71,7 +71,10 @@ namespace Zombera.Social
         Recruit = 2,
         GiveCash = 3,
         Flee = 4,
-        EndTalk = 5
+        EndTalk = 5,
+
+        /// <summary>Appended for money-trade (P5a): opens the trade window for the talker and this NPC.</summary>
+        Trade = 6
     }
 
     public enum SocialOptionId

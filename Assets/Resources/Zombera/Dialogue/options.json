@@ -190,5 +190,54 @@
       "crit_fail": { "stateDeltas": { "trust": -8, "mood": -10, "annoyance": 1 }, "standingDelta": 0, "xp": { "charm": 2 }, "effect": "None" }
     },
     "critBand": 0.15
+  },
+  {
+    "id": "trade",
+    "schemaVersion": 1,
+    "label": "Trade",
+    "icon": "Coin",
+    "order": 5,
+    "roles": [],
+    "skills": {},
+    "baseChance": 100,
+    "noCheck": true,
+    "modifiers": {
+      "trust": 0.0,
+      "fear": 0.0,
+      "mood": 0.0,
+      "attraction": 0.0,
+      "wealth": 0.0,
+      "wealthCenter": 0,
+      "hunger": 0.0,
+      "fearZombies30": 0.0,
+      "stageDeltas": {},
+      "traitDeltas": {},
+      "traitDeltasIfZombies30": {},
+      "armedDelta": 0,
+      "drawnDelta": 0,
+      "aimingDelta": 0,
+      "witnessedTheftDelta": 0,
+      "factionStanding": 0.0,
+      "alreadyFollowing": 0,
+      "playerOwnsHome": 0,
+      "fearAtLeast50": 0,
+      "fearAtLeast60": 0,
+      "hungerAtLeast70": 0
+    },
+    "requirements": {
+      "minTrust": -100,
+      "minStage": "Stranger",
+      "cooldownDays": 0,
+      "adultOnly": false,
+      "squadCapacity": false,
+      "romanceOpen": false
+    },
+    "consequences": {
+      "accept": { "stateDeltas": {}, "standingDelta": 0, "xp": {}, "effect": "Trade" },
+      "crit_success": { "stateDeltas": {}, "standingDelta": 0, "xp": {}, "effect": "Trade" },
+      "refuse": { "stateDeltas": {}, "standingDelta": 0, "xp": {}, "effect": "Trade" },
+      "crit_fail": { "stateDeltas": {}, "standingDelta": 0, "xp": {}, "effect": "Trade" }
+    },
+    "critBand": 0.15
   }
 ]

@@ -17,10 +17,11 @@ namespace Zombera.Tests.Social
             _options = SocialTestFixtures.LoadAllOptions();
         }
 
+        // Was 9 before P5a: the base file gained the no-roll Trade option, so the merge now holds ten.
         [Test]
-        public void MergedCatalogCarriesTheFourP2OptionsAndFivePoliceOptions()
+        public void MergedCatalogCarriesTheFiveP2OptionsAndFivePoliceOptions()
         {
-            Assert.AreEqual(9, _options.Count);
+            Assert.AreEqual(10, _options.Count);
             Assert.AreEqual("Surrender", _options.Get(SocialOptionId.PoliceSurrender).Label);
             Assert.AreEqual("Offer a bribe", _options.Get(SocialOptionId.PoliceBribe).Label);
             Assert.AreEqual("Talk your way out", _options.Get(SocialOptionId.PoliceTalkDown).Label);

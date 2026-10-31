@@ -168,6 +168,15 @@ namespace Zombera.Social
             Close();
         }
 
+        /// <summary>
+        ///     P5a: the line money-trade shows - a brief open line on a successful open, or the refusal cell the
+        ///     click mapped to. The conversation stays open on a refusal, so the panel refreshes with this line.
+        /// </summary>
+        public void SayTradeLine(LineOutcome outcome)
+        {
+            Say(SocialOptionId.Trade, outcome, 0);
+        }
+
         private void OnTalkerDamaged(float amount)
         {
             _talkerDamaged = true;
@@ -267,9 +276,7 @@ namespace Zombera.Social
 
         private static bool OfferedHere(SocialOptionDefinition definition)
         {
-            return definition.Id is SocialOptionId.Follow or SocialOptionId.Beg or SocialOptionId.Recruit
-                or SocialOptionId.Seduce or SocialOptionId.PoliceSurrender or SocialOptionId.PoliceBribe
-                or SocialOptionId.PoliceTalkDown or SocialOptionId.PoliceIntimidate or SocialOptionId.PoliceFlee;
+            return definition != null && SocialOptionOffering.IsOffered(definition.Id);
         }
 
         private SocialCheckContext BuildOptionContext(SocialOptionDefinition definition)

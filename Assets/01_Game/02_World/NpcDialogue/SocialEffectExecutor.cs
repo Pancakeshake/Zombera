@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Characters;
 using Zombera.Core;
+using Zombera.Economy;
+using Zombera.Economy.Host;
 using Zombera.Factions;
 using Zombera.Systems;
 using Zombera.World.Regions;
@@ -83,9 +85,41 @@ namespace Zombera.Social
                     conversation.RequestClose();
                     return "EndTalk";
 
+                case SocialEffect.Trade:
+                    return Trade(npcUnit, conversation);
+
                 default:
                     return "None";
             }
+        }
+
+        /// <summary>
+        ///     P5a: opens money-trade's window, then closes the conversation. Open first so the window installs its
+        ///     own direct-control suspension while the conversation still holds its own entry; closing the
+        ///     conversation then removes only that entry (the window balances its own suspension when the trade
+        ///     session closes). A null host is a refusal, so the click is never silent.
+        /// </summary>
+        private static string Trade(Unit npcUnit, NpcConversation conversation)
+        {
+            var economy = EconomyService.Instance;
+            System.Func<LineOutcome> open = null;
+            if (economy != null)
+            {
+                open = () => OpenTradeSession(economy, npcUnit, conversation);
+            }
+
+            var click = TradeClick.Run(open, conversation.SayTradeLine, conversation.RequestClose);
+            return click.Opened ? "Trade:ok" : "Trade:refused:" + click.Line;
+        }
+
+        private static LineOutcome OpenTradeSession(EconomyService economy, Unit npcUnit, NpcConversation conversation)
+        {
+            var session = economy.Open(conversation.Talker, conversation.KeyText, npcUnit);
+            if (session != null) return LineOutcome.Open;
+
+            var refusal = economy.LastRefusal;
+            if (refusal == TradeRefusal.None) refusal = TradeRefusal.InvalidOffer;
+            return TradeRefusalLines.LineFor(refusal);
         }
 
         private static string Recruit(Unit npcUnit, NpcConversation conversation)
