@@ -32,7 +32,10 @@ namespace Zombera.Logic.StatsDamage
         [Test]
         public void TrainableStatKeys_ContainsEveryTrainableStatAndNoReservedSlot()
         {
-            Assert.That(UnitStatCatalog.TrainableStatKeys.Length, Is.EqualTo(20));
+            // Extended.cs: NamedTrainableStatKeys (20) plus one key per production table row (6).
+            Assert.That(UnitStatCatalog.TrainableStatKeys.Length,
+                Is.EqualTo(UnitStatCatalog.NamedTrainableStatKeys.Length +
+                           UnitStatCatalog.ExtendedDefinitions.Length));
 
             foreach (var attribute in UnitStatCatalog.AllAttributeTypes)
                 Assert.That(UnitStatCatalog.TrainableStatKeys, Does.Contain(attribute.ToStatKey()));
@@ -51,8 +54,10 @@ namespace Zombera.Logic.StatsDamage
         {
             Assert.That(UnitStatCatalog.AllAttributeTypes.Length, Is.EqualTo(UnitStatCatalog.AttributeCount));
             Assert.That(UnitStatCatalog.AllAttributeTypes.Length, Is.EqualTo(5));
-            Assert.That(UnitStatCatalog.AllSkillTypes.Length, Is.EqualTo(UnitStatCatalog.SkillCount));
-            Assert.That(UnitStatCatalog.AllSkillTypes.Length, Is.EqualTo(15));
+            // Extended.cs appends one skill per production table row (6) to the named list (15).
+            Assert.That(UnitStatCatalog.AllSkillTypes.Length,
+                Is.EqualTo(UnitStatCatalog.NamedSkillTypes.Length +
+                           UnitStatCatalog.ExtendedDefinitions.Length));
         }
 
         [Test]

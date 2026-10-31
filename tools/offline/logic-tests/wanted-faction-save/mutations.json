@@ -20,8 +20,8 @@
   {
     "id": "faction-hostile-band-wrong-state",
     "file": "01_Game/01_Core/Factions/FactionManager.cs",
-    "find": "if (standingValue >= -50) return FactionDiplomacyState.Hostile;",
-    "replace": "if (standingValue >= -50) return FactionDiplomacyState.Suspicious;"
+    "find": "if (standingValue >= -60) return FactionDiplomacyState.Hostile;",
+    "replace": "if (standingValue >= -60) return FactionDiplomacyState.Suspicious;"
   },
   {
     "id": "faction-hostility-ignores-hostile",
@@ -38,8 +38,8 @@
   {
     "id": "faction-restore-aliases-saved-state",
     "file": "01_Game/01_Core/Factions/FactionManager.cs",
-    "find": "_standings[state.factionId] = state.Clone();",
-    "replace": "_standings[state.factionId] = state;"
+    "find": "var restored = state.Clone();",
+    "replace": "var restored = state;"
   },
   {
     "id": "faction-restore-keeps-unsaved-rows",
@@ -256,5 +256,35 @@
     "file": "01_Game/09_SaveSystem/Core/RuntimeSaveRegistry.cs",
     "find": "_registry[runtimeSaveId.Id] = runtimeSaveId;",
     "replace": "_registry.Remove(runtimeSaveId.Id);"
+  },
+  {
+    "id": "faction-hostile-band-edge-moved",
+    "file": "01_Game/01_Core/Factions/FactionManager.cs",
+    "find": "if (standingValue >= -60) return FactionDiplomacyState.Hostile;",
+    "replace": "if (standingValue >= -59) return FactionDiplomacyState.Hostile;"
+  },
+  {
+    "id": "faction-restore-drops-clamp",
+    "file": "01_Game/01_Core/Factions/FactionManager.cs",
+    "find": "restored.standingValue = Mathf.Clamp(restored.standingValue, -100, 100);",
+    "replace": "// clamp removed"
+  },
+  {
+    "id": "wanted-unpack-perpetrators-null-guard",
+    "file": "01_Game/01_Core/Wanted/WantedSaveData.cs",
+    "find": "if (perpetrators != null)",
+    "replace": "if (true)"
+  },
+  {
+    "id": "wanted-unpack-groups-null-guard",
+    "file": "01_Game/01_Core/Wanted/WantedSaveData.cs",
+    "find": "if (groups != null)",
+    "replace": "if (true)"
+  },
+  {
+    "id": "wanted-unpack-reports-null-guard",
+    "file": "01_Game/01_Core/Wanted/WantedSaveData.cs",
+    "find": "if (reports != null)",
+    "replace": "if (true)"
   }
 ]

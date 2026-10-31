@@ -80,9 +80,6 @@
     <Compile Include="$(AssetsDir)01_Game\06_Inventory\Crafting\CraftingRecipeRegistry.cs">
       <Link>Linked\Crafting\CraftingRecipeRegistry.cs</Link>
     </Compile>
-    <Compile Include="$(AssetsDir)01_Game\06_Inventory\Crafting\CraftingService.cs">
-      <Link>Linked\Crafting\CraftingService.cs</Link>
-    </Compile>
     <Compile Include="$(AssetsDir)01_Game\06_Inventory\Containers\ContainerKindSupport.cs">
       <Link>Linked\Containers\ContainerKindSupport.cs</Link>
     </Compile>

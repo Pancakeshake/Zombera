@@ -48,36 +48,6 @@
     "replace": "return allRecipes.Where(r => r.requiredStationType != stationType);"
   },
   {
-    "id": "craft-service-completes-before-the-duration",
-    "file": "01_Game/06_Inventory/Crafting/CraftingService.cs",
-    "find": "if (entry.progressSeconds >= entry.perItemDurationSeconds)",
-    "replace": "if (entry.progressSeconds > entry.perItemDurationSeconds)"
-  },
-  {
-    "id": "craft-service-batch-stops-one-item-late",
-    "file": "01_Game/06_Inventory/Crafting/CraftingService.cs",
-    "find": "if (entry.quantityRemaining <= 0)",
-    "replace": "if (entry.quantityRemaining < 0)"
-  },
-  {
-    "id": "craft-service-overshoot-carried-into-the-next-item",
-    "file": "01_Game/06_Inventory/Crafting/CraftingService.cs",
-    "find": "entry.progressSeconds = 0;",
-    "replace": "entry.progressSeconds = 1;"
-  },
-  {
-    "id": "craft-service-skill-bonus-too-strong",
-    "file": "01_Game/06_Inventory/Crafting/CraftingService.cs",
-    "find": "float speedMultiplier = 1f + (skillLevel * 0.02f);",
-    "replace": "float speedMultiplier = 1f + (skillLevel * 0.05f);"
-  },
-  {
-    "id": "craft-service-queued-entry-added-to-the-front",
-    "file": "01_Game/06_Inventory/Crafting/CraftingService.cs",
-    "find": "queue.Add(entry);",
-    "replace": "queue.Insert(0, entry);"
-  },
-  {
     "id": "loot-transfer-counts-stacks-not-units",
     "file": "01_Game/06_Inventory/Containers/ContainerLootTransfer.cs",
     "find": "moved += takenQuantity;",

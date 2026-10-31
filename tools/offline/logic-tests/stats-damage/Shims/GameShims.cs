@@ -110,6 +110,13 @@ namespace Zombera.Combat
     {
         public Unit OwnerUnit;
         public UnitStats OwnerStats;
+
+        /// <summary>
+        ///     The real property returns the equipped firearm's category skill and Shooting when nothing is
+        ///     equipped. This stand-in never holds a firearm, so it mirrors the documented no-weapon case;
+        ///     the firearm-to-skill mapping itself is not part of this suite.
+        /// </summary>
+        public UnitStatKey EquippedRangedSkillKey => UnitStatKey.Shooting;
     }
 }
 

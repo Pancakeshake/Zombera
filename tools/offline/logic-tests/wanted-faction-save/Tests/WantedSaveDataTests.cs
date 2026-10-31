@@ -193,7 +193,6 @@ namespace Zombera.Logic.WantedFactionSave
         // groups array later in ToSnapshot ("if (groups == null || groups.Length == 0) return snapshot;").
         // A missing array must therefore be safe, not a NullReferenceException.
         [Test]
-        [Category("KnownBug")]
         public void ToSnapshot_NullArrays_AreSafe()
         {
             var payload = new WantedSaveData

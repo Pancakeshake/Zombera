@@ -5,8 +5,8 @@
                                                                            "file":  "01_Game/01_Core/Factions/FactionManager.cs",
                                                                            "result":  "killed",
                                                                            "failed":  [
-                                                                                          "SetStanding_ClampingAlsoDrivesTheDiplomacyRow",
                                                                                           "AdjustStanding_AccumulatesThenClamps",
+                                                                                          "SetStanding_ClampingAlsoDrivesTheDiplomacyRow",
                                                                                           "SetStanding_ClampsToTheDocumentedScale(150,100)"
                                                                                       ],
                                                                            "buildError":  null
@@ -25,8 +25,8 @@
                                                                   "file":  "01_Game/01_Core/Factions/FactionManager.cs",
                                                                   "result":  "killed",
                                                                   "failed":  [
-                                                                                 "SetStanding_DerivesDiplomacyFromStanding(\"bandit.raiders\",100,Allied)",
-                                                                                 "SetStanding_ClampingAlsoDrivesTheDiplomacyRow"
+                                                                                 "SetStanding_ClampingAlsoDrivesTheDiplomacyRow",
+                                                                                 "SetStanding_DerivesDiplomacyFromStanding(\"bandit.raiders\",100,Allied)"
                                                                              ],
                                                                   "buildError":  null
                                                               },
@@ -35,9 +35,9 @@
                                                                          "file":  "01_Game/01_Core/Factions/FactionManager.cs",
                                                                          "result":  "killed",
                                                                          "failed":  [
-                                                                                        "Apply_TwoKillPoliceDeltas_ReachTheAtWarThresholdAndMakeTheLawHostile",
-                                                                                        "IsHostileToPlayer_FollowsAChangedStanding",
-                                                                                        "CaptureStandings_ReturnsCopies"
+                                                                                        "Apply_TwoKillPoliceDeltas_ReachTheHostileBandAndMakeTheLawHostile",
+                                                                                        "CaptureStandings_ReturnsCopies",
+                                                                                        "IsHostileToPlayer_FollowsAChangedStanding"
                                                                                     ],
                                                                          "buildError":  null
                                                                      },
@@ -46,9 +46,9 @@
                                                                           "file":  "01_Game/01_Core/Factions/FactionManager.cs",
                                                                           "result":  "killed",
                                                                           "failed":  [
-                                                                                         "Apply_TwoKillPoliceDeltas_ReachTheAtWarThresholdAndMakeTheLawHostile",
-                                                                                         "IsHostile_PlayerFactionIsSymmetric",
-                                                                                         "IsHostileToPlayer_FollowsAChangedStanding"
+                                                                                         "AreUnitsHostile_WithAManager_UsesTheManagersDiplomacy",
+                                                                                         "IsHostileToPlayer_FollowsTheSeededAttitude(\"bandit.raiders\",True)",
+                                                                                         "Apply_TwoKillPoliceDeltas_ReachTheHostileBandAndMakeTheLawHostile"
                                                                                      ],
                                                                           "buildError":  null
                                                                       },
@@ -85,9 +85,9 @@
                                                                  "file":  "01_Game/01_Core/Factions/FactionManager.cs",
                                                                  "result":  "killed",
                                                                  "failed":  [
-                                                                                "IsHostileToPlayer_FollowsAChangedStanding",
+                                                                                "AdjustStanding_AccumulatesThenClamps",
                                                                                 "AreUnitsHostile_WithAManager_UsesTheManagersDiplomacy",
-                                                                                "AdjustStanding_OnAnUnknownFaction_CreatesTheRowAndAppliesTheDelta"
+                                                                                "Apply_ReturnsTheResultingStandingAndRecordsTheReason"
                                                                             ],
                                                                  "buildError":  null
                                                              },
@@ -96,9 +96,9 @@
                                                                   "file":  "01_Game/01_Core/Factions/FactionStandingState.cs",
                                                                   "result":  "killed",
                                                                   "failed":  [
-                                                                                 "Clone_CopiesEveryFieldIncludingDiscovered(True)",
-                                                                                 "Clone_KeepsSignsAndNonDefaultValues",
-                                                                                 "Clone_CopiesEveryFieldIncludingDiscovered(False)"
+                                                                                 "RestoreStandings_KeepsItsOwnCopyOfTheIncomingRows",
+                                                                                 "Clone_CopiesEveryFieldIncludingDiscovered(False)",
+                                                                                 "Clone_CopiesEveryFieldIncludingDiscovered(True)"
                                                                              ],
                                                                   "buildError":  null
                                                               },
@@ -107,9 +107,9 @@
                                                                        "file":  "01_Game/01_Core/Factions/FactionStandingState.cs",
                                                                        "result":  "killed",
                                                                        "failed":  [
+                                                                                      "Clone_KeepsSignsAndNonDefaultValues",
                                                                                       "CaptureThenRestore_PreservesEverySavedFieldAndTheHostility",
-                                                                                      "Clone_CopiesEveryFieldIncludingDiscovered(True)",
-                                                                                      "RestoreStandings_KeepsItsOwnCopyOfTheIncomingRows"
+                                                                                      "Clone_CopiesEveryFieldIncludingDiscovered(False)"
                                                                                   ],
                                                                        "buildError":  null
                                                                    },
@@ -138,9 +138,9 @@
                                                                                  "file":  "01_Game/03_Characters/Core/UnitFaction.cs",
                                                                                  "result":  "killed",
                                                                                  "failed":  [
-                                                                                                "IsHostile_NonPlayerPairFallsBackToCoarseBuckets",
                                                                                                 "CoarseFactionFromFactionId_UsesCaseInsensitivePrefixes(\"Zombie_Horde\",Zombie)",
-                                                                                                "CoarseFactionFromFactionId_UsesCaseInsensitivePrefixes(\"zombie.horde\",Zombie)"
+                                                                                                "CoarseFactionFromFactionId_UsesCaseInsensitivePrefixes(\"zombie.horde\",Zombie)",
+                                                                                                "IsHostile_NonPlayerPairFallsBackToCoarseBuckets"
                                                                                             ],
                                                                                  "buildError":  null
                                                                              },
@@ -150,8 +150,8 @@
                                                                                    "result":  "killed",
                                                                                    "failed":  [
                                                                                                   "IsHostile_NonPlayerPairFallsBackToCoarseBuckets",
-                                                                                                  "AreHostile_MatchesTheAllegianceTable(Bandit,Survivor,True)",
-                                                                                                  "AreUnitsHostile_WithNoManager_UsesTheCoarseUnitFaction"
+                                                                                                  "AreHostile_MatchesTheAllegianceTable(Bandit,Zombie,True)",
+                                                                                                  "AreHostile_MatchesTheAllegianceTable(Bandit,Survivor,True)"
                                                                                               ],
                                                                                    "buildError":  null
                                                                                },
@@ -161,8 +161,8 @@
                                                                              "result":  "killed",
                                                                              "failed":  [
                                                                                             "AreHostile_MatchesTheAllegianceTable(Survivor,Bandit,True)",
-                                                                                            "IsHostile_NonPlayerPairFallsBackToCoarseBuckets",
-                                                                                            "IsHostile_UnitOverloadResolvesEachUnitsFaction"
+                                                                                            "IsHostile_UnitOverloadResolvesEachUnitsFaction",
+                                                                                            "IsHostile_NonPlayerPairFallsBackToCoarseBuckets"
                                                                                         ],
                                                                              "buildError":  null
                                                                          },
@@ -190,8 +190,8 @@
                                                                          "result":  "killed",
                                                                          "failed":  [
                                                                                         "Apply_ClampsAtTheBottomOfTheStandingScale",
-                                                                                        "Apply_TwoKillPoliceDeltas_ReachTheAtWarThresholdAndMakeTheLawHostile",
-                                                                                        "Apply_ReturnsTheResultingStandingAndRecordsTheReason"
+                                                                                        "Apply_ReturnsTheResultingStandingAndRecordsTheReason",
+                                                                                        "Apply_TwoKillPoliceDeltas_ReachTheHostileBandAndMakeTheLawHostile"
                                                                                     ],
                                                                          "buildError":  null
                                                                      },
@@ -247,8 +247,8 @@
                                                                        "result":  "killed",
                                                                        "failed":  [
                                                                                       "GroupActsAreCappedAtTheFixedCapacity",
-                                                                                      "ReadFromThenToSnapshot_KeepsEveryFieldAndLongKey",
-                                                                                      "ToSnapshot_GroupWithNoFlatActArray_LoadsZeroActsWithoutThrowing"
+                                                                                      "ToSnapshot_GroupWithNoFlatActArray_LoadsZeroActsWithoutThrowing",
+                                                                                      "ReadFromThenToSnapshot_KeepsEveryFieldAndLongKey"
                                                                                   ],
                                                                        "buildError":  null
                                                                    },
@@ -305,9 +305,9 @@
                                                                                     "file":  "01_Game/00_Framework/Core/Wanted/EncounterStartDistanceRule.cs",
                                                                                     "result":  "killed",
                                                                                     "failed":  [
-                                                                                                   "ResolveStartLimit_NeverExceedsTheEngageRange",
+                                                                                                   "IsWithinStartDistance_IncludesBothEndsOfTheBand",
                                                                                                    "IsWithinStartDistance_RespectsTheEngageRangeClamp",
-                                                                                                   "IsWithinStartDistance_IncludesBothEndsOfTheBand"
+                                                                                                   "ResolveStartLimit_InfiniteEngageRange_StillAddsTheSlack"
                                                                                                ],
                                                                                     "buildError":  null
                                                                                 },
@@ -316,9 +316,9 @@
                                                                       "file":  "01_Game/00_Framework/Core/Wanted/EncounterStartDistanceRule.cs",
                                                                       "result":  "killed",
                                                                       "failed":  [
-                                                                                     "ResolveStartLimit_WidensThePreferredDistanceByTheArrivalSlack",
-                                                                                     "ResolveStartLimit_NeverExceedsTheEngageRange",
-                                                                                     "ResolveStartLimit_InfiniteEngageRange_StillAddsTheSlack"
+                                                                                     "ResolveStartLimit_NegativePreferredOrSlackCountsAsZero",
+                                                                                     "ResolveStartLimit_InfiniteEngageRange_StillAddsTheSlack",
+                                                                                     "ResolveStartLimit_WidensThePreferredDistanceByTheArrivalSlack"
                                                                                  ],
                                                                       "buildError":  null
                                                                   },
@@ -364,8 +364,8 @@
                                                                                 "file":  "01_Game/01_Core/Systems/SaveData/HouseOwnershipSaveData.cs",
                                                                                 "result":  "killed",
                                                                                 "failed":  [
-                                                                                               "HouseOwnership_LegacyFlagsDescribeTheVersionGaps(3,False,False)",
-                                                                                               "HouseOwnership_CurrentVersionHasDoorsAndBarricades"
+                                                                                               "HouseOwnership_CurrentVersionHasDoorsAndBarricades",
+                                                                                               "HouseOwnership_LegacyFlagsDescribeTheVersionGaps(3,False,False)"
                                                                                            ],
                                                                                 "buildError":  null
                                                                             },
@@ -402,8 +402,8 @@
                                                                          "file":  "01_Game/09_SaveSystem/Core/RuntimeSaveId.cs",
                                                                          "result":  "killed",
                                                                          "failed":  [
-                                                                                        "DuplicateId_LastRegistrationWinsAndWarns",
                                                                                         "SetId_MovesTheRegistrationFromTheOldIdToTheNewOne",
+                                                                                        "DuplicateId_LastRegistrationWinsAndWarns",
                                                                                         "Awake_WithAnAuthoredId_KeepsIt"
                                                                                     ],
                                                                          "buildError":  null
@@ -413,8 +413,8 @@
                                                                                     "file":  "01_Game/09_SaveSystem/Core/RuntimeSaveRegistry.cs",
                                                                                     "result":  "killed",
                                                                                     "failed":  [
-                                                                                                   "SetId_MovesTheRegistrationFromTheOldIdToTheNewOne",
-                                                                                                   "OnDestroy_UnregistersTheComponent"
+                                                                                                   "OnDestroy_UnregistersTheComponent",
+                                                                                                   "SetId_MovesTheRegistrationFromTheOldIdToTheNewOne"
                                                                                                ],
                                                                                     "buildError":  null
                                                                                 },
@@ -425,10 +425,55 @@
                                                                                 "failed":  [
                                                                                                "Awake_WithAnAuthoredId_KeepsIt",
                                                                                                "SetId_MovesTheRegistrationFromTheOldIdToTheNewOne",
-                                                                                               "DuplicateId_LastRegistrationWinsAndWarns"
+                                                                                               "Awake_GeneratesAStableGuidAndRegistersTheComponent"
                                                                                            ],
                                                                                 "buildError":  null
-                                                                            }
+                                                                            },
+                                "faction-hostile-band-edge-moved":  {
+                                                                        "id":  "faction-hostile-band-edge-moved",
+                                                                        "file":  "01_Game/01_Core/Factions/FactionManager.cs",
+                                                                        "result":  "killed",
+                                                                        "failed":  [
+                                                                                       "SetStanding_ReproducesTheSeededBanditRow"
+                                                                                   ],
+                                                                        "buildError":  null
+                                                                    },
+                                "faction-restore-drops-clamp":  {
+                                                                    "id":  "faction-restore-drops-clamp",
+                                                                    "file":  "01_Game/01_Core/Factions/FactionManager.cs",
+                                                                    "result":  "killed",
+                                                                    "failed":  [
+                                                                                   "RestoreStandings_ClampsStandingToTheDocumentedScale"
+                                                                               ],
+                                                                    "buildError":  null
+                                                                },
+                                "wanted-unpack-perpetrators-null-guard":  {
+                                                                              "id":  "wanted-unpack-perpetrators-null-guard",
+                                                                              "file":  "01_Game/01_Core/Wanted/WantedSaveData.cs",
+                                                                              "result":  "killed",
+                                                                              "failed":  [
+                                                                                             "ToSnapshot_NullArrays_AreSafe"
+                                                                                         ],
+                                                                              "buildError":  null
+                                                                          },
+                                "wanted-unpack-groups-null-guard":  {
+                                                                        "id":  "wanted-unpack-groups-null-guard",
+                                                                        "file":  "01_Game/01_Core/Wanted/WantedSaveData.cs",
+                                                                        "result":  "killed",
+                                                                        "failed":  [
+                                                                                       "ToSnapshot_NullArrays_AreSafe"
+                                                                                   ],
+                                                                        "buildError":  null
+                                                                    },
+                                "wanted-unpack-reports-null-guard":  {
+                                                                         "id":  "wanted-unpack-reports-null-guard",
+                                                                         "file":  "01_Game/01_Core/Wanted/WantedSaveData.cs",
+                                                                         "result":  "killed",
+                                                                         "failed":  [
+                                                                                        "ToSnapshot_NullArrays_AreSafe"
+                                                                                    ],
+                                                                         "buildError":  null
+                                                                     }
                             },
     "inventory-craft":  {
                             "craft-txn-ignores-batch-size":  {
@@ -436,8 +481,8 @@
                                                                  "file":  "01_Game/06_Inventory/Crafting/CraftingInventoryTransaction.cs",
                                                                  "result":  "killed",
                                                                  "failed":  [
-                                                                                "CanFulfill_TagIngredient_CountsEveryMatchingStack",
-                                                                                "CanFulfill_BatchSizeMultipliesEveryIngredient"
+                                                                                "CanFulfill_BatchSizeMultipliesEveryIngredient",
+                                                                                "CanFulfill_TagIngredient_CountsEveryMatchingStack"
                                                                             ],
                                                                  "buildError":  null
                                                              },
@@ -464,8 +509,8 @@
                                                                      "file":  "01_Game/06_Inventory/Crafting/CraftingInventoryTransaction.cs",
                                                                      "result":  "killed",
                                                                      "failed":  [
-                                                                                    "Execute_WhenTheOutputCannotBeAdded_RefundsEveryIngredientAndLosesNothing",
-                                                                                    "Execute_WhenALaterOutputFails_RemovesTheOutputsAlreadyGranted"
+                                                                                    "Execute_WhenALaterOutputFails_RemovesTheOutputsAlreadyGranted",
+                                                                                    "Execute_WhenTheOutputCannotBeAdded_RefundsEveryIngredientAndLosesNothing"
                                                                                 ],
                                                                      "buildError":  null
                                                                  },
@@ -505,66 +550,14 @@
                                                                                        ],
                                                                             "buildError":  null
                                                                         },
-                            "craft-service-completes-before-the-duration":  {
-                                                                                "id":  "craft-service-completes-before-the-duration",
-                                                                                "file":  "01_Game/06_Inventory/Crafting/CraftingService.cs",
-                                                                                "result":  "killed",
-                                                                                "failed":  [
-                                                                                               "TickQueue_NoResolvableInventory_MarksTheEntryFailed",
-                                                                                               "TickQueue_BatchOfTwo_CompletesAfterTheSecondItem",
-                                                                                               "TickQueue_UnknownRecipe_MarksTheEntryFailed"
-                                                                                           ],
-                                                                                "buildError":  null
-                                                                            },
-                            "craft-service-batch-stops-one-item-late":  {
-                                                                            "id":  "craft-service-batch-stops-one-item-late",
-                                                                            "file":  "01_Game/06_Inventory/Crafting/CraftingService.cs",
-                                                                            "result":  "killed",
-                                                                            "failed":  [
-                                                                                           "TickQueue_CompletesExactlyAtTheDuration",
-                                                                                           "TickQueue_BatchOfTwo_CompletesAfterTheSecondItem",
-                                                                                           "TickQueue_StartsTheNextQueuedEntryForTheSameCrafterOnlyWhenTheFirstIsDone"
-                                                                                       ],
-                                                                            "buildError":  null
-                                                                        },
-                            "craft-service-overshoot-carried-into-the-next-item":  {
-                                                                                       "id":  "craft-service-overshoot-carried-into-the-next-item",
-                                                                                       "file":  "01_Game/06_Inventory/Crafting/CraftingService.cs",
-                                                                                       "result":  "killed",
-                                                                                       "failed":  [
-                                                                                                      "TickQueue_LeftoverTimeIsDiscardedAtItemCompletion",
-                                                                                                      "TickQueue_CompletesExactlyAtTheDuration"
-                                                                                                  ],
-                                                                                       "buildError":  null
-                                                                                   },
-                            "craft-service-skill-bonus-too-strong":  {
-                                                                         "id":  "craft-service-skill-bonus-too-strong",
-                                                                         "file":  "01_Game/06_Inventory/Crafting/CraftingService.cs",
-                                                                         "result":  "killed",
-                                                                         "failed":  [
-                                                                                        "QueueCraft_HandyAndExpertTraitsShortenTheCraft",
-                                                                                        "QueueCraft_SkillSpeedBonus_IsTwoPercentPerLevel"
-                                                                                    ],
-                                                                         "buildError":  null
-                                                                     },
-                            "craft-service-queued-entry-added-to-the-front":  {
-                                                                                  "id":  "craft-service-queued-entry-added-to-the-front",
-                                                                                  "file":  "01_Game/06_Inventory/Crafting/CraftingService.cs",
-                                                                                  "result":  "killed",
-                                                                                  "failed":  [
-                                                                                                 "QueueCraft_HandyAndExpertTraitsShortenTheCraft",
-                                                                                                 "QueueCraft_FirstEntryStartsImmediatelyAndSecondWaits"
-                                                                                             ],
-                                                                                  "buildError":  null
-                                                                              },
                             "loot-transfer-counts-stacks-not-units":  {
                                                                           "id":  "loot-transfer-counts-stacks-not-units",
                                                                           "file":  "01_Game/06_Inventory/Containers/ContainerLootTransfer.cs",
                                                                           "result":  "killed",
                                                                           "failed":  [
-                                                                                         "TakeAll_WhenTheBagFills_LeavesTheRestInTheContainerAndConservesTheTotal",
                                                                                          "TakeAll_WhenTheHouseHasLapsed_DoesNotReportTheft",
-                                                                                         "TakeAll_WhenEverythingFits_MovesEveryUnit"
+                                                                                         "TakeAll_WhenEverythingFits_MovesEveryUnit",
+                                                                                         "TakeAll_WhenTheBagFills_LeavesTheRestInTheContainerAndConservesTheTotal"
                                                                                      ],
                                                                           "buildError":  null
                                                                       },
@@ -582,9 +575,9 @@
                                                                              "file":  "01_Game/06_Inventory/Containers/ContainerLootTransfer.cs",
                                                                              "result":  "killed",
                                                                              "failed":  [
-                                                                                            "TakeAll_ReportsStealingOnce_ForEveryStackTaken",
                                                                                             "TakeAll_WhenTheHouseHasLapsed_DoesNotReportTheft",
-                                                                                            "TakeAll_MarksTheMovedInstancesStolen_WhenTheTakeIsTheft"
+                                                                                            "TakeAll_MarksTheMovedInstancesStolen_WhenTheTakeIsTheft",
+                                                                                            "TakeAll_ReportsStealingOnce_ForEveryStackTaken"
                                                                                         ],
                                                                              "buildError":  null
                                                                          },
@@ -593,8 +586,8 @@
                                                                                       "file":  "01_Game/06_Inventory/Containers/ContainerLootTransfer.cs",
                                                                                       "result":  "killed",
                                                                                       "failed":  [
-                                                                                                     "ResidentsAllDeadOrTurned_UsesTheAggregateQueryWhenItCanAnswer",
-                                                                                                     "ResidentsAllDeadOrTurned_OnlyAppliesToAKeyedHousehold"
+                                                                                                     "ResidentsAllDeadOrTurned_OnlyAppliesToAKeyedHousehold",
+                                                                                                     "ResidentsAllDeadOrTurned_UsesTheAggregateQueryWhenItCanAnswer"
                                                                                                  ],
                                                                                       "buildError":  null
                                                                                   },
@@ -639,8 +632,8 @@
                                                                                  "file":  "01_Game/06_Inventory/Containers/ContainerSessionCache.cs",
                                                                                  "result":  "killed",
                                                                                  "failed":  [
-                                                                                                "Rent_SameIdWithANewOwner_CarriesTheContentsIntoAFreshStore",
-                                                                                                "Rent_SameIdAndOwner_ReturnsTheSameStore"
+                                                                                                "Rent_SameIdAndOwner_ReturnsTheSameStore",
+                                                                                                "Rent_SameIdWithANewOwner_CarriesTheContentsIntoAFreshStore"
                                                                                             ],
                                                                                  "buildError":  null
                                                                              },
@@ -676,8 +669,8 @@
                                                                "file":  "01_Game/00_Framework/Core/Inventory/EquipSlots.cs",
                                                                "result":  "killed",
                                                                "failed":  [
-                                                                              "ToWardrobeString_NamesEveryGarmentSlot",
-                                                                              "TryParse_RoundTripsEveryGarmentSlotName"
+                                                                              "TryParse_RoundTripsEveryGarmentSlotName",
+                                                                              "ToWardrobeString_NamesEveryGarmentSlot"
                                                                           ],
                                                                "buildError":  null
                                                            },
@@ -732,9 +725,7 @@
                                                                          "file":  "01_Game/06_Inventory/Crafting/CraftingQueueEntry.cs",
                                                                          "result":  "killed",
                                                                          "failed":  [
-                                                                                        "TickQueue_UnknownRecipe_MarksTheEntryFailed",
-                                                                                        "TickQueue_CompletesExactlyAtTheDuration",
-                                                                                        "QueueCraft_FirstEntryStartsImmediatelyAndSecondWaits"
+                                                                                        "Constructor_CountsTheWholeBatchAndLeavesAllOfItRemaining"
                                                                                     ],
                                                                          "buildError":  null
                                                                      },
@@ -743,7 +734,6 @@
                                                               "file":  "01_Game/06_Inventory/Crafting/CraftingQueueEntry.cs",
                                                               "result":  "killed",
                                                               "failed":  [
-                                                                             "QueueCraft_FirstEntryStartsImmediatelyAndSecondWaits",
                                                                              "Constructor_StartsQueuedWithNothingDone"
                                                                          ],
                                                               "buildError":  null
@@ -753,9 +743,9 @@
                                                                                         "file":  "01_Game/06_Inventory/Runtime/InventorySeams.cs",
                                                                                         "result":  "killed",
                                                                                         "failed":  [
+                                                                                                       "ResidentsAllDeadOrTurned_FallsBackToPerPersonReads",
                                                                                                        "ResidentsAllDeadOrTurned_UsesTheAggregateQueryWhenItCanAnswer",
-                                                                                                       "ResidentsAllDeadOrTurned_OnlyAppliesToAKeyedHousehold",
-                                                                                                       "ResidentsAllDeadOrTurned_FallsBackToPerPersonReads"
+                                                                                                       "ResidentsAllDeadOrTurned_OnlyAppliesToAKeyedHousehold"
                                                                                                    ],
                                                                                         "buildError":  null
                                                                                     }
@@ -2255,8 +2245,8 @@
                                                                 "file":  "01_Game/03_Characters/Stats/UnitStats.Skills.cs",
                                                                 "result":  "killed",
                                                                 "failed":  [
-                                                                               "EquipmentBonus_RaisesStatValueButNotTheRawLevel",
-                                                                               "EquipmentBonus_ForTheReservedToughnessSlot_IsRejectedWithAWarning"
+                                                                               "EquipmentBonus_ForTheReservedToughnessSlot_IsRejectedWithAWarning",
+                                                                               "EquipmentBonus_RaisesStatValueButNotTheRawLevel"
                                                                            ],
                                                                 "buildError":  null
                                                             },
@@ -2293,8 +2283,8 @@
                                                               "result":  "killed",
                                                               "failed":  [
                                                                              "HealWithHealer_ScalesByTheHealersMedicalSkill",
-                                                                             "StrengthXp_UsesTheSharedFrontLoadedCurve",
-                                                                             "ShootingAndMeleeScaling_UseTheirOwnCeilings"
+                                                                             "OtherSkillMultipliers_ReachTheirDocumentedEndpoints",
+                                                                             "SetStatProgress_ClampsLevelAndXpToTheBand"
                                                                          ],
                                                               "buildError":  null
                                                           },
@@ -2303,9 +2293,9 @@
                                                          "file":  "01_Game/03_Characters/Stats/UnitStats.Utility.cs",
                                                          "result":  "killed",
                                                          "failed":  [
-                                                                        "GetTotalStatExperienceEarned_SumsEveryPriorLevelPlusCurrentXp",
                                                                         "SetStatProgress_ClampsLevelAndXpToTheBand",
-                                                                        "ExperienceRequiredForNextLevel_FollowsTheAuthoredCurve"
+                                                                        "ExperienceRequiredForNextLevel_FollowsTheAuthoredCurve",
+                                                                        "RecordStatExperience_LevelsUpOnlyAtTheThreshold"
                                                                     ],
                                                          "buildError":  null
                                                      },
@@ -2314,8 +2304,8 @@
                                                                           "file":  "01_Game/03_Characters/Stats/UnitStats.Utility.cs",
                                                                           "result":  "killed",
                                                                           "failed":  [
-                                                                                         "MaxHealth_MultipliesStrengthAndConstitution",
-                                                                                         "MaxHealth_ConstitutionAddsHalfAPercentPerLevel"
+                                                                                         "MaxHealth_ConstitutionAddsHalfAPercentPerLevel",
+                                                                                         "MaxHealth_MultipliesStrengthAndConstitution"
                                                                                      ],
                                                                           "buildError":  null
                                                                       },
@@ -2333,8 +2323,8 @@
                                                                         "file":  "01_Game/03_Characters/Stats/UnitStats.Effects.cs",
                                                                         "result":  "killed",
                                                                         "failed":  [
-                                                                                       "StaminaPool_ScalesWithEndurance",
-                                                                                       "StaminaRatio_IsCurrentAgainstTheEnduranceScaledPool"
+                                                                                       "StaminaRatio_IsCurrentAgainstTheEnduranceScaledPool",
+                                                                                       "StaminaPool_ScalesWithEndurance"
                                                                                    ],
                                                                         "buildError":  null
                                                                     },
@@ -2363,8 +2353,8 @@
                                                                           "file":  "01_Game/03_Characters/Stats/UnitStats.Health.cs",
                                                                           "result":  "killed",
                                                                           "failed":  [
-                                                                                         "MaxHealth_StrengthAtFiftyIsTenPercent",
-                                                                                         "MaxHealth_ConstitutionAddsHalfAPercentPerLevel"
+                                                                                         "MaxHealth_ConstitutionAddsHalfAPercentPerLevel",
+                                                                                         "MaxHealth_StrengthAtFiftyIsTenPercent"
                                                                                      ],
                                                                           "buildError":  null
                                                                       },
@@ -2373,8 +2363,8 @@
                                                                     "file":  "01_Game/03_Characters/Stats/UnitStats.Melee.cs",
                                                                     "result":  "killed",
                                                                     "failed":  [
-                                                                                   "SourceStats_EarnShootingXpForRangedHitsOnly",
                                                                                    "RecordConfirmedHit_PaysTheRingMultipliers",
+                                                                                   "RecordConfirmedHit_IneligibleTargetAwardsNothingAndKeepsTheRing",
                                                                                    "GameObjectSource_ResolvesStatsFromItsUnit"
                                                                                ],
                                                                     "buildError":  null
@@ -2438,9 +2428,9 @@
                                                              "file":  "01_Game/03_Characters/Stats/UnitStatCatalog.cs",
                                                              "result":  "killed",
                                                              "failed":  [
-                                                                            "RecordMeleeTakedown_PaysAssassinateAndKnockoutAmounts",
-                                                                            "SourceStats_EarnShootingXpForRangedHitsOnly",
-                                                                            "RecordHealApplied_PaysMedicalPerHealPoint"
+                                                                            "RegenStamina_StopsAtThePoolMaximum",
+                                                                            "ExperienceRequiredForNextLevel_FollowsTheAuthoredCurve",
+                                                                            "DrainStamina_StopsAtZero"
                                                                         ],
                                                              "buildError":  null
                                                          },
@@ -2467,9 +2457,9 @@
                                                               "file":  "01_Game/03_Characters/Stats/UnitStatCatalog.cs",
                                                               "result":  "killed",
                                                               "failed":  [
-                                                                             "EquipmentBonus_OfZero_DoesNothing",
-                                                                             "ExperienceRequiredForNextLevel_FollowsTheAuthoredCurve",
-                                                                             "RecordConfirmedHit_PaysTheRingMultipliers"
+                                                                             "MaxHealth_ConstitutionAddsHalfAPercentPerLevel",
+                                                                             "MaxHealth_StrengthAtFiftyIsTenPercent",
+                                                                             "TrainableStatKeys_ContainsEveryTrainableStatAndNoReservedSlot"
                                                                          ],
                                                               "buildError":  null
                                                           },
@@ -2497,8 +2487,8 @@
                                                             "file":  "01_Game/03_Characters/Stats/AttributeConfiguration.cs",
                                                             "result":  "killed",
                                                             "failed":  [
-                                                                           "AttributeConfiguration_EvaluateXpRequirementUsesTheRow",
-                                                                           "AttributeConfiguration_UnknownKeyFallsBackToTheCallerConstants"
+                                                                           "AttributeConfiguration_UnknownKeyFallsBackToTheCallerConstants",
+                                                                           "AttributeConfiguration_EvaluateXpRequirementUsesTheRow"
                                                                        ],
                                                             "buildError":  null
                                                         },
@@ -2516,9 +2506,9 @@
                                                            "file":  "01_Game/00_Framework/Core/Skills/SkillProgressionCurve.cs",
                                                            "result":  "killed",
                                                            "failed":  [
-                                                                          "SkillXpCost_CumulativeAndHitsReach",
+                                                                          "StrengthDamageScaling_LerpsToTheAuthoredCeiling",
                                                                           "SkillXpCost_FollowsTheDocumentedFrontLoadedFormula",
-                                                                          "ProgressionCurve_EasedReachesTwoThirdsAtTheMidpoint"
+                                                                          "StrengthXp_UsesTheSharedFrontLoadedCurve"
                                                                       ],
                                                            "buildError":  null
                                                        },
@@ -2527,9 +2517,9 @@
                                                              "file":  "01_Game/00_Framework/Core/Skills/SkillXpCost.cs",
                                                              "result":  "killed",
                                                              "failed":  [
-                                                                            "RecordMeleeTakedown_PaysAssassinateAndKnockoutAmounts",
+                                                                            "RecordKill_IsFlatAndPaysEveryAcceptedCombatStat",
                                                                             "SkillXpCost_CumulativeAndHitsReach",
-                                                                            "RecordKill_IsFlatAndPaysEveryAcceptedCombatStat"
+                                                                            "RecordConfirmedHit_PaysTheRingMultipliers"
                                                                         ],
                                                              "buildError":  null
                                                          },
@@ -2585,8 +2575,8 @@
                                                                 "result":  "killed",
                                                                 "failed":  [
                                                                                "GetDamageMultiplier_AppliesAndClampsRuntimeResistance",
-                                                                               "ResistanceAndToughness_Multiply",
-                                                                               "DamageResistance_IgnoresNegligibleAmounts"
+                                                                               "FullResistance_DealsNothingAndPublishesNothing",
+                                                                               "Resistance_MitigatesByDamageType"
                                                                            ],
                                                                 "buildError":  null
                                                             },
@@ -2604,9 +2594,9 @@
                                                                        "file":  "01_Game/05_Combat/Core/DamageSystem.cs",
                                                                        "result":  "killed",
                                                                        "failed":  [
+                                                                                      "FullResistance_DealsNothingAndPublishesNothing",
                                                                                       "Trace_IsOffByDefaultAndForgetsOnClear",
-                                                                                      "Resistance_MitigatesByDamageType",
-                                                                                      "Trace_KeepsOnlyTheNewest512Events"
+                                                                                      "ResistanceAndToughness_Multiply"
                                                                                   ],
                                                                        "buildError":  null
                                                                    },
@@ -2615,8 +2605,8 @@
                                                         "file":  "01_Game/05_Combat/Core/DamageSystem.cs",
                                                         "result":  "killed",
                                                         "failed":  [
-                                                                       "SourceStats_EarnShootingXpForRangedHitsOnly",
-                                                                       "GameObjectSource_ResolvesStatsFromItsUnit"
+                                                                       "GameObjectSource_ResolvesStatsFromItsUnit",
+                                                                       "SourceStats_EarnShootingXpForRangedHitsOnly"
                                                                    ],
                                                         "buildError":  null
                                                     },

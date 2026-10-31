@@ -61,7 +61,7 @@ namespace Zombera.Logic.WantedFactionSave
         }
 
         [Test]
-        public void Apply_TwoKillPoliceDeltas_ReachTheAtWarThresholdAndMakeTheLawHostile()
+        public void Apply_TwoKillPoliceDeltas_ReachTheHostileBandAndMakeTheLawHostile()
         {
             var manager = FactionManagerTestKit.NewManager();
 

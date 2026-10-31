@@ -63,7 +63,7 @@ namespace Zombera.Logic.WantedFactionSave
         }
 
         // Each expected pair is the shipped seed row: -100/AtWar for the horde, 40/Friendly for Ironhaven,
-        // and +100/Allied for the player colony's max. (The bandit row is a KnownBug below.)
+        // and +100/Allied for the player colony's max.
         [TestCase(FactionIds.BanditRaiders, 100, FactionDiplomacyState.Allied)]
         [TestCase(FactionIds.SettlementIronhaven, 40, FactionDiplomacyState.Friendly)]
         [TestCase(FactionIds.ZombieHorde, -100, FactionDiplomacyState.AtWar)]
@@ -81,7 +81,6 @@ namespace Zombera.Logic.WantedFactionSave
         // SetStanding re-derives the band and must reproduce the pair, otherwise the seeded row is not
         // stable under a no-op write or an AdjustStanding(0).
         [Test]
-        [Category("KnownBug")]
         public void SetStanding_ReproducesTheSeededBanditRow()
         {
             _manager.SetStanding(FactionIds.BanditRaiders, -60);
@@ -189,8 +188,8 @@ namespace Zombera.Logic.WantedFactionSave
         [Test]
         public void IsHostileToPlayer_FollowsAChangedStanding()
         {
-            // The police seed is Neutral; two kill-police deltas (-25 each) take it to -50, the shipped
-            // "at war" threshold constant.
+            // The police seed is Neutral; two kill-police deltas (-25 each) take it to -50, inside the
+            // Hostile band.
             _manager.AdjustStanding(FactionIds.LawPolice, -25);
             _manager.AdjustStanding(FactionIds.LawPolice, -25);
 
@@ -372,7 +371,6 @@ namespace Zombera.Logic.WantedFactionSave
         // Intent: SetStanding holds standing inside [-100, 100] (FactionManager.cs:124). RestoreStandings is
         // the save-load path (FactionSaveProvider.OnLoad), and it stores the file's value verbatim.
         [Test]
-        [Category("KnownBug")]
         public void RestoreStandings_ClampsStandingToTheDocumentedScale()
         {
             var incoming = new List<FactionStandingState>
