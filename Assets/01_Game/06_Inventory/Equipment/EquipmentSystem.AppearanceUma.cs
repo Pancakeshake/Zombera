@@ -1,10 +1,12 @@
 #region
 
 using System;
+using System.Collections.Generic;
 using UMA;
 using UMA.CharacterSystem;
 using UnityEngine;
 using Zombera.Core;
+using Zombera.UI.Menus.CharacterCreation;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -15,14 +17,17 @@ namespace Zombera.Inventory
 {
     public sealed partial class EquipmentSystem
     {
+        private readonly EquipmentWardrobeLedger _wardrobeLedger = new();
+        private readonly List<string> _wornSlots = new(8);
+        private readonly List<string> _claimedSlots = new(8);
+
         private void SyncEquipmentAppearanceFromEquipment(bool rebuildCharacter = true)
         {
             if (!syncEquipmentAppearanceFromEquipment) return;
             if (!TryResolveAvatar(out var avatar)) return;
 
-            var changed = false;
-            changed |= ClearMappedUmaSlots(avatar);
-            changed |= ApplyEquippedWardrobeEntries(avatar);
+            var changed = ApplyEquippedWardrobeEntries(avatar);
+            changed |= ReleaseUnwornSlots(avatar);
 
             TryRebuildAvatarIfNeeded(avatar, changed, rebuildCharacter);
         }
@@ -33,70 +38,93 @@ namespace Zombera.Inventory
             return avatar != null;
         }
 
-        private bool ClearMappedUmaSlots(DynamicCharacterAvatar avatar)
+        private bool ApplyEquippedWardrobeEntries(DynamicCharacterAvatar avatar)
         {
+            _wornSlots.Clear();
             var changed = false;
 
-            foreach (EquipmentSlot slot in Enum.GetValues(typeof(EquipmentSlot)))
+            foreach (var binding in equippedItems)
             {
-                var umaSlot = UmaWardrobeSlotMap.MapForEquipmentSync(slot);
-                if (string.IsNullOrEmpty(umaSlot)) continue;
+                if (binding.item == null) continue;
+                if (!TryResolveWardrobeWrite(binding, out var slotName, out var recipeName)) continue;
 
-                // Keep existing behavior: always clear mapped slots before re-apply.
-                avatar.ClearSlot(umaSlot);
+                _wornSlots.Add(slotName);
+                changed |= WriteWorn(avatar, slotName, recipeName);
+            }
+
+            return changed;
+        }
+
+        private static bool TryResolveWardrobeWrite(EquipmentSlotBinding binding, out string slotName, out string recipeName)
+        {
+            var overrideSlot = binding.item.appearanceWardrobeSlotOverride;
+            var recipeAsset = binding.item.appearanceWardrobeRecipe as UMAWardrobeRecipe;
+            if (recipeAsset != null)
+            {
+                recipeName = recipeAsset.name;
+                slotName = string.IsNullOrEmpty(overrideSlot) ? recipeAsset.wardrobeSlot : overrideSlot;
+                return !string.IsNullOrEmpty(slotName);
+            }
+
+            recipeName = binding.item.appearanceWardrobeRecipeName;
+            slotName = string.IsNullOrEmpty(overrideSlot) ? UmaWardrobeSlotMap.MapForEquipmentSync(binding.slot) : overrideSlot;
+            return !string.IsNullOrEmpty(recipeName) && !string.IsNullOrEmpty(slotName);
+        }
+
+        private bool WriteWorn(DynamicCharacterAvatar avatar, string slotName, string recipeName)
+        {
+            var current = CurrentRecipe(avatar, slotName);
+            _wardrobeLedger.Record(slotName, current, recipeName);
+            if (current == recipeName) return false;
+
+            avatar.SetSlot(slotName, recipeName);
+            return true;
+        }
+
+        private bool ReleaseUnwornSlots(DynamicCharacterAvatar avatar)
+        {
+            var changed = false;
+            _wardrobeLedger.CopySlots(_claimedSlots);
+
+            foreach (var slotName in _claimedSlots)
+            {
+                if (_wornSlots.Contains(slotName)) continue;
+                if (!_wardrobeLedger.TryRelease(slotName, CurrentRecipe(avatar, slotName), out var restore)) continue;
+
+                if (string.IsNullOrEmpty(restore))
+                    avatar.ClearSlot(slotName);
+                else
+                    avatar.SetSlot(slotName, restore);
                 changed = true;
             }
 
             return changed;
         }
 
-        private bool ApplyEquippedWardrobeEntries(DynamicCharacterAvatar avatar)
+        private static string CurrentRecipe(DynamicCharacterAvatar avatar, string slotName)
         {
-            var changed = false;
+            return avatar.WardrobeRecipes.TryGetValue(slotName, out var recipe) && recipe != null
+                ? recipe.name
+                : string.Empty;
+        }
 
-            foreach (var binding in equippedItems)
+        /// <summary>
+        ///     For a save: rewrites worn equipment in a captured profile back to what the character wears under it, so
+        ///     equipment is restored only from its own save data.
+        /// </summary>
+        public void WriteUnderlyingWardrobe(CharacterWardrobeSelection selection)
+        {
+            if (selection == null) return;
+
+            var slots = new List<string>(8);
+            _wardrobeLedger.CopySlots(slots);
+
+            foreach (var slotName in slots)
             {
-                if (binding.item == null) continue;
+                if (!_wardrobeLedger.TryGetUnderlying(slotName, selection.GetRecipe(slotName), out var underlying)) continue;
 
-                if (TryApplyWardrobeRecipeAsset(avatar, binding))
-                {
-                    changed = true;
-                    continue;
-                }
-
-                if (TryApplyWardrobeRecipeName(avatar, binding))
-                    changed = true;
+                selection.SetRecipe(slotName, underlying);
             }
-
-            return changed;
-        }
-
-        private static bool TryApplyWardrobeRecipeAsset(DynamicCharacterAvatar avatar, EquipmentSlotBinding binding)
-        {
-            var recipeAsset = binding.item.appearanceWardrobeRecipe as UMAWardrobeRecipe;
-            if (recipeAsset == null) return false;
-
-            if (!string.IsNullOrEmpty(binding.item.appearanceWardrobeSlotOverride))
-                avatar.SetSlot(binding.item.appearanceWardrobeSlotOverride, recipeAsset.name);
-            else
-                avatar.SetSlot(recipeAsset);
-
-            return true;
-        }
-
-        private static bool TryApplyWardrobeRecipeName(DynamicCharacterAvatar avatar, EquipmentSlotBinding binding)
-        {
-            var recipeName = binding.item.appearanceWardrobeRecipeName;
-            if (string.IsNullOrEmpty(recipeName)) return false;
-
-            var slotName = string.IsNullOrEmpty(binding.item.appearanceWardrobeSlotOverride)
-                ? UmaWardrobeSlotMap.MapForEquipmentSync(binding.slot)
-                : binding.item.appearanceWardrobeSlotOverride;
-
-            if (string.IsNullOrEmpty(slotName)) return false;
-
-            avatar.SetSlot(slotName, recipeName);
-            return true;
         }
 
         private void TryRebuildAvatarIfNeeded(DynamicCharacterAvatar avatar, bool changed, bool rebuildCharacter)

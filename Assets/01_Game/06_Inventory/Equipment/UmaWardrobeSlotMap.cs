@@ -55,10 +55,10 @@ namespace Zombera.Inventory
         ///     The wardrobe slot an equipped item in <paramref name="slot" /> should drive, for
         ///     <c>EquipmentSystem</c>'s equipment-to-appearance sync.
         ///     <para>
-        ///     HAND SLOTS DELIBERATELY RETURN EMPTY. <c>ClearMappedUmaSlots</c> walks every
-        ///     <see cref="EquipmentSlot" /> and clears the mapped wardrobe slot before re-applying, so mapping
-        ///     the hands to <c>"Hands"</c> here would wipe any glove-layer recipe on every sync. Hand items are
-        ///     weapons and are owned by <c>WeaponSystem</c> through socket prefabs, not by wardrobe recipes.
+        ///     HAND SLOTS DELIBERATELY RETURN EMPTY. Equipment sync records each slot it writes in
+        ///     <see cref="EquipmentWardrobeLedger" /> and releases only its own writes, so mapping the hands
+        ///     to <c>"Hands"</c> here would make equipment claim a glove-layer recipe it does not own. Hand items
+        ///     are weapons and are owned by <c>WeaponSystem</c> through socket prefabs, not by wardrobe recipes.
         ///     Use <see cref="MapForClothingAuthoring" /> when the question is "which wardrobe slot does
         ///     clothing in this category belong to".
         ///     </para>
@@ -83,9 +83,10 @@ namespace Zombera.Inventory
         ///     previous occupant's gear.
         /// </summary>
         /// <remarks>
-        ///     A UNIT NEVER NEEDS THIS - <c>EquipmentSystem.ClearMappedUmaSlots</c> runs before every equipment
-        ///     sync and does the same job. A SHARED PREVIEW RIG DOES, and it is the difference between a preview
-        ///     that tells the truth and one that lies.
+        ///     A UNIT NEVER NEEDS THIS - equipment now undoes only what it wrote, through
+        ///     <see cref="EquipmentWardrobeLedger" />, so the sync no longer strips clothing it did not put on.
+        ///     A SHARED PREVIEW RIG DOES, and it is the difference between a preview that tells the truth and one
+        ///     that lies.
         ///     <para>
         ///         <c>AppearanceProfileService.TryApplyProfile</c> only SETS the slots a profile names; it
         ///         deliberately never clears on its own. That is correct for a source unit, whose equipment is

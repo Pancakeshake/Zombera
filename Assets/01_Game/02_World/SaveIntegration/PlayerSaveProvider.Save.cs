@@ -83,10 +83,11 @@ namespace Zombera.Systems
             if (unit.Stats != null) data.stats = BuildUnitStatsSaveData(unit.Stats);
 
             AppearanceProfileService.TryCaptureProfile(unit.gameObject, out var profile);
+            if (unit.TryGetComponent(out EquipmentSystem equipmentSystem)) equipmentSystem.WriteUnderlyingWardrobe(profile.wardrobeSelection);
             data.appearanceProfileJson = CharacterAppearanceProfile.Serialize(profile);
 
             // Equipment
-            if (unit.TryGetComponent(out EquipmentSystem equipmentSystem))
+            if (equipmentSystem != null)
             {
                 data.equipment.Clear();
                 foreach (var binding in equipmentSystem.EquippedItems)
@@ -123,10 +124,11 @@ namespace Zombera.Systems
             if (unit.Stats != null) data.stats = BuildUnitStatsSaveData(unit.Stats);
 
             AppearanceProfileService.TryCaptureProfile(unit.gameObject, out var profile);
+            if (unit.TryGetComponent(out EquipmentSystem equipmentSystem)) equipmentSystem.WriteUnderlyingWardrobe(profile.wardrobeSelection);
             data.appearanceProfileJson = CharacterAppearanceProfile.Serialize(profile);
 
             // Equipment
-            if (unit.TryGetComponent(out EquipmentSystem equipmentSystem))
+            if (equipmentSystem != null)
             {
                 data.equipment.Clear();
                 foreach (var binding in equipmentSystem.EquippedItems)
