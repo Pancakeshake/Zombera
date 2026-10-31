@@ -40,6 +40,10 @@ namespace Zombera.World.City.Editor.Interiors
                 var dependency = dependencies[i];
                 if (string.IsNullOrEmpty(dependency)) continue;
                 if (IsProxyPath(dependency)) continue;
+                // Scripts are not hashed: a script edit rarely changes baked data, and hashing them failed the
+                // build on no-op edits. A script or baker change that alters chunk output must bump BakerVersion,
+                // or stale chunks will pass this check.
+                if (!HouseChunkFreshness.IsHashedDependency(dependency)) continue;
                 entries.Add(dependency + "|" + AssetDatabase.GetAssetDependencyHash(dependency));
             }
 

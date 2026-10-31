@@ -19,10 +19,11 @@
     <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
   </ItemGroup>
 
-  <!--
-    Sources under test, linked (never copied).
-  -->
+  <!-- Sources under test, linked (never copied). -->
   <ItemGroup>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\HouseChunkFreshness.cs">
+      <Link>Linked\HouseChunkFreshness.cs</Link>
+    </Compile>
     <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\HouseSpawnNavMeshGate.cs">
       <Link>Linked\HouseSpawnNavMeshGate.cs</Link>
     </Compile>

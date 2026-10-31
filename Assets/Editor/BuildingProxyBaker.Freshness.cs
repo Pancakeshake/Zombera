@@ -84,6 +84,69 @@ namespace Zombera.Editor
             return FormatSummary(sources.Count, CountOrphans(sources), rebuild, catalogRewired);
         }
 
+        /// <summary>
+        ///     Re-stamps every proxy from its current source without rebuilding one. Refuses the whole pass - writing
+        ///     nothing - when a proxy file is missing, a manifest line is missing, or a line carries a different
+        ///     ProxyBakerVersion. A "source changed" stamp is exactly the stale state this pass repairs.
+        /// </summary>
+        public static string StampProxiesOnly()
+        {
+            var sources = CollectSourcePrefabPaths(ModularSingleLevelHouseGeneratorTool.DefaultOutputFolder);
+            var manifest = ReadManifest();
+            var states = CollectProxyStates(sources, manifest);
+            var refused = CollectStampRefusals(states);
+            if (refused.Count > 0) return "REFUSED (nothing written): " + FormatRefusals(refused);
+
+            var unchanged = RestampProxies(states, manifest);
+            WriteManifest(states, manifest);
+            return "proxies stamped=" + states.Count + "/" + states.Count + " unchanged=" + unchanged;
+        }
+
+        /// <summary>ProxyFreshness.Evaluate's refusals: "no proxy", "not in manifest", "baker version X->Y".</summary>
+        private static bool IsStampRefusal(string reason) =>
+            reason != null && !string.Equals(reason, "source changed", StringComparison.Ordinal);
+
+        private static List<KeyValuePair<string, string>> CollectStampRefusals(List<ProxyState> states)
+        {
+            var refused = new List<KeyValuePair<string, string>>();
+            for (var i = 0; i < states.Count; i++)
+            {
+                if (IsStampRefusal(states[i].StaleReason))
+                    refused.Add(new KeyValuePair<string, string>(states[i].SourcePath, states[i].StaleReason));
+            }
+
+            return refused;
+        }
+
+        private static int RestampProxies(
+            List<ProxyState> states, Dictionary<string, ProxyManifestLine> manifest)
+        {
+            var unchanged = 0;
+            for (var i = 0; i < states.Count; i++)
+            {
+                var state = states[i];
+                var previous = manifest[state.SourcePath];
+                state.Stamp = ComputeProxyStamp(state.SourcePath);
+                if (string.Equals(previous.Stamp, state.Stamp, StringComparison.Ordinal)) unchanged++;
+                // WriteManifest rewrites only a line whose state is marked Rebuilt; no rebuild happened here.
+                state.Rebuilt = true;
+            }
+
+            return unchanged;
+        }
+
+        private static string FormatRefusals(List<KeyValuePair<string, string>> refused)
+        {
+            var builder = new StringBuilder();
+            for (var i = 0; i < refused.Count; i++)
+            {
+                if (i > 0) builder.Append("; ");
+                builder.Append(refused[i].Key).Append(": ").Append(refused[i].Value);
+            }
+
+            return builder.ToString();
+        }
+
         /// <summary>Queues <see cref="EnsureProxiesFresh"/>; returns the queue verdict.</summary>
         public static string QueueEnsureProxiesFresh() =>
             EditorJobQueue.TryBegin("building proxy freshness", RunQueuedEnsureProxiesFresh, out var error)

@@ -35,6 +35,13 @@ namespace Zombera.Interiors
             return hex.ToString();
         }
 
+        /// <summary>False for a null/empty path and for a ".cs" script (any case); true for every other path.</summary>
+        public static bool IsHashedDependency(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            return !path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>Null when the plan is current, otherwise the first reason it must be re-baked, in this order.</summary>
         public static string Evaluate(
             bool planExists,
