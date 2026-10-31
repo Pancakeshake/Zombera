@@ -75,7 +75,17 @@ namespace Zombera.Jobs
                 }
 
                 RememberWorker(worker);
-                FatigueModel.Advance(ProfileOf(worker), hours, worker.IsSleeping, worker.IsInBed);
+                var profile = ProfileOf(worker);
+                var wasStopped = profile.FatigueStopped;
+                FatigueModel.Advance(profile, hours, worker.IsSleeping, worker.IsInBed);
+
+                // The scheduler clears a worker's dirty flag before it knows the claim attempt will fail, so a
+                // member that stopped to rest has no flag left when rest ends. Re-wake it on that edge, or it
+                // would recover below 0.7 and never claim again.
+                if (wasStopped && !profile.FatigueStopped)
+                {
+                    MarkDirty(worker.WorkerId);
+                }
             }
         }
 

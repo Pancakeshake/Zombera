@@ -120,17 +120,14 @@ namespace Zombera.Characters.Work
             }
         }
 
-        // No bed system in this tree yet: a Scheduled Sleep slot on an idle member reads as sleeping on the ground.
+        // No bed system in this tree yet, so rest always credits the ground rate. A Sleep slot rests as before; a
+        // fatigue-stopped member also rests in any slot, which is what lets the default Any schedule recover
+        // instead of standing at 1.0 forever.
         public bool IsSleeping
         {
             get
             {
-                if (_order.HasValue || _member == null)
-                {
-                    return false;
-                }
-
-                if (_member.CurrentState != SquadUnitState.Idle || IsMoving())
+                if (_member == null || !CanRestInState(_member.CurrentState))
                 {
                     return false;
                 }
@@ -141,7 +138,14 @@ namespace Zombera.Characters.Work
                 }
 
                 var slot = DaySchedule.SlotAt(profile.Schedule, JobPolicy.HourIndex(GameEnvironment.Hour));
-                return slot == ScheduleSlot.Sleep;
+                return FatigueRestRules.IsResting(
+                    inSleepSlot: slot == ScheduleSlot.Sleep,
+                    fatigueStopped: profile.FatigueStopped,
+                    hasManualOrder: _order.HasValue,
+                    isMoving: IsMoving(),
+                    isFighting: IsFighting(),
+                    isHeldForCombat: IsHeldForCombat,
+                    isDirectlyControlled: _unit != null && DirectControlRegistry.IsDirectlyControlled(_unit));
             }
         }
 
@@ -211,6 +215,11 @@ namespace Zombera.Characters.Work
             var controller = _member != null ? _member.UnitController : null;
             return controller != null && (controller.IsMoving || controller.HasMoveTarget);
         }
+
+        // A standing recruit keeps Following after its leader stops, so Following must be restable; Moving,
+        // Attacking and Dead must not. The rule itself still rejects fighting, holds and direct control.
+        private static bool CanRestInState(SquadUnitState state) =>
+            state == SquadUnitState.Idle || state == SquadUnitState.Following;
 
         private bool IsFighting()
         {
