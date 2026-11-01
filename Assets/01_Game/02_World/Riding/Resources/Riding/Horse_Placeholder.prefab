@@ -1,0 +1,195 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &7033020064615779754
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      propertyPath: m_Name
+      value: Horse_Placeholder
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3838298818116096319}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4973480722440412221}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 6377627483221234977}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 582068447445182624}
+  m_SourcePrefab: {fileID: 100100000, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+--- !u!4 &1429298639382158391 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8236993517030527389, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+  m_PrefabInstance: {fileID: 7033020064615779754}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &2697387127494304355 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -4254418194386898999, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+  m_PrefabInstance: {fileID: 7033020064615779754}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6123577464524830648 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -5376982124693243374, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+  m_PrefabInstance: {fileID: 7033020064615779754}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6422769691469069224 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -5136340543559240190, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+  m_PrefabInstance: {fileID: 7033020064615779754}
+  m_PrefabAsset: {fileID: 0}
+--- !u!4 &6519168786909784520 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4315278594819236962, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+  m_PrefabInstance: {fileID: 7033020064615779754}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1 &7879935599641325819 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+  m_PrefabInstance: {fileID: 7033020064615779754}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &3838298818116096319
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7879935599641325819}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2e028e5458c34e949d8c904da5d89c8f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.World::Zombera.World.Riding.RideableHorse
+  _walkSpeed: 1.8
+  _trotSpeed: 4
+  _canterSpeed: 7.5
+  _acceleration: 3.5
+  _deceleration: 5
+  _hardHaltDeceleration: 9
+  _walkTurnRateDegrees: 140
+  _staminaMax: 100
+  _staminaDrainGallopPerSecond: 2.2222223
+  _horseMaxHealth: 300
+  _crashRandomSeed: 20261031
+  _saddle: {fileID: 2697387127494304355}
+  _stirrupLeft: {fileID: 1429298639382158391}
+  _stirrupRight: {fileID: 6422769691469069224}
+  _reinLeft: {fileID: 6123577464524830648}
+  _reinRight: {fileID: 6519168786909784520}
+  _halfWidth: 0.45
+  _halfLength: 1.1
+  _riderSeatOffset: {x: 0, y: 0, z: 0}
+  TrampleHitCount: 0
+  LastTrampleVictimName: 
+--- !u!114 &4973480722440412221
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7879935599641325819}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6225f22204254e7389456eb1a5e5500b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.World::Zombera.World.Riding.HorseGaitPlayer
+  _idleClip: {fileID: -500949717941030800, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+  _walkClip: {fileID: 3773401228917699912, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+  _trotClip: {fileID: -4965160026013791398, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+  _canterClip: {fileID: -7699894058230432446, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+  _gallopClip: {fileID: -6529351175485119830, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+  _walkClipSpeed: 1.8
+  _trotClipSpeed: 4
+  _canterClipSpeed: 7.5
+  _gallopClipSpeed: 13
+--- !u!114 &6377627483221234977
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7879935599641325819}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 495c9001df1a457eb501410b87d4d2bb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.World::Zombera.World.Riding.HorseAudio
+  _footfallClip: {fileID: 8300000, guid: 8267fe5c90516544daf3eda451db4c11, type: 3}
+  _neighClip: {fileID: 8300000, guid: ad8608643b95e4c41a74ed7001777921, type: 3}
+  _snortClip: {fileID: 8300000, guid: 91a0aed88d209ec40928c21142d5bc73, type: 3}
+  _walkPitch: 0.85
+  _gallopPitch: 1.55
+  _walkVolume: 0.22
+  _gallopVolume: 0.7
+--- !u!65 &582068447445182624
+BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7879935599641325819}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 0.9, y: 1.7, z: 2.2}
+  m_Center: {x: 0, y: 0.85, z: 0}
