@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Zombera.Debugging.DebugLogging;
+using Zombera.UI.SettingsV2;
 
 #endregion
 
@@ -12,31 +13,32 @@ namespace Zombera.Systems
 {
     public sealed partial class PlayerInputController
     {
-        private const string DefaultGameplayActionMapName = "Gameplay";
-        private const string PlayerInputBindingOverridesPrefKey = "Zombera.Input.PlayerInputController.BindingOverrides";
+        private const string DefaultGameplayActionMapName = GameplayInputBindings.DefaultMapName;
 
-        public const string InputActionNamePointerPosition = "PointerPosition";
-        public const string InputActionNameLeftClick = "LeftClick";
-        public const string InputActionNameRightClick = "RightClick";
-        public const string InputActionNameInteract = "Interact";
-        public const string InputActionNameReload = "Reload";
-        public const string InputActionNameSprintToggle = "SprintToggle";
-        public const string InputActionNameCrouchToggle = "CrouchToggle";
-        public const string InputActionNameCrawlToggle = "CrawlToggle";
-        public const string InputActionNameWeightTraining = "WeightTraining";
-        public const string InputActionNameSelectAll = "SelectAll";
-        public const string InputActionNameAdditiveSelectionModifier = "AdditiveSelectionModifier";
-        public const string InputActionNameSquadMoveCommand = "SquadMoveCommand";
-        public const string InputActionNameSquadAttackCommand = "SquadAttackCommand";
-        public const string InputActionNameSquadHoldCommand = "SquadHoldCommand";
-        public const string InputActionNameSquadFollowCommand = "SquadFollowCommand";
-        public const string InputActionNameSquadDefendCommand = "SquadDefendCommand";
+        // The names and the map itself live in GameplayInputBindings so the settings page and the controller
+        // cannot disagree about either. These aliases keep the public API the rest of the gameplay code uses.
+        public const string InputActionNamePointerPosition = GameplayInputBindings.PointerPosition;
+        public const string InputActionNameLeftClick = GameplayInputBindings.LeftClick;
+        public const string InputActionNameRightClick = GameplayInputBindings.RightClick;
+        public const string InputActionNameInteract = GameplayInputBindings.Interact;
+        public const string InputActionNameReload = GameplayInputBindings.Reload;
+        public const string InputActionNameSprintToggle = GameplayInputBindings.SprintToggle;
+        public const string InputActionNameCrouchToggle = GameplayInputBindings.CrouchToggle;
+        public const string InputActionNameCrawlToggle = GameplayInputBindings.CrawlToggle;
+        public const string InputActionNameWeightTraining = GameplayInputBindings.WeightTraining;
+        public const string InputActionNameSelectAll = GameplayInputBindings.SelectAll;
+        public const string InputActionNameAdditiveSelectionModifier = GameplayInputBindings.AdditiveSelectionModifier;
+        public const string InputActionNameSquadMoveCommand = GameplayInputBindings.SquadMoveCommand;
+        public const string InputActionNameSquadAttackCommand = GameplayInputBindings.SquadAttackCommand;
+        public const string InputActionNameSquadHoldCommand = GameplayInputBindings.SquadHoldCommand;
+        public const string InputActionNameSquadFollowCommand = GameplayInputBindings.SquadFollowCommand;
+        public const string InputActionNameSquadDefendCommand = GameplayInputBindings.SquadDefendCommand;
 
         /// <summary>Toggles the player placement host's build mode (PLAN §5.5). Default B.</summary>
-        public const string InputActionNameBuildMenu = "BuildMenu";
+        public const string InputActionNameBuildMenu = GameplayInputBindings.BuildMenu;
 
         /// <summary>Steps the ghost yaw by its snap kind's step (PLAN §5.5). Default R.</summary>
-        public const string InputActionNameBuildRotate = "BuildRotate";
+        public const string InputActionNameBuildRotate = GameplayInputBindings.BuildRotate;
 
         [Header("Input Rebinding")] [SerializeField]
         private InputActionAsset gameplayInputActionAsset;
@@ -351,7 +353,7 @@ namespace Zombera.Systems
         private string BuildBindingOverridesPrefKey()
         {
             var mapName = ResolveGameplayInputActionMapName();
-            return PlayerInputBindingOverridesPrefKey + "." + mapName;
+            return GameplayInputBindings.BuildBindingOverridesPrefKey(mapName);
         }
 
         private void LogInputTrace(string message)

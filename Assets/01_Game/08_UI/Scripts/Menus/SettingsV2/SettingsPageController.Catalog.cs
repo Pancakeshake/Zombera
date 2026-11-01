@@ -12,9 +12,10 @@ namespace Zombera.UI.SettingsV2
     ///     previous version hardcoded "1920x1080 / 2560x1440 / 3840x2160", which offers modes a monitor may not
     ///     support and omits the one it is currently running at - the option a player most often wants back.
     ///     <para>
-    ///         Rows are only listed for settings this build can genuinely apply. There is no Controls section,
-    ///         because the first-party code owns no InputActionAsset to rebind, and no per-bus volume rows, because
-    ///         there is no AudioMixer to receive them.
+    ///         Rows are only listed for settings this build can genuinely apply. The Controls section is READ-ONLY:
+    ///         its rows come from the shared <c>GameplayInputBindings</c> action map and its saved overrides, so the
+    ///         keys shown are the keys the game actually uses. There are no per-bus volume rows because there is no
+    ///         AudioMixer to receive them.
     ///     </para>
     /// </remarks>
     public partial class SettingsPageController
@@ -26,6 +27,8 @@ namespace Zombera.UI.SettingsV2
             AddGeneral(catalog);
             AddGraphics(catalog);
             AddAudio(catalog);
+            AddControls(catalog);
+            AddFixedKeys(catalog);
             AddAccessibility(catalog);
 
             return catalog;
@@ -94,6 +97,25 @@ namespace Zombera.UI.SettingsV2
                 ValueSuffix = suffix,
                 ValueDisplayScale = displayScale,
                 WholeNumbers = wholeNumbers
+            });
+        }
+
+        /// <summary>
+        ///     Adds a label-only row. The value is supplied by the caller - for Controls, by the shared action map -
+        ///     because a typed-up key here would drift from the bindings the game actually reads.
+        /// </summary>
+        private static void AddReadOnly(List<SettingItemData> c, SettingId id, SettingCategory cat, string title,
+                                        string description, string actionName, string valueText)
+        {
+            c.Add(new SettingItemData
+            {
+                Key = id,
+                Title = title,
+                Description = description,
+                Category = cat,
+                Type = SettingType.ReadOnly,
+                ActionName = actionName,
+                ValueText = valueText
             });
         }
 
@@ -210,6 +232,88 @@ namespace Zombera.UI.SettingsV2
             // those rows would move nothing.
             AddSlider(catalog, SettingId.MasterVolume, SettingCategory.Audio, "Master Volume",
                 "Overall game volume.", 0f, 1f, GameSettings.DefaultMasterVolume, "%", 100f);
+        }
+
+        /// <summary>
+        ///     Friendly names for the Controls page. The KEYS beside them are never typed here; each row's value
+        ///     comes from <see cref="GameplayInputBindings.ReadBindingRows" />.
+        /// </summary>
+        private static readonly Dictionary<string, string> _controlTitles = new()
+        {
+            { GameplayInputBindings.LeftClick, "Select / Move / Attack" },
+            { GameplayInputBindings.RightClick, "Attack Target / Dig / Block" },
+            { GameplayInputBindings.Interact, "Interact - Talk to People" },
+            { GameplayInputBindings.Reload, "Reload" },
+            { GameplayInputBindings.SprintToggle, "Sprint" },
+            { GameplayInputBindings.CrouchToggle, "Crouch" },
+            { GameplayInputBindings.CrawlToggle, "Crawl" },
+            { GameplayInputBindings.WeightTraining, "Weight Training" },
+            { GameplayInputBindings.SelectAll, "Select All Squad" },
+            { GameplayInputBindings.AdditiveSelectionModifier, "Add to Selection" },
+            { GameplayInputBindings.SquadMoveCommand, "Squad: Move" },
+            { GameplayInputBindings.SquadAttackCommand, "Squad: Attack" },
+            { GameplayInputBindings.SquadHoldCommand, "Squad: Hold" },
+            { GameplayInputBindings.SquadFollowCommand, "Squad: Follow" },
+            { GameplayInputBindings.SquadDefendCommand, "Squad: Defend" },
+            { GameplayInputBindings.BuildMenu, "Build Menu" },
+            { GameplayInputBindings.BuildRotate, "Rotate Building" }
+        };
+
+        private const string FixedKeysHeaderTitle = "Fixed keys (cannot be changed yet)";
+
+        /// <summary>
+        ///     The Controls tab: one read-only row per action in the shared gameplay map, in map order, minus the
+        ///     pointer position (which is not a key).
+        /// </summary>
+        private static void AddControls(List<SettingItemData> catalog)
+        {
+            var rows = GameplayInputBindings.ReadBindingRows();
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var row = rows[i];
+                if (string.IsNullOrEmpty(row.ActionName)) continue;
+
+                AddReadOnly(catalog, SettingId.Controls, SettingCategory.Controls,
+                    GetControlTitle(row.ActionName),
+                    "Read-only. This binding comes from the live gameplay action map.",
+                    row.ActionName, row.DisplayString);
+            }
+        }
+
+        private static string GetControlTitle(string actionName)
+        {
+            return _controlTitles.TryGetValue(actionName, out var title) ? title : actionName;
+        }
+
+        /// <summary>
+        ///     The separate fixed-key section: a header row with no value, then one read-only row per typed entry.
+        /// </summary>
+        /// <remarks>
+        ///     These rows intentionally leave <see cref="SettingItemData.ActionName" /> null. That is what keeps them
+        ///     out of the map-row count, and it is how a later patch can find and delete the whole stopgap section.
+        /// </remarks>
+        private static void AddFixedKeys(List<SettingItemData> catalog)
+        {
+            AddReadOnly(catalog, SettingId.Controls, SettingCategory.Controls, FixedKeysHeaderTitle,
+                "Read directly by gameplay code, not through the action map. They cannot be changed here yet.",
+                null, string.Empty);
+
+            var entries = FixedKeyList.Entries;
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                AddReadOnly(catalog, SettingId.Controls, SettingCategory.Controls, entry.Title,
+                    BuildFixedKeyDescription(entry), null, entry.KeyText);
+            }
+        }
+
+        private static string BuildFixedKeyDescription(FixedKeyEntry entry)
+        {
+            const string notRebindable = "Not rebindable. ";
+            if (entry == null || string.IsNullOrEmpty(entry.Description))
+                return notRebindable + "Read directly by gameplay code, not through the action map.";
+
+            return notRebindable + entry.Description;
         }
 
         private static void AddAccessibility(List<SettingItemData> catalog)

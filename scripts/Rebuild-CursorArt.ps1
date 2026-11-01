@@ -314,9 +314,9 @@ foreach ($icon in $iconSpecs) {
 
         [System.IO.File]::WriteAllBytes($path, $png)
 
-        # PNG scans top-down; Unity's hotspot origin is bottom-left.
+        # Cursor.SetCursor's hotspot origin is top-left; the PNG is already top-down.
         $hotspotUnityX = $ct[0]
-        $hotspotUnityY = $checkH - 1 - $ct[1]
+        $hotspotUnityY = $ct[1]
         $inkPct = [Math]::Round(100.0 * ($cb.Opaque / [double]($checkW * $checkH)), 1)
 
         Write-Output ("{0} [{1}]" -f $icon.File, $icon.Label)
@@ -324,7 +324,7 @@ foreach ($icon in $iconSpecs) {
             $artW, $artH, $srcX, $srcY, $tx, $ty, $FinalSize, $drawW, $drawH)
         Write-Output ("    result art occupies x {0}..{1}, y {2}..{3} (PNG coords), opaque={4} ({5}% ink)" -f `
             $cb.MinX, $cb.MaxX, $cb.MinY, $cb.MaxY, $cb.Opaque, $inkPct)
-        Write-Output ("    HOTSPOT (Unity bottom-left origin) = x:{0} y:{1}   [intent {2}]" -f `
+        Write-Output ("    HOTSPOT (Unity top-left origin) = x:{0} y:{1}   [intent {2}]" -f `
             $hotspotUnityX, $hotspotUnityY, $icon.Intent)
 
         $results += [pscustomobject]@{

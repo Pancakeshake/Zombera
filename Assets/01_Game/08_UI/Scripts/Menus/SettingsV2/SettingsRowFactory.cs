@@ -31,6 +31,14 @@ namespace Zombera.UI.SettingsV2
             
             rowUI.SetData(data);
 
+            // A read-only row with no value text is a section header, not a binding: leave its value column empty
+            // rather than instantiating a control around an empty string.
+            if (data.Type == SettingType.ReadOnly && string.IsNullOrEmpty(data.ValueText))
+            {
+                if (rowUI.ControlContainer != null) rowUI.ControlContainer.gameObject.SetActive(false);
+                return rowUI;
+            }
+
             GameObject controlTemplate = GetControlTemplate(data.Type);
             if (controlTemplate != null && rowUI.ControlContainer != null)
             {
@@ -61,6 +69,22 @@ namespace Zombera.UI.SettingsV2
         private static void PopulateControl(GameObject control, SettingItemData data)
         {
             if (control == null || data == null) return;
+
+            if (data.Type == SettingType.ReadOnly)
+            {
+                // The segmented template's visible part is a cloned segment button. Building one option is what
+                // makes the key visible; leaving the template alone would show only its inactive Segment child.
+                var readOnlyControl = control.GetComponentInChildren<SettingsSegmentedControl>(true);
+                if (readOnlyControl != null)
+                {
+                    readOnlyControl.Configure(new List<string> { data.ValueText }, 0);
+                    return;
+                }
+
+                var readOnlyLabel = control.GetComponentInChildren<TextMeshProUGUI>(true);
+                if (readOnlyLabel != null) readOnlyLabel.text = data.ValueText;
+                return;
+            }
 
             var dropdown = control.GetComponent<TMP_Dropdown>();
             if (dropdown != null)
@@ -134,6 +158,7 @@ namespace Zombera.UI.SettingsV2
                 SettingType.Toggle => _toggleTemplate,
                 SettingType.Slider => _sliderTemplate,
                 SettingType.Segmented => _segmentedTemplate,
+                SettingType.ReadOnly => _segmentedTemplate,
                 _ => null
             };
         }

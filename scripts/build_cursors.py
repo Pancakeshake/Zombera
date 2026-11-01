@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 
 try:
@@ -183,13 +184,12 @@ def write_profile(results, zero_offsets: bool = False) -> None:
     cannot be recovered after play mode ends. Pass zero_offsets=True only when the hotspot is
     believed correct on its own and a stale offset would double-count.
     """
-    import re
 
     if not os.path.exists(PROFILE_PATH):
         print("  ! profile not found, skipping: %s" % PROFILE_PATH)
         return
 
-    with open(PROFILE_PATH, "r", encoding="utf-8") as fh:
+    with open(PROFILE_PATH, "r", encoding="utf-8", newline="") as fh:
         text = fh.read()
 
     before = {}
@@ -215,7 +215,7 @@ def write_profile(results, zero_offsets: bool = False) -> None:
         for key in before:
             text = re.sub(r"(%s: )-?\d+" % key, r"\g<1>0", text)
 
-    with open(PROFILE_PATH, "w", encoding="utf-8") as fh:
+    with open(PROFILE_PATH, "w", encoding="utf-8", newline="") as fh:
         fh.write(text)
 
     print()
@@ -328,8 +328,9 @@ def build(icon, final_size: int, out_dir: str = None, art_size: int = 0) -> dict
         "art_h": art_h,
         "draw": (draw_w, draw_h),
         "tip_png": (fx, fy),
-        # Unity's hotspot origin is BOTTOM-LEFT; the PNG is top-down.
-        "hotspot": (fx, final_size - 1 - fy),
+        # Cursor.SetCursor measures the hotspot from the texture's TOP-LEFT, and the PNG is
+        # stored top-down, so the measured PNG y is already the hotspot y. Do not mirror it.
+        "hotspot": (fx, fy),
         "bbox": fbbox,
         "opaque": opaque,
         "preview": ascii_preview(final),
@@ -405,20 +406,23 @@ def patch_texture_meta(asset_path: str) -> None:
     if not os.path.exists(meta):
         return
 
-    with open(meta, "r", encoding="utf-8") as fh:
-        lines = fh.read().splitlines()
+    with open(meta, "r", encoding="utf-8", newline="") as fh:
+        text = fh.read()
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines()
 
     out = []
     for line in lines:
         s = line.strip()
+        indent = line[:len(line) - len(line.lstrip())]
         if s.startswith("npotScale:"):
-            line = "  npotScale: 0"
+            line = indent + "npotScale: 0"
         elif s.startswith("filterMode:"):
-            line = "  filterMode: 0"
+            line = indent + "filterMode: 0"
         out.append(line)
 
-    with open(meta, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(out) + "\n")
+    with open(meta, "w", encoding="utf-8", newline="") as fh:
+        fh.write(newline.join(out) + newline)
 
 
 def read_guid(asset_path: str) -> str:
@@ -428,6 +432,35 @@ def read_guid(asset_path: str) -> str:
             if line.startswith("guid:"):
                 return line.split(":", 1)[1].strip()
     raise SystemExit("no guid in %s.meta" % asset_path)
+
+
+def read_profile_script_guid() -> str:
+    """
+    GUID of the CursorProfile class, for m_Script in generated profiles.
+
+    The lab tree has no .cs.meta files, so fall back to the m_Script guid already stored in an
+    existing profile. That is the class guid those assets bind to; inventing a new one would
+    break every profile.
+    """
+    if os.path.exists(PROFILE_SCRIPT_PATH + ".meta"):
+        return read_guid(PROFILE_SCRIPT_PATH)
+
+    candidates = [PROFILE_PATH]
+    if os.path.isdir(SERIES_ROOT):
+        for root, _dirs, files in os.walk(SERIES_ROOT):
+            for name in files:
+                if name.endswith(".asset"):
+                    candidates.append(os.path.join(root, name))
+
+    for candidate in candidates:
+        if not os.path.exists(candidate):
+            continue
+        with open(candidate, "r", encoding="utf-8") as fh:
+            match = re.search(r"m_Script: \{fileID: 11500000, guid: ([0-9a-f]+)", fh.read())
+        if match:
+            return match.group(1)
+
+    raise SystemExit("no CursorProfile.cs.meta and no profile asset carrying the class guid")
 
 
 def patch_meta_main_object(asset_path: str) -> None:
@@ -443,8 +476,9 @@ def patch_meta_main_object(asset_path: str) -> None:
     if not os.path.exists(meta):
         return
 
-    with open(meta, "r", encoding="utf-8") as fh:
+    with open(meta, "r", encoding="utf-8", newline="") as fh:
         text = fh.read()
+    newline = "\r\n" if "\r\n" in text else "\n"
 
     if "mainObjectFileID: %d" % SCRIPTABLE_OBJECT_FILE_ID in text:
         return
@@ -455,20 +489,26 @@ def patch_meta_main_object(asset_path: str) -> None:
             if line.strip().startswith("mainObjectFileID:"):
                 line = "  mainObjectFileID: %d" % SCRIPTABLE_OBJECT_FILE_ID
             lines.append(line)
-        text = "\n".join(lines) + "\n"
+        text = newline.join(lines) + newline
     else:
         text = text.replace("NativeFormatImporter:",
-                            "NativeFormatImporter:\n  mainObjectFileID: %d" % SCRIPTABLE_OBJECT_FILE_ID)
+                            "NativeFormatImporter:" + newline
+                            + "  mainObjectFileID: %d" % SCRIPTABLE_OBJECT_FILE_ID)
 
-    with open(meta, "w", encoding="utf-8") as fh:
+    with open(meta, "w", encoding="utf-8", newline="") as fh:
         fh.write(text)
 
 
 def write_size_profile(profile_path, name, hotspots, size, calibration=True):
     """Emit a CursorProfile asset bound to the size-N textures."""
-    script_guid = read_guid(PROFILE_SCRIPT_PATH)
+    script_guid = read_profile_script_guid()
     default_guid = read_guid(os.path.join(os.path.dirname(profile_path), "cursor_default.png"))
     attack_guid = read_guid(os.path.join(os.path.dirname(profile_path), "cursor_sword.png"))
+
+    newline = "\n"
+    if os.path.exists(profile_path):
+        with open(profile_path, "r", encoding="utf-8", newline="") as fh:
+            newline = "\r\n" if "\r\n" in fh.read() else "\n"
 
     text = PROFILE_TEMPLATE.format(
         script_guid=script_guid,
@@ -479,7 +519,10 @@ def write_size_profile(profile_path, name, hotspots, size, calibration=True):
         default_x=hotspots["default"][0], default_y=hotspots["default"][1],
         attack_x=hotspots["attack"][0], attack_y=hotspots["attack"][1],
     )
-    with open(profile_path, "w", encoding="utf-8") as fh:
+    if newline != "\n":
+        text = text.replace("\n", newline)
+
+    with open(profile_path, "w", encoding="utf-8", newline="") as fh:
         fh.write(text)
 
     patch_meta_main_object(profile_path)
@@ -587,7 +630,7 @@ def main() -> int:
         print("    tip in PNG coords (%d,%d) from TOP" % r["tip_png"])
         print("    result alpha bbox %s   opaque=%d (%.1f%% ink)"
               % (r["bbox"], r["opaque"], pct))
-        print("    HOTSPOT (Unity bottom-left origin) = x:%d y:%d"
+        print("    HOTSPOT (Unity top-left origin) = x:%d y:%d"
               % (r["hotspot"][0], r["hotspot"][1]))
         print("=" * 72)
 

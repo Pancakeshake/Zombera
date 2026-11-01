@@ -11,11 +11,12 @@ eventually located the real bug after several wrong guesses.
 
 Rebuild the art with `scripts/build_cursors.py` (Pillow). It reads only the pristine originals from
 `artifacts/cursor-art-original/`, so it is idempotent, and it measures each hotspot off the *finished*
-image rather than predicting it. `--write-profile` also rewrites the hotspots and zeroes the offsets in
-the profile asset — hand-transcribing those values is the step that produced wrong hotspots here.
+image rather than predicting it. `--write-profile` rewrites the hotspots; add `--zero-offsets` to zero the
+four calibration offsets at the same time. Hand-transcribing those values is the step that produced wrong
+hotspots here.
 
 ```powershell
-python scripts\build_cursors.py --size 43 --no-preview --write-profile
+python scripts\build_cursors.py --size 43 --no-preview --write-profile --zero-offsets
 powershell -File scripts\Rebuild-CursorArt.ps1 -Status   # inspect only
 ```
 
@@ -39,15 +40,21 @@ Sizing history, so it isn't re-litigated: 1024 (original) → 128 ("largest lega
 rendered ~4× normal) → 32 (roughly right size, but Windows upscaled it 2× because it asks for 64, which
 is what caused the blur) → **43** (DPI-compensated, matched to the request).
 
-## Two traps, one in the code and one in the tooling
+## The hotspot origin, and one tooling trap
 
-- **`CursorHotspotResolver.TryResolveOpaqueAnchorHotspot` has an inverted Y.** It indexes
-  `GetPixels32()` as bottom-up, but this project's array comes back **top-down** — proved by scanning one
-  texture both ways: the same search scores **761** under `x+y` and **589** under `x+yImg`, and a
-  `TopLeft` anchor *must* win at the top-left. Every auto-detected hotspot is therefore Y-mirrored, which
-  put the arrow's anchor on its bottom-left and the sword's on its lower body rather than the tip. The
-  profile works around this by carrying **explicit** `Hotspot` values, which `Resolve` returns early; do
-  not clear them, and do not trust `AutoDetectWhenUnset` until the flip is fixed.
+- **`Cursor.SetCursor` measures the hotspot from the texture's TOP-LEFT.** The PNG is top-down, so the
+  measured `(fx, fy)` is already the hotspot; storing `height - 1 - fy` mirrors it. That is exactly what
+  the old builder did under a "bottom-left" comment: in the 1024 art the arrow tip `(429, 397)` was stored
+  as `(429, 626)` and the sword tip `(626, 397)` as `(626, 626)`; at 43 the arrow `(7, 2)` became
+  `(7, 40)` and the sword `(40, 2)` became `(40, 40)`. The hand-calibrated
+  `defaultHotspotOffsetY = -223` that landed at y = 403 — next to the real 397 tip — is independent proof
+  of the top-left origin. `build_cursors.py` now stores `(fx, fy)` unchanged.
+- **Auto-detect is dormant while explicit hotspots are set.** `CursorHotspotResolver.Resolve` returns
+  `ConfiguredHotspot` whenever it is non-zero (`sqrMagnitude > 0.0001`), so these profiles never reach
+  `TryResolveOpaqueAnchorHotspot`; the auto path can run only for an icon whose `Hotspot` is `(0, 0)`.
+  The earlier note here blamed the auto-detector for the misalignment; the measured cause was the
+  builder's Y flip. The resolver is unchanged, and its auto path remains unexercised — verify it against
+  the top-left convention before relying on it.
 - **Downscale with an alpha-weighted box filter, never GDI+ `DrawImage`.** Straight RGBA averaging over
   large transparent margins drags alpha below the 51 threshold and thin art disappears completely: a
   140×140 sword crop with 16,447 non-zero-alpha pixels came back from a 32×32 `DrawImage` with
@@ -66,7 +73,7 @@ for a file inside it can never match — the first attempt at this silently did 
 because the profile binds to the art by **GUID**, which lives only in the `.meta`; with the whole tree
 ignored, a fresh clone gets cursor icons that resolve to nothing.
 
-## Finding the right size: `-` / `=` in play mode
+## Finding the right size: `-` / `=` in editor play mode
 
 Because Windows rescales a cursor texture to whatever the accessibility slider asks for, the
 correct texture size is not derivable from DPI maths — it has to be looked at. So the sizes ship
@@ -74,8 +81,8 @@ as a series and are switchable live.
 
 - `scripts/build_cursors.py --series 16,24,32,43,48,64,96` writes, per size, both textures plus a
   `CursorProfile<N>.asset` into `Assets/01_Game/01_Core/Cursor/Resources/CursorSizes/<N>/`.
-- In play mode **`-` steps smaller and `=` steps larger**, logging `[CursorSize] <N>px`. Once the
-  right one is found, bake it: `python scripts/build_cursors.py --size <N> --write-profile`.
+- In editor play mode **`-` steps smaller and `=` steps larger**, logging `[CursorSize] <N>px`. Once the
+  right one is found, bake it: `python scripts/build_cursors.py --size <N> --write-profile --zero-offsets`.
 - Each size's hotspots are measured on that size's own art, so alignment holds at every step.
 
 **Three asset-generation traps, all of which fail silently:**
@@ -86,7 +93,8 @@ as a series and are switchable live.
   `Resources.LoadAll` omits it. No error is logged anywhere. `patch_meta_main_object` fixes it.
 - **`m_Script` must reference the `CursorProfile` *class* guid** (`CursorProfile.cs.meta`), not
   the guid from `DefaultCursorProfile.asset.meta` — that one identifies the *asset*, and using it
-  produces a profile that loads as a bare MonoBehaviour.
+  produces a profile that loads as a bare MonoBehaviour. When the lab tree has no `.cs.meta`,
+  `build_cursors.py` reuses the `m_Script` guid already stored in an existing profile.
 - **`nPOTScale` must be `0` and `filterMode` `0`.** Unity's defaults round NPOT textures up to a
   power of two (a 43px cursor imports as 64px, so a size sweep stops being the sizes requested)
   and filter bilinearly. `scripts/fix_cursor_meta.py` rewrites the metas, preserving GUIDs by
@@ -106,7 +114,8 @@ from a hotspot one and neither is visible from the scripts:
 1. Is our cursor **bigger or smaller** than the Windows desktop pointer?
 2. Is the tip landing **above/below/left/right** of the green flash?
 
-Also worth knowing: `enableRuntimeHotspotCalibration: 1` is set, so the in-game nudge keys can overwrite
-the profile's hotspot values at runtime, and `Screen.width/height` reports the **Game View** size rather
-than the display (it has been observed as both 1920×1080 and 640×480 in the same session), so it is not
-a reliable basis for cursor sizing.
+Also worth knowing: `enableRuntimeHotspotCalibration: 1` is set, but `CursorRuntimeCalibrationInput.Tick`
+and `ConsumeSizeStep` now return early unless `Application.isEditor`, so a built player cannot overwrite
+the profile's hotspot values; the nudge and size keys still work in editor play mode. `Screen.width/height`
+reports the **Game View** size rather than the display (it has been observed as both 1920×1080 and
+640×480 in the same session), so it is not a reliable basis for cursor sizing.

@@ -65,6 +65,7 @@ namespace Zombera.UI.SettingsV2
         public bool TryReadValue(out float value)
         {
             value = 0f;
+            if (Data != null && Data.Type == SettingType.ReadOnly) return false;
             if (Control == null) return false;
 
             var toggle = Control.GetComponent<Toggle>();

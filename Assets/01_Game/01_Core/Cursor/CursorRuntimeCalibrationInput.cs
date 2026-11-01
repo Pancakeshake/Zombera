@@ -96,7 +96,7 @@ namespace Zombera.Systems
 
         {
 
-            if (!Application.isPlaying || !Enabled) return 0;
+            if (!Application.isEditor || !Application.isPlaying || !Enabled) return 0;
 
 
 
@@ -116,7 +116,7 @@ namespace Zombera.Systems
 
             requiresIconRefresh = false;
 
-            if (!Application.isPlaying || !Enabled || profile == null) return false;
+            if (!Application.isEditor || !Application.isPlaying || !Enabled || profile == null) return false;
 
 
 

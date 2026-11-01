@@ -18,7 +18,10 @@ namespace Zombera.UI.SettingsV2
         Dropdown,
         Toggle,
         Slider,
-        Segmented
+        Segmented,
+
+        /// <summary>A label-only row. It displays a live value and is never read by Apply or Reset.</summary>
+        ReadOnly
     }
 
     /// <summary>
@@ -29,9 +32,10 @@ namespace Zombera.UI.SettingsV2
     ///     whichever scene happened to open the settings page. An enum makes every unhandled case a compile error,
     ///     and the switch that applies the values cannot silently end up with a branch nobody wrote.
     ///     <para>
-    ///         Only settings this project can genuinely wire are listed. There is no input-rebinding entry because
-    ///         the first-party code owns no InputActionAsset to rebind, and no per-bus audio entry because the
-    ///         project ships no AudioMixer - a row that moves nothing is worse than a row that is absent.
+    ///         Only settings this project can genuinely wire are listed. Controls is represented by one id because
+    ///         its rows are READ-ONLY and carry no stored value - the real binding data comes from the shared
+    ///         gameplay action map. There is no per-bus audio entry because the project ships no AudioMixer - a row
+    ///         that moves nothing is worse than a row that is absent.
     ///     </para>
     /// </remarks>
     public enum SettingId
@@ -56,7 +60,10 @@ namespace Zombera.UI.SettingsV2
         Subtitles = 28,
         SubtitleSize = 29,
         BloodAndGore = 30,
-        StreamerMode = 31
+        StreamerMode = 31,
+
+        // Controls - read-only rows. One id is enough because Apply never writes them.
+        Controls = 40
     }
 
     [Serializable]
@@ -101,5 +108,17 @@ namespace Zombera.UI.SettingsV2
         ///     the control would leave the player a choice of 0% or 100%.
         /// </remarks>
         public bool WholeNumbers = true;
+
+        /// <summary>
+        ///     For a <see cref="SettingType.ReadOnly" /> Controls row, the action this line describes. Lets the
+        ///     catalogue be checked one-for-one against the shared action map.
+        /// </summary>
+        public string ActionName;
+
+        /// <summary>
+        ///     For a <see cref="SettingType.ReadOnly" /> row, the live value to display (a binding string, never a
+        ///     typed-up key list).
+        /// </summary>
+        public string ValueText;
     }
 }

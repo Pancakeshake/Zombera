@@ -180,7 +180,12 @@ namespace Zombera.UI.SettingsV2
             foreach (var item in items)
             {
                 var rowUI = _rowFactory.CreateRow(item, _contentRoot);
-                if (rowUI == null || rowUI.Control == null) continue;
+                if (rowUI == null) continue;
+
+                // Read-only rows display a live value already written by the factory; they have no stored value,
+                // so they must not enter the Apply/Reset path.
+                if (item.Type == SettingType.ReadOnly) continue;
+                if (rowUI.Control == null) continue;
 
                 // Show the value that is actually in effect, not the template's authored default.
                 rowUI.SetValueWithoutNotify(ReadStoredValue(item));
@@ -205,7 +210,7 @@ namespace Zombera.UI.SettingsV2
                 SettingCategory.General => "Basic game settings and preferences.",
                 SettingCategory.Graphics => "Visual quality and performance settings.",
                 SettingCategory.Audio => "Volume levels for music, effects, and master output.",
-                SettingCategory.Controls => "Input bindings and sensitivity settings.",
+                SettingCategory.Controls => "Read-only list of the keys the game uses, including how to talk to people.",
                 SettingCategory.Gameplay => "Settings related to game difficulty and mechanics.",
                 SettingCategory.Accessibility => "Options to improve game accessibility and readability.",
                 _ => "Adjust settings for this category."
