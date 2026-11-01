@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6a28e0dc24681074abff58604dd23369, type: 3}
+  m_Name: Machete_WeaponData
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Data.WeaponData
+  weaponId: weapon_machete_default
+  displayName: Machete
+  weaponCategory: 3
+  baseDamage: 18
+  effectiveRange: 2
+  fireRate: 1.4
+  magazineSize: 1
+  recoilForce: 0
+  spreadAngle: 0
+  reloadTimeSeconds: 0
+  animationProfileId: melee
+  bowWeaponData: {fileID: 0}
+  meleeWeaponData: {fileID: 11400000, guid: da56c56428958ab4b9ea2c56cd69607d, type: 2}
+  firearmClass: 0
+  fireMode: 0
+  roundsPerMinute: 0
+  burstCount: 1
+  pelletCount: 1
+  bloomPerShotDegrees: 0
+  bloomMaxDegrees: 0
+  bloomRecoveryDegreesPerSecond: 0
+  falloffMaxRange: 0
+  falloffMinMultiplier: 1
+  startingReserveRounds: 0
+  ammoId: 
+  suppressed: 0
+  aimMoveSpeedMultiplier: 0.55
+  explosive: 0
+  blastRadius: 0
+  blastMinDamageMultiplier: 0.25
