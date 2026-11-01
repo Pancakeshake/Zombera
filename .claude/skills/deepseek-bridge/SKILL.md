@@ -95,7 +95,8 @@ Each of these cost a run. They apply to every brief.
   ran, so send the same task again. No watcher of your own is needed.
 - **Pass `-LabRoot <folder under A:\ZomberaTemp>` for any run that must stay out of live.** dsh then runs
   in that folder, so relative paths land there, and a watcher covers `-ProtectedRoot` (default
-  `A:\Zombera\Assets`). In a batch, use `-LabRoot` or a task's `"labRoot"`. The run's chain is stopped, exit 4,
+  `A:\Zombera\Assets`). `-WorkDir` defaults to the lab, so the run directory is there too, and a `-WorkDir`
+  outside the lab is refused, exit 3. In a batch, use `-LabRoot` or a task's `"labRoot"`. The run's chain is stopped, exit 4,
   only for what is tied to the run: an `edit`/`write` tool call on a protected path, `git -C <live>` with a
   changing command, or a shell command naming the exact file changed, then a write. Any other write is only
   reported, because other chats write to live on purpose: read `liveGuard.writes` in the record, class

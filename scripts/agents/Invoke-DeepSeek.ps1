@@ -33,6 +33,7 @@
     3 bridge/config error, 4 lab-only guard tripped.
 
     Lab-only: with -LabRoot, dsh runs in that folder and LiveGuard.ps1 watches -ProtectedRoot.
+    -WorkDir, which holds the evidence, defaults to the lab, and one outside the lab is refused.
     It stops this run's own chain only for a write it can tie to this run; any other write is
     reported in the record's liveGuard block. See LiveGuard.ps1.
 
@@ -175,8 +176,24 @@ if (-not $DshEntry -or -not (Test-Path $DshEntry)) {
 $node = Get-Command node -ErrorAction SilentlyContinue
 if (-not $node) { Fail 'node.exe not found on PATH' 3 }
 
+$guard = $null
+if ($LabRoot) {
+    . (Join-Path $PSScriptRoot 'LiveGuard.ps1')
+    $labProblem = Get-LabRootProblem $LabRoot $ProtectedRoot
+    if ($labProblem) { Fail $labProblem 3 }
+    # The default is the caller's folder, which for most callers is live.
+    if (-not $PSBoundParameters.ContainsKey('WorkDir')) { $WorkDir = $LabRoot }
+}
+
 if (-not (Test-Path $WorkDir)) { Fail "work directory does not exist: $WorkDir" 3 }
 $WorkDir = (Resolve-Path $WorkDir).Path
+
+$dshCwd = $WorkDir
+if ($LabRoot) {
+    $workProblem = Get-WorkDirProblem $WorkDir $LabRoot
+    if ($workProblem) { Fail $workProblem 3 }
+    $dshCwd = (Resolve-Path $LabRoot).Path
+}
 
 if ($TaskFile) {
     if (-not (Test-Path $TaskFile)) { Fail "task file does not exist: $TaskFile" 3 }
@@ -186,15 +203,6 @@ else {
     $taskText = ($Task -join ' ').Trim()
 }
 if (-not $taskText) { Fail 'no task supplied; pass -Task "<text>" or -TaskFile <path>' 3 }
-
-$guard = $null
-$dshCwd = $WorkDir
-if ($LabRoot) {
-    . (Join-Path $PSScriptRoot 'LiveGuard.ps1')
-    $labProblem = Get-LabRootProblem $LabRoot $ProtectedRoot
-    if ($labProblem) { Fail $labProblem 3 }
-    $dshCwd = (Resolve-Path $LabRoot).Path
-}
 
 # --- run directory --------------------------------------------------------------
 $bridgeRoot = Join-Path $WorkDir 'artifacts\agent-bridge'

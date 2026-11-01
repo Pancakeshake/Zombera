@@ -70,6 +70,13 @@ function Get-LabRootProblem([string] $Lab, [string] $Protected) {
     if (Test-UnderRoot $p $l) { return "lab root contains the protected root: $Lab" }
 }
 
+# Returns the problem as text, or nothing. A junction inside the lab that points elsewhere still passes.
+function Get-WorkDirProblem([string] $Work, [string] $Lab) {
+    $w = Resolve-GuardPath (Resolve-Path $Work).Path ''
+    $l = Resolve-GuardPath (Resolve-Path $Lab).Path ''
+    if (-not (Test-UnderRoot $w $l)) { return "work directory is outside the lab root: $Work (lab: $Lab). Omit -WorkDir to use the lab." }
+}
+
 # True for a git command that changes the working tree of the live repo. Needs the repo in the
 # text: `git -C <repo> ...`, or a `cd <repo>` before it, or a shell tool workdir there. A repo held in
 # a variable or a script is not seen, which leaves that write to the report-only path.

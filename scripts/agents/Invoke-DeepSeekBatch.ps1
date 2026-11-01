@@ -97,6 +97,11 @@ function Stop-ProcessChain([int] $RootPid) {
     return @($chain)
 }
 
+# Without an explicit -WorkDir a lab task's host gets none, so the bridge uses that task's lab.
+# With one, the bridge refuses any task whose lab does not hold it.
+$workDirGiven = $PSBoundParameters.ContainsKey('WorkDir')
+if ($LabRoot -and -not $workDirGiven) { $WorkDir = $LabRoot }
+
 if (-not (Test-Path $WorkDir)) { throw "work directory does not exist: $WorkDir" }
 $WorkDir = (Resolve-Path $WorkDir).Path
 if (-not (Test-Path $TasksFile)) { throw "tasks file does not exist: $TasksFile" }
@@ -151,6 +156,8 @@ foreach ($t in $tasks) {
 }
 
 function Get-TreeState {
+    # A lab need not be a git repo, and under Stop PowerShell 5.1 throws on git's complaint.
+    $ErrorActionPreference = 'Continue'
     Push-Location $WorkDir
     try { return @(git status --porcelain 2>$null) } finally { Pop-Location }
 }
@@ -164,9 +171,10 @@ function Start-Task($task, $exe, $bridge, $workdir, $timeout, $maxFinal, [int] $
     $briefPath = Join-Path $taskDir 'brief.md'
     $marker = Join-Path $taskDir "start-$attempt.log"
     $args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $bridge,
-              '-TaskFile', $briefPath, '-WorkDir', $workdir, '-ResultJson',
+              '-TaskFile', $briefPath, '-ResultJson',
               '-TimeoutSec', "$timeout", '-MaxFinalChars', "$maxFinal",
               '-StartCapSec', "$StartCapSec", '-StartRetries', "$StartRetries", '-StartMarker', $marker)
+    if ($workDirGiven -or -not $task.labRoot) { $args += @('-WorkDir', $workdir) }
     if ($task.labRoot) { $args += @('-LabRoot', $task.labRoot) }
     if ($task.labRoot -and $ProtectedRoot) { $args += @('-ProtectedRoot', $ProtectedRoot) }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
