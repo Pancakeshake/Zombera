@@ -9,6 +9,7 @@
 using UnityEngine;
 using UnityEngine.AI;
 using Zombera.Interiors;
+using Zombera.Systems;
 
 namespace Zombera.World.Interiors
 {
@@ -94,6 +95,10 @@ namespace Zombera.World.Interiors
                 return false;
             }
 
+            var tileMeters = ResolveBakeTileMeters();
+            startHit = MoveOffTileBorder(startHit, -outward.x, -outward.z, tileMeters, filter);
+            endHit = MoveOffTileBorder(endHit, outward.x, outward.z, tileMeters, filter);
+
             data = new NavMeshLinkData
             {
                 startPosition = startHit.position,
@@ -105,6 +110,40 @@ namespace Zombera.World.Interiors
                 agentTypeID = _linkAgentTypeId,
             };
             return true;
+        }
+
+        /// <summary>
+        ///     A sampled endpoint that landed on an internal bake-tile border can be attached to the wrong tile
+        ///     by the engine. Move it a little further along its own side and sample again; when the point is
+        ///     not near a border, or the re-sample fails, the original hit is kept unchanged.
+        /// </summary>
+        private static NavMeshHit MoveOffTileBorder(
+            NavMeshHit hit, float awayX, float awayZ, float tileMeters, NavMeshQueryFilter filter)
+        {
+            var position = hit.position;
+            if (!HouseDoorLinkBorderRules.TryAdjust(position.x, position.z, awayX, awayZ,
+                    tileMeters, HouseDoorLinkBorderRules.BorderToleranceMeters,
+                    HouseDoorLinkBorderRules.NudgeMeters, out var x, out var z))
+                return hit;
+
+            var moved = new Vector3(x, position.y, z);
+            return NavMesh.SamplePosition(moved, out var movedHit, HouseDoorLinkRules.SnapRadiusMeters, filter)
+                ? movedHit
+                : hit;
+        }
+
+        /// <summary>
+        ///     Bake-tile side in metres from the active profile (tile voxels x voxel size). The profile is the
+        ///     authority the streaming bake itself reads, so the rule cannot drift from the baked grid; the
+        ///     measured default is only the guard for a missing/invalid profile.
+        /// </summary>
+        private static float ResolveBakeTileMeters()
+        {
+            var profile = MovementGroundingSettings.Active;
+            if (profile == null) return HouseDoorLinkBorderRules.DefaultTileSizeMeters;
+
+            var tileMeters = profile.NavMeshTileSize * profile.NavMeshVoxelSize;
+            return tileMeters > 0f ? tileMeters : HouseDoorLinkBorderRules.DefaultTileSizeMeters;
         }
 
         private void RemoveDoorLink(int doorIndex)

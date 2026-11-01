@@ -1,0 +1,38 @@
+[
+  {
+    "id": "border-everywhere",
+    "file": "01_Game/00_Framework/Core/Interiors/HouseDoorLinkBorderRules.cs",
+    "find": "return Math.Abs(value - NearestLine(value, tileSizeMeters)) <= toleranceMeters;",
+    "replace": "return true;"
+  },
+  {
+    "id": "away-positive-sign-flipped",
+    "file": "01_Game/00_Framework/Core/Interiors/HouseDoorLinkBorderRules.cs",
+    "find": "if (away > Epsilon) return 1;",
+    "replace": "if (away > Epsilon) return -1;"
+  },
+  {
+    "id": "away-negative-sign-flipped",
+    "file": "01_Game/00_Framework/Core/Interiors/HouseDoorLinkBorderRules.cs",
+    "find": "if (away < -Epsilon) return -1;",
+    "replace": "if (away < -Epsilon) return 1;"
+  },
+  {
+    "id": "nudge-always-positive",
+    "file": "01_Game/00_Framework/Core/Interiors/HouseDoorLinkBorderRules.cs",
+    "find": "moved = NearestLine(value, tileSizeMeters) + side * nudgeMeters;",
+    "replace": "moved = NearestLine(value, tileSizeMeters) + nudgeMeters;"
+  },
+  {
+    "id": "nudge-inside-tolerance-allowed",
+    "file": "01_Game/00_Framework/Core/Interiors/HouseDoorLinkBorderRules.cs",
+    "find": "if (!(tileSizeMeters > 0f) || !(nudgeMeters > toleranceMeters) || toleranceMeters < 0f) return false;",
+    "replace": "if (!(tileSizeMeters > 0f) || toleranceMeters < 0f) return false;"
+  },
+  {
+    "id": "x-axis-never-adjusted",
+    "file": "01_Game/00_Framework/Core/Interiors/HouseDoorLinkBorderRules.cs",
+    "find": "if (IsNearBorder(x, tileSizeMeters, toleranceMeters))",
+    "replace": "if (false && IsNearBorder(x, tileSizeMeters, toleranceMeters))"
+  }
+]

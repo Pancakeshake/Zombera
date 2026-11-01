@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Zombera.Logic.DoorLinkBorder</AssemblyName>
+    <RootNamespace>Zombera.LogicTests.DoorLinkBorder</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Pure tile-border rule for the door link. No UnityEngine dependency. -->
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Interiors\HouseDoorLinkBorderRules.cs" Link="Linked\HouseDoorLinkBorderRules.cs" />
+
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>
