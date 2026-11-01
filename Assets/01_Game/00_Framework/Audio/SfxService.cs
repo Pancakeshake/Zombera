@@ -1,5 +1,7 @@
 using UnityEngine;
 using UnityEngine.Audio;
+using Zombera.Core.Environment;
+using Zombera.Interiors;
 
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Zombera.Tests.Audio")]
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Zombera.Audio.Tests")]
@@ -22,6 +24,7 @@ namespace Zombera.Audio
         [SerializeField] [Min(1)] private int _voiceCount = 24;
         [SerializeField] [Min(0f)] private float _cullDistanceScale = 1f;
         [SerializeField] private Transform _listener;
+        [SerializeField] private float _indoorOutsideGain = 0.5f;
 
         private readonly SfxCue[] _variantCues = new SfxCue[VariantTableSize];
         private readonly int[] _variantLast = new int[VariantTableSize];
@@ -202,7 +205,7 @@ namespace Zombera.Audio
             source.Stop();
             source.clip = clip;
             source.outputAudioMixerGroup = GroupFor(cue.Bus);
-            source.volume = ComputeVolume(cue) * volumeScale;
+            source.volume = ComputeVolume(cue) * volumeScale * IndoorGainFor(cue, position, is2D);
             source.pitch = ComputePitch(cue);
             source.spatialBlend = is2D ? 0f : cue.SpatialBlend;
             source.minDistance = cue.MinDistance;
@@ -211,6 +214,22 @@ namespace Zombera.Audio
             source.loop = loop;
             source.transform.position = position;
             source.Play();
+        }
+
+        /// <summary>
+        ///     Indoors, a positional one-shot made outside the focused house is scaled by the outside gain; 2D
+        ///     cues and sources in the same house keep the authored volume. The house lookup runs only for a
+        ///     positional cue played while inside, and the spatial-index query does not allocate.
+        /// </summary>
+        private float IndoorGainFor(SfxCue cue, Vector3 position, bool is2D)
+        {
+            if (is2D || cue.SpatialBlend <= 0f) return 1f;
+            if (!GameEnvironment.InteriorFocusInside) return 1f;
+
+            var sourceHouseId = HouseRegistry.TryGetHouseAt(position, out var house)
+                ? house.Id
+                : SfxIndoorGain.OutsideHouseId;
+            return SfxIndoorGain.For(GameEnvironment.InteriorFocusHouseId, sourceHouseId, true, _indoorOutsideGain);
         }
 
         private void Update()

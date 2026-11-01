@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h, v3i, v3j, v3k, v3l, v3m, v3n, v3o, v3p, live, v3f-live, v3fj).
+    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h, v3i, v3j, v3k, v3l, v3m, v3n, v3o, v3p, v3q, v3r, v3s, live, v3f-live, v3fj).
     No Unity, no dotnet test.
 
       -Stage v1 (default) reads artifacts\sfx\stage; -Stage v2a reads stage-v2a; -Stage v2b reads stage-v2b;
@@ -42,6 +42,18 @@
       optional manifest priority, the priority-steal guard and the Unity source-priority mapping) and points
       ZOMBERA_SFX_MAPPING at stage-v3p\mapping.md (56 rows). It compiles asmdef-strict and compile-checks
       AgentScripts\sfx (incl. CasingSfxProbe.cs).
+      -Stage v3q reads stage-v3q (current live audio folders + the ambience-off guard on SfxAmbientController
+      and the weather partial) and points ZOMBERA_SFX_MAPPING at stage-v3q\mapping.md (56 rows). It compiles
+      asmdef-strict and compile-checks AgentScripts\sfx (incl. AmbientAudioProbe.cs). With -BreakBedsGuard it
+      copies stage-v3q\Assets to runs\v3q\control-beds\snapshot, removes the Awake early return, and exits 0
+      only when SfxAmbienceOffTests.BedsOff_AwakeCreatesNoBeds fails (the negative control).
+      -Stage v3r reads stage-v3r (current live audio folders + the -6.02 dB Master snapshot entry and its
+      mixer test) and points ZOMBERA_SFX_MAPPING at stage-v3r\mapping.md (56 rows). With -BreakMixerCut it
+      restores the unpatched mixer in a snapshot and exits 0 only when SfxMixerCutTests fails.
+      -Stage v3s reads stage-v3s (v3r + SfxIndoorGain and the SfxService indoor hook) and points
+      ZOMBERA_SFX_MAPPING at stage-v3s\mapping.md (56 rows). With -BreakIndoorGain it removes the
+      IndoorGainFor factor from ConfigureSource and exits 0 only when Service_ConfigureSourceMultipliesIndoorGain
+      fails.
       -Stage live compiles and tests the CURRENT live Assets\...\Audio folders as-is (no patches), with
       ZOMBERA_SFX_MAPPING unset (the manifest test then reads the live 41-row artifacts\sfx\mapping.md).
       -Stage v3f-live copies the CURRENT live Audio, Editor\Audio and Tests\EditMode\Audio folders into
@@ -54,10 +66,10 @@
       does not apply), then compiles and tests like -Stage live with ZOMBERA_SFX_MAPPING pointing at
       artifacts\sfx\stage-v3j\mapping.md (41 rows) and no harness-only stub.
 
-      v3i, v3j, v3k, v3l, v3m, v3n, v3f-live, v3fj and live additionally compile-check every AgentScripts\sfx\*.cs against the stage assemblies
+      v3i, v3j, v3k, v3l, v3m, v3n, v3o, v3p, v3q, v3f-live, v3fj and live additionally compile-check every AgentScripts\sfx\*.cs against the stage assemblies
       (one build per file; a run_script body is compiled inside a generated method).
 
-      REFERENCE MODE. live, v3f-live, v3i, v3j, v3k, v3l, v3m, v3n, v3fj and asmdef-control build the four audio assemblies
+      REFERENCE MODE. live, v3f-live, v3i, v3j, v3k, v3l, v3m, v3n, v3o, v3p, v3q, v3fj and asmdef-control build the four audio assemblies
       ASMDEF-STRICT: tools\offline-sfx\Asmdef-Strict.ps1 parses each assembly's own .asmdef and passes only
       the references it lists (plus the Unity engine/editor refs), failing loudly on an unresolvable one.
       Frozen stages (v1, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h) keep the LEGACY wide reference
@@ -84,12 +96,15 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'v3p', 'live', 'v3f-live', 'v3fj', 'asmdef-control')] [string]$Stage = 'v1',
+    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'v3p', 'v3q', 'v3r', 'v3s', 'live', 'v3f-live', 'v3fj', 'asmdef-control')] [string]$Stage = 'v1',
     [string]$RunRootOverride = '',
     [switch]$BreakTestsAsmdef,
     [switch]$BreakBridgesWeaponAsmdef,
     [switch]$BreakCasingSubscription,
-    [switch]$BreakStealGuard
+    [switch]$BreakStealGuard,
+    [switch]$BreakBedsGuard,
+    [switch]$BreakMixerCut,
+    [switch]$BreakIndoorGain
 )
 
 $ErrorActionPreference = 'Stop'
@@ -101,7 +116,7 @@ $unityDataRoot = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Data'
 
 # Reference mode per stage. Strict = only the references the assembly's own .asmdef lists.
 # Frozen stages keep the legacy wide lists they were authored and verified against.
-$strictStages = @('live', 'v3f-live', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'v3p', 'v3fj', 'asmdef-control')
+$strictStages = @('live', 'v3f-live', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'v3p', 'v3q', 'v3r', 'v3s', 'v3fj', 'asmdef-control')
 $legacyStages = @('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h')
 $useAsmdefStrict = $strictStages -contains $Stage
 if (-not $useAsmdefStrict -and -not ($legacyStages -contains $Stage)) {
@@ -118,6 +133,15 @@ if (($BreakCasingSubscription -or $BreakStealGuard) -and $Stage -ne 'v3p') {
 }
 if ($BreakCasingSubscription -and $BreakStealGuard) {
     throw 'run the two v3p negative controls separately'
+}
+if ($BreakBedsGuard -and $Stage -ne 'v3q') {
+    throw '-BreakBedsGuard is only valid with -Stage v3q'
+}
+if ($BreakMixerCut -and $Stage -ne 'v3r') {
+    throw '-BreakMixerCut is only valid with -Stage v3r'
+}
+if ($BreakIndoorGain -and $Stage -ne 'v3s') {
+    throw '-BreakIndoorGain is only valid with -Stage v3s'
 }
 # Resolve the override up front: v3f-live/v3fj derive their snapshot root from the run root, so an
 # override must be known before that snapshot is built (otherwise it would still write runs\<stage>\snapshot).
@@ -208,6 +232,82 @@ elseif ($Stage -eq 'v3p') {
             [System.IO.File]::WriteAllText($target, $updated, (New-Object System.Text.UTF8Encoding($false)))
             Write-Host 'CONTROL: removed the request-priority steal guard' -ForegroundColor Yellow
         }
+    }
+}
+elseif ($Stage -eq 'v3q') {
+    $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3q'
+    $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+        Join-Path $repoRoot 'artifacts\sfx\runs\v3q'
+    }
+
+    if ($BreakBedsGuard) {
+        $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+            Join-Path $repoRoot 'artifacts\sfx\runs\v3q\control-beds'
+        }
+        $stageRoot = Join-Path $runRoot 'snapshot'
+        if (Test-Path -LiteralPath $stageRoot) { Remove-Item -LiteralPath $stageRoot -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'artifacts\sfx\stage-v3q\Assets') `
+            -Destination $stageRoot -Recurse -Force
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'artifacts\sfx\stage-v3q\mapping.md') `
+            -Destination $stageRoot -Force
+
+        $target = Join-Path $stageRoot 'Assets\01_Game\00_Framework\Audio\SfxAmbientController.cs'
+        $text = [System.IO.File]::ReadAllText($target)
+        $updated = [regex]::Replace($text, '(?m)^[ \t]*if \(!_bedsEnabled\) return;[ \t]*\r?\n', '')
+        if ($updated -eq $text) { throw "control: no Awake early return in $target" }
+        [System.IO.File]::WriteAllText($target, $updated, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host 'CONTROL: removed the SfxAmbientController Awake early return' -ForegroundColor Yellow
+    }
+}
+elseif ($Stage -eq 'v3r') {
+    $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3r'
+    $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+        Join-Path $repoRoot 'artifacts\sfx\runs\v3r'
+    }
+
+    if ($BreakMixerCut) {
+        $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+            Join-Path $repoRoot 'artifacts\sfx\runs\v3r\control-mixer'
+        }
+        $stageRoot = Join-Path $runRoot 'snapshot'
+        if (Test-Path -LiteralPath $stageRoot) { Remove-Item -LiteralPath $stageRoot -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'artifacts\sfx\stage-v3r\Assets') `
+            -Destination $stageRoot -Recurse -Force
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'artifacts\sfx\stage-v3r\mapping.md') `
+            -Destination $stageRoot -Force
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'artifacts\sfx\stage-v3r-base\Assets\02_Shared\Audio\Mixers\Zombera.mixer') `
+            -Destination (Join-Path $stageRoot 'Assets\02_Shared\Audio\Mixers\Zombera.mixer') -Force
+        Write-Host 'CONTROL: restored the unpatched mixer in the v3r snapshot' -ForegroundColor Yellow
+    }
+}
+elseif ($Stage -eq 'v3s') {
+    $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3s'
+    $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+        Join-Path $repoRoot 'artifacts\sfx\runs\v3s'
+    }
+
+    if ($BreakIndoorGain) {
+        $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+            Join-Path $repoRoot 'artifacts\sfx\runs\v3s\control-indoor'
+        }
+        $stageRoot = Join-Path $runRoot 'snapshot'
+        if (Test-Path -LiteralPath $stageRoot) { Remove-Item -LiteralPath $stageRoot -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'artifacts\sfx\stage-v3s\Assets') `
+            -Destination $stageRoot -Recurse -Force
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'artifacts\sfx\stage-v3s\mapping.md') `
+            -Destination $stageRoot -Force
+
+        $target = Join-Path $stageRoot 'Assets\01_Game\00_Framework\Audio\SfxService.cs'
+        $text = [System.IO.File]::ReadAllText($target)
+        $updated = [regex]::Replace($text,
+            '(?m)^([ \t]*source\.volume = ComputeVolume\(cue\) \* volumeScale) \* IndoorGainFor\(cue, position, is2D\);',
+            '$1;')
+        if ($updated -eq $text) { throw "control: no IndoorGainFor volume factor in $target" }
+        [System.IO.File]::WriteAllText($target, $updated, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host 'CONTROL: removed the IndoorGainFor factor from ConfigureSource' -ForegroundColor Yellow
     }
 }
 elseif ($Stage -eq 'live') {
@@ -527,7 +627,7 @@ elseif ($Stage -eq 'v3k') {
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     $env:ZOMBERA_SFX_MAPPING = Join-Path $repoRoot 'artifacts\sfx\stage-v3k\mapping.md'
 }
-elseif ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h' -or $Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o' -or $Stage -eq 'v3p') {
+elseif ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h' -or $Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o' -or $Stage -eq 'v3p' -or $Stage -eq 'v3q' -or $Stage -eq 'v3r' -or $Stage -eq 'v3s') {
     $env:ZOMBERA_SFX_MANIFEST = Join-Path $stageRoot 'Assets\Editor\Audio\sfx-manifest.json'
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     $env:ZOMBERA_SFX_MAPPING = Join-Path $stageRoot 'mapping.md'
@@ -624,8 +724,8 @@ foreach ($item in $projects) {
 # v3i/v3j/v3f-live/v3fj/live only: every AgentScripts\sfx\*.cs must still compile against these assemblies.
 $probeAllOk = $true
 $probeAllSummary = @()
-if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3k' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o' -or $Stage -eq 'v3p' -or $Stage -eq 'live' -or $Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
-    $probeSkip = if ($Stage -eq 'v3o') { @() } else { @('UiLootBuildSfxProbe.cs') }
+if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3k' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o' -or $Stage -eq 'v3p' -or $Stage -eq 'v3q' -or $Stage -eq 'v3r' -or $Stage -eq 'v3s' -or $Stage -eq 'live' -or $Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
+    $probeSkip = if ($Stage -eq 'v3o' -or $Stage -eq 'v3q' -or $Stage -eq 'v3r' -or $Stage -eq 'v3s') { @() } else { @('UiLootBuildSfxProbe.cs') }
     $probeAll = Invoke-AgentSfxProbeAllBuilds $stageRoot $buildRoot (Join-Path $logRoot 'probeall') `
         $itemPickupEvent $probeSkip
     $probeAllOk = $probeAll.Ok
@@ -681,6 +781,37 @@ if ($BreakBridgesWeaponAsmdef) {
     if ($weaponErrors.Count -gt 0 -and -not $buildsOk) {
         foreach ($line in $weaponErrors) { Write-Host ('CONTROL: ' + $line) }
         Write-Host 'CONTROL: FAIL AS EXPECTED - strict Bridges build cannot see the weapon types' -ForegroundColor Green
+        exit 0
+    }
+    Write-Host 'CONTROL: DID NOT FAIL AS EXPECTED' -ForegroundColor Red
+    exit 1
+}
+
+if ($BreakBedsGuard) {
+    $failText = if (Test-Path -LiteralPath $testLog) { Get-Content -LiteralPath $testLog -Raw } else { '' }
+    if ($buildsOk -and -not $testsOk -and $failed -eq 1 -and
+        $failText -match 'BedsOff_AwakeCreatesNoBeds') {
+        Write-Host 'CONTROL: FAIL AS EXPECTED - BedsOff_AwakeCreatesNoBeds sees three beds without the guard' -ForegroundColor Green
+        exit 0
+    }
+    Write-Host 'CONTROL: DID NOT FAIL AS EXPECTED' -ForegroundColor Red
+    exit 1
+}
+
+if ($BreakMixerCut) {
+    $failText = if (Test-Path -LiteralPath $testLog) { Get-Content -LiteralPath $testLog -Raw } else { '' }
+    if ($buildsOk -and -not $testsOk -and $failText -match 'SfxMixerCutTests') {
+        Write-Host 'CONTROL: FAIL AS EXPECTED - SfxMixerCutTests fails on the unpatched mixer' -ForegroundColor Green
+        exit 0
+    }
+    Write-Host 'CONTROL: DID NOT FAIL AS EXPECTED' -ForegroundColor Red
+    exit 1
+}
+
+if ($BreakIndoorGain) {
+    $failText = if (Test-Path -LiteralPath $testLog) { Get-Content -LiteralPath $testLog -Raw } else { '' }
+    if ($buildsOk -and -not $testsOk -and $failText -match 'Service_ConfigureSourceMultipliesIndoorGain') {
+        Write-Host 'CONTROL: FAIL AS EXPECTED - the volume line no longer multiplies IndoorGainFor' -ForegroundColor Green
         exit 0
     }
     Write-Host 'CONTROL: DID NOT FAIL AS EXPECTED' -ForegroundColor Red
