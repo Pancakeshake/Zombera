@@ -132,7 +132,9 @@ namespace Zombera.Building
                 3f, 0.6f, 0.4f, SnapKind.Free15, NoSockets,
                 1, 10f, null, null, OccluderProfile.Open, 12f,
                 Tier(90f, C(ScrapMetal, 3), C(BarbedWire, 4)),
-                Tier(200f, C(Wire, 3), C(BarbedWire, 4))));
+                // Wire and BarbedWire are both mat_wire, so the old 3 Wire + 4 BarbedWire row would
+                // carry the same material twice; it stays one line and the same 7 units.
+                Tier(200f, C(Wire, 7))));
 
             defs.Add(Def(
                 "noise_trap", BuildCategory.Trap, 2, 2,

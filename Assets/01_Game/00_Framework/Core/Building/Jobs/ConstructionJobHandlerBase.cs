@@ -97,6 +97,19 @@ namespace Zombera.Building
             _poster.Release(job.OwnerId, JobType);
         }
 
+        /// <summary>
+        /// Drops a live entry for a job that stopped being ticked (a released solo hold, or a job
+        /// cancelled and re-posted under a new id). Progress and the consumed flag are already on the
+        /// record because every tick saves them; the next tick resolves a fresh site from there.
+        /// </summary>
+        public void ForgetActive(JobId jobId)
+        {
+            if (!jobId.IsNone)
+            {
+                _active.Remove(jobId.Value);
+            }
+        }
+
         public bool TryGetWorkPoint(in IJobWorker worker, in JobView job, out JobVec2 point, out float radius)
         {
             point = job.Position;

@@ -35,6 +35,7 @@ namespace Zombera.World.Building
             Ensure<StructureNavMeshHost>();
             var stream = Ensure<StructureTileStreamHost>();
             Ensure<ConstructionWorkHost>();
+            Ensure<SoloConstructionHost>();
 
             var catalog = Resources.Load<PlacementPieceVisualCatalog>(
                 BuildingSessionBootstrap.CatalogResourceName);

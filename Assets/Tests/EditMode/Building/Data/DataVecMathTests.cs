@@ -117,9 +117,9 @@ namespace Zombera.Tests.Building
         [Test]
         public void ItemCost_Equality_ComparesIdAndCount()
         {
-            var a = new ItemCost("mat_log", 2);
-            var b = new ItemCost("mat_log", 2);
-            var c = new ItemCost("mat_log", 3);
+            var a = new ItemCost("mat_wood", 2);
+            var b = new ItemCost("mat_wood", 2);
+            var c = new ItemCost("mat_wood", 3);
 
             Assert.That(a, Is.EqualTo(b));
             Assert.That(a == b, Is.True);

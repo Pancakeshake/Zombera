@@ -10,17 +10,23 @@ namespace Zombera.Building
     /// </summary>
     public static class BuildItemIds
     {
-        public const string Log = "mat_log";
-        public const string WoodPlank = "mat_wood_plank";
+        // The six ids below were repointed onto the ids the live item catalog actually authors
+        // (Assets/02_Shared/ScriptableObjects/Items); the const names are stable API.
+        public const string Log = "mat_wood";
+        public const string WoodPlank = "mat_plank";
         public const string Nails = "mat_nails";
         public const string ScrapMetal = "mat_scrap_metal";
-        public const string SheetMetal = "mat_sheet_metal";
-        public const string Concrete = "mat_concrete";
-        public const string Brick = "mat_brick";
+        public const string SheetMetal = "mat_metal_sheet";
+        public const string Concrete = "mat_stone";
+        public const string Brick = "mat_clay";
         public const string Wire = "mat_wire";
         public const string Rope = "mat_rope";
         public const string Glass = "mat_glass";
-        public const string BarbedWire = "mat_barbed_wire";
+
+        // Deliberately the same value as Wire: the tree has no separate barbed-wire item, and the
+        // catalogue's barbed_wire row therefore charges mat_wire. Kept as its own const for the row's
+        // intent. A per-tier cost row must not spend both consts, or it repeats the same material.
+        public const string BarbedWire = "mat_wire";
 
         public const string StationWorkbench = "workbench";
         public const string StationCampfire = "campfire";

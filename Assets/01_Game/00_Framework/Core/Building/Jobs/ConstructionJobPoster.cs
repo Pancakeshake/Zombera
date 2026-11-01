@@ -82,6 +82,29 @@ namespace Zombera.Building
             ConstructionJobType jobType,
             in JobSpec spec,
             PostCallback post,
+            out JobId jobId) =>
+            TryPostCore(record, jobType, in spec, post, true, out jobId);
+
+        /// <summary>
+        /// Posts the missing job for a site that is already under construction (a saved/spawned Site
+        /// with no job on the board). Dedupe is identical to <see cref="TryPost"/>, but the record's
+        /// progress and consumed flag are left exactly as saved: a reload must not reset the work, and
+        /// a consumed site must not be charged a second time.
+        /// </summary>
+        public bool TryPostResumed(
+            StructureRecord record,
+            ConstructionJobType jobType,
+            in JobSpec spec,
+            PostCallback post,
+            out JobId jobId) =>
+            TryPostCore(record, jobType, in spec, post, false, out jobId);
+
+        private bool TryPostCore(
+            StructureRecord record,
+            ConstructionJobType jobType,
+            in JobSpec spec,
+            PostCallback post,
+            bool prepareRecord,
             out JobId jobId)
         {
             if (record == null)
@@ -113,7 +136,11 @@ namespace Zombera.Building
             }
 
             _pending[key] = jobId;
-            PrepareRecord(jobType, record, ConstructionJobSpec.DecodeCost(spec.RequiredItems));
+            if (prepareRecord)
+            {
+                PrepareRecord(jobType, record, ConstructionJobSpec.DecodeCost(spec.RequiredItems));
+            }
+
             return true;
         }
 

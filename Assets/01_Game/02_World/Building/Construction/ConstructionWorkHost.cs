@@ -38,7 +38,6 @@ namespace Zombera.World.Building.Construction
         private bool _logLifecycle;
 
         private readonly Dictionary<long, StructureRecord> _records = new();
-        private readonly HashSet<long> _persistedIds = new();
         private readonly List<IItemStore> _stores = new(8);
         private readonly List<ItemRequest> _requests = new(8);
         private readonly List<ItemInstance> _taken = new(8);
@@ -149,6 +148,11 @@ namespace Zombera.World.Building.Construction
             ReseedPosterFromBoard();
 
             _registered = true;
+
+            // A tile may have spawned its saved sites before this component enabled; post their
+            // missing build jobs now that a board and the handlers exist.
+            FlushPendingSpawnedSites();
+
             if (_logLifecycle)
             {
                 Debug.Log("[ConstructionWork] build/upgrade/deconstruct/repair handlers registered.", this);

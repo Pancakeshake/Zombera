@@ -76,7 +76,14 @@ namespace Zombera.Systems
             var liveStore = new StructureTileStore();
             for (var i = 0; i < _liveStructures.Count; i++)
             {
-                AddLiveStructure(liveStore, _liveStructures[i], mapOrigin, tileSize, worldSeed);
+                var structure = _liveStructures[i];
+                var live = BuildLiveRecord(structure, mapOrigin, tileSize);
+                if (live == null) continue;
+
+                // The snapshot (`store`) is where the cached job state lives; the live store only
+                // receives the merged record. Passing `liveStore` here was the B3b bug.
+                StructureTileStoreMerge.AddLiveRecord(
+                    store, liveStore, structure.TileX, structure.TileZ, worldSeed, live);
             }
 
             MergeLiveTiles(store, liveStore);
@@ -94,28 +101,18 @@ namespace Zombera.Systems
             }
         }
 
-        private static void MergeLiveTiles(StructureTileStore store, StructureTileStore liveStore)
-        {
-            if (liveStore.Count == 0) return;
+        private static void MergeLiveTiles(StructureTileStore store, StructureTileStore liveStore) =>
+            StructureTileStoreMerge.MergeLiveStructures(store, liveStore);
 
-            var tiles = liveStore.GetTiles();
-            for (var i = 0; i < tiles.Length; i++)
-            {
-                store.AddOrReplace(tiles[i]);
-            }
-        }
-
-        private static void AddLiveStructure(
-            StructureTileStore store,
+        private static StructureRecord BuildLiveRecord(
             PlayerStructure structure,
             Vector2 mapOrigin,
-            float tileSize,
-            int worldSeed)
+            float tileSize)
         {
-            if (structure == null) return;
+            if (structure == null) return null;
 
             var defId = ResolveDefId(structure);
-            if (string.IsNullOrEmpty(defId)) return;
+            if (string.IsNullOrEmpty(defId)) return null;
 
             GetTileOrigin(structure.TileX, structure.TileZ, mapOrigin, tileSize, out var tileOrigin);
             var position = structure.transform.position;
@@ -137,7 +134,10 @@ namespace Zombera.Systems
                 structure.ToBaseId(),
                 false);
 
-            store.GetOrAdd(structure.TileX, structure.TileZ, worldSeed).Structures.Add(record);
+            // The live marker only supplies identity/pose/health. StructureTileStoreMerge.AddLiveRecord
+            // looks the SNAPSHOT up and carries the cached job state (a half-built Site stays a Site,
+            // a Broken piece stays Broken) before this record reaches the live store.
+            return record;
         }
 
         private static string ResolveDefId(PlayerStructure structure)

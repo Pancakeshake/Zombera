@@ -17,32 +17,20 @@ namespace Zombera.World.Building.Construction
 
         public bool TryGetRecord(long structureId, out StructureRecord record)
         {
-            if (_records.TryGetValue(structureId, out record) && record != null)
+            _records.TryGetValue(structureId, out var live);
+
+            // A save/load replaces the cache's record INSTANCES. The cache record is the one a save
+            // serialises and the one SpawnRecord re-reads, so a READ must return it unchanged: folding the
+            // host's pre-load instance here would overwrite loaded data with stale state.
+            if (!TryGetCachedRecord(structureId, out var cached))
             {
-                return true;
+                record = live;
+                return record != null;
             }
 
-            if (!PlayerStructureRegistry.TryGet(structureId, out var piece) || piece == null ||
-                !PlayerStructureSaveCache.TryGetTile(piece.TileX, piece.TileZ, out var tile) || tile == null)
-            {
-                record = null;
-                return false;
-            }
-
-            var structures = tile.Structures;
-            for (var i = 0; i < structures.Count; i++)
-            {
-                var candidate = structures[i];
-                if (candidate != null && candidate.StructureId.Value == structureId)
-                {
-                    record = candidate;
-                    _records[structureId] = candidate;
-                    return true;
-                }
-            }
-
-            record = null;
-            return false;
+            record = StructureRecordAuthority.Resolve(live, cached);
+            _records[structureId] = record;
+            return record != null;
         }
 
         public bool TryGetWorldPose(long structureId, out Vec3 groundPosition, out float yawDegrees)
@@ -70,23 +58,76 @@ namespace Zombera.World.Building.Construction
             }
 
             var id = record.StructureId.Value;
-            _records[id] = record;
-            if (record.State == StructureState.Ghost || !_persistedIds.Add(id))
+            if (id <= 0L)
             {
                 return;
             }
 
-            if (!PlayerStructureRegistry.TryGet(id, out var piece) || piece == null ||
-                !PlayerStructureSaveCache.TryGetTile(piece.TileX, piece.TileZ, out var tile) || tile == null)
+            if (record.State == StructureState.Ghost)
             {
-                _persistedIds.Remove(id);
+                _records[id] = record;
                 return;
             }
 
-            if (!ContainsRecord(tile, id))
+            if (!TryGetPieceTile(id, out var tile))
+            {
+                _records[id] = record;
+                return;
+            }
+
+            var cached = FindRecordInTile(tile, id);
+            if (cached == null)
             {
                 tile.Structures.Add(record);
+                _records[id] = record;
+                return;
             }
+
+            // Fold every tick into the cache entry and keep ticking THAT instance. A one-shot "already
+            // added" flag was the B3b defect: after a reload the id was already known, so the cache
+            // never received the live progress again. A tick can still hold a pre-reload instance
+            // (the handler caches its active record by job id), so the write must absorb its state.
+            _records[id] = StructureRecordAuthority.Absorb(record, cached);
+        }
+
+        /// <summary>The cache tile that owns this structure, via its live marker; false when there is none.</summary>
+        private static bool TryGetPieceTile(long structureId, out StructureTileRecord tile)
+        {
+            tile = null;
+            if (!PlayerStructureRegistry.TryGet(structureId, out var piece) || piece == null)
+            {
+                return false;
+            }
+
+            return PlayerStructureSaveCache.TryGetTile(piece.TileX, piece.TileZ, out tile) && tile != null;
+        }
+
+        /// <summary>The cache tile's record for this id, or null; the cache is the save surface.</summary>
+        private static bool TryGetCachedRecord(long structureId, out StructureRecord record)
+        {
+            record = null;
+            if (!TryGetPieceTile(structureId, out var tile))
+            {
+                return false;
+            }
+
+            record = FindRecordInTile(tile, structureId);
+            return record != null;
+        }
+
+        private static StructureRecord FindRecordInTile(StructureTileRecord tile, long structureId)
+        {
+            var structures = tile.Structures;
+            for (var i = 0; i < structures.Count; i++)
+            {
+                var candidate = structures[i];
+                if (candidate != null && candidate.StructureId.Value == structureId)
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
         }
 
         public bool CanConsume(long workerId, long structureId, ItemCost[] cost)
@@ -234,20 +275,6 @@ namespace Zombera.World.Building.Construction
                     _requests.Add(new ItemRequest(cost[i].ItemId, cost[i].Count));
                 }
             }
-        }
-
-        private static bool ContainsRecord(StructureTileRecord tile, long structureId)
-        {
-            var structures = tile.Structures;
-            for (var i = 0; i < structures.Count; i++)
-            {
-                if (structures[i] != null && structures[i].StructureId.Value == structureId)
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
     }
 }

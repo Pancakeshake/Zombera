@@ -81,6 +81,25 @@ namespace Zombera.Tests.Building
         }
 
         [Test]
+        public void ForgetActive_DropsTheStaleEntry_SoTheNextTickResumesFromTheRecord()
+        {
+            var context = BuildContext(out var record, out var handler, out var worker, out var job);
+
+            Assert.That(handler.Tick(worker, job, 9f), Is.EqualTo(WorkResult.Continue));
+            Assert.That(record.Progress, Is.EqualTo(0.3f).Within(1e-5f));
+
+            handler.ForgetActive(job.Id);
+
+            // A released hold re-posts under a new id; the record is the only surviving state.
+            record.Progress = 0.5f;
+            Assert.That(handler.Tick(worker, job, 3f), Is.EqualTo(WorkResult.Continue));
+
+            Assert.That(record.Progress, Is.EqualTo(0.6f).Within(1e-5f),
+                "the tick resolved a fresh site from the record, not the stale in-memory entry");
+            Assert.That(context.ConsumeCalls, Is.EqualTo(1), "resume never charges again");
+        }
+
+        [Test]
         public void CancelBelowTenPercentRefundsTheFullTake()
         {
             var context = BuildContext(out var record, out var handler, out var worker, out var job);

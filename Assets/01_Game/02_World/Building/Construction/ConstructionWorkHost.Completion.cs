@@ -131,7 +131,6 @@ namespace Zombera.World.Building.Construction
             }
 
             _records.Remove(id);
-            _persistedIds.Remove(id);
             StructureLifecycle.RaiseRemoved(record.StructureId, record.DefId);
 
             if (_logLifecycle)

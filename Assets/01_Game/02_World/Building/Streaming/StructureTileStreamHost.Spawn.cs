@@ -14,6 +14,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Building;
 using Zombera.BuildingSystem;
+using Zombera.World.Building.Construction;
 using Zombera.World.Building.Navigation;
 using Zombera.World.CityPipeline.WorldBuilder.Tiles;
 
@@ -113,6 +114,14 @@ namespace Zombera.World.Building.Streaming
             RestoreHealth(piece);
             ApplyNavState(piece, record, position);
             SubscribeBreak(piece);
+
+            // A saved site comes back with progress but its board job is memory-only and may be gone
+            // (it was posted while no host existed, or a solo hold cancelled it). Re-post it now,
+            // idempotently by StructureId; the resumed post keeps progress/consumed.
+            if (record.State == StructureState.Site || record.State == StructureState.Building)
+            {
+                ConstructionWorkHost.NoteSpawnedSite(record);
+            }
         }
 
         /// <summary>Restores saved HP without a SetCurrentHealth API and only claims the value it actually set.</summary>

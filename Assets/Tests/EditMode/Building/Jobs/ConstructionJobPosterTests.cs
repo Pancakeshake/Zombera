@@ -92,6 +92,29 @@ namespace Zombera.Tests.Building
         }
 
         [Test]
+        public void ResumedPost_KeepsSavedProgressAndConsumedFlag()
+        {
+            var poster = new ConstructionJobPoster();
+            var board = new RecordingBoard();
+            var record = ConstructionJobTestData.Record(
+                1L, "wall", 1, StructureState.Building, 120f, 0.4f, true);
+            var spec = ConstructionJobSpec.Create(
+                ConstructionJobType.Build, record, BuildCatalog.Get("wall"), PieceCentre, 0f);
+
+            Assert.That(poster.TryPostResumed(record, ConstructionJobType.Build, spec, board.Post, out var jobId),
+                Is.True);
+            Assert.That(board.Calls, Is.EqualTo(1));
+            Assert.That(record.Progress, Is.EqualTo(0.4f), "a reload must not reset the work");
+            Assert.That(record.Consumed, Is.True, "a consumed site must not be charged again");
+            Assert.That(record.State, Is.EqualTo(StructureState.Building));
+
+            Assert.That(poster.TryPostResumed(record, ConstructionJobType.Build, spec, board.Post, out var dup),
+                Is.False);
+            Assert.That(dup, Is.EqualTo(jobId));
+            Assert.That(board.Calls, Is.EqualTo(1), "an existing job is never posted twice");
+        }
+
+        [Test]
         public void RebuildReplacesTheTableWithTheBoardsLiveJobs()
         {
             var poster = new ConstructionJobPoster();
@@ -131,7 +154,7 @@ namespace Zombera.Tests.Building
             Assert.That(spec.OwnerId, Is.EqualTo(1L));
             Assert.That(spec.MaxWorkers, Is.EqualTo(2));
             Assert.That(spec.RequiredItems.Length, Is.EqualTo(3));
-            Assert.That(spec.RequiredItems[0], Is.EqualTo("mat_log:4"));
+            Assert.That(spec.RequiredItems[0], Is.EqualTo("mat_wood:4"));
             var centre = new JobVec2(PieceCentre.X, PieceCentre.Z);
             Assert.That(spec.Position.Distance(centre), Is.GreaterThan(0.6f), "the work point is on the outer ring");
         }
@@ -175,7 +198,7 @@ namespace Zombera.Tests.Building
             Assert.That(spec.ColumnId, Is.EqualTo(JobColumns.Repair));
             Assert.That(spec.WorkAmount, Is.EqualTo(7.5f).Within(1e-4f));
             Assert.That(spec.MaxWorkers, Is.EqualTo(2));
-            Assert.That(spec.RequiredItems[0], Is.EqualTo("mat_log:1"), "missing 0.5 x 50% of 4 logs, rounded up");
+            Assert.That(spec.RequiredItems[0], Is.EqualTo("mat_wood:1"), "missing 0.5 x 50% of 4 logs, rounded up");
         }
     }
 }
