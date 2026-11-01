@@ -3,6 +3,14 @@ using System;
 
 namespace Zombera.Jobs
 {
+    // What a member does when Alert pauses its job: walk to the squad's fall-back point, or hold the
+    // paused post. FallBack is 0 so an old save (which has no value) reads FallBack.
+    public enum AlertResponse
+    {
+        FallBack = 0,
+        Fight = 1
+    }
+
     public sealed class MemberJobProfile
     {
         public const int HourCount = 24;
@@ -16,6 +24,9 @@ namespace Zombera.Jobs
 
         // Which preset produced this row; a player edit makes it Custom. Defaults to Suggested for old saves.
         public byte LastPreset = (byte)JobPreset.Suggested;
+
+        // Ruling 2: fall back by default, fight only when the player says so. Saved with the profile.
+        public AlertResponse AlertResponse = AlertResponse.FallBack;
 
         // Runtime-only hysteresis: set at 1.0 fatigue, cleared below 0.7. Never serialized.
         public bool FatigueStopped;

@@ -97,6 +97,7 @@ namespace Zombera.Characters.Work
 
             // Re-subscribes the registry event after a disable; RegisterHandlers already did the first attach.
             _scavengeHost?.Attach();
+            _guardWatchHost?.Attach();
         }
 
         private void OnDisable()
@@ -107,12 +108,14 @@ namespace Zombera.Characters.Work
             CoreEventBus.Instance?.Unsubscribe<SquadCommandIssuedEvent>(OnSquadCommandIssued);
 
             _scavengeHost?.Detach();
+            _guardWatchHost?.Detach();
             _clockBridge?.Detach();
         }
 
         private void OnDestroy()
         {
             _scavengeHost?.Detach();
+            _guardWatchHost?.Teardown();
             _clockBridge?.Detach();
             if (_instance == this)
             {
@@ -128,6 +131,8 @@ namespace Zombera.Characters.Work
 
             if (!IsWorldSessionActive() || _board == null)
             {
+                // Menu / no-world: no observer stays registered and no watch policy runs.
+                _guardWatchHost?.Detach();
                 return;
             }
 

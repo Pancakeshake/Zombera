@@ -10,7 +10,7 @@ namespace Zombera.Jobs
         {
             var data = new JobBoardSaveData
             {
-                version = 1,
+                version = JobBoardSaveData.CurrentVersion,
                 nextJobId = _nextJobId,
                 posture = _posture.Posture,
                 postureLastRaiseHour = _posture.LastRaiseHour,
@@ -26,6 +26,7 @@ namespace Zombera.Jobs
                 }
             }
 
+            CapturePosts(data);
             CaptureProfiles(data);
             return data;
         }
@@ -142,7 +143,8 @@ namespace Zombera.Jobs
                 mode = profile.Mode,
                 leash = profile.Leash,
                 fatigue = profile.Fatigue01,
-                lastPreset = (JobPreset)profile.LastPreset
+                lastPreset = (JobPreset)profile.LastPreset,
+                alertResponse = profile.AlertResponse
             };
 
             for (var i = 0; i < JobColumns.Count; i++)

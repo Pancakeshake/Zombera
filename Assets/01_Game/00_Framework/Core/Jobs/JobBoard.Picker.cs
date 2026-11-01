@@ -141,19 +141,27 @@ namespace Zombera.Jobs
             SetState(record, JobState.Posted);
         }
 
-        private bool PassesNightRule(in JobPolicyContext context, JobRecord record, long workerId)
+        private bool PassesNightRule(in JobPolicyContext context, JobRecord record, long workerId) =>
+            PassesNightRuleAt(context, record.Spec.ColumnId, record.Spec.Outdoor, record.Spec.Position, workerId);
+
+        private bool PassesNightRuleAt(
+            in JobPolicyContext context,
+            string columnId,
+            bool outdoor,
+            JobVec2 point,
+            long workerId)
         {
-            if (!context.IsNight || !record.Spec.Outdoor || JobColumns.IsGuardOrPatrol(record.Spec.ColumnId))
+            if (!context.IsNight || !outdoor || JobColumns.IsGuardOrPatrol(columnId))
             {
                 return true;
             }
 
-            if (HasBuddy(record.Spec.Position, workerId))
+            if (HasBuddy(point, workerId))
             {
                 return true;
             }
 
-            return LightQuery != null && LightQuery.IsLit(record.Spec.Position);
+            return LightQuery != null && LightQuery.IsLit(point);
         }
 
         private bool HasBuddy(JobVec2 point, long excludeWorkerId)

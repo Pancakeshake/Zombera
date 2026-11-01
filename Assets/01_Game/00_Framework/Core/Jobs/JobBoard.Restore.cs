@@ -14,8 +14,10 @@ namespace Zombera.Jobs
                 return;
             }
 
+            data.EnsureCurrentVersion();
             _nextJobId = data.nextJobId > 0L ? data.nextJobId : 1L;
             RestoreJobs(data.jobs);
+            RestorePosts(data);
             RestoreProfiles(data.profiles);
             _posture.Restore(data.posture, data.postureLastRaiseHour, null);
             _quietHours = data.quietHours;
@@ -113,7 +115,8 @@ namespace Zombera.Jobs
                 Mode = entry.mode,
                 Leash = entry.leash,
                 Fatigue01 = Clamp01(entry.fatigue),
-                LastPreset = SanitizePreset(entry.lastPreset)
+                LastPreset = SanitizePreset(entry.lastPreset),
+                AlertResponse = SanitizeAlertResponse(entry.alertResponse)
             };
 
             for (var i = 0; i < JobColumns.Count; i++)
@@ -147,6 +150,7 @@ namespace Zombera.Jobs
             _spatial.Clear();
             _profiles.Clear();
             _xp.Clear();
+            Posts.Clear();
             _posture.Restore(ThreatPosture.Calm, 0f, null);
             _nextJobId = 1L;
             _activeCount = 0;
@@ -186,6 +190,12 @@ namespace Zombera.Jobs
             }
 
             return value > 3 ? ScheduleSlot.Sleep : (ScheduleSlot)value;
+        }
+
+        private static AlertResponse SanitizeAlertResponse(AlertResponse value)
+        {
+            // An unknown value from a newer/older build is the safe default, never Fight by accident.
+            return value == AlertResponse.Fight ? AlertResponse.Fight : AlertResponse.FallBack;
         }
 
         private static byte SanitizePreset(JobPreset preset)

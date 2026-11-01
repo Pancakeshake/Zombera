@@ -27,6 +27,7 @@ namespace Zombera.Characters.Work
             _hasClaim = false;
             _monitorTimer = 0f;
             _resumeAfterCombatHold = false;
+            ResetAlertFallbackState();
         }
 
         private void OnDisable()
@@ -47,6 +48,7 @@ namespace Zombera.Characters.Work
             _hasClaim = false;
             _monitorTimer = 0f;
             _resumeAfterCombatHold = false;
+            ResetAlertFallbackState();
         }
 
         /// <summary>Called by WorkManager for this worker's board ClaimChanged (a claim, a retarget, or a release).</summary>
@@ -73,6 +75,13 @@ namespace Zombera.Characters.Work
                 return;
             }
 
+            // Keep claims: Alert pauses the job, it does not release the claim, and the brain must not walk
+            // to a paused claim. The Alert path takes over movement on the next Update.
+            if (manager.IsWorkerClaimPaused(_workerId))
+            {
+                return;
+            }
+
             MoveToClaim(in claim);
         }
 
@@ -86,6 +95,12 @@ namespace Zombera.Characters.Work
             if (IsCombatHeld)
             {
                 _resumeAfterCombatHold = true;
+                return;
+            }
+
+            // Ruling 2: fall back (or hold a paused claim) before the claim monitor can walk to the claim.
+            if (HandleAlert())
+            {
                 return;
             }
 
@@ -169,11 +184,40 @@ namespace Zombera.Characters.Work
                     return;
                 case WorkerBrainAction.Stop:
                     StopNavigation();
+                    ApplyGuardFacing(in claim, insideClaim, navigationActive);
                     return;
                 case WorkerBrainAction.MoveToClaim:
                     MoveToClaim(in claim);
                     return;
             }
+        }
+
+        // A guard holding its post turns to the post's facing (or the investigate point). Combat hold has
+        // already returned above, and the worker is only turned when it is inside the claim and not moving.
+        private void ApplyGuardFacing(in JobClaim claim, bool insideClaim, bool navigationActive)
+        {
+            if (!insideClaim || navigationActive || IsCombatHeld)
+            {
+                return;
+            }
+
+            var manager = WorkManager.Instance;
+            if (manager == null || !manager.TryGetWorkerGuardFacing(_workerId, out var yawDegrees))
+            {
+                return;
+            }
+
+            var controller = squadMember != null && squadMember.Unit != null
+                ? squadMember.Unit.Controller
+                : null;
+            if (controller == null)
+            {
+                return;
+            }
+
+            var radians = yawDegrees * Mathf.Deg2Rad;
+            var direction = new Vector3(Mathf.Sin(radians), 0f, Mathf.Cos(radians));
+            controller.FacePositionInstant(controller.transform.position + direction);
         }
 
         private void OnDirectControlChanged(Unit unit)

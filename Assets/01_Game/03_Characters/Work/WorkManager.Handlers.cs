@@ -1,5 +1,5 @@
-// Owner-handler wiring for Inventory-backed types: a workerId -> Unit lookup for the store adapters and
-// one ScavengeWorkHost that registers haul/search/loot when the board exists.
+// Owner-handler wiring: the workerId -> Unit lookup the store adapters use, one ScavengeWorkHost for
+// haul/search/loot, and one GuardWatchHost for the guard/patrol standing jobs and observer policy.
 using Zombera.Jobs;
 using Zombera.Systems;
 
@@ -8,6 +8,7 @@ namespace Zombera.Characters.Work
     public sealed partial class WorkManager
     {
         private ScavengeWorkHost _scavengeHost;
+        private GuardWatchHost _guardWatchHost;
 
         public bool TryGetWorkerUnit(long workerId, out Unit unit)
         {
@@ -26,6 +27,9 @@ namespace Zombera.Characters.Work
 
             _scavengeHost ??= new ScavengeWorkHost(this);
             _scavengeHost.RegisterHandlers();
+
+            _guardWatchHost ??= new GuardWatchHost(this);
+            _guardWatchHost.RegisterHandlers();
         }
     }
 }

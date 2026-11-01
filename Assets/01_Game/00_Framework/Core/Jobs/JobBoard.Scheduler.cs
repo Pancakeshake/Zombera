@@ -13,14 +13,10 @@ namespace Zombera.Jobs
             int maxDecisions)
         {
             _schedulerTicks++;
+            _lastContext = context;
             if (maxDecisions <= 0 || roster == null || roster.Count == 0)
             {
                 return 0;
-            }
-
-            if (context.Posture == ThreatPosture.Alert)
-            {
-                ReleasePausedClaims();
             }
 
             if (_allDirty)
@@ -94,6 +90,12 @@ namespace Zombera.Jobs
 
         private bool MayBePreempted(JobRecord current, IJobWorker worker, in JobPolicyContext context)
         {
+            // Keep claims: a paused job is not preempted either. The worker holds its place until Alert ends.
+            if (ThreatPostureModel.IsPausedFor(context.Posture, current.Spec.ColumnId))
+            {
+                return false;
+            }
+
             var claimIndex = current.IndexOfClaim(worker.WorkerId);
             if (claimIndex < 0 || current.Claims[claimIndex].ForceAssigned)
             {

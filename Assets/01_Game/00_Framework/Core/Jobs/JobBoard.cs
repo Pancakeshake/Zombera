@@ -29,6 +29,9 @@ namespace Zombera.Jobs
         private bool _allDirty;
         private bool _quietHours;
 
+        // Last claim context the host supplied; used to re-check claim-time rules on Retarget.
+        private JobPolicyContext _lastContext;
+
         private const int PrefilterCount = 4;
 
         public event Action<JobId, JobState> JobStateChanged;
@@ -79,6 +82,10 @@ namespace Zombera.Jobs
             }
 
             _handlers[typeId] = handler;
+            if (_posts != null)
+            {
+                _posts.BindHandlers();
+            }
         }
 
         public JobId Post(in JobSpec spec)

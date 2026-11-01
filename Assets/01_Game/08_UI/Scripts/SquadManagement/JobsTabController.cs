@@ -67,7 +67,6 @@ namespace Zombera.UI.SquadManagement
         private TMP_Text _modeSimpleText;
         private TMP_Text _postureText;
         private TMP_Text _quietText;
-        private TMP_Text _postsListText;
         private TMP_Text _tooltipText;
         private Image _modeNumbersImage;
         private Image _modeSimpleImage;
@@ -132,6 +131,9 @@ namespace Zombera.UI.SquadManagement
                 _workManager.Changed -= HandleWorkManagerChanged;
                 _workManager.Changed += HandleWorkManagerChanged;
             }
+
+            BindPostRegistry();
+            RefreshPostsList();
         }
 
         private void OnDisable()
@@ -141,6 +143,7 @@ namespace Zombera.UI.SquadManagement
                 _workManager.Changed -= HandleWorkManagerChanged;
             }
 
+            UnbindPostRegistry();
             CancelPaintStroke();
         }
 

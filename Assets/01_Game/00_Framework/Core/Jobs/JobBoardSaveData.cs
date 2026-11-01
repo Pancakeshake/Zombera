@@ -1,4 +1,5 @@
-// Serializable v1 save DTO for the board: jobs, profiles, posture and quiet hours (reservations excluded).
+// Serializable save DTO for the board: jobs, profiles, posture, quiet hours and the standing-post
+// registry (posts, patrol routes and their cursors); reservations are never saved.
 using System;
 using System.Collections.Generic;
 
@@ -7,13 +8,33 @@ namespace Zombera.Jobs
     [Serializable]
     public sealed class JobBoardSaveData
     {
-        public int version = 1;
+        // 2 adds guardPosts/patrolRoutes/patrolCursors; a 0/1 save migrates to empty lists.
+        public const int CurrentVersion = 2;
+
+        public int version = CurrentVersion;
         public long nextJobId;
         public List<JobSaveEntry> jobs = new();
         public List<MemberProfileSaveEntry> profiles = new();
+        public List<GuardPostSaveEntry> guardPosts = new();
+        public List<PatrolRouteSaveEntry> patrolRoutes = new();
+        public List<PatrolCursorSaveEntry> patrolCursors = new();
         public ThreatPosture posture;
         public float postureLastRaiseHour;
         public bool quietHours;
+
+        // Old saves have no standing-post data: leave them empty rather than inheriting a later default.
+        public void EnsureCurrentVersion()
+        {
+            if (version >= CurrentVersion)
+            {
+                return;
+            }
+
+            version = CurrentVersion;
+            guardPosts = new List<GuardPostSaveEntry>();
+            patrolRoutes = new List<PatrolRouteSaveEntry>();
+            patrolCursors = new List<PatrolCursorSaveEntry>();
+        }
     }
 
     [Serializable]
@@ -58,5 +79,40 @@ namespace Zombera.Jobs
 
         // Absent in old saves, where the initializer below reads as Suggested.
         public JobPreset lastPreset = JobPreset.Suggested;
+
+        // Absent in old saves, where the initializer below reads as FallBack.
+        public AlertResponse alertResponse = AlertResponse.FallBack;
+    }
+
+    [Serializable]
+    public sealed class GuardPostSaveEntry
+    {
+        public long id;
+        public long jobId;
+        public float x;
+        public float z;
+        public float radius;
+        public float facing;
+        public int maxWorkers;
+    }
+
+    [Serializable]
+    public sealed class PatrolRouteSaveEntry
+    {
+        public long id;
+        public long jobId;
+        public bool closed;
+        public int maxWorkers;
+        public float[] xs;
+        public float[] zs;
+        public float[] dwell;
+    }
+
+    [Serializable]
+    public sealed class PatrolCursorSaveEntry
+    {
+        public long jobId;
+        public int cursor;
+        public int direction;
     }
 }

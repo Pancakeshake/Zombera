@@ -14,6 +14,8 @@ namespace Zombera.Characters.Work
             _travelCost.BeginSchedulerTick();
             UpdatePolicyContext();
             _board.RunScheduler(_rosterWorkers, in _policyContext, 2);
+            _guardWatchHost?.Attach();
+            _guardWatchHost?.Tick();
             UpdateOrderTimers();
             TryReconcileRestoredOwners();
         }

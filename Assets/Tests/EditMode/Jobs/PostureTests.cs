@@ -148,37 +148,39 @@ namespace Zombera.Tests.Jobs
         }
 
         [Test]
-        public void AlertPostureChangeReleasesPausedClaims()
+        public void AlertPostureChangeKeepsPausedClaimsWithoutInterrupting()
         {
             var fixture = PausedClaims(out var buildHandler, out var guardHandler);
+            var changes = new List<long>();
+            fixture.Board.ClaimChanged += (workerId, _) => changes.Add(workerId);
 
             fixture.Board.RaisePosture(ThreatPosture.Alert, 5f, "spotted");
 
             Assert.AreEqual(ThreatPosture.Alert, fixture.Board.Posture);
-            Assert.AreEqual(1, buildHandler.Interrupted);
-            Assert.AreEqual(InterruptReason.PosturePause, buildHandler.LastReason);
-            Assert.AreEqual(JobState.Posted, JobsTestKit.StateOf(fixture.Board, fixture.Build));
+            Assert.AreEqual(0, buildHandler.Interrupted);
+            Assert.AreEqual(0, guardHandler.Interrupted);
+            Assert.AreEqual(JobState.Reserved, JobsTestKit.StateOf(fixture.Board, fixture.Build));
             Assert.AreEqual(JobState.Reserved, JobsTestKit.StateOf(fixture.Board, fixture.Guard));
-            Assert.IsFalse(fixture.Board.TryGetClaim(fixture.Builder.WorkerId, out _));
+            Assert.IsTrue(fixture.Board.TryGetClaim(fixture.Builder.WorkerId, out var buildClaim));
+            Assert.AreEqual(fixture.Build, buildClaim.Id);
             Assert.IsTrue(fixture.Board.TryGetClaim(fixture.GuardWorker.WorkerId, out var guardClaim));
             Assert.AreEqual(fixture.Guard, guardClaim.Id);
-            Assert.AreEqual(0, guardHandler.Interrupted);
+            Assert.AreEqual(0, changes.Count, "Alert raises no ClaimChanged: nothing is released");
         }
 
         [Test]
-        public void RunSchedulerWithAlertContextReleasesPausedClaims()
+        public void RunSchedulerWithAlertContextKeepsPausedClaims()
         {
             var fixture = PausedClaims(out var buildHandler, out var guardHandler);
             var roster = JobsTestKit.Roster(fixture.Builder, fixture.GuardWorker);
 
             fixture.Board.RunScheduler(roster, JobsTestKit.Context(posture: ThreatPosture.Alert), 4);
 
-            Assert.AreEqual(JobState.Posted, JobsTestKit.StateOf(fixture.Board, fixture.Build));
+            Assert.AreEqual(JobState.Reserved, JobsTestKit.StateOf(fixture.Board, fixture.Build));
             Assert.AreEqual(JobState.Reserved, JobsTestKit.StateOf(fixture.Board, fixture.Guard));
             Assert.IsTrue(fixture.Board.TryGetClaim(fixture.GuardWorker.WorkerId, out _));
-            Assert.IsFalse(fixture.Board.TryGetClaim(fixture.Builder.WorkerId, out _));
-            Assert.AreEqual(1, buildHandler.Interrupted);
-            Assert.AreEqual(InterruptReason.PosturePause, buildHandler.LastReason);
+            Assert.IsTrue(fixture.Board.TryGetClaim(fixture.Builder.WorkerId, out _));
+            Assert.AreEqual(0, buildHandler.Interrupted);
             Assert.AreEqual(0, guardHandler.Interrupted);
         }
 

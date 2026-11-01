@@ -15,6 +15,7 @@ namespace Zombera.Jobs
             }
 
             RememberWorker(worker);
+            _lastContext = context;
             var profile = ProfileOf(worker);
             if (!CanClaimNow(worker, profile, in context))
             {
@@ -104,6 +105,12 @@ namespace Zombera.Jobs
             claim = new JobClaim(record.Id, slot.WorkPoint, slot.Radius);
             return true;
         }
+
+        // Keep claims: true when this worker's claim sits on a column that Alert has paused.
+        public bool IsClaimPaused(long workerId) =>
+            TryGetClaim(workerId, out var claim) &&
+            TryGetRecord(claim.Id, out var record) &&
+            ThreatPostureModel.IsPausedFor(Posture, record.Spec.ColumnId);
 
         public bool Unblock(JobId id)
         {

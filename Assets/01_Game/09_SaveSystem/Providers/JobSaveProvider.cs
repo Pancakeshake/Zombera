@@ -25,7 +25,8 @@ namespace Zombera.Systems
             workManager.RefreshRosterFromSquad();
             saveData.jobs.hasData = true;
             saveData.jobs.manualPrioritiesEnabled = workManager.ManualPrioritiesEnabled;
-            saveData.jobs.version = 1;
+            // The wrapper version moves with the DTO: every old wrapper (0/1) is upgraded on load below.
+            saveData.jobs.version = JobSystemSaveData.CurrentVersion;
             saveData.jobs.board = workManager.CaptureBoard();
 
             // Keep the legacy list populated so a build without the board DTO still reads its priorities.
@@ -40,7 +41,14 @@ namespace Zombera.Systems
 
             workManager.SetManualPrioritiesEnabled(saveData.jobs.manualPrioritiesEnabled);
 
-            if (saveData.jobs.version <= 0)
+            // Capture the legacy flag before Migrate rewrites version; both 0 and 1 are old wrappers.
+            var legacy = saveData.jobs.version <= 0;
+            if (saveData.jobs.version < JobSystemSaveData.CurrentVersion)
+            {
+                saveData.jobs.Migrate();
+            }
+
+            if (legacy)
             {
                 // Legacy 1-9 rows: migrate once, keyed by Unit.UnitId (then MemberId), and re-post nothing.
                 workManager.ImportLegacyProfiles(saveData.jobs.memberProfiles);

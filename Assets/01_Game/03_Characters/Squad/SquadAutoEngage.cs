@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Characters;
 using Zombera.Characters.DirectControl;
+using Zombera.Characters.Work;
 using Zombera.Combat;
 using Zombera.Core;
 using Zombera.Data;
@@ -192,21 +193,33 @@ namespace Zombera.Systems
             // A dead or downed member does not fight.
             var stance = _member != null ? _member.Stance : MemberStance.Neutral;
 
+            // A member set to Fight answers an Alert even from Passive or Defensive. FallBack members keep
+            // their stance rule: a Defensive member with a target in range still engages, and that combat
+            // hold then beats fall back. One allocation-free lookup per scan.
+            var alertFight = IsAlertFight();
+
             switch (stance)
             {
                 case MemberStance.Passive:
-                    return false;
+                    return alertFight;
 
                 case MemberStance.Aggressive:
                     return true;
 
                 case MemberStance.Defensive:
                     // Holds position and only answers what is already hitting it.
-                    return IsBeingAttacked();
+                    return alertFight || IsBeingAttacked();
 
                 default:
                     return neutralMembersJoinExistingFights;
             }
+        }
+
+        /// <summary>True at Alert for a member whose per-member response is Fight.</summary>
+        private bool IsAlertFight()
+        {
+            var manager = WorkManager.Instance;
+            return manager != null && _member != null && manager.IsAlertFightResponse(_member);
         }
 
         /// <summary>

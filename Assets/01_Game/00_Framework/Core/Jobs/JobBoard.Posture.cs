@@ -1,6 +1,5 @@
-// JobBoard posture wiring: raise/decay the squad posture and release paused claims on Alert.
-using System;
-
+// JobBoard posture wiring: raise/decay the squad posture. Alert pauses work, it never releases a
+// claim: a paused job keeps its workers and its progress until the posture leaves Alert.
 namespace Zombera.Jobs
 {
     public sealed partial class JobBoard
@@ -15,10 +14,6 @@ namespace Zombera.Jobs
             }
 
             MarkAllDirty();
-            if (_posture.Posture == ThreatPosture.Alert)
-            {
-                ReleasePausedClaims();
-            }
         }
 
         public void TickPosture(float gameHourNow)
@@ -29,22 +24,6 @@ namespace Zombera.Jobs
             {
                 MarkAllDirty();
             }
-        }
-
-        internal void ReleasePausedClaims()
-        {
-            for (var i = 0; i < _slots.Count; i++)
-            {
-                var record = _slots[i];
-                if (record == null || !ThreatPostureModel.IsPausedFor(ThreatPosture.Alert, record.Spec.ColumnId))
-                {
-                    continue;
-                }
-
-                ReleaseAllClaims(record, InterruptReason.PosturePause, true, true);
-            }
-
-            MarkAllDirty();
         }
     }
 }
