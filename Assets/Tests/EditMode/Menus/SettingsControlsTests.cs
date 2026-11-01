@@ -351,6 +351,28 @@ namespace Zombera.Tests.Menus
             return count;
         }
 
+        [Test]
+        public void ResetButtonIsWiredAndSaysItResetsSettings()
+        {
+            var modern = AssetDatabase.LoadAssetAtPath<GameObject>(ModernPrefabPath);
+            Assert.IsNotNull(modern);
+
+            var page = modern.GetComponentInChildren<SettingsPageController>(true);
+            Assert.IsNotNull(page);
+
+            var button = new SerializedObject(page).FindProperty("_resetButton").objectReferenceValue as Button;
+            Assert.IsNotNull(button, "SettingsPageController._resetButton must point at the Reset button");
+            Assert.AreEqual("ResetButton", button.gameObject.name);
+
+            // It resets GameSettings only, not saved key overrides, so the label must not promise more.
+            var textType = Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro");
+            Assert.IsNotNull(textType, "Unity.TextMeshPro must be loaded for this test");
+            var label = button.GetComponentInChildren(textType, true);
+            Assert.IsNotNull(label);
+            Assert.AreEqual("RESET SETTINGS",
+                (string)textType.GetProperty("text", BindingFlags.Public | BindingFlags.Instance).GetValue(label));
+        }
+
         private static List<string> PlayerActionNames()
         {
             var names = new List<string>(20);

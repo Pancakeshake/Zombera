@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Text;
 using TMPro;
 using UnityEditor;
@@ -65,6 +66,28 @@ public static class MenusProbe
     public static string ShotControls()
     {
         return Shot("main-controls", PageUnder(FindInScene<MainMenuController>()));
+    }
+
+    public static string PressReset()
+    {
+        var page = PageUnder(FindInScene<MainMenuController>());
+        if (page == null) return "FAIL: no settings page under the main menu";
+        var reset = ButtonField(page, "_resetButton");
+        if (reset == null) return "FAIL: _resetButton is not wired";
+        var before = ButtonField(page, "_applyButton").interactable;
+        reset.onClick.Invoke();
+        return "reset pressed: applyBefore=" + before + " applyAfter=" + ButtonField(page, "_applyButton").interactable;
+    }
+
+    public static string ShotReset()
+    {
+        return Shot("main-reset", PageUnder(FindInScene<MainMenuController>()));
+    }
+
+    private static Button ButtonField(SettingsPageController page, string name)
+    {
+        var field = typeof(SettingsPageController).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance);
+        return field == null ? null : field.GetValue(page) as Button;
     }
 
     public static string StartWorld()

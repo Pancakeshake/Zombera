@@ -3525,7 +3525,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: RESET TO DEFAULTS
+  m_text: RESET SETTINGS
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 454822877686c2f4692441f55e3a9ee5, type: 2}
   m_sharedMaterial: {fileID: -8725216455796100253, guid: 454822877686c2f4692441f55e3a9ee5, type: 2}
@@ -6180,7 +6180,7 @@ MonoBehaviour:
   _applyButton: {fileID: 7832077020073456458}
   _backButton: {fileID: 4528660739390695048}
   _closeButton: {fileID: 7415569199929496285}
-  _resetButton: {fileID: 0}
+  _resetButton: {fileID: 6462435163130742005}
   _rowFactory: {fileID: 1902920172400715470}
 --- !u!225 &4557509130431919297
 CanvasGroup:
