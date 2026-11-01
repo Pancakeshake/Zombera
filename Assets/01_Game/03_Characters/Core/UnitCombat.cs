@@ -69,7 +69,15 @@ namespace Zombera.Characters
 
         private Unit _selfUnit;
 
-        public IDamageable MarkedTarget { get; private set; }
+        private IDamageable _markedTarget;
+
+        // A destroyed target only compares as null through UnityEngine.Object, so every reader, including
+        // pattern matches on this interface, must get a real null here rather than the dead object.
+        public IDamageable MarkedTarget
+        {
+            get => _markedTarget is UnityEngine.Object unityTarget && unityTarget == null ? null : _markedTarget;
+            private set => _markedTarget = value;
+        }
 
         /// <summary>Effective attack cooldown: firearm cyclic rate, else the Melee attack-speed bonus.</summary>
         public float EffectiveAttackCooldown
