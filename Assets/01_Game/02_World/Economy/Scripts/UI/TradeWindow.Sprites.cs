@@ -1,27 +1,44 @@
-// One sprite lookup for the whole window: serialized overrides first, HUD preview folder second,
-// plain-colour fallback with a single warning. Nothing is loaded per refresh.
+// One sprite lookup for the whole window: serialized overrides first, the Resources catalog second,
+// plain-colour fallback with a single warning. The catalog is loaded once; nothing is loaded per frame.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
-#if UNITY_EDITOR
-using UnityEditor;
-#endif
 
 namespace Zombera.World.Economy.UI
 {
     public sealed partial class TradeWindow
     {
-        [SerializeField] private string _spriteFolder = "Assets/02_Shared/Art/UI/HudPreview/Sprites";
         [SerializeField] private Sprite[] _spriteOverrides = null;
         private readonly Dictionary<string, Sprite> _spriteCache = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+        private TradeWindowSpriteCatalog _spriteCatalog;
+        private bool _catalogLoaded;
         private bool _missingSpriteLogged;
+
+        /// <summary>Only the window/panel/header/divider/scrollbar art resizes; everything else is fixed-size.</summary>
+        private static bool IsSlicedSprite(string spriteName)
+        {
+            switch (spriteName)
+            {
+                case "Trade_Window_Large":
+                case "Trade_Window_Medium":
+                case "Trade_Frame_Title_L":
+                case "Trade_Bar_Header_A":
+                case "Trade_Bar_Header_B":
+                case "Trade_Divider_Long":
+                case "Trade_Scrollbar_A":
+                    return true;
+                default:
+                    return false;
+            }
+        }
 
         private Image MakeImage(string name, Transform parent, string spriteName, Color fallback)
         {
             var rect = MakeRect(name, parent);
             var image = rect.gameObject.AddComponent<Image>();
             image.raycastTarget = false;
+            image.type = IsSlicedSprite(spriteName) ? Image.Type.Sliced : Image.Type.Simple;
             var sprite = GetSprite(spriteName);
             if (sprite != null)
             {
@@ -42,7 +59,7 @@ namespace Zombera.World.Economy.UI
             if (_spriteCache.TryGetValue(spriteName, out var cached)) return cached;
 
             var sprite = FindOverride(spriteName);
-            if (sprite == null) sprite = LoadFromFolder(spriteName);
+            if (sprite == null) sprite = FindInCatalog(spriteName);
             _spriteCache[spriteName] = sprite;
             if (sprite == null) LogMissingOnce();
             return sprite;
@@ -60,16 +77,15 @@ namespace Zombera.World.Economy.UI
             return null;
         }
 
-        private Sprite LoadFromFolder(string spriteName)
+        private Sprite FindInCatalog(string spriteName)
         {
-#if UNITY_EDITOR
-            if (string.IsNullOrEmpty(_spriteFolder)) return null;
-            var path = _spriteFolder.TrimEnd('/') + "/" + spriteName + ".png";
-            return AssetDatabase.LoadAssetAtPath<Sprite>(path);
-#else
-            _ = spriteName;
-            return null;
-#endif
+            if (!_catalogLoaded)
+            {
+                _catalogLoaded = true;
+                _spriteCatalog = TradeWindowSpriteCatalog.Load();
+            }
+
+            return _spriteCatalog != null ? _spriteCatalog.Find(spriteName) : null;
         }
 
         private void SetButtonSprite(Image image, string spriteName, Color fallback)
@@ -109,8 +125,8 @@ namespace Zombera.World.Economy.UI
         {
             if (_missingSpriteLogged) return;
             _missingSpriteLogged = true;
-            Debug.LogWarning("[Economy] TradeWindow could not resolve its HUD sprites under '" + _spriteFolder
-                + "'; drawing plain-colour fallbacks.");
+            Debug.LogWarning("[Economy] TradeWindow could not resolve its HUD sprites through '"
+                + TradeWindowSpriteCatalog.ResourcesPath + "'; drawing plain-colour fallbacks.");
         }
     }
 }

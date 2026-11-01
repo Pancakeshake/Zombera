@@ -122,6 +122,9 @@ namespace Zombera.World.Economy.UI
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(TradeWindowLayout.DesignWidth, TradeWindowLayout.DesignHeight);
             scaler.matchWidthOrHeight = 0.5f;
+            // Expand guarantees the whole 1672x940 design area fits; 0.5 clips the panel's right edge
+            // on narrow aspect ratios (e.g. 1038x638 gives a canvas only ~1599 wide).
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             _root = MakeRect("Root", canvasGo.transform);
             Stretch(_root);

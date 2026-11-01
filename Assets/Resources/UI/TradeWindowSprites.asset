@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 98b88482a8a885dab5b6d14379546f41, type: 3}
+  m_Name: TradeWindowSprites
+  m_EditorClassIdentifier: Zombera.World::Zombera.World.Economy.UI.TradeWindowSpriteCatalog
+  _sprites:
+  - {fileID: 21300000, guid: 697213930d3909a682a4b298dfb73918, type: 3}
+  - {fileID: 21300000, guid: 02cc5613aa0acccb4a32fb6348ea38eb, type: 3}
+  - {fileID: 21300000, guid: 1861c7d86b6b4994bf6aa3846cbec7d2, type: 3}
+  - {fileID: 21300000, guid: 703715b39b3e1221632421738c778d1e, type: 3}
+  - {fileID: 21300000, guid: 22e570dc2769ad83f4769c1e1793adfc, type: 3}
+  - {fileID: 21300000, guid: 202f9f8fa23077246ef2640feabcebfa, type: 3}
+  - {fileID: 21300000, guid: 665b84b2b17ceced8ed3a55f4d05dcb7, type: 3}
+  - {fileID: 21300000, guid: 6270dd5c05c8677358cbb44da7b5ebc6, type: 3}
+  - {fileID: 21300000, guid: 94686cfccf75bc9ad76da3fbd73b40d8, type: 3}
+  - {fileID: 21300000, guid: 1a3f3fe7345cb0a2b152d1352aade922, type: 3}
+  - {fileID: 21300000, guid: 858c2111e0d5bab42b676a80a1c6439e, type: 3}
+  - {fileID: 21300000, guid: 7638ac9d9aa35ca6d92c20ad08e89455, type: 3}
+  - {fileID: 21300000, guid: 6eb726c76406c9d2bf1a2f963f4889e2, type: 3}
+  - {fileID: 21300000, guid: 5b32743786072f25c5fd532656c0996e, type: 3}
+  - {fileID: 21300000, guid: 794f1cbd73594f1b16312221988d0389, type: 3}
+  - {fileID: 21300000, guid: 75ab334f7d0a3584a85811103ab342bc, type: 3}
+  - {fileID: 21300000, guid: 111acfeff84d27cf255540297ce5c031, type: 3}
