@@ -20,7 +20,8 @@ namespace Zombera.BuildingSystem
 
         private readonly Dictionary<string, BuildingData> _buildingLookup = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, GameObject> _pieceLookup = new(StringComparer.OrdinalIgnoreCase);
-        private bool _isInitialized;
+        // Not kept across a domain reload: the lookups above are emptied by one, so the flag must reset with it.
+        [NonSerialized] private bool _isInitialized;
 
         public void Initialize()
         {

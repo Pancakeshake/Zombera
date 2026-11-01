@@ -15,7 +15,8 @@ namespace Zombera.Inventory
         public List<ItemDefinition> items = new();
 
         private readonly Dictionary<string, ItemDefinition> _lookup = new(StringComparer.OrdinalIgnoreCase);
-        private bool _isInitialized;
+        // Not kept across a domain reload: the lookup above is emptied by one, so the flag must reset with it.
+        [NonSerialized] private bool _isInitialized;
         private static bool _bootValidated;
 
         public void Initialize()
