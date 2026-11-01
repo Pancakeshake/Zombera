@@ -64,12 +64,14 @@ namespace Zombera.Inventory
                 return EquipResult.NotInBag;
             }
 
+            // The bag's limit subtracts equipped weight, so the item leaves the slot before the bag weighs it.
+            _slots[(int)slot] = null;
             if (bag == null || !bag.TryAdd(instance, out _))
             {
+                _slots[(int)slot] = instance;
                 return EquipResult.BagRejected;
             }
 
-            _slots[(int)slot] = null;
             ClearActiveSlot(slot);
             OnUnequipped?.Invoke(this, slot);
             return EquipResult.Ok;
