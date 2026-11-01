@@ -64,3 +64,7 @@ MonoBehaviour:
   _bulletImpactWorld: {fileID: 11400000, guid: 541395586602e46448d3ac0a5ed0ae03, type: 2}
   _bulletImpactFlesh: {fileID: 11400000, guid: 5683db37033f3e14fafff04dbaec936c, type: 2}
   _gunExplosion: {fileID: 11400000, guid: 01195e3e11730424da5982a986589595, type: 2}
+  _casingPistol: {fileID: 11400000, guid: e494d1a770583924085fa153da51f421, type: 2}
+  _casingRifle: {fileID: 11400000, guid: 5f1a73aa96f0bbe46afa3e39d05bfe44, type: 2}
+  _casingShotgun: {fileID: 11400000, guid: 50fd1ab249550314b8578cfe6bac5193, type: 2}
+  _casingHeavy: {fileID: 11400000, guid: aa2957f1306364f4dae7c35f16cccd22, type: 2}

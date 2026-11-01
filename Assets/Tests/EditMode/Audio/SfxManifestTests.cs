@@ -21,8 +21,8 @@ namespace Zombera.Audio.Tests
         {
             var expected = ReadMappingCues();
             var actual = ReadManifestCues().Keys;
-            Assert.That(expected.Count, Is.EqualTo(52), "mapping.md rows (33 v1+A1 + 5 A2 + 2 A3 + Vehicle.Crash + 10 A4 + RPR blast)");
-            Assert.That(actual.Count, Is.EqualTo(52), "manifest cues (51 live + RPR blast)");
+            Assert.That(expected.Count, Is.EqualTo(56), "mapping.md rows (33 v1+A1 + 5 A2 + 2 A3 + Vehicle.Crash + 10 A4 + RPR blast + 4 casings)");
+            Assert.That(actual.Count, Is.EqualTo(56), "manifest cues (52 live + 4 casings)");
             CollectionAssert.AreEquivalent(expected, actual);
         }
 

@@ -468,6 +468,45 @@
         "EXPLOSIONS/Medium/EXPLOSION_Medium_Blast_Scatter_Debris_mono.wav",
         "EXPLOSIONS/Medium/EXPLOSION_Medium_Blast_Kickback_Fading_Tail_mono.wav"
       ]
+    },
+    {
+      "cue": "Casing.Pistol", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.12, "volume": 0.5, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 25,
+      "priority": 64,
+      "clips": [
+        "WEAPONS/Firearms/Casings/CASING_9mm_Hard_Surface_RR1_mono.wav",
+        "WEAPONS/Firearms/Casings/CASING_9mm_Hard_Surface_RR3_mono.wav",
+        "WEAPONS/Firearms/Casings/CASING_9mm_Hard_Surface_RR4_mono.wav"
+      ]
+    },
+    {
+      "cue": "Casing.Rifle", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.12, "volume": 0.5, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 25,
+      "priority": 64,
+      "clips": [
+        "WEAPONS/Firearms/Casings/CASING_7-62_mm_Hard_Surface_RR1_mono.wav",
+        "WEAPONS/Firearms/Casings/CASING_7-62_mm_Hard_Surface_RR2_mono.wav",
+        "WEAPONS/Firearms/Casings/CASING_7-62_mm_Hard_Surface_RR3_mono.wav"
+      ]
+    },
+    {
+      "cue": "Casing.Shotgun", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.12, "volume": 0.5, "pitchMin": 0.95, "pitchMax": 1.05, "maxDistance": 25,
+      "priority": 64,
+      "clips": [
+        "WEAPONS/Firearms/Casings/CASING_Shotgun_Shell_Hard_Surface_RR1_mono.wav",
+        "WEAPONS/Firearms/Casings/CASING_Shotgun_Shell_Hard_Surface_RR2_mono.wav",
+        "WEAPONS/Firearms/Casings/CASING_Shotgun_Shell_Hard_Surface_RR3_mono.wav"
+      ]
+    },
+    {
+      "cue": "Casing.Heavy", "bus": "SFX", "loop": false, "spatial": true,
+      "maxInstances": 2, "minInterval": 0.12, "volume": 0.5, "pitchMin": 0.75, "pitchMax": 0.82, "maxDistance": 25,
+      "priority": 64,
+      "clips": [
+        "WEAPONS/Firearms/Casings/CASING_7-62_mm_Hard_Surface_RR1_mono.wav",
+        "WEAPONS/Firearms/Casings/CASING_7-62_mm_Hard_Surface_RR2_mono.wav"
+      ]
     }
   ]
 }

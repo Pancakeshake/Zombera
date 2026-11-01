@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h, v3i, v3j, v3k, v3l, v3m, v3n, v3o, live, v3f-live, v3fj).
+    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h, v3i, v3j, v3k, v3l, v3m, v3n, v3o, v3p, live, v3f-live, v3fj).
     No Unity, no dotnet test.
 
       -Stage v1 (default) reads artifacts\sfx\stage; -Stage v2a reads stage-v2a; -Stage v2b reads stage-v2b;
@@ -38,6 +38,10 @@
       loot event, Loot.Pickup maxDistance 30 and the hook/range tests) and points ZOMBERA_SFX_MAPPING at
       stage-v3o\mapping.md (52 rows). It compiles asmdef-strict and compile-checks AgentScripts\sfx
       (incl. UiLootBuildSfxProbe.cs).
+      -Stage v3p reads stage-v3p (current live audio folders + four casing cues, the CasingLandedEvent bridge,
+      optional manifest priority, the priority-steal guard and the Unity source-priority mapping) and points
+      ZOMBERA_SFX_MAPPING at stage-v3p\mapping.md (56 rows). It compiles asmdef-strict and compile-checks
+      AgentScripts\sfx (incl. CasingSfxProbe.cs).
       -Stage live compiles and tests the CURRENT live Assets\...\Audio folders as-is (no patches), with
       ZOMBERA_SFX_MAPPING unset (the manifest test then reads the live 41-row artifacts\sfx\mapping.md).
       -Stage v3f-live copies the CURRENT live Audio, Editor\Audio and Tests\EditMode\Audio folders into
@@ -80,10 +84,12 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'live', 'v3f-live', 'v3fj', 'asmdef-control')] [string]$Stage = 'v1',
+    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'v3p', 'live', 'v3f-live', 'v3fj', 'asmdef-control')] [string]$Stage = 'v1',
     [string]$RunRootOverride = '',
     [switch]$BreakTestsAsmdef,
-    [switch]$BreakBridgesWeaponAsmdef
+    [switch]$BreakBridgesWeaponAsmdef,
+    [switch]$BreakCasingSubscription,
+    [switch]$BreakStealGuard
 )
 
 $ErrorActionPreference = 'Stop'
@@ -95,7 +101,7 @@ $unityDataRoot = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Data'
 
 # Reference mode per stage. Strict = only the references the assembly's own .asmdef lists.
 # Frozen stages keep the legacy wide lists they were authored and verified against.
-$strictStages = @('live', 'v3f-live', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'v3fj', 'asmdef-control')
+$strictStages = @('live', 'v3f-live', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'v3p', 'v3fj', 'asmdef-control')
 $legacyStages = @('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h')
 $useAsmdefStrict = $strictStages -contains $Stage
 if (-not $useAsmdefStrict -and -not ($legacyStages -contains $Stage)) {
@@ -106,6 +112,12 @@ if ($BreakTestsAsmdef -and $Stage -ne 'asmdef-control') {
 }
 if ($BreakBridgesWeaponAsmdef -and $Stage -ne 'v3k') {
     throw '-BreakBridgesWeaponAsmdef is only valid with -Stage v3k'
+}
+if (($BreakCasingSubscription -or $BreakStealGuard) -and $Stage -ne 'v3p') {
+    throw '-BreakCasingSubscription and -BreakStealGuard are only valid with -Stage v3p'
+}
+if ($BreakCasingSubscription -and $BreakStealGuard) {
+    throw 'run the two v3p negative controls separately'
 }
 # Resolve the override up front: v3f-live/v3fj derive their snapshot root from the run root, so an
 # override must be known before that snapshot is built (otherwise it would still write runs\<stage>\snapshot).
@@ -157,6 +169,45 @@ elseif ($Stage -eq 'v3o') {
     $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3o'
     $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
         Join-Path $repoRoot 'artifacts\sfx\runs\v3o'
+    }
+}
+elseif ($Stage -eq 'v3p') {
+    $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3p'
+    $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+        Join-Path $repoRoot 'artifacts\sfx\runs\v3p'
+    }
+
+    if ($BreakCasingSubscription -or $BreakStealGuard) {
+        $controlName = if ($BreakCasingSubscription) { 'control-subscription' } else { 'control-steal' }
+        $controlRoot = Join-Path $repoRoot ('artifacts\sfx\runs\v3p\' + $controlName)
+        $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else { $controlRoot }
+        $stageRoot = Join-Path $runRoot 'snapshot'
+        if (Test-Path -LiteralPath $stageRoot) { Remove-Item -LiteralPath $stageRoot -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'artifacts\sfx\stage-v3p\Assets') `
+            -Destination $stageRoot -Recurse -Force
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'artifacts\sfx\stage-v3p\mapping.md') `
+            -Destination $stageRoot -Force
+
+        if ($BreakCasingSubscription) {
+            $target = Join-Path $stageRoot 'Assets\01_Game\00_Framework\Audio\Bridges\SfxGameplayBridge.Casings.cs'
+            $text = [System.IO.File]::ReadAllText($target)
+            $updated = [regex]::Replace($text,
+                '(?m)^[ \t]*bus\.Subscribe<CasingLandedEvent>\(OnCasingLanded\);[ \t]*\r?\n', '')
+            if ($updated -eq $text) { throw "control: no CasingLandedEvent subscription line in $target" }
+            [System.IO.File]::WriteAllText($target, $updated, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host 'CONTROL: removed the CasingLandedEvent subscription' -ForegroundColor Yellow
+        }
+        else {
+            $target = Join-Path $stageRoot 'Assets\01_Game\00_Framework\Audio\SfxStealPolicy.cs'
+            $text = [System.IO.File]::ReadAllText($target)
+            $updated = [regex]::Replace($text,
+                '(?m)^[ \t]*if \(best >= 0 && hasRequestPriority && requestPriority < voices\[best\]\.Priority\) return -1;[ \t]*\r?\n',
+                '')
+            if ($updated -eq $text) { throw "control: no steal-guard line in $target" }
+            [System.IO.File]::WriteAllText($target, $updated, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host 'CONTROL: removed the request-priority steal guard' -ForegroundColor Yellow
+        }
     }
 }
 elseif ($Stage -eq 'live') {
@@ -476,7 +527,7 @@ elseif ($Stage -eq 'v3k') {
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     $env:ZOMBERA_SFX_MAPPING = Join-Path $repoRoot 'artifacts\sfx\stage-v3k\mapping.md'
 }
-elseif ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h' -or $Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o') {
+elseif ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h' -or $Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o' -or $Stage -eq 'v3p') {
     $env:ZOMBERA_SFX_MANIFEST = Join-Path $stageRoot 'Assets\Editor\Audio\sfx-manifest.json'
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     $env:ZOMBERA_SFX_MAPPING = Join-Path $stageRoot 'mapping.md'
@@ -573,7 +624,7 @@ foreach ($item in $projects) {
 # v3i/v3j/v3f-live/v3fj/live only: every AgentScripts\sfx\*.cs must still compile against these assemblies.
 $probeAllOk = $true
 $probeAllSummary = @()
-if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3k' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o' -or $Stage -eq 'live' -or $Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
+if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3k' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o' -or $Stage -eq 'v3p' -or $Stage -eq 'live' -or $Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
     $probeSkip = if ($Stage -eq 'v3o') { @() } else { @('UiLootBuildSfxProbe.cs') }
     $probeAll = Invoke-AgentSfxProbeAllBuilds $stageRoot $buildRoot (Join-Path $logRoot 'probeall') `
         $itemPickupEvent $probeSkip

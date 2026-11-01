@@ -81,6 +81,73 @@ namespace Zombera.Audio.Tests
             Assert.That(SfxStealPolicy.Select(null), Is.EqualTo(-1));
         }
 
+        [Test]
+        public void Select_Request64CannotEvict128_WhenPoolIsFull()
+        {
+            var voices = new[]
+            {
+                Active(128, 0f, 1f, false),
+                Active(128, 400f, 2f, false)
+            };
+            Assert.That(SfxStealPolicy.Select(voices, 64), Is.EqualTo(-1));
+        }
+
+        [Test]
+        public void Select_Request64Evicts64()
+        {
+            var voices = new[]
+            {
+                Active(64, 0f, 1f, false),
+                Active(64, 400f, 2f, false)
+            };
+            Assert.That(SfxStealPolicy.Select(voices, 64), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Select_Request128Evicts64First()
+        {
+            var voices = new[]
+            {
+                Active(128, 0f, 1f, false),
+                Active(64, 0f, 2f, false)
+            };
+            Assert.That(SfxStealPolicy.Select(voices, 128), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Select_Request128Equal_KeepsLegacyOrdering()
+        {
+            var voices = new[]
+            {
+                Active(128, 100f, 9f, false),
+                Active(128, 100f, 2f, false),
+                Active(128, 100f, 4f, false)
+            };
+            Assert.That(SfxStealPolicy.Select(voices, 128), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Select_Request64UsesAFreeSlot()
+        {
+            var voices = new[]
+            {
+                Active(128, 0f, 1f, false),
+                new SfxVoiceState()
+            };
+            Assert.That(SfxStealPolicy.Select(voices, 64), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Select_Request64NeverStealsALoop()
+        {
+            var voices = new[]
+            {
+                Active(64, 0f, 1f, true),
+                Active(64, 0f, 2f, false)
+            };
+            Assert.That(SfxStealPolicy.Select(voices, 64), Is.EqualTo(1));
+        }
+
         private static SfxVoiceState Active(int priority, float sqrDistance, float startTime, bool loop)
         {
             return new SfxVoiceState

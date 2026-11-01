@@ -82,6 +82,7 @@ namespace Zombera.Audio
             SubscribeDirectControl(_bus);
             SubscribeStealth(_bus);
             SubscribeWeapons(_bus);
+            SubscribeCasings(_bus);
             SubscribeUiLootBuild(_bus);
             _busSubscribed = true;
         }
@@ -108,6 +109,7 @@ namespace Zombera.Audio
                 UnsubscribeDirectControl(_bus);
                 UnsubscribeStealth(_bus);
                 UnsubscribeWeapons(_bus);
+                UnsubscribeCasings(_bus);
                 UnsubscribeUiLootBuild(_bus);
             }
 

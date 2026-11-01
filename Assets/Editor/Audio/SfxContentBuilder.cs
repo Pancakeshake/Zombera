@@ -165,7 +165,7 @@ namespace Zombera.Editor.Audio
             so.FindProperty("_maxDistance").floatValue = entry.maxDistance;
             so.FindProperty("_maxInstances").intValue = Mathf.Max(1, entry.maxInstances);
             so.FindProperty("_minIntervalSeconds").floatValue = Mathf.Max(0f, entry.minInterval);
-            so.FindProperty("_priority").intValue = 128;
+            so.FindProperty("_priority").intValue = EffectivePriority(entry.priority);
             so.FindProperty("_loop").boolValue = entry.loop;
             var clipsProperty = so.FindProperty("_clips");
             clipsProperty.arraySize = clips.Count;
@@ -173,6 +173,12 @@ namespace Zombera.Editor.Audio
                 clipsProperty.GetArrayElementAtIndex(i).objectReferenceValue = clips[i];
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(cue);
+        }
+
+        /// <summary>Optional manifest priority; absent or non-positive means the existing default 128.</summary>
+        public static int EffectivePriority(int manifestPriority)
+        {
+            return manifestPriority > 0 ? Mathf.Clamp(manifestPriority, 0, 255) : 128;
         }
 
         private static void CreateOrUpdateLibrary(SfxManifestEntry[] entries)
@@ -415,6 +421,7 @@ namespace Zombera.Editor.Audio
             public float pitchMin;
             public float pitchMax;
             public float maxDistance;
+            public int priority;
             public string[] clips;
         }
 #pragma warning restore 0649

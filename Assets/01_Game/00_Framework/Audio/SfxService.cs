@@ -1,6 +1,9 @@
 using UnityEngine;
 using UnityEngine.Audio;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Zombera.Tests.Audio")]
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Zombera.Audio.Tests")]
+
 namespace Zombera.Audio
 {
     /// <summary>
@@ -93,6 +96,15 @@ namespace Zombera.Audio
             return Mathf.Clamp01(volumeScale);
         }
 
+        /// <summary>
+        ///     Unity's AudioSource.priority treats a LOWER number as more important, the inverse of the
+        ///     cue/steal convention. 128 stays 128; the casing cues at 64 become 192.
+        /// </summary>
+        public static int UnityPriority(int cuePriority)
+        {
+            return Mathf.Clamp(256 - cuePriority, 0, 255);
+        }
+
         public bool Play2D(SfxCue cue, string sourceTag)
         {
             if (cue == null || _sources == null) return false;
@@ -144,12 +156,14 @@ namespace Zombera.Audio
             var clip = cue.GetClip(PickVariant(cue));
             if (clip == null) return false;
 
-            var voice = SfxStealPolicy.Select(_states);
-            if (voice < 0) return false;
-
             var now = Time.time;
             var cueKey = cue.GetInstanceID();
-            if (!_gate.TryAcquire(cueKey, now, cue.MaxInstances, cue.MinIntervalSeconds)) return false;
+            if (!TryAdmit(_gate, _states, cue.Priority, cueKey, now, cue.MaxInstances, cue.MinIntervalSeconds,
+                    out var voice))
+            {
+                return false;
+            }
+
             if (_states[voice].Active) ReleaseVoice(voice);
 
             ConfigureSource(voice, cue, clip, position, is2D, loop, volumeScale);
@@ -165,6 +179,22 @@ namespace Zombera.Audio
             return true;
         }
 
+        /// <summary>
+        ///     Orders admission exactly as <see cref="PlayInternal" /> does: select a voice first, then
+        ///     acquire the per-cue gate. A refused request never touches the gate, so it cannot leak a slot.
+        /// </summary>
+        internal static bool TryAdmit(SfxVoiceGate gate, SfxVoiceState[] states, int requestPriority, int cueKey,
+            float now, int maxInstances, float minInterval, out int voice)
+        {
+            voice = -1;
+            if (gate == null || states == null) return false;
+            var selected = SfxStealPolicy.Select(states, requestPriority);
+            if (selected < 0) return false;
+            if (!gate.TryAcquire(cueKey, now, maxInstances, minInterval)) return false;
+            voice = selected;
+            return true;
+        }
+
         private void ConfigureSource(int voice, SfxCue cue, AudioClip clip, Vector3 position, bool is2D, bool loop,
             float volumeScale)
         {
@@ -177,7 +207,7 @@ namespace Zombera.Audio
             source.spatialBlend = is2D ? 0f : cue.SpatialBlend;
             source.minDistance = cue.MinDistance;
             source.maxDistance = cue.MaxDistance;
-            source.priority = Mathf.Clamp(cue.Priority, 0, 255);
+            source.priority = UnityPriority(cue.Priority);
             source.loop = loop;
             source.transform.position = position;
             source.Play();
