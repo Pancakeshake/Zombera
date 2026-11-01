@@ -12,7 +12,7 @@ OUTPUT (default A:\\Zombera\\artifacts\\riding-horses\\blender):
   Horse_Placeholder.fbx
   inspect.json
   preview_side.png, preview_front.png
-  clip_Idle.png ... clip_Gallop.png
+  _clip_Idle_00.png ... _clip_Gallop_07.png (scripts/blender/ProbeFbxCurves.py stitches them)
 
 Run (never during an agent session that has forbidden Blender):
   "C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe" --background --factory-startup \
@@ -140,7 +140,7 @@ class MeshBuilder:
             Vector((sx, sy, sz)), Vector((-sx, sy, sz)),
         ]
         if rotation is not None:
-            local = [rotation @ p for p in local]
+            local = [rotation.to_matrix() @ p for p in local]
         base = len(self.verts)
         for p in local:
             self.vert((cx + p.x, cy + p.y, cz + p.z))
@@ -626,6 +626,14 @@ def key_pose(arm, frame):
             bone.keyframe_insert("location", frame=frame, group="Hips")
 
 
+def action_fcurves(action):
+    # Blender 5 removed Action.fcurves; curves live in per-slot channel bags.
+    for layer in action.layers:
+        for strip in layer.strips:
+            for bag in strip.channelbags:
+                yield from bag.fcurves
+
+
 def build_action(arm, gait):
     config = GAITS[gait]
     frames = config["frames"]
@@ -644,7 +652,7 @@ def build_action(arm, gait):
         pose_frame(arm, gait, phase)
         key_pose(arm, frame)
 
-    for fcurve in action.fcurves:
+    for fcurve in action_fcurves(action):
         for point in fcurve.keyframe_points:
             point.interpolation = "LINEAR"
     return action
@@ -676,7 +684,7 @@ def hoof_ranges(builder):
 
 
 def action_curve(action, data_path, index):
-    for fcurve in action.fcurves:
+    for fcurve in action_fcurves(action):
         if fcurve.data_path == data_path and fcurve.array_index == index:
             return fcurve
     return None
@@ -719,7 +727,7 @@ def correct_floor(arm, obj, action, builder, frames):
 
 
 def make_loop_seamless(action, frames):
-    for fcurve in action.fcurves:
+    for fcurve in action_fcurves(action):
         first = fcurve.evaluate(0.0)
         for point in fcurve.keyframe_points:
             if abs(point.co[0] - frames) < 0.01:
@@ -803,7 +811,6 @@ def export_fbx(path, objects):
         axis_up="Y",
         mesh_smooth_type="FACE",
         use_mesh_modifiers=True,
-        use_animation=True,
         bake_anim=True,
         bake_anim_use_all_actions=True,
         bake_anim_force_startend_keying=True,
@@ -938,30 +945,6 @@ def make_camera(name, location, target, lens=55.0):
     return camera
 
 
-def paste_sheet(paths, output, width=900, cell_height=112):
-    cell_width = width // len(paths)
-    sheet = bpy.data.images.new("ContactSheet", width=width, height=cell_height, alpha=True)
-    destination = [0.06, 0.07, 0.08, 1.0] * (width * cell_height)
-    for index, path in enumerate(paths):
-        if not os.path.exists(path):
-            continue
-        image = bpy.data.images.load(path)
-        image.scale(cell_width, cell_height)
-        source = list(image.pixels)
-        x0 = index * cell_width + (width - cell_width * len(paths)) // 2
-        for y in range(cell_height):
-            for x in range(cell_width):
-                si = (y * cell_width + x) * 4
-                di = (y * width + x0 + x) * 4
-                destination[di:di + 4] = source[si:si + 4]
-        bpy.data.images.remove(image)
-    sheet.pixels = destination
-    sheet.filepath_raw = output
-    sheet.file_format = "PNG"
-    sheet.save()
-    bpy.data.images.remove(sheet)
-
-
 def render_previews(out_dir, armature):
     scene = bpy.context.scene
     add_ground()
@@ -984,22 +967,18 @@ def render_previews(out_dir, armature):
             armature.animation_data_create()
 
     for gait in GAITS:
-        action = find_action(gait)
+        action = next((a for a in bpy.data.actions if a.name.endswith("|" + gait)), find_action(gait))
         if armature is not None and action is not None:
             armature.animation_data.action = action
+            if action.slots:
+                armature.animation_data.action_slot = action.slots[0]
         frame_paths = []
         for i in range(8):
             frame = round(GAITS[gait]["frames"] * i / 8)
             path = os.path.join(out_dir, "_clip_%s_%02d.png" % (gait, i))
             render_still(path, side, scene, frame)
             frame_paths.append(path)
-        paste_sheet(frame_paths, os.path.join(out_dir, "clip_%s.png" % gait))
-        for path in frame_paths:
-            try:
-                os.remove(path)
-            except OSError:
-                pass
-        print("PREVIEW_CLIP %s -> clip_%s.png" % (gait, gait))
+        print("PREVIEW_CLIP %s -> _clip_%s_NN.png" % (gait, gait))
 
 
 # ------------------------------------------------------------------ main
@@ -1009,7 +988,7 @@ def main():
     default_out = r"A:\Zombera\artifacts\riding-horses\blender"
     out_dir = default_out
     if "--out" in argv:
-        out_dir = argv[argv.index("--out") + 1]
+        out_dir = os.path.abspath(argv[argv.index("--out") + 1])
     os.makedirs(out_dir, exist_ok=True)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -1047,10 +1026,11 @@ def main():
     for gait in GAITS:
         clips[gait] = measure_clip(armature, mesh_obj, actions[gait], gait, builder, rest_z)
 
-    # Export at rest, with no pose left over.
+    # No pose left over, but pose_position must stay POSE: the exporter bakes each action by evaluating
+    # the pose, so REST writes every curve flat. Measured 0 moving curves of 945 with REST.
     armature.animation_data.action = None
     clear_pose(armature)
-    armature.data.pose_position = "REST"
+    armature.data.pose_position = "POSE"
     scene.frame_set(0)
     bpy.context.view_layer.update()
 

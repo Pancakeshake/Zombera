@@ -1,5 +1,7 @@
-// R2 spawn entry: find a clear 50 m run before building the block horse, instead of a flat spot in a street.
-// Depends on the BlockHorse partial's builder, so run it from the merged probe file, never this file alone.
+// R2/R2B spawn entries: find a clear 50 m run, then build either the runtime block horse or the real
+// placeholder prefab there. Depends on the BlockHorse partial's builder, so run it from the merged probe
+// file, never this file alone.
+using UnityEditor;
 using UnityEngine;
 using UnityEngine.AI;
 using Zombera.Characters;
@@ -30,6 +32,9 @@ namespace AgentScripts
         private const float ClearRunInset = 0.05f;
         private const int ClearRunHitCapacity = 32;
 
+        // Shares the "RidingProbeHorse" prefix, so Reset (RidingProbe.cs) removes it with the block horse.
+        private const string PrefabHorseName = ProbeHorseName + "_Prefab";
+
         private static readonly Collider[] _clearRunOverlaps = new Collider[ClearRunHitCapacity];
         private static readonly RaycastHit[] _clearRunHits = new RaycastHit[ClearRunHitCapacity];
 
@@ -40,16 +45,7 @@ namespace AgentScripts
         /// </summary>
         public static string SpawnBlockHorseOnClearRun()
         {
-            if (!Application.isPlaying) return "[FAIL] not in play mode";
-
-            var actor = DirectControlRegistry.Current;
-            if (actor == null) return "[FAIL] no directly controlled unit";
-
-            var tuning = HorseTuning.Default();
-            if (!TryFindClearRun(actor.transform.position, tuning, out var point, out var yaw, out var tested))
-            {
-                return "[FAIL] no clear run found (tested " + tested + ")";
-            }
+            if (!TryLocateClearRun(out var point, out var yaw, out var tested, out var failure)) return failure;
 
             RemoveBlockHorses();
             var root = BuildBlockHorse(point, yaw, out var error);
@@ -58,6 +54,62 @@ namespace AgentScripts
             return "spawned '" + BlockHorseName + "' at " + FormatBlock(point) + ", yaw " +
                    yaw.ToString("F1") + ", " + tested + " candidate(s) tested; tack wired, root BoxCollider, " +
                    "no clips/HorseGaitPlayer";
+        }
+
+        /// <summary>
+        ///     The real placeholder prefab on the same clear run the block horse uses, so the seat numbers come
+        ///     from the asset that ships. Loads the prefab before the search, so a missing asset fails in
+        ///     milliseconds instead of after 2,400 candidate headings.
+        /// </summary>
+        public static string SpawnPrefabHorseOnClearRun()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
+            if (prefab == null) return "[FAIL] prefab missing: " + PrefabPath;
+
+            if (!TryLocateClearRun(out var point, out var yaw, out var tested, out var failure)) return failure;
+
+            RemoveProbeHorses();
+            var horse = UnityEngine.Object.Instantiate(prefab, point, Quaternion.Euler(0f, yaw, 0f));
+            horse.name = PrefabHorseName;
+
+            var rideable = horse.GetComponent<RideableHorse>();
+            if (rideable == null || rideable.Saddle == null)
+            {
+                Destroy(horse);
+                return "[FAIL] prefab has no RideableHorse or no wired Saddle: " + PrefabPath;
+            }
+
+            return "spawned '" + PrefabHorseName + "' at " + FormatBlock(point) + ", yaw " +
+                   yaw.ToString("F1") + ", " + tested + " candidate(s) tested; RideableHorse + Saddle wired, " +
+                   "HorseGaitPlayer/HorseAudio from the prefab; press E within 2.5 m";
+        }
+
+        /// <summary>Shared search + guards for both spawn entries; the failure string is already formatted.</summary>
+        private static bool TryLocateClearRun(out Vector3 point, out float yaw, out int tested, out string failure)
+        {
+            point = Vector3.zero;
+            yaw = 0f;
+            tested = 0;
+            failure = null;
+
+            if (!Application.isPlaying)
+            {
+                failure = "[FAIL] not in play mode";
+                return false;
+            }
+
+            var actor = DirectControlRegistry.Current;
+            if (actor == null)
+            {
+                failure = "[FAIL] no directly controlled unit";
+                return false;
+            }
+
+            var tuning = HorseTuning.Default();
+            if (TryFindClearRun(actor.transform.position, tuning, out point, out yaw, out tested)) return true;
+
+            failure = "[FAIL] no clear run found (tested " + tested + ")";
+            return false;
         }
 
         private static bool TryFindClearRun(

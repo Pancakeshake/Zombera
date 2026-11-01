@@ -16,7 +16,7 @@ namespace AgentScripts
             @"A:\Zombera\.claude\worktrees\goofy-bell-f3922e\artifacts\riding-horses\screenshots";
         private const int ShotWidth = 1600;
         private const int ShotHeight = 900;
-        private const float ShotDistance = 6f;
+        private const float ShotDistance = 4f;
         private const float ReachStandOff = 1.5f;
 
         /// <summary>Selects the main character and acquires direct control, as the vehicle probe does.</summary>
@@ -40,8 +40,12 @@ namespace AgentScripts
             var actor = DirectControlRegistry.Current;
             if (actor == null) return "[FAIL] no directly controlled unit";
 
-            var horse = GameObject.Find(BlockHorseProbeName());
-            if (horse == null) return "[FAIL] no block horse in the scene";
+            var horse = FindProbeHorse();
+            if (horse == null)
+            {
+                return "[FAIL] no probe horse ('" + BlockHorseProbeName() + "' or '" + PrefabHorseName +
+                       "') in the scene";
+            }
 
             var left = horse.transform.position - (horse.transform.right * ReachStandOff);
             if (!NavMesh.SamplePosition(left, out var navHit, 2f, NavMesh.AllAreas))
@@ -55,6 +59,13 @@ namespace AgentScripts
 
             var distance = Vector3.Distance(actor.transform.position, horse.transform.position);
             return $"'{actor.name}' at {Format(actor.transform.position)}, {distance:F2} m from the horse";
+        }
+
+        /// <summary>Prefers the real prefab when both probe horses exist; the spawn entries remove the other.</summary>
+        private static GameObject FindProbeHorse()
+        {
+            var prefabHorse = GameObject.Find(PrefabHorseName);
+            return prefabHorse != null ? prefabHorse : GameObject.Find(BlockHorseProbeName());
         }
 
         /// <summary>Renders one side or behind view of the seated horse to a PNG under artifacts.</summary>

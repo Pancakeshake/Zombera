@@ -170,7 +170,7 @@ def export_fbx(path, obj):
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     default_out = r"A:\Zombera\artifacts\riding-horses\blender"
-    out_dir = argv[argv.index("--out") + 1] if "--out" in argv else default_out
+    out_dir = os.path.abspath(argv[argv.index("--out") + 1]) if "--out" in argv else default_out
     os.makedirs(out_dir, exist_ok=True)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)

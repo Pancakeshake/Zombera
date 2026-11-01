@@ -1,8 +1,8 @@
 # AgentScripts/Riding — probe partials and the single-file `run_script` rule
 
 `RidingProbe` is split by round (`RidingProbe.cs`, `.R3.cs`, `.R4.cs`, `.R5.cs`, `.R7.cs`, `.R8.cs`,
-`.BlockHorse.cs`, `.ClearRun.cs`). Each file is a `partial` class because Unity/`run_script` compiles
-**one file at a time**, never the folder.
+`.BlockHorse.cs`, `.ClearRun.cs`, `.Seat.cs`). Each file is a `partial` class because Unity/`run_script`
+compiles **one file at a time**, never the folder.
 
 `run_script` entries take **no arguments**, so call the no-arg wrappers (`RideWalk`, `RideGallop`,
 `ShotHaltSide`, `ShotHaltBehind`, `ShotGallopSide`, `ShotGallopBehind`) rather than `Ride(...)` or
@@ -59,3 +59,18 @@ position when no NavMesh is within 2 m.
 
 No probe calls `SaveManager`, writes a save, or touches the save list / `CharacterSave`. The block horse
 is a runtime object only; it is not registered with `HorseSaveProvider` and `Reset` destroys it.
+
+## R2B — real placeholder prefab
+
+`SpawnPrefabHorseOnClearRun` reuses the same clear-run search (refactored into `TryLocateClearRun`), loads
+`Resources/Riding/Horse_Placeholder.prefab` with `AssetDatabase.LoadAssetAtPath` and instantiates it as
+`RidingProbeHorse_Prefab`. A missing prefab fails before the search runs. `MoveIntoReach` finds either
+`RidingProbeHorse_Prefab` or `RidingProbeHorse_Block`; both share the `RidingProbeHorse` prefix `Reset`
+already removes.
+
+`SeatReport` prints world-space hips/upper-leg/foot/hand gaps in metres to 3 decimals, plus the live
+`SaddlePoseRig._saddleSplayDegrees` and `RideableHorse._riderSeatOffset` read by reflection, and says the
+values are one frame old. `SeatTrialA/B/C` (table at the top of `.Seat.cs`) edit the live instance only and
+invalidate `RidingService._appliedHipsHeight`, because `TickMount` reads the offset every frame but writes it
+to the rider only at mount or when the hips height changes. `SeatTrialReset` restores the defaults.
+`ShotDefault*`, `ShotTrial<A|B|C>*` and `ShotPrefab*` write `r2b-<stem>-side.png` / `-behind.png` at 4 m.
