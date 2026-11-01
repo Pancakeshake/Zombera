@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Zombera.Logic.NavMeshBakeLifetime</AssemblyName>
+    <RootNamespace>Zombera.LogicTests.NavMeshBakeLifetime</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The Unity-free lifetime rule shared by the async tile and region bake paths. -->
+    <Compile Include="$(AssetsDir)01_Game\02_World\Streaming\AsyncNavMeshDataLifetime.cs" Link="Linked\AsyncNavMeshDataLifetime.cs" />
+
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

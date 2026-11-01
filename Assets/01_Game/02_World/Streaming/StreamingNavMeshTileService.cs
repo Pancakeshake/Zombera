@@ -171,6 +171,12 @@ namespace Zombera.World
         private readonly Queue<WorldTileCoord> _pendingTileBakeQueue = new();
         private readonly Dictionary<WorldTileCoord, WorldTileInfo> _pendingTileByCoord = new();
         private readonly Dictionary<WorldTileCoord, PendingAsyncTileBake> _pendingAsyncTileBakes = new();
+
+        /// <summary>
+        ///     Bakes cancelled while their <c>UpdateNavMeshDataAsync</c> operations were still running. Their
+        ///     NavMeshData must outlive those operations, so the tick destroys it once every one reports done.
+        /// </summary>
+        private readonly List<PendingAsyncTileBake> _retiringAsyncTileBakes = new(2);
         private readonly Dictionary<WorldTileCoord, int> _tileBakeVersions = new();
         private readonly List<WorldTileCoord> _completedAsyncBakeCoords = new(32);
         private readonly Dictionary<WorldTileCoord, TileNavInstances> _tiles = new();

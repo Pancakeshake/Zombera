@@ -135,6 +135,7 @@ namespace Zombera.World
 
         private bool DrainCompletedAsyncTileBakes()
         {
+            DrainRetiringAsyncTileBakes();
             if (_pendingAsyncTileBakes.Count == 0) return false;
 
             CollectCompletedAsyncBakeCoords();
@@ -151,23 +152,34 @@ namespace Zombera.World
         {
             _completedAsyncBakeCoords.Clear();
             foreach (var kvp in _pendingAsyncTileBakes)
-                if (IsCompletedAsyncBakeReadyForFinalize(kvp.Value))
+                if (IsAsyncTileBakeComplete(kvp.Value))
                     _completedAsyncBakeCoords.Add(kvp.Key);
         }
 
-        private static bool IsCompletedAsyncBakeReadyForFinalize(PendingAsyncTileBake pending)
+        /// <summary>
+        ///     True when every operation of the bake has reported done (or none ever started), so its
+        ///     NavMeshData is safe to finalize or - after a cancellation - to destroy.
+        /// </summary>
+        private static bool IsAsyncTileBakeComplete(PendingAsyncTileBake pending)
         {
-            if (pending == null || pending.Operations == null || pending.Operations.Count == 0)
-                return true;
+            if (pending == null || pending.Operations == null) return true;
 
-            for (var i = 0; i < pending.Operations.Count; i++)
+            return AsyncNavMeshDataLifetime.DecideDisposal(
+                       pending.Operations.Count,
+                       CountFinishedOperations(pending.Operations)) ==
+                   AsyncNavMeshDataDisposal.DestroyNow;
+        }
+
+        private static int CountFinishedOperations(List<AsyncOperation> operations)
+        {
+            var finished = 0;
+            for (var i = 0; i < operations.Count; i++)
             {
-                var op = pending.Operations[i];
-                if (op != null && !op.isDone)
-                    return false;
+                var operation = operations[i];
+                if (operation == null || operation.isDone) finished++;
             }
 
-            return true;
+            return finished;
         }
 
         private bool FinalizeCompletedAsyncTileBake(WorldTileCoord coord)
@@ -244,13 +256,53 @@ namespace Zombera.World
             }
         }
 
+        /// <summary>
+        ///     Drops a queued bake. The NavMeshData it already handed to UpdateNavMeshDataAsync must outlive
+        ///     that operation, so it is parked and destroyed by the tick once every operation reports done.
+        /// </summary>
         private void CancelPendingAsyncTileBakeInternal(WorldTileCoord coord, PendingAsyncTileBake pending)
         {
             _pendingAsyncTileBakes.Remove(coord);
-            CleanupTileNavInstances(pending.Entry);
+
+            // THE OPERATION OWNS THE DATA UNTIL IT REPORTS DONE - the same rule the region path applies in
+            // RemoveTile (Queueing.cs, IsDataOwnedByInFlightRegionBake). Unregistering the instances is safe
+            // immediately and is what removes the tile's geometry; destroying the object is not.
+            RemoveTileNavInstances(pending.Entry);
+
+            var disposal = AsyncNavMeshDataLifetime.DecideDisposal(
+                pending.Operations.Count,
+                CountFinishedOperations(pending.Operations));
+            if (disposal == AsyncNavMeshDataDisposal.DestroyWhenOperationsComplete)
+            {
+                _retiringAsyncTileBakes.Add(pending);
+                return;
+            }
+
+            DestroyTileNavDatas(pending.Entry);
+        }
+
+        /// <summary>Destroys the data of cancelled bakes whose async operations have all reported done.</summary>
+        private void DrainRetiringAsyncTileBakes()
+        {
+            if (_retiringAsyncTileBakes.Count == 0) return;
+
+            for (var i = _retiringAsyncTileBakes.Count - 1; i >= 0; i--)
+            {
+                var pending = _retiringAsyncTileBakes[i];
+                if (!IsAsyncTileBakeComplete(pending)) continue;
+
+                _retiringAsyncTileBakes.RemoveAt(i);
+                DestroyTileNavDatas(pending.Entry);
+            }
         }
 
         private static void CleanupTileNavInstances(TileNavInstances entry)
+        {
+            RemoveTileNavInstances(entry);
+            DestroyTileNavDatas(entry);
+        }
+
+        private static void RemoveTileNavInstances(TileNavInstances entry)
         {
             if (entry == null) return;
 
@@ -260,11 +312,17 @@ namespace Zombera.World
                 if (inst.valid) inst.Remove();
             }
 
+            entry.Instances.Clear();
+        }
+
+        private static void DestroyTileNavDatas(TileNavInstances entry)
+        {
+            if (entry == null) return;
+
             for (var i = 0; i < entry.Datas.Count; i++)
                 if (entry.Datas[i] != null)
                     Destroy(entry.Datas[i]);
 
-            entry.Instances.Clear();
             entry.Datas.Clear();
         }
     }

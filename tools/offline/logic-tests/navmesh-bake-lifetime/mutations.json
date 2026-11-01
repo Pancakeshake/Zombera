@@ -1,0 +1,14 @@
+[
+  {
+    "id": "cancelled-bake-destroys-data-immediately",
+    "file": "01_Game/02_World/Streaming/AsyncNavMeshDataLifetime.cs",
+    "find": "return operationsFinished < operationsStarted\n                ? AsyncNavMeshDataDisposal.DestroyWhenOperationsComplete\n                : AsyncNavMeshDataDisposal.DestroyNow;",
+    "replace": "return AsyncNavMeshDataDisposal.DestroyNow;"
+  },
+  {
+    "id": "last-operation-never-releases",
+    "file": "01_Game/02_World/Streaming/AsyncNavMeshDataLifetime.cs",
+    "find": "return operationsFinished < operationsStarted",
+    "replace": "return operationsFinished <= operationsStarted"
+  }
+]
