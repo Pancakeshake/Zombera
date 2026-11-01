@@ -8,8 +8,10 @@ namespace Zombera.Audio
     ///     fade advances only while one is running. Each bed plays the first clip of its cue.
     /// </summary>
     [AddComponentMenu("Zombera/Audio/Sfx Ambient Controller")]
-    public sealed class SfxAmbientController : MonoBehaviour
+    public class SfxAmbientController : MonoBehaviour
     {
+        // Ambience is off by the user's choice; the clips stay on disk for whenever it is asked for again.
+        [SerializeField] private bool _bedsEnabled;
         [SerializeField] private SfxCue _dayCue;
         [SerializeField] private SfxCue _nightCue;
         [SerializeField] private SfxCue _windCue;
@@ -48,6 +50,7 @@ namespace Zombera.Audio
 
         private void Awake()
         {
+            if (!_bedsEnabled) return;
             _day = CreateBed("AmbientDay", _dayCue);
             _night = CreateBed("AmbientNight", _nightCue);
             _wind = CreateBed("AmbientWind", _windCue);
@@ -55,7 +58,8 @@ namespace Zombera.Audio
             ApplyMix();
         }
 
-        private AudioSource CreateBed(string bedName, SfxCue cue)
+        /// <summary>Creates one looping bed; overridable so an EditMode test can count beds without a Unity runtime.</summary>
+        protected virtual AudioSource CreateBed(string bedName, SfxCue cue)
         {
             var clip = ResolveBedClip(cue);
             if (clip == null) return null;

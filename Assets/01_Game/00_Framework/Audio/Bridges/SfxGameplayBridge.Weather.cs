@@ -14,11 +14,15 @@ namespace Zombera.Audio
     /// </summary>
     public sealed partial class SfxGameplayBridge
     {
+        // Weather ambience and thunder are off with the rest of the ambience; the cues stay on disk.
+        [SerializeField] private bool _weatherAudioEnabled;
+
         // Plain C# object, not a Unity object: safe as a field initializer, but created in OnEnable.
         private SfxWeatherLayer _weather;
 
         private void CreateWeatherLayer()
         {
+            if (!_weatherAudioEnabled) return;
             DisposeWeatherLayer();
             _weather = new SfxWeatherLayer(
                 Resolve(SfxCueKind.AmbRainLight),
@@ -38,6 +42,7 @@ namespace Zombera.Audio
 
         private void TickWeather()
         {
+            if (!_weatherAudioEnabled) return;
             if (_weather == null) CreateWeatherLayer();
             if (_weather != null) _weather.Tick(Time.deltaTime, GameplayActive());
         }
