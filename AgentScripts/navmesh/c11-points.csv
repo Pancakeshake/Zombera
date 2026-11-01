@@ -1,0 +1,142 @@
+class,rank,tile,x,z,terrain_y,area_m2,note
+anchor,0,5/5,5967.0,5919.0,159.26,,main
+island,1,4/8,4699.0,8109.0,1025.76,76416,offline_component
+island,2,2/7,2367.0,7557.0,752.81,17864,offline_component
+island,3,6/6,6645.0,6657.0,592.06,16708,offline_component
+island,4,2/8,2773.0,8055.0,401.86,12288,offline_component
+island,5,2/7,2413.0,7835.0,428.00,12152,offline_component
+island,6,7/6,7389.0,6651.0,634.80,11500,offline_component
+island,7,3/7,3321.0,7821.0,324.90,6868,offline_component
+island,8,8/6,8573.0,6385.0,339.48,5660,offline_component
+island,9,2/7,2121.0,7711.0,388.54,5056,offline_component
+island,10,6/5,6931.0,5913.0,468.09,4156,offline_component
+island,11,3/7,3447.0,7899.0,333.52,3704,offline_component
+island,12,8/6,8803.0,6111.0,606.20,3576,offline_component
+island,13,7/6,7143.0,6639.0,701.01,3564,offline_component
+island,14,9/5,9091.0,5937.0,697.72,3436,offline_component
+island,15,3/7,3029.0,7665.0,365.19,3324,offline_component
+island,16,2/7,2763.0,7769.0,794.45,2936,offline_component
+island,17,7/6,7281.0,6547.0,506.03,2932,offline_component
+island,18,7/6,7859.0,6651.0,647.51,2908,offline_component
+island,19,9/6,9395.0,6019.0,294.78,2864,offline_component
+island,20,6/5,6807.0,5881.0,375.36,2432,offline_component
+island,21,6/6,6877.0,6657.0,671.68,1748,offline_component
+island,22,6/6,6989.0,6655.0,666.82,1628,offline_component
+island,23,9/5,9221.0,5849.0,683.10,1416,offline_component
+island,24,8/6,8965.0,6013.0,764.64,1264,offline_component
+island,25,8/6,8717.0,6183.0,627.44,1256,offline_component
+island,26,2/7,2979.0,7645.0,371.73,1120,offline_component
+island,27,3/8,3057.0,8223.0,350.34,1076,offline_component
+island,28,9/5,9179.0,5605.0,346.60,1012,offline_component
+island,29,7/6,7585.0,6645.0,779.43,996,offline_component
+island,30,7/6,7739.0,6639.0,752.84,980,offline_component
+island,31,8/6,8561.0,6183.0,438.72,952,offline_component
+island,32,7/5,7277.0,5875.0,655.02,936,offline_component
+island,33,5/8,5133.0,8339.0,553.97,888,offline_component
+island,34,7/5,7201.0,5895.0,678.31,684,offline_component
+island,35,7/5,7017.0,5903.0,546.04,628,offline_component
+island,36,6/6,6797.0,6653.0,706.79,568,offline_component
+island,37,7/5,7147.0,5889.0,671.21,560,offline_component
+island,38,7/6,7909.0,6419.0,304.55,536,offline_component
+island,39,2/7,2887.0,7851.0,897.03,504,offline_component
+island,40,3/7,3257.0,7775.0,310.69,480,offline_component
+hole,1,2/5,2281.0,5429.0,140.46,64,slope=29.4 range=1.5
+hole,2,9/5,9713.0,5667.0,119.02,36,slope=30.1 range=2
+hole,3,6/7,6303.0,7253.0,131.74,36,slope=11.9 range=0.3
+hole,4,4/6,4937.0,6429.0,150.45,32,slope=0 range=0
+hole,5,1/2,1371.0,2071.0,130.38,28,slope=0 range=0
+hole,6,2/7,2139.0,7001.0,120.89,28,slope=26.2 range=2.8
+hole,7,2/8,2607.0,8487.0,127.39,28,slope=5.7 range=0.3
+hole,8,2/2,2431.0,2949.0,140.39,24,slope=0 range=0
+hole,9,10/7,10859.0,7847.0,30.57,24,slope=0 range=0
+hole,10,10/8,10841.0,8025.0,30.57,24,slope=0 range=0
+hole,11,2/8,2867.0,8563.0,129.32,24,slope=10.6 range=0.4
+hole,12,10/2,10627.0,2453.0,14.44,20,slope=29.3 range=1.3
+hole,13,5/6,5607.0,6923.0,150.45,20,slope=0 range=0
+hole,14,2/7,2891.0,7209.0,134.10,20,slope=23.5 range=0.9
+hole,15,10/7,10151.0,7949.0,30.57,20,slope=0 range=0
+hole,16,2/5,2547.0,5147.0,124.78,16,slope=29.6 range=1.9
+hole,17,2/5,2273.0,5443.0,138.41,16,slope=30 range=0.7
+hole,18,2/7,2891.0,7205.0,132.40,16,slope=23.5 range=0.9
+hole,19,5/7,5045.0,7567.0,151.03,16,slope=5.1 range=0.2
+hole,20,9/7,9069.0,7733.0,56.82,16,slope=23.3 range=2.6
+loose,1,0/0,501.0,509.0,61.13,,navmesh_minus_terrain=0.55
+loose,2,11/11,11047.0,11063.0,0.16,,navmesh_minus_terrain=0.51
+loose,3,0/11,479.0,11509.0,7.92,,navmesh_minus_terrain=0.56
+loose,4,11/0,11319.0,639.0,0.23,,navmesh_minus_terrain=0.54
+loose,5,5/5,5521.0,5449.0,188.09,,navmesh_minus_terrain=0.51
+loose,6,6/10,6507.0,10497.0,93.49,,navmesh_minus_terrain=0.51
+loose,7,10/6,10501.0,6493.0,3.85,,navmesh_minus_terrain=0.53
+loose,8,0/5,539.0,5547.0,0.62,,navmesh_minus_terrain=0.59
+loose,9,5/0,5479.0,497.0,0.43,,navmesh_minus_terrain=0.51
+loose,10,2/8,2513.0,8495.0,136.36,,navmesh_minus_terrain=0.53
+loose,11,8/2,8513.0,2489.0,173.11,,navmesh_minus_terrain=0.50
+loose,12,3/11,3687.0,11293.0,1.12,,navmesh_minus_terrain=0.56
+loose,13,11/3,11473.0,3493.0,1.81,,navmesh_minus_terrain=0.56
+loose,14,2/2,2485.0,2511.0,138.26,,navmesh_minus_terrain=0.52
+loose,15,7/7,7503.0,7501.0,136.96,,navmesh_minus_terrain=0.50
+loose,16,9/9,9505.0,9517.0,35.39,,navmesh_minus_terrain=0.53
+loose,17,3/4,3499.0,4501.0,152.01,,navmesh_minus_terrain=0.53
+loose,18,4/7,4461.0,7555.0,150.84,,navmesh_minus_terrain=0.50
+loose,19,6/3,6503.0,3503.0,141.10,,navmesh_minus_terrain=0.53
+loose,20,8/5,8547.0,5469.0,102.34,,navmesh_minus_terrain=0.53
+loose,21,8/11,8729.0,11019.0,2.68,,navmesh_minus_terrain=0.54
+loose,22,11/8,11333.0,8245.0,2.73,,navmesh_minus_terrain=0.56
+loose,23,0/2,499.0,2499.0,93.25,,navmesh_minus_terrain=0.55
+loose,24,0/7,897.0,7585.0,0.19,,navmesh_minus_terrain=0.56
+loose,25,0/9,505.0,9501.0,1.08,,navmesh_minus_terrain=0.53
+loose,26,2/0,2497.0,505.0,55.70,,navmesh_minus_terrain=0.55
+loose,27,2/6,2523.0,6489.0,103.40,,navmesh_minus_terrain=0.51
+loose,28,4/2,4499.0,2501.0,139.85,,navmesh_minus_terrain=0.54
+loose,29,4/9,4489.0,9517.0,21.35,,navmesh_minus_terrain=0.62
+loose,30,7/0,7535.0,525.0,18.67,,navmesh_minus_terrain=0.51
+loose,31,9/0,9281.0,715.0,0.30,,navmesh_minus_terrain=0.70
+loose,32,1/1,1497.0,1495.0,130.38,,navmesh_minus_terrain=0.18
+loose,33,1/3,1501.0,3499.0,80.78,,navmesh_minus_terrain=0.60
+loose,34,1/10,1497.0,10539.0,12.51,,navmesh_minus_terrain=0.52
+loose,35,3/1,3499.0,1499.0,176.87,,navmesh_minus_terrain=0.57
+loose,36,5/8,5509.0,8509.0,195.22,,navmesh_minus_terrain=0.53
+loose,37,5/11,5393.0,11165.0,2.22,,navmesh_minus_terrain=0.91
+loose,38,6/1,6503.0,1499.0,101.07,,navmesh_minus_terrain=0.63
+loose,39,6/6,6507.0,6389.0,277.50,,navmesh_minus_terrain=0.52
+loose,40,7/4,7503.0,4503.0,82.63,,navmesh_minus_terrain=0.51
+control,1,0/0,499.0,499.0,64.38,,main
+control,2,11/11,11045.0,11075.0,0.05,,main
+control,3,0/11,499.0,11499.0,13.18,,main
+control,4,11/0,11329.0,647.0,0.07,,main
+control,5,5/5,5499.0,5499.0,170.94,,main
+control,6,6/10,6499.0,10499.0,94.06,,main
+control,7,10/6,10499.0,6499.0,0.89,,main
+control,8,0/5,537.0,5547.0,0.16,,main
+control,9,5/0,5499.0,495.0,0.75,,main
+control,10,2/8,2499.0,8499.0,138.80,,main
+control,11,8/2,8499.0,2499.0,165.89,,main
+control,12,3/11,3691.0,11299.0,0.20,,main
+control,13,11/3,11489.0,3483.0,0.03,,main
+control,14,2/2,2499.0,2499.0,141.06,,main
+control,15,7/7,7499.0,7499.0,137.46,,main
+control,16,9/9,9499.0,9499.0,33.44,,main
+control,17,3/4,3499.0,4499.0,151.66,,main
+control,18,4/7,4499.0,7499.0,150.45,,main
+control,19,6/3,6499.0,3499.0,141.84,,main
+control,20,8/5,8499.0,5499.0,114.01,,main
+control,21,8/11,8735.0,11029.0,0.24,,main
+control,22,11/8,11347.0,8501.0,0.09,,main
+control,23,0/2,499.0,2497.0,94.32,,main
+control,24,0/7,895.0,7587.0,0.18,,main
+control,25,0/9,503.0,9501.0,0.12,,main
+control,26,2/0,2499.0,499.0,54.38,,main
+control,27,2/6,2499.0,6499.0,104.93,,main
+control,28,4/2,4499.0,2499.0,139.44,,main
+control,29,4/9,4499.0,9499.0,26.53,,main
+control,30,7/0,7499.0,499.0,11.01,,main
+control,31,9/0,9273.0,703.0,0.05,,main
+control,32,1/1,1499.0,1499.0,130.38,,main
+control,33,1/3,1499.0,3499.0,80.46,,main
+control,34,1/10,1499.0,10499.0,38.48,,main
+control,35,3/1,3501.0,1499.0,178.02,,main
+control,36,5/8,5499.0,8499.0,202.78,,main
+control,37,5/11,5421.0,11167.0,0.13,,main
+control,38,6/1,6499.0,1499.0,100.07,,main
+control,39,6/6,6535.0,6395.0,295.15,,main
+control,40,7/4,7499.0,4499.0,82.75,,main
