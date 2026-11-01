@@ -102,6 +102,9 @@ namespace Zombera.Social
         /// </summary>
         public bool NoCheck;
 
+        /// <summary>True: the option needs a real Unit body (follow/recruit); a crowd-bodied NPC hides it.</summary>
+        public bool RequiresBody;
+
         /// <summary>Empty roles means any NPC may be offered the option (PLAN 5e Roles).</summary>
         public bool MatchesRole(string role)
         {

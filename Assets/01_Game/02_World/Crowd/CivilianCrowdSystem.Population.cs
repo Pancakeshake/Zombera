@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
+using Zombera.Social;
 using Zombera.Visibility;
 using Zombera.World.Traffic;
 
@@ -69,6 +71,19 @@ namespace Zombera.World.Crowd
             // bind must join the cache, and a pooled instance always starts visible.
             var view = new AgentVisualView(instance);
             EnsureClickCollider(instance);
+            var talkable = instance.GetComponent<NpcTalkable>();
+            if (talkable == null) talkable = instance.AddComponent<NpcTalkable>();
+
+            // Read the simulation record here, not the bound snapshot: BoundCivilian.PersonId is cached after bind.
+            var personId = civilian.PersonId;
+            talkable.Configure(
+                personId >= 0 ? "p" : "c",
+                personId >= 0
+                    ? personId.ToString(CultureInfo.InvariantCulture)
+                    : civilian.Id.ToString(CultureInfo.InvariantCulture),
+                "civilian",
+                null);
+            talkable.enabled = true;
             var visual = instance.GetComponent<CivilianVisual>();
             instance.transform.SetParent(_crowdRoot, false);
             instance.transform.SetPositionAndRotation(civilian.Position,

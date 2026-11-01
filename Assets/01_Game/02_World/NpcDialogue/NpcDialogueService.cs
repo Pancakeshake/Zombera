@@ -197,6 +197,13 @@ namespace Zombera.Social
                 SurnamePool.All,
                 NicknamePool.All);
 
+            // The crowd/population adapter is installed with the service and consulted only when a new key is
+            // opened (the registry caches); it must survive a PopulationService that is absent or slow to boot.
+            RegisterSource(new CrowdNpcProfileSource(
+                _namePools,
+                () => ProceduralWorldSession.IsActive ? ProceduralWorldSession.WorldSeed : 0,
+                new PopulationCrowdPersonLookup()));
+
             // Read live on every generation: the service outlives scenes, so the seed must not be captured at Awake.
             _profiles = new NpcProfileRegistry(
                 _namePools,

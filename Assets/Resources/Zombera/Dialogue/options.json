@@ -1,6 +1,7 @@
 [
   {
     "id": "follow",
+    "requiresBody": true,
     "schemaVersion": 1,
     "label": "Ask them to follow",
     "icon": "Group",
@@ -97,6 +98,7 @@
   },
   {
     "id": "recruit",
+    "requiresBody": true,
     "schemaVersion": 1,
     "label": "Ask them to join",
     "icon": "Group",

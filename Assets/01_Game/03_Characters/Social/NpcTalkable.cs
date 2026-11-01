@@ -91,7 +91,10 @@ namespace Zombera.Social
                     _key = NpcKey.Authored(npcId);
                     return;
                 case "c":
-                    _key = NpcKey.Crowd(unchecked((ulong)ParseId()));
+                    // The crowd civilian id is a per-session counter written in decimal; ParseId is int-only
+                    // and stays the p: parser. A malformed c: id is invalid, never a shared ffffffffffffffff.
+                    NpcKey crowdKey;
+                    _key = NpcKey.TryCrowd(npcId, out crowdKey) ? crowdKey : NpcKey.Invalid;
                     return;
                 default:
                     _key = string.IsNullOrEmpty(npcId) ? NpcKey.Invalid : NpcKey.Survivor(npcId);

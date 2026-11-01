@@ -44,6 +44,8 @@ namespace Zombera.Social
             foreach (var pair in _states)
             {
                 if (pair.Value == null) continue;
+                // c: states are session-only: the crowd id is a per-session counter and means nothing next run.
+                if (pair.Key.Prefix == NpcKey.CrowdPrefix) continue;
                 NpcSocialStateJson.Write(writer, pair.Value);
             }
 
@@ -86,6 +88,8 @@ namespace Zombera.Social
 
                 NpcKey key;
                 if (!NpcKey.TryParse(node.GetString("npcKey", null), out key)) continue;
+                // Old saves may still hold c: entries; they are session-only now, so accept (never throw) and drop.
+                if (key.Prefix == NpcKey.CrowdPrefix) continue;
 
                 _states[key] = NpcSocialStateJson.Read(node, key);
             }

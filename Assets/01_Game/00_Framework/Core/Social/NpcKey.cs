@@ -44,6 +44,18 @@ namespace Zombera.Social
             return new NpcKey { Prefix = CrowdPrefix, Value = seedHash.ToString("x16", CultureInfo.InvariantCulture) };
         }
 
+        /// <summary>
+        ///     A c: key from the crowd's per-session civilian counter, written in decimal. A malformed id is
+        ///     <see cref="Invalid" /> rather than a shared c:ffffffffffffffff; p: keeps using the int parser.
+        /// </summary>
+        public static bool TryCrowd(string decimalId, out NpcKey key)
+        {
+            key = Invalid;
+            if (!ulong.TryParse(decimalId, NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return false;
+            key = Crowd(id);
+            return true;
+        }
+
         public static bool TryParse(string text, out NpcKey key)
         {
             key = Invalid;
@@ -86,6 +98,27 @@ namespace Zombera.Social
             }
 
             return fallback;
+        }
+
+        /// <summary>
+        ///     FNV-1a over the key value mixed with the world seed. The one seed both the profile registry and a
+        ///     registered profile source use, so a p:/c: profile keeps the same name, age and traits either way.
+        /// </summary>
+        public ulong SeedFor(int worldSeed)
+        {
+            var hash = 1469598103934665603UL ^ unchecked((ulong)(uint)worldSeed);
+            if (Value != null)
+            {
+                for (var i = 0; i < Value.Length; i++)
+                {
+                    hash ^= Value[i];
+                    hash *= 1099511628211UL;
+                }
+            }
+
+            hash ^= Prefix;
+            hash *= 1099511628211UL;
+            return SocialHash.SplitMix64(hash);
         }
 
         public bool Equals(NpcKey other)

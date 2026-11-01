@@ -139,7 +139,8 @@ namespace Zombera.Social
                 Roles = node.GetStringArray("roles"),
                 BaseChance = node.GetInt("baseChance", 0),
                 CritBand = node.GetFloat("critBand", SocialTuning.DefaultCritBand),
-                NoCheck = node.GetBool("noCheck", false)
+                NoCheck = node.GetBool("noCheck", false),
+                RequiresBody = node.GetBool("requiresBody", false)
             };
 
             definition.Skills = ParseSkills(GetObject(node, "skills"));

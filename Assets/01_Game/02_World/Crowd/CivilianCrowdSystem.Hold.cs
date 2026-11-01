@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.Social;
 using Zombera.Visibility;
 
 namespace Zombera.World.Crowd
@@ -122,6 +123,14 @@ namespace Zombera.World.Crowd
 
             if (body != null)
                 _detached[body] = new DetachedCivilian(civilianId, bound != null ? bound.Prefab : null);
+
+            // A detached body is no longer talkable: disable before listeners hear about it, so a started talk
+            // ends with "They are gone." instead of the flung body staying a hover/proximity candidate.
+            if (body != null)
+            {
+                var talkable = body.GetComponent<NpcTalkable>();
+                if (talkable != null) talkable.enabled = false;
+            }
 
             var handler = CivilianDetached;
             handler?.Invoke(civilianId, personId, body);

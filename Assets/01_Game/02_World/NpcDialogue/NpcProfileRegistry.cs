@@ -4,12 +4,6 @@ using System.Collections.Generic;
 
 namespace Zombera.Social
 {
-    /// <summary>Adapter seam for a profile that does not come from the survivor seed (P3: population, crowd).</summary>
-    public interface INpcProfileSource
-    {
-        bool TryGetProfile(in NpcKey key, out NpcProfile profile);
-    }
-
     public sealed class NpcProfileRegistry
     {
         private const int Capacity = 256;
@@ -97,12 +91,38 @@ namespace Zombera.Social
             {
                 for (var i = 0; i < _sources.Count; i++)
                 {
-                    if (_sources[i] != null && _sources[i].TryGetProfile(key, out var supplied) && supplied != null)
-                        return supplied;
+                    if (_sources[i] == null || !_sources[i].TryGetProfile(key, out var supplied) || supplied == null)
+                        continue;
+
+                    // A source is still seed-built: keep the wallet seeded from the same key inputs, or a
+                    // crowd Beg would find an unknown wallet. Authored profiles above keep their fixed cash.
+                    RememberSourceSeed(key, supplied);
+                    return supplied;
                 }
             }
 
             return Generate(key);
+        }
+
+        /// <summary>Reconstructs the source's generation inputs as far as the wallet math needs them.</summary>
+        private void RememberSourceSeed(in NpcKey key, NpcProfile profile)
+        {
+            _lastSeedInputs = new NpcSeedInputs
+            {
+                Seed = SeedFor(key),
+                BodyId = profile != null && profile.Sex == NpcSex.Female ? "HumanFemale" : "HumanMale",
+                HouseKind = NpcHouseKind.Other,
+                Storeys = 0,
+                WorkKind = NpcWorkKind.Resident,
+                HouseholdSize = 1,
+                HomePlace = profile != null ? profile.HomePlace : string.Empty,
+                SeedSource = profile != null && profile.SeedSource == NpcSeedSource.Population
+                    ? "population"
+                    : "crowd",
+                PersonId = profile != null ? profile.PersonId : -1,
+                NpcKey = key.Format()
+            };
+            _lastBuiltFromSeed = true;
         }
 
         /// <summary>
@@ -136,19 +156,7 @@ namespace Zombera.Social
         {
             // Read per generation, never cached: a New Game in this run replaces the active world seed.
             var worldSeed = _worldSeed != null ? _worldSeed() : 0;
-
-            // FNV-1a over the key value, mixed with the world seed. Never hash our own two ways elsewhere.
-            var hash = 1469598103934665603UL ^ unchecked((ulong)(uint)worldSeed);
-            var value = key.Value;
-            for (var i = 0; i < value.Length; i++)
-            {
-                hash ^= value[i];
-                hash *= 1099511628211UL;
-            }
-
-            hash ^= key.Prefix;
-            hash *= 1099511628211UL;
-            return SocialHash.SplitMix64(hash);
+            return key.SeedFor(worldSeed);
         }
 
         /// <summary>

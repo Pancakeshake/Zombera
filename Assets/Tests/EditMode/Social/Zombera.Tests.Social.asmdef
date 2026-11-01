@@ -3,6 +3,7 @@
   "rootNamespace": "Zombera.Tests.Social",
   "references": [
     "Zombera.Core",
+    "Zombera.World",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

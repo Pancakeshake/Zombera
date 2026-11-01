@@ -73,6 +73,16 @@ namespace Zombera.World.Crowd
             return false;
         }
 
+        /// <summary>
+        ///     True while this crowd still binds <paramref name="civilianId" /> to <paramref name="body" />.
+        ///     Dialogue presence uses it so a pooled body reused for another civilian ends the old talk.
+        /// </summary>
+        public bool IsBoundTo(int civilianId, GameObject body)
+        {
+            if (body == null) return false;
+            return _bindings.TryGetValue(civilianId, out var bound) && bound.Instance == body;
+        }
+
         private void OnEnable()
         {
             Active = this;

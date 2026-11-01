@@ -15,7 +15,7 @@ namespace Zombera.Social
         public bool Visible;
     }
 
-    public sealed class NpcConversation
+    public sealed partial class NpcConversation
     {
         private const float TickIntervalSeconds = 0.2f;
         private const float EndDistanceMeters = 4f;
@@ -84,6 +84,7 @@ namespace Zombera.Social
             var npcUnit = Npc != null ? Npc.Unit : null;
             if (npcUnit != null && npcUnit.Health != null) npcUnit.Health.Damaged += OnNpcDamaged;
 
+            OpenCrowdBody();
             HoldNpc();
             if (DirectMode) DirectControlRegistry.Suspend(this, Npc != null ? Npc.transform.position : _talkerStart);
 
@@ -107,6 +108,7 @@ namespace Zombera.Social
             }
 
             HoldNpc();
+            TickCrowdBody();
         }
 
         /// <summary>Resolves option <paramref name="index" />: roll -> consequence -> line -> effect.</summary>
@@ -150,6 +152,7 @@ namespace Zombera.Social
             IsOpen = false;
             if (Talker != null) Talker.Health.Damaged -= OnTalkerDamaged;
             if (Npc != null && Npc.Unit != null && Npc.Unit.Health != null) Npc.Unit.Health.Damaged -= OnNpcDamaged;
+            ReleaseCrowdHold(CrowdTalkReleaseMode.Resume);
             if (DirectMode) DirectControlRegistry.Resume(this);
             DirectMode = false;
         }
@@ -191,6 +194,10 @@ namespace Zombera.Social
         {
             reason = null;
             var npcUnit = Npc != null ? Npc.Unit : null;
+            // A crowd body has no Unit: its presence and hold rules live in NpcConversation.CrowdBody.cs.
+            // Every unit-bodied talk keeps the exact rules below.
+            if (npcUnit == null && IsCrowdBodied) return ShouldEndCrowdBody(out reason);
+
             if (Talker == null || Npc == null || npcUnit == null || !npcUnit.IsAlive || !npcUnit.gameObject.activeInHierarchy)
             {
                 reason = "They are gone.";
@@ -274,9 +281,9 @@ namespace Zombera.Social
             }
         }
 
-        private static bool OfferedHere(SocialOptionDefinition definition)
+        private bool OfferedHere(SocialOptionDefinition definition)
         {
-            return definition != null && SocialOptionOffering.IsOffered(definition.Id);
+            return SocialOptionOffering.IsOffered(definition, Npc != null && Npc.Unit != null);
         }
 
         private SocialCheckContext BuildOptionContext(SocialOptionDefinition definition)

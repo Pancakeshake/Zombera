@@ -2,6 +2,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Zombera.Characters;
+using Zombera.Characters.DirectControl;
 using Zombera.Interaction;
 using Zombera.Systems;
 
@@ -18,6 +19,7 @@ namespace Zombera.Social
         private const float ApproachOffsetMeters = 1.0f;
         private const int HoverHitCapacity = 8;
         private const int HoverLayerMask = 1 << NpcTalkable.HoverLayer;
+        private const float CursorReachMeters = 2.5f;
 
         private static readonly RaycastHit[] HoverHits = new RaycastHit[HoverHitCapacity];
         private static Camera _camera;
@@ -31,7 +33,7 @@ namespace Zombera.Social
         {
             candidate = default;
             var talkable = NpcTalkable.FromCollider(hit.collider);
-            if (talkable == null) return false;
+            if (talkable == null || !talkable.isActiveAndEnabled) return false;
 
             return TryBuild(talkable, in query, out candidate);
         }
@@ -54,6 +56,27 @@ namespace Zombera.Social
             var actorPosition = actorTransform.position;
             var actorForward = actorTransform.forward;
             var reachSqr = query.Reach * query.Reach;
+
+            // The pointer is allowed to force its talkable, but only one E could open anyway: it must be within
+            // reach of the actor. The same hover raycast is reused (no allocation); the proximity scan below
+            // still runs when the pointer is invalid or points at a talkable out of reach.
+            if (query.PointerValid)
+            {
+                var hovered = RaycastTalkable();
+                if (hovered != null)
+                {
+                    var hoverOffset = hovered.transform.position - actorPosition;
+                    hoverOffset.y = 0f;
+                    if (hoverOffset.sqrMagnitude <= reachSqr
+                        && TryBuildFrom(hovered, actorPosition, actorForward, out var hoverCandidate))
+                    {
+                        hoverCandidate.ForceWin = true;
+                        candidate = hoverCandidate;
+                        return true;
+                    }
+                }
+            }
+
             var active = NpcTalkable.Active;
             var found = false;
             for (var i = 0; i < active.Count; i++)
@@ -109,6 +132,7 @@ namespace Zombera.Social
         public static void TickHoverCursor()
         {
             var hovered = RaycastTalkable();
+            if (hovered != null && !IsWithinCursorReach(hovered)) hovered = null;
             if (hovered == _hovered) return;
 
             _hovered = hovered;
@@ -120,6 +144,40 @@ namespace Zombera.Social
 
             _dialogueCursor = wantsDialogue;
             manager.SetIconIntent(wantsDialogue ? CursorIconIntent.Dialogue : CursorIconIntent.Default);
+        }
+
+        /// <summary>
+        ///     A far person must not show an E the actor cannot honour. The actor order matches
+        ///     PlayerInputController.BuildInteractionQuery without a scene search (README: no FindObjectsByType).
+        /// </summary>
+        private static bool IsWithinCursorReach(NpcTalkable talkable)
+        {
+            var actor = ResolveCursorActor();
+            if (actor == null) return false;
+
+            var offset = talkable.transform.position - actor.transform.position;
+            offset.y = 0f;
+            return offset.sqrMagnitude <= CursorReachMeters * CursorReachMeters;
+        }
+
+        private static Unit ResolveCursorActor()
+        {
+            if (DirectControlRegistry.HasActive && DirectControlRegistry.Current != null)
+            {
+                return DirectControlRegistry.Current;
+            }
+
+            var squad = SquadManager.Instance;
+            if (squad != null && squad.SelectedMembers.Count > 0)
+            {
+                var member = squad.SelectedMembers[0];
+                if (member != null && member.Unit != null) return member.Unit;
+            }
+
+            // BuildInteractionQuery falls back to the serialized player unit; the first Player-role unit is the
+            // allocation-free equivalent and is the same object in a normal session.
+            var units = UnitManager.Instance;
+            return units != null ? units.FindFirstUnitByRole(UnitRole.Player) : null;
         }
 
         private bool TryBuild(NpcTalkable talkable, in InteractionQuery query, out InteractionCandidate candidate)
@@ -194,7 +252,7 @@ namespace Zombera.Social
                 if (hit.collider == null || hit.distance >= nearestDistance) continue;
 
                 var talkable = NpcTalkable.FromCollider(hit.collider);
-                if (talkable == null) continue;
+                if (talkable == null || !talkable.isActiveAndEnabled) continue;
 
                 nearestDistance = hit.distance;
                 nearest = talkable;

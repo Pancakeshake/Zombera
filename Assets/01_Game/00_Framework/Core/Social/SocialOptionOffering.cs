@@ -28,5 +28,16 @@ namespace Zombera.Social
                     return false;
             }
         }
+
+        /// <summary>
+        ///     The catalogued-set rule: an option that declares <c>requiresBody</c> (Follow, Recruit) is not
+        ///     listed for a crowd body, which has no Unit. Every other option is unaffected.
+        /// </summary>
+        public static bool IsOffered(SocialOptionDefinition option, bool hasBody)
+        {
+            if (option == null) return false;
+            if (option.RequiresBody && !hasBody) return false;
+            return IsOffered(option.Id);
+        }
     }
 }

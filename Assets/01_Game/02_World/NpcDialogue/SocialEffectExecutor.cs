@@ -78,6 +78,7 @@ namespace Zombera.Social
 
                 case SocialEffect.Flee:
                     if (npcUnit != null && npcUnit.TryGetComponent(out NpcFollower follower)) Object.Destroy(follower);
+                    conversation.ReleaseCrowdHold(CrowdTalkReleaseMode.Flee);
                     conversation.RequestClose();
                     return "Flee";
 
@@ -115,7 +116,13 @@ namespace Zombera.Social
         private static LineOutcome OpenTradeSession(EconomyService economy, Unit npcUnit, NpcConversation conversation)
         {
             var session = economy.Open(conversation.Talker, conversation.KeyText, npcUnit);
-            if (session != null) return LineOutcome.Open;
+            if (session != null)
+            {
+                // The window now stays open after the conversation closes, so a crowd hold passes to it:
+                // Resume when this session closes. A null session seam would release at once (see CrowdTalkHold).
+                conversation.HandOffCrowdHold(new NpcConversation.EconomyTradeSessionSeam(economy, session));
+                return LineOutcome.Open;
+            }
 
             var refusal = economy.LastRefusal;
             if (refusal == TradeRefusal.None) refusal = TradeRefusal.InvalidOffer;
