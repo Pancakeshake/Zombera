@@ -128,7 +128,7 @@ namespace Zombera.Combat
             PlayShotVfx(data, muzzle, axis, tracerEnd, hasWorldHit, worldPoint, worldNormal);
             ApplyVictimDamage(data);
             ApplyBloom(data);
-            PublishGunshotNoise(data, muzzle);
+            PublishShotNoiseAndEjectCasing(data, muzzle, axis);
         }
 
         private FirearmShotPlannerInputs BuildPlannerInputs(

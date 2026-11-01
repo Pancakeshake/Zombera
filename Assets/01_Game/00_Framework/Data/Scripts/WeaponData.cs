@@ -94,6 +94,21 @@ namespace Zombera.Data
         [Range(0.1f, 1f)]
         public float aimMoveSpeedMultiplier = 0.55f;
 
+        [Header("Shell Casings")]
+        [Tooltip("0 = this weapon ejects nothing (revolver, bow, RPG, melee). 1 = a case per consumed round.")]
+        [Range(0, 1)]
+        public int casingEjection;
+
+        [Tooltip("Ejection port in the MUZZLE's frame, metres: x = behind the muzzle along the barrel, y = up, z = gun-right. Zero = the caliber default.")]
+        public Vector3 casingPortLocal;
+
+        [Tooltip("Eject direction in the MUZZLE's frame: x = back along the barrel, y = up, z = gun-right. Zero = the default (up and right).")]
+        public Vector3 casingPortDirection;
+
+        [Tooltip("Delay before the case leaves the port, seconds. A shotgun ships 0.10 s; the caliber adds its own.")]
+        [Min(0f)]
+        public float casingEjectDelaySeconds;
+
         [Header("Explosive (optional)")]
         [Tooltip("The hitscan impact detonates a radial blast instead of damaging only the hit victim. False = the ordinary rifle shot.")]
         public bool explosive;
@@ -124,6 +139,12 @@ namespace Zombera.Data
         public string AmmoId => ammoId;
         public bool Suppressed => suppressed;
         public float AimMoveSpeedMultiplier => aimMoveSpeedMultiplier;
+
+        /// <summary>True when this weapon drops a case per consumed round.</summary>
+        public bool EjectsCasings => casingEjection == 1;
+        public Vector3 CasingPortLocal => casingPortLocal;
+        public Vector3 CasingPortDirection => casingPortDirection;
+        public float CasingEjectDelaySeconds => casingEjectDelaySeconds;
 
         /// <summary>True when the impact detonates a radial blast. False keeps the ordinary rifle shot.</summary>
         public bool Explosive => explosive;

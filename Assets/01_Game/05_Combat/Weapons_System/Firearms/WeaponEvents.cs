@@ -1,6 +1,7 @@
 // Weapon shot/reload event payloads for CoreEventBus (Unity-facing; not part of the pure core).
 using UnityEngine;
 using Zombera.Characters;
+using Zombera.Combat.Firearms;
 using Zombera.Core;
 
 namespace Zombera.Combat
@@ -75,5 +76,18 @@ namespace Zombera.Combat
         public Unit Shooter { get; set; }
         public Vector3 Position { get; set; }
         public WeaponKind Kind { get; set; }
+    }
+
+    /// <summary>
+    /// One casing reached the ground. Published per visible flight, never per pile update. Sound
+    /// Effects owns the cue, manifest and subscriber; Weapons ships only this payload.
+    /// </summary>
+    public struct CasingLandedEvent : IGameEvent
+    {
+        public CasingCaliber Caliber { get; set; }
+        public Vector3 Point { get; set; }
+
+        /// <summary>False for terrain and for a landing with no hit (plan section 8.1).</summary>
+        public bool HardSurface { get; set; }
     }
 }

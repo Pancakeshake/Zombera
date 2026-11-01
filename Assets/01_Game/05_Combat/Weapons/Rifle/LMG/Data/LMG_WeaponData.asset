@@ -39,3 +39,7 @@ MonoBehaviour:
   ammoId: ammo_556
   suppressed: 0
   aimMoveSpeedMultiplier: 0.55
+  casingEjection: 1
+  casingPortLocal: {x: 0.44, y: 0.035, z: 0.045}
+  casingPortDirection: {x: 0.20, y: 1, z: 0.50}
+  casingEjectDelaySeconds: 0
