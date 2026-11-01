@@ -33,6 +33,10 @@ namespace Zombera.Characters
         private static readonly int FirearmAimingHash = Animator.StringToHash("FirearmAiming");
         private static readonly int FirearmFireHash = Animator.StringToHash("FirearmFire");
         private static readonly int FirearmReloadHash = Animator.StringToHash("FirearmReload");
+        // State-name hashes, not stored state: the clip's own exit goes Reload -> Empty (0.1 s) and Empty
+        // picks hold/aim from the parameters, so the cut must land on Empty and let the graph choose.
+        private static readonly int FirearmReloadStateHash = Animator.StringToHash("Reload");
+        private static readonly int FirearmEmptyStateHash = Animator.StringToHash("Empty");
 
         private FirearmAnimatorBindingCache _firearmBindingCache;
         private readonly List<FirearmAnimatorParameter> _firearmParameterBuffer = new();
@@ -41,6 +45,11 @@ namespace Zombera.Characters
         private bool _firearmEventsSubscribed;
         private Unit _firearmShooter;
         private float _firearmAimUntil;
+
+        // Player_Default.controller authors Reload -> Empty as m_TransitionDuration 0.1 with m_HasFixedDuration 1,
+        // so that 0.1 is SECONDS (fixed duration), not normalized. The cut uses the same 0.1 s through
+        // CrossFadeInFixedTime; a normalized CrossFade here ran 0.1 of the 3.3 s clip, i.e. about 0.33 s.
+        private const float ReloadToEmptyFadeSeconds = 0.1f;
 
         private void DriveFirearmParameters()
         {
@@ -175,17 +184,76 @@ namespace Zombera.Characters
             if (_firearmShooter == null || !ReferenceEquals(evt.Shooter, _firearmShooter)) return;
 
             _firearmAimUntil = Time.time + Mathf.Max(0f, firearmFireAimHoldSeconds);
-            if (CanWriteAnimatorParameters() && _firearmBindingCache.Bindings.HasFire)
+            // The Firearm layer has no FirearmFire transition (measured, slot20 run 20261101-094819), so this
+            // trigger currently drives nothing. It is kept because it costs one write and is the correct
+            // signal if a fire transition is authored; it cannot move locomotion, which is the base layer.
+            if (CanWriteFirearmAnimatorParameters() && _firearmBindingCache.Bindings.HasFire)
                 _animator.SetTrigger(FirearmFireHash);
         }
 
         private void OnFirearmReload(WeaponReloadEvent evt)
         {
             if (_firearmShooter == null || !ReferenceEquals(evt.Shooter, _firearmShooter)) return;
-            if (evt.Phase != WeaponReloadPhase.Started) return;
 
-            if (CanWriteAnimatorParameters() && _firearmBindingCache.Bindings.HasReload)
-                _animator.SetTrigger(FirearmReloadHash);
+            if (evt.Phase == WeaponReloadPhase.Completed || evt.Phase == WeaponReloadPhase.Cancelled)
+            {
+                EndReloadClip();
+                return;
+            }
+
+            if (evt.Phase != WeaponReloadPhase.Started) return;
+            if (!CanWriteFirearmAnimatorParameters() || !_firearmBindingCache.Bindings.HasReload) return;
+
+            _animator.SetTrigger(FirearmReloadHash);
+        }
+
+        /// <summary>
+        ///     Returns the arms from the reload clip to Empty, the same exit the clip takes on its own
+        ///     (Reload -> Empty: 0.1 s fixed, m_HasFixedDuration=1, not normalized), so the authored
+        ///     transitions pick hold/aim from the parameters.
+        ///     Empty leaves to BOTH hold and aim for BOTH hold styles (Player_Default.controller: Empty ->
+        ///     PistolHold/PistolAim for FirearmHoldStyle 1, RifleHold/RifleAim for 2).
+        ///     The clip is Animation_Standing_Reload (3.3 s) and exits at 0.9, i.e. 2.97 s. The cut only helps
+        ///     guns whose timer ends before that: Glock 1.4 s, Uzi 1.8, M14 2.2, Revolver 2.6. It does NOT help
+        ///     Shotgun 3.0, 50_Cal 3.2, RPG 3.5 or LMG 4.5: there the clip has already exited, so the arms
+        ///     return before the gun is ready - measured leftReloadAt=3.174 against the LMG's 4.5 s timer,
+        ///     about 1.3 s early. Fixing that needs the clip
+        ///     speed from a parameter or a controller change; not done here (known limit). Skill speciality
+        ///     shortens only the timer (M14 about 1.76 s at speciality 100), which this event cut handles
+        ///     because it is not keyed to a fixed time. Cancelled (gun swapped mid-reload) cuts identically.
+        /// </summary>
+        private void EndReloadClip()
+        {
+            var bindings = _firearmBindingCache.Bindings;
+            if (!bindings.HasLayer || !bindings.HasReload || !CanWriteFirearmAnimatorParameters()) return;
+
+            var layer = bindings.LayerIndex;
+            // A trigger set while the layer had no transition out (in Empty, or mid-transition) would stay set
+            // and fire a reload clip later, after the gun is ready. Clear it on Completed or Cancelled, gated.
+            _animator.ResetTrigger(FirearmReloadHash);
+            // Already out of the clip (its own 0.9 exit has fired) or mid-transition: nothing to cut.
+            if (_animator.IsInTransition(layer)) return;
+            if (_animator.GetCurrentAnimatorStateInfo(layer).shortNameHash != FirearmReloadStateHash) return;
+
+            _animator.CrossFadeInFixedTime(FirearmEmptyStateHash, ReloadToEmptyFadeSeconds, layer);
+        }
+
+        /// <summary>
+        ///     The firearm trigger gate. It deliberately drops the <c>!hasBoundPlayables</c> conjunct: on
+        ///     Unity 6000.3.10f1, hasBoundPlayables is true for ANY Animator with a controller (the Animator's
+        ///     own AnimatorControllerPlayable graph counts), so that conjunct is always false for this player
+        ///     and every firearm trigger was skipped. Measured on that version only. The report read the
+        ///     controller graph plus the rig outputs that layer on it (M14 and Shotgun also carry
+        ///     Benjamin_Rigs with 2 outputs on PreviousInputs); no first-party code binds a graph that
+        ///     REPLACES the controller (p3bv), and GetAllGraphs is editor-only, so a replacing graph cannot
+        ///     be detected in a build. IsInCombat and the bow defaults stay behind the old gate.
+        /// </summary>
+        private bool CanWriteFirearmAnimatorParameters()
+        {
+            return _animator != null
+                   && _animator.isActiveAndEnabled
+                   && _animator.isInitialized
+                   && _animator.runtimeAnimatorController != null;
         }
     }
 }

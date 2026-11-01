@@ -316,6 +316,12 @@ namespace Zombera.Characters
             _animator.SetBool(_isInCombatHash, value);
         }
 
+        // Gate for IsInCombat and the bow defaults. MEASURED OFF on Unity 6000.3.10f1 (slot20 report-read,
+        // run 20261101-094819): hasBoundPlayables is true for ANY Animator that has a controller, because the
+        // Animator's own AnimatorControllerPlayable graph counts, so this method is false for the player and
+        // every write behind it is skipped. That is left exactly as measured off (IsInCombat and the bow
+        // defaults are a separate change) and it is measured on that Unity version only. The firearm triggers
+        // use CanWriteFirearmAnimatorParameters instead (PlayerAnimationController.Firearm.cs).
         private bool CanWriteAnimatorParameters()
         {
             return _animator != null
