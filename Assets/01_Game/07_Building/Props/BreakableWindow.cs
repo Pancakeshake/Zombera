@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using Zombera.Building;
 using Zombera.Interiors;
 
 #endregion
@@ -348,8 +349,8 @@ namespace Zombera.BuildingSystem
 
         /// <summary>
         ///     Replaces the pane mesh, keeping the original instance's transform. The replacement drops the
-        ///     <c>BuildPiece</c> / <c>StructureHealth</c> the state prefab ships with: the original pane already
-        ///     owns this window's health, and a second pool on the visual would be a second source of truth.
+        ///     <c>BuildPiece</c> / <c>StructureHealth</c> it ships with; the pool moves to this window's root,
+        ///     which outlives every swap, and carries its HP instead of refilling.
         /// </summary>
         private void SwapPane(GameObject prefab)
         {
@@ -364,6 +365,8 @@ namespace Zombera.BuildingSystem
             var name = closedPane.name;
 
             var wasTheHealthOwner = _health != null && _health.gameObject == closedPane;
+            var carriedCurrent = wasTheHealthOwner ? _health.CurrentHealth : 0f;
+            var carriedMax = wasTheHealthOwner ? _health.MaxHealth : 0f;
 
             Destroy(closedPane);
 
@@ -379,16 +382,34 @@ namespace Zombera.BuildingSystem
 
             closedPane = replacement;
 
-            // The health pool lived on the pane that was just replaced (or on this object). Re-resolve so a
-            // later hit still lands, and so IsValid does not go false on a window that is merely cracked.
             if (!wasTheHealthOwner) return;
 
-            _health = ResolveHealth();
-            if (_health == null)
-                _health = gameObject.AddComponent<StructureHealth>();
+            MoveHealthToRoot(carriedCurrent, carriedMax);
+        }
 
-            _health.ResetHealthToMax();
+        private void MoveHealthToRoot(float currentHealth, float maxHealth)
+        {
+            var carry = WindowHealthCarry.Resolve(IsBroken, currentHealth, maxHealth);
+
+            // Drop the old pane pool's handlers first, so only the root pool can ever fire.
+            Unsubscribe();
+
+            if (!carry.HasHealth)
+            {
+                _health = null;
+                return;
+            }
+
+            // Root only: the replacement's own pool is already queued for Destroy.
+            _health = TryGetComponent<StructureHealth>(out var rootPool) ? rootPool : gameObject.AddComponent<StructureHealth>();
+            _health.SetDestroyGameObjectOnDeath(false);
+            // SetMaxHealth has no SetCurrentHealth: refill the carried value, then set the real max.
+            _health.SetMaxHealth(carry.CurrentHealth > 0f ? carry.CurrentHealth : carry.MaxHealth, true);
+            _health.SetMaxHealth(carry.MaxHealth, false);
             Subscribe();
+
+            // Inside the old pool's Damaged event, before its Die(): a carried 0 is a lethal hit.
+            if (carry.CurrentHealth <= 0f) _health.Die();
         }
 
         private static void StripGameplayComponents(GameObject pane)
@@ -465,10 +486,13 @@ namespace Zombera.BuildingSystem
 
         private void Unsubscribe()
         {
-            if (!_subscribed || _health == null) return;
+            // Clear the flag even when the old component is gone: a stale true makes Subscribe() a no-op.
+            if (_health != null)
+            {
+                _health.Damaged -= HandleDamaged;
+                _health.Destroyed -= HandleDestroyed;
+            }
 
-            _health.Damaged -= HandleDamaged;
-            _health.Destroyed -= HandleDestroyed;
             _subscribed = false;
         }
     }
