@@ -57,7 +57,11 @@ param(
 
     [string] $OutDir,
 
-    [string] $BridgeScript
+    [string] $BridgeScript,
+
+    # Declares every task lab-only; a task's own "labRoot" overrides it. See Invoke-DeepSeek.ps1.
+    [string] $LabRoot,
+    [string] $ProtectedRoot
 )
 
 $ErrorActionPreference = 'Stop'
@@ -131,7 +135,8 @@ foreach ($entry in $raw) {
         $brief = $brief.TrimEnd() + "`n`nOnly modify these files; do not touch anything else:`n" +
                   (($scope | ForEach-Object { "- $_" }) -join "`n")
     }
-    $tasks += [pscustomobject]@{ id = $id; brief = $brief; scope = $scope }
+    $taskLab = if ($entry -isnot [string] -and $entry.labRoot) { [string]$entry.labRoot } else { $LabRoot }
+    $tasks += [pscustomobject]@{ id = $id; brief = $brief; scope = $scope; labRoot = $taskLab }
 }
 
 if ($tasks.Count -eq 0) { throw 'tasks file contains no tasks' }
@@ -162,6 +167,8 @@ function Start-Task($task, $exe, $bridge, $workdir, $timeout, $maxFinal, [int] $
               '-TaskFile', $briefPath, '-WorkDir', $workdir, '-ResultJson',
               '-TimeoutSec', "$timeout", '-MaxFinalChars', "$maxFinal",
               '-StartCapSec', "$StartCapSec", '-StartRetries', "$StartRetries", '-StartMarker', $marker)
+    if ($task.labRoot) { $args += @('-LabRoot', $task.labRoot) }
+    if ($task.labRoot -and $ProtectedRoot) { $args += @('-ProtectedRoot', $ProtectedRoot) }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $exe
     $psi.Arguments = (($args | ForEach-Object { Quote-Arg $_ }) -join ' ')
@@ -247,6 +254,7 @@ function Complete-Task($run) {
         errors       = @($rec.errors)
         runDir       = $rec.runDir
         startHung    = [bool]$rec.startHung
+        liveGuard    = $rec.liveGuard
     }
 }
 

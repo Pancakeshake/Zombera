@@ -93,6 +93,14 @@ Each of these cost a run. They apply to every brief.
   batch task host that has not launched `dsh` in `-HostCapSec` (default 60), is stopped by PID and launched
   again, `-StartRetries` times (default 1). After that the record says `startHung: true`, exit 2: nothing
   ran, so send the same task again. No watcher of your own is needed.
+- **Pass `-LabRoot <folder under A:\ZomberaTemp>` for any run that must stay out of live.** dsh then runs
+  in that folder, so relative paths land there, and a watcher covers `-ProtectedRoot` (default
+  `A:\Zombera\Assets`). In a batch, use `-LabRoot` or a task's `"labRoot"`. The run's chain is stopped, exit 4,
+  only for what is tied to the run: an `edit`/`write` tool call on a protected path, `git -C <live>` with a
+  changing command, or a shell command naming the exact file changed, then a write. Any other write is only
+  reported, because other chats write to live on purpose: read `liveGuard.writes` in the record, class
+  `suspect` or `unattributed`. **A clean record does not prove nothing wrote**: still check `git status` on
+  live after a run. Limits are in `LiveGuard.ps1`.
 - **Never name a variable `$input` in a bridge script**, even in code that never runs. PowerShell then
   blocks on stdin before running the script. The Bash tool leaves stdin open when a command contains a
   heredoc, and that is what hung every "first dispatch". `tests/Test-DeepSeekBridge.ps1` checks for it.

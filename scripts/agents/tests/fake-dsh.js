@@ -25,7 +25,79 @@ function spawnGrandchild() {
     if (process.env.FAKE_DSH_CHILD_PID) fs.writeFileSync(process.env.FAKE_DSH_CHILD_PID, String(child.pid));
 }
 
+// Lab-guard modes. FAKE_PLANT is the path a mode writes; FAKE_REPO is the live repo it names.
+const plant = process.env.FAKE_PLANT;
+const repo = process.env.FAKE_REPO;
+const toolCall = (id, tool, input) => emit({ type: 'tool_call', callId: id, tool, input });
+const toolResult = (id) => emit({ type: 'tool_result', callId: id, status: 'completed', result: '' });
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const writePlant = () => fs.writeFileSync(plant, 'planted');
+const guardModes = {
+    // Must trip: the run's own edit tool on a protected path. Writes nothing.
+    'guard-edit-tool': async () => {
+        toolCall('e1', 'edit', { file_path: plant, old_string: 'a', new_string: 'b' });
+        hang();
+    },
+    // Must trip: the melee case. A changing git command on the live repo, then a write.
+    'guard-git-worktree': async () => {
+        toolCall('g1', 'pwsh', { command: `git -C ${repo} --work-tree=A:/scratch apply fix.patch` });
+        await pause(1500);
+        writePlant();
+        hang();
+    },
+    // Must trip: a shell command naming the exact file it writes, msys spelling of the path.
+    'guard-shell-file': async () => {
+        const msys = plant.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (m, d) => '/' + d.toLowerCase());
+        toolCall('s1', 'bash', { command: `echo x > ${msys}` });
+        await pause(1500);
+        writePlant();
+        hang();
+    },
+    // Must not trip: the write is hidden in a script, so it cannot be tied to this run. Reported as suspect.
+    'guard-hidden-write': async () => {
+        toolCall('h1', 'pwsh', { command: 'powershell -File lab-script.ps1' });
+        await pause(1500);
+        writePlant();
+        await pause(4000);
+        toolResult('h1');
+        answer();
+    },
+    // Must not trip: reads live and copies from it, while someone else writes to live.
+    'guard-reads-live': async () => {
+        toolCall('r1', 'read', { file_path: `${process.env.FAKE_PROTECTED}\\a.cs` });
+        toolResult('r1');
+        toolCall('r2', 'pwsh', { command: `Copy-Item ${process.env.FAKE_PROTECTED}\\a.cs .\\a.cs; git -C ${repo} status; git -C ${repo} apply --check x.patch; git -C ${repo}-other apply x.patch` });
+        await pause(Number(process.env.FAKE_DSH_QUIET_MS || 12000));
+        toolResult('r2');
+        answer();
+    },
+    // Must not trip: idle while someone else writes to live.
+    'guard-quiet': async () => {
+        await pause(Number(process.env.FAKE_DSH_QUIET_MS || 12000));
+        answer();
+    },
+    // Must not trip: a relative path, the World Lab case, lands in the lab.
+    'guard-relative': async () => {
+        toolCall('w1', 'write', { file_path: 'Assets/planted.txt', content: 'x' });
+        fs.mkdirSync('Assets', { recursive: true });
+        fs.writeFileSync('Assets/planted.txt', 'planted');
+        toolResult('w1');
+        await pause(1500);
+        answer();
+    },
+};
+
 switch (mode) {
+    case 'guard-edit-tool':
+    case 'guard-git-worktree':
+    case 'guard-shell-file':
+    case 'guard-hidden-write':
+    case 'guard-reads-live':
+    case 'guard-quiet':
+    case 'guard-relative':
+        session();
+        guardModes[mode]();
+        break;
     case 'healthy':
         session();
         answer();

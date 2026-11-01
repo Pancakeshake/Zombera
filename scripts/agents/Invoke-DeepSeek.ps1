@@ -30,7 +30,11 @@
     open hangs here with no run dir.
 
     Exit codes: 0 answered, 1 dsh failed, 2 timed out (including a dead start),
-    3 bridge/config error.
+    3 bridge/config error, 4 lab-only guard tripped.
+
+    Lab-only: with -LabRoot, dsh runs in that folder and LiveGuard.ps1 watches -ProtectedRoot.
+    It stops this run's own chain only for a write it can tie to this run; any other write is
+    reported in the record's liveGuard block. See LiveGuard.ps1.
 
 .PARAMETER Task
     The task text. Everything not bound to a named parameter is joined with
@@ -78,6 +82,10 @@ param(
 
     # Appended with each start-up stage, so the batch runner can see this host is alive.
     [string] $StartMarker,
+
+    # Declares this run lab-only: dsh's working directory, and the guard on -ProtectedRoot.
+    [string] $LabRoot,
+    [string] $ProtectedRoot = 'A:\Zombera\Assets',
 
     # Machine-readable single-record output, for the batch fan-out runner. Keeps
     # stdout to one bounded JSON object instead of the full answer.
@@ -179,6 +187,15 @@ else {
 }
 if (-not $taskText) { Fail 'no task supplied; pass -Task "<text>" or -TaskFile <path>' 3 }
 
+$guard = $null
+$dshCwd = $WorkDir
+if ($LabRoot) {
+    . (Join-Path $PSScriptRoot 'LiveGuard.ps1')
+    $labProblem = Get-LabRootProblem $LabRoot $ProtectedRoot
+    if ($labProblem) { Fail $labProblem 3 }
+    $dshCwd = (Resolve-Path $LabRoot).Path
+}
+
 # --- run directory --------------------------------------------------------------
 $bridgeRoot = Join-Path $WorkDir 'artifacts\agent-bridge'
 # The process id keeps parallel runs (which start in the same second) from
@@ -188,6 +205,12 @@ $null = New-Item -ItemType Directory -Path $runDir -Force
 $lastSessionFile = Join-Path $bridgeRoot 'last-session.txt'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $runDir 'task.txt'), $taskText, $utf8)
+
+if ($LabRoot) {
+    $guard = New-LiveGuard $LabRoot $ProtectedRoot $runDir
+    Start-LiveWatcher $guard (Join-Path $PSScriptRoot 'Watch-LiveWrites.ps1')
+    Write-Trace "[live-guard] lab $($guard.labPath), protecting $($guard.protectedPath)"
+}
 
 if (-not $SessionId -and $Continue -and (Test-Path $lastSessionFile)) {
     $SessionId = (Get-Content $lastSessionFile -Raw).Trim()
@@ -209,7 +232,7 @@ function Start-Dsh {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $node.Source
     $psi.Arguments = ((@($DshEntry) + $dshArgs) | ForEach-Object { Quote-Arg $_ }) -join ' '
-    $psi.WorkingDirectory = $WorkDir
+    $psi.WorkingDirectory = $dshCwd
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
     $psi.RedirectStandardInput = $true
@@ -257,6 +280,7 @@ function Read-DshEvents($run) {
         if ($null -eq $line) { $run.atEnd = $true; break }
         $eventsWriter.WriteLine($line)
         [void]$stdoutLines.Append($line).Append("`n")
+        if ($guard) { Add-GuardToolEvent $guard $line }
         if (-not $run.sawEvent) {
             $run.sawEvent = $true
             Write-StartStage ('first-event after {0:n1}s' -f ((Get-Date) - $run.startedAt).TotalSeconds)
@@ -267,11 +291,12 @@ function Read-DshEvents($run) {
     return $got
 }
 
-# Returns 'exited', 'timeout' or 'dead-start'.
+# Returns 'exited', 'timeout', 'dead-start' or 'live-guard'.
 function Wait-Dsh($run) {
     while ($true) {
         Close-DshStdin $run
         $got = Read-DshEvents $run
+        if ($guard -and (Update-LiveGuard $guard)) { return 'live-guard' }
         if ($run.proc.HasExited) { return 'exited' }
         $age = ((Get-Date) - $run.startedAt).TotalSeconds
         if ($StartCapSec -gt 0 -and -not $run.sawEvent -and $age -ge $StartCapSec) { return 'dead-start' }
@@ -308,6 +333,7 @@ while ($true) {
     # Dispose blocks on a read still pending, which is what a surviving child causes.
     if ($run.atEnd -and $run.stderrTask.IsCompleted) { $run.proc.Dispose() }
 
+    if ($outcome -eq 'live-guard') { $guard.stoppedRun = $true; $guard.stoppedPids = $stopped; break }
     if ($outcome -eq 'timeout') { $timedOut = $true; break }
     if ($outcome -eq 'exited') { break }
     Write-Trace "[start] no event from dsh in ${StartCapSec}s (attempt $startAttempts); stopped PIDs $($stopped -join ',')"
@@ -316,6 +342,7 @@ while ($true) {
 $elapsed = [math]::Round(((Get-Date) - $launchedAt).TotalSeconds, 1)
 $eventsWriter.Dispose()
 
+if ($guard) { Complete-LiveGuard $guard }
 $stdout = $stdoutLines.ToString()
 [System.IO.File]::WriteAllText((Join-Path $runDir 'stderr.txt'), $stderr, $utf8)
 
@@ -355,6 +382,8 @@ foreach ($line in ($stdout -split "`r?`n")) {
 
 if ($startHung) { $errors += "dead start: no event from dsh in ${StartCapSec}s on all $startAttempts attempt(s)" }
 if ($newSession) { [System.IO.File]::WriteAllText($lastSessionFile, $newSession, $utf8) }
+if ($guard -and $guard.tripped) { $errors += "live guard: $($guard.tripTime) $($guard.tripPath) :: $($guard.reason)" }
+if ($guard -and $guard.writeCount -gt 0) { $summary.Add("live writes seen: $($guard.writeCount), see live-guard.ndjson") }
 foreach ($err in $errors) { $summary.Add("error: $err") }
 $summary.Add("run: $runDir")
 
@@ -380,6 +409,11 @@ elseif ($exitCode -ne 0) {
     $tail = (($stderr -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' / ')
     Write-Trace "bridge: dsh exited $exitCode :: $tail"
     $finalExit = 1
+}
+
+if ($guard -and $guard.tripped) {
+    Write-Trace "bridge: lab-only guard tripped; stopped PIDs $($guard.stoppedPids -join ','); check live for what it wrote"
+    $finalExit = 4
 }
 
 if ($ResultJson) {
@@ -411,6 +445,7 @@ if ($ResultJson) {
         errors        = @($errors)
         runDir        = $runDir
     }
+    if ($guard) { $record['liveGuard'] = Get-LiveGuardReport $guard }
     [Console]::Out.WriteLine(($record | ConvertTo-Json -Compress -Depth 5))
     exit $finalExit
 }
