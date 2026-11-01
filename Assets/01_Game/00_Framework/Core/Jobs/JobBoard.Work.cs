@@ -138,7 +138,12 @@ namespace Zombera.Jobs
             var view = record.View();
             var skillKey = SkillKeyOf(in record.Spec);
             var level = string.IsNullOrEmpty(skillKey) ? 0 : worker.LevelOf(skillKey);
-            var dtWork = WorkSpeed.DtWork(gameMinutes, level, profile.Fatigue01, SkillCurve);
+            var dtWork = WorkSpeed.DtWork(
+                gameMinutes,
+                level,
+                profile.Fatigue01,
+                SkillCurve,
+                worker.BodyWorkMultiplier);
             if (dtWork <= 0f)
             {
                 return;

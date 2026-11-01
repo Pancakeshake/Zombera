@@ -60,15 +60,26 @@ namespace Zombera.Tests.EditMode.Jobs
         }
 
         [Test]
-        public void TenColumnsTenCellsEach()
+        public void ElevenColumnsElevenCellsEach()
         {
             var layout = JobsGridLayout.Compute(6, JobsGridLayout.DefaultPanel, -1);
-            Assert.AreEqual(10, layout.ColumnHeaders.Length);
+            Assert.AreEqual(11, layout.ColumnHeaders.Length);
             Assert.AreEqual(6, layout.Rows.Length);
             for (var row = 0; row < layout.Rows.Length; row++)
             {
-                Assert.AreEqual(10, layout.Rows[row].Cells.Length);
+                Assert.AreEqual(11, layout.Rows[row].Cells.Length);
             }
+        }
+
+        [Test]
+        public void ElevenColumnsFitBeforeTheRowTools()
+        {
+            var layout = JobsGridLayout.Compute(6, JobsGridLayout.DefaultPanel, -1);
+            var lastHeader = layout.ColumnHeaders[layout.ColumnHeaders.Length - 1];
+            var lastCell = layout.Rows[0].Cells[layout.Rows[0].Cells.Length - 1];
+            Assert.LessOrEqual(lastHeader.Right, JobsGridLayout.DefaultPanel.Right);
+            Assert.LessOrEqual(lastCell.Right, layout.Rows[0].Preset.X);
+            Assert.GreaterOrEqual(lastCell.W, JobsGridLayout.MinCellSize);
         }
 
         [Test]
@@ -87,7 +98,7 @@ namespace Zombera.Tests.EditMode.Jobs
                 }
             }
 
-            Assert.AreEqual(members * 10, cells);
+            Assert.AreEqual(members * 11, cells);
         }
 
         [Test]

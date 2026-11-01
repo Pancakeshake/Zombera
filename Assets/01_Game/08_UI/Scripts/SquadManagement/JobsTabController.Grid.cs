@@ -1,4 +1,4 @@
-// Jobs tab shell: title bar, 10-column header, scrolling row viewport and the shared tooltip.
+// Jobs tab shell: title bar, 11-column header, scrolling row viewport and the shared tooltip.
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -52,8 +52,21 @@ namespace Zombera.UI.SquadManagement
                 new Color(0.22f, 0.26f, 0.21f, 1f));
             _postureText = MakeText(_postureImage.rectTransform, "PostureText", "POSTURE CALM", 11f, TextPrimary,
                 FontStyles.Bold, TextAlignmentOptions.Center);
-            JobsTabUIPrimitives.Stretch(_postureText.rectTransform, Vector2.zero, Vector2.one, new Vector2(4f, 0f),
-                new Vector2(-4f, 0f));
+            JobsTabUIPrimitives.Stretch(_postureText.rectTransform, Vector2.zero, Vector2.one,
+                new Vector2(4f, 0f), new Vector2(-4f, 0f));
+
+            // The interim Alert/Wary icons sit before the live posture text, which stays as the fallback.
+            _postureIcon = JobsTabUIPrimitives.AddImage(
+                JobsTabUIPrimitives.CreateRect("PostureIcon", _postureImage.rectTransform), Color.white, null);
+            var postureIconRect = _postureIcon.rectTransform;
+            postureIconRect.anchorMin = new Vector2(0f, 0.5f);
+            postureIconRect.anchorMax = new Vector2(0f, 0.5f);
+            postureIconRect.pivot = new Vector2(0f, 0.5f);
+            postureIconRect.sizeDelta = new Vector2(14f, 14f);
+            postureIconRect.anchoredPosition = new Vector2(6f, 0f);
+            _postureIcon.preserveAspect = true;
+            _postureIcon.raycastTarget = false;
+            _postureIcon.gameObject.SetActive(false);
 
             _quietImage = MakeClickable(
                 CreatePlaced("QuietHours", _titleRoot, _grid.QuietHoursToggle),
@@ -79,7 +92,6 @@ namespace Zombera.UI.SquadManagement
                 TextAlignmentOptions.MidlineLeft);
             PlaceInShell(member.rectTransform, _grid.MemberLabel);
 
-            var spriteCount = _columnGlyphSprites != null ? _columnGlyphSprites.Length : 0;
             for (var column = 0; column < JobColumns.Count; column++)
             {
                 var cell = CreatePlaced("Header_" + ColumnGlyphs[column], _headerRoot, _grid.ColumnHeaders[column]);
@@ -88,7 +100,7 @@ namespace Zombera.UI.SquadManagement
                 var glyphRoot = JobsTabUIPrimitives.CreateRect("Glyph", cell);
                 JobsTabUIPrimitives.Stretch(glyphRoot, new Vector2(0f, 0.35f), new Vector2(1f, 1f),
                     Vector2.zero, Vector2.zero);
-                var sprite = column < spriteCount ? _columnGlyphSprites[column] : null;
+                var sprite = _headerIconSprites[column];
                 if (sprite != null)
                 {
                     var icon = JobsTabUIPrimitives.AddImage(glyphRoot, Color.white, sprite);

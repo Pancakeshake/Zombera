@@ -54,6 +54,46 @@ namespace Zombera.Jobs
             return created;
         }
 
+        // A live worker's stable key can change when a load restores Unit.UnitId after the roster was
+        // built. Bind the new key and adopt the restored row that waits under it, replacing the default
+        // the pre-restore roster created. A row already mapped to another session id moves here, so one
+        // saved row never has two owners. Claims live on the board, not the book, and are untouched.
+        public bool RebindWorker(long workerId, string saveKey)
+        {
+            if (string.IsNullOrEmpty(saveKey) ||
+                (_saveKeyByWorker.TryGetValue(workerId, out var bound) &&
+                 string.Equals(bound, saveKey, StringComparison.Ordinal)))
+            {
+                return false;
+            }
+
+            if (_pendingBySaveKey.TryGetValue(saveKey, out var pending))
+            {
+                _pendingBySaveKey.Remove(saveKey);
+                _byWorker[workerId] = pending;
+                BindSaveKey(workerId, saveKey);
+                return true;
+            }
+
+            if (!_workerIdBySaveKey.TryGetValue(saveKey, out var mapped) || mapped == workerId)
+            {
+                BindSaveKey(workerId, saveKey);
+                return false;
+            }
+
+            if (!_byWorker.TryGetValue(mapped, out var mappedProfile))
+            {
+                BindSaveKey(workerId, saveKey);
+                return false;
+            }
+
+            _byWorker.Remove(mapped);
+            _byWorker[workerId] = mappedProfile;
+            _saveKeyByWorker.Remove(mapped);
+            BindSaveKey(workerId, saveKey);
+            return true;
+        }
+
         public bool TryGet(long workerId, out MemberJobProfile profile) =>
             _byWorker.TryGetValue(workerId, out profile);
 
@@ -68,6 +108,15 @@ namespace Zombera.Jobs
             if (string.IsNullOrEmpty(saveKey))
             {
                 return;
+            }
+
+            // A rebind must not leave the old key pointing at this worker, or a later adoption could
+            // travel back through it to the wrong member.
+            if (_saveKeyByWorker.TryGetValue(workerId, out var previous) &&
+                !string.Equals(previous, saveKey, StringComparison.Ordinal) &&
+                _workerIdBySaveKey.TryGetValue(previous, out var mapped) && mapped == workerId)
+            {
+                _workerIdBySaveKey.Remove(previous);
             }
 
             _saveKeyByWorker[workerId] = saveKey;

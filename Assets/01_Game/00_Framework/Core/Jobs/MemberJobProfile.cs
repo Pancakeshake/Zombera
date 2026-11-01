@@ -25,6 +25,9 @@ namespace Zombera.Jobs
         // Which preset produced this row; a player edit makes it Custom. Defaults to Suggested for old saves.
         public byte LastPreset = (byte)JobPreset.Suggested;
 
+        // Which schedule preset produced the 24 slots; painting a slot by hand makes it Custom.
+        public SchedulePreset LastSchedulePreset = SchedulePreset.Custom;
+
         // Ruling 2: fall back by default, fight only when the player says so. Saved with the profile.
         public AlertResponse AlertResponse = AlertResponse.FallBack;
 
@@ -83,6 +86,39 @@ namespace Zombera.Jobs
 
             Priorities[columnIndex] = clamped;
             PlayerSetMask &= (ushort)~(1 << columnIndex);
+        }
+
+        // Applies one of the three named presets; a Custom call changes nothing.
+        public void ApplySchedulePreset(SchedulePreset preset)
+        {
+            switch (preset)
+            {
+                case SchedulePreset.DayShift:
+                    DaySchedule.ApplyDayShift(Schedule);
+                    break;
+                case SchedulePreset.NightWatch:
+                    DaySchedule.ApplyNightWatch(Schedule);
+                    break;
+                case SchedulePreset.AnyTime:
+                    DaySchedule.ApplyAnyTime(Schedule);
+                    break;
+                default:
+                    return;
+            }
+
+            LastSchedulePreset = preset;
+        }
+
+        // A hand-painted slot makes the schedule Custom; the remaining 23 slots stay as they were.
+        public void SetScheduleByHand(ScheduleSlot[] schedule)
+        {
+            if (schedule == null || schedule.Length < HourCount)
+            {
+                return;
+            }
+
+            Array.Copy(schedule, Schedule, HourCount);
+            LastSchedulePreset = SchedulePreset.Custom;
         }
 
         private static byte Clamp(int value)

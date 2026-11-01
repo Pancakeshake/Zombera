@@ -58,6 +58,11 @@ namespace Zombera.Jobs
                 return false;
             }
 
+            if (!PassesMinLevel(worker, in record.Spec))
+            {
+                return false;
+            }
+
             if (!PassesFilters(record, profile, in context, worker.WorkerId))
             {
                 return false;
@@ -93,6 +98,19 @@ namespace Zombera.Jobs
             int column,
             string columnId) =>
             column >= 0 && profile.Effective(column) != 0 && worker.CanUseColumn(columnId);
+
+        // A positive MinLevel hides the job from members below it. ForceAssign is a manual order and
+        // does not pass through here.
+        private static bool PassesMinLevel(IJobWorker worker, in JobSpec spec)
+        {
+            if (spec.MinLevel <= 0)
+            {
+                return true;
+            }
+
+            var skillKey = SkillKeyOf(in spec);
+            return !string.IsNullOrEmpty(skillKey) && worker.LevelOf(skillKey) >= spec.MinLevel;
+        }
 
         private bool PassesFilters(
             JobRecord record,

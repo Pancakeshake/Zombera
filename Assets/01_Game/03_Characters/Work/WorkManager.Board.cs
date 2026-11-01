@@ -98,9 +98,9 @@ namespace Zombera.Characters.Work
             _policyContext.IsNight = DayNightClockLogic.GetPhase(hour) == TimeOfDayPhase.Night;
             _policyContext.Posture = _board.Posture;
             _policyContext.QuietHours = _quietHoursEnabled;
-            _policyContext.HasBase = false;
-            _policyContext.BaseAnchor = JobVec2.Zero;
-            _policyContext.BaseRadius = 0f;
+            var hasBase = Zombera.Building.BaseAnchors.TryGetNearest(
+                leaderPosition.x, leaderPosition.z, out var anchorX, out var anchorZ, out var radius);
+            _policyContext.SetBase(hasBase, anchorX, anchorZ, radius);
             _policyContext.HasLeader = leader != null;
             _policyContext.LeaderPosition = new JobVec2(leaderPosition.x, leaderPosition.z);
         }
@@ -303,7 +303,10 @@ namespace Zombera.Characters.Work
             ScheduleOwnerReconcile();
         }
 
-        public void ImportLegacyProfiles(IReadOnlyList<WorkAssignmentProfile> legacyProfiles)
+        public void ImportLegacyProfiles(IReadOnlyList<WorkAssignmentProfile> legacyProfiles) =>
+            ImportLegacyProfiles(legacyProfiles, manualPrioritiesEnabled);
+
+        public void ImportLegacyProfiles(IReadOnlyList<WorkAssignmentProfile> legacyProfiles, bool manualPrioritiesEnabled)
         {
             EnsureBoard();
             if (legacyProfiles == null)
@@ -311,20 +314,28 @@ namespace Zombera.Characters.Work
                 return;
             }
 
+            var imported = new List<MemberJobProfile>(legacyProfiles.Count);
             for (var i = 0; i < legacyProfiles.Count; i++)
             {
-                ImportLegacyProfile(legacyProfiles[i]);
+                var profile = ImportLegacyProfile(legacyProfiles[i]);
+                if (profile != null)
+                {
+                    imported.Add(profile);
+                }
             }
+
+            // The legacy flag is global, so it decides every imported row's mode (off = Simple).
+            JobSaveMigration.ApplyLegacyMode(imported, manualPrioritiesEnabled);
 
             _uiOpenCountsDirty = true;
             ScheduleOwnerReconcile();
         }
 
-        private void ImportLegacyProfile(WorkAssignmentProfile legacy)
+        private MemberJobProfile ImportLegacyProfile(WorkAssignmentProfile legacy)
         {
             if (legacy == null)
             {
-                return;
+                return null;
             }
 
             var saveKey = ResolveLegacySaveKey(legacy.memberId);
@@ -338,9 +349,15 @@ namespace Zombera.Characters.Work
             }
 
             var migration = JobSaveMigration.MigrateLegacyProfile(priorities, names);
-            var profile = new MemberJobProfile { Mode = PriorityMode.Numbers };
+            // Legacy rows have no schedule: the constructor's Any-time slots are the Any preset.
+            var profile = new MemberJobProfile
+            {
+                Mode = PriorityMode.Numbers,
+                LastSchedulePreset = SchedulePreset.AnyTime
+            };
             migration.ApplyTo(profile);
             _board.Profiles.AddPending(saveKey, profile);
+            return profile;
         }
 
         private static string ResolveLegacySaveKey(string memberId)

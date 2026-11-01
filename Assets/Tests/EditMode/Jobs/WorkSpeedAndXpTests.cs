@@ -10,14 +10,14 @@ namespace Zombera.Tests.Jobs
         [Test]
         public void LevelOneIsBaseSpeed()
         {
-            Assert.AreEqual(60f, WorkSpeed.DtWork(60f, 1, 0f, null), 0.0001f);
+            Assert.AreEqual(60f, WorkSpeed.DtWork(60f, 1, 0f, null, 1f), 0.0001f);
             Assert.AreEqual(1f, 1f + DefaultSkillCurve.Instance.Eased(1), 0.0001f);
         }
 
         [Test]
         public void LevelHundredIsDoubleSpeed()
         {
-            Assert.AreEqual(120f, WorkSpeed.DtWork(60f, 100, 0f, null), 0.0001f);
+            Assert.AreEqual(120f, WorkSpeed.DtWork(60f, 100, 0f, null, 1f), 0.0001f);
         }
 
         [Test]
@@ -25,7 +25,7 @@ namespace Zombera.Tests.Jobs
         {
             Assert.AreEqual(0.661f, DefaultSkillCurve.Instance.Eased(50), 0.002f);
             Assert.AreEqual(60f * (1f + DefaultSkillCurve.Instance.Eased(50)),
-                WorkSpeed.DtWork(60f, 50, 0f, null), 0.02f);
+                WorkSpeed.DtWork(60f, 50, 0f, null, 1f), 0.02f);
         }
 
         [Test]
@@ -34,7 +34,37 @@ namespace Zombera.Tests.Jobs
             Assert.AreEqual(1f, FatigueModel.NeedsMultiplier(0.3f), 0.0001f);
             Assert.AreEqual(0.8f, FatigueModel.NeedsMultiplier(0.65f), 0.0001f);
             Assert.AreEqual(0.6f, FatigueModel.NeedsMultiplier(1f), 0.0001f);
-            Assert.AreEqual(48f, WorkSpeed.DtWork(60f, 1, 0.65f, null), 0.0001f);
+            Assert.AreEqual(48f, WorkSpeed.DtWork(60f, 1, 0.65f, null, 1f), 0.0001f);
+        }
+
+        [Test]
+        public void BodyMultiplierOneLeavesProgressUnchanged()
+        {
+            Assert.AreEqual(60f / JobsTestKit.LongWork, ProgressAfterOneHour(1f), 0.000001f);
+        }
+
+        [Test]
+        public void HalfBodyMultiplierHalvesProgressPerGameMinute()
+        {
+            var full = ProgressAfterOneHour(1f);
+            Assert.AreEqual(full * 0.5f, ProgressAfterOneHour(0.5f), 0.000001f);
+        }
+
+        [Test]
+        public void ZeroBodyMultiplierMakesNoProgressAndDoesNotThrow()
+        {
+            var progress = -1f;
+            Assert.DoesNotThrow(() => progress = ProgressAfterOneHour(0f));
+            Assert.AreEqual(0f, progress, 0.000001f);
+        }
+
+        [Test]
+        public void InvalidBodyMultipliersCountAsOne()
+        {
+            Assert.AreEqual(60f, WorkSpeed.DtWork(60f, 1, 0f, null, float.NaN), 0.0001f);
+            Assert.AreEqual(60f, WorkSpeed.DtWork(60f, 1, 0f, null, float.PositiveInfinity), 0.0001f);
+            Assert.AreEqual(60f, WorkSpeed.DtWork(60f, 1, 0f, null, float.NegativeInfinity), 0.0001f);
+            Assert.AreEqual(60f, WorkSpeed.DtWork(60f, 1, 0f, null, -2f), 0.0001f);
         }
 
         [Test]
@@ -110,6 +140,20 @@ namespace Zombera.Tests.Jobs
 
             Assert.AreEqual(0, harness.Awards.Count);
             Assert.AreEqual(before, JobsTestKit.ProgressOf(harness.Board, harness.Id), 0.0001f);
+        }
+
+        private static float ProgressAfterOneHour(float bodyMultiplier)
+        {
+            var board = new JobBoard();
+            board.RegisterHandler("build", new FakeHandler());
+            var worker = new FakeWorker(1L, "a").WithLevel("engineering", 1);
+            worker.BodyWorkMultiplier = bodyMultiplier;
+            worker.IsAtWorkPoint = true;
+            JobsTestKit.PlayerPriority(board, worker, JobColumns.ConstructIndex, 2);
+            var id = board.Post(JobsTestKit.Spec("build", JobColumns.Construct));
+            Assert.IsTrue(board.TryClaimNext(worker, JobsTestKit.Context(), out _));
+            board.AdvanceWork(60f, JobsTestKit.Roster(worker));
+            return JobsTestKit.ProgressOf(board, id);
         }
 
         private static XpFixture XpHarness()

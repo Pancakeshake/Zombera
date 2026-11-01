@@ -47,18 +47,45 @@ namespace Zombera.Characters.Work
 
         private SquadWorkerFacts GetOrCreateFacts(SquadMember member)
         {
+            member.RefreshReferences();
             if (_factsByMember.TryGetValue(member, out var existing))
             {
+                RebindExistingFacts(existing, member);
                 return existing;
             }
 
-            member.RefreshReferences();
-            var unit = member.Unit;
-            var saveKey = unit != null && !string.IsNullOrEmpty(unit.UnitId) ? unit.UnitId : member.MemberId;
-            var facts = new SquadWorkerFacts(this, member, _nextWorkerId++, saveKey);
+            var facts = new SquadWorkerFacts(this, member, _nextWorkerId++, ResolveSaveKey(member));
             _factsByMember[member] = facts;
             _factsByWorker[facts.WorkerId] = facts;
             return facts;
+        }
+
+        // PlayerSaveProvider restores UnitId after the first roster build, so an existing facts object can
+        // still carry the pre-restore GUID. This runs on a roster event, never per frame, and leaves the
+        // member's claim on the board alone. A missing UnitId never rebinds to the MemberId fallback.
+        private void RebindExistingFacts(SquadWorkerFacts facts, SquadMember member)
+        {
+            var unit = member != null ? member.Unit : null;
+            if (unit == null || string.IsNullOrEmpty(unit.UnitId))
+            {
+                return;
+            }
+
+            if (facts.RebindSaveKey(unit.UnitId))
+            {
+                _board.Profiles.RebindWorker(facts.WorkerId, unit.UnitId);
+            }
+        }
+
+        private static string ResolveSaveKey(SquadMember member)
+        {
+            var unit = member != null ? member.Unit : null;
+            if (unit != null && !string.IsNullOrEmpty(unit.UnitId))
+            {
+                return unit.UnitId;
+            }
+
+            return member != null ? member.MemberId : null;
         }
 
         private void PruneMissingFacts(IReadOnlyList<SquadMember> members)

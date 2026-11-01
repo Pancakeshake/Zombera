@@ -51,7 +51,10 @@ namespace Zombera.Systems
             if (legacy)
             {
                 // Legacy 1-9 rows: migrate once, keyed by Unit.UnitId (then MemberId), and re-post nothing.
-                workManager.ImportLegacyProfiles(saveData.jobs.memberProfiles);
+                // The wrapper's manualPrioritiesEnabled flag was global, so it sets every imported row's mode.
+                workManager.ImportLegacyProfiles(
+                    saveData.jobs.memberProfiles,
+                    saveData.jobs.manualPrioritiesEnabled);
                 workManager.RefreshRosterFromSquad();
                 return;
             }

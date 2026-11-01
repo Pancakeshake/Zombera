@@ -142,6 +142,8 @@ namespace Zombera.Tests.Jobs
 
             public bool IsInBed => false;
 
+            public float BodyWorkMultiplier => 1f;
+
             public int LevelOf(string skillKey) => 0;
 
             public bool CanUseColumn(string columnId) => true;

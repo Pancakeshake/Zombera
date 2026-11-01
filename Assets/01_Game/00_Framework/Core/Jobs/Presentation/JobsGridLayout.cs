@@ -1,4 +1,4 @@
-// Pure Jobs-tab layout: title bar, 10-column header, one row per member, schedule strip and the
+// Pure Jobs-tab layout: title bar, 11-column header, one row per member, schedule strip and the
 // posts/patrol section. Design pixels (1672x940 frame); deterministic, no UnityEngine types.
 using System;
 
@@ -23,7 +23,9 @@ namespace Zombera.Jobs.Presentation
         public const float Pad = 12f;
         public const float RowHeight = 52f;
         public const float RowGap = 6f;
-        public const float CellWidth = 58f;
+        // Eleven cells must stop before the row tools start at +922; 52 + 6 gap leaves 18 px of slack.
+        // 58 px was the ten-column width and overlapped the preset button at the eleventh column.
+        public const float CellWidth = 52f;
         public const float CellHeight = 38f;
         public const float CellGap = 6f;
 

@@ -34,6 +34,8 @@ namespace Zombera.Tests.Jobs
 
         public bool IsInBed { get; set; }
 
+        public float BodyWorkMultiplier { get; set; } = 1f;
+
         public FakeWorker WithLevel(string skillKey, int level)
         {
             _levels[skillKey] = level;

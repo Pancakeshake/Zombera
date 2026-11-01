@@ -33,6 +33,7 @@ namespace Zombera.UI.SquadManagement
             public TMP_Text PortraitInitial;
             public TMP_Text NameText;
             public TMP_Text StatusText;
+            public Image BadgeIcon;
             public Image ProgressFill;
             public CellView[] Cells;
             public RectTransform ScheduleRoot;
@@ -105,10 +106,23 @@ namespace Zombera.UI.SquadManagement
             view.StatusText = MakeText(view.Root, "Status", "idle", 11f, TextMuted, FontStyles.Normal,
                 TextAlignmentOptions.MidlineLeft);
             PlaceInRows(view.StatusText.rectTransform, layout.Status);
+
+            if (_badgeIconInset > 0f)
+            {
+                view.BadgeIcon = JobsTabUIPrimitives.AddImage(
+                    JobsTabUIPrimitives.CreateRect("BadgeIcon", view.Root), Color.white, null);
+                view.BadgeIcon.preserveAspect = true;
+                view.BadgeIcon.raycastTarget = false;
+                view.BadgeIcon.gameObject.SetActive(false);
+                PlaceInRows(view.BadgeIcon.rectTransform,
+                    new LayoutRect(layout.Status.X, layout.Status.Y + 2f, 14f, 14f));
+            }
         }
 
         private void BuildProgressBar(RowView view, in JobsRowLayout layout)
         {
+            // §13.6 lists the progress ring as a GAP and the audit allows the bar as its documented
+            // stand-in, so this stays a bar until ring art arrives.
             var background = JobsTabUIPrimitives.CreateRect("ProgressBar", view.Root);
             PlaceInRows(background, layout.ProgressBar);
             JobsTabUIPrimitives.AddImage(background, SkillBarBack, null);
@@ -129,8 +143,8 @@ namespace Zombera.UI.SquadManagement
             {
                 var cellRoot = JobsTabUIPrimitives.CreateRect("Cell_" + ColumnGlyphs[column], view.Root);
                 PlaceInRows(cellRoot, layout.Cells[column]);
-                var chip = JobsTabUIPrimitives.AddImage(cellRoot, ChipOff, _chipSprite);
-                if (_chipSprite != null)
+                var chip = JobsTabUIPrimitives.AddImage(cellRoot, ChipOff, _chipIconSprite);
+                if (_chipIconSprite != null)
                 {
                     chip.type = Image.Type.Sliced;
                 }

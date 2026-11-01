@@ -132,7 +132,7 @@ namespace Zombera.Characters.Work
 
         public void RestoreProfiles(IReadOnlyList<WorkAssignmentProfile> profiles, bool manualEnabled)
         {
-            ImportLegacyProfiles(profiles);
+            ImportLegacyProfiles(profiles, manualEnabled);
             manualPrioritiesEnabled = manualEnabled;
             NotifyChanged();
         }

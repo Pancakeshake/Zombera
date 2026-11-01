@@ -169,7 +169,7 @@ namespace Zombera.World.Building.Construction
             var board = _workManager.Board;
             var fatigue = board.Profiles.TryGet(_worker.WorkerId, out var profile) ? profile.Fatigue01 : 0f;
             var level = _workManager.ColumnSkillLevel(_worker.WorkerId, _constructColumn);
-            var dtWork = WorkSpeed.DtWork(hours * 60f, level, fatigue, board.SkillCurve);
+            var dtWork = WorkSpeed.DtWork(hours * 60f, level, fatigue, board.SkillCurve, _worker.BodyWorkMultiplier);
             if (dtWork <= 0f)
             {
                 LastGate = SoloBuildGate.NoWork;
@@ -484,6 +484,8 @@ namespace Zombera.World.Building.Construction
             public bool IsInBed => false;
 
             public int LevelOf(string skillKey) => 0;
+
+            public float BodyWorkMultiplier => 1f;
 
             public bool CanUseColumn(string columnId) => true;
 

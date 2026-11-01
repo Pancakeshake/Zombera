@@ -5,7 +5,7 @@ namespace Zombera.Jobs
 {
     public static class JobColumns
     {
-        public const int Count = 10;
+        public const int Count = 11;
 
         public const string Guard = "guard";
         public const string Patrol = "patrol";
@@ -17,9 +17,9 @@ namespace Zombera.Jobs
         public const string Cook = "cook";
         public const string Haul = "haul";
         public const string Scavenge = "scavenge";
+        public const string Farm = "farm";
 
         // Reserved for later phases; deliberately absent from the grid.
-        public const string Farm = "farm";
         public const string Scout = "scout";
 
         public const int GuardIndex = 0;
@@ -32,17 +32,18 @@ namespace Zombera.Jobs
         public const int CookIndex = 7;
         public const int HaulIndex = 8;
         public const int ScavengeIndex = 9;
+        public const int FarmIndex = 10;
 
         private static readonly string[] ColumnIds =
         {
-            Guard, Patrol, Medic, Construct, Repair, Landscape, Craft, Cook, Haul, Scavenge
+            Guard, Patrol, Medic, Construct, Repair, Landscape, Craft, Cook, Haul, Scavenge, Farm
         };
 
         // Base Building may later swap the Engineering key; this is the one table that decides it.
         private static readonly string[] SkillKeys =
         {
             "vigilance", "vigilance", "medical", "engineering", "engineering",
-            "landscaping", "crafting", "crafting", "strength", "scavenging"
+            "landscaping", "crafting", "cooking", "strength", "scavenging", "farming"
         };
 
         public static string IdAt(int columnIndex) => (uint)columnIndex < Count ? ColumnIds[columnIndex] : null;
@@ -63,6 +64,7 @@ namespace Zombera.Jobs
                 case Cook: return CookIndex;
                 case Haul: return HaulIndex;
                 case Scavenge: return ScavengeIndex;
+                case Farm: return FarmIndex;
                 default: return -1;
             }
         }
@@ -95,9 +97,15 @@ namespace Zombera.Jobs
                 case "craft":
                     return Craft;
                 case "cook":
+                case "butcher":
                     return Cook;
                 case "haul":
+                case "fetch_water":
                     return Haul;
+                case "plant":
+                case "water":
+                case "harvest":
+                    return Farm;
                 case "loot":
                 case "search":
                     return Scavenge;

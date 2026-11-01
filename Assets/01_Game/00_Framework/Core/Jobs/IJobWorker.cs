@@ -27,6 +27,9 @@ namespace Zombera.Jobs
         // 0 when the skill is unknown.
         int LevelOf(string skillKey);
 
+        // UnitStats' body work-speed multiplier; 1 when the member has no body stat.
+        float BodyWorkMultiplier { get; }
+
         // Tool + min-level gate; also drives cell dimming in the UI.
         bool CanUseColumn(string columnId);
     }

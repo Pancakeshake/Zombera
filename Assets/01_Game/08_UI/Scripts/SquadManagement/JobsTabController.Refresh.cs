@@ -47,6 +47,19 @@ namespace Zombera.UI.SquadManagement
                 _ => new Color(0.22f, 0.30f, 0.22f, 1f)
             };
             _postureImage.color = postureColor;
+            var postureSprite = posture == ThreatPosture.Alert
+                ? _postureAlertSprite
+                : posture == ThreatPosture.Wary
+                    ? _postureWarySprite
+                    : null;
+            JobsTabUIPrimitives.SetOptionalSprite(_postureIcon, postureSprite);
+            var postureMargin = postureSprite != null
+                ? new Vector4(_postureIconInset, 0f, 0f, 0f)
+                : Vector4.zero;
+            if (_postureText.margin != postureMargin)
+            {
+                _postureText.margin = postureMargin;
+            }
 
             var quiet = _workManager != null && _workManager.QuietHours;
             _quietText.text = quiet ? "QUIET HOURS: ON" : "QUIET HOURS: OFF";
@@ -171,6 +184,19 @@ namespace Zombera.UI.SquadManagement
             row.LastOnOrders = status.OnOrders;
             row.StatusText.text = MemberStatusText.TextFor(kind, input);
             row.BackRoot?.SetActive(status.OnOrders);
+            var badgeSprite = kind == MemberStatusKind.OnOrders
+                ? _badgeOnOrdersSprite
+                : kind == MemberStatusKind.Blocked
+                    ? _badgeBlockedSprite
+                    : null;
+            JobsTabUIPrimitives.SetOptionalSprite(row.BadgeIcon, badgeSprite);
+            var statusMargin = badgeSprite != null
+                ? new Vector4(_badgeIconInset, 0f, 0f, 0f)
+                : Vector4.zero;
+            if (row.StatusText.margin != statusMargin)
+            {
+                row.StatusText.margin = statusMargin;
+            }
 
             var progress = kind == MemberStatusKind.Working
                 ? Mathf.Clamp01(status.Progress01)

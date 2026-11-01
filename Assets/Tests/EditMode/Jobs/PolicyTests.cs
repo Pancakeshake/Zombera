@@ -41,6 +41,51 @@ namespace Zombera.Tests.Jobs
         }
 
         [Test]
+        public void BaseLeashUsesTheClaimRadius()
+        {
+            var context = JobsTestKit.Context();
+            context.SetBase(true, 0f, 0f, 25f);
+
+            Assert.IsTrue(JobPolicy.PassesLeash(context, RangeLeash.Base, new JobVec2(24f, 0f)));
+            Assert.IsFalse(JobPolicy.PassesLeash(context, RangeLeash.Base, new JobVec2(26f, 0f)));
+        }
+
+        [Test]
+        public void NearbyLeashKeeps60mWhenTheClaimRadiusIs25()
+        {
+            var context = JobsTestKit.Context();
+            context.SetBase(true, 0f, 0f, 25f);
+            context.HasLeader = true;
+            context.LeaderPosition = new JobVec2(1000f, 0f);
+
+            Assert.IsTrue(JobPolicy.PassesLeash(context, RangeLeash.Nearby, new JobVec2(59f, 0f)));
+        }
+
+        [Test]
+        public void SetBaseFalseLeavesNoBase()
+        {
+            var context = JobsTestKit.Context();
+            context.SetBase(false, 5f, 6f, 25f);
+
+            Assert.IsFalse(context.HasBase);
+            Assert.AreEqual(0f, context.BaseRadius);
+            Assert.IsTrue(JobPolicy.PassesLeash(context, RangeLeash.Base, new JobVec2(5000f, 0f)));
+        }
+
+        [Test]
+        public void SetBaseFalseAfterTrueClearsTheAnchor()
+        {
+            var context = JobsTestKit.Context();
+            context.SetBase(true, 5f, 6f, 25f);
+            context.SetBase(false, 5f, 6f, 25f);
+
+            Assert.IsFalse(context.HasBase);
+            Assert.AreEqual(0f, context.BaseAnchor.X);
+            Assert.AreEqual(0f, context.BaseAnchor.Z);
+            Assert.AreEqual(0f, context.BaseRadius);
+        }
+
+        [Test]
         public void AnywhereIgnoresDistance()
         {
             var context = JobsTestKit.Context();

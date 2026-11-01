@@ -1,5 +1,6 @@
 // Legacy save migration: the 1-9 priority scale and the six live WorkJobType rows to the v1 grid.
 using System;
+using System.Collections.Generic;
 
 namespace Zombera.Jobs
 {
@@ -16,7 +17,8 @@ namespace Zombera.Jobs
             PlayerSetMask = playerSetMask;
         }
 
-        // Writes only the columns the legacy save supplied; the rest stay 0 for PriorityDefaults.
+        // Writes the columns the legacy save supplied, plus Farm's default: the legacy scale predates
+        // that column, and leaving it 0 would turn farming off for good.
         public ushort ApplyTo(MemberJobProfile into)
         {
             if (into == null)
@@ -28,6 +30,11 @@ namespace Zombera.Jobs
             {
                 if ((FilledMask & (1 << column)) == 0)
                 {
+                    if (column == JobColumns.FarmIndex)
+                    {
+                        into.SetGenerated(column, PriorityDefaults.DefaultForUnskilled(column));
+                    }
+
                     continue;
                 }
 
@@ -65,6 +72,28 @@ namespace Zombera.Jobs
             }
         }
 
+        // The legacy manualPrioritiesEnabled flag off means Simple (ticks); on keeps today's Numbers grid.
+        public static PriorityMode ModeForLegacyFlag(bool manualPrioritiesEnabled) =>
+            manualPrioritiesEnabled ? PriorityMode.Numbers : PriorityMode.Simple;
+
+        // Legacy rows have no per-member mode, so the wrapper flag decides it for every imported profile.
+        public static void ApplyLegacyMode(IReadOnlyList<MemberJobProfile> profiles, bool manualPrioritiesEnabled)
+        {
+            if (profiles == null)
+            {
+                return;
+            }
+
+            var mode = ModeForLegacyFlag(manualPrioritiesEnabled);
+            for (var i = 0; i < profiles.Count; i++)
+            {
+                if (profiles[i] != null)
+                {
+                    profiles[i].Mode = mode;
+                }
+            }
+        }
+
         // Live WorkJobType order: Looting, Mining, Building, Guarding, Cooking, Crafting.
         public static LegacyProfileMigration MigrateLegacyProfile(
             int[] legacySixPriorities,
@@ -73,10 +102,15 @@ namespace Zombera.Jobs
             var priorities = new byte[JobColumns.Count];
             ushort mask = 0;
             FillLegacy(legacySixPriorities, legacyJobTypeNames, priorities, ref mask);
+            if ((mask & (1 << JobColumns.FarmIndex)) == 0)
+            {
+                priorities[JobColumns.FarmIndex] = PriorityDefaults.DefaultForUnskilled(JobColumns.FarmIndex);
+            }
+
             return new LegacyProfileMigration(priorities, mask, PlayerSetMaskOf(priorities, mask));
         }
 
-        // Overload for callers that want the mask and the produced 10-column row.
+        // Overload for callers that want the mask and the produced 11-column row.
         public static ushort MigrateLegacyProfile(
             int[] legacySixPriorities,
             string[] legacyJobTypeNames,

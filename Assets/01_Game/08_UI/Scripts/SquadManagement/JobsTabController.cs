@@ -1,4 +1,4 @@
-// Jobs tab: a members x 10-column priority grid with per-row tools, a 24-hour schedule strip and a
+// Jobs tab: a members x 11-column priority grid with per-row tools, a 24-hour schedule strip and a
 // Posts & patrols section. The panel shell is prefab-authored; this controller builds the content inside
 // TabContent and refreshes existing cells instead of rebuilding them. Split across .Grid, .Rows,
 // .Schedule, .Posts and .Refresh partials.
@@ -38,11 +38,15 @@ namespace Zombera.UI.SquadManagement
         private static readonly Color ScheduleSleep = new(0.28f, 0.38f, 0.66f, 1f);
         private static readonly Color SkillBarBack = new(0.10f, 0.10f, 0.09f, 0.85f);
 
-        private static readonly string[] ColumnGlyphs = { "GD", "PT", "MD", "CN", "RP", "LS", "CR", "CK", "HL", "SC" };
+        private static readonly string[] ColumnGlyphs = { "GD", "PT", "MD", "CN", "RP", "LS", "CR", "CK", "HL", "SC", "FM" };
         private static readonly string[] LeashLabels = { "BASE", "NEARBY", "ANYWHERE" };
 
         [SerializeField] private Sprite[] _columnGlyphSprites;
         [SerializeField] private Sprite _chipSprite;
+
+        // The same serialized-sprite route the rest of the HUD uses. Entries are matched by sprite.name,
+        // so a binder can put every §13.6 stand-in here without depending on array order.
+        [SerializeField] private Sprite[] _jobIconSprites;
 
         private readonly List<UiRosterMember> _roster = new();
         private readonly List<UiRosterMember> _rosterScratch = new();
@@ -72,8 +76,18 @@ namespace Zombera.UI.SquadManagement
         private Image _modeSimpleImage;
         private Image _quietImage;
         private Image _postureImage;
+        private Image _postureIcon;
         private Sprite _panelSprite;
         private Sprite _slotSprite;
+        private Sprite _chipIconSprite;
+        private Sprite _postureAlertSprite;
+        private Sprite _postureWarySprite;
+        private Sprite _badgeOnOrdersSprite;
+        private Sprite _badgeBlockedSprite;
+        private JobsTabIconResolver _iconResolver;
+        private readonly Sprite[] _headerIconSprites = new Sprite[JobColumns.Count];
+        private float _postureIconInset;
+        private float _badgeIconInset;
         private JobsGridLayoutResult _grid;
         private SchedulePaintStroke _stroke;
         private int _strokeRow = -1;
@@ -91,6 +105,7 @@ namespace Zombera.UI.SquadManagement
             _slotSprite = slotBackground;
 
             EnsureRuntimeReferences();
+            ResolveIcons();
             JobsTabUIPrimitives.ClearChildren(_hostRoot);
             _grid = JobsGridLayout.Compute(0, JobsGridLayout.DefaultPanel, -1);
             BuildShell();
@@ -187,6 +202,34 @@ namespace Zombera.UI.SquadManagement
             {
                 _workManager = WorkManager.Instance;
             }
+        }
+
+        /// <summary>
+        ///     Resolves every named stand-in once per Build. Header sprites keep an explicitly serialized
+        ///     <see cref="_columnGlyphSprites" /> entry first, so an existing prefab binding still wins.
+        /// </summary>
+        private void ResolveIcons()
+        {
+            _iconResolver ??= new JobsTabIconResolver(_jobIconSprites);
+
+            for (var column = 0; column < JobColumns.Count; column++)
+            {
+                var bound = _columnGlyphSprites != null && column < _columnGlyphSprites.Length
+                    ? _columnGlyphSprites[column]
+                    : null;
+                _headerIconSprites[column] = bound != null
+                    ? bound
+                    : _iconResolver.Resolve(JobsTabIconNames.ColumnAt(column));
+            }
+
+            _chipIconSprite = _chipSprite != null ? _chipSprite : _iconResolver.Resolve(JobsTabIconNames.Chip);
+            _postureAlertSprite = _iconResolver.Resolve(JobsTabIconNames.PostureAlert);
+            _postureWarySprite = _iconResolver.Resolve(JobsTabIconNames.PostureWary);
+            _badgeOnOrdersSprite = _iconResolver.Resolve(JobsTabIconNames.BadgeOnOrders);
+            _badgeBlockedSprite = _iconResolver.Resolve(JobsTabIconNames.BadgeBlocked);
+
+            _postureIconInset = _postureAlertSprite != null || _postureWarySprite != null ? 24f : 4f;
+            _badgeIconInset = _badgeOnOrdersSprite != null || _badgeBlockedSprite != null ? 16f : 0f;
         }
 
         private bool RefreshRosterBuffer()

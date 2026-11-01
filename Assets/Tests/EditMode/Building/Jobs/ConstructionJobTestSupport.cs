@@ -116,6 +116,8 @@ namespace Zombera.Tests.Building
 
         public int LevelOf(string skillKey) => 0;
 
+        public float BodyWorkMultiplier => 1f;
+
         public bool CanUseColumn(string columnId) => true;
     }
 

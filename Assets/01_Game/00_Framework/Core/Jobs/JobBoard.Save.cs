@@ -144,6 +144,7 @@ namespace Zombera.Jobs
                 leash = profile.Leash,
                 fatigue = profile.Fatigue01,
                 lastPreset = (JobPreset)profile.LastPreset,
+                schedulePreset = profile.LastSchedulePreset,
                 alertResponse = profile.AlertResponse
             };
 

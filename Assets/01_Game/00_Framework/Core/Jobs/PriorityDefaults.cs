@@ -11,13 +11,13 @@ namespace Zombera.Jobs
         private const int SkilledMinLevel = 10;
         private const int MedicMinLevel = 10;
 
-        // Full 10-column rows in JobColumns order:
-        // Guard, Patrol, Medic, Construct, Repair, Landscape, Craft, Cook, Haul, Scavenge.
-        private static readonly byte[] BuilderRow = { 3, 3, 0, 2, 2, 3, 4, 4, 3, 4 };
-        private static readonly byte[] ScavengerRow = { 3, 3, 0, 4, 4, 4, 4, 4, 3, 2 };
-        private static readonly byte[] GuardRow = { 2, 2, 0, 4, 4, 4, 4, 4, 3, 4 };
-        private static readonly byte[] MedicRow = { 3, 3, 2, 4, 4, 4, 4, 4, 3, 4 };
-        private static readonly byte[] AllRounderRow = { 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 };
+        // Full 11-column rows in JobColumns order:
+        // Guard, Patrol, Medic, Construct, Repair, Landscape, Craft, Cook, Haul, Scavenge, Farm.
+        private static readonly byte[] BuilderRow = { 3, 3, 0, 2, 2, 3, 4, 4, 3, 4, 4 };
+        private static readonly byte[] ScavengerRow = { 3, 3, 0, 4, 4, 4, 4, 4, 3, 2, 4 };
+        private static readonly byte[] GuardRow = { 2, 2, 0, 4, 4, 4, 4, 4, 3, 4, 4 };
+        private static readonly byte[] MedicRow = { 3, 3, 2, 4, 4, 4, 4, 4, 3, 4, 4 };
+        private static readonly byte[] AllRounderRow = { 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3 };
 
         public static void Generate(IJobWorker member, IReadOnlyList<IJobWorker> squad, MemberJobProfile into)
         {
@@ -93,12 +93,35 @@ namespace Zombera.Jobs
 
             var skillKey = JobColumns.SkillKeyAt(column);
             var level = member.LevelOf(skillKey);
+            var topRanked = level >= TopRankMinLevel && IsTopRanked(member, squad, skillKey, level);
+            return ValueForLevel(columnId, level, topRanked);
+        }
+
+        /// <summary>
+        ///     The value a new member with no level in the column's skill would be generated with. Used for
+        ///     a column an older save predates, so it arrives switched on at its normal default instead of Off.
+        /// </summary>
+        public static byte DefaultForUnskilled(int column) =>
+            ValueForLevel(JobColumns.IdAt(column), 0, false);
+
+        private static byte ValueForLevel(string columnId, int level, bool topRanked)
+        {
+            if (string.IsNullOrEmpty(columnId))
+            {
+                return 0;
+            }
+
+            if (columnId == JobColumns.Guard || columnId == JobColumns.Patrol)
+            {
+                return 3;
+            }
+
             if (columnId == JobColumns.Medic && level < MedicMinLevel)
             {
                 return 0;
             }
 
-            if (level >= TopRankMinLevel && IsTopRanked(member, squad, skillKey, level))
+            if (topRanked)
             {
                 return 2;
             }

@@ -50,6 +50,26 @@ namespace Zombera.UI.SquadManagement
             return image;
         }
 
+        /// <summary>Shows or hides a named-art icon without rebuilding its rect; null means text-only.</summary>
+        public static void SetOptionalSprite(Image image, Sprite sprite)
+        {
+            if (image == null)
+            {
+                return;
+            }
+
+            var show = sprite != null;
+            if (image.sprite != sprite)
+            {
+                image.sprite = sprite;
+            }
+
+            if (image.gameObject.activeSelf != show)
+            {
+                image.gameObject.SetActive(show);
+            }
+        }
+
         public static TMP_Text CreateText(
             RectTransform parent,
             string text,

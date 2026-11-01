@@ -61,6 +61,7 @@ namespace Zombera.Systems
         private SquadCommandType? _lastIssuedCommand;
         private float _attackStateExpiresAt;
         private CombatHoldLease _combatHold;
+        private MoveOrderLatch _moveOrder;
 
         public string MemberId => memberId;
         public Unit Unit => unit;
@@ -161,9 +162,23 @@ namespace Zombera.Systems
         /// <summary>True while the renewed combat-hold lease is live and orders are still available.</summary>
         public bool IsHeldForCombat => IsAvailableForOrders() && _combatHold.IsHeldAt(Time.time);
 
+        /// <summary>
+        ///     True while a player MOVE order is still in flight. Auto-engage stands aside for this member
+        ///     until the order ends; a dead member never owns movement.
+        /// </summary>
+        public bool IsMoveOrderInFlight => _moveOrder.IsActive && (unitHealth == null || !unitHealth.IsDead);
+
+        /// <summary>Advances the movement-order latch; called by auto-engage on its scan tick.</summary>
+        public void TickMoveOrderInFlight(float now, bool isMoving) => _moveOrder.Tick(now, isMoving);
+
         public void SetCommandState(SquadCommandType commandType)
         {
             _lastIssuedCommand = commandType;
+            if (commandType == SquadCommandType.Move)
+                _moveOrder.Begin(Time.time);
+            else
+                _moveOrder.Cancel();
+
             if (commandType == SquadCommandType.Attack)
                 _attackStateExpiresAt = Time.time + Mathf.Max(0f, attackStatePersistSeconds);
 
@@ -174,6 +189,7 @@ namespace Zombera.Systems
         {
             _lastIssuedCommand = null;
             _attackStateExpiresAt = 0f;
+            _moveOrder.Cancel();
             RefreshRuntimeState();
         }
 
@@ -223,6 +239,8 @@ namespace Zombera.Systems
         {
             if (unitHealth != null && unitHealth.IsDead)
             {
+                // A dead member cannot still be executing a move order.
+                _moveOrder.Cancel();
                 SetRuntimeState(SquadUnitState.Dead);
                 return;
             }

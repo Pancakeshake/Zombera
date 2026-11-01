@@ -37,6 +37,8 @@ namespace Zombera.Tests.EditMode.Crafting
 
         public bool IsInBed { get; set; }
 
+        public float BodyWorkMultiplier => 1f;
+
         public FakeBoardWorker WithLevel(string skillKey, int level)
         {
             _levels[skillKey] = level;

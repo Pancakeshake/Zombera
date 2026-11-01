@@ -14,6 +14,14 @@ namespace Zombera.Jobs
         public float BaseRadius;
         public JobVec2 LeaderPosition;
         public bool HasLeader;
+
+        // Keeps the base fields consistent: a missing base has no anchor and no radius.
+        public void SetBase(bool hasBase, float x, float z, float radius)
+        {
+            HasBase = hasBase;
+            BaseAnchor = hasBase ? new JobVec2(x, z) : JobVec2.Zero;
+            BaseRadius = hasBase ? radius : 0f;
+        }
     }
 
     public static class JobPolicy

@@ -75,6 +75,10 @@ namespace Zombera.Jobs
         public PriorityMode mode;
         public RangeLeash leash;
         public int[] schedule = new int[DaySchedule.HourCount];
+
+        // Absent in old saves, where the initializer below reads as Custom (or Any when every slot is Any).
+        public SchedulePreset schedulePreset = SchedulePreset.Custom;
+
         public float fatigue;
 
         // Absent in old saves, where the initializer below reads as Suggested.

@@ -72,6 +72,36 @@ namespace Zombera.Jobs
             return schedule[hour];
         }
 
+        // An old save without a preset field but with every slot Any is the Any-time preset.
+        public static bool IsAnyTime(ScheduleSlot[] schedule)
+        {
+            if (schedule == null || schedule.Length < HourCount)
+            {
+                return false;
+            }
+
+            for (var hour = 0; hour < HourCount; hour++)
+            {
+                if (schedule[hour] != ScheduleSlot.Any)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // The Jobs tab sends 0 = Day Shift, 1 = Night Watch, anything else = Any.
+        public static SchedulePreset PresetFromIndex(int preset)
+        {
+            switch (preset)
+            {
+                case 0: return SchedulePreset.DayShift;
+                case 1: return SchedulePreset.NightWatch;
+                default: return SchedulePreset.AnyTime;
+            }
+        }
+
         public static bool CanClaim(ScheduleSlot slot) => slot == ScheduleSlot.Work || slot == ScheduleSlot.Any;
 
         private static void SetRange(ScheduleSlot[] schedule, int startHour, int endHourExclusive, ScheduleSlot slot)

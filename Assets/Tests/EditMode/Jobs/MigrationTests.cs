@@ -45,6 +45,10 @@ namespace Zombera.Tests.Jobs
             Assert.AreEqual(JobPriority.P3, (JobPriority)migration.Priorities[JobColumns.CraftIndex]);
             Assert.AreEqual(0, migration.Priorities[JobColumns.MedicIndex]);
             Assert.AreEqual(0, migration.Priorities[JobColumns.HaulIndex]);
+            Assert.AreEqual(4, migration.Priorities[JobColumns.FarmIndex],
+                "the legacy scale predates Farm and gets its new-member default");
+            Assert.IsTrue((migration.FilledMask & (1 << JobColumns.FarmIndex)) == 0,
+                "Farm is defaulted, not supplied by the legacy save");
 
             var filled = new[] { JobColumns.ScavengeIndex, JobColumns.LandscapeIndex, JobColumns.ConstructIndex,
                 JobColumns.GuardIndex, JobColumns.CookIndex, JobColumns.CraftIndex };
@@ -88,6 +92,8 @@ namespace Zombera.Tests.Jobs
             Assert.AreEqual(2, profile.Priorities[JobColumns.ConstructIndex]);
             Assert.AreEqual(4, profile.Priorities[JobColumns.HaulIndex], "untouched column keeps its value");
             Assert.AreEqual(0, profile.Priorities[JobColumns.CraftIndex]);
+            Assert.AreEqual(4, profile.Priorities[JobColumns.FarmIndex], "legacy Farm gets the default");
+            Assert.IsFalse(profile.IsPlayerSet(JobColumns.FarmIndex));
         }
 
         private static int CountBits(ushort mask)

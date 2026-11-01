@@ -63,6 +63,15 @@ namespace Zombera.Jobs
         Sleep = 3
     }
 
+    // Custom is 0 so a save written before this field existed reads as Custom, never as a named preset.
+    public enum SchedulePreset
+    {
+        Custom = 0,
+        DayShift = 1,
+        NightWatch = 2,
+        AnyTime = 3
+    }
+
     public enum ThreatPosture
     {
         Calm = 0,

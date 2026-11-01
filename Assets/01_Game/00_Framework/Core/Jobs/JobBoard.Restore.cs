@@ -111,26 +111,40 @@ namespace Zombera.Jobs
             var playerSet = (ushort)entry.playerSetMask;
             var profile = new MemberJobProfile
             {
-                PlayerSetMask = playerSet,
                 Mode = entry.mode,
                 Leash = entry.leash,
                 Fatigue01 = Clamp01(entry.fatigue),
                 LastPreset = SanitizePreset(entry.lastPreset),
+                LastSchedulePreset = SanitizeSchedulePreset(entry.schedulePreset),
                 AlertResponse = SanitizeAlertResponse(entry.alertResponse)
             };
 
             for (var i = 0; i < JobColumns.Count; i++)
             {
-                var value = entry.priorities != null && i < entry.priorities.Length
-                    ? entry.priorities[i]
-                    : 0;
+                var saved = entry.priorities != null && i < entry.priorities.Length;
+                if (!saved)
+                {
+                    // A row written before this column existed gets the new-member default, and is never
+                    // recorded as player-set: an old save must not turn the column off for good.
+                    playerSet &= (ushort)~(1 << i);
+                }
+
+                var value = saved ? entry.priorities[i] : PriorityDefaults.DefaultForUnskilled(i);
                 profile.Priorities[i] = ClampPriority(value, (playerSet & (1 << i)) != 0);
             }
+
+            profile.PlayerSetMask = playerSet;
 
             for (var hour = 0; hour < DaySchedule.HourCount; hour++)
             {
                 var value = entry.schedule != null && hour < entry.schedule.Length ? entry.schedule[hour] : 0;
                 profile.Schedule[hour] = ClampSlot(value);
+            }
+
+            // A save written before the preset field existed defaults to Custom; all-Any slots are the Any preset.
+            if (profile.LastSchedulePreset == SchedulePreset.Custom && DaySchedule.IsAnyTime(profile.Schedule))
+            {
+                profile.LastSchedulePreset = SchedulePreset.AnyTime;
             }
 
             profile.FatigueStopped = profile.Fatigue01 >= FatigueModel.StopThreshold;
@@ -204,6 +218,14 @@ namespace Zombera.Jobs
             return value >= (int)JobPreset.Builder && value <= (int)JobPreset.Custom
                 ? (byte)value
                 : (byte)JobPreset.Suggested;
+        }
+
+        private static SchedulePreset SanitizeSchedulePreset(SchedulePreset preset)
+        {
+            var value = (int)preset;
+            return value >= (int)SchedulePreset.Custom && value <= (int)SchedulePreset.AnyTime
+                ? preset
+                : SchedulePreset.Custom;
         }
 
         private static float Clamp01(float value)

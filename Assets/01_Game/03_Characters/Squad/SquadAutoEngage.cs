@@ -141,6 +141,22 @@ namespace Zombera.Systems
 
             if (!CanEngage()) { ReleaseTarget(); EndBranchOnLeavingEngagement(); return; }
 
+            // A player MOVE order owns this member's movement until it has been stationary for a full
+            // second. Nothing here may chase, stop, shoot, claim or retreat while it is in flight - and
+            // EndBranchOnLeavingEngagement is deliberately NOT called, because a retreat branch would
+            // Stop() the ordered path. ReleaseTarget drops the mark and lease without touching movement.
+            if (_member != null)
+            {
+                // Both flags: a pending path can stand still with HasMoveTarget set, so motion alone ends the latch.
+                _member.TickMoveOrderInFlight(Time.time,
+                    _controller != null && (_controller.IsMoving || _controller.HasMoveTarget));
+                if (_member.IsMoveOrderInFlight)
+                {
+                    ReleaseTarget();
+                    return;
+                }
+            }
+
             // The out-of-ammo retreat owns this scan when it is still running; a melee swap falls through
             // to the ordinary melee standoff below, and an ammo return ends the branch on the same scan.
             if (TickOutOfAmmoResponse()) return;

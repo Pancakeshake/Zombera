@@ -3,6 +3,8 @@
   "rootNamespace": "Zombera.Tests.EditMode.Jobs",
   "references": [
     "Zombera.Core",
+    "Zombera.Gameplay",
+    "Zombera.UI",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

@@ -62,7 +62,8 @@ namespace Zombera.Characters.Work
     {
         private static readonly string[] _columnLabels =
         {
-            "Guard", "Patrol", "Medic", "Construct", "Repair", "Landscape", "Craft", "Cook", "Haul", "Scavenge"
+            "Guard", "Patrol", "Medic", "Construct", "Repair", "Landscape", "Craft", "Cook", "Haul", "Scavenge",
+            "Farm"
         };
 
         private readonly int[] _uiOpenJobCounts = new int[JobColumns.Count];
@@ -248,25 +249,22 @@ namespace Zombera.Characters.Work
                 return;
             }
 
-            Array.Copy(schedule, profile.Schedule, DaySchedule.HourCount);
+            profile.SetScheduleByHand(schedule);
             _board.NotifyProfileChanged(workerId);
             NotifyChanged();
         }
 
         public void ApplySchedulePreset(long workerId, int preset)
         {
-            switch (preset)
+            var profile = UiProfile(workerId, true);
+            if (profile == null)
             {
-                case 0:
-                    SetSchedule(workerId, DaySchedule.DayShift());
-                    break;
-                case 1:
-                    SetSchedule(workerId, DaySchedule.NightWatch());
-                    break;
-                default:
-                    SetSchedule(workerId, DaySchedule.AnyTime());
-                    break;
+                return;
             }
+
+            profile.ApplySchedulePreset(DaySchedule.PresetFromIndex(preset));
+            _board.NotifyProfileChanged(workerId);
+            NotifyChanged();
         }
 
         public UiWorkerStatus GetStatus(long workerId)

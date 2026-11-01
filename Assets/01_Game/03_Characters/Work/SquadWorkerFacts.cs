@@ -1,10 +1,12 @@
 // Gameplay adapter: one squad member's live facts for the jobs board. Values are read per call and never
 // allocate; component references are cached once at roster-build time.
+using System;
+using Zombera.Characters;
+using Zombera.Jobs;
 using UnityEngine;
 using Zombera.Characters.DirectControl;
 using Zombera.Combat;
 using Zombera.Core.Environment;
-using Zombera.Jobs;
 using Zombera.Systems;
 
 namespace Zombera.Characters.Work
@@ -17,7 +19,7 @@ namespace Zombera.Characters.Work
         private readonly UnitStats _stats;
         private readonly Transform _transform;
         private readonly long _workerId;
-        private readonly string _saveKey;
+        private string _saveKey;
 
         private OrderKind? _order;
         private float _orderArrivedAtGameHour = -1f;
@@ -42,6 +44,20 @@ namespace Zombera.Characters.Work
         public long WorkerId => _workerId;
 
         public string SaveKey => _saveKey;
+
+        // A load restores Unit.UnitId after the roster facts may already exist. Follow the live id so
+        // the profile book can adopt the restored row instead of keeping a default under a stale GUID.
+        internal bool RebindSaveKey(string saveKey)
+        {
+            if (string.IsNullOrEmpty(saveKey) ||
+                string.Equals(_saveKey, saveKey, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            _saveKey = saveKey;
+            return true;
+        }
 
         public JobVec2 Position
         {
@@ -151,25 +167,17 @@ namespace Zombera.Characters.Work
 
         public bool IsInBed => false;
 
+        // Farming's slot replaces this line with UnitStats.GetBodyWorkSpeedMultiplier().
+        public float BodyWorkMultiplier => 1f;
+
         public int LevelOf(string skillKey)
         {
-            if (_stats == null || string.IsNullOrEmpty(skillKey))
+            if (_stats == null || !SkillStatKeyMap.TryGetKey(skillKey, out var key))
             {
                 return 0;
             }
 
-            switch (skillKey)
-            {
-                case "vigilance": return _stats.GetSkillLevel(UnitSkillType.Vigilance);
-                case "medical": return _stats.GetSkillLevel(UnitSkillType.Medical);
-                case "engineering": return _stats.GetSkillLevel(UnitSkillType.Engineering);
-                case "crafting": return _stats.GetSkillLevel(UnitSkillType.Crafting);
-                case "scavenging": return _stats.GetSkillLevel(UnitSkillType.Scavenging);
-                case "strength": return _stats.Strength;
-                // Landscaping owns UnitSkillType 16 in its own branch; this tree's enum stops at 11, so 0.
-                case "landscaping": return 0;
-                default: return 0;
-            }
+            return _stats.GetEffectiveLevel(key);
         }
 
         // Tool gates land with each column's owner; every column is usable for now.
@@ -177,7 +185,7 @@ namespace Zombera.Characters.Work
 
         internal void AwardExperience(string skillKey, float xp)
         {
-            if (_stats == null || xp <= 0f || !TryStatKey(skillKey, out var key))
+            if (_stats == null || xp <= 0f || !SkillStatKeyMap.TryGetKey(skillKey, out var key))
             {
                 return;
             }
@@ -230,20 +238,6 @@ namespace Zombera.Characters.Work
             }
 
             return manager.IsUnitInEncounter(_unit) || manager.IsUnitSwinging(_unit);
-        }
-
-        private static bool TryStatKey(string skillKey, out UnitStatKey key)
-        {
-            switch (skillKey)
-            {
-                case "vigilance": key = UnitStatKey.Vigilance; return true;
-                case "medical": key = UnitStatKey.Medical; return true;
-                case "engineering": key = UnitStatKey.Engineering; return true;
-                case "crafting": key = UnitStatKey.Crafting; return true;
-                case "scavenging": key = UnitStatKey.Scavenging; return true;
-                case "strength": key = UnitStatKey.Strength; return true;
-                default: key = default; return false;
-            }
         }
     }
 }
