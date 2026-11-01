@@ -23,7 +23,8 @@ namespace Zombera.AI
     ///     would draw the harness twice.
     ///
     ///     Candidates are chosen with one-pass reservoir sampling, so only one item per group is ever
-    ///     considered "picked" and no per-slot candidate buffer is allocated on the spawn path.
+    ///     considered "picked" and no per-slot candidate buffer is allocated on the spawn path. Only recipes on
+    ///     the player-start allow list are candidates.
     /// </remarks>
     public static class PlayerOutfitPicker
     {
@@ -136,6 +137,7 @@ namespace Zombera.AI
             string[] slots)
         {
             if (entry == null || string.IsNullOrEmpty(entry.recipeName)) return false;
+            if (!WardrobeRecipeRules.IsAllowedForPlayerStart(entry.recipeName)) return false;
             if (!SlotIn(entry.wardrobeSlot, slots)) return false;
             if (!RaceMatches(entry, raceName)) return false;
             if (IsOccupied(entry.wardrobeSlot, occupiedSlots)) return false;

@@ -57,6 +57,27 @@ namespace Zombera.OfflineTests
         }
 
         [Test]
+        public void Player_Start_Allow_List_Admits_Civilian_Garments_Only()
+        {
+            Assert.That(WardrobeRecipeRules.IsAllowedForPlayerStart("White_Shirt_M_Recipe"), Is.True);
+            Assert.That(WardrobeRecipeRules.IsAllowedForPlayerStart("Camo_Boots_F_Recipe"), Is.True);
+            Assert.That(WardrobeRecipeRules.IsAllowedForPlayerStart("Backpack_Straps_M_Recipe"), Is.True);
+
+            Assert.That(WardrobeRecipeRules.IsAllowedForPlayerStart("Police_Hat_M_Recipe"), Is.False);
+            Assert.That(WardrobeRecipeRules.IsAllowedForPlayerStart("Police_Shirt_F_Recipe"), Is.False);
+            Assert.That(WardrobeRecipeRules.IsAllowedForPlayerStart("Camo_Hat_M_Recipe"), Is.False);
+            Assert.That(WardrobeRecipeRules.IsAllowedForPlayerStart("Swat_Vest_M_Recipe"), Is.False);
+
+            Assert.That(WardrobeRecipeRules.IsAllowedForPlayerStart("Backpack_Recipe"), Is.False);
+            Assert.That(WardrobeRecipeRules.IsAllowedForPlayerStart("Camo_Pants_Recipe"), Is.False);
+
+            // Not committed to Unity yet: they stay out even if a pool rebuild picks them up.
+            Assert.That(WardrobeRecipeRules.IsAllowedForPlayerStart("Denim_Shorts_M_Recipe"), Is.False);
+            Assert.That(WardrobeRecipeRules.IsAllowedForPlayerStart("Button_Up_Shirt_M_Recipe"), Is.False);
+            Assert.That(WardrobeRecipeRules.IsAllowedForPlayerStart("Plaid_Jacket_M_Recipe"), Is.False);
+        }
+
+        [Test]
         public void Pair_Rule_And_Feet_Fallback_Are_Unchanged()
         {
             Assert.That(WardrobeRecipeRules.ConflictsWith("Backpack_Straps_M_Recipe", new[] { "Backpack_M_Recipe" }),

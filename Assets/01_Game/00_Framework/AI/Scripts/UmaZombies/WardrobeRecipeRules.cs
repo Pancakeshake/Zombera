@@ -32,6 +32,20 @@ namespace Zombera.AI
         private const string FemaleSuffix = "_F";
         private const string FemaleRaceFragment = "Female";
 
+        /// <summary>
+        ///     The only garments a new player may start in, as base names (no race suffix). An allow list, so any
+        ///     police, SWAT, military or hazmat garment that reaches the pool stays out until it is named here.
+        ///     Camo_Pants and Camo_Boots stay until civilian trousers and shoes ship: nothing else covers those slots.
+        /// </summary>
+        public static readonly string[] PlayerStartAllowedBaseNames =
+        {
+            "White_Shirt",
+            "Camo_Pants",
+            "Camo_Boots",
+            "Backpack",
+            "Backpack_Straps"
+        };
+
         /// <summary>Name families that are legacy, control or test fits and must never be picked.</summary>
         public static readonly string[] DeniedNamePrefixes =
         {
@@ -167,6 +181,12 @@ namespace Zombera.AI
             if (IsCrowdTemporarilyDenied(itemName)) return false;
 
             return !HasWrongRaceSuffix(itemName, raceName);
+        }
+
+        /// <summary>True when a new player may start in this recipe: not denied, and on the allow list.</summary>
+        public static bool IsAllowedForPlayerStart(string itemName)
+        {
+            return !IsDenied(itemName) && Contains(PlayerStartAllowedBaseNames, ToBaseName(itemName));
         }
 
         private static bool IsFemaleRace(string raceName)

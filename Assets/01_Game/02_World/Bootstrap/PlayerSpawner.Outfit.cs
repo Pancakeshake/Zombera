@@ -7,7 +7,6 @@ using UnityEngine;
 using Zombera.AI;
 using Zombera.Core;
 using Zombera.UI.Menus.CharacterCreation;
-using Zombera.World;
 
 #endregion
 
@@ -27,14 +26,12 @@ namespace Zombera.Characters
     ///     slots and are never touched.
     ///
     ///     The save already captures the whole appearance profile (including the wardrobe) on every save, so the
-    ///     picked recipes need no separate persistence: a load restores them with the profile it wrote.
+    ///     picked recipes need no separate persistence: a load restores them with the profile it wrote. The picks
+    ///     stay out of CharacterSelectionState: a later new game would read them there as a creator choice, and
+    ///     the creator would persist them.
     /// </remarks>
     public sealed partial class PlayerSpawner
     {
-        // World seed is not exposed by WorldManager; the brief allows a constant, mixed with the unit id so
-        // two players in one session still differ.
-        private const int PlayerOutfitSeedConstant = 0x5A4D;
-
         private const int MaxOutfitPicks = 6;
 
         private static readonly List<PlayerOutfitPoolEntry> OutfitPicks = new(MaxOutfitPicks);
@@ -63,8 +60,9 @@ namespace Zombera.Characters
 
             var raceName = ResolveOutfitRace(profile, avatar);
             var occupiedSlots = CollectOccupiedSlots(profile);
-            // World seed: a new world gets a new outfit; a saved game keeps its outfit through the saved profile.
-            var seed = PlayerOutfitPicker.MixSeed(unchecked(PlayerOutfitSeedConstant ^ ProceduralWorldSession.WorldSeed), ResolveUnitId(instance));
+            // A fresh seed per new game: the world seed is the same every time, and ProceduralWorldSession.Begin
+            // seeds UnityEngine.Random from it. A saved game keeps its outfit through the saved profile.
+            var seed = PlayerOutfitPicker.MixSeed(Guid.NewGuid().GetHashCode(), ResolveUnitId(instance));
 
             var count = PlayerOutfitPicker.Pick(pool.Entries, raceName, seed, OutfitPicks, occupiedSlots);
             if (count == 0) return profileJson;
@@ -129,10 +127,6 @@ namespace Zombera.Characters
         {
             for (var i = 0; i < count; i++)
                 profile.wardrobeSelection.SetRecipe(OutfitPicks[i].wardrobeSlot, OutfitPicks[i].recipeName);
-
-            // Runtime only: the outfit belongs to this world, and the save captures it from the built avatar.
-            CharacterSelectionState.SetAppearanceProfileJson(
-                CharacterAppearanceProfile.Serialize(profile), false);
         }
 
         private static bool RaceMatchesAvatar(DynamicCharacterAvatar avatar, string raceName)
