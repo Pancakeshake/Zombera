@@ -50,10 +50,12 @@ namespace Zombera.World.Building.Navigation
         private static bool _notFoundLogged;
         private static bool _staleHashLogged;
         private static bool _rebakeCapLogged;
+        private static bool _windowEdgeDroppedLogged;
 
         private readonly Dictionary<string, HouseWallBreachEntry> _breaches = new(64);
         private readonly List<HouseWallBreachEntry> _decodeBuffer = new(16);
         private readonly List<HouseWallBreachEntry> _encodeBuffer = new(16);
+        private readonly List<int> _windowEdges = new(4);
 
         // Reused by the breach path and the re-apply path; none of this runs per frame.
         private readonly List<BoxCollider> _edgeColliders = new(8);
@@ -162,6 +164,17 @@ namespace Zombera.World.Building.Navigation
                 return;
             }
 
+            // A loaded payload (or an older record) may still name Window edges. A window is never a breach, so
+            // drop them before anything is disabled; a Window edge left here would open the glass to pathing.
+            var plan = identity.Plan != null ? identity.Plan.Plan : null;
+            var dropped = DropWindowEdges(plan, entry);
+            if (dropped > 0) LogWindowEdgesDroppedOnce(key, dropped);
+            if (entry.Edges.Count == 0)
+            {
+                _breaches.Remove(key);
+                return;
+            }
+
             var blockers = identity.GetComponentsInChildren<HouseWallEdgeBlockers>(true);
             if (blockers == null || blockers.Length == 0)
             {
@@ -210,6 +223,28 @@ namespace Zombera.World.Building.Navigation
 
             hasBounds |= EncapsulateWallColliders(wall, ref bounds);
             return hasBounds;
+        }
+
+        /// <summary>
+        ///     Drops the entries whose ground-storey edge decodes to a Window on this plan and returns how many.
+        ///     A null plan cannot decode anything: the record is left alone rather than guessed at (there are no
+        ///     plan blockers to disable for such a house anyway).
+        /// </summary>
+        private int DropWindowEdges(HousePlanData plan, HouseWallBreachEntry entry)
+        {
+            if (plan == null || entry == null || entry.Edges.Count == 0) return 0;
+
+            _windowEdges.Clear();
+            for (var i = 0; i < entry.Edges.Count; i++)
+            {
+                var edge = entry.Edges[i];
+                if (!HouseWallEdges.TryDecode(plan, edge, out var vertical, out var line, out var span)) continue;
+
+                var kind = vertical ? plan.GetVEdge(0, line, span) : plan.GetHEdge(0, line, span);
+                if (kind == HouseEdgeKind.Window) _windowEdges.Add(edge);
+            }
+
+            return HouseWallBreachRules.RemoveEdges(entry.Edges, _windowEdges);
         }
 
         /// <summary>Disables the plan-edge colliders of one edge, appending their boxes. Returns the disabled count.</summary>
@@ -421,6 +456,7 @@ namespace Zombera.World.Building.Navigation
             _notFoundLogged = false;
             _staleHashLogged = false;
             _rebakeCapLogged = false;
+            _windowEdgeDroppedLogged = false;
         }
 
         // ---------------------------------------------------------------- diagnostics
@@ -442,6 +478,14 @@ namespace Zombera.World.Building.Navigation
             _staleHashLogged = true;
             Debug.LogWarning("[HouseWallBreach] dropping breach for '" + key + "': saved plan hash '" +
                              savedHash + "' no longer matches '" + currentHash + "'.", null);
+        }
+
+        private static void LogWindowEdgesDroppedOnce(string key, int count)
+        {
+            if (_windowEdgeDroppedLogged) return;
+            _windowEdgeDroppedLogged = true;
+            Debug.LogWarning("[HouseWallBreach] dropping " + count + " window edge(s) from the loaded breach set " +
+                             "for '" + key + "'; a window is never a breach.", null);
         }
     }
 }

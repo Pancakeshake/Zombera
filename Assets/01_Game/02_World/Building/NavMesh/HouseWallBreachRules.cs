@@ -163,6 +163,35 @@ namespace Zombera.World.Building.Navigation
             return true;
         }
 
+        /// <summary>
+        ///     Removes every edge listed in <paramref name="remove" /> from the ascending set and returns how many
+        ///     were dropped. Used when a loaded payload still names Window edges: a window is never a breach, so
+        ///     those entries must not disable a plan-edge blocker. The set stays ascending and duplicate-free.
+        /// </summary>
+        public static int RemoveEdges(List<int> edges, IReadOnlyList<int> remove)
+        {
+            if (edges == null || edges.Count == 0 || remove == null || remove.Count == 0) return 0;
+
+            var removed = 0;
+            for (var i = edges.Count - 1; i >= 0; i--)
+            {
+                if (!Contains(remove, edges[i])) continue;
+                edges.RemoveAt(i);
+                removed++;
+            }
+
+            return removed;
+        }
+
+        private static bool Contains(IReadOnlyList<int> values, int value)
+        {
+            for (var i = 0; i < values.Count; i++)
+                if (values[i] == value)
+                    return true;
+
+            return false;
+        }
+
         // ---------------------------------------------------------------- save payload
 
         /// <summary>

@@ -12,6 +12,11 @@
 // WHY ONLY THE SAME-GAMEOBJECT StructureHealth. HousePlanBaker tags the wall ROOT it can map to a plan edge;
 // a window's StructureHealth can live on its child pane. Breaking the pane must not open the whole plan edge,
 // so only the health on the tagged root is treated as the wall's death.
+//
+// WHY A WINDOW PIECE IS SKIPPED ENTIRELY. The window root carries BreakableWindow as well as HouseWallEdge (the
+// shot path breaks its glass). Its root health dying is a pane swap, not a hole a person can walk through, so it
+// must never reach NotifyWallDestroyed and disable the edge blocker. The skip is one GetComponent per tagged piece
+// at bind time, and logs once.
 
 using System;
 using System.Collections.Generic;
@@ -41,6 +46,7 @@ namespace Zombera.World.Building.Navigation
         }
 
         private static bool _installLogged;
+        private static bool _windowSkipLogged;
 
         private readonly List<WallBinding> _bindings = new(8);
         private bool _bound;
@@ -80,10 +86,26 @@ namespace Zombera.World.Building.Navigation
                 if (edge == null || edge.EdgeIndex < 0) continue;
                 if (!edge.TryGetComponent<StructureHealth>(out var health) || health == null) continue;
 
+                // A window piece carries BreakableWindow on the same object it tags. Breaking its glass must
+                // never become a walkable breach: skip it here, once, instead of relying on the pane's health.
+                if (edge.TryGetComponent<BreakableWindow>(out _))
+                {
+                    LogWindowSkippedOnce(edge);
+                    continue;
+                }
+
                 var binding = new WallBinding { Edge = edge, Health = health };
                 health.Destroyed += binding.OnDestroyed;
                 _bindings.Add(binding);
             }
+        }
+
+        private static void LogWindowSkippedOnce(HouseWallEdge edge)
+        {
+            if (_windowSkipLogged) return;
+            _windowSkipLogged = true;
+            Debug.Log("[HouseWallBreach] window piece is not a breach and is not watched (first: edge=" +
+                      edge.EdgeIndex + " '" + edge.name + "').", edge);
         }
 
         private void Unbind()

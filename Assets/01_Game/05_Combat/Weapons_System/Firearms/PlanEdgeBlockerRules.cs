@@ -12,8 +12,14 @@
 //   * b is not a blocker          -> use b. Nothing changes.
 //   * b is a blocker, and n exists within WallBehindBlockerTolerance of b, and n resolves to an IDamageable
 //                                 -> use n. The bullet reaches the real wall behind its blocker.
+//   * b is a Window-opening blocker the ray crosses strictly inside the opening -> b is passed, and the next
+//                                 hit decides. No hit behind it is a pass, not a stop.
 //   * otherwise                   -> use b. It stops there, no damage. An unloaded house still stops bullets.
 // A breached wall's collider is disabled, so it is not in the hits at all and the bullet passes the gap.
+//
+// The window fact is decided before this rule runs (PlanEdgeHitResolver -> HouseWindowSightPortals), because it
+// needs a plan, a world quad and the ray. This file only consumes the answer, so it stays Unity-free and every
+// unresolved case arrives as false, which stops - the same fail-closed default as an unloaded house.
 //
 // The tolerance is a ray-distance gap, not a perpendicular one: the measured 0.16 m (2.75 -> 2.91) is the
 // 0.0995 m perpendicular gap between a 0.20 m blocker and a 0.10 m wall at the measured ray's 53 degree
@@ -50,11 +56,25 @@ namespace Zombera.Combat
         /// <summary>True when this hit resolves to an IDamageable. Only consulted for the wall behind a blocker.</summary>
         public readonly bool ResolvesToDamageable;
 
+        /// <summary>
+        ///     True only when this blocker's own edge is a Window on a registered plan AND the ray crosses the
+        ///     wall plane strictly inside that opening. A solid edge, a sill or head crossing, a parallel ray and
+        ///     every unresolved case stay false, so the blocker stops.
+        /// </summary>
+        public readonly bool PassesWindowOpening;
+
         public PlanEdgeHit(float distance, bool isPlanEdgeBlocker, bool resolvesToDamageable)
+            : this(distance, isPlanEdgeBlocker, resolvesToDamageable, false)
+        {
+        }
+
+        public PlanEdgeHit(
+            float distance, bool isPlanEdgeBlocker, bool resolvesToDamageable, bool passesWindowOpening)
         {
             Distance = distance;
             IsPlanEdgeBlocker = isPlanEdgeBlocker;
             ResolvesToDamageable = resolvesToDamageable;
+            PassesWindowOpening = passesWindowOpening;
         }
     }
 
@@ -101,7 +121,7 @@ namespace Zombera.Combat
         public static int SelectNearest(
             PlanEdgeHit[] hits, int count, float maxDistance, float tolerance)
         {
-            return SelectNearest(hits, count, maxDistance, tolerance, default(BufferedDamageableLookup));
+            return SelectNearest(hits, count, maxDistance, tolerance, default(BufferedDamageableLookup), out _);
         }
 
         /// <summary>
@@ -113,14 +133,32 @@ namespace Zombera.Combat
             PlanEdgeHit[] hits, int count, float maxDistance, float tolerance, TLookup lookup)
             where TLookup : struct, IPlanEdgeDamageableLookup
         {
+            return SelectNearest(hits, count, maxDistance, tolerance, lookup, out _);
+        }
+
+        /// <summary>
+        ///     The full decision. <paramref name="passedBlockerIndex" /> is the nearest Window-opening blocker the
+        ///     ray actually crossed before the chosen hit, or -1. When every hit is a passed window it is the
+        ///     nearest such window and the return is -1: the shot goes through and hits nothing, which is still a
+        ///     pass (the caller breaks that pane). A passed window behind the chosen hit is not reported.
+        /// </summary>
+        public static int SelectNearest<TLookup>(
+            PlanEdgeHit[] hits, int count, float maxDistance, float tolerance, TLookup lookup,
+            out int passedBlockerIndex)
+            where TLookup : struct, IPlanEdgeDamageableLookup
+        {
+            passedBlockerIndex = -1;
             if (hits == null || count <= 0) return -1;
 
             var limit = count < hits.Length ? count : hits.Length;
-            var nearest = FindNearest(hits, limit, maxDistance, false);
+            var nearest = FindNearest(hits, limit, maxDistance, false, out var passedWindow);
+            if (nearest >= 0 && passedWindow >= 0 && hits[passedWindow].Distance >= hits[nearest].Distance)
+                passedWindow = -1;
+            passedBlockerIndex = passedWindow;
             if (nearest < 0) return -1;
             if (!hits[nearest].IsPlanEdgeBlocker) return nearest;
 
-            var wall = FindNearest(hits, limit, maxDistance, true);
+            var wall = FindNearest(hits, limit, maxDistance, true, out _);
             if (wall < 0) return nearest;
             if (hits[wall].Distance - hits[nearest].Distance > tolerance + ToleranceEpsilon) return nearest;
             return lookup.ResolvesToDamageable(hits, wall) ? wall : nearest;
@@ -132,15 +170,31 @@ namespace Zombera.Combat
             public bool ResolvesToDamageable(PlanEdgeHit[] hits, int index) => hits[index].ResolvesToDamageable;
         }
 
-        /// <summary>Nearest hit within range, skipping blockers only for the non-blocker search.</summary>
-        private static int FindNearest(PlanEdgeHit[] hits, int limit, float maxDistance, bool skipBlockers)
+        /// <summary>
+        ///     Nearest hit within range, skipping blockers only for the non-blocker search. A blocker whose own
+        ///     edge admits the ray at this height is not a hit at all; the nearest such window is reported through
+        ///     <paramref name="nearestPassedWindow" /> so the caller can break its pane.
+        /// </summary>
+        private static int FindNearest(
+            PlanEdgeHit[] hits, int limit, float maxDistance, bool skipBlockers, out int nearestPassedWindow)
         {
+            nearestPassedWindow = -1;
             var best = -1;
             var bestDistance = float.PositiveInfinity;
+            var passedDistance = float.PositiveInfinity;
             for (var i = 0; i < limit; i++)
             {
                 var hit = hits[i];
                 if (hit.Distance > maxDistance) continue;
+
+                if (hit.IsPlanEdgeBlocker && hit.PassesWindowOpening)
+                {
+                    if (hit.Distance >= passedDistance) continue;
+                    passedDistance = hit.Distance;
+                    nearestPassedWindow = i;
+                    continue;
+                }
+
                 if (skipBlockers && hit.IsPlanEdgeBlocker) continue;
                 if (hit.Distance >= bestDistance) continue;
                 best = i;

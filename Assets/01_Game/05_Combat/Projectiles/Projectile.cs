@@ -2,6 +2,7 @@
 
 using UnityEngine;
 using UnityEngine.Pool;
+using Zombera.BuildingSystem;
 using Zombera.Characters;
 using Zombera.Factions;
 
@@ -259,12 +260,37 @@ namespace Zombera.Combat
                 kept++;
             }
 
-            var selected = PlanEdgeHitResolver.Select(_sphereCastHits, kept, _planHits, distance);
+            var selected = PlanEdgeHitResolver.Select(_sphereCastHits, kept, _planHits, distance, start, direction,
+                out var passedWindow);
+            if (BreakPassedWindow(passedWindow))
+            {
+                // The pane's aperture MeshCollider was just disabled, and this segment may have recorded it
+                // behind the blocker. Drop it and select once more; only a first pane break pays this.
+                kept = PlanEdgeHitResolver.CompactEnabled(_sphereCastHits, kept);
+                selected = PlanEdgeHitResolver.Select(_sphereCastHits, kept, _planHits, distance, start, direction,
+                    out _);
+            }
+
+            // No plane hit: a window with nothing behind it selects -1 and the flight simply continues, the
+            // same "run on" the hitscan path takes. There is no impact to handle at the glass.
             if (selected < 0) return false;
 
             nearestHit = _sphereCastHits[selected];
             impactDamageable = ResolveDamageable(nearestHit.collider);
             return true;
+        }
+
+        /// <summary>
+        ///     The projectile's half of the window rule: break the pane it just flew through. A proxy-only house has
+        ///     no pane, so this is a no-op and the flight continues; the call happens only for a crossed window.
+        ///     Returns true only when this call broke a pane, i.e. when the caller must re-select past its collider.
+        /// </summary>
+        private bool BreakPassedWindow(in PassedWindow passedWindow)
+        {
+            if (!passedWindow.IsValid) return false;
+
+            var pane = BreakableWindow.FindForOpening(passedWindow.EdgeIndex, passedWindow.Point);
+            return pane != null && pane.BreakFromShot();
         }
 
         private void HandleImpact(IDamageable impactDamageable, RaycastHit hit)

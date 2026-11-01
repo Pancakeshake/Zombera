@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using Zombera.Interiors;
 
 #endregion
 
@@ -85,6 +86,22 @@ namespace Zombera.BuildingSystem
         /// <summary>True once the pane is broken and the opening is passable.</summary>
         public bool IsBroken { get; private set; }
 
+        /// <summary>
+        ///     The ground-storey plan edge this window belongs to, read from the <see cref="HouseWallEdge" /> the
+        ///     chunk bake puts on the same window piece; -1 for a storefront or any piece outside a baked house.
+        ///     The shot gate matches on this plus proximity, because an edge index alone repeats per house.
+        /// </summary>
+        public int WallEdgeIndex { get; private set; } = -1;
+
+        /// <summary>
+        ///     How near the passed opening's plane a live pane must be, measured in XZ only, to be treated as that
+        ///     edge's glass. The root sits at the span centre at floor level, so the far top corner is about
+        ///     2.47 m away in 3D while its XZ offset is only half a 2.9 m window span (1.45 m). This radius is
+        ///     that half-span plus a 0.55 m margin; the plan band's 0.9-2.1 m height never enters the comparison
+        ///     because a ground-storey edge index is unique within one house.
+        /// </summary>
+        private const float OpeningMatchRadiusMeters = 2f;
+
         /// <summary>Damage one melee hit deals. Used by attackers that break windows.</summary>
         public float MeleeBreakDamage => meleeBreakDamage;
 
@@ -108,6 +125,9 @@ namespace Zombera.BuildingSystem
 
             _health = ResolveHealth();
             CacheSourceGlassMaterial();
+
+            var edge = GetComponentInParent<HouseWallEdge>();
+            WallEdgeIndex = edge != null ? edge.EdgeIndex : -1;
         }
 
         /// <summary>
@@ -188,6 +208,56 @@ namespace Zombera.BuildingSystem
                 if ((window.transform.position - origin).sqrMagnitude > radiusSqr) continue;
                 buffer.Add(window);
             }
+        }
+
+        /// <summary>
+        ///     Finds the live pane for one plan edge that a shot just passed, or null. It reads the static
+        ///     <see cref="All" /> list - not a scene-wide Find - and keeps the nearest unbroken window carrying
+        ///     <paramref name="edgeIndex" /> whose XZ distance from the crossing is within
+        ///     <see cref="OpeningMatchRadiusMeters" />. Height is deliberately ignored: the root is at floor
+        ///     level, so a 3D test would reject a crossing near the top of the opening (about 2.47 m away) even
+        ///     though it is the same pane. A proxy-only house has no pane, so this returns null and the shot still
+        ///     passes. Called only for a shot that passed a window; cost is one pass over the live windows, which
+        ///     is tens in a full chunk view, not the scene.
+        /// </summary>
+        public static BreakableWindow FindForOpening(int edgeIndex, Vector3 near)
+        {
+            if (edgeIndex < 0) return null;
+
+            BreakableWindow best = null;
+            var bestDistance = OpeningMatchRadiusMeters * OpeningMatchRadiusMeters;
+            for (var i = 0; i < All.Count; i++)
+            {
+                var window = All[i];
+                if (window == null || window.IsBroken) continue;
+                if (window.WallEdgeIndex != edgeIndex) continue;
+
+                var position = window.transform.position;
+                var dx = position.x - near.x;
+                var dz = position.z - near.z;
+                var distance = (dx * dx) + (dz * dz);
+                if (distance > bestDistance) continue;
+
+                bestDistance = distance;
+                best = window;
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        ///     Breaks the pane for a shot that crossed its opening: the same visual swap and collider disable a
+        ///     destroyed pane gets, without damaging this window's health. Idempotent - a second shot returns
+        ///     false and changes nothing. Best-effort: a window with no pane just marks itself broken and opens
+        ///     whatever aperture collider it has, and a null one never throws. No source is taken: nothing in the
+        ///     break path reads one, and the shot's caller only needs the boolean "did this call break it".
+        /// </summary>
+        public bool BreakFromShot()
+        {
+            if (IsBroken) return false;
+
+            HandleDestroyed();
+            return IsBroken;
         }
 
         /// <summary>Applies damage through the pane's own health pool, if it has one.</summary>

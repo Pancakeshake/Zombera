@@ -45,6 +45,46 @@ namespace Zombera.Interiors
         /// </summary>
         public PortalQuad FlippedNormal() =>
             new(A, B, C, D, new Vector3(-Normal.x, -Normal.y, -Normal.z));
+
+        /// <summary>
+        ///     Where a ray crosses this opening's plane, but only when that crossing is strictly inside the
+        ///     rectangle. A ray parallel to the wall plane never crosses it, and one that meets the sill, the
+        ///     head or either end inset lands exactly on the boundary, so both are rejected. The test is the
+        ///     shot gate's half of "pass only a real aperture"; sight has its own containment test.
+        /// </summary>
+        /// <returns>False for a parallel ray, a crossing behind the origin, a degenerate quad, or a boundary hit.</returns>
+        public bool TryRayIntersect(Vector3 origin, Vector3 direction, out float distance)
+        {
+            distance = 0f;
+
+            var denominator = Dot(Normal, direction);
+            if (denominator > -RayParallelEpsilon && denominator < RayParallelEpsilon) return false;
+
+            var t = Dot(Normal, A - origin) / denominator;
+            if (t <= 0f) return false;
+
+            var along = B - A;
+            var up = D - A;
+            var alongLengthSquared = Dot(along, along);
+            var upLengthSquared = Dot(up, up);
+            if (alongLengthSquared <= QuadMinLengthSquared || upLengthSquared <= QuadMinLengthSquared) return false;
+
+            var point = origin + (direction * t);
+            var local = point - A;
+            var u = Dot(local, along) / alongLengthSquared;
+            var v = Dot(local, up) / upLengthSquared;
+            if (u <= InteriorEpsilon || u >= 1f - InteriorEpsilon) return false;
+            if (v <= InteriorEpsilon || v >= 1f - InteriorEpsilon) return false;
+
+            distance = t;
+            return true;
+        }
+
+        private const float RayParallelEpsilon = 1e-6f;
+        private const float InteriorEpsilon = 1e-5f;
+        private const float QuadMinLengthSquared = 1e-10f;
+
+        private static float Dot(Vector3 a, Vector3 b) => a.x * b.x + a.y * b.y + a.z * b.z;
     }
 
     /// <summary>An eye-to-quad pyramid: four side planes plus the portal plane, in world space.</summary>

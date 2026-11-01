@@ -219,7 +219,7 @@ namespace Zombera.Combat
                 var count = Physics.RaycastNonAlloc(muzzle, axis, _shotHits, range,
                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
                 var kept = CompactShooterHits(count);
-                var selected = PlanEdgeHitResolver.Select(_shotHits, kept, _shotPlanHits, range);
+                var selected = PlanEdgeHitResolver.Select(_shotHits, kept, _shotPlanHits, range, muzzle, axis, out _);
                 if (selected < 0)
                 {
                     return;
@@ -243,44 +243,6 @@ namespace Zombera.Combat
             {
                 aimedTarget = victimComponent.gameObject;
             }
-        }
-
-        private bool ResolvePelletHit(
-            Vector3 origin,
-            Vector3 direction,
-            float range,
-            out float hitDistance,
-            out IDamageable victim,
-            out GameObject victimRoot,
-            out Vector3 point,
-            out Vector3 normal)
-        {
-            hitDistance = range;
-            victim = null;
-            victimRoot = null;
-            point = origin + (direction * range);
-            normal = -direction;
-
-            var count = Physics.RaycastNonAlloc(origin, direction, _shotHits, range,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
-            var kept = CompactShooterHits(count);
-            var selected = PlanEdgeHitResolver.Select(_shotHits, kept, _shotPlanHits, range);
-            if (selected < 0)
-            {
-                return false;
-            }
-
-            var nearestHit = _shotHits[selected];
-            hitDistance = nearestHit.distance;
-            point = nearestHit.point;
-            normal = nearestHit.normal;
-            victim = nearestHit.collider.GetComponentInParent<IDamageable>();
-            if (victim != null && victim is Component component)
-            {
-                victimRoot = component.gameObject;
-            }
-
-            return true;
         }
 
         private bool IsShooterCollider(Collider candidate)

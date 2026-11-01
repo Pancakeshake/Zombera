@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Zombera.BuildingSystem;
 using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Interiors;
@@ -45,6 +46,7 @@ namespace Zombera.World.Interiors
         private readonly Dictionary<int, LiveChunk> _live = new(8);
         private readonly List<int> _releaseBuffer = new(8);
         private readonly List<Renderer> _scanBuffer = new(16);
+        private readonly List<BreakableWindow> _brokenWindowBuffer = new(4);
         private readonly List<string> _pathSegments = new(16);
         private readonly StringBuilder _pathBuilder = new(128);
         private readonly HashSet<string> _loggedMissingArchetypes = new();
@@ -405,8 +407,13 @@ namespace Zombera.World.Interiors
             if (live.Instance == null) return;
 
             RestoreChunkRenderers(live.Instance);
+            var hasBrokenWindow = HasBrokenWindow(live.Instance);
             live.Instance.SetActive(false);
-            if (_pool.TryReturn(live.Prefab.name))
+
+            // A broken pane is per-instance state that the pool keeps. The same chunk prefab serves every house
+            // of its archetype, so pooling this one would show a stranger's house with broken glass. Destroy it
+            // instead; the next rent instantiates a whole, unbroken chunk (visual persistence is deferred).
+            if (!hasBrokenWindow && _pool.TryReturn(live.Prefab.name))
             {
                 if (!_pooled.TryGetValue(live.Prefab, out var stack))
                 {
@@ -420,6 +427,19 @@ namespace Zombera.World.Interiors
 
             _rendererPlans.Remove(live.Instance);
             Destroy(live.Instance);
+        }
+
+        private bool HasBrokenWindow(GameObject instance)
+        {
+            if (instance == null) return false;
+
+            _brokenWindowBuffer.Clear();
+            instance.GetComponentsInChildren(true, _brokenWindowBuffer);
+            for (var i = 0; i < _brokenWindowBuffer.Count; i++)
+                if (_brokenWindowBuffer[i] != null && _brokenWindowBuffer[i].IsBroken)
+                    return true;
+
+            return false;
         }
 
         private void ReleaseChunks()

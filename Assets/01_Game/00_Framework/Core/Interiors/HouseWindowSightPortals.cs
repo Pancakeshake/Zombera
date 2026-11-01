@@ -1,6 +1,10 @@
 // Sight portals for the baked house plan: a sight ray that stops on a plan wall continues through a Window edge
 // (sight x 0.7) or through an open, un-barricaded Door edge (sight x 1.0). Walls keep blocking.
 //
+// It also owns the geometry half of the shot gate: TryRayCrossesWindow answers whether a bullet ray crosses a
+// Window edge's opening strictly inside it, from the same per-plan span cache sight uses. The plan edge number is
+// stored on each ground-storey span, so the shot and sight can never disagree about where an opening is.
+//
 // The portal depth matches the blocker the ray actually hits: StreamedCityProxyGeometryHelper builds
 // ProxyShellBlocker boxes at PlanBlockerWallThickness = 0.2 m, so a portal owns half that plus 5 cm either side.
 // Window rects are cached per plan reference (the same lazy pattern HouseInstance uses for its window index);
@@ -43,9 +47,12 @@ namespace Zombera.Interiors
         private const float PortalHalfDepthMeters = WallThicknessMeters * 0.5f + PortalDepthMarginMeters;
         private const float DoorHalfWidthSquared = DoorHalfWidthMeters * DoorHalfWidthMeters;
         private const float SearchRadiusMeters = 0.6f;
+        private const float WindowEdgeSearchRadiusMeters = 2f;
+        private const float WindowEdgeOwnerMarginMeters = 1f;
         private const int MaxHousesPerQuery = 8;
 
         private readonly HouseHandle[] _houses = new HouseHandle[MaxHousesPerQuery];
+        private static readonly HouseHandle[] _windowEdgeHouses = new HouseHandle[MaxHousesPerQuery];
         private static readonly Dictionary<HousePlanData, WindowSpan[]> _windowSpansByPlan = new();
         private static HouseWindowSightPortals _active;
         private bool _loggedRegisteredLine;
@@ -203,7 +210,8 @@ namespace Zombera.Interiors
                     var max = plan.originLocal.z + (span + 1) * plan.cellSize - WindowEndInsetMeters;
                     if (max <= min) continue;
                     var sign = OutwardSign(plan, storey, line - 1, span, line, span);
-                    spans.Add(new WindowSpan(true, across, min, max, bottom, top, sign));
+                    var edgeIndex = storey == 0 ? HouseWallEdges.EdgeIndex(plan, true, line, span) : -1;
+                    spans.Add(new WindowSpan(true, across, min, max, bottom, top, sign, edgeIndex));
                 }
             }
         }
@@ -223,7 +231,8 @@ namespace Zombera.Interiors
                     var max = plan.originLocal.x + (span + 1) * plan.cellSize - WindowEndInsetMeters;
                     if (max <= min) continue;
                     var sign = OutwardSign(plan, storey, span, line - 1, span, line);
-                    spans.Add(new WindowSpan(false, across, min, max, bottom, top, sign));
+                    var edgeIndex = storey == 0 ? HouseWallEdges.EdgeIndex(plan, false, line, span) : -1;
+                    spans.Add(new WindowSpan(false, across, min, max, bottom, top, sign, edgeIndex));
                 }
             }
         }
@@ -272,6 +281,85 @@ namespace Zombera.Interiors
             var outside = instance.LocalToWorld(centre + outward);
             var centreWorld = instance.LocalToWorld(centre);
             return new PortalQuad(wa, wb, wc, wd, NormalizeOrZero(centreWorld - outside));
+        }
+
+        /// <summary>
+        ///     The ground-storey world quad for one baked plan edge, or false when that edge is not a window on
+        ///     this plan. Public because the shot gate lives in another assembly; the same span cache answers
+        ///     both sight and the shot, so the two cannot disagree about an opening's span or storey band.
+        /// </summary>
+        public static bool TryGetWindowQuad(HouseInstance instance, int edgeIndex, out PortalQuad quad)
+        {
+            quad = default;
+            if (instance == null || edgeIndex < 0) return false;
+
+            var plan = instance.Plan;
+            if (plan == null) return false;
+
+            var spans = GetWindowSpans(plan);
+            for (var i = 0; i < spans.Length; i++)
+            {
+                if (spans[i].EdgeIndex != edgeIndex) continue;
+                quad = ToWorldQuad(instance, spans[i]);
+                return quad.IsValid;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     True only when <paramref name="edgeIndex" /> is a Window edge on the registered plan whose footprint
+        ///     holds <paramref name="near" />, and the ray crosses that opening strictly inside it. The house is
+        ///     found through the same near-house query sight uses - no identity component and no scene scan, which
+        ///     keeps this callable from the gameplay assembly (the City assembly owns HouseIdentity and cannot be
+        ///     referenced back from Gameplay).
+        /// </summary>
+        public static bool TryRayCrossesWindow(
+            int edgeIndex, Vector3 near, Vector3 origin, Vector3 direction,
+            out PortalQuad quad, out float distance)
+        {
+            quad = default;
+            distance = 0f;
+            if (!TryFindWindowHouse(edgeIndex, near, out var instance)) return false;
+            if (!TryGetWindowQuad(instance, edgeIndex, out var candidate)) return false;
+            if (!candidate.TryRayIntersect(origin, direction, out var hitDistance)) return false;
+
+            quad = candidate;
+            distance = hitDistance;
+            return true;
+        }
+
+        /// <summary>
+        ///     The registered house whose footprint holds <paramref name="near" /> and whose ground-storey plan has
+        ///     a Window on <paramref name="edgeIndex" />. Null for every unresolved case, which makes the gate stop.
+        /// </summary>
+        private static bool TryFindWindowHouse(int edgeIndex, Vector3 near, out HouseInstance instance)
+        {
+            instance = null;
+            if (edgeIndex < 0) return false;
+
+            var count = HouseRegistry.FindHousesNear(near, WindowEdgeSearchRadiusMeters, _windowEdgeHouses);
+            for (var i = 0; i < count; i++)
+            {
+                var candidate = _windowEdgeHouses[i].Instance;
+                if (candidate == null || candidate.Plan == null) continue;
+                if (!candidate.ContainsWorld(near, WindowEdgeOwnerMarginMeters, out _)) continue;
+                if (!IsWindowEdge(candidate.Plan, edgeIndex)) continue;
+
+                instance = candidate;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsWindowEdge(HousePlanData plan, int edgeIndex)
+        {
+            if (!HouseWallEdges.TryDecode(plan, edgeIndex, out var vertical, out var line, out var span))
+                return false;
+
+            var kind = vertical ? plan.GetVEdge(0, line, span) : plan.GetHEdge(0, line, span);
+            return kind == HouseEdgeKind.Window;
         }
 
         private static Vector3 NormalizeOrZero(Vector3 value)
@@ -331,9 +419,10 @@ namespace Zombera.Interiors
             private readonly float _bottom;
             private readonly float _top;
             private readonly float _sign;
+            private readonly int _edgeIndex;
 
             public WindowSpan(bool vertical, float across, float alongMin, float alongMax, float bottom, float top,
-                float sign)
+                float sign, int edgeIndex)
             {
                 _vertical = vertical;
                 _across = across;
@@ -342,7 +431,11 @@ namespace Zombera.Interiors
                 _bottom = bottom;
                 _top = top;
                 _sign = sign;
+                _edgeIndex = edgeIndex;
             }
+
+            /// <summary>Ground-storey plan edge this span was built for, or -1 on an upper storey.</summary>
+            public int EdgeIndex => _edgeIndex;
 
             public bool Contains(Vector3 local)
             {
