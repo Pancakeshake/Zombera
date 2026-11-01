@@ -194,7 +194,12 @@ namespace Zombera.Characters
             // region materialisation); only the hold owner can re-assert it.
             EnforceAgentHoldBeforeRuntimeNavMesh();
 
-            switch (ResolveMovementTickState())
+            var movementTickState = ResolveMovementTickState();
+
+            // Death, knockback and input lock all stop the direct-drive tick: a seam assist must not keep its path.
+            if (movementTickState != MovementTickState.Active) AbortDirectSeamAssist();
+
+            switch (movementTickState)
             {
                 case MovementTickState.Dead:
                     ApplyDeadMovementState();

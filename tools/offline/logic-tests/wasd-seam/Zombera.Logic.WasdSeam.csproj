@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Zombera.Logic.WasdSeam</AssemblyName>
+    <RootNamespace>Zombera.LogicTests.WasdSeam</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The Unity-free decisions the direct-drive (WASD) seam assist asks: attempt, accept path, end. -->
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Controller\DirectSeamAssistMath.cs" Link="Linked\DirectSeamAssistMath.cs" />
+
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

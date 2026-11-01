@@ -57,6 +57,8 @@ namespace Zombera.Characters
             _hasDirectAimPoint = false;
             _hasDirectFacingDirection = false;
 
+            AbortDirectSeamAssist();
+
             if (_agent != null)
             {
                 _agent.updateRotation = true;
@@ -113,7 +115,11 @@ namespace Zombera.Characters
         private bool TryUpdateUsingDirectDrive()
         {
             if (!_isDirectDriving) return false;
-            if (_agent == null || !_agent.isOnNavMesh) return false;
+            if (_agent == null || !_agent.isOnNavMesh)
+            {
+                AbortDirectSeamAssist();
+                return false;
+            }
 
             PrepareAgentForDirectDrive();
 
@@ -122,6 +128,11 @@ namespace Zombera.Characters
                 ? _directDriveVelocity
                 : DirectMoveMath.EaseVelocity(_agent.velocity, _directDriveVelocity, directMoveAcceleration, dt);
             _directDriveSnapPending = false;
+
+            // A validated seam crossing hands the agent a real path for one crossing: let the NavMesh tick and the
+            // existing off-mesh-link traversal do the work instead of pushing the agent off the seam link.
+            if (TryUpdateDirectSeamAssist()) return false;
+
             _agent.velocity = easedVelocity;
 
             RotateForDirectDrive(easedVelocity);
@@ -151,6 +162,9 @@ namespace Zombera.Characters
 
         private void PrepareAgentForDirectDrive()
         {
+            // The assist handed a real path to the agent; resetting it here would abort the crossing.
+            if (_directSeamAssistActive) return;
+
             if (_agent.isStopped) _agent.isStopped = false;
             _agent.updateRotation = false;
 

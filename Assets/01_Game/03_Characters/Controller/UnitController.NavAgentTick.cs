@@ -37,19 +37,26 @@ namespace Zombera.Characters
             // NavMeshAgent handles its own movement; just track state and rotation.
             if (_agent == null || !_agent.isOnNavMesh) return false;
 
-            TryOpenClosedDoorOnPartialPath();
-            TryReportMovePathStatus();
+            // A direct seam assist owns this transient path: it is not a move order, so it must neither re-open a
+            // door nor report a path warning while it crosses.
+            if (!_directSeamAssistActive)
+            {
+                TryOpenClosedDoorOnPartialPath();
+                TryReportMovePathStatus();
+            }
 
             // A link crossing owns the agent: arrival/stall must not stop it mid-doorway or mid-seam.
             if (TryTraverseOffMeshLink()) return true;
 
-            if (TryHandleMoveArrival()) return true;
+            // Arrival and stall belong to a move order; the assist's transient crossing path is not one, and
+            // stopping it here would abandon the crossing short of the far side.
+            if (!_directSeamAssistActive && TryHandleMoveArrival()) return true;
 
             var hasRoute = _agent.pathPending || _agent.hasPath;
             var speed = _agent.velocity.magnitude;
             var velocityMoving = speed > 0.05f;
 
-            if (TryHandleAgentStall(hasRoute, velocityMoving)) return true;
+            if (!_directSeamAssistActive && TryHandleAgentStall(hasRoute, velocityMoving)) return true;
 
             var agentMoving = !_agent.isStopped && hasRoute && velocityMoving;
             IsMoving = agentMoving;

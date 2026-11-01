@@ -139,7 +139,7 @@ namespace Zombera.Characters
 
         private OffMeshLinkResolveReason ResolveOffMeshLinkBlockingReason()
         {
-            if (IsDirectDriving) return OffMeshLinkResolveReason.DirectControl;
+            if (_isDirectDriving && !_directSeamAssistActive) return OffMeshLinkResolveReason.DirectControl;
             if (!HasLiveNavMeshOrder()) return OffMeshLinkResolveReason.NoOrder;
             return _agent.isStopped ? OffMeshLinkResolveReason.Stopped : OffMeshLinkResolveReason.None;
         }

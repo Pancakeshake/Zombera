@@ -1,0 +1,98 @@
+[
+  {
+    "id": "speed-floor-removed",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "if (speed < Max(0f, minSpeedMetersPerSecond)) return false;",
+    "replace": "if (false) return false;"
+  },
+  {
+    "id": "heading-tolerance-removed",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "if (headingDot < minHeadingDot) return false;",
+    "replace": "if (false) return false;"
+  },
+  {
+    "id": "pushing-away-still-attempts",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "if (signedDistance < 0f) return false;",
+    "replace": "if (false) return false;"
+  },
+  {
+    "id": "trigger-distance-removed",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "if (signedDistance > trigger) return false;",
+    "replace": "if (false) return false;"
+  },
+  {
+    "id": "nearest-line-ignored",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "var useX = hasX && (!hasZ || signedX <= signedZ);",
+    "replace": "var useX = hasX;"
+  },
+  {
+    "id": "far-point-not-divided-by-heading",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "headingDot = Abs(direction);",
+    "replace": "headingDot = 1f;"
+  },
+  {
+    "id": "far-point-sign-flipped",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "var travel = (signedDistance + farPoint) / headingDot;",
+    "replace": "var travel = (signedDistance - farPoint) / headingDot;"
+  },
+  {
+    "id": "partial-path-accepted",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "if (!pathComplete) return false;",
+    "replace": "if (false) return false;"
+  },
+  {
+    "id": "near-side-far-point-accepted",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "if (sampledPastLineMeters < MinFarSideMeters) return false;",
+    "replace": "if (false) return false;"
+  },
+  {
+    "id": "detour-ratio-floor-removed",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "var ratio = maxDetourRatio > 1f ? maxDetourRatio : 1f;",
+    "replace": "var ratio = maxDetourRatio;"
+  },
+  {
+    "id": "detour-length-unchecked",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "return cornerPathLength <= straightDistance * ratio;",
+    "replace": "return true;"
+  },
+  {
+    "id": "end-under-a-link",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "if (input.IsOnOffMeshLink) return DirectSeamEndReason.None;",
+    "replace": "if (false) return DirectSeamEndReason.None;"
+  },
+  {
+    "id": "crossed-never-ends",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "if (input.PastLineMeters >= input.CrossedMeters) return DirectSeamEndReason.Crossed;",
+    "replace": "if (false) return DirectSeamEndReason.Crossed;"
+  },
+  {
+    "id": "reversed-input-ignored",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "if (input.PushDotNormal <= 0f) return DirectSeamEndReason.InputReversed;",
+    "replace": "if (false) return DirectSeamEndReason.InputReversed;"
+  },
+  {
+    "id": "timeout-ignored",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "if (input.ElapsedSeconds >= input.TimeoutSeconds) return DirectSeamEndReason.TimedOut;",
+    "replace": "if (false) return DirectSeamEndReason.TimedOut;"
+  },
+  {
+    "id": "lost-path-ignored",
+    "file": "01_Game/03_Characters/Controller/DirectSeamAssistMath.cs",
+    "find": "if (input.PathInvalid) return DirectSeamEndReason.PathInvalid;",
+    "replace": "if (false) return DirectSeamEndReason.PathInvalid;"
+  }
+]
