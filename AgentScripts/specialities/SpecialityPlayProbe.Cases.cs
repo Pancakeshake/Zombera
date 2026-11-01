@@ -1,7 +1,7 @@
-// SpecialityPlayProbe.Cases.cs - the probe's seven behavioural cases: day-one reads, rifle XP,
-// blade XP, improvised XP, bow (not driven), reload timing, swing stamina and swing speed. Each
-// case owns one report row; the coroutine driver lives in the primary file. Kept out of the primary
-// file for the 500-line rule.
+// SpecialityPlayProbe.Cases.cs - the probe's behavioural cases: day-one reads, rifle XP, blade XP,
+// improvised XP, bow (not driven), reload timing, swing stamina and swing speed. Each case owns one
+// report row; the coroutine driver lives in the primary file. reload.regrip and the Firearm-layer
+// sampling live in ReloadClip.cs. Kept out of the primary file for the 500-line rule.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -120,7 +120,8 @@ public static partial class SpecialityPlayProbe
         var pass = _meleeHits >= 3 && dBlades > 0f && Mathf.Abs(dBlades - dMelee) < 0.0001f &&
                    dBlunt == 0f && dStrength > 0f;
         SetRow(row, pass, "hits=" + _meleeHits + " dBlades=" + F(dBlades) + " dMelee=" + F(dMelee) +
-                          " dBlunt=" + F(dBlunt) + " dStrength=" + F(dStrength));
+                          " dBlunt=" + F(dBlunt) + " dStrength=" + F(dStrength) +
+                          " stop=" + _hammerStop + " refused=" + _hammerRefused + " topUps=" + _hammerTopUps);
     }
 
     private static IEnumerator CaseImprovised()
@@ -134,11 +135,13 @@ public static partial class SpecialityPlayProbe
         var keys = SpecialityKeys();
         var before = new float[keys.Length];
         for (var i = 0; i < keys.Length; i++) before[i] = _stats.GetStatExperience(keys[i]);
+        var meleeBefore = _stats.GetStatExperience(UnitStatKey.Melee);
         yield return WaitForZombie(HostileWaitSeconds);
         if (NearestZombie() == null) { SetRow(row, false, "no live hostile for the swing"); yield break; }
         yield return HammerMelee(3, MeleeCaseSeconds);
+        var dMelee = _stats.GetStatExperience(UnitStatKey.Melee) - meleeBefore;
         var deltas = new StringBuilder();
-        var pass = _meleeHits >= 3;
+        var pass = _meleeHits >= 3 && dMelee > 0f;
         for (var i = 0; i < keys.Length; i++)
         {
             var delta = _stats.GetStatExperience(keys[i]) - before[i];
@@ -146,7 +149,8 @@ public static partial class SpecialityPlayProbe
             if (i > 0) deltas.Append(", ");
             deltas.Append(keys[i]).Append('=').Append(F(delta));
         }
-        SetRow(row, pass, "hits=" + _meleeHits + " " + deltas);
+        SetRow(row, pass, "hits=" + _meleeHits + " dMelee=" + F(dMelee) + " " + deltas +
+                          " stop=" + _hammerStop + " refused=" + _hammerRefused + " topUps=" + _hammerTopUps);
     }
 
     private static void CaseBow()
@@ -185,10 +189,11 @@ public static partial class SpecialityPlayProbe
             var highFrame = _reloadMaxFrameDelta;
             var highServed = _reloadServedByTestSource;
             var highEvidence = ReloadEvidence();
+            var highSample = ReloadSampleText();
             if (high < 0f)
             {
                 SetRow(row, false, "TryReload(true) refused at Rifles 100: " + _reloadRefusal +
-                                   " [" + highEvidence + "]");
+                                   " [" + highEvidence + "] rifles100Sample(equipSameFrame)=" + highSample);
             }
             else
             {
@@ -199,6 +204,7 @@ public static partial class SpecialityPlayProbe
                 var lowFrame = _reloadMaxFrameDelta;
                 var lowServed = _reloadServedByTestSource;
                 var lowEvidence = ReloadEvidence();
+                var lowSample = ReloadSampleText();
                 var expectedHigh = 2.2f * 0.80f;
                 // The reload runs on Time.timeAsDouble and the coroutine sees its end up to a frame late,
                 // so each measurement gets two of its own slowest frames on top of the flat 5%.
@@ -208,9 +214,11 @@ public static partial class SpecialityPlayProbe
                 var lowOk = low >= 0f && Mathf.Abs(low - 2.2f) <= lowTolerance;
                 SetRow(row, highOk && lowOk && high < low && highServed && lowServed,
                     "rifles100=" + F(high) + "s expected=" + F(expectedHigh) + "s tol=" + F(highTolerance) +
-                    "s maxFrame=" + F(highFrame) + "s [" + highEvidence + "] rifles1=" + F(low) +
+                    "s maxFrame=" + F(highFrame) + "s [" + highEvidence + "]" +
+                    " rifles100Sample(equipSameFrame)=" + highSample + " rifles1=" + F(low) +
                     "s expected=2.200s tol=" + F(lowTolerance) + "s maxFrame=" + F(lowFrame) +
                     "s high<low=" + Bool(high < low) + " [" + lowEvidence + "]" +
+                    " rifles1Sample(noEquipBefore)=" + lowSample +
                     (low < 0f ? " lowRefused=" + _reloadRefusal : string.Empty));
             }
         }
@@ -231,6 +239,7 @@ public static partial class SpecialityPlayProbe
         _reloadClipFraction = -1f;
         _reloadMaxFrameDelta = 0f;
         _reloadRefusal = null;
+        ResetReloadClipSample();
         var sourceBefore = _weapon.AmmoSource;
         var sourceRoundsBefore = TestSourceRounds();
         _reloadSourceBefore = SourceName(sourceBefore);
@@ -247,10 +256,16 @@ public static partial class SpecialityPlayProbe
         {
             yield return null;
             _reloadMaxFrameDelta = Mathf.Max(_reloadMaxFrameDelta, Time.deltaTime);
+            SampleReloadFrame();
         }
         _reloadSeconds = (float)(Time.timeAsDouble - started);
-        _reloadClipFraction = ReadFirearmClipFraction();
+        // The loop sees the timer end on the frame AFTER its last yield, so that frame is sampled too.
+        SampleReloadFrame();
+        var timerEnd = started + _reloadSeconds;
+        // The exit crossfade must land before the next reload starts; a timeout has no arms-back wait.
+        var completed = !_weapon.IsReloading;
         MeasureReloadAfter(sourceBefore, sourceRoundsBefore);
+        if (completed && _reloadReloadSeen) yield return WaitFirearmArmsBack(timerEnd);
         if (_weapon.IsReloading) _reloadRefusal = "timed out still reloading after " + F(_reloadSeconds) + "s";
     }
 
@@ -291,52 +306,6 @@ public static partial class SpecialityPlayProbe
         return "hasFirearm=" + Bool(_weapon.HasFirearmEquipped) + " reloading=" + Bool(_weapon.IsReloading) +
                " loaded=" + _weapon.LoadedRounds + "/" + _weapon.MagazineSize +
                " reserve=" + _weapon.ReserveRounds + " ledger=" + ledger;
-    }
-
-    /// <summary>How far through its clip the Firearm layer is, read when the hand regrips (reload end).</summary>
-    private static float ReadFirearmClipFraction()
-    {
-        if (_animator == null) return -1f;
-
-        var layer = _animator.GetLayerIndex("Firearm");
-        return layer < 0 ? -1f : _animator.GetCurrentAnimatorStateInfo(layer).normalizedTime;
-    }
-
-    /// <summary>
-    ///     Measure only, but never a PASS without a measurement: the left hand regrips when the reload
-    ///     timer ends and the clip does not follow the timer, so the row reports the clip fraction at that
-    ///     moment for the Glock, the shortest reload. seconds=-1 or clip=-1 is a FAIL.
-    /// </summary>
-    private static IEnumerator CaseReloadRegrip()
-    {
-        var row = AddRow("reload.regrip", "measure only: Glock clip fraction at regrip, Pistols 1 and 100");
-        var equip = Equip(GlockItemPath, "Glock");
-        if (equip != null) { SetRow(row, false, "NOT RUN: " + equip); yield break; }
-        CancelActiveReload();
-        var original = CaptureAmmo();
-        if (!original.Valid) { SetRow(row, false, "no firearm ammo state to snapshot"); yield break; }
-
-        var actual = new StringBuilder();
-        var pass = true;
-        try
-        {
-            foreach (var level in new[] { 1, 100 })
-            {
-                _stats.SetStat(UnitStatKey.Pistols, level);
-                if (!PrepareReloadSource(original, 100)) { pass = false; actual.Append("no test ammo source; "); continue; }
-                yield return ReloadOnce();
-                if (_reloadSeconds < 0f || _reloadClipFraction < 0f || !_reloadServedByTestSource) pass = false;
-                actual.Append("pistols").Append(level).Append(": seconds=").Append(F(_reloadSeconds))
-                    .Append(" clip=").Append(F(_reloadClipFraction)).Append(" [").Append(ReloadEvidence()).Append(']');
-                if (_reloadRefusal != null) actual.Append(" refused=").Append(_reloadRefusal);
-                actual.Append("; ");
-            }
-            SetRow(row, pass, actual.ToString());
-        }
-        finally
-        {
-            RestoreAmmoState(original);
-        }
     }
 
     private sealed class ProbeAmmoSource : IAmmoSource

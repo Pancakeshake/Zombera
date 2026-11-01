@@ -13,6 +13,7 @@ $outDir = Join-Path $root 'artifacts\combat-specialities\slot\deploy'
 $names = @(
     'SpecialityPlayProbe.cs',
     'SpecialityPlayProbe.Cases.cs',
+    'SpecialityPlayProbe.ReloadClip.cs',
     'SpecialityPlayProbe.Arena.cs',
     'SpecialityPlayProbe.Restore.cs',
     'SpecialityPlayProbe.Report.cs'

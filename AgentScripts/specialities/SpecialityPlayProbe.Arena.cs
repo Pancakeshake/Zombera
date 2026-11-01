@@ -234,20 +234,48 @@ public static partial class SpecialityPlayProbe
         _weapon.TryFireAt(aim, false);
     }
 
+    // Why the last HammerMelee stopped, and what it took to get there. A short hit count is reported
+    // with its reason instead of looking like a silent failure: "wanted" means it reached the asked-for
+    // hits, "deadline" ran out of case time, "noHostile" had no live zombie even after a top-up.
+    private static string _hammerStop;
+    private static int _hammerRefused, _hammerTopUps;
+
+    /// <summary>
+    ///     Swings up to <paramref name="wanted" /> times before the deadline. A missing hostile triggers
+    ///     one arena top-up and a wait capped so it cannot pass the deadline, and gives up only when there
+    ///     is still no hostile; refused requests and top-ups are counted for the row's diagnostic text.
+    /// </summary>
     private static IEnumerator HammerMelee(int wanted, float timeout)
     {
         _meleeHits = 0;
         _meleeHitPending = false;
+        _hammerStop = "wanted";
+        _hammerRefused = 0;
+        _hammerTopUps = 0;
         var deadline = Time.time + timeout;
-        while (_meleeHits < wanted && Time.time < deadline)
+        while (_meleeHits < wanted)
         {
             KeepAlive();
+            if (Time.time >= deadline) { _hammerStop = "deadline"; yield break; }
             var target = NearestZombie();
-            if (target == null) break;
+            if (target == null)
+            {
+                _hammerTopUps++;
+                EnsureHostiles();
+                yield return WaitForZombie(Mathf.Max(0f, deadline - Time.time));
+                if (NearestZombie() == null) { _hammerStop = "noHostile"; yield break; }
+                continue;
+            }
             if (_manager.IsUnitSwinging(_player)) { yield return null; continue; }
             _stats.SetStamina(_stats.MaxStamina);
             _meleeHitPending = true;
-            if (!_manager.TryRequestSwing(_player, target)) { _meleeHitPending = false; yield return null; continue; }
+            if (!_manager.TryRequestSwing(_player, target))
+            {
+                _hammerRefused++;
+                _meleeHitPending = false;
+                yield return null;
+                continue;
+            }
             yield return WaitSwingDone();
         }
     }

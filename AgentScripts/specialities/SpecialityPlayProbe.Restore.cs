@@ -73,6 +73,7 @@ public static partial class SpecialityPlayProbe
         DestroyZombies();
         Unsubscribe();
         if (_player != null) WarpOrPlace(_player, _originalPosition);
+        _restoreRan = true;
     }
 
     /// <summary>

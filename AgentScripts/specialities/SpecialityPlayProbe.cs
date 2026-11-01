@@ -33,10 +33,12 @@ public static partial class SpecialityPlayProbe
     private const string RunLabel = "speciality-play";
     private const int SettleSeconds = 5, ZombieCount = 6, MinimumZombies = 3;
     private const float ZombieRadius = 5f, ArenaMargin = 3f, SquadMoveRadius = 25f, MoveRadius = 2f;
-    // Deadline budget: hostile waits 5 x 4 s, rifle 8 s, two melee cases 10 s each, two reload cases
-    // 4 s x 2 each, swing.speed hit wait 3 s, two stamina swing retries 3 s each = 73 s of explicit
-    // deadlines. Joining can take ~84 s and the operator's wrapper stops 250 s after arm, so the case
-    // total must stay well under 120 s and leave room for the swing clips (which have no deadline of their own).
+    // Deadline budget: hostile waits 5 x 4 s, rifle 8 s, two melee cases 10 s each, six reload
+    // measurements 4 s each (reload x2, reload.regrip x4), six 1 s arms-back waits (one per ReloadOnce),
+    // the three 0.5 s reload.regrip settles, swing.speed hit wait 3 s, two stamina swing retries 3 s
+    // each = 88.5 s of explicit deadlines. Joining can take ~84 s and the operator's wrapper stops
+    // 250 s after arm, so the case total must stay well under 120 s and leave room for the swing clips
+    // (which have no deadline of their own).
     private const float HostileWaitSeconds = 4f, RifleWindowSeconds = 8f, MeleeCaseSeconds = 10f;
     private const float ReloadTimeoutSeconds = 4f, SwingHitWaitSeconds = 3f, SwingRetrySeconds = 3f;
     private const int Bearings = 12, MoveOffsets = 8;
@@ -80,6 +82,9 @@ public static partial class SpecialityPlayProbe
     private static Vector3 _originalPosition;
     private static bool _running, _done, _statsRestored, _weaponRestored, _outbreakRestored;
     private static bool _ammoRestored, _outbreakCaptured, _subscribed, _recordingWeaponHits;
+    // A restore that ran must not be repeated by Stop: a second restore of a player who started
+    // empty-handed would re-run Unequip (false with no binding) and turn a good restore into a FAIL.
+    private static bool _restoreRan;
     private static int _outbreakStartDay = -1, _dayNumber = -1, _exceptionCount, _meleeHits, _weaponHits, _spawnedZombies;
     private static bool _meleeHitPending, _hitPending, _hitSeen, _captureWindup;
     private static float _windupTime, _hitTime, _windupSeconds, _windupSpeed, _windupHitAt, _attackSpeed;
@@ -182,6 +187,7 @@ public static partial class SpecialityPlayProbe
         _running = true;
         _done = false;
         _statsRestored = _weaponRestored = _outbreakRestored = _ammoRestored = _autoEngageRestored = false;
+        _restoreRan = false;
         _spawnedZombies = _spawnedByWave = _spawnedByFallback = 0;
         _zombieType = null;
         _activeReloadSnapshot = null;
@@ -214,7 +220,8 @@ public static partial class SpecialityPlayProbe
         if (!_running && !_done && TryForwardToLive("Stop", out var live)) return live;
         if (_running && _player != null && _routine != null) _player.StopCoroutine(_routine);
         _routine = null;
-        Restore();
+        // A completed run already restored; keep its result. A stopped mid-run has not, so restore now.
+        if (!_restoreRan) Restore();
         _running = false;
         _done = true;
         return "STOPPED " + Summary() + " harness=" + PlayTestHarness.Abort();
