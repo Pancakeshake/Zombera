@@ -77,7 +77,7 @@ namespace Zombera.UI.SettingsV2
                 var readOnlyControl = control.GetComponentInChildren<SettingsSegmentedControl>(true);
                 if (readOnlyControl != null)
                 {
-                    readOnlyControl.Configure(new List<string> { data.ValueText }, 0);
+                    readOnlyControl.ConfigureReadOnly(data.ValueText);
                     return;
                 }
 

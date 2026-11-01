@@ -6,6 +6,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UI;
 using Zombera.UI.SettingsV2;
 using Zombera.Systems;
 using Zombera.UI.Menus;
@@ -262,6 +263,64 @@ namespace Zombera.Tests.Menus
             Assert.IsNotNull(field.objectReferenceValue,
                 "PauseMenuController.settingsPanel must point at the nested settings page");
             Assert.IsInstanceOf<SettingsPageController>(field.objectReferenceValue);
+        }
+
+        [Test]
+        public void ReadOnlySegmentedValueIsNeutralAndNotClickable()
+        {
+            var root = new GameObject("SettingsSegmentedControlTest", typeof(RectTransform));
+            try
+            {
+                var textType = Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro");
+                Assert.IsNotNull(textType, "Unity.TextMeshPro must be loaded for this test");
+
+                var container = new GameObject("Segments", typeof(RectTransform));
+                container.transform.SetParent(root.transform, false);
+
+                var template = new GameObject("SegmentTemplate", typeof(RectTransform), typeof(Button), typeof(Image));
+                template.transform.SetParent(container.transform, false);
+
+                var templateLabel = new GameObject("Label", typeof(RectTransform));
+                templateLabel.transform.SetParent(template.transform, false);
+                templateLabel.AddComponent(textType);
+
+                var control = root.AddComponent<SettingsSegmentedControl>();
+                var serialized = new SerializedObject(control);
+                var containerField = serialized.FindProperty("_container");
+                var templateField = serialized.FindProperty("_segmentTemplate");
+                Assert.IsNotNull(containerField);
+                Assert.IsNotNull(templateField);
+
+                containerField.objectReferenceValue = container.GetComponent<RectTransform>();
+                templateField.objectReferenceValue = template.GetComponent<Button>();
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+
+                // ConfigureReadOnly rebuilds once; a second Configure call would defer-destroy this segment.
+                control.ConfigureReadOnly("E");
+
+                var segment = container.transform.Find("Segment0");
+                Assert.IsNotNull(segment, "ConfigureReadOnly should create one visible segment");
+
+                var button = segment.GetComponent<Button>();
+                var image = segment.GetComponent<Image>();
+                var label = segment.GetComponentInChildren(textType, true);
+                Assert.IsNotNull(button);
+                Assert.IsNotNull(image);
+                Assert.IsNotNull(label);
+
+                var textProperty = textType.GetProperty("text", BindingFlags.Public | BindingFlags.Instance);
+                Assert.IsNotNull(textProperty, "TextMeshProUGUI.text was not found");
+                var selectedFill = serialized.FindProperty("_selectedFill").colorValue;
+
+                Assert.AreEqual("E", (string)textProperty.GetValue(label));
+                Assert.IsFalse(button.enabled, "a read-only value must take no click or hover");
+                Assert.AreNotEqual(selectedFill, image.color,
+                    "a read-only value must not wear the selected-choice fill");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
         }
 
         private static List<Guid> BindingIds(InputActionMap map)

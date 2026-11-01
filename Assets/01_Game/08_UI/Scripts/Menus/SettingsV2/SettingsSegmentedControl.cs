@@ -68,6 +68,26 @@ namespace Zombera.UI.SettingsV2
             SetValueWithoutNotify(selected);
         }
 
+        /// <summary>
+        ///     Shows one read-only value: a read-only value is not a choice, so it uses the neutral colours and
+        ///     takes no click, hover or tint.
+        /// </summary>
+        public void ConfigureReadOnly(string text)
+        {
+            Configure(new List<string> { text }, 0);
+            if (_segments.Count != 1) return;
+
+            var segment = _segments[0];
+
+            var image = segment.GetComponent<Image>();
+            if (image != null) image.color = _normalFill;
+
+            var label = segment.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (label != null) label.color = _normalText;
+
+            segment.enabled = false;
+        }
+
         /// <summary>Applies a stored value without reporting it as a player edit.</summary>
         public void SetValueWithoutNotify(int index)
         {
