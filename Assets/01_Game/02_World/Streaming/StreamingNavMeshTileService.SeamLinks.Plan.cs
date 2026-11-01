@@ -52,6 +52,36 @@ namespace Zombera.World
         }
 
         /// <summary>
+        ///     Height tolerance for one seam station: the fixed allowance, widened by however much the terrain
+        ///     itself rises across the same two sampled points, and never beyond what the bake's maximum slope
+        ///     allows over that span.
+        /// </summary>
+        /// <remarks>
+        ///     A fixed tolerance cannot tell a hillside from a roof, bridge or ledge. On a hillside the terrain
+        ///     rises with the mesh, so the two sides' NavMesh heights legitimately differ; on a structure the
+        ///     mesh rises while the terrain underneath does not. <paramref name="terrainDeltaMeters" /> is the
+        ///     terrain's own rise across the station, and <paramref name="marginMeters" /> is the only slack
+        ///     above it. The result is capped at <c>span * tan(maxSlope) + margin</c>, so a mesh rise beyond
+        ///     what the bake calls walkable is still refused even when the terrain also rises.
+        ///     <paramref name="baseToleranceMeters" /> keeps the previous fixed rule working for flat ground:
+        ///     a station at or below it is accepted regardless of the terrain term.
+        /// </remarks>
+        public static float MaxHeightDeltaForStation(
+            float terrainDeltaMeters,
+            float slopeSpanMeters,
+            float maxSlopeDegrees,
+            float marginMeters,
+            float baseToleranceMeters)
+        {
+            var terrainAllowance = Math.Abs(terrainDeltaMeters) + marginMeters;
+
+            var slopeRadians = maxSlopeDegrees * (float)Math.PI / 180f;
+            var slopeCap = (slopeSpanMeters > 0f ? slopeSpanMeters * (float)Math.Tan(slopeRadians) : 0f) + marginMeters;
+
+            return Math.Max(baseToleranceMeters, Math.Min(terrainAllowance, slopeCap));
+        }
+
+        /// <summary>
         ///     Incremental run/segment planner for one edge.
         /// </summary>
         /// <remarks>

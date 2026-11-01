@@ -1,0 +1,32 @@
+[
+  {
+    "id": "tolerance-ignores-terrain",
+    "file": "01_Game/02_World/Streaming/StreamingNavMeshTileService.SeamLinks.Plan.cs",
+    "find": "return Math.Max(baseToleranceMeters, Math.Min(terrainAllowance, slopeCap));",
+    "replace": "return baseToleranceMeters;"
+  },
+  {
+    "id": "tolerance-no-slope-cap",
+    "file": "01_Game/02_World/Streaming/StreamingNavMeshTileService.SeamLinks.Plan.cs",
+    "find": "return Math.Max(baseToleranceMeters, Math.Min(terrainAllowance, slopeCap));",
+    "replace": "return Math.Max(baseToleranceMeters, terrainAllowance);"
+  },
+  {
+    "id": "tolerance-sign-of-terrain",
+    "file": "01_Game/02_World/Streaming/StreamingNavMeshTileService.SeamLinks.Plan.cs",
+    "find": "var terrainAllowance = Math.Abs(terrainDeltaMeters) + marginMeters;",
+    "replace": "var terrainAllowance = terrainDeltaMeters + marginMeters;"
+  },
+  {
+    "id": "tolerance-degrees-not-radians",
+    "file": "01_Game/02_World/Streaming/StreamingNavMeshTileService.SeamLinks.Plan.cs",
+    "find": "var slopeRadians = maxSlopeDegrees * (float)Math.PI / 180f;",
+    "replace": "var slopeRadians = maxSlopeDegrees;"
+  },
+  {
+    "id": "planner-back-to-fixed-075",
+    "file": "01_Game/02_World/Streaming/StreamingNavMeshTileService.SeamLinks.Plan.cs",
+    "find": "if (!sidesValid || Math.Abs(aY - bY) > maxHeightDelta)",
+    "replace": "if (!sidesValid || Math.Abs(aY - bY) > 0.75f)"
+  }
+]

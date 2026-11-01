@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Zombera.Logic.SeamSlope</AssemblyName>
+    <RootNamespace>Zombera.LogicTests.SeamSlope</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Pure planner + the terrain-aware station height rule. No UnityEngine dependency. -->
+    <Compile Include="$(AssetsDir)01_Game\02_World\Streaming\StreamingNavMeshTileService.SeamLinks.Plan.cs" Link="Linked\StreamingNavMeshTileService.SeamLinks.Plan.cs" />
+
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

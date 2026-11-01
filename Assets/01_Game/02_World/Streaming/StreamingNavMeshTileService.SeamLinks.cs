@@ -53,11 +53,20 @@ namespace Zombera.World
         [Min(0.5f)]
         private float seamLinkMaxWidthMeters = 16f;
 
-        [Tooltip("Reject a station when the two sides' NavMesh heights differ by more than this. Default 0.75 " +
-                 "matches the bake's agentClimb.")]
+        [Tooltip("Fixed height tolerance for one seam station, kept as the flat-ground allowance. Above it a " +
+                 "station is accepted only when the terrain itself rises across the station by about as much " +
+                 "(plus a 0.3 m margin). Default 0.75 matches the bake's agentClimb. The stored value is " +
+                 "clamped to at most 0.75, so a scene value cannot widen the flat-ground allowance.")]
         [SerializeField]
         [Min(0.05f)]
         private float seamLinkMaxHeightDeltaMeters = 0.75f;
+
+        // The bake's agentSlope, the slack allowed above the terrain's own rise across a station, and the
+        // largest base tolerance the rule will accept. The station tolerance is derived from these in code;
+        // only the base tolerance above is serialized.
+        private const float SeamLinkBakeMaxSlopeDegrees = 45f;
+        private const float SeamLinkHeightMarginMeters = 0.3f;
+        private const float SeamLinkMaxBaseHeightDeltaMeters = 0.75f;
 
         [Tooltip("Maximum seam stations sampled per frame across all queued edges. An edge is about 1000 " +
                  "stations, so the work is spread over several frames.")]
@@ -122,6 +131,13 @@ namespace Zombera.World
             public int StationCount;
             public int NextStation;
             public int CreatedLinkCount;
+
+            /// <summary>
+            ///     Horizontal span between a station's two sampled endpoints (2 * inset). A station's height cap
+            ///     is what the bake's maximum slope allows over this span.
+            /// </summary>
+            public float SlopeSpanMeters;
+
             public Terrain TerrainA;
             public Terrain TerrainB;
             public readonly SeamLinkRunPlanner Planner = new();
@@ -232,6 +248,7 @@ namespace Zombera.World
                 AlongEnd = alongEnd,
                 SampleStep = step,
                 StationCount = Mathf.Max(2, Mathf.FloorToInt(length / step) + 1),
+                SlopeSpanMeters = 2f * Mathf.Max(0.05f, seamLinkInsetMeters),
                 TerrainA = a.Terrain,
                 TerrainB = b.Terrain
             };
@@ -325,7 +342,7 @@ namespace Zombera.World
             {
                 var index = job.NextStation++;
                 var along = Mathf.Min(job.AlongStart + index * job.SampleStep, job.AlongEnd);
-                var valid = TrySampleSeamStation(job, along, out var aY, out var bY);
+                var valid = TrySampleSeamStation(job, along, out var aY, out var bY, out var terrainDelta);
 
                 job.Planner.AddStation(
                     index,
@@ -333,7 +350,14 @@ namespace Zombera.World
                     valid,
                     valid ? aY : 0f,
                     valid ? bY : 0f,
-                    seamLinkMaxHeightDeltaMeters,
+                    valid
+                        ? MaxHeightDeltaForStation(
+                            terrainDelta,
+                            job.SlopeSpanMeters,
+                            SeamLinkBakeMaxSlopeDegrees,
+                            SeamLinkHeightMarginMeters,
+                            Mathf.Clamp(seamLinkMaxHeightDeltaMeters, 0.05f, SeamLinkMaxBaseHeightDeltaMeters))
+                        : 0f,
                     seamLinkMaxWidthMeters);
 
                 used++;
@@ -344,10 +368,12 @@ namespace Zombera.World
 
         // ---------------------------------------------------------------- sampling
 
-        private bool TrySampleSeamStation(SeamEdgeJob job, float along, out float aY, out float bY)
+        private bool TrySampleSeamStation(SeamEdgeJob job, float along, out float aY, out float bY,
+            out float terrainDelta)
         {
             aY = 0f;
             bY = 0f;
+            terrainDelta = 0f;
 
             var inset = Mathf.Max(0.05f, seamLinkInsetMeters);
             var aX = job.ConstantX ? job.EdgeCoord - inset : along;
@@ -359,6 +385,10 @@ namespace Zombera.World
             var snapRadius = Mathf.Max(0.05f, seamLinkSnapRadiusMeters);
             var aPoint = new Vector3(aX, TerrainHeight(job.TerrainA, aX, aZ), aZ);
             var bPoint = new Vector3(bX, TerrainHeight(job.TerrainB, bX, bZ), bZ);
+
+            // Free: both terrain heights are already sampled for the query origins, so the station's terrain
+            // rise costs no extra Terrain.SampleHeight call next to the two NavMesh samples below.
+            terrainDelta = Mathf.Abs(bPoint.y - aPoint.y);
 
             if (!NavMesh.SamplePosition(aPoint, out var hitA, snapRadius, filter)) return false;
             if (!NavMesh.SamplePosition(bPoint, out var hitB, snapRadius, filter)) return false;
