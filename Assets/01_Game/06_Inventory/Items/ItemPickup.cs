@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Characters;
+using Zombera.Core;
 
 #endregion
 
@@ -82,6 +83,16 @@ namespace Zombera.Inventory
             if (inventory == null || itemDefinition == null) return false;
 
             if (!inventory.AddItem(itemDefinition, Mathf.Max(1, quantity))) return false;
+
+            // One pickup event at the transfer choke point. It is deliberately not ContainerLootedEvent:
+            // a picked-up item is not a looted container and must not be counted as one.
+            CoreEventBus.PublishGlobal(new ItemPickedUpEvent
+            {
+                ItemId = itemDefinition.itemId,
+                Quantity = Mathf.Max(1, quantity),
+                Position = transform.position,
+                LooterObject = inventory.gameObject
+            });
 
             if (destroyOnPickup)
                 Destroy(gameObject);

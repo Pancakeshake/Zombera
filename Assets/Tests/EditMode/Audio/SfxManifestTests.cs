@@ -45,7 +45,20 @@ namespace Zombera.Audio.Tests
             });
         }
 
+        [Test]
+        public void Manifest_LootAndBuildCuesKeepTheThirtyMetreMargin()
+        {
+            // v3o: Loot.Pickup is newly 3D-hooked and was 25 m; the task's 3D rule lifts it to 30 m.
+            // Build.Place already holds 30 m so the next slot that hooks placement inherits the value.
+            AssertCuesClearDistance(new[] { "Loot.Pickup", "Build.Place" }, 30f);
+        }
+
         private static void AssertCuesClearFarthestNormalCameraDistance(string[] cues)
+        {
+            AssertCuesClearDistance(cues, MaxCameraDistanceMeters);
+        }
+
+        private static void AssertCuesClearDistance(string[] cues, float minimum)
         {
             var manifest = ReadManifestText();
             var below = new List<string>();
@@ -60,12 +73,12 @@ namespace Zombera.Audio.Tests
                 }
 
                 var maxDistance = float.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
-                if (maxDistance < MaxCameraDistanceMeters)
+                if (maxDistance < minimum)
                     below.Add(cue + ": " + maxDistance.ToString(CultureInfo.InvariantCulture) + " m");
             }
 
             Assert.That(below, Is.Empty,
-                "maxDistance below the farthest normal camera distance (" + MaxCameraDistanceMeters + " m):\n" +
+                "maxDistance below " + minimum.ToString(CultureInfo.InvariantCulture) + " m:\n" +
                 string.Join("\n", below));
         }
 

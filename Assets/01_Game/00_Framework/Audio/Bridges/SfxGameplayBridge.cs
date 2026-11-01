@@ -46,6 +46,7 @@ namespace Zombera.Audio
         private void Update()
         {
             TickWeather();
+            TickUiClick();
             if (_busSubscribed && _clock != null) return;
             if (Time.time < _nextResolveTime) return;
             _nextResolveTime = Time.time + 1f;
@@ -81,6 +82,7 @@ namespace Zombera.Audio
             SubscribeDirectControl(_bus);
             SubscribeStealth(_bus);
             SubscribeWeapons(_bus);
+            SubscribeUiLootBuild(_bus);
             _busSubscribed = true;
         }
 
@@ -106,6 +108,7 @@ namespace Zombera.Audio
                 UnsubscribeDirectControl(_bus);
                 UnsubscribeStealth(_bus);
                 UnsubscribeWeapons(_bus);
+                UnsubscribeUiLootBuild(_bus);
             }
 
             if (_worldSubscribed)

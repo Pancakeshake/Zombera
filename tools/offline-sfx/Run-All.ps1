@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h, v3i, v3j, v3k, v3l, v3m, v3n, live, v3f-live, v3fj).
+    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h, v3i, v3j, v3k, v3l, v3m, v3n, v3o, live, v3f-live, v3fj).
     No Unity, no dotnet test.
 
       -Stage v1 (default) reads artifacts\sfx\stage; -Stage v2a reads stage-v2a; -Stage v2b reads stage-v2b;
@@ -34,6 +34,10 @@
       -Stage v3n reads stage-v3n (current live audio folders + maxDistance 30 m on the three stealth cues,
       manifest value patch and the sibling range test) and points ZOMBERA_SFX_MAPPING at stage-v3n\mapping.md
       (52 rows). It compiles asmdef-strict and compile-checks AgentScripts\sfx (incl. StealthSfxProbe.cs).
+      -Stage v3o reads stage-v3o (current live audio folders + the UiLootBuild bridge partial, ItemPickup's one
+      loot event, Loot.Pickup maxDistance 30 and the hook/range tests) and points ZOMBERA_SFX_MAPPING at
+      stage-v3o\mapping.md (52 rows). It compiles asmdef-strict and compile-checks AgentScripts\sfx
+      (incl. UiLootBuildSfxProbe.cs).
       -Stage live compiles and tests the CURRENT live Assets\...\Audio folders as-is (no patches), with
       ZOMBERA_SFX_MAPPING unset (the manifest test then reads the live 41-row artifacts\sfx\mapping.md).
       -Stage v3f-live copies the CURRENT live Audio, Editor\Audio and Tests\EditMode\Audio folders into
@@ -76,7 +80,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'live', 'v3f-live', 'v3fj', 'asmdef-control')] [string]$Stage = 'v1',
+    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'live', 'v3f-live', 'v3fj', 'asmdef-control')] [string]$Stage = 'v1',
     [string]$RunRootOverride = '',
     [switch]$BreakTestsAsmdef,
     [switch]$BreakBridgesWeaponAsmdef
@@ -91,7 +95,7 @@ $unityDataRoot = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Data'
 
 # Reference mode per stage. Strict = only the references the assembly's own .asmdef lists.
 # Frozen stages keep the legacy wide lists they were authored and verified against.
-$strictStages = @('live', 'v3f-live', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3fj', 'asmdef-control')
+$strictStages = @('live', 'v3f-live', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'v3fj', 'asmdef-control')
 $legacyStages = @('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h')
 $useAsmdefStrict = $strictStages -contains $Stage
 if (-not $useAsmdefStrict -and -not ($legacyStages -contains $Stage)) {
@@ -147,6 +151,12 @@ elseif ($Stage -eq 'v3n') {
     $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3n'
     $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
         Join-Path $repoRoot 'artifacts\sfx\runs\v3n'
+    }
+}
+elseif ($Stage -eq 'v3o') {
+    $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3o'
+    $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+        Join-Path $repoRoot 'artifacts\sfx\runs\v3o'
     }
 }
 elseif ($Stage -eq 'live') {
@@ -342,7 +352,8 @@ function Initialize-LiveSfxSnapshot([string]$RepoRootPath, [string]$SnapshotRoot
 
 # v3i/live: compile-check every AgentScripts\sfx\*.cs, one build per file. A run_script body (top-level
 # statements, no type declaration) is compiled inside a generated method, exactly as run_script wraps it.
-function Invoke-AgentSfxProbeAllBuilds([string]$StageRootPath, [string]$BuildRootPath, [string]$ProbeLogRoot) {
+function Invoke-AgentSfxProbeAllBuilds([string]$StageRootPath, [string]$BuildRootPath, [string]$ProbeLogRoot,
+    [string]$ItemPickupEvent = 'false', [string[]]$SkipFiles = @()) {
     $project = Join-Path $compileRoot 'probeall\Zombera.Audio.ProbeAll.csproj'
     $generatedDir = Join-Path $BuildRootPath 'probeall\generated'
     New-Item -ItemType Directory -Force -Path $generatedDir, $ProbeLogRoot | Out-Null
@@ -351,6 +362,12 @@ function Invoke-AgentSfxProbeAllBuilds([string]$StageRootPath, [string]$BuildRoo
     $allOk = $true
     $sourceDir = Join-Path $repoRoot 'AgentScripts\sfx'
     foreach ($file in @(Get-ChildItem $sourceDir -Filter *.cs | Sort-Object Name)) {
+        if ($SkipFiles -contains $file.Name) {
+            Write-Host ("PROBE {0} SKIPPED (names types that exist only in its own stage)" -f $file.Name) `
+                -ForegroundColor DarkYellow
+            continue
+        }
+
         $text = [System.IO.File]::ReadAllText($file.FullName)
         $source = $file.FullName
         $label = $file.Name
@@ -368,7 +385,8 @@ function Invoke-AgentSfxProbeAllBuilds([string]$StageRootPath, [string]$BuildRoo
 
         Write-Host ("PROBE {0}" -f $label) -ForegroundColor Cyan
         $buildArgs = @('build', $project, '-nologo', '-v:m', "-p:SfxStageRoot=$StageRootPath",
-            "-p:SfxBuildRoot=$BuildRootPath", "-p:SfxProbeAllSource=$source")
+            "-p:SfxBuildRoot=$BuildRootPath", "-p:SfxProbeAllSource=$source",
+            "-p:SfxItemPickupEvent=$ItemPickupEvent")
         $output = & dotnet @buildArgs 2>&1
         $buildExit = $LASTEXITCODE
         $output | Set-Content -Path (Join-Path $ProbeLogRoot ($file.BaseName + '.build.log')) -Encoding UTF8
@@ -458,7 +476,7 @@ elseif ($Stage -eq 'v3k') {
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     $env:ZOMBERA_SFX_MAPPING = Join-Path $repoRoot 'artifacts\sfx\stage-v3k\mapping.md'
 }
-elseif ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h' -or $Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n') {
+elseif ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h' -or $Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o') {
     $env:ZOMBERA_SFX_MANIFEST = Join-Path $stageRoot 'Assets\Editor\Audio\sfx-manifest.json'
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     $env:ZOMBERA_SFX_MAPPING = Join-Path $stageRoot 'mapping.md'
@@ -475,9 +493,23 @@ New-Item -ItemType Directory -Force -Path $buildRoot | Out-Null
 $assembliesRoot = if ($useAsmdefStrict) { Join-Path $buildRoot 'strict' } else { $buildRoot }
 
 $strictPlan = @()
+$itemPickupEvent = 'false'
 if ($useAsmdefStrict) {
+    # v3o adds ItemPickedUpEvent to Zombera.Gameplay. The live DLL predates it, so the strict Bridges
+    # project compiles the real event source until a Unity compile puts the type in the DLL.
+    $extraCompileByAssembly = @{}
+    if ($Stage -eq 'v3o') {
+        $liveGameplayDll = Join-Path $repoRoot 'Library\ScriptAssemblies\Zombera.Gameplay.dll'
+        if (-not (Test-AssemblyTypeName $liveGameplayDll 'ItemPickedUpEvent')) {
+            $itemPickupEvent = 'true'
+            $extraCompileByAssembly['Zombera.Audio.Bridges'] = @(
+                (Join-Path $stageRoot 'Assets\01_Game\06_Inventory\Items\ItemPickedUpEvent.cs'))
+        }
+    }
+
     $strictPlan = @(New-AsmdefStrictProjects -StageRoot $stageRoot -RepoRootPath $repoRoot `
-        -CompileRoot $compileRoot -BuildRoot $buildRoot -UnityDataRoot $unityDataRoot)
+        -CompileRoot $compileRoot -BuildRoot $buildRoot -UnityDataRoot $unityDataRoot `
+        -ExtraCompileByAssembly $extraCompileByAssembly)
     foreach ($plan in $strictPlan) {
         Write-Host ("ASMDEF {0,-24} editor={1,-5} refs=[{2}] external=[{3}] precompiled=[{4}] engine={5}" -f
             $plan.Name, $plan.IsEditor, ($plan.ProjectNames -join ','),
@@ -520,7 +552,8 @@ foreach ($item in $projects) {
     Write-Host ("BUILD {0}" -f $item.Name) -ForegroundColor Cyan
     $buildArgs = @('build', $item.Project, '-nologo', '-v:m',
         "-p:SfxStageRoot=$stageRoot", "-p:SfxBuildRoot=$buildRoot",
-        "-p:SfxStealthContract=$stealthContract", "-p:SfxWeaponContract=$weaponContract")
+        "-p:SfxStealthContract=$stealthContract", "-p:SfxWeaponContract=$weaponContract",
+        "-p:SfxItemPickupEvent=$itemPickupEvent")
     $output = & dotnet @buildArgs 2>&1
     $buildExit = $LASTEXITCODE
     $output | Set-Content -Path $logPath -Encoding UTF8
@@ -540,8 +573,10 @@ foreach ($item in $projects) {
 # v3i/v3j/v3f-live/v3fj/live only: every AgentScripts\sfx\*.cs must still compile against these assemblies.
 $probeAllOk = $true
 $probeAllSummary = @()
-if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3k' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'live' -or $Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
-    $probeAll = Invoke-AgentSfxProbeAllBuilds $stageRoot $buildRoot (Join-Path $logRoot 'probeall')
+if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3k' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o' -or $Stage -eq 'live' -or $Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
+    $probeSkip = if ($Stage -eq 'v3o') { @() } else { @('UiLootBuildSfxProbe.cs') }
+    $probeAll = Invoke-AgentSfxProbeAllBuilds $stageRoot $buildRoot (Join-Path $logRoot 'probeall') `
+        $itemPickupEvent $probeSkip
     $probeAllOk = $probeAll.Ok
     $probeAllSummary = $probeAll.Rows
     if (-not $probeAllOk) { $buildsOk = $false }

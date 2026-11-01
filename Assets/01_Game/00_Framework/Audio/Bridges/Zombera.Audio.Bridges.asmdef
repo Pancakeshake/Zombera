@@ -7,7 +7,9 @@
     "Zombera.AI",
     "Zombera.World",
     "Zombera.World.City",
-    "Zombera.Audio"
+    "Zombera.Audio",
+    "Unity.InputSystem",
+    "UnityEngine.UI"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
