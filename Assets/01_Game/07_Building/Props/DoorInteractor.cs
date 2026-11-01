@@ -46,6 +46,9 @@ namespace Zombera.BuildingSystem
 
         private const int MaxDoorLookupCacheEntries = 512;
 
+        // The anchor is the hinge, so a leaf in reach can have its hinge a door's width beyond the overlap radius.
+        private const float DoorLeafReachMarginMeters = 1.5f;
+
         private readonly Collider[] _overlapBuffer = new Collider[24];
         private readonly Dictionary<int, CachedDoorLookup> _doorLookupCache = new(128);
         private DoorController _nearestDoor;
@@ -100,6 +103,8 @@ namespace Zombera.BuildingSystem
                 transform.position, interactRadius, _overlapBuffer, doorLayerMask,
                 QueryTriggerInteraction.Collide);
 
+            var maxDoorDist = interactRadius + DoorLeafReachMarginMeters;
+            var maxDoorSqDist = maxDoorDist * maxDoorDist;
             var nearestSqDist = float.MaxValue;
             var selfPos = transform.position;
 
@@ -109,12 +114,15 @@ namespace Zombera.BuildingSystem
                 if (col == null) continue;
 
                 var door = ResolveDoor(col.transform);
-                if (door == null) continue;
+                // ResolveDoor's root fallback includes inactive children, and a door nobody can see or use must not swallow E.
+                if (door == null || !door.isActiveAndEnabled) continue;
 
                 var anchorPos = door.transform.position;
                 var dx = anchorPos.x - selfPos.x;
                 var dz = anchorPos.z - selfPos.z;
                 var sqDist = dx * dx + dz * dz;
+                // The root fallback can return any door under the same root, however far away.
+                if (sqDist > maxDoorSqDist) continue;
                 if (sqDist >= nearestSqDist) continue;
 
                 nearestSqDist = sqDist;

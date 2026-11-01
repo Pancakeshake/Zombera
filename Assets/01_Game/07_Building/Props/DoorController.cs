@@ -126,6 +126,14 @@ namespace Zombera.BuildingSystem
         /// <summary>Opens or closes the door. Safe to call from any context.</summary>
         public void Toggle()
         {
+            // A coroutine cannot start on an inactive leaf. Keep the state and pose right without one; no swing, no clip.
+            if (!isActiveAndEnabled)
+            {
+                SetOpenImmediate(!IsOpen);
+                OpenStateChanged?.Invoke(IsOpen);
+                return;
+            }
+
             if (_swingCoroutine != null)
                 StopCoroutine(_swingCoroutine);
 
