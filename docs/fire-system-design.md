@@ -200,18 +200,32 @@ GameObjects grouped into `Tile_X_Z` buckets, and `WorldTileContentStreamer` turn
 
 ## 6. VFX foundation contract (pool, budget, LOD)
 
-Fire uses the foundation chat's pool, budget and distance LOD and builds none of its own. Fire asked the foundation
-for the following on 2026-11-03. The API names follow its reply.
+Fire uses the foundation chat's pool, budget and distance LOD and builds none of its own. On 2026-11-03 the
+foundation agreed to all six of fire's asks. The names below are its draft names, final once
+`docs/vfx-foundation-design.md` lands and is approved. Where §3 says `Acquire` / `Release` / `SetIntensity`, read
+these.
 
-1. **Long-lived handles**: acquire, move or scale, set intensity, release with fade. Fires loop for minutes.
-2. **Variant sets per key**, swapped by distance under one handle: near plain or `_Smoke`, mid `_Simple`, far off.
-3. **Priority classes** for culling, culled last to first: base campfire and fireplace, then active molotov and
-   burning units, then world-dressing fires. A cull removes only the visual. `OnVisualCulled` / `OnVisualRestored`
-   (or an `IsVisible` flag) lets fire know, and fire's gameplay keeps running.
-4. **Point lights as a separate budgeted slot** with priority. Fire falls back to emissive-only when a slot is
-   revoked.
-5. **A global Heat_Haze switch** owned by the foundation, default off.
-6. The foundation's LOD runs on its own tick, and fire pushes state on its 0.25 s tick.
+1. **Long-lived handles.** `VfxHandle VfxService.Acquire(VfxKey key, Vector3 pos, Quaternion rot, VfxPriority
+   priority, IVfxGrantListener listener = null)`. `VfxHandle` is a struct (slot + generation), so a stale handle is a
+   no-op. Then `Move(h, pos, rot)`, `SetScale(h, s)`, `Release(h, fadeOutSeconds)`, `IsVisible(h)` and
+   `HasLight(h)`. `PlayOneShot(...)` is the separate fire-and-forget path, which fire uses only for the molotov
+   break burst. Fire expresses intensity through `SetScale` plus the light.
+2. **Variant sets.** One `VfxEffectDefinition` asset per key, with Near / Mid / Far prefab slots (an empty Far means
+   visual off) and the LOD distances. The swap keeps the same handle, with a short crossfade. Fire registers one key
+   per family from our variants, e.g. `Fire_01_Medium`: near plain, mid `_Simple`, far none. The §8.2 bands become
+   those assets' distances.
+3. **Priorities.** `VfxPriority { Critical, PlayerBase, ActiveCombat, Ambient, WorldDressing }`, and a squeeze
+   culls from the bottom up. Fire maps campfire and fireplace → `PlayerBase`, molotov and burning units →
+   `ActiveCombat`, and wrecks and barrels → `WorldDressing`. A cull only hides the visual, and
+   `IVfxGrantListener.OnVfxGrantChanged(VfxHandle h, VfxGrant grant)` (flags `Visual`, `Light`) reports it.
+   `FireSource` implements the listener, and its gameplay keeps running.
+4. **Lights.** `VfxService.RequestLight(h, VfxPriority)`. The budget grants or revokes through the same callback,
+   under a global point-light cap. When revoked, the fire is emissive-only. Stealth reads fire's logical value.
+5. **Heat haze.** `VfxSettings.HeatHazeEnabled`, global, default off, owned by the foundation.
+6. **Tick.** The foundation's LOD and budget run on its own ~0.25 s round-robin with no per-frame scan. Fire pushes
+   state on its 0.25 s tick.
+
+Audio loops stay out of the VFX budget and go through `SfxService` (§3.3).
 
 ## 7. Who uses it
 
@@ -307,7 +321,7 @@ fires add ≤ 2.0 ms.** If they don't, the bands in §8.2 tighten before the cap
 
 | Owner | Ask |
 |---|---|
-| VFX foundation | §6 contract: handles, variant sets, priority classes, light slots, haze switch |
+| VFX foundation | §6 contract agreed 2026-11-03 (draft names); fire adapts once `docs/vfx-foundation-design.md` is approved |
 | Base building | `fireplace` row; `StructurePointLight` registers only while lit (driven by `FireSource`); confirm lit state in `FireSaveProvider` rather than `StructureRecord` |
 | Crafting / farming-cooking | `CraftBlockReason.StationUnlit` via `IHeatSource.IsLit(stationId)`; cook bill lights the campfire using its own fuel input; campfire model from the Blender kit |
 | Stealth | `NoiseType.Fire` appended; confirm the 16-entry share of the light table |
