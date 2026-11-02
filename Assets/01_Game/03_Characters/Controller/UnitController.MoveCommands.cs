@@ -159,6 +159,13 @@ namespace Zombera.Characters
             MoveTarget = resolvedWorldPosition;
             HasMoveTarget = true;
             IsMoving = true;
+
+            // A new request starts a fresh pending stretch: the elapsed counter is zeroed here so a re-issue to a
+            // different point never inherits the pending time of the order it replaced. The bound is counted per
+            // pending stretch, not per request: any non-pending, settle or link frame also zeroes it, so a door
+            // re-issue that resolves in between starts fresh. A same-point duplicate is ignored above and keeps the
+            // current stretch running, so it cannot extend the budget.
+            _pendingPathSeconds = 0f;
             _doorAutoOpenChecked = false;
             _doorReissuePending = false;
             _doorNextCheckAt = 0f;
@@ -259,6 +266,11 @@ namespace Zombera.Characters
             IsMoving = false;
             _desiredMoveDirection = Vector3.zero;
             _activeMoveArrivalProfile = MoveArrivalProfile.Precise;
+
+            // Stop ends the order, so both elapsed-time budgets restart with the next request: a half-earned
+            // pending stretch or stall window must not abandon the order that follows.
+            _pendingPathSeconds = 0f;
+            _arrivalStallTimer = 0f;
 
             // A stop ends the order: cancel any outstanding door re-issue so it cannot resurrect the path.
             _doorReissuePending = false;

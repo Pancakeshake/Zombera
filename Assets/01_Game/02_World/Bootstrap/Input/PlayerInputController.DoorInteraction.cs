@@ -193,9 +193,9 @@ namespace Zombera.Systems
 
         private bool IsPendingMoveOrderIntact(UnitController unit)
         {
-            // HasMoveTarget is cleared by the movement contract on the first low-velocity frame, which is also the
-            // last frame of the order we issued; the reach/timeout checks own that case. A live target that differs
-            // from ours is a new order.
+            // The movement contract keeps HasMoveTarget while the agent has a live route (pathPending or hasPath)
+            // and is not stopped, and clears it only when there is no route, when the agent is stopped, or through
+            // Stop(); the reach/timeout checks own an ended order. A live target that differs from ours is a new order.
             if (!unit.HasMoveTarget) return true;
 
             var delta = unit.MoveTarget - _pendingDoorMoveTarget;

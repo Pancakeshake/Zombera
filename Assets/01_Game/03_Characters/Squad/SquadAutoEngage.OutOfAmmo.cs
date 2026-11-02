@@ -7,6 +7,7 @@
 // and a stationary empty gun costs one cached lookup per scan.
 using UnityEngine;
 using Zombera.Characters;
+using Zombera.Characters.Work;
 using Zombera.Combat;
 using Zombera.Combat.Firearms;
 using Zombera.Data;
@@ -34,6 +35,12 @@ namespace Zombera.Systems
         // Set by UnitInventory.OnInventoryChanged. A bag scan is only allowed while this is true, so an
         // empty gun standing still never walks the bag every scan.
         private bool _inventoryDirty = true;
+
+        // Retreat-only movement bookkeeping (see TickRetreat): distance at the last scan, consecutive
+        // scans that ended with a stopped path and no progress, and the give-up window.
+        private float _retreatLastDistance;
+        private int _retreatStalledScans;
+        private float _retreatBlockedUntil;
 
         private void BindOutOfAmmoInventory()
         {
@@ -73,22 +80,24 @@ namespace Zombera.Systems
         ///     is also what a melee swap wants.
         /// </summary>
         /// <remarks>
-        ///     THE HOLD IS RENEWED HERE, AFTER Update's CanEngage/ReleaseTarget branch and before any path
-        ///     that can return false. A retreating job-holder therefore renews its 2 s lease every scan even
-        ///     when this same scan released a target or found none; a no-target scan later in Update cannot
-        ///     drop it because a retreat returns true and Update returns before that code. One renew per
-        ///     scan interval (0.5 s) keeps the 2 s lease alive with three renewals of margin, and allocates
-        ///     nothing. Exits release explicitly in EndOutOfAmmoBranch (and at standoff, see TickRetreat).
+        ///     THE MELEE BRANCH RENEWS HERE, AFTER Update's CanEngage/ReleaseTarget branch and before
+        ///     TryReturnToGun can release it. The RETREAT branch owns its own lease instead (TickRetreat):
+        ///     it renews only while it is actually backing away and releases at the standoff or when the path
+        ///     is blocked, so a job-holder is not held by a retreat that has already finished. A no-target
+        ///     scan later in Update cannot drop a live hold because a branch returns true and Update
+        ///     returns before that code. All of this runs on the 0.5 s scan and allocates nothing.
         /// </remarks>
         private bool TickOutOfAmmoResponse()
         {
             var branch = _outOfAmmoState;
             if (!OutOfAmmoResponse.IsBranch(branch)) return false;
 
-            // The melee branch is an active fight too: renew before TryReturnToGun can release it.
-            SetCombatHold(true);
+            if (branch == OutOfAmmoState.SwapToMelee)
+            {
+                SetCombatHold(true);
+                return TryReturnToGun();
+            }
 
-            if (branch == OutOfAmmoState.SwapToMelee) return TryReturnToGun();
             return TickRetreat();
         }
 
@@ -297,6 +306,9 @@ namespace Zombera.Systems
             _outOfAmmoState = OutOfAmmoState.Retreat;
             _currentTarget = null;
             _nextRepathAt = 0f;
+            _retreatLastDistance = 0f;
+            _retreatStalledScans = 0;
+            _retreatBlockedUntil = 0f;
 
             // No claim and no mark while backing off: another member may take the target, and the
             // retreat itself must not publish a swing. The threat is re-found each scan, so the
@@ -306,10 +318,24 @@ namespace Zombera.Systems
         }
 
         /// <summary>
-        ///     Keeps the retreat alive while a threat is in engage range. Movement stops once the threat is
-        ///     at the serialized distance; the branch itself ends only when the threat is gone or ammo
-        ///     arrives, so a distant-but-visible threat does not restart a path every scan.
+        ///     Keeps the retreat alive while a threat is in engage range. The hold is renewed only while the
+        ///     member is actually retreating; at the standoff it is released and any live path is left alone,
+        ///     so a job can walk the member again. At a wall the path cannot reach the standoff, so the
+        ///     stalled bound releases the hold for a cooldown instead of holding forever.
         /// </summary>
+        /// <remarks>
+        ///     THE RELEASE DISTANCE IS NOT THE PATH DISTANCE. The agent counts a move order arrived within
+        ///     UnitController.ArrivalTolerance of its destination, so a destination exactly at the standoff
+        ///     halts one tolerance short (measured 9.909 m of 10 m, report-b.txt) and the old release at
+        ///     <c>distance &gt;= standoff</c> never fired. RetreatStandoff sends the agent PAST the standoff
+        ///     by that tolerance and derives the release point from the same arrival model; it also caps the
+        ///     path inside the 12 m FindTarget radius.
+        ///
+        ///     THE RELEASE ALSO NEEDS A CLEAR JOB ROUTE. Reaching the standoff is not enough when the claim
+        ///     sits beyond the threat: the straight route back crosses inside the release circle, the job walks
+        ///     the member in, and the next scan re-arms. That route is tested while holding, and the member
+        ///     stands at the standoff with the job paused until it clears or the threat dies.
+        /// </remarks>
         private bool TickRetreat()
         {
             if (_unit == null || _controller == null)
@@ -331,25 +357,86 @@ namespace Zombera.Systems
             away.y = 0f;
             var distance = away.magnitude;
             var standoff = Mathf.Max(1f, retreatDistanceMeters);
+            var tolerance = _controller.ArrivalTolerance;
+            var release = RetreatStandoff.ReleaseDistance(standoff, tolerance, engageRadius);
+            var moving = _controller.IsMoving || _controller.HasMoveTarget;
+            var stalledLimit = RetreatStandoff.DefaultStalledScans;
 
-            if (distance >= standoff)
+            // Release wins over the blocked cooldown and over a live path: once the threat is far enough
+            // the hold is dropped and the decision stays Release on every later scan at that distance.
+            if (RetreatStandoff.Decide(distance, release, moving, _retreatStalledScans, stalledLimit) ==
+                RetreatStep.Release)
             {
-                if (_controller.IsMoving || _controller.HasMoveTarget) _controller.Stop();
+                // Releasing into a route that crosses the circle is slot26's 8-cycle shuffle: hold, stand still.
+                if (!ClaimRouteClearsRelease(threat, release))
+                {
+                    _retreatStalledScans = 0;
+                    _retreatBlockedUntil = 0f;
+                    SetCombatHold(true);
+                    return true;
+                }
 
-                // REACHED DISTANCE IS AN EXIT FROM THE LEASE, not a silent renewal: the member is parked
-                // clear of the threat, so the job may walk it again within the 2 s lapse. The branch stays
-                // armed, and if the job brings the threat inside the standoff the next scan renews the
-                // hold and retreats again - no path renews the hold forever at standoff.
+                // No Stop here: the retreat's own path has arrived, and a job path issued after the lease
+                // lapsed must survive the release. The branch stays armed for the next close-in.
+                SetCombatHold(false);
+                _retreatStalledScans = 0;
+                _retreatBlockedUntil = 0f;
+                return true;
+            }
+
+            if (Time.time < _retreatBlockedUntil)
+            {
                 SetCombatHold(false);
                 return true;
             }
 
-            if (Time.time < _nextRepathAt && _controller.HasMoveTarget) return true;
+            if (!moving)
+            {
+                _retreatStalledScans = RetreatStandoff.AdvanceStalled(
+                    _retreatStalledScans, distance, _retreatLastDistance);
+            }
+            else
+            {
+                _retreatLastDistance = distance;
+            }
+
+            if (RetreatStandoff.Decide(distance, release, moving, _retreatStalledScans, stalledLimit) ==
+                RetreatStep.Blocked)
+            {
+                // A wall or NavMesh edge ends the path short every time. Drop the hold for a cooldown so a
+                // job gets a real window; the next attempt is bounded the same way.
+                _retreatStalledScans = 0;
+                _retreatBlockedUntil = Time.time + Mathf.Max(2f, repathIntervalSeconds * 2f);
+                SetCombatHold(false);
+                return true;
+            }
+
+            if (Time.time < _nextRepathAt && moving)
+            {
+                SetCombatHold(true);
+                return true;
+            }
 
             _nextRepathAt = Time.time + Mathf.Max(0.1f, repathIntervalSeconds);
+            _retreatLastDistance = distance;
             var direction = distance > 0.001f ? away / distance : -transform.forward;
-            _controller.MoveTo(threat.transform.position + direction * standoff);
+            var pathDistance = RetreatStandoff.PathDistance(standoff, tolerance, engageRadius);
+            _controller.MoveTo(threat.transform.position + direction * pathDistance);
+            SetCombatHold(true);
             return true;
+        }
+
+        /// <summary>Route from the standoff to the claim must clear the release circle; no readable claim falls back.</summary>
+        private bool ClaimRouteClearsRelease(Unit threat, float release)
+        {
+            if (_member == null || threat == null) return true;
+            var manager = WorkManager.Instance;
+            if (manager == null || !manager.TryGetWorkerId(_member, out var workerId) ||
+                !manager.TryGetWorkerClaim(workerId, out var claim)) return true;
+            var position = transform.position;
+            var threatPosition = threat.transform.position;
+            return RetreatStandoff.RouteClearsRelease(position.x, position.z, claim.WorkPoint.X, claim.WorkPoint.Z,
+                threatPosition.x, threatPosition.z, release, RetreatStandoff.RouteMarginMeters);
         }
 
         /// <summary>

@@ -1,6 +1,7 @@
 #region
 
 using UnityEngine;
+using Zombera.Characters.Navigation;
 
 #endregion
 
@@ -8,6 +9,10 @@ namespace Zombera.Characters
 {
     public sealed partial class UnitController
     {
+        // Seconds the current pending stretch has run; zeroed by every non-pending, settle or link frame and
+        // bounded by NavMoveIntentRule.PendingPathBoundSeconds.
+        private float _pendingPathSeconds;
+
         private bool TryHandleDeadMovementState()
         {
             if (unitHealth == null || !unitHealth.IsDead) return false;
@@ -73,8 +78,12 @@ namespace Zombera.Characters
                 TickStamina(0f, false);
             }
 
-            // Movement-state contract: once routed motion ends, clear target intent.
-            if (!agentMoving && HasMoveTarget) HasMoveTarget = false;
+            // Movement-state contract: intent survives while there is a live route and the agent is not stopped.
+            // A pending path has no velocity yet, and the first frames after it resolves are still below the
+            // velocity threshold; clearing there cancels the route the order is waiting on. No route, a stopped
+            // agent, or Stop() from the stall/arrival handlers clears it.
+            if (NavMoveIntentRule.ShouldClearMoveIntent(hasRoute, _agent.isStopped, HasMoveTarget))
+                HasMoveTarget = false;
 
             UpdateAnimator(agentMoving ? speed : 0f);
             return true;
@@ -115,6 +124,7 @@ namespace Zombera.Characters
             if (_agent.isOnOffMeshLink)
             {
                 _arrivalStallTimer = 0f;
+                _pendingPathSeconds = 0f;
                 return false;
             }
 
@@ -123,8 +133,22 @@ namespace Zombera.Characters
             if (IsDoorAutoOpenSettling())
             {
                 _arrivalStallTimer = 0f;
+                _pendingPathSeconds = 0f;
                 return false;
             }
+
+            // Intent now survives a pending path, so the pending state needs its own bound: a request that never
+            // resolves must not hold the order (and IsNavigationActive) forever. The bound is counted per pending
+            // stretch, not per request: any non-pending, settle or link frame zeroes _pendingPathSeconds (and every
+            // pending frame restarts the 0.35 s arrival-stall allowance), so a door re-issue that resolves in
+            // between starts a fresh stretch.
+            if (_agent.pathPending)
+            {
+                _arrivalStallTimer = 0f;
+                return TryHandlePendingPathBound();
+            }
+
+            _pendingPathSeconds = 0f;
 
             // If we have a path but velocity stays near zero, treat as stalled and stop.
             if (!_agent.pathPending && hasRoute && !velocityMoving)
@@ -144,6 +168,24 @@ namespace Zombera.Characters
             _arrivalStallTimer = 0f;
 
             return false;
+        }
+
+        /// <summary>
+        ///     Abandons an order whose pending stretch outlived <see cref="NavMoveIntentRule.PendingPathBoundSeconds" />.
+        ///     A resolved path is covered by the existing 0.35 s stall timer instead.
+        /// </summary>
+        private bool TryHandlePendingPathBound()
+        {
+            _pendingPathSeconds += Time.deltaTime;
+            if (!NavMoveIntentRule.ShouldAbandonPendingPath(
+                    _pendingPathSeconds, NavMoveIntentRule.PendingPathBoundSeconds))
+                return false;
+
+            _pendingPathSeconds = 0f;
+            _arrivalStallTimer = 0f;
+            Stop();
+            UpdateAnimator(0f);
+            return true;
         }
     }
 }

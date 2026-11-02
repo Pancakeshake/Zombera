@@ -2,10 +2,11 @@
 // GROUND-FLOOR house door on the way to the ORIGINAL clicked point, open it through the registry and re-issue the
 // destination. Player-controlled units only (Player / SquadMember); zombies and NPCs keep their current behaviour.
 //
-// The pass is driven by the AGENT, not by HasMoveTarget: the movement-state contract clears HasMoveTarget on the
-// first low-velocity frame (which can be the frame while the path is still pending), so gating on it skipped the
-// whole evaluation for the rest of the order. A re-issue keeps the same order (same target, same opened-door set,
-// same cap) so the NEXT closed door on the way can open too, up to a hard per-order cap.
+// The pass is driven by the AGENT, not by HasMoveTarget: the movement-state contract keeps HasMoveTarget while
+// the agent has a live route (pathPending or hasPath) and is not stopped, and clears it only when there is no
+// route, when the agent is stopped, or through Stop() from the stall/arrival/PathInvalid handlers - never on low
+// velocity. A re-issue keeps the same order (same target, same opened-door set, same cap) so the NEXT closed door
+// on the way can open too, up to a hard per-order cap.
 //
 // The path query and the "door near the last corner" test run against the ORIGINAL order target, never against
 // MoveTarget: MoveTo resolves/samples the requested point before storing MoveTarget, and using that clamped point
