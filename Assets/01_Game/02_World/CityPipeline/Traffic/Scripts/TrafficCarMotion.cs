@@ -123,8 +123,9 @@ namespace Zombera.World.Traffic
             var lane = graph.Lanes[kinematics.LaneId];
             var usedJunctionJoin = false;
             var isUTurn = false;
+            var successorLookAhead = ResolveSuccessorLookAhead(settings);
             if (!holdAtLaneEnd && kinematics.NextLaneId < 0 &&
-                kinematics.DistanceAlong + settings.SuccessorLookAheadMeters >= lane.Length)
+                kinematics.DistanceAlong + successorLookAhead >= lane.Length)
             {
                 if (forcedNextLaneId >= 0 && IsSuccessor(graph, kinematics.LaneId, forcedNextLaneId))
                 {
@@ -160,6 +161,8 @@ namespace Zombera.World.Traffic
             var canJoin = hasNext && nextGap <= connectorLimit;
 
             var targetSpeed = settings.SpeedForLane(graph, roads, kinematics.LaneId);
+            targetSpeed = Mathf.Min(targetSpeed,
+                TrafficTurnAhead.ResolveSpeedLimit(graph, kinematics, settings));
             var allowedTravel = float.MaxValue;
             var state = TrafficMotionState.Running;
             var snapToStopLine = false;
@@ -232,12 +235,27 @@ namespace Zombera.World.Traffic
             TrafficArcLength.Advance(graph, ref kinematics, travel, connectorLimit,
                 settings.MaximumLaneJoinsPerStep);
 
-            if (!TrafficArcLength.TrySample(graph, kinematics, out var position, out var tangent))
+            if (!TrafficRoundedPose.TrySample(graph, kinematics,
+                    settings.CornerRoundingHalfWindowMeters, out var position, out var tangent))
                 return new TrafficMotionResult(Vector3.zero, Vector3.forward, kinematics.Speed,
                     TrafficMotionState.LaneEnd, usedJunctionJoin, isUTurn);
 
+            tangent = TrafficPoseYawLimit.Limit(ref kinematics, tangent,
+                settings.MaxPoseYawRateDegreesPerSecond, dt);
             return new TrafficMotionResult(position, tangent, kinematics.Speed, state, usedJunctionJoin,
                 isUTurn);
+        }
+
+        /// <summary>
+        ///     How far before a lane end the successor is chosen. With the turn-rate limit on, a highway car
+        ///     needs its full braking distance (about 14 m plus the window) so <see cref="TrafficTurnAhead" />
+        ///     can see and brake for the turn; without it the historical 10 m is used, so off is bit-identical.
+        /// </summary>
+        public static float ResolveSuccessorLookAhead(TrafficMotionSettings settings)
+        {
+            if (settings == null) return 10f;
+            if (settings.MaxHeadingRateDegreesPerSecond <= 0f) return settings.SuccessorLookAheadMeters;
+            return Mathf.Max(settings.SuccessorLookAheadMeters, TrafficTurnAhead.ResolveScanDistance(settings));
         }
 
         /// <summary>

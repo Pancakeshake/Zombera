@@ -57,6 +57,18 @@ namespace Zombera.World.Traffic
 
         [SerializeField, Min(0f)] private float successorLookAheadMeters = 10f;
         [SerializeField, Min(1)] private int maximumLaneJoinsPerStep = 2;
+
+        [Tooltip("Corner rounding half window in metres. The reported pose is the midpoint of the route " +
+                 "sampled this far either side of the car; arc-length physics is unchanged. 0 turns it off.")]
+        [SerializeField, Min(0f)] private float _cornerRoundingHalfWindowMeters = 5f;
+
+        [Tooltip("Heading rate the rounded pose may turn at, degrees per second. Cars brake for the sharpest " +
+                 "turn ahead at v = rate * 2w / angle (floor 2 m/s). 0 turns it off.")]
+        [SerializeField, Min(0f)] private float _maxHeadingRateDegreesPerSecond = 30f;
+
+        [Tooltip("Hard ceiling on the reported tangent, degrees per second. Clamped against the last reported " +
+                 "tangent; physics and position are untouched. 0 turns it off.")]
+        [SerializeField, Min(0f)] private float _maxPoseYawRateDegreesPerSecond = 90f;
         [SerializeField, Min(0f)] private float junctionReservationTimeoutSeconds = 6f;
         [SerializeField, Min(0f)] private float junctionExitClearanceMeters = 6f;
         [SerializeField] private bool leftHandTraffic = true;
@@ -291,7 +303,10 @@ namespace Zombera.World.Traffic
                     JunctionReservationTimeoutSeconds = junctionReservationTimeoutSeconds,
                     JunctionExitClearanceMeters = junctionExitClearanceMeters,
                     SuccessorLookAheadMeters = successorLookAheadMeters,
-                    MaximumLaneJoinsPerStep = maximumLaneJoinsPerStep
+                    MaximumLaneJoinsPerStep = maximumLaneJoinsPerStep,
+                    CornerRoundingHalfWindowMeters = _cornerRoundingHalfWindowMeters,
+                    MaxHeadingRateDegreesPerSecond = _maxHeadingRateDegreesPerSecond,
+                    MaxPoseYawRateDegreesPerSecond = _maxPoseYawRateDegreesPerSecond
                 }
             };
         }

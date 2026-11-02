@@ -104,6 +104,9 @@ namespace Zombera.World.Traffic
             car.NextRerouteSeconds = 0f;
             car.State = TrafficMotionState.Running;
             car.Kinematics.Speed = 0f;
+            // The car rejoins ambient traffic from a kerb stop. Forget the directed route's trail so the
+            // rounded pose cannot sample a road behind the kerb offset or clamp against the park heading.
+            car.Kinematics.ResetTrail();
             return true;
         }
 
@@ -346,6 +349,9 @@ namespace Zombera.World.Traffic
             car.Tangent = tangent;
             car.Kinematics.DistanceAlong = stopDistance;
             car.Kinematics.Speed = 0f;
+            // Parked at the kerb the car is laterally off the lane centreline; clear the trail so the
+            // release tick starts from the lane ahead, not a corner it may have rounded long ago.
+            car.Kinematics.ResetTrail();
             car.State = TrafficMotionState.LaneEnd;
             car.StoppedSeconds = 0f;
             DirectedArrivalsTotal++;

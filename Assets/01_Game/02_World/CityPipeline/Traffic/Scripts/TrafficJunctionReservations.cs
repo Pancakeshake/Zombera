@@ -26,6 +26,9 @@ namespace Zombera.World.Traffic
         /// <summary>Nodes currently reserved by a live (non-expired) car.</summary>
         public int Count => _byNode.Count;
 
+        /// <summary>Reservations stolen from a car because the timeout elapsed. Diagnostic only.</summary>
+        public int ExpiredGrantCount { get; private set; }
+
         /// <summary>
         ///     Grants <paramref name="nodeId" /> to <paramref name="carId" /> when the node is free, already
         ///     held by the same car, or held by a reservation older than <paramref name="timeoutSeconds" />.
@@ -48,6 +51,7 @@ namespace Zombera.World.Traffic
 
             if (!IsExpired(existing, nowSeconds, timeoutSeconds)) return false;
 
+            ExpiredGrantCount++;
             _byNode[nodeId] = new Reservation(carId, nowSeconds);
             return true;
         }

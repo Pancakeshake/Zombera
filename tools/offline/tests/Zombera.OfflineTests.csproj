@@ -31,6 +31,9 @@
     <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Traffic\Scripts\*.cs">
       <Link>Linked\Traffic\%(Filename)%(Extension)</Link>
     </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\Traffic\AgentVisualFlip.cs">
+      <Link>Linked\Traffic\AgentVisualFlip.cs</Link>
+    </Compile>
     <Compile Include="..\..\..\Assets\01_Game\01_Core\Outbreak\OutbreakGate.cs">
       <Link>Linked\Outbreak\OutbreakGate.cs</Link>
     </Compile>

@@ -51,6 +51,29 @@ namespace Zombera.World.Traffic
         /// <summary>Free length a successor lane needs before a car may reserve its junction.</summary>
         public float JunctionExitClearanceMeters = 6f;
 
+        /// <summary>
+        ///     Half-width of the corner-rounding window, metres. 0 (the default) is off and reports the raw
+        ///     lane sample, exactly as before this setting existed. When positive, the reported pose is the
+        ///     midpoint of the route sampled at <c>s - w</c> and <c>s + w</c>; arc-length physics, gaps,
+        ///     reservations and joins are untouched.
+        /// </summary>
+        public float CornerRoundingHalfWindowMeters;
+
+        /// <summary>
+        ///     Heading rate the rounded pose is allowed to turn at, degrees per second. 0 (the default) is
+        ///     off. When positive the car also brakes, within braking distance, for the sharpest turn ahead:
+        ///     <c>v = rate * 2w / angle</c> clamped to a 2 m/s floor.
+        /// </summary>
+        public float MaxHeadingRateDegreesPerSecond;
+
+        /// <summary>
+        ///     Hard ceiling on how fast the <em>reported</em> tangent may turn, degrees per second. 0 (the
+        ///     default) is off and the rounded tangent is reported exactly. When positive the reported tangent
+        ///     is clamped against the last reported one, carried in <see cref="TrafficCarKinematics" />. It
+        ///     never changes physics or position, only the rendered heading.
+        /// </summary>
+        public float MaxPoseYawRateDegreesPerSecond;
+
         /// <summary>Distance before a lane end at which the car chooses its successor.</summary>
         public float SuccessorLookAheadMeters = 10f;
 
@@ -129,6 +152,9 @@ namespace Zombera.World.Traffic
                                 && UTurnSpeedMetersPerSecond >= 0f
                                 && UTurnMergeRetrySeconds > 0f
                                 && UTurnMergeSearchMeters >= 0f
+                                && CornerRoundingHalfWindowMeters >= 0f
+                                && MaxHeadingRateDegreesPerSecond >= 0f
+                                && MaxPoseYawRateDegreesPerSecond >= 0f
                                 && Mathf.Max(HighwaySpeedMetersPerSecond,
                                     Mathf.Max(ArterialSpeedMetersPerSecond, LocalSpeedMetersPerSecond)) > 0f;
     }

@@ -7,6 +7,9 @@ namespace Zombera.World.Traffic
     // successor policy uses so no new car joins a queue that is draining.
     public sealed partial class TrafficSimulation
     {
+        /// <summary>Seconds at each end of the timed U-turn over which the reported pose blends.</summary>
+        private const float UTurnBlendSeconds = 0.5f;
+
         /// <summary>
         ///     Advances one car's player-block episode. <paramref name="playerGap" /> is finite when the car
         ///     itself sees the player ahead; <paramref name="chainBlocked" /> is true when its leader was
@@ -86,11 +89,16 @@ namespace Zombera.World.Traffic
             car.IsTurningAround = true;
             car.UTurnElapsed = 0f;
             car.UTurnPlan = plan;
+            car.UTurnStartPosition = car.Position;
+            car.UTurnStartTangent = car.Tangent;
             car.UTurnRefusal = TrafficUTurnRefusal.None;
             car.UTurnMergeBlockingCarId = -1;
             car.UTurnMergeBlockingDistance = 0f;
             car.State = TrafficMotionState.TurningAround;
             car.Kinematics.Speed = Mathf.Max(0.1f, plan.ExitSpeedMetersPerSecond);
+            // The timed path leaves the graph until it rejoins the twin, so no previous lane can be
+            // sampled behind it: clear the trail rather than carry the blocked lane's chain into the turn.
+            car.Kinematics.ResetTrail();
             car.StoppedSeconds = 0f;
             car.BlockedNoTwin = false;
             car.BlockedTwinHeld = false;
@@ -210,6 +218,9 @@ namespace Zombera.World.Traffic
             {
                 if (TrafficUTurn.TrySample(plan, car.UTurnElapsed, out var position, out var tangent))
                 {
+                    BlendUTurnPose(car, plan, car.UTurnElapsed, ref position, ref tangent);
+                    tangent = TrafficPoseYawLimit.Limit(ref car.Kinematics, tangent,
+                        _settings.Motion.MaxPoseYawRateDegreesPerSecond, deltaTime);
                     car.Position = position;
                     car.Tangent = tangent;
                 }
@@ -217,16 +228,96 @@ namespace Zombera.World.Traffic
                 return;
             }
 
+            FinishUTurn(car, plan, deltaTime);
+        }
+
+        /// <summary>
+        ///     The timed path writes its own pose while every other car reports a rounded one. Blending the
+        ///     first and last 0.5 s against the poses the car actually reports either side removes the pop at
+        ///     the start (rounded lane pose to manoeuvre) and at the finish (manoeuvre to rounded twin pose).
+        ///     With rounding off this is a no-op, so the pre-patch behaviour is preserved.
+        /// </summary>
+        private void BlendUTurnPose(TrafficSimCar car, in TrafficUTurnPlan plan, float elapsed,
+            ref Vector3 position, ref Vector3 tangent)
+        {
+            var motion = _settings.Motion;
+            if (motion.CornerRoundingHalfWindowMeters <= 0f) return;
+
+            var blend = Mathf.Min(UTurnBlendSeconds, Mathf.Max(0.01f, plan.DurationSeconds * 0.25f));
+            if (elapsed < blend)
+            {
+                var alpha = Smooth01(elapsed / blend);
+                position = Vector3.Lerp(car.UTurnStartPosition, position, alpha);
+                tangent = BlendDirection(car.UTurnStartTangent, tangent, alpha);
+                return;
+            }
+
+            var remaining = plan.DurationSeconds - elapsed;
+            if (remaining >= blend) return;
+
+            var endKinematics = TrafficCarKinematics.OnLane(plan.TwinLaneId, plan.TwinDistanceAlong, 0f);
+            if (!TrySampleFinalPose(endKinematics, plan, out var endPosition, out var endTangent)) return;
+
+            var endAlpha = Smooth01(1f - Mathf.Max(0f, remaining) / blend);
+            position = Vector3.Lerp(position, endPosition, endAlpha);
+            tangent = BlendDirection(tangent, endTangent, endAlpha);
+        }
+
+        private void FinishUTurn(TrafficSimCar car, in TrafficUTurnPlan plan, float deltaTime)
+        {
             var twinLane = _graph.Lanes[plan.TwinLaneId];
-            car.Position = plan.EndPosition;
-            car.Tangent = twinLane.SampleTangent(plan.TwinDistanceAlong);
-            car.Kinematics = TrafficCarKinematics.OnLane(plan.TwinLaneId, plan.TwinDistanceAlong,
+            var hadReportedTangent = car.Kinematics.HasLastReportedTangent;
+            var lastReportedTangent = car.Kinematics.LastReportedTangent;
+            var kinematics = TrafficCarKinematics.OnLane(plan.TwinLaneId, plan.TwinDistanceAlong,
                 Mathf.Max(0.1f, plan.ExitSpeedMetersPerSecond));
+            if (!TrySampleFinalPose(kinematics, plan, out var position, out var tangent))
+            {
+                position = plan.EndPosition;
+                tangent = twinLane.SampleTangent(plan.TwinDistanceAlong);
+            }
+
+            // The timed path is continuous with the lane the car rejoins, so carry the last reported
+            // tangent through the lane reset and let the ceiling sweep the last few degrees instead of
+            // letting OnLane's cleared state release the whole residual in one tick.
+            kinematics.LastReportedTangent = hadReportedTangent ? lastReportedTangent : tangent;
+            kinematics.HasLastReportedTangent = hadReportedTangent;
+            tangent = TrafficPoseYawLimit.Limit(ref kinematics, tangent,
+                _settings.Motion.MaxPoseYawRateDegreesPerSecond, deltaTime);
+
+            car.Position = position;
+            car.Tangent = tangent;
+            car.Kinematics = kinematics;
             car.IsTurningAround = false;
             car.UTurnElapsed = 0f;
             car.State = TrafficMotionState.Running;
             ResetPlayerBlockEpisode(car);
             car.PlayerBlockedLastTick = false;
+        }
+
+        private bool TrySampleFinalPose(in TrafficCarKinematics kinematics, in TrafficUTurnPlan plan,
+            out Vector3 position, out Vector3 tangent)
+        {
+            var window = _settings.Motion.CornerRoundingHalfWindowMeters;
+            if (window > 0f && TrafficRoundedPose.TrySample(_graph, kinematics, window, out position,
+                    out tangent)) return true;
+
+            position = plan.EndPosition;
+            tangent = _graph.Lanes[plan.TwinLaneId].SampleTangent(plan.TwinDistanceAlong);
+            return false;
+        }
+
+        private static float Smooth01(float value)
+        {
+            var t = Mathf.Clamp01(value);
+            return t * t * (3f - 2f * t);
+        }
+
+        private static Vector3 BlendDirection(Vector3 from, Vector3 to, float alpha)
+        {
+            if (alpha <= 0f) return from;
+            if (alpha >= 1f) return to;
+            var blended = from * (1f - alpha) + to * alpha;
+            return blended.sqrMagnitude > 0.000001f ? blended.normalized : to;
         }
 
         private void MarkNoUsableTwin(TrafficSimCar car)

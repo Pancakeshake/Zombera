@@ -121,6 +121,9 @@ namespace Zombera.World.Traffic
         public int SpawnedTotal { get; private set; }
         public int ReturnedTotal { get; private set; }
 
+        /// <summary>Junction reservations stolen after the timeout elapsed. Diagnostic only.</summary>
+        public int ReservationTimeouts => _reservations.ExpiredGrantCount;
+
         /// <summary>Cars that reached a lane end with no reachable continuation and were re-spawned.</summary>
         public int DeadEndRecycles { get; private set; }
 

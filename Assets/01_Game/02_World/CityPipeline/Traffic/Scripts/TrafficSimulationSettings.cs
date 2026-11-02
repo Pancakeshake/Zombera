@@ -147,6 +147,12 @@ namespace Zombera.World.Traffic
         /// <summary>Seconds into the U-turn; only meaningful while <see cref="IsTurningAround" />.</summary>
         public float UTurnElapsed;
 
+        /// <summary>Pose reported on the tick the timed U-turn started; the first 0.5 s blends out of it.</summary>
+        public Vector3 UTurnStartPosition;
+
+        /// <summary>Tangent reported on the tick the timed U-turn started.</summary>
+        public Vector3 UTurnStartTangent;
+
         /// <summary>The planned manoeuvre; only meaningful while <see cref="IsTurningAround" />.</summary>
         public TrafficUTurnPlan UTurnPlan;
 

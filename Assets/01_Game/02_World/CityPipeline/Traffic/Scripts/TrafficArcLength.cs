@@ -22,6 +22,28 @@ namespace Zombera.World.Traffic
         public int NextLaneId;
 
         /// <summary>
+        ///     Lane the car joined from at its most recent lane join, or -1 before the first join (spawn).
+        ///     Used only by the corner-rounding pose to sample behind the car; it never changes the physics.
+        /// </summary>
+        public int PreviousLaneId;
+
+        /// <summary>Two joins back, or -1. Lets corner rounding see past a very short junction connector.</summary>
+        public int PreviousLaneId2;
+
+        /// <summary>Three joins back, or -1.</summary>
+        public int PreviousLaneId3;
+
+        /// <summary>
+        ///     Last tangent this car reported, for <see cref="TrafficMotionSettings.MaxPoseYawRateDegreesPerSecond" />.
+        ///     Cleared by <see cref="OnLane" /> (spawn, adoption, U-turn finish and every other non-Advance
+        ///     lane change), so a clamp can never run against a pose from a different road.
+        /// </summary>
+        public Vector3 LastReportedTangent;
+
+        /// <summary>False until a tangent has been reported since the last lane reset.</summary>
+        public bool HasLastReportedTangent;
+
+        /// <summary>
         ///     Connector allowance for <see cref="NextLaneId" />: 0 when it is an ordinary graph successor
         ///     (the straight-continuation limit applies) and the wider junction-join radius when the
         ///     successor was re-chosen from a nearby lane start.
@@ -34,6 +56,11 @@ namespace Zombera.World.Traffic
             DistanceAlong = 0f,
             Speed = 0f,
             NextLaneId = -1,
+            PreviousLaneId = -1,
+            PreviousLaneId2 = -1,
+            PreviousLaneId3 = -1,
+            LastReportedTangent = default,
+            HasLastReportedTangent = false,
             NextJoinRadiusMeters = 0f
         };
 
@@ -45,8 +72,27 @@ namespace Zombera.World.Traffic
                 DistanceAlong = distanceAlong,
                 Speed = speed,
                 NextLaneId = -1,
+                PreviousLaneId = -1,
+                PreviousLaneId2 = -1,
+                PreviousLaneId3 = -1,
+                LastReportedTangent = default,
+                HasLastReportedTangent = false,
                 NextJoinRadiusMeters = 0f
             };
+        }
+
+        /// <summary>
+        ///     Forgets the previous-lane chain and the last reported tangent. Called wherever a car is
+        ///     placed or replaced outside <see cref="TrafficArcLength.Advance" />, so corner rounding never
+        ///     samples a road the car did not drive and the yaw ceiling never clamps against a stale pose.
+        /// </summary>
+        public void ResetTrail()
+        {
+            PreviousLaneId = -1;
+            PreviousLaneId2 = -1;
+            PreviousLaneId3 = -1;
+            LastReportedTangent = default;
+            HasLastReportedTangent = false;
         }
     }
 
@@ -146,6 +192,9 @@ namespace Zombera.World.Traffic
                 }
 
                 remaining -= Mathf.Max(0f, connectorRoom);
+                kinematics.PreviousLaneId3 = kinematics.PreviousLaneId2;
+                kinematics.PreviousLaneId2 = kinematics.PreviousLaneId;
+                kinematics.PreviousLaneId = kinematics.LaneId;
                 kinematics.LaneId = kinematics.NextLaneId;
                 kinematics.NextLaneId = -1;
                 kinematics.NextJoinRadiusMeters = 0f;
