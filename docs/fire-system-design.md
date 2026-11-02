@@ -1,7 +1,7 @@
 # Fire system: design for review
 
-Status: **phase 1, design only. No code exists yet.** The open questions in §10 are with GrandPlan for the user's
-answers.
+Status: **decided 2026-11-03.** The user's answer to §10 was *"Accept all (Recommended)"*, so all ten recommended
+answers are locked. Phase 2 (F0 offline core, then F1 in a Unity slot) has started. No live code exists yet.
 Written 2026-11-03 against live `5570c0864`. The research notes come from four read-only DeepSeek runs (`pack`,
 `owners-a`, `owners-b`, `notes-digest`) and are in `A:\ZomberaTemp\fire-lab\findings\`. Live `Assets` was checked
 before and after the runs. Every claim below about existing code comes from those notes, which give `file:line`, and
@@ -332,7 +332,9 @@ fires add ≤ 2.0 ms.** If they don't, the bands in §8.2 tighten before the cap
 | World Lab (parked until art) | where burning-wreck and barrel selection sits in `WorldBuildStageRegistry`; wreck and barrel art (prop chat) |
 | Wildlife | animals read the hazard query and flee |
 
-## 10. Open questions (sent to GrandPlan; recommended answer first)
+## 10. Decisions (user, 2026-11-03: "Accept all (Recommended)")
+
+Each *Rec* below is now the decision.
 
 1. **How does a campfire get lit?** *Rec:* both. A cook bill auto-lights it using the fuel the recipe already
    takes, and a "Light fire" action burns one fuel, log or plank for 2 game hours. An unlit campfire can't cook.
