@@ -15,6 +15,9 @@ namespace Zombera.Interiors
         public Vector3 Outward;
         public bool Open;
         public bool Locked;
+
+        /// <summary>True when the plan edge has occupied cells on one side only (see HouseDoorExteriorRule).</summary>
+        public bool Exterior;
     }
 
     /// <summary>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Zombera.Logic.DoorExit</AssemblyName>
+    <RootNamespace>Zombera.LogicTests.DoorExit</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Pure door selection and the exterior-door rule. No Unity AI types; the shim covers Vector3/Mathf. -->
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Interiors\HouseDoorPathFinder.cs" Link="Linked\HouseDoorPathFinder.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Interiors\HouseDoorExteriorRule.cs" Link="Linked\HouseDoorExteriorRule.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Interiors\HousePlanData.cs" Link="Linked\HousePlanData.cs" />
+
+    <Compile Include="Shims\**\*.cs" />
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

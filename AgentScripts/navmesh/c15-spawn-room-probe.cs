@@ -140,7 +140,7 @@ public static class C15SpawnRoomProbe
         _filter = Filter();
         AppendPathRow(Sb, "initial", MeasurePath(_from, Control, _filter), Control, waited);
         // Record every door's as-found state before any close/open, then never re-read it as truth.
-        _asFoundOpen = new List<int>(4);
+        _asFoundOpen = new List<int>(_doors.Count);
         for (var i = 0; i < _doors.Count; i++)
         {
             var door = _doors[i];
@@ -156,7 +156,7 @@ public static class C15SpawnRoomProbe
         _asFoundRecorded = true;
         Sb.AppendLine("doorsFoundOpen=" + DoorIndexes(_asFoundOpen));
         if (GuardDirectDrive("before closeAll")) return;
-        // Closed-door case: every room door shut; the carve needs a settle before the query.
+        // Closed-door case: every tracked door shut; the carve needs a settle before the query.
         Sb.AppendLine("closeAll tag=allClosed doors=" + _doors.Count + " " + CloseAllDoors());
         _phase = Phase.AllClosedSettle; _phaseAt = Now;
     }
@@ -344,27 +344,20 @@ public static class C15SpawnRoomProbe
         var instance = house.Instance;
         var plan = instance != null ? instance.Plan : null;
         if (plan == null || plan.doors == null) { sb.AppendLine("plan=none (no door records)"); return; }
-        var allGround = 0;
+        // EVERY door of the house, not only the spawn room's: the game's partial-path pass can open a door
+        // the room filter never saw (door 3 in the reported run), so tracking room doors left it unrecorded
+        // and unrestored. The room flag is now information only; it does not filter the list.
         for (var i = 0; i < plan.doors.Length; i++)
         {
             var record = plan.doors[i];
-            if (record == null || record.storey != 0) continue;
-            allGround++;
-            var touches = room < 0 || DoorTouchesRoom(plan, record, room);
-            if (room >= 0 && !touches) continue;
+            if (record == null) continue;
             if (!instance.TryGetDoorWorld(i, out var centre, out _)) continue;
-            doors.Add(new DoorInfo { Index = i, Centre = centre, TouchesSpawnRoom = touches });
-        }
-        if (doors.Count == 0 && room >= 0 && allGround > 0)
-        {
-            sb.AppendLine("roomDoorFilter=empty; falling back to every ground-floor door");
-            for (var i = 0; i < plan.doors.Length; i++)
+            doors.Add(new DoorInfo
             {
-                var record = plan.doors[i];
-                if (record == null || record.storey != 0) continue;
-                if (!instance.TryGetDoorWorld(i, out var centre, out _)) continue;
-                doors.Add(new DoorInfo { Index = i, Centre = centre, TouchesSpawnRoom = false });
-            }
+                Index = i,
+                Centre = centre,
+                TouchesSpawnRoom = room >= 0 && DoorTouchesRoom(plan, record, room),
+            });
         }
     }
     private static bool DoorTouchesRoom(HousePlanData plan, HouseDoorRecord door, int room)

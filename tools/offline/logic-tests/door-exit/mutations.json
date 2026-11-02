@@ -1,0 +1,32 @@
+[
+  {
+    "id": "drop-inside-check",
+    "file": "01_Game/00_Framework/Core/Interiors/HouseDoorExteriorRule.cs",
+    "find": "unitInsideHouse && !targetInsideSameHouse",
+    "replace": "!targetInsideSameHouse"
+  },
+  {
+    "id": "drop-outside-check",
+    "file": "01_Game/00_Framework/Core/Interiors/HouseDoorExteriorRule.cs",
+    "find": "unitInsideHouse && !targetInsideSameHouse",
+    "replace": "unitInsideHouse"
+  },
+  {
+    "id": "drop-exterior-check",
+    "file": "01_Game/00_Framework/Core/Interiors/HouseDoorExteriorRule.cs",
+    "find": "unitHouseId != NoHouse && doorHouseId == unitHouseId && doorExterior",
+    "replace": "unitHouseId != NoHouse && doorHouseId == unitHouseId"
+  },
+  {
+    "id": "invert-exterior-preference",
+    "file": "01_Game/00_Framework/Core/Interiors/HouseDoorExteriorRule.cs",
+    "find": "candidateIndex = exteriorIndex >= 0 ? exteriorIndex : interiorIndex;",
+    "replace": "candidateIndex = interiorIndex >= 0 ? interiorIndex : exteriorIndex;"
+  },
+  {
+    "id": "ignore-locked",
+    "file": "01_Game/00_Framework/Core/Interiors/HouseDoorExteriorRule.cs",
+    "find": "door.Storey == 0 && !door.Open && !door.Locked",
+    "replace": "door.Storey == 0 && !door.Open"
+  }
+]

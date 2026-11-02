@@ -119,9 +119,10 @@ namespace Zombera.Characters
 
             var lastCorner = corners[corners.Length - 1];
             var count = RemoveSuppressedDoorCandidate(CollectDoorCandidates(lastCorner));
-            if (!HouseDoorPathFinder.TryFindClosedDoorOnPath(
+            TryResolveUnitHouse(originalTarget, out var unitHouseId, out var unitInside, out var targetInside);
+            if (!HouseDoorExteriorRule.TryFindDoor(
                     corners, corners.Length, DoorCandidates, count, transform.position, originalTarget,
-                    DoorPathCornerRadius, DoorOrder, out var slot))
+                    DoorPathCornerRadius, DoorOrder, unitInside, targetInside, unitHouseId, out var slot))
             {
                 // Give the previous door's carve time to apply, then re-evaluate while this path is still partial.
                 _doorNextCheckAt = Time.unscaledTime + DoorPathRecheckSeconds;
@@ -175,6 +176,23 @@ namespace Zombera.Characters
         private bool IsDoorAutoOpenSettling() =>
             _doorOrder != null && _doorOrder.OpenedCount > 0
                                 && Time.unscaledTime < _doorSettleUntil && _agent != null && _agent.hasPath;
+
+        /// <summary>
+        ///     The house the unit currently stands in, and whether the clicked point is outside that same house.
+        ///     The exterior-door rule only runs for the in-to-out case; every other order keeps the old choice.
+        /// </summary>
+        private void TryResolveUnitHouse(Vector3 target, out int unitHouseId, out bool unitInside,
+            out bool targetInside)
+        {
+            unitHouseId = HouseDoorExteriorRule.NoHouse;
+            unitInside = false;
+            targetInside = false;
+            if (!HouseRegistry.TryGetHouseAt(transform.position, out var house) || house.Instance == null) return;
+
+            unitHouseId = house.Id;
+            unitInside = house.Instance.ContainsWorld(transform.position, 0f, out _);
+            targetInside = house.Instance.ContainsWorld(target, 0f, out _);
+        }
 
         private static int CollectDoorCandidates(Vector3 lastCorner)
         {
@@ -239,6 +257,7 @@ namespace Zombera.Characters
                 Outward = outward,
                 Open = HouseRegistry.IsDoorOpen(houseId, doorIndex),
                 Locked = HouseRegistry.IsDoorLocked(houseId, doorIndex),
+                Exterior = HouseDoorExteriorRule.IsExteriorDoor(instance.Plan, door),
             };
             return true;
         }
