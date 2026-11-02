@@ -243,8 +243,9 @@ says throwables are not theirs.
 **Proposal (Q9):** a projectile impact policy hook. When an incendiary projectile hits anything, it calls
 `FireDirector.SpawnAt(molotovDef, point, 15 s, thrower)` instead of applying Ranged damage. That spawns a Floor tier
 fire with a 3 m zone at 10 Fire damage per second, puts units into the burn table, and publishes a glass-break
-`NoiseEvent` (20 m). Add an `ItemDefinition` `molotov` and a recipe (`mat_fuel` + bottle + cloth, no station). The
-owner of the hook goes through GrandPlan.
+`NoiseEvent` (20 m). Add an `ItemDefinition` `molotov` and a recipe (`mat_fuel` + bottle + cloth, no station).
+**Owner (GrandPlan, 2026-11-03):** fire owns a minimal throw-and-impact hook for v1, inside fire's own files. A
+general throwables owner comes later and may absorb it.
 
 ### 7.4 Zombies and units: fire damage and fleeing
 **Today:** `ZombieStateMachine` has no flee or avoid state. Squad units have no hazard avoidance, only `Passive`
@@ -325,10 +326,10 @@ fires add ≤ 2.0 ms.** If they don't, the bands in §8.2 tighten before the cap
 | Base building | `fireplace` row; `StructurePointLight` registers only while lit (driven by `FireSource`); confirm lit state in `FireSaveProvider` rather than `StructureRecord` |
 | Crafting / farming-cooking | `CraftBlockReason.StationUnlit` via `IHeatSource.IsLit(stationId)`; cook bill lights the campfire using its own fuel input; campfire model from the Blender kit |
 | Stealth | `NoiseType.Fire` appended; confirm the 16-entry share of the light table |
-| Throwables owner (unassigned) | projectile impact-policy hook for incendiary; `molotov` item and recipe |
+| (none) | molotov throw-and-impact hook: fire owns it in v1, in fire's own files (GrandPlan 2026-11-03) |
 | Squad AI / navmesh | step-out move and move-target rejection via `FireDirector.IsInsideFire` |
 | SFX | three fire loop cues as a mapping addition |
-| World Builder owner | where burning-wreck and barrel selection sits in `WorldBuildStageRegistry`; wreck and barrel art (prop chat) |
+| World Lab (parked until art) | where burning-wreck and barrel selection sits in `WorldBuildStageRegistry`; wreck and barrel art (prop chat) |
 | Wildlife | animals read the hazard query and flee |
 
 ## 10. Open questions (sent to GrandPlan; recommended answer first)
