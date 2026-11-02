@@ -30,6 +30,7 @@ namespace Zombera.Editor
             if (_testRunning)
                 EditorGUILayout.HelpBox("Test in progress…", MessageType.Info);
 
+            DrawPlayModeTestActions();
             DrawLatestTestReport();
         }
 

@@ -4,6 +4,7 @@
     "references": [
     "Zombera.World.City",
     "Zombera.World",
+    "Zombera.AI",
     "Zombera.World.Water",
     "Zombera.World.Enviro",
     "Zombera.Core",
