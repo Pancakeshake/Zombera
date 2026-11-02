@@ -11,14 +11,24 @@ You orchestrate and verify. DeepSeek does the edits. Two scripts in `scripts/age
 to N DeepSeek agents and hands back N compact records. A Claude subagent per task
 pays Claude tokens twice for the same work.
 
+## Every run declares where it writes
+
+A run with neither `-LabRoot` nor `-Live` is **refused, exit 3, before anything starts** — at
+both levels: a batch with one undeclared task starts none of them.
+
+- `-LabRoot A:\ZomberaTemp\<name>` — the guarded run (the default to reach for). See below.
+- `-Live` — unguarded: runs in `-WorkDir` (the caller's folder by default), no watcher. Use it
+  only for work that must write live, and say why in the brief.
+
 ## One task
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agents/Invoke-DeepSeek.ps1 -TaskFile artifacts/agent-bridge/brief.md
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agents/Invoke-DeepSeek.ps1 -LabRoot A:\ZomberaTemp\my-lab -TaskFile A:\ZomberaTemp\my-lab\brief.md
 ```
 
 `stdout` is the answer, `stderr` the trace. `-Continue` resumes the last session, so
-a follow-up keeps the files it read and the commands it ran.
+a follow-up keeps the files it read and the commands it ran. `-LabBaseline` adds the
+exact diff of the lab to the record (`labChanges`, and `lab.diff` in the run dir).
 
 ## Many tasks — the cheap path
 
@@ -26,8 +36,9 @@ Write `artifacts/agent-bridge/tasks.json`:
 
 ```json
 [
-  { "id": "guard", "brief": "Add a null guard to PlayerSpawner.Spawn ...", "files": ["Assets/01_Game/Spawn/PlayerSpawner.cs"] },
-  { "id": "docs",  "brief": "Document the spawn flow in docs/spawn.md ..." }
+  { "id": "guard", "brief": "Add a null guard to PlayerSpawner.Spawn ...", "labRoot": "A:\\ZomberaTemp\\spawn-lab" },
+  { "id": "docs",  "brief": "Document the spawn flow in docs/spawn.md ...", "live": true },
+  { "id": "bake",  "brief": "...", "labRoot": "A:\\ZomberaTemp\\bake-lab", "allowBlender": true }
 ]
 ```
 
@@ -54,8 +65,13 @@ failure does not stop the others.
 
 ## What to trust
 
-- **`<outDir>/changes.txt` is authoritative** — the working-tree delta the batch
-  produced, from git. Everything a task changed is there.
+- **Read both delta files.** They come from a content hash of every dirty or untracked path
+  of `-WorkDir`'s repo before and after, so a further edit to an already-dirty file shows.
+  `changes.txt` holds what a task's file tool named (`modified path  <- id`);
+  `changes-other.txt` holds what changed during the batch that no task named — **another
+  chat, or one of this batch's shell commands**; the bridge cannot tell those apart.
+  Gitignored paths (all of `artifacts/`) are in neither. For a lab, `-LabBaseline` gives
+  the exact `git diff` per task instead.
 - `filesWritten` is per-task attribution from the file tools only. A task that used
   the shell to create a file reports `[]`. Use it to see *who* touched a file, not
   *whether* anything changed.
@@ -88,15 +104,33 @@ Each of these cost a run. They apply to every brief.
   mangled (`A:\Zombera\artifacts\remesh` became `A:\Zomberartifactsemesh`) by two layers of escaping.
 - **Watch a run through `events.ndjson`.** It is written live in the run directory; the other evidence
   files appear at the end. Always pass `-TimeoutSec` sized for the job (trivial 30-60, Blender stage
-  300-420). At the cap the bridge stops the `dsh` process chain by PID and exits 2, so `-Continue` resumes.
+  300-420). The run limit is 24 h: the default, and the most `-TimeoutSec` accepts (more is capped, with a
+  trace line). At the cap the bridge ends the run's Job Object and exits 2, so `-Continue` resumes. A run
+  that sends no event for `-IdleAlarmSec` (default 1800) gets an `[idle] ALARM` trace line and
+  `idle.alarms` in the record; it is **not** stopped, because one tool call (a bake) can be silent for hours.
+- **Everything a run starts dies with it.** dsh runs in a Windows Job Object: a stop (timeout, guard, dead
+  start) ends every process it started, including a Blender whose launching shell already exited, which a
+  ParentProcessId walk cannot find. What is still running when dsh exits is ended too and listed in the
+  record's `job.leftover`; pass `-KeepChildren` if the run is meant to leave something running. Nothing is
+  ever suspended, so a driver's PAUSE flag keeps working. Not held: anything started through WMI, a
+  scheduled task or Explorer.
+- **Slot rules are code.** Every run trips, exit 4, on a shell command that calls `unity` / `unity.exe`
+  (`unity command|recompile|test`, `Run-UnityJob`, `Restart-Unity`, `unity_diag*.py`, `localhost:24566`)
+  or starts Blender, and on a `blender` or `unity` process appearing in its job. Pass `-AllowUnity` only
+  inside a granted slot and `-AllowBlender` only on the Queue's turn; in a batch, `-AllowUnity` /
+  `-AllowBlender` or a task's `"allowUnity": true` / `"allowBlender": true`. The record's
+  `slotGuard.blenderPeak` counts Blenders the run held. dsh reports a call after making it, so a short
+  `unity command` has already reached the editor when this trips; the rule stops what comes next.
 - **Dead starts are handled for you.** A `dsh` with no first event in `-StartCapSec` (default 180), or a
   batch task host that has not launched `dsh` in `-HostCapSec` (default 60), is stopped by PID and launched
   again, `-StartRetries` times (default 1). After that the record says `startHung: true`, exit 2: nothing
   ran, so send the same task again. No watcher of your own is needed.
-- **Pass `-LabRoot <folder under A:\ZomberaTemp>` for any run that must stay out of live.** dsh then runs
-  in that folder, so relative paths land there, and a watcher covers `-ProtectedRoot` (default
-  `A:\Zombera\Assets`). `-WorkDir` defaults to the lab, so the run directory is there too, and a `-WorkDir`
-  outside the lab is refused, exit 3. In a batch, use `-LabRoot` or a task's `"labRoot"`. The run's chain is stopped, exit 4,
+- **`-LabRoot <folder under A:\ZomberaTemp>` is the guarded run.** dsh runs in that folder, so relative
+  paths land there, and a watcher covers `-ProtectedRoot` (`;`-separated; default `Assets`,
+  `ProjectSettings`, `Packages`, `scripts`, `tools` and `artifacts` of `A:\Zombera`; the run's own run dir
+  and batch markers are ignored). `-WorkDir` defaults to the lab, so the run directory is there too. Refused,
+  exit 3: a `-WorkDir` outside the lab, and a lab holding a junction or symlink that leads out of it (links
+  are followed when comparing, so a lab that is itself a link into live is refused too). In a batch, use `-LabRoot` or a task's `"labRoot"`. The run's chain is stopped, exit 4,
   only for what is tied to the run: an `edit`/`write` tool call on a protected path, `git -C <live>` with a
   changing command, or a shell command naming the exact file changed, then a write. Any other write is only
   reported, because other chats write to live on purpose: read `liveGuard.writes` in the record, class
@@ -121,8 +155,9 @@ Each of these cost a run. They apply to every brief.
 
 ## Verifying
 
-Do not repeat DeepSeek's summary as fact. Read `changes.txt`, then the hunks that
+Do not repeat DeepSeek's summary as fact. Read `changes.txt` and `changes-other.txt` (or `labChanges`), then the hunks that
 matter. If `.cs` changed, run `unity recompile --project-path A:\Zombera` and report
 the real result. Report failures with the exit code, not a paraphrase.
 
-Exit codes: `0` ok · `1` task failed · `2` timed out · `3` bridge/config error.
+Exit codes: `0` ok · `1` task failed · `2` timed out · `3` bridge/config error, including a run that
+declares neither `-LabRoot` nor `-Live` · `4` a guard tripped (`liveGuard` or `slotGuard` in the record says which).

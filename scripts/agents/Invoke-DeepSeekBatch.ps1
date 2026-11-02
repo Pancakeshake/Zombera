@@ -27,8 +27,17 @@
     Its process chain is stopped by PID and it is launched again, up to
     -StartRetries times. Once dsh is launched, the bridge's own check takes over.
 
+    Every task declares where it may write, or the whole batch is refused before any task starts:
+    a "labRoot" (or -LabRoot), or "live": true (or -Live). "allowUnity" / "allowBlender" (or the
+    switches) lift the slot rules for a task. See Invoke-DeepSeek.ps1.
+
     Evidence: <OutDir>/tasks/<id>/brief.md, start-<attempt>.log and results.ndjson,
-              <OutDir>/changes.txt (working-tree delta this batch produced).
+              <OutDir>/changes.txt        paths changed during the batch that a task's file tool named
+              <OutDir>/changes-other.txt  paths changed during the batch that no task named: another
+                                          chat, or one of this batch's shell commands
+    Both come from content hashes of every dirty or untracked path of -WorkDir's repo, before and
+    after (TreeDelta.ps1), so a further edit to an already-dirty file is seen. For an exact diff of
+    a lab, pass -LabBaseline: each record then carries labChanges.
 
 .EXAMPLE
     .\Invoke-DeepSeekBatch.ps1 -TasksFile artifacts\agent-bridge\tasks.json -MaxParallel 4
@@ -42,7 +51,9 @@ param(
 
     [int] $MaxParallel = 3,
 
-    [int] $TimeoutSec = 1200,
+    # Passed to each bridge: the run limit, 24 h at most, and the report-only no-event alarm.
+    [int] $TimeoutSec = 86400,
+    [int] $IdleAlarmSec = 1800,
 
     # Seconds a task host gets to launch dsh. 0 turns this check off.
     [int] $HostCapSec = 60,
@@ -61,41 +72,25 @@ param(
 
     # Declares every task lab-only; a task's own "labRoot" overrides it. See Invoke-DeepSeek.ps1.
     [string] $LabRoot,
-    [string] $ProtectedRoot
+    # ';'-separated; the bridge's default list when omitted.
+    [string[]] $ProtectedRoot,
+
+    # Declares every task without a lab unguarded and live.
+    [switch] $Live,
+
+    # Passed to every task; a task's "allowUnity" / "allowBlender" sets it for that task alone.
+    [switch] $AllowUnity,
+    [switch] $AllowBlender,
+    [switch] $KeepChildren,
+    [switch] $LabBaseline
 )
 
 $ErrorActionPreference = 'Stop'
 
 function Write-Trace([string] $Message) { [Console]::Error.WriteLine($Message) }
 
-function Quote-Arg([string] $Value) {
-    if ($Value -match '[\s"]') { return '"' + ($Value -replace '"', '\"') + '"' }
-    return $Value
-}
-
-# Stops a process and everything it started, children first, by PID only: the
-# user may have their own node, dsh web or blender running. A child older than
-# its parent is a reused PID, not a child. Same function in Invoke-DeepSeek.ps1.
-function Stop-ProcessChain([int] $RootPid) {
-    $all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
-    $root = $all | Where-Object { $_.ProcessId -eq $RootPid } | Select-Object -First 1
-    if (-not $root) { return @() }
-    $chain = New-Object System.Collections.ArrayList
-    $queue = New-Object System.Collections.Queue
-    $queue.Enqueue($root)
-    while ($queue.Count -gt 0) {
-        $parent = $queue.Dequeue()
-        [void]$chain.Add([int]$parent.ProcessId)
-        foreach ($p in $all) {
-            if ($p.ParentProcessId -eq $parent.ProcessId -and $p.CreationDate -ge $parent.CreationDate) { $queue.Enqueue($p) }
-        }
-    }
-    $chain.Reverse()
-    foreach ($id in $chain) {
-        try { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } catch { }
-    }
-    return @($chain)
-}
+. (Join-Path $PSScriptRoot 'BridgeProcess.ps1')
+. (Join-Path $PSScriptRoot 'TreeDelta.ps1')
 
 # Without an explicit -WorkDir a lab task's host gets none, so the bridge uses that task's lab.
 # With one, the bridge refuses any task whose lab does not hold it.
@@ -140,11 +135,22 @@ foreach ($entry in $raw) {
         $brief = $brief.TrimEnd() + "`n`nOnly modify these files; do not touch anything else:`n" +
                   (($scope | ForEach-Object { "- $_" }) -join "`n")
     }
-    $taskLab = if ($entry -isnot [string] -and $entry.labRoot) { [string]$entry.labRoot } else { $LabRoot }
-    $tasks += [pscustomobject]@{ id = $id; brief = $brief; scope = $scope; labRoot = $taskLab }
+    $own = $entry -isnot [string]
+    $taskLab = if ($own -and $entry.labRoot) { [string]$entry.labRoot } else { $LabRoot }
+    $tasks += [pscustomobject]@{
+        id = $id; brief = $brief; scope = $scope; labRoot = $taskLab
+        live = ($own -and $entry.live -eq $true) -or ($Live -and -not $taskLab)
+        allowUnity = $AllowUnity -or ($own -and $entry.allowUnity -eq $true)
+        allowBlender = $AllowBlender -or ($own -and $entry.allowBlender -eq $true)
+    }
 }
 
 if ($tasks.Count -eq 0) { throw 'tasks file contains no tasks' }
+# Refused before anything starts, so a batch never runs half of its tasks unguarded.
+$undeclared = @($tasks | Where-Object { -not $_.labRoot -and -not $_.live } | ForEach-Object { $_.id })
+if ($undeclared) { throw ("refusing to start: task(s) $($undeclared -join ', ') declare neither a lab nor live; give each a ""labRoot"" or ""live"": true, or pass -LabRoot or -Live") }
+$both = @($tasks | Where-Object { $_.labRoot -and $_.live } | ForEach-Object { $_.id })
+if ($both) { throw ("task(s) $($both -join ', ') declare both a lab and live") }
 $dupes = $tasks | Group-Object id | Where-Object { $_.Count -gt 1 }
 if ($dupes) { throw ("duplicate task ids: " + (($dupes | ForEach-Object { $_.Name }) -join ', ')) }
 
@@ -155,14 +161,7 @@ foreach ($t in $tasks) {
     [System.IO.File]::WriteAllText((Join-Path $dir 'brief.md'), $t.brief, $utf8)
 }
 
-function Get-TreeState {
-    # A lab need not be a git repo, and under Stop PowerShell 5.1 throws on git's complaint.
-    $ErrorActionPreference = 'Continue'
-    Push-Location $WorkDir
-    try { return @(git status --porcelain 2>$null) } finally { Pop-Location }
-}
-
-$before = Get-TreeState
+$before = Get-TreeSnapshot $WorkDir
 Write-Trace "[batch] $($tasks.Count) task(s), max $MaxParallel in parallel, $OutDir"
 
 # --- launch ---------------------------------------------------------------------
@@ -172,11 +171,14 @@ function Start-Task($task, $exe, $bridge, $workdir, $timeout, $maxFinal, [int] $
     $marker = Join-Path $taskDir "start-$attempt.log"
     $args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $bridge,
               '-TaskFile', $briefPath, '-ResultJson',
-              '-TimeoutSec', "$timeout", '-MaxFinalChars', "$maxFinal",
+              '-TimeoutSec', "$timeout", '-IdleAlarmSec', "$IdleAlarmSec", '-MaxFinalChars', "$maxFinal",
               '-StartCapSec', "$StartCapSec", '-StartRetries', "$StartRetries", '-StartMarker', $marker)
     if ($workDirGiven -or -not $task.labRoot) { $args += @('-WorkDir', $workdir) }
     if ($task.labRoot) { $args += @('-LabRoot', $task.labRoot) }
-    if ($task.labRoot -and $ProtectedRoot) { $args += @('-ProtectedRoot', $ProtectedRoot) }
+    if ($task.labRoot -and $ProtectedRoot) { $args += @('-ProtectedRoot', ($ProtectedRoot -join ';')) }
+    if ($task.labRoot -and $LabBaseline) { $args += '-LabBaseline' }
+    foreach ($flag in 'live', 'allowUnity', 'allowBlender') { if ($task.$flag) { $args += ('-' + $flag) } }
+    if ($KeepChildren) { $args += '-KeepChildren' }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $exe
     $psi.Arguments = (($args | ForEach-Object { Quote-Arg $_ }) -join ' ')
@@ -263,6 +265,10 @@ function Complete-Task($run) {
         runDir       = $rec.runDir
         startHung    = [bool]$rec.startHung
         liveGuard    = $rec.liveGuard
+        slotGuard    = $rec.slotGuard
+        job          = $rec.job
+        labChanges   = $rec.labChanges
+        idle         = $rec.idle
     }
 }
 
@@ -345,17 +351,21 @@ foreach ($r in $ordered) {
 }
 $overlaps = $touched.GetEnumerator() | Where-Object { @($_.Value).Count -gt 1 }
 
-$after = Get-TreeState
-$newChanges = @($after | Where-Object { $before -notcontains $_ })
 $changesPath = Join-Path $OutDir 'changes.txt'
-[System.IO.File]::WriteAllLines($changesPath, $newChanges, $utf8)
+$otherPath = Join-Path $OutDir 'changes-other.txt'
+$own = @($OutDir) + @($ordered | ForEach-Object { $_.runDir } | Where-Object { $_ })
+$named, $other = Split-BatchChanges $before (Get-TreeSnapshot $WorkDir) $touched $own
+[System.IO.File]::WriteAllLines($changesPath, [string[]]@($named), $utf8)
+[System.IO.File]::WriteAllLines($otherPath, [string[]]@($other), $utf8)
 
 Write-Trace ''
 if ($overlaps) {
     Write-Trace '[batch] WARNING overlapping writes:'
     foreach ($o in $overlaps) { Write-Trace ("  {0}  <- {1}" -f $o.Key, (@($o.Value) -join ', ')) }
 }
-Write-Trace "[batch] working-tree delta: $(@($newChanges).Count) path(s) -> $changesPath"
+if (-not $before.ok) { Write-Trace "[batch] no working-tree delta: $($before.reason); pass -LabBaseline for a lab diff" }
+Write-Trace "[batch] working-tree delta: $(@($named).Count) path(s) named by a task -> $changesPath"
+Write-Trace "[batch]                     $(@($other).Count) path(s) no task named (another chat, or a shell command) -> $otherPath"
 Write-Trace "[batch] results: $resultsPath"
 
 # stdout: the cheap view. One line per task, nothing else.

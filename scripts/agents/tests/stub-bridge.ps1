@@ -1,7 +1,7 @@
 # Stands in for Invoke-DeepSeek.ps1 in Test-DeepSeekBridge.ps1, to test the batch runner's host check.
 # STUB_BRIDGE_MODE: 'stuck' never reaches dsh; 'stuck-once' does so on its first launch only; 'open-input' names $input as the old bridge did.
 param([string]$TaskFile, [string]$WorkDir, [switch]$ResultJson, [int]$TimeoutSec, [int]$MaxFinalChars,
-      [int]$StartCapSec, [int]$StartRetries, [string]$StartMarker)
+      [int]$StartCapSec, [int]$StartRetries, [string]$StartMarker, [switch]$Live)
 
 $mode = $env:STUB_BRIDGE_MODE
 $attempt = [int]([regex]::Match($StartMarker, 'start-(\d+)\.log').Groups[1].Value)

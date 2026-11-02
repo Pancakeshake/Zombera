@@ -30,12 +30,20 @@
     open hangs here with no run dir.
 
     Exit codes: 0 answered, 1 dsh failed, 2 timed out (including a dead start),
-    3 bridge/config error, 4 lab-only guard tripped.
+    3 bridge/config error (including no -LabRoot or -Live), 4 a guard tripped.
 
-    Lab-only: with -LabRoot, dsh runs in that folder and LiveGuard.ps1 watches -ProtectedRoot.
-    -WorkDir, which holds the evidence, defaults to the lab, and one outside the lab is refused.
-    It stops this run's own chain only for a write it can tie to this run; any other write is
-    reported in the record's liveGuard block. See LiveGuard.ps1.
+    Every run declares where it may write. -LabRoot <folder> is the guarded run: dsh runs in that
+    folder and LiveGuard.ps1 watches -ProtectedRoot (';'-separated; default Assets, ProjectSettings,
+    Packages, scripts, tools and artifacts of A:\Zombera). -WorkDir, which holds the evidence,
+    defaults to the lab, and one outside the lab is refused, as is a lab holding a link out of it.
+    The guard stops this run's own chain only for a write it can tie to this run; any other write
+    is reported in the record's liveGuard block. -Live is the unguarded run, in -WorkDir.
+    A run with neither is refused before anything starts.
+
+    Every run: SlotRules.ps1 trips on a Unity or Blender call unless -AllowUnity / -AllowBlender,
+    and dsh runs in a Job Object (BridgeProcess.ps1), so a stop ends everything it started, orphans
+    included. Processes still in the job when dsh exits are ended too, and listed in the record's
+    job block, unless -KeepChildren. -LabBaseline records the exact diff of the lab (TreeDelta.ps1).
 
 .PARAMETER Task
     The task text. Everything not bound to a named parameter is joined with
@@ -72,7 +80,12 @@ param(
     [ValidateSet('read-only', 'workspace-write', 'danger-full-access')]
     [string] $PermissionMode = 'danger-full-access',
 
-    [int] $TimeoutSec = 1200,
+    # The run limit: 24 h, also the most a caller may ask for. Size it to the job anyway.
+    [int] $TimeoutSec = 86400,
+
+    # Report-only: a trace line and the record's idle block when dsh has sent no event for this long.
+    # Not a kill, because one tool call (a Blender bake) can rightly run silent for hours.
+    [int] $IdleAlarmSec = 1800,
 
     # Seconds dsh gets to produce its first event. 0 turns the start check off.
     # Measured over 1140 runs: median 9 s, slowest 77 s, under load.
@@ -86,7 +99,20 @@ param(
 
     # Declares this run lab-only: dsh's working directory, and the guard on -ProtectedRoot.
     [string] $LabRoot,
-    [string] $ProtectedRoot = 'A:\Zombera\Assets',
+    [string[]] $ProtectedRoot = @('Assets', 'ProjectSettings', 'Packages', 'scripts', 'tools', 'artifacts' | ForEach-Object { "A:\Zombera\$_" }),
+
+    # Declares this run unguarded: no lab, no watcher, writes land wherever the run points.
+    [switch] $Live,
+
+    # Slot rules: without these, a Unity or Blender call trips the run.
+    [switch] $AllowUnity,
+    [switch] $AllowBlender,
+
+    # Leave processes the run started running after dsh exits, instead of ending them.
+    [switch] $KeepChildren,
+
+    # Lab runs: commit the lab to a private repo in the run dir first, and record the exact diff after.
+    [switch] $LabBaseline,
 
     # Machine-readable single-record output, for the batch fan-out runner. Keeps
     # stdout to one bounded JSON object instead of the full answer.
@@ -122,34 +148,15 @@ function Fail([string] $Message, [int] $Code) {
     exit $Code
 }
 
-function Quote-Arg([string] $Value) {
-    if ($Value -match '[\s"]') { return '"' + ($Value -replace '"', '\"') + '"' }
-    return $Value
+if (-not $LabRoot -and -not $Live) {
+    Fail 'refusing to start: pass -LabRoot <folder under A:\ZomberaTemp> for a guarded run, or -Live for an unguarded one' 3
 }
+if ($LabRoot -and $Live) { Fail '-LabRoot and -Live together: a run is either guarded in a lab or live' 3 }
+if ($TimeoutSec -gt 86400) { Write-Trace "[limit] -TimeoutSec $TimeoutSec capped at the 24 h run limit, 86400"; $TimeoutSec = 86400 }
 
-# Stops a process and everything it started, children first, by PID only: the
-# user may have their own node, dsh web or blender running. A child older than
-# its parent is a reused PID, not a child. Same function in Invoke-DeepSeekBatch.ps1.
-function Stop-ProcessChain([int] $RootPid) {
-    $all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
-    $root = $all | Where-Object { $_.ProcessId -eq $RootPid } | Select-Object -First 1
-    if (-not $root) { return @() }
-    $chain = New-Object System.Collections.ArrayList
-    $queue = New-Object System.Collections.Queue
-    $queue.Enqueue($root)
-    while ($queue.Count -gt 0) {
-        $parent = $queue.Dequeue()
-        [void]$chain.Add([int]$parent.ProcessId)
-        foreach ($p in $all) {
-            if ($p.ParentProcessId -eq $parent.ProcessId -and $p.CreationDate -ge $parent.CreationDate) { $queue.Enqueue($p) }
-        }
-    }
-    $chain.Reverse()
-    foreach ($id in $chain) {
-        try { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } catch { }
-    }
-    return @($chain)
-}
+. (Join-Path $PSScriptRoot 'BridgeProcess.ps1')
+. (Join-Path $PSScriptRoot 'SlotRules.ps1')
+. (Join-Path $PSScriptRoot 'TreeDelta.ps1')
 
 # --- resolve the dsh entry point ------------------------------------------------
 # The PATH entry is a .ps1 shim; a child process cannot run a script, so resolve
@@ -172,6 +179,8 @@ if (-not $DshEntry) {
 if (-not $DshEntry -or -not (Test-Path $DshEntry)) {
     Fail 'cannot locate the dsh entry point; pass -DshEntry <path to @deepseek-ai/dsh/lib/bin.js>' 3
 }
+# Absolute, because dsh starts in another folder.
+$DshEntry = (Resolve-Path $DshEntry).Path
 
 $node = Get-Command node -ErrorAction SilentlyContinue
 if (-not $node) { Fail 'node.exe not found on PATH' 3 }
@@ -179,6 +188,9 @@ if (-not $node) { Fail 'node.exe not found on PATH' 3 }
 $guard = $null
 if ($LabRoot) {
     . (Join-Path $PSScriptRoot 'LiveGuard.ps1')
+    $ProtectedRoot = @($ProtectedRoot | ForEach-Object { $_ -split ';' } | Where-Object { $_.Trim() })
+    # The default list skips a folder this repo lacks; a folder the caller names must exist.
+    if (-not $PSBoundParameters.ContainsKey('ProtectedRoot')) { $ProtectedRoot = @($ProtectedRoot | Where-Object { Test-Path $_ -PathType Container }) }
     $labProblem = Get-LabRootProblem $LabRoot $ProtectedRoot
     if ($labProblem) { Fail $labProblem 3 }
     # The default is the caller's folder, which for most callers is live.
@@ -214,10 +226,17 @@ $lastSessionFile = Join-Path $bridgeRoot 'last-session.txt'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $runDir 'task.txt'), $taskText, $utf8)
 
+$slot = New-SlotGuard $AllowUnity.IsPresent $AllowBlender.IsPresent
+$baseline = $null
 if ($LabRoot) {
-    $guard = New-LiveGuard $LabRoot $ProtectedRoot $runDir
+    $ownFiles = @($runDir, $(if ($StartMarker) { Split-Path $StartMarker }))
+    $guard = New-LiveGuard $LabRoot $ProtectedRoot $runDir $ownFiles
     Start-LiveWatcher $guard (Join-Path $PSScriptRoot 'Watch-LiveWrites.ps1')
-    Write-Trace "[live-guard] lab $($guard.labPath), protecting $($guard.protectedPath)"
+    Write-Trace "[live-guard] lab $($guard.labPath), protecting $($guard.protectedPaths -join ', ')"
+    if ($LabBaseline) {
+        $baseline = New-LabBaseline $dshCwd $runDir $bridgeRoot
+        Write-Trace "[lab-baseline] $(if ($baseline.ok) { 'committed' } else { $baseline.error }) in $($baseline.seconds)s"
+    }
 }
 
 if (-not $SessionId -and $Continue -and (Test-Path $lastSessionFile)) {
@@ -256,10 +275,13 @@ function Start-Dsh {
     $proc = New-Object System.Diagnostics.Process
     $proc.StartInfo = $psi
     $null = $proc.Start()
+    # At once: node spends far longer starting up than this takes, so nothing it starts is missed.
+    $job = New-RunJob $proc
     Write-StartStage "dsh-launched node=$($proc.Id)"
 
     return @{
         proc       = $proc
+        job        = $job
         startedAt  = Get-Date
         lineTask   = $proc.StandardOutput.ReadLineAsync()
         stderrTask = $proc.StandardError.ReadToEndAsync()
@@ -289,25 +311,42 @@ function Read-DshEvents($run) {
         $eventsWriter.WriteLine($line)
         [void]$stdoutLines.Append($line).Append("`n")
         if ($guard) { Add-GuardToolEvent $guard $line }
+        Add-SlotToolEvent $slot $line
         if (-not $run.sawEvent) {
             $run.sawEvent = $true
             Write-StartStage ('first-event after {0:n1}s' -f ((Get-Date) - $run.startedAt).TotalSeconds)
         }
         $got = $true
+        $run.lastEventAt = Get-Date
+        $run.idleAlarmed = $false
         $run.lineTask = $run.proc.StandardOutput.ReadLineAsync()
     }
     return $got
 }
 
-# Returns 'exited', 'timeout', 'dead-start' or 'live-guard'.
+# One alarm per quiet stretch once dsh has started; an event ends the stretch. Stops nothing.
+function Test-DshIdle($run) {
+    if ($IdleAlarmSec -le 0 -or -not $run.sawEvent) { return }
+    $quiet = ((Get-Date) - $run.lastEventAt).TotalSeconds
+    if ($quiet -gt $idle.longestQuietSec) { $idle.longestQuietSec = [math]::Round($quiet) }
+    if ($run.idleAlarmed -or $quiet -lt $IdleAlarmSec) { return }
+    $run.idleAlarmed = $true
+    $idle.alarms++
+    Write-Trace ("[idle] ALARM, not stopping the run: no event from dsh for {0:n0} min; still alive, tools may be running" -f ($quiet / 60))
+}
+
+# Returns 'exited', 'timeout', 'dead-start', 'live-guard' or 'slot-rule'.
 function Wait-Dsh($run) {
     while ($true) {
         Close-DshStdin $run
         $got = Read-DshEvents $run
         if ($guard -and (Update-LiveGuard $guard)) { return 'live-guard' }
+        Update-SlotProcesses $slot $run.job
+        if ($slot.tripped) { return 'slot-rule' }
         if ($run.proc.HasExited) { return 'exited' }
         $age = ((Get-Date) - $run.startedAt).TotalSeconds
         if ($StartCapSec -gt 0 -and -not $run.sawEvent -and $age -ge $StartCapSec) { return 'dead-start' }
+        Test-DshIdle $run
         if ($age -ge $TimeoutSec) { return 'timeout' }
         if (-not $got) { Start-Sleep -Milliseconds 100 }
     }
@@ -330,18 +369,26 @@ $startHung = $false
 $timedOut = $false
 $stderr = ''
 $stopped = @()
+$jobReport = [ordered]@{ held = $false; leftover = @(); leftoverEnded = $false }
+$idle = [ordered]@{ alarmSec = $IdleAlarmSec; alarms = 0; longestQuietSec = 0 }
 while ($true) {
     $startAttempts++
     $run = Start-Dsh
+    $jobReport.held = [bool]$run.job
     $outcome = Wait-Dsh $run
-    if ($outcome -ne 'exited') { $stopped = Stop-ProcessChain $run.proc.Id }
+    if ($outcome -ne 'exited') { $stopped = Stop-RunTree $run.job $run.proc.Id }
     $null = $run.proc.WaitForExit(5000)
+    $slot.lastPoll = [datetime]::MinValue
+    Update-SlotProcesses $slot $run.job
+    if ($outcome -eq 'exited') { Complete-RunJob $run.job $jobReport $KeepChildren.IsPresent }
+    if ($run.job) { $run.job.Dispose() }
     $stderr = Complete-DshOutput $run
     $exitCode = if ($run.proc.HasExited) { $run.proc.ExitCode } else { -1 }
     # Dispose blocks on a read still pending, which is what a surviving child causes.
     if ($run.atEnd -and $run.stderrTask.IsCompleted) { $run.proc.Dispose() }
 
     if ($outcome -eq 'live-guard') { $guard.stoppedRun = $true; $guard.stoppedPids = $stopped; break }
+    if ($outcome -eq 'slot-rule') { if ($guard) { $guard.stoppedPids = $stopped }; break }
     if ($outcome -eq 'timeout') { $timedOut = $true; break }
     if ($outcome -eq 'exited') { break }
     Write-Trace "[start] no event from dsh in ${StartCapSec}s (attempt $startAttempts); stopped PIDs $($stopped -join ',')"
@@ -351,6 +398,7 @@ $elapsed = [math]::Round(((Get-Date) - $launchedAt).TotalSeconds, 1)
 $eventsWriter.Dispose()
 
 if ($guard) { Complete-LiveGuard $guard }
+$labChanges = if ($baseline) { Get-LabChanges $baseline $runDir } else { $null }
 $stdout = $stdoutLines.ToString()
 [System.IO.File]::WriteAllText((Join-Path $runDir 'stderr.txt'), $stderr, $utf8)
 
@@ -391,6 +439,9 @@ foreach ($line in ($stdout -split "`r?`n")) {
 if ($startHung) { $errors += "dead start: no event from dsh in ${StartCapSec}s on all $startAttempts attempt(s)" }
 if ($newSession) { [System.IO.File]::WriteAllText($lastSessionFile, $newSession, $utf8) }
 if ($guard -and $guard.tripped) { $errors += "live guard: $($guard.tripTime) $($guard.tripPath) :: $($guard.reason)" }
+if ($slot.tripped) { $errors += "slot rules: $($slot.time) $($slot.rule) :: $($slot.detail)" }
+if ($jobReport.leftover.Count) { $summary.Add("left running when dsh exited: $($jobReport.leftover -join ', ')$(if ($jobReport.leftoverEnded) { ', ended' })") }
+if ($labChanges) { $summary.Add("lab changes: $($labChanges.count), diff $($labChanges.diff)") }
 if ($guard -and $guard.writeCount -gt 0) { $summary.Add("live writes seen: $($guard.writeCount), see live-guard.ndjson") }
 foreach ($err in $errors) { $summary.Add("error: $err") }
 $summary.Add("run: $runDir")
@@ -423,6 +474,10 @@ if ($guard -and $guard.tripped) {
     Write-Trace "bridge: lab-only guard tripped; stopped PIDs $($guard.stoppedPids -join ','); check live for what it wrote"
     $finalExit = 4
 }
+if ($slot.tripped) {
+    Write-Trace "bridge: slot rules tripped ($($slot.rule)); stopped PIDs $($stopped -join ',')"
+    $finalExit = 4
+}
 
 if ($ResultJson) {
     # Relative, forward-slash paths so the orchestrator can match them against
@@ -452,8 +507,12 @@ if ($ResultJson) {
         final         = $bounded
         errors        = @($errors)
         runDir        = $runDir
+        slotGuard     = Get-SlotReport $slot
+        job           = $jobReport
+        idle          = $idle
     }
     if ($guard) { $record['liveGuard'] = Get-LiveGuardReport $guard }
+    if ($labChanges) { $record['labChanges'] = $labChanges }
     [Console]::Out.WriteLine(($record | ConvertTo-Json -Compress -Depth 5))
     exit $finalExit
 }

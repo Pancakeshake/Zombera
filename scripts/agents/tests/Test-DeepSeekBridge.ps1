@@ -22,6 +22,9 @@ $stubBridge = Join-Path $PSScriptRoot 'stub-bridge.ps1'
 $psExe = Join-Path $PSHOME 'powershell.exe'
 
 $root = Join-Path ([System.IO.Path]::GetTempPath()) ('deepseek-bridge-test-' + $PID)
+# Every run must declare itself now; an older bridge without -Live gets nothing extra.
+$live = @(if ((Get-Command $bridge).Parameters.ContainsKey('Live')) { '-Live' })
+$batchLive = @(if ((Get-Command $batch).Parameters.ContainsKey('Live')) { '-Live' })
 $null = New-Item -ItemType Directory -Path $root -Force
 $script:failures = 0
 $script:passes = 0
@@ -87,7 +90,7 @@ function Invoke-Bridge([string] $Name, [string] $Mode, [string[]] $Extra = @(), 
     $dir = New-Case $Name
     $vars = @{ FAKE_DSH_MODE = $Mode; FAKE_DSH_COUNTER = (Join-Path $dir 'launches.txt'); FAKE_DSH_CHILD_PID = (Join-Path $dir 'child.pid') }
     foreach ($k in $Env.Keys) { $vars[$k] = $Env[$k] }
-    $hostArgs = @($bridge, '-TaskFile', (Join-Path $dir 'brief.md'), '-WorkDir', $dir, '-DshEntry', $fakeDsh, '-ResultJson') + $Extra
+    $hostArgs = @($bridge, '-TaskFile', (Join-Path $dir 'brief.md'), '-WorkDir', $dir, '-DshEntry', $fakeDsh, '-ResultJson') + $live + $Extra
     $r = Invoke-Host $hostArgs -Env $vars -OpenStdin:$OpenStdin
     $r | Add-Member -NotePropertyName dir -NotePropertyValue $dir
     return $r
@@ -190,7 +193,7 @@ function Test-ExitCodes {
     Check '2: its tool child was stopped' (Test-ChildGone (Join-Path $r.dir 'child.pid'))
 
     $dir = New-Case 'config'
-    $c = Invoke-Host @($bridge, '-TaskFile', (Join-Path $dir 'no-such.md'), '-WorkDir', $dir, '-DshEntry', $fakeDsh)
+    $c = Invoke-Host (@($bridge, '-TaskFile', (Join-Path $dir 'no-such.md'), '-WorkDir', $dir, '-DshEntry', $fakeDsh) + $live)
     Check '3: bridge/config error' ($c.exit -eq 3) "exit=$($c.exit)"
 }
 
@@ -207,7 +210,7 @@ function Test-LargeBriefNoRead {
     $brief = Join-Path $dir 'big.md'
     Set-Content $brief ('x' * 2000000)
     $vars = @{ FAKE_DSH_MODE = 'no-stdin-read'; FAKE_DSH_COUNTER = (Join-Path $dir 'launches.txt') }
-    $r = Invoke-Host @($bridge, '-TaskFile', $brief, '-WorkDir', $dir, '-DshEntry', $fakeDsh, '-ResultJson') -Env $vars -LimitSec 40
+    $r = Invoke-Host (@($bridge, '-TaskFile', $brief, '-WorkDir', $dir, '-DshEntry', $fakeDsh, '-ResultJson') + $live) -Env $vars -LimitSec 40
     Check 'the stdin write does not stall the bridge' ($r.exited -and $r.exit -eq 0) "exit=$($r.exit)"
 }
 
@@ -216,7 +219,7 @@ function Invoke-BatchCase([string] $Name, [string] $Mode, [string[]] $Extra, [sw
     Set-Content (Join-Path $dir 'tasks.json') '[{"id":"one","brief":"fake brief"}]'
     $null = & git -C $dir init -q 2>&1
     $hostArgs = @($batch, '-TasksFile', (Join-Path $dir 'tasks.json'), '-WorkDir', $dir, '-OutDir', (Join-Path $dir 'out'),
-                  '-BridgeScript', $stubBridge, '-MaxParallel', '1') + $Extra
+                  '-BridgeScript', $stubBridge, '-MaxParallel', '1') + $batchLive + $Extra
     $r = Invoke-Host $hostArgs -Env @{ STUB_BRIDGE_MODE = $Mode } -OpenStdin:$OpenStdin
     $r | Add-Member -NotePropertyName dir -NotePropertyValue $dir
     return $r
@@ -253,7 +256,7 @@ function Test-BatchRealBridge {
     Copy-Item $fakeDsh (Join-Path $dshDir 'node_modules\@deepseek-ai\dsh\lib\bin.js')
     Set-Content (Join-Path $dshDir 'dsh.ps1') '# fake shim'
     $vars = @{ FAKE_DSH_MODE = 'healthy'; FAKE_DSH_COUNTER = (Join-Path $dir 'launches.txt'); PATH = "$dshDir;$env:PATH" }
-    $hostArgs = @($batch, '-TasksFile', (Join-Path $dir 'tasks.json'), '-WorkDir', $dir, '-OutDir', (Join-Path $dir 'out'), '-MaxParallel', '1')
+    $hostArgs = @($batch, '-TasksFile', (Join-Path $dir 'tasks.json'), '-WorkDir', $dir, '-OutDir', (Join-Path $dir 'out'), '-MaxParallel', '1') + $batchLive
     $r = Invoke-Host $hostArgs -Env $vars -OpenStdin
     Check 'record ok' ($r.record.ok) "$($r.stdout) $($r.stderr)"
     $stages = Get-Content (Join-Path $dir 'out\tasks\one\start-1.log') -Raw

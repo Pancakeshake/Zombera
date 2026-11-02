@@ -24,7 +24,11 @@
     - Prevent. Real dsh reports a tool call after making the write, so the first write lands and
       the caller has to undo it. The guard stops whatever would have come next.
     - Attribute a write hidden in a script, a variable or an absolute .NET path. Reported only.
-    - See another folder. There is one protected root; a write beside it is invisible.
+    - See a folder outside the protected roots. The default list is Assets, ProjectSettings,
+      Packages, scripts, tools and artifacts of the live repo; writes under the run's own run dir
+      and start marker are ignored.
+    - Check a link the run creates. A lab holding a junction or symlink that leads out of it is
+      refused before the run starts, but one made during the run is not looked at.
     - Stop a detached child whose parent has already exited. It is not findable from the chain.
     - See past its capacity. A starved watcher is late, and a 64 KB buffer overflow or more than
       2000 events sets lostChanges in the report. A write after the run ends is not seen.
@@ -32,7 +36,9 @@
     A clean report is therefore not proof: check git status on live after the run as well.
 #>
 
-$script:ShellTools = 'pwsh', 'bash', 'broadcast'
+. (Join-Path $PSScriptRoot 'SlotRules.ps1')
+. (Join-Path $PSScriptRoot 'BridgeProcess.ps1')
+
 $script:FileWriteTools = 'write', 'edit'
 $script:AttributionWindowSec = 120
 $script:SuspectGraceSec = 30
@@ -60,21 +66,48 @@ function Test-UnderRoot([string] $Path, [string] $Root) {
     return $Path -eq $Root -or $Path.StartsWith($Root + '\')
 }
 
-# Returns the problem as text, or nothing. A lab that holds the protected folder protects nothing.
-function Get-LabRootProblem([string] $Lab, [string] $Protected) {
-    if (-not (Test-Path $Protected -PathType Container)) { return "protected root does not exist: $Protected" }
-    if (-not (Test-Path $Lab -PathType Container)) { return "lab root does not exist, prepare it first: $Lab" }
-    $l = Resolve-GuardPath (Resolve-Path $Lab).Path ''
-    $p = Resolve-GuardPath (Resolve-Path $Protected).Path ''
-    if (Test-UnderRoot $l $p) { return "lab root is inside the protected root: $Lab" }
-    if (Test-UnderRoot $p $l) { return "lab root contains the protected root: $Lab" }
+function Test-UnderAny([string] $Path, $Roots) {
+    foreach ($r in $Roots) { if (Test-UnderRoot $Path $r) { return $true } }
+    return $false
 }
 
-# Returns the problem as text, or nothing. A junction inside the lab that points elsewhere still passes.
+# Where a folder really is once junctions, symlinks and subst are followed; lower case. Null if it cannot be opened.
+function Get-RealPath([string] $Path) {
+    $final = [ZomberaBridge.Paths]::FinalPath($Path)
+    if (-not $final) { return $null }
+    return $final.TrimEnd('\').ToLowerInvariant()
+}
+
+# Returns the problem as text, or nothing. A lab that holds a protected folder protects nothing.
+function Get-LabRootProblem([string] $Lab, [string[]] $Protected) {
+    if (-not (Test-Path $Lab -PathType Container)) { return "lab root does not exist, prepare it first: $Lab" }
+    $real = Get-RealPath (Resolve-Path $Lab).Path
+    if (-not $real) { return "lab root cannot be opened: $Lab" }
+    foreach ($root in $Protected) {
+        if (-not (Test-Path $root -PathType Container)) { return "protected root does not exist: $root" }
+        $p = Get-RealPath (Resolve-Path $root).Path
+        if (Test-UnderRoot $real $p) { return "lab root is inside the protected root ${root}, links followed: $Lab -> $real" }
+        if (Test-UnderRoot $p $real) { return "lab root contains the protected root ${root}: $Lab" }
+    }
+    return Get-LabLinkProblem $Lab $real
+}
+
+# A junction or symlink in the lab that leads out of it would carry a relative write into live.
+function Get-LabLinkProblem([string] $Lab, [string] $RealLab) {
+    $scanned = 0
+    foreach ($link in [ZomberaBridge.Paths]::FindReparsePoints((Resolve-Path $Lab).Path, [ref]$scanned)) {
+        if ($link.StartsWith('?')) { return "cannot list $($link.Substring(1)) in the lab, so a link there cannot be checked" }
+        $target = Get-RealPath $link
+        if (-not $target) { return "a link in the lab cannot be resolved: $link" }
+        if (-not (Test-UnderRoot $target $RealLab)) { return "a link in the lab leads out of it: $link -> $target" }
+    }
+}
+
+# Returns the problem as text, or nothing.
 function Get-WorkDirProblem([string] $Work, [string] $Lab) {
-    $w = Resolve-GuardPath (Resolve-Path $Work).Path ''
-    $l = Resolve-GuardPath (Resolve-Path $Lab).Path ''
-    if (-not (Test-UnderRoot $w $l)) { return "work directory is outside the lab root: $Work (lab: $Lab). Omit -WorkDir to use the lab." }
+    $w = Get-RealPath (Resolve-Path $Work).Path
+    $l = Get-RealPath (Resolve-Path $Lab).Path
+    if (-not $w -or -not (Test-UnderRoot $w $l)) { return "work directory is outside the lab root: $Work (lab: $Lab). Omit -WorkDir to use the lab." }
 }
 
 # True for a git command that changes the working tree of the live repo. Needs the repo in the
@@ -103,13 +136,17 @@ function Test-CommandWritesFile([string] $Text, [string] $Path) {
     return $false
 }
 
-function New-LiveGuard([string] $Lab, [string] $Protected, [string] $RunDir) {
-    $root = Resolve-GuardPath (Resolve-Path $Protected).Path ''
+# The live repo is taken to be the parent of the first protected root. Writes under -Exclude are the
+# bridge's own (run dir, batch start marker) and are ignored.
+function New-LiveGuard([string] $Lab, [string[]] $Protected, [string] $RunDir, [string[]] $Exclude = @()) {
+    $paths = @($Protected | ForEach-Object { (Resolve-Path $_).Path })
+    $roots = @($paths | ForEach-Object { Resolve-GuardPath $_ '' })
     return @{
         labPath       = (Resolve-Path $Lab).Path
-        protectedPath = (Resolve-Path $Protected).Path
-        root          = $root
-        repo          = (Split-Path $root)
+        protectedPaths = $paths
+        roots         = $roots
+        excludes      = @($Exclude | Where-Object { $_ } | ForEach-Object { Resolve-GuardPath $_ '' })
+        repo          = (Split-Path $roots[0])
         cwd           = (Resolve-GuardPath (Resolve-Path $Lab).Path '')
         watchFile     = (Join-Path $RunDir 'live-writes.ndjson')
         verdictFile   = (Join-Path $RunDir 'live-guard.ndjson')
@@ -135,7 +172,7 @@ function Start-LiveWatcher($guard, [string] $WatcherScript, [int] $ReadyCapSec =
     [System.IO.File]::WriteAllText($guard.watchFile, '')
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = Join-Path $PSHOME 'powershell.exe'
-    $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$WatcherScript`" -Root `"$($guard.protectedPath)`" -OutFile `"$($guard.watchFile)`" -ParentPid $PID"
+    $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$WatcherScript`" -Root `"$($guard.protectedPaths -join ';')`" -OutFile `"$($guard.watchFile)`" -ParentPid $PID"
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
     $psi.RedirectStandardInput = $true
@@ -180,7 +217,7 @@ function Add-GuardToolEvent($guard, [string] $Line) {
 
 function Test-GuardFileTool($guard, $toolCall) {
     $path = Resolve-GuardPath "$($toolCall.input.file_path)" $guard.cwd
-    if (Test-UnderRoot $path $guard.root) { Set-GuardTrip $guard "$($toolCall.tool) tool call on a protected path" $path }
+    if ((Test-UnderAny $path $guard.roots) -and -not (Test-UnderAny $path $guard.excludes)) { Set-GuardTrip $guard "$($toolCall.tool) tool call on a protected path" $path }
 }
 
 function Add-GuardShell($guard, $toolCall) {
@@ -215,6 +252,7 @@ function Get-WriteClass($guard, [string] $Path, [datetime] $Now) {
 
 function Add-GuardWrite($guard, $record) {
     $path = Resolve-GuardPath "$($record.path)" ''
+    if (Test-UnderAny $path $guard.excludes) { return }
     $class, $why = if ($guard.tripped) { 'after-trip', 'seen after the guard tripped' } else { Get-WriteClass $guard $path (Get-Date) }
     $guard.writeCount++
     if ($guard.writes.Count -lt 50) {
@@ -258,7 +296,8 @@ function Complete-LiveGuard($guard) {
 function Get-LiveGuardReport($guard) {
     return [ordered]@{
         labRoot       = $guard.labPath
-        protectedRoot = $guard.protectedPath
+        protectedRoot = $guard.protectedPaths[0]
+        protectedRoots = @($guard.protectedPaths)
         watcher       = $(if (-not $guard.ready) { 'not-ready' } elseif ($guard.watcherEnded) { 'died' } else { 'ran' })
         lostChanges   = [bool]($guard.overflow -or $guard.capped)
         tripped       = [bool]$guard.tripped

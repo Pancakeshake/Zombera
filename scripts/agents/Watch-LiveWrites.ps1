@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
-    Writes every change under one folder to an NDJSON file, at idle priority. Reports only; it stops nothing.
+    Writes every change under some folders to an NDJSON file, at idle priority. Reports only; it stops nothing.
 
 .DESCRIPTION
     Started by LiveGuard.ps1 for a lab-only bridge run, which reads the file and decides. A file
     change event says nothing about who made it, so this script cannot and does not attribute.
-    Exits by itself when the parent process has gone.
+    -Root is a ';'-separated list; -MaxEvents applies to each root, so a flood in artifacts cannot
+    blind the watch on Assets. Exits by itself when the parent process has gone.
 #>
 param(
     [Parameter(Mandatory = $true)] [string] $Root,
@@ -24,7 +25,7 @@ function Write-Line($record) {
     }
 }
 
-function Write-Change($sourceArgs) {
+function Write-Change([int] $Index, $sourceArgs) {
     $path = $sourceArgs.FullPath
     $change = [string]$sourceArgs.ChangeType
     # A folder's Changed only repeats the news about a file inside it.
@@ -34,26 +35,30 @@ function Write-Change($sourceArgs) {
     if ($key -eq $script:lastKey -and ($now - $script:lastTime).TotalSeconds -lt 1) { return }
     $script:lastKey = $key
     $script:lastTime = $now
-    $script:written++
-    if ($script:written -gt $MaxEvents) {
-        if ($script:written -eq $MaxEvents + 1) { Write-Line ([ordered]@{ type = 'capped'; time = $now.ToString('o'); max = $MaxEvents }) }
+    $script:written[$Index]++
+    if ($script:written[$Index] -gt $MaxEvents) {
+        if ($script:written[$Index] -eq $MaxEvents + 1) { Write-Line ([ordered]@{ type = 'capped'; time = $now.ToString('o'); max = $MaxEvents; root = $roots[$Index] }) }
         return
     }
     Write-Line ([ordered]@{ type = 'write'; time = $now.ToString('o'); change = $change; path = $path })
 }
 
+$roots = @($Root -split ';' | Where-Object { $_.Trim() })
 $script:lastKey = ''
 $script:lastTime = Get-Date
-$script:written = 0
+$script:written = New-Object 'int[]' $roots.Count
 
-$watcher = New-Object System.IO.FileSystemWatcher($Root)
-$watcher.IncludeSubdirectories = $true
-$watcher.InternalBufferSize = 65536
-$watcher.NotifyFilter = [System.IO.NotifyFilters]'FileName, DirectoryName, LastWrite, Size'
-foreach ($name in 'Changed', 'Created', 'Deleted', 'Renamed', 'Error') {
-    $null = Register-ObjectEvent -InputObject $watcher -EventName $name -SourceIdentifier "live-$name"
+$watchers = for ($i = 0; $i -lt $roots.Count; $i++) {
+    $watcher = New-Object System.IO.FileSystemWatcher($roots[$i])
+    $watcher.IncludeSubdirectories = $true
+    $watcher.InternalBufferSize = 65536
+    $watcher.NotifyFilter = [System.IO.NotifyFilters]'FileName, DirectoryName, LastWrite, Size'
+    foreach ($name in 'Changed', 'Created', 'Deleted', 'Renamed', 'Error') {
+        $null = Register-ObjectEvent -InputObject $watcher -EventName $name -SourceIdentifier "live-$i-$name"
+    }
+    $watcher.EnableRaisingEvents = $true
+    $watcher
 }
-$watcher.EnableRaisingEvents = $true
 Write-Line ([ordered]@{ type = 'ready'; time = (Get-Date).ToString('o'); root = $Root; pid = $PID })
 
 # Lowered only now, so a busy machine cannot hold back the ready line. The kernel keeps
@@ -63,10 +68,12 @@ Write-Line ([ordered]@{ type = 'ready'; time = (Get-Date).ToString('o'); root = 
 while ($true) {
     $null = Wait-Event -Timeout 1
     foreach ($e in @(Get-Event)) {
-        if ($e.SourceIdentifier -eq 'live-Error') {
+        $id = [regex]::Match($e.SourceIdentifier, '^live-(\d+)-(\w+)$')
+        if (-not $id.Success) { }
+        elseif ($id.Groups[2].Value -eq 'Error') {
             Write-Line ([ordered]@{ type = 'overflow'; time = (Get-Date).ToString('o'); message = "$($e.SourceEventArgs.GetException().Message)" })
         }
-        elseif ($e.SourceIdentifier -like 'live-*') { Write-Change $e.SourceEventArgs }
+        else { Write-Change ([int]$id.Groups[1].Value) $e.SourceEventArgs }
         Remove-Event -EventIdentifier $e.EventIdentifier
     }
     if (-not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { exit 0 }

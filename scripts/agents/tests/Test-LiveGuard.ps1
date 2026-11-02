@@ -21,6 +21,8 @@ $fakeDsh = Join-Path $PSScriptRoot 'fake-dsh.js'
 $psExe = Join-Path $PSHOME 'powershell.exe'
 
 $root = Join-Path $ScratchParent ('live-guard-test-' + $PID)
+# An older bridge without -Live gets nothing extra.
+$live = @(if ((Get-Command $bridge).Parameters.ContainsKey('Live')) { '-Live' })
 $null = New-Item -ItemType Directory -Path $root -Force
 $script:failures = 0
 $script:passes = 0
@@ -75,8 +77,9 @@ function New-Case([string] $Name) {
         dir = $dir; work = (Join-Path $dir 'work'); lab = (Join-Path $dir 'lab')
         repo = (Join-Path $dir 'live'); protected = (Join-Path $dir 'live\Assets')
         plant = (Join-Path $dir 'live\Assets\planted.cs')
+        roots = ('Assets', 'scripts', 'artifacts' | ForEach-Object { Join-Path $dir "live\$_" }) -join ';'
     }
-    foreach ($d in $paths.work, $paths.lab, $paths.protected) { $null = New-Item -ItemType Directory -Path $d -Force }
+    foreach ($d in @($paths.work, $paths.lab) + ($paths.roots -split ';')) { $null = New-Item -ItemType Directory -Path $d -Force }
     Set-Content (Join-Path $paths.protected 'a.cs') 'existing'
     Set-Content (Join-Path $paths.work 'brief.md') 'fake brief'
     return $paths
@@ -100,9 +103,18 @@ function Invoke-GuardRun($case, [string] $Mode, [string[]] $Extra = @(), [hashta
 }
 
 # No -WorkDir: a lab run's evidence belongs in the lab.
-function Invoke-LabRun($case, [string] $Mode, [hashtable] $More = @{}, [string[]] $Extra = @(), [string] $Cwd = $root) {
-    return Invoke-FakeBridge $case $Mode (@('-LabRoot', $case.lab, '-ProtectedRoot', $case.protected) + $Extra) $More $Cwd
+function Invoke-LabRun($case, [string] $Mode, [hashtable] $More = @{}, [string[]] $Extra = @(), [string] $Cwd = $root,
+                       [string] $Roots = $case.protected, [string] $Lab = $case.lab) {
+    return Invoke-FakeBridge $case $Mode (@('-LabRoot', $Lab, '-ProtectedRoot', $Roots) + $Extra) $More $Cwd
 }
+
+# A junction, which needs no admin. Removed with rmdir, which never recurses into the target.
+function New-Junction([string] $Link, [string] $Target) {
+    $null = New-Item -ItemType Directory (Split-Path $Link) -Force
+    $null = & cmd /c mklink /J "$Link" "$Target" 2>&1
+    return $Link
+}
+function Remove-Junction([string] $Link) { if (Test-Path $Link) { $null = & cmd /c rmdir "$Link" 2>&1 } }
 
 function Test-InFolder([string] $Path, [string] $Folder) {
     return $Path -and $Path.StartsWith($Folder.TrimEnd('\') + '\', [System.StringComparison]::OrdinalIgnoreCase)
@@ -191,10 +203,10 @@ function Test-MustNotTrip {
     Write-Host "        flood: writeCount=$($r.record.liveGuard.writeCount) lostChanges=$($r.record.liveGuard.lostChanges) watcher=$($r.record.liveGuard.watcher)"
     Stop-Process -Id $w.Id -Force -ErrorAction SilentlyContinue
 
-    Write-Host 'no -LabRoot: nothing changes'
+    Write-Host '-Live, no lab: no guard'
     $c = New-Case 'no-lab'
     $w = Start-OutsideWriter $c.plant 1
-    $r = Invoke-GuardRun $c 'healthy'
+    $r = Invoke-GuardRun $c 'healthy' $live
     Check 'exit 0, no guard, no watcher file' ($r.exit -eq 0 -and $null -eq $r.record.liveGuard -and -not (Test-Path (Join-Path $r.record.runDir 'live-writes.ndjson')))
     Stop-Process -Id $w.Id -Force -ErrorAction SilentlyContinue
 }
@@ -222,7 +234,7 @@ function Test-WorkDir {
     foreach ($o in $outside) {
         $r = Invoke-LabRun $c 'guard-edit-tool' -Extra @('-WorkDir', $o[1])
         Check "$($o[0]): exit 3, says why" ($r.exit -eq 3 -and $r.stderr -match 'outside the lab') "exit=$($r.exit) $($r.stderr)"
-        Check "$($o[0]): nothing ran" (-not (Test-Path $c.plant) -and -not (Test-Path (Join-Path $o[1] 'artifacts')))
+        Check "$($o[0]): nothing ran" (-not (Test-Path $c.plant) -and -not (Test-Path (Join-Path $o[1] 'artifacts\agent-bridge')))
     }
 
     Write-Host 'must not refuse: started in live with no -WorkDir, the case that wrote live'
@@ -231,7 +243,7 @@ function Test-WorkDir {
     Check 'exit 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.stderr)"
     Check 'evidence in the lab' (Test-InFolder $r.record.runDir $c.lab) "$($r.record.runDir)"
     Check 'relative write in the lab' (Test-Path (Join-Path $c.lab 'Assets\planted.txt'))
-    Check 'nothing in the folder it started in' (-not (Test-Path (Join-Path $c.repo 'artifacts')) -and -not (Test-Path (Join-Path $c.protected 'planted.txt')))
+    Check 'nothing in the folder it started in' (-not (Test-Path (Join-Path $c.repo 'artifacts\agent-bridge')) -and -not (Test-Path (Join-Path $c.protected 'planted.txt')))
 
     Write-Host 'must not refuse: a -WorkDir that is the lab or under it, however it is spelled'
     $c = New-Case 'workdir-in'
@@ -253,6 +265,82 @@ function Test-WorkDir {
     $null = New-Item -ItemType Directory -Path $sub -Force
     $r = Invoke-LabRun $c 'guard-edit-tool' -Extra @('-WorkDir', $sub)
     Check 'exit 4' ($r.exit -eq 4) "exit=$($r.exit) $($r.stderr)"
+}
+
+# --- hole 2: several protected roots, links out of the lab --------------------
+function Test-ProtectedRoots {
+    Write-Host 'several roots: the run''s edit tool on live\scripts trips'
+    $c = New-Case 'roots-scripts'
+    $plant = Join-Path $c.repo 'scripts\planted.ps1'
+    $r = Invoke-LabRun $c 'guard-edit-tool' @{ FAKE_PLANT = $plant } -Roots $c.roots
+    Check 'exit 4, names the scripts path' ($r.exit -eq 4 -and $r.record.liveGuard.path -eq $plant.ToLowerInvariant()) "exit=$($r.exit) $($r.stderr)"
+
+    Write-Host 'several roots: an outside write to live\artifacts is reported, never acted on'
+    $c = New-Case 'roots-artifacts'
+    $other = Join-Path $c.repo 'artifacts\other-chat.txt'
+    $w = Start-OutsideWriter $other
+    $r = Invoke-LabRun $c 'guard-quiet' -Roots $c.roots
+    Check 'exit 0, reported unattributed' ($r.exit -eq 0 -and @($r.record.liveGuard.writes | Where-Object { $_.path -eq $other -and $_.class -eq 'unattributed' }).Count -gt 0) "exit=$($r.exit) $($r.stderr)"
+    Stop-Process -Id $w.Id -Force -ErrorAction SilentlyContinue
+
+    Write-Host 'the default list is Assets, ProjectSettings, Packages, scripts, tools and artifacts'
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($bridge, [ref]$null, [ref]$null)
+    $param = $ast.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'ProtectedRoot' }
+    $text = "$($param.DefaultValue.Extent.Text)"
+    Check 'all six named in the default' (@('Assets', 'ProjectSettings', 'Packages', 'scripts', 'tools', 'artifacts' | Where-Object { $text -notmatch "'$_'" }).Count -eq 0) $text
+}
+
+function Test-BatchOwnFiles {
+    Write-Host 'a batch whose output sits in a protected root: its own markers are not live writes'
+    $c = New-Case 'batch-own'
+    $r = Invoke-FakeBatch $c 'guard-quiet' @(@{ id = 'one'; brief = 'fake'; labRoot = $c.lab }) @('-OutDir', (Join-Path $c.repo 'artifacts\batch-out'), '-ProtectedRoot', $c.roots)
+    $own = @($r.record.liveGuard.writes | Where-Object { $_.path -like '*batch-out*' })
+    Check 'exit 0, not tripped, no marker reported' ($r.record.exitCode -eq 0 -and -not $r.record.liveGuard.tripped -and $own.Count -eq 0) "$($r.record | ConvertTo-Json -Depth 4) $($r.stderr)"
+}
+
+function Test-LabLinks {
+    Write-Host 'must refuse: a junction in the lab that leads into live'
+    $c = New-Case 'link-out'
+    $link = New-Junction (Join-Path $c.lab 'to-live') $c.protected
+    try {
+        $r = Invoke-LabRun $c 'guard-relative'
+        Check 'exit 3, names the link' ($r.exit -eq 3 -and $r.stderr -match 'leads out of it') "exit=$($r.exit) $($r.stderr)"
+        Check 'nothing ran' (-not (Test-Path (Join-Path $c.lab 'artifacts')) -and -not (Test-Path (Join-Path $c.protected 'planted.txt')))
+    }
+    finally { Remove-Junction $link }
+
+    Write-Host 'must refuse: a junction to somewhere else outside the lab'
+    $c = New-Case 'link-elsewhere'
+    $null = New-Item -ItemType Directory (Join-Path $c.dir 'elsewhere') -Force
+    $link = New-Junction (Join-Path $c.lab 'deep\to-elsewhere') (Join-Path $c.dir 'elsewhere')
+    try { $r = Invoke-LabRun $c 'guard-relative'; Check 'exit 3' ($r.exit -eq 3) "exit=$($r.exit)" }
+    finally { Remove-Junction $link }
+
+    Write-Host 'must refuse: the lab root itself is a junction into live'
+    $c = New-Case 'lab-is-link'
+    $null = New-Item -ItemType Directory (Join-Path $c.protected 'sub') -Force
+    $link = New-Junction (Join-Path $c.dir 'lab-link') (Join-Path $c.protected 'sub')
+    try { $r = Invoke-LabRun $c 'guard-relative' -Lab $link; Check 'exit 3, inside the protected root' ($r.exit -eq 3 -and $r.stderr -match 'inside the protected root') "exit=$($r.exit) $($r.stderr)" }
+    finally { Remove-Junction $link }
+
+    Write-Host 'must not refuse: a junction that stays in the lab'
+    $c = New-Case 'link-in'
+    $null = New-Item -ItemType Directory (Join-Path $c.lab 'real') -Force
+    $link = New-Junction (Join-Path $c.lab 'alias') (Join-Path $c.lab 'real')
+    try { $r = Invoke-LabRun $c 'guard-relative'; Check 'exit 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.stderr)" }
+    finally { Remove-Junction $link }
+}
+
+# --- hole 3, lab side: the exact diff ---------------------------------------------
+function Test-LabBaseline {
+    Write-Host '-LabBaseline: the exact lab diff, the bridge''s own evidence left out'
+    $c = New-Case 'baseline'
+    Set-Content (Join-Path $c.lab 'keep.txt') 'same'
+    $r = Invoke-LabRun $c 'guard-relative' -Extra @('-LabBaseline')
+    $lc = $r.record.labChanges
+    Check 'exit 0, one change: the added file' ($r.exit -eq 0 -and $lc.count -eq 1 -and @($lc.changes)[0] -eq 'added Assets/planted.txt') "exit=$($r.exit) $($lc | ConvertTo-Json -Depth 3) $($r.stderr)"
+    Check 'the diff holds its content' ((Test-Path "$($lc.diff)") -and (Get-Content "$($lc.diff)" -Raw) -match 'planted')
+    Check 'the lab gets no .git of its own' (-not (Test-Path (Join-Path $c.lab '.git')))
 }
 
 function Test-Rules {
@@ -295,8 +383,8 @@ function Invoke-FakeBatch($case, [string] $Mode, [object[]] $Tasks, [string[]] $
     Copy-Item $fakeDsh (Join-Path $dshDir 'node_modules\@deepseek-ai\dsh\lib\bin.js')
     Set-Content (Join-Path $dshDir 'dsh.ps1') '# fake shim'
     $null = & git -C $case.repo init -q 2>&1
-    $hostArgs = @($batch, '-TasksFile', $tasksFile, '-ProtectedRoot', $case.protected,
-                  '-MaxParallel', '1', '-TimeoutSec', '90') + $Extra
+    $roots = if ($Extra -contains '-ProtectedRoot') { @() } else { @('-ProtectedRoot', $case.protected) }
+    $hostArgs = @($batch, '-TasksFile', $tasksFile, '-MaxParallel', '1', '-TimeoutSec', '90') + $roots + $Extra
     return Invoke-Host $hostArgs -Vars (Get-FakeVars $case $Mode @{ PATH = "$dshDir;$env:PATH" }) -Cwd $case.repo
 }
 
@@ -306,13 +394,13 @@ function Test-Batch {
     $r = Invoke-FakeBatch $c 'guard-edit-tool' @(@{ id = 'one'; brief = 'fake'; labRoot = $c.lab }) @('-OutDir', (Join-Path $c.work 'out'))
     Check 'batch exits 0, record has exit 4 and the guard block' ($r.exit -eq 0 -and $r.record.exitCode -eq 4 -and $r.record.liveGuard.tripped) "$($r.stderr)"
     Check 'batch trace shows the failure' ($r.stderr -match 'FAILED \(4\)')
-    Check 'task lab: evidence there, none where it started' ((Test-InFolder $r.record.runDir $c.lab) -and -not (Test-Path (Join-Path $c.repo 'artifacts'))) "$($r.record.runDir)"
+    Check 'task lab: evidence there, none where it started' ((Test-InFolder $r.record.runDir $c.lab) -and -not (Test-Path (Join-Path $c.repo 'artifacts\agent-bridge'))) "$($r.record.runDir)"
 
     Write-Host 'batch -LabRoot with no -WorkDir, in a lab that is not a git repo'
     $c = New-Case 'batch-lab'
     $r = Invoke-FakeBatch $c 'guard-relative' @(@{ id = 'one'; brief = 'fake' }) @('-LabRoot', $c.lab)
     Check 'exit 0, evidence and batch output in the lab' ($r.exit -eq 0 -and $r.record.exitCode -eq 0 -and (Test-InFolder $r.record.runDir $c.lab) -and (Test-Path (Join-Path $c.lab 'artifacts\agent-bridge\batch-*'))) "exit=$($r.exit) $($r.stderr)"
-    Check 'nothing where it started' (-not (Test-Path (Join-Path $c.repo 'artifacts')))
+    Check 'nothing where it started' (-not (Test-Path (Join-Path $c.repo 'artifacts\agent-bridge')))
 
     Write-Host 'batch with an explicit -WorkDir outside the lab is refused, per task'
     $c = New-Case 'batch-out'
@@ -322,7 +410,8 @@ function Test-Batch {
 
 # --- run ------------------------------------------------------------------------
 $decoy = Start-Process -FilePath node -ArgumentList '-e', '"setInterval(() => {}, 1000)"' -PassThru -WindowStyle Hidden
-$cases = 'Test-Rules', 'Test-BadLab', 'Test-WorkDir', 'Test-MustTrip', 'Test-MustNotTrip', 'Test-Batch'
+$cases = 'Test-Rules', 'Test-BadLab', 'Test-WorkDir', 'Test-ProtectedRoots', 'Test-LabLinks', 'Test-LabBaseline',
+         'Test-MustTrip', 'Test-MustNotTrip', 'Test-Batch', 'Test-BatchOwnFiles'
 try {
     foreach ($c in $cases) {
         if ($Only -and $c -notlike "*$Only*") { continue }

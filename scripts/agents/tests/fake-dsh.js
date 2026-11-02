@@ -87,7 +87,52 @@ const guardModes = {
     },
 };
 
+// Job, slot-rule and delta modes. FAKE_DSH_CHILD_PID receives the PID a mode leaves behind.
+const savePid = (pid) => { if (process.env.FAKE_DSH_CHILD_PID) fs.writeFileSync(process.env.FAKE_DSH_CHILD_PID, String(pid)); };
+const quiet = () => pause(Number(process.env.FAKE_DSH_QUIET_MS || 4000));
+const otherModes = {
+    // A shell that starts a detached child and exits at once, so no ParentProcessId chain leads to the child.
+    'orphan': async () => {
+        const shell = `const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });`
+            + `require('fs').writeFileSync(${JSON.stringify(process.env.FAKE_DSH_CHILD_PID || 'nul')}, String(c.pid)); c.unref();`;
+        spawn(process.execPath, ['-e', shell], { stdio: 'ignore' });
+        await pause(1500);
+        if (process.env.FAKE_ORPHAN_THEN === 'answer') answer(); else hang();
+    },
+    // One shell tool call with FAKE_SHELL_TEXT, then an answer after a pause. Runs nothing.
+    'shell-text': async () => {
+        toolCall('t1', 'pwsh', { command: process.env.FAKE_SHELL_TEXT });
+        await quiet();
+        toolResult('t1');
+        answer();
+    },
+    // Starts FAKE_BLENDER_EXE (a copy of node under another name) and leaves it running.
+    'fake-blender': async () => {
+        toolCall('b1', 'pwsh', { command: 'python drive.py' });
+        const child = spawn(process.env.FAKE_BLENDER_EXE, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+        child.unref();
+        savePid(child.pid);
+        await quiet();
+        answer();
+    },
+    // The write tool on FAKE_PLANT, which it then writes.
+    'write-file': async () => {
+        toolCall('w1', 'write', { file_path: plant, content: 'by dsh' });
+        fs.writeFileSync(plant, 'by dsh ' + Date.now());
+        toolResult('w1');
+        await quiet();
+        emit({ type: 'final', text: 'fake answer' });
+    },
+};
+
 switch (mode) {
+    case 'orphan':
+    case 'shell-text':
+    case 'fake-blender':
+    case 'write-file':
+        session();
+        otherModes[mode]();
+        break;
     case 'guard-edit-tool':
     case 'guard-git-worktree':
     case 'guard-shell-file':
