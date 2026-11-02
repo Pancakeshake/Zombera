@@ -89,6 +89,11 @@ $ErrorActionPreference = 'Stop'
 
 function Write-Trace([string] $Message) { [Console]::Error.WriteLine($Message) }
 
+# A worktree carries an old copy of this script, which misses every later fix. Warned, not refused.
+if ($PSScriptRoot.TrimEnd('\') -ne 'A:\Zombera\scripts\agents') {
+    Write-Trace "[batch] WARNING running the copy in $PSScriptRoot; call A:\Zombera\scripts\agents\Invoke-DeepSeekBatch.ps1, a worktree copy misses later bridge fixes"
+}
+
 . (Join-Path $PSScriptRoot 'BridgeProcess.ps1')
 . (Join-Path $PSScriptRoot 'TreeDelta.ps1')
 

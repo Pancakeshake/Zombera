@@ -14,8 +14,13 @@ $ARGUMENTS
 2. Delegate with the `deepseek-implementer` subagent, or run the bridge directly:
 
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agents/Invoke-DeepSeek.ps1 -TaskFile artifacts/agent-bridge/brief.md
+   powershell -NoProfile -ExecutionPolicy Bypass -File A:\Zombera\scripts\agents\Invoke-DeepSeek.ps1 -LabRoot A:\ZomberaTemp\<name> -TaskFile artifacts/agent-bridge/brief.md
    ```
+
+   Every run must declare where it writes, or it is refused (exit 3): `-LabRoot A:\ZomberaTemp\<name>`
+   for a guarded run in a lab (name repo files by absolute path in the brief), or `-Live` for work
+   that must write this checkout. A `-Continue` follow-up takes the same flag.
+   Use the live path `A:\Zombera\scripts\agents\Invoke-DeepSeek.ps1`, never a worktree copy (it misses later fixes).
 
    Allow up to `timeout: 600000` for the command.
 3. Do not trust its summary. Run `git status --short` and `git diff --stat`, read

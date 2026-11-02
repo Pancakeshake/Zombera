@@ -148,6 +148,11 @@ function Fail([string] $Message, [int] $Code) {
     exit $Code
 }
 
+# A worktree carries an old copy of this script, which misses every later fix. Warned, not refused.
+if ($PSScriptRoot.TrimEnd('\') -ne 'A:\Zombera\scripts\agents') {
+    Write-Trace "[bridge] WARNING running the copy in $PSScriptRoot; call A:\Zombera\scripts\agents\Invoke-DeepSeek.ps1, a worktree copy misses later bridge fixes"
+}
+
 if (-not $LabRoot -and -not $Live) {
     Fail 'refusing to start: pass -LabRoot <folder under A:\ZomberaTemp> for a guarded run, or -Live for an unguarded one' 3
 }

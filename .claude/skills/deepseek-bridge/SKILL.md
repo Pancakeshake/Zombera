@@ -11,6 +11,13 @@ You orchestrate and verify. DeepSeek does the edits. Two scripts in `scripts/age
 to N DeepSeek agents and hands back N compact records. A Claude subagent per task
 pays Claude tokens twice for the same work.
 
+## Call the live scripts, never a worktree copy
+
+Always run `A:\Zombera\scripts\agents\Invoke-DeepSeek.ps1` / `Invoke-DeepSeekBatch.ps1` by that absolute
+path, even from a chat that works in its own worktree. A worktree carries the copy it was cut from, so it
+misses every later bridge fix (guards, slot rules, Job Objects). Run from anywhere else, the bridge prints
+`WARNING running the copy in ...` and carries on.
+
 ## Every run declares where it writes
 
 A run with neither `-LabRoot` nor `-Live` is **refused, exit 3, before anything starts** — at
@@ -23,7 +30,7 @@ both levels: a batch with one undeclared task starts none of them.
 ## One task
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agents/Invoke-DeepSeek.ps1 -LabRoot A:\ZomberaTemp\my-lab -TaskFile A:\ZomberaTemp\my-lab\brief.md
+powershell -NoProfile -ExecutionPolicy Bypass -File A:\Zombera\scripts\agents\Invoke-DeepSeek.ps1 -LabRoot A:\ZomberaTemp\my-lab -TaskFile A:\ZomberaTemp\my-lab\brief.md
 ```
 
 `stdout` is the answer, `stderr` the trace. `-Continue` resumes the last session, so
@@ -45,7 +52,7 @@ Write `artifacts/agent-bridge/tasks.json`:
 Then one call:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agents/Invoke-DeepSeekBatch.ps1 -TasksFile artifacts/agent-bridge/tasks.json -MaxParallel 3
+powershell -NoProfile -ExecutionPolicy Bypass -File A:\Zombera\scripts\agents\Invoke-DeepSeekBatch.ps1 -TasksFile artifacts/agent-bridge/tasks.json -MaxParallel 3
 ```
 
 Pass `timeout: 600000` to Bash. Each task is a separate process and session; one

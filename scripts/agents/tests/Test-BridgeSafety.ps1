@@ -120,6 +120,8 @@ function Test-FailClosed {
     $d = New-Case 'declared-live'
     $r = Invoke-Bridge $d 'healthy' $live
     Check '-Live runs as before' ($r.exit -eq 0 -and $r.record.final -eq 'fake answer') "exit=$($r.exit) $($r.stderr)"
+    $isLive = $agents.TrimEnd('\') -eq 'A:\Zombera\scripts\agents'
+    Check "warns exactly when not run from the live scripts (live: $isLive)" (($r.stderr -match 'WARNING running the copy') -ne $isLive) $r.stderr
 
     Write-Host 'hole 1: a batch with one undeclared task starts none of them'
     $d = New-Case 'batch-undeclared'

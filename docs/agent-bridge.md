@@ -48,8 +48,11 @@ gitignored, so `git status` shows DeepSeek's *real* work and not its scratch fil
 `artifacts/agent-bridge/last-session.txt`, and `-Continue` resumes it:
 
 ```powershell
-.\scripts\agents\Invoke-DeepSeek.ps1 -Continue -TaskFile artifacts\agent-bridge\followup.md
+.\scripts\agents\Invoke-DeepSeek.ps1 -Continue -LabRoot A:\ZomberaTemp\my-lab -TaskFile artifacts\agent-bridge\followup.md
 ```
+
+The session file lives under `-WorkDir`, which for a lab run is the lab, so a follow-up passes the
+same `-LabRoot`.
 
 The implementer keeps the files it read and the commands it ran, so a follow-up
 costs a fraction of the first run (measured: 5.6 s against 12 s, and it correctly
@@ -97,18 +100,26 @@ branch or worktree you can throw away), not with hope.
 ## Using it
 
 ```powershell
-# short, inline
-.\scripts\agents\Invoke-DeepSeek.ps1 -Task "Add a null guard to PlayerSpawner.Spawn"
+# every run declares where it writes: a lab (guarded) ...
+.\scripts\agents\Invoke-DeepSeek.ps1 -LabRoot A:\ZomberaTemp\my-lab -TaskFile A:\ZomberaTemp\my-lab\brief.md
 
-# real work: a file, so newlines and quotes survive
-.\scripts\agents\Invoke-DeepSeek.ps1 -TaskFile artifacts\agent-bridge\brief.md
+# ... or live, for work that must write this checkout
+.\scripts\agents\Invoke-DeepSeek.ps1 -Live -Task "Add a null guard to PlayerSpawner.Spawn"
 
-# follow-up on the same work
-.\scripts\agents\Invoke-DeepSeek.ps1 -Continue -TaskFile artifacts\agent-bridge\followup.md
+# follow-up on the same work, same flag
+.\scripts\agents\Invoke-DeepSeek.ps1 -Continue -LabRoot A:\ZomberaTemp\my-lab -TaskFile A:\ZomberaTemp\my-lab\followup.md
 ```
 
+Call the live scripts by their absolute path, `A:\Zombera\scripts\agents\...`, even from a worktree:
+a worktree copy misses later bridge fixes, and the bridge warns when it runs from anywhere else.
+A run with neither `-LabRoot` nor `-Live` is refused before it starts. Unity and Blender calls
+trip the run unless `-AllowUnity` / `-AllowBlender`. Each dsh runs in a Job Object, so a stop ends
+everything it started. The run limit is 24 h (`-TimeoutSec`, default 86400), with a report-only
+alarm after 30 min without events. Details, and the lab guard, are in
+`.claude/skills/deepseek-bridge/SKILL.md`.
+
 Exit codes: `0` answered · `1` dsh failed · `2` timed out (resume with `-Continue`)
-· `3` bridge/config error.
+· `3` bridge/config error, including an undeclared run · `4` a guard tripped.
 
 From Claude Code, ask for the `deepseek-implementer` subagent, or type
 `/deepseek <what to implement>`. Both write a brief, delegate, then verify the diff.
@@ -121,11 +132,11 @@ records:
 
 ```
 Claude
-  │  writes tasks.json  [{id, brief, files?}]
+  │  writes tasks.json  [{id, brief, files?, labRoot | live}]
   │  ONE Bash call
   ▼
 Invoke-DeepSeekBatch.ps1  ──►  N × dsh headless (own process, own session)
-  │  git snapshot before / after
+  │  content-hash snapshot before / after
   ▼
 stdout: results.ndjson   one bounded JSON line per task
 ```
@@ -146,12 +157,15 @@ the view is a deliberate choice rather than the default.
 | View | Source | Covers |
 |---|---|---|
 | `filesWritten` (per task) | `write`/`edit` tool calls in the event stream | precise *who* touched *what* |
-| `changes.txt` (per batch) | `git status` before vs after | **authoritative** *what changed* |
+| `changes.txt` (per batch) | content hashes of dirty/untracked paths, before vs after | what changed **and** a task's file tool named |
+| `changes-other.txt` (per batch) | the same snapshots | what changed that no task named: another chat, or a task's shell command |
 
 They are not redundant. Measured: a task that created its file through the shell
-rather than the file tool reported `filesWritten: []` while `changes.txt` correctly
-listed it. Trust `changes.txt` for what changed; use `filesWritten` for attribution
-and for the overlap warning.
+rather than the file tool reported `filesWritten: []`; that change lands in
+`changes-other.txt`, next to any other chat's writes, because the bridge cannot tell
+them apart. Read both files. Hashing means a further edit to an already-dirty file
+shows. Gitignored paths (all of `artifacts/`) are in neither. For a lab, `-LabBaseline`
+gives each record an exact `git diff` of the lab instead.
 
 ### Parallelism is bounded by the repo, not the model
 

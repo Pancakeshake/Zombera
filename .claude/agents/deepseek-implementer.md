@@ -20,12 +20,18 @@ the brief.
 2. Run it from the repository root:
 
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agents/Invoke-DeepSeek.ps1 -TaskFile artifacts/agent-bridge/brief.md
+   powershell -NoProfile -ExecutionPolicy Bypass -File A:\Zombera\scripts\agents\Invoke-DeepSeek.ps1 -LabRoot A:\ZomberaTemp\<name> -TaskFile artifacts/agent-bridge/brief.md
    ```
 
    - `stdout` is the final answer.
    - `stderr` is the trace: session id, every tool call, the run directory.
-   - Exit `0` answered, `1` DeepSeek failed, `2` timed out, `3` bridge error.
+   Every run must declare where it writes, or it is refused (exit 3): `-LabRoot A:\ZomberaTemp\<name>`
+   for a guarded run in a lab (name repo files by absolute path in the brief), or `-Live` for work
+   that must write this checkout. A `-Continue` follow-up takes the same flag.
+   Use the live path `A:\Zombera\scripts\agents\Invoke-DeepSeek.ps1`, never a worktree copy (it misses later fixes).
+   - Exit `0` answered, `1` DeepSeek failed, `2` timed out, `3` bridge error (including no
+     `-LabRoot`/`-Live`), `4` a guard tripped (a live write, or a Unity/Blender call without
+     `-AllowUnity`/`-AllowBlender`).
 
 3. Give the Bash call a long timeout — pass `timeout: 600000`. Runs take roughly
    10 seconds for a trivial change and minutes for a Unity-scale one.
@@ -47,7 +53,7 @@ The wrapper records the last session id in `artifacts/agent-bridge/last-session.
 commands it ran:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/agents/Invoke-DeepSeek.ps1 -Continue -TaskFile artifacts/agent-bridge/followup.md
+powershell -NoProfile -ExecutionPolicy Bypass -File A:\Zombera\scripts\agents\Invoke-DeepSeek.ps1 -Continue -LabRoot A:\ZomberaTemp\<name> -TaskFile artifacts/agent-bridge/followup.md
 ```
 
 Use `-Continue` for a follow-up on the same work. Start fresh for a new,
