@@ -216,8 +216,11 @@ namespace Zombera.World.Traffic
                 var gap = _neighbours.NearestGapAhead(i, connectorLimit, out var leaderIndex);
                 gap = Mathf.Min(gap, NearestUTurnMergeGapAhead(car.Kinematics));
                 var playerGap = ResolvePlayerGap(car, hasPlayer, playerPosition);
-                if (IsFinitePlayerGap(playerGap)) MarkPlayerBlockedLane(car.Kinematics.LaneId);
+                var personGap = ResolvePersonGap(car, deltaTime, out var personPosition, out var personHold);
+                if (IsFinitePlayerGap(playerGap) || IsFinitePlayerGap(personGap) || personHold)
+                    MarkPlayerBlockedLane(car.Kinematics.LaneId);
                 var chainBlocked = leaderIndex >= 0 && _cars[leaderIndex].PlayerBlockedLastTick;
+                var personChainBlocked = leaderIndex >= 0 && _cars[leaderIndex].PersonBlockedLastTick;
 #if ZOMBERA_OFFLINE_SIM
                 _neighbourSpacingTimestampTicks +=
                     System.Diagnostics.Stopwatch.GetTimestamp() - neighbourStart;
@@ -229,7 +232,8 @@ namespace Zombera.World.Traffic
 
                 var result = TrafficCarMotion.Step(_graph, _polylines, ref car.Kinematics, deltaTime,
                     _settings.Motion,
-                    new TrafficMotionObstacles(gap, playerGap, junctionBlocked, _playerBlockedLanes),
+                    new TrafficMotionObstacles(gap, playerGap, junctionBlocked, _playerBlockedLanes,
+                        personGap, personHold),
                     car.RandomSeed++, forcedNext, holdAtLaneEnd, stopDistance);
 
                 if (result.UsedJunctionJoin)
@@ -243,7 +247,8 @@ namespace Zombera.World.Traffic
                 car.State = result.State;
                 car.StoppedSeconds = result.Speed <= 0.001f ? car.StoppedSeconds + deltaTime : 0f;
                 if (car.IsDirected) AdvanceDirectedRoute(car);
-                UpdatePlayerBlock(car, deltaTime, hasPlayer, playerPosition, playerGap, chainBlocked);
+                UpdatePlayerBlock(car, deltaTime, playerPosition, playerGap, personGap, personPosition,
+                    personHold, chainBlocked, personChainBlocked, leaderIndex);
                 _neighbourKinematics[i] = car.Kinematics;
                 _neighbours.Move(i);
                 ReleaseReservationAfterJoin(car);
@@ -426,7 +431,7 @@ namespace Zombera.World.Traffic
             _free.Push(car);
         }
 
-        private float ResolvePlayerGap(TrafficSimCar car, bool hasPlayer, Vector3 playerPosition)
+        private float ResolvePlayerBoxGap(TrafficSimCar car, bool hasPlayer, Vector3 playerPosition)
         {
             if (!hasPlayer) return float.PositiveInfinity;
             return TrafficCarMotion.TryGetPlayerAhead(car.Position, car.Tangent, playerPosition,

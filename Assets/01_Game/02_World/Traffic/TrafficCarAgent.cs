@@ -46,6 +46,9 @@ namespace Zombera.World.Traffic
         /// <summary>True when the player held the car at the end of the last step (directly or via the queue).</summary>
         public bool IsBlockedByPlayer;
 
+        /// <summary>True when a squad member or civilian held the car at the end of the last step.</summary>
+        public bool IsBlockedByPerson;
+
         /// <summary>True while the last step had the car in a give-up U-turn.</summary>
         public bool IsUTurning;
 

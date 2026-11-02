@@ -19,7 +19,7 @@ namespace Zombera.OfflineTests
     [TestFixture]
     public sealed partial class TrafficTurnReport
     {
-        private const string LabRoot = @"A:\ZomberaTemp\traffic-crowd\turn";
+        private const string LabRoot = @"A:\ZomberaTemp\traffic-crowd\gate";
         private const string RoadJson = @"A:\Zombera\artifacts\grandplan-live\city-polylines-2026-11.json";
         private const string Artifact = LabRoot + @"\artifacts\traffic-turn-report.md";
         public const int CarCap = 40;
@@ -66,13 +66,19 @@ namespace Zombera.OfflineTests
                     config.Label, WarmupTicks, MeasuredTicks);
             }
 
+            // Same chosen settings with the new people search on, to confirm the turning numbers hold.
+            var peopleOn = TrafficTurnRun.Measure(roads, graph, Configs[ChosenIndex].W,
+                Configs[ChosenIndex].Rate, Configs[ChosenIndex].PoseRate,
+                Configs[ChosenIndex].Label + " + people on", WarmupTicks, MeasuredTicks,
+                TrafficPeopleReport.BuildLaneCentrePeople(graph));
+
             Directory.CreateDirectory(Path.GetDirectoryName(Artifact) ?? LabRoot);
-            File.WriteAllText(Artifact, BuildMarkdown(roads, graph, results), new UTF8Encoding(false));
+            File.WriteAllText(Artifact, BuildMarkdown(roads, graph, results, peopleOn), new UTF8Encoding(false));
             TestContext.Progress.WriteLine("TRAFFIC TURN REPORT " + Artifact);
         }
 
         private static string BuildMarkdown(IReadOnlyList<RoadPolyline> roads, TrafficLaneGraph graph,
-            TurnMeasurement[] results)
+            TurnMeasurement[] results, TurnMeasurement peopleOn)
         {
             var sb = new StringBuilder();
             sb.AppendLine("# Traffic turn report (lab)");
@@ -82,6 +88,7 @@ namespace Zombera.OfflineTests
             foreach (var result in results) AppendMeasurement(sb, result);
             AppendRateCauses(sb, results);
             AppendComparison(sb, results);
+            TrafficPeopleReport.AppendPeopleOn(sb, peopleOn);
             AppendCutTable(sb, results);
             AppendOffRoad(sb, results);
             AppendScenarios(sb);

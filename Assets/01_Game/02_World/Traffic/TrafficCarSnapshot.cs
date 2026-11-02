@@ -10,7 +10,8 @@ namespace Zombera.World.Traffic
     {
         /// <summary>Builds a snapshot; <paramref name="transform" /> is the pooled car instance root.</summary>
         public TrafficCarSnapshot(int id, Transform transform, bool isBike, bool hasRider,
-            float speedMetersPerSecond, bool isBlockedByPlayer, bool isUTurning)
+            float speedMetersPerSecond, bool isBlockedByPlayer, bool isUTurning,
+            bool isBlockedByPerson = false)
         {
             Id = id;
             Transform = transform;
@@ -19,6 +20,7 @@ namespace Zombera.World.Traffic
             SpeedMetersPerSecond = speedMetersPerSecond;
             IsBlockedByPlayer = isBlockedByPlayer;
             IsUTurning = isUTurning;
+            IsBlockedByPerson = isBlockedByPerson;
         }
 
         /// <summary>Stable simulation id of the car; the same id the honk event carries.</summary>
@@ -41,5 +43,8 @@ namespace Zombera.World.Traffic
 
         /// <summary>True while the car is executing a give-up U-turn.</summary>
         public bool IsUTurning { get; }
+
+        /// <summary>True when a squad member or civilian holds the car (directly or through the queue).</summary>
+        public bool IsBlockedByPerson { get; }
     }
 }

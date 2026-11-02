@@ -132,6 +132,18 @@ namespace Zombera.World.Traffic
         /// <summary>True when the player is directly ahead in this car's lane corridor (not via a chain).</summary>
         public bool DirectlyPlayerBlocked;
 
+        /// <summary>True when a squad member or civilian is directly ahead on this car's route.</summary>
+        public bool DirectlyPersonBlocked;
+
+        /// <summary>True when the block at the end of the previous tick involves a person (direct or chain).</summary>
+        public bool PersonBlockedLastTick;
+
+        /// <summary>Seconds of resume delay left after the last person cleared; 0 when none is armed.</summary>
+        public float PersonHoldSeconds;
+
+        /// <summary>Last position of the person that held this car, used for the give-up clearance.</summary>
+        public Vector3 PersonSeenPosition;
+
         /// <summary>Why the last give-up attempt could not start the U-turn; None after a successful start.</summary>
         public TrafficUTurnRefusal UTurnRefusal;
 

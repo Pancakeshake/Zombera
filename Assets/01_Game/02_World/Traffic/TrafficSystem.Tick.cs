@@ -41,6 +41,7 @@ namespace Zombera.World.Traffic
             if (_playerSpawner == null) return;
 
             var player = _playerSpawner.SpawnedPlayer;
+            _playerUnit = player;
             _playerTransform = player != null ? player.transform : null;
         }
 

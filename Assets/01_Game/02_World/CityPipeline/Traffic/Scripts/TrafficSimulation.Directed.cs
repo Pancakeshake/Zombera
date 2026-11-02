@@ -418,6 +418,9 @@ namespace Zombera.World.Traffic
             car.BlockedTwinHeld = false;
             car.NextUTurnAttemptSeconds = 0f;
             car.DirectlyPlayerBlocked = false;
+            car.DirectlyPersonBlocked = false;
+            car.PersonBlockedLastTick = false;
+            car.PersonHoldSeconds = 0f;
             car.IsTurningAround = false;
             car.UTurnElapsed = 0f;
 

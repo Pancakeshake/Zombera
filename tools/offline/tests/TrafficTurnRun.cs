@@ -374,10 +374,12 @@ namespace Zombera.OfflineTests
         }
 
         public static TurnMeasurement Measure(IReadOnlyList<RoadPolyline> roads, TrafficLaneGraph graph,
-            float halfWindow, float rate, float poseRate, string label, int warmupTicks, int ticks)
+            float halfWindow, float rate, float poseRate, string label, int warmupTicks, int ticks,
+            IReadOnlyList<TrafficPerson> people = null)
         {
             Reset();
             var settings = BuildSimulationSettings(halfWindow, rate, poseRate);
+            if (people != null) settings.Motion.PeopleCorridorHalfWidthMeters = 1.5f;
             var simulation = new TrafficSimulation(graph, roads, settings, TrafficTurnReport.Seed);
             var focus = TrafficTurnReport.Focus(graph);
             var measurement = new TurnMeasurement(roads, graph, halfWindow, rate, poseRate, label);
@@ -390,6 +392,7 @@ namespace Zombera.OfflineTests
             for (var tick = 0; tick < ticks; tick++)
             {
                 var time = (tick + 1) * Dt;
+                if (people != null) simulation.SetPeople(people);
                 stopwatch.Start();
                 simulation.Step(Dt, focus, false, Vector3.zero, 0f);
                 stopwatch.Stop();

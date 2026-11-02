@@ -73,6 +73,24 @@ namespace Zombera.World.Traffic
         [SerializeField, Min(0f)] private float junctionExitClearanceMeters = 6f;
         [SerializeField] private bool leftHandTraffic = true;
 
+        [Header("People in the road (squad, civilians, player)")]
+        [Tooltip("Half width of the route corridor that counts as a person in the way. 0 keeps the old " +
+                 "straight player box only.")]
+        [SerializeField, Min(0f)] private float _peopleCorridorHalfWidthMeters = 1.5f;
+
+        [Tooltip("Extra metres searched beyond the braking distance, so a stop is seen before it is needed. " +
+                 "Never less than the 4.75 m stop offset.")]
+        [SerializeField, Min(0f)] private float _peopleAheadMarginMeters = 5f;
+
+        [Tooltip("Gap kept between the stop point and a person.")]
+        [SerializeField, Min(0f)] private float _peopleStopMarginMeters = 2.5f;
+
+        [Tooltip("How far ahead a moving person's velocity is extrapolated for the corridor test.")]
+        [SerializeField, Min(0f)] private float _peoplePredictionSeconds = 1f;
+
+        [Tooltip("Seconds the car stays stopped after the last person clears, so a block cannot flicker.")]
+        [SerializeField, Min(0f)] private float _peopleResumeDelaySeconds = 0.5f;
+
         [Header("Player and height")]
         [SerializeField, Min(0f)] private float playerStopDistanceMeters = 7f;
         [SerializeField, Min(0f)] private float playerCorridorHalfWidthMeters = 2f;
@@ -236,8 +254,9 @@ namespace Zombera.World.Traffic
             _focus = SimulationLod.FocusPosition;
             var deltaTime = Time.deltaTime;
             RefreshPlayerTransform();
-            var hasPlayer = _playerTransform != null;
+            var hasPlayer = _playerTransform != null && !IsPlayerSeated();
             var playerPosition = hasPlayer ? _playerTransform.position : Vector3.zero;
+            FillTrafficPeople();
 
             using (PerfTrace.Measure("Traffic: simulation tick", this, log: false))
             {
@@ -300,6 +319,11 @@ namespace Zombera.World.Traffic
                     JunctionJoinRadiusMeters = junctionJoinRadiusMeters,
                     PlayerStopDistanceMeters = playerStopDistanceMeters,
                     PlayerCorridorHalfWidthMeters = playerCorridorHalfWidthMeters,
+                    PeopleCorridorHalfWidthMeters = _peopleCorridorHalfWidthMeters,
+                    PeopleAheadMarginMeters = _peopleAheadMarginMeters,
+                    PeopleStopMarginMeters = _peopleStopMarginMeters,
+                    PeoplePredictionSeconds = _peoplePredictionSeconds,
+                    PeopleResumeDelaySeconds = _peopleResumeDelaySeconds,
                     JunctionReservationTimeoutSeconds = junctionReservationTimeoutSeconds,
                     JunctionExitClearanceMeters = junctionExitClearanceMeters,
                     SuccessorLookAheadMeters = successorLookAheadMeters,

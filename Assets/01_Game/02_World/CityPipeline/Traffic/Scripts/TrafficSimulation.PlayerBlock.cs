@@ -11,23 +11,31 @@ namespace Zombera.World.Traffic
         private const float UTurnBlendSeconds = 0.5f;
 
         /// <summary>
-        ///     Advances one car's player-block episode. <paramref name="playerGap" /> is finite when the car
-        ///     itself sees the player ahead; <paramref name="chainBlocked" /> is true when its leader was
-        ///     player-blocked last tick, so a queue counts as blocked without each car seeing the player.
+        ///     Advances one car's block episode, whether the thing in the road is the player or a person.
+        ///     <paramref name="playerGap" /> and <paramref name="personGap" /> are finite when the car itself
+        ///     sees that source ahead; the chain flags say the leader was blocked last tick, so a queue counts
+        ///     as blocked without each car seeing the person. The give-up U-turn is planned clear of whatever
+        ///     is directly in front: the nearer of the player and the person, or for a queue member the
+        ///     blocked leader standing short of it.
         /// </summary>
-        private void UpdatePlayerBlock(TrafficSimCar car, float deltaTime, bool hasPlayer,
-            Vector3 playerPosition, float playerGap, bool chainBlocked)
+        private void UpdatePlayerBlock(TrafficSimCar car, float deltaTime, Vector3 playerPosition,
+            float playerGap, float personGap, Vector3 personPosition, bool personHold, bool playerChainBlocked,
+            bool personChainBlocked, int leaderIndex)
         {
-            var directlyBlocked = hasPlayer && IsFinitePlayerGap(playerGap);
-            car.DirectlyPlayerBlocked = directlyBlocked;
-            if (!directlyBlocked && !chainBlocked)
+            var directlyPlayer = IsFinitePlayerGap(playerGap);
+            var directlyPerson = IsFinitePlayerGap(personGap) || personHold;
+            var playerBlocked = directlyPlayer || playerChainBlocked;
+            var personBlocked = directlyPerson || personChainBlocked;
+            car.DirectlyPlayerBlocked = directlyPlayer;
+            car.DirectlyPersonBlocked = directlyPerson;
+            car.PlayerBlockedLastTick = playerBlocked;
+            car.PersonBlockedLastTick = personBlocked;
+            if (!playerBlocked && !personBlocked)
             {
                 ResetPlayerBlockEpisode(car);
-                car.PlayerBlockedLastTick = false;
                 return;
             }
 
-            car.PlayerBlockedLastTick = true;
             car.PlayerBlockedSeconds += deltaTime;
             var motion = _settings.Motion;
 
@@ -37,7 +45,7 @@ namespace Zombera.World.Traffic
                 car.HonkCount++;
                 HonkTotal++;
                 _honked.Add(new TrafficHonkEvent(car.Id, car.Position, car.PlayerBlockedSeconds,
-                    !directlyBlocked));
+                    !directlyPlayer && !directlyPerson));
             }
 
             // A directed (police/armed) car is exempt from the give-up U-turn: it stops and waits for the
@@ -47,8 +55,28 @@ namespace Zombera.World.Traffic
             if (car.PlayerBlockedSeconds < motion.PlayerBlockGiveUpSeconds) return;
             if (ElapsedSeconds < car.NextUTurnAttemptSeconds) return;
 
+            // With both a player and a person directly ahead, the nearer one names the manoeuvre's clearance:
+            // on a tie the player wins, matching the state naming in TrafficCarMotion.Step.
+            var personNearer = directlyPerson && (!directlyPlayer || personGap < playerGap);
             car.NextUTurnAttemptSeconds = ElapsedSeconds + Mathf.Max(0.05f, motion.UTurnMergeRetrySeconds);
-            TryStartPlayerUTurn(car, playerPosition);
+            TryStartPlayerUTurn(car, ResolveGiveUpClearance(car, playerPosition, personPosition,
+                personNearer, directlyPlayer, leaderIndex));
+        }
+
+        /// <summary>
+        ///     Point the give-up manoeuvre must stay clear of. The nearer directly seen obstacle wins: a
+        ///     person nearer than the player, or the player nearer than the person; a queue member with no
+        ///     direct obstacle uses its blocked leader, which is physically short of whatever stops the
+        ///     leader.
+        /// </summary>
+        private Vector3 ResolveGiveUpClearance(TrafficSimCar car, Vector3 playerPosition,
+            Vector3 personPosition, bool personNearer, bool playerDirect, int leaderIndex)
+        {
+            if (personNearer) return personPosition;
+            if (playerDirect) return playerPosition;
+            if (car.PersonBlockedLastTick && leaderIndex >= 0 && leaderIndex < _cars.Count)
+                return _cars[leaderIndex].Position;
+            return playerPosition;
         }
 
         /// <summary>
@@ -212,8 +240,9 @@ namespace Zombera.World.Traffic
             car.StoppedSeconds = 0f;
             car.Kinematics.Speed = Mathf.Max(0.1f, plan.ExitSpeedMetersPerSecond);
 
-            // Keep the chain flag alive for the queue behind while the car is still physically turning.
+            // Keep the chain flags alive for the queue behind while the car is still physically turning.
             car.PlayerBlockedLastTick = true;
+            car.PersonBlockedLastTick = true;
             if (car.UTurnElapsed < plan.DurationSeconds)
             {
                 if (TrafficUTurn.TrySample(plan, car.UTurnElapsed, out var position, out var tangent))
@@ -435,6 +464,10 @@ namespace Zombera.World.Traffic
             car.BlockedTwinHeld = false;
             car.NextUTurnAttemptSeconds = 0f;
             car.DirectlyPlayerBlocked = false;
+            car.DirectlyPersonBlocked = false;
+            car.PlayerBlockedLastTick = false;
+            car.PersonBlockedLastTick = false;
+            car.PersonHoldSeconds = 0f;
             car.UTurnRefusal = TrafficUTurnRefusal.None;
         }
 

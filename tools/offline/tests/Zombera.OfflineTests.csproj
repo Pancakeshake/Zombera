@@ -58,6 +58,7 @@
     <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Roads\Scripts\Procedural\JunctionApproachUtility.cs">
       <Link>Linked\Roads\JunctionApproachUtility.cs</Link>
     </Compile>
+
     <!-- Crowd baker: Unity-free atlas/swap policy (compiles without UnityEngine/UMA/UnityEditor). -->
     <Compile Include="..\..\..\Assets\Editor\UmaExport\UmaCivilianBaker.AtlasPolicy.cs">
       <Link>Linked\UmaExport\UmaCivilianBaker.AtlasPolicy.cs</Link>

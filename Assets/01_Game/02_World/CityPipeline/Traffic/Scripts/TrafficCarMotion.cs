@@ -14,7 +14,10 @@ namespace Zombera.World.Traffic
         LaneEnd = 4,
 
         /// <summary>A slow timed U-turn away from a player who would not move.</summary>
-        TurningAround = 5
+        TurningAround = 5,
+
+        /// <summary>Braking or waiting for a pedestrian on the car's route (player, squad or civilian).</summary>
+        StoppedForPerson = 6
     }
 
     /// <summary>What the world in front of a car looks like this step; all distances are along its path.</summary>
@@ -26,6 +29,15 @@ namespace Zombera.World.Traffic
         /// <summary>Distance to the player when they are inside the lane corridor ahead, else infinity.</summary>
         public float PlayerGapMeters { get; }
 
+        /// <summary>
+        ///     Route distance to the nearest person (squad member or civilian) in the people corridor, or
+        ///     infinity when the new search is off or nobody is there.
+        /// </summary>
+        public float PersonGapMeters { get; }
+
+        /// <summary>True during the resume delay after the last person cleared; brake smoothly, do not flicker.</summary>
+        public bool PersonHold { get; }
+
         /// <summary>True when the junction at this lane's end is held by another car (or has no room).</summary>
         public bool JunctionBlocked { get; }
 
@@ -36,11 +48,14 @@ namespace Zombera.World.Traffic
         public IReadOnlyList<int> PlayerBlockedLaneIds { get; }
 
         public TrafficMotionObstacles(float gapToLeaderMeters, float playerGapMeters, bool junctionBlocked,
-            IReadOnlyList<int> playerBlockedLaneIds = null)
+            IReadOnlyList<int> playerBlockedLaneIds = null, float personGapMeters = float.PositiveInfinity,
+            bool personHold = false)
         {
             GapToLeaderMeters = gapToLeaderMeters;
             PlayerGapMeters = playerGapMeters;
             JunctionBlocked = junctionBlocked;
+            PersonGapMeters = personGapMeters;
+            PersonHold = personHold;
             PlayerBlockedLaneIds = playerBlockedLaneIds;
         }
 
@@ -83,6 +98,15 @@ namespace Zombera.World.Traffic
     {
         /// <summary>Distance from a stop line at which a waiting car is snapped onto it.</summary>
         private const float StopLineSnapMeters = 0.2f;
+
+        /// <summary>Half of the 4.5 m car body: the stop margin is measured from its front, not its centre.</summary>
+        public const float PersonBodyHalfLengthMeters = 2.25f;
+
+        /// <summary>
+        ///     Below this stop-point distance the person stop is already over: report zero immediately
+        ///     instead of keeping the braking curve's last ~0.1 m/s while the car is not moving.
+        /// </summary>
+        public const float PeopleStopDeadZoneMeters = 0.05f;
 
         /// <summary>
         ///     Advances one car by one tick. The car chooses a successor as it approaches a lane end, then
@@ -166,6 +190,7 @@ namespace Zombera.World.Traffic
             var allowedTravel = float.MaxValue;
             var state = TrafficMotionState.Running;
             var snapToStopLine = false;
+            var peopleLimited = false;
 
             if (!canJoin)
             {
@@ -191,12 +216,38 @@ namespace Zombera.World.Traffic
                 if (remainingLane <= StopLineSnapMeters) snapToStopLine = true;
             }
 
-            if (IsFinite(obstacles.PlayerGapMeters))
+            var hasPlayerGap = IsFinite(obstacles.PlayerGapMeters);
+            if (hasPlayerGap)
             {
+                if (settings.PeopleCorridorHalfWidthMeters > 0f)
+                {
+                    ApplyPeopleStop(obstacles.PlayerGapMeters, kinematics.Speed, settings, isPlayer: true,
+                        nameState: true, ref targetSpeed, ref allowedTravel, ref state, ref peopleLimited);
+                }
+                else
+                {
+                    targetSpeed = 0f;
+                    allowedTravel = Mathf.Min(allowedTravel,
+                        Mathf.Max(0f, obstacles.PlayerGapMeters - 2f));
+                    state = TrafficMotionState.StoppedForPlayer;
+                }
+            }
+
+            if (IsFinite(obstacles.PersonGapMeters))
+            {
+                // Both stops still cap the travel; only the nearer one names the reported state. On a tie
+                // the player wins, so the player route keeps its own name.
+                var personNearer = !hasPlayerGap || obstacles.PersonGapMeters < obstacles.PlayerGapMeters;
+                ApplyPeopleStop(obstacles.PersonGapMeters, kinematics.Speed, settings, isPlayer: false,
+                    nameState: personNearer, ref targetSpeed, ref allowedTravel, ref state, ref peopleLimited);
+            }
+            else if (obstacles.PersonHold)
+            {
+                // The person is clear but the resume delay has not elapsed: finish the brake smoothly,
+                // with no travel cap, so the reported speed does not snap and resume cannot flicker. A
+                // finite player gap still names the state.
                 targetSpeed = 0f;
-                allowedTravel = Mathf.Min(allowedTravel,
-                    Mathf.Max(0f, obstacles.PlayerGapMeters - 2f));
-                state = TrafficMotionState.StoppedForPlayer;
+                if (!hasPlayerGap) state = TrafficMotionState.StoppedForPerson;
             }
 
             if (IsFinite(obstacles.GapToLeaderMeters))
@@ -229,7 +280,11 @@ namespace Zombera.World.Traffic
             // the stop point itself may cap the step; an obstacle keeps the ordinary hard-stop behaviour.
             var directedPark = holdAtLaneEnd && stopDistanceAlong >= 0f &&
                                allowedTravel >= remainingLane - 0.0001f;
-            if (!capped || !directedPark)
+            // A person stop already ran the braking curve: when its stop point is what capped the step,
+            // keep that curve's speed and let the next ticks decay it, instead of rewriting the speed as
+            // travel/dt (the hard snap the old player path had).
+            var peoplePark = peopleLimited && capped;
+            if (!capped || (!directedPark && !peoplePark))
                 kinematics.Speed = dt > 0.00001f ? travel / dt : 0f;
 
             TrafficArcLength.Advance(graph, ref kinematics, travel, connectorLimit,
@@ -290,6 +345,39 @@ namespace Zombera.World.Traffic
 
             aheadDistance = ahead;
             return true;
+        }
+
+        /// <summary>
+        ///     Brakes for a person on the route: the stop point is the gap less the body margin and the
+        ///     existing stop-line curve supplies the target speed, and the step's travel is hard-capped at
+        ///     the stop point so nobody is driven through. When that cap is the binding one the reported
+        ///     speed keeps the braking-curve value instead of being rewritten as travel/dt, so a person seen
+        ///     in time produces no single-step speed jump at the final stop. <paramref name="nameState" /> is
+        ///     false when the other kind of obstacle is nearer and already named the reported state.
+        /// </summary>
+        private static void ApplyPeopleStop(float gapMeters, float speedMetersPerSecond,
+            TrafficMotionSettings settings, bool isPlayer, bool nameState, ref float targetSpeed,
+            ref float allowedTravel, ref TrafficMotionState state, ref bool peopleLimited)
+        {
+            var braking = Mathf.Max(0.1f, settings.BrakingMetersPerSecondSquared);
+            var stopPoint = Mathf.Max(0f, gapMeters - Mathf.Max(0f, settings.PeopleStopMarginMeters) -
+                                            PersonBodyHalfLengthMeters);
+            if (nameState)
+                state = isPlayer ? TrafficMotionState.StoppedForPlayer : TrafficMotionState.StoppedForPerson;
+            if (stopPoint <= PeopleStopDeadZoneMeters)
+            {
+                // At (or past) the stop point there is nothing left to brake out: ask for zero and let the
+                // ordinary braking rate carry the last fraction down, so a gap flickering by 1 mm cannot
+                // re-arm a 0.1 m/s crawl and the reported speed still never jumps.
+                targetSpeed = 0f;
+                allowedTravel = 0f;
+                peopleLimited = true;
+                return;
+            }
+
+            targetSpeed = Mathf.Min(targetSpeed, SpeedToStop(stopPoint, braking));
+            if (stopPoint <= allowedTravel) peopleLimited = true;
+            allowedTravel = Mathf.Min(allowedTravel, stopPoint);
         }
 
         /// <summary>Fastest speed from which the car can still stop within <paramref name="distanceMeters" />.</summary>

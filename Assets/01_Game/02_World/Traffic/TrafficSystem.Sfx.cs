@@ -56,7 +56,7 @@ namespace Zombera.World.Traffic
             var attachment = agent.RiderAttachment;
             car = new TrafficCarSnapshot(agent.Id, agent.Instance.transform, attachment != null,
                 attachment != null && attachment.HasRider, agent.SpeedMetersPerSecond,
-                agent.IsBlockedByPlayer, agent.IsUTurning);
+                agent.IsBlockedByPlayer, agent.IsUTurning, agent.IsBlockedByPerson);
             return true;
         }
 
@@ -75,6 +75,7 @@ namespace Zombera.World.Traffic
         {
             agent.SpeedMetersPerSecond = car.Kinematics.Speed;
             agent.IsBlockedByPlayer = car.PlayerBlockedLastTick;
+            agent.IsBlockedByPerson = car.PersonBlockedLastTick;
             agent.IsUTurning = car.IsTurningAround;
         }
 
