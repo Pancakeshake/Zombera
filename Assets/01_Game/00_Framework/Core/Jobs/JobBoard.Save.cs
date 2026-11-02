@@ -31,6 +31,28 @@ namespace Zombera.Jobs
             return data;
         }
 
+        // The leader (the Player-role unit) may keep a profile under its captured UnitId. Record that
+        // key with the board so a load can adopt the pending row even though the live player gets a new
+        // UnitId. The caller supplies the live roster; the board never reads a Unit itself.
+        public static string FindLeaderSaveKey(IReadOnlyList<IJobWorker> roster)
+        {
+            if (roster == null)
+            {
+                return string.Empty;
+            }
+
+            for (var i = 0; i < roster.Count; i++)
+            {
+                var worker = roster[i];
+                if (worker != null && worker.IsPlayerLeader)
+                {
+                    return worker.SaveKey ?? string.Empty;
+                }
+            }
+
+            return string.Empty;
+        }
+
         public void CancelUnclaimedOwners()
         {
             for (var slot = 0; slot < _slots.Count; slot++)

@@ -289,7 +289,18 @@ namespace Zombera.Characters.Work
             return false;
         }
 
-        public JobBoardSaveData CaptureBoard() => _board?.Capture();
+        public JobBoardSaveData CaptureBoard()
+        {
+            var data = _board?.Capture();
+            if (data != null)
+            {
+                // The leader is a Player-role roster member, so its row is saved under its UnitId even
+                // though PlayerSaveData carries no id. Record that key for the next load to adopt.
+                data.leaderSaveKey = JobBoard.FindLeaderSaveKey(_rosterWorkers);
+            }
+
+            return data;
+        }
 
         public void RestoreBoard(JobBoardSaveData data)
         {

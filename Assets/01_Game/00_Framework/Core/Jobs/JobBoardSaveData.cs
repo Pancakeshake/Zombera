@@ -22,6 +22,10 @@ namespace Zombera.Jobs
         public float postureLastRaiseHour;
         public bool quietHours;
 
+        // The leader's saved SaveKey (its captured UnitId). Absent in old saves, where the initializer
+        // below reads as empty and restore keeps the previous behaviour of leaving the row pending.
+        public string leaderSaveKey = string.Empty;
+
         // Old saves have no standing-post data: leave them empty rather than inheriting a later default.
         public void EnsureCurrentVersion()
         {

@@ -41,8 +41,23 @@ namespace Zombera.Characters.Work
 
             PruneMissingFacts(members);
             EnsureProfilesAndBrains();
+            TryAdoptRestoredLeaderRow();
             _board.MarkAllDirty();
             NotifyChanged();
+        }
+
+        // JobSaveProvider restores the board before the roster rebuild; the recorded leader key waits
+        // here until a Player-role worker exists, then the pending row moves onto that live worker.
+        private void TryAdoptRestoredLeaderRow()
+        {
+            for (var i = 0; i < _rosterWorkers.Count; i++)
+            {
+                if (_rosterWorkers[i] is SquadWorkerFacts facts && facts.IsPlayerLeader)
+                {
+                    _board.AdoptRestoredLeaderRow(facts.WorkerId, facts.SaveKey);
+                    return;
+                }
+            }
         }
 
         private SquadWorkerFacts GetOrCreateFacts(SquadMember member)

@@ -6,15 +6,21 @@ namespace Zombera.Jobs
 {
     public sealed partial class JobBoard
     {
+        private string _restoredLeaderSaveKey = string.Empty;
+
         public void Restore(JobBoardSaveData data)
         {
             ResetState();
+            _restoredLeaderSaveKey = string.Empty;
             if (data == null)
             {
                 return;
             }
 
             data.EnsureCurrentVersion();
+            _restoredLeaderSaveKey = string.IsNullOrWhiteSpace(data.leaderSaveKey)
+                ? string.Empty
+                : data.leaderSaveKey;
             _nextJobId = data.nextJobId > 0L ? data.nextJobId : 1L;
             RestoreJobs(data.jobs);
             RestorePosts(data);
@@ -22,6 +28,31 @@ namespace Zombera.Jobs
             _posture.Restore(data.posture, data.postureLastRaiseHour, null);
             _quietHours = data.quietHours;
             _allDirty = true;
+        }
+
+        // Called once after the load roster is rebuilt. The pending row waits under the leader's captured
+        // UnitId, while the live player Unit has a new id, so adopt the row onto its worker and bind the
+        // live id. An old save has no recorded key, so this is a no-op and the row stays as it was.
+        public bool AdoptRestoredLeaderRow(long leaderWorkerId, string liveSaveKey)
+        {
+            if (leaderWorkerId == 0L || string.IsNullOrEmpty(_restoredLeaderSaveKey))
+            {
+                return false;
+            }
+
+            var savedKey = _restoredLeaderSaveKey;
+            _restoredLeaderSaveKey = string.Empty;
+            if (!_profiles.RebindWorker(leaderWorkerId, savedKey))
+            {
+                return false;
+            }
+
+            if (!string.IsNullOrEmpty(liveSaveKey))
+            {
+                _profiles.BindSaveKey(leaderWorkerId, liveSaveKey);
+            }
+
+            return true;
         }
 
         private void RestoreJobs(List<JobSaveEntry> jobs)

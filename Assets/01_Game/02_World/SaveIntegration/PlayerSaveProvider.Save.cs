@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Characters;
+using Zombera.Characters.Work;
 using Zombera.Combat;
 using Zombera.Core;
 using Zombera.Inventory;
@@ -11,6 +12,8 @@ namespace Zombera.Systems
 {
     public sealed partial class PlayerSaveProvider
     {
+        private readonly SquadCaptureLedger _squadCaptureLedger = new();
+
         // ──────────────────────────────────────────────
         //  Save: squad + unit state capture
         // ──────────────────────────────────────────────
@@ -56,8 +59,14 @@ namespace Zombera.Systems
             if (fromSquadRoster && unit.Role == UnitRole.Player)
                 unit.SetRole(UnitRole.SquadMember);
 
+            ResetSquadCaptureIfNewSave(saveData);
+
+            var instanceKey = unit.GetInstanceID();
             var unitId = unit.UnitId;
-            if (!string.IsNullOrWhiteSpace(unitId) && _savedSquadUnitIds.Contains(unitId))
+            var decision = _squadCaptureLedger.Decide(instanceKey, unitId);
+            if (decision == SquadCaptureDecision.Skip) return;
+
+            if (decision == SquadCaptureDecision.RegenerateThenCapture)
             {
                 unit.RegenerateUnitId();
                 unitId = unit.UnitId;
@@ -68,10 +77,21 @@ namespace Zombera.Systems
             }
 
             if (!string.IsNullOrWhiteSpace(unitId) && !_savedSquadUnitIds.Add(unitId)) return;
+            _squadCaptureLedger.Commit(instanceKey, unitId);
 
             var squadData = new SquadMemberSaveData { unitId = unitId };
             CaptureUnitState(unit, squadData);
             saveData.squad.Add(squadData);
+        }
+
+        private void ResetSquadCaptureIfNewSave(GameSaveData saveData)
+        {
+            // OnSave clears the id set and the squad list before the sweep, so the first capture of a
+            // save starts a fresh ledger. Once one row exists neither guard can fire again this save.
+            if (saveData.squad.Count == 0 && _savedSquadUnitIds.Count == 0)
+            {
+                _squadCaptureLedger.Reset();
+            }
         }
 
         private void CaptureUnitState(Unit unit, PlayerSaveData data)
