@@ -2,13 +2,17 @@
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
+using Zombera.Characters;
+using Zombera.Riding;
 
 namespace Zombera.World.Riding
 {
     /// <summary>
     ///     Builds an <see cref="AnimationMixerPlayable" /> from the five gait clips and blends their weights from
     ///     the horse's speed. Playback rate is speed divided by each clip's own ground speed, so the hooves track
-    ///     the terrain instead of skating. Unset clips are skipped silently, so a clipless placeholder still runs.
+    ///     the terrain instead of skating. The horse's own Animator is re-found with a retry interval while the
+    ///     reference is missing or dies, never the seated rider's. Unset clips are skipped silently, so a clipless
+    ///     placeholder still runs.
     /// </summary>
     public sealed class HorseGaitPlayer : MonoBehaviour
     {
@@ -17,7 +21,9 @@ namespace Zombera.World.Riding
         private const float MinPlaybackRate = 0.25f;
         private const float MaxPlaybackRate = 3f;
         private const float MinSpeed = 0.0001f;
+        private const float AnimatorRetryInterval = 1f;
 
+        [SerializeField] private Animator _animator;
         [SerializeField] private AnimationClip _idleClip;
         [SerializeField] private AnimationClip _walkClip;
         [SerializeField] private AnimationClip _trotClip;
@@ -33,7 +39,7 @@ namespace Zombera.World.Riding
         private readonly float[] _weights = new float[ClipCount];
 
         private RideableHorse _horse;
-        private Animator _animator;
+        private GaitAnimatorLookup<Animator> _animatorLookup;
         private PlayableGraph _graph;
         private AnimationMixerPlayable _mixer;
         private AnimationClipPlayable[] _clips;
@@ -42,7 +48,7 @@ namespace Zombera.World.Riding
         private void OnEnable()
         {
             _horse = GetComponent<RideableHorse>();
-            _animator = GetComponentInChildren<Animator>();
+            ResolveAnimator();
             TryCreateGraph();
         }
 
@@ -50,12 +56,57 @@ namespace Zombera.World.Riding
         {
             if (!_graph.IsValid())
             {
+                ResolveAnimator();
                 TryCreateGraph();
+                return;
+            }
+
+            if (_animator == null)
+            {
+                DestroyGraph();
                 return;
             }
 
             var horse = _horse;
             ApplyGaitBlend(horse != null ? horse.Speed : 0f);
+        }
+
+        /// <summary>Resolves the horse's Animator through the retry-gated lookup and warns once if none exists.</summary>
+        private void ResolveAnimator()
+        {
+            var lookup = _animatorLookup;
+            if (lookup == null)
+            {
+                lookup = new GaitAnimatorLookup<Animator>(FindHorseAnimator, IsAnimatorAlive, AnimatorRetryInterval);
+                _animatorLookup = lookup;
+            }
+
+            if (lookup.TryResolve(Time.unscaledTime, out var found)) _animator = found;
+
+            if (lookup.ConsumeMissingWarning())
+            {
+                Debug.LogWarning("[Riding] HorseGaitPlayer on '" + name +
+                                 "': no horse Animator found; gait clips will not play.", this);
+            }
+        }
+
+        /// <summary>The serialized Animator, else the first child Animator that is not the seated rider's.</summary>
+        private Animator FindHorseAnimator()
+        {
+            if (_animator != null) return _animator;
+
+            var animators = GetComponentsInChildren<Animator>(true);
+            for (var i = 0; i < animators.Length; i++)
+            {
+                if (animators[i].GetComponentInParent<Unit>() == null) return animators[i];
+            }
+
+            return null;
+        }
+
+        private static bool IsAnimatorAlive(Animator animator)
+        {
+            return animator != null;
         }
 
         private void OnDisable()

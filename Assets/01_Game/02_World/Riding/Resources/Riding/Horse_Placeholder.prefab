@@ -68,6 +68,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
       insertIndex: -1
       addedObject: {fileID: 582068447445182624}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1354522247815462211}
   m_SourcePrefab: {fileID: 100100000, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
 --- !u!4 &1429298639382158391 stripped
 Transform:
@@ -144,6 +147,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6225f22204254e7389456eb1a5e5500b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Zombera.World::Zombera.World.Riding.HorseGaitPlayer
+  _animator: {fileID: 1354522247815462211}
   _idleClip: {fileID: -500949717941030800, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
   _walkClip: {fileID: 3773401228917699912, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
   _trotClip: {fileID: -4965160026013791398, guid: 3aeb1e4c03448674d9c11eda3623fc45, type: 3}
@@ -193,3 +197,25 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.9, y: 1.7, z: 2.2}
   m_Center: {x: 0, y: 0.85, z: 0}
+--- !u!95 &1354522247815462211
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7879935599641325819}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 0}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
