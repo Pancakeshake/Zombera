@@ -30,7 +30,8 @@
     open hangs here with no run dir.
 
     Exit codes: 0 answered, 1 dsh failed, 2 timed out (including a dead start),
-    3 bridge/config error (including no -LabRoot or -Live), 4 a guard tripped.
+    3 bridge/config error (including no -LabRoot or -Live), 4 a guard tripped,
+    5 empty run: dsh exited 0 with no final answer (-RetryEmpty launches one with no tool call once more).
 
     Every run declares where it may write. -LabRoot <folder> is the guarded run: dsh runs in that
     folder and LiveGuard.ps1 watches -ProtectedRoot (';'-separated; default Assets, ProjectSettings,
@@ -93,6 +94,9 @@ param(
 
     # Extra launches after a dead start.
     [int] $StartRetries = 1,
+
+    # An empty run with no tool call is launched once more, fresh. emptyRetried in the record says so.
+    [switch] $RetryEmpty,
 
     # Appended with each start-up stage, so the batch runner can see this host is alive.
     [string] $StartMarker,
@@ -368,8 +372,22 @@ function Complete-DshOutput($run) {
     return ''
 }
 
+# True when an attempt made no tool call and ended with no answer: the T15 case.
+function Test-EmptyAttempt([string] $Text) {
+    $answer = ''
+    foreach ($line in ($Text -split "`r?`n")) {
+        if (-not $line.Trim()) { continue }
+        try { $e = $line | ConvertFrom-Json } catch { continue }
+        if ($e.type -eq 'tool_call') { return $false }
+        if ($e.type -eq 'final') { $answer = "$($e.text)" }
+        elseif ($e.type -eq 'text' -and -not $answer) { $answer = "$($e.text)" }
+    }
+    return (-not "$answer".Trim())
+}
+
 $launchedAt = Get-Date
 $startAttempts = 0
+$emptyRetries = 0
 $startHung = $false
 $timedOut = $false
 $stderr = ''
@@ -378,6 +396,7 @@ $jobReport = [ordered]@{ held = $false; leftover = @(); leftoverEnded = $false }
 $idle = [ordered]@{ alarmSec = $IdleAlarmSec; alarms = 0; longestQuietSec = 0 }
 while ($true) {
     $startAttempts++
+    $attemptFrom = $stdoutLines.Length
     $run = Start-Dsh
     $jobReport.held = [bool]$run.job
     $outcome = Wait-Dsh $run
@@ -392,12 +411,19 @@ while ($true) {
     # Dispose blocks on a read still pending, which is what a surviving child causes.
     if ($run.atEnd -and $run.stderrTask.IsCompleted) { $run.proc.Dispose() }
 
+    # An empty run with no tool call gets one fresh launch, without using up the dead-start budget.
+    if ($outcome -eq 'exited' -and $exitCode -eq 0 -and $RetryEmpty -and $emptyRetries -lt 1 -and (Test-EmptyAttempt ($stdoutLines.ToString($attemptFrom, $stdoutLines.Length - $attemptFrom)))) {
+        $emptyRetries++
+        Write-Trace "[empty] attempt ${startAttempts}: dsh exited 0 with no answer and no tool call; launching once more (-RetryEmpty)"
+        continue
+    }
+
     if ($outcome -eq 'live-guard') { $guard.stoppedRun = $true; $guard.stoppedPids = $stopped; break }
     if ($outcome -eq 'slot-rule') { if ($guard) { $guard.stoppedPids = $stopped }; break }
     if ($outcome -eq 'timeout') { $timedOut = $true; break }
     if ($outcome -eq 'exited') { break }
     Write-Trace "[start] no event from dsh in ${StartCapSec}s (attempt $startAttempts); stopped PIDs $($stopped -join ',')"
-    if ($startAttempts -gt $StartRetries) { $timedOut = $true; $startHung = $true; break }
+    if (($startAttempts - $emptyRetries) -gt $StartRetries) { $timedOut = $true; $startHung = $true; break }
 }
 $elapsed = [math]::Round(((Get-Date) - $launchedAt).TotalSeconds, 1)
 $eventsWriter.Dispose()
@@ -442,6 +468,9 @@ foreach ($line in ($stdout -split "`r?`n")) {
 }
 
 if ($startHung) { $errors += "dead start: no event from dsh in ${StartCapSec}s on all $startAttempts attempt(s)" }
+# dsh ended its turn cleanly but said nothing: the T15 case, one "thinking" event and final "".
+$emptyRun = ($exitCode -eq 0) -and -not $timedOut -and -not $startHung -and -not $finalText.Trim()
+if ($emptyRun) { $errors += "empty run: dsh exited 0 with no final answer after $toolCount tool call(s)" }
 if ($newSession) { [System.IO.File]::WriteAllText($lastSessionFile, $newSession, $utf8) }
 if ($guard -and $guard.tripped) { $errors += "live guard: $($guard.tripTime) $($guard.tripPath) :: $($guard.reason)" }
 if ($slot.tripped) { $errors += "slot rules: $($slot.time) $($slot.rule) :: $($slot.detail)" }
@@ -449,6 +478,7 @@ if ($jobReport.leftover.Count) { $summary.Add("left running when dsh exited: $($
 if ($labChanges) { $summary.Add("lab changes: $($labChanges.count), diff $($labChanges.diff)") }
 if ($guard -and $guard.writeCount -gt 0) { $summary.Add("live writes seen: $($guard.writeCount), see live-guard.ndjson") }
 foreach ($err in $errors) { $summary.Add("error: $err") }
+if ($emptyRetries -gt 0) { $summary.Add("empty retry: attempt 1 had no answer and no tool call, launched once more") }
 $summary.Add("run: $runDir")
 
 [System.IO.File]::WriteAllLines((Join-Path $runDir 'summary.txt'), $summary)
@@ -473,6 +503,15 @@ elseif ($exitCode -ne 0) {
     $tail = (($stderr -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' / ')
     Write-Trace "bridge: dsh exited $exitCode :: $tail"
     $finalExit = 1
+}
+elseif ($emptyRun) {
+    if ($toolCount -eq 0) {
+        Write-Trace "bridge: empty run: dsh exited 0 with no answer and no tool call after ${elapsed}s; nothing ran, so send the same task again (or -RetryEmpty)"
+    }
+    else {
+        Write-Trace "bridge: empty run: dsh exited 0 after $toolCount tool call(s) but gave no answer; check what it changed, then -Continue"
+    }
+    $finalExit = 5
 }
 
 if ($guard -and $guard.tripped) {
@@ -505,6 +544,8 @@ if ($ResultJson) {
         timedOut      = [bool]$timedOut
         startHung     = [bool]$startHung
         startAttempts = $startAttempts
+        emptyRun      = [bool]$emptyRun
+        emptyRetried  = ($emptyRetries -gt 0)
         elapsedSec    = $elapsed
         sessionId     = $newSession
         toolCalls     = $toolCount

@@ -119,7 +119,8 @@ alarm after 30 min without events. Details, and the lab guard, are in
 `.claude/skills/deepseek-bridge/SKILL.md`.
 
 Exit codes: `0` answered · `1` dsh failed · `2` timed out (resume with `-Continue`)
-· `3` bridge/config error, including an undeclared run · `4` a guard tripped.
+· `3` bridge/config error, including an undeclared run · `4` a guard tripped
+· `5` empty run, no final answer (`-RetryEmpty` relaunches one with no tool call).
 
 From Claude Code, ask for the `deepseek-implementer` subagent, or type
 `/deepseek <what to implement>`. Both write a brief, delegate, then verify the diff.
@@ -222,4 +223,4 @@ Claude Code CLI at all.
 | `Not logged in · Please run /login` | Claude Code itself is unauthenticated — run `claude` and `/login` |
 | `bridge: cannot locate the dsh entry point` | `dsh` not on PATH; pass `-DshEntry <...>\@deepseek-ai\dsh\lib\bin.js` |
 | `dsh exited 1 :: …` | read `artifacts/agent-bridge/<stamp>/stderr.txt`; credentials and permission errors land there |
-| Empty answer, exit 1 | the run ended with no assistant message — check `events.ndjson` for `error` |
+| Empty answer, exit 5 | dsh ended its turn cleanly with no final text (seen 2026-11-03: one "thinking" event, then final ""). With toolCalls 0 nothing ran: send it again or pass -RetryEmpty. With tool calls, check the diff, then -Continue |

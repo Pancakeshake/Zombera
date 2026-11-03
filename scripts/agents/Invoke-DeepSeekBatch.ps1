@@ -29,7 +29,9 @@
 
     Every task declares where it may write, or the whole batch is refused before any task starts:
     a "labRoot" (or -LabRoot), or "live": true (or -Live). "allowUnity" / "allowBlender" (or the
-    switches) lift the slot rules for a task. See Invoke-DeepSeek.ps1.
+    switches) lift the slot rules for a task. A task whose dsh exits 0 with no answer fails with exit 5
+    and "emptyRun": true; "retryEmpty" (or -RetryEmpty) launches one with no tool call once more.
+    See Invoke-DeepSeek.ps1.
 
     Evidence: <OutDir>/tasks/<id>/brief.md, start-<attempt>.log and results.ndjson,
               <OutDir>/changes.txt        paths changed during the batch that a task's file tool named
@@ -78,9 +80,10 @@ param(
     # Declares every task without a lab unguarded and live.
     [switch] $Live,
 
-    # Passed to every task; a task's "allowUnity" / "allowBlender" sets it for that task alone.
+    # Passed to every task; a task's "allowUnity" / "allowBlender" / "retryEmpty" sets it for that task alone.
     [switch] $AllowUnity,
     [switch] $AllowBlender,
+    [switch] $RetryEmpty,
     [switch] $KeepChildren,
     [switch] $LabBaseline
 )
@@ -147,6 +150,7 @@ foreach ($entry in $raw) {
         live = ($own -and $entry.live -eq $true) -or ($Live -and -not $taskLab)
         allowUnity = $AllowUnity -or ($own -and $entry.allowUnity -eq $true)
         allowBlender = $AllowBlender -or ($own -and $entry.allowBlender -eq $true)
+        retryEmpty = $RetryEmpty -or ($own -and $entry.retryEmpty -eq $true)
     }
 }
 
@@ -182,7 +186,7 @@ function Start-Task($task, $exe, $bridge, $workdir, $timeout, $maxFinal, [int] $
     if ($task.labRoot) { $args += @('-LabRoot', $task.labRoot) }
     if ($task.labRoot -and $ProtectedRoot) { $args += @('-ProtectedRoot', ($ProtectedRoot -join ';')) }
     if ($task.labRoot -and $LabBaseline) { $args += '-LabBaseline' }
-    foreach ($flag in 'live', 'allowUnity', 'allowBlender') { if ($task.$flag) { $args += ('-' + $flag) } }
+    foreach ($flag in 'live', 'allowUnity', 'allowBlender', 'retryEmpty') { if ($task.$flag) { $args += ('-' + $flag) } }
     if ($KeepChildren) { $args += '-KeepChildren' }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $exe
@@ -259,7 +263,7 @@ function Complete-Task($run) {
 
     return [ordered]@{
         id           = $run.id
-        ok           = [bool]$rec.ok
+        ok           = [bool]$rec.ok -and -not [bool]$rec.emptyRun
         exitCode     = $rec.exitCode
         elapsedSec   = $rec.elapsedSec
         toolCalls    = $rec.toolCalls
@@ -269,6 +273,8 @@ function Complete-Task($run) {
         errors       = @($rec.errors)
         runDir       = $rec.runDir
         startHung    = [bool]$rec.startHung
+        emptyRun     = [bool]$rec.emptyRun
+        emptyRetried = [bool]$rec.emptyRetried
         liveGuard    = $rec.liveGuard
         slotGuard    = $rec.slotGuard
         job          = $rec.job
@@ -330,7 +336,7 @@ while ($pending.Count -gt 0 -or $running.Count -gt 0) {
             $record = Complete-Task $run
             if ($run.killed) { $record.ok = $false; $record.errors = @($record.errors) + 'killed by batch timeout' }
             [void]$results.Add($record)
-            $status = if ($record.ok) { 'ok' } else { "FAILED ($($record.exitCode))" }
+            $status = if ($record.emptyRun) { "FAILED ($($record.exitCode)), empty run" } elseif ($record.ok) { 'ok' } else { "FAILED ($($record.exitCode))" }
             Write-Trace ("[batch] <- {0} {1} in {2}s, {3} file(s)" -f $record.id, $status, $record.elapsedSec, @($record.filesWritten).Count)
         }
         else { [void]$still.Add($run) }

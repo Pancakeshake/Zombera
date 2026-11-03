@@ -13,6 +13,7 @@
         hole 3  Test-HashedDelta      an already-dirty file edited again shows in changes.txt
         hole 4  Test-Orphans          a child whose parent exited is ended with the run
         hole 5  Test-SlotText/Runs    Unity and Blender calls trip unless allowed
+        empty   Test-EmptyRun         dsh exits 0 with no answer: exit 5, not 0
         24 h    Test-RunLimit         the run limit, and a report-only alarm on a quiet run
 
 .EXAMPLE
@@ -92,6 +93,12 @@ function Invoke-Bridge([string] $Dir, [string] $Mode, [string[]] $BridgeArgs, [h
 function Get-ChildPid([string] $Dir) {
     $f = Join-Path $Dir 'child.pid'
     for ($i = 0; $i -lt 20 -and -not (Test-Path $f); $i++) { Start-Sleep -Milliseconds 200 }
+    if (-not (Test-Path $f)) { return 0 }
+    return [int](Get-Content $f -Raw)
+}
+
+function Get-Launches([string] $Dir) {
+    $f = Join-Path $Dir 'launches.txt'
     if (-not (Test-Path $f)) { return 0 }
     return [int](Get-Content $f -Raw)
 }
@@ -296,9 +303,50 @@ function Test-RunLimit {
     Check 'a chatty run: no alarm' ($r.exit -eq 0 -and $r.record.idle.alarms -eq 0) "exit=$($r.exit)"
 }
 
+# --- empty run ------------------------------------------------------------------
+function Test-EmptyRun {
+    Write-Host 'empty: dsh exits 0 with no answer and no tool call'
+    $d = New-Case 'empty-final'
+    $r = Invoke-Bridge $d 'empty-final' $live
+    $n = Get-Launches $d
+    Check 'exit 5, ok false, emptyRun true, says why' ($r.exit -eq 5 -and $r.record.exitCode -eq 5 -and $r.record.ok -eq $false -and $r.record.emptyRun -eq $true -and $r.record.toolCalls -eq 0 -and $r.stderr -match 'empty run') "exit=$($r.exit) $($r.record | ConvertTo-Json -Compress) $($r.stderr)"
+    Check 'no retry without -RetryEmpty' ($n -eq 1) "exit=$($r.exit) $($r.record | ConvertTo-Json -Compress) $($r.stderr) launches=$n"
+
+    $d = New-Case 'empty-retry'
+    $r = Invoke-Bridge $d 'empty-final' (@('-RetryEmpty') + $live)
+    $n = Get-Launches $d
+    Check 'still exit 5 after the retry, 2 launches, emptyRetried' ($r.exit -eq 5 -and $n -eq 2 -and $r.record.emptyRetried -eq $true -and $r.stderr -match '\[empty\] attempt 1') "exit=$($r.exit) $($r.record | ConvertTo-Json -Compress) $($r.stderr) launches=$n"
+
+    $d = New-Case 'empty-once'
+    $r = Invoke-Bridge $d 'empty-final-once' (@('-RetryEmpty') + $live)
+    $n = Get-Launches $d
+    Check 'the retry answers: exit 0, emptyRun false, emptyRetried true' ($r.exit -eq 0 -and $r.record.final -eq 'fake answer' -and $r.record.emptyRun -eq $false -and $r.record.emptyRetried -eq $true -and $n -eq 2) "exit=$($r.exit) $($r.record | ConvertTo-Json -Compress) $($r.stderr) launches=$n"
+
+    $d = New-Case 'empty-after-tools'
+    $r = Invoke-Bridge $d 'empty-after-tools' (@('-RetryEmpty') + $live)
+    $n = Get-Launches $d
+    Check 'tools ran: exit 5, no retry, says -Continue' ($r.exit -eq 5 -and $r.record.toolCalls -eq 1 -and $r.record.emptyRun -eq $true -and $n -eq 1 -and $r.stderr -match 'then -Continue') "exit=$($r.exit) $($r.record | ConvertTo-Json -Compress) $($r.stderr) launches=$n"
+
+    $d = New-Case 'empty-healthy'
+    $r = Invoke-Bridge $d 'healthy' $live
+    Check 'a normal answer: emptyRun false, emptyRetried false' ($r.exit -eq 0 -and $r.record.emptyRun -eq $false -and $r.record.emptyRetried -eq $false) "exit=$($r.exit) $($r.record | ConvertTo-Json -Compress) $($r.stderr)"
+
+    $d = New-Case 'empty-fail'
+    $r = Invoke-Bridge $d 'fail' $live
+    Check 'a dsh failure stays exit 1, not empty' ($r.exit -eq 1 -and $r.record.emptyRun -eq $false) "exit=$($r.exit) $($r.record | ConvertTo-Json -Compress) $($r.stderr)"
+
+    Write-Host 'empty: a batch marks the task failed'
+    $d = New-Case 'empty-batch'
+    $shim = New-FakeShim $d
+    [System.IO.File]::WriteAllText((Join-Path $d 'tasks.json'), (ConvertTo-Json @(@{ id = 'empty'; brief = 'x'; live = $true }) -Compress))
+    $vars = @{ FAKE_DSH_MODE = 'empty-final'; FAKE_DSH_COUNTER = (Join-Path $d 'launches.txt'); PATH = "$shim;$env:PATH" }
+    $r = Invoke-Host @($batch, '-TasksFile', (Join-Path $d 'tasks.json'), '-OutDir', (Join-Path $d 'out')) $vars
+    Check 'batch: ok false, exit 5, emptyRun true, FAILED (5), empty run' ($r.record.ok -eq $false -and $r.record.exitCode -eq 5 -and $r.record.emptyRun -eq $true -and $r.stderr -match 'FAILED \(5\), empty run') "exit=$($r.exit) $($r.record | ConvertTo-Json -Compress) $($r.stderr)"
+}
+
 # --- run ------------------------------------------------------------------------
 $decoy = Start-Process -FilePath node -ArgumentList '-e', '"setInterval(() => {}, 1000)"' -PassThru -WindowStyle Hidden
-$cases = 'Test-FailClosed', 'Test-HashedDelta', 'Test-Orphans', 'Test-SlotText', 'Test-SlotRuns', 'Test-RunLimit'
+$cases = 'Test-FailClosed', 'Test-HashedDelta', 'Test-Orphans', 'Test-SlotText', 'Test-SlotRuns', 'Test-RunLimit', 'Test-EmptyRun'
 try {
     foreach ($c in $cases) {
         if ($Only -and $c -notlike "*$Only*") { continue }

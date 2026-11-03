@@ -149,7 +149,7 @@ Each of these cost a run. They apply to every brief.
 - **Judge success from files on disk, never the exit code.** `run_clothes_source_remesh.ps1` exits 0
   when a garment fails. The bridge itself exits 0 on a DeepSeek "success" that describes a failure
   correctly, which is fine, but read what it says. Use `last-batch.txt`, the stage logs, and the
-  expected output files.
+  expected output files. A run that ends with no answer at all is not exit 0: it is exit 5.
 - **Ask for a short report.** An unbounded "also compare/verify" brief doubled a 6 s job to 55 s.
   List exactly which numbers to report and forbid extras.
 - **Find `dsh`.** `npm i -g @deepseek-ai/dsh` puts the entry at `%APPDATA%\npm\node_modules\@deepseek-ai\dsh\lib\bin.js`.
@@ -167,4 +167,6 @@ matter. If `.cs` changed, run `unity recompile --project-path A:\Zombera` and re
 the real result. Report failures with the exit code, not a paraphrase.
 
 Exit codes: `0` ok · `1` task failed · `2` timed out · `3` bridge/config error, including a run that
-declares neither `-LabRoot` nor `-Live` · `4` a guard tripped (`liveGuard` or `slotGuard` in the record says which).
+declares neither `-LabRoot` nor `-Live` · `4` a guard tripped (`liveGuard` or `slotGuard` in the record says which)
+· `5` empty run: dsh exited 0 with no final answer (`emptyRun: true` in the record).
+toolCalls: 0 means nothing ran: send the task again, or pass -RetryEmpty (batch: "retryEmpty": true) to launch it once more; emptyRetried says it was. With tool calls, check the lab diff, then -Continue.

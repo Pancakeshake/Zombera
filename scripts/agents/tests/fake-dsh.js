@@ -17,6 +17,15 @@ const answer = () => {
     emit({ type: 'tool_call', tool: 'write', input: { file_path: 'fake/out.txt' } });
     emit({ type: 'final', text: 'fake answer' });
 };
+// The real T15 run: one thinking event, a clean turn_end, then final "".
+const emptyTurn = () => {
+    emit({ type: 'status', phase: 'turn_start', turn: 1 });
+    emit({ type: 'status', phase: 'step_start', turn: 1, step: 1 });
+    emit({ type: 'thinking', text: 'Let' });
+    emit({ type: 'status', phase: 'step_end', turn: 1, step: 1 });
+    emit({ type: 'status', phase: 'turn_end', turn: 1, reason: { kind: 'completed' } });
+    emit({ type: 'final', text: '' });
+};
 const hang = () => setInterval(() => {}, 1000);
 
 // A child that would survive its parent, as a tool call of a real dsh could. Its PID goes to a file for the test.
@@ -189,6 +198,23 @@ switch (mode) {
         process.stdin.pause();
         session();
         answer();
+        break;
+    case 'empty-final':
+        // The real T15 run: a clean turn that ends with final "".
+        session();
+        emptyTurn();
+        break;
+    case 'empty-final-once':
+        // Empty first launch, a normal answer on the retry.
+        session();
+        if (launch === 1) { emptyTurn(); } else { answer(); }
+        break;
+    case 'empty-after-tools':
+        // Tool calls happened, then the turn ends with no answer.
+        session();
+        toolCall('w1', 'write', { file_path: 'fake/out.txt' });
+        toolResult('w1');
+        emit({ type: 'final', text: '' });
         break;
     default:
         process.exitCode = 9;
