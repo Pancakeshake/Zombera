@@ -282,19 +282,20 @@ namespace Zombera.Combat
                 if (bone == null) continue;
 
                 var weight = _poseIsLeft[i] ? _supportWeight : _graspWeight;
+                if (weight <= 0f) continue;
+
                 var delta = _poseIsLeft[i] ? _poseLeft[i] : _poseRight[i];
-                bone.localRotation = weight > 0f
-                    ? _poseBase[i] * Quaternion.Slerp(Quaternion.identity, delta, weight)
-                    : _poseBase[i];
+                bone.localRotation = _poseBase[i] * Quaternion.Slerp(Quaternion.identity, delta, weight);
             }
 
             _poseApplied = anyWeight;
         }
 
         /// <summary>
-        ///     Caches each finger's bind local rotation and the relative delta from the same UMABonePose assets
-        ///     the renderer applies. The animator never writes UMA finger bones, so the delta is always applied to
-        ///     the CACHED base - never to the previous frame's result (that would accumulate every frame).
+        ///     Caches each finger's base local rotation and the relative delta from the same UMABonePose assets
+        ///     the renderer applies. The UMA avatar maps all 30 Humanoid finger slots, so clips DO write the
+        ///     fingers; the delta is always applied to the CACHED base - never to the previous frame's result
+        ///     (that would accumulate every frame). A side at weight 0 is left to the Animator.
         /// </summary>
         private void EnsureGraspCache()
         {
