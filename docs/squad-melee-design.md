@@ -378,7 +378,7 @@ zombies. Only survivor skill effects scale; zombie numbers stay as they are. The
 | 25 | 100 | 80 | 40 | 5 | 0 |
 | 50 | 100 | 95 | 70 | 25 | 5 |
 | 75 | 100 | 100 | 95 | 65 | 35 |
-| 100 | 100 | 100 | 100 | 95 | 80 |
+| 100 | 100 | 100 | 100 | 100 | 95 |
 
 **Squad of 3, same level**
 
@@ -388,9 +388,15 @@ zombies. Only survivor skill effects scale; zombie numbers stay as they are. The
 | 25 | 100 | 100 | 95 | 55 | 10 |
 | 50 | 100 | 100 | 100 | 85 | 40 |
 | 75 | 100 | 100 | 100 | 100 | 75 |
-| 100 | 100 | 100 | 100 | 100 | 95 |
+| 100 | 100 | 100 | 100 | 100 | 100 |
 
 A lost fight must still last: median survival on a loss ≥ 4 / 6 / 10 / 15 / 25 s at level 1 / 25 / 50 / 75 / 100.
+
+**Level 100 should feel godlike.** The user's follow-up: "basically a level 100 should feel god like its a hard
+achievement to get to". So the level-100 rows above were raised, levels 1–75 stay as accepted, and most of the jump
+sits between 75 and 100. Level 100 solo vs 20 also has feel targets (medians): the crowd is cleared in ≤ 30 s, the
+survivor keeps ≥ 50% health, ≥ 40% of the swipes that reach the survivor are parried, and heavy swings kill ≥ 1.0
+zombie each (cleave).
 
 Where S1 left it (round E sim, today's numbers: zombie 8 damage per swipe, 50 HP; katana 18 × 1.66): one survivor
 beats 3 at 85–90% but loses to 5 or more at every level; skill barely changes crowd outcomes. The hardest cell is
