@@ -24,11 +24,17 @@ namespace Zombera.Social
 
         /// <summary>
         ///     Converts + registers <paramref name="npc" /> and applies <paramref name="profile" />'s person roll.
-        ///     False with a UI-ready reason when it cannot.
+        ///     False with a UI-ready reason when it cannot. A profile whose base sub-group and rank are above the
+        ///     recruitable level is refused before any conversion.
         /// </summary>
         public static bool TryRecruit(Unit npc, NpcProfile profile, out string reason)
         {
             if (!TryResolveRecruit(npc, out var survivor, out var squad, out reason)) return false;
+            if (RecruitRankGate.Refuses(profile))
+            {
+                reason = RecruitRankGate.RefusalReason;
+                return false;
+            }
 
             var member = RecruitmentSystem.PrepareSquadMember(survivor);
             if (member == null)
