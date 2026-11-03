@@ -1,8 +1,11 @@
 // v3t fire-loop probe. Check() is read-only and works in edit or play mode: it loads the three cue
 // assets, prints their authored values, proves each cue references the Vefects wav in place, and checks
 // the sha256 of that wav AND its .meta against the pre-slot values passed in. LoopRow(size) and StopRow()
-// need play mode and a joined world: LoopRow starts a loop on a temp object 5 m ahead of the player and
-// reports the live voice; StopRow stops it, destroys the temp object and reports the voice released.
+// need play mode and a joined world: LoopRow starts a loop on a temp object 5 m ahead of the player,
+// reports the live voice and the recorded start volume, then retunes the loop with
+// SetLoopParams(handle, 0.2, 1) and reports startVolumeAfterSet and voiceVolumeAfterSet (they must
+// differ, because the retune must not rewrite the StartLoop record); StopRow stops it, destroys the temp
+// object and reports the voice released.
 // Statics reset between run_script calls, so the handle/voice/temp names live in SessionState. The probe
 // never touches saves, settings or scenes. ASCII only.
 using System;
@@ -112,12 +115,20 @@ public static class FireCueProbe
             return "FAIL no playing voice for handle=" + handle + " cue=" + cueId;
         }
 
+        var startVolume = SfxService.Instance.GetLoopStartVolume(handle);
+        var retuned = SfxService.Instance.SetLoopParams(handle, 0.2f, 1f);
+        var startVolumeAfterSet = SfxService.Instance.GetLoopStartVolume(handle);
+        var voiceVolumeAfterSet = voice.volume;
+
         _handle = handle;
         _voiceId = voice.GetInstanceID();
         _tempName = tempName;
         _cueId = cueId;
         return "PASS cue=" + cueId + " handle=" + handle + " clip=" + ClipName(voice.clip) +
                " loop=" + voice.loop + " cueVolume=" + F(cue.Volume) + " voiceVolume=" + F(voice.volume) +
+               " startVolume=" + F(startVolume) + " setLoopParams=" + retuned +
+               " startVolumeAfterSet=" + F(startVolumeAfterSet) +
+               " voiceVolumeAfterSet=" + F(voiceVolumeAfterSet) +
                " isPlaying=" + voice.isPlaying + " mixerGroup=" + MixerGroup(voice) +
                " spatialBlend=" + F(voice.spatialBlend) + " maxDistance=" + F(voice.maxDistance) +
                " temp=" + tempName + " position=" + V(temp.transform.position);

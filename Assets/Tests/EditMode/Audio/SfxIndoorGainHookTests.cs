@@ -82,8 +82,11 @@ namespace Zombera.Audio.Tests
             var source = File.ReadAllText(Path.Combine(AudioRoot(), "SfxService.cs"));
 
             Assert.That(Regex.IsMatch(source,
-                    @"source\.volume = ComputeVolume\(cue\) \* volumeScale \* IndoorGainFor\(cue, position, is2D\);"),
-                Is.True, "ConfigureSource must multiply the indoor gain into the voice volume at play");
+                    @"source\.volume = StartVolumeFor\(voice, cue, position, is2D, volumeScale\);"),
+                Is.True, "ConfigureSource must give the voice the recorded start volume");
+            Assert.That(Regex.IsMatch(source,
+                    @"ComputeVolume\(cue\) \* volumeScale \* IndoorGainFor\(cue, position, is2D\);"),
+                Is.True, "StartVolumeFor must multiply the indoor gain into the voice volume at play");
             Assert.That(source, Does.Contain("GameEnvironment.InteriorFocusInside"),
                 "the listener side must use the cut-away interior focus, not the listener position");
             Assert.That(source, Does.Contain("HouseRegistry.TryGetHouseAt(position, out var house)"),

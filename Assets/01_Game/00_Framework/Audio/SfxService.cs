@@ -32,6 +32,7 @@ namespace Zombera.Audio
         private SfxVoiceState[] _states;
         private int[] _voiceCueKeys;
         private int[] _voiceLoopHandles;
+        private float[] _loopStartVolumes;
         private Transform[] _follow;
         private SfxVoiceGate _gate;
         private System.Random _random;
@@ -50,6 +51,7 @@ namespace Zombera.Audio
             _states = new SfxVoiceState[_voiceCount];
             _voiceCueKeys = new int[_voiceCount];
             _voiceLoopHandles = new int[_voiceCount];
+            _loopStartVolumes = new float[_voiceCount];
             _follow = new Transform[_voiceCount];
             for (var i = 0; i < _voiceCount; i++) CreateVoice(i);
             if (_listener == null) ResolveListener();
@@ -153,6 +155,28 @@ namespace Zombera.Audio
             return false;
         }
 
+        /// <summary>
+        ///     The volume the loop's voice was given at StartLoop: the cue volume with its jitter and the
+        ///     indoor gain applied, recorded per voice when that voice started. This is not the live voice
+        ///     volume, which SetLoopParams can retune. Returns 0 for handle 0, an unknown handle, or a
+        ///     voice that has already been released.
+        /// </summary>
+        public float GetLoopStartVolume(int handle)
+        {
+            if (handle == 0 || _states == null || _voiceLoopHandles == null || _loopStartVolumes == null)
+            {
+                return 0f;
+            }
+
+            for (var i = 0; i < _states.Length; i++)
+            {
+                if (!_states[i].Active || !_states[i].Loop || _voiceLoopHandles[i] != handle) continue;
+                return _loopStartVolumes[i];
+            }
+
+            return 0f;
+        }
+
         private bool PlayInternal(SfxCue cue, Vector3 position, string sourceTag, bool is2D,
             Transform follow, int handle, bool loop, float volumeScale)
         {
@@ -205,7 +229,7 @@ namespace Zombera.Audio
             source.Stop();
             source.clip = clip;
             source.outputAudioMixerGroup = GroupFor(cue.Bus);
-            source.volume = ComputeVolume(cue) * volumeScale * IndoorGainFor(cue, position, is2D);
+            source.volume = StartVolumeFor(voice, cue, position, is2D, volumeScale);
             source.pitch = ComputePitch(cue);
             source.spatialBlend = is2D ? 0f : cue.SpatialBlend;
             source.minDistance = cue.MinDistance;
@@ -214,6 +238,19 @@ namespace Zombera.Audio
             source.loop = loop;
             source.transform.position = position;
             source.Play();
+        }
+
+        /// <summary>
+        ///     Computes the volume a voice is given when it starts: the cue volume with jitter, the caller's
+        ///     scale and the indoor gain. Records it per voice before SetLoopParams can retune the live
+        ///     voice. Kept separate from the AudioSource write so the offline hook test can exercise the
+        ///     computation and the record without constructing a Unity object.
+        /// </summary>
+        private float StartVolumeFor(int voice, SfxCue cue, Vector3 position, bool is2D, float volumeScale)
+        {
+            var volume = ComputeVolume(cue) * volumeScale * IndoorGainFor(cue, position, is2D);
+            _loopStartVolumes[voice] = volume;
+            return volume;
         }
 
         /// <summary>
@@ -259,11 +296,12 @@ namespace Zombera.Audio
         {
             if (!_states[voice].Active) return;
             _gate.Release(_voiceCueKeys[voice]);
-            _sources[voice].Stop();
+            if (_sources != null && _sources[voice] != null) _sources[voice].Stop();
             _states[voice].Active = false;
             _states[voice].Loop = false;
             _follow[voice] = null;
             _voiceLoopHandles[voice] = 0;
+            _loopStartVolumes[voice] = 0f;
         }
 
         private int PickVariant(SfxCue cue)
