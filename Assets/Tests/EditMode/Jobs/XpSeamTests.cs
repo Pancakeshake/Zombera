@@ -36,7 +36,7 @@ namespace Zombera.Tests.Jobs
             Assert.AreEqual(1, harness.Awards.Count);
             Assert.AreEqual(1L, harness.Awards[0].WorkerId);
             Assert.AreEqual("crafting", harness.Awards[0].SkillKey);
-            Assert.AreEqual(10f, harness.Awards[0].Xp, 0.0001f);
+            Assert.AreEqual(XpLedger.DefaultXpPerGameHour, harness.Awards[0].Xp, 0.0001f);
             Assert.Greater(JobsTestKit.ProgressOf(harness.Board, harness.Id), 0f);
         }
 

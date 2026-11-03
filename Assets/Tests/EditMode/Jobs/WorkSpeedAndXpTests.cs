@@ -76,7 +76,7 @@ namespace Zombera.Tests.Jobs
             harness.Board.AdvanceWork(60f, JobsTestKit.Roster(harness.Worker));
 
             Assert.AreEqual(1, harness.Awards.Count);
-            Assert.AreEqual(10f, harness.Awards[0], 0.0001f);
+            Assert.AreEqual(XpLedger.DefaultXpPerGameHour, harness.Awards[0], 0.0001f);
             Assert.AreEqual(1, harness.Skills.Count);
             Assert.AreEqual("engineering", harness.Skills[0]);
         }
@@ -97,7 +97,7 @@ namespace Zombera.Tests.Jobs
         [Test]
         public void DiminishingReturnsHalveAfterFourHoursAndQuarterAfterEight()
         {
-            var ledger = new XpLedger();
+            var ledger = new XpLedger(10f);
             var xp = new float[9];
             for (var tick = 0; tick < xp.Length; tick++)
             {
@@ -115,7 +115,7 @@ namespace Zombera.Tests.Jobs
         [Test]
         public void DiminishingReturnsArePerWorkerAndOwnerKey()
         {
-            var ledger = new XpLedger();
+            var ledger = new XpLedger(10f);
             for (var tick = 0; tick < 4; tick++)
             {
                 ledger.Award(1L, 7L, 1f, 60f);

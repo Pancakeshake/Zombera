@@ -68,6 +68,12 @@ namespace Zombera.Jobs
             set => _quietHours = value;
         }
 
+        public float LabourXpPerGameHour
+        {
+            get => _xp.XpPerGameHour;
+            set => _xp.XpPerGameHour = value;
+        }
+
         public void RegisterHandler(string typeId, IJobWorkHandler handler)
         {
             if (string.IsNullOrEmpty(typeId))

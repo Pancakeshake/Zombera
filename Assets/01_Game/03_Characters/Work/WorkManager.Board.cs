@@ -25,6 +25,7 @@ namespace Zombera.Characters.Work
             _travelCost = new NavMeshJobTravelCost();
             _board.TravelCost = _travelCost;
             _board.QuietHours = _quietHoursEnabled;
+            _board.LabourXpPerGameHour = _labourXpPerGameHour;
             _board.ClaimChanged += OnClaimChanged;
             _board.JobStateChanged += OnJobStateChanged;
             _board.XpAwarded += OnXpAwarded;
