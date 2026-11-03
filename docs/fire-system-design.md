@@ -367,3 +367,13 @@ Each *Rec* below is now the decision.
 | F3 | molotov, burning, squad step-out | after the throwables owner is settled |
 | F4 | world-dressing fires through the pipeline | after the art; World Builder owner |
 | F5 | `gpuMs` budget run (§8.5) | built player, Unity Queue slot |
+
+## 12. Agreed seams (2026-11-03, replies to §9)
+
+| Owner | Agreed |
+|---|---|
+| VFX foundation | §6 names (draft until `docs/vfx-foundation-design.md` is approved) |
+| Stealth | `NoiseType.Fire = 9`, added by fire as the last member with an explicit value (8 is Crafting's `Trap`); heard as generic noise. Up to 16 light entries, id = the fire component's `GetInstanceID()`, unregistered when out and in `OnDisable` / `OnDestroy` |
+| Base building | `fireplace` row (`BuildItemIds.StationFireplace`, station type `campfire`, `SnapKind.HouseFace`, `mat_stone`, light rule beside the campfire's). `StructurePointLight.SetLit(bool lit, float intensity01)` with a needs-lit flag for campfire and fireplace only. **Fire calls building**, never the reverse, and `FireSource` re-pushes `SetLit` from `OnEnable`, because roots are rebuilt on stream-in and proxy swaps. **Structure fires register no stealth light of their own.** `FireSaveProvider` keyed by `StructureId`, dropping entries whose record is gone or `Broken` |
+| Crafting | `IStationFire { bool IsBurning(string stationId); bool IsFuel(string itemId); void LightForCraft(string stationId, string recipeId, float workGameMinutes); }` on the optional `CraftingService.StationFire` (null means always burning). `StationTypes.NeedsFire` covers `campfire` only. `CraftBlockReason.StationUnlit` unless the recipe carries fuel. Fire lights for work + 30 game minutes and charges nothing. Crafting skips campfire in `StationLitTracker`. Lands after crafting's C4–C6 |
+| SFX | SFX creates `Fire.Small/Medium/Big` cues (SFX bus, 30 m, MaxInstances 4 per cue). Fire caps 4 loops in total itself (nearest four), treats a 0 handle as "no loop now" and retries only on a band change, passes intensity × cue volume to `SetLoopParams`, and holds `[SerializeField] SfxCue` fields wired after SFX's commit |
