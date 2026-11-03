@@ -15,6 +15,12 @@ namespace Zombera.Building
                 Tier(80f, C(WoodPlank, 4), C(Log, 2))));
 
             defs.Add(Def(
+                "fireplace", BuildCategory.Station, 1, 1,
+                1.4f, 1.2f, 0.6f, SnapKind.HouseFace, NoSockets,
+                1, 10f, StationCampfire, null, OccluderProfile.Open, 10f,
+                Tier(80f, C(Concrete, 6))));
+
+            defs.Add(Def(
                 "workbench", BuildCategory.Station, 1, 3,
                 2f, 1f, 0.8f, SnapKind.Free15, NoSockets,
                 1, 15f, StationWorkbench, null, new OccluderProfile(0.3f, 0.3f, false), 40f,

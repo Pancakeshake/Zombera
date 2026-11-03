@@ -13,17 +13,17 @@ namespace Zombera.Tests.Building
             "claim_flag", "foundation", "floor", "wall", "half_wall", "doorway", "window_wall",
             "gate_small", "gate_large", "stairs", "roof_panel", "watchtower", "barricade_planks",
             "barricade_sandbag", "spike_trap", "barbed_wire", "noise_trap", "wall_plate",
-            "window_boards", "door_barricade", "campfire", "workbench", "forge", "sewing_table",
+            "window_boards", "door_barricade", "campfire", "fireplace", "workbench", "forge", "sewing_table",
             "chem_bench", "sawhorse", "ammo_press", "cooking_stove", "storage_crate", "storage_shelf",
             "locker", "stash", "farm_plot", "rain_barrel", "rain_tank", "generator"
         };
 
         [Test]
-        public void Count_IsTheThirtySixPlannedPieces()
+        public void Count_IsTheThirtySevenPlannedPieces()
         {
-            Assert.That(BuildCatalog.Count, Is.EqualTo(36));
-            Assert.That(BuildCatalog.All.Count, Is.EqualTo(36));
-            Assert.That(BuildCatalog.AllIds.Count, Is.EqualTo(36));
+            Assert.That(BuildCatalog.Count, Is.EqualTo(37));
+            Assert.That(BuildCatalog.All.Count, Is.EqualTo(37));
+            Assert.That(BuildCatalog.AllIds.Count, Is.EqualTo(37));
         }
 
         [Test]
@@ -78,7 +78,7 @@ namespace Zombera.Tests.Building
             Assert.That(BuildCatalog.GetByCategory(BuildCategory.Barricade).Count, Is.EqualTo(2));
             Assert.That(BuildCatalog.GetByCategory(BuildCategory.Trap).Count, Is.EqualTo(3));
             Assert.That(BuildCatalog.GetByCategory(BuildCategory.Fortify).Count, Is.EqualTo(3));
-            Assert.That(BuildCatalog.GetByCategory(BuildCategory.Station).Count, Is.EqualTo(9));
+            Assert.That(BuildCatalog.GetByCategory(BuildCategory.Station).Count, Is.EqualTo(10));
             Assert.That(BuildCatalog.GetByCategory(BuildCategory.Storage).Count, Is.EqualTo(6));
             Assert.That(BuildCatalog.GetByCategory(BuildCategory.Claim).Count, Is.EqualTo(1));
             Assert.That(BuildCatalog.GetByCategory(BuildCategory.Farm).Count, Is.EqualTo(1));
@@ -196,12 +196,14 @@ namespace Zombera.Tests.Building
                 }
 
                 Assert.That(BuildItemIds.IsCraftingStation(def.StationTypeId), Is.True, def.Id);
-                Assert.That(actual.Add(def.StationTypeId), Is.True, "duplicate station type " + def.StationTypeId);
-                Assert.That(BuildCatalog.TryGetByStationType(def.StationTypeId, out var indexed), Is.True);
-                Assert.That(indexed, Is.SameAs(def));
+                actual.Add(def.StationTypeId);
+                Assert.That(BuildCatalog.TryGetByStationType(def.StationTypeId, out _), Is.True);
             }
 
             Assert.That(actual.SetEquals(expected), Is.True);
+            Assert.That(actual.Count, Is.EqualTo(8), "eight distinct station types");
+            Assert.That(BuildCatalog.TryGetByStationType("campfire", out var primary), Is.True);
+            Assert.That(primary, Is.SameAs(BuildCatalog.Get("campfire")), "campfire must stay the primary piece");
         }
 
         [Test]

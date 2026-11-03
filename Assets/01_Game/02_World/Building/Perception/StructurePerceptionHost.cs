@@ -125,8 +125,9 @@ namespace Zombera.World.Building
         // ---------------------------------------------------------------- structure attachment
 
         /// <summary>
-        ///     Adds/updates the occluder (and, for campfire/lamp/floodlight, the point light) on a structure root.
-        ///     Call on complete/upgrade; idempotent for a re-attach. Returns the occluder or null outside the world.
+        ///     Adds/updates the occluder (and, for campfire/fireplace/lamp/floodlight, the point light) on a
+        ///     structure root. Call on complete/upgrade; idempotent for a re-attach. Returns the occluder or null
+        ///     outside the world.
         /// </summary>
         public StructureOccluder AttachStructure(GameObject root, BuildPieceDef def, StructureHealth health = null)
         {
@@ -166,7 +167,9 @@ namespace Zombera.World.Building
 
             var light = root.GetComponent<StructurePointLight>();
             if (light == null) light = root.AddComponent<StructurePointLight>();
-            light.Configure(0, rule.RadiusMeters, rule.Intensity01, rule.HeightOffsetMeters);
+            light.Configure(
+                0, rule.RadiusMeters, rule.Intensity01, rule.HeightOffsetMeters,
+                StructureLitLightRules.NeedsLit(pieceId));
         }
 
         private bool TryGetLightRule(string pieceId, out LightPieceRule rule)
@@ -196,6 +199,9 @@ namespace Zombera.World.Building
             {
                 case "campfire":
                     rule = new LightPieceRule("campfire", 6f, 0.7f, 0.45f);
+                    return true;
+                case "fireplace":
+                    rule = new LightPieceRule("fireplace", 6f, 0.7f, 0.6f);
                     return true;
                 case "lamp":
                     rule = new LightPieceRule("lamp", 8f, 0.85f, 2.2f);

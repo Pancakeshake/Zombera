@@ -98,6 +98,10 @@ namespace Zombera.Building
         public static IReadOnlyList<BuildPieceDef> GetByCategory(BuildCategory category) =>
             ByCategoryMap.TryGetValue(category, out var defs) ? defs : Array.Empty<BuildPieceDef>();
 
+        /// <summary>
+        /// Returns the primary (first catalogue) piece for a station type. Later rows may share the
+        /// type (the fireplace cooks like the campfire), but the first one stays the index entry.
+        /// </summary>
         public static bool TryGetByStationType(string stationTypeId, out BuildPieceDef def)
         {
             if (stationTypeId == null)
@@ -180,7 +184,15 @@ namespace Zombera.Building
 
                 if (map.ContainsKey(key))
                 {
-                    throw new InvalidOperationException("Duplicate " + (station ? "station" : "container") + " type id '" + key + "'.");
+                    // Station types may be shared: the first row is the type's primary piece and the
+                    // later rows (fireplace -> campfire) only use it for station behaviour. Containers
+                    // stay one-to-one, so a duplicate there is still a catalogue error.
+                    if (station)
+                    {
+                        continue;
+                    }
+
+                    throw new InvalidOperationException("Duplicate container type id '" + key + "'.");
                 }
 
                 map.Add(key, defs[i]);
