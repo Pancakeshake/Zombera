@@ -9,6 +9,7 @@ namespace Zombera.Vfx.Runtime
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private long _devTickAllocBytes;
         private int _devPoolGrowths;
+        private int _devFootstepsPlayed;
 
         public static long DevTickAllocBytes
         {
@@ -18,6 +19,11 @@ namespace Zombera.Vfx.Runtime
         public static int DevPoolGrowths
         {
             get { return _instance != null ? _instance._devPoolGrowths : 0; }
+        }
+
+        public static int DevFootstepsPlayed
+        {
+            get { return _instance != null ? _instance._devFootstepsPlayed : 0; }
         }
 
         /// <summary>Accumulates allocations made by one per-frame director body.</summary>

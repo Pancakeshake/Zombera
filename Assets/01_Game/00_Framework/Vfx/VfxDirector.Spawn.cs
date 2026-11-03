@@ -1,6 +1,5 @@
 // Spawn partial: resolves definitions, enforces frustum/budget admission and writes impacts.
 using UnityEngine;
-using Zombera.Core;
 
 namespace Zombera.Vfx.Runtime
 {
@@ -13,15 +12,16 @@ namespace Zombera.Vfx.Runtime
             var row = _matrix.Get(surface, impact.Class);
             var normalForRotation = normal.sqrMagnitude > 0.0001f ? normal : Vector3.up;
             var rotation = Quaternion.FromToRotation(Vector3.up, normalForRotation);
+            var allowed = VfxGoreRule.AllowsBlood(surface, VfxQualityState.GoreLevel);
 
             var played = false;
-            if (row.HasEffect)
+            if (allowed && row.HasEffect)
             {
                 var scale = impact.Strength01 * row.Scale;
                 played = SpawnOneShot(row.Effect, point, rotation, impact.Priority, scale, out _);
             }
 
-            if (row.HasDecal && _decals != null)
+            if (allowed && row.HasDecal && _decals != null)
             {
                 var size = Mathf.Clamp(0.18f + 0.22f * impact.Strength01, 0.12f, 0.6f);
                 _decals.Write(point, normalForRotation, size);
@@ -185,23 +185,6 @@ namespace Zombera.Vfx.Runtime
                 definition.HasPrefab(VfxLodBand.Mid),
                 definition.HasPrefab(VfxLodBand.Far));
             return definition;
-        }
-
-        public void OnFootstep(Vector3 position, Collider ground, bool zombie)
-        {
-            if (!WorldSessionGate.IsAllowed) return;
-            if (CameraDistance(position) > 25f) return;
-
-            var priority = zombie ? VfxPriority.WorldDressing : VfxPriority.Ambient;
-            var impact = new VfxImpact(
-                position,
-                Vector3.up,
-                ground,
-                SurfaceKind.Unknown,
-                ImpactClass.Footstep,
-                0.5f,
-                priority);
-            PlayImpact(in impact);
         }
 
         private VfxInstance SpawnInstance(

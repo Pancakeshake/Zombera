@@ -33,11 +33,14 @@ namespace Zombera.Vfx.Runtime.Dev
     public static class VfxAllocLoop
     {
         private const int HandleCount = 8;
+        private const int FootstepsPerFrame = 8;
         private const float FrameSeconds = 1f / 60f;
         private static readonly SurfaceKind[] Surfaces =
         {
-            SurfaceKind.Concrete, SurfaceKind.Metal, SurfaceKind.Wood,
-            SurfaceKind.Dirt, SurfaceKind.Flesh, SurfaceKind.Water
+            SurfaceKind.Concrete, SurfaceKind.Brick, SurfaceKind.Plaster, SurfaceKind.Metal,
+            SurfaceKind.Wood, SurfaceKind.Dirt, SurfaceKind.Grass, SurfaceKind.Sand,
+            SurfaceKind.Water, SurfaceKind.Glass, SurfaceKind.Flesh, SurfaceKind.Zombie,
+            SurfaceKind.Mud, SurfaceKind.Snow
         };
 
         // Held so the negative control's per-frame garbage is observable and not optimised away.
@@ -125,6 +128,7 @@ namespace Zombera.Vfx.Runtime.Dev
 
             state.Keys[0] = VfxService.Key("impact.bullet.concrete");
             state.Keys[1] = VfxService.Key("impact.bullet.metal");
+            state.Listener = VfxService.FootstepListener;
             var camera = Camera.main;
             if (camera != null)
             {
@@ -201,6 +205,17 @@ namespace Zombera.Vfx.Runtime.Dev
                 state.CallIndex++;
             }
 
+            var listener = state.Listener;
+            if (listener != null)
+            {
+                for (var i = 0; i < FootstepsPerFrame; i++)
+                {
+                    var lateral = ((i & 3) - 1.5f) * 0.25f;
+                    var point = state.Origin + state.Forward * (4f + (i >> 2) * 0.4f) + state.Right * lateral;
+                    listener.OnFootstep(point, null, false);
+                }
+            }
+
             var path01 = Mathf.PingPong(state.FrameIndex / 60f, 1f);
             for (var i = 0; i < HandleCount; i++)
             {
@@ -225,6 +240,7 @@ namespace Zombera.Vfx.Runtime.Dev
         {
             public readonly VfxHandle[] Handles = new VfxHandle[HandleCount];
             public readonly VfxKey[] Keys = new VfxKey[2];
+            public IFootstepListener Listener;
             public Vector3 Origin;
             public Vector3 Forward;
             public Vector3 Right;

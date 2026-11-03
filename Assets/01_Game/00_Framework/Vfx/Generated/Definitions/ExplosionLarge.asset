@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e62ad1676e2a4bcda5a16ee770c186fb, type: 3}
+  m_Name: ExplosionLarge
+  m_EditorClassIdentifier: Zombera.Vfx::Zombera.Vfx.Runtime.VfxEffectDefinition
+  keyId: explosion.large
+  nearPrefab: {fileID: 6491168726922070580, guid: 983ce7ef254ebe244bbdaf307155e77e, type: 3}
+  midPrefab: {fileID: 127621877145526450, guid: 969482f6721c503408c3f7262104dd88, type: 3}
+  farPrefab: {fileID: 4521450213864152324, guid: aa867cf139aaf564085b385e78f9730b, type: 3}
+  category: 6
+  overdraw: 4
+  prewarm: 2
+  max: 6
+  nearDistance: 25
+  midDistance: 60
+  farDistance: 150

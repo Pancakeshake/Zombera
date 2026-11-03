@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e62ad1676e2a4bcda5a16ee770c186fb, type: 3}
+  m_Name: GlassShards
+  m_EditorClassIdentifier: Zombera.Vfx::Zombera.Vfx.Runtime.VfxEffectDefinition
+  keyId: impact.bullet.glass
+  nearPrefab: {fileID: 6440957144919268291, guid: e29fa6f91bb79fe46980a9a80be025f2, type: 3}
+  midPrefab: {fileID: 918765394064176603, guid: a04dae6d5ac56714d936735b9019cef8, type: 3}
+  farPrefab: {fileID: 0}
+  category: 0
+  overdraw: 0
+  prewarm: 5
+  max: 24
+  nearDistance: 25
+  midDistance: 60
+  farDistance: 150

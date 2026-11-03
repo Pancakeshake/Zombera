@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.Vfx::Zombera.Vfx.Runtime.VfxEffectDefinition
   keyId: impact.bullet.concrete
   nearPrefab: {fileID: 8528165229675985146, guid: e48520c87e65f5544b04cfcc66eb5e8e, type: 3}
-  midPrefab: {fileID: 8528165229675985146, guid: e48520c87e65f5544b04cfcc66eb5e8e, type: 3}
-  farPrefab: {fileID: 8528165229675985146, guid: e48520c87e65f5544b04cfcc66eb5e8e, type: 3}
+  midPrefab: {fileID: 674813784986868631, guid: 8dc129f0fdc43644a857da0fbec98a17, type: 3}
+  farPrefab: {fileID: 0}
   category: 0
   overdraw: 1
   prewarm: 6
