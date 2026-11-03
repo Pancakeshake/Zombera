@@ -357,11 +357,45 @@ one Unity Queue slot per proof. Old behaviour stays the default until S3: the ne
 |---|---|---|
 | **S0** measure | Bake swing traces for about 24 UAL sword clips and 4 Meshy clips. Classify each as L, R, overhead or thrust from the hand path. Measure release windows. Confirm on UMA the clips with no animator state yet (`Sword_Regular_*` and every `_Rec`) | One short slot (or headless Blender on UAL FBX, Blender cap rules). Output `swing-traces.json` + a direction table, numbers only |
 | **S1** slice | One squad unit with a katana vs one zombie. State machine, 4 directional swings, traced hits on 3 capsules, zombie light/heavy stagger + knockdown from existing clips, the zombie's swipe traced, AI guard (no direction vs zombie). Plus an uncapped **pile-on** of 10–20 zombies (D10) | Lab: state-machine tests; trace geometry; a control that must fail (old roll path); a pile-on sim over skills 1/50/100 reporting survival time and sweeps per tick. Slot: play probe, 20 exchanges, every damage event matched to a trace contact, stagger states seen, 0 exceptions; then a 10- and a 20-zombie pile with frame time and screenshots |
-| **S2** crowd | 2–5 zombies: attack-slot cap 3, multi-hit arcs, shove, grab + break-free + rescue (placeholder pose), friendly fire per D6, L2 fallback + **calibration lab** | Lab calibration ±10%; slot: one survivor vs 5, frame time vs today |
+| **S2** crowd + skill | Crowds of 1–20 with no cap (D10): multi-hit arcs, shove, grab + break-free + rescue (placeholder pose), friendly fire per D6. **Tune survivor skill to the D17 table (§6.1)**: wind-up speed, reaction delay, parry window and timing, poise, footwork that keeps few zombies in reach, cleave on horizontal heavies, stamina efficiency. Zombies stay fixed. L2 fallback + **calibration lab** | Lab: level × crowd matrix (20 seeds per cell) before and after tuning, every cell within the §6.1 tolerance; L2 calibration ±10%. Slot: one level-100 survivor vs 20, and one level-50 squad of 3 vs 10, with frame time vs today |
 | **S3** squad default | All squad members on the new path; L0/L1/L2 switch; `SquadAutoEngage` hand-off; XP awards on traced hits (Melee's `RecordConfirmedHit`); wall bounce | Play-test harness run vs baseline (interleaved A/B, per-frame numbers) |
 | **S4** humans | Directional guard + match, parry → riposte, feint, crush-through; a hostile human melee brain (raiders/factions; police batons with Wanted) and berserk profile with Mood | Lab duels by skill matrix; slot: skill-100 vs skill-1 duel outcome |
 | **S5** direct control | Drag-direction attack, hold-to-charge, auto-direction block, feint, shove binding | With Direct Control's chat; one slot |
 | **S6** mounted + polish | Mounted swings with a speed bonus, lance ties in; hit-stop, SFX cues (SFX chat), directional block art (D7) | Riding's slot |
+
+### 6.1 Skill target (D17, locked 2026-11-03)
+
+The user: "we should test with different levels eg a lvl 100 swordsman can beat 20 zombies etc", then "Use this
+table (Recommended)". Win % over 20 seeds, tolerance ±10 points. Rows are Melee level, columns the number of
+zombies. Only survivor skill effects scale; zombie numbers stay as they are. The lab copy is
+`A:\ZomberaTemp\squad-melee-s1\sim	argets.json`.
+
+**Solo**
+
+| Level | 1 | 3 | 5 | 10 | 20 |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 95 | 60 | 15 | 0 | 0 |
+| 25 | 100 | 80 | 40 | 5 | 0 |
+| 50 | 100 | 95 | 70 | 25 | 5 |
+| 75 | 100 | 100 | 95 | 65 | 35 |
+| 100 | 100 | 100 | 100 | 95 | 80 |
+
+**Squad of 3, same level**
+
+| Level | 1 | 3 | 5 | 10 | 20 |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 100 | 95 | 75 | 20 | 0 |
+| 25 | 100 | 100 | 95 | 55 | 10 |
+| 50 | 100 | 100 | 100 | 85 | 40 |
+| 75 | 100 | 100 | 100 | 100 | 75 |
+| 100 | 100 | 100 | 100 | 100 | 95 |
+
+A lost fight must still last: median survival on a loss ≥ 4 / 6 / 10 / 15 / 25 s at level 1 / 25 / 50 / 75 / 100.
+
+Where S1 left it (round E sim, today's numbers: zombie 8 damage per swipe, 50 HP; katana 18 × 1.66): one survivor
+beats 3 at 85–90% but loses to 5 or more at every level; skill barely changes crowd outcomes. The hardest cell is
+level 100 solo vs 20: about 40 katana hits to clear them while taking at most ~12 swipes, so footwork and parries
+have to carry it.
 
 ---
 
@@ -415,6 +449,10 @@ Blood and gore (§10), answered the same day:
 - D15: "Gore Simulator first (Recommended)".
 - **D16: "Keep untracked"**, which overrides the recommendation (§10.5).
 
+Skill scaling, answered the same day:
+- D17: "we should test with different levels eg a lvl 100 swordsman can beat 20 zombies etc", then "Use this table
+  (Recommended)" for the targets in §6.1.
+
 | # | Decision | Recommendation (the user's answer where it differs) |
 |---|---|---|
 | D1 | Scope and order | **Crowd melee vs zombies first (S1–S3), human duels after (S4)** |
@@ -433,6 +471,7 @@ Blood and gore (§10), answered the same day:
 | D14 | Settings toggle | **Reuse the existing `BloodAndGore` setting** (General tab, Off/Reduced/Full); no new toggle |
 | D15 | Which blood art | **Gore Simulator's URP-native blood first.** KriptoFX bursts only after a side-by-side look and a URP port of its one blood shader. Never import KriptoFX's `URP.unitypackage` |
 | D16 | The two packs are untracked in git | Recommended tracking them. **User: "Keep untracked"**: the packs stay out of git and are re-imported from the Asset Store; our code must work without them (§10.5) |
+| D17 | How strongly skill scales in crowds | **The §6.1 table**: level-100 solo beats 20 zombies at ≥80%, low levels stay fragile; tune survivor skill only, zombies fixed |
 
 ---
 
