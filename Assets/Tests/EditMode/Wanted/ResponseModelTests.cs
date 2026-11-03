@@ -149,7 +149,7 @@ namespace Zombera.Tests.Wanted
             StopResult result = PoliceStopModel.Resolve(PoliceStopOption.Surrender, true, 2, true, 1000, _tuning);
 
             Assert.AreEqual(0, result.NewStars);
-            Assert.AreEqual(100, result.FineCash);
+            Assert.AreEqual(1000, result.FineCash);
             Assert.AreEqual(5, result.LawDelta);
             Assert.IsTrue(result.Confiscate);
             Assert.AreEqual(0f, result.JailHours, 0.0001f);
@@ -192,7 +192,7 @@ namespace Zombera.Tests.Wanted
         {
             StopResult success = PoliceStopModel.Resolve(PoliceStopOption.Bribe, true, 2, true, 500, _tuning);
             Assert.AreEqual(0, success.NewStars);
-            Assert.AreEqual(200, success.BribeCash);
+            Assert.AreEqual(2000, success.BribeCash);
 
             StopResult failure = PoliceStopModel.Resolve(PoliceStopOption.Bribe, false, 2, true, 500, _tuning);
             Assert.AreEqual(3, failure.NewStars);

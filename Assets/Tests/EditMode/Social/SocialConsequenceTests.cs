@@ -60,15 +60,19 @@ namespace Zombera.Tests.Social
         public void BegAmountUsesTheRetunedFormulaAndDoublesOnACrit()
         {
             var success = new SocialCheckResult { Outcome = SocialOutcome.Success, Chance = 26, Margin01 = 0.4f };
-            Assert.AreEqual(5, SocialConsequenceApplier.ComputeBegAmount(_marisol, success), "round(85 x (0.03 + 0.07*0.4))");
+            Assert.AreEqual(99, SocialConsequenceApplier.ComputeBegAmount(_marisol, success), "round(1700 x (0.03 + 0.07*0.4))");
 
             var crit = new SocialCheckResult { Outcome = SocialOutcome.CritSuccess, Chance = 26, Margin01 = 0.4f };
-            Assert.AreEqual(10, SocialConsequenceApplier.ComputeBegAmount(_marisol, crit));
+            Assert.AreEqual(198, SocialConsequenceApplier.ComputeBegAmount(_marisol, crit));
 
-            var poor = new NpcProfile { Cash = 5 };
+            var poor = new NpcProfile { Cash = 100 };
             var low = new SocialCheckResult { Outcome = SocialOutcome.Success, Chance = 26, Margin01 = 1f };
-            Assert.AreEqual(1, SocialConsequenceApplier.ComputeBegAmount(poor, low));
-            Assert.AreEqual(2, SocialConsequenceApplier.ComputeBegAmount(poor, crit));
+            Assert.AreEqual(20, SocialConsequenceApplier.ComputeBegAmount(poor, low), "round(100 x 0.10) = 10, raised to BegMinAmount 20");
+            Assert.AreEqual(40, SocialConsequenceApplier.ComputeBegAmount(poor, crit));
+
+            var poorer = new NpcProfile { Cash = 5 };
+            Assert.AreEqual(5, SocialConsequenceApplier.ComputeBegAmount(poorer, low), "the floor never exceeds carried cash");
+            Assert.AreEqual(5, SocialConsequenceApplier.ComputeBegAmount(poorer, crit));
 
             var broke = new NpcProfile { Cash = 0 };
             Assert.AreEqual(0, SocialConsequenceApplier.ComputeBegAmount(broke, success));
@@ -85,7 +89,7 @@ namespace Zombera.Tests.Social
                 _options.Get(SocialOptionId.Beg), result, _marisol, state, context);
 
             Assert.AreEqual(SocialEffect.GiveCash, applied.Effect);
-            Assert.AreEqual(5, applied.BegAmount);
+            Assert.AreEqual(99, applied.BegAmount);
             Assert.AreEqual(SocialSkillId.Negotiation, applied.Xp[0].Skill);
             Assert.AreEqual(6, applied.Xp[0].Amount);
         }

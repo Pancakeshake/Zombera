@@ -12,7 +12,7 @@
     "likes": ["a fair trade", "quiet customers", "a locked door"],
     "dislikes": ["haggling", "crowds", "people who touch the shelves"],
     "wealth": 63,
-    "cash": 340,
+    "cash": 6800,
     "baseStats": {
       "trust": -30,
       "fear": 35,
@@ -47,7 +47,7 @@
     "likes": ["steady hands", "black coffee", "people who keep their word"],
     "dislikes": ["panic", "wasted supplies", "being thanked"],
     "wealth": 38,
-    "cash": 85,
+    "cash": 1700,
     "baseStats": {
       "trust": 20,
       "fear": 22,
@@ -82,7 +82,7 @@
     "likes": ["instant noodles", "cheap headphones", "company"],
     "dislikes": ["silence", "the dark", "being alone in a room"],
     "wealth": 6,
-    "cash": 9,
+    "cash": 180,
     "baseStats": {
       "trust": 12,
       "fear": 78,

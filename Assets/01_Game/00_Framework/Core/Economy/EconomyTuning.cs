@@ -54,16 +54,16 @@ namespace Zombera.Economy
         public readonly int TrustGainPerTrade = 1;
         public readonly int TrustGainDailyCap = 10;
         public readonly double XpBase = 2.0;
-        public readonly double XpValueDivisor = 50.0;
+        public readonly double XpValueDivisor = 1000.0;
         public readonly int XpCap = 10;
 
         // Section 4: restock, till, stock sizes and pockets.
         public readonly int RestockDays = 3;
         public readonly double RestockCashFraction = 0.25;
         public readonly double RestockCollapseStop = 0.60;
-        public readonly int TillCap = 2000;
+        public readonly int TillCap = 40000;
         public readonly int TillMultiplier = 4;
-        public readonly int TillFlat = 200;
+        public readonly int TillFlat = 4000;
         public readonly int TraderStockMin = 8;
         public readonly int TraderStockMax = 20;
         public readonly int TraderStockQuantityMin = 1;
@@ -71,7 +71,7 @@ namespace Zombera.Economy
         public readonly int PocketMaxItems = 3;
         public readonly double PocketCashShareBase = 0.15;
         public readonly double PocketCashShareSkill = 0.35;
-        public readonly int BuyPriceMinimum = 1;
+        public readonly int BuyPriceMinimum = 20;
 
         public EconomyTuning()
         {

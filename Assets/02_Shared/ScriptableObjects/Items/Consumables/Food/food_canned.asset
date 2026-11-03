@@ -41,7 +41,7 @@ MonoBehaviour:
   equipSlotHint: 0
   healAmount: 0
   mealQuality: 0.8
-  economyValue: 6
+  economyValue: 120
   rarity: 0
   tags:
   - consumable

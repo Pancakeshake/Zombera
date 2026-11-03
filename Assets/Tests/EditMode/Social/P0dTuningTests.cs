@@ -77,10 +77,10 @@ namespace Zombera.Tests.Social
         [Test]
         public void BegAmountStaysAtOrBelowTenPercentOfCarriedCashBeforeACrit()
         {
-            var profile = new NpcProfile { Cash = 100 };
-            Assert.AreEqual(7, SocialConsequenceApplier.ComputeBegAmount(profile, Check(SocialOutcome.Success, 0.5f)), "round(100 x 0.065)");
-            Assert.AreEqual(10, SocialConsequenceApplier.ComputeBegAmount(profile, Check(SocialOutcome.Success, 1f)), "100 x 0.10");
-            Assert.AreEqual(20, SocialConsequenceApplier.ComputeBegAmount(profile, Check(SocialOutcome.CritSuccess, 1f)), "crit x2");
+            var profile = new NpcProfile { Cash = 2000 };
+            Assert.AreEqual(130, SocialConsequenceApplier.ComputeBegAmount(profile, Check(SocialOutcome.Success, 0.5f)), "round(2000 x 0.065)");
+            Assert.AreEqual(200, SocialConsequenceApplier.ComputeBegAmount(profile, Check(SocialOutcome.Success, 1f)), "2000 x 0.10");
+            Assert.AreEqual(400, SocialConsequenceApplier.ComputeBegAmount(profile, Check(SocialOutcome.CritSuccess, 1f)), "crit x2");
             Assert.LessOrEqual(SocialConsequenceApplier.ComputeBegAmount(profile, Check(SocialOutcome.CritSuccess, 1f)), profile.Cash, "never more than carried cash");
         }
 

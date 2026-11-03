@@ -41,7 +41,7 @@ MonoBehaviour:
   equipSlotHint: 0
   healAmount: 5
   mealQuality: 1
-  economyValue: 20
+  economyValue: 400
   rarity: 0
   tags:
   - medical

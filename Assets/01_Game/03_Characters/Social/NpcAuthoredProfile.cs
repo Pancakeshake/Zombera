@@ -50,7 +50,7 @@ namespace Zombera.Social
 
         [Header("Money")]
         [SerializeField] private int wealth = 38;
-        [SerializeField] private int cash = 85;
+        [SerializeField] private int cash = 1700;
 
         [Header("Base stats")]
         [SerializeField] private int trust = 20;

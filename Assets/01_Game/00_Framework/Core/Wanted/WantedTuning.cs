@@ -95,8 +95,8 @@ namespace Zombera.Wanted
         public float MemorySeconds = 300f;
 
         // Stop consequences.
-        public int FinePerStar = 50;
-        public int BribePerStar = 100;
+        public int FinePerStar = 500;
+        public int BribePerStar = 1000;
         public float JailHoursPerStar = 4f;
         public float DetentionHours = 1f;
 

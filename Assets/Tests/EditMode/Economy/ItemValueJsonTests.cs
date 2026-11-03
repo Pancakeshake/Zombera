@@ -21,7 +21,7 @@ namespace Zombera.Tests.Economy
             var table = Load();
             var json = File.ReadAllText(TestSupport.FindItemValuesJson());
             var idTokens = Regex.Matches(json, "\"id\"\\s*:").Count;
-            Assert.That(table.Count, Is.EqualTo(135));
+            Assert.That(table.Count, Is.EqualTo(137));
             Assert.That(idTokens, Is.EqualTo(table.Count));
         }
 
@@ -49,19 +49,19 @@ namespace Zombera.Tests.Economy
             Assert.That(cash.IsNew, Is.True);
         }
 
-        [TestCase("food_canned", ItemCategory.Food, 6.0, 0.4, 20)]
-        [TestCase("food_water", ItemCategory.Food, 4.0, 1.0, 10)]
-        [TestCase("food_energy_bar", ItemCategory.Food, 5.0, 0.1, 20)]
-        [TestCase("med_bandage", ItemCategory.Medical, 10.0, 0.1, 20)]
-        [TestCase("med_painkillers", ItemCategory.Medical, 25.0, 0.1, 20)]
-        [TestCase("med_antibiotics", ItemCategory.Medical, 60.0, 0.1, 10)]
-        [TestCase("med_vitamins", ItemCategory.Vitamin, 15.0, 0.1, 20)]
-        [TestCase("ammo_9mm", ItemCategory.Ammo, 2.0, 0.01, 500)]
-        [TestCase("ammo_12_gauge", ItemCategory.Ammo, 3.0, 0.02, 100)]
-        [TestCase("ammo_556", ItemCategory.Ammo, 3.0, 0.01, 500)]
-        [TestCase("ammo_rocket", ItemCategory.Ammo, 150.0, 2.6, 4)]
-        [TestCase("mat_scrap_metal", ItemCategory.Material, 2.0, 0.5, 100)]
-        [TestCase("mat_duct_tape", ItemCategory.Material, 8.0, 0.2, 20)]
+        [TestCase("food_canned", ItemCategory.Food, 120.0, 0.4, 20)]
+        [TestCase("food_water", ItemCategory.Food, 80.0, 1.0, 10)]
+        [TestCase("food_energy_bar", ItemCategory.Food, 100.0, 0.1, 20)]
+        [TestCase("med_bandage", ItemCategory.Medical, 200.0, 0.1, 20)]
+        [TestCase("med_painkillers", ItemCategory.Medical, 500.0, 0.1, 20)]
+        [TestCase("med_antibiotics", ItemCategory.Medical, 1200.0, 0.1, 10)]
+        [TestCase("med_vitamins", ItemCategory.Vitamin, 300.0, 0.1, 20)]
+        [TestCase("ammo_9mm", ItemCategory.Ammo, 40.0, 0.01, 500)]
+        [TestCase("ammo_12_gauge", ItemCategory.Ammo, 60.0, 0.02, 100)]
+        [TestCase("ammo_556", ItemCategory.Ammo, 60.0, 0.01, 500)]
+        [TestCase("ammo_rocket", ItemCategory.Ammo, 3000.0, 2.6, 4)]
+        [TestCase("mat_scrap_metal", ItemCategory.Material, 40.0, 0.5, 100)]
+        [TestCase("mat_duct_tape", ItemCategory.Material, 160.0, 0.2, 20)]
         public void StarterConsumables_HavePlanMetadata(
             string defId,
             ItemCategory category,
@@ -78,7 +78,7 @@ namespace Zombera.Tests.Economy
         }
 
         [Test]
-        public void ThereAreFiftyFourBaseThirtyFiveNewAndFortySixCraftingRows()
+        public void ThereAreFiftySixBaseThirtyFiveNewAndFortySixCraftingRows()
         {
             var table = Load();
             var existing = 0;
@@ -101,16 +101,16 @@ namespace Zombera.Tests.Economy
                 }
             }
 
-            Assert.That(existing, Is.EqualTo(54));
+            Assert.That(existing, Is.EqualTo(56));
             Assert.That(fresh, Is.EqualTo(35));
             Assert.That(crafting, Is.EqualTo(46));
         }
 
-        [TestCase("clothes_cape_backpack", 60.0)]
-        [TestCase("clothes_chest_t_shirt", 6.0)]
-        [TestCase("weapon_glock", 250.0)]
-        [TestCase("weapon_lmg", 900.0)]
-        [TestCase("weapon_rocket_propelled_rifl", 1200.0)]
+        [TestCase("clothes_cape_backpack", 1200.0)]
+        [TestCase("clothes_chest_t_shirt", 120.0)]
+        [TestCase("weapon_glock", 5000.0)]
+        [TestCase("weapon_lmg", 18000.0)]
+        [TestCase("weapon_rocket_propelled_rifl", 24000.0)]
         public void ExistingItemValues_MatchPlanTable(string defId, double value)
         {
             Assert.That(Load().Get(defId).Value, Is.EqualTo(value));

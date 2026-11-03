@@ -14,7 +14,7 @@ namespace Zombera.Tests.Social.Host
             var profile = NpcProfileJson.Read(
                 "{\"schemaVersion\":1,\"npcKey\":\"s:abc\",\"seedSource\":\"survivor\",\"firstName\":\"Dale\"," +
                 "\"lastName\":\"Fenwick\",\"age\":52,\"sex\":\"male\",\"occupation\":\"clerk\"," +
-                "\"traits\":[\"greedy\",\"suspicious\",\"proud\"],\"wealth\":63,\"cash\":340," +
+                "\"traits\":[\"greedy\",\"suspicious\",\"proud\"],\"wealth\":63,\"cash\":6800," +
                 "\"baseStats\":{\"trust\":-30,\"fear\":35,\"mood\":-15,\"hunger\":25,\"attraction\":5}," +
                 "\"romanceOpen\":false,\"faction\":\"survivors\",\"homePlace\":\"Alder Street, Deadspring\"}");
             profile.EnsureCollections();
@@ -63,10 +63,10 @@ namespace Zombera.Tests.Social.Host
             var result = new SocialCheckResult { Outcome = SocialOutcome.Success, Margin01 = 0.5f };
 
             var fromProfile = SocialConsequenceApplier.ComputeBegAmount(profile, result);
-            var fromWallet = SocialConsequenceApplier.ComputeBegAmount(profile, result, 40);
+            var fromWallet = SocialConsequenceApplier.ComputeBegAmount(profile, result, 800);
 
             Assert.AreEqual(fromProfile, SocialConsequenceApplier.ComputeBegAmount(profile, result, -1));
-            Assert.AreEqual(3, fromWallet, "3% + 7% x margin of a 40 cash wallet");
+            Assert.AreEqual(52, fromWallet, "3% + 7% x margin of an 800 cash wallet");
         }
 
         [Test]

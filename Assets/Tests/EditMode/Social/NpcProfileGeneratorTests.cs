@@ -38,7 +38,7 @@ namespace Zombera.Tests.Social
                 Assert.GreaterOrEqual(profile.Wealth, 0, context);
                 Assert.LessOrEqual(profile.Wealth, 100, context);
                 Assert.GreaterOrEqual(profile.Cash, 0, context);
-                Assert.LessOrEqual(profile.Cash, 1000, context);
+                Assert.LessOrEqual(profile.Cash, SocialTuning.CashMax, context);
                 Assert.GreaterOrEqual(profile.BackstoryHooks.Length, 1, context);
                 Assert.LessOrEqual(profile.BackstoryHooks.Length, 3, context);
                 for (int h = 0; h < profile.BackstoryHooks.Length; h++)

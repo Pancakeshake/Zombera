@@ -18,7 +18,7 @@ namespace Zombera.Tests.Economy
         {
             var store = TestSupport.CreateStore("player", capacity);
             store.TryAdd(TestSupport.CleanKey("food_canned"), 10);
-            store.TryAdd(TestSupport.CashKey(), 200);
+            store.TryAdd(TestSupport.CashKey(), 4000);
             return store;
         }
 
@@ -42,14 +42,14 @@ namespace Zombera.Tests.Economy
         [Test]
         public void Commit_ConservesEveryDefIdAndCash()
         {
-            var wallet = WalletWithBandages(1000, 5);
-            var player = PlayerStore(500);
+            var wallet = WalletWithBandages(20000, 5);
+            var player = PlayerStore(10000);
             var foodBefore = player.Count("food_canned") + wallet.Count("food_canned");
             var bandageBefore = player.Count("med_bandage") + wallet.Count("med_bandage");
             var cashBefore = player.Count(EconomyIds.CurrencyCash) + wallet.Cash;
             var offer = new TradeOffer()
                 .AddPlayerGives("food_canned", 2)
-                .AddPlayerCash(10)
+                .AddPlayerCash(200)
                 .AddNpcGives("med_bandage", 1);
 
             var result = new TradeTransaction().TryCommit(Request(offer, player, wallet, 0));
@@ -60,18 +60,18 @@ namespace Zombera.Tests.Economy
             Assert.That(player.Count(EconomyIds.CurrencyCash) + wallet.Cash, Is.EqualTo(cashBefore));
             Assert.That(player.Count("food_canned"), Is.EqualTo(8));
             Assert.That(player.Count("med_bandage"), Is.EqualTo(1));
-            Assert.That(player.Count(EconomyIds.CurrencyCash), Is.EqualTo(190));
-            Assert.That(wallet.Cash, Is.EqualTo(1010));
+            Assert.That(player.Count(EconomyIds.CurrencyCash), Is.EqualTo(3800));
+            Assert.That(wallet.Cash, Is.EqualTo(20200));
         }
 
         [Test]
         public void Commit_ReturnsTrustAndNegotiationXpWithoutApplyingThem()
         {
-            var wallet = WalletWithBandages(1000, 5);
-            var player = PlayerStore(500);
+            var wallet = WalletWithBandages(20000, 5);
+            var player = PlayerStore(10000);
             var offer = new TradeOffer()
                 .AddPlayerGives("food_canned", 2)
-                .AddPlayerCash(10)
+                .AddPlayerCash(200)
                 .AddNpcGives("med_bandage", 1);
 
             var result = new TradeTransaction().TryCommit(Request(offer, player, wallet, 0));
@@ -85,11 +85,11 @@ namespace Zombera.Tests.Economy
         [Test]
         public void Commit_ProducesNoNegativeQuantities()
         {
-            var wallet = WalletWithBandages(1000, 5);
-            var player = PlayerStore(500);
+            var wallet = WalletWithBandages(20000, 5);
+            var player = PlayerStore(10000);
             var offer = new TradeOffer()
                 .AddPlayerGives("food_canned", 2)
-                .AddPlayerCash(10)
+                .AddPlayerCash(200)
                 .AddNpcGives("med_bandage", 1);
 
             var result = new TradeTransaction().TryCommit(Request(offer, player, wallet, 0));
@@ -110,7 +110,7 @@ namespace Zombera.Tests.Economy
         [Test]
         public void NegotiationXp_IsCappedAtTen()
         {
-            var wallet = WalletWithBandages(1000, 1);
+            var wallet = WalletWithBandages(20000, 1);
             wallet.TryAdd(TestSupport.CleanKey("weapon_glock"), 1);
             var player = TestSupport.CreateStore("player", 30000);
             player.TryAdd(TestSupport.CashKey(), 20000);
@@ -127,8 +127,8 @@ namespace Zombera.Tests.Economy
         [Test]
         public void StaleHoldings_MoveNothing()
         {
-            var wallet = WalletWithBandages(1000, 5);
-            var player = PlayerStore(500);
+            var wallet = WalletWithBandages(20000, 5);
+            var player = PlayerStore(10000);
             var offer = new TradeOffer()
                 .AddPlayerGives("food_canned", 50)
                 .AddNpcGives("med_bandage", 1);
@@ -144,7 +144,7 @@ namespace Zombera.Tests.Economy
         [Test]
         public void CleanLine_CannotPassOnAStolenStack()
         {
-            var wallet = WalletWithBandages(1000, 5);
+            var wallet = WalletWithBandages(20000, 5);
             var player = TestSupport.CreateStore("player", 500);
             player.TryAdd(TestSupport.CleanKey("food_canned"), 10);
             player.TryAdd(TestSupport.StolenKey("food_canned", 99), 5);
@@ -163,7 +163,7 @@ namespace Zombera.Tests.Economy
         [Test]
         public void PlayerOverweight_MovesNothing()
         {
-            var wallet = WalletWithBandages(1000, 5);
+            var wallet = WalletWithBandages(20000, 5);
             var player = TestSupport.CreateStore("player", 5);
             player.TryAdd(TestSupport.CleanKey("food_canned"), 5);
             var offer = new TradeOffer()
@@ -181,11 +181,11 @@ namespace Zombera.Tests.Economy
         [Test]
         public void RetryWithTheCommittedId_MovesNothingAndReturnsTheFirstResult()
         {
-            var wallet = WalletWithBandages(1000, 5);
-            var player = PlayerStore(500);
+            var wallet = WalletWithBandages(20000, 5);
+            var player = PlayerStore(10000);
             var offer = new TradeOffer()
                 .AddPlayerGives("food_canned", 2)
-                .AddPlayerCash(10)
+                .AddPlayerCash(200)
                 .AddNpcGives("med_bandage", 1);
             var transaction = new TradeTransaction();
             var first = transaction.TryCommit(Request(offer, player, wallet, 0));
@@ -202,8 +202,8 @@ namespace Zombera.Tests.Economy
         [Test]
         public void UnknownRetryId_IsStaleAndMovesNothing()
         {
-            var wallet = WalletWithBandages(1000, 5);
-            var player = PlayerStore(500);
+            var wallet = WalletWithBandages(20000, 5);
+            var player = PlayerStore(10000);
             var offer = new TradeOffer()
                 .AddPlayerGives("food_canned", 2)
                 .AddNpcGives("med_bandage", 1);
@@ -218,10 +218,10 @@ namespace Zombera.Tests.Economy
         [Test]
         public void NpcLootLine_ReachesThePlayerStolenFlagged()
         {
-            var wallet = WalletWithBandages(1000, 5);
+            var wallet = WalletWithBandages(20000, 5);
             var owner = EconomyKeys.PersonOwnerKey(99);
             wallet.TryAdd(new ItemStackKey("med_bandage", 1, owner), 2);
-            var player = PlayerStore(500);
+            var player = PlayerStore(10000);
             var offer = new TradeOffer()
                 .AddPlayerGives("food_canned", 3)
                 .AddNpcGives("med_bandage", 1, owner);
@@ -236,11 +236,11 @@ namespace Zombera.Tests.Economy
         [Test]
         public void CashLine_IsNeverStolenFlagged()
         {
-            var wallet = WalletWithBandages(1000, 5);
-            var player = PlayerStore(500);
+            var wallet = WalletWithBandages(20000, 5);
+            var player = PlayerStore(10000);
             var offer = new TradeOffer()
                 .AddPlayerGives("food_canned", 3)
-                .AddPlayerCash(10)
+                .AddPlayerCash(200)
                 .AddNpcGives("med_bandage", 1);
 
             var result = new TradeTransaction().TryCommit(Request(offer, player, wallet, 0));
@@ -253,8 +253,8 @@ namespace Zombera.Tests.Economy
         [Test]
         public void OwnerRefusal_FailsAndSignalsMinusFifteenTrust()
         {
-            var wallet = WalletWithBandages(1000, 5);
-            var player = PlayerStore(500);
+            var wallet = WalletWithBandages(20000, 5);
+            var player = PlayerStore(10000);
             var owner = EconomyKeys.PersonOwnerKey(1);
             player.TryAdd(new ItemStackKey("med_bandage", 1, owner), 1);
             var offer = new TradeOffer()
@@ -282,11 +282,11 @@ namespace Zombera.Tests.Economy
         [Test]
         public void RestoreNextTransactionId_AcceptsAValueAboveEveryCommittedId()
         {
-            var wallet = WalletWithBandages(1000, 5);
-            var player = PlayerStore(500);
+            var wallet = WalletWithBandages(20000, 5);
+            var player = PlayerStore(10000);
             var offer = new TradeOffer()
                 .AddPlayerGives("food_canned", 2)
-                .AddPlayerCash(10)
+                .AddPlayerCash(200)
                 .AddNpcGives("med_bandage", 1);
             var transaction = new TradeTransaction();
             var first = transaction.TryCommit(Request(offer, player, wallet, 0));
@@ -302,11 +302,11 @@ namespace Zombera.Tests.Economy
         [Test]
         public void RestoreNextTransactionId_RejectsAValueThatCouldReuseACommittedId()
         {
-            var wallet = WalletWithBandages(1000, 5);
-            var player = PlayerStore(500);
+            var wallet = WalletWithBandages(20000, 5);
+            var player = PlayerStore(10000);
             var offer = new TradeOffer()
                 .AddPlayerGives("food_canned", 2)
-                .AddPlayerCash(10)
+                .AddPlayerCash(200)
                 .AddNpcGives("med_bandage", 1);
             var transaction = new TradeTransaction();
             var first = transaction.TryCommit(Request(offer, player, wallet, 0));
@@ -325,7 +325,7 @@ namespace Zombera.Tests.Economy
         [Test]
         public void TrustGain_IsCappedAtTenPerDay()
         {
-            var wallet = WalletWithBandages(1000, 5);
+            var wallet = WalletWithBandages(20000, 5);
             var total = 0;
             for (var i = 0; i < 12; i++)
             {

@@ -41,7 +41,7 @@ MonoBehaviour:
   equipSlotHint: 0
   healAmount: 0
   mealQuality: 1
-  economyValue: 40
+  economyValue: 800
   rarity: 0
   tags:
   - tool

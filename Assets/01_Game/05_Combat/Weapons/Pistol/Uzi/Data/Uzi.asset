@@ -35,7 +35,7 @@ MonoBehaviour:
   maxStack: 1
   healAmount: 0
   mealQuality: 1
-  economyValue: 350
+  economyValue: 7000
   rarity: 0
   tags: []
   statBonuses: []

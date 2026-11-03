@@ -66,9 +66,9 @@ namespace Zombera.Social
         }
 
         /// <summary>
-        /// round(cash * (BegBaseFraction + BegMarginFraction * margin01)) clamped to 1..cash, then multiplied by
-        /// BegCritMultiplier on a crit (still capped at the carried cash). Chance numbers are untouched (P0d F6);
-        /// only the amount side moved.
+        /// round(cash * (BegBaseFraction + BegMarginFraction * margin01)) clamped to min(BegMinAmount, cash)..cash,
+        /// then multiplied by BegCritMultiplier on a crit (still capped at the carried cash).
+        /// Chance numbers are untouched (P0d F6); only the amount side moved.
         /// </summary>
         /// <param name="npcCash">money-trade's live wallet when it knows the NPC; -1 falls back to the profile's cash.</param>
         public static int ComputeBegAmount(NpcProfile profile, in SocialCheckResult result, int npcCash = -1)
@@ -79,12 +79,13 @@ namespace Zombera.Social
                 return 0;
             }
 
+            // The floor never exceeds what the NPC carries: a 5-cash NPC cannot hand over BegMinAmount 20.
+            int floor = System.Math.Min(SocialTuning.BegMinAmount, cash);
             float fraction = SocialTuning.BegBaseFraction + SocialTuning.BegMarginFraction * result.Margin01;
-            int amount = SocialTuning.Clamp(SocialTuning.RoundToInt(cash * fraction), SocialTuning.BegMinAmount, cash);
+            int amount = SocialTuning.Clamp(SocialTuning.RoundToInt(cash * fraction), floor, cash);
             if (result.Outcome == SocialOutcome.CritSuccess)
             {
-                amount = SocialTuning.Clamp(
-                    amount * SocialTuning.BegCritMultiplier, SocialTuning.BegMinAmount, cash);
+                amount = SocialTuning.Clamp(amount * SocialTuning.BegCritMultiplier, floor, cash);
             }
 
             return amount;

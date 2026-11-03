@@ -12,13 +12,13 @@ namespace Zombera.Tests.Economy
     {
         public const string ReferenceJson =
             "{\"schema\":1,\"items\":[" +
-            "{\"id\":\"food_canned\",\"category\":\"Food\",\"value\":6}," +
-            "{\"id\":\"med_bandage\",\"category\":\"Medical\",\"value\":10}," +
-            "{\"id\":\"med_painkillers\",\"category\":\"Medical\",\"value\":25}," +
-            "{\"id\":\"ammo_9mm\",\"category\":\"Ammo\",\"value\":2}," +
-            "{\"id\":\"weapon_glock\",\"category\":\"Weapon\",\"value\":250}," +
-            "{\"id\":\"jacket\",\"category\":\"Generic\",\"value\":40}," +
-            "{\"id\":\"mat_scrap_metal\",\"category\":\"Material\",\"value\":2}," +
+            "{\"id\":\"food_canned\",\"category\":\"Food\",\"value\":120}," +
+            "{\"id\":\"med_bandage\",\"category\":\"Medical\",\"value\":200}," +
+            "{\"id\":\"med_painkillers\",\"category\":\"Medical\",\"value\":500}," +
+            "{\"id\":\"ammo_9mm\",\"category\":\"Ammo\",\"value\":40}," +
+            "{\"id\":\"weapon_glock\",\"category\":\"Weapon\",\"value\":5000}," +
+            "{\"id\":\"jacket\",\"category\":\"Generic\",\"value\":800}," +
+            "{\"id\":\"mat_scrap_metal\",\"category\":\"Material\",\"value\":40}," +
             "{\"id\":\"currency_cash\",\"category\":\"Material\",\"value\":1}]}";
 
         public static ItemValueTable ReferenceTable()

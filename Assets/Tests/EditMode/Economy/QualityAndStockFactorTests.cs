@@ -17,14 +17,14 @@ namespace Zombera.Tests.Economy
             Assert.That(prices.QualityMultiplier(quality), Is.EqualTo(expected).Within(1e-12));
             Assert.That(
                 prices.UnitValue("food_canned", quality, 0.0),
-                Is.EqualTo(6.0 * expected).Within(1e-9));
+                Is.EqualTo(120.0 * expected).Within(1e-9));
         }
 
-        [TestCase(0, 5, 2)]
-        [TestCase(1, 8, 4)]
-        [TestCase(2, 11, 5)]
-        [TestCase(3, 14, 7)]
-        [TestCase(4, 20, 10)]
+        [TestCase(0, 94, 50)]
+        [TestCase(1, 156, 84)]
+        [TestCase(2, 203, 109)]
+        [TestCase(3, 266, 142)]
+        [TestCase(4, 390, 210)]
         public void PerTierBuyAndSellPrices_ScaleBeforeSpread(byte quality, int buy, int sell)
         {
             var prices = TestSupport.ReferencePrices();

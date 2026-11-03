@@ -25,12 +25,12 @@ namespace Zombera.Social
         public const float BegBaseFraction = 0.03f;
         public const float BegMarginFraction = 0.07f;
         public const int BegCritMultiplier = 2;
-        public const int BegMinAmount = 1;
+        public const int BegMinAmount = 20;
 
         // Carried cash (P0d F6): cash = round(wealth x cashFactor x CashWealthScale), capped by CashMax.
         // The scale trims the fact that downtown CityCore residents used to carry several hundred dollars,
         // which made one beg worth more than a day of scavenging.
-        public const float CashWealthScale = 0.2f;
+        public const float CashWealthScale = 4.0f;
 
         public const int RecruitRefusalDays = 3;
 
@@ -80,7 +80,7 @@ namespace Zombera.Social
         public const int FearMax = 100;
         public const int AttractionMax = 100;
         public const int WealthMax = 100;
-        public const int CashMax = 400;
+        public const int CashMax = 8000;
 
         public const int StageAcquaintanceTrust = 10;
         public const int StageFriendlyTrust = 25;

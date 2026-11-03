@@ -11,17 +11,18 @@ namespace Zombera.Tests.Economy
             return new NpcWallet(key, cash, true, StockTemplate.Grocer, seed, 0, EconomyTuning.Default);
         }
 
-        [TestCase(0, 200)]
-        [TestCase(85, 540)]
-        [TestCase(340, 1560)]
-        [TestCase(400, 1800)]
+        [TestCase(0, 4000)]
+        [TestCase(1700, 10800)]
+        [TestCase(6800, 31200)]
+        [TestCase(8000, 36000)]
+        [TestCase(10000, 40000)]
         public void TillFormula_MatchesPlan(int profileCash, int expected)
         {
             Assert.That(NpcWallet.TillFor(profileCash), Is.EqualTo(expected));
         }
 
-        [TestCase(true, 400, 1800)]
-        [TestCase(false, 400, 400)]
+        [TestCase(true, 8000, 36000)]
+        [TestCase(false, 8000, 8000)]
         [TestCase(false, -5, 0)]
         public void Create_UsesTillForTradersAndProfileCashForCivilians(bool isTrader, int profileCash, int expected)
         {

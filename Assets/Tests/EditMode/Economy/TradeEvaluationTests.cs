@@ -19,7 +19,7 @@ namespace Zombera.Tests.Economy
             var offer = new TradeOffer().AddNpcGives("med_bandage", 1);
             var evaluation = TradeEvaluator.Evaluate(
                 offer, TestSupport.Trader(0), TestSupport.Skills(50), prices, wallet, 1000);
-            Assert.That(evaluation.CashToBalance, Is.EqualTo(12));
+            Assert.That(evaluation.CashToBalance, Is.EqualTo(233));
         }
 
         [Test]
@@ -30,7 +30,7 @@ namespace Zombera.Tests.Economy
             var offer = new TradeOffer().AddPlayerGives("med_bandage", 1);
             var evaluation = TradeEvaluator.Evaluate(
                 offer, TestSupport.Trader(0), TestSupport.Skills(50), prices, wallet, 1000);
-            Assert.That(evaluation.CashToBalance, Is.EqualTo(-8));
+            Assert.That(evaluation.CashToBalance, Is.EqualTo(-167));
         }
 
         [Test]
@@ -41,7 +41,7 @@ namespace Zombera.Tests.Economy
             var offer = new TradeOffer().AddNpcGives("food_canned", 1);
             var evaluation = TradeEvaluator.Evaluate(
                 offer, TestSupport.Trader(0.55), TestSupport.Skills(50), prices, wallet, 1000);
-            Assert.That(evaluation.CashToBalance, Is.EqualTo(26));
+            Assert.That(evaluation.CashToBalance, Is.EqualTo(505));
         }
 
         [Test]
