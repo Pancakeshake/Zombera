@@ -11,9 +11,9 @@ using Zombera.Audio;
 namespace Zombera.Editor.Audio
 {
     /// <summary>
-    ///     Copies the clips named in sfx-manifest.json into Assets/02_Shared/Audio, imports them with v1
-    ///     settings, and creates/updates the SfxCue assets, the cue library, and the mixer. Never writes the
-    ///     source pack and never saves a scene.
+    ///     Copies the pack-relative clips named in sfx-manifest.json into Assets/02_Shared/Audio and imports
+    ///     them with v1 settings; a row naming a full Assets/ path is used in place (LoadAssetAtPath, never
+    ///     copied, never re-imported). Authors the cues, library and mixer; never writes the source pack.
     /// </summary>
     public static class SfxContentBuilder
     {
@@ -23,6 +23,10 @@ namespace Zombera.Editor.Audio
         private const string CueRoot = AudioRoot + "/Cues";
         private const string MixerPath = AudioRoot + "/Mixers/Zombera.mixer";
         private const string SummaryPath = "artifacts/sfx/content-build.txt";
+        private const float DefaultVolumeJitter = 0.1f;
+
+        /// <summary>Kept at 2 m because it is not a manifest field; the cue asset carries it.</summary>
+        public const float DefaultMinDistance = 2f;
 
         [MenuItem("Zombera/Audio/Build SFX Content")]
         public static void BuildMenu()
@@ -36,7 +40,7 @@ namespace Zombera.Editor.Audio
             if (!File.Exists(ManifestPath))
             {
                 Debug.LogError("[SfxContentBuilder] Manifest missing: " + ManifestPath);
-                WriteSummary(dryRun, 0, 0, 0, 0, new List<string>(), "manifest-missing");
+                WriteSummary(dryRun, 0, 0, 0, 0, 0, new List<string>(), "manifest-missing");
                 return;
             }
 
@@ -44,11 +48,13 @@ namespace Zombera.Editor.Audio
             if (manifest == null || manifest.cues == null)
             {
                 Debug.LogError("[SfxContentBuilder] Manifest could not be parsed: " + ManifestPath);
-                WriteSummary(dryRun, 0, 0, 0, 0, new List<string>(), "manifest-invalid");
+                WriteSummary(dryRun, 0, 0, 0, 0, 0, new List<string>(), "manifest-invalid");
                 return;
             }
 
+            var sourceRoot = string.IsNullOrEmpty(manifest.sourceRoot) ? PackRoot : manifest.sourceRoot;
             var copied = 0;
+            var inPlace = 0;
             var skipped = 0;
             var clipTotal = 0;
             var missing = new List<string>();
@@ -57,8 +63,9 @@ namespace Zombera.Editor.Audio
                 if (entry == null || string.IsNullOrEmpty(entry.cue)) continue;
                 var bus = ParseBus(entry.bus);
                 var folder = AudioRoot + "/" + BusFolder(bus) + "/" + entry.cue;
-                if (!dryRun) EnsureFolder(folder);
-                var clips = CollectClips(entry, folder, dryRun, ref copied, ref skipped, ref clipTotal, missing);
+                if (!dryRun && NeedsDestinationFolder(entry.clips)) EnsureFolder(folder);
+                var clips = CollectClips(entry, sourceRoot, folder, dryRun, ref copied, ref inPlace, ref skipped,
+                    ref clipTotal, missing);
                 if (!dryRun) CreateOrUpdateCue(entry, bus, clips);
             }
 
@@ -66,30 +73,89 @@ namespace Zombera.Editor.Audio
             var mixerState = dryRun ? "skipped-dry-run" : EnsureMixer();
             if (!dryRun) AssetDatabase.SaveAssets();
 
-            WriteSummary(dryRun, manifest.cues.Length, clipTotal, copied, skipped, missing, mixerState);
+            WriteSummary(dryRun, manifest.cues.Length, clipTotal, copied, inPlace, skipped, missing, mixerState);
             var message = "[SfxContentBuilder] cues=" + manifest.cues.Length + " clips=" + clipTotal +
-                          " copied=" + copied + " skipped=" + skipped + " missing=" + missing.Count +
-                          " mixer=" + mixerState;
+                          " copied=" + copied + " inPlace=" + inPlace + " skipped=" + skipped +
+                          " missing=" + missing.Count + " mixer=" + mixerState;
             if (missing.Count > 0) Debug.LogWarning(message);
             else Debug.Log(message);
         }
 
-        private static List<AudioClip> CollectClips(SfxManifestEntry entry, string folder, bool dryRun,
-            ref int copied, ref int skipped, ref int clipTotal, List<string> missing)
+        /// <summary>
+        ///     Resolves one manifest clip: a full project path (starting with Assets/) is used as-is,
+        ///     while every pack-relative row still resolves under the manifest's single sourceRoot.
+        /// </summary>
+        public static string ResolveClipPath(string sourceRoot, string clip)
+        {
+            if (string.IsNullOrEmpty(clip)) return clip;
+            if (IsInPlace(clip)) return clip;
+            var root = string.IsNullOrEmpty(sourceRoot) ? PackRoot : sourceRoot;
+            return root + "/" + clip;
+        }
+
+        /// <summary>True when a manifest clip names a full project path; such a row is used in place.</summary>
+        public static bool IsInPlace(string clip) =>
+            !string.IsNullOrEmpty(clip) && clip.StartsWith("Assets/", StringComparison.Ordinal);
+
+        /// <summary>
+        ///     The copy destination for a clip, or null when the clip is used in place. Pure, so a test can
+        ///     prove an in-place row is never copied and therefore never gets importer settings.
+        /// </summary>
+        public static string PlanDestination(string sourceRoot, string folder, string clip)
+        {
+            if (IsInPlace(clip)) return null;
+            return folder + "/" + Path.GetFileName(ResolveClipPath(sourceRoot, clip));
+        }
+
+        /// <summary>
+        ///     Relative rows are re-imported (forceToMono, Vorbis quality, loadType); an in-place row is never
+        ///     written, so its existing Vefects .meta stays untouched.
+        /// </summary>
+        public static bool WritesImporterSettings(string clip) => !IsInPlace(clip);
+
+        /// <summary>No cue folder is created when every clip in the row is used in place.</summary>
+        public static bool NeedsDestinationFolder(string[] clips)
+        {
+            if (clips == null) return false;
+            foreach (var clip in clips)
+                if (!IsInPlace(clip)) return true;
+            return false;
+        }
+
+        private static List<AudioClip> CollectClips(SfxManifestEntry entry, string sourceRoot, string folder,
+            bool dryRun, ref int copied, ref int inPlace, ref int skipped, ref int clipTotal, List<string> missing)
         {
             var clips = new List<AudioClip>();
             if (entry.clips == null) return clips;
             foreach (var relative in entry.clips)
             {
                 clipTotal++;
-                var source = PackRoot + "/" + relative;
+                var source = ResolveClipPath(sourceRoot, relative);
                 if (!File.Exists(source))
                 {
                     missing.Add(entry.cue + ": " + relative);
                     continue;
                 }
 
-                var destination = folder + "/" + Path.GetFileName(relative);
+                var destination = PlanDestination(sourceRoot, folder, relative);
+                if (destination == null)
+                {
+                    if (!dryRun)
+                    {
+                        var inPlaceClip = AssetDatabase.LoadAssetAtPath<AudioClip>(source);
+                        if (inPlaceClip == null)
+                        {
+                            missing.Add(entry.cue + ": load failed " + relative);
+                            continue;
+                        }
+
+                        clips.Add(inPlaceClip);
+                    }
+
+                    inPlace++;
+                    continue;
+                }
+
                 if (dryRun)
                 {
                     if (File.Exists(destination)) skipped++;
@@ -112,7 +178,7 @@ namespace Zombera.Editor.Audio
                     copied++;
                 }
 
-                ConfigureImporter(destination, entry.bus, entry.loop);
+                if (WritesImporterSettings(relative)) ConfigureImporter(destination, entry.bus, entry.loop);
                 var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(destination);
                 if (clip != null) clips.Add(clip);
             }
@@ -156,12 +222,13 @@ namespace Zombera.Editor.Audio
             var so = new SerializedObject(cue);
             so.FindProperty("_cueId").stringValue = entry.cue;
             so.FindProperty("_bus").enumValueIndex = (int)bus;
+            var jitter = entry.hasVolumeJitter ? entry.volumeJitter : DefaultVolumeJitter;
             so.FindProperty("_volume").floatValue = Mathf.Clamp01(entry.volume);
-            so.FindProperty("_volumeJitter").floatValue = 0.1f;
+            so.FindProperty("_volumeJitter").floatValue = Mathf.Clamp(jitter, 0f, 0.5f);
             so.FindProperty("_pitchMin").floatValue = entry.pitchMin;
             so.FindProperty("_pitchMax").floatValue = entry.pitchMax;
             so.FindProperty("_spatialBlend").floatValue = entry.spatial ? 1f : 0f;
-            so.FindProperty("_minDistance").floatValue = 2f;
+            so.FindProperty("_minDistance").floatValue = DefaultMinDistance;
             so.FindProperty("_maxDistance").floatValue = entry.maxDistance;
             so.FindProperty("_maxInstances").intValue = Mathf.Max(1, entry.maxInstances);
             so.FindProperty("_minIntervalSeconds").floatValue = Mathf.Max(0f, entry.minInterval);
@@ -372,8 +439,8 @@ namespace Zombera.Editor.Audio
             AssetDatabase.CreateFolder(parent, Path.GetFileName(folder));
         }
 
-        private static void WriteSummary(bool dryRun, int cueCount, int clipTotal, int copied, int skipped,
-            List<string> missing, string mixerState)
+        private static void WriteSummary(bool dryRun, int cueCount, int clipTotal, int copied, int inPlace,
+            int skipped, List<string> missing, string mixerState)
         {
             var lines = new List<string>
             {
@@ -382,6 +449,7 @@ namespace Zombera.Editor.Audio
                 "cues=" + cueCount,
                 "clips=" + clipTotal,
                 "copied=" + copied,
+                "inPlace=" + inPlace,
                 "skippedExisting=" + skipped,
                 "missing=" + missing.Count,
                 "mixer=" + mixerState
@@ -418,6 +486,8 @@ namespace Zombera.Editor.Audio
             public int maxInstances;
             public float minInterval;
             public float volume;
+            public float volumeJitter;
+            public bool hasVolumeJitter;
             public float pitchMin;
             public float pitchMax;
             public float maxDistance;

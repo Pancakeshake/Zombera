@@ -16,14 +16,19 @@ namespace Zombera.Audio.Tests
             "Casing.Pistol", "Casing.Rifle", "Casing.Shotgun", "Casing.Heavy"
         };
 
+        private static readonly string[] FireCues =
+        {
+            "Fire.Small", "Fire.Medium", "Fire.Big"
+        };
+
         [Test]
         public void CasingManifest_HasFourCuesAndElevenClips()
         {
             var blocks = ReadCueBlocks();
-            Assert.That(blocks.Count, Is.EqualTo(56), "manifest cues");
+            Assert.That(blocks.Count, Is.EqualTo(59), "manifest cues");
             var clips = 0;
             foreach (var block in blocks) clips += ClipCount(block.Value);
-            Assert.That(clips, Is.EqualTo(167), "manifest clips");
+            Assert.That(clips, Is.EqualTo(170), "manifest clips");
             foreach (var cue in CasingCues) Assert.That(blocks.ContainsKey(cue), Is.True, cue);
             Assert.That(ClipCount(blocks["Casing.Pistol"]), Is.EqualTo(3));
             Assert.That(ClipCount(blocks["Casing.Rifle"]), Is.EqualTo(3));
@@ -67,7 +72,9 @@ namespace Zombera.Audio.Tests
             var offenders = new List<string>();
             foreach (var pair in blocks)
             {
+                // Casing.* and the v3t Fire.* loops carry their own explicit priorities.
                 if (Array.IndexOf(CasingCues, pair.Key) >= 0) continue;
+                if (Array.IndexOf(FireCues, pair.Key) >= 0) continue;
                 var match = Regex.Match(pair.Value, "\"priority\"\\s*:\\s*(-?[0-9]+)");
                 var priority = match.Success
                     ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture)
@@ -103,7 +110,7 @@ namespace Zombera.Audio.Tests
         }
 
         [Test]
-        public void CasingMapping_Has56RowsEndingWithTheFourCasings()
+        public void CasingMapping_Has59RowsEndingWithTheFourCasingsThenFire()
         {
             var rows = new List<string>();
             var configured = System.Environment.GetEnvironmentVariable("ZOMBERA_SFX_MAPPING");
@@ -119,8 +126,9 @@ namespace Zombera.Audio.Tests
                 rows.Add(cells[2].Trim());
             }
 
-            Assert.That(rows.Count, Is.EqualTo(56));
+            Assert.That(rows.Count, Is.EqualTo(59));
             Assert.That(rows.GetRange(52, 4), Is.EqualTo(CasingCues));
+            Assert.That(rows.GetRange(56, 3), Is.EqualTo(FireCues));
         }
 
         /// <summary>

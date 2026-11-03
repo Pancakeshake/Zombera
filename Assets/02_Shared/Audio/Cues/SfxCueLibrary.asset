@@ -68,3 +68,6 @@ MonoBehaviour:
   _casingRifle: {fileID: 11400000, guid: 5f1a73aa96f0bbe46afa3e39d05bfe44, type: 2}
   _casingShotgun: {fileID: 11400000, guid: 50fd1ab249550314b8578cfe6bac5193, type: 2}
   _casingHeavy: {fileID: 11400000, guid: aa2957f1306364f4dae7c35f16cccd22, type: 2}
+  _fireSmall: {fileID: 11400000, guid: 8bbf49a561b6c154eba993f07f1cec39, type: 2}
+  _fireMedium: {fileID: 11400000, guid: 13163884d4979024d81babef0e8f5231, type: 2}
+  _fireBig: {fileID: 11400000, guid: 6acee14aa35dfea47bc8cce0680aad7d, type: 2}

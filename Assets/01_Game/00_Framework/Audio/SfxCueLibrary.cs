@@ -64,7 +64,7 @@ namespace Zombera.Audio
         CasingHeavy
     }
 
-    /// <summary>Scene-visible index of the 33 v1 + A1 cues, 5 A2 weather cues, 2 A3 combat cues, the v3j crash, 10 A4 firearm cues, the v3m RPR blast and the four v3p casing cues.</summary>
+    /// <summary>Scene-visible index of the 33 v1 + A1 cues, 5 A2 weather cues, 2 A3 combat cues, the v3j crash, 10 A4 firearm cues, the v3m RPR blast, the four v3p casing cues and the three v3t fire loops (fields only; no SfxCueKind value yet).</summary>
     [CreateAssetMenu(menuName = "Zombera/Audio/Sfx Cue Library", fileName = "SfxCueLibrary")]
     public sealed class SfxCueLibrary : ScriptableObject
     {
@@ -124,6 +124,9 @@ namespace Zombera.Audio
         [SerializeField] private SfxCue _casingRifle;
         [SerializeField] private SfxCue _casingShotgun;
         [SerializeField] private SfxCue _casingHeavy;
+        [SerializeField] private SfxCue _fireSmall;
+        [SerializeField] private SfxCue _fireMedium;
+        [SerializeField] private SfxCue _fireBig;
 
         public SfxCue FootstepConcrete => _footstepConcrete;
         public SfxCue FootstepDirt => _footstepDirt;
@@ -181,6 +184,9 @@ namespace Zombera.Audio
         public SfxCue CasingRifle => _casingRifle;
         public SfxCue CasingShotgun => _casingShotgun;
         public SfxCue CasingHeavy => _casingHeavy;
+        public SfxCue FireSmall => _fireSmall;
+        public SfxCue FireMedium => _fireMedium;
+        public SfxCue FireBig => _fireBig;
 
         /// <summary>Switch lookup: no dictionary and no allocation.</summary>
         public SfxCue Get(SfxCueKind kind)

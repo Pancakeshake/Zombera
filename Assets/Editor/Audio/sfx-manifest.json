@@ -507,6 +507,33 @@
         "WEAPONS/Firearms/Casings/CASING_7-62_mm_Hard_Surface_RR1_mono.wav",
         "WEAPONS/Firearms/Casings/CASING_7-62_mm_Hard_Surface_RR2_mono.wav"
       ]
+    },
+    {
+      "cue": "Fire.Small", "bus": "SFX", "loop": true, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.0, "volume": 0.6, "volumeJitter": 0.0, "hasVolumeJitter": true,
+      "pitchMin": 1.0, "pitchMax": 1.0, "maxDistance": 30,
+      "priority": 96,
+      "clips": [
+        "Assets/Vefects/Free Fire VFX URP/Audio/SFX_FireSmall_L.wav"
+      ]
+    },
+    {
+      "cue": "Fire.Medium", "bus": "SFX", "loop": true, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.0, "volume": 0.6, "volumeJitter": 0.0, "hasVolumeJitter": true,
+      "pitchMin": 1.0, "pitchMax": 1.0, "maxDistance": 30,
+      "priority": 96,
+      "clips": [
+        "Assets/Vefects/Free Fire VFX URP/Audio/SFX_FireMedium_L.wav"
+      ]
+    },
+    {
+      "cue": "Fire.Big", "bus": "SFX", "loop": true, "spatial": true,
+      "maxInstances": 4, "minInterval": 0.0, "volume": 0.6, "volumeJitter": 0.0, "hasVolumeJitter": true,
+      "pitchMin": 1.0, "pitchMax": 1.0, "maxDistance": 30,
+      "priority": 96,
+      "clips": [
+        "Assets/Vefects/Free Fire VFX URP/Audio/SFX_FireBig_L.wav"
+      ]
     }
   ]
 }

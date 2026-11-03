@@ -15,15 +15,137 @@ namespace Zombera.Audio.Tests
         // The authored offset (0, 12, -8) is 14.42 m away and zoom clamps the orbit distance to 5..20 m, so 20 m
         // is the farthest normal camera-to-player distance a cue must survive.
         private const float MaxCameraDistanceMeters = 20f;
+        private static readonly string[] FireCues = { "Fire.Small", "Fire.Medium", "Fire.Big" };
 
         [Test]
         public void Manifest_CoversEveryCueInMapping()
         {
             var expected = ReadMappingCues();
             var actual = ReadManifestCues().Keys;
-            Assert.That(expected.Count, Is.EqualTo(56), "mapping.md rows (33 v1+A1 + 5 A2 + 2 A3 + Vehicle.Crash + 10 A4 + RPR blast + 4 casings)");
-            Assert.That(actual.Count, Is.EqualTo(56), "manifest cues (52 live + 4 casings)");
+            Assert.That(expected.Count, Is.EqualTo(59), "mapping.md rows (33 v1+A1 + 5 A2 + 2 A3 + Vehicle.Crash + 10 A4 + RPR blast + 4 casings + 3 fire)");
+            Assert.That(actual.Count, Is.EqualTo(59), "manifest cues (56 live + 3 fire)");
             CollectionAssert.AreEquivalent(expected, actual);
+        }
+
+        [Test]
+        public void BuilderResolve_FullProjectPathIsUsedAsIs()
+        {
+            var sourceRoot = ReadManifestSourceRoot();
+            const string full = "Assets/Vefects/Free Fire VFX URP/Audio/SFX_FireSmall_L.wav";
+            Assert.That(SfxContentBuilder.ResolveClipPath(sourceRoot, full), Is.EqualTo(full));
+        }
+
+        [Test]
+        public void BuilderResolve_RelativeRowStillResolvesUnderSourceRoot()
+        {
+            var sourceRoot = ReadManifestSourceRoot();
+            const string relative = "HUMAN/Footsteps/_Concrete_Footsteps/FOOTSTEP_Concrete_Walk_01_RR01_mono.wav";
+            Assert.That(SfxContentBuilder.ResolveClipPath(sourceRoot, relative),
+                Is.EqualTo(sourceRoot + "/" + relative));
+        }
+
+        [Test]
+        public void BuilderResolve_AllExistingRowsAreByteIdentical()
+        {
+            var sourceRoot = ReadManifestSourceRoot();
+            var checkedCues = 0;
+            var changed = new List<string>();
+            foreach (var pair in ReadManifestCues())
+            {
+                if (Array.IndexOf(FireCues, pair.Key) >= 0) continue;
+                checkedCues++;
+                foreach (var clip in pair.Value)
+                {
+                    if (clip.StartsWith("Assets/", StringComparison.Ordinal))
+                    {
+                        changed.Add(pair.Key + ": " + clip + " (full path in a pre-slot row)");
+                        continue;
+                    }
+
+                    var before = sourceRoot + "/" + clip;
+                    var after = SfxContentBuilder.ResolveClipPath(sourceRoot, clip);
+                    if (!string.Equals(before, after, StringComparison.Ordinal))
+                        changed.Add(pair.Key + ": " + clip);
+                }
+            }
+
+            Assert.That(checkedCues, Is.EqualTo(56), "pre-slot cues");
+            Assert.That(changed, Is.Empty, string.Join("\n", changed));
+        }
+
+        [Test]
+        public void BuilderResolve_OnlyTheThreeFireRowsUseFullProjectPaths()
+        {
+            var fullPaths = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var pair in ReadManifestCues())
+            {
+                foreach (var clip in pair.Value)
+                {
+                    if (clip.StartsWith("Assets/", StringComparison.Ordinal)) fullPaths[pair.Key] = clip;
+                }
+            }
+
+            Assert.That(fullPaths.Keys, Is.EquivalentTo(FireCues));
+            Assert.That(fullPaths["Fire.Small"],
+                Is.EqualTo("Assets/Vefects/Free Fire VFX URP/Audio/SFX_FireSmall_L.wav"));
+            Assert.That(fullPaths["Fire.Medium"],
+                Is.EqualTo("Assets/Vefects/Free Fire VFX URP/Audio/SFX_FireMedium_L.wav"));
+            Assert.That(fullPaths["Fire.Big"],
+                Is.EqualTo("Assets/Vefects/Free Fire VFX URP/Audio/SFX_FireBig_L.wav"));
+        }
+
+        [Test]
+        public void BuilderPlan_InPlaceRowHasNoCopyDestination()
+        {
+            var sourceRoot = ReadManifestSourceRoot();
+            var folder = "Assets/02_Shared/Audio/SFX/Fire.Small";
+            const string full = "Assets/Vefects/Free Fire VFX URP/Audio/SFX_FireSmall_L.wav";
+            Assert.That(SfxContentBuilder.IsInPlace(full), Is.True);
+            Assert.That(SfxContentBuilder.ResolveClipPath(sourceRoot, full), Is.EqualTo(full));
+            Assert.That(SfxContentBuilder.PlanDestination(sourceRoot, folder, full), Is.Null,
+                "an in-place row has no copy destination");
+            Assert.That(SfxContentBuilder.WritesImporterSettings(full), Is.False,
+                "the builder must not write the Vefects .meta");
+            Assert.That(SfxContentBuilder.NeedsDestinationFolder(new[] { full }), Is.False,
+                "no Assets/02_Shared/Audio/SFX/Fire.* folder for an in-place row");
+        }
+
+        [Test]
+        public void BuilderPlan_RelativeRowKeepsItsCopyDestination()
+        {
+            var sourceRoot = ReadManifestSourceRoot();
+            var folder = "Assets/02_Shared/Audio/SFX/Footstep.Concrete";
+            const string relative = "HUMAN/Footsteps/_Concrete_Footsteps/FOOTSTEP_Concrete_Walk_01_RR01_mono.wav";
+            var expected = folder + "/" + Path.GetFileName(relative);
+            Assert.That(SfxContentBuilder.IsInPlace(relative), Is.False);
+            Assert.That(SfxContentBuilder.PlanDestination(sourceRoot, folder, relative), Is.EqualTo(expected));
+            Assert.That(SfxContentBuilder.WritesImporterSettings(relative), Is.True);
+            Assert.That(SfxContentBuilder.NeedsDestinationFolder(new[] { relative }), Is.True);
+        }
+
+        [Test]
+        public void BuilderPlan_EveryRelativeClipStillCopies()
+        {
+            var sourceRoot = ReadManifestSourceRoot();
+            var checkedClips = 0;
+            var offenders = new List<string>();
+            foreach (var pair in ReadManifestCues())
+            {
+                if (Array.IndexOf(FireCues, pair.Key) >= 0) continue;
+                var folder = "Assets/02_Shared/Audio/SFX/" + pair.Key;
+                foreach (var clip in pair.Value)
+                {
+                    checkedClips++;
+                    var plan = SfxContentBuilder.PlanDestination(sourceRoot, folder, clip);
+                    var expected = folder + "/" + Path.GetFileName(clip);
+                    if (!string.Equals(plan, expected, StringComparison.Ordinal) ||
+                        !SfxContentBuilder.WritesImporterSettings(clip))
+                        offenders.Add(pair.Key + ": " + clip + " -> " + (plan ?? "null"));
+                }
+            }
+
+            Assert.That(checkedClips, Is.EqualTo(167), "relative clips");
+            Assert.That(offenders, Is.Empty, string.Join("\n", offenders));
         }
 
         [Test]
@@ -132,21 +254,26 @@ namespace Zombera.Audio.Tests
         [Test]
         public void Manifest_EveryClipExistsUnderThePack()
         {
-            var manifest = ReadManifestText();
-            var sourceRoot = Regex.Match(manifest, "\"sourceRoot\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value;
-            Assert.That(sourceRoot, Is.Not.Empty, "sourceRoot");
+            var sourceRoot = ReadManifestSourceRoot();
             var missing = new List<string>();
             foreach (var pair in ReadManifestCues())
             {
                 foreach (var clip in pair.Value)
                 {
-                    var path = Path.Combine(RepoRoot(), sourceRoot.Replace('/', Path.DirectorySeparatorChar),
-                        clip.Replace('/', Path.DirectorySeparatorChar));
+                    var resolved = SfxContentBuilder.ResolveClipPath(sourceRoot, clip);
+                    var path = Path.Combine(RepoRoot(), resolved.Replace('/', Path.DirectorySeparatorChar));
                     if (!File.Exists(path)) missing.Add(pair.Key + ": " + clip);
                 }
             }
 
             Assert.That(missing, Is.Empty, string.Join("\n", missing));
+        }
+
+        private static string ReadManifestSourceRoot()
+        {
+            var match = Regex.Match(ReadManifestText(), "\"sourceRoot\"\\s*:\\s*\"([^\"]+)\"");
+            Assert.That(match.Success, Is.True, "sourceRoot");
+            return match.Groups[1].Value;
         }
 
         private static List<string> ReadMappingCues()
