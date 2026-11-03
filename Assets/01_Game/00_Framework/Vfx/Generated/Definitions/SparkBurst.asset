@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e62ad1676e2a4bcda5a16ee770c186fb, type: 3}
+  m_Name: SparkBurst
+  m_EditorClassIdentifier: Zombera.Vfx::Zombera.Vfx.Runtime.VfxEffectDefinition
+  keyId: impact.bullet.metal
+  nearPrefab: {fileID: 165874887049792369, guid: 4416a026af6413d4bab0d44dab5bf870, type: 3}
+  midPrefab: {fileID: 165874887049792369, guid: 4416a026af6413d4bab0d44dab5bf870, type: 3}
+  farPrefab: {fileID: 165874887049792369, guid: 4416a026af6413d4bab0d44dab5bf870, type: 3}
+  category: 0
+  overdraw: 0
+  prewarm: 4
+  max: 24
+  nearDistance: 25
+  midDistance: 60
+  farDistance: 150

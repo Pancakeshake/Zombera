@@ -1,0 +1,19 @@
+{
+  "name": "Zombera.Vfx",
+  "rootNamespace": "Zombera.Vfx",
+  "references": [
+    "Zombera.Core",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Zombera.World.Water"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

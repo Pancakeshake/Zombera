@@ -1,0 +1,98 @@
+// Diagnostics partial: allocation-free counters for the play-mode slot probe.
+namespace Zombera.Vfx.Runtime
+{
+    public sealed partial class VfxDirector
+    {
+        private int _budgetRejects;
+        private int _budgetEvictions;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private long _devTickAllocBytes;
+        private int _devPoolGrowths;
+
+        public static long DevTickAllocBytes
+        {
+            get { return _instance != null ? _instance._devTickAllocBytes : 0L; }
+        }
+
+        public static int DevPoolGrowths
+        {
+            get { return _instance != null ? _instance._devPoolGrowths : 0; }
+        }
+
+        /// <summary>Accumulates allocations made by one per-frame director body.</summary>
+        private struct DevTickScope : System.IDisposable
+        {
+            private readonly VfxDirector _owner;
+            private readonly long _start;
+
+            public DevTickScope(VfxDirector owner)
+            {
+                _owner = owner;
+                _start = System.GC.GetAllocatedBytesForCurrentThread();
+            }
+
+            public void Dispose()
+            {
+                if (_owner != null)
+                    _owner._devTickAllocBytes += System.GC.GetAllocatedBytesForCurrentThread() - _start;
+            }
+        }
+#endif
+
+        public static bool TryGetDiagnostics(out VfxDiagnostics diagnostics)
+        {
+            var director = _instance;
+            if (director == null)
+            {
+                diagnostics = default;
+                return false;
+            }
+
+            director.FillDiagnostics(out diagnostics);
+            return true;
+        }
+
+        public static void CopyCategoryActive(int[] into)
+        {
+            var director = _instance;
+            if (director != null) director._budget.CopyCategoryActive(into);
+        }
+
+        private void FillDiagnostics(out VfxDiagnostics diagnostics)
+        {
+            var oneShots = 0;
+            var longLived = 0;
+            var visibleLongLived = 0;
+            var lights = 0;
+
+            for (var slot = 0; slot < _handleTable.Capacity; slot++)
+            {
+                if (!_liveHandles[slot].IsValid) continue;
+
+                if (!_slotLongLived[slot])
+                {
+                    oneShots++;
+                    continue;
+                }
+
+                longLived++;
+                if (_slotInstances[slot] != null) visibleLongLived++;
+                if (_budget.HasLight(slot)) lights++;
+            }
+
+            var pooled = 0;
+            foreach (var pair in _pools) pooled += pair.Value.Created;
+
+            diagnostics = new VfxDiagnostics(
+                oneShots,
+                longLived,
+                visibleLongLived,
+                lights,
+                _pools.Count,
+                pooled,
+                _budgetRejects,
+                _budgetEvictions);
+        }
+    }
+}

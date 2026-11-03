@@ -1,0 +1,386 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4579653ee8a24de0bc372b13476e7273, type: 3}
+  m_Name: VfxSettings
+  m_EditorClassIdentifier: Zombera.Vfx::Zombera.Vfx.Runtime.VfxSettings
+  categoryCaps: []
+  providers:
+  - {fileID: 11400000, guid: 1f08509fce2400141aac619145ad3b3a, type: 2}
+  impactRows:
+  - Surface: 0
+    Class: 0
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.concrete
+    SfxCue: Bullet.ImpactConcrete
+    Scale: 1
+  - Surface: 0
+    Class: 1
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.concrete
+    SfxCue: Bullet.ImpactConcrete
+    Scale: 1
+  - Surface: 0
+    Class: 4
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 0
+    Class: 5
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 1
+    Class: 0
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.concrete
+    SfxCue: Bullet.ImpactConcrete
+    Scale: 1
+  - Surface: 1
+    Class: 1
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.concrete
+    SfxCue: Bullet.ImpactConcrete
+    Scale: 1
+  - Surface: 1
+    Class: 4
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 1
+    Class: 5
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 2
+    Class: 0
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.concrete
+    SfxCue: Bullet.ImpactBrick
+    Scale: 1
+  - Surface: 2
+    Class: 1
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.concrete
+    SfxCue: Bullet.ImpactBrick
+    Scale: 1
+  - Surface: 2
+    Class: 4
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 2
+    Class: 5
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 3
+    Class: 0
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.concrete
+    SfxCue: Bullet.ImpactPlaster
+    Scale: 1
+  - Surface: 3
+    Class: 1
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.concrete
+    SfxCue: Bullet.ImpactPlaster
+    Scale: 1
+  - Surface: 3
+    Class: 4
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 3
+    Class: 5
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 4
+    Class: 0
+    EffectKey: impact.bullet.metal
+    DecalKey: decal.hole.metal
+    SfxCue: Bullet.ImpactMetal
+    Scale: 1
+  - Surface: 4
+    Class: 1
+    EffectKey: impact.bullet.metal
+    DecalKey: decal.hole.metal
+    SfxCue: Bullet.ImpactMetal
+    Scale: 1
+  - Surface: 4
+    Class: 4
+    EffectKey: impact.bullet.metal
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 4
+    Class: 5
+    EffectKey: impact.bullet.metal
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 5
+    Class: 0
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.wood
+    SfxCue: Bullet.ImpactWood
+    Scale: 1
+  - Surface: 5
+    Class: 1
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.wood
+    SfxCue: Bullet.ImpactWood
+    Scale: 1
+  - Surface: 5
+    Class: 4
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 5
+    Class: 5
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 6
+    Class: 0
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.ground
+    SfxCue: Bullet.ImpactDirt
+    Scale: 1
+  - Surface: 6
+    Class: 1
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.ground
+    SfxCue: Bullet.ImpactDirt
+    Scale: 1
+  - Surface: 6
+    Class: 4
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 6
+    Class: 5
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 7
+    Class: 0
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.ground
+    SfxCue: Bullet.ImpactGrass
+    Scale: 1
+  - Surface: 7
+    Class: 1
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.ground
+    SfxCue: Bullet.ImpactGrass
+    Scale: 1
+  - Surface: 7
+    Class: 4
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 7
+    Class: 5
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 8
+    Class: 0
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.ground
+    SfxCue: Bullet.ImpactSand
+    Scale: 1
+  - Surface: 8
+    Class: 1
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.ground
+    SfxCue: Bullet.ImpactSand
+    Scale: 1
+  - Surface: 8
+    Class: 4
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 8
+    Class: 5
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 9
+    Class: 0
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Bullet.ImpactWater
+    Scale: 1
+  - Surface: 9
+    Class: 1
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Bullet.ImpactWater
+    Scale: 1
+  - Surface: 9
+    Class: 4
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 9
+    Class: 5
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 10
+    Class: 0
+    EffectKey: impact.bullet.metal
+    DecalKey: decal.hole.glass
+    SfxCue: Bullet.ImpactGlass
+    Scale: 1
+  - Surface: 10
+    Class: 1
+    EffectKey: impact.bullet.metal
+    DecalKey: decal.hole.glass
+    SfxCue: Bullet.ImpactGlass
+    Scale: 1
+  - Surface: 10
+    Class: 4
+    EffectKey: impact.bullet.metal
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 10
+    Class: 5
+    EffectKey: impact.bullet.metal
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 11
+    Class: 0
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.blood
+    SfxCue: Bullet.ImpactFlesh
+    Scale: 1
+  - Surface: 11
+    Class: 1
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.blood
+    SfxCue: Bullet.ImpactFlesh
+    Scale: 1
+  - Surface: 11
+    Class: 4
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 11
+    Class: 5
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 12
+    Class: 0
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.blood
+    SfxCue: Bullet.ImpactFlesh
+    Scale: 1
+  - Surface: 12
+    Class: 1
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.blood
+    SfxCue: Bullet.ImpactFlesh
+    Scale: 1
+  - Surface: 12
+    Class: 4
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 12
+    Class: 5
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 13
+    Class: 0
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.ground
+    SfxCue: Bullet.ImpactMud
+    Scale: 1
+  - Surface: 13
+    Class: 1
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.ground
+    SfxCue: Bullet.ImpactMud
+    Scale: 1
+  - Surface: 13
+    Class: 4
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 13
+    Class: 5
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  - Surface: 14
+    Class: 0
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.ground
+    SfxCue: Bullet.ImpactSnow
+    Scale: 1
+  - Surface: 14
+    Class: 1
+    EffectKey: impact.bullet.concrete
+    DecalKey: decal.hole.ground
+    SfxCue: Bullet.ImpactSnow
+    Scale: 1
+  - Surface: 14
+    Class: 4
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Block
+    Scale: 1
+  - Surface: 14
+    Class: 5
+    EffectKey: impact.bullet.concrete
+    DecalKey: 
+    SfxCue: Melee.Parry
+    Scale: 1
+  layerDefaults: 
+  fallbackSurface: 1
+  maxLights: 6
+  globalOverdrawCap: 1.5
+  globalActiveCap: 64
+  handleCapacity: 128
+  heatHazeEnabled: 0
+  decalMaterial: {fileID: 2100000, guid: f2ce9f35172361d4082e1bac370da54d, type: 2}

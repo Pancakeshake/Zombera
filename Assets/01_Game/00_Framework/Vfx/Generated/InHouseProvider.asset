@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7783974d6044fe3bdf94769df373f57, type: 3}
+  m_Name: InHouseProvider
+  m_EditorClassIdentifier: Zombera.Vfx::Zombera.Vfx.Runtime.InHouseProvider
+  providerId: InHouse
+  definitions:
+  - {fileID: 11400000, guid: a456242428e73ef40a57c99ec54f8851, type: 2}
+  - {fileID: 11400000, guid: b7fe079f02abd1142aaaff586256f5c6, type: 2}
+  fallback: {fileID: 11400000, guid: a456242428e73ef40a57c99ec54f8851, type: 2}
