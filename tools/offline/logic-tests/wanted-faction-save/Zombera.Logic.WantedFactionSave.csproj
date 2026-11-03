@@ -13,6 +13,7 @@
 
     <!-- Faction rules -->
     <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionManager.cs" Link="Linked\FactionManager.cs" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionManager.Aliases.cs" Link="Linked\FactionManager.Aliases.cs" />
     <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionStandingState.cs" Link="Linked\FactionStandingState.cs" />
     <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionDefinition.cs" Link="Linked\FactionDefinition.cs" />
     <Compile Include="$(AssetsDir)01_Game\01_Core\Factions\FactionDefinitionRegistry.cs" Link="Linked\FactionDefinitionRegistry.cs" />
@@ -54,6 +55,9 @@
     <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\JobColumns.cs" Link="Linked\JobColumns.cs" />
     <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\DaySchedule.cs" Link="Linked\DaySchedule.cs" />
     <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\JobSaveMigration.cs" Link="Linked\JobSaveMigration.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\PriorityDefaults.cs" Link="Linked\PriorityDefaults.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\IJobWorker.cs" Link="Linked\IJobWorker.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\JobVec2.cs" Link="Linked\JobVec2.cs" />
     <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\MemberJobProfile.cs" Link="Linked\MemberJobProfile.cs" />
     <Compile Include="$(AssetsDir)01_Game\03_Characters\Work\WorkAssignmentProfile.cs" Link="Linked\WorkAssignmentProfile.cs" />
     <Compile Include="$(AssetsDir)01_Game\03_Characters\Work\LegacyJobTypeMap.cs" Link="Linked\LegacyJobTypeMap.cs" />

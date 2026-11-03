@@ -86,6 +86,17 @@ namespace Zombera.Core
         public GameObject UnitObject;
         public GameObject DamageSource;
     }
+
+    /// <summary>Payload published by the linked UnitStats.Leveled partial; only its shape is needed.</summary>
+    public sealed class SkillLeveledEvent
+    {
+        public string UnitId;
+        public GameObject UnitObject;
+        public UnitStatKey SkillKey;
+        public int PreviousLevel;
+        public int NewLevel;
+        public Vector3 Position;
+    }
 }
 
 namespace Zombera.Combat

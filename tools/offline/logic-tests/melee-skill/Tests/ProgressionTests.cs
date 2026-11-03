@@ -4,8 +4,8 @@ using Zombera.Characters;
 namespace Zombera.Logic.MeleeSkill
 {
     /// <summary>
-    /// PLAN §3 shared curve and XP cost: level 1 -> 100 eased curve, the documented cumulative table,
-    /// and the eight-target anti-farm ring.
+    /// PLAN §3 shared eased curve and §8b geometric XP cost: round(339 × 1.072^(L−1)), the documented
+    /// cumulative table, and the eight-target anti-farm ring.
     /// </summary>
     [TestFixture]
     public sealed class ProgressionTests
@@ -55,32 +55,33 @@ namespace Zombera.Logic.MeleeSkill
         }
 
         // ---------- SkillXpCost ----------
+        // PLAN §8b, 2026-11-03: XpToNext(L) = round(339 × 1.072^(L−1)) for L 1..99, 0 at 100+.
 
-        [TestCase(1, 6)]
-        [TestCase(10, 20)]
-        [TestCase(25, 42)]
-        [TestCase(50, 72)]
-        [TestCase(75, 95)]
-        [TestCase(99, 106)]
+        [TestCase(1, 339)]
+        [TestCase(10, 634)]
+        [TestCase(25, 1798)]
+        [TestCase(50, 10227)]
+        [TestCase(75, 58159)]
+        [TestCase(99, 308524)]
         [TestCase(100, 0)]
         [TestCase(101, 0)]
-        [TestCase(0, 6)]
-        [TestCase(-25, 6)]
+        [TestCase(0, 339)]
+        [TestCase(-25, 339)]
         public void XpToNext_MatchesDocumentedCurveAndStopsAtMaxLevel(int level, int expected)
         {
             Assert.That(SkillXpCost.XpToNext(level), Is.EqualTo(expected));
         }
 
         [TestCase(1, 0)]
-        [TestCase(10, 111)]
-        [TestCase(25, 565)]
-        [TestCase(50, 1987)]
-        [TestCase(75, 4076)]
-        [TestCase(100, 6609)]
-        [TestCase(101, 6609)]
+        [TestCase(10, 4095)]
+        [TestCase(25, 20269)]
+        [TestCase(50, 137332)]
+        [TestCase(75, 803051)]
+        [TestCase(100, 4588871)]
+        [TestCase(101, 4588871)]
         [TestCase(0, 0)]
         [TestCase(-10, 0)]
-        public void CumulativeXp_MatchesPlanLevelTableAndClampsAtMax(int level, int expected)
+        public void CumulativeXp_MatchesDocumentedLevelTableAndClampsAtMax(int level, int expected)
         {
             Assert.That(SkillXpCost.CumulativeXp(level), Is.EqualTo(expected));
         }
@@ -100,13 +101,13 @@ namespace Zombera.Logic.MeleeSkill
             Assert.That(SkillXpCost.XpToNext(100), Is.EqualTo(0), "max level has no next cost");
         }
 
-        [TestCase(10, 3f, 37)]
-        [TestCase(25, 3f, 188)]
-        [TestCase(50, 3f, 662)]
-        [TestCase(75, 3f, 1359)]
-        [TestCase(100, 3f, 2203)]
+        [TestCase(10, 3f, 1365)]
+        [TestCase(25, 3f, 6756)]
+        [TestCase(50, 3f, 45777)]
+        [TestCase(75, 3f, 267684)]
+        [TestCase(100, 3f, 1529624)]
         [TestCase(1, 3f, 0)]
-        public void HitsToReach_MatchesPlanPureHitTable(int level, float xpPerHit, int expected)
+        public void HitsToReach_MatchesDocumentedPureHitTable(int level, float xpPerHit, int expected)
         {
             Assert.That(SkillXpCost.HitsToReach(level, xpPerHit), Is.EqualTo(expected));
         }

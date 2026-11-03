@@ -188,8 +188,8 @@ namespace Zombera.Logic.WantedFactionSave
         [Test]
         public void IsHostileToPlayer_FollowsAChangedStanding()
         {
-            // The police seed is Neutral; two kill-police deltas (-25 each) take it to -50, inside the
-            // Hostile band.
+            // The government seed is Neutral; the police id aliases it, so two kill-police deltas
+            // (-25 each) take it to -50, inside the Hostile band.
             _manager.AdjustStanding(FactionIds.LawPolice, -25);
             _manager.AdjustStanding(FactionIds.LawPolice, -25);
 

@@ -16,5 +16,5 @@ All three bugs this suite found were fixed on live in `8ac8adbf2` by the wanted 
   or the plan says whether the saved state or the derived band is authoritative on load.
 - `ResolveDiplomacyFromStanding` is not idempotent for a row already inside the neutral band: with
   `standingValue` in `[-10, 10)` and `current != Unknown` it returns `Suspicious`. `SetStanding` on the
-  seeded `law.police` row (0 / `Neutral`) therefore turns it `Suspicious` without changing its standing.
+  seeded `government` row (0 / `Neutral`) therefore turns it `Suspicious` without changing its standing.
 - A hand-edited save with non-zero counts and null or short arrays still copies its counts as they are (`WantedSaveData.ToSnapshot`), according to the wanted session. Not tested here.

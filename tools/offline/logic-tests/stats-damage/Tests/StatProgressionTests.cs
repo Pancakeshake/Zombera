@@ -7,7 +7,7 @@ namespace Zombera.Logic.StatsDamage
     ///     Level / XP rules. The bands are 1..100 (UnitStats header: "Tier 1 — attributes" / skills;
     ///     SkillXpCost.MinLevel/MaxLevel). Expected XP values come from the written curve:
     ///     base 25 + 5 per level for Medical (the authored AttributeConfiguration row), and
-    ///     round(6 + 100 * Eased(level)) for Strength (SkillXpCost's documented decision 1).
+    ///     round(339 × 1.072^(L−1)) for Strength (SkillXpCost, PLAN §8b).
     /// </summary>
     public sealed class StatProgressionTests
     {
@@ -108,18 +108,18 @@ namespace Zombera.Logic.StatsDamage
         }
 
         [Test]
-        public void StrengthXp_UsesTheSharedFrontLoadedCurve()
+        public void StrengthXp_UsesTheSharedGeometricCurve()
         {
             var stats = UnitFactory.NewStats();
 
             Assert.That(stats.GetStatExperienceRequiredForNextLevel(UnitStatKey.Strength),
-                Is.EqualTo(6f).Within(0.0001f), "Eased(1) = 0, so level 1 -> 2 costs the 6 base");
+                Is.EqualTo(339f).Within(0.0001f), "level 1 -> 2 is the 339 scale");
 
-            stats.RecordStatExperience(UnitStatKey.Strength, 6f);
+            stats.RecordStatExperience(UnitStatKey.Strength, 339f);
             Assert.That(stats.Strength, Is.EqualTo(2));
 
             Assert.That(stats.GetStatExperienceRequiredForNextLevel(UnitStatKey.Strength),
-                Is.EqualTo(8f).Within(0.0001f), "Eased(2) adds ~1.6 to the 6 base");
+                Is.EqualTo(363f).Within(0.0001f), "level 2 -> 3 grows by 1.072");
         }
 
         [Test]

@@ -194,8 +194,8 @@
   {
     "id": "xp-cost-subtracts-the-curve",
     "file": "01_Game/00_Framework/Core/Skills/SkillXpCost.cs",
-    "find": "return (int)Math.Round(XpCostBase + (XpCostScale * eased), MidpointRounding.AwayFromZero);",
-    "replace": "return (int)Math.Round(XpCostBase - (XpCostScale * eased), MidpointRounding.AwayFromZero);"
+    "find": "return (int)Math.Round(\n                XpCostScale * Math.Pow(XpCostGrowth, clamped - 1), MidpointRounding.AwayFromZero);",
+    "replace": "return (int)Math.Round(\n                XpCostScale - Math.Pow(XpCostGrowth, clamped - 1), MidpointRounding.AwayFromZero);"
   },
   {
     "id": "award-table-fifth-hit-pays",

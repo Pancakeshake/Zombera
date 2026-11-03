@@ -17,6 +17,7 @@
     <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Effects.cs" Link="Linked\UnitStats.Effects.cs" />
     <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Extended.cs" Link="Linked\UnitStats.Extended.cs" />
     <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Health.cs" Link="Linked\UnitStats.Health.cs" />
+    <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Leveled.cs" Link="Linked\UnitStats.Leveled.cs" />
     <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Melee.cs" Link="Linked\UnitStats.Melee.cs" />
     <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Skills.cs" Link="Linked\UnitStats.Skills.cs" />
     <Compile Include="$(AssetsDir)01_Game\03_Characters\Stats\UnitStats.Utility.cs" Link="Linked\UnitStats.Utility.cs" />

@@ -286,5 +286,35 @@
     "file": "01_Game/01_Core/Wanted/WantedSaveData.cs",
     "find": "if (reports != null)",
     "replace": "if (true)"
+  },
+  {
+    "id": "faction-alias-fold-lower-wins-flipped",
+    "file": "01_Game/01_Core/Factions/FactionManager.Aliases.cs",
+    "find": "var kept = police.standingValue < government.standingValue ? police : government;",
+    "replace": "var kept = police.standingValue > government.standingValue ? police : government;"
+  },
+  {
+    "id": "faction-alias-fold-drops-discovered",
+    "file": "01_Game/01_Core/Factions/FactionManager.Aliases.cs",
+    "find": "kept.discovered = kept.discovered || dropped.discovered;",
+    "replace": "kept.discovered = kept.discovered;"
+  },
+  {
+    "id": "faction-alias-fold-keeps-police-key",
+    "file": "01_Game/01_Core/Factions/FactionManager.Aliases.cs",
+    "find": "_standings.Remove(FactionIds.LawPolice);",
+    "replace": "// law.police key kept"
+  },
+  {
+    "id": "faction-canonical-returns-input",
+    "file": "01_Game/01_Core/Factions/FactionIds.cs",
+    "find": "if (string.Equals(factionId, LawPolice, StringComparison.Ordinal))\n            {\n                return Government;\n            }",
+    "replace": "if (string.Equals(factionId, LawPolice, StringComparison.Ordinal))\n            {\n                return factionId;\n            }"
+  },
+  {
+    "id": "faction-getfaction-skips-canonicalisation",
+    "file": "01_Game/01_Core/Factions/FactionManager.cs",
+    "find": "public FactionDefinition GetFaction(string factionId)\n        {\n            factionId = FactionIds.Canonical(factionId);\n            if (string.IsNullOrWhiteSpace(factionId)) return null;",
+    "replace": "public FactionDefinition GetFaction(string factionId)\n        {\n            if (string.IsNullOrWhiteSpace(factionId)) return null;"
   }
 ]

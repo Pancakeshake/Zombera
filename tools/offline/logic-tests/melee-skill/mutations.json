@@ -12,6 +12,18 @@
     "replace": "if (level > MaxLevel)"
   },
   {
+    "id": "xp-cost-scale-wrong",
+    "file": "01_Game/00_Framework/Core/Skills/SkillXpCost.cs",
+    "find": "public const double XpCostScale = 339.0;",
+    "replace": "public const double XpCostScale = 300.0;"
+  },
+  {
+    "id": "xp-cost-growth-wrong",
+    "file": "01_Game/00_Framework/Core/Skills/SkillXpCost.cs",
+    "find": "public const double XpCostGrowth = 1.072;",
+    "replace": "public const double XpCostGrowth = 1.08;"
+  },
+  {
     "id": "damage-failure-not-doubled",
     "file": "01_Game/05_Combat/Core/Melee/MeleeDamageModel.cs",
     "find": "return normalHitDamage * 2f;",

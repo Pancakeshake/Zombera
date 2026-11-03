@@ -473,7 +473,60 @@
                                                                                         "ToSnapshot_NullArrays_AreSafe"
                                                                                     ],
                                                                          "buildError":  null
-                                                                     }
+                                                                     },
+                                "faction-alias-fold-lower-wins-flipped":  {
+                                                                              "id":  "faction-alias-fold-lower-wins-flipped",
+                                                                              "file":  "01_Game/01_Core/Factions/FactionManager.Aliases.cs",
+                                                                              "result":  "killed",
+                                                                              "failed":  [
+                                                                                             "Restore_BothRows_GovernmentLowerWins",
+                                                                                             "Restore_BothRows_PoliceLowerWins"
+                                                                                         ],
+                                                                              "buildError":  null
+                                                                          },
+                                "faction-alias-fold-drops-discovered":  {
+                                                                            "id":  "faction-alias-fold-drops-discovered",
+                                                                            "file":  "01_Game/01_Core/Factions/FactionManager.Aliases.cs",
+                                                                            "result":  "killed",
+                                                                            "failed":  [
+                                                                                           "Restore_BothRows_EqualStanding_LeavesOneGovernmentRow",
+                                                                                           "Restore_BothRows_GovernmentLowerWins",
+                                                                                           "Restore_DiscoveredKeptWhenOnlyTheDroppedRowHadIt"
+                                                                                       ],
+                                                                            "buildError":  null
+                                                                        },
+                                "faction-alias-fold-keeps-police-key":  {
+                                                                            "id":  "faction-alias-fold-keeps-police-key",
+                                                                            "file":  "01_Game/01_Core/Factions/FactionManager.Aliases.cs",
+                                                                            "result":  "killed",
+                                                                            "failed":  [
+                                                                                           "Restore_BothRows_EqualStanding_LeavesOneGovernmentRow",
+                                                                                           "Restore_BothRows_GovernmentLowerWins",
+                                                                                           "Restore_BothRows_PoliceLowerWins"
+                                                                                       ],
+                                                                            "buildError":  null
+                                                                        },
+                                "faction-canonical-returns-input":  {
+                                                                        "id":  "faction-canonical-returns-input",
+                                                                        "file":  "01_Game/01_Core/Factions/FactionIds.cs",
+                                                                        "result":  "killed",
+                                                                        "failed":  [
+                                                                                       "SetStanding_ThroughLawPolice_WritesOnlyTheGovernmentRow",
+                                                                                       "Canonical_MapsOnlyTheObsoletePoliceId",
+                                                                                       "Awake_SeedsEachFactionRowFromItsDefinition(\"law.police\",0,Neutral)"
+                                                                                   ],
+                                                                        "buildError":  null
+                                                                    },
+                                "faction-getfaction-skips-canonicalisation":  {
+                                                                                  "id":  "faction-getfaction-skips-canonicalisation",
+                                                                                  "file":  "01_Game/01_Core/Factions/FactionManager.cs",
+                                                                                  "result":  "killed",
+                                                                                  "failed":  [
+                                                                                                 "GetFaction_LawPolice_ReturnsTheGovernmentDefinition",
+                                                                                                 "Awake_SeedsEachFactionRowFromItsDefinition(\"law.police\",0,Neutral)"
+                                                                                             ],
+                                                                                  "buildError":  null
+                                                                              }
                             },
     "inventory-craft":  {
                             "craft-txn-ignores-batch-size":  {
@@ -1069,7 +1122,29 @@
                                                                                          "Profile_SingleHitContactIsSwingTimesFraction"
                                                                                      ],
                                                                           "buildError":  null
-                                                                      }
+                                                                      },
+                        "xp-cost-scale-wrong":  {
+                                                    "id":  "xp-cost-scale-wrong",
+                                                    "file":  "01_Game/00_Framework/Core/Skills/SkillXpCost.cs",
+                                                    "result":  "killed",
+                                                    "failed":  [
+                                                                   "HitsToReach_MatchesDocumentedPureHitTable(75,3.0f,267684)",
+                                                                   "XpToNext_MatchesDocumentedCurveAndStopsAtMaxLevel(-25,339)",
+                                                                   "CumulativeXp_MatchesDocumentedLevelTableAndClampsAtMax(101,4588871)"
+                                                               ],
+                                                    "buildError":  null
+                                                },
+                        "xp-cost-growth-wrong":  {
+                                                     "id":  "xp-cost-growth-wrong",
+                                                     "file":  "01_Game/00_Framework/Core/Skills/SkillXpCost.cs",
+                                                     "result":  "killed",
+                                                     "failed":  [
+                                                                    "HitsToReach_MatchesDocumentedPureHitTable(75,3.0f,267684)",
+                                                                    "XpToNext_MatchesDocumentedCurveAndStopsAtMaxLevel(10,634)",
+                                                                    "CumulativeXp_MatchesDocumentedLevelTableAndClampsAtMax(101,4588871)"
+                                                                ],
+                                                     "buildError":  null
+                                                 }
                     },
     "firearm":  {
                     "magazine-rounds-not-clamped":  {
@@ -2517,9 +2592,9 @@
                                                              "file":  "01_Game/00_Framework/Core/Skills/SkillXpCost.cs",
                                                              "result":  "killed",
                                                              "failed":  [
-                                                                            "RecordKill_IsFlatAndPaysEveryAcceptedCombatStat",
-                                                                            "SkillXpCost_CumulativeAndHitsReach",
-                                                                            "RecordConfirmedHit_PaysTheRingMultipliers"
+                                                                            "StrengthXp_UsesTheSharedGeometricCurve",
+                                                                            "SkillXpCost_FollowsTheDocumentedGeometricFormula",
+                                                                            "SkillXpCost_CumulativeAndHitsReach"
                                                                         ],
                                                              "buildError":  null
                                                          },

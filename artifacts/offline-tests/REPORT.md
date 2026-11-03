@@ -1,8 +1,8 @@
 # Offline logic tests: report
 
-**Status: done.** Five no-Unity suites link the real game code: 624 tests pass and none fail. All 269 mutations were killed, so every suite is proven to fail when its logic breaks. The suites found 5 real bugs, and their owners have fixed all 5. No game code was changed from here.
+**Status: done.** Five no-Unity suites link the real game code: 635 tests pass and none fail. All 276 mutations were killed, so every suite is proven to fail when its logic breaks. The suites found 5 real bugs, and their owners have fixed all 5. No game code was changed from here.
 
-Base: `256d30f58` on the live line.
+Base: `b510e5860` on the live line. The suites were last updated for live `bb2da9395` (see **Update for bb2da9395** below).
 
 ## Commands
 
@@ -14,7 +14,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/offline/logic-tests/Ru
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/offline/logic-tests/Run-Mutations.ps1
 ```
 
-`Run-All.ps1` ends in one line, last result: `LOGIC-TESTS suites=5 pass=624 fail=0 knownBug=0 skip=0 verdict=PASS`.
+`Run-All.ps1` ends in one line, last result: `LOGIC-TESTS suites=10 pass=700 fail=0 knownBug=0 skip=0 verdict=PASS`. The other five suites (door-exit, door-link-border, navmesh-bake-lifetime, seam-slope, wasd-seam) were added on live by other sessions; the five in the table below come to 635.
 
 `Run-Mutations.ps1` waits before each mutation until CPU reads under `-MaxCpu` (default 70) and while `artifacts/offline-tests/PAUSE` exists. `-Suite` and `-OnlyId` narrow a run. Harness builds run one at a time on one node; start them at idle priority while Unity slots are active. No Unity, and nothing is written under `Assets/`.
 
@@ -25,11 +25,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/offline/logic-tests/Ru
 | Suite | Pass | Fail | KnownBug | Mutations killed | Covers |
 |---|---|---|---|---|---|
 | firearm | 176 | 0 | 0 | 116 of 116 | Magazines, reloads, ammo reserve, out-of-ammo, damage falloff, blast, shot planning, accuracy, recoil, cadence |
-| melee-skill | 131 | 0 | 0 | 33 of 33 | Melee damage, strength, accuracy, block, takedown, XP; skill curve and XP cost; swing clock |
+| melee-skill | 131 | 0 | 0 | 35 of 35 | Melee damage, strength, accuracy, block, takedown, XP; skill curve and XP cost; swing clock |
 | inventory-craft | 92 | 0 | 0 | 29 of 29 | Crafting transactions, queue entries, recipes; loot transfer, capacity, equip slots, confiscation |
 | stats-damage | 86 | 0 | 0 | 43 of 43 | `UnitStats`, stat catalog, `UnitHealth`, `DamageSystem` |
-| wanted-faction-save | 139 | 0 | 0 | 48 of 48 | Faction standing and hostility, wanted save data and stars, save-data round trips |
-| **Total** | **624** | **0** | **0** | **269 of 269** | |
+| wanted-faction-save | 150 | 0 | 0 | 53 of 53 | Faction standing and hostility, the police-to-government alias, wanted save data and stars, save-data round trips |
+| **Total** | **635** | **0** | **0** | **276 of 276** | |
 
 **How the breakage check was done:** each mutation breaks one line in a scratch copy under the suite's `out/` folder, never under `Assets/`, and the script hashes the real file before and after. Per-mutation results are in `artifacts/offline-tests/mutations.json`.
 
@@ -39,6 +39,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/offline/logic-tests/Ru
 - `encounter-zero-engage-still-computes`: no test can catch it, because `Math.Min` still returns 0.
 - `toughness-slot-renumbered` and `constitution-slot-renumbered`: the compiler rejects them, so a renumbering collision can't ship.
 - 5 for the retired `CraftingService` queue, which no longer exists.
+
+## Update for bb2da9395
+
+Two live changes broke three suites; neither is a bug. DeepSeek made the test changes in the lab (`A:\ZomberaTemp\offline-tests-lab`, brief 06), and the 8 new or changed mutations were all killed there.
+- **Skill XP curve** (`2fe60f79b`, skill plan §8b): `XpToNext(L)` is now `round(339 × 1.072^(L−1))`. The melee-skill and stats-damage XP expectations were replaced with values computed independently from that formula, and two mutations were added for the scale and the growth. stats-damage also links the new `UnitStats.Leveled.cs` with a `SkillLeveledEvent` stand-in.
+- **Government replaces City Police** (`bb2da9395`): `law.police` is now an alias that FactionManager maps to `government`, and a saved police row folds into the government row on load. wanted-faction-save links `FactionManager.Aliases.cs` and three new Jobs files, and adds 11 tests in `FactionAliasTests` covering the definition, the alias, five fold cases, the clamp and the null-restore notification. Five mutations were added for the fold, `Canonical` and `GetFaction`.
+- **Mutation runs:** only these 8 were rerun, at `bb2da9395`. The others keep their earlier results.
 
 ## Bugs found
 

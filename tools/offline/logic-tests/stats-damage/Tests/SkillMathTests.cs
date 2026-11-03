@@ -30,25 +30,25 @@ namespace Zombera.Logic.StatsDamage
         }
 
         [Test]
-        public void SkillXpCost_FollowsTheDocumentedFrontLoadedFormula()
+        public void SkillXpCost_FollowsTheDocumentedGeometricFormula()
         {
-            // xpToNext(level) = round(6 + 100 * Eased(level)), 0 at level 100+.
-            Assert.That(SkillXpCost.XpToNext(1), Is.EqualTo(6));
-            Assert.That(SkillXpCost.XpToNext(2), Is.EqualTo(8));
-            Assert.That(SkillXpCost.XpToNext(99), Is.EqualTo(106));
+            // xpToNext(level) = round(339 × 1.072^(level - 1)), 0 at level 100+.
+            Assert.That(SkillXpCost.XpToNext(1), Is.EqualTo(339));
+            Assert.That(SkillXpCost.XpToNext(2), Is.EqualTo(363));
+            Assert.That(SkillXpCost.XpToNext(99), Is.EqualTo(308524));
             Assert.That(SkillXpCost.XpToNext(100), Is.EqualTo(0));
             Assert.That(SkillXpCost.XpToNext(101), Is.EqualTo(0));
-            Assert.That(SkillXpCost.XpToNext(0), Is.EqualTo(6), "clamped up to level 1");
+            Assert.That(SkillXpCost.XpToNext(0), Is.EqualTo(339), "clamped up to level 1");
         }
 
         [Test]
         public void SkillXpCost_CumulativeAndHitsReach()
         {
             Assert.That(SkillXpCost.CumulativeXp(1), Is.EqualTo(0), "level 1 is the starting point");
-            Assert.That(SkillXpCost.CumulativeXp(2), Is.EqualTo(6));
-            Assert.That(SkillXpCost.CumulativeXp(3), Is.EqualTo(14), "6 + 8");
+            Assert.That(SkillXpCost.CumulativeXp(2), Is.EqualTo(339));
+            Assert.That(SkillXpCost.CumulativeXp(3), Is.EqualTo(702), "339 + 363");
 
-            Assert.That(SkillXpCost.HitsToReach(3, 3f), Is.EqualTo(5), "round(14 / 3)");
+            Assert.That(SkillXpCost.HitsToReach(3, 3f), Is.EqualTo(234), "702 / 3");
             Assert.That(SkillXpCost.HitsToReach(3, 0f), Is.EqualTo(0), "no per-hit XP means no hit count");
         }
 
