@@ -363,45 +363,57 @@ one Unity Queue slot per proof. Old behaviour stays the default until S3: the ne
 | **S5** direct control | Drag-direction attack, hold-to-charge, auto-direction block, feint, shove binding | With Direct Control's chat; one slot |
 | **S6** mounted + polish | Mounted swings with a speed bonus, lance ties in; hit-stop, SFX cues (SFX chat), directional block art (D7) | Riding's slot |
 
-### 6.1 Skill target (D17, locked 2026-11-03)
+### 6.1 Skill target (D17, locked 2026-11-03, Kenshi-style revision)
 
-The user: "we should test with different levels eg a lvl 100 swordsman can beat 20 zombies etc", then "Use this
-table (Recommended)". Win % over 20 seeds, tolerance ±10 points. Rows are Melee level, columns the number of
-zombies. Only survivor skill effects scale; zombie numbers stay as they are. The lab copy is
-`A:\ZomberaTemp\squad-melee-s1\sim	argets.json`.
+The user, in order: "we should test with different levels eg a lvl 100 swordsman can beat 20 zombies etc"; "basically a
+level 100 should feel god like its a hard achievement to get to"; then "the player should start at level 1 for
+everything level 50 should be the max for a specialist recruit like ex soldier , medic builder etc but most should be
+lvl 1. the game should be ruthless like kenshi. a player at level 1 should lose to a zombie at level 30 it should beat
+zombies level 50 should beat a few in melee 100 should defeat 20+ and soak up alot of combat time block alot dodge
+combo etc not get overwhelmed", and picked "Coin-flip at level 1" for the bottom row.
+
+Win % over 20 seeds, tolerance ±10 points. Rows are Melee level, columns the number of zombies. Only survivor skill
+effects scale; zombies stay as they are. Level 1 is therefore WEAKER than today (it beats one zombie 100% of the time
+now): low skill means a slow wind-up, misses and grazes, low poise and poor guarding, and skill removes those
+penalties on a curve that rises late (most of the jump is between 75 and 100). The lab copy is
+`A:\ZomberaTemp\squad-melee-s2\sim	argets.json`.
 
 **Solo**
 
 | Level | 1 | 3 | 5 | 10 | 20 |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 95 | 60 | 15 | 0 | 0 |
-| 25 | 100 | 80 | 40 | 5 | 0 |
-| 50 | 100 | 95 | 70 | 25 | 5 |
-| 75 | 100 | 100 | 95 | 65 | 35 |
+| 1 | 50 | 0 | 0 | 0 | 0 |
+| 25 | 85 | 10 | 0 | 0 | 0 |
+| 30 | 90 | 25 | 5 | 0 | 0 |
+| 50 | 100 | 80 | 40 | 5 | 0 |
+| 75 | 100 | 100 | 85 | 50 | 15 |
 | 100 | 100 | 100 | 100 | 100 | 95 |
 
 **Squad of 3, same level**
 
 | Level | 1 | 3 | 5 | 10 | 20 |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 100 | 95 | 75 | 20 | 0 |
-| 25 | 100 | 100 | 95 | 55 | 10 |
-| 50 | 100 | 100 | 100 | 85 | 40 |
-| 75 | 100 | 100 | 100 | 100 | 75 |
+| 1 | 95 | 40 | 10 | 0 | 0 |
+| 25 | 100 | 85 | 50 | 5 | 0 |
+| 30 | 100 | 95 | 70 | 15 | 0 |
+| 50 | 100 | 100 | 100 | 70 | 15 |
+| 75 | 100 | 100 | 100 | 100 | 60 |
 | 100 | 100 | 100 | 100 | 100 | 100 |
 
-A lost fight must still last: median survival on a loss ≥ 4 / 6 / 10 / 15 / 25 s at level 1 / 25 / 50 / 75 / 100.
+A lost fight must still last: median survival on a loss ≥ 4 / 6 / 8 / 12 / 20 / 40 s at level 1 / 25 / 30 / 50 / 75 /
+100. Specialist recruits are capped at level 50 (skill plan), so a specialist alone beats about three zombies and a trio
+of them beats ten about 70% of the time.
 
-**Level 100 should feel godlike.** The user's follow-up: "basically a level 100 should feel god like its a hard
-achievement to get to". So the level-100 rows above were raised, levels 1–75 stay as accepted, and most of the jump
-sits between 75 and 100. Level 100 solo vs 20 also has feel targets (medians): the crowd is cleared in ≤ 30 s, the
-survivor keeps ≥ 50% health, ≥ 40% of the swipes that reach the survivor are parried, and heavy swings kill ≥ 1.0
-zombie each (cleave).
+**Level 100 vs 20 feel targets** (medians): the fight lasts 30–90 s and the survivor is never overwhelmed (≤ 3 zombies
+in reach); ≥ 40% health left; ≥ 50% of the swipes that reach the survivor are blocked or parried; ≥ 1 dodge or
+step-back per 10 s; ≥ 30% of swings are part of a combo; ≤ 1 grab and no bites.
 
-Where S1 left it (round E sim, today's numbers: zombie 8 damage per swipe, 50 HP; katana 18 × 1.66): one survivor
-beats 3 at 85–90% but loses to 5 or more at every level; skill barely changes crowd outcomes. The hardest cell is
-level 100 solo vs 20: about 40 katana hits to clear them while taking at most ~12 swipes, so footwork and parries
-have to carry it.
+Where S1 left it (round E sim, zombie 8 damage per swipe and 50 HP; katana 18 × 1.66): every level beats one zombie,
+loses to 5 or more, and skill barely changes crowd outcomes; a level-100 squad did worse than level 1 against 10
+because a skilled fighter called off every swing with an ally in the arc.
+
+A combined-arms target (a team with guns, explosives, formation and tactics clearing 200+ zombies) is a separate
+question for the user once the guns and zombie-count chats report.
 
 ---
 
@@ -457,7 +469,7 @@ Blood and gore (§10), answered the same day:
 
 Skill scaling, answered the same day:
 - D17: "we should test with different levels eg a lvl 100 swordsman can beat 20 zombies etc", then "Use this table
-  (Recommended)" for the targets in §6.1.
+  (Recommended)", then the Kenshi-style revision with "Coin-flip at level 1" (§6.1).
 
 | # | Decision | Recommendation (the user's answer where it differs) |
 |---|---|---|
@@ -477,7 +489,7 @@ Skill scaling, answered the same day:
 | D14 | Settings toggle | **Reuse the existing `BloodAndGore` setting** (General tab, Off/Reduced/Full); no new toggle |
 | D15 | Which blood art | **Gore Simulator's URP-native blood first.** KriptoFX bursts only after a side-by-side look and a URP port of its one blood shader. Never import KriptoFX's `URP.unitypackage` |
 | D16 | The two packs are untracked in git | Recommended tracking them. **User: "Keep untracked"**: the packs stay out of git and are re-imported from the Asset Store; our code must work without them (§10.5) |
-| D17 | How strongly skill scales in crowds | **The §6.1 table**: level-100 solo beats 20 zombies at ≥80%, low levels stay fragile; tune survivor skill only, zombies fixed |
+| D17 | How strongly skill scales in crowds | **The §6.1 table** (Kenshi-style): level 1 is a coin flip against one zombie, level 50 beats a few, level 100 beats 20+ without being overwhelmed; survivor skill only, zombies fixed |
 
 ---
 
