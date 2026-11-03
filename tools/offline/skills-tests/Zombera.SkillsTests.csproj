@@ -9,7 +9,7 @@
   -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
-    <LangVersion>latest</LangVersion>
+    <LangVersion>9.0</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -41,6 +41,9 @@
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonBackground.cs" Link="Linked\Population\PersonBackground.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonBackgrounds.cs" Link="Linked\Population\PersonBackgrounds.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonSeed.cs" Link="Linked\Population\PersonSeed.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Factions\FactionRank.cs" Link="Linked\Factions\FactionRank.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Factions\FactionTierIds.cs" Link="Linked\Factions\FactionTierIds.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Factions\RankTierBands.cs" Link="Linked\Factions\RankTierBands.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Social\NpcKey.cs" Link="Linked\Social\NpcKey.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Social\SocialEnums.cs" Link="Linked\Social\SocialEnums.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Social\SocialHash.cs" Link="Linked\Social\SocialHash.cs" />
@@ -63,6 +66,7 @@
     <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Population\PersonBackgroundRollTests.cs" Link="Tests\PersonBackgroundRollTests.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Skills\PersonBlockApplyTests.cs" Link="Tests\PersonBlockApplyTests.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Skills\RecruitStatsTests.cs" Link="Tests\RecruitStatsTests.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Skills\RankTierBandsTests.cs" Link="Tests\RankTierBandsTests.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\Tests\Editor\WorldSessionLoad\UnitStatCatalogTests.cs" Link="Tests\UnitStatCatalogTests.cs" />
   </ItemGroup>
 
