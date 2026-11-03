@@ -182,6 +182,9 @@ function New-StrictProjectXml {
     $outDir = Join-Path (Join-Path $BuildRoot 'strict') $meta.OutputFolder
     $compile = New-Object 'System.Collections.Generic.List[string]'
     $compile.Add((Join-Path (Join-Path $Plan.StageRoot $meta.SourceFolder) '*.cs'))
+    foreach ($extra in @($Plan.ExtraCompile)) {
+        if (-not [string]::IsNullOrWhiteSpace([string]$extra)) { $compile.Add([string]$extra) }
+    }
     if ($meta.IsTest) { $compile.Add((Join-Path $CompileRoot 'tests\Runner.cs')) }
 
     $private = if ($meta.IsTest) { 'true' } else { 'false' }
@@ -260,7 +263,8 @@ function New-AsmdefStrictProjects {
         [Parameter(Mandatory)][string]$RepoRootPath,
         [Parameter(Mandatory)][string]$CompileRoot,
         [Parameter(Mandatory)][string]$BuildRoot,
-        [Parameter(Mandatory)][string]$UnityDataRoot
+        [Parameter(Mandatory)][string]$UnityDataRoot,
+        [hashtable]$ExtraCompileByAssembly = @{}
     )
 
     $index = Get-AsmdefIndex -StageRoot $StageRoot
@@ -316,6 +320,8 @@ function New-AsmdefStrictProjects {
             ProjectRefs = @()
             ExternalRefs = @($externalRefs | Select-Object -Unique)
             PrecompiledRefs = @($precompiled | Select-Object -Unique)
+            ExtraCompile = @($ExtraCompileByAssembly[$asmdefName] |
+                Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
             EngineRefs = @(Get-UnityReferenceFiles -UnityDataRoot $UnityDataRoot -IncludeEditor $isEditor)
         }
     }

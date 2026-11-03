@@ -80,6 +80,8 @@ namespace Zombera.Audio
                 if (suppressed) continue;
                 Play(SfxRouting.ForTickResolved(true), hit.Position, TagHit, hit.VolumeScale);
             }
+
+            FlushPendingImpacts();
         }
     }
 }

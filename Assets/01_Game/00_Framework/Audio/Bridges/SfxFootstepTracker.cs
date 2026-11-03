@@ -4,6 +4,7 @@ using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Interiors;
 using Zombera.Systems;
+using Zombera.Vfx;
 using Zombera.World.Crowd;
 
 namespace Zombera.Audio
@@ -169,11 +170,11 @@ namespace Zombera.Audio
             var stride = candidate.Kind == CandidateZombie ? _zombieStrideMeters : _humanStrideMeters;
             if (!_strides.Accumulate(candidate.Id, speed * deltaTime, stride)) return;
 
-            var surface = ResolveSurface(candidate.Position);
+            var surface = ResolveSurface(candidate.Position, out var groundPoint, out var ground);
             var kind = candidate.Kind == CandidateZombie
                 ? SfxCueKind.FootstepZombie
                 : SfxSurfaceClassifier.KindFor(surface);
-            Emit(kind, surface, candidate.Position);
+            Emit(kind, surface, candidate.Position, groundPoint, ground, candidate.Kind == CandidateZombie);
         }
 
         private bool TryResolveSpeed(SfxCandidate candidate, out float speed)
@@ -204,7 +205,7 @@ namespace Zombera.Audio
             return _units[candidate.Payload] != null ? _units[candidate.Payload].Controller : null;
         }
 
-        private SfxSurface ResolveSurface(Vector3 position)
+        private SfxSurface ResolveSurface(Vector3 position, out Vector3 groundPoint, out Collider ground)
         {
             var flags = SfxSurfaceFlags.None;
             var origin = position + Vector3.up * 0.1f;
@@ -213,28 +214,40 @@ namespace Zombera.Audio
             var hasHit = false;
             var terrain = false;
             var closest = float.MaxValue;
-            var point = position;
+            groundPoint = position;
+            ground = null;
             for (var i = 0; i < hitCount; i++)
             {
                 if (_hits[i].distance >= closest) continue;
                 closest = _hits[i].distance;
-                point = _hits[i].point;
-                terrain = _hits[i].collider is TerrainCollider;
+                groundPoint = _hits[i].point;
+                ground = _hits[i].collider;
+                terrain = ground is TerrainCollider;
                 hasHit = true;
             }
 
             if (terrain) flags |= SfxSurfaceFlags.Terrain;
-            if (!terrain && HouseRegistry.TryGetHouseAt(hasHit ? point : position, out _))
+            if (!terrain && HouseRegistry.TryGetHouseAt(hasHit ? groundPoint : position, out _))
                 flags |= SfxSurfaceFlags.HouseInterior;
             return SfxSurfaceClassifier.Classify(flags);
         }
 
-        private void Emit(SfxCueKind kind, SfxSurface surface, Vector3 position)
+        private void Emit(SfxCueKind kind, SfxSurface surface, Vector3 position, Vector3 groundPoint,
+            Collider ground, bool zombie)
         {
             var service = _service != null ? _service : SfxService.Instance;
             if (service == null || _library == null) return;
             var cue = _library.Get(kind);
-            if (cue != null) service.Play(cue, position, SfxSurfaceClassifier.TagFor(surface));
+            if (cue == null) return;
+            service.Play(cue, position, SfxSurfaceClassifier.TagFor(surface));
+            NotifyFootstep(groundPoint, ground, zombie);
+        }
+
+        /// <summary>The ray already found the contact, so VFX gets it without a second cast; no listener = no call.</summary>
+        private static void NotifyFootstep(Vector3 point, Collider ground, bool zombie)
+        {
+            var listener = VfxService.FootstepListener;
+            if (listener != null) listener.OnFootstep(point, ground, zombie);
         }
 
         private static bool GameplayActive()

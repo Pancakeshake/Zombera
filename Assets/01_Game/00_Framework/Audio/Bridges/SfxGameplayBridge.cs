@@ -35,6 +35,7 @@ namespace Zombera.Audio
         {
             CreateWeatherLayer();
             Subscribe();
+            RegisterImpactSink();
         }
 
         private void Start()
@@ -56,6 +57,7 @@ namespace Zombera.Audio
 
         private void OnDisable()
         {
+            UnregisterImpactSink();
             DisposeWeatherLayer();
             Unsubscribe();
         }
@@ -221,8 +223,8 @@ namespace Zombera.Audio
 
         private static bool GameplayActive()
         {
-            if (!GameManager.HasInstance) return false;
-            var state = GameManager.Instance.CurrentState;
+            if (!GameManagerGateway.HasInstance) return false;
+            var state = GameManagerGateway.Instance.CurrentState;
             return state == GameState.LoadingWorld || state == GameState.Playing || state == GameState.Paused;
         }
     }

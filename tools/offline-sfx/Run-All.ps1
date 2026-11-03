@@ -1,6 +1,6 @@
 #requires -Version 5.1
 <#
-    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h, v3i, v3j, v3k, v3l, v3m, v3n, v3o, v3p, v3q, v3r, v3s, v3t, live, v3f-live, v3fj).
+    One-command offline build + test for the staged SFX service (v1/v1b, v2a, v2b, v2c, v3a, v3c, v3d, v3e, v3f, v3g, v3h, v3i, v3j, v3k, v3l, v3m, v3n, v3o, v3p, v3q, v3r, v3s, v3t, v3u, v3v, live, v3f-live, v3fj).
     No Unity, no dotnet test.
 
       -Stage v1 (default) reads artifacts\sfx\stage; -Stage v2a reads stage-v2a; -Stage v2b reads stage-v2b;
@@ -60,6 +60,20 @@
       (incl. FireCueProbe.cs). With -BreakResolve it removes the in-place early return from
       SfxContentBuilder.PlanDestination in a snapshot, so an in-place row is planned as a copy, and exits 0
       only when FireManifest_BuilderPlansEveryFireClipInPlace fails.
+      -Stage v3u reads stage-v3u (v3t + SfxService.GetLoopStartVolume and the recorded per-voice start
+      volume) and points ZOMBERA_SFX_MAPPING at stage-v3u\mapping.md (59 rows). It compiles asmdef-strict
+      and compile-checks AgentScripts\sfx (incl. the extended FireCueProbe.cs). With -BreakStartVolume it
+      makes SetLoopParams also write the recorded start volume in a snapshot and exits 0 only when
+      Service_SetLoopParamsDoesNotRewriteTheStartVolume fails.
+      -Stage v3v reads stage-v3v (the CURRENT live audio folders + the VFX impact sink, the one-voice
+      impact buffer and the footstep listener hook) and points ZOMBERA_SFX_MAPPING at
+      stage-v3v\mapping.md (59 rows). It compiles asmdef-strict and compile-checks AgentScripts\sfx
+      (incl. ImpactSinkProbe.cs). With -BreakImpactDefer it makes OnWeaponHit play its own cue
+      immediately in a snapshot and exits 0 only when the named one-voice tests fail; with
+      -BreakFootstepListener it removes the listener call from the tracker snapshot and exits 0 only
+      when Hook_NotifiesOncePerEmittedFootstep fails; with -BreakUnknownCueId it changes one non-empty
+      VfxSettings SfxCue to Explosion.Unknown and exits 0 only when
+      VfxSettings_EveryCueIdMapsAsSpecified fails naming that id.
       -Stage live compiles and tests the CURRENT live Assets\...\Audio folders as-is (no patches), with
       ZOMBERA_SFX_MAPPING unset (the manifest test then reads the live 41-row artifacts\sfx\mapping.md).
       -Stage v3f-live copies the CURRENT live Audio, Editor\Audio and Tests\EditMode\Audio folders into
@@ -102,7 +116,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'v3p', 'v3q', 'v3r', 'v3s', 'v3t', 'live', 'v3f-live', 'v3fj', 'asmdef-control')] [string]$Stage = 'v1',
+    [ValidateSet('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'v3p', 'v3q', 'v3r', 'v3s', 'v3t', 'v3u', 'v3v', 'live', 'v3f-live', 'v3fj', 'asmdef-control')] [string]$Stage = 'v1',
     [string]$RunRootOverride = '',
     [switch]$BreakTestsAsmdef,
     [switch]$BreakBridgesWeaponAsmdef,
@@ -111,7 +125,11 @@ param(
     [switch]$BreakBedsGuard,
     [switch]$BreakMixerCut,
     [switch]$BreakIndoorGain,
-    [switch]$BreakResolve
+    [switch]$BreakResolve,
+    [switch]$BreakStartVolume,
+    [switch]$BreakImpactDefer,
+    [switch]$BreakFootstepListener,
+    [switch]$BreakUnknownCueId
 )
 
 $ErrorActionPreference = 'Stop'
@@ -123,7 +141,7 @@ $unityDataRoot = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Data'
 
 # Reference mode per stage. Strict = only the references the assembly's own .asmdef lists.
 # Frozen stages keep the legacy wide lists they were authored and verified against.
-$strictStages = @('live', 'v3f-live', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'v3p', 'v3q', 'v3r', 'v3s', 'v3t', 'v3fj', 'asmdef-control')
+$strictStages = @('live', 'v3f-live', 'v3i', 'v3j', 'v3k', 'v3l', 'v3m', 'v3n', 'v3o', 'v3p', 'v3q', 'v3r', 'v3s', 'v3t', 'v3u', 'v3v', 'v3fj', 'asmdef-control')
 $legacyStages = @('v1', 'v2a', 'v2b', 'v2c', 'v3a', 'v3c', 'v3d', 'v3e', 'v3f', 'v3g', 'v3h')
 $useAsmdefStrict = $strictStages -contains $Stage
 if (-not $useAsmdefStrict -and -not ($legacyStages -contains $Stage)) {
@@ -152,6 +170,17 @@ if ($BreakIndoorGain -and $Stage -ne 'v3s') {
 }
 if ($BreakResolve -and $Stage -ne 'v3t') {
     throw '-BreakResolve is only valid with -Stage v3t'
+}
+if ($BreakStartVolume -and $Stage -ne 'v3u') {
+    throw '-BreakStartVolume is only valid with -Stage v3u'
+}
+if (($BreakImpactDefer -or $BreakFootstepListener -or $BreakUnknownCueId) -and $Stage -ne 'v3v') {
+    throw '-BreakImpactDefer, -BreakFootstepListener and -BreakUnknownCueId are only valid with -Stage v3v'
+}
+$v3vControls = @($BreakImpactDefer, $BreakFootstepListener, $BreakUnknownCueId) |
+    Where-Object { $_ }
+if ($v3vControls.Count -gt 1) {
+    throw 'run the three v3v negative controls separately'
 }
 # Resolve the override up front: v3f-live/v3fj derive their snapshot root from the run root, so an
 # override must be known before that snapshot is built (otherwise it would still write runs\<stage>\snapshot).
@@ -346,6 +375,106 @@ elseif ($Stage -eq 'v3t') {
         if ($updated -eq $text) { throw "control: no in-place early return in PlanDestination ($target)" }
         [System.IO.File]::WriteAllText($target, $updated, (New-Object System.Text.UTF8Encoding($false)))
         Write-Host 'CONTROL: made PlanDestination give an in-place row a copy destination' -ForegroundColor Yellow
+    }
+}
+elseif ($Stage -eq 'v3u') {
+    $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3u'
+    $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+        Join-Path $repoRoot 'artifacts\sfx\runs\v3u'
+    }
+
+    if ($BreakStartVolume) {
+        $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+            Join-Path $repoRoot 'artifacts\sfx\runs\v3u\control-start-volume'
+        }
+        $stageRoot = Join-Path $runRoot 'snapshot'
+        if (Test-Path -LiteralPath $stageRoot) { Remove-Item -LiteralPath $stageRoot -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'artifacts\sfx\stage-v3u\Assets') `
+            -Destination $stageRoot -Recurse -Force
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'artifacts\sfx\stage-v3u\mapping.md') `
+            -Destination $stageRoot -Force
+
+        $target = Join-Path $stageRoot 'Assets\01_Game\00_Framework\Audio\SfxService.cs'
+        $text = [System.IO.File]::ReadAllText($target)
+        $pattern = '(?m)^([ \t]*)_sources\[i\]\.volume = Mathf\.Clamp01\(volume01\);[ \t]*$'
+        $sites = [regex]::Matches($text, $pattern)
+        if ($sites.Count -ne 1) {
+            throw "control: expected exactly one SetLoopParams volume clamp in $target, found $($sites.Count)"
+        }
+        $updated = [regex]::Replace($text, $pattern, {
+            param($match)
+            $indent = $match.Groups[1].Value
+            $indent + '_sources[i].volume = Mathf.Clamp01(volume01);' + "`n" +
+                $indent + '_loopStartVolumes[i] = _sources[i].volume;'
+        })
+        if ($updated -eq $text) { throw "control: SetLoopParams volume clamp was not rewritten ($target)" }
+        [System.IO.File]::WriteAllText($target, $updated, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Host 'CONTROL: SetLoopParams also rewrites the recorded start volume' -ForegroundColor Yellow
+    }
+}
+elseif ($Stage -eq 'v3v') {
+    $stageRoot = Join-Path $repoRoot 'artifacts\sfx\stage-v3v'
+    $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+        Join-Path $repoRoot 'artifacts\sfx\runs\v3v'
+    }
+
+    if ($BreakImpactDefer -or $BreakFootstepListener -or $BreakUnknownCueId) {
+        $controlName = if ($BreakImpactDefer) { 'control-immediate-play' } elseif ($BreakFootstepListener) {
+            'control-no-footstep'
+        }
+        else {
+            'control-unknown-cue'
+        }
+        $runRoot = if ($runRootOverridePath) { $runRootOverridePath } else {
+            Join-Path $repoRoot ('artifacts\sfx\runs\v3v\' + $controlName)
+        }
+        $stageRoot = Join-Path $runRoot 'snapshot'
+        if (Test-Path -LiteralPath $stageRoot) { Remove-Item -LiteralPath $stageRoot -Recurse -Force }
+        New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'artifacts\sfx\stage-v3v\Assets') `
+            -Destination $stageRoot -Recurse -Force
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'artifacts\sfx\stage-v3v\mapping.md') `
+            -Destination $stageRoot -Force
+
+        if ($BreakImpactDefer) {
+            $target = Join-Path $stageRoot 'Assets\01_Game\00_Framework\Audio\Bridges\SfxGameplayBridge.Weapons.cs'
+            $text = [System.IO.File]::ReadAllText($target)
+            $updated = $text.Replace('ImpactVoice.Hit(gameEvent.Point, kind.Value);',
+                'ImpactVoice.PlayNow(gameEvent.Point, kind.Value);')
+            if ($updated -eq $text) { throw "control: no ImpactVoice.Hit call in $target" }
+            [System.IO.File]::WriteAllText($target, $updated, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host 'CONTROL: OnWeaponHit plays its own cue immediately again' -ForegroundColor Yellow
+        }
+        elseif ($BreakFootstepListener) {
+            $target = Join-Path $stageRoot 'Assets\01_Game\00_Framework\Audio\Bridges\SfxFootstepTracker.cs'
+            $text = [System.IO.File]::ReadAllText($target)
+            $updated = [regex]::Replace($text,
+                '(?m)^[ \t]*if \(listener != null\) listener\.OnFootstep\(point, ground, zombie\);[ \t]*\r?\n', '')
+            if ($updated -eq $text) { throw "control: no listener.OnFootstep call in $target" }
+            [System.IO.File]::WriteAllText($target, $updated, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host 'CONTROL: removed the footstep listener call' -ForegroundColor Yellow
+        }
+        else {
+            $target = Join-Path $stageRoot 'Assets\01_Game\00_Framework\Vfx\Generated\Resources\VfxSettings.asset'
+            $text = [System.IO.File]::ReadAllText($target)
+            $pattern = '(?m)^([ \t]*- Surface: 1\r?\n[ \t]*Class: 0\r?\n' +
+                '[ \t]*EffectKey: impact\.bullet\.concrete\r?\n' +
+                '[ \t]*DecalKey: decal\.hole\.concrete\r?\n' +
+                '[ \t]*SfxCue:[ \t]*)Bullet\.ImpactConcrete([ \t]*)$'
+            $sites = [regex]::Matches($text, $pattern)
+            if ($sites.Count -ne 1) {
+                throw "control: expected exactly one concrete SfxCue site in $target, found $($sites.Count)"
+            }
+
+            $updated = [regex]::Replace($text, $pattern, '${1}Explosion.Unknown${2}')
+            if ($updated -eq $text -or $updated -notmatch 'SfxCue: Explosion\.Unknown') {
+                throw "control: VfxSettings SfxCue value was not rewritten in $target"
+            }
+
+            [System.IO.File]::WriteAllText($target, $updated, (New-Object System.Text.UTF8Encoding($false)))
+            Write-Host 'CONTROL: changed one VfxSettings SfxCue value to Explosion.Unknown' -ForegroundColor Yellow
+        }
     }
 }
 elseif ($Stage -eq 'live') {
@@ -665,7 +794,7 @@ elseif ($Stage -eq 'v3k') {
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     $env:ZOMBERA_SFX_MAPPING = Join-Path $repoRoot 'artifacts\sfx\stage-v3k\mapping.md'
 }
-elseif ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h' -or $Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o' -or $Stage -eq 'v3p' -or $Stage -eq 'v3q' -or $Stage -eq 'v3r' -or $Stage -eq 'v3s' -or $Stage -eq 'v3t') {
+elseif ($Stage -eq 'v3d' -or $Stage -eq 'v3e' -or $Stage -eq 'v3f' -or $Stage -eq 'v3g' -or $Stage -eq 'v3h' -or $Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o' -or $Stage -eq 'v3p' -or $Stage -eq 'v3q' -or $Stage -eq 'v3r' -or $Stage -eq 'v3s' -or $Stage -eq 'v3t' -or $Stage -eq 'v3u' -or $Stage -eq 'v3v') {
     $env:ZOMBERA_SFX_MANIFEST = Join-Path $stageRoot 'Assets\Editor\Audio\sfx-manifest.json'
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     $env:ZOMBERA_SFX_MAPPING = Join-Path $stageRoot 'mapping.md'
@@ -762,8 +891,8 @@ foreach ($item in $projects) {
 # v3i/v3j/v3f-live/v3fj/live only: every AgentScripts\sfx\*.cs must still compile against these assemblies.
 $probeAllOk = $true
 $probeAllSummary = @()
-if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3k' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o' -or $Stage -eq 'v3p' -or $Stage -eq 'v3q' -or $Stage -eq 'v3r' -or $Stage -eq 'v3s' -or $Stage -eq 'v3t' -or $Stage -eq 'live' -or $Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
-    $probeSkip = if ($Stage -eq 'v3o' -or $Stage -eq 'v3q' -or $Stage -eq 'v3r' -or $Stage -eq 'v3s' -or $Stage -eq 'v3t') { @() } else { @('UiLootBuildSfxProbe.cs') }
+if ($Stage -eq 'v3i' -or $Stage -eq 'v3j' -or $Stage -eq 'v3k' -or $Stage -eq 'v3l' -or $Stage -eq 'v3m' -or $Stage -eq 'v3n' -or $Stage -eq 'v3o' -or $Stage -eq 'v3p' -or $Stage -eq 'v3q' -or $Stage -eq 'v3r' -or $Stage -eq 'v3s' -or $Stage -eq 'v3t' -or $Stage -eq 'v3u' -or $Stage -eq 'v3v' -or $Stage -eq 'live' -or $Stage -eq 'v3f-live' -or $Stage -eq 'v3fj') {
+    $probeSkip = if ($Stage -eq 'v3v') { @('FireCueProbe.cs') } elseif ($Stage -eq 'v3o' -or $Stage -eq 'v3q' -or $Stage -eq 'v3r' -or $Stage -eq 'v3s' -or $Stage -eq 'v3t' -or $Stage -eq 'v3u') { @() } else { @('UiLootBuildSfxProbe.cs') }
     $probeAll = Invoke-AgentSfxProbeAllBuilds $stageRoot $buildRoot (Join-Path $logRoot 'probeall') `
         $itemPickupEvent $probeSkip
     $probeAllOk = $probeAll.Ok
@@ -863,6 +992,79 @@ if ($BreakResolve) {
         exit 0
     }
     Write-Host 'CONTROL: DID NOT FAIL AS EXPECTED' -ForegroundColor Red
+    exit 1
+}
+
+if ($BreakStartVolume) {
+    $failText = if (Test-Path -LiteralPath $testLog) { Get-Content -LiteralPath $testLog -Raw } else { '' }
+    if ($buildsOk -and -not $testsOk -and $failed -eq 1 -and
+        $failText -match 'Service_SetLoopParamsDoesNotRewriteTheStartVolume') {
+        Write-Host 'CONTROL: FAIL AS EXPECTED - SetLoopParams rewrites the recorded start volume' -ForegroundColor Green
+        exit 0
+    }
+    Write-Host 'CONTROL: DID NOT FAIL AS EXPECTED' -ForegroundColor Red
+    exit 1
+}
+
+if ($BreakImpactDefer -or $BreakFootstepListener -or $BreakUnknownCueId) {
+    $failedNames = @()
+    if (Test-Path -LiteralPath $resultXml) {
+        $controlDoc = [xml](Get-Content -Path $resultXml -Raw)
+        $failedNames = @($controlDoc.SelectNodes("//*[local-name()='test-case']") |
+            Where-Object { $_.result -eq 'Failed' } | ForEach-Object { [string]$_.fullname })
+    }
+
+    if ($BreakImpactDefer) {
+        $expected = @(
+            'Zombera.Audio.Tests.SfxImpactVoiceTests.HitThenSink_PlaysOnlyTheSinkCue',
+            'Zombera.Audio.Tests.SfxImpactVoiceTests.SinkThenHit_PlaysOnlyTheSinkCue',
+            'Zombera.Audio.Tests.SfxImpactVoiceTests.HitAlone_PlaysItsOwnCueAfterTheFlush',
+            'Zombera.Audio.Tests.SfxImpactVoiceTests.SinkFarFromHit_PlaysTwoVoices',
+            'Zombera.Audio.Tests.SfxImpactVoiceTests.FullBuffer_NeverDropsAHit'
+        )
+        $actual = @($failedNames | Sort-Object)
+        $want = @($expected | Sort-Object)
+        $same = $actual.Count -eq $want.Count
+        if ($same) {
+            for ($i = 0; $i -lt $actual.Count; $i++) {
+                if ($actual[$i] -ne $want[$i]) { $same = $false; break }
+            }
+        }
+
+        if ($buildsOk -and -not $testsOk -and $same) {
+            Write-Host ('CONTROL: FAIL AS EXPECTED - immediate play fails only the named one-voice tests (' +
+                $actual.Count + ')') -ForegroundColor Green
+            exit 0
+        }
+        Write-Host ('CONTROL: DID NOT FAIL AS EXPECTED - failed=[' + ($actual -join '; ') + ']') `
+            -ForegroundColor Red
+        exit 1
+    }
+
+    if ($BreakUnknownCueId) {
+        $expectedName = 'Zombera.Audio.Tests.SfxImpactCueMapTests.VfxSettings_EveryCueIdMapsAsSpecified'
+        $failText = if (Test-Path -LiteralPath $testLog) { Get-Content -LiteralPath $testLog -Raw } else { '' }
+        $named = $failText -match 'non-empty VfxSettings cue id is not mapped: Explosion\.Unknown'
+        if ($buildsOk -and -not $testsOk -and $failed -eq 1 -and $failedNames.Count -eq 1 -and
+            $failedNames[0] -eq $expectedName -and $named) {
+            Write-Host ('CONTROL: FAIL AS EXPECTED - VfxSettings_EveryCueIdMapsAsSpecified names ' +
+                'Explosion.Unknown') -ForegroundColor Green
+            exit 0
+        }
+        Write-Host ('CONTROL: DID NOT FAIL AS EXPECTED - failed=[' + ($failedNames -join '; ') +
+            '] namedUnknown=' + $named) -ForegroundColor Red
+        exit 1
+    }
+
+    $expectedName = 'Zombera.Audio.Tests.SfxFootstepHookTests.Hook_NotifiesOncePerEmittedFootstep'
+    if ($buildsOk -and -not $testsOk -and $failed -eq 1 -and $failedNames.Count -eq 1 -and
+        $failedNames[0] -eq $expectedName) {
+        Write-Host 'CONTROL: FAIL AS EXPECTED - Hook_NotifiesOncePerEmittedFootstep sees no listener call' `
+            -ForegroundColor Green
+        exit 0
+    }
+    Write-Host ('CONTROL: DID NOT FAIL AS EXPECTED - failed=[' + ($failedNames -join '; ') + ']') `
+        -ForegroundColor Red
     exit 1
 }
 

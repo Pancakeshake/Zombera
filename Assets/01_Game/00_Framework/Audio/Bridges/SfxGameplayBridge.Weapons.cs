@@ -61,7 +61,11 @@ namespace Zombera.Audio
         private void OnWeaponHit(WeaponHitEvent gameEvent)
         {
             if (!GameplayActive()) return;
-            PlayWeaponCue(SfxWeaponCueSelector.SelectHit(gameEvent.HitUnit), gameEvent.Point);
+            var kind = SfxWeaponCueSelector.SelectHit(gameEvent.HitUnit);
+            if (!kind.HasValue) return;
+            // Held until LateUpdate: a same-frame VFX sink call replaces it with the surface cue, and an
+            // unconsumed hit still plays exactly once at the end of the frame.
+            ImpactVoice.Hit(gameEvent.Point, kind.Value);
         }
 
         private void OnWeaponReload(WeaponReloadEvent gameEvent)
