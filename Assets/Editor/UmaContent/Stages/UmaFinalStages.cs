@@ -13,6 +13,7 @@
 // the next domain reload unless ForceSave persists them. ItemSaveRegistry matters for the same class of
 // reason - the save system resolves items by itemId, and an unregistered item loads as null.
 
+using System;
 using System.Collections.Generic;
 using System.Text;
 using UMA;
@@ -151,16 +152,35 @@ namespace Zombera.Editor
 
         /// <summary>
         ///     Makes the three assets findable by name for the rest of this session. Register still owns persisting
-        ///     the index; this only removes the ordering trap, and EvilAddAsset is idempotent so the two agree.
+        ///     the index. EvilAddAsset is NOT idempotent - measured in the re-pilot, boots grew from 6 to 8
+        ///     entries per type - so an asset already indexed at the same path is skipped here. This stops new
+        ///     duplicates only; the existing ones wait for the compaction job.
         /// </summary>
         private static void EnsureIndexed(UmaContentContext context)
         {
             var indexer = UMAAssetIndexer.Instance;
             if (indexer == null) return;
 
-            if (context.Slot != null) indexer.EvilAddAsset(typeof(SlotDataAsset), context.Slot);
-            if (context.Overlay != null) indexer.EvilAddAsset(typeof(OverlayDataAsset), context.Overlay);
-            if (context.Recipe != null) indexer.EvilAddAsset(typeof(UMAWardrobeRecipe), context.Recipe);
+            AddIfNotIndexed(indexer, context.Slot, typeof(SlotDataAsset));
+            AddIfNotIndexed(indexer, context.Overlay, typeof(OverlayDataAsset));
+            AddIfNotIndexed(indexer, context.Recipe, typeof(UMAWardrobeRecipe));
+        }
+
+        /// <summary>
+        ///     EvilAddAsset always appends, so calling it twice for the same asset leaves two index entries.
+        ///     An entry counts as the same asset only when its indexed PATH matches; a same-named asset at a
+        ///     different path is a real duplicate the caller still has to see.
+        /// </summary>
+        internal static void AddIfNotIndexed(UMAAssetIndexer indexer, UnityEngine.Object asset, Type type)
+        {
+            if (asset == null) return;
+
+            var path = AssetDatabase.GetAssetPath(asset);
+            var existing = indexer.GetAssetItem(type, AssetItem.GetEvilName(asset));
+            if (existing != null && string.Equals(existing._Path, path, StringComparison.Ordinal))
+                return;
+
+            indexer.EvilAddAsset(type, asset);
         }
 
         private static GameObject ResolveVisualPrefab(UmaContentContext context)
@@ -220,20 +240,20 @@ namespace Zombera.Editor
 
             if (context.Slot != null)
             {
-                indexer.EvilAddAsset(typeof(SlotDataAsset), context.Slot);
+                UmaIconCaptureStage.AddIfNotIndexed(indexer, context.Slot, typeof(SlotDataAsset));
                 context.Line("indexed slot '" + context.Slot.slotName + "'");
             }
 
             if (context.Overlay != null)
             {
-                indexer.EvilAddAsset(typeof(OverlayDataAsset), context.Overlay);
+                UmaIconCaptureStage.AddIfNotIndexed(indexer, context.Overlay, typeof(OverlayDataAsset));
                 context.Line("indexed overlay '" + context.Overlay.overlayName + "'");
             }
 
             if (context.Recipe != null)
             {
                 // Also populates raceRecipes for this session, which is what makes SetSlot-by-name resolve.
-                indexer.EvilAddAsset(typeof(UMAWardrobeRecipe), context.Recipe);
+                UmaIconCaptureStage.AddIfNotIndexed(indexer, context.Recipe, typeof(UMAWardrobeRecipe));
                 context.Line("indexed recipe '" + context.Recipe.name + "'");
             }
 

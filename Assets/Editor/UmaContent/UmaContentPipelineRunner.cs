@@ -33,6 +33,7 @@ namespace Zombera.Editor
                 { UmaContentStageId.AlignBindPoses, new UmaAlignBindPosesStage() },
                 { UmaContentStageId.BuildOverlay, new UmaBuildOverlayStage() },
                 { UmaContentStageId.BuildRecipe, new UmaBuildRecipeStage() },
+                { UmaContentStageId.BuildBodyHide, new UmaBuildBodyHideStage() },
                 { UmaContentStageId.BuildItem, new UmaBuildItemStage() },
                 { UmaContentStageId.BuildWeaponItem, new UmaBuildWeaponItemStage() },
                 { UmaContentStageId.PrepMeshSource, new UmaPrepareMeshSourceStage() },

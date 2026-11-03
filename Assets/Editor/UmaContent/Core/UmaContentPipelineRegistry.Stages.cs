@@ -115,10 +115,19 @@ namespace Zombera.Editor
                     "Build UMAWardrobeRecipe",
                     new[] { UmaContentStageId.BuildOverlay, UmaContentStageId.AlignBindPoses }),
 
+                // BuildBodyHide sits between the recipe and the item: the recipe must exist before its
+                // MeshHideAssets can be replaced, and BuildItem must not run unless the hide read-back
+                // passed. Declaring it as a prerequisite of BuildItem also keeps it out of a run whose
+                // target is BuildRecipe itself.
+                new UmaContentStageDescriptor(
+                    UmaContentStageId.BuildBodyHide,
+                    "Build body-hide MeshHideAssets from the mask",
+                    new[] { UmaContentStageId.BuildRecipe }),
+
                 new UmaContentStageDescriptor(
                     UmaContentStageId.BuildItem,
                     "Build ItemDefinition + ArmorData",
-                    new[] { UmaContentStageId.BuildRecipe }),
+                    new[] { UmaContentStageId.BuildRecipe, UmaContentStageId.BuildBodyHide }),
 
                 // ---- weapon branch
                 new UmaContentStageDescriptor(
@@ -188,10 +197,12 @@ namespace Zombera.Editor
                 case UmaContentStageId.AlignBindPoses:
                     return kind == UmaContentKind.Clothing;
 
-                // Shared by BOTH garment families: whichever branch produced the slot, the overlay, recipe and
-                // item stages that follow are identical - so they are declared once and reached by dependency.
+                // Shared by BOTH garment families: whichever branch produced the slot, the overlay, recipe,
+                // body-hide and item stages that follow are identical - so they are declared once and reached
+                // by dependency.
                 case UmaContentStageId.BuildOverlay:
                 case UmaContentStageId.BuildRecipe:
+                case UmaContentStageId.BuildBodyHide:
                 case UmaContentStageId.BuildItem:
                     return kind == UmaContentKind.Clothing || kind == UmaContentKind.FittedGarment;
 

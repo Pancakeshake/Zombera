@@ -24,6 +24,7 @@ namespace Zombera.Editor
         AlignBindPoses,
         BuildOverlay,
         BuildRecipe,
+        BuildBodyHide,
         BuildItem,
 
         // Weapon family

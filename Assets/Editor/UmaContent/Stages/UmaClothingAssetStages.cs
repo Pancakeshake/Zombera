@@ -14,6 +14,7 @@
 //  * SetSlot(slotName, recipeName) matches on the asset FILE NAME, not DisplayValue.
 
 using System.Collections.Generic;
+using System.IO;
 using UMA;
 using UMA.CharacterSystem;
 using UnityEditor;
@@ -276,6 +277,11 @@ namespace Zombera.Editor
         ///     Resolves <c>Hides</c> to the race's ACTUAL base-recipe slot names. Hardcoding them would hide
         ///     nothing, silently, because the male and female base recipes name their slots differently.
         ///     The item name is passed through because the hide is PER ITEM - see <c>ItemsKeepingFeet</c>.
+        ///     <para>
+        ///     A slot the item's body-hide MASK covers is skipped: the mask hides individual triangles and
+        ///     leaves the rest of the slot visible, which is what keeps a pair of shorts' shins. BuildRecipe
+        ///     rewrites Hides on every run, so the skip has to happen here and not in stage ordering.
+        ///     </para>
         /// </summary>
         private static List<string> ResolveHides(
             string wardrobeSlot,
@@ -287,28 +293,75 @@ namespace Zombera.Editor
             if (fragments.Count == 0)
                 return hides;
 
+            var mask = TryReadMask(context);
+            var skipped = new HashSet<string>();
             for (var r = 0; r < compatibleRaces.Count; r++)
-            {
-                var race = compatibleRaces[r];
-                if (!UmaRaceSkeleton.TryLoad(race, out var skeleton, out _))
-                    continue;
+                AddRaceHides(compatibleRaces[r], fragments, mask, hides, skipped, context);
 
-                for (var f = 0; f < fragments.Count; f++)
-                {
-                    var matches = skeleton.FindBodySlots(fragments[f]);
-                    for (var m = 0; m < matches.Count; m++)
-                    {
-                        if (!hides.Contains(matches[m]))
-                            hides.Add(matches[m]);
-                    }
-                }
-            }
-
-            if (hides.Count == 0)
+            if (hides.Count == 0 && skipped.Count == 0)
                 context.Line("WARNING no base-recipe slot matched " + string.Join("/", fragments) +
                              "; the body will show through.");
 
             return hides;
+        }
+
+        private static void AddRaceHides(
+            string race,
+            IReadOnlyList<string> fragments,
+            UmaBodyHideMask mask,
+            List<string> hides,
+            HashSet<string> skipped,
+            UmaContentContext context)
+        {
+            if (!UmaRaceSkeleton.TryLoad(race, out var skeleton, out _))
+                return;
+
+            for (var f = 0; f < fragments.Count; f++)
+            {
+                var matches = skeleton.FindBodySlots(fragments[f]);
+                for (var m = 0; m < matches.Count; m++)
+                    AddHide(matches[m], mask, hides, skipped, context);
+            }
+        }
+
+        private static void AddHide(
+            string slotName,
+            UmaBodyHideMask mask,
+            List<string> hides,
+            HashSet<string> skipped,
+            UmaContentContext context)
+        {
+            if (mask != null && mask.Covers(slotName))
+            {
+                if (skipped.Add(slotName))
+                    context.Line("body hide: skip whole-slot " + slotName + " (the mask covers it)");
+                return;
+            }
+
+            if (!hides.Contains(slotName))
+                hides.Add(slotName);
+        }
+
+        /// <summary>
+        ///     Reads the item's mask for <see cref="ResolveHides" />. A missing file is normal - it means "no mask".
+        ///     A malformed one is reported and treated as absent; the BuildBodyHide stage will fail on it with a
+        ///     precise parse error, and this method must not fail a recipe build that has not reached that stage.
+        /// </summary>
+        private static UmaBodyHideMask TryReadMask(UmaContentContext context)
+        {
+            if (string.IsNullOrEmpty(context.ItemFolder))
+                return null;
+
+            var relative = UmaBodyHideMask.RelativePath(context.ItemFolder, context.ItemName);
+            var absolute = UmaFolderUtility.ToAbsolute(relative);
+            if (!File.Exists(absolute))
+                return null;
+
+            if (UmaBodyHideMask.TryRead(absolute, out var mask, out var error))
+                return mask;
+
+            context.Line("WARNING could not read " + relative + ": " + error + "; keeping whole-slot hides.");
+            return null;
         }
 
         /// <summary>

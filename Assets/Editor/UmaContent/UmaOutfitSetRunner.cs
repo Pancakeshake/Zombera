@@ -240,7 +240,7 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     Copies every model and its textures into the inbox.
+        ///     Copies every model, its textures and its body-hide mask into the inbox.
         ///     <para>
         ///     TEXTURES GO TO TWO PLACES, and that is not belt-and-braces. <c>UmaOverlayTextures
         ///     .ImportSourceTextures</c> reads the INBOX folder only when <c>MeshSourcePath</c> is set, and
@@ -250,6 +250,11 @@ namespace Zombera.Editor
         ///     overlay read <c>[0] _BaseMap &lt;- generated '&lt;Item&gt;_Albedo_Mask'</c> while the 2048²
         ///     authored camo maps sat unused in the inbox. Both folders are written here so neither path can
         ///     be the one that was missed.
+        ///     </para>
+        ///     <para>
+        ///     The body-hide mask follows the same two-folder rule for the same reason: the stage reads it
+        ///     from <c>&lt;ItemFolder&gt;/Model</c>, and a manifest run that left it in the inbox alone would
+        ///     make the item look listed-but-missing on the very next build.
         ///     </para>
         /// </summary>
         private static int Stage(List<OutfitRow> rows, StringBuilder report)
@@ -296,8 +301,13 @@ namespace Zombera.Editor
                     }
                 }
 
+                var bodyHide = UmaOutfitStaging.CopyBodyHide(
+                    row.TextureDirectory, row.Item, inboxFolder, absoluteModel);
+
                 report.AppendLine("staged " + row.Item + "  fbx=" + new FileInfo(absoluteInbox).Length
-                                  + " bytes  textures=" + textures + " (inbox + " + modelRelative + ")");
+                                  + " bytes  textures=" + textures + "  bodyhide="
+                                  + (bodyHide > 0 ? row.Item + UmaOutfitStaging.BodyHideSuffix : "(none)")
+                                  + "  (inbox + " + modelRelative + ")");
                 staged++;
             }
 
