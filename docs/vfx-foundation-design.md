@@ -17,6 +17,8 @@ those notes; re-check the line numbers before editing, because live moves fast.
 - **Packs are data providers.** A provider is a ScriptableObject that maps our effect keys to a pack's prefabs. A
   missing pack means missing prefab references, and resolution falls back to the next provider and in the end to our
   own effect. No pack's code is ever referenced by game code; gore adapters are define-gated (§5.3).
+- **Explosions v1 = Vefects Explosions** (imported; 66 Shuriken prefabs, 11 WAVs); lightning = Vefects Zap; the
+  DAVFX 6D seam is kept; muzzle stays on `WeaponVfxPool` (§6).
 - **The GPU is the limiter** (24.3 of 29.5 ms, §2). VFX gets **1.5 ms steady and 2.5 ms during a spike** at
   1080p, split by category, and enforced by counts, overdraw classes and LOD. A built-player slot measures it.
 - **Today:** the only first-party pools are `WeaponVfxPool` (procedural quads: muzzle, tracer, dust, blood) and
@@ -69,7 +71,7 @@ on its tick.
 | `Decal` (holes, scorch, footprints) | 96 ring | 12 | n/a | 0.15 ms | DBuffer; oldest recycled; fade past 40 m |
 | `Movement` (foot, hoof, wheel) | 24 | 6 | 0.15 | 0.1 ms | Near band only (≤ 25 m) |
 | `Fire` (fire chat) | 12 visible, 4 near-full | 2 | 0.5 | 0.4 ms | Priority classes from fire (§5.2) |
-| `Explosion` | 2 full + 4 simple | 2 | 1.2 (spike) | 1.0 ms spike | One 6D-lit full explosion at a time (§6.1) |
+| `Explosion` | 2 full + 4 simple | 2 | 1.2 (spike) | 1.0 ms spike | One large explosion in Near at a time (§6.1) |
 | `Building` (puff, sawdust, sparks, debris) | 12 | 3 | 0.2 | 0.1 ms | |
 | `Ambient` (motes, flies, steam, embers, columns) | 20 | 2 | 0.2 | 0.15 ms | Off at low quality |
 | `Water` (splash particles; shader ripples) | 8 + 16 ripple sources | 4 | 0.1 | 0.1 ms + shader | Ripple cost is inside the water pass |
@@ -409,9 +411,62 @@ Shuriken only; **no VFX Graph**.
   `Assembly-CSharp` and an adapter asmdef can't reference them; the adapter would then live in a plain folder under
   `Assets/03_ThirdParty-Adapters/` (Assembly-CSharp), calling into `Zombera.Core` contracts.
 
-## 6. Purchased packs (optional providers, none imported)
+## 6. Purchased packs (optional providers)
 
-### 6.1 Explosions: DAVFX "Realistic 6D Lighting Explosions Pack" (lead candidate, user preference)
+Imported by the user on 2026-11-03 (untracked, never modified, moved or committed by us): **Vefects Explosions VFX
+URP** and **Vefects Zap VFX URP**. War FX is not on disk yet; DAVFX 6D is not bought. Muzzle effects stay on
+weapons-guns' `WeaponVfxPool` until the user picks a muzzle pack.
+
+### 6.1 Explosions v1: Vefects "Explosions VFX URP" (imported, read from disk)
+
+`Assets/Vefects/Explosions VFX URP/` (552 files):
+
+- **66 Shuriken prefabs** (`ParticleSystem` in each, **no VFX Graph**) in 11 families under `Explosions VFX/<family>/Particles/`:
+  Artillery (Tiny/Small/–/Large), Black Body (Tiny/Small/–/Large, each with `_Aerial`), Gas Grenade (Small/–, `_Aerial`),
+  Gasoline (Tiny/Small/Medium/Large, `_Aerial`), Generic (Tiny/Small/–/Large, `_Aerial`), Grenade (–/Large, `_Aerial`),
+  Molotov (5: `_02`, `_Dark`, `_Aerial`, `_Aerial_Dark`), Sci-Fi electric (4 sizes, `_Aerial`), Thermite
+  (`_01/_02`, `_5s` and `_Looped`), Toxic Hellfire (Tiny/Small/Medium/Large, `_Fast`, `_Aerial`), Water (–/Big).
+- **Code:** two demo scripts only (`Demo/Resources/Scripts/SC_Vefects_Delete_After_Time.cs`, `SC_Vefects_Easy_Spawn.cs`);
+  the effect prefabs don't use them. Nothing to adapt: a pure `VfxPackProvider`.
+- **Shaders:** 24 URP `.shader` files (`Shared/Shaders/SH_Vefects_URP_VFX_Pyro_MV*` flipbooks with motion-vector
+  frame blending, `Thin_Smoke`, `Flash`, `Dirt_Debris`, `Sprite_Debris`, `Concrete`, `Fake_Decal`,
+  `Distortion_Mesh`, `Distortion_Shockwave`; Sci-Fi EMP and lightning; water splash and ring).
+- **Weight:** about 12.4 particle systems per prefab on average, 18 at most (Artillery). **59 of 66 prefabs carry a
+  `Light`**; **46 use the distortion shockwave materials** (they read the opaque texture, which is on in our URP
+  asset). Flipbooks: four 4096², three 2048²; most texture metas already import at max 2048.
+- **Includes what DAVFX lacked:** debris (24 FBX meshes + debris shaders), a scorch mark (`M_VFX_Scorch_Mark_01`, a
+  fake-decal mesh shader, not a URP `DecalProjector`), molotov, gasoline, gas cloud, thermite, water explosions.
+- **Sounds:** 11 WAVs in `Audio/WAV/` (one per family: Artillery, Black, Electric, Gas, Gasoline, Generic, Grenade,
+  Hellfire, Incendiary, Thermite, Water). No prefab has an `AudioSource`, so they go to SFX through
+  `SurfaceImpactTable`/explosion rows (`sfxCue`).
+
+How the provider uses it:
+
+| Our key | Near | Mid (40–100 m) | Far |
+|---|---|---|---|
+| `explosion.small` / `.medium` / `.large` | Generic `_Small` / – / `_Large` (Grenade for thrown) | same prefab, **stripped** | in-house flash + column |
+| `explosion.vehicle` | Gasoline `_Large` + in-house debris | stripped | column |
+| `molotov.burst` | Molotov (then fire chat's `Fire_Floor` handle) | stripped | none |
+| `gas.cloud`, `thermite`, `explosion.water`, `artillery` | Gas Grenade, Thermite `_5s`/`_Looped`, Water/`_Big`, Artillery | stripped | column / none |
+| `explosion.*.aerial` | the `_Aerial` variants (no ground dust or scorch) | stripped | flash |
+
+- **Stripped** = at prewarm, the pool makes a second instance set of the same prefab with the children that use
+  distortion materials and every `Light` disabled, and with emission rates ×0.5. Vefects ships no `_Simple`
+  explosion variants, so this stands in for one.
+- **Lights:** pack `Light` components are always disabled at prewarm. The director grants one budget light per
+  explosion (`ActiveCombat`, 0.4 s), so 59 pack lights can never stack.
+- **Distortion:** on only in the Near band and only when `VfxSettings.HeatHazeEnabled` (default off).
+- **Cap:** one Large/Artillery/Hellfire explosion in Near at a time; extra ones drop to stripped. That keeps the
+  draw count to about 18 systems in the worst case, inside the 1.0 ms spike budget (to measure, §7.3).
+- **Scorch:** the pack's fake-decal mesh is used as-is near; the decal ring writes an in-house URP scorch decal for
+  persistence past the effect's life.
+
+**Zap** (`Assets/Vefects/Zap VFX URP/`, 130 files): 7 Shuriken prefabs `VFX_Zap_01_Red` … `07_Black` (6 with a
+`Light`), shaders `SH_Vefects_Zap_URP`, `SH_Vefects_Extra_Particles_URP`, `SH_Vefects_Grid_01`, 5 WAVs (Big ×2,
+Medium ×2, Small). Keys: `electric.zap.<color>` (power system, traps), `lightning.strike` (white or blue, scaled,
+for storms). Same light rule.
+
+### 6.2 DAVFX "Realistic 6D Lighting Explosions Pack" (user preference; seam kept, not imported)
 
 What the store and publisher pages state (2026-11-03): **17 explosion effects**, a **custom 6D lighting shader**
 that reacts to scene lighting, motion vectors, heat-wave distortion, separate fire/smoke intensity and colour,
@@ -432,20 +487,17 @@ conflicts when it is installed next to the sister "Aerial Explosions" pack.
 2. **VFX Graph.** The foundation needs none. If the pack turns out to need `com.unity.visualeffectgraph`, adding
    it is a separate user decision (Q7): VFX Graph adds compute work on the GPU we're short of, and every other path
    here is Shuriken.
-3. **Gaps against our needs:** molotov (glass shatter + fire floor: in-house glass + fire chat's `Fire_Floor`),
-   gas can (explosion + fire floor), vehicle explosion (large explosion + in-house debris + fire chat's wreck fire),
-   **debris** (in-house mesh particles), **scorch decal** (in-house decal), **sounds** (not stated as included:
-   SFX chat). A second pack is needed only for special types (gas grenade cloud, thermite, water explosion):
-   Vefects Explosions covers those (Q7).
+3. **Gaps against our needs:** molotov, gas can, vehicle explosion, debris, scorch decal and sounds are not stated as
+   included. With Vefects Explosions imported (§6.1), all of these are covered. If DAVFX is bought later, it
+   becomes a higher-order provider for `explosion.small/medium/large` only, Vefects keeps the special types, and
+   the same one-full-at-a-time rule applies.
 
-### 6.2 Other candidates
+### 6.3 Other candidates
 
 | Pack | Plugs in as | Keys | Notes |
 |---|---|---|---|
-| Vefects "Explosions VFX – Unity URP" | `VfxPackProvider` | `explosion.*`, `molotov.burst`, `gas.cloud`, `thermite`, `explosion.water`, `artillery` | Second choice behind DAVFX; same vendor as our fire pack |
 | "Bullet Impact VFX and Bullet Hole Decals With Sounds" (Asset Store 70064) | `VfxPackProvider` + its clips in `SurfaceImpactTable.sfxCue` | `impact.bullet.<surface>`, `decal.hole.<surface>` | Map its surface list to `SurfaceKind`; clips go to SFX via the sound sink. Verify URP decals vs mesh quads on import |
-| War FX (free) | `VfxPackProvider` | `muzzle.*`, `impact.*`, `explosion.small` | Older pack: check its shaders are URP before mapping; non-URP materials are rejected by the validator |
-| Vefects Zap (free, lightning) | `VfxPackProvider` | `lightning.strike`, `electric.arc`, `electric.sparks` | Storm strikes (weather) and power-system sparks |
+| War FX (free; not on disk yet) | `VfxPackProvider` | `muzzle.*`, `impact.*`, `explosion.small` | Older pack: check its shaders are URP before mapping; the validator rejects non-URP materials. Muzzle stays on `WeaponVfxPool` until the user chooses |
 
 An import is the user's step (an editor action in a Queue slot); then the provider asset is filled in and the
 validator report checked. Nothing about a pack changes the API.
@@ -500,10 +552,10 @@ there is something to spawn. Integration in other chats' files comes after, by t
    (a new `SkillLeveledEvent`). *Rec: yes; each chat edits its own files once the API is live.*
 6. **GPU budget gate:** VFX ≤ 1.5 ms steady / ≤ 2.5 ms spike at 1080p in a built player, with the per-category caps
    in §2. *Rec: accept as the gate.*
-7. **Explosions:** DAVFX 6D as the lead (one full at a time, simple and far forms, heat distortion off, 2048 max
-   textures). If it needs VFX Graph, don't add the package without the user's go. Debris, scorch, molotov glass in-house;
-   sounds via SFX. Buy Vefects Explosions only if the user wants gas grenade, thermite or water explosions.
-   *Rec: DAVFX only for now.*
+7. **Explosions:** Vefects Explosions (imported, Shuriken) is the v1 provider: pack lights off and budget-granted,
+   distortion near-only behind the haze switch, a "stripped" mid variant, one large near at a time; its 11 WAVs go to
+   SFX. DAVFX 6D keeps a provider seam for `explosion.small/medium/large` if bought; adding VFX Graph would still
+   need the user's go. *Rec: Vefects for v1; no DAVFX purchase needed now.*
 8. **Bullet Impact pack 70064:** our procedural decal atlas and table cover all surfaces cheaply. *Rec: defer;
    reconsider after the user sees the in-house impacts.*
 9. **Infected tint:** a bake-time shader on baked twin materials (uma-zombie pipeline), not a runtime MPB, which
