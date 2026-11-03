@@ -13,7 +13,6 @@ using Zombera.Combat;
 using Zombera.Inventory;
 using Zombera.Systems.Digging;
 using Zombera.UI;
-using Zombera.Wanted.Host;
 
 #endregion
 
@@ -253,12 +252,12 @@ namespace Zombera.Systems
 
             member = unit.GetComponent<SquadMember>();
 
-            if (member == null && !PoliceOfficerTag.IsOfficer(unit)
-                && unit.Role is UnitRole.Player or UnitRole.SquadMember or UnitRole.Survivor)
+            // Clicking an unrecruited Survivor must not enlist it. Player and SquadMember units keep the
+            // old behaviour; police are excluded by the same policy the spawner uses.
+            if (member == null && UnitSquadEnlistment.ShouldEnlist(unit))
             {
-                member = unit.gameObject.AddComponent<SquadMember>();
-                member.RefreshReferences();
-                squadManager?.RegisterMember(member);
+                member = UnitSquadEnlistment.EnsureSquadMember(unit);
+                if (member != null) squadManager?.RegisterMember(member);
             }
 
             return member != null && member.IsAvailableForOrders();

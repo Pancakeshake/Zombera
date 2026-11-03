@@ -78,7 +78,11 @@ namespace Zombera.Characters
                 if (unit.Health != null && unit.Health.IsDead) continue;
 
                 if (PoliceOfficerTag.IsOfficer(unit)) continue;
-                if (unit.Role == UnitRole.SquadMember || unit.Role == UnitRole.Survivor)
+
+                // A population Survivor is not a squad candidate, even though the restore path may later
+                // adopt one as a fallback for an existing save. Counting it here made the bootstrap think
+                // the roster was already full and spawn zero squad members.
+                if (unit.Role == UnitRole.SquadMember)
                     count++;
             }
 

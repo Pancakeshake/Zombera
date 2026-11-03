@@ -4,7 +4,6 @@
 #region
 
 using Zombera.Systems;
-using Zombera.Wanted.Host;
 
 #endregion
 
@@ -14,18 +13,8 @@ namespace Zombera.Characters
     {
         private static SquadMember EnsureSquadMemberForControllableUnit(Unit unit)
         {
-            if (unit == null) return null;
-            if (PoliceOfficerTag.IsOfficer(unit)) return null;
-
-            if (unit.Role is not (UnitRole.Player or UnitRole.SquadMember or UnitRole.Survivor))
-                return null;
-
-            var squadMember = unit.GetComponent<SquadMember>();
-            if (squadMember == null)
-                squadMember = unit.gameObject.AddComponent<SquadMember>();
-
-            squadMember.RefreshReferences();
-            return squadMember;
+            // The role/police decision is SquadEnlistmentPolicy; see UnitSquadEnlistment.
+            return UnitSquadEnlistment.EnsureSquadMember(unit);
         }
 
         private bool IsControllableSquadUnit(Unit unit)
@@ -35,13 +24,11 @@ namespace Zombera.Characters
             // Spawn-time safety: allow the freshly spawned player to become controllable
             // even if IsAlive has not flipped true yet this frame.
             if (unit == SpawnedPlayer) return true;
-            if (PoliceOfficerTag.IsOfficer(unit)) return false;
-
             if (!unit.IsAlive) return false;
 
-            if (unit.GetComponent<SquadMember>() != null) return true;
-
-            return unit.Role is UnitRole.Player or UnitRole.SquadMember or UnitRole.Survivor;
+            // An unrecruited Survivor is not controllable squad. Recruitment promotes it to SquadMember,
+            // which is the only point it becomes eligible for input wiring and control swap.
+            return UnitSquadEnlistment.ShouldEnlist(unit);
         }
     }
 }

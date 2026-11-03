@@ -17,6 +17,8 @@ namespace Zombera.Systems
 
         private readonly List<Unit> _unitBuffer = new();
         private readonly HashSet<string> _savedSquadUnitIds = new();
+        private readonly List<SquadMemberSaveData> _pendingSquadOverflow = new();
+        private CoreEventBus _sessionStateBus;
 
         public void OnSave(GameSaveData saveData)
         {
@@ -48,13 +50,17 @@ namespace Zombera.Systems
                         CaptureUnitState(unit, saveData.player);
                         if (unit.Inventory != null) saveData.inventory = BuildInventorySaveData(unit.Inventory);
                         break;
-                    case UnitRole.SquadMember or UnitRole.Survivor when !PoliceOfficerTag.IsOfficer(unit):
+                    case UnitRole.SquadMember or UnitRole.Survivor when
+                        SquadEnlistmentPolicy.ShouldCaptureOnSave(
+                            UnitSquadEnlistment.ToEnlistmentRole(unit.Role),
+                            PoliceOfficerTag.IsOfficer(unit)):
                         TryCaptureSquadMember(unit, saveData, false);
                         break;
                 }
             }
 
             CaptureSquadMembersFromRoster(saveData, playerUnit);
+            MergePendingSquadOverflowForSave(saveData);
             CaptureFormationState(saveData);
 
             Debug.Log($"[PlayerSaveProvider] Saved player and {saveData.squad.Count} squad member(s).");
@@ -74,6 +80,64 @@ namespace Zombera.Systems
             RestorePlayerState(saveData);
             RestoreSquadState(saveData);
             RestoreFormationState(saveData);
+        }
+
+        private void MergePendingSquadOverflowForSave(GameSaveData saveData)
+        {
+            if (saveData == null || _pendingSquadOverflow.Count == 0) return;
+
+            saveData.squad = SquadOverflowRows.MergeForSave(
+                saveData.squad,
+                _pendingSquadOverflow,
+                static row => row != null ? row.unitId : null);
+
+            Debug.Log($"[PlayerSaveProvider] Wrote {_pendingSquadOverflow.Count} pending squad overflow row(s) back into the save.");
+        }
+
+        private void OnEnable()
+        {
+            TrySubscribeSessionStateEvents();
+        }
+
+        private void Start()
+        {
+            // The provider is auto-added during SaveManager.Initialize; retry once in case the bus appeared after
+            // OnEnable. The initial boot has no pending rows, so this only matters for later sessions.
+            TrySubscribeSessionStateEvents();
+        }
+
+        private void OnDisable()
+        {
+            if (_sessionStateBus == null) return;
+
+            _sessionStateBus.Unsubscribe<GameStateChangedEvent>(HandleGameStateChanged);
+            _sessionStateBus = null;
+        }
+
+        private void TrySubscribeSessionStateEvents()
+        {
+            if (_sessionStateBus != null) return;
+
+            _sessionStateBus = CoreEventBus.Instance;
+            _sessionStateBus?.Subscribe<GameStateChangedEvent>(HandleGameStateChanged);
+        }
+
+        private void HandleGameStateChanged(GameStateChangedEvent gameEvent)
+        {
+            // GameManager.StartNewGame (GameManager.Lifecycle.cs:307-343) is the first state change of a fresh
+            // session, and GameManager.LoadGame uses the same LoadingWorld transition. Pending rows belong to the
+            // session that produced them, so both paths clear them here; a load then replaces them in OnLoad.
+            if (gameEvent.NewState != GameState.LoadingWorld) return;
+
+            ClearPendingSquadOverflowForNewSession();
+        }
+
+        private void ClearPendingSquadOverflowForNewSession()
+        {
+            if (_pendingSquadOverflow.Count == 0) return;
+
+            Debug.Log($"[PlayerSaveProvider] Cleared {_pendingSquadOverflow.Count} pending squad overflow row(s) for the new session.");
+            _pendingSquadOverflow.Clear();
         }
 
         private static bool IsRestoringFromSaveSession()

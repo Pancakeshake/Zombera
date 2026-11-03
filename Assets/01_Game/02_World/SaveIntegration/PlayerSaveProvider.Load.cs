@@ -12,6 +12,8 @@ namespace Zombera.Systems
 {
     public sealed partial class PlayerSaveProvider
     {
+        private bool _warnedMissingSquadManagerForOverflow;
+
         // ──────────────────────────────────────────────
         //  Load: player + squad state restoration
         // ──────────────────────────────────────────────
@@ -50,136 +52,258 @@ namespace Zombera.Systems
 
         private void RestoreSquadState(GameSaveData saveData)
         {
-            if (unitManager == null || saveData.squad == null) return;
+            if (unitManager == null || saveData?.squad == null) return;
 
-            EnsureSquadRosterForLoad(saveData);
-            PreassignSquadUnitIdsForRestore(saveData);
+            var restoreRows = SplitSquadRowsForRestore(saveData.squad);
+            EnsureSquadRosterForLoad(restoreRows.Count);
+            var preassignedTargets = PreassignSquadUnitIdsForRestore(restoreRows);
 
+            var availableUnits = CollectRestoreCandidates();
             var unmatchedSaveData = new List<SquadMemberSaveData>();
-            var availableUnits = new List<Unit>();
 
-            var allUnits = unitManager.GetAllActiveUnits(_unitBuffer);
-            foreach (var unit in allUnits)
-            {
-                if (unit != null && !PoliceOfficerTag.IsOfficer(unit)
-                    && (unit.Role == UnitRole.SquadMember || unit.Role == UnitRole.Survivor))
-                {
-                    availableUnits.Add(unit);
-                }
-            }
+            var matchedCount = RestoreSquadBySavedId(restoreRows, availableUnits, unmatchedSaveData, preassignedTargets);
+            var fallbackCount = RestoreSquadByFallback(unmatchedSaveData, availableUnits, out var stillUnmatched);
 
-            int matchedCount = 0;
-            int fallbackCount = 0;
-
-            // First Pass: ID Matching
-            foreach (var memberData in saveData.squad)
-            {
-                var unit = availableUnits.FirstOrDefault(u => u.UnitId == memberData.unitId);
-                if (unit != null)
-                {
-                    ApplyUnitState(unit, memberData);
-                    AssignStableRestoreIdentity(unit, memberData.unitId);
-                    availableUnits.Remove(unit);
-                    matchedCount++;
-                }
-                else
-                {
-                    unmatchedSaveData.Add(memberData);
-                }
-            }
-
-            var stillUnmatched = new List<SquadMemberSaveData>(unmatchedSaveData);
-
-            // Second Pass: Deterministic Fallback Matching (Proximity + Role)
-            foreach (var memberData in unmatchedSaveData)
-            {
-                if (availableUnits.Count == 0) break;
-
-                Unit nearestUnit = null;
-                float minDistance = float.MaxValue;
-
-                var preferredRole = (UnitRole)memberData.squadRole;
-                var roleCandidates = new List<Unit>();
-                for (var i = 0; i < availableUnits.Count; i++)
-                {
-                    var candidate = availableUnits[i];
-                    if (candidate == null) continue;
-                    if (candidate.Role == preferredRole)
-                        roleCandidates.Add(candidate);
-                }
-
-                var candidates = roleCandidates.Count > 0 ? roleCandidates : availableUnits;
-
-                foreach (var unit in candidates)
-                {
-                    float dist = Vector3.Distance(unit.transform.position, memberData.position);
-                    if (dist < minDistance)
-                    {
-                        minDistance = dist;
-                        nearestUnit = unit;
-                    }
-                }
-
-                if (nearestUnit != null)
-                {
-                    ApplyUnitState(nearestUnit, memberData);
-                    AssignStableRestoreIdentity(nearestUnit, memberData.unitId);
-                    availableUnits.Remove(nearestUnit);
-                    stillUnmatched.Remove(memberData);
-                    fallbackCount++;
-                }
-            }
-
-            int finalUnmatchedCount = stillUnmatched.Count;
+            var finalUnmatchedCount = stillUnmatched.Count;
             Debug.Log($"[PlayerSaveProvider] Squad restore: {matchedCount} by ID, {fallbackCount} by role+proximity fallback. {finalUnmatchedCount} saved members were not restored.");
 
-            if (finalUnmatchedCount > 0)
-            {
-                for (var i = 0; i < stillUnmatched.Count; i++)
-                {
-                    var data = stillUnmatched[i];
-                    Debug.LogWarning($"[PlayerSaveProvider] Unmatched squad save entry: unitId='{data.unitId}', role={(UnitRole)data.squadRole}, position={data.position}.");
-                }
-            }
+            if (finalUnmatchedCount > 0) LogUnmatchedSquadEntries(stillUnmatched);
         }
 
-        private void PreassignSquadUnitIdsForRestore(GameSaveData saveData)
+        private List<SquadMemberSaveData> SplitSquadRowsForRestore(IReadOnlyList<SquadMemberSaveData> savedRows)
         {
-            if (unitManager == null || saveData?.squad == null || saveData.squad.Count == 0) return;
+            var split = SquadOverflowRows.Split(savedRows, ResolveSquadRestoreLimit(savedRows.Count));
 
+            // The overflow rows are the same objects; they are never spawned or restored, only written back on
+            // the next save. Replacing the list here also drops a previous save's pending rows.
+            _pendingSquadOverflow.Clear();
+            _pendingSquadOverflow.AddRange(split.Overflow);
+            LogSquadOverflowRows(split.Overflow);
+
+            return split.Restore;
+        }
+
+        private int ResolveSquadRestoreLimit(int rowCount)
+        {
+            if (SquadManager.Instance == null)
+            {
+                // No cap is known without the manager, so restoring every row is safer than guessing one.
+                if (!_warnedMissingSquadManagerForOverflow)
+                {
+                    _warnedMissingSquadManagerForOverflow = true;
+                    Debug.LogWarning("[PlayerSaveProvider] SquadManager.Instance is missing at load; restoring every saved squad row without a cap.");
+                }
+
+                return rowCount;
+            }
+
+            return Mathf.Max(0, SquadManager.Instance.EffectiveSquadCap - 1);
+        }
+
+        private static void LogSquadOverflowRows(IReadOnlyList<SquadMemberSaveData> overflowRows)
+        {
+            if (overflowRows == null || overflowRows.Count == 0) return;
+
+            for (var i = 0; i < overflowRows.Count; i++)
+            {
+                var data = overflowRows[i];
+                if (data == null) continue;
+
+                Debug.LogWarning($"[PlayerSaveProvider] Squad overflow row kept pending: unitId='{data.unitId}', squadRole={data.squadRole}, position={data.position}.");
+            }
+
+            Debug.Log($"[PlayerSaveProvider] Squad overflow: {overflowRows.Count} row(s) kept pending for the next save.");
+        }
+
+        private List<Unit> CollectRestoreCandidates()
+        {
             var candidates = new List<Unit>();
             var allUnits = unitManager.GetAllActiveUnits(_unitBuffer);
+
             for (var i = 0; i < allUnits.Count; i++)
             {
                 var unit = allUnits[i];
                 if (unit == null) continue;
-                if (unit.Role != UnitRole.SquadMember && unit.Role != UnitRole.Survivor) continue;
                 if (PoliceOfficerTag.IsOfficer(unit)) continue;
-                candidates.Add(unit);
+                if (unit.Role is UnitRole.SquadMember or UnitRole.Survivor) candidates.Add(unit);
             }
 
-            candidates.Sort(static (a, b) =>
-                string.CompareOrdinal(a != null ? a.name : string.Empty, b != null ? b.name : string.Empty));
+            return candidates;
+        }
 
-            var assignCount = Mathf.Min(candidates.Count, saveData.squad.Count);
-            for (var i = 0; i < assignCount; i++)
+        private int RestoreSquadBySavedId(
+            IReadOnlyList<SquadMemberSaveData> savedSquad,
+            List<Unit> availableUnits,
+            List<SquadMemberSaveData> unmatchedSaveData,
+            IReadOnlyDictionary<string, Unit> preassignedTargets)
+        {
+            var savedUnitIds = BuildSavedRowIds(savedSquad);
+            var claims = BuildRestoreIdUnits(availableUnits, null);
+            var decisions = SquadRestoreIdClaims<Unit>.Resolve(claims, savedUnitIds, preassignedTargets);
+            var matchedCount = 0;
+
+            for (var i = 0; i < savedSquad.Count; i++)
             {
-                var savedId = saveData.squad[i].unitId;
-                if (string.IsNullOrWhiteSpace(savedId)) continue;
-                AssignStableRestoreIdentity(candidates[i], savedId);
+                var memberData = savedSquad[i];
+                if (memberData == null) continue;
+
+                var unit = FindRestoreTarget(availableUnits, decisions[i], memberData.unitId);
+                if (unit == null)
+                {
+                    unmatchedSaveData.Add(memberData);
+                    continue;
+                }
+
+                ApplyUnitState(unit, memberData);
+                AssignStableRestoreIdentity(unit, memberData.unitId);
+                availableUnits.Remove(unit);
+                matchedCount++;
+            }
+
+            return matchedCount;
+        }
+
+        private static Unit FindAvailableUnitById(List<Unit> availableUnits, string savedUnitId)
+        {
+            if (string.IsNullOrWhiteSpace(savedUnitId)) return null;
+
+            for (var i = 0; i < availableUnits.Count; i++)
+            {
+                var unit = availableUnits[i];
+                if (unit != null && unit.UnitId == savedUnitId) return unit;
+            }
+
+            return null;
+        }
+
+        private int RestoreSquadByFallback(
+            List<SquadMemberSaveData> unmatchedSaveData,
+            List<Unit> availableUnits,
+            out List<SquadMemberSaveData> stillUnmatched)
+        {
+            stillUnmatched = new List<SquadMemberSaveData>(unmatchedSaveData);
+            var fallbackCount = 0;
+
+            foreach (var memberData in unmatchedSaveData)
+            {
+                // A row without an id cannot be enlisted as the restored unit; leave it unmatched rather
+                // than consuming a candidate and applying state that is not attached to a squad member.
+                if (memberData == null || string.IsNullOrWhiteSpace(memberData.unitId)) continue;
+
+                var ordered = SquadRestoreCandidatePolicy.OrderEligible(availableUnits, BuildRestoreCandidate);
+                if (ordered.Count == 0) break;
+
+                var unit = SelectFallbackUnit(ordered, memberData.position);
+                var isPopulationFallback = BuildRestoreCandidate(unit).Priority > 0;
+
+                ApplyUnitState(unit, memberData);
+                AssignStableRestoreIdentity(unit, memberData.unitId);
+                availableUnits.Remove(unit);
+                stillUnmatched.Remove(memberData);
+                fallbackCount++;
+
+                if (isPopulationFallback) LogPopulationSurvivorFallback(unit, memberData.unitId);
+            }
+
+            return fallbackCount;
+        }
+
+        private static Unit SelectFallbackUnit(List<Unit> orderedUnits, Vector3 savedPosition)
+        {
+            var bestUnit = orderedUnits[0];
+            var bestPriority = BuildRestoreCandidate(bestUnit).Priority;
+            var bestDistance = Vector3.Distance(bestUnit.transform.position, savedPosition);
+
+            for (var i = 1; i < orderedUnits.Count; i++)
+            {
+                var candidate = orderedUnits[i];
+                var candidateData = BuildRestoreCandidate(candidate);
+                if (candidateData.Priority != bestPriority) break;
+
+                var distance = Vector3.Distance(candidate.transform.position, savedPosition);
+                if (distance < bestDistance)
+                {
+                    bestUnit = candidate;
+                    bestDistance = distance;
+                }
+            }
+
+            return bestUnit;
+        }
+
+        private static void LogUnmatchedSquadEntries(IReadOnlyList<SquadMemberSaveData> stillUnmatched)
+        {
+            for (var i = 0; i < stillUnmatched.Count; i++)
+            {
+                var data = stillUnmatched[i];
+                Debug.LogWarning($"[PlayerSaveProvider] Unmatched squad save entry: unitId='{data.unitId}', role={(UnitRole)data.squadRole}, position={data.position}.");
             }
         }
 
-        private void EnsureSquadRosterForLoad(GameSaveData saveData)
+        private static SquadRestoreCandidate BuildRestoreCandidate(Unit unit)
         {
-            var requiredMembers = saveData?.squad != null ? saveData.squad.Count : 0;
-            if (requiredMembers <= 0) return;
+            return new SquadRestoreCandidate(
+                unit.name,
+                UnitSquadEnlistment.ToEnlistmentRole(unit.Role),
+                unit.Role == UnitRole.SquadMember,
+                unit.GetComponent<SurvivorController>() != null,
+                PoliceOfficerTag.IsOfficer(unit));
+        }
+
+        private static void LogPopulationSurvivorFallback(Unit unit, string savedUnitId)
+        {
+            Debug.LogWarning(
+                $"[PlayerSaveProvider] No spawned squad member left for saved row '{savedUnitId}'; " +
+                $"falling back to population survivor '{unit.name}'.");
+        }
+
+        private Dictionary<string, Unit> PreassignSquadUnitIdsForRestore(IReadOnlyList<SquadMemberSaveData> savedRows)
+        {
+            var preassignedTargets = new Dictionary<string, Unit>();
+            if (unitManager == null || savedRows == null || savedRows.Count == 0) return preassignedTargets;
+
+            var savedUnitIds = BuildSavedRowIds(savedRows);
+            var candidates = CollectRestoreCandidates();
+            var assignments = SquadRestoreCandidatePolicy.AssignSavedUnitIds(
+                candidates,
+                BuildRestoreCandidate,
+                savedUnitIds);
+
+            var assignedIds = new Dictionary<Unit, string>();
+            foreach (var assignment in assignments)
+            {
+                assignedIds[assignment.Item] = assignment.SavedUnitId;
+                preassignedTargets[assignment.SavedUnitId] = assignment.Item;
+            }
+
+            // The eviction must cover every active unit, not only the restore candidates. CollectRestoreCandidates
+            // holds _unitBuffer for this call, so the full list comes from a separate buffer.
+            var activeUnits = unitManager.GetAllActiveUnits(new List<Unit>());
+            var claims = BuildRestoreIdUnits(activeUnits, assignedIds);
+            var decisions = SquadRestoreIdClaims<Unit>.Resolve(claims, savedUnitIds, preassignedTargets);
+            EvictRestoreIdClaimants(decisions, activeUnits);
+
+            foreach (var assignment in assignments)
+            {
+                var isPopulationFallback = BuildRestoreCandidate(assignment.Item).Priority > 0;
+                AssignStableRestoreIdentity(assignment.Item, assignment.SavedUnitId);
+
+                if (isPopulationFallback)
+                    LogPopulationSurvivorFallback(assignment.Item, assignment.SavedUnitId);
+            }
+
+            return preassignedTargets;
+        }
+
+        private void EnsureSquadRosterForLoad(int restoreCount)
+        {
+            if (restoreCount <= 0) return;
 
             var spawner = FindFirstObjectByType<PlayerSpawner>();
             if (spawner != null)
             {
-                var ensured = spawner.EnsureLoadedSaveSquadMembers(requiredMembers);
-                Debug.Log($"[PlayerSaveProvider] Load restore requested squad roster bootstrap. SavedMembers={requiredMembers}, EnsuredMembers={ensured}.");
+                var ensured = spawner.EnsureLoadedSaveSquadMembers(restoreCount);
+                Debug.Log($"[PlayerSaveProvider] Load restore requested squad roster bootstrap. RestoreMembers={restoreCount}, EnsuredMembers={ensured}.");
             }
 
             unitManager.RefreshRegistry();
@@ -295,8 +419,10 @@ namespace Zombera.Systems
 
             unit.AssignUnitIdForRestore(savedUnitId);
 
-            if (unit.TryGetComponent(out SquadMember squadMember))
-                squadMember.AssignMemberIdForRestore(savedUnitId);
+            // Enlist exactly the units that receive a saved id. The restore fallback is allowed to adopt
+            // a population survivor, so this attaches the component even though the spawn sweep will not.
+            var squadMember = UnitSquadEnlistment.EnsureSquadMemberForRestore(unit);
+            squadMember?.AssignMemberIdForRestore(savedUnitId);
         }
 
         private static bool HasValidRotation(Quaternion rotation)
