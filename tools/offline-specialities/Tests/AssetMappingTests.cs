@@ -27,6 +27,10 @@ namespace Zombera.Specialities.Tests
             { "Katana_WeaponData", UnitStatKey.Blades },
             { "Fire_Axe_WeaponData", UnitStatKey.Blades },
             { "SledgeHammer_WeaponData", UnitStatKey.Blunt },
+            { "Machete_WeaponData", UnitStatKey.Blades },
+            { "SpikedBat_WeaponData", UnitStatKey.Blunt },
+            // Authored as a Blade (b91be5e61), so it pays Blades. Decided 2026-11-03: it stays on Blades until Polearms (key 31) is built, then moves to it - follow-up F1 in the specialities plan (artifacts/combat-specialities/PLAN.md).
+            { "Spear_WeaponData", UnitStatKey.Blades },
             { "FryingPan_WeaponData", UnitStatKey.Melee },
             { "Pool_cue_WeaponData", UnitStatKey.Melee }
         };

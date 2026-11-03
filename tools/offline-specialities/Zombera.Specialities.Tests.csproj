@@ -69,6 +69,27 @@
     </Compile>
   </ItemGroup>
 
+  <ItemGroup Label="Core.Population (real)">
+    <Compile Include="..\..\Assets\01_Game\00_Framework\Core\Population\PersonStatKeys.cs">
+      <Link>Linked\Population\PersonStatKeys.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\00_Framework\Core\Population\PersonSkillBlock.cs">
+      <Link>Linked\Population\PersonSkillBlock.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\00_Framework\Core\Population\PersonSkills.cs">
+      <Link>Linked\Population\PersonSkills.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\00_Framework\Core\Population\PersonBackground.cs">
+      <Link>Linked\Population\PersonBackground.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\00_Framework\Core\Population\PersonBackgrounds.cs">
+      <Link>Linked\Population\PersonBackgrounds.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Assets\01_Game\00_Framework\Core\Population\PersonSeed.cs">
+      <Link>Linked\Population\PersonSeed.cs</Link>
+    </Compile>
+  </ItemGroup>
+
   <ItemGroup Label="Combat.Core (real)">
     <Compile Include="..\..\Assets\01_Game\05_Combat\Core\CombatSpecialityMap.cs">
       <Link>Linked\Combat\CombatSpecialityMap.cs</Link>

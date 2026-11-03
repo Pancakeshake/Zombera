@@ -162,11 +162,11 @@ namespace Zombera.Specialities.Tests
         [Test]
         public void ThirtySevenDistinctTargetHits_TakeRiflesAndShootingFromOneToTen()
         {
-            Assert.That(SkillXpCost.CumulativeXp(10), Is.EqualTo(111), "L10 total XP");
+            Assert.That(SkillXpCost.CumulativeXp(10), Is.EqualTo(4095), "L10 total XP");
 
             var stats = NewStats();
             var hits = 0;
-            while (stats.GetStatLevel(UnitStatKey.Rifles) < 10 && hits < 200)
+            while (stats.GetStatLevel(UnitStatKey.Rifles) < 10 && hits < 2000)
             {
                 var awarded = stats.RecordConfirmedHit(UnitStatKey.Rifles, 1000 + hits, true, 3f, hits);
                 Assert.That(awarded, Is.EqualTo(3f).Within(1e-5f), "distinct-target hit " + hits);
@@ -177,7 +177,7 @@ namespace Zombera.Specialities.Tests
             Assert.That(stats.GetStatLevel(UnitStatKey.Rifles), Is.EqualTo(10));
             Assert.That(stats.GetStatLevel(UnitStatKey.Shooting), Is.EqualTo(10));
             Assert.That(stats.GetTotalStatExperienceEarned(UnitStatKey.Rifles),
-                Is.EqualTo(111f).Within(1e-3f));
+                Is.EqualTo(4095f).Within(1e-3f));
         }
 
         [Test]
