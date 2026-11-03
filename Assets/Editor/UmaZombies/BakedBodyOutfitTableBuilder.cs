@@ -118,7 +118,8 @@ namespace Zombera.Editor
 
             table.SetEntries(entries);
             EditorUtility.SetDirty(table);
-            AssetDatabase.SaveAssets();
+            // Scoped save: a project-wide SaveAssets() would flush other sessions' dirty assets in the shared editor.
+            AssetDatabase.SaveAssetIfDirty(table);
         }
 
         private static void EnsureTableFolder()

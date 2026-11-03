@@ -120,7 +120,8 @@ namespace Zombera.Editor
 
             serialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(catalog);
-            AssetDatabase.SaveAssets();
+            // Scoped save: a project-wide SaveAssets() would flush other sessions' dirty assets in the shared editor.
+            AssetDatabase.SaveAssetIfDirty(catalog);
 
             return "catalog " + (created ? "created" : "updated") +
                    " entries=" + added.ToString(CultureInfo.InvariantCulture) +

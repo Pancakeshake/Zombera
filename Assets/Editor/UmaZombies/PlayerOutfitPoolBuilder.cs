@@ -135,7 +135,8 @@ namespace Zombera.Editor
 
             pool.SetEntries(entries);
             EditorUtility.SetDirty(pool);
-            AssetDatabase.SaveAssets();
+            // Scoped save: a project-wide SaveAssets() would flush other sessions' dirty assets in the shared editor.
+            AssetDatabase.SaveAssetIfDirty(pool);
         }
 
         private static void EnsurePoolFolder()
