@@ -194,65 +194,44 @@ namespace Zombera.Editor
         ///     The cell edge a planner-built segment separates.
         /// </summary>
         /// <remarks>
-        ///     AlongX pieces are placed by <c>TryAddNorthBoundary</c> at
-        ///     <c>(ix * CellSize, 0, iz * CellSize + CellSize * 0.5)</c> and alongZ pieces by
-        ///     <c>TryAddEastBoundary</c> at <c>(ix * CellSize + CellSize * 0.5, 0, iz * CellSize)</c>, so the
-        ///     cell indices come straight back out of those expressions.
+        ///     Delegates to <c>SeamCellPair</c>, the planner's own derivation, so the ledger keys the edge the
+        ///     planner actually built. AlongX pieces sit on a z seam at <c>(ix * CellSize, iz * CellSize +
+        ///     CellSize * 0.5)</c> and alongZ pieces on an x seam at <c>(ix * CellSize + CellSize * 0.5, iz *
+        ///     CellSize)</c>; the hand-copied expressions here happened to be right while the wall side was
+        ///     not, which is why the ledger disagreed with the pass it was reporting on.
         /// </remarks>
         private static string EdgeKeyOfSegment(WallSegment segment)
         {
             var alongX = Mathf.Abs((segment.Rotation * Vector3.right).x) > 0.5f;
-            var p = segment.Position;
-
-            if (alongX)
-            {
-                var ix = Mathf.RoundToInt(p.x / CellSize);
-                var iz = Mathf.RoundToInt((p.z - CellSize * 0.5f) / CellSize);
-                return EdgeKey(ix, iz, ix, iz + 1);
-            }
-
-            {
-                var ix = Mathf.RoundToInt((p.x - CellSize * 0.5f) / CellSize);
-                var iz = Mathf.RoundToInt(p.z / CellSize);
-                return EdgeKey(ix, iz, ix + 1, iz);
-            }
+            SeamCellPair(segment.Position, alongX, 0, out var a, out var b);
+            return EdgeKey(a.x, a.z, b.x, b.z);
         }
 
         /// <summary>
         ///     The cell edges a planner-built arch span covers.
         /// </summary>
         /// <remarks>
-        ///     THE NON-ADVANCING AXIS MUST USE THE SAME EXPRESSION AS <see cref="EdgeKeyOfSegment"/>, and it
-        ///     did not: this read <c>(p.x - CellSize * 0.5f)</c> where the wall form reads <c>p.x</c>, so every
-        ///     span was keyed one cell off the seam it stands on. MEASURED on a generated 5x6 — the
-        ///     <c>Kitchen|Dining</c> span is placed at <c>(9, 7.5)</c> with tiles at x = 7.5 and 10.5 on z = 7.45,
-        ///     squarely on the seam between the two rooms' volumes (both <c>x[7.5..13.5]</c>), yet the shifted
-        ///     form keyed it to cells 3-4 instead of 4-5. The real seam then looked uncovered and the ledger
-        ///     printed <c>unplannedEdge Kitchen(4,2) | Dining(4,3)</c> — an "open side" on a boundary carrying a
+        ///     THE SAME DERIVATION AS <see cref="EdgeKeyOfSegment"/>, through <c>SeamCellPair</c> with the tile
+        ///     index as the run offset. This used to carry its own copy and read <c>(p.x - CellSize * 0.5f)</c>
+        ///     on the non-advancing axis where the wall form read <c>p.x</c>, so every span was keyed one cell
+        ///     off the seam it stands on. MEASURED on a generated 5x6 — the <c>Kitchen|Dining</c> span is
+        ///     placed at <c>(9, 7.5)</c> with tiles at x = 7.5 and 10.5 on z = 7.45, squarely on the seam
+        ///     between the two rooms' volumes (both <c>x[7.5..13.5]</c>), yet the shifted form keyed it to
+        ///     cells 3-4 instead of 4-5. The real seam then looked uncovered and the ledger printed
+        ///     <c>unplannedEdge Kitchen(4,2) | Dining(4,3)</c> — an "open side" on a boundary carrying a
         ///     two-tile arch. That phantom repeated on every house, and it is why repairs aimed at those
         ///     reports changed nothing visible.
-        ///     </remarks>
+        /// </remarks>
         private static void AddSpanEdges(ArchSpan span, HashSet<string> into)
         {
             if (span.Tiles <= 0) return;
 
-            var alongZ = Mathf.Abs((span.Rotation * Vector3.right).z) > 0.5f;
-            var p = span.Position;
+            var alongX = Mathf.Abs((span.Rotation * Vector3.right).x) > 0.5f;
 
             for (var t = 0; t < span.Tiles; t++)
             {
-                if (alongZ)
-                {
-                    var ix = Mathf.RoundToInt((p.x - CellSize * 0.5f) / CellSize);
-                    var iz = Mathf.RoundToInt(p.z / CellSize) + t;
-                    into.Add(EdgeKey(ix, iz, ix + 1, iz));
-                }
-                else
-                {
-                    var ix = Mathf.RoundToInt(p.x / CellSize);
-                    var iz = Mathf.RoundToInt((p.z - CellSize * 0.5f) / CellSize) + t;
-                    into.Add(EdgeKey(ix, iz, ix, iz + 1));
-                }
+                SeamCellPair(span.Position, alongX, t, out var a, out var b);
+                into.Add(EdgeKey(a.x, a.z, b.x, b.z));
             }
         }
 

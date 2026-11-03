@@ -257,10 +257,10 @@ namespace Zombera.Editor
 
         /// <summary>The number of arch tiles a span puts on one cell edge.</summary>
         /// <remarks>
-        ///     Mirrors <c>PlaceArchSpan</c> exactly, including the half-tile shift: a span's origin is the
-        ///     CENTRE of its first wall, which sits on the boundary seam, so the run it covers starts half a
-        ///     tile back from that origin. Omitting the shift here reported a covered edge as bare — the
-        ///     first run of this diagnostic put a phantom hole on Hallway(1,4)|Kitchen(1,5).
+        ///     Delegates to <c>SeamCellPair</c> with the tile index as the run offset, so the diagnostic reads
+        ///     the same edge the drop-under-arch pass and the ledger use. It used to mirror <c>PlaceArchSpan</c>
+        ///     with its own half-tile shift; that agreed with neither and put a phantom hole on
+        ///     Hallway(1,4)|Kitchen(1,5).
         /// </remarks>
         private static int ArchTilesOnEdge(List<ArchSpan> spans, int ax, int az, int bx, int bz)
         {
@@ -271,30 +271,13 @@ namespace Zombera.Editor
             {
                 if (span.Tiles <= 0) continue;
 
-                var alongZ = Mathf.Abs((span.Rotation * Vector3.right).z) > 0.5f;
-
-                // span.Position is the first wall's centre; its leading edge is half a tile earlier.
-                var originX = span.Position.x - (alongZ ? CellSize * 0.5f : 0f);
-                var originZ = span.Position.z - (alongZ ? 0f : CellSize * 0.5f);
+                var alongX = Mathf.Abs((span.Rotation * Vector3.right).x) > 0.5f;
 
                 for (var t = 0; t < span.Tiles; t++)
                 {
-                    int sx, sz, ex, ez;
-                    if (alongZ)
-                    {
-                        var ix = Mathf.RoundToInt(originX / CellSize);
-                        var iz = Mathf.RoundToInt(originZ / CellSize) + t;
-                        sx = ix; sz = iz; ex = ix + 1; ez = iz;
-                    }
-                    else
-                    {
-                        var ix = Mathf.RoundToInt(originX / CellSize) + t;
-                        var iz = Mathf.RoundToInt(originZ / CellSize);
-                        sx = ix; sz = iz; ex = ix; ez = iz + 1;
-                    }
-
-                    if (sx == ax && sz == az && ex == bx && ez == bz
-                        || sx == bx && sz == bz && ex == ax && ez == az)
+                    SeamCellPair(span.Position, alongX, t, out var a, out var b);
+                    if (a == (ax, az) && b == (bx, bz)
+                        || a == (bx, bz) && b == (ax, az))
                     {
                         count++;
                         break;

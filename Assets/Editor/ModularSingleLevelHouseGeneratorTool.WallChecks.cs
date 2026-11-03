@@ -52,22 +52,19 @@ namespace Zombera.Editor
             {
                 var planned = walls[i];
                 var segment = planned.Segment;
-                var alongZ = AxisOf(segment.Rotation) == WallRunAxis.AlongZ;
+                var alongX = AxisOf(segment.Rotation) == WallRunAxis.AlongX;
 
-                var seam = Mathf.RoundToInt((alongZ ? segment.Position.x : segment.Position.z) / CellSize);
+                // THE SAME DERIVATION the planner builds from. The old code re-read the seam with
+                // RoundToInt(coord / CellSize) and the run axis with FloorToInt, so at seam 1.5 it produced
+                // cells (-1,0) and (0,0) — a phantom "perimeter" piece — and a 0.05-pulled centre could
+                // floor into the neighbouring row. This pass is a report, so the geometry was never
+                // affected; the report was.
+                SeamCellPair(segment.Position, alongX, 0, out var cellA, out var cellB);
+                var seam = alongX ? cellA.z : cellA.x;
+                var cell = alongX ? cellA.x : cellA.z;
 
-                // FLOOR, not round: a wall's span is one cell centred on (n + 0.5) * CellSize, so cell
-                // n's centre is at 1.5 when CellSize is 3 — and RoundToInt(1.5 / 3) is 2, one row past
-                // the wall. Rounding here put every check one cell out of step.
-                var spanCentre = alongZ ? segment.Position.z : segment.Position.x;
-                var cell = Mathf.FloorToInt(spanCentre / CellSize);
-
-                // A wall sits ON a seam, so the two cells it separates are the ones either side of it.
-                var cellA = alongZ ? new Vector2Int(seam - 1, cell) : new Vector2Int(cell, seam - 1);
-                var cellB = alongZ ? new Vector2Int(seam, cell) : new Vector2Int(cell, seam);
-
-                var inA = CellInsideGrid(cellA, gridW, gridD);
-                var inB = CellInsideGrid(cellB, gridW, gridD);
+                var inA = CellInsideGrid(new Vector2Int(cellA.x, cellA.z), gridW, gridD);
+                var inB = CellInsideGrid(new Vector2Int(cellB.x, cellB.z), gridW, gridD);
 
                 // Outside the footprint: the pair is a room and open ground. Interior walls belong
                 // between two rooms, so this is the perimeter case.
@@ -76,16 +73,16 @@ namespace Zombera.Editor
                     perimeter++;
                     report.Append("  [perimeter] ").Append(Name(planned, i))
                         .Append(" seam=").Append(seam).Append(" cell=").Append(cell)
-                        .Append(" cellA=(").Append(cellA.x).Append(',').Append(cellA.y).Append(") inA=").Append(inA)
-                        .Append(" cellB=(").Append(cellB.x).Append(',').Append(cellB.y).Append(") inB=").Append(inB)
+                        .Append(" cellA=(").Append(cellA.x).Append(',').Append(cellA.z).Append(") inA=").Append(inA)
+                        .Append(" cellB=(").Append(cellB.x).Append(',').Append(cellB.z).Append(") inB=").Append(inB)
                         .Append(" grid=").Append(gridW).Append('x').Append(gridD)
-                        .Append(" axis=").Append(alongZ ? "AlongZ" : "AlongX")
+                        .Append(" axis=").Append(alongX ? "AlongX" : "AlongZ")
                         .Append('\n');
                     continue;
                 }
 
-                var roomA = roomAt[cellA.x, cellA.y];
-                var roomB = roomAt[cellB.x, cellB.y];
+                var roomA = roomAt[cellA.x, cellA.z];
+                var roomB = roomAt[cellB.x, cellB.z];
 
                 if (roomA < 0 || roomB < 0)
                     continue;
@@ -95,7 +92,7 @@ namespace Zombera.Editor
                     oneRoom++;
                     report.Append("  [one room] ").Append(Name(planned, i))
                         .Append(" separates room ").Append(roomA).Append(" from itself at ")
-                        .Append(alongZ ? "x=" : "z=").Append((seam * CellSize).ToString("F1"))
+                        .Append(alongX ? "z=" : "x=").Append(((seam + 0.5f) * CellSize).ToString("F1"))
                         .Append('\n');
                     continue;
                 }
@@ -109,7 +106,7 @@ namespace Zombera.Editor
                 report.Append("  [pair] ").Append(Name(planned, i))
                     .Append(" is declared ").Append(planned.RoomA).Append('-').Append(planned.RoomB)
                     .Append(" but the grid has ").Append(roomA).Append('-').Append(roomB)
-                    .Append(" at ").Append(alongZ ? "x=" : "z=").Append((seam * CellSize).ToString("F1"))
+                    .Append(" at ").Append(alongX ? "z=" : "x=").Append(((seam + 0.5f) * CellSize).ToString("F1"))
                     .Append('\n');
             }
 

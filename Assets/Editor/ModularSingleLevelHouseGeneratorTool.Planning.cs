@@ -2542,10 +2542,11 @@ namespace Zombera.Editor
         ///     </para>
         ///     <para>
         ///     A span's origin is the CENTRE of its first wall, and the pieces in a span sit one per cell at
-        ///     cell centres, so the tile cells come straight back out by rounding — the SAME convention
-        ///     <c>TryWallCellPair</c> uses. These two drifting apart is what produced a phantom
-        ///     "doorway under an arch" on one building and a phantom missing bedroom wall on another in the
-        ///     same run, so they now share one rule rather than each carrying a copy.
+        ///     cell centres, so the tile cells come straight back out through <c>SeamCellPair</c> — the SAME
+        ///     derivation <c>TryWallCellPair</c> uses, with the tile index as the run offset. These two
+        ///     drifting apart is what produced a phantom "doorway under an arch" on one building and a
+        ///     phantom missing bedroom wall on another in the same run, so they now share one rule rather
+        ///     than each carrying a copy.
         ///     </para>
         /// </remarks>
         private static HashSet<((int x, int z) a, (int x, int z) b)> CoveredCellEdges(List<ArchSpan> spans)
@@ -2555,23 +2556,11 @@ namespace Zombera.Editor
 
             foreach (var span in spans)
             {
-                var alongZ = AxisOf(span.Rotation) == WallRunAxis.AlongZ;
-
-                // THE SAME EXPRESSION TryWallCellPair USES — see the note there. A span's origin is the centre
-                // of its first wall piece, which sits ON A SEAM, so the cell it names is the one on the low
-                // side of that seam: `SnapToCellIndex(coord - CellSize*0.5f)`.
-                //
-                // `RoundToInt(coord / CellSize)` was here and disagreed with the wall side at exact half-cell
-                // coordinates, which is precisely where every seam sits. MEASURED on a 4-column footprint: the
-                // seam at x = 4.5 became column 2, whose pair is column 3 — off the grid — so the covered edge
-                // never matched the wall that needed dropping and both pieces shipped.
-                var ix = SnapToCellIndex(span.Position.x - CellSize * 0.5f);
-                var iz = SnapToCellIndex(span.Position.z - CellSize * 0.5f);
+                var alongX = AxisOf(span.Rotation) == WallRunAxis.AlongX;
 
                 for (var t = 0; t < span.Tiles; t++)
                 {
-                    var a = alongZ ? (ix, iz + t) : (ix + t, iz);
-                    var b = alongZ ? (ix + 1, iz + t) : (ix + t, iz + 1);
+                    SeamCellPair(span.Position, alongX, t, out var a, out var b);
                     covered.Add(Order(a, b));
                 }
             }
@@ -2992,12 +2981,9 @@ namespace Zombera.Editor
             if (doorCells == null) return;
 
             var alongX = AxisOf(segment.Rotation) == WallRunAxis.AlongX;
-            var pos = segment.Position;
-            var ix = SnapToCellIndex(pos.x - CellSize * 0.5f);
-            var iz = SnapToCellIndex(pos.z - CellSize * 0.5f);
-
-            AddCell(doorCells, ix, iz);
-            AddCell(doorCells, alongX ? ix : ix + 1, alongX ? iz + 1 : iz);
+            SeamCellPair(segment.Position, alongX, 0, out var a, out var b);
+            AddCell(doorCells, a.x, a.z);
+            AddCell(doorCells, b.x, b.z);
         }
 
         /// <summary>
@@ -3018,66 +3004,76 @@ namespace Zombera.Editor
             TryWallCellPair(width, depth, wall.Segment, out a, out b);
 
         /// <summary>
-        ///     The two cells a wall segment separates, or false when it is off-grid.
+        ///     The two cells a piece standing on a seam separates, advanced <paramref name="runOffset" />
+        ///     cells along the wall: the cell on the seam's LOW side, then the one on its high side.
         /// </summary>
         /// <remarks>
         ///     <para>
-        ///     THE ONE DERIVATION, shared by the wall planner, the restore pass, the drop-under-arch pass and
-        ///     the ledger's per-edge report. It takes a <c>WallSegment</c> rather than a
-        ///     <c>PlannedInteriorWallSegment</c> so the reporting side can call it without inventing a room
-        ///     pair to wrap a segment in — a second copy of this is exactly how the ledger came to disagree
-        ///     with the pass it was reporting on.
+        ///     THE ONE DERIVATION. The wall planner, the restore pass, the drop-under-arch pass, the arch
+        ///     coverage set, the doorway-cell recorders, the ledger and the diagnostics all call this. A
+        ///     second copy is exactly how the wall side and the arch side came to name different pairs for
+        ///     the same opening.
         ///     </para>
         ///     <para>
         ///     THE CELL CONVENTION, measured off shipped <c>RoomVolume</c> bounds. Cell (ix, iz) spans
         ///     <c>x[3ix-1.5 .. 3ix+1.5]</c> and <c>z[3iz-1.5 .. 3iz+1.5]</c> — a 3x5 footprint covers
-        ///     x[-1.5..7.5] in three columns, so column centres are 0, 3, 6 and the region starts half a cell
-        ///     below zero. A piece therefore names its cell with <c>floor((coord + CellSize/2) / CellSize)</c>
-        ///     on BOTH axes.
+        ///     x[-1.5..7.5] in three columns, so column centres are 0, 3, 6. An interior piece sits on the
+        ///     SEAM between two cells, half a cell ABOVE the low cell's centre, so
+        ///     <c>RoundToInt((coord - CellSize*0.5f) / CellSize)</c> names the low cell: x = 4.5 is the seam
+        ///     between columns 1 and 2 and returns 1; x = 10.5 returns 3. The ±0.05 thickness pull does not
+        ///     survive it — 4.45 and 4.55 both return 1, because the pull is far short of the half cell.
         ///     </para>
         ///     <para>
-        ///     This previously read <c>RoundToInt(coord / CellSize)</c> with no half-cell term, justified by
-        ///     perimeter pieces sitting at x = 0, 3, 6 … . That is true of PERIMETER pieces, which sit on cell
-        ///     CENTRES, but interior pieces sit on the SEAM between two cells — x = 4.5 is the LivingRoom /
-        ///     Kitchen seam on a 3x5. Rounding put it on column 3 of a three-column grid, so the pair was out
-        ///     of bounds, the edge never entered <c>blocked</c>, and <c>FloodRooms</c> walked through a solid
-        ///     wall. MEASURED on a shipped 3x5 whose Bathroom is walled on both of its seams: three of nine
-        ///     walls resolved to nothing, the reachability repair reported 5/5 rooms reached, and the Bathroom
-        ///     shipped with no door while the ledger read <c>req3=OK</c>. Roundedness was never what defeated
-        ///     the 0.05 thickness pull; the half-cell term is, because 4.45 and 4.55 both floor to the same
-        ///     seam once the offset is applied.
+        ///     THE RUN AXIS IS A CELL CENTRE, not a seam: its coordinate is 0, 3, 6 … (or 0.05 off it), so it
+        ///     takes <c>RoundToInt(coord / CellSize)</c> with NO half-cell term. The old code applied the
+        ///     seam expression on BOTH axes, which collapsed row pairs: z = 0 and z = 3 both became 0, then
+        ///     3 and 9 both became 2, so two different rows shared one pair. MEASURED on the shipped
+        ///     `Residential_2_Floor_House_6x4_2` save — the seam at x = 10.5 logged edges (2,0)-(3,0) and
+        ///     (2,2)-(3,2) for rows 0/1/2/3 instead of (3,0)-(4,0) … (3,3)-(4,3), the reachability flood
+        ///     reported 14/14, and the strip the seam walls off shipped sealed.
         ///     </para>
         /// </remarks>
+        private static void SeamCellPair(
+            Vector3 position, bool alongX, int runOffset,
+            out (int x, int z) a, out (int x, int z) b)
+        {
+            var seamCoord = alongX ? position.z : position.x;
+            var runCoord = alongX ? position.x : position.z;
+            var axis = alongX ? HouseSeamAxis.AlongX : HouseSeamAxis.AlongZ;
+
+            // The derivation itself lives in HouseSeamCells so the tests can pin its rounding.
+            HouseSeamCells.Pair(axis, seamCoord, runCoord + runOffset * CellSize, CellSize, out a, out b);
+        }
+
+        /// <summary>
+        ///     The two cells a wall segment separates, or false when either is off-grid.
+        /// </summary>
+        /// <remarks>
+        ///     Delegates to <c>SeamCellPair</c> so the wall side, the arch side, the restore pass and the
+        ///     ledger cannot drift apart. It takes a <c>WallSegment</c> rather than a
+        ///     <c>PlannedInteriorWallSegment</c> so the reporting side can call it without inventing a room
+        ///     pair to wrap a segment in.
+        /// </remarks>
+        private static bool TrySeamCellPair(
+            int width, int depth, Vector3 position, bool alongX,
+            out (int x, int z) a, out (int x, int z) b)
+        {
+            SeamCellPair(position, alongX, 0, out a, out b);
+
+            var aOk = a.x >= 0 && a.x < width && a.z >= 0 && a.z < depth;
+            var bOk = b.x >= 0 && b.x < width && b.z >= 0 && b.z < depth;
+            return aOk && bOk;
+        }
+
+        /// <summary>
+        ///     The two cells a wall segment separates, or false when it is off-grid.
+        /// </summary>
         private static bool TryWallCellPair(
             int width, int depth, WallSegment segment,
             out (int x, int z) a, out (int x, int z) b)
         {
             var alongX = AxisOf(segment.Rotation) == WallRunAxis.AlongX;
-            var pos = segment.Position;
-
-            // THIS EXPRESSION IS DUPLICATED IN CoveredCellEdges AND THE TWO MUST STAY IDENTICAL.
-            //
-            // A seam piece sits at a cell BOUNDARY and names the cell on its low side: on a 3-column
-            // footprint the LivingRoom|Hallway seam is x = 4.5, between columns 1 and 2, so it names column 1.
-            // `SnapToCellIndex(coord - CellSize*0.5f)` produces exactly that.
-            //
-            // `RoundToInt(coord / CellSize)` LOOKS equivalent and is not: at x = 4.5 it rounds 1.5 up to 2,
-            // putting the piece in column 2 and its pair at column 3 — off the edge of a 3-wide grid. The
-            // bounds check below then returns false, the piece is skipped, and it is never dropped from an
-            // arch-covered edge. MEASURED, and this is the doubling-up report: the fresh 3x3 shipped
-            // `IntWall_Door_0_1` AND `IntWall_DoorFrame_0_1` on the same seams as `Arch_0_1_00_00`, so one
-            // opening carried an arch and a door together. The hand-corrected building had that door removed.
-            var ix = SnapToCellIndex(pos.x - CellSize * 0.5f);
-            var iz = SnapToCellIndex(pos.z - CellSize * 0.5f);
-
-            // A row seam (AlongX) separates the row below from the row above; a column seam (AlongZ)
-            // separates the column to its west from the one to its east.
-            a = alongX ? (ix, iz - 1) : (ix - 1, iz);
-            b = alongX ? (ix, iz) : (ix, iz);
-
-            var aOk = a.x >= 0 && a.x < width && a.z >= 0 && a.z < depth;
-            var bOk = b.x >= 0 && b.x < width && b.z >= 0 && b.z < depth;
-            return aOk && bOk;
+            return TrySeamCellPair(width, depth, segment.Position, alongX, out a, out b);
         }
 
         /// <summary>
@@ -3254,33 +3250,18 @@ namespace Zombera.Editor
         ///     Derived from the SEGMENT's own rotation and position — the same convention
         ///     <c>IsSegmentFacingRoom</c> uses — and deliberately not from the placed piece, which is pulled
         ///     0.05 toward the footprint centre and butted against its collinear neighbours, so it measures
-        ///     off its own seam. The coordinates are rounded to the cell grid for the same reason: a seam
-        ///     at 4.5 can arrive as 4.45, which rounds into the neighbouring row.
+        ///     off its own seam. <c>SeamCellPair</c> tolerates that pull on the seam axis and rounds the run
+        ///     axis from the cell centre; a seam at 4.5 can arrive as 4.45 or 4.55 and both name the same
+        ///     pair.
         /// </remarks>
         private static void RecordDoorwayCell(InteriorWallSegment segment, HashSet<(int ix, int iz)> doorCells)
         {
             if (doorCells == null) return;
 
             var alongX = AxisOf(segment.Segment.Rotation) == WallRunAxis.AlongX;
-            var pos = segment.Segment.Position;
-            var ix = SnapToCellIndex(pos.x - CellSize * 0.5f);
-            var iz = SnapToCellIndex(pos.z - CellSize * 0.5f);
-
-            AddCell(doorCells, ix, iz);
-            AddCell(doorCells, alongX ? ix : ix + 1, alongX ? iz + 1 : iz);
-        }
-
-        /// <summary>
-        ///     Rounds a piece coordinate back to the cell index the planner placed. Snapping to the nearest
-        ///     half cell first is what undoes the 0.05 thickness pull: a run coordinate of 12.5 or 12.45
-        ///     both return cell 4, where dividing by 3 directly would put 12.45 in cell 4 and 12.5 in cell 4
-        ///     only by luck of the rounding mode.
-        /// </summary>
-        private static int SnapToCellIndex(float coordinate)
-        {
-            var halfCells = Mathf.Round(coordinate / (CellSize * 0.5f));
-            var snapped = halfCells * CellSize * 0.5f;
-            return Mathf.RoundToInt(snapped / CellSize);
+            SeamCellPair(segment.Segment.Position, alongX, 0, out var a, out var b);
+            AddCell(doorCells, a.x, a.z);
+            AddCell(doorCells, b.x, b.z);
         }
 
         private static void AddCell(HashSet<(int ix, int iz)> cells, int ix, int iz)

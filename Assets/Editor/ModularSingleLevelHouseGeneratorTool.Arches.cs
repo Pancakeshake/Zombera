@@ -97,26 +97,18 @@ namespace Zombera.Editor
                 return false;
 
             var alongX = AxisOf(wall.Segment.Rotation) == WallRunAxis.AlongX;
-            var seam = alongX ? wall.Segment.Position.z : wall.Segment.Position.x;
-            var along = alongX ? wall.Segment.Position.x : wall.Segment.Position.z;
+            SeamCellPair(wall.Segment.Position, alongX, 0, out var a, out var b);
 
-            var seamCoord = SnapToGridLine(seam);
-            var runIndex = SnapToCellCentre(along);
-
-            var lo = Mathf.RoundToInt((seamCoord - CellSize * 0.5f) / CellSize);
-            var hi = Mathf.RoundToInt((seamCoord + CellSize * 0.5f) / CellSize);
-
-            return IsPrivateCell(alongX ? (runIndex, lo) : (lo, runIndex), roomAt, rooms) ||
-                   IsPrivateCell(alongX ? (runIndex, hi) : (hi, runIndex), roomAt, rooms);
+            return IsPrivateCell(a, roomAt, rooms) || IsPrivateCell(b, roomAt, rooms);
         }
 
         /// <summary>
         ///     The two rooms a segment ACTUALLY sits between, read from the cell-ownership grid.
         /// </summary>
         /// <remarks>
-        ///     Performs the same snap <see cref="HasPrivateNeighbour" /> uses, for the same reason: a segment's
-        ///     position carries the 0.05 thickness pull, so a wall on the seam at z = 4.5 measures 4.45.
-        ///     Returns (-1,-1) when the grid does not match or either cell is unowned.
+        ///     Uses <c>SeamCellPair</c>, the same derivation the wall planner uses, so the 0.05 thickness pull
+        ///     on a seam at z = 4.5 cannot shift the row read. Returns (-1,-1) when the grid does not match or
+        ///     either cell is unowned.
         /// </remarks>
         private static (int a, int b) RoomsAcrossSegment(
             PlannedInteriorWallSegment wall, int[,] roomAt, int width, int depth)
@@ -125,39 +117,15 @@ namespace Zombera.Editor
                 return (-1, -1);
 
             var alongX = AxisOf(wall.Segment.Rotation) == WallRunAxis.AlongX;
-            var seam = alongX ? wall.Segment.Position.z : wall.Segment.Position.x;
-            var along = alongX ? wall.Segment.Position.x : wall.Segment.Position.z;
+            SeamCellPair(wall.Segment.Position, alongX, 0, out var a, out var b);
 
-            var seamCoord = SnapToGridLine(seam);
-            var runIndex = SnapToCellCentre(along);
-
-            var lo = Mathf.RoundToInt((seamCoord - CellSize * 0.5f) / CellSize);
-            var hi = Mathf.RoundToInt((seamCoord + CellSize * 0.5f) / CellSize);
-
-            var cellA = alongX ? (runIndex, lo) : (lo, runIndex);
-            var cellB = alongX ? (runIndex, hi) : (hi, runIndex);
-
-            if (cellA.Item1 < 0 || cellA.Item1 >= width || cellA.Item2 < 0 || cellA.Item2 >= depth)
+            if (a.Item1 < 0 || a.Item1 >= width || a.Item2 < 0 || a.Item2 >= depth)
                 return (-1, -1);
-            if (cellB.Item1 < 0 || cellB.Item1 >= width || cellB.Item2 < 0 || cellB.Item2 >= depth)
+            if (b.Item1 < 0 || b.Item1 >= width || b.Item2 < 0 || b.Item2 >= depth)
                 return (-1, -1);
 
-            return (roomAt[cellA.Item1, cellA.Item2], roomAt[cellB.Item1, cellB.Item2]);
+            return (roomAt[a.Item1, a.Item2], roomAt[b.Item1, b.Item2]);
         }
-
-        /// <summary>
-        ///     Snaps a seam coordinate (which sits ON a cell boundary) to the nearest cell boundary,
-        ///     recovering the plan's value from a position carrying a sub-cell thickness pull.
-        /// </summary>
-        private static float SnapToGridLine(float coordinate)
-        {
-            var halfCells = Mathf.Round(coordinate / (CellSize * 0.5f));
-            return halfCells * CellSize * 0.5f;
-        }
-
-        /// <summary>Snaps a run coordinate to the nearest cell index, so a pull cannot shift the row read.</summary>
-        private static int SnapToCellCentre(float coordinate) =>
-            Mathf.RoundToInt(SnapToGridLine(coordinate) / CellSize);
 
         private static bool IsPrivateCell((int ix, int iz) cell, int[,] roomAt, List<RoomRegion> rooms)
         {
