@@ -238,15 +238,13 @@ namespace Zombera.World.Economy.UI
 
         private void RefreshTotals()
         {
-            _yoursTotal.text = "$" + Mathf.RoundToInt((float)_session.ValueToNpc)
-                .ToString(CultureInfo.InvariantCulture);
-            _theirsTotal.text = "$" + Mathf.CeilToInt((float)_session.ValueFromNpc)
-                .ToString(CultureInfo.InvariantCulture);
+            _yoursTotal.text = "$" + CashFormat.Compact(Mathf.RoundToInt((float)_session.ValueToNpc));
+            _theirsTotal.text = "$" + CashFormat.Compact(Mathf.CeilToInt((float)_session.ValueFromNpc));
         }
 
         private void RefreshCashRows()
         {
-            _playerCashAmount.text = CashQuantity(0).ToString(CultureInfo.InvariantCulture);
+            _playerCashAmount.text = CashFormat.Compact(CashQuantity(0));
             _npcCashAmount.text = CashQuantity(1).ToString(CultureInfo.InvariantCulture);
         }
 
