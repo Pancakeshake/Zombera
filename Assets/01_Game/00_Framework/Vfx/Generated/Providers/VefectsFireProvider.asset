@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b1efa6ddceb44d6a8b9cdcf584994074, type: 3}
+  m_Name: VefectsFireProvider
+  m_EditorClassIdentifier: Zombera.Vfx::Zombera.Vfx.Runtime.VfxPackProvider
+  providerId: VefectsFire
+  definitions:
+  - {fileID: 11400000, guid: 1bf441d2202f9c442a5ef325e714e9d8, type: 2}
+  - {fileID: 11400000, guid: dc624203abceacd4eb3a61aca4809ea5, type: 2}
+  - {fileID: 11400000, guid: cd8dff5e2ca2abc4698f7aa068dfaa21, type: 2}
+  - {fileID: 11400000, guid: 1eea1059b504ed9449ebd654e1951878, type: 2}
+  - {fileID: 11400000, guid: 89360e6404bee0048a184f37dc184dd4, type: 2}
+  - {fileID: 11400000, guid: b868d010ce37ab04596fbc384f384a87, type: 2}
+  - {fileID: 11400000, guid: 17aa586043cfe494dbcc507be7a1b623, type: 2}
+  - {fileID: 11400000, guid: fb95021bb8b580149a513eebc5e6569b, type: 2}

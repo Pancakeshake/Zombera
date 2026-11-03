@@ -35,6 +35,7 @@ namespace Zombera.Vfx.Runtime
             _terrainCache.Clear();
             _ripples.Clear();
             FlushFades();
+            ClearDustMotesHandle();
             _lodCursor = 0;
         }
 

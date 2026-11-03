@@ -35,6 +35,7 @@ namespace Zombera.Vfx.Runtime
             definition = null;
             if (_keys == null) return false;
 
+            var knownKey = false;
             if (definitions != null)
             {
                 for (var i = 0; i < definitions.Length; i++)
@@ -42,12 +43,16 @@ namespace Zombera.Vfx.Runtime
                     var candidate = definitions[i];
                     if (candidate == null) continue;
                     if (candidate.ResolveKey(_keys).Id != key.Id) continue;
+                    knownKey = true;
                     if (!candidate.HasPrefab(band)) continue;
                     definition = candidate;
                     return true;
                 }
             }
 
+            // A key that exists but has no prefab for this band is a real LOD miss (for example a Far-only
+            // column): returning the generic fallback here would shadow the Far prefab for Near/Mid requests.
+            if (knownKey) return false;
             if (fallback == null || !fallback.HasPrefab(band)) return false;
             definition = fallback;
             return true;

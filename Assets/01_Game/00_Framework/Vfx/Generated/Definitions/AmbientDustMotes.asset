@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e62ad1676e2a4bcda5a16ee770c186fb, type: 3}
+  m_Name: AmbientDustMotes
+  m_EditorClassIdentifier: Zombera.Vfx::Zombera.Vfx.Runtime.VfxEffectDefinition
+  keyId: ambient.dust_motes
+  nearPrefab: {fileID: 3797342747832024958, guid: 703aca66f92ad6e4d8b0c57669cd47f4, type: 3}
+  midPrefab: {fileID: 2564152774546461559, guid: b674cce7255259c439c846b15303854c, type: 3}
+  farPrefab: {fileID: 0}
+  category: 8
+  overdraw: 0
+  prewarm: 8
+  max: 150
+  longLived: 1
+  nearDistance: 25
+  midDistance: 60
+  farDistance: 150

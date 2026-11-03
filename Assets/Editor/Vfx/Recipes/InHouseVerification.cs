@@ -6,9 +6,11 @@ using Zombera.Vfx.Runtime;
 
 namespace Zombera.Vfx.Editor
 {
-    /// <summary>Re-imports every generated asset and fails Generate on any mismatch with catalog/rows.</summary>
+    /// <summary>Re-imports every generated asset and fails Generate on any mismatch with catalog/rows/pack.</summary>
     public static class InHouseVerification
     {
+        private const string PackAssetRoot = "Assets/Vefects/";
+
         public static void Verify(InHouseAssetSet set, List<string> failures)
         {
             VerifyCatalogKeys(failures);
@@ -17,8 +19,9 @@ namespace Zombera.Vfx.Editor
             VerifyPrefabs(definitions, failures);
             var provider = Reload<InHouseProvider>(VfxRecipeUtility.ProviderPath, failures);
             VerifyProvider(provider, definitions, failures);
+            var fire = VerifyFire(failures);
             var settings = Reload<VfxSettings>(VfxRecipeUtility.SettingsPath, failures);
-            VerifySettings(settings, provider, set.Rows, definitions, failures);
+            VerifySettings(settings, provider, fire, set.Rows, definitions, failures);
         }
 
         private static void VerifyCatalogKeys(List<string> failures)
@@ -36,8 +39,7 @@ namespace Zombera.Vfx.Editor
             var definitions = new VfxEffectDefinition[InHouseCatalog.All.Length];
             for (var i = 0; i < definitions.Length; i++)
             {
-                var path = DefinitionPath(InHouseCatalog.All[i]);
-                definitions[i] = Reload<VfxEffectDefinition>(path, failures);
+                definitions[i] = Reload<VfxEffectDefinition>(DefinitionPath(InHouseCatalog.All[i]), failures);
             }
 
             return definitions;
@@ -74,10 +76,42 @@ namespace Zombera.Vfx.Editor
                 var definition = definitions[i];
                 var effect = InHouseCatalog.All[i];
                 if (definition == null) continue;
-                if (definition.NearPrefab == null) failures.Add(effect.Name + ": nearPrefab is null");
-                if (effect.HasMid && definition.MidPrefab == null) failures.Add(effect.Name + ": midPrefab is null");
-                if (effect.HasFar && definition.FarPrefab == null) failures.Add(effect.Name + ": farPrefab is null");
+                if (definition.LongLived != effect.LongLived)
+                    failures.Add(effect.Name + ": longLived flag differs from the catalog");
+                VerifyPrefabBands(definition, effect, failures);
+                if (effect.LongLived) VerifyLoop(definition, effect.Name, failures);
             }
+        }
+
+        private static void VerifyPrefabBands(
+            VfxEffectDefinition definition,
+            InHouseEffect effect,
+            List<string> failures)
+        {
+            if (effect.FarOnly)
+            {
+                if (definition.NearPrefab != null || definition.MidPrefab != null)
+                    failures.Add(effect.Name + ": far-only definition has a near/mid prefab");
+                if (definition.FarPrefab == null) failures.Add(effect.Name + ": farPrefab is null");
+                return;
+            }
+
+            if (definition.NearPrefab == null) failures.Add(effect.Name + ": nearPrefab is null");
+            if (effect.HasMid && definition.MidPrefab == null) failures.Add(effect.Name + ": midPrefab is null");
+            if (effect.HasFar && definition.FarPrefab == null) failures.Add(effect.Name + ": farPrefab is null");
+        }
+
+        private static void VerifyLoop(VfxEffectDefinition definition, string name, List<string> failures)
+        {
+            VerifyLoopPrefab(definition.NearPrefab, name + " near", failures);
+            VerifyLoopPrefab(definition.MidPrefab, name + " mid", failures);
+            VerifyLoopPrefab(definition.FarPrefab, name + " far", failures);
+        }
+
+        private static void VerifyLoopPrefab(GameObject prefab, string label, List<string> failures)
+        {
+            if (prefab == null || HasLoopingSystem(prefab)) return;
+            failures.Add("long-lived: " + label + " has no looping ParticleSystem");
         }
 
         private static void VerifyProvider(
@@ -86,6 +120,7 @@ namespace Zombera.Vfx.Editor
             List<string> failures)
         {
             if (provider == null) return;
+            if (provider.Fallback != null) failures.Add("provider: in-house must not carry a fallback");
             var listed = provider.Definitions;
             if (listed == null || listed.Length != definitions.Length)
             {
@@ -102,9 +137,66 @@ namespace Zombera.Vfx.Editor
             }
         }
 
+        private static VfxPackProvider VerifyFire(List<string> failures)
+        {
+            if (!VefectsFireProviderBuilder.PackExists()) return null;
+            var provider = Reload<VfxPackProvider>(VfxRecipeUtility.FireProviderPath, failures);
+            if (provider == null) return null;
+
+            var listed = provider.Definitions;
+            if (listed == null || listed.Length != VefectsFireCatalog.All.Length)
+            {
+                failures.Add("fire provider: expected " + VefectsFireCatalog.All.Length + " definitions, found " +
+                             (listed == null ? 0 : listed.Length));
+            }
+
+            for (var i = 0; i < VefectsFireCatalog.All.Length; i++)
+            {
+                var entry = VefectsFireCatalog.All[i];
+                var definition = FindDefinition(listed, entry.KeyId);
+                if (definition == null)
+                {
+                    failures.Add("fire provider: missing " + entry.KeyId);
+                    continue;
+                }
+
+                VerifyFireDefinition(definition, entry, failures);
+            }
+
+            return provider;
+        }
+
+        private static void VerifyFireDefinition(
+            VfxEffectDefinition definition,
+            VefectsFireEntry entry,
+            List<string> failures)
+        {
+            if (definition.Category != VfxCategory.Fire) failures.Add(entry.KeyId + ": category is not Fire");
+            if (definition.Overdraw != entry.Overdraw) failures.Add(entry.KeyId + ": overdraw differs from the table");
+            if (!definition.LongLived) failures.Add(entry.KeyId + ": longLived is false");
+            VerifyPackPrefab(definition.NearPrefab, entry.KeyId, "near", failures);
+            VerifyPackPrefab(definition.MidPrefab, entry.KeyId, "mid", failures);
+            if (definition.FarPrefab != null) failures.Add(entry.KeyId + ": farPrefab must be null");
+        }
+
+        private static void VerifyPackPrefab(GameObject prefab, string key, string band, List<string> failures)
+        {
+            if (prefab == null)
+            {
+                failures.Add(key + ": " + band + "Prefab is null");
+                return;
+            }
+
+            if (!AssetDatabase.GetAssetPath(prefab).StartsWith(PackAssetRoot, StringComparison.Ordinal))
+                failures.Add(key + ": " + band + "Prefab is not a pack asset");
+            if (HasLight(prefab)) failures.Add(key + ": " + band + "Prefab contains a Light");
+            if (!HasLoopingSystem(prefab)) failures.Add(key + ": " + band + "Prefab has no looping ParticleSystem");
+        }
+
         private static void VerifySettings(
             VfxSettings settings,
             InHouseProvider provider,
+            VfxPackProvider fire,
             InHouseImpactRow[] rows,
             VfxEffectDefinition[] definitions,
             List<string> failures)
@@ -117,19 +209,60 @@ namespace Zombera.Vfx.Editor
                              (rowsActual == null ? 0 : rowsActual.Length));
             }
 
-            var assets = settings.ProviderAssets;
-            if (assets == null || assets.Length != 1 || assets[0] != provider)
-            {
-                failures.Add("settings: provider is not listed");
-            }
+            VerifyProviderOrder(settings.ProviderAssets, provider, fire, failures);
             if (settings.DecalMaterial == null) failures.Add("settings: decalMaterial is null");
+            if (settings.DustMotesHeightThreshold <= 0f) failures.Add("settings: dustMotesHeightThreshold is not positive");
 
             for (var i = 0; i < rows.Length; i++)
             {
                 if (string.IsNullOrEmpty(rows[i].EffectKey)) continue;
-                if (ContainsKey(definitions, rows[i].EffectKey)) continue;
+                if (Contains(definitions, rows[i].EffectKey)) continue;
                 failures.Add("row: effect key does not resolve: " + rows[i].EffectKey);
             }
+        }
+
+        private static void VerifyProviderOrder(
+            ScriptableObject[] assets,
+            InHouseProvider provider,
+            VfxPackProvider fire,
+            List<string> failures)
+        {
+            if (fire == null)
+            {
+                if (assets == null || assets.Length != 1 || assets[0] != provider)
+                    failures.Add("settings: expected only the in-house provider");
+                return;
+            }
+
+            if (assets == null || assets.Length != 2 || assets[0] != fire || assets[1] != provider)
+                failures.Add("settings: provider order must be VefectsFire first, then InHouse");
+        }
+
+        private static VfxEffectDefinition FindDefinition(VfxEffectDefinition[] definitions, string key)
+        {
+            if (definitions == null) return null;
+            for (var i = 0; i < definitions.Length; i++)
+            {
+                if (definitions[i] != null && definitions[i].KeyId == key) return definitions[i];
+            }
+
+            return null;
+        }
+
+        private static bool HasLight(GameObject prefab)
+        {
+            return prefab.GetComponentsInChildren<Light>(true).Length > 0;
+        }
+
+        private static bool HasLoopingSystem(GameObject prefab)
+        {
+            var systems = prefab.GetComponentsInChildren<ParticleSystem>(true);
+            for (var i = 0; i < systems.Length; i++)
+            {
+                if (systems[i].main.loop) return true;
+            }
+
+            return false;
         }
 
         private static bool Contains(VfxEffectDefinition[] definitions, string key)
@@ -140,11 +273,6 @@ namespace Zombera.Vfx.Editor
             }
 
             return false;
-        }
-
-        private static bool ContainsKey(VfxEffectDefinition[] definitions, string key)
-        {
-            return Contains(definitions, key);
         }
 
         private static string DefinitionPath(InHouseEffect effect)

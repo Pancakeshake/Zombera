@@ -13,6 +13,7 @@ namespace Zombera.Vfx.Editor
         public bool ok;
         public string error;
         public string[] failedChecks;
+        public bool firePack;
     }
 
     /// <summary>Menu entry that regenerates every in-house effect, provider and settings asset in place.</summary>
@@ -25,6 +26,8 @@ namespace Zombera.Vfx.Editor
         public const string DefinitionRoot = GeneratedRoot + "/Definitions";
         public const string SettingsPath = GeneratedRoot + "/Resources/VfxSettings.asset";
         public const string ProviderPath = GeneratedRoot + "/InHouseProvider.asset";
+        public const string FireProviderPath = VefectsFireCatalog.ProviderPath;
+        public const string FireDefinitionRoot = VefectsFireCatalog.DefinitionRoot;
 
         [MenuItem("Zombera/VFX/Generate In-House")]
         private static void GenerateInHouseMenu() => GenerateInHouse();
@@ -45,9 +48,10 @@ namespace Zombera.Vfx.Editor
             {
                 ok = failures.Count == 0,
                 error = failures.Count == 0 ? null : failures[0],
-                failedChecks = failures.ToArray()
+                failedChecks = failures.ToArray(),
+                firePack = assets.FireProvider != null
             };
-            if (result.ok) Debug.Log("[Vfx] In-house recipes regenerated and verified.");
+            if (result.ok) Debug.Log("[Vfx] In-house recipes regenerated and verified; firePack=" + result.firePack);
             else Debug.LogError("[Vfx] In-house generation verification failed: " + Describe(failures));
             return result;
         }
@@ -59,6 +63,8 @@ namespace Zombera.Vfx.Editor
             EnsureFolder(MaterialRoot);
             EnsureFolder(PrefabRoot);
             EnsureFolder(DefinitionRoot);
+            EnsureFolder(FireDefinitionRoot);
+            EnsureFolder(GeneratedRoot + "/Providers");
             EnsureFolder(GeneratedRoot + "/Resources");
         }
 

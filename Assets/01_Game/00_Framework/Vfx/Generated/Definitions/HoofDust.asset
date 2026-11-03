@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e62ad1676e2a4bcda5a16ee770c186fb, type: 3}
+  m_Name: HoofDust
+  m_EditorClassIdentifier: Zombera.Vfx::Zombera.Vfx.Runtime.VfxEffectDefinition
+  keyId: hoof.dust
+  nearPrefab: {fileID: 7962007453716018427, guid: 7783d625a6373ab408e834237e67b4f2, type: 3}
+  midPrefab: {fileID: 1723297358430825211, guid: 12ccea6cdfab12b4183e9e8f1c058704, type: 3}
+  farPrefab: {fileID: 0}
+  category: 4
+  overdraw: 1
+  prewarm: 4
+  max: 20
+  longLived: 1
+  nearDistance: 25
+  midDistance: 60
+  farDistance: 150

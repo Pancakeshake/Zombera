@@ -26,6 +26,35 @@ namespace Zombera.Vfx.Runtime
             get { return _instance != null ? _instance._devFootstepsPlayed : 0; }
         }
 
+        public static bool DevDustMotesHeld
+        {
+            get { return _instance != null && _instance._dustMotesHandle.IsValid; }
+        }
+
+        public static float DevCameraHeightAboveGround
+        {
+            get { return _instance != null ? _instance._dustMotesHeight : -1f; }
+        }
+
+        /// <summary>Per-handle band, live screen fill and grant for the slot probe's per-key report.</summary>
+        public static bool DevTryGetKeyState(
+            VfxHandle handle,
+            out VfxLodBand band,
+            out float screenFill,
+            out VfxGrant grant)
+        {
+            band = VfxLodBand.Cull;
+            screenFill = 0f;
+            grant = VfxGrant.None;
+            var director = _instance;
+            if (director == null || !director.TryGetSlot(handle, out var slot)) return false;
+
+            band = director._slotBands[slot];
+            screenFill = director._budget.GetScreenFill(slot);
+            grant = director._budget.GetGrant(slot);
+            return true;
+        }
+
         /// <summary>Accumulates allocations made by one per-frame director body.</summary>
         private struct DevTickScope : System.IDisposable
         {

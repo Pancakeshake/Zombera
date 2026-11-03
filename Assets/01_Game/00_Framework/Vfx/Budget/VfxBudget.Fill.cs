@@ -23,6 +23,9 @@ namespace Zombera.Vfx.Runtime
             return true;
         }
 
+        /// <summary>Current screen fill of a live slot (zero for a dead slot), for dev diagnostics.</summary>
+        public float GetScreenFill(int slot) => IsLive(slot) ? _screenFill[slot] : 0f;
+
         public float CategoryOverdraw(VfxCategory category) => _categoryOverdraw[Index(category)];
 
         public int OneShotCount(VfxCategory category) => _oneShotCount[Index(category)];

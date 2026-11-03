@@ -58,6 +58,7 @@ MonoBehaviour:
     MaxNewPerFrame: 8
     OverdrawCap: 0.05
   providers:
+  - {fileID: 11400000, guid: c4f42e0a0c9263243928f8260b46180b, type: 2}
   - {fileID: 11400000, guid: 1f08509fce2400141aac619145ad3b3a, type: 2}
   impactRows:
   - Surface: 1
@@ -745,4 +746,5 @@ MonoBehaviour:
   globalActiveCap: 64
   handleCapacity: 128
   heatHazeEnabled: 0
+  dustMotesHeightThreshold: 12
   decalMaterial: {fileID: 2100000, guid: f2ce9f35172361d4082e1bac370da54d, type: 2}

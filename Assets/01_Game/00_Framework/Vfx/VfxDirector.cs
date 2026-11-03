@@ -84,6 +84,7 @@ namespace Zombera.Vfx.Runtime
             _settings.ApplyRuntimeQuality();
 
             _keys = new VfxKeyRegistry();
+            _dustMotesKey = _keys.GetOrRegister("ambient.dust_motes");
             _handleTable = new VfxHandleTable(_settings.HandleCapacity);
             _expiry = new VfxExpiryQueue(_settings.HandleCapacity);
             _budget = new VfxBudget(

@@ -145,6 +145,12 @@ namespace Zombera.Vfx.Runtime
             var slot = FirstFreeSlot();
             if (slot >= 0) return TryAdmitAt(slot, category, priority, screenFill, out evictSlot);
 
+            if (!CanEvictFor(category))
+            {
+                evictSlot = -1;
+                return VfxAdmission.Reject;
+            }
+
             var victim = FindEvictionCandidate(cat, priority);
             if (victim < 0 || !FitsAfterReplacing(cat, screenFill, victim))
             {
@@ -177,6 +183,7 @@ namespace Zombera.Vfx.Runtime
                 return VfxAdmission.Admit;
             }
 
+            if (!CanEvictFor(category)) return VfxAdmission.Reject;
             var victim = FindEvictionCandidate(cat, priority);
             if (victim < 0 || !FitsAfterReplacing(cat, screenFill, victim)) return VfxAdmission.Reject;
 
@@ -430,6 +437,9 @@ namespace Zombera.Vfx.Runtime
         }
 
         private bool IsFree(int slot) => slot >= 0 && slot < _capacity && !_live[slot];
+
+        /// <summary>RTS markers use free slots only: a new marker never priority-evicts a live marker.</summary>
+        private static bool CanEvictFor(VfxCategory category) => category != VfxCategory.Rts;
 
         private static int Index(VfxCategory category)
         {

@@ -61,7 +61,10 @@ namespace Zombera.Vfx.Editor
             float gravity,
             InHouseShape shape,
             bool hasMid,
-            bool hasFar)
+            bool hasFar,
+            bool longLived = false,
+            bool farOnly = false,
+            bool noise = false)
         {
             KeyId = keyId;
             Name = name;
@@ -79,6 +82,9 @@ namespace Zombera.Vfx.Editor
             Shape = shape;
             HasMid = hasMid;
             HasFar = hasFar;
+            LongLived = longLived;
+            FarOnly = farOnly;
+            Noise = noise;
         }
 
         public string KeyId { get; }
@@ -112,6 +118,15 @@ namespace Zombera.Vfx.Editor
         public bool HasMid { get; }
 
         public bool HasFar { get; }
+
+        /// <summary>Looping, rate-driven emitter. The prefab's authored rate is the 1.0 reference for SetRate.</summary>
+        public bool LongLived { get; }
+
+        /// <summary>Only the Far prefab is generated; the effect cannot resolve in Near/Mid.</summary>
+        public bool FarOnly { get; }
+
+        /// <summary>Adds a noise module for drifting ambient particles.</summary>
+        public bool Noise { get; }
 
         public int MidCount => BurstCount / 2 < 1 ? 1 : BurstCount / 2;
     }
@@ -148,7 +163,8 @@ namespace Zombera.Vfx.Editor
         {
             var groups = new[]
             {
-                Impacts, Blood, Movement, Weapon, Explosions, Building, Crafting
+                Impacts, Blood, Movement, Weapon, Explosions, Building, Crafting,
+                LongLivedEffects, Rts
             };
             var count = 0;
             for (var i = 0; i < groups.Length; i++) count += groups[i].Length;

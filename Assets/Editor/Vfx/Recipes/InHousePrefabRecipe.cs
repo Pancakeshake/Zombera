@@ -33,6 +33,7 @@ namespace Zombera.Vfx.Editor
                     burst,
                     farOnly ? 0f : effect.StartSpeed,
                     effect.StartSize);
+                if (!farOnly && effect.KeyId == "rts.levelup") AddLevelUpColumn(root, effect, materials);
             }
 
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath(effect, suffix));
@@ -84,19 +85,30 @@ namespace Zombera.Vfx.Editor
             var system = child.AddComponent<ParticleSystem>();
             var main = system.main;
             main.duration = Mathf.Max(0.1f, effect.Lifetime);
-            main.loop = false;
+            main.loop = effect.LongLived;
             main.startLifetime = Mathf.Max(0.1f, effect.Lifetime);
             main.startSpeed = Mathf.Max(0f, speed);
             main.startSize = Mathf.Max(0.01f, size);
             main.startColor = ToColor(effect.Color);
-            main.maxParticles = Mathf.Max(8, burst * 2);
+            main.maxParticles = effect.LongLived ? Mathf.Max(8, effect.Max) : Mathf.Max(8, burst * 2);
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.gravityModifier = effect.Gravity;
             main.playOnAwake = false;
 
             var emission = system.emission;
-            emission.rateOverTime = 0f;
-            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Clamp(burst, 1, 64)) });
+            if (effect.LongLived)
+            {
+                emission.rateOverTime = Mathf.Clamp(burst, 1, 64);
+                emission.rateOverTimeMultiplier = 1f;
+                emission.SetBursts(new ParticleSystem.Burst[0]);
+            }
+            else
+            {
+                emission.rateOverTime = 0f;
+                emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)Mathf.Clamp(burst, 1, 64)) });
+            }
+
+            if (effect.Noise) EnableNoise(system);
 
             var shape = system.shape;
             ConfigureShape(shape, effect.Shape);
@@ -105,6 +117,26 @@ namespace Zombera.Vfx.Editor
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
             renderer.sharedMaterial = material;
             return system;
+        }
+
+        private static void EnableNoise(ParticleSystem system)
+        {
+            var noise = system.noise;
+            noise.enabled = true;
+            noise.strength = 0.35f;
+            noise.frequency = 0.55f;
+            noise.scrollSpeed = 0.15f;
+            noise.quality = ParticleSystemNoiseQuality.Medium;
+        }
+
+        private static void AddLevelUpColumn(GameObject root, InHouseEffect effect, Material[] materials)
+        {
+            var column = new InHouseEffect(
+                effect.KeyId, effect.Name, effect.Category, effect.Overdraw, effect.Prewarm, effect.Max,
+                InHouseTexture.Wisp, new InHouseColor(1f, 0.85f, 0.35f, 0.7f),
+                0.6f, 2.6f, 0.5f, 1, -0.05f, InHouseShape.Cone, false, false);
+            AddSystem(root, "LevelUpColumn", materials[(int)InHouseTexture.Wisp], column, 1,
+                column.StartSpeed, column.StartSize);
         }
 
         private static void ConfigureShape(ParticleSystem.ShapeModule shape, InHouseShape kind)

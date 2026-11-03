@@ -34,6 +34,7 @@ namespace Zombera.Vfx.Runtime
                 _nextTick = now + 0.25f;
                 if (CheckSession())
                 {
+                    TickDustMotes();
                     ApplyBudget();
                     TickLod();
                     PurgeTerrainIfDue(now);
@@ -186,15 +187,25 @@ namespace Zombera.Vfx.Runtime
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private int _devFrame;
+        private float _devNow = float.NegativeInfinity;
 
         /// <summary>
         ///     Runs the Update and LateUpdate bodies on a simulated clock. The dev frame counter advances once per
         ///     call so per-frame admission caps reset exactly as they would on a real frame. False without a director.
+        ///     A probe that restarts its clock (for example at Time.unscaledTime after the allocation loop parked the
+        ///     simulated clock far in the future) re-anchors the 4 Hz tick and camera refresh to the new domain.
         /// </summary>
         public static bool DevStep(float now)
         {
             var director = _instance;
             if (director == null) return false;
+            if (Dev.VfxDevClock.IsBackwards(now, director._devNow))
+            {
+                director._nextTick = Dev.VfxDevClock.Reanchor(now, director._devNow, director._nextTick);
+                director._cameraRefreshAt = now;
+            }
+
+            director._devNow = now;
             if (director._devFrame < Time.frameCount) director._devFrame = Time.frameCount;
             director._devFrame++;
             director.StepUpdate(now, director._devFrame);

@@ -37,6 +37,7 @@ namespace Zombera.Vfx.Runtime
         [SerializeField] private int globalActiveCap = 64;
         [SerializeField] private int handleCapacity = 128;
         [SerializeField] private bool heatHazeEnabled;
+        [SerializeField] private float dustMotesHeightThreshold = 12f;
         [SerializeField] private Material decalMaterial;
 
         public ScriptableObject[] ProviderAssets => providers;
@@ -54,6 +55,9 @@ namespace Zombera.Vfx.Runtime
         public int HandleCapacity => handleCapacity < 8 ? 8 : handleCapacity;
 
         public bool HeatHazeEnabled => heatHazeEnabled;
+
+        /// <summary>Camera height above ground at which director-owned dust motes start showing.</summary>
+        public float DustMotesHeightThreshold => dustMotesHeightThreshold <= 0f ? 12f : dustMotesHeightThreshold;
 
         public Material DecalMaterial => decalMaterial;
 

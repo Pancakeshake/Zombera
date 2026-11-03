@@ -10,6 +10,7 @@ namespace Zombera.Vfx.Editor
         public Material[] Materials;
         public VfxEffectDefinition[] Definitions;
         public InHouseProvider Provider;
+        public VfxPackProvider FireProvider;
         public VfxSettings Settings;
         public InHouseImpactRow[] Rows;
     }
@@ -36,15 +37,22 @@ namespace Zombera.Vfx.Editor
                 set.Definitions[i] = CreateDefinition(InHouseCatalog.All[i], set.Materials);
             }
 
+            set.FireProvider = VefectsFireProviderBuilder.Build();
             set.Provider = InHouseSettingsWriter.WriteProvider(set.Definitions);
-            set.Settings = InHouseSettingsWriter.WriteSettings(set.Provider, decalMaterial, set.Rows);
+            set.Settings = InHouseSettingsWriter.WriteSettings(
+                set.Provider,
+                set.FireProvider,
+                decalMaterial,
+                set.Rows);
             return set;
         }
 
         private static VfxEffectDefinition CreateDefinition(InHouseEffect effect, Material[] materials)
         {
-            var near = InHousePrefabRecipe.Create(effect, effect.BurstCount, string.Empty, materials);
-            var mid = effect.HasMid
+            var near = effect.FarOnly
+                ? null
+                : InHousePrefabRecipe.Create(effect, effect.BurstCount, string.Empty, materials);
+            var mid = effect.HasMid && !effect.FarOnly
                 ? InHousePrefabRecipe.Create(effect, effect.MidCount, InHousePrefabRecipe.MidSuffix, materials)
                 : null;
             var far = effect.HasFar
@@ -60,7 +68,8 @@ namespace Zombera.Vfx.Editor
                 effect.Category,
                 effect.Overdraw,
                 effect.Prewarm,
-                effect.Max);
+                effect.Max,
+                effect.LongLived);
         }
     }
 }

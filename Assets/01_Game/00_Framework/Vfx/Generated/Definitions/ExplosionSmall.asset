@@ -20,6 +20,7 @@ MonoBehaviour:
   overdraw: 3
   prewarm: 3
   max: 8
+  longLived: 0
   nearDistance: 25
   midDistance: 60
   farDistance: 150

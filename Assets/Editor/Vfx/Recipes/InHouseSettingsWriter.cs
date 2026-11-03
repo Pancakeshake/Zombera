@@ -22,13 +22,14 @@ namespace Zombera.Vfx.Editor
 
         public static VfxSettings WriteSettings(
             InHouseProvider provider,
+            VfxPackProvider fireProvider,
             Material decalMaterial,
             InHouseImpactRow[] rows)
         {
             var settings = AssetDatabase.LoadAssetAtPath<VfxSettings>(VfxRecipeUtility.SettingsPath);
             var isNew = settings == null;
             if (isNew) settings = ScriptableObject.CreateInstance<VfxSettings>();
-            ApplySettings(settings, provider, decalMaterial, rows);
+            ApplySettings(settings, provider, fireProvider, decalMaterial, rows);
             if (isNew) AssetDatabase.CreateAsset(settings, VfxRecipeUtility.SettingsPath);
             else EditorUtility.SetDirty(settings);
             AssetDatabase.SaveAssetIfDirty(settings);
@@ -46,22 +47,27 @@ namespace Zombera.Vfx.Editor
                 array.GetArrayElementAtIndex(i).objectReferenceValue = definitions[i];
             }
 
-            serialized.FindProperty("fallback").objectReferenceValue =
-                definitions.Length > 0 ? definitions[0] : null;
+            // No generic fallback: every in-house key is explicit, so fire keys resolve to nothing when the
+            // Vefects provider is absent (the fire chat accepts that) instead of borrowing an impact puff.
+            serialized.FindProperty("fallback").objectReferenceValue = null;
             serialized.ApplyModifiedPropertiesWithoutUndo();
         }
 
         private static void ApplySettings(
             VfxSettings settings,
             InHouseProvider provider,
+            VfxPackProvider fireProvider,
             Material decalMaterial,
             InHouseImpactRow[] rows)
         {
             var serialized = new SerializedObject(settings);
             var providers = serialized.FindProperty("providers");
-            providers.arraySize = 1;
-            providers.GetArrayElementAtIndex(0).objectReferenceValue = provider;
+            var fire = fireProvider != null;
+            providers.arraySize = fire ? 2 : 1;
+            if (fire) providers.GetArrayElementAtIndex(0).objectReferenceValue = fireProvider;
+            providers.GetArrayElementAtIndex(fire ? 1 : 0).objectReferenceValue = provider;
             serialized.FindProperty("decalMaterial").objectReferenceValue = decalMaterial;
+            serialized.FindProperty("dustMotesHeightThreshold").floatValue = 12f;
             serialized.FindProperty("fallbackSurface").enumValueIndex = (int)SurfaceKind.Concrete;
             serialized.FindProperty("maxLights").intValue = 6;
             serialized.FindProperty("globalOverdrawCap").floatValue = 1.5f;

@@ -113,12 +113,13 @@ namespace Zombera.Vfx.Editor
             VfxCategory category,
             OverdrawClass overdraw,
             int prewarm,
-            int max)
+            int max,
+            bool longLived = false)
         {
             var definition = AssetDatabase.LoadAssetAtPath<VfxEffectDefinition>(assetPath);
             var isNew = definition == null;
             if (isNew) definition = ScriptableObject.CreateInstance<VfxEffectDefinition>();
-            ApplyDefinition(definition, keyId, near, mid, far, category, overdraw, prewarm, max);
+            ApplyDefinition(definition, keyId, near, mid, far, category, overdraw, prewarm, max, longLived);
 
             if (isNew) AssetDatabase.CreateAsset(definition, assetPath);
             else EditorUtility.SetDirty(definition);
@@ -135,10 +136,12 @@ namespace Zombera.Vfx.Editor
             VfxCategory category,
             OverdrawClass overdraw,
             int prewarm,
-            int max)
+            int max,
+            bool longLived)
         {
             var serialized = new SerializedObject(definition);
             serialized.FindProperty("keyId").stringValue = keyId;
+            serialized.FindProperty("longLived").boolValue = longLived;
             serialized.FindProperty("nearPrefab").objectReferenceValue = near;
             serialized.FindProperty("midPrefab").objectReferenceValue = mid;
             serialized.FindProperty("farPrefab").objectReferenceValue = far;

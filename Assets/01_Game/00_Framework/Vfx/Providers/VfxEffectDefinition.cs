@@ -14,6 +14,7 @@ namespace Zombera.Vfx.Runtime
         [SerializeField] private OverdrawClass overdraw = OverdrawClass.Small;
         [SerializeField] private int prewarm = 4;
         [SerializeField] private int max = 32;
+        [SerializeField] private bool longLived;
         [SerializeField] private float nearDistance = VfxLodPolicy.DefaultNearDistance;
         [SerializeField] private float midDistance = VfxLodPolicy.DefaultMidDistance;
         [SerializeField] private float farDistance = VfxLodPolicy.DefaultFarDistance;
@@ -35,6 +36,9 @@ namespace Zombera.Vfx.Runtime
         public int Prewarm => prewarm;
 
         public int Max => max;
+
+        /// <summary>True for looping, rate-driven emitters. One-shot definitions keep this false.</summary>
+        public bool LongLived => longLived;
 
         public float NearDistance => nearDistance;
 
