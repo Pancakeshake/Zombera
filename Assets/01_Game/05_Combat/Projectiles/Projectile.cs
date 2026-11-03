@@ -37,6 +37,7 @@ namespace Zombera.Combat
         private ProjectileFlightMode _flightMode = ProjectileFlightMode.Homing;
         private float _gravityScale = 1f;
         private bool _hasImpacted;
+        private Zombera.Core.IProjectileImpactListener _impactListener;
         private float _lifetime;
         private bool _shouldAwardWeightedStrengthXp;
         private GameObject _source;
@@ -48,6 +49,11 @@ namespace Zombera.Combat
         private Transform _target;
         private IDamageable _targetDamageable;
         private Vector3 _velocity;
+
+        private void Awake()
+        {
+            _impactListener = GetComponentInChildren<Zombera.Core.IProjectileImpactListener>(true);
+        }
 
         private void Update()
         {
@@ -318,6 +324,11 @@ namespace Zombera.Combat
 
             var shouldStickToTarget = _stickToDamageableImpact && didDamage;
             var shouldEmbedInWorld = _embedOnWorldImpact && !shouldStickToTarget && hitHasCollider;
+
+            // The listener is a UnityEngine.Object, so ?. would still invoke a destroyed component.
+            if (_impactListener as UnityEngine.Object != null)
+                _impactListener.OnProjectileImpact(hitHasCollider ? hit.point : transform.position,
+                    hitHasCollider ? hit.normal : Vector3.up, _source);
 
             if (!shouldStickToTarget && !shouldEmbedInWorld)
             {

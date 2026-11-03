@@ -37,6 +37,12 @@ namespace Zombera.World.Fire
             set => _structureLit = value ?? NullStructureLitPort;
         }
 
+        internal static bool IsNullPort(IFireVisualPort port) => ReferenceEquals(port, NullVisualPort);
+
+        internal static bool IsNullPort(IFireAudioPort port) => ReferenceEquals(port, NullAudioPort);
+
+        internal static bool IsNullPort(IFireStructureLitPort port) => ReferenceEquals(port, NullStructureLitPort);
+
         private sealed class NullVisual : IFireVisualPort
         {
             public int Acquire(FireTier tier, Vector3 pos, Quaternion rot, FireVisualPriority priority) => 0;

@@ -94,6 +94,7 @@ namespace Zombera.World.Fire
             }
 
             _instance = this;
+            FireAdapters.InstallDefaults();
         }
 
         private void OnEnable()

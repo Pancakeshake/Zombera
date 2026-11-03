@@ -2,6 +2,7 @@
 using System;
 using System.Globalization;
 using UnityEngine;
+using Zombera.Building;
 using Zombera.BuildingSystem;
 using Zombera.Fire;
 
@@ -14,7 +15,7 @@ namespace Zombera.World.Fire
     ///     here depends on a visual being granted: the rules keep running if the port returns 0.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class FireSource : MonoBehaviour
+    public sealed class FireSource : MonoBehaviour, IStructureLitSource
     {
         private const float ReleaseFadeSeconds = 0.5f;
 
@@ -29,6 +30,7 @@ namespace Zombera.World.Fire
         private FireDirector _director;
         private int _visualHandle;
         private int _audioHandle;
+        private float _lastPushedLitIntensity;
 
         /// <summary>Persistent identity for a structure fire; null for a free-standing fire.</summary>
         public string PersistKey { get; set; }
@@ -71,7 +73,7 @@ namespace Zombera.World.Fire
             if (_isStructure)
             {
                 if (director != null) RestoreStructureRecord();
-                FirePorts.StructureLit.SetLit(gameObject, IsLit, Intensity01);
+                PushStructureLit(IsLit, Intensity01);
                 return;
             }
 
@@ -119,6 +121,7 @@ namespace Zombera.World.Fire
             var wasLit = IsLit;
             FireRules.AddFuel(ref _state, _tuning, FireDirector.NowGameHour(), fuelUnits);
             ApplyLitEdge(wasLit, true);
+            PushStructureLitIfChanged();
         }
 
         public void Extinguish(FireOutReason reason)
@@ -140,6 +143,7 @@ namespace Zombera.World.Fire
             FireRules.Tick(ref _state, _tuning, in input);
             ApplyLitEdge(wasLit, false);
             if (_state.Phase != FirePhase.Out) PushVisual();
+            PushStructureLitIfChanged();
         }
 
         // ---------------------------------------------------------------- save and restore
@@ -244,13 +248,33 @@ namespace Zombera.World.Fire
             {
                 if (lit && publishIgnitionNoise) FireDirector.PublishFireNoise(this);
                 LitChanged?.Invoke(this, lit);
-                if (_isStructure) FirePorts.StructureLit.SetLit(gameObject, lit, lit ? _state.Intensity01 : 0f);
+                if (_isStructure) PushStructureLit(lit, lit ? _state.Intensity01 : 0f);
             }
 
             if (_state.Phase != FirePhase.Out) return;
 
             ReleaseVisual(ReleaseFadeSeconds);
             StopAudioLoop();
+        }
+
+        /// <summary>
+        ///     Pushes the burn strength between lit edges using the shared core policy. StructurePointLight
+        ///     only registers while the source reports a positive intensity, so the ignition edge (which
+        ///     always starts at 0) is not enough: the light would never register and would never fade with
+        ///     the fire.
+        /// </summary>
+        private void PushStructureLitIfChanged()
+        {
+            if (!_isStructure) return;
+            if (!FireRules.ShouldPushStructureLit(IsLit, Intensity01, _lastPushedLitIntensity)) return;
+
+            PushStructureLit(true, Intensity01);
+        }
+
+        private void PushStructureLit(bool lit, float intensity01)
+        {
+            FirePorts.StructureLit.SetLit(gameObject, lit, intensity01);
+            _lastPushedLitIntensity = lit ? intensity01 : 0f;
         }
 
         private void AcquireVisualIfNeeded()
