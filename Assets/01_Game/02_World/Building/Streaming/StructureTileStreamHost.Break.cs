@@ -47,6 +47,9 @@ namespace Zombera.World.Building.Streaming
             StructureRegistryHost.Unregister(piece.Record.StructureId);
             if (!StructureBreakRules.MarkBroken(piece.Record)) return;
 
+            if (piece.Root != null && BuildCatalog.TryGet(piece.Record.DefId, out var def))
+                BuildVfxHooks.PlayDestroyed(def, piece.Root.transform.position);
+
             var navHost = StructureNavMeshHost.Instance;
             if (navHost == null || !piece.HasFootprint || piece.Root == null) return;
 

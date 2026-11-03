@@ -33,6 +33,7 @@ namespace Zombera.World.Building.Construction
             if (TryGetRecord(structureId, out var record) && BuildCatalog.TryGet(record.DefId, out var def))
             {
                 StructurePerceptionHost.PublishBuildWork(builder, position, def);
+                BuildVfxHooks.PlayWork(def, builder != null ? builder.transform.position : position);
             }
         }
 
@@ -61,6 +62,11 @@ namespace Zombera.World.Building.Construction
             }
 
             AttachWorld(record, def, piece, root, jobType, workerId);
+
+            if (jobType != ConstructionJobType.Deconstruct && record.State == StructureState.Complete && root != null)
+            {
+                BuildVfxHooks.PlayCompletion(def, root.transform.position);
+            }
 
             // A build is the record's FIRST transition to a live, complete piece; upgrade and repair are not.
             // A save/tile load raises the same event from StructureTileStreamHost.

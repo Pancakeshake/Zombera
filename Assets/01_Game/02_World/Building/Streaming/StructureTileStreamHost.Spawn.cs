@@ -86,6 +86,7 @@ namespace Zombera.World.Building.Streaming
             var rotation = Quaternion.Euler(0f, record.YawDeg, 0f);
             var instance = Instantiate(prefab, position, rotation, content.Root);
             instance.name = record.DefId + "#" + structureId;
+            BuildVfxHooks.EnsureSurfaceMarker(instance, record.DefId);
 
             var marker = instance.GetComponentInChildren<PlayerStructure>(true);
             if (marker == null) marker = instance.AddComponent<PlayerStructure>();

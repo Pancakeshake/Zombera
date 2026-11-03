@@ -55,6 +55,7 @@ namespace Zombera.World.Placement
                 Quaternion.Euler(0f, confirmed.Pose.YawDegrees, 0f),
                 _siteRoot != null ? _siteRoot : transform);
             root.name = def.Id + "_site";
+            BuildVfxHooks.EnsureSurfaceMarker(root, def);
 
             var structureId = AllocateStructureId();
             ConfigureMarker(root, structureId, def, confirmed.Tier, tile.Coord);
