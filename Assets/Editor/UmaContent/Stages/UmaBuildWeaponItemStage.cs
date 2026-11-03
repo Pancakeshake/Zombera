@@ -191,10 +191,12 @@ namespace Zombera.Editor
         {
             var path = dataFolder + "/" + context.ItemName + ".asset";
             var item = AssetDatabase.LoadAssetAtPath<ItemDefinition>(path);
+            var created = false;
             if (item == null)
             {
                 item = ScriptableObject.CreateInstance<ItemDefinition>();
                 AssetDatabase.CreateAsset(item, path);
+                created = true;
             }
 
             item.itemId = UmaContentPipelineRegistry.BuildWeaponItemId(context.ItemName);
@@ -203,7 +205,8 @@ namespace Zombera.Editor
             item.weight = 1f;
             item.stackable = false;
             item.maxStack = 1;
-            item.economyValue = 10;
+            // New items only: a rebuild must keep a price someone has set.
+            if (created) item.economyValue = ItemDefinition.DefaultEconomyValue;
 
             item.equippedWeaponData = weapon;
             item.equippedVisualPrefab = equipPrefab;

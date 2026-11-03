@@ -76,6 +76,22 @@ namespace Zombera.Tests.Inventory
         }
 
         [Test]
+        public void NewItemDefinition_StartsAtTheDefaultPrice()
+        {
+            var item = ScriptableObject.CreateInstance<ItemDefinition>();
+
+            try
+            {
+                Assert.AreEqual(ItemDefinition.DefaultEconomyValue, item.economyValue);
+                Assert.AreEqual(200, ItemDefinition.DefaultEconomyValue);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(item);
+            }
+        }
+
+        [Test]
         public void RegistryBootValidation_AddsTheTShirtOnce()
         {
             var registry = AssetDatabase.LoadAssetAtPath<ItemSaveRegistry>(RegistryPath);

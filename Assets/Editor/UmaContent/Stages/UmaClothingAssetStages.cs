@@ -357,10 +357,12 @@ namespace Zombera.Editor
 
             var itemPath = dataFolder + "/" + context.ItemName + ".asset";
             var item = AssetDatabase.LoadAssetAtPath<ItemDefinition>(itemPath);
+            var created = false;
             if (item == null)
             {
                 item = ScriptableObject.CreateInstance<ItemDefinition>();
                 AssetDatabase.CreateAsset(item, itemPath);
+                created = true;
             }
 
             item.itemId = UmaContentPipelineRegistry.BuildId(
@@ -370,7 +372,8 @@ namespace Zombera.Editor
             item.weight = 1f;
             item.stackable = false;
             item.maxStack = 1;
-            item.economyValue = 10;
+            // New items only: a rebuild must keep a price someone has set.
+            if (created) item.economyValue = ItemDefinition.DefaultEconomyValue;
 
             // Both are set on purpose: the asset reference is preferred, and the NAME is the fallback path
             // EquipmentSystem.TryApplyWardrobeRecipeName uses when the reference is missing.

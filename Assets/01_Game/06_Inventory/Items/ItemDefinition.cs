@@ -156,8 +156,11 @@ namespace Zombera.Inventory
 
         public float mealQuality = 1f;
 
+        /// <summary>Base value of an item nothing has priced yet; the content pipeline uses it for new items.</summary>
+        public const int DefaultEconomyValue = 200;
+
         [Header("Economy & Classification")] [Tooltip("Base barter value in currency units.")] [Min(0)]
-        public int economyValue = 10;
+        public int economyValue = DefaultEconomyValue;
 
         public ItemRarityTier rarity = ItemRarityTier.Common;
 
