@@ -412,8 +412,27 @@ Where S1 left it (round E sim, zombie 8 damage per swipe and 50 HP; katana 18 ×
 loses to 5 or more, and skill barely changes crowd outcomes; a level-100 squad did worse than level 1 against 10
 because a skilled fighter called off every swing with an ally in the arc.
 
-A combined-arms target (a team with guns, explosives, formation and tactics clearing 200+ zombies) is a separate
-question for the user once the guns and zombie-count chats report.
+### 6.2 Combined-arms target (locked 2026-11-03)
+
+The user: "then when using a mix of explosions , guns , formations, tactics that when a team should truly shine being
+able to take out 200+ zombies", then "Use this target (Recommended)".
+
+- **Team:** 6 survivors at about level 75: 2 melee-wall fighters (Melee 75–100), 3 gunners (shooting 50–75), 1
+  grenadier/support. **Fight:** 200 zombies in waves of 20–40 over about 5 minutes. **Win:** every zombie dead with at
+  least 4 of 6 alive.
+- **Prepared** (chokepoint + firing line + melee wall + grenades): win ≥ 90%, median losses ≤ 1. Kill share about
+  50% guns, 30% melee wall, 20% explosives.
+- **Controls:** the same team in open ground with no preparation wins about 30%; melee only at the choke holds about
+  60–80 zombies, then wears down; guns only with no wall holds about 100, then is overrun during reloads and grabs.
+
+What each part adds: the **chokepoint** (gap ≤ 3 m) caps contact at 2–3 zombies per wall fighter, which is the
+"never overwhelmed" state of §6.1, so the wall can hold; the **melee wall** keeps grabs and swipes off the gunners;
+the **firing line** kills at range and cuts each wave to what the wall can hold; **grenades into clusters** clear the
+pile-up at the choke. Melee alone at level 100 handles 20+; the full team holds 200+.
+
+Inputs still to come: weapons-guns (time to kill, accuracy, magazine, reload, ammo per kill, firing past the wall,
+grenade radius and kills per grenade) and uma-zombie-refactor (live-zombie cap, waves vs all at once). This chat
+measures melee-wall throughput at a choke in the sim after the §6.1 tuning.
 
 ---
 
