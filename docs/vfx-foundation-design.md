@@ -244,8 +244,8 @@ City buildings get **no prefab edit** (World Lab, 2026-11-03: `Buildings_Modular
 bakes rewrite and the slot kit rolls back). Instead, step 3 has a sub-step **3b**: when a collider has no
 `SurfaceMarker`, the resolver takes the first `Renderer` on it or its parent (once per collider), matches its
 `sharedMaterial.name` against `VfxSurfaceTable.materialNameRules` (substring: `Brick` → Brick, `Plaster`/`Stucco`/
-`Drywall` → Plaster, `Concrete`/`Cement`/`Stone` → Concrete, `Metal`/`Steel`/`Iron`/`Tin` → Metal, `Glass`/`Window`
-→ Glass, `Wood`/`Plank`/`Timber` → Wood) and caches the result in `ColliderSurfaceCache`. The cost is one lookup per
+`Drywall` → Plaster, `Concrete`/`Cement`/`Stone` → Concrete, `Metal`/`Steel`/`Iron`/`Tin`/`Car`/`Paint`/`Chrome`/`Vehicle` → Metal, `Glass`/`Window`
+→ Glass, `Wood`/`Plank`/`Timber` → Wood; no `SurfaceMarker` on car prefabs either, as agreed with traffic and vehicles) and caches the result in `ColliderSurfaceCache`. The cost is one lookup per
 collider per session, never per hit.
 
 `SurfaceImpactTable` (ScriptableObject) is a dense `[SurfaceKind × ImpactClass]` array of
