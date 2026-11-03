@@ -434,7 +434,7 @@ namespace Zombera.Editor
                 EditorUtility.SetDirty(existing);
             }
 
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(context, existing == null ? mesh : existing);
 
             context.Line("persisted=" + path + " (" + (mesh.triangles.Length / 3) + " tris, from " + sourceTris + ")");
         }
@@ -685,7 +685,7 @@ namespace Zombera.Editor
                 EditorUtility.SetDirty(existing);
             }
 
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(context, existing == null ? mesh : existing);
 
             context.Line("persisted=" + path);
         }

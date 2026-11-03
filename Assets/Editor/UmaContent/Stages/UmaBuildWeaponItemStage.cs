@@ -47,7 +47,7 @@ namespace Zombera.Editor
             var weapon = EnsureWeaponData(dataFolder, context, category);
             var item = EnsureItemDefinition(dataFolder, context, weapon, equipPrefab);
 
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(context, weapon, item);
 
             context.Item = item;
 

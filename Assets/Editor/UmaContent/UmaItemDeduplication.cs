@@ -193,7 +193,7 @@ namespace Zombera.Editor
                 report.AppendLine("  deleted " + doomed[i] + "  (guid " + guid + ")");
             }
 
-            AssetDatabase.SaveAssets();
+            // DeleteAsset writes each deletion immediately; there is no in-memory object to flush.
             AssetDatabase.Refresh();
 
             report.AppendLine();
@@ -344,7 +344,7 @@ namespace Zombera.Editor
 
                 registry.items = kept;
                 EditorUtility.SetDirty(registry);
-                AssetDatabase.SaveAssets();
+                UmaScopedSave.Save(registry);
 
                 report.AppendLine("ItemSaveRegistry cleaned: " + before + " -> " + kept.Count +
                                   " (removed " + nulls + " null, " + dupes + " duplicate itemId)");

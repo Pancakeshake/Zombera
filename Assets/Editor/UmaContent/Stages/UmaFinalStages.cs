@@ -264,7 +264,8 @@ namespace Zombera.Editor
             if (context.Item != null)
                 RegisterItem(context);
 
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(context, indexer);
+            context.Line("shared save: AssetIndexer " + AssetDatabase.GetAssetPath(indexer));
         }
 
         /// <summary>
@@ -301,6 +302,8 @@ namespace Zombera.Editor
                 {
                     registry.items.Add(context.Item);
                     EditorUtility.SetDirty(registry);
+                    UmaScopedSave.Save(context, registry);
+                    context.Line("shared save: ItemSaveRegistry " + path);
                     context.Line("registered in ItemSaveRegistry (" + path + "), entries=" + registry.items.Count);
                 }
 

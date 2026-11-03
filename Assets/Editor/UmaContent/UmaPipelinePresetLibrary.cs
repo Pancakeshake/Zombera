@@ -78,7 +78,7 @@ namespace Zombera.Editor
                     existing++;
             }
 
-            AssetDatabase.SaveAssets();
+            // CreateIfAbsent writes each new preset with CreateAsset; there is no in-memory object to flush.
             AssetDatabase.Refresh();
 
             return "presets: created=" + created.Count + " alreadyPresent=" + existing

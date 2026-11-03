@@ -73,7 +73,7 @@ namespace Zombera.Editor
             recipe.suppressWardrobeSlots = new List<string>();
             recipe.DisplayValue = variantItemName;
             EditorUtility.SetDirty(recipe);
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(recipe);
 
             // REGISTER BEFORE RENDERING. SetSlot(slotName, recipeName) resolves the recipe BY NAME through the
             // indexer's raceRecipes, so an unregistered recipe dresses nothing - measured, the first variant
@@ -114,7 +114,7 @@ namespace Zombera.Editor
                     {
                         item.inventoryIcon = sprite;
                         EditorUtility.SetDirty(item);
-                        AssetDatabase.SaveAssets();
+                        UmaScopedSave.Save(item);
                         result.IconPath = iconPath;
                     }
                     else
@@ -245,7 +245,7 @@ namespace Zombera.Editor
 
             item.equippedArmorData = armor;
             EditorUtility.SetDirty(item);
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(item, armor);
             return item;
         }
 
@@ -301,7 +301,7 @@ namespace Zombera.Editor
                 {
                     registry.items.Add(item);
                     EditorUtility.SetDirty(registry);
-                    AssetDatabase.SaveAssets();
+                    UmaScopedSave.Save(registry);
                     result.Notes.Add("registered in ItemSaveRegistry, entries=" + registry.items.Count);
                 }
 

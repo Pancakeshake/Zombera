@@ -228,7 +228,7 @@ namespace Zombera.Editor
                 EditorUtility.SetDirty(registry);
                 // SetDirty alone leaves the removal in memory only, and the Refresh at the end of RemoveStale
                 // does not persist dirty objects - it would return on the next domain reload.
-                AssetDatabase.SaveAssets();
+                UmaScopedSave.Save(registry);
                 report.Deleted.Add("  (deregistered '" + itemId + "' from " + registry.name + ")");
             }
         }

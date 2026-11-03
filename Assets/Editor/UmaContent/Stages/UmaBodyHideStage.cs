@@ -14,9 +14,11 @@
 //  * the decision is data-driven from BodyHideRequired.txt, and a listed item with no file FAILS;
 //  * the recipe's MeshHideAssets is REPLACED by exactly the file's slots;
 //  * after saving, the recipe and every hide asset are reimported and read back, and a mismatch fails;
-//  * an existing asset is loaded rather than recreated, so its GUID survives a rebuild.
+//  * an existing asset is loaded rather than recreated, so its GUID survives a rebuild;
+//  * hand-painted flags survive: live XOR the last write becomes a per-slot user delta.
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
@@ -28,7 +30,7 @@ using UnityEngine;
 namespace Zombera.Editor
 {
     /// <summary>Builds the per-triangle body hide from the item's <c>&lt;Item&gt;_bodyhide.json</c>.</summary>
-    public sealed class UmaBuildBodyHideStage : IUmaContentStage
+    public sealed partial class UmaBuildBodyHideStage : IUmaContentStage
     {
         private const string RequiredListRelativePath = "Assets/Editor/UmaContent/BodyHideRequired.txt";
 
@@ -83,7 +85,18 @@ namespace Zombera.Editor
             if (decision.Action == UmaBodyHideAction.None)
                 return;
 
-            var slots = SortedSlots(mask);
+            if (!UmaBodyHidePaintSession.TryLoad(absoluteMaskPath, mask, out var paintSession, out var slots, out var loadError))
+            {
+                context.Fail(loadError);
+                return;
+            }
+
+            if (!paintSession.TryValidateExistingAssets(context, slots, out var recordError))
+            {
+                context.Fail(recordError);
+                return;
+            }
+
             var assets = new List<MeshHideAsset>(slots.Count);
             var paths = new List<string>(slots.Count);
             var guids = new List<string>(slots.Count);
@@ -91,7 +104,9 @@ namespace Zombera.Editor
 
             for (var i = 0; i < slots.Count; i++)
             {
-                if (!ApplySlot(slots[i], context, out var asset, out var path, out var guid, out var error))
+                var paintOnly = !mask.Covers(slots[i].SlotName);
+                if (!ApplySlot(slots[i], paintOnly, paintSession, context, out var asset, out var path,
+                        out var guid, out var hiddenCount, out var resolvedTriangleCount, out var error))
                 {
                     context.Fail(error);
                     return;
@@ -100,14 +115,25 @@ namespace Zombera.Editor
                 assets.Add(asset);
                 paths.Add(path);
                 guids.Add(guid);
-                hiddenCounts.Add(slots[i].HiddenCount);
-                context.Line("slot=" + slots[i].SlotName + " triangleCount=" + slots[i].TriangleCount +
-                             " hidden=" + slots[i].HiddenCount + " asset=" + path + " guid=" + guid);
+                hiddenCounts.Add(hiddenCount);
+                context.Line("slot=" + slots[i].SlotName + " triangleCount=" + resolvedTriangleCount +
+                             " hidden=" + hiddenCount + " asset=" + path + " guid=" + guid);
+            }
+
+            paintSession.KeepWrittenFor(slots);
+            if (!paintSession.TrySave(out var saveError))
+            {
+                context.Fail(saveError);
+                return;
             }
 
             ReplaceRecipeAssets(recipe, assets);
             EditorUtility.SetDirty(recipe);
-            AssetDatabase.SaveAssets();
+            var toSave = new UnityEngine.Object[assets.Count + 1];
+            toSave[0] = recipe;
+            for (var i = 0; i < assets.Count; i++)
+                toSave[i + 1] = assets[i];
+            UmaScopedSave.Save(context, toSave);
             context.Line("MeshHideAssets replaced with " + assets.Count + " asset(s)");
 
             if (!VerifyReadBack(recipe, paths, guids, hiddenCounts, context))
@@ -128,33 +154,33 @@ namespace Zombera.Editor
             return UmaBodyHideMask.ParseRequired(File.ReadAllLines(path));
         }
 
-        private static List<UmaBodyHideSlot> SortedSlots(UmaBodyHideMask mask)
-        {
-            var slots = new List<UmaBodyHideSlot>(mask.Slots);
-            slots.Sort((left, right) => string.CompareOrdinal(left.SlotName, right.SlotName));
-            return slots;
-        }
-
         /// <summary>
-        ///     Validates ONE slot and writes its flags. Validation is done before the asset is created or
-        ///     modified where it can be, so a bad mask does not leave a half-written asset behind.
+        ///     Validates one slot and writes its flags. The live bits are copied before Initialize resets
+        ///     them; the computed mask is then combined with the user's delta. Validation happens first, so
+        ///     a bad mask does not leave a half-written asset behind.
         /// </summary>
         private static bool ApplySlot(
             UmaBodyHideSlot maskSlot,
+            bool paintOnly,
+            UmaBodyHidePaintSession session,
             UmaContentContext context,
             out MeshHideAsset asset,
             out string path,
             out string guid,
+            out int hiddenCount,
+            out int triangleCount,
             out string error)
         {
             asset = null;
             path = null;
             guid = null;
+            hiddenCount = 0;
+            triangleCount = 0;
 
             if (!TryResolveSlot(maskSlot.SlotName, out var slot, out error))
                 return false;
 
-            if (!ValidateSlot(maskSlot, slot, out var triangleCount, out error))
+            if (!ValidateSlot(maskSlot, slot, paintOnly, out triangleCount, out error))
                 return false;
 
             // Initialize() resolves the slot through UMAAssetIndexer. Without the indexer it cannot size
@@ -166,58 +192,140 @@ namespace Zombera.Editor
                 return false;
             }
 
+            if (!TryOpenAsset(maskSlot.SlotName, context, out asset, out path, out guid, out var existed,
+                    out error))
+                return false;
+
+            var written = session.Written(maskSlot.SlotName);
+            var user = session.User(maskSlot.SlotName);
+            if (!UmaBodyHidePaint.CanApplyExistingAsset(context.ItemName, existed, written, out error))
+                return false;
+
+            var liveBits = existed ? CaptureLiveBits(asset, triangleCount) : null;
+            asset.AssetSlotName = slot.slotName;
+            asset.Initialize();
+
+            if (!TryGetBits(asset, maskSlot.SlotName, triangleCount, out var bits, out error))
+                return false;
+
+            var outcome = UmaBodyHidePaint.Apply(
+                maskSlot.SlotName,
+                triangleCount,
+                maskSlot.Hidden,
+                liveBits,
+                written,
+                user);
+
+            if (outcome.TriangleCountChanged)
+            {
+                if (!session.TryDropChangedSlot(
+                        maskSlot.SlotName,
+                        written == null ? -1 : written.TriangleCount,
+                        user == null ? -1 : user.TriangleCount,
+                        triangleCount,
+                        out var warning,
+                        out error))
+                    return false;
+                context.Line(warning);
+            }
+
+            SetFinalBits(bits, outcome.FinalBits);
+            hiddenCount = outcome.HiddenCount;
+            if (asset.HiddenCount != hiddenCount)
+            {
+                error = "'" + maskSlot.SlotName + "': HiddenCount " + asset.HiddenCount + " != final " +
+                        hiddenCount + " written";
+                return false;
+            }
+
+            context.Line(UmaBodyHidePaint.FormatSlotLog(
+                maskSlot.SlotName, outcome.Added.Length, outcome.Removed.Length));
+            session.Record(maskSlot.SlotName, triangleCount, outcome);
+
+            EditorUtility.SetDirty(asset);
+            return true;
+        }
+
+        private static bool TryOpenAsset(
+            string slotName,
+            UmaContentContext context,
+            out MeshHideAsset asset,
+            out string path,
+            out string guid,
+            out bool existed,
+            out string error)
+        {
+            asset = null;
+            path = null;
+            guid = null;
+            existed = false;
+            error = null;
+
             var umaFolder = context.ItemFolder + "/" +
                             UmaContentPipelineRegistry.UmaSubfolderName(context.ItemName);
             UmaFolderUtility.EnsureFolder(umaFolder);
-            path = umaFolder + "/" + context.ItemName + "_Hide_" + maskSlot.SlotName + ".asset";
+            path = umaFolder + "/" + context.ItemName + "_Hide_" + slotName + ".asset";
 
             asset = AssetDatabase.LoadAssetAtPath<MeshHideAsset>(path);
-            if (asset == null)
+            existed = asset != null;
+            if (!existed)
             {
                 asset = ScriptableObject.CreateInstance<MeshHideAsset>();
                 AssetDatabase.CreateAsset(asset, path);
             }
 
             guid = AssetDatabase.AssetPathToGUID(path);
-            if (string.IsNullOrEmpty(guid))
-            {
-                error = "could not obtain a GUID for " + path;
-                return false;
-            }
+            if (!string.IsNullOrEmpty(guid))
+                return true;
 
-            asset.AssetSlotName = slot.slotName;
-            asset.Initialize();
+            error = "could not obtain a GUID for " + path;
+            return false;
+        }
 
+        /// <summary>Copies the serialized flags before Initialize() replaces the live BitArray.</summary>
+        private static bool[] CaptureLiveBits(MeshHideAsset asset, int triangleCount)
+        {
+            var flags = asset.triangleFlags;
+            if (flags == null || flags.Length != 1 || flags[0] == null || flags[0].Length != triangleCount)
+                return null;
+
+            var bits = flags[0];
+            var live = new bool[bits.Length];
+            for (var i = 0; i < bits.Length; i++)
+                live[i] = bits[i];
+            return live;
+        }
+
+        private static bool TryGetBits(
+            MeshHideAsset asset,
+            string slotName,
+            int triangleCount,
+            out BitArray bits,
+            out string error)
+        {
+            bits = null;
+            error = null;
             var flags = asset.triangleFlags;
             if (flags == null || flags.Length != 1 || flags[0] == null)
             {
                 error = "MeshHideAsset.Initialize produced " + (flags == null ? 0 : flags.Length) +
-                        " submesh flag array(s) for '" + maskSlot.SlotName + "'; the mask addresses exactly one.";
+                        " submesh flag array(s) for '" + slotName + "'; the mask addresses exactly one.";
                 return false;
             }
 
-            var bits = flags[0];
-            if (bits.Length != triangleCount)
-            {
-                error = "MeshHideAsset bit array is " + bits.Length + " long, expected the real triangle count " +
-                        triangleCount + " for '" + maskSlot.SlotName + "'. Refusing to guess.";
-                return false;
-            }
+            bits = flags[0];
+            if (bits.Length == triangleCount)
+                return true;
+            error = "MeshHideAsset bit array is " + bits.Length + " long, expected the real triangle count " +
+                    triangleCount + " for '" + slotName + "'. Refusing to guess.";
+            return false;
+        }
 
+        private static void SetFinalBits(BitArray bits, bool[] finalBits)
+        {
             // DIRECT writes. SetTriangleFlag rejects triangleIndex >= Length - 3 (MeshHideAsset.cs:305).
-            bits.SetAll(false);
-            for (var i = 0; i < maskSlot.Hidden.Length; i++)
-                bits[maskSlot.Hidden[i]] = true;
-
-            if (asset.HiddenCount != maskSlot.HiddenCount)
-            {
-                error = "'" + maskSlot.SlotName + "': HiddenCount " + asset.HiddenCount + " != " +
-                        maskSlot.HiddenCount + " requested";
-                return false;
-            }
-
-            EditorUtility.SetDirty(asset);
-            return true;
+            for (var i = 0; i < bits.Length; i++)
+                bits[i] = finalBits[i];
         }
 
         private static bool TryResolveSlot(string slotName, out SlotDataAsset slot, out string error)
@@ -250,6 +358,7 @@ namespace Zombera.Editor
         private static bool ValidateSlot(
             UmaBodyHideSlot maskSlot,
             SlotDataAsset slot,
+            bool paintOnly,
             out int triangleCount,
             out string error)
         {
@@ -273,7 +382,7 @@ namespace Zombera.Editor
 
             var triangles = data.submeshes[0].getBaseTriangles();
             triangleCount = triangles == null ? 0 : triangles.Length / 3;
-            if (triangleCount != maskSlot.TriangleCount)
+            if (!paintOnly && triangleCount != maskSlot.TriangleCount)
             {
                 error = "slot '" + maskSlot.SlotName + "': Unity triangle count " + triangleCount +
                         " != mask triangleCount " + maskSlot.TriangleCount + ". Refusing to guess.";

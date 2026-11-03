@@ -95,7 +95,7 @@ namespace Zombera.Editor
             overlay.tags = new string[0];
 
             EditorUtility.SetDirty(overlay);
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(context, overlay);
 
             context.Overlay = overlay;
             context.Line("overlay=" + overlayPath + " channels=" + textures.Length);
@@ -159,7 +159,7 @@ namespace Zombera.Editor
             recipe.DisplayValue = context.ItemName;
 
             EditorUtility.SetDirty(recipe);
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(context, recipe);
 
             context.Recipe = recipe;
             context.Line("recipe=" + recipePath);
@@ -458,7 +458,7 @@ namespace Zombera.Editor
             item.equippedArmorData = armor;
 
             EditorUtility.SetDirty(item);
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(context, item, armor);
 
             context.Item = item;
             context.Line("item=" + itemPath + " itemId=" + item.itemId);

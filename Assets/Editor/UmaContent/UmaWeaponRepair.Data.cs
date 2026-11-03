@@ -66,6 +66,7 @@ namespace Zombera.Editor
             weapon.weaponCategory = (Zombera.Combat.WeaponCategory)plan.CategoryValue;
 
             EditorUtility.SetDirty(weapon);
+            UmaScopedSave.Save(weapon);
 
             if (previousCategory != weapon.weaponCategory)
             {
@@ -102,6 +103,7 @@ namespace Zombera.Editor
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
             EditorUtility.SetDirty(weapon);
+            UmaScopedSave.Save(weapon);
 
             // The label and the written field come from the SAME ordered table (TuningColumns, in Plan.cs), and
             // the value is read back from the serialized object - so a reordered column cannot print one field's

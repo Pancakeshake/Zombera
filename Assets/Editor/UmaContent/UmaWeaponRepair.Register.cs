@@ -60,6 +60,7 @@ namespace Zombera.Editor
                 {
                     registry.items.Add(item);
                     EditorUtility.SetDirty(registry);
+                    UmaScopedSave.Save(registry);
                     builder.AppendLine("  register: added to ItemSaveRegistry (" + path + "), entries=" +
                                        registry.items.Count);
                 }

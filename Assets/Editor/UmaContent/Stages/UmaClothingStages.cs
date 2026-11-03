@@ -271,7 +271,7 @@ namespace Zombera.Editor
             // Persist only once both guards have passed: a failed run must leave the slot asset exactly as
             // BuildSlot wrote it, not report failure after already saving the alignment.
             EditorUtility.SetDirty(slot);
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(context, slot);
 
             foreach (var pair in raceDisagreements)
             {
@@ -381,7 +381,7 @@ namespace Zombera.Editor
             }
 
             EditorUtility.SetDirty(slot);
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(slot);
             AssetDatabase.Refresh();
             return changed;
         }

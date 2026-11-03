@@ -66,7 +66,6 @@ namespace Zombera.Editor
             // Test Runner run from offering to save World_Gen.unity - a 1.7 GB scene that must never be
             // written. Nothing is saved and nothing is unloaded.
             SceneDirtiness.ClearAll();
-            AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
             builder.AppendLine();
@@ -188,7 +187,6 @@ namespace Zombera.Editor
             }
 
             SceneDirtiness.ClearAll();
-            AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
             builder.AppendLine();
@@ -368,7 +366,7 @@ namespace Zombera.Editor
             StampItemDefinition(item, plan, source, builder);
             var icon = CaptureIcon(plan, item, builder);
             RegisterItem(item, builder);
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(item);
             VerifyItem(plan, builder);
             return icon;
         }

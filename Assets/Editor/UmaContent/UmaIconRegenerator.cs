@@ -45,6 +45,7 @@ namespace Zombera.Editor
         public static Result RegenerateAll(string itemFolder)
         {
             var result = new Result();
+            var changed = new List<ItemDefinition>();
 
             var dataFolder = itemFolder + "/Data";
             if (!AssetDatabase.IsValidFolder(dataFolder))
@@ -118,13 +119,14 @@ namespace Zombera.Editor
 
                 item.inventoryIcon = sprite;
                 EditorUtility.SetDirty(item);
+                changed.Add(item);
 
                 result.Regenerated++;
                 result.Lines.Add("  " + item.name + "  <- " + recipe.name + "  (" + category + ", " +
                                  sprite.texture.width + "px)");
             }
 
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(changed.ToArray());
             return result;
         }
 

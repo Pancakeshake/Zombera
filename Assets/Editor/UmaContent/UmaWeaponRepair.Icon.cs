@@ -289,7 +289,7 @@ namespace Zombera.Editor
 
             item.inventoryIcon = sprite;
             EditorUtility.SetDirty(item);
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(item);
             builder.AppendLine("  icon: captured " + plan.TargetIconPath + "  (source " +
                                AssetDatabase.GetAssetPath(prefab) + "; scene " +
                                UnityEngine.SceneManagement.SceneManager.GetActiveScene().path +
@@ -349,7 +349,7 @@ namespace Zombera.Editor
 
             item.inventoryIcon = sprite;
             EditorUtility.SetDirty(item);
-            AssetDatabase.SaveAssets();
+            UmaScopedSave.Save(item);
             builder.AppendLine("  icon: re-rendered " + output + "  (source " +
                                AssetDatabase.GetAssetPath(prefab) + "; scene " +
                                UnityEngine.SceneManagement.SceneManager.GetActiveScene().path +
@@ -380,6 +380,7 @@ namespace Zombera.Editor
 
             item.inventoryIcon = existing;
             EditorUtility.SetDirty(item);
+            UmaScopedSave.Save(item);
             builder.AppendLine("  icon: present at " + plan.TargetIconPath + " (reused, not re-rendered)");
             return true;
         }
@@ -431,6 +432,7 @@ namespace Zombera.Editor
 
             item.inventoryIcon = sprite;
             EditorUtility.SetDirty(item);
+            UmaScopedSave.Save(item);
             builder.AppendLine("  icon: reused the item's existing sprite " + existingPath + " -> " +
                                plan.TargetIconPath + " (render was unavailable)");
             return true;
