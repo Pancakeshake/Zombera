@@ -1,0 +1,5 @@
+bin/
+obj/
+compile/bin/
+compile/obj/
+compile/refs/

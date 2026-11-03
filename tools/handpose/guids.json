@@ -1,0 +1,25 @@
+{
+    "folders":  {
+                    "Assets\\02_Shared\\Animations\\Poses":  "d854cd71299f462a9e84c8a9422675cf",
+                    "Assets\\02_Shared\\Animations\\Poses\\Hands":  "e7bd7a38a49c4b9892a32b99339e13a5",
+                    "Assets\\01_Game\\03_Characters\\Animation\\HandPose":  "aa2ba9398d674f02879a40fd85a138b8"
+                },
+    "assets":  {
+                   "Assets/02_Shared/Animations/Poses/Hands/HandPose_Relaxed.anim":  "d77cadebbfd2497ab41dd941a9a31dce",
+                   "Assets/02_Shared/Animations/Poses/Hands/HandPose_Fist.anim":  "f3204a81d2ae40758bb0eec603ec1192",
+                   "Assets/02_Shared/Animations/Poses/Hands/HandPose_Grip.anim":  "e127c07a03894d38be06790caf84d934",
+                   "Assets/02_Shared/Animations/Poses/Hands/HandPose_TriggerGrip.anim":  "87d689ac3a854d0fa0b1080a483bbe39",
+                   "Assets/02_Shared/Animations/Poses/Hands/HandPose_SupportGrip.anim":  "0af2b5809f974c53b4b28b9476e391fd",
+                   "Assets/02_Shared/Animations/Poses/Hands/HandPose_Reins.anim":  "37e24bfd92c340769eaa1ff57e11e0eb",
+                   "Assets/02_Shared/Animations/Poses/Hands/HandPose_Open.anim":  "0c0fe88ce6ca44e8a76383141aad113b",
+                   "Assets/02_Shared/Animations/Poses/Hands/HandPose_Point.anim":  "6478e26f73084b5ead39040a472eb7b3",
+                   "Assets/02_Shared/Animations/Poses/Hands/HandMask_LeftFingers.mask":  "f89f4dfda4dd4dc5be2703f3a3d73848",
+                   "Assets/02_Shared/Animations/Poses/Hands/HandMask_RightFingers.mask":  "075be43a108c41f48a32de2f81761738",
+                   "Assets/01_Game/03_Characters/Animation/HandPose/HandPoseId.cs":  "29249d62a32641b3bb1f998b06f2b0b0",
+                   "Assets/01_Game/03_Characters/Animation/HandPose/HandPoseRules.cs":  "23ca6876d35241e1bd31914393a3213e",
+                   "Assets/01_Game/03_Characters/Animation/HandPose/HandPoseDriver.cs":  "155e114a5c2c4638bc37d57f382f89d6",
+                   "Assets/01_Game/03_Characters/Animation/HandPose/HandPoseDriver.Inputs.cs":  "ebdeccff86094b029818e02fcc869e0b",
+                   "Assets/01_Game/03_Characters/Animation/HandPose/HandPoseLayerBootstrap.cs":  "dc83360a2b384b0f9ea0b822013072b4",
+                   "Assets/Editor/Animation/HandPoseCurlCheck.cs":  "55c5815b4a794e2ab495db1fe356cab3"
+               }
+}

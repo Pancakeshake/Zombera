@@ -1,0 +1,74 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>HandPose.CompileCheck</AssemblyName>
+    <RootNamespace>HandPose.CompileCheck</RootNamespace>
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649</NoWarn>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..'))</RepoRoot>
+    <UnityManaged>C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\Managed</UnityManaged>
+    <GameplayRefDir Condition="Exists('$(MSBuildProjectDirectory)\refs\Zombera.Gameplay.dll')">refs</GameplayRefDir>
+    <GameplayRefDir Condition="'$(GameplayRefDir)' == ''">A:\Zombera\Library\ScriptAssemblies</GameplayRefDir>
+    <ScriptAssembliesDir>A:\Zombera\Library\ScriptAssemblies</ScriptAssembliesDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)\Assets\01_Game\03_Characters\Animation\HandPose\*.cs" />
+    <Compile Include="$(RepoRoot)\Assets\Editor\Animation\HandPoseCurlCheck.cs"
+             Link="Linked\HandPoseCurlCheck.cs" />
+    <Compile Include="$(RepoRoot)\AgentScripts\HandPose\AddHandPoseLayers.cs" />
+    <Compile Include="$(RepoRoot)\AgentScripts\HandPose\HandPoseProbe.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Zombera.Gameplay">
+      <HintPath>$(GameplayRefDir)\Zombera.Gameplay.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Zombera.Core">
+      <HintPath>$(GameplayRefDir)\Zombera.Core.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Zombera.World">
+      <HintPath>$(ScriptAssembliesDir)\Zombera.World.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Zombera.Editor">
+      <HintPath>$(ScriptAssembliesDir)\Zombera.Editor.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Zombera.World.City.Editor">
+      <HintPath>$(ScriptAssembliesDir)\Zombera.World.City.Editor.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(UnityManaged)\UnityEngine\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(UnityManaged)\UnityEngine\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.AnimationModule">
+      <HintPath>$(UnityManaged)\UnityEngine\UnityEngine.AnimationModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.AIModule">
+      <HintPath>$(UnityManaged)\UnityEngine\UnityEngine.AIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.ImageConversionModule">
+      <HintPath>$(UnityManaged)\UnityEngine\UnityEngine.ImageConversionModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEditor">
+      <HintPath>$(UnityManaged)\UnityEditor.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>
