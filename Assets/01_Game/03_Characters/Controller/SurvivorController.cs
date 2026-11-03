@@ -78,5 +78,19 @@ namespace Zombera.Systems
             squadAI.enabled = true;
             enabled = false;
         }
+
+        /// <summary>
+        ///     Restores the saved recruit profile. A negative morale means the row predates the field, and a
+        ///     null trait list means the same, so both keep the body's current values.
+        /// </summary>
+        public void RestoreState(int savedMorale, IReadOnlyList<string> savedTraits)
+        {
+            if (savedMorale >= 0) morale = Mathf.Clamp(savedMorale, 0, 100);
+
+            if (savedTraits == null) return;
+
+            traits.Clear();
+            traits.AddRange(savedTraits);
+        }
     }
 }

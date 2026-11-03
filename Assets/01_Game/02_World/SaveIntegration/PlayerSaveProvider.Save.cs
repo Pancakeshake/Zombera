@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UMA.CharacterSystem;
 using Zombera.Characters;
 using Zombera.Characters.Work;
 using Zombera.Combat;
@@ -143,37 +144,70 @@ namespace Zombera.Systems
 
             if (unit.Stats != null) data.stats = BuildUnitStatsSaveData(unit.Stats);
 
-            AppearanceProfileService.TryCaptureProfile(unit.gameObject, out var profile);
-            if (unit.TryGetComponent(out EquipmentSystem equipmentSystem)) equipmentSystem.WriteUnderlyingWardrobe(profile.wardrobeSelection);
-            data.appearanceProfileJson = CharacterAppearanceProfile.Serialize(profile);
+            var hasSurvivorController = unit.TryGetComponent(out SurvivorController survivor);
+            data.bodyKind = SquadBodyKind.Resolve(
+                hasSurvivorController,
+                unit.GetComponentInChildren<DynamicCharacterAvatar>(true) != null);
 
-            // Equipment
-            if (equipmentSystem != null)
-            {
-                data.equipment.Clear();
-                foreach (var binding in equipmentSystem.EquippedItems)
-                {
-                    if (binding.item == null) continue;
-                    data.equipment.Add(new EquipmentSaveData
-                    {
-                        slot = (int)binding.slot,
-                        itemId = binding.item.itemId
-                    });
-                }
-            }
+            if (data.bodyKind == SquadBodyKind.Survivor)
+                CaptureSurvivorBodyState(unit, survivor, data);
+            else
+                CaptureUmaAppearance(unit, data);
 
-            // Weapon Runtime
-            if (unit.TryGetComponent(out WeaponSystem weaponSystem))
-            {
-                data.weaponRuntime = new WeaponRuntimeSaveData
-                {
-                    equippedWeaponId = weaponSystem.EquippedWeapon != null ? weaponSystem.EquippedWeapon.weaponId : string.Empty,
-                    currentAmmo = weaponSystem.CurrentAmmo
-                };
-                weaponSystem.WriteReserveRounds(data.weaponRuntime.reserves);
-            }
-
+            CaptureEquipmentState(unit, data);
+            CaptureWeaponRuntimeState(unit, data);
             Zombera.Social.NpcMemberSaveBridge.Capture(unit, data);
+        }
+
+        private static void CaptureUmaAppearance(Unit unit, SquadMemberSaveData data)
+        {
+            AppearanceProfileService.TryCaptureProfile(unit.gameObject, out var profile);
+            if (unit.TryGetComponent(out EquipmentSystem equipmentSystem))
+                equipmentSystem.WriteUnderlyingWardrobe(profile.wardrobeSelection);
+            data.appearanceProfileJson = CharacterAppearanceProfile.Serialize(profile);
+        }
+
+        private static void CaptureSurvivorBodyState(Unit unit, SurvivorController survivor,
+            SquadMemberSaveData data)
+        {
+            // A survivor body has no UMA profile: writing one would make load try to apply it and log the
+            // "No DynamicCharacterAvatar found" line this feature exists to remove.
+            data.appearanceProfileJson = string.Empty;
+            data.survivorMorale = survivor != null ? survivor.Morale : -1;
+            data.survivorTraits = survivor?.Traits != null
+                ? new List<string>(survivor.Traits)
+                : new List<string>();
+
+            NpcAppearanceVariantSpawner.TryCaptureSurvivorLook(unit.gameObject, out var lookJson);
+            data.survivorLookJson = lookJson ?? string.Empty;
+        }
+
+        private void CaptureEquipmentState(Unit unit, SquadMemberSaveData data)
+        {
+            if (!unit.TryGetComponent(out EquipmentSystem equipmentSystem)) return;
+
+            data.equipment.Clear();
+            foreach (var binding in equipmentSystem.EquippedItems)
+            {
+                if (binding.item == null) continue;
+                data.equipment.Add(new EquipmentSaveData
+                {
+                    slot = (int)binding.slot,
+                    itemId = binding.item.itemId
+                });
+            }
+        }
+
+        private static void CaptureWeaponRuntimeState(Unit unit, SquadMemberSaveData data)
+        {
+            if (!unit.TryGetComponent(out WeaponSystem weaponSystem)) return;
+
+            data.weaponRuntime = new WeaponRuntimeSaveData
+            {
+                equippedWeaponId = weaponSystem.EquippedWeapon != null ? weaponSystem.EquippedWeapon.weaponId : string.Empty,
+                currentAmmo = weaponSystem.CurrentAmmo
+            };
+            weaponSystem.WriteReserveRounds(data.weaponRuntime.reserves);
         }
 
         private static void CaptureFormationState(GameSaveData saveData)

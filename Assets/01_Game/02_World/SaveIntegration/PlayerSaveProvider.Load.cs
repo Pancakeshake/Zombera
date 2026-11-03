@@ -55,8 +55,18 @@ namespace Zombera.Systems
             if (unitManager == null || saveData?.squad == null) return;
 
             var restoreRows = SplitSquadRowsForRestore(saveData.squad);
-            EnsureSquadRosterForLoad(restoreRows.Count);
-            var preassignedTargets = PreassignSquadUnitIdsForRestore(restoreRows);
+
+            // Classify first so the UMA roster bootstrap is sized to the rows that will still use it. It has
+            // to run BEFORE the survivor spawns: the spawner counts active SquadMember units, so spawning
+            // survivors first would make it believe the UMA quota was already met.
+            var umaRows = new List<SquadMemberSaveData>(restoreRows.Count);
+            var survivorRows = new List<SquadMemberSaveData>();
+            var survivorPrefab = ResolveSurvivorPrefabForRestore(restoreRows);
+            SplitRestoreRowsForBodySpawns(restoreRows, survivorPrefab, umaRows, survivorRows);
+
+            EnsureSquadRosterForLoad(umaRows.Count);
+            var survivorTargets = SpawnSurvivorBodiesForRestore(survivorRows, survivorPrefab, umaRows);
+            var preassignedTargets = PreassignSquadUnitIdsForRestore(umaRows, restoreRows, survivorTargets);
 
             var availableUnits = CollectRestoreCandidates();
             var unmatchedSaveData = new List<SquadMemberSaveData>();
@@ -115,7 +125,7 @@ namespace Zombera.Systems
             Debug.Log($"[PlayerSaveProvider] Squad overflow: {overflowRows.Count} row(s) kept pending for the next save.");
         }
 
-        private List<Unit> CollectRestoreCandidates()
+        private List<Unit> CollectRestoreCandidates(HashSet<Unit> excluded = null)
         {
             var candidates = new List<Unit>();
             var allUnits = unitManager.GetAllActiveUnits(_unitBuffer);
@@ -124,6 +134,7 @@ namespace Zombera.Systems
             {
                 var unit = allUnits[i];
                 if (unit == null) continue;
+                if (excluded != null && excluded.Contains(unit)) continue;
                 if (PoliceOfficerTag.IsOfficer(unit)) continue;
                 if (unit.Role is UnitRole.SquadMember or UnitRole.Survivor) candidates.Add(unit);
             }
@@ -257,17 +268,28 @@ namespace Zombera.Systems
                 $"falling back to population survivor '{unit.name}'.");
         }
 
-        private Dictionary<string, Unit> PreassignSquadUnitIdsForRestore(IReadOnlyList<SquadMemberSaveData> savedRows)
+        private Dictionary<string, Unit> PreassignSquadUnitIdsForRestore(
+            IReadOnlyList<SquadMemberSaveData> umaRows,
+            IReadOnlyList<SquadMemberSaveData> allRestoreRows,
+            IReadOnlyDictionary<string, Unit> survivorTargets)
         {
-            var preassignedTargets = new Dictionary<string, Unit>();
-            if (unitManager == null || savedRows == null || savedRows.Count == 0) return preassignedTargets;
+            // Seeded with the bodies spawned above, so their rows target them and the duplicate-id
+            // eviction below protects them from any other holder.
+            var preassignedTargets = survivorTargets != null
+                ? new Dictionary<string, Unit>(survivorTargets)
+                : new Dictionary<string, Unit>();
+            if (unitManager == null || allRestoreRows == null || allRestoreRows.Count == 0)
+                return preassignedTargets;
 
-            var savedUnitIds = BuildSavedRowIds(savedRows);
-            var candidates = CollectRestoreCandidates();
+            var umaSavedUnitIds = BuildSavedRowIds(umaRows);
+            var excludedTargets = survivorTargets != null
+                ? new HashSet<Unit>(survivorTargets.Values)
+                : null;
+            var candidates = CollectRestoreCandidates(excludedTargets);
             var assignments = SquadRestoreCandidatePolicy.AssignSavedUnitIds(
                 candidates,
                 BuildRestoreCandidate,
-                savedUnitIds);
+                umaSavedUnitIds);
 
             var assignedIds = new Dictionary<Unit, string>();
             foreach (var assignment in assignments)
@@ -279,9 +301,17 @@ namespace Zombera.Systems
             // The eviction must cover every active unit, not only the restore candidates. CollectRestoreCandidates
             // holds _unitBuffer for this call, so the full list comes from a separate buffer.
             var activeUnits = unitManager.GetAllActiveUnits(new List<Unit>());
+            var allSavedUnitIds = BuildSavedRowIds(allRestoreRows);
             var claims = BuildRestoreIdUnits(activeUnits, assignedIds);
-            var decisions = SquadRestoreIdClaims<Unit>.Resolve(claims, savedUnitIds, preassignedTargets);
+            var decisions = SquadRestoreIdClaims<Unit>.Resolve(claims, allSavedUnitIds, preassignedTargets);
             EvictRestoreIdClaimants(decisions, activeUnits);
+
+            // Re-assert after the eviction and set the member id, as the UMA path does for its assignments.
+            if (survivorTargets != null)
+            {
+                foreach (var survivorTarget in survivorTargets)
+                    AssignStableRestoreIdentity(survivorTarget.Value, survivorTarget.Key);
+            }
 
             foreach (var assignment in assignments)
             {
@@ -351,26 +381,40 @@ namespace Zombera.Systems
             if (unit.Stats != null) ApplyUnitStatsSaveData(unit.Stats, data.stats);
             if (unit.Health != null) unit.Health.SetHealth(data.health);
 
-            if (!string.IsNullOrWhiteSpace(data.appearanceProfileJson))
-            {
-                var profile = CharacterAppearanceProfile.Deserialize(data.appearanceProfileJson);
-                AppearanceProfileService.TryApplyProfile(unit.gameObject, profile);
-            }
-
-            // Equipment
-            if (unit.TryGetComponent(out EquipmentSystem equipmentSystem))
-            {
-                equipmentSystem.ClearAll();
-
-                foreach (var eq in data.equipment)
-                {
-                    var item = GetItemDefinitionById(eq.itemId);
-                    if (item != null) equipmentSystem.Equip((EquipmentSlot)eq.slot, item);
-                }
-            }
-
+            ApplySquadAppearanceState(unit, data);
+            ApplySquadEquipmentState(unit, data);
             ApplyWeaponRuntimeState(unit, data.weaponRuntime);
             Zombera.Social.NpcMemberSaveBridge.Apply(unit, data);
+        }
+
+        private static void ApplySquadAppearanceState(Unit unit, SquadMemberSaveData data)
+        {
+            if (data.bodyKind == SquadBodyKind.Survivor &&
+                unit.TryGetComponent(out SurvivorController survivor))
+            {
+                NpcAppearanceVariantSpawner.TryApplySurvivorLook(unit.gameObject, data.survivorLookJson);
+                survivor.RestoreState(data.survivorMorale, data.survivorTraits);
+                if (!survivor.IsRecruited) survivor.MarkRecruited();
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(data.appearanceProfileJson)) return;
+
+            var profile = CharacterAppearanceProfile.Deserialize(data.appearanceProfileJson);
+            AppearanceProfileService.TryApplyProfile(unit.gameObject, profile);
+        }
+
+        private void ApplySquadEquipmentState(Unit unit, SquadMemberSaveData data)
+        {
+            if (!unit.TryGetComponent(out EquipmentSystem equipmentSystem)) return;
+
+            equipmentSystem.ClearAll();
+
+            foreach (var eq in data.equipment)
+            {
+                var item = GetItemDefinitionById(eq.itemId);
+                if (item != null) equipmentSystem.Equip((EquipmentSlot)eq.slot, item);
+            }
         }
 
         private static void ApplyWeaponRuntimeState(Unit unit, WeaponRuntimeSaveData weaponRuntime)

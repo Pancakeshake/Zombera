@@ -59,6 +59,13 @@ namespace Zombera.Core
         // Social identity of a recruited NPC (P2). Additive: old saves load both as null.
         public string npcKey;
         public string npcProfileJson;
+
+        // Body/recruit state (F1). Additive like npcKey: an old save has no bodyKind key, reads the UMA
+        // default 0 and the absent morale -1, and keeps the survivor body on the normal path.
+        public int bodyKind;
+        public int survivorMorale = -1;
+        public List<string> survivorTraits = new();
+        public string survivorLookJson = string.Empty;
     }
 
     [Serializable]
