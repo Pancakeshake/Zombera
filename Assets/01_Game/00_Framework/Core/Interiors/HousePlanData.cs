@@ -122,7 +122,11 @@ namespace Zombera.Interiors
         public int StoreyAtLocalY(float localY)
         {
             if (storeyCount <= 0) return -1;
-            var s = Mathf.FloorToInt((localY - originLocal.y) / storeyHeight);
+            // Editor measurement: the quotient uses higher-precision intermediates then rounds to
+            // float32, so y=3.1 gives 0.99999994. A 1e-4-storey tolerance keeps points within a
+            // few ULP of an exact floor line on the upper storey without moving real 1 mm cases.
+            const float StoreyLineTolerance = 1e-4f;
+            var s = Mathf.FloorToInt((localY - originLocal.y) / storeyHeight + StoreyLineTolerance);
             return Mathf.Clamp(s, 0, storeyCount - 1);
         }
 
