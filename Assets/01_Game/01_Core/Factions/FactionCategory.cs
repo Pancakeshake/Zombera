@@ -6,6 +6,7 @@ namespace Zombera.Factions
         Infected,
         Raider,
         Settlement,
-        Trader
+        Trader,
+        Military
     }
 }

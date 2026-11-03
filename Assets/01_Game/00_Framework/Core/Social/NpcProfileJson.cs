@@ -2,6 +2,7 @@
 using System;
 using System.Globalization;
 using System.Text;
+using Zombera.Factions;
 
 namespace Zombera.Social
 {
@@ -71,6 +72,26 @@ namespace Zombera.Social
             writer.WriteValue(profile.RomanceOpen);
             writer.WriteName("faction");
             writer.WriteValue(profile.Faction);
+            if (profile.HasFaction)
+            {
+                writer.WriteName("factionId");
+                writer.WriteValue(profile.FactionId);
+                writer.WriteName("baseTierId");
+                if (string.IsNullOrEmpty(profile.BaseTierId))
+                {
+                    writer.WriteNull();
+                }
+                else
+                {
+                    writer.WriteValue(profile.BaseTierId);
+                }
+
+                writer.WriteName("rank");
+                writer.WriteValue(FactionRankText.Format(profile.Rank));
+                writer.WriteName("baseRank");
+                writer.WriteValue(FactionRankText.Format(profile.BaseRank));
+            }
+
             writer.WriteName("homeHouseId");
             writer.WriteValue(profile.HomeHouseId);
             writer.WriteName("homePlace");
@@ -165,6 +186,11 @@ namespace Zombera.Social
             parsed.Key = ReadKey(root, parsed);
             ReadEnums(root, parsed);
             ReadStats(root, parsed);
+            if (!TryReadFaction(root, parsed, out error))
+            {
+                return false;
+            }
+
             parsed.EnsureCollections();
             profile = parsed;
             return true;
@@ -292,6 +318,40 @@ namespace Zombera.Social
                 Hunger = stats.GetInt("hunger", 0),
                 Attraction = stats.GetInt("attraction", 0)
             };
+        }
+
+        private static bool TryReadFaction(SocialJsonValue root, NpcProfile profile, out string error)
+        {
+            error = null;
+            profile.FactionId = root.GetString("factionId", null);
+            profile.BaseTierId = root.GetString("baseTierId", null);
+            if (!TryReadRank(root, "rank", out profile.Rank, out error))
+            {
+                return false;
+            }
+
+            return TryReadRank(root, "baseRank", out profile.BaseRank, out error);
+        }
+
+        private static bool TryReadRank(SocialJsonValue root, string name, out FactionRank rank, out string error)
+        {
+            rank = FactionRank.RankAndFile;
+            error = null;
+            SocialJsonValue value = root.Get(name);
+            if (value == null)
+            {
+                return true;
+            }
+
+            string text = value.AsString(null);
+            if (FactionRankText.TryParse(text, out rank))
+            {
+                return true;
+            }
+
+            rank = FactionRank.RankAndFile;
+            error = "Invalid profile " + name + " '" + (text == null ? "null" : text) + "'.";
+            return false;
         }
 
         private static void WriteStrings(SocialJsonWriter writer, string name, string[] values)

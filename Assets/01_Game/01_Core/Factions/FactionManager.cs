@@ -6,7 +6,7 @@ using Zombera.Core;
 
 namespace Zombera.Factions
 {
-    public sealed class FactionManager : MonoBehaviour
+    public sealed partial class FactionManager : MonoBehaviour
     {
         private static FactionManager _instance;
 
@@ -73,6 +73,7 @@ namespace Zombera.Factions
 
         public FactionDefinition GetFaction(string factionId)
         {
+            factionId = FactionIds.Canonical(factionId);
             if (string.IsNullOrWhiteSpace(factionId)) return null;
             return _definitions.TryGetValue(factionId, out var definition) ? definition : null;
         }
@@ -82,6 +83,7 @@ namespace Zombera.Factions
         public bool TryGetStanding(string factionId, out FactionStandingState standing)
         {
             standing = null;
+            factionId = FactionIds.Canonical(factionId);
             if (string.IsNullOrWhiteSpace(factionId)) return false;
             if (string.Equals(factionId, PlayerFactionId, StringComparison.Ordinal)) return false;
 
@@ -90,6 +92,7 @@ namespace Zombera.Factions
 
         public FactionStandingState GetOrCreateStanding(string factionId)
         {
+            factionId = FactionIds.Canonical(factionId);
             if (string.IsNullOrWhiteSpace(factionId)
                 || string.Equals(factionId, PlayerFactionId, StringComparison.Ordinal))
                 return null;
@@ -111,6 +114,7 @@ namespace Zombera.Factions
 
         public void SetStanding(string factionId, int standingValue, string interactionSummary = null)
         {
+            factionId = FactionIds.Canonical(factionId);
             if (string.IsNullOrWhiteSpace(factionId)
                 || string.Equals(factionId, PlayerFactionId, StringComparison.Ordinal))
                 return;
@@ -137,6 +141,7 @@ namespace Zombera.Factions
 
         public void AdjustStanding(string factionId, int delta, string interactionSummary = null)
         {
+            factionId = FactionIds.Canonical(factionId);
             if (!TryGetStanding(factionId, out var state))
                 state = GetOrCreateStanding(factionId);
 
@@ -146,6 +151,7 @@ namespace Zombera.Factions
 
         public void MarkDiscovered(string factionId, string interactionSummary = null)
         {
+            factionId = FactionIds.Canonical(factionId);
             if (string.IsNullOrWhiteSpace(factionId)
                 || string.Equals(factionId, PlayerFactionId, StringComparison.Ordinal))
                 return;
@@ -163,6 +169,7 @@ namespace Zombera.Factions
 
         public void UpdateLastKnownRegion(string factionId, string regionId)
         {
+            factionId = FactionIds.Canonical(factionId);
             if (string.IsNullOrWhiteSpace(factionId) || string.IsNullOrWhiteSpace(regionId)) return;
 
             var state = GetOrCreateStanding(factionId);
@@ -193,6 +200,8 @@ namespace Zombera.Factions
 
         public bool IsHostile(string sourceFactionId, string targetFactionId)
         {
+            sourceFactionId = FactionIds.Canonical(sourceFactionId);
+            targetFactionId = FactionIds.Canonical(targetFactionId);
             if (string.IsNullOrWhiteSpace(sourceFactionId) || string.IsNullOrWhiteSpace(targetFactionId))
                 return false;
 
@@ -212,6 +221,7 @@ namespace Zombera.Factions
 
         public bool IsHostileToPlayer(string factionId)
         {
+            factionId = FactionIds.Canonical(factionId);
             if (string.IsNullOrWhiteSpace(factionId)
                 || string.Equals(factionId, PlayerFactionId, StringComparison.Ordinal))
                 return false;
@@ -306,17 +316,23 @@ namespace Zombera.Factions
             _standings.Clear();
             EnsureDefaultStandings();
 
-            if (standings == null) return;
-
-            for (var i = 0; i < standings.Count; i++)
+            var hasRestoredGovernment = false;
+            if (standings != null)
             {
-                var state = standings[i];
-                if (state == null || string.IsNullOrWhiteSpace(state.factionId)) continue;
-                var restored = state.Clone();
-                restored.standingValue = Mathf.Clamp(restored.standingValue, -100, 100);
-                _standings[state.factionId] = restored;
+                for (var i = 0; i < standings.Count; i++)
+                {
+                    var state = standings[i];
+                    if (state == null || string.IsNullOrWhiteSpace(state.factionId)) continue;
+                    var restored = state.Clone();
+                    restored.standingValue = Mathf.Clamp(restored.standingValue, -100, 100);
+                    _standings[state.factionId] = restored;
+
+                    if (string.Equals(state.factionId, FactionIds.Government, StringComparison.Ordinal))
+                        hasRestoredGovernment = true;
+                }
             }
 
+            FoldPoliceStandingIntoGovernment(hasRestoredGovernment);
             NotifyChanged();
         }
 
@@ -373,11 +389,12 @@ namespace Zombera.Factions
                 FactionCategory.Trader, FactionDiplomacyState.Friendly, 40, true,
                 new Color(0.28f, 0.42f, 0.58f)));
 
+            // Default name and lore (faction-presence-design §7c); the user may revise.
             RegisterBuiltIn(FactionDefinition.CreateRuntime(
-                FactionIds.LawPolice, "City Police",
-                "The municipal police force. It answers crimes while the city still has law.",
-                FactionCategory.Survivor, FactionDiplomacyState.Neutral, 0, true,
-                new Color(0.16f, 0.29f, 0.52f)));
+                FactionIds.Government, "Federal Response Command",
+                "What is left of the national government: the army units that held a line around the metropolis when the outbreak broke, and now rule it under martial law. They keep order with checkpoints and curfews, quarantine anything that moves, and treat survivors as a risk to contain rather than people to save. Behind them, a Special Operations detachment answers only to the General and does the work the Army will not admit to.",
+                FactionCategory.Military, FactionDiplomacyState.Neutral, 0, true,
+                new Color(0.47f, 0.45f, 0.30f)));
         }
 
         private void RegisterBuiltIn(FactionDefinition definition)

@@ -3,6 +3,7 @@ using System;
 using System.Security.Cryptography;
 using System.Text;
 using NUnit.Framework;
+using Zombera.Factions;
 using Zombera.Social;
 
 namespace Zombera.Tests.Social
@@ -94,6 +95,60 @@ namespace Zombera.Tests.Social
             Assert.AreEqual(generated.Traits.Length, reread.Traits.Length);
             Assert.AreEqual(generated.Likes.Length, reread.Likes.Length);
             Assert.AreEqual(generated.HomePlace, reread.HomePlace);
+        }
+
+        [Test]
+        public void ProfilesWithoutFactionIdWriteNoFactionFields()
+        {
+            NpcProfile profile = SocialTestFixtures.ProfileNamed("Dale");
+            Assert.That(profile.HasFaction, Is.False, "the sample profile is unaffiliated");
+            string json = NpcProfileJson.Write(profile);
+            Assert.That(json.Contains("\"factionId\":"), Is.False, json);
+            Assert.That(json.Contains("\"baseTierId\":"), Is.False, json);
+            Assert.That(json.Contains("\"rank\":"), Is.False, json);
+            Assert.That(json.Contains("\"baseRank\":"), Is.False, json);
+        }
+
+        [Test]
+        public void FactionFieldsRoundTripThroughJson()
+        {
+            NpcProfile profile = SocialTestFixtures.ProfileNamed("Dale");
+            profile.FactionId = "government";
+            profile.BaseTierId = FactionTierIds.PoliceOfficer;
+            profile.Rank = FactionRank.Vice;
+            profile.BaseRank = FactionRank.Lieutenant;
+            NpcProfile reread = NpcProfileJson.Read(NpcProfileJson.Write(profile));
+            Assert.That(reread.FactionId, Is.EqualTo("government"));
+            Assert.That(reread.BaseTierId, Is.EqualTo(FactionTierIds.PoliceOfficer));
+            Assert.That(reread.Rank, Is.EqualTo(FactionRank.Vice));
+            Assert.That(reread.BaseRank, Is.EqualTo(FactionRank.Lieutenant));
+        }
+
+        [Test]
+        public void MissingBaseTierIdRoundTripsAsNull()
+        {
+            NpcProfile profile = SocialTestFixtures.ProfileNamed("Dale");
+            profile.FactionId = "government";
+            profile.BaseTierId = null;
+            string json = NpcProfileJson.Write(profile);
+            Assert.That(json.Contains("\"baseTierId\": null"), Is.True, json);
+            NpcProfile reread = NpcProfileJson.Read(json);
+            Assert.That(reread.BaseTierId, Is.Null);
+        }
+
+        [Test]
+        public void ReaderRejectsAnUnknownRank()
+        {
+            string json = "{\"factionId\": \"law.police\", \"rank\": \"general\"}";
+            NpcProfile profile;
+            string error;
+            Assert.That(NpcProfileJson.TryRead(json, out profile, out error), Is.False);
+            Assert.That(profile, Is.Null);
+            Assert.That(error != null, Is.True);
+            if (error != null)
+            {
+                Assert.That(error.IndexOf("rank", StringComparison.Ordinal) >= 0, Is.True, error);
+            }
         }
 
         private static string HashProfiles(int count)

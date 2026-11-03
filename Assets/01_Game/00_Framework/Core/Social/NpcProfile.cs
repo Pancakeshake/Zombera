@@ -1,5 +1,6 @@
 // Static, seed-regenerated NPC profile (PLAN 5a). Never saved for generated NPCs; authored NPCs override it.
 using System;
+using Zombera.Factions;
 
 namespace Zombera.Social
 {
@@ -38,6 +39,14 @@ namespace Zombera.Social
         public NpcBaseStats BaseStats;
         public bool RomanceOpen;
         public string Faction = "civilians";
+        /// <summary>A FactionIds value such as "law.police"; null means unaffiliated.</summary>
+        public string FactionId;
+        /// <summary>World-start tier: the sub-group a person started in. Stats and recruitability key on BaseTierId + BaseRank; never changes on promotion.</summary>
+        public string BaseTierId;
+        /// <summary>Current rank, read from the rank owner.</summary>
+        public FactionRank Rank;
+        /// <summary>World-start rank; stat rolls always use this, never Rank.</summary>
+        public FactionRank BaseRank;
         public int HomeHouseId = -1;
         public string HomePlace = string.Empty;
         public string[] BackstoryHooks = new string[0];
@@ -46,6 +55,11 @@ namespace Zombera.Social
         public bool HasNickname
         {
             get { return !string.IsNullOrEmpty(Nickname); }
+        }
+
+        public bool HasFaction
+        {
+            get { return !string.IsNullOrEmpty(FactionId); }
         }
 
         public bool IsAdult
