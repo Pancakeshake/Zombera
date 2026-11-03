@@ -384,7 +384,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fc105e9d80aeef448abd5723c8880184, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Characters.Unit
-  unitId: 3ff9e8b83dea4e299e30093714fe1ca3
+  unitId: 
   role: 0
   controller: {fileID: 533392783986470151}
   health: {fileID: 3577260294890914622}

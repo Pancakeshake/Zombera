@@ -28,6 +28,7 @@ namespace Zombera.Characters
         [SerializeField] private UnitInventory inventory;
         [SerializeField] private UnitStats stats;
         [SerializeField] private MonoBehaviour optionalAI;
+        [NonSerialized] private bool _runtimeIdIssued;
         private FactionMember _factionMember;
 
         public UnitFaction Faction
@@ -65,7 +66,8 @@ namespace Zombera.Characters
         private void Awake()
         {
             AutoWire();
-            EnsureUnitId();
+            unitId = UnitIdRules.IssueRuntimeId(unitId, _runtimeIdIssued, UnitIdRules.NewId);
+            _runtimeIdIssued = true;
             ApplyRoleToController();
             EnsureFactionMember();
         }
@@ -73,7 +75,6 @@ namespace Zombera.Characters
         private void Reset()
         {
             AutoWire();
-            EnsureUnitId();
             ApplyRoleToController();
         }
 
@@ -93,12 +94,25 @@ namespace Zombera.Characters
         private void OnValidate()
         {
             AutoWire();
-            EnsureUnitId();
             ApplyRoleToController();
         }
 #endif
 
-        public string UnitId => unitId;
+        public string UnitId
+        {
+            get
+            {
+                // Only scene objects get a runtime id; a prefab asset has no valid scene and must stay clean.
+                if (!_runtimeIdIssued && Application.isPlaying && gameObject.scene.IsValid())
+                {
+                    unitId = UnitIdRules.IssueRuntimeId(unitId, _runtimeIdIssued, UnitIdRules.NewId);
+                    _runtimeIdIssued = true;
+                }
+
+                return unitId;
+            }
+        }
+
         public UnitRole Role => role;
         public UnitController Controller => controller;
         public UnitHealth Health => health;
@@ -139,17 +153,19 @@ namespace Zombera.Characters
         public void AssignUnitIdForRestore(string restoredUnitId)
         {
             if (string.IsNullOrWhiteSpace(restoredUnitId)) return;
-            if (string.Equals(unitId, restoredUnitId, StringComparison.Ordinal)) return;
 
-            unitId = restoredUnitId;
+            unitId = UnitIdRules.ApplyRestore(unitId, restoredUnitId);
+            _runtimeIdIssued = true;
         }
 
         /// <summary>
-        ///     Assigns a new runtime id. Used when prefab clones share a baked id.
+        ///     Assigns a new runtime id and marks it issued so Awake will not replace it.
+        ///     Used when prefab clones share a baked id or an active unit id collides.
         /// </summary>
         public void RegenerateUnitId()
         {
-            unitId = Guid.NewGuid().ToString("N");
+            unitId = UnitIdRules.NewId();
+            _runtimeIdIssued = true;
         }
 
         private void AutoWire()
@@ -163,13 +179,6 @@ namespace Zombera.Characters
             if (inventory == null) inventory = GetComponent<UnitInventory>();
 
             if (stats == null) stats = GetComponent<UnitStats>();
-        }
-
-        private void EnsureUnitId()
-        {
-            if (!string.IsNullOrWhiteSpace(unitId)) return;
-
-            unitId = Guid.NewGuid().ToString("N");
         }
 
         private void ApplyRoleToController()
