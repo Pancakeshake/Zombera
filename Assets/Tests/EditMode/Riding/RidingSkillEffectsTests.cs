@@ -23,6 +23,17 @@ namespace Zombera.Tests.Riding
         }
 
         [Test]
+        public void GallopSpeedScale_ScalesOnlyTheGallopTopSpeed()
+        {
+            var effects = RidingSkillEffects.ForLevel(100).WithGallopSpeedScale(0.85f);
+
+            Assert.That(effects.GallopTopSpeed, Is.EqualTo(13.5f * 0.85f).Within(1e-4f));
+            Assert.That(effects.GallopTurnRateDegrees, Is.EqualTo(120f).Within(1e-5f));
+            Assert.That(effects.MountSeconds, Is.EqualTo(0.5f).Within(1e-5f));
+            Assert.That(effects.LanceDamageMultiplier, Is.EqualTo(1.25f).Within(1e-5f));
+        }
+
+        [Test]
         public void LevelOneHundred_IsTheMasteredEndOfEveryCurve()
         {
             var effects = RidingSkillEffects.ForLevel(100);

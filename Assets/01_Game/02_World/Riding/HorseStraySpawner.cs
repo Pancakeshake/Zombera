@@ -22,7 +22,7 @@ namespace Zombera.World.Riding
         public const int MaxLiveUnowned = 12;
 
         /// <summary>Resources prefab shared with <see cref="RidingService" />'s saved-horse restore.</summary>
-        public const string PrefabResourcePath = "Riding/Horse_Placeholder";
+        public const string PrefabResourcePath = RidingService.HorsePrefabResourcePath;
 
         private const string SpawnRootName = "RuntimeStrays";
 

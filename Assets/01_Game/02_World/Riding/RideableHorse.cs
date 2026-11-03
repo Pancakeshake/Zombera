@@ -28,6 +28,8 @@ namespace Zombera.World.Riding
         [SerializeField] private float _walkSpeed = 1.8f;
         [SerializeField] private float _trotSpeed = 4f;
         [SerializeField] private float _canterSpeed = 7.5f;
+        [SerializeField] private float _gallopSpeedScale = 1f;
+        [SerializeField] private float _lanceReferenceSpeed = 13f;
         [SerializeField] private float _acceleration = 3.5f;
         [SerializeField] private float _deceleration = 5f;
         [SerializeField] private float _hardHaltDeceleration = 9f;
@@ -176,7 +178,7 @@ namespace Zombera.World.Riding
             if (rider == null) return;
 
             _rider = rider;
-            _effects = effects;
+            _effects = effects.WithGallopSpeedScale(_gallopSpeedScale);
             Owned = true;
             LastBlockReason = BlockReason.None;
             _state.X = transform.position.x;
@@ -413,7 +415,7 @@ namespace Zombera.World.Riding
 
             stats.RecordSkillUse(UnitStatKey.Riding, xp);
             // UnitStats has no level-up event, so every paid flush re-reads the effect bundle.
-            _effects = RidingSkillEffects.ForLevel(RidingLevel.For(_rider));
+            _effects = RidingSkillEffects.ForLevel(RidingLevel.For(_rider)).WithGallopSpeedScale(_gallopSpeedScale);
         }
 
         /// <summary>Capture for the save provider; dead horses keep health 0 and still save.</summary>
@@ -480,6 +482,7 @@ namespace Zombera.World.Riding
                 WalkSpeed = _walkSpeed,
                 TrotSpeed = _trotSpeed,
                 CanterSpeed = _canterSpeed,
+                LanceReferenceSpeed = _lanceReferenceSpeed,
                 Acceleration = _acceleration,
                 Deceleration = _deceleration,
                 HardHaltDeceleration = _hardHaltDeceleration,

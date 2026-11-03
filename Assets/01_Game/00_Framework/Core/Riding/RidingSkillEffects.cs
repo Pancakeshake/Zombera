@@ -51,6 +51,20 @@ namespace Zombera.Riding
 
         public float LanceDamageMultiplier => _lanceDamageMultiplier;
 
+        /// <summary>The same effects with only the gallop top speed scaled, for a horse whose gallop clip is slower.</summary>
+        public RidingSkillEffects WithGallopSpeedScale(float scale)
+        {
+            return new RidingSkillEffects(
+                _gallopTopSpeed * scale,
+                _staminaDrainMultiplier,
+                _gallopTurnRateDegrees,
+                _mountSeconds,
+                _thrownChanceAtGallop,
+                _gunSpreadMultiplierAtGallop,
+                _bowHitMultiplierAtGallop,
+                _lanceDamageMultiplier);
+        }
+
         /// <summary>Effects for a Riding level on the shared eased curve; clamped by the curve itself.</summary>
         public static RidingSkillEffects ForLevel(int level)
         {

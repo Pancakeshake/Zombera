@@ -9,14 +9,14 @@ namespace Zombera.World.Riding
 {
     /// <summary>
     ///     Builds an <see cref="AnimationMixerPlayable" /> from the five gait clips and blends their weights from
-    ///     the horse's speed. Playback rate is speed divided by each clip's own ground speed, so the hooves track
+    ///     the horse's speed between its own gait speeds (<see cref="GaitBlend" />). Playback rate is speed divided by each clip's own ground speed, so the hooves track
     ///     the terrain instead of skating. The horse's own Animator is re-found with a retry interval while the
     ///     reference is missing or dies, never the seated rider's. Unset clips are skipped silently, so a clipless
     ///     placeholder still runs.
     /// </summary>
     public sealed class HorseGaitPlayer : MonoBehaviour
     {
-        private const int ClipCount = 5;
+        private const int ClipCount = GaitBlend.ClipCount;
         private const int IdleIndex = 0;
         private const float MinPlaybackRate = 0.25f;
         private const float MaxPlaybackRate = 3f;
@@ -166,46 +166,23 @@ namespace Zombera.World.Riding
                    && _gallopClip != null;
         }
 
-        /// <summary>Blends the two adjacent gaits around the current speed, then writes every weight and rate.</summary>
+        /// <summary>
+        ///     Blends the two adjacent gaits between the horse's own gait speeds, so a held gait plays one clip,
+        ///     then writes every weight and a rate of speed / clip ground speed. Gallop's anchor is its clip speed.
+        /// </summary>
         private void ApplyGaitBlend(float speed)
         {
-            for (var i = 0; i < ClipCount; i++) _weights[i] = 0f;
-
-            if (speed <= _walkClipSpeed)
-            {
-                var walk = _walkClipSpeed > MinSpeed ? Mathf.Clamp01(speed / _walkClipSpeed) : 1f;
-                _weights[IdleIndex] = 1f - walk;
-                _weights[1] = walk;
-            }
-            else if (speed <= _trotClipSpeed)
-            {
-                Blend(1, 2, _walkClipSpeed, _trotClipSpeed, speed);
-            }
-            else if (speed <= _canterClipSpeed)
-            {
-                Blend(2, 3, _trotClipSpeed, _canterClipSpeed, speed);
-            }
-            else if (speed <= _gallopClipSpeed)
-            {
-                Blend(3, 4, _canterClipSpeed, _gallopClipSpeed, speed);
-            }
+            var tuning = _horse != null ? _horse.Tuning : null;
+            if (tuning != null)
+                GaitBlend.Weights(speed, tuning.WalkSpeed, tuning.TrotSpeed, tuning.CanterSpeed, _gallopClipSpeed, _weights);
             else
-            {
-                _weights[4] = 1f;
-            }
+                GaitBlend.Weights(speed, _walkClipSpeed, _trotClipSpeed, _canterClipSpeed, _gallopClipSpeed, _weights);
 
             for (var i = 0; i < ClipCount; i++)
             {
                 _mixer.SetInputWeight(i, _weights[i]);
                 _clips[i].SetSpeed(ClipRate(i, speed));
             }
-        }
-
-        private void Blend(int from, int to, float fromSpeed, float toSpeed, float speed)
-        {
-            var t = toSpeed > fromSpeed ? Mathf.Clamp01((speed - fromSpeed) / (toSpeed - fromSpeed)) : 1f;
-            _weights[from] = 1f - t;
-            _weights[to] = t;
         }
 
         private float ClipRate(int index, float speed)

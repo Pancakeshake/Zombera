@@ -17,6 +17,9 @@ namespace Zombera.World.Riding
     /// </summary>
     public sealed partial class RidingService : MonoBehaviour
     {
+        /// <summary>Resources path of the pack horse prefab; the placeholder stays in the repo but is unused.</summary>
+        public const string HorsePrefabResourcePath = "Riding/Horse_LP";
+
         private const string RuntimeRootName = "RuntimeRiding";
         private const string CameraAnchorName = "CameraAnchor";
         private const float CameraDistance = 11f;
@@ -72,7 +75,7 @@ namespace Zombera.World.Riding
             if (_horsePrefab != null || _horsePrefabLookupDone) return _horsePrefab;
 
             _horsePrefabLookupDone = true;
-            _horsePrefab = Resources.Load<GameObject>("Riding/Horse_Placeholder");
+            _horsePrefab = Resources.Load<GameObject>(HorsePrefabResourcePath);
             return _horsePrefab;
         }
 
