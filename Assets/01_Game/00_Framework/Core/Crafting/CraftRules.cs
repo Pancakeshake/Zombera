@@ -173,7 +173,17 @@ namespace Zombera.Crafting
             }
 
             var repeat = repeatMultiplier < 0f ? 0f : repeatMultiplier;
-            return XpBaseFor(recipe) * TrivialFalloff(level, recipe.MinLevel) * repeat;
+            var trivial = recipe.TrivialFalloffEnabled
+                ? TrivialFalloff(level, recipe.MinLevel)
+                : 1f;
+            return XpBaseFor(recipe) * trivial * repeat * PacingFor(recipe);
+        }
+
+        /// <summary>Catalog pacing multiplier; direct RecipeDef construction keeps the legacy 1x.</summary>
+        private static float PacingFor(RecipeDef recipe)
+        {
+            var pacing = recipe.XpPacing;
+            return pacing > 0f && !float.IsNaN(pacing) && !float.IsInfinity(pacing) ? pacing : 1f;
         }
 
         /// <summary>PLAN.md §5 score; <paramref name="noise"/> is the sampled U(-0.12,+0.12) term.</summary>

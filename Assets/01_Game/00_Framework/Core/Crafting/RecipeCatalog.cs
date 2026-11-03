@@ -70,9 +70,11 @@ namespace Zombera.Crafting
                 return catalog;
             }
 
+            var pacing = ReadXpPacing(rootObject, errors);
+            var trivialFalloffEnabled = ReadTrivialFalloffEnabled(rootObject, errors);
             for (var i = 0; i < recipeArray.Count; i++)
             {
-                AddRecipe(catalog, recipeArray[i], i, errors);
+                AddRecipe(catalog, recipeArray[i], i, pacing, trivialFalloffEnabled, errors);
             }
 
             return catalog;
@@ -97,7 +99,13 @@ namespace Zombera.Crafting
             return builder.ToString();
         }
 
-        private static void AddRecipe(RecipeCatalog catalog, object rawRecipe, int index, List<string> errors)
+        private static void AddRecipe(
+            RecipeCatalog catalog,
+            object rawRecipe,
+            int index,
+            Dictionary<string, float> pacing,
+            bool trivialFalloffEnabled,
+            List<string> errors)
         {
             var recipeObject = rawRecipe as Dictionary<string, object>;
             if (recipeObject == null)
@@ -106,7 +114,7 @@ namespace Zombera.Crafting
                 return;
             }
 
-            var recipe = ParseRecipe(recipeObject, index, errors);
+            var recipe = ParseRecipe(recipeObject, index, pacing, trivialFalloffEnabled, errors);
             if (recipe == null)
             {
                 return;
@@ -122,7 +130,12 @@ namespace Zombera.Crafting
             catalog._all.Add(recipe);
         }
 
-        private static RecipeDef ParseRecipe(Dictionary<string, object> obj, int index, List<string> errors)
+        private static RecipeDef ParseRecipe(
+            Dictionary<string, object> obj,
+            int index,
+            Dictionary<string, float> pacing,
+            bool trivialFalloffEnabled,
+            List<string> errors)
         {
             var id = ReadString(obj, "id", null, "recipes[" + index + "]: ", errors);
             var prefix = string.IsNullOrEmpty(id)
@@ -137,6 +150,8 @@ namespace Zombera.Crafting
             var recipe = new RecipeDef { Id = id };
             recipe.DisplayName = ReadString(obj, "displayName", "", prefix, errors);
             recipe.SkillKey = ReadSkillKey(obj, prefix, errors);
+            recipe.XpPacing = ResolveXpPacing(pacing, recipe.SkillKey);
+            recipe.TrivialFalloffEnabled = trivialFalloffEnabled;
             recipe.Category = ReadCategory(obj, prefix, errors);
             recipe.QualityMode = ReadQualityMode(obj, prefix, errors);
             recipe.Discovery = ReadDiscovery(obj, prefix, errors);

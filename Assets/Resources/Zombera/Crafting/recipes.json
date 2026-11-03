@@ -1,5 +1,13 @@
 {
   "version": 1,
+  "trivialFalloff": {
+    "enabled": false
+  },
+  "xpPacing": {
+    "default": 1.0,
+    "crafting": 3.9141,
+    "cooking": 6.0859
+  },
   "recipes": [
     {
       "id": "weapon_spiked_bat",

@@ -144,6 +144,11 @@ namespace Zombera.Crafting
         public List<OutputLine> Outputs = new List<OutputLine>();
         public QualityMode QualityMode = QualityMode.None;
         public float XpBase;
+        // Catalog-resolved per-skill XP pacing multiplier, read from the top-level xpPacing block.
+        public float XpPacing = 1f;
+        // Catalog-resolved switch from the top-level trivialFalloff block. Direct construction keeps
+        // the historical cut on; the shipped recipes.json turns it off until recipes pass minLevel 25.
+        public bool TrivialFalloffEnabled = true;
         public DiscoveryArg Discovery = DiscoveryArg.Starter;
         public List<string> RepairOf = new List<string>();
         public float NoiseRadius;
