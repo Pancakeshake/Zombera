@@ -112,7 +112,7 @@ namespace Zombera.Tests.Skills
             (UnitStatKey.Crafting, 14, 12.5f),
             (UnitStatKey.Cooking, 15, 13.5f),
             (UnitStatKey.Vigilance, 16, 14.5f),
-            (UnitStatKey.Negotiation, 17, 15.5f),
+            (UnitStatKey.Negotiation, 17, 9.5f),
             (UnitStatKey.Mechanics, 18, 16.5f),
             (UnitStatKey.Leadership, 19, 17.5f)
         };

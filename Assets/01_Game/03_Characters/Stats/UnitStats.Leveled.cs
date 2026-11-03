@@ -35,6 +35,8 @@ namespace Zombera.Characters
                 NewLevel = newLevel,
                 Position = transform.position
             });
+
+            TryPlayLevelUpVfx();
         }
     }
 }

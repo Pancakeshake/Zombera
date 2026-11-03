@@ -28,10 +28,48 @@ namespace Zombera.Tests.EditMode.Crafting
             Assert.That(SkillXpCost.XpToNext(level), Is.EqualTo(expected));
         }
 
+        [TestCase(1, 5.0, 5)]
+        [TestCase(10, 5.0, 9)]
+        [TestCase(1, 339.0, 339)]
+        [TestCase(10, 339.0, 634)]
+        public void XpToNextAtAScaleMatchesThePlanTable(int level, double scale, int expected)
+        {
+            Assert.That(SkillXpCost.XpToNext(level, scale), Is.EqualTo(expected));
+        }
+
         [Test]
         public void CumulativeXpToHundredIsAboutFourPointSixMillion()
         {
             Assert.That(SkillXpCost.CumulativeXp(100), Is.EqualTo(4588871));
+        }
+
+        [Test]
+        public void CumulativeXpMatchesTheOneArgumentOverloadAtTheDefaultScale()
+        {
+            Assert.That(SkillXpCost.CumulativeXp(100, SkillXpCost.XpCostScale),
+                Is.EqualTo(SkillXpCost.CumulativeXp(100)));
+        }
+
+        [Test]
+        public void CumulativeXpAtAScaleSumsTheScaledCosts()
+        {
+            var total = 0;
+            for (var level = 1; level < 100; level++)
+            {
+                total += SkillXpCost.XpToNext(level, 5.0);
+            }
+
+            Assert.That(SkillXpCost.CumulativeXp(100, 5.0), Is.EqualTo(total));
+        }
+
+        [Test]
+        public void XpToNextWithTheDefaultScaleMatchesTheOneArgumentOverload()
+        {
+            for (var level = 1; level <= 100; level++)
+            {
+                Assert.That(SkillXpCost.XpToNext(level, 339),
+                    Is.EqualTo(SkillXpCost.XpToNext(level)), "level " + level);
+            }
         }
 
         [TestCase(10)]

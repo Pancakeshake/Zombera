@@ -1,12 +1,12 @@
-// Shared front-loaded skill XP cost (Melee + Shooting), generic: no weapon or melee names.
+// Shared front-loaded skill XP cost, generic: no weapon or melee names.
 using System;
 
 namespace Zombera.Characters
 {
     /// <summary>
-    /// PLAN.md §8b, 2026-11-03: <c>round(339 × 1.072^(L−1))</c> for levels 1..99, and 0 at level 100.
-    /// Melee, Shooting, Strength, Driving and any row with sharedXpCurve share it. Weapon Handling links
-    /// this file for Shooting, so it must stay skill-agnostic.
+    /// PLAN.md §10, 2026-11-03: every trainable stat uses <c>round(scale × 1.072^(L−1))</c> for levels
+    /// 1..99, and 0 at level 100. The per-key scale lives in <see cref="SkillXpScales" />. Weapon
+    /// Handling links this file for Shooting, so it must stay skill-agnostic.
     /// </summary>
     public static class SkillXpCost
     {
@@ -18,6 +18,12 @@ namespace Zombera.Characters
         /// <summary>XP needed to go from <paramref name="level"/> to the next; 0 at level 100 or above.</summary>
         public static int XpToNext(int level)
         {
+            return XpToNext(level, XpCostScale);
+        }
+
+        /// <summary>XP needed at <paramref name="scale"/> to go from <paramref name="level"/> to the next.</summary>
+        public static int XpToNext(int level, double scale)
+        {
             if (level >= MaxLevel)
             {
                 return 0;
@@ -25,7 +31,7 @@ namespace Zombera.Characters
 
             var clamped = level < MinLevel ? MinLevel : level;
             return (int)Math.Round(
-                XpCostScale * Math.Pow(XpCostGrowth, clamped - 1), MidpointRounding.AwayFromZero);
+                scale * Math.Pow(XpCostGrowth, clamped - 1), MidpointRounding.AwayFromZero);
         }
 
         /// <summary>
@@ -33,6 +39,15 @@ namespace Zombera.Characters
         /// levels 1..level-1. Level 1 is 0; level 100 is the full curve.
         /// </summary>
         public static int CumulativeXp(int level)
+        {
+            return CumulativeXp(level, XpCostScale);
+        }
+
+        /// <summary>
+        /// Total XP at <paramref name="scale"/> to climb from level 1 to <paramref name="level"/>, i.e.
+        /// the sum of the costs of levels 1..level-1.
+        /// </summary>
+        public static int CumulativeXp(int level, double scale)
         {
             var target = level < MinLevel ? MinLevel : level;
             if (target > MaxLevel)
@@ -43,7 +58,7 @@ namespace Zombera.Characters
             var total = 0;
             for (var current = MinLevel; current < target; current++)
             {
-                total += XpToNext(current);
+                total += XpToNext(current, scale);
             }
 
             return total;

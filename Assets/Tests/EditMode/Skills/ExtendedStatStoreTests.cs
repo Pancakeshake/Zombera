@@ -163,7 +163,7 @@ namespace Zombera.Tests.Skills
         }
 
         [Test]
-        public void SharedCurveAndDefaultCurveUseTheirOwnRequirements()
+        public void EveryTrainableKeyUsesTheScaledSharedCurve()
         {
             var shared = NewStats();
             var sharedRequirement = shared.GetStatExperienceRequiredForNextLevel(Pistols);
@@ -172,10 +172,11 @@ namespace Zombera.Tests.Skills
             Assert.AreEqual(2, shared.GetStatLevel(Pistols));
 
             var normal = NewStats();
-            Assert.AreEqual(20f, normal.GetStatExperienceRequiredForNextLevel(Farming), 0.0001f);
-            normal.RecordStatExperience(Farming, 20f);
+            Assert.AreEqual(339f, normal.GetStatExperienceRequiredForNextLevel(Farming), 0.0001f);
+            normal.RecordStatExperience(Farming, 339f);
             Assert.AreEqual(2, normal.GetStatLevel(Farming));
-            Assert.AreEqual(24f, normal.GetStatExperienceRequiredForNextLevel(Farming), 0.0001f);
+            Assert.AreEqual(SkillXpCost.XpToNext(2), normal.GetStatExperienceRequiredForNextLevel(Farming),
+                0.0001f);
         }
 
         [Test]

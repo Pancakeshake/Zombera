@@ -36,6 +36,8 @@ namespace Zombera.Characters
         public UnitStatKey? BaseKey { get; }
         public bool HasSeedSource => SeedSource.HasValue;
         public UnitStatKey? SeedSource { get; }
+
+        /// <summary>Kept for source compatibility; every key now uses the shared curve shape (PLAN §10), so this flag no longer changes cost.</summary>
         public bool UsesSharedXpCurve { get; }
 
         /// <summary>UnitSkillType is always the key minus 6; rows follow the same mapping.</summary>

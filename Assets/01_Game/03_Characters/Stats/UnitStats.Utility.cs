@@ -14,7 +14,6 @@ namespace Zombera.Characters
         //
         // Every named switch below ends in a throw. The ref accessors' default arms first resolve a
         // table row, so an extended key returns its array element and every unknown key still throws.
-        // TryGetProgressionParameters used to swallow that throw; see the note there.
 
         private ref int GetLevelRef(UnitStatKey key)
         {
@@ -121,55 +120,6 @@ namespace Zombera.Characters
             return ReadExperience(key);
         }
 
-        // ── Progression constants ────────────────────────────────────────────────────────────
-
-        private (float baseReq, float growth) GetProgressionConstants(UnitStatKey key)
-        {
-            var fallback = ResolveFallbackProgressionConstants(key);
-            if (attributeConfiguration == null) return fallback;
-
-            if (!attributeConfiguration.TryGetProgression(key, out var tuning)) return fallback;
-
-            var baseReq = tuning.baseXpRequirement > 0f ? tuning.baseXpRequirement : fallback.baseReq;
-            var growth = Mathf.Max(0f, tuning.growthPerLevel);
-            return (baseReq, growth);
-        }
-
-        /// <summary>
-        ///     Per-field inspector overrides for the stats that carry them, with a shared default for
-        ///     everything else.
-        /// </summary>
-        /// <remarks>
-        ///     The eleven original stats each had a dedicated serialized pair here. The appended stats
-        ///     deliberately do <b>not</b>: their progression is authored in
-        ///     <see cref="AttributeConfiguration" />, which is the data-driven layer designed for it,
-        ///     and they fall back to one shared default until that asset is filled in. Adding twelve
-        ///     more serialized pairs to this component would put tuning in two places for no gain.
-        /// </remarks>
-        private (float baseReq, float growth) ResolveFallbackProgressionConstants(UnitStatKey key)
-        {
-            switch (key)
-            {
-                case UnitStatKey.Strength: return (strengthXpBaseRequirement, strengthXpRequirementGrowthPerLevel);
-                case UnitStatKey.Shooting: return (shootingXpBaseRequirement, shootingXpRequirementGrowthPerLevel);
-                case UnitStatKey.Melee: return (meleeXpBaseRequirement, meleeXpRequirementGrowthPerLevel);
-                case UnitStatKey.Medical: return (medicalXpBaseRequirement, medicalXpRequirementGrowthPerLevel);
-                case UnitStatKey.Engineering: return (engineeringXpBaseRequirement, engineeringXpRequirementGrowthPerLevel);
-                case UnitStatKey.Constitution: return (constitutionXpBaseRequirement, constitutionXpRequirementGrowthPerLevel);
-                case UnitStatKey.Agility: return (agilityXpBaseRequirement, agilityXpRequirementGrowthPerLevel);
-                case UnitStatKey.Endurance: return (enduranceXpBaseRequirement, enduranceXpRequirementGrowthPerLevel);
-                case UnitStatKey.Scavenging: return (scavengingXpBaseRequirement, scavengingXpRequirementGrowthPerLevel);
-                case UnitStatKey.Stealth: return (stealthXpBaseRequirement, stealthXpRequirementGrowthPerLevel);
-
-                case UnitStatKey.Toughness:
-                    throw new InvalidOperationException(
-                        "UnitStatKey.Toughness is a reserved slot and has no progression curve.");
-
-                // Appended stats — tuned through AttributeConfiguration, defaulted until authored.
-                default: return (DefaultXpBaseRequirement, DefaultXpRequirementGrowthPerLevel);
-            }
-        }
-
         /// <summary>
         ///     True for the stats whose level feeds max health, so a level-up can recompute it.
         /// </summary>
@@ -208,34 +158,6 @@ namespace Zombera.Characters
         private float StatT(UnitStatKey key)
         {
             return SkillT(ReadLevel(key));
-        }
-
-        private bool TryGetProgressionParameters(
-            UnitStatKey key,
-            out int level,
-            out float currentXp,
-            out float baseReq,
-            out float growthPerLevel)
-        {
-            // NOTE: this method used to wrap the switches in a bare try/catch that substituted
-            // MinSkillLevel/0 on any exception, which turned the accessors' deliberate throws into a
-            // silent degrade. Only the retired Toughness slot is expected to be absent, and it is
-            // tested for explicitly.
-            if (!UnitStatCatalog.IsTrainable(key))
-            {
-                level = MinSkillLevel;
-                currentXp = 0f;
-                baseReq = 0f;
-                growthPerLevel = 0f;
-                return false;
-            }
-
-            level = ReadLevel(key);
-            currentXp = ReadExperience(key);
-            var (b, g) = GetProgressionConstants(key);
-            baseReq = b;
-            growthPerLevel = g;
-            return true;
         }
 
         // ── Activity rate selection ──────────────────────────────────────────────────────────
@@ -388,43 +310,13 @@ namespace Zombera.Characters
 
         private float GetXpRequiredForLevel(UnitStatKey key, int level)
         {
-            var clampedLevel = Mathf.Clamp(level, MinSkillLevel, MaxSkillLevel);
-
-            if (clampedLevel >= MaxSkillLevel) return 0f;
-
-            var (baseReq, growthPerLevel) = GetProgressionConstants(key);
-            return EvaluateXpRequirement(key, clampedLevel, baseReq, growthPerLevel);
+            return EvaluateXpRequirement(key, level);
         }
 
-        private float EvaluateXpRequirement(UnitStatKey key, int level, float baseReq, float growthPerLevel)
+        private static float EvaluateXpRequirement(UnitStatKey key, int level)
         {
             var clampedLevel = Mathf.Clamp(level, MinSkillLevel, MaxSkillLevel);
-            if (clampedLevel >= MaxSkillLevel) return 0f;
-
-            // P2 / PLAN §3 decision 1: Shooting, Melee and Strength share the approved front-loaded
-            // curve. Strength is deliberately on the same curve (§4: "same curve as Melee/Shooting").
-            // Driving joins them per the Driving design: its levels use the same front-loaded curve.
-            // A table row opts in with sharedXpCurve: true, so combat specialities use it too.
-            if (UsesSharedXpCurve(key)) return SkillXpCost.XpToNext(clampedLevel);
-
-            if (attributeConfiguration != null)
-                return attributeConfiguration.EvaluateXpRequirement(
-                    key,
-                    clampedLevel,
-                    MinSkillLevel,
-                    MaxSkillLevel,
-                    baseReq,
-                    growthPerLevel);
-
-            return Mathf.Max(0f, baseReq + (clampedLevel - MinSkillLevel) * growthPerLevel);
-        }
-
-        private static bool UsesSharedXpCurve(UnitStatKey key)
-        {
-            if (key is UnitStatKey.Shooting or UnitStatKey.Melee or UnitStatKey.Strength or UnitStatKey.Driving)
-                return true;
-
-            return UnitStatCatalog.TryGetDefinition(key, out var definition) && definition.UsesSharedXpCurve;
+            return SkillXpCost.XpToNext(clampedLevel, SkillXpScales.ScaleFor((int)key));
         }
 
         /// <summary>

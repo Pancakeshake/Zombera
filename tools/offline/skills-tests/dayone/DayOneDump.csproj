@@ -24,6 +24,8 @@
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\03_Characters\Stats\UnitStatDefinition*.cs" Link="Linked\Stats\%(Filename)%(Extension)" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\03_Characters\Stats\AttributeConfiguration.cs" Link="Linked\Stats\AttributeConfiguration.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\SkillXpCost.cs" Link="Linked\Core\SkillXpCost.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\SkillXpScales.cs" Link="Linked\Core\SkillXpScales.cs"
+             Condition="Exists('$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\SkillXpScales.cs')" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs" Link="Linked\Core\SkillProgressionCurve.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\TargetXpFalloff.cs" Link="Linked\Core\TargetXpFalloff.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\Speciality*.cs" Link="Linked\Core\%(Filename)%(Extension)" />
@@ -32,6 +34,27 @@
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\PlayerSaveData.cs" Link="Linked\SaveData\PlayerSaveData.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\FormationSaveData.cs" Link="Linked\SaveData\FormationSaveData.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\02_World\SaveIntegration\PlayerSaveProvider.Stats.cs" Link="Linked\SaveData\PlayerSaveProvider.Stats.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="Exists('$(SkillsSourceRoot)\Assets\01_Game\03_Characters\Stats\UnitStats.LevelUpVfx.cs')">
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\IFootstepListener.cs" Link="Linked\Vfx\IFootstepListener.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\IImpactSoundSink.cs" Link="Linked\Vfx\IImpactSoundSink.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\ImpactClass.cs" Link="Linked\Vfx\ImpactClass.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\IVfxBackend.cs" Link="Linked\Vfx\IVfxBackend.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\IVfxGrantListener.cs" Link="Linked\Vfx\IVfxGrantListener.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\IVfxWaterProbe.cs" Link="Linked\Vfx\IVfxWaterProbe.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\SurfaceKind.cs" Link="Linked\Vfx\SurfaceKind.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\VfxGrant.cs" Link="Linked\Vfx\VfxGrant.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\VfxHandle.cs" Link="Linked\Vfx\VfxHandle.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\VfxImpact.cs" Link="Linked\Vfx\VfxImpact.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\VfxKey.cs" Link="Linked\Vfx\VfxKey.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\VfxPriority.cs" Link="Linked\Vfx\VfxPriority.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\VfxService.cs" Link="Linked\Vfx\VfxService.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\WorldSessionGate.cs" Link="Linked\Core\WorldSessionGate.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\GameManagerGateway.cs" Link="Linked\Core\GameManagerGateway.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Managers\GameState.cs" Link="Linked\Core\GameState.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Procedural\WorldMapSizeTier.cs" Link="Linked\Core\WorldMapSizeTier.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Procedural\WorldSessionRequest.cs" Link="Linked\Core\WorldSessionRequest.cs" />
   </ItemGroup>
 
   <ItemGroup>

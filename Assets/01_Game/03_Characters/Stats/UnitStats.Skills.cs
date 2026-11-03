@@ -219,17 +219,15 @@ namespace Zombera.Characters
                 return;
             }
 
-            var (baseReq, growth) = GetProgressionConstants(key);
             ref var level = ref GetLevelRef(key);
             AddExperience(key, ref GetExperienceRef(key), ref level, amount,
-                baseReq, growth,
                 _ => RecomputeHealthIfScaling(key));
 
             if (level > currentLevel) RaiseSkillLeveled(key, currentLevel, level);
         }
 
         private void AddExperience(UnitStatKey key, ref float xp, ref int level, float amount,
-            float baseReq, float growthPerLevel, Action<int> onLevelUp)
+            Action<int> onLevelUp)
         {
             var startingXp = xp;
             var startingLevel = level;
@@ -238,7 +236,7 @@ namespace Zombera.Characters
 
             while (level < MaxSkillLevel)
             {
-                var required = EvaluateXpRequirement(key, level, baseReq, growthPerLevel);
+                var required = EvaluateXpRequirement(key, level);
                 if (xp < required) break;
                 xp -= required;
                 level++;
@@ -265,12 +263,7 @@ namespace Zombera.Characters
         {
             var level = ReadLevel(key);
             var currentXp = ReadExperience(key);
-            var (baseReq, growthPerLevel) = GetProgressionConstants(key);
-
-            var spentXp = 0f;
-            for (var priorLevel = MinSkillLevel; priorLevel < level; priorLevel++)
-                spentXp += EvaluateXpRequirement(key, priorLevel, baseReq, growthPerLevel);
-
+            var spentXp = SkillXpCost.CumulativeXp(level, SkillXpScales.ScaleFor((int)key));
             return Mathf.Max(0f, spentXp + currentXp);
         }
 

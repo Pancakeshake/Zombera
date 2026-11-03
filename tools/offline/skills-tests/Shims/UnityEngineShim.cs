@@ -19,6 +19,8 @@ namespace UnityEngine
         public Vector3 position;
     }
 
+    public class Collider : Object { }
+
     public class Component : Object
     {
         public GameObject gameObject { get; internal set; }
@@ -157,6 +159,17 @@ namespace UnityEngine
         public TooltipAttribute(string tooltip) { }
     }
 
+    public enum RuntimeInitializeLoadType
+    {
+        SubsystemRegistration
+    }
+
+    [AttributeUsage(AttributeTargets.Method)]
+    public sealed class RuntimeInitializeOnLoadMethodAttribute : Attribute
+    {
+        public RuntimeInitializeOnLoadMethodAttribute(RuntimeInitializeLoadType loadType) { }
+    }
+
     [AttributeUsage(AttributeTargets.Class)]
     public sealed class CreateAssetMenuAttribute : Attribute
     {
@@ -190,6 +203,8 @@ namespace UnityEngine
         public float y;
         public float z;
         public float w;
+
+        public static Quaternion identity => new Quaternion { w = 1f };
     }
 }
 
