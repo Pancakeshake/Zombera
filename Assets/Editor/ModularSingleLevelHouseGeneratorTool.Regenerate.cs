@@ -231,6 +231,7 @@ namespace Zombera.Editor
             settings.FixedDepthCells = house.Depth;
             settings.OverwritePrefabPath = NormalizePath(path);
             settings.SkyscraperMode = ShouldUseSkyscraperMode(house);
+            settings.SkipRoofAndCeiling = false;
         }
 
         private static bool ShouldUseSkyscraperMode(ResolvedHouse house) =>
