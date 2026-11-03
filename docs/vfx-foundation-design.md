@@ -104,6 +104,8 @@ Assets/01_Game/00_Framework/Core/Vfx/          (assembly Zombera.Core: contracts
                        Hoof, Wheel, Splash, Placement, Destruction
   VfxImpact.cs         readonly struct request (§3.2)
   IVfxBackend.cs, IImpactSoundSink.cs, IVfxWaterProbe.cs, VfxQualityState.cs (gore level, quality tier)
+  SurfaceMarker.cs     MonoBehaviour { SurfaceKind kind } (in Core so building/vehicles add it without a Vfx ref)
+  SurfaceKinds.cs      FromMaterialClass: Wood→Wood, ScrapMetal/SheetMetal→Metal, ConcreteBrick→Concrete
 
 Assets/01_Game/00_Framework/Vfx/               (new assembly Zombera.Vfx: refs Zombera.Core, URP Runtime, RP Core,
   Zombera.Vfx.asmdef                            Zombera.World.Water; nothing references it except bootstrap)
@@ -112,6 +114,8 @@ Assets/01_Game/00_Framework/Vfx/               (new assembly Zombera.Vfx: refs Z
   Budget/    VfxBudget.cs, VfxCategoryCaps.cs, OverdrawClass.cs
   Lod/       VfxLodPolicy.cs, VfxLodBand.cs
   Surfaces/  SurfaceResolver.cs, ColliderSurfaceCache.cs, TerrainSurfaceCache.cs, VfxSurfaceTable.cs
+             (Zombera.Vfx never references Zombera.World, Zombera.Gameplay or building assemblies: callers
+             only see the Core contracts, so there is no cycle)
   Impacts/   SurfaceImpactTable.cs, DecalRing.cs
   Providers/ VfxProviderRegistry.cs, VfxPackProvider.cs, VfxEffectDefinition.cs, InHouseProvider.cs
   Water/     WaterProbeAdapter.cs, RippleSourceBuffer.cs
@@ -317,6 +321,11 @@ Shuriken only; **no VFX Graph**.
   1.5× scale. Melee calls this directly with `MeleeClass` (Q5). As a fallback until then, VFX listens to
   `UnitBlockedHitEvent` and plays generic sparks at `Position`.
 - **Blunt dust:** a Blunt hit on a unit → a dust puff at the hit point, plus blood per gore level (squad-melee).
+- **Agreed with melee (2026-11-03):** melee has no physics contact, so its point is the defender collider's
+  `ClosestPoint` from the attacker's chest (fallback: defender + 1.2 m up + 0.3 m toward the attacker), with the
+  normal pointing defender→attacker. The class map is Blade/Lance → Blade, Blunt/Improvised → Blunt, and Unarmed →
+  Blunt at ×0.4. A block sets Surface Metal when the attacker is Blade or Lance, else Unknown (dust). A block break
+  is Blocked at 1.0; an out-of-stamina break plays nothing. A graze plays at 0.3.
 
 ### 4.4 Building and crafting
 
@@ -324,8 +333,14 @@ Shuriken only; **no VFX Graph**.
   `StructureLifecycle.Placed`, which also fires on save/tile load). Size from the piece's cached bounds, tint from
   `MaterialClass` (Wood tan, ConcreteBrick grey, Metal → sparks instead).
 - **Sawdust and hammer sparks:** on `ConstructionWorkHost.OnWorkTicked` (1/s/builder): Wood → sawdust; ScrapMetal
-  and SheetMetal → hammer sparks; ConcreteBrick → grit. Crafting has no work events today; ask crafting for one
-  (`CraftWorkTick{StationType, Position}`) → Workbench sawdust, Forge sparks and embers, Campfire none (fire).
+  and SheetMetal → hammer sparks; ConcreteBrick → grit. Crafting (agreed 2026-11-03): its
+  `StationVfxAdapter` listens to `CraftBoardHandler.StationWorked` (crafting's C4) and calls `PlayOneShot` with key
+  `craft.<typeId>` (cached per type) at the station position, at most once per station per second, skipping
+  `campfire`. VFX registers `craft.workbench`, `craft.forge`, `craft.sawhorse` and `craft.ammo_press`; types
+  without a key are no-ops.
+- **Agreed with base-building (2026-11-03):** work-tick puffs are capped at one per site per second, at the
+  worker's position. Debris plays only on placed player pieces (house walls and `BreakableWindow` keep their own
+  paths). `SurfaceMarker` goes on the structure root at spawn.
 - **Destruction debris:** `StructureHealth.Destroyed` → a debris burst (mesh particles from 3 generic chunk meshes
   per `MaterialClass`) + a dust cloud scaled by bounds; `Building` category, `ActiveCombat` priority when in combat.
 
