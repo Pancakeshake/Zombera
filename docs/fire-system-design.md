@@ -221,7 +221,7 @@ these.
    `FireSource` implements the listener, and its gameplay keeps running.
 4. **Lights.** `VfxService.RequestLight(h, VfxPriority)`. The budget grants or revokes through the same callback,
    under a global point-light cap. When revoked, the fire is emissive-only. Stealth reads fire's logical value.
-5. **Heat haze.** `VfxSettings.HeatHazeEnabled`, global, default off, owned by the foundation.
+5. **Heat haze.** `VfxQualityState.HeatHazeEnabled` (Zombera.Core), global, default off, owned by the foundation (landed d929343f7).
 6. **Tick.** The foundation's LOD and budget run on its own ~0.25 s round-robin with no per-frame scan. Fire pushes
    state on its 0.25 s tick.
 
