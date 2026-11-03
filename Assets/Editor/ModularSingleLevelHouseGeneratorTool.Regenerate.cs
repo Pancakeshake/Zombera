@@ -80,7 +80,18 @@ namespace Zombera.Editor
         }
 
         /// <summary>Rebuilds one existing prefab at its own path. Returns a one-line result or an unmatched reason.</summary>
-        public static string RegenerateInPlace(string existingPrefabPath, GeneratorSettings baseSettings)
+        public static string RegenerateInPlace(string existingPrefabPath, GeneratorSettings baseSettings) =>
+            RegenerateInPlaceCore(existingPrefabPath, baseSettings, false);
+
+        /// <summary>
+        ///     Explicit "new layout" path: rebuilds the prefab but ignores its recorded seed and rolls a fresh
+        ///     time seed. The recorded non-seed settings are still replayed, so only the layout changes.
+        /// </summary>
+        public static string RegenerateInPlaceNewLayout(string existingPrefabPath, GeneratorSettings baseSettings) =>
+            RegenerateInPlaceCore(existingPrefabPath, baseSettings, true);
+
+        private static string RegenerateInPlaceCore(
+            string existingPrefabPath, GeneratorSettings baseSettings, bool newLayout)
         {
             if (string.IsNullOrWhiteSpace(existingPrefabPath))
                 return "unmatched: empty prefab path";
@@ -90,11 +101,20 @@ namespace Zombera.Editor
             if (!TryResolveExistingHouse(existingPrefabPath, baseSettings, out var house, out var reason))
                 return "unmatched: " + reason;
 
-            ApplyRegenerationSettings(baseSettings, existingPrefabPath, house);
-            if (Generate(baseSettings) == null)
-                return "failed: generation returned null for " + NormalizePath(existingPrefabPath);
+            var normalizedPath = NormalizePath(existingPrefabPath);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(normalizedPath);
+            TryReadGenerationRecord(prefab, out var record);
 
-            return "regenerated " + NormalizePath(existingPrefabPath)
+            ApplyRegenerationSettings(baseSettings, existingPrefabPath, house);
+            if (record != null)
+                ApplyRecordedSettings(baseSettings, record);
+            ApplySeedDecision(baseSettings, record != null, record,
+                newLayout ? HouseSeedMode.NewLayout : HouseSeedMode.ReuseRecorded, normalizedPath);
+
+            if (Generate(baseSettings) == null)
+                return "failed: generation returned null for " + normalizedPath;
+
+            return "regenerated " + normalizedPath
                    + " template=" + house.Template.DisplayName
                    + " floors=" + house.Floors + " (" + house.FloorSource + ")";
         }

@@ -124,6 +124,11 @@ namespace Zombera.Editor
                 // the hierarchy they have just written.
                 ApplyInteriorGroupVisibility(context, root, ceilingsParent, roofParent);
 
+                // The record goes on the root before the single save, so a regenerated prefab carries the seed
+                // it was actually built with even when that seed was rolled from the clock.
+                using (Step("Generation record"))
+                    StampGenerationRecord(root, context);
+
                 using (Step("Save prefab"))
                 {
                     // THE SKIN GOES ON BEFORE THE FIRST WRITE. It used to run after the save, on the loaded

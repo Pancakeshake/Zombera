@@ -173,6 +173,7 @@ namespace Zombera.Editor
             {
                 Settings = normalizedSettings,
                 Random = random,
+                RandomSeed = randomSeed,
                 KitFolder = ResolveKitFolder(normalizedSettings),
                 OutputFolder = ResolveOutputFolder(normalizedSettings),
                 ActiveTemplate = activeTemplate

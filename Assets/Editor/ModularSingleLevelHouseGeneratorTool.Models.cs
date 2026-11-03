@@ -441,6 +441,10 @@ namespace Zombera.Editor
         {
             internal GeneratorSettings Settings;
             internal GenerationRandom Random;
+
+            /// <summary>The seed actually handed to <see cref="Random"/> — fixed or the time seed that was rolled.</summary>
+            internal int RandomSeed;
+
             internal string KitFolder;
             internal string OutputFolder;
             internal readonly GenerationPlan Plan = new();

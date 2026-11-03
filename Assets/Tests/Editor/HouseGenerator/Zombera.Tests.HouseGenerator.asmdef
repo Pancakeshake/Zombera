@@ -3,6 +3,7 @@
   "rootNamespace": "Zombera.Tests.Editor.HouseGenerator",
   "references": [
     "Zombera.Editor",
+    "Zombera.World.City",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],
