@@ -7,6 +7,7 @@ using UnityEngine;
 using Zombera.Characters;
 using Zombera.Core;
 using Zombera.World;
+using Zombera.World.Fire;
 using Zombera.Environment;
 using Zombera.Inventory;
 using Zombera.UI.SquadManagement;
@@ -139,6 +140,7 @@ namespace Zombera.Systems
             EnsureProviderComponent<ZombieSaveProvider>();
             EnsureProviderComponent<BuildingSaveProvider>();
             EnsureProviderComponent<PlayerStructureSaveProvider>();
+            EnsureProviderComponent<FireSaveProvider>();
             EnsureProviderComponent<HouseWallBreachSaveProvider>();
             EnsureProviderComponent<LootSaveProvider>();
             EnsureProviderComponent<PickupSaveProvider>();

@@ -238,7 +238,11 @@ namespace Zombera.Core
         Work = 4,
         Engine = 5,
         Horn = 6,
-        Crash = 7
+        Crash = 7,
+
+        // 8 is reserved for Crafting's Trap.
+        /// <summary>Fire: crackle and ignition; allocated by Stealth 2026-11-03</summary>
+        Fire = 9
     }
 
     /// <summary>
