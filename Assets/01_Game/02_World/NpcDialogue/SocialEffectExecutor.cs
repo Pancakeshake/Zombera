@@ -134,7 +134,7 @@ namespace Zombera.Social
             if (npcUnit == null) return "Recruit:refused:no npc";
 
             DetachFromRegion(npcUnit);
-            if (!RecruitService.TryRecruit(npcUnit, out var reason))
+            if (!RecruitService.TryRecruit(npcUnit, conversation.Profile, out var reason))
                 return "Recruit:refused:" + (reason ?? "unknown");
 
             conversation.RequestClose();

@@ -224,6 +224,8 @@ namespace Zombera.Characters
             AddExperience(key, ref GetExperienceRef(key), ref level, amount,
                 baseReq, growth,
                 _ => RecomputeHealthIfScaling(key));
+
+            if (level > currentLevel) RaiseSkillLeveled(key, currentLevel, level);
         }
 
         private void AddExperience(UnitStatKey key, ref float xp, ref int level, float amount,

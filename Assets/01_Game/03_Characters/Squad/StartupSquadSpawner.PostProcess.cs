@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using Zombera.Core.Population;
 using Zombera.Systems;
 
 #endregion
@@ -73,15 +74,16 @@ namespace Zombera.Characters
         {
             if (playerUnit == null) return;
 
-            var rosterIndex = 0;
-            ApplyUniformSkillTier(playerUnit, ResolveStartupSkillTierForRosterIndex(rosterIndex, tiers, defaultTiers));
-            rosterIndex++;
+            // PLAN.md §9: the player starts at 1 in every stat; roster tiers apply to squad members only.
+            ApplyUniformSkillTier(playerUnit, UnitStats.MinSkillLevel);
+            var rosterIndex = 1;
 
             if (squadUnits == null) return;
 
             foreach (var unit in squadUnits.Where(unit => unit != null))
             {
-                ApplyUniformSkillTier(unit, ResolveStartupSkillTierForRosterIndex(rosterIndex, tiers, defaultTiers));
+                var rosterTier = ResolveStartupSkillTierForRosterIndex(rosterIndex, tiers, defaultTiers);
+                ApplyUniformSkillTier(unit, Mathf.Min(rosterTier, PersonSkills.MaxSpecialtyLevel));
                 rosterIndex++;
             }
         }

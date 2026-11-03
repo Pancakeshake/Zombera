@@ -44,6 +44,21 @@ namespace Zombera.Core
     }
 
     /// <summary>
+    ///     Raised once per XP award that takes a unit's stat up one or more levels. Never raised by SetStat,
+    ///     SetStatProgress, a save load or a starting tier.
+    /// </summary>
+    public struct SkillLeveledEvent : IGameEvent
+    {
+        /// <summary><c>Unit.UnitId</c>, or the GameObject name when the unit has no <c>Unit</c>.</summary>
+        public string UnitId { get; set; }
+        public GameObject UnitObject { get; set; }
+        public UnitStatKey SkillKey { get; set; }
+        public int PreviousLevel { get; set; }
+        public int NewLevel { get; set; }
+        public Vector3 Position { get; set; }
+    }
+
+    /// <summary>
     ///     Raised when loot is generated for a container.
     /// </summary>
     public struct LootGeneratedEvent : IGameEvent

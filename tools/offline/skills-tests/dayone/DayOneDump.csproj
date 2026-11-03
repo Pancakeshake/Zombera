@@ -27,10 +27,7 @@
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs" Link="Linked\Core\SkillProgressionCurve.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\TargetXpFalloff.cs" Link="Linked\Core\TargetXpFalloff.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\Speciality*.cs" Link="Linked\Core\%(Filename)%(Extension)" />
-    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonStatKeys.cs" Link="Linked\Population\PersonStatKeys.cs" />
-    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonSkillBlock.cs" Link="Linked\Population\PersonSkillBlock.cs" />
-    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonSkills.cs" Link="Linked\Population\PersonSkills.cs" />
-    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonSeed.cs" Link="Linked\Population\PersonSeed.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\Person*.cs" Link="Linked\Population\%(Filename)%(Extension)" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\02_World\Population\Scripts\Model\PopulationIds.cs" Link="Linked\Population\PopulationIds.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\PlayerSaveData.cs" Link="Linked\SaveData\PlayerSaveData.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\FormationSaveData.cs" Link="Linked\SaveData\FormationSaveData.cs" />

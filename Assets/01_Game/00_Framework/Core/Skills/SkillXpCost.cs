@@ -4,16 +4,16 @@ using System;
 namespace Zombera.Characters
 {
     /// <summary>
-    /// User-approved decision 1: <c>xpToNext(level) = round(6 + 100 * SkillProgressionCurve.Eased(level))</c>
-    /// for levels 1..99, and 0 at level 100. Weapon Handling links this file for Shooting, so it must
-    /// stay skill-agnostic.
+    /// PLAN.md §8b, 2026-11-03: <c>round(339 × 1.072^(L−1))</c> for levels 1..99, and 0 at level 100.
+    /// Melee, Shooting, Strength, Driving and any row with sharedXpCurve share it. Weapon Handling links
+    /// this file for Shooting, so it must stay skill-agnostic.
     /// </summary>
     public static class SkillXpCost
     {
         public const int MinLevel = 1;
         public const int MaxLevel = 100;
-        public const float XpCostBase = 6f;
-        public const float XpCostScale = 100f;
+        public const double XpCostScale = 339.0;
+        public const double XpCostGrowth = 1.072;
 
         /// <summary>XP needed to go from <paramref name="level"/> to the next; 0 at level 100 or above.</summary>
         public static int XpToNext(int level)
@@ -24,8 +24,8 @@ namespace Zombera.Characters
             }
 
             var clamped = level < MinLevel ? MinLevel : level;
-            var eased = SkillProgressionCurve.Eased(clamped);
-            return (int)Math.Round(XpCostBase + (XpCostScale * eased), MidpointRounding.AwayFromZero);
+            return (int)Math.Round(
+                XpCostScale * Math.Pow(XpCostGrowth, clamped - 1), MidpointRounding.AwayFromZero);
         }
 
         /// <summary>
@@ -57,7 +57,8 @@ namespace Zombera.Characters
                 return 0;
             }
 
-            return (int)Math.Round(CumulativeXp(level) / xpPerHit, MidpointRounding.AwayFromZero);
+            var cumulative = CumulativeXp(level);
+            return (int)Math.Round(cumulative / xpPerHit, MidpointRounding.AwayFromZero);
         }
     }
 }

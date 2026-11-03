@@ -2,6 +2,7 @@
 // members used by those sources; behaviour is intentionally minimal.
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.Characters;
 
 namespace Zombera.Characters
 {
@@ -44,6 +45,30 @@ namespace Zombera.Characters
         {
             CurrentHealth = MaxHealth;
         }
+    }
+}
+
+namespace Zombera.Core
+{
+    public interface IGameEvent { }
+
+    public struct SkillLeveledEvent : IGameEvent
+    {
+        public string UnitId { get; set; }
+        public GameObject UnitObject { get; set; }
+        public UnitStatKey SkillKey { get; set; }
+        public int PreviousLevel { get; set; }
+        public int NewLevel { get; set; }
+        public Vector3 Position { get; set; }
+    }
+
+    public sealed class CoreEventBus : MonoBehaviour
+    {
+        public static void PublishGlobal<TEvent>(TEvent gameEvent) where TEvent : struct, IGameEvent { }
+
+        public void Subscribe<TEvent>(System.Action<TEvent> listener) where TEvent : struct, IGameEvent { }
+
+        public void Unsubscribe<TEvent>(System.Action<TEvent> listener) where TEvent : struct, IGameEvent { }
     }
 }
 

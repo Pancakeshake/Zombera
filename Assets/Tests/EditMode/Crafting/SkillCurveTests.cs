@@ -18,14 +18,29 @@ namespace Zombera.Tests.EditMode.Crafting
             Assert.That(SkillProgressionCurve.Eased(level), Is.EqualTo(expected).Within(1e-3f));
         }
 
-        [TestCase(1, 6)]
-        [TestCase(10, 20)]
-        [TestCase(25, 42)]
-        [TestCase(50, 72)]
-        [TestCase(99, 106)]
+        [TestCase(1, 339)]
+        [TestCase(10, 634)]
+        [TestCase(25, 1798)]
+        [TestCase(50, 10227)]
+        [TestCase(99, 308524)]
         public void XpToNextMatchesPlanTable(int level, int expected)
         {
             Assert.That(SkillXpCost.XpToNext(level), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void CumulativeXpToHundredIsAboutFourPointSixMillion()
+        {
+            Assert.That(SkillXpCost.CumulativeXp(100), Is.EqualTo(4588871));
+        }
+
+        [TestCase(10)]
+        [TestCase(50)]
+        [TestCase(98)]
+        public void XpToNextGrowsByTheGrowthFactor(int level)
+        {
+            var ratio = SkillXpCost.XpToNext(level + 1) / (double)SkillXpCost.XpToNext(level);
+            Assert.That(ratio, Is.EqualTo(SkillXpCost.XpCostGrowth).Within(0.002));
         }
 
         [Test]

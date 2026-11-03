@@ -14,9 +14,16 @@ namespace UnityEngine
         public static void DestroyImmediate(Object value) { }
     }
 
+    public class Transform : Object
+    {
+        public Vector3 position;
+    }
+
     public class Component : Object
     {
         public GameObject gameObject { get; internal set; }
+
+        public Transform transform => gameObject == null ? null : gameObject.transform;
 
         public T GetComponent<T>() where T : Component
         {
@@ -46,6 +53,8 @@ namespace UnityEngine
         {
             name = objectName;
         }
+
+        public Transform transform { get; } = new();
 
         public T AddComponent<T>() where T : Component, new()
         {
@@ -166,6 +175,13 @@ namespace UnityEngine
         public float x;
         public float y;
         public float z;
+
+        public Vector3(float x, float y, float z)
+        {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
     }
 
     public struct Quaternion

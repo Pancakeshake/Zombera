@@ -38,7 +38,16 @@
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonStatKeys.cs" Link="Linked\Population\PersonStatKeys.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonSkillBlock.cs" Link="Linked\Population\PersonSkillBlock.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonSkills.cs" Link="Linked\Population\PersonSkills.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonBackground.cs" Link="Linked\Population\PersonBackground.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonBackgrounds.cs" Link="Linked\Population\PersonBackgrounds.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonSeed.cs" Link="Linked\Population\PersonSeed.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Social\NpcKey.cs" Link="Linked\Social\NpcKey.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Social\SocialEnums.cs" Link="Linked\Social\SocialEnums.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Social\SocialHash.cs" Link="Linked\Social\SocialHash.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Social\SocialTuning.cs" Link="Linked\Social\SocialTuning.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Social\TraitTable.cs" Link="Linked\Social\TraitTable.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Social\NpcProfile.cs" Link="Linked\Social\NpcProfile.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\03_Characters\Social\RecruitStats.cs" Link="Linked\Social\RecruitStats.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\02_World\Population\Scripts\Model\PopulationIds.cs" Link="Linked\Population\PopulationIds.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\PlayerSaveData.cs" Link="Linked\SaveData\PlayerSaveData.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\FormationSaveData.cs" Link="Linked\SaveData\FormationSaveData.cs" />
@@ -47,9 +56,13 @@
     <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Skills\UnitStatsSaveTests.cs" Link="Tests\UnitStatsSaveTests.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Skills\UnitStatsStaminaSaveTests.cs" Link="Tests\UnitStatsStaminaSaveTests.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Skills\ExtendedStatStoreTests.cs" Link="Tests\ExtendedStatStoreTests.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Skills\SkillLeveledEventTests.cs" Link="Tests\SkillLeveledEventTests.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Skills\UnitStatDefinitionTests.cs" Link="Tests\UnitStatDefinitionTests.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Population\PersonStatKeysTests.cs" Link="Tests\PersonStatKeysTests.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Population\PersonSkillsTests.cs" Link="Tests\PersonSkillsTests.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Population\PersonBackgroundRollTests.cs" Link="Tests\PersonBackgroundRollTests.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Skills\PersonBlockApplyTests.cs" Link="Tests\PersonBlockApplyTests.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\Tests\EditMode\Skills\RecruitStatsTests.cs" Link="Tests\RecruitStatsTests.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\Tests\Editor\WorldSessionLoad\UnitStatCatalogTests.cs" Link="Tests\UnitStatCatalogTests.cs" />
   </ItemGroup>
 

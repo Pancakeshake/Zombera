@@ -242,10 +242,10 @@ namespace Zombera.Tests.Skills
         public void RecordDrivingExperience_AwardsExactlyTheMeteredXp()
         {
             var stats = NewStats();
-            // Shared front-loaded curve at level 1: round(6 + 100 * Eased(1)) = 6. The legacy
+            // Shared front-loaded curve at level 1: round(339 * 1.072^0) = 339. The legacy
             // AttributeConfiguration row would give 20, so this pins Driving to the shared curve.
             var xpToNext = stats.GetExperienceRequiredForNextLevel(UnitSkillType.Driving);
-            Assert.AreEqual(6f, xpToNext, 0.0001f, "Driving must use the shared front-loaded XP curve.");
+            Assert.AreEqual(339f, xpToNext, 0.0001f, "Driving must use the shared front-loaded XP curve.");
             var firstAward = xpToNext / 2f;
 
             stats.RecordDrivingExperience(firstAward);

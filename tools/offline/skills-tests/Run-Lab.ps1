@@ -73,14 +73,41 @@ $currentLines = @(Get-Content -LiteralPath $currentOut)
 $additionsPath = Join-Path $lab 'dayone\additions.txt'
 if (-not (Test-Path -LiteralPath $additionsPath)) { Stop-Lab "missing additions file $additionsPath" }
 $declaredLines = @(Get-Content -LiteralPath $additionsPath)
+$replacementsPath = Join-Path $lab 'dayone\replacements.txt'
+if (-not (Test-Path -LiteralPath $replacementsPath)) { Stop-Lab "missing replacements file $replacementsPath" }
+$replacementLines = @(Get-Content -LiteralPath $replacementsPath | Where-Object { $_.Length -gt 0 })
+
+# Each declared line replaces one baseline line before the in-order check.
+$replacementMap = [System.Collections.Generic.Dictionary[string,string]]::new([System.StringComparer]::Ordinal)
+foreach ($declaration in $replacementLines)
+{
+    $parts = $declaration -split "`t", 2
+    if ($parts.Count -ne 2) { Stop-Lab "replacements.txt is stale: '$declaration' has no tab" }
+
+    $from = $parts[0]
+    $hits = @($baselineLines | Where-Object { [string]::Equals($_, $from, [System.StringComparison]::Ordinal) })
+    if ($hits.Count -ne 1)
+    {
+        Stop-Lab "replacements.txt is stale: '$from' is in the baseline $($hits.Count) times"
+    }
+    if ($replacementMap.ContainsKey($from)) { Stop-Lab "replacements.txt is stale: '$from' is declared twice" }
+    $replacementMap[$from] = $parts[1]
+}
+
+$replacedBaselineLines = [System.Collections.Generic.List[string]]::new()
+foreach ($line in $baselineLines)
+{
+    if ($replacementMap.ContainsKey($line)) { $replacedBaselineLines.Add($replacementMap[$line]) }
+    else { $replacedBaselineLines.Add($line) }
+}
 
 # The baseline commit never moves, so its lines must still appear in the current dump, in order.
 $addedLines = [System.Collections.Generic.List[string]]::new()
 $baselineIndex = 0
 foreach ($line in $currentLines)
 {
-    if ($baselineIndex -lt $baselineLines.Count -and
-        [string]::Equals($line, $baselineLines[$baselineIndex], [System.StringComparison]::Ordinal))
+    if ($baselineIndex -lt $replacedBaselineLines.Count -and
+        [string]::Equals($line, $replacedBaselineLines[$baselineIndex], [System.StringComparison]::Ordinal))
     {
         $baselineIndex++
         continue
@@ -88,9 +115,9 @@ foreach ($line in $currentLines)
 
     $addedLines.Add($line)
 }
-if ($baselineIndex -ne $baselineLines.Count)
+if ($baselineIndex -ne $replacedBaselineLines.Count)
 {
-    Stop-Lab "baseline line $($baselineIndex + 1) is missing or out of order: '$($baselineLines[$baselineIndex])'"
+    Stop-Lab "baseline line $($baselineIndex + 1) is missing or out of order: '$($replacedBaselineLines[$baselineIndex])'"
 }
 
 # Both ways: every line that is not in the baseline is declared, and every declared line is dumped once.
@@ -107,7 +134,7 @@ if ($remainingAdded.Count -gt 0)
     Stop-Lab "undeclared line in the current dump: '$($remainingAdded[0])'"
 }
 
-Write-Host "[1/4] dayone $($baselineLines.Count) baseline + $($declaredLines.Count) declared = $($currentLines.Count) lines"
+Write-Host "[1/4] dayone $($baselineLines.Count) baseline ($($replacementLines.Count) replaced) + $($declaredLines.Count) declared = $($currentLines.Count) lines"
 
 # ── 2. Offline tests ───────────────────────────────────────────────────────────────────────────
 $testResults = Join-Path $outRoot 'test-results'
@@ -133,7 +160,7 @@ if ($testExit -ne 0 -or [int]$summary.failed -ne 0)
 }
 Write-Host "[2/4] tests passed=$($summary.passed) failed=$($summary.failed)"
 
-# ── 3. Person-roll hash against the frozen baseline constant ──────────────────────────────────
+# ── 3. Frozen raw roll hash ───────────────────────────────────────────────────────────────────
 New-Item -ItemType Directory -Force -Path $rollResults | Out-Null
 & dotnet test $testProject -c Release --nologo --no-build --results-directory $rollResults `
     --filter "FullyQualifiedName~RollHashIsFrozenAcrossTheTableAppend" `
@@ -151,6 +178,7 @@ if ($rollExit -ne 0 -or [int]$rollSummary.failed -ne 0)
     Get-Content $rollLog | Write-Host
     Stop-Lab 'person-roll hash changed'
 }
+
 Write-Host "[3/4] roll check passed"
 
 # ── 4. Changed .cs files stay below 500 lines ─────────────────────────────────────────────────
