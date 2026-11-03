@@ -98,6 +98,8 @@ namespace Zombera.Tests.Jobs
         public void DiminishingReturnsHalveAfterFourHoursAndQuarterAfterEight()
         {
             var ledger = new XpLedger(10f);
+            ledger.DiminishAfterHours = 4f;
+            ledger.DiminishHardAfterHours = 8f;
             var xp = new float[9];
             for (var tick = 0; tick < xp.Length; tick++)
             {
@@ -116,6 +118,8 @@ namespace Zombera.Tests.Jobs
         public void DiminishingReturnsArePerWorkerAndOwnerKey()
         {
             var ledger = new XpLedger(10f);
+            ledger.DiminishAfterHours = 4f;
+            ledger.DiminishHardAfterHours = 8f;
             for (var tick = 0; tick < 4; tick++)
             {
                 ledger.Award(1L, 7L, 1f, 60f);

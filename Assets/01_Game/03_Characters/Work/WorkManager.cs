@@ -32,6 +32,10 @@ namespace Zombera.Characters.Work
         // Labour XP per game hour; 160 is the Skills §10 400-hour pace.
         [SerializeField] [Min(0f)] private float _labourXpPerGameHour = XpLedger.DefaultXpPerGameHour;
 
+        // Falloff is per worker, owner and game day; 12 h is a full DayShift.
+        [SerializeField] [Min(0f)] private float _labourXpHalfAfterHours = XpLedger.DefaultDiminishAfterHours;
+        [SerializeField] [Min(0f)] private float _labourXpQuarterAfterHours = XpLedger.DefaultDiminishHardAfterHours;
+
         private static WorkManager _instance;
 
         // Legacy 1-9 rows for the current Jobs tab, keyed by member id.

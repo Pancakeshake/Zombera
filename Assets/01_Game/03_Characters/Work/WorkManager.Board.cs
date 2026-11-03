@@ -26,6 +26,8 @@ namespace Zombera.Characters.Work
             _board.TravelCost = _travelCost;
             _board.QuietHours = _quietHoursEnabled;
             _board.LabourXpPerGameHour = _labourXpPerGameHour;
+            _board.LabourXpHalfAfterHours = _labourXpHalfAfterHours;
+            _board.LabourXpQuarterAfterHours = _labourXpQuarterAfterHours;
             _board.ClaimChanged += OnClaimChanged;
             _board.JobStateChanged += OnJobStateChanged;
             _board.XpAwarded += OnXpAwarded;
@@ -92,6 +94,7 @@ namespace Zombera.Characters.Work
         private void UpdatePolicyContext()
         {
             var hour = GameEnvironment.Hour;
+            _board.SetGameDay(GameEnvironment.DayNumber);
             var leader = ResolveLeader();
             var leaderPosition = leader != null ? leader.transform.position : Vector3.zero;
 

@@ -74,6 +74,20 @@ namespace Zombera.Jobs
             set => _xp.XpPerGameHour = value;
         }
 
+        public float LabourXpHalfAfterHours
+        {
+            get => _xp.DiminishAfterHours;
+            set => _xp.DiminishAfterHours = value;
+        }
+
+        public float LabourXpQuarterAfterHours
+        {
+            get => _xp.DiminishHardAfterHours;
+            set => _xp.DiminishHardAfterHours = value;
+        }
+
+        public void SetGameDay(int dayNumber) => _xp.SetGameDay(dayNumber);
+
         public void RegisterHandler(string typeId, IJobWorkHandler handler)
         {
             if (string.IsNullOrEmpty(typeId))

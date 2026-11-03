@@ -18,7 +18,11 @@ namespace Zombera.Tests.Jobs
         public void DefaultLedgerPaysTheDiminishingCurve()
         {
             var ledger = new XpLedger();
-            var expected = new[] { 160f, 160f, 160f, 160f, 80f, 80f, 80f, 80f, 40f };
+            var expected = new[]
+            {
+                160f, 160f, 160f, 160f, 160f, 160f, 160f, 160f, 160f, 160f, 160f, 160f,
+                80f, 80f, 80f, 80f, 40f
+            };
             for (var tick = 0; tick < expected.Length; tick++)
             {
                 Assert.AreEqual(expected[tick], ledger.Award(1L, 7L, 1f, 60f), 0.0001f);
