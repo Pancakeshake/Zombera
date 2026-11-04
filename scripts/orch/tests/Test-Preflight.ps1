@@ -131,45 +131,6 @@ function Get-BaseArgs([string] $Repo, [string] $Saves, [string] $Jobs, [switch] 
     return $a
 }
 
-function New-EditorPayload([string] $Kind) {
-    $p = [ordered]@{
-        isPlaying = $false; isCompiling = $false; isUpdating = $false
-        activeScene = [ordered]@{ name = 'Boot'; path = 'Assets/00_Scenes/00_Game/Boot.unity'; isDirty = $false; isLoaded = $true }
-        scenes = @([ordered]@{ name = 'Boot'; path = 'Assets/00_Scenes/00_Game/Boot.unity'; isDirty = $false; isLoaded = $true })
-        tildeRoots = @(); hiddenRoots = @()
-        dirtyAssets = [ordered]@{ count = 0; sample = @(); budgetExhausted = $false }
-    }
-    switch ($Kind) {
-        'playing' { $p.isPlaying = $true }
-        'compiling' { $p.isCompiling = $true }
-        'updating' { $p.isUpdating = $true }
-        'dirty-boot' { $p.activeScene = [ordered]@{ name = 'Boot'; path = 'Assets/00_Scenes/00_Game/Boot.unity'; isDirty = $true; isLoaded = $true } }
-        'world' { $p.scenes = @($p.scenes[0], [ordered]@{ name = 'World'; path = 'Assets/00_Scenes/00_Game/World.unity'; isDirty = $false; isLoaded = $true }) }
-        'tilde' { $p.tildeRoots = @('~Probe') }
-        'hidden' { $p.hiddenRoots = @('Secret') }
-        'dirty-assets' { $p.dirtyAssets = [ordered]@{ count = 2; sample = @('Assets/a.mat', 'Assets/b.mat'); budgetExhausted = $false } }
-    }
-    return (ConvertTo-Json -InputObject $p -Compress -Depth 6)
-}
-
-# A .cmd stub: type the canned CLI JSON, write a marker and the exact argument tail.
-# It is never an editor and never needs a child PowerShell argument round trip.
-function New-EditorStub([string] $Dir, [string] $Inner) {
-    $stub = Join-Path $Dir 'stub.cmd'
-    $payload = Join-Path $Dir 'payload.json'
-    $body = "@echo off`r`n> `"%~dp0ran.txt`" echo ran`r`n> `"%~dp0args.txt`" echo %*`r`ntype `"%~dp0payload.json`"`r`nexit /b 0`r`n"
-    Write-Text $stub $body
-    $obj = [pscustomobject]@{ exe = $stub; marker = (Join-Path $Dir 'ran.txt'); args = (Join-Path $Dir 'args.txt'); payload = $payload }
-    Set-EditorPayload $obj $Inner
-    return $obj
-}
-
-function Set-EditorPayload($Stub, [string] $Inner) {
-    $outer = ConvertTo-Json -InputObject ([ordered]@{ result = $Inner }) -Compress
-    Write-Text $Stub.payload $outer
-    Remove-Item -LiteralPath $Stub.marker -Force -ErrorAction SilentlyContinue
-}
-
 # --- git checks --------------------------------------------------------------------
 function Test-GitChecks {
     Write-Host 'git: staged index trips; a matching status baseline passes and a new file trips'
@@ -281,53 +242,6 @@ function Test-EnvironmentChecks {
         '-CpuMax', '100', '-MinFreeGB', '0', '-BlenderNames', 'zzz-no-such-blender', '-PlayerNames', 'zzz-no-such-player')
     $r = Invoke-Preflight $d $slow
     Check 'real 3-sample cpu average under 100: PASS' ($r.exit -eq 0 -and $r.out -match 'PASS cpu avg=') "exit=$($r.exit) $($r.out)"
-}
-
-# --- editor JSON checks -------------------------------------------------------------
-function Test-EditorChecks {
-    Write-Host 'editor: one canned JSON per failure, then a clean PASS set'
-    $d = New-Case 'editor'
-    $dirs = New-EmptyDirs $d
-    $repo = New-GitRepo $d
-    $stub = New-EditorStub $d (New-EditorPayload 'clean')
-    $args = Get-BaseArgs $repo $dirs.saves $dirs.jobs -Editor -Exe $stub.exe
-    $r = Invoke-Preflight $d $args
-    Check 'clean editor: exit 0 and every check PASS' ($r.exit -eq 0 -and $r.out -match 'PASS editor-not-playing' -and $r.out -match 'PASS editor-not-compiling' -and $r.out -match 'PASS boot-open-clean' -and $r.out -match 'PASS world-unloaded' -and $r.out -match 'PASS no-tilde-roots' -and $r.out -match 'PASS no-hidden-roots') "exit=$($r.exit) $($r.out)"
-    Check 'the stub was called' (Test-Path -LiteralPath $stub.marker)
-    $callArgs = ''
-    if (Test-Path -LiteralPath $stub.args) { $callArgs = [IO.File]::ReadAllText($stub.args) }
-    Check 'the CLI got run_script, the source file, the entry and the project path' ($callArgs -match 'run_script' -and $callArgs -match 'EditorPreflight\.cs' -and $callArgs -match 'EditorPreflight\.Run' -and $callArgs -match '--project-path') $callArgs
-
-    $cases = @(
-        @('playing', 'FAIL editor-not-playing'),
-        @('compiling', 'FAIL editor-not-compiling'),
-        @('updating', 'FAIL editor-not-compiling'),
-        @('dirty-boot', 'FAIL boot-open-clean'),
-        @('world', 'FAIL world-unloaded'),
-        @('tilde', 'FAIL no-tilde-roots'),
-        @('hidden', 'FAIL no-hidden-roots')
-    )
-    foreach ($case in $cases) {
-        Set-EditorPayload $stub (New-EditorPayload $case[0])
-        $r = Invoke-Preflight $d $args
-        Check "$($case[0]):$($case[1]), exit 2" ($r.exit -eq 2 -and $r.out -match ([regex]::Escape($case[1]))) "exit=$($r.exit) $($r.out)"
-    }
-
-    Set-EditorPayload $stub (New-EditorPayload 'dirty-assets')
-    $r = Invoke-Preflight $d $args
-    Check 'dirty assets without -NoDirtyAssets: INFO with count and sample' ($r.exit -eq 0 -and $r.out -match 'INFO dirty-assets count=2' -and $r.out -match 'Assets/a\.mat') "exit=$($r.exit) $($r.out)"
-    $r = Invoke-Preflight $d ($args + @('-NoDirtyAssets'))
-    Check 'dirty assets with -NoDirtyAssets: FAIL, exit 2' ($r.exit -eq 2 -and $r.out -match 'FAIL dirty-assets') "exit=$($r.exit) $($r.out)"
-    Set-EditorPayload $stub (New-EditorPayload 'clean')
-    $r = Invoke-Preflight $d ($args + @('-NoDirtyAssets'))
-    Check 'clean assets with -NoDirtyAssets: PASS' ($r.exit -eq 0 -and $r.out -match 'PASS dirty-assets') "exit=$($r.exit) $($r.out)"
-
-    Set-EditorPayload $stub (New-EditorPayload 'clean')
-    Remove-Item -LiteralPath $stub.marker -Force -ErrorAction SilentlyContinue
-    $offline = Get-BaseArgs $repo $dirs.saves $dirs.jobs -Exe $stub.exe
-    $r = Invoke-Preflight $d $offline
-    Check '-Offline skips the editor and reports INFO editor skipped' ($r.exit -eq 0 -and $r.out -match 'INFO editor skipped') "exit=$($r.exit) $($r.out)"
-    Check '-Offline never calls the stub' (-not (Test-Path -LiteralPath $stub.marker))
 }
 
 # --- hold and missing exe -----------------------------------------------------------
@@ -475,6 +389,8 @@ function Test-Compile {
         $env:DOTNET_NOLOGO = $oldNo; $env:DOTNET_CLI_TELEMETRY_OPTOUT = $oldTele
     }
 }
+
+. (Join-Path $PSScriptRoot 'PreflightEditorTests.ps1')
 
 try {
     Test-GitChecks

@@ -10,7 +10,7 @@ function ConvertTo-OrchArgs {
             if ($t -match '^-([A-Za-z][A-Za-z0-9]*)$') {
                 $name = $matches[1].ToLowerInvariant()
                 # Value-less flags. preflight -Offline must not swallow the next option.
-                if ($name -in @('offline', 'nodirtyassets', 'allowunproven', 'all')) { $opt[$name] = 'true'; continue }
+                if ($name -in @('offline', 'nodirtyassets', 'allowunproven', 'all', 'html', 'stop')) { $opt[$name] = 'true'; continue }
                 if ($i + 1 -ge $Tokens.Count) { Throw-Orch 3 "usage: -$name needs a value" }
                 $i++
                 $opt[$name] = [string]$Tokens[$i]
@@ -453,6 +453,7 @@ function Invoke-OrchDispatch {
     if ($Noun -eq 'lint') { return (Invoke-LintCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'check') { return (Invoke-CheckCommand -Tokens $Tokens -Root $Root -Actor $Actor) }
     if ($Noun -eq 'results') { return (Invoke-ResultsCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'usage') { return (Invoke-OrchUsageCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     $parsed = ConvertTo-OrchArgs $Tokens
     if ($Noun -eq 'log') {
         return (Invoke-Log $parsed $Root $Actor)

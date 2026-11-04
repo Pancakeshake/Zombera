@@ -3,8 +3,118 @@
 
 function Get-OrchPreflightEditorArgs {
     param([string] $Repo)
+    # Live failure 2026-11-04: without these the CLI printed human text and every editor check failed.
     return @('command', 'run_script', '--file', (Join-Path $Repo 'scripts\orch\preflight\EditorPreflight.cs'),
-        '--entry', 'EditorPreflight.Run', '--project-path', $Repo)
+        '--entry', 'EditorPreflight.Run', '--project-path', $Repo,
+        '--format', 'json', '--no-banner', '--no-pager')
+}
+
+function Get-OrchPreflightTextHead {
+    param([string] $Text, [int] $Max = 120)
+    if ($null -eq $Text) { return '' }
+    $flat = (($Text -replace "`r`n", ' ') -replace "`n", ' ') -replace "`r", ' '
+    $flat = $flat.Trim()
+    if ($flat.Length -le $Max) { return $flat }
+    return $flat.Substring(0, $Max)
+}
+
+function Get-OrchPreflightFirstText {
+    param($Items)
+    foreach ($item in @($Items)) {
+        if ($null -eq $item) { continue }
+        if ($item -is [string]) {
+            if (-not [string]::IsNullOrWhiteSpace($item)) { return [string]$item }
+            continue
+        }
+        foreach ($name in @('message', 'error', 'text', 'description')) {
+            if (Test-OrchProp $item $name) {
+                $text = [string]$item.$name
+                if (-not [string]::IsNullOrWhiteSpace($text)) { return $text }
+            }
+        }
+        $text = [string]$item
+        if (-not [string]::IsNullOrWhiteSpace($text)) { return $text }
+    }
+    return 'no errors[] entry'
+}
+
+function Test-OrchPreflightDiagnosticError {
+    param($Item)
+    if ($null -eq $Item) { return $false }
+    if ($Item -is [string]) { return ($Item -match '(?i)^\s*(error|fatal|exception)\b') }
+    if ((Get-OrchPreflightBool $Item 'isError') -eq $true) { return $true }
+    foreach ($name in @('severity', 'level', 'type')) {
+        if (-not (Test-OrchProp $Item $name)) { continue }
+        if ([string]$Item.$name -match '(?i)^\s*(error|fatal|exception)\b') { return $true }
+    }
+    return $false
+}
+
+function Get-OrchPreflightCompileError {
+    param($Data)
+    if (-not (Test-OrchProp $Data 'result')) { return $null }
+    $result = $Data.result
+    if ($null -eq $result) { return $null }
+    $diagnostics = @()
+    if (Test-OrchProp $result 'diagnostics') { $diagnostics = @($result.diagnostics) }
+    foreach ($diagnostic in $diagnostics) {
+        if (Test-OrchPreflightDiagnosticError $diagnostic) {
+            return (Get-OrchPreflightFirstText -Items @($diagnostic))
+        }
+    }
+    if ((Get-OrchPreflightBool $result 'success') -eq $false) {
+        if ($diagnostics.Count -gt 0) { return (Get-OrchPreflightFirstText -Items $diagnostics) }
+        return 'success=false'
+    }
+    return $null
+}
+
+# Test-only control: drop the real data.result.result lookup. It is honoured only
+# when the repo is under a lab test-state, so a stray environment variable is inert.
+function Test-OrchPreflightEditorSkipResult {
+    param([string] $Repo)
+    if ($env:ORCH_TEST_PREFLIGHT_EDITOR_SKIP_RESULT -ne '1') { return $false }
+    $full = [IO.Path]::GetFullPath($Repo)
+    foreach ($lab in @('A:\ZomberaTemp\orch-lab\test-state')) {
+        $prefix = [IO.Path]::GetFullPath($lab).TrimEnd('\') + '\'
+        if ($full.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    return $false
+}
+
+function Resolve-OrchPreflightEditor {
+    param($Outer, [bool] $SkipEntryResult)
+    $data = $null
+    if (Test-OrchProp $Outer 'data') { $data = $Outer.data }
+    # Live failure 2026-11-04: the real reply puts the entry's JSON string under data.result.result.
+    if (-not $SkipEntryResult -and $null -ne $data -and (Test-OrchProp $data 'result')) {
+        $entry = $data.result
+        if ($null -ne $entry -and (Test-OrchProp $entry 'result')) {
+            $raw = $entry.result
+            if ($raw -is [string]) {
+                $parsed = $null
+                try { $parsed = ConvertFrom-Json -InputObject ([string]$raw) -ErrorAction Stop } catch { }
+                if ($null -eq $parsed) {
+                    return [pscustomobject]@{ Ok = $false; Error = "entry returned non-JSON: $(Get-OrchPreflightTextHead $raw)" }
+                }
+                return [pscustomobject]@{ Ok = $true; Data = $parsed }
+            }
+            if ($null -ne $raw) { return [pscustomobject]@{ Ok = $true; Data = $raw } }
+        }
+    }
+    if (Test-OrchProp $Outer 'result') {
+        $raw = $Outer.result
+        if ($raw -is [string]) {
+            $parsed = $null
+            try { $parsed = ConvertFrom-Json -InputObject ([string]$raw) -ErrorAction Stop } catch { }
+            if ($null -eq $parsed) {
+                return [pscustomobject]@{ Ok = $false; Error = "entry returned non-JSON: $(Get-OrchPreflightTextHead $raw)" }
+            }
+            return [pscustomobject]@{ Ok = $true; Data = $parsed }
+        }
+        return [pscustomobject]@{ Ok = $true; Data = $raw }
+    }
+    return [pscustomobject]@{ Ok = $true; Data = $null }
 }
 
 function Get-OrchPreflightEditorData {
@@ -23,35 +133,33 @@ function Get-OrchPreflightEditorData {
         $code = $LASTEXITCODE
     }
     if ($null -eq $code) { $code = 0 }
-    $outer = $null
     $text = ((@($out) | ForEach-Object { [string]$_ }) -join "`n").Trim()
-    if ($text.StartsWith('{')) {
-        try { $outer = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { }
+    if ($text.Length -gt 0 -and [int]$text[0] -eq 0xFEFF) { $text = $text.Substring(1) }
+    $start = $text.IndexOf('{')
+    $end = $text.LastIndexOf('}')
+    $outer = $null
+    if ($start -ge 0 -and $end -gt $start) {
+        try { $outer = ConvertFrom-Json -InputObject $text.Substring($start, $end - $start + 1) -ErrorAction Stop } catch { }
     }
     if ($null -eq $outer) {
-        $lines = @($out | ForEach-Object { [string]$_ })
-        for ($i = $lines.Count - 1; $i -ge 0; $i--) {
-            $line = $lines[$i].Trim()
-            if (-not $line.StartsWith('{')) { continue }
-            try { $outer = ConvertFrom-Json -InputObject $line -ErrorAction Stop } catch { }
-            if ($null -ne $outer) { break }
-        }
+        return [pscustomobject]@{ Ok = $false; Error = "could not parse the CLI JSON: $(Get-OrchPreflightTextHead $text)" }
+    }
+    if ((Get-OrchPreflightBool $outer 'success') -eq $false) {
+        $first = Get-OrchPreflightFirstText -Items $outer.errors
+        return [pscustomobject]@{ Ok = $false; Error = "cli success=false: $first" }
+    }
+    $data = $null
+    if (Test-OrchProp $outer 'data') { $data = $outer.data }
+    $compileError = Get-OrchPreflightCompileError $data
+    if ($null -ne $compileError) {
+        return [pscustomobject]@{ Ok = $false; Error = "compile failed: $(Get-OrchPreflightTextHead $compileError 200)" }
     }
     if ($code -ne 0) {
         return [pscustomobject]@{ Ok = $false; Error = "cli exit $code" }
     }
-    if ($null -eq $outer) {
-        return [pscustomobject]@{ Ok = $false; Error = 'could not parse the CLI JSON' }
-    }
-    $editor = $outer
-    if (Test-OrchProp $outer 'result') {
-        if ($outer.result -is [string]) {
-            try { $editor = ConvertFrom-Json -InputObject ([string]$outer.result) -ErrorAction Stop }
-            catch { return [pscustomobject]@{ Ok = $false; Error = 'result is not JSON' } }
-        } else {
-            $editor = $outer.result
-        }
-    }
+    $resolved = Resolve-OrchPreflightEditor $outer (Test-OrchPreflightEditorSkipResult $Repo)
+    if (-not $resolved.Ok) { return $resolved }
+    $editor = $resolved.Data
     if ($null -eq $editor -or -not (Test-OrchProp $editor 'isPlaying')) {
         return [pscustomobject]@{ Ok = $false; Error = 'result lacks editor fields' }
     }
