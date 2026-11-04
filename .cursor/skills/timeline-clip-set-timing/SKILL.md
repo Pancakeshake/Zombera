@@ -2,7 +2,8 @@
 name: timeline-clip-set-timing
 description: "Set the timing of a clip on a Timeline track: start, duration, clip-in (trim), blend-in / blend-out durations, ease-in / ease-out durations, and time scale. Only the values you supply are changed."
 metadata:
-  generated-by: mcp-plugin-dotnet
+  generated-by: unity-mcp
+  ai-game-dev: exclude
 ---
 
 # Timeline / Set Clip Timing
@@ -27,8 +28,9 @@ Resolves the clip, applies each supplied value, saves the asset, and returns the
 
 ## How to Call
 
-```bash
-unity-mcp-cli run-tool timeline-clip-set-timing --input '{
+```powershell
+[System.IO.File]::WriteAllText((Join-Path $PWD 'args.json'), @'
+{
   "assetPath": "string_value",
   "clipIndex": 0,
   "trackName": "string_value",
@@ -41,26 +43,13 @@ unity-mcp-cli run-tool timeline-clip-set-timing --input '{
   "easeInDuration": 0,
   "easeOutDuration": 0,
   "timeScale": 0
-}'
+}
+'@)
+unity-mcp-cli.cmd run-tool timeline-clip-set-timing --input-file args.json
 ```
 
-> For complex input (multi-line strings, code), save the JSON to a file and use:
-> ```bash
-> unity-mcp-cli run-tool timeline-clip-set-timing --input-file args.json
-> ```
->
-> Or pipe via stdin (recommended):
-> ```bash
-> unity-mcp-cli run-tool timeline-clip-set-timing --input-file - <<'EOF'
-> {"param": "value"}
-> EOF
-> ```
-
-
-### Troubleshooting
-
-If `unity-mcp-cli` is not found, either install it globally (`npm install -g unity-mcp-cli`) or use `npx unity-mcp-cli` instead.
-Read the /unity-initial-setup skill for detailed installation instructions.
+> CLI installation and usage: see the `unity-cli` skill.
+> If this task needs unavailable asset-generation or Blender tools, consult `ai-game-dev-app` for an optional integrated workflow.
 
 ## Input
 

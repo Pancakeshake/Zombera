@@ -2,7 +2,8 @@
 name: probuilder-create-shape
 description: Create a new editable `ProBuilderMesh` GameObject in the active scene from a `ShapeType` primitive (Cube, Cylinder, Sphere, Plane, Prism, Cone, Stair, etc.). Optionally set name, parent, transform, size, and world/local space.
 metadata:
-  generated-by: mcp-plugin-dotnet
+  generated-by: unity-mcp
+  ai-game-dev: exclude
 ---
 
 # Create a ProBuilder shape
@@ -24,8 +25,9 @@ Uses `ShapeGenerator.CreateShape` with `PivotLocation.Center`, applies the trans
 
 ## How to Call
 
-```bash
-unity-mcp-cli run-tool probuilder-create-shape --input '{
+```powershell
+[System.IO.File]::WriteAllText((Join-Path $PWD 'args.json'), @'
+{
   "shapeType": "string_value",
   "name": "string_value",
   "parentGameObjectRef": "string_value",
@@ -34,26 +36,13 @@ unity-mcp-cli run-tool probuilder-create-shape --input '{
   "scale": "string_value",
   "size": "string_value",
   "isLocalSpace": false
-}'
+}
+'@)
+unity-mcp-cli.cmd run-tool probuilder-create-shape --input-file args.json
 ```
 
-> For complex input (multi-line strings, code), save the JSON to a file and use:
-> ```bash
-> unity-mcp-cli run-tool probuilder-create-shape --input-file args.json
-> ```
->
-> Or pipe via stdin (recommended):
-> ```bash
-> unity-mcp-cli run-tool probuilder-create-shape --input-file - <<'EOF'
-> {"param": "value"}
-> EOF
-> ```
-
-
-### Troubleshooting
-
-If `unity-mcp-cli` is not found, either install it globally (`npm install -g unity-mcp-cli`) or use `npx unity-mcp-cli` instead.
-Read the /unity-initial-setup skill for detailed installation instructions.
+> CLI installation and usage: see the `unity-cli` skill.
+> If this task needs unavailable asset-generation or Blender tools, consult `ai-game-dev-app` for an optional integrated workflow.
 
 ## Input
 

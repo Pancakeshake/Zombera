@@ -2,7 +2,8 @@
 name: probuilder-create-poly-shape
 description: Create a 3D `ProBuilderMesh` from a 2D polygon outline (x,z points) extruded upward by `height`. Perfect for floor plans, room layouts, terrain patches, walls, platforms — any shape definable by a 2D outline. Requires ≥3 points.
 metadata:
-  generated-by: mcp-plugin-dotnet
+  generated-by: unity-mcp
+  ai-game-dev: exclude
 ---
 
 # Create a ProBuilder shape from polygon points
@@ -32,8 +33,9 @@ Create a 3D `ProBuilderMesh` from a 2D polygon outline (x,z points) extruded upw
 
 ## How to Call
 
-```bash
-unity-mcp-cli run-tool probuilder-create-poly-shape --input '{
+```powershell
+[System.IO.File]::WriteAllText((Join-Path $PWD 'args.json'), @'
+{
   "points": [],
   "height": 0,
   "name": "string_value",
@@ -42,26 +44,13 @@ unity-mcp-cli run-tool probuilder-create-poly-shape --input '{
   "rotation": "string_value",
   "flipNormals": false,
   "isLocalSpace": false
-}'
+}
+'@)
+unity-mcp-cli.cmd run-tool probuilder-create-poly-shape --input-file args.json
 ```
 
-> For complex input (multi-line strings, code), save the JSON to a file and use:
-> ```bash
-> unity-mcp-cli run-tool probuilder-create-poly-shape --input-file args.json
-> ```
->
-> Or pipe via stdin (recommended):
-> ```bash
-> unity-mcp-cli run-tool probuilder-create-poly-shape --input-file - <<'EOF'
-> {"param": "value"}
-> EOF
-> ```
-
-
-### Troubleshooting
-
-If `unity-mcp-cli` is not found, either install it globally (`npm install -g unity-mcp-cli`) or use `npx unity-mcp-cli` instead.
-Read the /unity-initial-setup skill for detailed installation instructions.
+> CLI installation and usage: see the `unity-cli` skill.
+> If this task needs unavailable asset-generation or Blender tools, consult `ai-game-dev-app` for an optional integrated workflow.
 
 ## Input
 

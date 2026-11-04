@@ -2,7 +2,8 @@
 name: timeline-list
 description: List every `TimelineAsset` in the project with its path, GUID, track count and duration. Read-only.
 metadata:
-  generated-by: mcp-plugin-dotnet
+  generated-by: unity-mcp
+  ai-game-dev: exclude
 ---
 
 # Timeline / List TimelineAssets
@@ -19,29 +20,17 @@ Runs `AssetDatabase.FindAssets("t:TimelineAsset")`, resolves each to a path, and
 
 ## How to Call
 
-```bash
-unity-mcp-cli run-tool timeline-list --input '{
+```powershell
+[System.IO.File]::WriteAllText((Join-Path $PWD 'args.json'), @'
+{
   "includeTrackCount": false
-}'
+}
+'@)
+unity-mcp-cli.cmd run-tool timeline-list --input-file args.json
 ```
 
-> For complex input (multi-line strings, code), save the JSON to a file and use:
-> ```bash
-> unity-mcp-cli run-tool timeline-list --input-file args.json
-> ```
->
-> Or pipe via stdin (recommended):
-> ```bash
-> unity-mcp-cli run-tool timeline-list --input-file - <<'EOF'
-> {"param": "value"}
-> EOF
-> ```
-
-
-### Troubleshooting
-
-If `unity-mcp-cli` is not found, either install it globally (`npm install -g unity-mcp-cli`) or use `npx unity-mcp-cli` instead.
-Read the /unity-initial-setup skill for detailed installation instructions.
+> CLI installation and usage: see the `unity-cli` skill.
+> If this task needs unavailable asset-generation or Blender tools, consult `ai-game-dev-app` for an optional integrated workflow.
 
 ## Input
 

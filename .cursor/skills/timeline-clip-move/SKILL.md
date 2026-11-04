@@ -2,7 +2,8 @@
 name: timeline-clip-move
 description: Move a clip along its track — either to an absolute `start` time or by a relative `deltaSeconds`. Duration is preserved.
 metadata:
-  generated-by: mcp-plugin-dotnet
+  generated-by: unity-mcp
+  ai-game-dev: exclude
 ---
 
 # Timeline / Move Clip
@@ -23,34 +24,22 @@ Computes the new start (clamped to >= 0), sets `clip.start`, saves the asset, an
 
 ## How to Call
 
-```bash
-unity-mcp-cli run-tool timeline-clip-move --input '{
+```powershell
+[System.IO.File]::WriteAllText((Join-Path $PWD 'args.json'), @'
+{
   "assetPath": "string_value",
   "clipIndex": 0,
   "trackName": "string_value",
   "trackIndex": 0,
   "start": 0,
   "deltaSeconds": 0
-}'
+}
+'@)
+unity-mcp-cli.cmd run-tool timeline-clip-move --input-file args.json
 ```
 
-> For complex input (multi-line strings, code), save the JSON to a file and use:
-> ```bash
-> unity-mcp-cli run-tool timeline-clip-move --input-file args.json
-> ```
->
-> Or pipe via stdin (recommended):
-> ```bash
-> unity-mcp-cli run-tool timeline-clip-move --input-file - <<'EOF'
-> {"param": "value"}
-> EOF
-> ```
-
-
-### Troubleshooting
-
-If `unity-mcp-cli` is not found, either install it globally (`npm install -g unity-mcp-cli`) or use `npx unity-mcp-cli` instead.
-Read the /unity-initial-setup skill for detailed installation instructions.
+> CLI installation and usage: see the `unity-cli` skill.
+> If this task needs unavailable asset-generation or Blender tools, consult `ai-game-dev-app` for an optional integrated workflow.
 
 ## Input
 

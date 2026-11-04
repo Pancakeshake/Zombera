@@ -2,7 +2,8 @@
 name: timeline-clip-add
 description: Add a clip to a track on a `TimelineAsset`. For AnimationTracks pass an `animationClipPath`; for AudioTracks pass an `audioClipPath`; otherwise a default clip is created. Optionally set start, duration and display name.
 metadata:
-  generated-by: mcp-plugin-dotnet
+  generated-by: unity-mcp
+  ai-game-dev: exclude
 ---
 
 # Timeline / Add Clip
@@ -25,8 +26,9 @@ Resolves the track, creates the appropriate clip (typed when a source asset is g
 
 ## How to Call
 
-```bash
-unity-mcp-cli run-tool timeline-clip-add --input '{
+```powershell
+[System.IO.File]::WriteAllText((Join-Path $PWD 'args.json'), @'
+{
   "assetPath": "string_value",
   "trackName": "string_value",
   "trackIndex": 0,
@@ -35,26 +37,13 @@ unity-mcp-cli run-tool timeline-clip-add --input '{
   "start": 0,
   "duration": 0,
   "displayName": "string_value"
-}'
+}
+'@)
+unity-mcp-cli.cmd run-tool timeline-clip-add --input-file args.json
 ```
 
-> For complex input (multi-line strings, code), save the JSON to a file and use:
-> ```bash
-> unity-mcp-cli run-tool timeline-clip-add --input-file args.json
-> ```
->
-> Or pipe via stdin (recommended):
-> ```bash
-> unity-mcp-cli run-tool timeline-clip-add --input-file - <<'EOF'
-> {"param": "value"}
-> EOF
-> ```
-
-
-### Troubleshooting
-
-If `unity-mcp-cli` is not found, either install it globally (`npm install -g unity-mcp-cli`) or use `npx unity-mcp-cli` instead.
-Read the /unity-initial-setup skill for detailed installation instructions.
+> CLI installation and usage: see the `unity-cli` skill.
+> If this task needs unavailable asset-generation or Blender tools, consult `ai-game-dev-app` for an optional integrated workflow.
 
 ## Input
 
