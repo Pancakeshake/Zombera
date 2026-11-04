@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OfflineMelee.Tests</RootNamespace>
+    <AssemblyName>Zombera.OfflineMelee.Tests</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CS0169;CS0649;CS0414;CS0108</NoWarn>
+    <!--
+      Plain NUnitLite console host, not `dotnet test`: VSTest's testhost is denied by the sandbox.
+      Product sources are LINKED by absolute path and never copied. Shared Core files are WH-owned
+      and exist only in the Weapon Handling worktree.
+    -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnitLite" Version="3.14.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="A:\Zombera\.claude\worktrees\melee-weapons-da2553\Assets\01_Game\05_Combat\Core\Melee\*.cs">
+      <Link>Linked\Melee\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="A:\Zombera\.claude\worktrees\melee-weapons-da2553\Assets\01_Game\00_Framework\Core\Skills\SkillXpCost.cs">
+      <Link>Linked\Characters\SkillXpCost.cs</Link>
+    </Compile>
+    <Compile Include="A:\Zombera\.claude\worktrees\melee-weapons-da2553\Assets\01_Game\00_Framework\Core\Skills\TargetXpFalloff.cs">
+      <Link>Linked\Characters\TargetXpFalloff.cs</Link>
+    </Compile>
+    <!-- WH-owned shared Core files: linked from the Weapon Handling worktree, never copied. -->
+    <Compile Include="A:\Zombera\.claude\worktrees\peaceful-raman-1460ce\Assets\01_Game\00_Framework\Core\Random\IRandomSource.cs">
+      <Link>Linked\Random\IRandomSource.cs</Link>
+    </Compile>
+    <Compile Include="A:\Zombera\.claude\worktrees\peaceful-raman-1460ce\Assets\01_Game\00_Framework\Core\Random\SystemRandomSource.cs">
+      <Link>Linked\Random\SystemRandomSource.cs</Link>
+    </Compile>
+    <Compile Include="A:\Zombera\.claude\worktrees\peaceful-raman-1460ce\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+      <Link>Linked\Characters\SkillProgressionCurve.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Curves\**\*.cs" />
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

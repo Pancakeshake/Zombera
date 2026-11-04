@@ -1,0 +1,84 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OfflineMeleeCombat</RootNamespace>
+    <AssemblyName>Zombera.MeleeCombatLab.Tests</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649;CS0414;CS0108</NoWarn>
+    <DefineConstants>$(DefineConstants);FIXED_EVENT_SOURCE;MELEE_P2;HITS_VARIANT</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnitLite" Version="3.14.0" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <Wt>A:\Zombera\.claude\worktrees\melee-weapons-da2553</Wt>
+    <Live>A:\Zombera</Live>
+    <Wh>A:\Zombera\.claude\worktrees\peaceful-raman-1460ce</Wh>
+  </PropertyGroup>
+
+  <!-- P2 product sources (LIVE + P1 + P2 pre-image already folded into p2\src). -->
+  <ItemGroup>
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\03_Characters\Core\UnitCombat.cs" Link="Linked\P2\UnitCombat.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\03_Characters\DirectControl\DirectControlEvents.cs" Link="Linked\P2\DirectControlEvents.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\01_Core\Data\GameEvents.cs" Link="Linked\P2\GameEvents.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\05_Combat\Core\CombatResult.cs" Link="Linked\P2\CombatResult.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\05_Combat\Core\DamageSystem.cs" Link="Linked\P2\DamageSystem.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\05_Combat\Core\UnitKnockout.cs" Link="Linked\P2\UnitKnockout.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\03_Characters\Stats\UnitStats.Melee.cs" Link="Linked\P2\UnitStats.Melee.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\05_Combat\Management\CombatEncounterManager.cs" Link="Linked\P2\CombatEncounterManager.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\05_Combat\Management\CombatEncounterManager.CombatMath.cs" Link="Linked\P2\CombatEncounterManager.CombatMath.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Melee.cs" Link="Linked\P2\CombatEncounterManager.Melee.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Resolution.cs" Link="Linked\P2\CombatEncounterManager.Resolution.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Swing.cs" Link="Linked\P2\CombatEncounterManager.Swing.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Takedown.cs" Link="Linked\P2\CombatEncounterManager.Takedown.cs" />
+  </ItemGroup>
+
+  <!-- P1 data + catalog, all from p1\src so the lab sees exactly the P2 pre-image. -->
+  <ItemGroup>
+    <Compile Include="$(Wt)\tools\offline-melee\p1\src\Assets\01_Game\00_Framework\Data\Scripts\MeleeWeaponData.cs" Link="Linked\P1\MeleeWeaponData.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p1\src\Assets\01_Game\00_Framework\Data\Scripts\WeaponData.cs" Link="Linked\P1\WeaponData.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p1\src\Assets\01_Game\05_Combat\Core\Melee\MeleeWeaponDefaults.cs" Link="Linked\P1\MeleeWeaponDefaults.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p1\src\Assets\01_Game\05_Combat\Management\CombatSwingCatalog.cs" Link="Linked\P1\CombatSwingCatalog.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p1\src\Assets\01_Game\05_Combat\Management\CombatSwingCatalog.Melee.cs" Link="Linked\P1\CombatSwingCatalog.Melee.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p1\src\Assets\01_Game\05_Combat\Management\CombatSwingProfile.cs" Link="Linked\P1\CombatSwingProfile.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p1\src\Assets\01_Game\05_Combat\Visuals\CombatAttackPresentationRegistry.cs" Link="Linked\P1\CombatAttackPresentationRegistry.cs" />
+  </ItemGroup>
+
+  <!-- Unchanged LIVE infrastructure the manager compiles against. -->
+  <ItemGroup>
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Management\CombatTickScheduler.cs" Link="Linked\Live\CombatTickScheduler.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Targeting.cs" Link="Linked\Live\CombatEncounterManager.Targeting.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Management\CombatSwingClock.cs" Link="Linked\Live\CombatSwingClock.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Management\CombatSwingCatalogAsset.cs" Link="Linked\Live\CombatSwingCatalogAsset.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Visuals\CombatSwingAnimator.cs" Link="Linked\Live\CombatSwingAnimator.cs" />
+  </ItemGroup>
+
+  <!-- P0 pure melee math (WT), shared Skills (WT), WH Core (linked, never copied). -->
+  <ItemGroup>
+    <Compile Include="$(Wt)\Assets\01_Game\05_Combat\Core\Melee\*.cs"
+             Exclude="$(Wt)\Assets\01_Game\05_Combat\Core\Melee\MeleeWeaponDefaults.cs"
+             Link="Linked\P0\%(Filename)%(Extension)" />
+    <Compile Include="$(Wt)\Assets\01_Game\00_Framework\Core\Skills\SkillXpCost.cs" Link="Linked\Skills\SkillXpCost.cs" />
+    <Compile Include="$(Wt)\Assets\01_Game\00_Framework\Core\Skills\TargetXpFalloff.cs" Link="Linked\Skills\TargetXpFalloff.cs" />
+    <Compile Include="$(Wh)\Assets\01_Game\00_Framework\Core\Random\IRandomSource.cs" Link="Linked\Core\IRandomSource.cs" />
+    <Compile Include="$(Wh)\Assets\01_Game\00_Framework\Core\Random\SystemRandomSource.cs" Link="Linked\Core\SystemRandomSource.cs" />
+    <Compile Include="$(Wh)\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs" Link="Linked\Core\SkillProgressionCurve.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Shims\**\*.cs" />
+    <Compile Include="RegressionSupport\**\*.cs" />
+    <Compile Include="Support\**\*.cs" />
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

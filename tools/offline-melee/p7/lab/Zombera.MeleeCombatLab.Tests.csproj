@@ -1,0 +1,120 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OfflineMeleeCombat</RootNamespace>
+    <AssemblyName>Zombera.MeleeCombatLab.Tests</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649;CS0414;CS0108</NoWarn>
+    <DefineConstants>$(DefineConstants);FIXED_EVENT_SOURCE;MELEE_P2;HITS_VARIANT</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnitLite" Version="3.14.0" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <Wt>A:\Zombera\.claude\worktrees\melee-weapons-da2553</Wt>
+    <Live>A:\Zombera</Live>
+    <Wh>A:\Zombera\.claude\worktrees\peaceful-raman-1460ce</Wh>
+    <!-- Default is the unmodified LIVE tree (failing run). Pass P7Root=<p7\src> for the patched run. -->
+    <P7Root Condition="'$(P7Root)' == ''">$(Live)</P7Root>
+    <!-- ReaderRoot=Live reproduces the pre-p7c XP gates; default follows the patched tree. -->
+    <ReaderRoot Condition="'$(ReaderRoot)' == ''">$(P7Root)</ReaderRoot>
+  </PropertyGroup>
+
+  <!-- P2 product sources (LIVE + P1 + P2 pre-image already folded into p2\src). -->
+  <ItemGroup>
+    <Compile Include="$(P7Root)\Assets\01_Game\03_Characters\Core\UnitCombat.cs" Link="Linked\P7\UnitCombat.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\03_Characters\DirectControl\DirectControlEvents.cs" Link="Linked\Live\DirectControlEvents.cs" />
+    <!-- LIVE, not the p2 copy: LIVE HEAD's CombatSwingAnimator reads CombatAttackWindupEvent.SwingSpeed,
+         which the p2 pre-image does not carry, so the p2 copy no longer compiles at this HEAD. -->
+    <Compile Include="$(Live)\Assets\01_Game\01_Core\Data\GameEvents.cs" Link="Linked\P2\GameEvents.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\05_Combat\Core\CombatResult.cs" Link="Linked\P2\CombatResult.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\05_Combat\Core\DamageSystem.cs" Link="Linked\P2\DamageSystem.cs" />
+    <Compile Include="$(P7Root)\Assets\01_Game\05_Combat\Core\UnitKnockout.cs" Link="Linked\P7\UnitKnockout.cs" />
+    <Compile Include="$(P7Root)\Assets\01_Game\05_Combat\Core\UnitRestraint.cs" Link="Linked\P7\UnitRestraint.cs" />
+    <Compile Include="$(P7Root)\Assets\01_Game\05_Combat\Core\UnitIncapacitation.cs" Link="Linked\P7\UnitIncapacitation.cs" />
+    <Compile Include="$(P7Root)\Assets\01_Game\05_Combat\Core\RestraintEvents.cs" Link="Linked\P7\RestraintEvents.cs" />
+    <Compile Include="$(P7Root)\Assets\01_Game\05_Combat\Management\CombatEncounterManager.KoBody.cs" Link="Linked\P7\CombatEncounterManager.KoBody.cs" />
+    <Compile Include="$(ReaderRoot)\Assets\01_Game\05_Combat\Weapons_System\Firearms\FirearmXpEligibility.cs" Link="Linked\P7\FirearmXpEligibility.cs" />
+    <Compile Include="$(P7Root)\Assets\01_Game\01_Core\Interaction\KoBodyRules.cs" Link="Linked\P7\KoBodyRules.cs" />
+    <Compile Include="$(P7Root)\Assets\01_Game\01_Core\Interaction\KoBodyPressTracker.cs" Link="Linked\P7\KoBodyPressTracker.cs" />
+    <Compile Include="$(P7Root)\Assets\01_Game\01_Core\Interaction\KoBodyChoiceModel.cs" Link="Linked\P7\KoBodyChoiceModel.cs" />
+    <Compile Include="$(P7Root)\Assets\01_Game\01_Core\Interaction\KoBodyInteractionProvider.cs" Link="Linked\P7\KoBodyInteractionProvider.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\01_Core\Interaction\IInteractionTargetProvider.cs" Link="Linked\Live\IInteractionTargetProvider.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\01_Core\Interaction\InteractionCandidate.cs" Link="Linked\Live\InteractionCandidate.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\01_Core\Interaction\InteractionQuery.cs" Link="Linked\Live\InteractionQuery.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\00_Framework\Core\Inventory\Containers\ITheftReporter.cs" Link="Linked\Live\ITheftReporter.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\00_Framework\Core\Inventory\WorldPoint.cs" Link="Linked\Live\WorldPoint.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\00_Framework\Core\Wanted\WitnessMapping.cs" Link="Linked\Live\WitnessMapping.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\00_Framework\Core\Wanted\CrimeKind.cs" Link="Linked\Live\CrimeKind.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\00_Framework\Core\Wanted\CrimeCatalog.cs" Link="Linked\Live\CrimeCatalog.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\00_Framework\Core\Wanted\WantedTuning.cs" Link="Linked\Live\WantedTuning.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\00_Framework\AI\Scripts\Perception\WitnessRules.cs" Link="Linked\Live\WitnessRules.cs" />
+    <!-- The real block wrapper (the KO gate lives here), plus the pure state machine it forwards to. -->
+    <Compile Include="$(P7Root)\Assets\01_Game\03_Characters\DirectControl\UnitDirectDefense.cs" Link="Linked\P7\UnitDirectDefense.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\03_Characters\DirectControl\DirectDefenseState.cs" Link="Linked\Live\DirectDefenseState.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\03_Characters\DirectControl\DirectDefenseTuning.cs" Link="Linked\Live\DirectDefenseTuning.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\03_Characters\DirectControl\DirectBlockStamina.cs" Link="Linked\Live\DirectBlockStamina.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\03_Characters\DirectControl\DirectMoveMath.cs" Link="Linked\Live\DirectMoveMath.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\03_Characters\Stats\UnitStats.Melee.cs" Link="Linked\P2\UnitStats.Melee.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\05_Combat\Management\CombatEncounterManager.cs" Link="Linked\P2\CombatEncounterManager.cs" />
+    <Compile Include="$(P7Root)\Assets\01_Game\05_Combat\Management\CombatEncounterManager.CombatMath.cs" Link="Linked\P7\CombatEncounterManager.CombatMath.cs" />
+    <Compile Include="$(P7Root)\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Melee.cs" Link="Linked\P7\CombatEncounterManager.Melee.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Speciality.cs" Link="Linked\Live\CombatEncounterManager.Speciality.cs" />
+    <Compile Include="$(P7Root)\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Resolution.cs" Link="Linked\P7\CombatEncounterManager.Resolution.cs" />
+    <Compile Include="$(P7Root)\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Swing.cs" Link="Linked\P7\CombatEncounterManager.Swing.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p2\src\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Takedown.cs" Link="Linked\P2\CombatEncounterManager.Takedown.cs" />
+  </ItemGroup>
+
+  <!-- P1 data + catalog, all from p1\src so the lab sees exactly the P2 pre-image. -->
+  <ItemGroup>
+    <Compile Include="$(Wt)\tools\offline-melee\p1\src\Assets\01_Game\00_Framework\Data\Scripts\MeleeWeaponData.cs" Link="Linked\P1\MeleeWeaponData.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\00_Framework\Data\Scripts\WeaponData.cs" Link="Linked\Live\WeaponData.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p1\src\Assets\01_Game\05_Combat\Core\Melee\MeleeWeaponDefaults.cs" Link="Linked\P1\MeleeWeaponDefaults.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p1\src\Assets\01_Game\05_Combat\Management\CombatSwingCatalog.cs" Link="Linked\P1\CombatSwingCatalog.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p1\src\Assets\01_Game\05_Combat\Management\CombatSwingCatalog.Melee.cs" Link="Linked\P1\CombatSwingCatalog.Melee.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Core\CombatSpecialityMap.cs" Link="Linked\Live\CombatSpecialityMap.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Core\CombatSpecialityStats.cs" Link="Linked\Live\CombatSpecialityStats.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\00_Framework\Core\Skills\CombatSpecialityTuning.cs" Link="Linked\Live\CombatSpecialityTuning.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Management\CombatSwingProfile.cs" Link="Linked\Live\CombatSwingProfile.cs" />
+    <Compile Include="$(Wt)\tools\offline-melee\p1\src\Assets\01_Game\05_Combat\Visuals\CombatAttackPresentationRegistry.cs" Link="Linked\P1\CombatAttackPresentationRegistry.cs" />
+  </ItemGroup>
+
+  <!-- Unchanged LIVE infrastructure the manager compiles against. -->
+  <ItemGroup>
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Management\CombatTickScheduler.cs" Link="Linked\Live\CombatTickScheduler.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Management\CombatEncounterManager.Targeting.cs" Link="Linked\Live\CombatEncounterManager.Targeting.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Management\CombatSwingClock.cs" Link="Linked\Live\CombatSwingClock.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Management\CombatSwingCatalogAsset.cs" Link="Linked\Live\CombatSwingCatalogAsset.cs" />
+    <Compile Include="$(Live)\Assets\01_Game\05_Combat\Visuals\CombatSwingAnimator.cs" Link="Linked\Live\CombatSwingAnimator.cs" />
+  </ItemGroup>
+
+  <!-- P0 pure melee math (WT), shared Skills (WT), WH Core (linked, never copied). -->
+  <ItemGroup>
+    <Compile Include="$(Wt)\Assets\01_Game\05_Combat\Core\Melee\*.cs"
+             Exclude="$(Wt)\Assets\01_Game\05_Combat\Core\Melee\MeleeWeaponDefaults.cs;$(Wt)\Assets\01_Game\05_Combat\Core\Melee\MeleeTakedownModel.cs"
+             Link="Linked\P0\%(Filename)%(Extension)" />
+    <Compile Include="$(P7Root)\Assets\01_Game\05_Combat\Core\Melee\MeleeTakedownModel.cs" Link="Linked\P7\MeleeTakedownModel.cs" />
+    <Compile Include="$(Wt)\Assets\01_Game\00_Framework\Core\Skills\SkillXpCost.cs" Link="Linked\Skills\SkillXpCost.cs" />
+    <Compile Include="$(Wt)\Assets\01_Game\00_Framework\Core\Skills\TargetXpFalloff.cs" Link="Linked\Skills\TargetXpFalloff.cs" />
+    <Compile Include="$(Wh)\Assets\01_Game\00_Framework\Core\Random\IRandomSource.cs" Link="Linked\Core\IRandomSource.cs" />
+    <Compile Include="$(Wh)\Assets\01_Game\00_Framework\Core\Random\SystemRandomSource.cs" Link="Linked\Core\SystemRandomSource.cs" />
+    <Compile Include="$(Wh)\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs" Link="Linked\Core\SkillProgressionCurve.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Shims\**\*.cs" />
+    <Compile Include="RegressionSupport\**\*.cs" />
+    <Compile Include="Support\**\*.cs" />
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

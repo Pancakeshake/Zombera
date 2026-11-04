@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OfflineMelee.P1.Tests</RootNamespace>
+    <AssemblyName>Zombera.OfflineMelee.P1.Tests</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CS0169;CS0649;CS0414;CS0108</NoWarn>
+    <!--
+      Sibling of the P0 test project. Links the delivered p1\src copies (not the staging tree) plus
+      the WT P0 pure files and the WH-owned shared curve. Product sources are linked, never copied.
+    -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnitLite" Version="3.14.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Core\Melee\MeleeClass.cs">
+      <Link>Linked\Melee\MeleeClass.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Core\Melee\MeleeClassProfile.cs">
+      <Link>Linked\Melee\MeleeClassProfile.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\05_Combat\Core\Melee\MeleeTakedownModel.cs">
+      <Link>Linked\Melee\MeleeTakedownModel.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\peaceful-raman-1460ce\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+      <Link>Linked\Characters\SkillProgressionCurve.cs</Link>
+    </Compile>
+    <Compile Include="..\p1\src\Assets\01_Game\05_Combat\Core\Melee\MeleeWeaponDefaults.cs">
+      <Link>Linked\P1\MeleeWeaponDefaults.cs</Link>
+    </Compile>
+    <Compile Include="..\p1\src\Assets\01_Game\05_Combat\Management\CombatSwingProfile.cs">
+      <Link>Linked\P1\CombatSwingProfile.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

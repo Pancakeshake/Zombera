@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>TrueSizeCheck</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" /><Compile Include="Stubs.cs" />
+    <Compile Include="A:\Zombera\Assets\01_Game\05_Combat\Weapons_System\Firearms\Core\TrueSizeGripMath.cs" Link="TrueSizeGripMath.cs" />
+    <Compile Include="A:\Zombera\Assets\01_Game\05_Combat\Weapons_System\Firearms\Core\GripAttachMath.cs" Link="GripAttachMath.cs" />
+    <Compile Include="A:\Zombera\Assets\01_Game\05_Combat\Weapons_System\Firearms\Core\ShotGeometry.cs" Link="ShotGeometry.cs" />
+  </ItemGroup>
+</Project>
+
