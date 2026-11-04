@@ -116,8 +116,7 @@ function Get-OrchLintMaxFiles {
     if ([string]::IsNullOrWhiteSpace($override)) { return $max }
     # Test-only switch. Honoured only while scanning a test-state tree, so a stray
     # environment variable can never weaken a real scan.
-    $testLab = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\') + '\'
-    if (-not $Repo.StartsWith($testLab, [StringComparison]::OrdinalIgnoreCase)) { return $max }
+    if (-not (Test-OrchUnderTestState $Repo)) { return $max }
     $value = 0
     if ([int]::TryParse([string]$override, [ref]$value) -and $value -gt 0) { return $value }
     return $max
@@ -130,8 +129,7 @@ function Get-OrchLintMaxEntries {
     if ([string]::IsNullOrWhiteSpace($override)) { $override = $env:ORCH_TEST_LINT_MAX_VISITED }
     if ([string]::IsNullOrWhiteSpace($override)) { return $max }
     # Same test-only guard as the file budget: only a test-state repo may lower it.
-    $testLab = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\') + '\'
-    if (-not $Repo.StartsWith($testLab, [StringComparison]::OrdinalIgnoreCase)) { return $max }
+    if (-not (Test-OrchUnderTestState $Repo)) { return $max }
     $value = 0
     if ([int]::TryParse([string]$override, [ref]$value) -and $value -gt 0) { return $value }
     return $max

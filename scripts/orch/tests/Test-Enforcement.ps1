@@ -3,7 +3,7 @@
     Offline tests for orch enforcement in the bridge, the batch and orch commit. No dsh, Unity or network.
 
 .DESCRIPTION
-    Every state root, git repo and scratch file is under A:\ZomberaTemp\orch-lab\test-state. The guard
+    Every state root, git repo and scratch file is under <LabRoot>\test-state. The guard
     at the top throws before any write if a path leaves it. Scripts run as child PowerShell 5.1
     processes so exit codes are real. Exit 0 only when every check passes.
 
@@ -11,10 +11,18 @@
     The Unity gate has its own file, Test-UnityGate.ps1.
 #>
 [CmdletBinding()]
-param([string] $StateRoot = (Join-Path 'A:\ZomberaTemp\orch-lab\test-state' ('enf-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)))
+param(
+    [string] $LabRoot = '',
+    [string] $StateRoot = ''
+)
 
 $ErrorActionPreference = 'Stop'
-$labRoot = 'A:\ZomberaTemp\orch-lab'
+if ([string]::IsNullOrWhiteSpace($LabRoot)) {
+    $suiteLab = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
+    if ($suiteLab -match '^A:\\ZomberaTemp\\orch-lab[^\\]*$') { $LabRoot = $suiteLab }
+    else { $LabRoot = 'A:\ZomberaTemp\orch-lab' }
+}
+$labRoot = $LabRoot
 $testState = [IO.Path]::GetFullPath((Join-Path $labRoot 'test-state')).TrimEnd('\') + '\'
 function Assert-TestPath([string] $Path) {
     $full = [IO.Path]::GetFullPath($Path)
@@ -22,6 +30,9 @@ function Assert-TestPath([string] $Path) {
         throw "refusing a path outside the lab test-state: $full"
     }
     return $full
+}
+if ([string]::IsNullOrWhiteSpace($StateRoot)) {
+    $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('enf-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
 }
 $StateRoot = Assert-TestPath $StateRoot
 $orch = Join-Path $labRoot 'scripts\orch\orch.ps1'
@@ -317,8 +328,8 @@ function Test-Commit {
 function New-GateHelper([string] $Dir) {
     $helper = Join-Path $Dir 'gate.ps1'
     $body = @'
-param([string] $Root)
-. 'A:\ZomberaTemp\orch-lab\scripts\orch\OrchStore.ps1'
+param([string] $Root, [string] $LabRoot)
+. (Join-Path $LabRoot 'scripts\orch\OrchStore.ps1')
 $g = Get-OrchGate -StateRoot $Root
 [ordered]@{ present = $g.present; health = $g.health; holds = $g.holds; holder = $g.holder } | ConvertTo-Json -Compress -Depth 5
 '@
@@ -352,7 +363,7 @@ try {
     [IO.File]::WriteAllText($writer, $body, (New-Object Text.UTF8Encoding($false)))
     $p = Start-Process -FilePath $psExe -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $writer, '-Path', (Join-Path $d 'events.jsonl'), '-LineFile', $lineFile, '-DelayMs', '300') -PassThru -WindowStyle Hidden
     Start-Sleep -Milliseconds 40
-    $r = Invoke-Host @($helper, '-Root', $d)
+    $r = Invoke-Host @($helper, '-Root', $d, '-LabRoot', $labRoot)
     if (-not $p.WaitForExit(5000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
     $g = $null
     try { $g = $r.out.Trim() | ConvertFrom-Json } catch { }

@@ -5,6 +5,17 @@ function Get-OrchUtc {
     return [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture)
 }
 
+# True only for a path under a lab test-state (A:\ZomberaTemp\orch-lab*\test-state).
+# Test-only switches use this so a stray environment variable can never weaken production.
+function Test-OrchUnderTestState {
+    param([string] $Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    try {
+        $full = [IO.Path]::GetFullPath($Path)
+        return ($full -match '(?i)^A:\\ZomberaTemp\\orch-lab[^\\]*\\test-state(\\|$)')
+    } catch { return $false }
+}
+
 # The built-in default. A test may point it at a lab folder, but only under the lab's
 # test-state: a stray environment variable can never redirect production.
 function Get-OrchDefaultRoot {
@@ -12,12 +23,8 @@ function Get-OrchDefaultRoot {
     $override = $env:ORCH_TEST_DEFAULT_ROOT
     if ([string]::IsNullOrWhiteSpace($override)) { return $fallback }
     try {
-        $testLab = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\')
         $full = [IO.Path]::GetFullPath($override).TrimEnd('\')
-        if ($full.Equals($testLab, [StringComparison]::OrdinalIgnoreCase) -or
-            $full.StartsWith($testLab + '\', [StringComparison]::OrdinalIgnoreCase)) {
-            return $full
-        }
+        if (Test-OrchUnderTestState $full) { return $full }
     } catch { }
     return $fallback
 }
@@ -324,8 +331,7 @@ function Get-OrchGate {
     }
     # Test-only switch. It is honoured ONLY for a root under the lab's test-state, so a stray
     # environment variable can never turn enforcement off in production.
-    $testLab = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\') + '\'
-    if ($env:ORCH_TEST_GATE_ALLOW -eq '1' -and $root.StartsWith($testLab, [StringComparison]::OrdinalIgnoreCase)) {
+    if ($env:ORCH_TEST_GATE_ALLOW -eq '1' -and (Test-OrchUnderTestState $root)) {
         return [pscustomobject]@{ present = $false; health = 'ok'; holds = @{}; holder = $null; root = $root }
     }
     $store = Read-OrchStore $root

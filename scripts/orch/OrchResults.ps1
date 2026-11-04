@@ -185,8 +185,7 @@ function Get-OrchResultsInt {
 function Test-OrchResultsIgnoreCounts {
     param([string] $Root)
     if ($env:ORCH_TEST_RESULTS_IGNORE_COUNTS -ne '1') { return $false }
-    $testLab = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\') + '\'
-    return $Root.StartsWith($testLab, [StringComparison]::OrdinalIgnoreCase)
+    return (Test-OrchUnderTestState $Root)
 }
 
 function Format-OrchResultsMetric {

@@ -2,15 +2,23 @@
 .SYNOPSIS
     Offline tests for `orch usage`: incremental readers, live state, the page and the watcher.
 .DESCRIPTION
-    Every state root, transcript, run folder and job file is under the lab test-state. The
+    Every state root, transcript, run folder and job file is under <LabRoot>\test-state. The
     guard throws before a write that leaves it. All CLI calls are child PowerShell 5.1
     processes. Exit 0 only when every check passes.
 #>
 [CmdletBinding()]
-param([string] $StateRoot = (Join-Path 'A:\ZomberaTemp\orch-lab\test-state' ('usage-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)))
+param(
+    [string] $LabRoot = '',
+    [string] $StateRoot = ''
+)
 
 $ErrorActionPreference = 'Stop'
-$labRoot = 'A:\ZomberaTemp\orch-lab'
+if ([string]::IsNullOrWhiteSpace($LabRoot)) {
+    $suiteLab = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
+    if ($suiteLab -match '^A:\\ZomberaTemp\\orch-lab[^\\]*$') { $LabRoot = $suiteLab }
+    else { $LabRoot = 'A:\ZomberaTemp\orch-lab' }
+}
+$labRoot = $LabRoot
 $testState = [IO.Path]::GetFullPath((Join-Path $labRoot 'test-state')).TrimEnd('\') + '\'
 function Assert-TestPath([string] $Path) {
     $full = [IO.Path]::GetFullPath($Path)
@@ -18,6 +26,9 @@ function Assert-TestPath([string] $Path) {
         throw "refusing a path outside the lab test-state: $full"
     }
     return $full
+}
+if ([string]::IsNullOrWhiteSpace($StateRoot)) {
+    $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('usage-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
 }
 $StateRoot = Assert-TestPath $StateRoot
 $null = New-Item -ItemType Directory -Path $StateRoot -Force

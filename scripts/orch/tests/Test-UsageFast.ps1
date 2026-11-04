@@ -1,5 +1,5 @@
 # Test-UsageFast.ps1 - fast-reader cases for Test-Usage.ps1. Dot-sourced into its scope so
-# Check/New-Case/Get-UsageJson and the state-root guard are shared. All writes stay in test-state.
+# Check/New-Case/Get-UsageJson and the state-root guard are shared. All writes stay in <LabRoot>\test-state.
 
 function New-FakeUsageTranscript([string] $Stamp) {
     return [ordered]@{
@@ -108,14 +108,22 @@ function Write-OrchUsageOldReader([string] $Root, [string] $ReaderDir) {
     foreach ($name in @('OrchUsageRead.ps1', 'OrchUsageReadSources.ps1')) {
         $text = & git -C $labRoot show ('HEAD:scripts/orch/' + $name)
         if ($LASTEXITCODE -ne 0) { throw "git show failed for $name" }
-        Write-Text (Join-Path $ReaderDir $name) ((@($text) -join "`n") + "`n")
+        $body = (@($text) -join "`n")
+        # Point the baseline reader's test-state guard at this run's test-state, whatever
+        # lab it names; the reading logic itself is untouched.
+        $guardPattern = '(?i)[A-Z]:\\[^''"\r\n]*?\\test-state'
+        $guardPaths = @([regex]::Matches($body, $guardPattern) | ForEach-Object { $_.Value } | Select-Object -Unique)
+        foreach ($guardPath in $guardPaths) {
+            $body = $body.Replace($guardPath, $testState.TrimEnd('\'))
+        }
+        Write-Text (Join-Path $ReaderDir $name) ($body + "`n")
     }
     $harness = Join-Path $Root 'run-old-reader.ps1'
     $body = @'
-param([string] $ReaderDir, [string] $StateRoot)
+param([string] $ReaderDir, [string] $StateRoot, [string] $LabRoot)
 $ErrorActionPreference = 'Stop'
-. 'A:\ZomberaTemp\orch-lab\scripts\orch\OrchStore.ps1'
-. 'A:\ZomberaTemp\orch-lab\scripts\orch\OrchResults.ps1'
+. (Join-Path $LabRoot 'scripts\orch\OrchStore.ps1')
+. (Join-Path $LabRoot 'scripts\orch\OrchResults.ps1')
 . (Join-Path $ReaderDir 'OrchUsageRead.ps1')
 . (Join-Path $ReaderDir 'OrchUsageReadSources.ps1')
 $totals = Update-OrchUsage -Root $StateRoot
@@ -157,7 +165,7 @@ function Test-RealReaderTiming {
         ORCH_TEST_USAGE_BUDGET_KB = $budget
     }
     $oldClock = [Diagnostics.Stopwatch]::StartNew()
-    $oldRun = Invoke-Host @($harness, $readerDir, $oldRoot) $oldVars 900
+    $oldRun = Invoke-Host @($harness, $readerDir, $oldRoot, $labRoot) $oldVars 900
     $oldClock.Stop()
     $oldSecs = [math]::Round($oldClock.Elapsed.TotalSeconds, 3)
     $oldData = $null

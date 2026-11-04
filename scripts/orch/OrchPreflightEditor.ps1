@@ -74,12 +74,7 @@ function Get-OrchPreflightCompileError {
 function Test-OrchPreflightEditorSkipResult {
     param([string] $Repo)
     if ($env:ORCH_TEST_PREFLIGHT_EDITOR_SKIP_RESULT -ne '1') { return $false }
-    $full = [IO.Path]::GetFullPath($Repo)
-    foreach ($lab in @('A:\ZomberaTemp\orch-lab\test-state')) {
-        $prefix = [IO.Path]::GetFullPath($lab).TrimEnd('\') + '\'
-        if ($full.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { return $true }
-    }
-    return $false
+    return (Test-OrchUnderTestState $Repo)
 }
 
 function Resolve-OrchPreflightEditor {

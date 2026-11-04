@@ -3,8 +3,7 @@
 
 function Test-OrchCheckTestPath {
     param([string] $Path)
-    $testLab = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\') + '\'
-    return $Path.StartsWith($testLab, [StringComparison]::OrdinalIgnoreCase)
+    return (Test-OrchUnderTestState $Path)
 }
 
 function Test-OrchCheckFlag {

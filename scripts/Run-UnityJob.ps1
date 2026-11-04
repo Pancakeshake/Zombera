@@ -113,8 +113,7 @@ $orchRootInfo = Resolve-OrchRootInfo -StateRoot $StateRoot -OrchRoot $OrchRoot
 $orchGateRoot = $orchRootInfo.Root
 # A test-state root must never fall through to the real editor on PATH, even for -OrchCheckOnly.
 if ([string]::IsNullOrWhiteSpace($UnityExe)) {
-    $testLab = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\') + '\'
-    if ($orchGateRoot.StartsWith($testLab, [StringComparison]::OrdinalIgnoreCase)) {
+    if (Test-OrchUnderTestState $orchGateRoot) {
         [Console]::Error.WriteLine('test state root needs -UnityExe')
         exit 3
     }

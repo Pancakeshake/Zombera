@@ -360,8 +360,7 @@ function Merge-OrchClassifyErrors {
 function Test-OrchClassifyCompileDisabled {
     param([string] $Repo)
     if ($env:ORCH_TEST_CLASSIFY_DISABLE_COMPILE -ne '1') { return $false }
-    $testLab = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\') + '\'
-    return $Repo.StartsWith($testLab, [StringComparison]::OrdinalIgnoreCase)
+    return (Test-OrchUnderTestState $Repo)
 }
 
 function Get-OrchFailureErrors {

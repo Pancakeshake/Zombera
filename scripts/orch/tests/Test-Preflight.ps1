@@ -4,15 +4,23 @@
 
 .DESCRIPTION
     Every state root, fixture, stub and build output is under
-    A:\ZomberaTemp\orch-lab\test-state; the guard throws before any write outside it.
+    <LabRoot>\test-state; the guard throws before any write outside it.
     The editor CLI is always a .cmd stub under test-state that prints canned JSON and
     writes a marker, so no editor is started. Exit 0 only when every check passes.
 #>
 [CmdletBinding()]
-param([string] $StateRoot = (Join-Path 'A:\ZomberaTemp\orch-lab\test-state' ('pf-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)))
+param(
+    [string] $LabRoot = '',
+    [string] $StateRoot = ''
+)
 
 $ErrorActionPreference = 'Stop'
-$labRoot = 'A:\ZomberaTemp\orch-lab'
+if ([string]::IsNullOrWhiteSpace($LabRoot)) {
+    $suiteLab = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
+    if ($suiteLab -match '^A:\\ZomberaTemp\\orch-lab[^\\]*$') { $LabRoot = $suiteLab }
+    else { $LabRoot = 'A:\ZomberaTemp\orch-lab' }
+}
+$labRoot = $LabRoot
 $testState = [IO.Path]::GetFullPath((Join-Path $labRoot 'test-state')).TrimEnd('\') + '\'
 function Assert-TestPath([string] $Path) {
     $full = [IO.Path]::GetFullPath($Path)
@@ -20,6 +28,9 @@ function Assert-TestPath([string] $Path) {
         throw "refusing a path outside the lab test-state: $full"
     }
     return $full
+}
+if ([string]::IsNullOrWhiteSpace($StateRoot)) {
+    $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('pf-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
 }
 $StateRoot = Assert-TestPath $StateRoot
 $orch = Join-Path $labRoot 'scripts\orch\orch.ps1'

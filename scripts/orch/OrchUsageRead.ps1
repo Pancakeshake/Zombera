@@ -36,12 +36,7 @@ function Get-OrchUsageIdHash {
 # production at fixture data.
 function Test-OrchUsageUnderTest {
     param([string] $Root)
-    try {
-        $prefix = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\')
-        $full = [IO.Path]::GetFullPath($Root).TrimEnd('\')
-        return ($full.Equals($prefix, [StringComparison]::OrdinalIgnoreCase) -or
-            $full.StartsWith($prefix + '\', [StringComparison]::OrdinalIgnoreCase))
-    } catch { return $false }
+    return (Test-OrchUnderTestState $Root)
 }
 
 function Get-OrchUsageOverride {

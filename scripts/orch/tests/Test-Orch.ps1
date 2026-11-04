@@ -2,14 +2,22 @@
 .SYNOPSIS
     Offline tests for the phase 1 orch CLI. Runs orch.ps1 as child PowerShell 5.1 processes.
 .DESCRIPTION
-    Every state root is under A:\ZomberaTemp\orch-lab\test-state. A guard throws before any write
+    Every state root is under <LabRoot>\test-state. A guard throws before any write
     if a root is outside the lab. Exit 0 only when all checks pass.
 #>
 [CmdletBinding()]
-param([string] $StateRoot = (Join-Path 'A:\ZomberaTemp\orch-lab\test-state' ('run-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)))
+param(
+    [string] $LabRoot = '',
+    [string] $StateRoot = ''
+)
 
 $ErrorActionPreference = 'Stop'
-$labRoot = 'A:\ZomberaTemp\orch-lab'
+if ([string]::IsNullOrWhiteSpace($LabRoot)) {
+    $suiteLab = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
+    if ($suiteLab -match '^A:\\ZomberaTemp\\orch-lab[^\\]*$') { $LabRoot = $suiteLab }
+    else { $LabRoot = 'A:\ZomberaTemp\orch-lab' }
+}
+$labRoot = $LabRoot
 function Assert-OrchLabPath([string] $Path) {
     $full = [IO.Path]::GetFullPath($Path)
     $lab = [IO.Path]::GetFullPath($labRoot).TrimEnd('\') + '\'
@@ -17,6 +25,9 @@ function Assert-OrchLabPath([string] $Path) {
         throw "refusing a state root outside the lab: $full"
     }
     return $full
+}
+if ([string]::IsNullOrWhiteSpace($StateRoot)) {
+    $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('run-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
 }
 $StateRoot = Assert-OrchLabPath $StateRoot
 $orch = Join-Path $PSScriptRoot '..\orch.ps1'

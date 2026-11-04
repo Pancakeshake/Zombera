@@ -58,8 +58,7 @@ function New-OrchPreflightOptions {
 # outside the lab can never weaken a real preflight.
 function Test-OrchPreflightTestRoot {
     param([string] $Root)
-    $testLab = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\') + '\'
-    return $Root.StartsWith($testLab, [StringComparison]::OrdinalIgnoreCase)
+    return (Test-OrchUnderTestState $Root)
 }
 
 # Deliberately broken comparison, for the must-detect control only: under a lab

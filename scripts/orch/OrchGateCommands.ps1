@@ -50,8 +50,7 @@ function Resolve-OrchUnityExe {
     param([string] $Root, [string] $UnityExe)
     $exe = $UnityExe
     if ([string]::IsNullOrWhiteSpace($exe)) {
-        $testLab = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\') + '\'
-        if ($Root.StartsWith($testLab, [StringComparison]::OrdinalIgnoreCase)) {
+        if (Test-OrchUnderTestState $Root) {
             Throw-Orch 3 'test state root needs -UnityExe'
         }
         $exe = 'unity'
@@ -59,6 +58,88 @@ function Resolve-OrchUnityExe {
     $found = Get-Command $exe -ErrorAction SilentlyContinue
     if (-not $found -and -not (Test-Path -LiteralPath $exe)) { Throw-Orch 3 "unity CLI not found: $exe" }
     return $exe
+}
+
+# Quote one argument for a Windows command line. Backslashes before a quote are doubled,
+# as CreateProcess expects; simple arguments are left alone.
+function Quote-OrchProcessArg {
+    param([string] $Value)
+    if ($null -eq $Value -or $Value.Length -eq 0) { return '""' }
+    if ($Value -notmatch '[\s"]') { return $Value }
+    $sb = New-Object System.Text.StringBuilder
+    [void]$sb.Append('"')
+    $slashes = 0
+    foreach ($ch in $Value.ToCharArray()) {
+        if ($ch -eq '\') { $slashes++; continue }
+        if ($ch -eq '"') {
+            [void]$sb.Append(('\' * (($slashes * 2) + 1)))
+            [void]$sb.Append('"')
+        } else {
+            if ($slashes -gt 0) { [void]$sb.Append(('\' * $slashes)) }
+            [void]$sb.Append($ch)
+        }
+        $slashes = 0
+    }
+    if ($slashes -gt 0) { [void]$sb.Append(('\' * ($slashes * 2))) }
+    [void]$sb.Append('"')
+    return $sb.ToString()
+}
+
+function ConvertTo-OrchArgumentString {
+    param([string[]] $Arguments)
+    if ($null -eq $Arguments -or $Arguments.Count -eq 0) { return '' }
+    $parts = @()
+    foreach ($a in $Arguments) { $parts += (Quote-OrchProcessArg ([string]$a)) }
+    return ($parts -join ' ')
+}
+
+# Run a child with stdout and stderr captured separately. Both streams are drained
+# asynchronously so a full pipe can never deadlock the child or the parent.
+function Invoke-OrchCapturedProcess {
+    param([string] $Exe, [string[]] $Arguments)
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding($false)
+    $psi.StandardErrorEncoding = New-Object System.Text.UTF8Encoding($false)
+    $argLine = ConvertTo-OrchArgumentString $Arguments
+    if ($Exe -match '(?i)\.ps1$') {
+        $psi.FileName = Join-Path $PSHOME 'powershell.exe'
+        $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File ' + (Quote-OrchProcessArg $Exe)
+        if ($argLine) { $psi.Arguments += ' ' + $argLine }
+    } elseif ($Exe -match '(?i)\.(cmd|bat)$') {
+        $psi.FileName = Join-Path $env:SystemRoot 'System32\cmd.exe'
+        $psi.Arguments = '/d /c ' + (Quote-OrchProcessArg $Exe)
+        if ($argLine) { $psi.Arguments += ' ' + $argLine }
+    } else {
+        $psi.FileName = $Exe
+        $psi.Arguments = $argLine
+    }
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $p = New-Object System.Diagnostics.Process
+    $p.StartInfo = $psi
+    try {
+        $null = $p.Start()
+        $p.StandardInput.Close()
+        $outTask = $p.StandardOutput.ReadToEndAsync()
+        $errTask = $p.StandardError.ReadToEndAsync()
+        $p.WaitForExit()
+        $stdout = $outTask.Result
+        $stderr = $errTask.Result
+        $code = $p.ExitCode
+    } finally {
+        $clock.Stop()
+        $p.Dispose()
+    }
+    return [pscustomobject]@{
+        ExitCode = [int]$code
+        Stdout = [string]$stdout
+        Stderr = [string]$stderr
+        DurationMs = [int]$clock.ElapsedMilliseconds
+    }
 }
 
 function Invoke-UnityCommand {
@@ -96,27 +177,33 @@ function Invoke-UnityCommand {
     }
 
     $exe = Resolve-OrchUnityExe -Root $Root -UnityExe $unityExe
-    $code = 0
-    if ($exe -match '(?i)\.ps1$') {
-        & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $exe @unityArgs
-        $code = $LASTEXITCODE
-    } elseif ($exe -match '(?i)\.(cmd|bat)$') {
-        & cmd.exe /c $exe @unityArgs
-        $code = $LASTEXITCODE
+    $captured = Invoke-OrchCapturedProcess -Exe $exe -Arguments $unityArgs
+    $stdout = [string]$captured.Stdout
+    $stderr = [string]$captured.Stderr
+    $code = [int]$captured.ExitCode
+    $stdoutBytes = [Text.Encoding]::UTF8.GetByteCount($stdout)
+
+    # The caller gets the child's bytes, not a re-rendered line list.
+    if ($env:ORCH_TEST_UNITY_OLD_PRINT -eq '1' -and (Test-OrchUnderTestState $Root)) {
+        # Must-detect control: the old wrapper returned the exe lines plus a final
+        # New-OrchOutput whose Text was ''; the caller printed only that empty Text.
+        [Console]::Out.Write('')
     } else {
-        & $exe @unityArgs
-        $code = $LASTEXITCODE
+        [Console]::Out.Write($stdout)
     }
-    if ($null -eq $code) { $code = 0 }
+    [Console]::Error.Write($stderr)
 
     if ($null -ne $gate) {
         $null = Invoke-OrchMutation -Root $Root -Actor $Actor -Build {
             param($state, $events)
-            return [ordered]@{ cmd = 'unity.call'; slot = $slot; args = @($unityArgs); exit = [int]$code }
+            return [ordered]@{
+                cmd = 'unity.call'; slot = $slot; args = @($unityArgs); exit = $code
+                durationMs = [int]$captured.DurationMs; stdoutBytes = [int]$stdoutBytes
+            }
         }
     }
-    $script:OrchResultExit = [int]$code
-    return (New-OrchOutput '' ([ordered]@{ exit = [int]$code; slot = $slot; args = @($unityArgs) }))
+    $script:OrchResultExit = $code
+    return (New-OrchOutput '' ([ordered]@{ exit = $code; slot = $slot; args = @($unityArgs) }))
 }
 
 function Invoke-CommitCommand {

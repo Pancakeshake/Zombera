@@ -3,14 +3,22 @@
     Offline tests for T1 `orch check`: table order, stop-on-fail, refusals and the ledger.
 .DESCRIPTION
     Every state root, fixture table, fixture script and editor stub is under
-    A:\ZomberaTemp\orch-lab\test-state. The guard throws before any write that leaves it.
+    <LabRoot>\test-state. The guard throws before any write that leaves it.
     Exit 0 only when every check passes.
 #>
 [CmdletBinding()]
-param([string] $StateRoot = (Join-Path 'A:\ZomberaTemp\orch-lab\test-state' ('check-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)))
+param(
+    [string] $LabRoot = '',
+    [string] $StateRoot = ''
+)
 
 $ErrorActionPreference = 'Stop'
-$labRoot = 'A:\ZomberaTemp\orch-lab'
+if ([string]::IsNullOrWhiteSpace($LabRoot)) {
+    $suiteLab = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
+    if ($suiteLab -match '^A:\\ZomberaTemp\\orch-lab[^\\]*$') { $LabRoot = $suiteLab }
+    else { $LabRoot = 'A:\ZomberaTemp\orch-lab' }
+}
+$labRoot = $LabRoot
 $testState = [IO.Path]::GetFullPath((Join-Path $labRoot 'test-state')).TrimEnd('\') + '\'
 function Assert-TestPath([string] $Path) {
     $full = [IO.Path]::GetFullPath($Path)
@@ -18,6 +26,9 @@ function Assert-TestPath([string] $Path) {
         throw "refusing a path outside the lab test-state: $full"
     }
     return $full
+}
+if ([string]::IsNullOrWhiteSpace($StateRoot)) {
+    $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('check-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
 }
 $StateRoot = Assert-TestPath $StateRoot
 $null = New-Item -ItemType Directory -Path $StateRoot -Force
