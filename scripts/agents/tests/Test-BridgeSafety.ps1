@@ -30,6 +30,14 @@ $fakeDsh = Join-Path $PSScriptRoot 'fake-dsh.js'
 $psExe = Join-Path $PSHOME 'powershell.exe'
 $root = Join-Path $ScratchParent ('bridge-safety-test-' + $PID)
 $null = New-Item -ItemType Directory -Path $root -Force
+$orch = Join-Path (Split-Path $agents) 'orch\orch.ps1'
+# Every child bridge must resolve its default orch root to a fresh, empty folder under the
+# lab's test-state, so this suite never reads the live store. The scratch root stays as it was.
+$labTestState = 'A:\ZomberaTemp\orch-lab\test-state'
+$script:testDefaultRoot = Join-Path $labTestState ('bridge-safety-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
+$null = New-Item -ItemType Directory -Path $script:testDefaultRoot -Force
+$script:previousDefaultRoot = $env:ORCH_TEST_DEFAULT_ROOT
+$env:ORCH_TEST_DEFAULT_ROOT = $script:testDefaultRoot
 $fakeBlender = Join-Path $root 'fakeblender.exe'
 Copy-Item (Get-Command node).Source $fakeBlender
 $live = @(if ((Get-Command $bridge).Parameters.ContainsKey('Live')) { '-Live' })
@@ -57,6 +65,7 @@ function Invoke-Host([string[]] $HostArgs, [hashtable] $Vars = @{}, [int] $Limit
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $psi.EnvironmentVariables['BRIDGE_BLENDER_NAMES'] = 'fakeblender'
+    $psi.EnvironmentVariables['ORCH_TEST_DEFAULT_ROOT'] = $script:testDefaultRoot
     foreach ($k in $Vars.Keys) { $psi.EnvironmentVariables[$k] = $Vars[$k] }
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
@@ -343,6 +352,33 @@ function Test-SlotRuns {
     Check '"allowUnity": true runs, the other task trips' ($byId['allowed'].exitCode -eq 0 -and $byId['plain'].exitCode -eq 4) "$($r.records | ConvertTo-Json -Depth 3) $($r.stderr)"
 }
 
+# --- orch store isolation -------------------------------------------------------
+function New-OrchStoreWithEditorHold([string] $Name) {
+    $dir = Join-Path $script:testDefaultRoot $Name
+    $null = New-Item -ItemType Directory -Path $dir -Force
+    $r = Invoke-Host @($orch, 'log', 'seed', '-Actor', 'tester', '-StateRoot', $dir)
+    if ($r.exit -ne 0) { throw "could not seed test store $dir : $($r.stderr)" }
+    $r = Invoke-Host @($orch, 'hold', 'set', 'editor', '-Reason', 'test hold', '-Actor', 'tester', '-StateRoot', $dir)
+    if ($r.exit -ne 0) { throw "could not set editor hold in $dir : $($r.stderr)" }
+    return $dir
+}
+
+function Test-OrchIsolation {
+    Write-Host 'orch isolation: the suite controls the default store'
+    Check 'the default root is a fresh test-state folder with no store' (
+        $script:testDefaultRoot.StartsWith('A:\ZomberaTemp\orch-lab\test-state\', [System.StringComparison]::OrdinalIgnoreCase) -and
+        -not (Test-Path -LiteralPath (Join-Path $script:testDefaultRoot 'events.jsonl'))) $script:testDefaultRoot
+
+    $d = New-Case 'orch-default-clear'
+    $r = Invoke-Bridge $d 'healthy' (@('-AllowUnity') + $live)
+    Check '-AllowUnity runs against the isolated default root' ($r.exit -eq 0 -and -not $r.record.slotGuard.tripped) "exit=$($r.exit) $($r.stderr)"
+
+    $store = New-OrchStoreWithEditorHold 'editor-hold'
+    $d = New-Case 'orch-default-held'
+    $r = Invoke-Bridge $d 'healthy' (@('-AllowUnity') + $live) @{ ORCH_TEST_DEFAULT_ROOT = $store }
+    Check 'the same case exits 6 when that root holds editor' ($r.exit -eq 6 -and $r.stderr -match 'held: editor') "exit=$($r.exit) $($r.stderr)"
+}
+
 # --- 24 h limit, idle alarm ---------------------------------------------------------
 function Get-ParamDefault([string] $Script, [string] $Name) {
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($Script, [ref]$null, [ref]$null)
@@ -412,7 +448,7 @@ function Test-EmptyRun {
 
 # --- run ------------------------------------------------------------------------
 $decoy = Start-Process -FilePath node -ArgumentList '-e', '"setInterval(() => {}, 1000)"' -PassThru -WindowStyle Hidden
-$cases = 'Test-FailClosed', 'Test-HashedDelta', 'Test-Orphans', 'Test-SlotText', 'Test-SlotRuns', 'Test-RunLimit', 'Test-EmptyRun'
+$cases = 'Test-FailClosed', 'Test-HashedDelta', 'Test-Orphans', 'Test-SlotText', 'Test-SlotRuns', 'Test-OrchIsolation', 'Test-RunLimit', 'Test-EmptyRun'
 try {
     foreach ($c in $cases) {
         if ($Only -and $c -notlike "*$Only*") { continue }
@@ -424,6 +460,8 @@ try {
 finally {
     Stop-Process -Id $decoy.Id -Force -ErrorAction SilentlyContinue
     Get-Process fakeblender -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $fakeBlender } | Stop-Process -Force -ErrorAction SilentlyContinue
+    if ($null -eq $script:previousDefaultRoot) { Remove-Item -Path Env:\ORCH_TEST_DEFAULT_ROOT -ErrorAction SilentlyContinue }
+    else { $env:ORCH_TEST_DEFAULT_ROOT = $script:previousDefaultRoot }
 }
 
 Write-Host ''

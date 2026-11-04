@@ -1,0 +1,10 @@
+{
+  "issues": [
+    {
+      "id": "unity-thirdparty-shader",
+      "kind": "compile",
+      "pattern": "OUTPUT_SH4|EncodeMeshRenderingLayer",
+      "note": "Pre-existing third-party shader compile errors printed by the editor while importing the Vefects (OUTPUT_SH4) and UMA (EncodeMeshRenderingLayer) shaders; not caused by the change under test."
+    }
+  ]
+}

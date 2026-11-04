@@ -22,6 +22,13 @@ $stubBridge = Join-Path $PSScriptRoot 'stub-bridge.ps1'
 $psExe = Join-Path $PSHOME 'powershell.exe'
 
 $root = Join-Path ([System.IO.Path]::GetTempPath()) ('deepseek-bridge-test-' + $PID)
+# Child bridges must resolve the default orch root to a fresh, empty folder under the lab's
+# test-state, never the live store.
+$labTestState = 'A:\ZomberaTemp\orch-lab\test-state'
+$script:testDefaultRoot = Join-Path $labTestState ('deepseek-bridge-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
+$null = New-Item -ItemType Directory -Path $script:testDefaultRoot -Force
+$script:previousDefaultRoot = $env:ORCH_TEST_DEFAULT_ROOT
+$env:ORCH_TEST_DEFAULT_ROOT = $script:testDefaultRoot
 # Every run must declare itself now; an older bridge without -Live gets nothing extra.
 $live = @(if ((Get-Command $bridge).Parameters.ContainsKey('Live')) { '-Live' })
 $batchLive = @(if ((Get-Command $batch).Parameters.ContainsKey('Live')) { '-Live' })
@@ -49,6 +56,7 @@ function Invoke-Host([string[]] $HostArgs, [hashtable] $Env = @{}, [switch] $Ope
     $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
+    $psi.EnvironmentVariables['ORCH_TEST_DEFAULT_ROOT'] = $script:testDefaultRoot
     foreach ($k in $Env.Keys) { $psi.EnvironmentVariables[$k] = $Env[$k] }
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
@@ -277,6 +285,8 @@ try {
 }
 finally {
     Stop-Process -Id $decoy.Id -Force -ErrorAction SilentlyContinue
+    if ($null -eq $script:previousDefaultRoot) { Remove-Item -Path Env:\ORCH_TEST_DEFAULT_ROOT -ErrorAction SilentlyContinue }
+    else { $env:ORCH_TEST_DEFAULT_ROOT = $script:previousDefaultRoot }
 }
 
 Write-Host ''

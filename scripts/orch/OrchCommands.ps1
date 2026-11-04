@@ -10,7 +10,7 @@ function ConvertTo-OrchArgs {
             if ($t -match '^-([A-Za-z][A-Za-z0-9]*)$') {
                 $name = $matches[1].ToLowerInvariant()
                 # Value-less flags. preflight -Offline must not swallow the next option.
-                if ($name -in @('offline', 'nodirtyassets')) { $opt[$name] = 'true'; continue }
+                if ($name -in @('offline', 'nodirtyassets', 'allowunproven', 'all')) { $opt[$name] = 'true'; continue }
                 if ($i + 1 -ge $Tokens.Count) { Throw-Orch 3 "usage: -$name needs a value" }
                 $i++
                 $opt[$name] = [string]$Tokens[$i]
@@ -187,6 +187,31 @@ function Invoke-QueueCancel {
     return (New-OrchOutput "cancelled $id" $r.Event)
 }
 
+function Invoke-QueueAmend {
+    param($Parsed, [string] $Root, [string] $Actor)
+    Require-OrchActor $Actor
+    $id = Require-OrchValue (Get-OrchPositional $Parsed 0 '<id>') '<id>'
+    $booking = Get-OrchOpt $Parsed 'booking'
+    $note = Get-OrchOpt $Parsed 'note'
+    $hasBooking = -not [string]::IsNullOrWhiteSpace($booking)
+    $hasNote = -not [string]::IsNullOrWhiteSpace($note)
+    if (-not $hasBooking -and -not $hasNote) { Throw-Orch 3 'usage: queue amend needs -Booking or -Note' }
+    $r = Invoke-OrchMutation -Root $Root -Actor $Actor -Build {
+        param($state, $events)
+        $b = Get-OrchBooking $state $id
+        if ($null -eq $b) { Throw-Orch 2 "refused: unknown booking '$id'" }
+        if ([string]$b.state -ne 'booked') { Throw-Orch 2 "refused: booking '$id' is not in state booked" }
+        $draft = [ordered]@{ cmd = 'queue.amend'; id = $id }
+        if ($hasBooking) { $draft.booking = $booking }
+        if ($hasNote) { $draft.note = $note }
+        return $draft
+    }
+    $parts = @("amended $id")
+    if ($hasBooking) { $parts += "booking=$booking" }
+    if ($hasNote) { $parts += "note=$note" }
+    return (New-OrchOutput ($parts -join ' ') $r.Event)
+}
+
 function Invoke-HoldSet {
     param($Parsed, [string] $Root, [string] $Actor)
     Require-OrchActor $Actor
@@ -302,12 +327,12 @@ function Get-OrchReadState {
 function Invoke-QueueList {
     param([string] $Root)
     $r = Get-OrchReadState $Root
-    $lines = @("store=$($r.Store.Health)", 'order id state holder owner kind')
+    $lines = @("store=$($r.Store.Health)", 'order id state holder owner kind booking')
     $order = 0
     foreach ($b in @($r.State.bookings)) {
         $order++
         $h = 'none'; if ($null -ne $b.holder) { $h = [string]$b.holder }
-        $lines += "$order $($b.id) $($b.state) $h $($b.owner) $($b.kind)"
+        $lines += "$order $($b.id) $($b.state) $h $($b.owner) $($b.kind) $($b.booking)"
     }
     $data = [ordered]@{ store = $r.Store.Health; holder = $r.State.holder; queue = @($r.State.bookings) }
     return (New-OrchOutput $lines $data)
@@ -425,6 +450,9 @@ function Invoke-OrchDispatch {
     if ($Noun -eq 'unity') { return (Invoke-UnityCommand $Tokens $Root $Actor $Explicit) }
     if ($Noun -eq 'commit') { return (Invoke-CommitCommand (ConvertTo-OrchArgs $Tokens) $Root $Actor $Explicit) }
     if ($Noun -eq 'preflight') { return (Invoke-PreflightCommand -Verb $Verb -Tokens $Tokens -Root $Root -Actor $Actor) }
+    if ($Noun -eq 'lint') { return (Invoke-LintCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'check') { return (Invoke-CheckCommand -Tokens $Tokens -Root $Root -Actor $Actor) }
+    if ($Noun -eq 'results') { return (Invoke-ResultsCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     $parsed = ConvertTo-OrchArgs $Tokens
     if ($Noun -eq 'log') {
         return (Invoke-Log $parsed $Root $Actor)
@@ -435,6 +463,7 @@ function Invoke-OrchDispatch {
         'queue go' { return (Invoke-QueueGo $parsed $Root $Actor) }
         'queue release' { return (Invoke-QueueRelease $parsed $Root $Actor) }
         'queue cancel' { return (Invoke-QueueCancel $parsed $Root $Actor) }
+        'queue amend' { return (Invoke-QueueAmend $parsed $Root $Actor) }
         'hold set' { return (Invoke-HoldSet $parsed $Root $Actor) }
         'hold clear' { return (Invoke-HoldClear $parsed $Root $Actor) }
         'hold list' { return (Invoke-HoldList $Root) }

@@ -596,6 +596,13 @@ Both are avoided the same way: **queue a job and read the files it writes.**
    powershell -File scripts\Restart-Unity.ps1           # stop, clean up, relaunch, repair the bridge
    ```
 
+8. **Editor calls go through orch** (on since 2026-11-04; `artifacts/orch/events.jsonl` exists). `Run-UnityJob.ps1`
+   and bridge runs with `-AllowUnity` pass `-Slot <id>` naming the booking `orch status` shows as holder, or they exit
+   **6**; for any other `unity` call use `orch unity -Slot <id> -UnityArgs ...`. Under hold `editor` (the user has
+   Unity) nothing calls the editor. Before a GO, `orch preflight` replaces the hand checks. The user's own words are
+   recorded with `orch user say` before any user-gated step. Book, release and decide through
+   `scripts\orch\orch.ps1`; the switch-on record is [`docs/orch-switch-on.md`](docs/orch-switch-on.md).
+
 ### Machinery
 
 | Need | Use |

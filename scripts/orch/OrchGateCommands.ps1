@@ -18,6 +18,49 @@ function Add-OrchUnityRefused {
     } catch { }
 }
 
+# The one gate decision used by both `orch <editor noun>` and `orch check`. Keeping it in
+# one function is what makes a check editor turn obey exactly the same hold/health/slot rules.
+function Get-OrchUnityGateDecision {
+    param([string[]] $UnityArgs, [string] $Slot, [string] $Root, [bool] $Explicit = $true)
+    $gate = Get-OrchGateOrNull $Root $Explicit
+    $rule = ''
+    $reason = ''
+    $isReadOnly = ($UnityArgs.Count -gt 0 -and ([string]$UnityArgs[0] -in @('status', 'list')))
+    if ($null -ne $gate) {
+        if ($gate.health -ne 'ok') {
+            $rule = 'store'; $reason = "store=$($gate.health)"
+        } elseif ($gate.holds.ContainsKey('editor')) {
+            # Everything is refused under hold editor, status and list included.
+            $rule = 'editor'; $reason = [string]$gate.holds['editor']
+        } elseif (-not $isReadOnly) {
+            if ([string]::IsNullOrWhiteSpace($Slot)) {
+                $rule = 'editor'; $reason = '-Slot is required and must name the current editor holder'
+            } elseif ($null -eq $gate.holder -or [string]$gate.holder.id -cne $Slot) {
+                $rule = 'editor'; $reason = "-Slot '$Slot' is not the current editor holder"
+            } elseif ([string]$gate.holder.kind -ne 'editor') {
+                $rule = 'editor'; $reason = "-Slot '$Slot' is kind $($gate.holder.kind), not editor"
+            }
+        }
+    }
+    return [pscustomobject]@{ Gate = $gate; Rule = $rule; Reason = $reason; ReadOnly = $isReadOnly }
+}
+
+# A test-state root must never fall through to the real editor on PATH.
+function Resolve-OrchUnityExe {
+    param([string] $Root, [string] $UnityExe)
+    $exe = $UnityExe
+    if ([string]::IsNullOrWhiteSpace($exe)) {
+        $testLab = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\') + '\'
+        if ($Root.StartsWith($testLab, [StringComparison]::OrdinalIgnoreCase)) {
+            Throw-Orch 3 'test state root needs -UnityExe'
+        }
+        $exe = 'unity'
+    }
+    $found = Get-Command $exe -ErrorAction SilentlyContinue
+    if (-not $found -and -not (Test-Path -LiteralPath $exe)) { Throw-Orch 3 "unity CLI not found: $exe" }
+    return $exe
+}
+
 function Invoke-UnityCommand {
     param([string[]] $Tokens, [string] $Root, [string] $Actor, [bool] $Explicit = $true)
     # The powershell.exe -File host eats a bare "--", so -UnityArgs is the separator that
@@ -45,42 +88,14 @@ function Invoke-UnityCommand {
     $unityExe = Get-OrchOpt $parsed 'unityexe'
     if (-not $Actor) { $Actor = 'orch' }
 
-    $gate = Get-OrchGateOrNull $Root $Explicit
-    $rule = ''
-    $reason = ''
-    $isReadOnly = ($unityArgs.Count -gt 0 -and ([string]$unityArgs[0] -in @('status', 'list')))
-    if ($null -ne $gate) {
-        if ($gate.health -ne 'ok') {
-            $rule = 'store'; $reason = "store=$($gate.health)"
-        } elseif ($gate.holds.ContainsKey('editor')) {
-            # Everything is refused under hold editor, status and list included.
-            $rule = 'editor'; $reason = [string]$gate.holds['editor']
-        } elseif (-not $isReadOnly) {
-            if ([string]::IsNullOrWhiteSpace($slot)) {
-                $rule = 'editor'; $reason = '-Slot is required and must name the current editor holder'
-            } elseif ($null -eq $gate.holder -or [string]$gate.holder.id -cne $slot) {
-                $rule = 'editor'; $reason = "-Slot '$slot' is not the current editor holder"
-            } elseif ([string]$gate.holder.kind -ne 'editor') {
-                $rule = 'editor'; $reason = "-Slot '$slot' is kind $($gate.holder.kind), not editor"
-            }
-        }
-    }
-    if ($rule) {
-        if ($null -ne $gate -and $gate.health -eq 'ok') { Add-OrchUnityRefused $Root $Actor $slot $unityArgs $rule $reason }
-        Throw-Orch 6 "held: $rule ($reason)"
+    $decision = Get-OrchUnityGateDecision -UnityArgs $unityArgs -Slot $slot -Root $Root -Explicit $Explicit
+    $gate = $decision.Gate
+    if ($decision.Rule) {
+        if ($null -ne $gate -and $gate.health -eq 'ok') { Add-OrchUnityRefused $Root $Actor $slot $unityArgs $decision.Rule $decision.Reason }
+        Throw-Orch 6 "held: $($decision.Rule) ($($decision.Reason))"
     }
 
-    $exe = $unityExe
-    if ([string]::IsNullOrWhiteSpace($exe)) {
-        # A test-state root must never fall through to the real editor on PATH.
-        $testLab = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\') + '\'
-        if ($Root.StartsWith($testLab, [StringComparison]::OrdinalIgnoreCase)) {
-            Throw-Orch 3 'test state root needs -UnityExe'
-        }
-        $exe = 'unity'
-    }
-    $found = Get-Command $exe -ErrorAction SilentlyContinue
-    if (-not $found -and -not (Test-Path -LiteralPath $exe)) { Throw-Orch 3 "unity CLI not found: $exe" }
+    $exe = Resolve-OrchUnityExe -Root $Root -UnityExe $unityExe
     $code = 0
     if ($exe -match '(?i)\.ps1$') {
         & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $exe @unityArgs

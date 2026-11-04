@@ -21,6 +21,13 @@ $fakeDsh = Join-Path $PSScriptRoot 'fake-dsh.js'
 $psExe = Join-Path $PSHOME 'powershell.exe'
 
 $root = Join-Path $ScratchParent ('live-guard-test-' + $PID)
+# Child bridges must resolve the default orch root to a fresh, empty folder under the lab's
+# test-state, never the live store.
+$labTestState = 'A:\ZomberaTemp\orch-lab\test-state'
+$script:testDefaultRoot = Join-Path $labTestState ('live-guard-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
+$null = New-Item -ItemType Directory -Path $script:testDefaultRoot -Force
+$script:previousDefaultRoot = $env:ORCH_TEST_DEFAULT_ROOT
+$env:ORCH_TEST_DEFAULT_ROOT = $script:testDefaultRoot
 # An older bridge without -Live gets nothing extra.
 $live = @(if ((Get-Command $bridge).Parameters.ContainsKey('Live')) { '-Live' })
 $null = New-Item -ItemType Directory -Path $root -Force
@@ -46,6 +53,7 @@ function Invoke-Host([string[]] $HostArgs, [hashtable] $Vars = @{}, [int] $Limit
     $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
+    $psi.EnvironmentVariables['ORCH_TEST_DEFAULT_ROOT'] = $script:testDefaultRoot
     foreach ($k in $Vars.Keys) { $psi.EnvironmentVariables[$k] = $Vars[$k] }
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
@@ -422,6 +430,8 @@ try {
 }
 finally {
     Stop-Process -Id $decoy.Id -Force -ErrorAction SilentlyContinue
+    if ($null -eq $script:previousDefaultRoot) { Remove-Item -Path Env:\ORCH_TEST_DEFAULT_ROOT -ErrorAction SilentlyContinue }
+    else { $env:ORCH_TEST_DEFAULT_ROOT = $script:previousDefaultRoot }
 }
 
 Write-Host ''

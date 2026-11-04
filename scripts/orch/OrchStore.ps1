@@ -65,6 +65,8 @@ function Throw-Orch {
 function Test-OrchProp {
     param($Object, [string] $Name)
     if ($null -eq $Object) { return $false }
+    # In-memory drafts are ordered dictionaries; replayed events are PSCustomObjects.
+    if ($Object -is [System.Collections.IDictionary]) { return $Object.Contains($Name) }
     return ($null -ne $Object.PSObject.Properties[$Name])
 }
 
@@ -87,6 +89,7 @@ function Test-OrchEventShape {
         'queue.go' { $nonEmpty = @('id') }
         'queue.release' { $nonEmpty = @('id', 'result') }
         'queue.cancel' { $nonEmpty = @('id') }
+        'queue.amend' { $nonEmpty = @('id') }
         'hold.set' { $nonEmpty = @('name', 'reason') }
         'hold.clear' { $nonEmpty = @('name') }
         'user.say' { $nonEmpty = @('chat'); if (-not (Test-OrchProp $Evt 'words')) { return $false } }
@@ -112,6 +115,12 @@ function Test-OrchEventShape {
     if ([string]$Evt.cmd -eq 'unity.call' -and (-not (Test-OrchProp $Evt 'args') -or -not (Test-OrchProp $Evt 'exit'))) { return $false }
     if ([string]$Evt.cmd -eq 'queue.book' -and ([string]$Evt.kind -notin @('editor', 'commit', 'blender'))) { return $false }
     if ([string]$Evt.cmd -eq 'queue.release' -and ([string]$Evt.result -notin @('pass', 'fail'))) { return $false }
+    if ([string]$Evt.cmd -eq 'queue.amend') {
+        # An amend must carry at least one replacement field.
+        $hasBooking = (Test-OrchProp $Evt 'booking') -and -not [string]::IsNullOrWhiteSpace([string]$Evt.booking)
+        $hasNote = (Test-OrchProp $Evt 'note') -and -not [string]::IsNullOrWhiteSpace([string]$Evt.note)
+        if (-not $hasBooking -and -not $hasNote) { return $false }
+    }
     if ([string]$Evt.cmd -eq 'hold.set' -and ([string]$Evt.name -notin @('bridge-launch', 'editor', 'commits', 'blender'))) { return $false }
     if ([string]$Evt.cmd -eq 'hold.clear' -and ([string]$Evt.name -notin @('bridge-launch', 'editor', 'commits', 'blender'))) { return $false }
     return $true
@@ -227,6 +236,13 @@ function Update-OrchBookingState {
                 $b.state = 'cancelled'; $b.holder = $null; $b.cancelSeq = [int]$Evt.seq
             }
         }
+        'queue.amend' {
+            if ($Builder.ById.ContainsKey($id)) {
+                $b = $Builder.ById[$id]
+                if (Test-OrchProp $Evt 'booking') { $b.booking = [string]$Evt.booking }
+                if (Test-OrchProp $Evt 'note') { $b.note = [string]$Evt.note }
+            }
+        }
     }
 }
 
@@ -269,6 +285,7 @@ function Update-OrchState {
         'queue.go' { Update-OrchBookingState $Builder $Evt }
         'queue.release' { Update-OrchBookingState $Builder $Evt }
         'queue.cancel' { Update-OrchBookingState $Builder $Evt }
+        'queue.amend' { Update-OrchBookingState $Builder $Evt }
         'hold.set' { Update-OrchHoldState $Builder $Evt }
         'hold.clear' { Update-OrchHoldState $Builder $Evt }
         'decide.add' { Update-OrchDecisionState $Builder $Evt }
@@ -391,7 +408,7 @@ function Get-OrchStatusText {
     foreach ($b in @($State.bookings)) {
         $order++
         $h = 'none'; if ($null -ne $b.holder) { $h = [string]$b.holder }
-        $lines += "  $order id=$($b.id) state=$($b.state) owner=$($b.owner) holder=$h kind=$($b.kind)"
+        $lines += "  $order id=$($b.id) state=$($b.state) owner=$($b.owner) holder=$h kind=$($b.kind) booking=$($b.booking)"
     }
     $lines += 'holds:'
     if (@($State.holds).Count -eq 0) { $lines += '  (none)' }

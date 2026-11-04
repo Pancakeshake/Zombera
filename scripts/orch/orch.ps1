@@ -8,6 +8,10 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } 
 . (Join-Path $PSScriptRoot 'OrchCommands.ps1')
 . (Join-Path $PSScriptRoot 'OrchGateCommands.ps1')
 . (Join-Path $PSScriptRoot 'OrchPreflight.ps1')
+. (Join-Path $PSScriptRoot 'OrchLintEditorCalls.ps1')
+. (Join-Path $PSScriptRoot 'OrchClassify.ps1')
+. (Join-Path $PSScriptRoot 'OrchResults.ps1')
+. (Join-Path $PSScriptRoot 'OrchCheck.ps1')
 
 $script:OrchResultExit = $null
 try {
@@ -41,8 +45,8 @@ try {
         } elseif ($t -ieq '-Actor') {
             if ($i + 1 -ge $tokens.Count) { Throw-Orch 3 'usage: -Actor needs a value' }
             $i++; $actor = $tokens[$i]
-        } elseif ($t -ieq '-Offline' -or $t -ieq '-NoDirtyAssets') {
-            # Value-less preflight flags: keep them for the command parser, don't eat the next token.
+        } elseif ($t -ieq '-Offline' -or $t -ieq '-NoDirtyAssets' -or $t -ieq '-AllowUnproven' -or $t -ieq '-All') {
+            # Value-less preflight/check flags: keep them for the command parser, don't eat the next token.
             $rest.Add($t)
         } elseif ($t -match '^-[A-Za-z][A-Za-z0-9]*$') {
             # Keep command options and their values together, even if a value looks like a flag.
@@ -69,7 +73,7 @@ try {
         } else {
             if ($rest.Count -gt 1) { $commandTokens = @($rest.GetRange(1, $rest.Count - 1).ToArray()) }
         }
-    } elseif ($noun -eq 'unity' -or $noun -eq 'commit') {
+    } elseif ($noun -eq 'unity' -or $noun -eq 'commit' -or $noun -eq 'check') {
         if ($rest.Count -lt 2) { Throw-Orch 3 "usage: $noun needs its options" }
         $commandTokens = @($rest.GetRange(1, $rest.Count - 1).ToArray())
     } else {

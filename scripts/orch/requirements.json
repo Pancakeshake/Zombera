@@ -1,0 +1,51 @@
+{
+  "requirements": [
+    {
+      "name": "editor_gate_lint",
+      "tier": 0,
+      "editor": false,
+      "proven": true,
+      "kind": "internal"
+    },
+    {
+      "name": "logic_tests",
+      "tier": 1,
+      "editor": false,
+      "proven": true,
+      "kind": "script",
+      "script": "tools\\offline\\logic-tests\\Run-All.ps1",
+      "args": [],
+      "parse": {
+        "regex": "LOGIC-TESTS suites=\\d+ pass=(?<passed>\\d+) fail=(?<failed>\\d+) knownBug=\\d+ skip=(?<skipped>\\d+)"
+      }
+    },
+    {
+      "name": "offline_gate",
+      "tier": 2,
+      "editor": false,
+      "proven": true,
+      "kind": "script",
+      "script": "tools\\offline\\Run-All.ps1",
+      "args": ["-Root", "{repo}"],
+      "parse": {
+        "regex": "tests (?<passed>\\d+) passed (?<failed>\\d+) failed"
+      }
+    },
+    {
+      "name": "recompile",
+      "tier": 10,
+      "editor": true,
+      "proven": true,
+      "kind": "unity",
+      "args": ["recompile", "--project-path", "{repo}"]
+    },
+    {
+      "name": "editmode",
+      "tier": 11,
+      "editor": true,
+      "proven": false,
+      "kind": "unity",
+      "args": ["test", "{repo}", "--mode", "EditMode"]
+    }
+  ]
+}
