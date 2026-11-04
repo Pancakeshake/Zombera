@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Unity 6000.3 / Zombera.Core is C# 9: keep the offline host at 9.0 so newer syntax fails here too. -->
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OfflineCrafting.Tests</RootNamespace>
+    <AssemblyName>Zombera.OfflineCrafting.Tests</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CS0169;CS0649;CS0414;CS0108;CS1591</NoWarn>
+    <!--
+      Plain NUnitLite console host, not `dotnet test`: VSTest's testhost is denied by the sandbox.
+      Product and test sources are LINKED by absolute path and never copied.
+    -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnitLite" Version="3.14.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="A:\Zombera\.claude\worktrees\crafting-system-9f2e10\Assets\01_Game\00_Framework\Core\Crafting\*.cs">
+      <Link>Linked\Crafting\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="A:\Zombera\.claude\worktrees\crafting-system-9f2e10\Assets\Tests\EditMode\Crafting\*.cs">
+      <Link>Linked\Tests\%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- C3 save DTO: engine-free, linked from its owning worktree (never copied). -->
+    <Compile Include="A:\Zombera\.claude\worktrees\crafting-system-9f2e10\Assets\01_Game\01_Core\Systems\SaveData\CraftingSaveData.cs">
+      <Link>Linked\Save\CraftingSaveData.cs</Link>
+    </Compile>
+    <!-- Offline-only System.Text.Json proofs (no STJ in Unity's 4.6.1 test assembly). -->
+    <Compile Include="*.cs">
+      <Link>OfflineTests\%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- Squad Jobs core: linked READ-ONLY by absolute path, never copied. -->
+    <Compile Include="A:\Zombera\.claude\worktrees\squad-jobs-3e2d58\Assets\01_Game\00_Framework\Core\Jobs\**\*.cs">
+      <Link>Linked\Jobs\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- Inventory core: linked READ-ONLY by absolute path, never copied. Recursive because Squad Jobs'
+         scavenge seam uses Inventory's Search/ and Containers/ types (all engine-free Core code). -->
+    <Compile Include="A:\Zombera\.claude\worktrees\inventory-storage-487385\Assets\01_Game\00_Framework\Core\Inventory\**\*.cs">
+      <Link>Linked\Inventory\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- Shared Core files: linked from their owning worktrees, never copied. -->
+    <Compile Include="A:\Zombera\.claude\worktrees\peaceful-raman-1460ce\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+      <Link>Linked\Characters\SkillProgressionCurve.cs</Link>
+    </Compile>
+    <Compile Include="A:\Zombera\.claude\worktrees\peaceful-raman-1460ce\Assets\01_Game\00_Framework\Core\Random\IRandomSource.cs">
+      <Link>Linked\Random\IRandomSource.cs</Link>
+    </Compile>
+    <Compile Include="A:\Zombera\.claude\worktrees\peaceful-raman-1460ce\Assets\01_Game\00_Framework\Core\Random\SystemRandomSource.cs">
+      <Link>Linked\Random\SystemRandomSource.cs</Link>
+    </Compile>
+    <Compile Include="A:\Zombera\.claude\worktrees\melee-weapons-da2553\Assets\01_Game\00_Framework\Core\Skills\SkillXpCost.cs">
+      <Link>Linked\Characters\SkillXpCost.cs</Link>
+    </Compile>
+    <!-- TargetXpFalloff is deliberately NOT linked: RepeatCraftFalloff owns the schedule. -->
+  </ItemGroup>
+
+</Project>

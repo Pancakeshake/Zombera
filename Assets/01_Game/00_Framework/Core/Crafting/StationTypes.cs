@@ -73,5 +73,13 @@ namespace Zombera.Crafting
             return string.Equals(typeId, Campfire, StringComparison.Ordinal) ||
                    string.Equals(typeId, CookingStove, StringComparison.Ordinal);
         }
+
+        /// <summary>Only these three stations raise a stealth light while a craft job is ticked there.</summary>
+        public static bool CanBeLit(string typeId)
+        {
+            return string.Equals(typeId, Campfire, StringComparison.Ordinal) ||
+                   string.Equals(typeId, CookingStove, StringComparison.Ordinal) ||
+                   string.Equals(typeId, Forge, StringComparison.Ordinal);
+        }
     }
 }

@@ -101,6 +101,7 @@ namespace Zombera.UI.SquadManagement
             if (queueButton) queueButton.onClick.AddListener(QueueCraft);
 
             InitializeCategoryButtons();
+            InitializeCraftingWidgets();
         }
 
         private void ClearRuntimePreviewArtifacts()
@@ -161,6 +162,7 @@ namespace Zombera.UI.SquadManagement
 
             _currentUnit = unit;
             _currentInventory = inventory;
+            _presenter = null;
 
             if (_currentInventory != null)
             {
@@ -203,17 +205,25 @@ namespace Zombera.UI.SquadManagement
                 return;
             }
 
-            var known = service.KnownRecipes();
+            var rows = PresenterRecipeRows();
             RecipeDef firstVisible = null;
-            for (var i = 0; i < known.Count; i++)
+            for (var i = 0; i < rows.Count; i++)
             {
-                var recipe = known[i];
-                if (!PassesFilter(recipe)) continue;
+                var row = rows[i];
+                if (!TryGetPresenterRecipe(row.RecipeId, out var recipe)) continue;
+                if (row.Known && !PassesFilter(recipe)) continue;
 
                 var item = Instantiate(recipeListItemPrefab, recipeListContent);
                 ApplyCapturedRowLayout(item.transform as RectTransform, recipeRowLayout);
-                item.Setup(recipe, () => SelectRecipe(recipe));
-                if (firstVisible == null) firstVisible = recipe;
+                if (row.Known)
+                {
+                    item.Setup(recipe, () => SelectRecipe(recipe));
+                    if (firstVisible == null) firstVisible = recipe;
+                }
+                else
+                {
+                    item.SetupLocked(recipe, row.LockedHint);
+                }
             }
 
             if (_selectedRecipe != null &&
@@ -272,6 +282,7 @@ namespace Zombera.UI.SquadManagement
                 UpdateIngredientList();
                 UpdateQuantityDisplay();
                 UpdateCraftButtonState();
+                RefreshPresenterWidgets();
                 return;
             }
 
@@ -281,11 +292,12 @@ namespace Zombera.UI.SquadManagement
             if (detailDescription) detailDescription.text = ResolveDescription(_selectedRecipe);
             if (detailSkillReq) detailSkillReq.text =
                 $"Required: {SkillDisplayName(_selectedRecipe.SkillKey)} {_selectedRecipe.MinLevel}";
-            if (detailStationReq) detailStationReq.text = StationText(_selectedRecipe);
+            if (detailStationReq) detailStationReq.text = StationLine(_selectedRecipe);
 
             UpdateIngredientList();
             UpdateQuantityDisplay();
             UpdateCraftButtonState();
+            RefreshPresenterWidgets();
         }
 
         private void UpdateDetailIcon(RecipeDef recipe)
@@ -310,6 +322,14 @@ namespace Zombera.UI.SquadManagement
                 case "scavenging": return "Scavenging";
                 default: return string.IsNullOrEmpty(skillKey) ? "Crafting" : skillKey;
             }
+        }
+
+        /// <summary>C4: "needs &lt;type&gt;" while no station of that type/tier is in reach; the detail text otherwise.</summary>
+        private string StationLine(RecipeDef recipe)
+        {
+            var service = CraftingService.Instance;
+            var hint = service != null ? service.StationHint(recipe, _currentUnit, _currentInventory) : null;
+            return hint ?? StationText(recipe);
         }
 
         private static string StationText(RecipeDef recipe)
@@ -386,18 +406,31 @@ namespace Zombera.UI.SquadManagement
         private void UpdateCraftButtonState()
         {
             var service = CraftingService.Instance;
-            var canCraft = _selectedRecipe != null &&
+            var canCraft = _subMode == CraftingSubMode.Craft &&
+                           _selectedRecipe != null &&
                            service != null &&
                            service.CanCraftNow(_selectedRecipe, _currentUnit, _currentInventory);
+            var canAct = canCraft || CanExecuteSubMode(service);
 
-            if (craftButton) craftButton.interactable = canCraft;
+            if (craftButton) craftButton.interactable = canAct;
             if (queueButton) queueButton.interactable = canCraft;
         }
 
-        // Both actions post a Count bill at the unit's position; the board works it.
+        // Craft/Repair post a bill; Salvage executes immediately on the chosen bag item.
         private void CraftNow()
         {
-            PostBill();
+            switch (_subMode)
+            {
+                case CraftingSubMode.Repair:
+                    QueueRepairSelected();
+                    return;
+                case CraftingSubMode.Salvage:
+                    SalvageSelected();
+                    return;
+                default:
+                    PostBill();
+                    return;
+            }
         }
 
         private void QueueCraft()
@@ -411,8 +444,10 @@ namespace Zombera.UI.SquadManagement
             var service = CraftingService.Instance;
             if (service == null) return;
 
-            if (service.QueueCraft(_selectedRecipe, _currentUnit, _currentInventory, _craftQuantity) != null)
+            if (service.QueueCraft(
+                    _selectedRecipe, _currentUnit, _currentInventory, _craftQuantity, _selectedStationId) != null)
             {
+                _lastBillSignature = int.MinValue;
                 UpdateDetailsDisplay();
             }
         }
@@ -453,6 +488,7 @@ namespace Zombera.UI.SquadManagement
 
         private static void ClearChildren(Transform root)
         {
+            if (root == null) return;
             foreach (Transform child in root)
             {
                 if (Application.isPlaying) Destroy(child.gameObject);

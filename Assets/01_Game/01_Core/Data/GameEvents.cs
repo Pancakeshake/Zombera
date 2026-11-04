@@ -239,8 +239,8 @@ namespace Zombera.Core
         Engine = 5,
         Horn = 6,
         Crash = 7,
-
-        // 8 is reserved for Crafting's Trap.
+        // Crafting C6: reference by name only, never by stored int.
+        Trap = 8,
         /// <summary>Fire: crackle and ignition; allocated by Stealth 2026-11-03</summary>
         Fire = 9
     }

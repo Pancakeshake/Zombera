@@ -63,6 +63,7 @@ namespace Zombera.Tests.EditMode.Crafting
         public const string StewRecipe = "recipe_stew";
         public const string BeamRecipe = "recipe_beam";
         public const string MechanicsRecipe = "recipe_mech_gear";
+        public const string RepairRecipe = "recipe_repair_blade";
 
         private readonly ItemCatalog _items;
         private readonly ItemInstanceIdAllocator _ids;
@@ -136,7 +137,16 @@ namespace Zombera.Tests.EditMode.Crafting
                     outputs: "[{\"defId\":\"beam\",\"qty\":1}]",
                     workMinutes: "8",
                     qualityMode: "None",
-                    extra: ",\"xpBase\":5")),
+                    extra: ",\"xpBase\":5"),
+                CatalogTestData.Recipe(
+                    id: RepairRecipe,
+                    displayName: "Repair Blade",
+                    category: "Misc",
+                    inputs: "[{\"tag\":\"blade\",\"qty\":1},{\"tag\":\"scrap\",\"qty\":1}]",
+                    outputs: "[]",
+                    workMinutes: "5",
+                    qualityMode: "None",
+                    extra: ",\"xpBase\":5,\"repairOf\":[\"blade\"]")),
                 out errors);
             Assert.That(errors, Is.Empty, "test catalog must parse");
 
@@ -202,6 +212,23 @@ namespace Zombera.Tests.EditMode.Crafting
         }
 
         public int Count(string defId) => Bag.Count(defId);
+
+        /// <summary>Reduces a seeded instance's condition through Inventory's own wear API (tests cannot set it).</summary>
+        public void Damage(string defId, int uses)
+        {
+            ItemDef def;
+            Assert.That(_items.TryGet(defId, out def), Is.True, "unknown item def: " + defId);
+            for (var i = 0; i < Bag.Contents.Count; i++)
+            {
+                if (Bag.Contents[i].DefId == defId)
+                {
+                    ItemDurability.ApplyWear(Bag.Contents[i], def, uses);
+                    return;
+                }
+            }
+
+            Assert.Fail("no seeded instance: " + defId);
+        }
 
         public CraftBill AddBill(string recipeId, string stationId, CraftBillMode mode, int count)
         {
@@ -286,16 +313,17 @@ namespace Zombera.Tests.EditMode.Crafting
                 Def("gear", ItemCategory.Material, Array.Empty<string>()),
                 Def("relic", ItemCategory.Material, Array.Empty<string>()),
                 Def("food_stew", ItemCategory.Food, Array.Empty<string>()),
-                Def("beam", ItemCategory.Material, Array.Empty<string>())
-            };
+                Def("beam", ItemCategory.Material, Array.Empty<string>()),
+                Def("weapon_katana", ItemCategory.Weapon, new[] { "blade" }, 100),
+                Def("mat_scrap_metal", ItemCategory.Material, new[] { "scrap" })            };
             return new ItemCatalog(defs);
         }
 
-        private static ItemDef Def(string id, ItemCategory category, string[] tags)
+        private static ItemDef Def(string id, ItemCategory category, string[] tags, int maxDurability = 0)
         {
             return new ItemDef(
                 id, id, category, tags, 0.1f, 0.1f, true, 20,
-                0, 0, 1, "", "", 0f, EquipSlotHint.None);
+                maxDurability, 0, 1, "", "", 0f, EquipSlotHint.None);
         }
     }
 }

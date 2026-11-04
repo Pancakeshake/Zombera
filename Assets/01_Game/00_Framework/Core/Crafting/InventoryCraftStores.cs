@@ -11,10 +11,11 @@ namespace Zombera.Crafting
     /// atomic take (journal rollback on failure); <see cref="TryAdd"/> lands in the first store that
     /// accepts the whole quantity, so a failed call leaves every store unchanged.
     /// </summary>
-    public sealed class InventoryCraftStores : ICraftStores
+    public sealed class InventoryCraftStores : ICraftStores, IItemInstances
     {
         private readonly List<ItemRequest> _requests = new List<ItemRequest>(8);
         private readonly List<ItemInstance> _taken = new List<ItemInstance>(8);
+        private readonly List<ItemInstance> _instanceTaken = new List<ItemInstance>(2);
         private readonly IReadOnlyList<ItemInstance> _lastTaken;
         private ItemStoreSet _stores;
 
@@ -40,6 +41,185 @@ namespace Zombera.Crafting
             _stores = stores ?? throw new ArgumentNullException(nameof(stores));
             _requests.Clear();
             _taken.Clear();
+            _instanceTaken.Clear();
+        }
+
+        /// <summary>Reads one instance by its durable id; used by repair and by the table's cap lookup.</summary>
+        public bool TryGetInstance(long instanceId, out ItemInstanceState instance)
+        {
+            instance = default;
+            var stores = _stores.Stores;
+            for (var i = 0; i < stores.Count; i++)
+            {
+                var store = stores[i];
+                if (store == null || store.Contents == null)
+                {
+                    continue;
+                }
+
+                for (var j = 0; j < store.Contents.Count; j++)
+                {
+                    var item = store.Contents[j];
+                    if (item != null && item.InstanceId == instanceId)
+                    {
+                        instance = Describe(item);
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        public bool TryFindInstance(string defId, out ItemInstanceState instance)
+        {
+            instance = default;
+            if (string.IsNullOrEmpty(defId))
+            {
+                return false;
+            }
+
+            var stores = _stores.Stores;
+            for (var i = 0; i < stores.Count; i++)
+            {
+                var store = stores[i];
+                if (store == null || store.Contents == null)
+                {
+                    continue;
+                }
+
+                for (var j = 0; j < store.Contents.Count; j++)
+                {
+                    var item = store.Contents[j];
+                    if (item != null && item.Quantity > 0 &&
+                        string.Equals(item.DefId, defId, StringComparison.Ordinal))
+                    {
+                        instance = Describe(item);
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        public bool TryFindInstanceWithTag(string tag, out ItemInstanceState instance)
+        {
+            instance = default;
+            if (string.IsNullOrEmpty(tag))
+            {
+                return false;
+            }
+
+            var stores = _stores.Stores;
+            for (var i = 0; i < stores.Count; i++)
+            {
+                var store = stores[i];
+                var container = store as ItemContainer;
+                if (container == null || container.Catalog == null || container.Contents == null)
+                {
+                    continue;
+                }
+
+                for (var j = 0; j < container.Contents.Count; j++)
+                {
+                    var item = container.Contents[j];
+                    if (item == null || item.Quantity <= 0 ||
+                        !container.Catalog.TryGet(item.DefId, out var def) || !def.HasTag(tag))
+                    {
+                        continue;
+                    }
+
+                    instance = Describe(item);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Removes exactly <paramref name="quantity"/> units; the returned state is the split instance.</summary>
+        public bool TryTakeInstance(long instanceId, int quantity, out ItemInstanceState taken)
+        {
+            taken = default;
+            if (instanceId <= 0L || quantity <= 0)
+            {
+                return false;
+            }
+
+            ItemInstanceState before;
+            if (!TryGetInstance(instanceId, out before) || before.Quantity < quantity)
+            {
+                return false;
+            }
+
+            var stores = _stores.Stores;
+            for (var i = 0; i < stores.Count; i++)
+            {
+                var store = stores[i];
+                if (store == null)
+                {
+                    continue;
+                }
+
+                _instanceTaken.Clear();
+                if (!store.TryRemoveInstance(instanceId, quantity, _instanceTaken))
+                {
+                    continue;
+                }
+
+                taken = _instanceTaken.Count > 0 ? Describe(_instanceTaken[0]) : before;
+                taken.Quantity = quantity;
+                return true;
+            }
+
+            return false;
+        }
+
+        public bool TrySetCondition(long instanceId, float condition, float maxCondition)
+        {
+            if (instanceId <= 0L)
+            {
+                return false;
+            }
+
+            var stores = _stores.Stores;
+            for (var i = 0; i < stores.Count; i++)
+            {
+                var store = stores[i];
+                if (store == null || store.Contents == null)
+                {
+                    continue;
+                }
+
+                for (var j = 0; j < store.Contents.Count; j++)
+                {
+                    var item = store.Contents[j];
+                    if (item == null || item.InstanceId != instanceId)
+                    {
+                        continue;
+                    }
+
+                    item.Condition = condition;
+                    item.MaxCondition = maxCondition;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static ItemInstanceState Describe(ItemInstance item)
+        {
+            return new ItemInstanceState
+            {
+                InstanceId = item.InstanceId,
+                DefId = item.DefId,
+                Quantity = item.Quantity,
+                Condition = item.Condition,
+                MaxCondition = item.MaxCondition,
+                QualityTier = QualityTier(item.Quality)
+            };
         }
 
         /// <summary>

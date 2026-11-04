@@ -28,6 +28,8 @@ namespace Zombera.Crafting
         // Posted work position; a hand craft has no registry entry, so its position must survive save.
         public float PositionX;
         public float PositionZ;
+        // C6 repair: durable Inventory InstanceId of the chosen target; 0 for every ordinary craft.
+        public long TargetInstanceId;
         // True once Complete/Cancel finalised the bill; excluded from Rebind.
         public bool Closed;
 

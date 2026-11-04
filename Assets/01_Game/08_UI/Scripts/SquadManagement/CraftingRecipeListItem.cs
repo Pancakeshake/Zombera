@@ -26,15 +26,37 @@ namespace Zombera.UI.SquadManagement
             {
                 icon.enabled = sprite != null;
                 icon.sprite = sprite;
+                icon.color = Color.white;
             }
 
             if (nameText) nameText.text = recipe.DisplayName;
             if (categoryText) categoryText.text = recipe.Category.ToString();
             if (button)
             {
+                button.interactable = true;
                 button.onClick.RemoveAllListeners();
                 button.onClick.AddListener(() => onClick?.Invoke());
             }
+        }
+
+        /// <summary>C5 locked row: the name stays visible and the discovery hint replaces the category line.</summary>
+        public void SetupLocked(RecipeDef recipe, string lockedHint)
+        {
+            if (recipe == null)
+            {
+                return;
+            }
+
+            if (icon)
+            {
+                icon.sprite = ResolveIcon(recipe);
+                icon.enabled = icon.sprite != null;
+                icon.color = new Color(1f, 1f, 1f, 0.45f);
+            }
+
+            if (nameText) nameText.text = recipe.DisplayName;
+            if (categoryText) categoryText.text = string.IsNullOrEmpty(lockedHint) ? "Locked" : lockedHint;
+            if (button) button.interactable = false;
         }
 
         public void SetupPreview(string displayName, string categoryLabel)

@@ -18,6 +18,12 @@ namespace Zombera.Crafting
         public const string CraftingSkillKey = "crafting";
         public const int CompletionBufferSize = 8;
 
+        /// <summary>
+        ///     Raised with the station id after a tick advanced a station-bound bill's progress. C4's light
+        ///     adapter uses it to keep a lit station lit; the argument is the bill's own string (no allocation).
+        /// </summary>
+        public event Action<string> StationWorked;
+
         private sealed class WorkerState
         {
             public readonly CraftJobHandler Handler;
@@ -157,7 +163,7 @@ namespace Zombera.Crafting
             var tools = ToolsFor(worker);
             CraftBlockReason reason;
             var canStart = _gateHandler.CanStart(
-                bill, level, _stations, stores, tools, out reason);
+                bill, level, _stations, stores, tools, out reason, ItemsFor(worker));
             LastBlockReason = reason;
             return canStart;
         }
@@ -192,6 +198,7 @@ namespace Zombera.Crafting
 
             var workerId = worker != null ? worker.WorkerId : 0L;
             var state = GetWorker(workerId);
+            var progressBefore = bill.ProgressMinutes;
             var written = state.Handler.Tick(
                 bill,
                 ref bill.ProgressMinutes,
@@ -201,7 +208,13 @@ namespace Zombera.Crafting
                 stores,
                 tools,
                 _random,
-                state.Completions);
+                state.Completions,
+                ItemsFor(worker));
+
+            if (bill.ProgressMinutes > progressBefore && !bill.IsHandCraft && !string.IsNullOrEmpty(bill.StationId))
+            {
+                StationWorked?.Invoke(bill.StationId);
+            }
 
             if (written > 0)
             {
@@ -221,7 +234,7 @@ namespace Zombera.Crafting
 
             CraftBlockReason reason;
             if (!state.Handler.CanStart(
-                    bill, level, _stations, stores, tools, out reason))
+                    bill, level, _stations, stores, tools, out reason, ItemsFor(worker)))
             {
                 LastBlockReason = reason;
                 return WorkResult.Blocked;
@@ -363,6 +376,12 @@ namespace Zombera.Crafting
         private ICraftStores StoresFor(IJobWorker worker)
         {
             return _storesFor(worker);
+        }
+
+        /// <summary>The same adapter carries the instance seam; a bare fake without it blocks repair.</summary>
+        private IItemInstances ItemsFor(IJobWorker worker)
+        {
+            return _storesFor(worker) as IItemInstances;
         }
 
         private IToolProvider ToolsFor(IJobWorker worker)

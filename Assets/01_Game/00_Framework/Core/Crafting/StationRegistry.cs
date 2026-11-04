@@ -31,6 +31,15 @@ namespace Zombera.Crafting
             return "found:" + (houseKey ?? "") + ":" + propIndex.ToString(CultureInfo.InvariantCulture);
         }
 
+        /// <summary>
+        ///     Stable id for a placed Base Building piece. Base Building's persistent piece id is the save
+        ///     identity and bills store the station id, so the two must be the same value across save/load.
+        /// </summary>
+        public static string BuiltStationId(long structureId)
+        {
+            return "built:" + structureId.ToString(CultureInfo.InvariantCulture);
+        }
+
         /// <summary>Idempotent: registering an existing stationId updates that entry.</summary>
         public void Register(string stationId, string typeId, int tier, Vector3 pos, string ownerBaseId)
         {
@@ -81,6 +90,23 @@ namespace Zombera.Crafting
         public bool IsRegistered(string stationId)
         {
             return !string.IsNullOrEmpty(stationId) && _stations.ContainsKey(stationId);
+        }
+
+        /// <summary>Fills <paramref name="into"/> with every registered station and returns the count.</summary>
+        public int CopyStations(List<StationInfo> into)
+        {
+            if (into == null)
+            {
+                return 0;
+            }
+
+            into.Clear();
+            foreach (var station in _stations.Values)
+            {
+                into.Add(station);
+            }
+
+            return into.Count;
         }
 
         /// <summary>

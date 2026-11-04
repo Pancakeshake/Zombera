@@ -15,6 +15,9 @@ namespace Zombera.Crafting
         public List<string> knownRecipes = new List<string>();
         // Owner ids are never reused: a stale owner key must not rebind a different bill.
         public long nextOwnerId = 1L;
+        // C6 additive fields: deployed traps and salvaged house props. Plain lists keep JsonUtility happy.
+        public TrapFieldState traps = new TrapFieldState();
+        public PropSalvageState salvagedProps = new PropSalvageState();
     }
 
     /// <summary>
@@ -31,6 +34,8 @@ namespace Zombera.Crafting
         private readonly CraftBillBook _bills;
         private readonly CraftBoardHandler _craft;
         private readonly CraftBoardHandler _cook;
+        private readonly TrapField _traps = new TrapField();
+        private readonly PropSalvageLedger _salvagedProps = new PropSalvageLedger();
 
         public CraftingWorld(
             JobBoard board,
@@ -59,6 +64,24 @@ namespace Zombera.Crafting
             IRandomSource random,
             Func<IJobWorker, string, int> crafterLevel,
             Func<string, bool> outputDefinitionExists = null)
+            : this(board, catalog, storesFor, toolsFor, random, crafterLevel, outputDefinitionExists, null)
+        {
+        }
+
+        /// <summary>
+        ///     C4: a persistent <see cref="StationRegistry"/> owned by the gameplay host and shared by every
+        ///     world, so built/found station hosts that live in the world scene do not repopulate per board.
+        ///     Null keeps the C2/C3 behaviour and the world creates its own registry (tests stay unchanged).
+        /// </summary>
+        public CraftingWorld(
+            JobBoard board,
+            RecipeCatalog catalog,
+            Func<IJobWorker, ICraftStores> storesFor,
+            Func<IJobWorker, IToolProvider> toolsFor,
+            IRandomSource random,
+            Func<IJobWorker, string, int> crafterLevel,
+            Func<string, bool> outputDefinitionExists,
+            StationRegistry stations)
         {
             _board = board ?? throw new ArgumentNullException(nameof(board));
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
@@ -79,7 +102,7 @@ namespace Zombera.Crafting
 
             _recipes = new RecipeBook();
             _recipes.LearnStarters(catalog);
-            _stations = new StationRegistry();
+            _stations = stations ?? new StationRegistry();
             _ledger = new BillLedger();
             _bills = new CraftBillBook(catalog, _ledger, _stations, board, outputDefinitionExists);
             _craft = new CraftBoardHandler(
@@ -128,13 +151,27 @@ namespace Zombera.Crafting
             get { return _cook; }
         }
 
+        /// <summary>C6: deployed traps, saved with the world and respawned by the gameplay host.</summary>
+        public TrapField Traps
+        {
+            get { return _traps; }
+        }
+
+        /// <summary>C6: (houseKey, propIndex) set; a salvaged prop stays gone after a reload.</summary>
+        public PropSalvageLedger SalvagedProps
+        {
+            get { return _salvagedProps; }
+        }
+
         public CraftingWorldState Capture()
         {
             return new CraftingWorldState
             {
                 bills = _bills.Capture(),
                 knownRecipes = _recipes.ToSaveState(),
-                nextOwnerId = _bills.NextOwnerId
+                nextOwnerId = _bills.NextOwnerId,
+                traps = _traps.Capture(),
+                salvagedProps = _salvagedProps.Capture()
             };
         }
 
@@ -154,6 +191,8 @@ namespace Zombera.Crafting
             }
 
             _recipes.LoadState(state.knownRecipes);
+            _traps.Load(state.traps);
+            _salvagedProps.Load(state.salvagedProps);
         }
 
         /// <summary>Re-posts every open bill so the board returns the saved JobId.</summary>

@@ -24,7 +24,7 @@ namespace Zombera.Crafting
         Role
     }
 
-    public sealed class SalvageTable
+    public sealed partial class SalvageTable
     {
         private readonly Dictionary<string, List<SalvageLine>> _byDefId =
             new Dictionary<string, List<SalvageLine>>(StringComparer.Ordinal);
@@ -48,6 +48,23 @@ namespace Zombera.Crafting
         public int RoleEntryCount
         {
             get { return _byRole.Count; }
+        }
+
+        /// <summary>Sorted defId keys, for the C5 salvage list; the caller owns the buffer.</summary>
+        public int CopyDefKeys(List<string> into)
+        {
+            if (into == null)
+            {
+                return 0;
+            }
+
+            into.Clear();
+            foreach (var key in _byDefId.Keys)
+            {
+                into.Add(key);
+            }
+
+            return into.Count;
         }
 
         public void AddDef(string defId, params SalvageLine[] lines)

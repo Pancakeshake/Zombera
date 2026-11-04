@@ -46,7 +46,9 @@ namespace Zombera.Crafting
         MissingTool,
         ToolTierTooLow,
         MissingInputs,
-        BillComplete
+        BillComplete,
+        /// <summary>C6 repair: the chosen target instance is gone, moved out of reach, or absent.</summary>
+        TargetMissing
     }
 
     public static class CraftRules

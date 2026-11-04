@@ -43,6 +43,15 @@ namespace Zombera.Inventory.Crafting
 
             _world.Load(state);
             _world.Rebind();
+            if (_traps != null)
+            {
+                _traps.Sync(_world);
+            }
+
+            if (_propSalvage != null)
+            {
+                _propSalvage.OnWorldBound(_world);
+            }
         }
 
         /// <summary>

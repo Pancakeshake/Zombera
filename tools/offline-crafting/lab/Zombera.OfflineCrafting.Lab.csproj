@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Unity 6000.3 / Zombera.Core is C# 9: keep the offline host at 9.0 so newer syntax fails here too. -->
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Zombera.OfflineCrafting.Lab</RootNamespace>
+    <AssemblyName>Zombera.OfflineCrafting.Lab</AssemblyName>
+    <NoWarn>$(NoWarn);CS0169;CS0649;CS0414;CS0108;CS1591</NoWarn>
+    <!--
+      Product sources are LINKED by absolute path and never copied, exactly like the tests csproj.
+      The shared random/skill files come from their owning worktrees. TargetXpFalloff is deliberately
+      not linked: RepeatCraftFalloff owns the crafting schedule.
+    -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="A:\Zombera\.claude\worktrees\crafting-system-9f2e10\Assets\01_Game\00_Framework\Core\Crafting\*.cs">
+      <Link>Linked\Crafting\%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- Squad Jobs core: linked READ-ONLY by absolute path, never copied. -->
+    <Compile Include="A:\Zombera\.claude\worktrees\squad-jobs-3e2d58\Assets\01_Game\00_Framework\Core\Jobs\**\*.cs">
+      <Link>Linked\Jobs\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- Inventory core: linked READ-ONLY by absolute path, never copied. Recursive because Squad Jobs'
+         scavenge seam uses Inventory's Search/ and Containers/ types (all engine-free Core code). -->
+    <Compile Include="A:\Zombera\.claude\worktrees\inventory-storage-487385\Assets\01_Game\00_Framework\Core\Inventory\**\*.cs">
+      <Link>Linked\Inventory\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="A:\Zombera\.claude\worktrees\peaceful-raman-1460ce\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+      <Link>Linked\Characters\SkillProgressionCurve.cs</Link>
+    </Compile>
+    <Compile Include="A:\Zombera\.claude\worktrees\peaceful-raman-1460ce\Assets\01_Game\00_Framework\Core\Random\IRandomSource.cs">
+      <Link>Linked\Random\IRandomSource.cs</Link>
+    </Compile>
+    <Compile Include="A:\Zombera\.claude\worktrees\peaceful-raman-1460ce\Assets\01_Game\00_Framework\Core\Random\SystemRandomSource.cs">
+      <Link>Linked\Random\SystemRandomSource.cs</Link>
+    </Compile>
+    <Compile Include="A:\Zombera\.claude\worktrees\melee-weapons-da2553\Assets\01_Game\00_Framework\Core\Skills\SkillXpCost.cs">
+      <Link>Linked\Characters\SkillXpCost.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>

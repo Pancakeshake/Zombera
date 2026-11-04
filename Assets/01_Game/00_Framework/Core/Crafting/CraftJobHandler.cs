@@ -20,6 +20,7 @@ namespace Zombera.Crafting
         private readonly BillLedger _ledger;
         private readonly RepeatCraftFalloff _falloff;
         private readonly List<TakenItem> _takenBuffer = new List<TakenItem>(8);
+        private readonly List<IngredientLine> _consumableInputs = new List<IngredientLine>(4);
 
         public CraftJobHandler(RecipeCatalog catalog, BillLedger ledger, RepeatCraftFalloff falloff)
         {
@@ -49,7 +50,8 @@ namespace Zombera.Crafting
             StationRegistry stations,
             ICraftStores stores,
             IToolProvider tools,
-            out CraftBlockReason reason)
+            out CraftBlockReason reason,
+            IItemInstances items = null)
         {
             reason = CraftBlockReason.None;
             if (bill == null || _catalog == null)
@@ -77,12 +79,19 @@ namespace Zombera.Crafting
                 return false;
             }
 
+            ItemInstanceState target;
+            if (recipe.IsRepair && !TryGetRepairTarget(bill, recipe, items, out target))
+            {
+                reason = CraftBlockReason.TargetMissing;
+                return false;
+            }
+
             if (_ledger.HasHeld(bill.BillId))
             {
                 return true;
             }
 
-            if (stores == null || !stores.CanTakeAll(recipe.Inputs))
+            if (stores == null || !stores.CanTakeAll(InputsFor(recipe)))
             {
                 reason = CraftBlockReason.MissingInputs;
                 return false;
@@ -104,7 +113,8 @@ namespace Zombera.Crafting
             ICraftStores stores,
             IToolProvider tools,
             IRandomSource random,
-            CraftCompletion[] completions)
+            CraftCompletion[] completions,
+            IItemInstances items = null)
         {
             if (bill == null || stores == null || completions == null || completions.Length == 0)
             {
@@ -118,6 +128,12 @@ namespace Zombera.Crafting
             }
 
             if (IsBillComplete(bill, recipe, stores))
+            {
+                return 0;
+            }
+
+            ItemInstanceState target;
+            if (recipe.IsRepair && !TryGetRepairTarget(bill, recipe, items, out target))
             {
                 return 0;
             }
@@ -152,13 +168,25 @@ namespace Zombera.Crafting
             var written = 0;
             while (dtWork >= remaining && written < completions.Length)
             {
+                CraftCompletion completion;
+                if (!TryCompleteOne(
+                        bill, recipe, crafterLevel, stations, stores, tools, random, items, out completion))
+                {
+                    break;
+                }
+
                 dtWork -= remaining;
                 progressMinutes = 0f;
-                completions[written] = CompleteOne(bill, recipe, crafterLevel, stations, stores, tools, random);
+                completions[written] = completion;
                 written++;
                 bill.Done++;
 
                 if (IsBillComplete(bill, recipe, stores) || dtWork <= 0f)
+                {
+                    break;
+                }
+
+                if (recipe.IsRepair && !TryGetRepairTarget(bill, recipe, items, out target))
                 {
                     break;
                 }
@@ -232,7 +260,7 @@ namespace Zombera.Crafting
             }
 
             _takenBuffer.Clear();
-            if (!stores.TryTakeAll(recipe.Inputs, _takenBuffer))
+            if (!stores.TryTakeAll(InputsFor(recipe), _takenBuffer))
             {
                 return false;
             }
@@ -241,15 +269,35 @@ namespace Zombera.Crafting
             return true;
         }
 
-        private CraftCompletion CompleteOne(
+        /// <summary>Repair rows drop the target tag line; every other recipe consumes all its inputs.</summary>
+        private IReadOnlyList<IngredientLine> InputsFor(RecipeDef recipe)
+        {
+            if (recipe == null || !recipe.IsRepair)
+            {
+                return recipe != null ? recipe.Inputs : null;
+            }
+
+            RepairRules.CollectConsumableInputs(recipe, _consumableInputs);
+            return _consumableInputs;
+        }
+
+        private bool TryCompleteOne(
             CraftBill bill,
             RecipeDef recipe,
             float crafterLevel,
             StationRegistry stations,
             ICraftStores stores,
             IToolProvider tools,
-            IRandomSource random)
+            IRandomSource random,
+            IItemInstances items,
+            out CraftCompletion completion)
         {
+            completion = default;
+            if (recipe.IsRepair)
+            {
+                return TryCompleteRepair(bill, recipe, crafterLevel, items, out completion);
+            }
+
             var averageTier = AverageHeldTier(bill.BillId);
             var station = ResolveStation(bill, stations);
             var stationTier = station.Present &&
@@ -270,13 +318,67 @@ namespace Zombera.Crafting
                 }
             }
 
-            return new CraftCompletion
+            completion = new CraftCompletion
             {
                 BillId = bill.BillId,
                 RecipeId = recipe.Id,
                 QualityTier = quality,
                 XpAwarded = xp
             };
+            return true;
+        }
+
+        /// <summary>
+        ///     Repair consumes the held inputs like a craft, repairs the chosen instance in place and
+        ///     never adds or removes that instance. A target that vanished between the gate and the
+        ///     completion leaves the inputs held (so a cancel can refund them) and produces no completion.
+        /// </summary>
+        private bool TryCompleteRepair(
+            CraftBill bill,
+            RecipeDef recipe,
+            float crafterLevel,
+            IItemInstances items,
+            out CraftCompletion completion)
+        {
+            completion = default;
+            ItemInstanceState target;
+            if (!TryGetRepairTarget(bill, recipe, items, out target))
+            {
+                return false;
+            }
+
+            var repaired = RepairRules.Apply(target.Condition, target.MaxCondition, crafterLevel);
+            if (!items.TrySetCondition(bill.TargetInstanceId, repaired.Condition, repaired.MaxCondition))
+            {
+                return false;
+            }
+
+            var xp = RepairRules.RepairXp(recipe, crafterLevel, _falloff.NextMultiplier(recipe.Id));
+            _ledger.Release(bill.BillId);
+            completion = new CraftCompletion
+            {
+                BillId = bill.BillId,
+                RecipeId = recipe.Id,
+                QualityTier = 1,
+                XpAwarded = xp
+            };
+            return true;
+        }
+
+        private static bool TryGetRepairTarget(
+            CraftBill bill,
+            RecipeDef recipe,
+            IItemInstances items,
+            out ItemInstanceState target)
+        {
+            target = default;
+            if (recipe == null || !recipe.IsRepair)
+            {
+                return false;
+            }
+
+            return bill != null && bill.TargetInstanceId > 0L && items != null &&
+                   items.TryGetInstance(bill.TargetInstanceId, out target);
         }
 
         private float AverageHeldTier(string billId)

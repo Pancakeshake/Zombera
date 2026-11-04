@@ -21,7 +21,7 @@ namespace Zombera.Crafting
     /// Owns the durable bills and their board jobs. One instance per save/session; call
     /// <see cref="Rebind"/> once on a board that has already been restored.
     /// </summary>
-    public sealed class CraftBillBook
+    public sealed partial class CraftBillBook
     {
         public const string CraftTypeId = "craft";
         public const string CookTypeId = "cook";
@@ -108,7 +108,8 @@ namespace Zombera.Crafting
             string stationId,
             CraftBillMode mode,
             int count,
-            Vector3 handPosition)
+            Vector3 handPosition,
+            long targetInstanceId = 0L)
         {
             RecipeDef recipe;
             if (string.IsNullOrEmpty(recipeId) || !_catalog.TryGet(recipeId, out recipe))
@@ -137,7 +138,8 @@ namespace Zombera.Crafting
                 Mode = mode,
                 Count = mode == CraftBillMode.Count && count < 1 ? 1 : count,
                 PositionX = position.X,
-                PositionZ = position.Z
+                PositionZ = position.Z,
+                TargetInstanceId = targetInstanceId
             };
             bill.JobType = ResolveJobType(bill);
 
@@ -472,25 +474,6 @@ namespace Zombera.Crafting
         private static int CompareBills(CraftBill left, CraftBill right)
         {
             return left.OwnerId.CompareTo(right.OwnerId);
-        }
-
-        private static CraftBill Copy(CraftBill source)
-        {
-            return new CraftBill
-            {
-                BillId = source.BillId,
-                OwnerId = source.OwnerId,
-                RecipeId = source.RecipeId,
-                StationId = source.StationId,
-                JobType = source.JobType,
-                Mode = source.Mode,
-                Count = source.Count,
-                Done = source.Done,
-                ProgressMinutes = source.ProgressMinutes,
-                PositionX = source.PositionX,
-                PositionZ = source.PositionZ,
-                Closed = source.Closed
-            };
         }
     }
 }

@@ -1,5 +1,7 @@
-// C3 host: the persistent Boot component owns the recipe catalog and one CraftingWorld per JobBoard.
-// Execution now lives in the board handlers; this file only binds lifecycle and the UI-facing seams.
+// C3/C4 host: the persistent Boot component owns the recipe catalog, the one StationRegistry for its
+// lifetime, and one CraftingWorld per JobBoard. Execution lives in the board handlers; this file binds
+// lifecycle and the UI-facing seams.
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Characters.Work;
@@ -17,17 +19,39 @@ namespace Zombera.Inventory.Crafting
     public partial class CraftingService : MonoBehaviour
     {
         public const string RecipesResourcePath = "Zombera/Crafting/recipes";
+        public const string SalvageResourcePath = "Zombera/Crafting/salvage";
 
         private static CraftingService _instance;
         private static bool _loggedSelfCreate;
 
-        public static CraftingService Instance
+        /// <summary>Non-creating lookup: found-station hosts and the light bridge must never boot a service.</summary>
+        public static CraftingService Existing
         {
             get
             {
                 if (_instance == null)
                 {
                     _instance = FindFirstObjectByType<CraftingService>();
+                }
+
+                return _instance;
+            }
+        }
+
+        /// <summary>Raised once the persistent host Awakes; a host that enabled first registers on this.</summary>
+        public static event Action<CraftingService> Ready;
+
+        /// <summary>C4: raised after a world (and its handlers) binds, so the station light bridge can attach.</summary>
+        public static event Action<CraftingWorld> WorldBound;
+
+        public static CraftingService Instance
+        {
+            get
+            {
+                var existing = Existing;
+                if (existing != null)
+                {
+                    return existing;
                 }
 
                 if (_instance == null)
@@ -58,9 +82,37 @@ namespace Zombera.Inventory.Crafting
         private RecipeCatalog _catalog;
         [System.NonSerialized] private bool _catalogLoaded;
         [System.NonSerialized] private bool _missingOutputsLogged;
+        private SalvageTable _salvage;
+        [System.NonSerialized] private bool _salvageLoaded;
+        private IRandomSource _random;
         private CraftingWorkerStores _workerStores;
         private CraftingWorld _world;
         [System.NonSerialized] private CraftingWorldState _pendingWorld;
+        private TrapDeploymentHost _traps;
+        private PropSalvageInteractionProvider _propSalvage;
+
+        // C4: one registry for the service's lifetime. World-scene hosts register/unregister themselves, and
+        // every CraftingWorld (including a second menu round-trip) is handed this same instance.
+        private readonly StationRegistry _stations = new StationRegistry();
+        private BuiltStationRegistryHost _builtStations;
+
+        public StationRegistry Stations => _stations;
+
+        /// <summary>C6: the shipped salvage table, loaded once from the same Resources folder as recipes.</summary>
+        public SalvageTable Salvage
+        {
+            get
+            {
+                EnsureSalvage();
+                return _salvage;
+            }
+        }
+
+        /// <summary>C6: one random stream for salvage, prop work/noise and trap placement.</summary>
+        public IRandomSource Random
+        {
+            get { return _random; }
+        }
 
         public RecipeCatalog Catalog
         {
@@ -88,13 +140,26 @@ namespace Zombera.Inventory.Crafting
             DontDestroyOnLoad(gameObject);
             // The old save shape is imported, never replayed; no path adds to this list any more.
             queue.Clear();
+            _random = new SystemRandomSource(System.Environment.TickCount);
             _workerStores = new CraftingWorkerStores();
             EnsureCatalog();
+            EnsureSalvage();
+            _builtStations = gameObject.AddComponent<BuiltStationRegistryHost>();
+            _builtStations.Bind(this);
+            _traps = gameObject.AddComponent<TrapDeploymentHost>();
+            _propSalvage = gameObject.AddComponent<PropSalvageInteractionProvider>();
+            _propSalvage.Bind(this);
+            Ready?.Invoke(this);
         }
 
         private void OnEnable()
         {
             WorkManager.BoardReady += OnBoardReady;
+            if (_propSalvage != null)
+            {
+                _propSalvage.enabled = true;
+            }
+
             var host = WorkManager.Instance;
             if (host != null && host.Board != null)
             {
@@ -105,6 +170,10 @@ namespace Zombera.Inventory.Crafting
         private void OnDisable()
         {
             WorkManager.BoardReady -= OnBoardReady;
+            if (_propSalvage != null)
+            {
+                _propSalvage.enabled = false;
+            }
         }
 
         private void OnBoardReady(JobBoard board)
@@ -126,13 +195,26 @@ namespace Zombera.Inventory.Crafting
                 _catalog,
                 _workerStores.StoresFor,
                 _workerStores.ToolsFor,
-                new SystemRandomSource(System.Environment.TickCount),
-                outputDefinitionExists: HasItemDefinition);
+                _random,
+                null,
+                HasItemDefinition,
+                _stations);
 
             RegisterHandlers(board, world);
             _world = world;
             ApplyPendingWorld();
             _world.Rebind();
+            if (_traps != null)
+            {
+                _traps.OnWorldBound(_world);
+            }
+
+            if (_propSalvage != null)
+            {
+                _propSalvage.OnWorldBound(_world);
+            }
+
+            WorldBound?.Invoke(_world);
         }
 
         private void RegisterHandlers(JobBoard board, CraftingWorld world)
@@ -213,6 +295,33 @@ namespace Zombera.Inventory.Crafting
         private static bool HasItemDefinition(string defId)
         {
             return InventoryRuntime.TryGetDefinition(defId, out _);
+        }
+
+        /// <summary>One parse per service lifetime; errors are logged once and an empty table is kept.</summary>
+        private void EnsureSalvage()
+        {
+            if (_salvageLoaded)
+            {
+                return;
+            }
+
+            _salvageLoaded = true;
+            var asset = Resources.Load<TextAsset>(SalvageResourcePath);
+            if (asset == null)
+            {
+                Debug.LogWarning(
+                    "[CraftingService] Missing Resources TextAsset '" + SalvageResourcePath +
+                    "'; item salvage is disabled until it ships.");
+                _salvage = new SalvageTable();
+                return;
+            }
+
+            var errors = new List<string>();
+            _salvage = SalvageTable.Parse(asset.text, out errors);
+            for (var i = 0; i < errors.Count; i++)
+            {
+                Debug.LogError("[CraftingService] salvage.json: " + errors[i]);
+            }
         }
     }
 }
