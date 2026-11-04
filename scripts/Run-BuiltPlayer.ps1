@@ -32,7 +32,10 @@ param(
     [int]$ProfilerMaxUsedMemoryMB = 0,
     # One named measurement override applied inside the sample window: noscene, nosunshadow or nodetails. Each removes a
     # single candidate GPU cost so the drop in gpuMs attributes it. Empty means a clean baseline run.
-    [string]$Probe = ''
+    [string]$Probe = '',
+    # Extra player command-line arguments appended verbatim after this script's own, e.g.
+    # '-outbreakStartDay 1 -outbreakRampDays 1' starts zombie waves at full rate on day 1. Empty means no extras.
+    [string]$ExtraArgs = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -87,6 +90,7 @@ if ($ProfilerEnable -or $profilerPath) {
     $arguments = $profilerArgs + ' ' + $arguments
 }
 if ($Probe) { $arguments = '-zomberaProbe=' + $Probe + ' ' + $arguments }
+if ($ExtraArgs) { $arguments = $arguments + ' ' + $ExtraArgs }
 
 # A .cmd opened through Explorer, so the player inherits Explorer's unconfined context rather than ours.
 $cmdBody = @"
@@ -100,6 +104,7 @@ Write-Output "player   : $exe"
 Write-Output "log      : $logPath"
 Write-Output "sample   : $RunSeconds s after the session reaches Playing"
 if ($Probe) { Write-Output "probe    : $Probe" } else { Write-Output "probe    : (none - clean baseline)" }
+if ($ExtraArgs) { Write-Output "extra    : $ExtraArgs" }
 Write-Output "launching via explorer (outside the sandbox)..."
 
 Start-Process explorer.exe -ArgumentList "`"$cmdPath`""
