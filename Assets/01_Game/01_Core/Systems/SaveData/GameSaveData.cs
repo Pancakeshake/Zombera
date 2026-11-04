@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine.Serialization;
 using Zombera.Farming;
+using Zombera.Landscaping;
 using Zombera.Wanted.Host;
 
 namespace Zombera.Core
@@ -44,6 +45,7 @@ namespace Zombera.Core
 
         /// <summary>NpcSocialSavePayload document: schemaVersion + one entry per NPC the player has talked to.</summary>
         public string npcSocialState = string.Empty;
+        public LandscapeSaveData landscape = new();
 
         /// <summary>PlayerStructureSaveProvider payload: base64 of the StructureTileStore bytes. Empty in old saves.</summary>
         public string playerStructures = string.Empty;

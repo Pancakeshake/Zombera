@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>LandscapingLab</AssemblyName>
+    <RootNamespace>Zombera.LandscapingLab</RootNamespace>
+    <!-- The sandbox folder is absent in a git worktree; link it read-only from the live tree. -->
+    <SandboxDir Condition="'$(SandboxDir)' == ''">A:\Zombera\tools\offline-world\sandbox\</SandboxDir>
+    <AssetsDir Condition="'$(AssetsDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\Assets\</AssetsDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="World\**\*.cs" Link="World\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="Scenarios\**\*.cs" Link="Scenarios\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="Render\**\*.cs" Link="Render\%(RecursiveDir)%(Filename)%(Extension)" />
+    <None Include="README.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The L0 core, linked READ-ONLY (never copied). -->
+  <ItemGroup>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Landscaping\**\*.cs">
+      <Link>Linked\Landscaping\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Shared sandbox heightfield + PNG writer, linked READ-ONLY. HeightGrid is self-contained
+       (System + System.Text.Json) and PngWriter is self-contained (System.IO.Compression). -->
+  <ItemGroup>
+    <Compile Include="$(SandboxDir)Sim\HeightGrid.cs">
+      <Link>Linked\Sandbox\Sim\HeightGrid.cs</Link>
+    </Compile>
+    <Compile Include="$(SandboxDir)Render\PngWriter.cs">
+      <Link>Linked\Sandbox\Render\PngWriter.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>

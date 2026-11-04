@@ -152,6 +152,7 @@ namespace Zombera.Systems
             EnsureProviderComponent<PopulationSaveProvider>();
             EnsureProviderComponent<EconomySaveProvider>();
             EnsureProviderComponent<Zombera.Social.NpcSocialSaveProvider>();
+            EnsureProviderComponent<Zombera.World.Landscaping.LandscapeSaveProvider>();
         }
 
         private void EnsureProviderComponent<TProvider>() where TProvider : MonoBehaviour

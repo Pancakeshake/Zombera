@@ -1,0 +1,114 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TieredCompilation>false</TieredCompilation>
+    <RootNamespace>Zombera.Tests.Landscaping</RootNamespace>
+    <AssemblyName>LandscapingCore.Tests</AssemblyName>
+    <!-- Squad Jobs is a LIVE-only Core folder in this worktree, so it is linked read-only from LIVE. -->
+    <LiveAssetsDir Condition="'$(LiveAssetsDir)' == ''">A:\Zombera\Assets\</LiveAssetsDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <!-- The Unity-free landscaping core, linked read-only (never copied). -->
+  <ItemGroup>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Landscaping\**\*.cs">
+      <Link>Linked\Landscaping\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- The same EditMode tests that Unity runs, linked unchanged. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\..\Assets\Tests\EditMode\Landscaping\**\*.cs">
+      <Link>Linked\Tests\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- The real pure Squad Jobs board, linked read-only from LIVE, handlers included: the board's posts and
+       reactions use GuardPost and PatrolRoute directly since Squad Jobs P7. -->
+  <ItemGroup>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+      <Link>Linked\Skills\SkillProgressionCurve.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Inventory\**\*.cs">
+      <Link>Linked\Inventory\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Random\IRandomSource.cs">
+      <Link>Linked\Random\IRandomSource.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Perception\PerceptionEnums.cs">
+      <Link>Linked\Perception\PerceptionEnums.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Jobs\**\*.cs">
+      <Link>Linked\Jobs\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- The Unity-free World adapters under test (the Unity shells stay out of this project). -->
+  <ItemGroup>
+    <Compile Include="..\..\..\..\Assets\01_Game\02_World\Landscaping\LandscapeJobBoardAdapter.cs">
+      <Link>Linked\World\LandscapeJobBoardAdapter.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\02_World\Landscaping\StructureProtectionSource.cs">
+      <Link>Linked\World\StructureProtectionSource.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\02_World\Landscaping\ToolQueryMapping.cs">
+      <Link>Linked\World\ToolQueryMapping.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- Core types those adapters expose: structure footprints and the item def the tag rule reads.
+       These folders are LIVE-only in this worktree, so every file is linked read-only from LIVE. -->
+  <ItemGroup>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Building\Data\Footprint2D.cs">
+      <Link>Linked\Building\Footprint2D.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Building\Data\Vec2.cs">
+      <Link>Linked\Building\Vec2.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Building\Data\Vec3.cs">
+      <Link>Linked\Building\Vec3.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Building\Data\PiecePose.cs">
+      <Link>Linked\Building\PiecePose.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Building\Data\BuildPieceDef.cs">
+      <Link>Linked\Building\BuildPieceDef.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Building\Data\BuildCategory.cs">
+      <Link>Linked\Building\BuildCategory.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Building\Data\SnapKind.cs">
+      <Link>Linked\Building\SnapKind.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Building\Data\ItemCost.cs">
+      <Link>Linked\Building\ItemCost.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Building\Data\MaterialClass.cs">
+      <Link>Linked\Building\MaterialClass.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Building\Data\OccluderProfile.cs">
+      <Link>Linked\Building\OccluderProfile.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Building\Structures\StructureId.cs">
+      <Link>Linked\Building\StructureId.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Building\Structures\IStructureFootprints.cs">
+      <Link>Linked\Building\IStructureFootprints.cs</Link>
+    </Compile>
+    <Compile Include="$(LiveAssetsDir)01_Game\00_Framework\Core\Building\Structures\StructureRegistryModel.cs">
+      <Link>Linked\Building\StructureRegistryModel.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>
