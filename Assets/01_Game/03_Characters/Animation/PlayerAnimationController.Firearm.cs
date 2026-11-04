@@ -33,9 +33,13 @@ namespace Zombera.Characters
         private static readonly int FirearmAimingHash = Animator.StringToHash("FirearmAiming");
         private static readonly int FirearmFireHash = Animator.StringToHash("FirearmFire");
         private static readonly int FirearmReloadHash = Animator.StringToHash("FirearmReload");
+        private static readonly int FirearmReloadSpeedHash = Animator.StringToHash("FirearmReloadSpeed");
         // State-name hashes, not stored state: the clip's own exit goes Reload -> Empty (0.1 s) and Empty
         // picks hold/aim from the parameters, so the cut must land on Empty and let the graph choose.
+        // PistolReload is the pistol-only clone that keeps the Meshy 3.3 s clip at fixed speed 1, so both
+        // state names must be accepted by EndReloadClip.
         private static readonly int FirearmReloadStateHash = Animator.StringToHash("Reload");
+        private static readonly int FirearmPistolReloadStateHash = Animator.StringToHash("PistolReload");
         private static readonly int FirearmEmptyStateHash = Animator.StringToHash("Empty");
 
         private FirearmAnimatorBindingCache _firearmBindingCache;
@@ -50,6 +54,9 @@ namespace Zombera.Characters
         // so that 0.1 is SECONDS (fixed duration), not normalized. The cut uses the same 0.1 s through
         // CrossFadeInFixedTime; a normalized CrossFade here ran 0.1 of the 3.3 s clip, i.e. about 0.33 s.
         private const float ReloadToEmptyFadeSeconds = 0.1f;
+        // HumanM@Rifle_Reload01: 51 frames at 30 fps. The Reload state runs it at FirearmReloadSpeed so
+        // the authored 0.9 exit lands on the gameplay timer; this is an asset fact, not a serialized tunable.
+        private const float ReloadClipSeconds = 1.7f;
 
         private void DriveFirearmParameters()
         {
@@ -204,7 +211,24 @@ namespace Zombera.Characters
             if (evt.Phase != WeaponReloadPhase.Started) return;
             if (!CanWriteFirearmAnimatorParameters() || !_firearmBindingCache.Bindings.HasReload) return;
 
+            var data = weaponSystem != null ? weaponSystem.EquippedWeapon : null;
+            // Use the SAME effective seconds TryStart received: the speciality-scaled timer, not the base
+            // data.reloadTimeSeconds. The base table is only the fallback when that read is <= 0.
+            var reloadSeconds = weaponSystem != null ? weaponSystem.EquippedReloadSeconds : 0f;
+            if (reloadSeconds <= 0f && data != null) reloadSeconds = data.reloadTimeSeconds;
+            _animator.SetFloat(FirearmReloadSpeedHash, ResolveReloadSpeed(ReloadClipSeconds, reloadSeconds));
             _animator.SetTrigger(FirearmReloadHash);
+        }
+
+        /// <summary>
+        ///     Pure reload-speed arithmetic: the Kevin Reload clip is 1.7 s and its authored exit is 0.9,
+        ///     so speed = 0.9 * clipSeconds / timer puts that exit on the caller's EFFECTIVE timer, not
+        ///     the base table. Clamped to [0.1, 3] so a tiny/zero timer cannot stall the clip.
+        /// </summary>
+        public static float ResolveReloadSpeed(float clipSeconds, float reloadTimeSeconds)
+        {
+            var timer = Mathf.Max(0.1f, reloadTimeSeconds);
+            return Mathf.Clamp(0.9f * clipSeconds / timer, 0.1f, 3f);
         }
 
         /// <summary>
@@ -233,7 +257,8 @@ namespace Zombera.Characters
             _animator.ResetTrigger(FirearmReloadHash);
             // Already out of the clip (its own 0.9 exit has fired) or mid-transition: nothing to cut.
             if (_animator.IsInTransition(layer)) return;
-            if (_animator.GetCurrentAnimatorStateInfo(layer).shortNameHash != FirearmReloadStateHash) return;
+            var state = _animator.GetCurrentAnimatorStateInfo(layer).shortNameHash;
+            if (state != FirearmReloadStateHash && state != FirearmPistolReloadStateHash) return;
 
             _animator.CrossFadeInFixedTime(FirearmEmptyStateHash, ReloadToEmptyFadeSeconds, layer);
         }

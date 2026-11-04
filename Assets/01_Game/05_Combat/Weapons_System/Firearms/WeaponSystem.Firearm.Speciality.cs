@@ -48,6 +48,14 @@ namespace Zombera.Combat
             return CombatSpecialityTuning.RecoilMultiplier(level);
         }
 
+        /// <summary>
+        ///     The effective seconds the reload timer received: the base table scaled by the equipped gun's
+        ///     speciality. The animator speed must use this, not data.reloadTimeSeconds, or its exit runs
+        ///     early. Zero when no firearm is equipped.
+        /// </summary>
+        public float EquippedReloadSeconds =>
+            HasFirearmEquipped ? SpecialityReloadSeconds(_firearm.Data) : 0f;
+
         /// <summary>The skill key the equipped firearm trains; Shooting when nothing is equipped.</summary>
         public UnitStatKey EquippedRangedSkillKey =>
             HasFirearmEquipped ? GunSkillKey(_firearm.Data) : UnitStatKey.Shooting;
