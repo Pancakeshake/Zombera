@@ -1,0 +1,28 @@
+{
+  "name": "16-any-fatigue-recovery",
+  "description": "An Any-schedule worker with no Sleep slot works, stops at fatigue 1.0, rests on the ground, recovers below 0.7 and claims again, over three game days.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 3720,
+  "startHour": 6,
+  "startDay": 1,
+  "stopWhenAllDone": false,
+  "base": { "x": 100, "z": 100, "radius": 60 },
+  "workers": [
+    { "id": 1, "name": "Any", "saveKey": "any", "x": 100, "z": 100,
+      "priorities": [0,0,0,0,0,0,3,0,0,0],
+      "skills": { "crafting": 30 },
+      "schedule": "any",
+      "startFatigue": 0.75 }
+  ],
+  "jobs": [
+    { "name": "C01", "typeId": "craft", "x": 108, "z": 100, "workAmount": 1000 }
+  ],
+  "assertions": [
+    { "kind": "claimCountAtLeast", "job": "C01", "value": 2 },
+    { "kind": "counterAtLeast", "key": "interrupt.ShiftEnd", "value": 1 },
+    { "kind": "progressAtLeastAt", "job": "C01", "atSeconds": 450, "value": 0.2 },
+    { "kind": "progressUnchanged", "job": "C01", "fromSeconds": 210, "toSeconds": 340 },
+    { "kind": "fatigueDropAtLeast", "worker": "Any", "value": 0.25, "fromSeconds": 200, "toSeconds": 350 },
+    { "kind": "fatigueBetween", "worker": "Any", "min": 0, "max": 1 }
+  ]
+}

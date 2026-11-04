@@ -1,0 +1,54 @@
+{
+  "name": "14-registry-switch",
+  "description": "Register mid-run posts exactly one search job (and cancels the old loot-shaped job); destroying a container mid-search cancels its search and leaves nothing open; re-registering posts exactly one again.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 10,
+  "startHour": 12,
+  "leader": "S1",
+  "inventory": {
+    "items": [
+      { "id": "bandage", "tag": "medical", "weightKg": 0.1, "maxStack": 50 }
+    ],
+    "containers": [
+      { "id": "house:r:0", "kind": "Crate", "registered": false, "x": 80, "z": 80,
+        "items": [ { "defId": "bandage", "quantity": 2 } ] },
+      { "id": "house:r:1", "kind": "Crate", "registered": true, "x": 83, "z": 80,
+        "items": [ { "defId": "bandage", "quantity": 2 } ] },
+      { "id": "house:r:2", "kind": "Crate", "registered": false, "x": 86, "z": 80,
+        "items": [ { "defId": "bandage", "quantity": 2 } ] }
+    ]
+  },
+  "workers": [
+    { "id": 1, "name": "S1", "saveKey": "s1", "x": 80, "z": 80, "carryKg": 45,
+      "priorities": [0,0,0,0,0,0,0,0,0,2], "skills": { "scavenging": 20 } },
+    { "id": 2, "name": "S2", "saveKey": "s2", "x": 83, "z": 80, "carryKg": 45,
+      "priorities": [0,0,0,0,0,0,0,0,0,2], "skills": { "scavenging": 20 } },
+    { "id": 3, "name": "S3", "saveKey": "s3", "x": 86, "z": 80, "carryKg": 45,
+      "priorities": [0,0,0,0,0,0,0,0,0,2], "skills": { "scavenging": 20 } }
+  ],
+  "jobs": [
+    { "name": "Switch", "typeId": "loot", "x": 80, "z": 80, "radius": 1.5, "stationId": "house:r:0", "ownerId": 101 },
+    { "name": "Doomed", "typeId": "search", "x": 83, "z": 80, "radius": 1.5, "stationId": "house:r:1", "ownerId": 102 },
+    { "name": "Again", "typeId": "loot", "x": 86, "z": 80, "radius": 1.5, "stationId": "house:r:2", "ownerId": 103 }
+  ],
+  "steps": [
+    { "atSeconds": 0.5, "kind": "registerContainer", "job": "Switch" },
+    { "atSeconds": 1.0, "kind": "destroyContainer", "job": "Doomed" },
+    { "atSeconds": 1.5, "kind": "registerContainer", "job": "Again" },
+    { "atSeconds": 1.7, "kind": "destroyContainer", "job": "Again" },
+    { "atSeconds": 2.5, "kind": "registerContainer", "job": "Again" }
+  ],
+  "assertions": [
+    { "kind": "jobDone", "job": "Switch" },
+    { "kind": "jobState", "job": "Doomed", "state": "Cancelled" },
+    { "kind": "jobOpen", "job": "Doomed", "value": 0 },
+    { "kind": "jobDone", "job": "Again" },
+    { "kind": "jobOpen", "job": "Again", "value": 0 },
+    { "kind": "counterEquals", "key": "route.searchPosted", "value": 3 },
+    { "kind": "counterEquals", "key": "route.searchCancelled", "value": 2 },
+    { "kind": "storeQuantity", "key": "house:r:0:bandage", "value": 0 },
+    { "kind": "storeQuantity", "key": "house:r:1:bandage", "value": 2 },
+    { "kind": "storeQuantity", "key": "house:r:2:bandage", "value": 0 },
+    { "kind": "bagTotalAtLeast", "key": "bandage", "value": 4 }
+  ]
+}

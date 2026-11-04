@@ -1,0 +1,26 @@
+{
+  "name": "07-clock-jumped",
+  "description": "An 8 game-hour jump credits sleep to a sleeper, and moves no progress and no XP.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 30,
+  "startHour": 14,
+  "workers": [
+    { "id": 1, "name": "Sleepy", "saveKey": "sleepy", "x": 100, "z": 100,
+      "priorities": [0,0,0,0,0,0,2,0,0,0], "skills": { "crafting": 20 } }
+  ],
+  "jobs": [
+    { "name": "J", "typeId": "craft", "x": 100, "z": 102, "workAmount": 100 }
+  ],
+  "steps": [
+    { "atSeconds": 10.0, "kind": "setFatigue", "worker": "Sleepy", "value": 0.9 },
+    { "atSeconds": 20.0, "kind": "setSleeping", "worker": "Sleepy", "flag": true },
+    { "atSeconds": 25.0, "kind": "clockJump", "hours": 8 }
+  ],
+  "assertions": [
+    { "kind": "progressAtLeastAt", "job": "J", "atSeconds": 24, "value": 0.05 },
+    { "kind": "fatigueDropAtLeast", "worker": "Sleepy", "value": 0.5, "fromSeconds": 24, "toSeconds": 26 },
+    { "kind": "progressUnchanged", "job": "J", "fromSeconds": 24, "toSeconds": 26 },
+    { "kind": "xpZeroBetween", "fromSeconds": 24, "toSeconds": 26 },
+    { "kind": "fatigueAtMost", "worker": "Sleepy", "value": 0.01 }
+  ]
+}

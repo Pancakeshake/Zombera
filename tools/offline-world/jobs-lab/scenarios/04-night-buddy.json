@@ -1,0 +1,32 @@
+{
+  "name": "04-night-buddy",
+  "description": "Night outdoor construct waits alone; a second worker within 15 m of the site makes the claim legal.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 80,
+  "startHour": 22,
+  "stopWhenAllDone": true,
+  "leader": "Builder",
+  "base": { "x": 100, "z": 100, "radius": 60 },
+  "workers": [
+    { "id": 1, "name": "Builder", "saveKey": "builder", "x": 100, "z": 100,
+      "priorities": [0,0,0,2,0,0,0,0,0,0],
+      "skills": { "engineering": 30 } },
+    { "id": 2, "name": "Guard", "saveKey": "guard", "x": 140, "z": 100,
+      "priorities": [2,0,0,0,0,0,0,0,0,0],
+      "skills": { "vigilance": 20 } }
+  ],
+  "jobs": [
+    { "name": "Site", "typeId": "build", "x": 100, "z": 108, "workAmount": 30, "outdoor": true },
+    { "name": "Post", "typeId": "guard", "x": 110, "z": 100, "workAmount": 0, "repeat": true }
+  ],
+  "steps": [
+    { "atSeconds": 25.0, "kind": "moveWorker", "worker": "Guard", "x": 108, "z": 100 }
+  ],
+  "assertions": [
+    { "kind": "firstClaim", "worker": "Guard", "job": "Post" },
+    { "kind": "firstClaim", "worker": "Builder", "job": "Site" },
+    { "kind": "firstClaimAfter", "worker": "Builder", "job": "Site", "atSeconds": 25 },
+    { "kind": "progressAtLeastAt", "job": "Site", "atSeconds": 25, "value": 0 },
+    { "kind": "jobDone", "job": "Site" }
+  ]
+}

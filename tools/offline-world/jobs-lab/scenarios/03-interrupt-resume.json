@@ -1,0 +1,30 @@
+{
+  "name": "03-interrupt-resume",
+  "description": "A manual order at ~50% releases the claim; the worker returns and finishes from the kept progress, not 0.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 60,
+  "startHour": 12,
+  "stopWhenAllDone": true,
+  "workers": [
+    { "id": 1, "name": "Mara", "saveKey": "mara", "x": 100, "z": 100,
+      "priorities": [0,0,0,0,0,0,2,0,0,0],
+      "skills": { "crafting": 30 } }
+  ],
+  "jobs": [
+    { "name": "J", "typeId": "craft", "x": 102, "z": 100, "workAmount": 40 }
+  ],
+  "steps": [
+    { "atSeconds": 20.0, "kind": "setEligible", "worker": "Mara", "flag": false },
+    { "atSeconds": 20.5, "kind": "release", "worker": "Mara", "reason": "Ordered" },
+    { "atSeconds": 30.0, "kind": "setEligible", "worker": "Mara", "flag": true }
+  ],
+  "assertions": [
+    { "kind": "releaseProgressAtLeast", "job": "J", "value": 0.5 },
+    { "kind": "progressAtLeastAt", "job": "J", "atSeconds": 25, "value": 0.5 },
+    { "kind": "progressAtLeastAt", "job": "J", "atSeconds": 31, "value": 0.5 },
+    { "kind": "claimCount", "job": "J", "count": 2 },
+    { "kind": "counterAtLeast", "key": "interrupt.Ordered", "value": 1 },
+    { "kind": "jobDone", "job": "J" },
+    { "kind": "finalProgressAtLeast", "job": "J", "value": 1 }
+  ]
+}

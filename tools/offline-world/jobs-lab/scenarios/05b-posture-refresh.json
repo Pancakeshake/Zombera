@@ -1,0 +1,24 @@
+{
+  "name": "05b-posture-refresh",
+  "description": "PLAN 9.1: decay runs from the last raise, so a same-level Wary spot at 13:24 refreshes the timer and holds Wary until 15:24 (2 game-hours after the second spot), not 14:06.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 180,
+  "startHour": 12,
+  "workers": [
+    { "id": 1, "name": "G", "saveKey": "g", "x": 100, "z": 100,
+      "priorities": [2,0,0,0,0,0,0,0,0,0], "skills": { "vigilance": 20 } }
+  ],
+  "jobs": [
+    { "name": "Post", "typeId": "guard", "x": 102, "z": 100, "workAmount": 0, "repeat": true }
+  ],
+  "steps": [
+    { "atSeconds": 5.0, "kind": "raisePosture", "posture": "Alert", "reason": "first spot" },
+    { "atSeconds": 70.0, "kind": "raisePosture", "posture": "Wary", "reason": "second spot (same level)" }
+  ],
+  "assertions": [
+    { "kind": "postureAtLeastAfter", "atSeconds": 100, "posture": "Wary" },
+    { "kind": "postureAtLeastAfter", "atSeconds": 118, "posture": "Wary" },
+    { "kind": "postureAtLeastAfter", "atSeconds": 169, "posture": "Wary" },
+    { "kind": "postureAtLeastAfter", "atSeconds": 172, "posture": "Calm" }
+  ]
+}

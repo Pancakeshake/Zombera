@@ -1,0 +1,59 @@
+{
+  "name": "13-scavenge-houses",
+  "description": "Two scavengers search six registered house containers; each container is searched exactly once and every stack lands in a bag.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 120,
+  "startHour": 12,
+  "stopWhenAllDone": true,
+  "leader": "S1",
+  "inventory": {
+    "items": [
+      { "id": "bandage", "tag": "medical", "weightKg": 0.1, "maxStack": 50 }
+    ],
+    "containers": [
+      { "id": "house:h:0", "kind": "Crate", "x": 80, "z": 80,
+        "items": [ { "defId": "bandage", "quantity": 2 } ] },
+      { "id": "house:h:1", "kind": "Crate", "x": 83, "z": 80,
+        "items": [ { "defId": "bandage", "quantity": 2 } ] },
+      { "id": "house:h:2", "kind": "Crate", "x": 86, "z": 80,
+        "items": [ { "defId": "bandage", "quantity": 2 } ] },
+      { "id": "house:h:3", "kind": "Crate", "x": 80, "z": 83,
+        "items": [ { "defId": "bandage", "quantity": 2 } ] },
+      { "id": "house:h:4", "kind": "Crate", "x": 83, "z": 83,
+        "items": [ { "defId": "bandage", "quantity": 2 } ] },
+      { "id": "house:h:5", "kind": "Crate", "x": 86, "z": 83,
+        "items": [ { "defId": "bandage", "quantity": 2 } ] }
+    ]
+  },
+  "workers": [
+    { "id": 1, "name": "S1", "saveKey": "s1", "x": 80, "z": 80, "carryKg": 45,
+      "priorities": [0,0,0,0,0,0,0,0,0,2], "skills": { "scavenging": 20 } },
+    { "id": 2, "name": "S2", "saveKey": "s2", "x": 81, "z": 80, "carryKg": 45,
+      "priorities": [0,0,0,0,0,0,0,0,0,2], "skills": { "scavenging": 20 } }
+  ],
+  "jobs": [
+    { "name": "Loot0", "typeId": "search", "x": 80, "z": 80, "radius": 1.5, "stationId": "house:h:0", "ownerId": 1 },
+    { "name": "Loot1", "typeId": "search", "x": 83, "z": 80, "radius": 1.5, "stationId": "house:h:1", "ownerId": 2 },
+    { "name": "Loot2", "typeId": "search", "x": 86, "z": 80, "radius": 1.5, "stationId": "house:h:2", "ownerId": 3 },
+    { "name": "Loot3", "typeId": "search", "x": 80, "z": 83, "radius": 1.5, "stationId": "house:h:3", "ownerId": 4 },
+    { "name": "Loot4", "typeId": "search", "x": 83, "z": 83, "radius": 1.5, "stationId": "house:h:4", "ownerId": 5 },
+    { "name": "Loot5", "typeId": "search", "x": 86, "z": 83, "radius": 1.5, "stationId": "house:h:5", "ownerId": 6 }
+  ],
+  "assertions": [
+    { "kind": "jobDone", "job": "Loot0" },
+    { "kind": "jobDone", "job": "Loot1" },
+    { "kind": "jobDone", "job": "Loot2" },
+    { "kind": "jobDone", "job": "Loot3" },
+    { "kind": "jobDone", "job": "Loot4" },
+    { "kind": "jobDone", "job": "Loot5" },
+    { "kind": "claimCount", "job": "Loot0", "count": 1 },
+    { "kind": "claimCount", "job": "Loot1", "count": 1 },
+    { "kind": "claimCount", "job": "Loot2", "count": 1 },
+    { "kind": "claimCount", "job": "Loot3", "count": 1 },
+    { "kind": "claimCount", "job": "Loot4", "count": 1 },
+    { "kind": "claimCount", "job": "Loot5", "count": 1 },
+    { "kind": "storeQuantity", "key": "house:h:0:bandage", "value": 0 },
+    { "kind": "storeQuantity", "key": "house:h:5:bandage", "value": 0 },
+    { "kind": "bagTotalAtLeast", "key": "bandage", "value": 12 }
+  ]
+}

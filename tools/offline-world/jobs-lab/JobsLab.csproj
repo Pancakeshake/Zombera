@@ -1,0 +1,82 @@
+<Project>
+
+  <!-- A private obj/ under the lab, set before the SDK props are imported so restore builds inside it. -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory).build\obj\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(MSBuildThisFileDirectory).build\obj\</MSBuildProjectExtensionsPath>
+    <BaseOutputPath>$(MSBuildThisFileDirectory).build\bin\</BaseOutputPath>
+  </PropertyGroup>
+
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>JobsLab</AssemblyName>
+    <RootNamespace>Zombera.JobsLab</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The sandbox tree is absent in a git worktree, so the default points at the live shared tree. -->
+    <SandboxDir Condition="'$(SandboxDir)' == ''">A:\Zombera\tools\offline-world\sandbox\</SandboxDir>
+    <AssetsDir Condition="'$(AssetsDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\Assets\</AssetsDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="Layout\**\*.cs" Link="Layout\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="World\**\*.cs" Link="World\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="Render\**\*.cs" Link="Render\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="Bench\**\*.cs" Link="Bench\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="scenarios\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Shared sandbox contract, linked READ-ONLY (never copied, never edited). -->
+  <ItemGroup>
+    <Compile Include="$(SandboxDir)Render\PngWriter.cs">
+      <Link>Linked\Sandbox\Render\PngWriter.cs</Link>
+    </Compile>
+    <Compile Include="$(SandboxDir)Sim\SimClock.cs">
+      <Link>Linked\Sandbox\Sim\SimClock.cs</Link>
+    </Compile>
+    <Compile Include="$(SandboxDir)Sim\UnityShims.cs">
+      <Link>Linked\Sandbox\Sim\UnityShims.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Environment\DayNightClockLogic.cs">
+      <Link>Linked\Assets\DayNightClockLogic.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- The jobs core and Inventory core under test, linked read-only. -->
+  <ItemGroup>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\**\*.cs">
+      <Link>Linked\Jobs\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Inventory\**\*.cs">
+      <Link>Linked\Inventory\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Skills\**\*.cs">
+      <Link>Linked\Skills\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Random\**\*.cs">
+      <Link>Linked\Random\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- GuardObserverPolicy's awareness mapping uses the Unity-free perception enum. -->
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Perception\PerceptionEnums.cs">
+      <Link>Linked\Perception\PerceptionEnums.cs</Link>
+    </Compile>
+    <!-- SkillXpScales reads the Unity-free person stat keys. -->
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Population\PersonStatKeys.cs">
+      <Link>Linked\Population\PersonStatKeys.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+</Project>

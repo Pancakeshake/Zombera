@@ -1,0 +1,39 @@
+{
+  "name": "06-schedule-fatigue-3-days",
+  "description": "A DayShift worker over three game days: works 7-19, sleeps 22-6, fatigue stays in 0..1, never claims in Sleep, needs < 1 late in the shift.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 3600,
+  "startHour": 7,
+  "startDay": 1,
+  "stopWhenAllDone": false,
+  "leader": "Day",
+  "base": { "x": 100, "z": 100, "radius": 60 },
+  "workers": [
+    { "id": 1, "name": "Day", "saveKey": "day", "x": 100, "z": 100,
+      "priorities": [0,0,0,0,0,0,3,0,0,0],
+      "skills": { "crafting": 30 },
+      "schedule": "dayshift",
+      "startFatigue": 0 }
+  ],
+  "jobs": [
+    { "name": "C01", "typeId": "craft", "x": 108, "z": 100, "workAmount": 250 },
+    { "name": "C02", "typeId": "craft", "x": 112, "z": 104, "workAmount": 250 },
+    { "name": "C03", "typeId": "craft", "x": 112, "z": 96, "workAmount": 250 },
+    { "name": "C04", "typeId": "craft", "x": 108, "z": 92, "workAmount": 250 },
+    { "name": "C05", "typeId": "craft", "x": 104, "z": 108, "workAmount": 250 },
+    { "name": "C06", "typeId": "craft", "x": 96, "z": 108, "workAmount": 250 },
+    { "name": "C07", "typeId": "craft", "x": 92, "z": 104, "workAmount": 250 },
+    { "name": "C08", "typeId": "craft", "x": 88, "z": 100, "workAmount": 250 },
+    { "name": "C09", "typeId": "craft", "x": 92, "z": 96, "workAmount": 250 },
+    { "name": "C10", "typeId": "craft", "x": 96, "z": 92, "workAmount": 250 },
+    { "name": "C11", "typeId": "craft", "x": 120, "z": 100, "workAmount": 250 },
+    { "name": "C12", "typeId": "craft", "x": 100, "z": 80, "workAmount": 250 }
+  ],
+  "assertions": [
+    { "kind": "jobDone", "job": "C01" },
+    { "kind": "fatigueBetween", "worker": "Day", "min": 0, "max": 1 },
+    { "kind": "noClaimWhileSleeping", "worker": "Day" },
+    { "kind": "needsMultiplierBelow", "worker": "Day", "value": 0.95, "fromHour": 17, "toHour": 19 },
+    { "kind": "fatigueDropAtLeast", "worker": "Day", "value": 0.5, "fromSeconds": 750, "toSeconds": 1160 }
+  ]
+}

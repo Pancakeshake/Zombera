@@ -1,0 +1,30 @@
+{
+  "name": "11-multi-worker-landscape",
+  "description": "One 4-cell landscape job worked by 3 workers; workers retarget to the last free cell and the job completes.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 120,
+  "startHour": 12,
+  "stopWhenAllDone": true,
+  "leader": "L1",
+  "base": { "x": 94, "z": 94, "radius": 40 },
+  "workers": [
+    { "id": 1, "name": "L1", "saveKey": "l1", "x": 88, "z": 88,
+      "priorities": [0,0,0,0,0,3,0,0,0,0], "skills": { "landscaping": 30 } },
+    { "id": 2, "name": "L2", "saveKey": "l2", "x": 98, "z": 88,
+      "priorities": [0,0,0,0,0,3,0,0,0,0], "skills": { "landscaping": 30 } },
+    { "id": 3, "name": "L3", "saveKey": "l3", "x": 88, "z": 98,
+      "priorities": [0,0,0,0,0,3,0,0,0,0], "skills": { "landscaping": 30 } }
+  ],
+  "jobs": [
+    { "name": "Brush", "typeId": "landscape", "x": 94, "z": 94, "workAmount": 40, "maxWorkers": 3,
+      "outdoor": true,
+      "cells": [ { "x": 90, "z": 90 }, { "x": 98, "z": 90 }, { "x": 90, "z": 98 }, { "x": 98, "z": 98 } ] }
+  ],
+  "assertions": [
+    { "kind": "concurrentClaimsAtLeast", "job": "Brush", "value": 3 },
+    { "kind": "distinctWorkPointsAtLeast", "job": "Brush", "value": 4 },
+    { "kind": "counterAtLeast", "key": "landscape.retarget", "value": 1 },
+    { "kind": "counterAtLeast", "key": "landscape.cellDone", "value": 4 },
+    { "kind": "jobDone", "job": "Brush" }
+  ]
+}

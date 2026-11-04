@@ -1,0 +1,43 @@
+{
+  "name": "12-haul-stockpile",
+  "description": "Three haulers move 120 scrap from a spoil pile to base storage; reservations must never oversubscribe and everything is delivered exactly once.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 180,
+  "startHour": 12,
+  "stopWhenAllDone": true,
+  "leader": "H1",
+  "base": { "x": 100, "z": 100, "radius": 60 },
+  "inventory": {
+    "items": [
+      { "id": "scrap_metal", "tag": "Materials", "weightKg": 1.0, "maxStack": 999 }
+    ],
+    "stores": [
+      { "id": "spoil", "capacityKg": 5000, "x": 60, "z": 60,
+        "items": [ { "defId": "scrap_metal", "quantity": 120 } ] },
+      { "id": "depot", "capacityKg": 5000, "x": 100, "z": 100 }
+    ]
+  },
+  "workers": [
+    { "id": 1, "name": "H1", "saveKey": "h1", "x": 58, "z": 58, "carryKg": 45,
+      "priorities": [0,0,0,0,0,0,0,0,2,0], "skills": { "strength": 50 } },
+    { "id": 2, "name": "H2", "saveKey": "h2", "x": 62, "z": 58, "carryKg": 45,
+      "priorities": [0,0,0,0,0,0,0,0,2,0], "skills": { "strength": 50 } },
+    { "id": 3, "name": "H3", "saveKey": "h3", "x": 58, "z": 62, "carryKg": 45,
+      "priorities": [0,0,0,0,0,0,0,0,2,0], "skills": { "strength": 50 } }
+  ],
+  "jobs": [
+    { "name": "Haul", "typeId": "haul", "x": 60, "z": 60, "radius": 1.5, "maxWorkers": 3,
+      "defId": "scrap_metal", "quantity": 120, "sourceStore": "spoil",
+      "destinationStore": "depot", "filterTag": "Materials" }
+  ],
+  "assertions": [
+    { "kind": "claimCount", "job": "Haul", "count": 3 },
+    { "kind": "concurrentClaimsAtLeast", "job": "Haul", "value": 3 },
+    { "kind": "jobDone", "job": "Haul" },
+    { "kind": "storeQuantity", "key": "spoil:scrap_metal", "value": 0 },
+    { "kind": "storeQuantity", "key": "depot:scrap_metal", "value": 120 },
+    { "kind": "storeQuantity", "key": "bag:1:scrap_metal", "value": 0 },
+    { "kind": "storeQuantity", "key": "bag:2:scrap_metal", "value": 0 },
+    { "kind": "storeQuantity", "key": "bag:3:scrap_metal", "value": 0 }
+  ]
+}

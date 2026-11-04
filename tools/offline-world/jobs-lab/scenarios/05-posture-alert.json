@@ -1,0 +1,45 @@
+{
+  "name": "05-posture-alert",
+  "description": "A guard raises Alert: every non-guard/medic claim is KEPT, progress and the no-progress timer stop, no PosturePause interrupt is raised; after one game-hour it decays to Wary and the same claims resume.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 130,
+  "startHour": 12,
+  "leader": "Builder",
+  "base": { "x": 100, "z": 100, "radius": 60 },
+  "workers": [
+    { "id": 1, "name": "Guard", "saveKey": "guard", "x": 100, "z": 100,
+      "priorities": [2,0,0,0,0,0,0,0,0,0], "skills": { "vigilance": 20 } },
+    { "id": 2, "name": "Medic", "saveKey": "medic", "x": 90, "z": 100,
+      "priorities": [0,0,2,0,0,0,0,0,0,0], "skills": { "medical": 30 } },
+    { "id": 3, "name": "Builder", "saveKey": "builder", "x": 110, "z": 100,
+      "priorities": [0,0,0,2,0,0,0,0,0,0], "skills": { "engineering": 30 } },
+    { "id": 4, "name": "Crafter", "saveKey": "crafter", "x": 100, "z": 90,
+      "priorities": [0,0,0,0,0,0,2,0,0,0], "skills": { "crafting": 30 } },
+    { "id": 5, "name": "Landscaper", "saveKey": "landscaper", "x": 120, "z": 100,
+      "priorities": [0,0,0,0,0,2,0,0,0,0], "skills": { "landscaping": 30 } }
+  ],
+  "jobs": [
+    { "name": "Post", "typeId": "guard", "x": 105, "z": 100, "workAmount": 0, "repeat": true },
+    { "name": "Treat", "typeId": "treat", "x": 90, "z": 104, "workAmount": 200 },
+    { "name": "Build", "typeId": "build", "x": 110, "z": 106, "workAmount": 200, "outdoor": true },
+    { "name": "Craft", "typeId": "craft", "x": 100, "z": 86, "workAmount": 200 },
+    { "name": "Land", "typeId": "landscape", "x": 120, "z": 106, "workAmount": 200, "outdoor": true }
+  ],
+  "steps": [
+    { "atSeconds": 15.0, "kind": "raisePosture", "posture": "Alert", "reason": "guard spotted a hostile" }
+  ],
+  "assertions": [
+    { "kind": "counterEquals", "key": "interrupt.PosturePause", "value": 0 },
+    { "kind": "claimCount", "job": "Post", "count": 1 },
+    { "kind": "claimCount", "job": "Treat", "count": 1 },
+    { "kind": "claimCount", "job": "Build", "count": 1 },
+    { "kind": "claimCount", "job": "Craft", "count": 1 },
+    { "kind": "claimCount", "job": "Land", "count": 1 },
+    { "kind": "progressUnchanged", "job": "Build", "fromSeconds": 16, "toSeconds": 64 },
+    { "kind": "progressUnchanged", "job": "Craft", "fromSeconds": 16, "toSeconds": 64 },
+    { "kind": "progressUnchanged", "job": "Land", "fromSeconds": 16, "toSeconds": 64 },
+    { "kind": "postureAtLeastAfter", "atSeconds": 66, "posture": "Wary" },
+    { "kind": "progressAtLeastAt", "job": "Build", "atSeconds": 120, "value": 0.3 },
+    { "kind": "progressAtLeastAt", "job": "Craft", "atSeconds": 120, "value": 0.3 }
+  ]
+}

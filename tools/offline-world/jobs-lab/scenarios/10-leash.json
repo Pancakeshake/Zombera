@@ -1,0 +1,29 @@
+{
+  "name": "10-leash",
+  "description": "A Base-leashed worker never claims a job 80 m out; an Anywhere worker with the same start does.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 120,
+  "startHour": 12,
+  "base": { "x": 100, "z": 100, "radius": 60 },
+  "workers": [
+    { "id": 1, "name": "BaseWorker", "saveKey": "baseworker", "x": 100, "z": 100,
+      "priorities": [0,0,0,0,0,0,2,0,0,0], "skills": { "crafting": 20 },
+      "leash": "Base", "columns": ["craft"] },
+    { "id": 2, "name": "FreeWorker", "saveKey": "freeworker", "x": 100, "z": 100,
+      "priorities": [0,0,0,2,0,0,0,0,0,0], "skills": { "engineering": 20 },
+      "leash": "Anywhere", "columns": ["construct"] }
+  ],
+  "jobs": [
+    { "name": "NearCraft", "typeId": "craft", "x": 100, "z": 145, "workAmount": 10 },
+    { "name": "FarCraft", "typeId": "craft", "x": 100, "z": 180, "workAmount": 10 },
+    { "name": "FarBuild", "typeId": "build", "x": 100, "z": 180, "workAmount": 10 }
+  ],
+  "assertions": [
+    { "kind": "firstClaim", "worker": "BaseWorker", "job": "NearCraft" },
+    { "kind": "neverClaimedJob", "worker": "BaseWorker", "job": "FarCraft" },
+    { "kind": "jobDone", "job": "NearCraft" },
+    { "kind": "jobState", "job": "FarCraft", "state": "Posted" },
+    { "kind": "firstClaim", "worker": "FreeWorker", "job": "FarBuild" },
+    { "kind": "jobDone", "job": "FarBuild" }
+  ]
+}

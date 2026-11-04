@@ -1,0 +1,51 @@
+{
+  "name": "15-guard-patrol-watch",
+  "description": "A guard and a patroller stand watch through a noise raise, an Alert, its decay and a clock jump. The guard keeps the post; the Alert pauses the builder and the patrol (only Guard and Medic keep working) while KEEPING their claims and raising no PosturePause; the jump does not decay the posture by itself.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 125,
+  "startHour": 12,
+  "leader": "Guard",
+  "base": { "x": 100, "z": 100, "radius": 60 },
+  "workers": [
+    { "id": 1, "name": "Guard", "saveKey": "guard", "x": 108, "z": 100,
+      "priorities": [2,0,0,0,0,0,0,0,0,0], "skills": { "vigilance": 20 } },
+    { "id": 2, "name": "Patrol", "saveKey": "patrol", "x": 78, "z": 100,
+      "priorities": [0,2,0,0,0,0,0,0,0,0], "skills": { "vigilance": 20 } },
+    { "id": 3, "name": "Builder", "saveKey": "builder", "x": 100, "z": 100,
+      "priorities": [0,0,0,2,0,0,0,0,0,0], "skills": { "engineering": 30 } }
+  ],
+  "jobs": [
+    { "name": "Post", "typeId": "guard", "x": 110, "z": 100, "radius": 2.5, "facing": 90,
+      "workAmount": 0, "repeat": true, "maxWorkers": 1 },
+    { "name": "Route", "typeId": "patrol", "x": 80, "z": 100,
+      "workAmount": 0, "repeat": true, "maxWorkers": 1, "closed": false,
+      "cells": [
+        { "x": 80, "z": 100, "dwell": 1 },
+        { "x": 80, "z": 110, "dwell": 1 },
+        { "x": 90, "z": 110, "dwell": 1 }
+      ] },
+    { "name": "Build", "typeId": "build", "x": 100, "z": 108, "workAmount": 400, "outdoor": true }
+  ],
+  "steps": [
+    { "atSeconds": 2.0, "kind": "reportNoise", "reason": "a crate falls over" },
+    { "atSeconds": 10.0, "kind": "reportSpotted", "awareness": "Alerted", "worker": "Guard",
+      "x": 112, "z": 100, "reason": "hostile on the fence line" },
+    { "atSeconds": 20.0, "kind": "clockJump", "hours": 0.6 }
+  ],
+  "assertions": [
+    { "kind": "postureAtLeastAfter", "atSeconds": 3, "posture": "Wary" },
+    { "kind": "postureAtLeastAfter", "atSeconds": 10.5, "posture": "Alert" },
+    { "kind": "postureAtLeastAfter", "atSeconds": 20.5, "posture": "Alert" },
+    { "kind": "postureAtLeastAfter", "atSeconds": 35, "posture": "Wary" },
+    { "kind": "postureAtLeastAfter", "atSeconds": 90, "posture": "Calm" },
+    { "kind": "firstClaim", "worker": "Guard", "job": "Post" },
+    { "kind": "firstClaim", "worker": "Patrol", "job": "Route" },
+    { "kind": "claimCount", "job": "Post", "count": 1 },
+    { "kind": "counterEquals", "key": "interrupt.PosturePause", "value": 0 },
+    { "kind": "claimCount", "job": "Build", "count": 1 },
+    { "kind": "progressUnchanged", "job": "Build", "fromSeconds": 11, "toSeconds": 28 },
+    { "kind": "progressAtLeastAt", "job": "Build", "atSeconds": 120, "value": 0.1 },
+    { "kind": "jobState", "job": "Post", "state": "Reserved" },
+    { "kind": "jobState", "job": "Route", "state": "Reserved" }
+  ]
+}

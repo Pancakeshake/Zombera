@@ -1,0 +1,19 @@
+{
+  "name": "02-reservation-race",
+  "description": "Two free workers and one MaxWorkers=1 job: exactly one claim is ever created.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 8,
+  "startHour": 12,
+  "workers": [
+    { "id": 1, "name": "A", "saveKey": "a", "x": 100, "z": 100, "priorities": [0,0,0,0,0,0,2,0,0,0] },
+    { "id": 2, "name": "B", "saveKey": "b", "x": 100, "z": 101, "priorities": [0,0,0,0,0,0,2,0,0,0] }
+  ],
+  "jobs": [
+    { "name": "J", "typeId": "craft", "x": 105, "z": 100, "workAmount": 20, "maxWorkers": 1 }
+  ],
+  "assertions": [
+    { "kind": "claimCount", "job": "J", "count": 1 },
+    { "kind": "firstClaim", "worker": "A", "job": "J" },
+    { "kind": "neverClaimed", "worker": "B" }
+  ]
+}

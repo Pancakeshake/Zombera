@@ -1,0 +1,38 @@
+{
+  "name": "08-save-round-trip",
+  "description": "Capture mid-run, restore into a fresh board and re-post owners: the final Done set and total progress equal an uninterrupted run.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 400,
+  "startHour": 10,
+  "stopWhenAllDone": true,
+  "leader": "A",
+  "base": { "x": 100, "z": 100, "radius": 60 },
+  "roundTrip": { "captureAtSeconds": 30 },
+  "workers": [
+    { "id": 1, "name": "A", "saveKey": "a", "x": 96, "z": 100,
+      "priorities": [3,3,3,3,3,3,3,3,3,3], "skills": { "vigilance": 20, "medical": 15, "engineering": 25, "landscaping": 20, "crafting": 20, "strength": 20, "scavenging": 20 } },
+    { "id": 2, "name": "B", "saveKey": "b", "x": 104, "z": 100,
+      "priorities": [3,3,3,3,3,3,3,3,3,3], "skills": { "vigilance": 20, "medical": 15, "engineering": 25, "landscaping": 20, "crafting": 20, "strength": 20, "scavenging": 20 } },
+    { "id": 3, "name": "C", "saveKey": "c", "x": 100, "z": 104,
+      "priorities": [3,3,3,3,3,3,3,3,3,3], "skills": { "vigilance": 20, "medical": 15, "engineering": 25, "landscaping": 20, "crafting": 20, "strength": 20, "scavenging": 20 } }
+  ],
+  "jobs": [
+    { "name": "J01", "typeId": "build", "x": 108, "z": 100, "workAmount": 40, "ownerKind": "Structure", "ownerId": 101 },
+    { "name": "J02", "typeId": "repair", "x": 92, "z": 100, "workAmount": 40, "ownerKind": "Structure", "ownerId": 102 },
+    { "name": "J03", "typeId": "landscape", "x": 100, "z": 108, "workAmount": 40, "ownerKind": "BrushOp", "ownerId": 103 },
+    { "name": "J04", "typeId": "craft", "x": 100, "z": 92, "workAmount": 40, "ownerKind": "Bill", "ownerId": 104 },
+    { "name": "J05", "typeId": "cook", "x": 110, "z": 108, "workAmount": 40, "ownerKind": "Bill", "ownerId": 105 },
+    { "name": "J06", "typeId": "haul", "x": 90, "z": 108, "workAmount": 40, "ownerKind": "Container", "ownerId": 106 },
+    { "name": "J07", "typeId": "loot", "x": 110, "z": 92, "workAmount": 40, "ownerKind": "Container", "ownerId": 107 },
+    { "name": "J08", "typeId": "treat", "x": 90, "z": 92, "workAmount": 40, "ownerKind": "Structure", "ownerId": 108 },
+    { "name": "J09", "typeId": "build", "x": 120, "z": 100, "workAmount": 40, "ownerKind": "Structure", "ownerId": 109 },
+    { "name": "J10", "typeId": "craft", "x": 80, "z": 100, "workAmount": 40, "ownerKind": "Bill", "ownerId": 110 },
+    { "name": "J11", "typeId": "patrol", "x": 100, "z": 120, "workAmount": 40, "ownerKind": "Board", "ownerId": 0 },
+    { "name": "J12", "typeId": "guard", "x": 100, "z": 80, "workAmount": 40, "ownerKind": "Board", "ownerId": 0 }
+  ],
+  "assertions": [
+    { "kind": "counterAtLeast", "key": "roundtrip.restored", "value": 1 },
+    { "kind": "matchesUninterruptedRun" },
+    { "kind": "allNonStandingDone" }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "name": "09-legacy-migration",
+  "description": "A six-column 1-9 legacy row migrates to the v1 grid, then the run claims in the migrated priority order.",
+  "dtSeconds": 0.5,
+  "maxSeconds": 120,
+  "startHour": 12,
+  "stopWhenAllDone": true,
+  "workers": [
+    { "id": 1, "name": "Legacy", "saveKey": "legacy", "x": 100, "z": 100,
+      "legacyNames": ["Looting", "Mining", "Building", "Guarding", "Cooking", "Crafting"],
+      "legacyPriorities": [7, 3, 2, 9, 5, 1],
+      "skills": { "scavenging": 25, "landscaping": 20, "engineering": 20, "vigilance": 20, "cooking": 20, "crafting": 30 } }
+  ],
+  "jobs": [
+    { "name": "K1", "typeId": "craft", "x": 105, "z": 100, "workAmount": 10 },
+    { "name": "B1", "typeId": "build", "x": 100, "z": 110, "workAmount": 10 },
+    { "name": "L1", "typeId": "landscape", "x": 100, "z": 97, "workAmount": 10 },
+    { "name": "C1", "typeId": "cook", "x": 108, "z": 100, "workAmount": 10 },
+    { "name": "G1", "typeId": "guard", "x": 104, "z": 100, "workAmount": 10 },
+    { "name": "S1", "typeId": "loot", "x": 100, "z": 106, "workAmount": 10 },
+    { "name": "M1", "typeId": "treat", "x": 96, "z": 100, "workAmount": 0, "repeat": true }
+  ],
+  "assertions": [
+    { "kind": "profilePriority", "worker": "Legacy", "key": "scavenge", "value": 4 },
+    { "kind": "profilePriority", "worker": "Legacy", "key": "landscape", "value": 2 },
+    { "kind": "profilePriority", "worker": "Legacy", "key": "construct", "value": 1 },
+    { "kind": "profilePriority", "worker": "Legacy", "key": "guard", "value": 4 },
+    { "kind": "profilePriority", "worker": "Legacy", "key": "cook", "value": 3 },
+    { "kind": "profilePriority", "worker": "Legacy", "key": "craft", "value": 1 },
+    { "kind": "profilePriority", "worker": "Legacy", "key": "medic", "value": 0 },
+    { "kind": "profilePlayerSet", "worker": "Legacy", "key": "construct", "value": 1 },
+    { "kind": "profilePlayerSet", "worker": "Legacy", "key": "craft", "value": 1 },
+    { "kind": "claimOrder", "worker": "Legacy", "jobs": ["K1", "B1", "L1", "C1", "G1", "S1"] },
+    { "kind": "neverClaimedJob", "worker": "Legacy", "job": "M1" },
+    { "kind": "allNonStandingDone" }
+  ]
+}
