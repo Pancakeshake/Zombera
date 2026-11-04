@@ -8,7 +8,9 @@
 // SHAPE. Same as NavMeshTileCacheBuildCheck: an IPreprocessBuildWithReport that collects every
 // problem, names them, and throws ONE BuildFailedException ending with the exact fix to run. The
 // decision is NOT here: FirearmLayerCheck (namespace Zombera.Editor, no UnityEngine/UnityEditor)
-// decides what the measured facts mean and runs under the offline NUnitLite host.
+// decides what the measured facts mean and runs under the offline NUnitLite host. The 'Firearm' layer
+// no longer has to be last: layers after it are measured here and allowed only when they are
+// finger-only (a humanoid mask with only LeftFingers/RightFingers and no transform paths).
 //
 // READ-ONLY. Nothing here writes an asset, creates a layer or saves anything. Assets are loaded only
 // when the build starts, or once when the play-start check actually runs in play mode - never on a
@@ -85,13 +87,21 @@ namespace Zombera.Editor
             var layers = controller.layers;
             var layerNames = new List<string>(layers.Length);
             var maskAssigned = false;
+            var firearmIndex = -1;
             for (var i = 0; i < layers.Length; i++)
             {
                 layerNames.Add(layers[i].name);
                 if (string.Equals(layers[i].name, FirearmLayerCheck.LayerName, StringComparison.Ordinal))
                 {
                     maskAssigned = layers[i].avatarMask != null;
+                    firearmIndex = i;
                 }
+            }
+
+            var layersAfterFirearm = new List<FirearmLayerMaskFacts>(layers.Length);
+            for (var i = firearmIndex + 1; i < layers.Length; i++)
+            {
+                layersAfterFirearm.Add(ReadMaskFacts(layers[i]));
             }
 
             var parameters = new List<FirearmAnimatorParameter>(controller.parameters.Length);
@@ -108,7 +118,35 @@ namespace Zombera.Editor
                           "; treating the mask as missing.";
             }
 
-            return FirearmLayerCheck.Evaluate(true, mask != null, layerNames, parameters, maskAssigned);
+            return FirearmLayerCheck.Evaluate(
+                true, mask != null, layerNames, parameters, maskAssigned, layersAfterFirearm);
+        }
+
+        /// <summary>
+        ///     Measures one layer's AvatarMask for the pure check: has a mask, every active humanoid body
+        ///     part below LastBodyPart, and how many transform paths are active. Read-only.
+        /// </summary>
+        private static FirearmLayerMaskFacts ReadMaskFacts(AnimatorControllerLayer layer)
+        {
+            var mask = layer.avatarMask;
+            if (mask == null)
+            {
+                return new FirearmLayerMaskFacts(layer.name, false, Array.Empty<int>(), 0);
+            }
+
+            var activeParts = new List<int>(4);
+            for (var part = 0; part < AvatarMaskBodyParts.LastBodyPart; part++)
+            {
+                if (mask.GetHumanoidBodyPartActive((AvatarMaskBodyPart)part)) { activeParts.Add(part); }
+            }
+
+            var activeTransformPaths = 0;
+            for (var i = 0; i < mask.transformCount; i++)
+            {
+                if (mask.GetTransformActive(i)) { activeTransformPaths++; }
+            }
+
+            return new FirearmLayerMaskFacts(layer.name, true, activeParts.ToArray(), activeTransformPaths);
         }
 
         private static FirearmAnimatorParameterType ToKind(AnimatorControllerParameterType type)
