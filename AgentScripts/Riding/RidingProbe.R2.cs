@@ -17,6 +17,7 @@ namespace AgentScripts
         private const int ShotWidth = 1600;
         private const int ShotHeight = 900;
         private const float ShotDistance = 4f;
+        private const float SideShotClearance = 1.2f;
         private const float ReachStandOff = 1.5f;
 
         /// <summary>Selects the main character and acquires direct control, as the vehicle probe does.</summary>
@@ -80,10 +81,12 @@ namespace AgentScripts
                 : root.position - (root.right * ShotDistance) + (Vector3.up * 1.6f);
             var aim = root.position + (Vector3.up * 1.5f);
             var path = Path.Combine(ShotDirectory, fileStem + ".png");
-            return RenderShot(eye, aim, path);
+            // The barrel's near side is about 0.6 m from the horse's centre; anything closer to the camera is foreground.
+            var nearClip = behind ? 0.1f : ShotDistance - SideShotClearance;
+            return RenderShot(eye, aim, path, nearClip);
         }
 
-        private static string RenderShot(Vector3 eye, Vector3 aim, string path)
+        private static string RenderShot(Vector3 eye, Vector3 aim, string path, float nearClip)
         {
             var cameraObject = new GameObject("~RidingShotCamera");
             var target = new RenderTexture(ShotWidth, ShotHeight, 24, RenderTextureFormat.ARGB32);
@@ -93,7 +96,7 @@ namespace AgentScripts
                 camera.transform.position = eye;
                 camera.transform.LookAt(aim);
                 camera.fieldOfView = 40f;
-                camera.nearClipPlane = 0.1f;
+                camera.nearClipPlane = nearClip;
                 camera.targetTexture = target;
                 camera.Render();
                 camera.targetTexture = null;

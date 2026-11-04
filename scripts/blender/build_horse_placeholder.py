@@ -25,7 +25,7 @@ import json
 import math
 import os
 import sys
-from mathutils import Euler, Matrix, Vector
+from mathutils import Euler, Matrix, Quaternion, Vector
 
 TAU = math.pi * 2.0
 FPS = 30
@@ -42,13 +42,22 @@ LEG_LOWER = 0.40
 LEG_HOOF = 0.04
 FRONT_Y = 0.65
 REAR_Y = -0.65
-LEG_X = 0.32
+LEG_X = 0.22
 
 SADDLE_WORLD = Vector((0.0, -0.10, 1.56))
-STIRRUP_L = Vector((-0.42, -0.10, 0.91))
-STIRRUP_R = Vector((0.42, -0.10, 0.91))
+STIRRUP_L = Vector((-0.52, -0.10, 0.91))
+STIRRUP_R = Vector((0.52, -0.10, 0.91))
 REIN_L = Vector((-0.18, 0.35, 1.71))
 REIN_R = Vector((0.18, 0.35, 1.71))
+
+# Unity's forward is Blender -Y and the rig is authored facing +Y.
+HORSE_YAW = Matrix.Rotation(math.pi, 4, "Z")
+
+# Authored in the rig's +Y-facing frame; HORSE_YAW makes it identity in file space under -Z.
+TACK_BASIS = Matrix(((-1.0, 0.0, 0.0, 0.0),
+                     (0.0, 0.0, 1.0, 0.0),
+                     (0.0, 1.0, 0.0, 0.0),
+                     (0.0, 0.0, 0.0, 1.0)))
 
 PALETTE = [
     (0.42, 0.22, 0.09, 1.0),   # bay coat
@@ -196,7 +205,8 @@ def body_rings():
         t = i / sections
         y = -BODY_LENGTH * 0.5 + BODY_LENGTH * t
         swell = math.sin(math.pi * t)
-        rx = 0.25 + 0.11 * (swell ** 0.65)
+        # 0.27 m is the widest half-width: the seated rider's thigh and knee must clear the barrel.
+        rx = 0.25 + 0.02 * (swell ** 0.65)
         rz = 0.33 + 0.07 * (swell ** 1.2)
         cz = BODY_CENTRE_Z - 0.02 * math.sin(math.pi * t)
         rings.append(ellipse_ring((0.0, y, cz), rx, rz, segments))
@@ -340,11 +350,12 @@ def build_horse_mesh(material):
         ring = ellipse_ring((0.0, y, 1.535), rx, rz, 16)
         saddle_rings.append(ring)
     b.loft(saddle_rings, 2, cap_start=True, cap_end=True)
-    b.add_box((0.0, -0.10, 1.50), (0.56, 0.52, 0.035), 2)
+    # The slab spans both stirrup straps (x +/-0.50), so they still hang from the saddle.
+    b.add_box((0.0, -0.10, 1.50), (1.07, 0.52, 0.035), 2)
     b.end()
 
     b.begin("StirrupStraps")
-    for side_x in (-0.40, 0.40):
+    for side_x in (-0.50, 0.50):
         b.add_box((side_x, -0.10, 1.18), (0.035, 0.035, 0.68), 2)
         b.add_box((side_x, -0.10, 0.84), (0.13, 0.045, 0.035), 3)
         b.add_box((side_x, -0.10, 0.76), (0.10, 0.040, 0.035), 3)
@@ -506,7 +517,8 @@ def make_tack(arm):
         empty.parent = arm
         empty.parent_type = "BONE"
         empty.parent_bone = bone_name
-        empty.matrix_world = Matrix.Translation(position)
+        # Authored in the rig's +Y-facing frame; HORSE_YAW then makes it identity in the -Z file.
+        empty.matrix_world = Matrix.Translation(position) @ TACK_BASIS
         empty["tack_position"] = list(position)
         empty["tack_bone"] = bone_name
         tack[name] = empty
@@ -681,6 +693,50 @@ def hoof_ranges(builder):
         key = "Leg_%s_Hoof" % leg
         ranges[leg] = builder.parts.get(key, (0, 0))
     return ranges
+
+
+BARREL_Z_SAMPLES = (1.50, 1.40, 1.30, 1.20, 1.10, 1.00)
+
+
+def body_ring_points(obj, builder, target_y):
+    """Body vertices of the shell ring nearest target_y; the two cap centres appended by loft are skipped."""
+    start, end = builder.parts.get("Body", (0, 0))
+    if end - start <= 3:
+        return None
+    rings = {}
+    for index in range(start, end - 2):
+        co = obj.data.vertices[index].co
+        rings.setdefault(round(co.y, 6), []).append((co.x, co.z))
+    if not rings:
+        return None
+    nearest = min(rings, key=lambda y: abs(y - target_y))
+    return rings[nearest]
+
+
+def ring_half_width(points, z):
+    """Half-width where z cuts one ring's polygon, interpolated between its left and right vertices."""
+    widths = []
+    for sign in (1.0, -1.0):
+        side = sorted((vertex_z, abs(x)) for x, vertex_z in points if x * sign > 0.0)
+        for (z0, w0), (z1, w1) in zip(side, side[1:]):
+            if z0 <= z <= z1 and z1 > z0:
+                widths.append(w0 + (w1 - w0) * (z - z0) / (z1 - z0))
+                break
+    if not widths:
+        return None
+    return sum(widths) / len(widths)
+
+
+def barrel_half_widths(obj, builder, target_y=-0.10):
+    """Measured barrel half-widths at BARREL_Z_SAMPLES, from the Body mesh, not from the ring constants."""
+    points = body_ring_points(obj, builder, target_y)
+    if points is None:
+        return [{"z": z, "half_width": None} for z in BARREL_Z_SAMPLES]
+    measured = []
+    for z in BARREL_Z_SAMPLES:
+        width = ring_half_width(points, z)
+        measured.append({"z": z, "half_width": None if width is None else round(width, 6)})
+    return measured
 
 
 def action_curve(action, data_path, index):
@@ -862,6 +918,7 @@ def inspect_import(armature):
             "scale": [round(value, 6) for value in matrix.to_scale()],
             "rotation_euler_degrees": [round(math.degrees(value), 4)
                                        for value in matrix.to_euler("XYZ")],
+            "rotation_quaternion": [round(value, 6) for value in matrix.to_quaternion()],
         }
 
     actions = {}
@@ -957,7 +1014,8 @@ def render_previews(out_dir, armature):
                        (centre.x, centre.y, 0.98))
     render_still(os.path.join(out_dir, "preview_side.png"), side, scene, 0)
 
-    front = make_camera("PreviewFront", (centre.x, centre.y + max(4.0, length * 2.0), 1.05),
+    # HORSE_YAW turns the rig to face Blender -Y, so the face is on the -Y side.
+    front = make_camera("PreviewFront", (centre.x, centre.y - max(4.0, length * 2.0), 1.05),
                         (centre.x, centre.y, 0.98))
     render_still(os.path.join(out_dir, "preview_front.png"), front, scene, 0)
 
@@ -1034,6 +1092,9 @@ def main():
     scene.frame_set(0)
     bpy.context.view_layer.update()
 
+    armature.matrix_world = HORSE_YAW @ armature.matrix_world
+    bpy.context.view_layer.update()
+
     fbx_path = os.path.join(out_dir, "Horse_Placeholder.fbx")
     export_fbx(fbx_path, [armature, mesh_obj] + list(
         obj for obj in bpy.data.objects if obj.type == "EMPTY" and obj.name in
@@ -1043,10 +1104,12 @@ def main():
     bones = len(armature.data.bones)
     vertex_count = len(mesh_obj.data.vertices)
     material_name = material.name
+    barrel_widths = barrel_half_widths(mesh_obj, builder)
 
     # Re-import the exported FBX into an empty scene and inspect the round trip.
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.fbx(filepath=fbx_path)
+    bpy.ops.import_scene.fbx(filepath=fbx_path, use_manual_orientation=True,
+                             axis_forward="-Z", axis_up="Y")
     imported_armature = next((obj for obj in bpy.data.objects if obj.type == "ARMATURE"), None)
     imported = inspect_import(imported_armature)
 
@@ -1056,15 +1119,18 @@ def main():
     if imported["armature_object_scale"] is not None and any(
             abs(scale - 1.0) > 0.01 for scale in imported["armature_object_scale"]):
         warnings.append("imported armature object scale is not 1")
+    expected_tack_rotation = (HORSE_YAW @ TACK_BASIS).to_quaternion()
     for name, entry in imported["tack"].items():
         if entry.get("missing"):
             warnings.append("tack %s missing after import" % name)
             continue
         if any(abs(scale - 1.0) > 0.01 for scale in entry["scale"]):
             warnings.append("tack %s world scale is not 1" % name)
-        if any(abs(math.radians(value)) > math.radians(1.0)
-               for value in entry["rotation_euler_degrees"]):
-            warnings.append("tack %s world rotation is not identity" % name)
+        actual = Quaternion(entry["rotation_quaternion"]).normalized()
+        difference = math.degrees(expected_tack_rotation.rotation_difference(actual).angle)
+        if difference > 1.0:
+            warnings.append("tack %s world rotation is %.2f deg from HORSE_YAW @ TACK_BASIS"
+                            % (name, difference))
 
     report = {
         "model": {
@@ -1074,6 +1140,7 @@ def main():
             "triangles": tris,
             "bones": bones,
             "material": material_name,
+            "barrel_half_width_at_saddle": barrel_widths,
             "weight_sums": {
                 "count": skinning["weighted_vertices"],
                 "min": round(skinning["min_sum"], 6),

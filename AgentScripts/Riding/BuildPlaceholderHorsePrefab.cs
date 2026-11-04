@@ -25,6 +25,8 @@ public static class BuildPlaceholderHorsePrefab
     private const string StirrupRightNode = "Stirrup_R";
     private const string ReinLeftNode = "Rein_L";
     private const string ReinRightNode = "Rein_R";
+    private const string HeadNode = "Head";
+    private const string HipsNode = "Hips";
 
     private const string IdleClipName = "Idle";
     private const string WalkClipName = "Walk";
@@ -64,30 +66,47 @@ public static class BuildPlaceholderHorsePrefab
             return;
         }
 
-        var missing = new List<string>();
-        var rideable = prefab.GetComponent<RideableHorse>();
-        var gait = prefab.GetComponent<HorseGaitPlayer>();
-        var audio = prefab.GetComponent<HorseAudio>();
-        if (rideable == null) missing.Add("RideableHorse");
-        if (gait == null) missing.Add("HorseGaitPlayer");
-        if (audio == null) missing.Add("HorseAudio");
-        if (rideable != null)
-        {
-            CollectMissing(rideable, missing);
-            CollectBadTack(rideable, prefab.transform, missing);
-        }
-        CollectMissingShotCollider(prefab, missing);
-        if (gait != null) CollectMissing(gait, missing);
-        if (audio != null) CollectMissing(audio, missing);
-        if (Resources.Load<GameObject>(ResourceName) == null) missing.Add("Resources " + ResourceName);
+        Report("prefab components, tack transforms and gait clips wired", prefab, true);
+    }
 
-        if (missing.Count > 0)
+    /// <summary>One verdict path for Verify and both build modes; PASS is never printed without the checks.</summary>
+    private static void Report(string context, GameObject root, bool checkComponents)
+    {
+        var failures = new List<string>();
+        if (root == null)
         {
-            Debug.LogError("[Riding] VERIFY FAIL: " + string.Join(", ", missing));
+            failures.Add("prefab root");
+        }
+        else
+        {
+            if (checkComponents) CollectComponentFailures(root, failures);
+            CollectBadTack(root.transform, failures);
+            if (checkComponents && Resources.Load<GameObject>(ResourceName) == null)
+                failures.Add("Resources " + ResourceName);
+        }
+
+        if (failures.Count > 0)
+        {
+            Debug.LogError("[Riding] VERIFY FAIL: " + string.Join(", ", failures));
             return;
         }
 
-        Debug.Log("VERIFY PASS [BuildPlaceholderHorsePrefab] prefab components, tack transforms and gait clips wired");
+        Debug.Log("VERIFY PASS [BuildPlaceholderHorsePrefab] " + context);
+    }
+
+    private static void CollectComponentFailures(GameObject prefab, List<string> failures)
+    {
+        var rideable = prefab.GetComponent<RideableHorse>();
+        var gait = prefab.GetComponent<HorseGaitPlayer>();
+        var audio = prefab.GetComponent<HorseAudio>();
+        if (rideable == null) failures.Add("RideableHorse");
+        if (gait == null) failures.Add("HorseGaitPlayer");
+        if (audio == null) failures.Add("HorseAudio");
+        if (prefab.GetComponent<Animator>() == null) failures.Add("Animator");
+        if (rideable != null) CollectMissing(rideable, failures);
+        CollectMissingShotCollider(prefab, failures);
+        if (gait != null) CollectMissing(gait, failures);
+        if (audio != null) CollectMissing(audio, failures);
     }
 
     private static void Build(bool dryRun)
@@ -112,7 +131,7 @@ public static class BuildPlaceholderHorsePrefab
             {
                 var report = Describe(probe);
                 Debug.Log("[Riding] DRY RUN — writes nothing. " + report);
-                Debug.Log("VERIFY PASS [BuildPlaceholderHorsePrefab] dry run: " + report);
+                Report("dry run: " + report, probe, false);
             }
             finally
             {
@@ -136,7 +155,8 @@ public static class BuildPlaceholderHorsePrefab
             EnsureAssetFolder(ResourcesFolder);
             var saved = PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
             if (saved != null) AssetDatabase.SaveAssetIfDirty(saved);
-            Debug.Log("VERIFY PASS [BuildPlaceholderHorsePrefab] " + Describe(saved != null ? saved : root));
+            var built = saved != null ? saved : root;
+            Report("built " + PrefabPath + " — " + Describe(built), built, true);
         }
         finally
         {
@@ -172,6 +192,9 @@ public static class BuildPlaceholderHorsePrefab
         if (gait == null) gait = root.AddComponent<HorseGaitPlayer>();
         var audio = root.GetComponent<HorseAudio>();
         if (audio == null) audio = root.AddComponent<HorseAudio>();
+        var animator = root.GetComponent<Animator>();
+        if (animator == null) animator = root.AddComponent<Animator>();
+        animator.applyRootMotion = false;
 
         AddShotCollider(root, rideable);
 
@@ -191,6 +214,7 @@ public static class BuildPlaceholderHorsePrefab
         SetClip(gaitSo, "_trotClip", FindClip(clips, TrotClipName));
         SetClip(gaitSo, "_canterClip", FindClip(clips, CanterClipName));
         SetClip(gaitSo, "_gallopClip", FindClip(clips, GallopClipName));
+        SetClip(gaitSo, "_animator", animator);
         gaitSo.ApplyModifiedPropertiesWithoutUndo();
 
         var audioSo = new SerializedObject(audio);
@@ -221,6 +245,7 @@ public static class BuildPlaceholderHorsePrefab
         CollectMissing(so, "_trotClip", missing);
         CollectMissing(so, "_canterClip", missing);
         CollectMissing(so, "_gallopClip", missing);
+        CollectMissing(so, "_animator", missing);
     }
 
     private static void CollectMissing(HorseAudio audio, List<string> missing)
@@ -286,26 +311,91 @@ public static class BuildPlaceholderHorsePrefab
     }
 
     /// <summary>
-    ///     The rider is parented to Saddle with identity rotation, so a scaled tack node or a rotated saddle
-    ///     puts the rider in the wrong place even though every reference is wired.
+    ///     The rider is parented to Saddle with identity rotation, so a scaled or rotated tack node, a
+    ///     tail-first model or a swapped stirrup puts the rider in the wrong place even when every
+    ///     reference is wired. Nodes are looked up by name so the raw-FBX dry run gets the same checks.
     /// </summary>
-    private static void CollectBadTack(RideableHorse rideable, Transform root, List<string> failures)
+    private static void CollectBadTack(Transform root, List<string> failures)
     {
-        CheckTackScale(rideable.Saddle, "Saddle", failures);
-        CheckTackScale(rideable.StirrupLeft, "Stirrup_L", failures);
-        CheckTackScale(rideable.StirrupRight, "Stirrup_R", failures);
-        CheckTackScale(rideable.ReinLeft, "Rein_L", failures);
-        CheckTackScale(rideable.ReinRight, "Rein_R", failures);
+        if (root == null) return;
 
-        var saddle = rideable.Saddle;
-        if (saddle == null || root == null) return;
+        var transforms = root.GetComponentsInChildren<Transform>(true);
+        var saddle = FindTransform(transforms, SaddleNode);
+        var stirrupLeft = FindTransform(transforms, StirrupLeftNode);
+        var stirrupRight = FindTransform(transforms, StirrupRightNode);
+        var reinLeft = FindTransform(transforms, ReinLeftNode);
+        var reinRight = FindTransform(transforms, ReinRightNode);
+        CheckTackNode(saddle, SaddleNode, failures);
+        CheckTackNode(stirrupLeft, StirrupLeftNode, failures);
+        CheckTackNode(stirrupRight, StirrupRightNode, failures);
+        CheckTackNode(reinLeft, ReinLeftNode, failures);
+        CheckTackNode(reinRight, ReinRightNode, failures);
+        CheckTackScale(saddle, SaddleNode, failures);
+        CheckTackScale(stirrupLeft, StirrupLeftNode, failures);
+        CheckTackScale(stirrupRight, StirrupRightNode, failures);
+        CheckTackScale(reinLeft, ReinLeftNode, failures);
+        CheckTackScale(reinRight, ReinRightNode, failures);
 
-        var degrees = Vector3.Angle(saddle.forward, root.forward);
-        if (degrees > SaddleForwardToleranceDegrees)
+        if (saddle != null) CheckSaddleAxes(saddle, root, failures);
+        CheckHeadAheadOfHips(transforms, root, failures);
+        CheckStirrupSides(stirrupLeft, stirrupRight, root, failures);
+    }
+
+    private static void CheckTackNode(Transform tack, string label, List<string> failures)
+    {
+        if (tack == null) failures.Add(label + " node");
+    }
+
+    private static void CheckSaddleAxes(Transform saddle, Transform root, List<string> failures)
+    {
+        CheckSaddleAngle(saddle.forward, root.forward, "forward", failures);
+        CheckSaddleAngle(saddle.up, root.up, "up", failures);
+    }
+
+    private static void CheckSaddleAngle(Vector3 actual, Vector3 expected, string axis,
+                                         List<string> failures)
+    {
+        var degrees = Vector3.Angle(actual, expected);
+        if (degrees <= SaddleForwardToleranceDegrees) return;
+
+        failures.Add("Saddle." + axis + " is " + degrees.ToString("F1") + " degrees from the root " +
+                     axis + " (max " + SaddleForwardToleranceDegrees.ToString("F0") + ")");
+    }
+
+    private static void CheckHeadAheadOfHips(Transform[] transforms, Transform root, List<string> failures)
+    {
+        var head = FindTransform(transforms, HeadNode);
+        var hips = FindTransform(transforms, HipsNode);
+        if (head == null || hips == null)
         {
-            failures.Add("Saddle.forward is " + degrees.ToString("F1") + " degrees from the root forward (max " +
-                         SaddleForwardToleranceDegrees.ToString("F0") + ")");
+            failures.Add("Head/Hips nodes");
+            return;
         }
+
+        var ahead = Vector3.Dot(head.position - hips.position, root.forward);
+        if (ahead > 0f) return;
+
+        failures.Add("Head is " + ahead.ToString("F3") +
+                     " m along the root forward from Hips (it must be ahead)");
+    }
+
+    private static void CheckStirrupSides(Transform stirrupLeft, Transform stirrupRight, Transform root,
+                                          List<string> failures)
+    {
+        CheckStirrupSide(stirrupLeft, StirrupLeftNode, true, root, failures);
+        CheckStirrupSide(stirrupRight, StirrupRightNode, false, root, failures);
+    }
+
+    private static void CheckStirrupSide(Transform stirrup, string label, bool expectLeft, Transform root,
+                                         List<string> failures)
+    {
+        if (stirrup == null) return;
+
+        var x = root.InverseTransformPoint(stirrup.position).x;
+        if (expectLeft ? x < 0f : x > 0f) return;
+
+        failures.Add(label + " root-local x " + x.ToString("F3") + " is not on the " +
+                     (expectLeft ? "left" : "right"));
     }
 
     private static void CheckTackScale(Transform tack, string label, List<string> failures)

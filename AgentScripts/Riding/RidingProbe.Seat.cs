@@ -27,7 +27,6 @@ namespace AgentScripts
 
         private const string SplayField = "_saddleSplayDegrees";
         private const string SeatOffsetField = "_riderSeatOffset";
-        private const string AppliedHipsHeightField = "_appliedHipsHeight";
 
         private readonly struct SeatTrial
         {
@@ -73,6 +72,15 @@ namespace AgentScripts
             sb.AppendLine(DistanceLine("r-foot->Stirrup_R", animator, HumanBodyBones.RightFoot, horse.StirrupRight));
             sb.AppendLine(DistanceLine("l-hand->Rein_L", animator, HumanBodyBones.LeftHand, horse.ReinLeft));
             sb.AppendLine(DistanceLine("r-hand->Rein_R", animator, HumanBodyBones.RightHand, horse.ReinRight));
+            sb.AppendLine(ArmLine("l-arm", "Rein_L", animator, horse, HumanBodyBones.LeftUpperArm,
+                HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, horse.ReinLeft));
+            sb.AppendLine(ArmLine("r-arm", "Rein_R", animator, horse, HumanBodyBones.RightUpperArm,
+                HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand, horse.ReinRight));
+            sb.AppendLine(ShouldersLine(animator, horse));
+            sb.AppendLine(HorsePointLine("l-knee", animator, horse, HumanBodyBones.LeftLowerLeg));
+            sb.AppendLine(HorsePointLine("r-knee", animator, horse, HumanBodyBones.RightLowerLeg));
+            sb.AppendLine(HorsePointLine("l-hip", animator, horse, HumanBodyBones.LeftUpperLeg));
+            sb.AppendLine(HorsePointLine("r-hip", animator, horse, HumanBodyBones.RightUpperLeg));
             return sb.ToString().TrimEnd();
         }
 
@@ -92,15 +100,20 @@ namespace AgentScripts
         }
 
         /// <summary>
-        ///     Writes the live SaddlePoseRig field and the live horse's seat offset. The splay is read in
-        ///     LateUpdate, so it lands next frame by itself; the offset is read every TickMount but written to
-        ///     the rider only at mount or when the hips height changes, so its applied-height cache is
-        ///     invalidated to make the same TickMount path re-apply it next frame.
+        ///     Writes the live SaddlePoseRig field and the live horse's seat offset, then moves the rider by the
+        ///     change in offset (rider.localPosition += newOffset - oldOffset), the same arithmetic
+        ///     SeatLocalPosition uses. The splay is read in LateUpdate so it lands next frame by itself.
+        ///     The service's applied-hips-height cache is deliberately untouched: it still equals the hips height,
+        ///     so TickMount leaves the rider alone, and if the hips height does change SeatLocalPosition lands on
+        ///     the same place.
         /// </summary>
         private static string ApplySeat(string label, float splayDegrees, float seatOffsetY)
         {
             var horse = SeatedHorse();
             if (horse == null) return "[FAIL] no seated horse; mount first";
+
+            var rider = horse.Rider;
+            if (rider == null) return "[FAIL] no rider on the seated horse";
 
             var rig = RiderPoseRig(horse);
             if (rig == null) return "[FAIL] no SaddlePoseRig on the seated rider; mount first";
@@ -110,33 +123,21 @@ namespace AgentScripts
                 return "[FAIL] SaddlePoseRig has no float field " + SplayField;
             }
 
-            var offset = horse.RiderSeatOffset;
-            offset.y = seatOffsetY;
-            if (!TryWrite(horse, SeatOffsetField, offset))
+            var oldOffset = horse.RiderSeatOffset;
+            var newOffset = oldOffset;
+            newOffset.y = seatOffsetY;
+            if (!TryWrite(horse, SeatOffsetField, newOffset))
             {
                 return "[FAIL] RideableHorse has no Vector3 field " + SeatOffsetField;
             }
 
-            if (!ReapplySeatNextFrame())
-            {
-                return "[FAIL] set " + SplayField + "=" + splayDegrees.ToString("F3") + " and " + SeatOffsetField +
-                       "=" + offset.ToString("F3") + ", but RidingService." + AppliedHipsHeightField +
-                       " is missing: the offset is applied only at mount, so drop the offset from the trials " +
-                       "and keep splay";
-            }
+            var oldY = rider.transform.localPosition.y;
+            rider.transform.localPosition += newOffset - oldOffset;
+            var newY = rider.transform.localPosition.y;
 
             return "trial " + label + " set " + SplayField + "=" + splayDegrees.ToString("F3") + " " +
-                   SeatOffsetField + "=" + offset.ToString("F3") + "; offset is re-read every frame but applied " +
-                   "only at mount/hips change, so " + AppliedHipsHeightField +
-                   " was set to NaN and RidingService.TickMount re-applies it on the next frame";
-        }
-
-        private static bool ReapplySeatNextFrame()
-        {
-            var service = RidingService.Instance;
-            if (service == null) return false;
-
-            return TryWrite(service, AppliedHipsHeightField, float.NaN);
+                   SeatOffsetField + "=" + newOffset.ToString("F3") + "; riderLocalPosition.y " +
+                   oldY.ToString("F3") + " -> " + newY.ToString("F3");
         }
 
         private static SaddlePoseRig RiderPoseRig(RideableHorse horse)

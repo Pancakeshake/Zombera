@@ -61,10 +61,12 @@ namespace AgentScripts
         ///     from the asset that ships. Loads the prefab before the search, so a missing asset fails in
         ///     milliseconds instead of after 2,400 candidate headings.
         /// </summary>
-        public static string SpawnPrefabHorseOnClearRun()
+        public static string SpawnPrefabHorseOnClearRun() => SpawnPrefabOnClearRun(PrefabPath);
+
+        private static string SpawnPrefabOnClearRun(string prefabPath)
         {
-            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath);
-            if (prefab == null) return "[FAIL] prefab missing: " + PrefabPath;
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            if (prefab == null) return "[FAIL] prefab missing: " + prefabPath;
 
             if (!TryLocateClearRun(out var point, out var yaw, out var tested, out var failure)) return failure;
 
@@ -76,10 +78,10 @@ namespace AgentScripts
             if (rideable == null || rideable.Saddle == null)
             {
                 Destroy(horse);
-                return "[FAIL] prefab has no RideableHorse or no wired Saddle: " + PrefabPath;
+                return "[FAIL] prefab has no RideableHorse or no wired Saddle: " + prefabPath;
             }
 
-            return "spawned '" + PrefabHorseName + "' at " + FormatBlock(point) + ", yaw " +
+            return "spawned '" + PrefabHorseName + "' (" + prefab.name + ") at "+ FormatBlock(point) + ", yaw " +
                    yaw.ToString("F1") + ", " + tested + " candidate(s) tested; RideableHorse + Saddle wired, " +
                    "HorseGaitPlayer/HorseAudio from the prefab; press E within 2.5 m";
         }
