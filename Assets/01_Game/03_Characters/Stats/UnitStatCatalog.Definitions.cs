@@ -35,7 +35,10 @@ namespace Zombera.Characters
             new(UnitStatKey.Riding, "Riding", FieldCategory,
                 "Handling, gallop speed and crash safety on horseback.",
                 "How to level: ride a horse at a trot or faster.",
-                sharedXpCurve: true)
+                sharedXpCurve: true),
+
+            new(UnitStatKey.Farming, "Farming", FieldCategory, "Crop yield.",
+                "How to level: farm jobs.")
         };
     }
 }

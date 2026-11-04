@@ -36,6 +36,10 @@
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs" Link="Linked\Core\SkillProgressionCurve.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\TargetXpFalloff.cs" Link="Linked\Core\TargetXpFalloff.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Skills\SpecialityRules.cs" Link="Linked\Core\SpecialityRules.cs" />
+    <!-- UnitStats.Body.cs and PlayerSaveData.body pull in the Needs types, so those rules are linked too. -->
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Needs\*.cs" Link="Linked\Needs\%(Filename)%(Extension)" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Props\HousePropRole.cs" Link="Linked\Props\HousePropRole.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Social\SocialJson*.cs" Link="Linked\Social\%(Filename)%(Extension)" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Population\PersonStatKeys.cs" Link="Linked\Population\PersonStatKeys.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\IFootstepListener.cs" Link="Linked\Vfx\IFootstepListener.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\IImpactSoundSink.cs" Link="Linked\Vfx\IImpactSoundSink.cs" />

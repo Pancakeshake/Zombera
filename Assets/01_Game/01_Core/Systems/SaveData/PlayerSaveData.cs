@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
+using Zombera.Needs;
 
 namespace Zombera.Core
 {
@@ -41,6 +42,10 @@ namespace Zombera.Core
         public List<EquipmentSaveData> equipment = new();
         public WeaponRuntimeSaveData weaponRuntime = new();
         public FormationSaveData formation = new();
+
+        // Body needs (weight, fed buffer, hydration). Additive: an old save has no key, so `body` is
+        // null and BodySaveData.FromSave reads that as the healthy default.
+        public BodySaveData body;
     }
 
     [Serializable]
@@ -66,6 +71,9 @@ namespace Zombera.Core
         public int survivorMorale = -1;
         public List<string> survivorTraits = new();
         public string survivorLookJson = string.Empty;
+
+        // Body needs, additive. Absent means the old-save default in BodySaveData.FromSave.
+        public BodySaveData body;
     }
 
     [Serializable]

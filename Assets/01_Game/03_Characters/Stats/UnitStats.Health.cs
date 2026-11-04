@@ -27,7 +27,8 @@ namespace Zombera.Characters
             var baseMax = GetBaseHealthForScaling();
             var targetMaxHealth = baseMax
                                   * GetHealthMultiplier(UnitAttributeType.Strength, strengthHealthBonusPerLevelPercent)
-                                  * GetHealthMultiplier(UnitAttributeType.Constitution, constitutionHealthBonusPerLevelPercent);
+                                  * GetHealthMultiplier(UnitAttributeType.Constitution, constitutionHealthBonusPerLevelPercent)
+                                  * GetBodyMaxHealthMultiplier();
 
             unitHealth.SetMaxHealth(targetMaxHealth, refillCurrentHealth);
         }

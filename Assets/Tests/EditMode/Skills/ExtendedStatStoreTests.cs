@@ -11,7 +11,8 @@ namespace Zombera.Tests.Skills
 {
     /// <summary>
     ///     Table-backed storage, XP, speciality maths, save round-trip and the old-save seed rules.
-    ///     Uses cast-from-int fake rows so the production table can stay empty.
+    ///     Most tests use cast-from-int fake rows and swap the table; the production table itself now
+    ///     carries Farming (47), which <see cref="ProductionTableAddsItsRowsAfterTheNamedListsAndKeepsNamedSaveValues" /> pins.
     /// </summary>
     [TestFixture]
     public sealed class ExtendedStatStoreTests

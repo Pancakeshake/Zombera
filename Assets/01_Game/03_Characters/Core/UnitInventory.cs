@@ -265,7 +265,9 @@ namespace Zombera.Characters
                 _stats.Strength,
                 ResolveEquipmentSystem() != null ? ResolveEquipmentSystem().CarryBonusKg : 0f,
                 CurrentWeight);
-            return Mathf.Max(CarryCapacity.LimitKg(in context), _devMinimumLimitKg);
+            // The body multiplier is applied to the unit's limit, not to CarryCapacity's constants.
+            return Mathf.Max(CarryCapacity.LimitKg(in context) * _stats.GetBodyStrengthMultiplier(),
+                _devMinimumLimitKg);
         }
 
         private float EquippedWeightKg()

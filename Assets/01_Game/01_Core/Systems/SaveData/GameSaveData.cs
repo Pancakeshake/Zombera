@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine.Serialization;
+using Zombera.Farming;
 using Zombera.Wanted.Host;
 
 namespace Zombera.Core
@@ -55,6 +56,12 @@ namespace Zombera.Core
         ///     breached edge indices). Empty in old saves and when no house wall has been blown out.
         /// </summary>
         public string houseWallBreaches = string.Empty;
+
+        /// <summary>FarmWorldSaveProvider payload. Null in old saves, which means no plots and no water state.</summary>
+        public FarmWorldSaveData farm;
+
+        /// <summary>Squad-wide ration policy (RationPolicy as int). An old save has no key, so it keeps Normal (1).</summary>
+        public int rationPolicy = 1;
 
         /// <summary>Economy wallet ledger and transaction id counter. Empty on old saves.</summary>
         public string economyState = string.Empty;

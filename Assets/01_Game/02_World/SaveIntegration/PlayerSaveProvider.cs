@@ -62,6 +62,7 @@ namespace Zombera.Systems
             CaptureSquadMembersFromRoster(saveData, playerUnit);
             MergePendingSquadOverflowForSave(saveData);
             CaptureFormationState(saveData);
+            CaptureRationPolicy(saveData);
 
             Debug.Log($"[PlayerSaveProvider] Saved player and {saveData.squad.Count} squad member(s).");
         }
@@ -77,6 +78,7 @@ namespace Zombera.Systems
                 if (registries.Length > 0) itemSaveRegistry = registries[0];
             }
 
+            RestoreRationPolicy(saveData);
             RestorePlayerState(saveData);
             RestoreSquadState(saveData);
             RestoreFormationState(saveData);

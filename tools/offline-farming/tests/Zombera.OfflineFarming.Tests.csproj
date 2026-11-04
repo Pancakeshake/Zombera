@@ -1,0 +1,77 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Unity 6000.3 / Zombera.Core is C# 9: keep the offline host at 9.0 so newer syntax fails here too. -->
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OfflineFarming.Tests</RootNamespace>
+    <AssemblyName>Zombera.OfflineFarming.Tests</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CS0169;CS0649;CS0414;CS0108;CS1591</NoWarn>
+    <!--
+      Plain NUnitLite console host, not `dotnet test`: VSTest's testhost is denied by the sandbox.
+      Product and test sources are LINKED by paths relative to this csproj and never copied.
+    -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnitLite" Version="3.14.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Farming\*.cs">
+      <Link>Linked\Farming\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Farming\Livestock\*.cs">
+      <Link>Linked\Farming\Livestock\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Needs\*.cs">
+      <Link>Linked\Needs\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Props\HousePropRole.cs">
+      <Link>Linked\Props\HousePropRole.cs</Link>
+    </Compile>
+    <!-- Squad Jobs core, linked read-only: the farm handlers are exercised on the real JobBoard. -->
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Jobs\*.cs">
+      <Link>Linked\Jobs\%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- The live Jobs tree moved the guard/patrol post types into Handlers\, which JobBoard posts
+         and StandingPostRegistry reference; only those four are needed by this host. -->
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Jobs\Handlers\GuardPost.cs">
+      <Link>Linked\Jobs\Handlers\GuardPost.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Jobs\Handlers\GuardJobHandler.cs">
+      <Link>Linked\Jobs\Handlers\GuardJobHandler.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Jobs\Handlers\PatrolRoute.cs">
+      <Link>Linked\Jobs\Handlers\PatrolRoute.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Jobs\Handlers\PatrolJobHandler.cs">
+      <Link>Linked\Jobs\Handlers\PatrolJobHandler.cs</Link>
+    </Compile>
+    <!-- GuardObserverPolicy names AwarenessState; the enum alone has no other dependency. -->
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Perception\PerceptionEnums.cs">
+      <Link>Linked\Perception\PerceptionEnums.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\Tests\EditMode\Farming\*.cs">
+      <Link>Linked\Tests\%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- F5 proof: checks the generated item assets against foods.json/crops.json and the template. -->
+    <Compile Include="$(MSBuildThisFileDirectory)..\items\*.cs">
+      <Link>Linked\Items\%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- Shared Core files: linked from this worktree, never copied. -->
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+      <Link>Linked\Characters\SkillProgressionCurve.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Social\SocialJson*.cs">
+      <Link>Linked\Social\%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>

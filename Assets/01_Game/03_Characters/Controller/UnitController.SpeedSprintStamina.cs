@@ -27,7 +27,13 @@ namespace Zombera.Characters
         /// </summary>
         public void SetSprintActive(bool sprint)
         {
-            var wouldSprint = sprint && (unitStats == null || unitStats.Stamina > 0f);
+            var wouldSprint = sprint;
+            if (wouldSprint && unitStats != null)
+            {
+                // A starving or obese body refuses to sprint even with stamina left.
+                wouldSprint = unitStats.Stamina > 0f && unitStats.BodyAllowsSprint;
+            }
+
             if (wouldSprint == IsSprinting) return;
             IsSprinting = wouldSprint;
             RefreshAppliedSpeed();

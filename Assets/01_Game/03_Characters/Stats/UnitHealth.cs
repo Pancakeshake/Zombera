@@ -6,6 +6,7 @@ using UnityEngine;
 using Zombera.Combat;
 using Zombera.Core;
 using Zombera.Inventory;
+using Zombera.Needs;
 
 #endregion
 
@@ -113,9 +114,44 @@ namespace Zombera.Characters
             _cachedDamageNotifiable?.OnDamagedBy(source);
         }
 
+        /// <summary>
+        ///     Needs damage: removes <paramref name="fractionOfMax" /> of max health directly. Toughness does
+        ///     not reduce it, no damage XP is paid, and no AI is told it was attacked. The Damaged event and
+        ///     the UnitDamagedEvent (with a null source) still fire, and zero health still kills.
+        /// </summary>
+        public void ApplyNeedsDrain(float fractionOfMax)
+        {
+            if (IsDead) return;
+
+            var amount = NeedsDrainRules.AmountFor(maxHealth, fractionOfMax);
+            if (amount <= 0f) return;
+
+            _lastDamageSource = null;
+            CurrentHealth = Mathf.Max(0f, CurrentHealth - amount);
+            Damaged?.Invoke(amount);
+
+            CoreEventBus.PublishGlobal(new UnitDamagedEvent
+            {
+                UnitId = _cachedUnit != null ? _cachedUnit.UnitId : gameObject.name,
+                Role = _cachedUnit != null ? _cachedUnit.Role : UnitRole.Enemy,
+                Amount = amount,
+                CurrentHealth = CurrentHealth,
+                MaxHealth = maxHealth,
+                Position = transform.position,
+                UnitObject = gameObject,
+                DamageSource = null
+            });
+
+            if (CurrentHealth <= 0f) Kill();
+        }
+
         public void Heal(float amount)
         {
             if (IsDead || amount <= 0f) return;
+
+            // Sourceless recovery is the natural-healing path: a starving body does not recover. A
+            // healer-supplied heal (medical, or an item) goes through the other overload instead.
+            if (_cachedStats != null && !_cachedStats.BodyAllowsHealing) return;
 
             CurrentHealth = Mathf.Min(maxHealth, CurrentHealth + amount);
             Healed?.Invoke(amount);

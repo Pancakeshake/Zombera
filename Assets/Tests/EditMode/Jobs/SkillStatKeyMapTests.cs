@@ -27,6 +27,12 @@ namespace Zombera.Tests.Jobs
         }
 
         [Test]
+        public void FarmingResolvesWithoutKeySpecificCode()
+        {
+            AssertKey("farming", UnitStatKey.Farming);
+        }
+
+        [Test]
         public void EveryTrainableEnumMemberIsInTheMap()
         {
             foreach (UnitStatKey key in System.Enum.GetValues(typeof(UnitStatKey)))

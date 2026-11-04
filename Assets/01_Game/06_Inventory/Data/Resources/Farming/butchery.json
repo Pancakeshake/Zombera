@@ -1,0 +1,197 @@
+{
+  "carcasses": [
+    {
+      "carcassItemId": "carcass_deer",
+      "outputs": [
+        {
+          "itemId": "mat_meat",
+          "qty": 6
+        },
+        {
+          "itemId": "mat_hide",
+          "qty": 2
+        },
+        {
+          "itemId": "mat_bone",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "carcassItemId": "carcass_wild_rabbit",
+      "outputs": [
+        {
+          "itemId": "mat_meat",
+          "qty": 1
+        },
+        {
+          "itemId": "mat_hide",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "carcassItemId": "carcass_wild_boar",
+      "outputs": [
+        {
+          "itemId": "mat_meat",
+          "qty": 5
+        },
+        {
+          "itemId": "mat_hide",
+          "qty": 2
+        },
+        {
+          "itemId": "mat_bone",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "carcassItemId": "carcass_ibex",
+      "outputs": [
+        {
+          "itemId": "mat_meat",
+          "qty": 4
+        },
+        {
+          "itemId": "mat_hide",
+          "qty": 1
+        },
+        {
+          "itemId": "mat_bone",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "carcassItemId": "carcass_wolf",
+      "outputs": [
+        {
+          "itemId": "mat_meat",
+          "qty": 2
+        },
+        {
+          "itemId": "mat_hide",
+          "qty": 2
+        },
+        {
+          "itemId": "mat_bone",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "carcassItemId": "carcass_brown_bear",
+      "outputs": [
+        {
+          "itemId": "mat_meat",
+          "qty": 10
+        },
+        {
+          "itemId": "mat_hide",
+          "qty": 3
+        },
+        {
+          "itemId": "mat_bone",
+          "qty": 3
+        }
+      ]
+    },
+    {
+      "carcassItemId": "carcass_viper",
+      "outputs": [
+        {
+          "itemId": "mat_meat",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "carcassItemId": "carcass_crocodile",
+      "outputs": [
+        {
+          "itemId": "mat_meat",
+          "qty": 6
+        },
+        {
+          "itemId": "mat_hide",
+          "qty": 3
+        }
+      ]
+    },
+    {
+      "carcassItemId": "carcass_chicken",
+      "outputs": [
+        {
+          "itemId": "mat_meat",
+          "qty": 1
+        },
+        {
+          "itemId": "mat_feather",
+          "qty": 3
+        }
+      ]
+    },
+    {
+      "carcassItemId": "carcass_cattle",
+      "outputs": [
+        {
+          "itemId": "mat_meat",
+          "qty": 12
+        },
+        {
+          "itemId": "mat_hide",
+          "qty": 3
+        },
+        {
+          "itemId": "mat_bone",
+          "qty": 4
+        }
+      ]
+    },
+    {
+      "carcassItemId": "carcass_iron_age_pig",
+      "outputs": [
+        {
+          "itemId": "mat_meat",
+          "qty": 7
+        },
+        {
+          "itemId": "mat_bone",
+          "qty": 2
+        }
+      ]
+    },
+    {
+      "carcassItemId": "carcass_goat",
+      "outputs": [
+        {
+          "itemId": "mat_meat",
+          "qty": 4
+        },
+        {
+          "itemId": "mat_hide",
+          "qty": 1
+        },
+        {
+          "itemId": "mat_bone",
+          "qty": 1
+        }
+      ]
+    },
+    {
+      "carcassItemId": "carcass_swan_goose",
+      "outputs": [
+        {
+          "itemId": "mat_meat",
+          "qty": 2
+        },
+        {
+          "itemId": "mat_feather",
+          "qty": 5
+        }
+      ]
+    }
+  ]
+}

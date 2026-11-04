@@ -19,8 +19,9 @@ namespace Zombera.Characters
         public float GetStrengthDamageMultiplier()
         {
             // P2 / PLAN §4: lerp(1, 2, Eased(GetStatValue(Strength))), bonus-aware and on the shared curve.
+            // The body multiplier is applied here, at the read, so a recovered body restores the number.
             var strength01 = SkillProgressionCurve.Eased(GetStatValue(UnitStatKey.Strength));
-            return Mathf.Lerp(1f, strengthDamageMultiplierAtLevel100, strength01);
+            return Mathf.Lerp(1f, strengthDamageMultiplierAtLevel100, strength01) * _bodyEffects.StrengthMul;
         }
 
         public float GetStrengthKnockbackChanceBonus()
@@ -54,7 +55,8 @@ namespace Zombera.Characters
 
         public float GetAgilityMoveSpeedMultiplier()
         {
-            return 1f + Mathf.Lerp(0f, agilityMoveSpeedBonusAtLevel100, StatT(UnitStatKey.Agility));
+            return (1f + Mathf.Lerp(0f, agilityMoveSpeedBonusAtLevel100, StatT(UnitStatKey.Agility)))
+                   * _bodyEffects.MoveMul;
         }
 
         public float GetAgilityDodgeChance()
@@ -66,7 +68,8 @@ namespace Zombera.Characters
 
         public float GetEnduranceStaminaMultiplier()
         {
-            return 1f + Mathf.Lerp(0f, enduranceStaminaBonusAtLevel100, StatT(UnitStatKey.Endurance));
+            return (1f + Mathf.Lerp(0f, enduranceStaminaBonusAtLevel100, StatT(UnitStatKey.Endurance)))
+                   * _bodyEffects.StaminaMul;
         }
 
         public float GetEnduranceRegenMultiplier()

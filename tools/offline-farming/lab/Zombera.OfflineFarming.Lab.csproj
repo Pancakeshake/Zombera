@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Unity 6000.3 / Zombera.Core is C# 9: keep the lab host at 9.0 so newer syntax fails here too. -->
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OfflineFarming.Lab</RootNamespace>
+    <AssemblyName>Zombera.OfflineFarming.Lab</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <NoWarn>$(NoWarn);CS0169;CS0649;CS0414;CS0108;CS1591</NoWarn>
+    <!--
+      Console balance lab: product sources are LINKED by paths relative to this csproj and never copied,
+      exactly like tools\offline-farming\tests. The lab adds no rule of its own.
+    -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Farming\*.cs">
+      <Link>Linked\Farming\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Needs\*.cs">
+      <Link>Linked\Needs\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Props\HousePropRole.cs">
+      <Link>Linked\Props\HousePropRole.cs</Link>
+    </Compile>
+    <!-- FarmJobHandler's interface contracts; the lab only needs them to compile the core. -->
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Jobs\*.cs">
+      <Link>Linked\Jobs\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+      <Link>Linked\Characters\SkillProgressionCurve.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Social\SocialJson*.cs">
+      <Link>Linked\Social\%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>

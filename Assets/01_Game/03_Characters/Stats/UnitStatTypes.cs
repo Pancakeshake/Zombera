@@ -105,7 +105,12 @@ namespace Zombera.Characters
         // enter this enum only when their gameplay lands. Riding claims 37.
 
         /// <summary>Handling, gallop speed and crash safety on horseback.</summary>
-        Riding = 37
+        Riding = 37,
+
+        // 38-46 are claimed by the skill id registry.
+
+        /// <summary>Crop yield from a farm plot.</summary>
+        Farming = 47
     }
 
     /// <summary>
@@ -218,6 +223,9 @@ namespace Zombera.Characters
         Blunt = 24,
 
         /// <summary>Riding: gallop speed, stamina drain, crash safety and mount time on horseback.</summary>
-        Riding = 31
+        Riding = 31,
+
+        /// <summary>Crop yield. Trains the farm jobs.</summary>
+        Farming = 41
     }
 }

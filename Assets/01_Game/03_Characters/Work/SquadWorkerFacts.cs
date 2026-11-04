@@ -167,8 +167,7 @@ namespace Zombera.Characters.Work
 
         public bool IsInBed => false;
 
-        // Farming's slot replaces this line with UnitStats.GetBodyWorkSpeedMultiplier().
-        public float BodyWorkMultiplier => 1f;
+        public float BodyWorkMultiplier => _stats != null ? _stats.GetBodyWorkSpeedMultiplier() : 1f;
 
         public int LevelOf(string skillKey)
         {

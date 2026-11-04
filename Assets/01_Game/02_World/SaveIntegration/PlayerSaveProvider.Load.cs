@@ -345,6 +345,7 @@ namespace Zombera.Systems
             ApplyTransformState(unit, data.position, data.rotation);
             if (unit.Stats != null) ApplyUnitStatsSaveData(unit.Stats, data.stats);
             if (unit.Health != null) unit.Health.SetHealth(data.health);
+            RestoreBodyState(unit, data.body);
 
             var appearanceJson = data.appearanceProfileJson;
             var allowMenuAppearanceFallback = unit.Role == UnitRole.Player
@@ -380,6 +381,7 @@ namespace Zombera.Systems
             ApplyTransformState(unit, data.position, resolvedRotation);
             if (unit.Stats != null) ApplyUnitStatsSaveData(unit.Stats, data.stats);
             if (unit.Health != null) unit.Health.SetHealth(data.health);
+            RestoreBodyState(unit, data.body);
 
             ApplySquadAppearanceState(unit, data);
             ApplySquadEquipmentState(unit, data);

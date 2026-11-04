@@ -102,6 +102,7 @@ namespace Zombera.Systems
             data.health = unit.Health.CurrentHealth;
 
             if (unit.Stats != null) data.stats = BuildUnitStatsSaveData(unit.Stats);
+            CaptureBodyState(unit, data);
 
             AppearanceProfileService.TryCaptureProfile(unit.gameObject, out var profile);
             if (unit.TryGetComponent(out EquipmentSystem equipmentSystem)) equipmentSystem.WriteUnderlyingWardrobe(profile.wardrobeSelection);
@@ -143,6 +144,7 @@ namespace Zombera.Systems
             data.health = unit.Health.CurrentHealth;
 
             if (unit.Stats != null) data.stats = BuildUnitStatsSaveData(unit.Stats);
+            CaptureBodyState(unit, data);
 
             var hasSurvivorController = unit.TryGetComponent(out SurvivorController survivor);
             data.bodyKind = SquadBodyKind.Resolve(

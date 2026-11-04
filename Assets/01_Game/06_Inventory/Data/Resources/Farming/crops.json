@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "crops": [
+    {
+      "id": "potato",
+      "displayName": "Potato",
+      "seedItemId": "seed_potato",
+      "cropItemId": "crop_potato",
+      "growthGameDays": 5,
+      "baseYield": 8,
+      "seedsBack": 2
+    },
+    {
+      "id": "carrot",
+      "displayName": "Carrot",
+      "seedItemId": "seed_carrot",
+      "cropItemId": "crop_carrot",
+      "growthGameDays": 4,
+      "baseYield": 6,
+      "seedsBack": 2
+    },
+    {
+      "id": "corn",
+      "displayName": "Corn",
+      "seedItemId": "seed_corn",
+      "cropItemId": "crop_corn",
+      "growthGameDays": 7,
+      "baseYield": 10,
+      "seedsBack": 3
+    },
+    {
+      "id": "tomato",
+      "displayName": "Tomato",
+      "seedItemId": "seed_tomato",
+      "cropItemId": "crop_tomato",
+      "growthGameDays": 6,
+      "baseYield": 7,
+      "seedsBack": 2
+    }
+  ]
+}

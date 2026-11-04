@@ -145,6 +145,7 @@ namespace Zombera.Systems
             EnsureProviderComponent<LootSaveProvider>();
             EnsureProviderComponent<PickupSaveProvider>();
             EnsureProviderComponent<CraftingSaveProvider>();
+            EnsureProviderComponent<FarmWorldSaveProvider>();
             EnsureProviderComponent<JobSaveProvider>();
             EnsureProviderComponent<FactionSaveProvider>();
             EnsureProviderComponent<WantedSaveProvider>();

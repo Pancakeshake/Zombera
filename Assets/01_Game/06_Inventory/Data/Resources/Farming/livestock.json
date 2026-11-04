@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "species": [
+    {
+      "species": "chicken",
+      "feedKgPerDay": 0.12,
+      "waterLPerDay": 0.25,
+      "product": "food_egg",
+      "perDay": 0.8
+    },
+    {
+      "species": "swan_goose",
+      "feedKgPerDay": 0.25,
+      "waterLPerDay": 0.5,
+      "product": "food_egg",
+      "perDay": 0.4
+    },
+    {
+      "species": "cattle",
+      "feedKgPerDay": 12,
+      "waterLPerDay": 40,
+      "product": "food_milk",
+      "perDay": 4
+    },
+    {
+      "species": "goat",
+      "feedKgPerDay": 2,
+      "waterLPerDay": 5,
+      "product": "food_milk",
+      "perDay": 1.5
+    },
+    {
+      "species": "iron_age_pig",
+      "feedKgPerDay": 2.5,
+      "waterLPerDay": 8,
+      "product": "",
+      "perDay": 0
+    }
+  ],
+  "feeds": [
+    { "itemId": "mat_animal_feed", "kg": 1.0 },
+    { "itemId": "crop_corn", "kg": 0.25 },
+    { "itemId": "crop_potato", "kg": 0.2 },
+    { "itemId": "crop_carrot", "kg": 0.1 },
+    { "itemId": "feed_hay", "kg": 1.0 }
+  ]
+}
