@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AssemblyName>Zombera.MoneyHost.Compile</AssemblyName>
+    <RootNamespace>Zombera.Economy.Host</RootNamespace>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\'))</RepoRoot>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <Import Project="refs\References.World.props" Condition="Exists('refs\References.World.props')" />
+
+  <ItemGroup>
+    <ProjectReference Include="Host.Core.csproj" />
+    <!-- Economy lives in Zombera.World; Core is compiled from source by Host.Core. -->
+    <Reference Remove="Zombera.Core" />
+  </ItemGroup>
+
+  <!--
+    Economy's World half is compiled from THIS worktree against the real Zombera.Core (Host.Core
+    project) and the real live Zombera.World/Gameplay/AI/Save/UI assemblies. The five partner seams
+    are the real compiled types, not stand-ins and not sibling-worktree sources.
+  -->
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)Assets\01_Game\02_World\Economy\Scripts\Runtime\**\*.cs"
+             Exclude="$(RepoRoot)Assets\01_Game\02_World\Economy\Scripts\Runtime\EconomySaveProvider.cs" />
+    <Compile Include="$(RepoRoot)Assets\01_Game\02_World\Economy\Scripts\UI\**\*.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,12 @@
+diff --git a/Assets/01_Game/02_World/SaveIntegration/SaveManager.cs b/Assets/01_Game/02_World/SaveIntegration/SaveManager.cs
+index ec1f0de..83171ed 100644
+--- a/Assets/01_Game/02_World/SaveIntegration/SaveManager.cs
++++ b/Assets/01_Game/02_World/SaveIntegration/SaveManager.cs
+@@ -146,6 +146,7 @@ namespace Zombera.Systems
+             EnsureProviderComponent<FactionSaveProvider>();
+             EnsureProviderComponent<WantedSaveProvider>();
+             EnsureProviderComponent<PopulationSaveProvider>();
++            EnsureProviderComponent<EconomySaveProvider>();
+             EnsureProviderComponent<Zombera.Social.NpcSocialSaveProvider>();
+         }
+ 

@@ -1,0 +1,13 @@
+diff --git a/Assets/01_Game/01_Core/Systems/SaveData/GameSaveData.cs b/Assets/01_Game/01_Core/Systems/SaveData/GameSaveData.cs
+index 3197f7f..55d35e8 100644
+--- a/Assets/01_Game/01_Core/Systems/SaveData/GameSaveData.cs
++++ b/Assets/01_Game/01_Core/Systems/SaveData/GameSaveData.cs
+@@ -49,5 +49,8 @@ namespace Zombera.Core
+         ///     breached edge indices). Empty in old saves and when no house wall has been blown out.
+         /// </summary>
+         public string houseWallBreaches = string.Empty;
++
++        /// <summary>Economy wallet ledger and transaction id counter. Empty on old saves.</summary>
++        public string economyState = string.Empty;
+     }
+ }

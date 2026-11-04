@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AssemblyName>Zombera.MoneyHost.Save.Compile</AssemblyName>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\'))</RepoRoot>
+    <PatchedTree>$(MSBuildThisFileDirectory)tree\repo</PatchedTree>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <Import Project="refs\References.props" Condition="Exists('refs\References.props')" />
+
+  <ItemGroup>
+    <ProjectReference Include="Host.Core.csproj" />
+    <ProjectReference Include="Host.Runtime.csproj" />
+    <Reference Remove="Zombera.Core" />
+    <!-- Live Zombera.World now carries its own Economy types (E4 landed). Host.Runtime is that
+         source compiled, so keeping both makes EconomyService ambiguous (CS0433). This project
+         needs no World-only type: EconomyService comes from Host.Runtime, GameSaveData from the
+         patched tree, ISaveProvider from source. -->
+    <Reference Remove="Zombera.World" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(PatchedTree)\Assets\01_Game\01_Core\Systems\SaveData\*.cs" />
+    <Compile Include="$(RepoRoot)Assets\01_Game\09_SaveSystem\Core\ISaveProvider.cs" />
+    <Compile Include="$(RepoRoot)Assets\01_Game\02_World\Economy\Scripts\Runtime\EconomySaveProvider.cs" />
+  </ItemGroup>
+</Project>

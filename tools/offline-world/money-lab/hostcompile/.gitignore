@@ -1,0 +1,6 @@
+refs/
+out/
+bin/
+obj/
+tree/repo/.git/
+probe/

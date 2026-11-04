@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AssemblyName>Zombera.E5aProbe.Compile</AssemblyName>
+    <RootNamespace>Zombera.E5aProbe</RootNamespace>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\'))</RepoRoot>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <Import Project="refs\References.props" Condition="Exists('refs\References.props')" />
+
+  <ItemGroup>
+    <ProjectReference Include="Host.Core.csproj" />
+    <ProjectReference Include="Host.Runtime.csproj" />
+    <Reference Remove="Zombera.Core" />
+    <!-- Live Zombera.World carries E4's Economy copy; the probe must bind to Host.Runtime's E5a
+         source, otherwise the same types are ambiguous (CS0433). -->
+    <Reference Remove="Zombera.World" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)AgentScripts\money\E5aProbe.cs" />
+  </ItemGroup>
+</Project>

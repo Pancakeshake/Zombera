@@ -1,0 +1,180 @@
+{
+  "schema": 2,
+  "revision": "REVISION 2",
+  "scriptGuid": "a7a7462b9d53ed343bd875e4f4092af1",
+  "scriptClass": "Zombera.Runtime::Zombera.Inventory.ItemDefinition",
+  "items": [
+    {
+      "id": "food_canned", "folder": "Food", "new": false,
+      "displayName": "Canned food", "description": "A dented tin of generic meat and vegetables.",
+      "itemType": 1, "weight": 0.4, "volumeL": 0.5, "maxStack": 10, "stackable": true,
+      "rarity": 0, "healAmount": 0, "mealQuality": 0.8, "economyValue": 6,
+      "tags": ["consumable"]
+    },
+    {
+      "id": "food_canned_soup", "folder": "Food", "new": true,
+      "displayName": "Canned soup", "description": "A sealed can of tomato soup.",
+      "itemType": 1, "weight": 0.4, "volumeL": 0.5, "maxStack": 10, "stackable": true,
+      "rarity": 0, "healAmount": 0, "mealQuality": 0.8, "economyValue": 5,
+      "tags": ["consumable"]
+    },
+    {
+      "id": "food_water", "folder": "Food", "new": false,
+      "displayName": "Water bottle", "description": "A plastic bottle of clean drinking water.",
+      "itemType": 1, "weight": 1.0, "volumeL": 1.0, "maxStack": 10, "stackable": true,
+      "rarity": 0, "healAmount": 0, "mealQuality": 0.9, "economyValue": 4,
+      "tags": ["consumable"]
+    },
+    {
+      "id": "food_energy_bar", "folder": "Food", "new": false,
+      "displayName": "Energy bar", "description": "A dense bar of oats, sugar, and caffeine.",
+      "itemType": 1, "weight": 0.1, "volumeL": 0.1, "maxStack": 20, "stackable": true,
+      "rarity": 0, "healAmount": 0, "mealQuality": 0.7, "economyValue": 5,
+      "tags": ["consumable"]
+    },
+    {
+      "id": "food_coffee", "folder": "Food", "new": true,
+      "displayName": "Coffee", "description": "Vacuum-packed ground coffee for a strong brew.",
+      "itemType": 1, "weight": 0.25, "volumeL": 0.2, "maxStack": 10, "stackable": true,
+      "rarity": 0, "healAmount": 0, "mealQuality": 0.6, "economyValue": 7,
+      "tags": ["consumable"]
+    },
+    {
+      "id": "food_crackers", "folder": "Food", "new": true,
+      "displayName": "Crackers", "description": "A sleeve of dry, salty crackers.",
+      "itemType": 1, "weight": 0.2, "volumeL": 0.3, "maxStack": 20, "stackable": true,
+      "rarity": 0, "healAmount": 0, "mealQuality": 0.6, "economyValue": 3,
+      "tags": ["consumable"]
+    },
+    {
+      "id": "food_dried_meat", "folder": "Food", "new": true,
+      "displayName": "Dried meat", "description": "Strips of salted, air-dried meat.",
+      "itemType": 1, "weight": 0.15, "volumeL": 0.15, "maxStack": 10, "stackable": true,
+      "rarity": 0, "healAmount": 0, "mealQuality": 1.0, "economyValue": 9,
+      "tags": ["consumable"]
+    },
+    {
+      "id": "food_pasta_box", "folder": "Food", "new": true,
+      "displayName": "Pasta box", "description": "A cardboard box of dry pasta.",
+      "itemType": 1, "weight": 0.5, "volumeL": 0.6, "maxStack": 10, "stackable": true,
+      "rarity": 0, "healAmount": 0, "mealQuality": 0.9, "economyValue": 4,
+      "tags": ["consumable"]
+    },
+    {
+      "id": "food_rice_bag", "folder": "Food", "new": true,
+      "displayName": "Rice bag", "description": "A cloth sack of long-grain rice.",
+      "itemType": 1, "weight": 1.0, "volumeL": 1.2, "maxStack": 10, "stackable": true,
+      "rarity": 0, "healAmount": 0, "mealQuality": 1.0, "economyValue": 5,
+      "tags": ["consumable"]
+    },
+
+    {
+      "id": "med_bandage", "folder": "Medical", "new": false,
+      "displayName": "Bandage", "description": "A sterile gauze bandage for small wounds.",
+      "itemType": 3, "weight": 0.1, "volumeL": 0.3, "maxStack": 10, "stackable": true,
+      "rarity": 0, "healAmount": 8, "mealQuality": 0, "economyValue": 10,
+      "tags": ["medical", "consumable"]
+    },
+    {
+      "id": "med_painkillers", "folder": "Medical", "new": false,
+      "displayName": "Painkillers", "description": "Bottled tablets that dull pain for a while.",
+      "itemType": 3, "weight": 0.1, "volumeL": 0.03, "maxStack": 20, "stackable": true,
+      "rarity": 0, "healAmount": 5, "mealQuality": 0, "economyValue": 25,
+      "tags": ["medical", "consumable"]
+    },
+    {
+      "id": "med_antibiotics", "folder": "Medical", "new": false,
+      "displayName": "Antibiotics", "description": "A course of pills that treats infection rather than healing damage.",
+      "itemType": 3, "weight": 0.1, "volumeL": 0.03, "maxStack": 10, "stackable": true,
+      "rarity": 1, "healAmount": 0, "mealQuality": 0, "economyValue": 60,
+      "tags": ["medical", "consumable"]
+    },
+    {
+      "id": "med_vitamins", "folder": "Medical", "new": false,
+      "displayName": "Vitamins", "description": "A bottle of daily multivitamin tablets.",
+      "itemType": 2, "weight": 0.05, "volumeL": 0.1, "maxStack": 30, "stackable": true,
+      "rarity": 0, "healAmount": 0, "mealQuality": 0, "economyValue": 15,
+      "tags": ["medical", "consumable"]
+    },
+    {
+      "id": "med_alcohol", "folder": "Medical", "new": true,
+      "displayName": "Medical alcohol", "description": "A bottle of strong alcohol, useful as a field antiseptic.",
+      "itemType": 3, "weight": 0.3, "volumeL": 0.35, "maxStack": 10, "stackable": true,
+      "rarity": 0, "healAmount": 2, "mealQuality": 0, "economyValue": 12,
+      "tags": ["medical", "consumable"]
+    },
+    {
+      "id": "med_gauze", "folder": "Medical", "new": true,
+      "displayName": "Gauze", "description": "A roll of sterile gauze for dressing wounds.",
+      "itemType": 3, "weight": 0.05, "volumeL": 0.04, "maxStack": 20, "stackable": true,
+      "rarity": 0, "healAmount": 5, "mealQuality": 0, "economyValue": 6,
+      "tags": ["medical", "consumable"]
+    },
+    {
+      "id": "med_suture_kit", "folder": "Medical", "new": true,
+      "displayName": "Suture kit", "description": "Needle, thread, and clamps for closing a deep wound.",
+      "itemType": 3, "weight": 0.25, "volumeL": 0.2, "maxStack": 10, "stackable": true,
+      "rarity": 1, "healAmount": 25, "mealQuality": 0, "economyValue": 45,
+      "tags": ["medical", "consumable"]
+    },
+    {
+      "id": "med_medkit", "folder": "Medical", "new": true,
+      "displayName": "Medkit", "description": "A packed field kit for serious wounds.",
+      "itemType": 3, "weight": 0.8, "volumeL": 1.2, "maxStack": 5, "stackable": true,
+      "rarity": 1, "healAmount": 40, "mealQuality": 0, "economyValue": 74,
+      "tags": ["medical", "consumable"]
+    },
+    {
+      "id": "med_splint", "folder": "Medical", "new": true,
+      "displayName": "Splint", "description": "A rigid splint for a broken limb.",
+      "itemType": 3, "weight": 0.3, "volumeL": 0.4, "maxStack": 10, "stackable": true,
+      "rarity": 0, "healAmount": 8, "mealQuality": 0, "economyValue": 12,
+      "tags": ["medical", "consumable"]
+    },
+
+    {
+      "id": "ammo_9mm", "folder": "Ammo", "new": false,
+      "displayName": "9mm rounds", "description": "A box of 9mm pistol rounds.",
+      "itemType": 5, "weight": 0.01, "volumeL": 0.005, "maxStack": 100, "stackable": true,
+      "rarity": 0, "healAmount": 0, "mealQuality": 0, "economyValue": 2,
+      "tags": ["ammo"]
+    },
+
+    {
+      "id": "currency_cash", "folder": "Currency", "new": false,
+      "displayName": "Cash", "description": "A bundle of pre-collapse banknotes, still taken in trade.",
+      "itemType": 0, "weight": 0.0, "volumeL": 0.0, "maxStack": 1000000, "stackable": true,
+      "rarity": 0, "healAmount": 0, "mealQuality": 0, "economyValue": 1,
+      "tags": ["currency"]
+    },
+
+    {
+      "id": "valuable_camera", "folder": "Valuables", "new": true,
+      "displayName": "Camera", "description": "A digital camera that still holds a charge.",
+      "itemType": 0, "weight": 0.6, "volumeL": 1.0, "maxStack": 1, "stackable": false,
+      "rarity": 1, "healAmount": 0, "mealQuality": 0, "economyValue": 120,
+      "tags": ["valuable"]
+    },
+    {
+      "id": "valuable_laptop", "folder": "Valuables", "new": true,
+      "displayName": "Laptop", "description": "A lightweight laptop, the best trade good in the ruins.",
+      "itemType": 0, "weight": 2.2, "volumeL": 3.5, "maxStack": 1, "stackable": false,
+      "rarity": 2, "healAmount": 0, "mealQuality": 0, "economyValue": 400,
+      "tags": ["valuable"]
+    },
+    {
+      "id": "valuable_ring", "folder": "Valuables", "new": true,
+      "displayName": "Gold ring", "description": "A gold ring with a small, clear stone.",
+      "itemType": 0, "weight": 0.02, "volumeL": 0.005, "maxStack": 1, "stackable": false,
+      "rarity": 2, "healAmount": 0, "mealQuality": 0, "economyValue": 300,
+      "tags": ["valuable"]
+    },
+    {
+      "id": "valuable_watch", "folder": "Valuables", "new": true,
+      "displayName": "Wristwatch", "description": "A mechanical wristwatch that still keeps time.",
+      "itemType": 0, "weight": 0.1, "volumeL": 0.2, "maxStack": 1, "stackable": false,
+      "rarity": 1, "healAmount": 0, "mealQuality": 0, "economyValue": 250,
+      "tags": ["valuable"]
+    }
+  ]
+}

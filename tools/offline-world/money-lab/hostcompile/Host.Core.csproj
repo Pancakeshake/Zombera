@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AssemblyName>Zombera.Core</AssemblyName>
+    <RootNamespace>Zombera</RootNamespace>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\'))</RepoRoot>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!--
+    The real Zombera.Core asmdef references NOTHING. This project compiles the whole
+    00_Framework/Core tree with Unity references only, so any use of Gameplay/World/AI/Save/UI
+    from Core is a hard failure. Economy, Inventory and Social live in this assembly.
+  -->
+  <Import Project="refs\References.Core.props" Condition="Exists('refs\References.Core.props')" />
+
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\**\*.cs" />
+  </ItemGroup>
+</Project>

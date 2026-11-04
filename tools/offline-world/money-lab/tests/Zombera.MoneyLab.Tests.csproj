@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OfflineMoney.Tests</RootNamespace>
+    <AssemblyName>Zombera.MoneyLab.Tests</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\'))</RepoRoot>
+    <!--
+      Plain NUnitLite console host, not `dotnet test`: VSTest's testhost is denied by the sandbox.
+      Product and test sources are LINKED by path from THIS worktree and never copied.
+    -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnitLite" Version="3.14.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Economy\*.cs">
+      <Link>Linked\Economy\%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- Shared Core dependencies: same worktree, never copied. -->
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Random\IRandomSource.cs">
+      <Link>Linked\Random\IRandomSource.cs</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Random\SystemRandomSource.cs">
+      <Link>Linked\Random\SystemRandomSource.cs</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+      <Link>Linked\Characters\SkillProgressionCurve.cs</Link>
+    </Compile>
+    <!-- Inventory's REAL core from this worktree. -->
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Inventory\**\*.cs">
+      <Link>Linked\Inventory\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Social\SocialEnums.cs">
+      <Link>Linked\Social\SocialEnums.cs</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Social\NpcKey.cs">
+      <Link>Linked\Social\NpcKey.cs</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Social\SocialHash.cs">
+      <Link>Linked\Extra\SocialHash.cs</Link>
+    </Compile>
+    <!-- The SAME EditMode test sources later run in Unity. -->
+    <Compile Include="$(RepoRoot)Assets\Tests\EditMode\Economy\*.cs">
+      <Link>Linked\Tests\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="Runner.cs" />
+  </ItemGroup>
+
+</Project>
