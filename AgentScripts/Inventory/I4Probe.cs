@@ -91,13 +91,13 @@ namespace Zombera.AgentProbes
         public static string Snapshot(string label)
         {
             var snapshot = BuildSnapshot(label);
-            var path = Path.Combine(ResolveOutDir(), SafeName(label) + ".json");
-            File.WriteAllText(path, JsonUtility.ToJson(snapshot, true), new UTF8Encoding(false));
+            var path = Path.Combine(ResolveOutDir(), SafeName(label) + ".txt");
+            File.WriteAllText(path, WriteSnapshotText(snapshot), new UTF8Encoding(false));
             Debug.Log("[I4Probe] snapshot -> " + path + " (" + snapshot.containerCount + " container(s))");
             return path;
         }
 
-        /// <summary>Compares two saved snapshots and writes <c>compare-&lt;a&gt;-&lt;b&gt;.json</c>.</summary>
+        /// <summary>Compares two saved snapshots and writes <c>compare-&lt;a&gt;-&lt;b&gt;.txt</c>.</summary>
         public static string Compare(string firstLabel, string secondLabel)
         {
             var first = Load(firstLabel);
@@ -124,8 +124,8 @@ namespace Zombera.AgentProbes
             };
 
             var path = Path.Combine(ResolveOutDir(), "compare-" + SafeName(firstLabel) + "-" +
-                                                     SafeName(secondLabel) + ".json");
-            File.WriteAllText(path, JsonUtility.ToJson(result, true), new UTF8Encoding(false));
+                                                     SafeName(secondLabel) + ".txt");
+            File.WriteAllText(path, WriteCompareText(result), new UTF8Encoding(false));
             Debug.Log("[I4Probe] compare -> " + path + " pass=" + result.pass);
             return path;
         }
@@ -258,22 +258,25 @@ namespace Zombera.AgentProbes
             return same;
         }
 
+        // Keyed by id: some containers sit within 1 cm of each other, so a position key collides and its winner
+        // depends on registration order, which differs between sessions.
         private static bool SamePositions(SnapshotData first, SnapshotData second, List<string> mismatches)
         {
-            var byPosition = new Dictionary<string, string>(StringComparer.Ordinal);
+            var positionById = new Dictionary<string, string>(StringComparer.Ordinal);
             for (var i = 0; i < first.containers.Length; i++)
             {
-                byPosition[PositionKey(first.containers[i])] = first.containers[i].id;
+                positionById[first.containers[i].id] = PositionKey(first.containers[i]);
             }
 
             var same = true;
             for (var i = 0; i < second.containers.Length; i++)
             {
                 var row = second.containers[i];
-                if (!byPosition.TryGetValue(PositionKey(row), out var expectedId)) continue;
-                if (string.Equals(expectedId, row.id, StringComparison.Ordinal)) continue;
+                if (!positionById.TryGetValue(row.id, out var expected)) continue;
+                var actual = PositionKey(row);
+                if (string.Equals(expected, actual, StringComparison.Ordinal)) continue;
                 same = false;
-                mismatches.Add("position id changed: " + expectedId + " -> " + row.id);
+                mismatches.Add("position changed: " + row.id + " " + expected + " -> " + actual);
             }
 
             return same;
@@ -316,12 +319,101 @@ namespace Zombera.AgentProbes
 
         private static SnapshotData Load(string label)
         {
-            var path = Path.Combine(ResolveOutDir(), SafeName(label) + ".json");
+            var path = Path.Combine(ResolveOutDir(), SafeName(label) + ".txt");
             if (!File.Exists(path)) throw new FileNotFoundException("Missing snapshot: " + path);
-            var snapshot = JsonUtility.FromJson<SnapshotData>(File.ReadAllText(path));
-            if (snapshot == null) throw new InvalidDataException("Unreadable snapshot: " + path);
-            return snapshot;
+            return ReadSnapshotText(File.ReadAllLines(path));
         }
+
+        // Plain text, not JsonUtility: under run_script these types live in an in-memory assembly and
+        // JsonUtility writes only their scalar fields, so the row arrays vanished from the file and
+        // Compare then threw on null rows.
+        private static string WriteSnapshotText(SnapshotData data)
+        {
+            var text = new StringBuilder();
+            AppendRow(text, "meta", data.label, data.takenUtc, Int(data.containerCount), Int(data.legacyActive),
+                Int(data.legacyRegistered));
+            foreach (var row in data.containers)
+                AppendRow(text, "c", row.id, row.kind, Num(row.x), Num(row.y), Num(row.z), row.owner,
+                    row.touched ? "1" : "0");
+            foreach (var row in data.kinds)
+                AppendRow(text, "k", row.kind, Int(row.registered), Int(row.legacyActive), Int(row.legacyRegistered));
+            foreach (var row in data.providers)
+                AppendRow(text, "p", row.kind, Int(row.priority), row.type);
+            return text.ToString();
+        }
+
+        private static SnapshotData ReadSnapshotText(string[] lines)
+        {
+            var data = new SnapshotData();
+            var containers = new List<ContainerRow>();
+            var kinds = new List<KindRow>();
+            var providers = new List<ProviderRow>();
+            foreach (var line in lines)
+            {
+                var f = line.Split('\t');
+                switch (f[0])
+                {
+                    case "meta":
+                        data.label = f[1];
+                        data.takenUtc = f[2];
+                        data.containerCount = ParseInt(f[3]);
+                        data.legacyActive = ParseInt(f[4]);
+                        data.legacyRegistered = ParseInt(f[5]);
+                        break;
+                    case "c":
+                        containers.Add(new ContainerRow
+                        {
+                            id = f[1], kind = f[2], x = ParseNum(f[3]), y = ParseNum(f[4]), z = ParseNum(f[5]),
+                            owner = f[6], touched = f[7] == "1"
+                        });
+                        break;
+                    case "k":
+                        kinds.Add(new KindRow
+                        {
+                            kind = f[1], registered = ParseInt(f[2]), legacyActive = ParseInt(f[3]),
+                            legacyRegistered = ParseInt(f[4])
+                        });
+                        break;
+                    case "p":
+                        providers.Add(new ProviderRow { kind = f[1], priority = ParseInt(f[2]), type = f[3] });
+                        break;
+                }
+            }
+
+            data.containers = containers.ToArray();
+            data.kinds = kinds.ToArray();
+            data.providers = providers.ToArray();
+            return data;
+        }
+
+        private static string WriteCompareText(CompareData result)
+        {
+            var text = new StringBuilder();
+            AppendRow(text, "compare", result.first, result.second);
+            AppendRow(text, "pass", result.pass ? "1" : "0");
+            AppendRow(text, "sameIds", result.sameIds ? "1" : "0");
+            AppendRow(text, "samePositions", result.samePositions ? "1" : "0");
+            AppendRow(text, "coverageEqual", result.coverageEqual ? "1" : "0");
+            AppendRow(text, "containerProvider", result.containerProvider ? "1" : "0");
+            foreach (var mismatch in result.mismatches) AppendRow(text, "mismatch", mismatch);
+            return text.ToString();
+        }
+
+        private static void AppendRow(StringBuilder text, params string[] fields)
+        {
+            for (var i = 0; i < fields.Length; i++)
+            {
+                if (i > 0) text.Append('\t');
+                text.Append((fields[i] ?? string.Empty).Replace('\t', ' ').Replace('\n', ' '));
+            }
+
+            text.Append('\n');
+        }
+
+        private static string Int(int value) => value.ToString(CultureInfo.InvariantCulture);
+        private static string Num(float value) => value.ToString("R", CultureInfo.InvariantCulture);
+        private static int ParseInt(string value) => int.Parse(value, CultureInfo.InvariantCulture);
+        private static float ParseNum(string value) => float.Parse(value, CultureInfo.InvariantCulture);
 
         private static string PositionKey(ContainerRow row)
         {
