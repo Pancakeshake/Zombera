@@ -18,6 +18,9 @@ namespace Zombera.Vfx.Runtime
         [SerializeField] private float nearDistance = VfxLodPolicy.DefaultNearDistance;
         [SerializeField] private float midDistance = VfxLodPolicy.DefaultMidDistance;
         [SerializeField] private float farDistance = VfxLodPolicy.DefaultFarDistance;
+        [SerializeField] private bool midIsStripped;
+        [SerializeField] private bool largeNearCap;
+        [SerializeField] private float lightSeconds;
 
         private VfxLodPolicy _lod;
 
@@ -45,6 +48,18 @@ namespace Zombera.Vfx.Runtime
         public float MidDistance => midDistance;
 
         public float FarDistance => farDistance;
+
+        /// <summary>
+        ///     Mid resolves to the same pack prefab but through the pool's stripped instance set (lights and
+        ///     distortion children off, emission halved). Packs ship no explosion _Simple prefab.
+        /// </summary>
+        public bool MidIsStripped => midIsStripped;
+
+        /// <summary>Large/Artillery/Hellfire: one full Near instance at a time, extra Near plays stripped.</summary>
+        public bool LargeNearCap => largeNearCap;
+
+        /// <summary>Seconds a spawn-time budget light is held; zero means the effect never asks for one.</summary>
+        public float LightSeconds => lightSeconds;
 
         public VfxLodPolicy Lod
         {
@@ -104,6 +119,7 @@ namespace Zombera.Vfx.Runtime
             if (nearDistance < 1f) nearDistance = 1f;
             if (midDistance < nearDistance) midDistance = nearDistance;
             if (farDistance < midDistance) farDistance = midDistance;
+            if (lightSeconds < 0f) lightSeconds = 0f;
         }
     }
 }

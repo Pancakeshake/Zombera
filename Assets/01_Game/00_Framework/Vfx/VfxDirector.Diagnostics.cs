@@ -140,6 +140,8 @@ namespace Zombera.Vfx.Runtime
             {
                 if (!_liveHandles[slot].IsValid) continue;
 
+                if (_budget.HasLight(slot)) lights++;
+
                 if (!_slotLongLived[slot])
                 {
                     oneShots++;
@@ -148,18 +150,18 @@ namespace Zombera.Vfx.Runtime
 
                 longLived++;
                 if (_slotInstances[slot] != null) visibleLongLived++;
-                if (_budget.HasLight(slot)) lights++;
             }
 
             var pooled = 0;
             foreach (var pair in _pools) pooled += pair.Value.Created;
+            foreach (var pair in _strippedPools) pooled += pair.Value.Created;
 
             diagnostics = new VfxDiagnostics(
                 oneShots,
                 longLived,
                 visibleLongLived,
                 lights,
-                _pools.Count,
+                _pools.Count + _strippedPools.Count,
                 pooled,
                 _budgetRejects,
                 _budgetEvictions);

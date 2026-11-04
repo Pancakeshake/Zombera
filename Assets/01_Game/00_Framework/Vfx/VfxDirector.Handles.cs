@@ -84,6 +84,7 @@ namespace Zombera.Vfx.Runtime
             if (notifyListener && listener != null) listener.OnVfxGrantChanged(handle, VfxGrant.None);
 
             ReleaseInstance(slot);
+            _largeNear.Release(slot);
             _budget.Unregister(slot);
             _handleTable.Free(handle);
 

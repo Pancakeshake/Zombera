@@ -30,12 +30,16 @@ namespace Zombera.Vfx.Runtime
             }
 
             _expiry.Clear();
+            _timedLights.Clear();
+            _largeNear.Clear();
             _decals.Clear();
             _colliderCache.Clear();
             _terrainCache.Clear();
             _ripples.Clear();
             FlushFades();
             ClearDustMotesHandle();
+            ResetWheels();
+            AmbientVfxFlyBudget.Reset();
             _lodCursor = 0;
         }
 

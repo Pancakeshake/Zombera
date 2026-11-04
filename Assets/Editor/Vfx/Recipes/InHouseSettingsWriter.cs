@@ -23,13 +23,14 @@ namespace Zombera.Vfx.Editor
         public static VfxSettings WriteSettings(
             InHouseProvider provider,
             VfxPackProvider fireProvider,
+            VfxPackProvider explosionProvider,
             Material decalMaterial,
             InHouseImpactRow[] rows)
         {
             var settings = AssetDatabase.LoadAssetAtPath<VfxSettings>(VfxRecipeUtility.SettingsPath);
             var isNew = settings == null;
             if (isNew) settings = ScriptableObject.CreateInstance<VfxSettings>();
-            ApplySettings(settings, provider, fireProvider, decalMaterial, rows);
+            ApplySettings(settings, provider, fireProvider, explosionProvider, decalMaterial, rows);
             if (isNew) AssetDatabase.CreateAsset(settings, VfxRecipeUtility.SettingsPath);
             else EditorUtility.SetDirty(settings);
             AssetDatabase.SaveAssetIfDirty(settings);
@@ -57,15 +58,19 @@ namespace Zombera.Vfx.Editor
             VfxSettings settings,
             InHouseProvider provider,
             VfxPackProvider fireProvider,
+            VfxPackProvider explosionProvider,
             Material decalMaterial,
             InHouseImpactRow[] rows)
         {
             var serialized = new SerializedObject(settings);
             var providers = serialized.FindProperty("providers");
             var fire = fireProvider != null;
-            providers.arraySize = fire ? 2 : 1;
-            if (fire) providers.GetArrayElementAtIndex(0).objectReferenceValue = fireProvider;
-            providers.GetArrayElementAtIndex(fire ? 1 : 0).objectReferenceValue = provider;
+            var explosion = explosionProvider != null;
+            var index = 0;
+            providers.arraySize = (explosion ? 1 : 0) + (fire ? 1 : 0) + 1;
+            if (explosion) providers.GetArrayElementAtIndex(index++).objectReferenceValue = explosionProvider;
+            if (fire) providers.GetArrayElementAtIndex(index++).objectReferenceValue = fireProvider;
+            providers.GetArrayElementAtIndex(index).objectReferenceValue = provider;
             serialized.FindProperty("decalMaterial").objectReferenceValue = decalMaterial;
             serialized.FindProperty("dustMotesHeightThreshold").floatValue = 12f;
             serialized.FindProperty("fallbackSurface").enumValueIndex = (int)SurfaceKind.Concrete;

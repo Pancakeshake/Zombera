@@ -58,6 +58,7 @@ MonoBehaviour:
     MaxNewPerFrame: 8
     OverdrawCap: 0.05
   providers:
+  - {fileID: 11400000, guid: cd4b70c60caaf6549aefd38ce5c60764, type: 2}
   - {fileID: 11400000, guid: c4f42e0a0c9263243928f8260b46180b, type: 2}
   - {fileID: 11400000, guid: 1f08509fce2400141aac619145ad3b3a, type: 2}
   impactRows:

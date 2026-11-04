@@ -14,6 +14,7 @@ namespace Zombera.Vfx.Editor
         public string error;
         public string[] failedChecks;
         public bool firePack;
+        public bool explosionPack;
     }
 
     /// <summary>Menu entry that regenerates every in-house effect, provider and settings asset in place.</summary>
@@ -49,9 +50,11 @@ namespace Zombera.Vfx.Editor
                 ok = failures.Count == 0,
                 error = failures.Count == 0 ? null : failures[0],
                 failedChecks = failures.ToArray(),
-                firePack = assets.FireProvider != null
+                firePack = assets.FireProvider != null,
+                explosionPack = assets.ExplosionProvider != null
             };
-            if (result.ok) Debug.Log("[Vfx] In-house recipes regenerated and verified; firePack=" + result.firePack);
+            if (result.ok) Debug.Log("[Vfx] In-house recipes regenerated and verified; firePack=" + result.firePack
+                                     + " explosionPack=" + result.explosionPack);
             else Debug.LogError("[Vfx] In-house generation verification failed: " + Describe(failures));
             return result;
         }

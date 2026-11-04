@@ -127,6 +127,24 @@ namespace Zombera.Vfx.Editor
             return definition;
         }
 
+        /// <summary>Sets the Vefects explosion variant flags; only the generated definition asset is written.</summary>
+        public static void ConfigureExplosionDefinition(
+            VfxEffectDefinition definition,
+            bool midIsStripped,
+            bool largeNearCap,
+            float lightSeconds)
+        {
+            if (definition == null) return;
+
+            var serialized = new SerializedObject(definition);
+            serialized.FindProperty("midIsStripped").boolValue = midIsStripped;
+            serialized.FindProperty("largeNearCap").boolValue = largeNearCap;
+            serialized.FindProperty("lightSeconds").floatValue = lightSeconds < 0f ? 0f : lightSeconds;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(definition);
+            AssetDatabase.SaveAssetIfDirty(definition);
+        }
+
         private static void ApplyDefinition(
             VfxEffectDefinition definition,
             string keyId,

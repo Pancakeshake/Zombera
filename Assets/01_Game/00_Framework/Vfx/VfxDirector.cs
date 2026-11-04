@@ -26,6 +26,9 @@ namespace Zombera.Vfx.Runtime
         private VfxProviderResolver _resolver;
         private Transform _effectRoot;
         private Dictionary<GameObject, VfxPool> _pools;
+        private Dictionary<GameObject, VfxPool> _strippedPools;
+        private VfxExplosionLimiter _largeNear;
+        private VfxTimedLightQueue _timedLights;
 
         private VfxHandle[] _liveHandles;
         private VfxKey[] _slotKeys;
@@ -105,15 +108,11 @@ namespace Zombera.Vfx.Runtime
             _terrainCache = new TerrainSurfaceCache();
             _surfaces = new SurfaceResolver(_settings, _colliderCache, _terrainCache);
             _ripples = new RippleSourceBuffer();
-            _pools = new Dictionary<GameObject, VfxPool>(32);
-
-            var poolRoot = new GameObject("[VfxPools]");
-            _effectRoot = poolRoot.transform;
-            _effectRoot.SetParent(transform, false);
-            _decals = new VfxDecalPool(_effectRoot, _settings.DecalMaterial);
+            CreateRuntimeCollections();
 
             var providers = _settings.BuildProviders(_keys);
             _resolver = new VfxProviderResolver(providers, 1024);
+            InitializeWheels();
 
             var capacity = _settings.HandleCapacity;
             _liveHandles = new VfxHandle[capacity];
@@ -142,6 +141,19 @@ namespace Zombera.Vfx.Runtime
             PrewarmProviders(providers);
         }
 
+        private void CreateRuntimeCollections()
+        {
+            _pools = new Dictionary<GameObject, VfxPool>(32);
+            _strippedPools = new Dictionary<GameObject, VfxPool>(16);
+            _largeNear = new VfxExplosionLimiter();
+            _timedLights = new VfxTimedLightQueue(16);
+
+            var poolRoot = new GameObject("[VfxPools]");
+            _effectRoot = poolRoot.transform;
+            _effectRoot.SetParent(transform, false);
+            _decals = new VfxDecalPool(_effectRoot, _settings.DecalMaterial);
+        }
+
         private void PrewarmProviders(IVfxProvider[] providers)
         {
             for (var i = 0; i < providers.Length; i++)
@@ -162,19 +174,32 @@ namespace Zombera.Vfx.Runtime
                 GetPool(definition, VfxLodBand.Near);
                 GetPool(definition, VfxLodBand.Mid);
                 GetPool(definition, VfxLodBand.Far);
+                if (!definition.MidIsStripped) continue;
+
+                // The pack's second instance set is the "simple" explosion LOD: same prefab, lights and
+                // distortion children off, emission halved. It is built now, not on the first explosion.
+                GetPool(definition, VfxLodBand.Near, VfxVariant.Stripped);
+                if (definition.MidPrefab != definition.NearPrefab)
+                    GetPool(definition, VfxLodBand.Mid, VfxVariant.Stripped);
             }
         }
 
         private VfxPool GetPool(VfxEffectDefinition definition, VfxLodBand band)
         {
+            return GetPool(definition, band, VfxVariant.Full);
+        }
+
+        private VfxPool GetPool(VfxEffectDefinition definition, VfxLodBand band, VfxVariant variant)
+        {
             if (definition == null) return null;
 
             var prefab = definition.PrefabFor(band);
             if (prefab == null) return null;
-            if (_pools.TryGetValue(prefab, out var pool)) return pool;
+            var pools = variant == VfxVariant.Stripped ? _strippedPools : _pools;
+            if (pools.TryGetValue(prefab, out var pool)) return pool;
 
-            pool = new VfxPool(prefab, _effectRoot, definition.Prewarm, definition.Max);
-            _pools.Add(prefab, pool);
+            pool = new VfxPool(prefab, _effectRoot, definition.Prewarm, definition.Max, variant);
+            pools.Add(prefab, pool);
             return pool;
         }
 

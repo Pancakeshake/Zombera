@@ -95,7 +95,7 @@ namespace Zombera.Vfx.Runtime
                 var best = -1;
                 for (var slot = 0; slot < _capacity; slot++)
                 {
-                    if (!_live[slot] || !_longLived[slot] || !_selected[slot]) continue;
+                    if (!_live[slot] || !_selected[slot]) continue;
                     if (!_lightRequested[slot] || _selectedLight[slot]) continue;
                     if (best < 0 || BetterLight(slot, best, cameraDistances)) best = slot;
                 }

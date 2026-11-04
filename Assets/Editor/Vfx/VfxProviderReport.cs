@@ -195,6 +195,7 @@ namespace Zombera.Vfx.Editor
         {
             return shaderName.StartsWith("Universal Render Pipeline", StringComparison.Ordinal)
                    || shaderName.StartsWith("Shader Graphs", StringComparison.Ordinal)
+                   || shaderName.StartsWith("Vefects/", StringComparison.Ordinal)
                    || shaderName.StartsWith("Zombera/", StringComparison.Ordinal);
         }
 

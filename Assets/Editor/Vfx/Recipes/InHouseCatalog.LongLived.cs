@@ -34,7 +34,10 @@ namespace Zombera.Vfx.Editor
                 3.5f, 1.2f, 0.06f, 10, -0.02f, InHouseShape.Cone, true, false, true),
             new InHouseEffect("ambient.dust_motes", "AmbientDustMotes", VfxCategory.Ambient,
                 OverdrawClass.Tiny, 8, 150, InHouseTexture.Wisp, new InHouseColor(0.92f, 0.88f, 0.78f, 0.25f),
-                5f, 0.05f, 0.03f, 40, 0f, InHouseShape.Sphere, true, false, true, false, true)
+                5f, 0.05f, 0.03f, 40, 0f, InHouseShape.Sphere, true, false, true, false, true),
+            new InHouseEffect("wheel.mud", "WheelMud", VfxCategory.Movement, OverdrawClass.Small,
+                4, 24, InHouseTexture.Droplet, new InHouseColor(0.3f, 0.23f, 0.14f, 0.7f),
+                2.2f, 1.8f, 0.24f, 12, 0.45f, InHouseShape.Cone, true, false, true)
         };
     }
 }

@@ -11,6 +11,7 @@ namespace Zombera.Vfx
     {
         private static int _goreLevel;
         private static int _qualityTier;
+        private static bool _spawningEnabled = true;
 
         /// <summary>0 = off, 1 = reduced, 2 = full gore.</summary>
         public static int GoreLevel
@@ -28,11 +29,23 @@ namespace Zombera.Vfx
 
         public static bool HeatHazeEnabled { get; set; }
 
+        /// <summary>
+        ///     Master spawn switch for the built-player VFX A/B harness. False makes the director admit no new visual
+        ///     effects (impacts, decals, ripples, one-shots and long-lived handles); gameplay, audio and the scene's
+        ///     existing objects are untouched. Defaults true, so a normal run is unaffected.
+        /// </summary>
+        public static bool SpawningEnabled
+        {
+            get => _spawningEnabled;
+            set => _spawningEnabled = value;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetForSubsystemRegistration()
         {
             _goreLevel = 0;
             _qualityTier = 1;
+            _spawningEnabled = true;
             HeatHazeEnabled = false;
         }
     }

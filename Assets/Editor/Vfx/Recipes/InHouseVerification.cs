@@ -20,8 +20,9 @@ namespace Zombera.Vfx.Editor
             var provider = Reload<InHouseProvider>(VfxRecipeUtility.ProviderPath, failures);
             VerifyProvider(provider, definitions, failures);
             var fire = VerifyFire(failures);
+            var explosion = VerifyExplosion(failures);
             var settings = Reload<VfxSettings>(VfxRecipeUtility.SettingsPath, failures);
-            VerifySettings(settings, provider, fire, set.Rows, definitions, failures);
+            VerifySettings(settings, provider, fire, explosion, set.Rows, definitions, failures);
         }
 
         private static void VerifyCatalogKeys(List<string> failures)
@@ -193,10 +194,77 @@ namespace Zombera.Vfx.Editor
             if (!HasLoopingSystem(prefab)) failures.Add(key + ": " + band + "Prefab has no looping ParticleSystem");
         }
 
+        private static VfxPackProvider VerifyExplosion(List<string> failures)
+        {
+            if (!VefectsExplosionProviderBuilder.PackExists()) return null;
+            var provider = Reload<VfxPackProvider>(VefectsExplosionTable.ProviderPath, failures);
+            if (provider == null) return null;
+
+            var listed = provider.Definitions;
+            if (listed == null || listed.Length != VefectsExplosionTable.All.Length)
+            {
+                failures.Add("explosion provider: expected " + VefectsExplosionTable.All.Length +
+                             " definitions, found " + (listed == null ? 0 : listed.Length));
+            }
+
+            for (var i = 0; i < VefectsExplosionTable.All.Length; i++)
+            {
+                var entry = VefectsExplosionTable.All[i];
+                var definition = FindDefinition(listed, entry.KeyId);
+                if (definition == null)
+                {
+                    failures.Add("explosion provider: missing " + entry.KeyId);
+                    continue;
+                }
+
+                VerifyExplosionDefinition(definition, entry, failures);
+            }
+
+            return provider;
+        }
+
+        private static void VerifyExplosionDefinition(
+            VfxEffectDefinition definition,
+            VefectsExplosionEntry entry,
+            List<string> failures)
+        {
+            if (definition.Category != entry.Category) failures.Add(entry.KeyId + ": category differs from the table");
+            if (definition.Overdraw != entry.Overdraw) failures.Add(entry.KeyId + ": overdraw differs from the table");
+            if (definition.MidIsStripped != entry.MidStripped)
+                failures.Add(entry.KeyId + ": midIsStripped differs from the table");
+            if (definition.LargeNearCap != entry.LargeNearCap)
+                failures.Add(entry.KeyId + ": largeNearCap differs from the table");
+            if (definition.LightSeconds != entry.LightSeconds)
+                failures.Add(entry.KeyId + ": lightSeconds differs from the table");
+            if (definition.FarPrefab != null) failures.Add(entry.KeyId + ": farPrefab must be null");
+            VerifyExplosionPrefab(definition.NearPrefab, entry.KeyId, "near", failures);
+            if (entry.MidStripped)
+            {
+                if (definition.MidPrefab != definition.NearPrefab)
+                    failures.Add(entry.KeyId + ": stripped mid must reference the near prefab");
+                return;
+            }
+
+            VerifyExplosionPrefab(definition.MidPrefab, entry.KeyId, "mid", failures);
+        }
+
+        private static void VerifyExplosionPrefab(GameObject prefab, string key, string band, List<string> failures)
+        {
+            if (prefab == null)
+            {
+                failures.Add(key + ": " + band + "Prefab is null");
+                return;
+            }
+
+            if (!AssetDatabase.GetAssetPath(prefab).StartsWith(PackAssetRoot, StringComparison.Ordinal))
+                failures.Add(key + ": " + band + "Prefab is not a pack asset");
+        }
+
         private static void VerifySettings(
             VfxSettings settings,
             InHouseProvider provider,
             VfxPackProvider fire,
+            VfxPackProvider explosion,
             InHouseImpactRow[] rows,
             VfxEffectDefinition[] definitions,
             List<string> failures)
@@ -209,7 +277,7 @@ namespace Zombera.Vfx.Editor
                              (rowsActual == null ? 0 : rowsActual.Length));
             }
 
-            VerifyProviderOrder(settings.ProviderAssets, provider, fire, failures);
+            VerifyProviderOrder(settings.ProviderAssets, provider, fire, explosion, failures);
             if (settings.DecalMaterial == null) failures.Add("settings: decalMaterial is null");
             if (settings.DustMotesHeightThreshold <= 0f) failures.Add("settings: dustMotesHeightThreshold is not positive");
 
@@ -225,17 +293,28 @@ namespace Zombera.Vfx.Editor
             ScriptableObject[] assets,
             InHouseProvider provider,
             VfxPackProvider fire,
+            VfxPackProvider explosion,
             List<string> failures)
         {
-            if (fire == null)
+            var expected = new ScriptableObject[(explosion == null ? 0 : 1) + (fire == null ? 0 : 1) + 1];
+            var index = 0;
+            if (explosion != null) expected[index++] = explosion;
+            if (fire != null) expected[index++] = fire;
+            expected[index] = provider;
+            if (assets == null || assets.Length != expected.Length)
             {
-                if (assets == null || assets.Length != 1 || assets[0] != provider)
-                    failures.Add("settings: expected only the in-house provider");
+                failures.Add("settings: expected " + expected.Length + " providers, found " +
+                             (assets == null ? 0 : assets.Length));
                 return;
             }
 
-            if (assets == null || assets.Length != 2 || assets[0] != fire || assets[1] != provider)
-                failures.Add("settings: provider order must be VefectsFire first, then InHouse");
+            for (var i = 0; i < expected.Length; i++)
+            {
+                if (assets[i] == expected[i]) continue;
+                failures.Add("settings: provider " + i + " is out of order (expected " +
+                             (expected[i] == null ? "null" : expected[i].name) + ")");
+                return;
+            }
         }
 
         private static VfxEffectDefinition FindDefinition(VfxEffectDefinition[] definitions, string key)

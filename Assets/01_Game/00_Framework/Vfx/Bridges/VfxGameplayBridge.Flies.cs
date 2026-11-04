@@ -170,7 +170,7 @@ namespace Zombera.Vfx.Bridges
 
             var handle = VfxService.Acquire(_fliesKey, position, Quaternion.identity, VfxPriority.Ambient);
             if (!handle.IsValid) return;
-            if (_flyCount >= CorpseCapacity)
+            if (_flyCount >= CorpseCapacity || !AmbientVfxFlyBudget.TryReserve())
             {
                 VfxService.Release(handle, FlyReleaseFadeSeconds);
                 return;
@@ -187,6 +187,7 @@ namespace Zombera.Vfx.Bridges
             {
                 if (_flyIds[i] != id) continue;
                 VfxService.Release(_flyHandles[i], FlyReleaseFadeSeconds);
+                AmbientVfxFlyBudget.Release();
                 _flyCount--;
                 _flyIds[i] = _flyIds[_flyCount];
                 _flyHandles[i] = _flyHandles[_flyCount];
@@ -201,6 +202,7 @@ namespace Zombera.Vfx.Bridges
             for (var i = 0; i < _flyCount; i++)
             {
                 VfxService.Release(_flyHandles[i], FlyReleaseFadeSeconds);
+                AmbientVfxFlyBudget.Release();
                 _flyIds[i] = 0;
                 _flyHandles[i] = default;
             }

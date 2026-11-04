@@ -18,6 +18,12 @@ namespace Zombera.Vfx.Runtime
         /// </summary>
         private void TickDustMotes()
         {
+            if (!VfxQualityState.SpawningEnabled)
+            {
+                ReleaseDustMotes();
+                return;
+            }
+
             var camera = _camera;
             if (camera == null)
             {

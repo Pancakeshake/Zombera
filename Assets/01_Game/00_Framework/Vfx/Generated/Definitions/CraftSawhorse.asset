@@ -24,3 +24,6 @@ MonoBehaviour:
   nearDistance: 25
   midDistance: 60
   farDistance: 150
+  midIsStripped: 0
+  largeNearCap: 0
+  lightSeconds: 0

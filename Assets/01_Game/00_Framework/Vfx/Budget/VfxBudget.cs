@@ -258,7 +258,21 @@ namespace Zombera.Vfx.Runtime
         public bool RequestLight(int slot, VfxPriority priority, float distance)
         {
             if (!IsLive(slot) || !_longLived[slot]) return false;
+            return SetLightRequest(slot, priority, distance);
+        }
 
+        /// <summary>
+        ///     A spawn-time light for a one-shot (explosions, zap). The director releases it after its short
+        ///     lifetime, so it uses the same grant queue and maxLights as every other light.
+        /// </summary>
+        public bool RequestOneShotLight(int slot, VfxPriority priority, float distance)
+        {
+            if (!IsLive(slot) || _longLived[slot]) return false;
+            return SetLightRequest(slot, priority, distance);
+        }
+
+        private bool SetLightRequest(int slot, VfxPriority priority, float distance)
+        {
             _lightRequested[slot] = true;
             _lightPriority[slot] = priority;
             _lightDistance[slot] = distance < 0f ? 0f : distance;
@@ -304,9 +318,15 @@ namespace Zombera.Vfx.Runtime
                     continue;
                 }
 
-                if (!_visual[slot] || _selected[slot]) continue;
-                ApplyGrant(slot, VfxGrant.None);
-                written = WriteChange(slot, VfxGrant.None, changes, changeCapacity, written);
+                // One-shots keep their light for LightSeconds; the director releases it, and the next rebalance
+                // writes the Visual-only grant that switches the instance light off.
+                var oneShotNext = VfxGrant.None;
+                if (_selected[slot]) oneShotNext |= VfxGrant.Visual;
+                if (_selected[slot] && _hasLight[slot]) oneShotNext |= VfxGrant.Light;
+                if (oneShotNext == _grant[slot]) continue;
+
+                ApplyGrant(slot, oneShotNext);
+                written = WriteChange(slot, oneShotNext, changes, changeCapacity, written);
             }
 
             return written;

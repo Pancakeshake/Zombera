@@ -8,13 +8,14 @@ namespace Zombera.Vfx.Runtime
         public bool PlayImpact(in VfxImpact impact)
         {
             EnsureFrame();
+            var spawning = VfxQualityState.SpawningEnabled;
             var surface = _surfaces.Resolve(in impact, out var point, out var normal);
-            if (surface == SurfaceKind.Water)
+            if (spawning && surface == SurfaceKind.Water)
                 _ripples.Push(point, Time.time, VfxRippleRules.ImpactStrength(impact.Strength01));
             var row = _matrix.Get(surface, impact.Class);
             var normalForRotation = normal.sqrMagnitude > 0.0001f ? normal : Vector3.up;
             var rotation = Quaternion.FromToRotation(Vector3.up, normalForRotation);
-            var allowed = VfxGoreRule.AllowsBlood(surface, VfxQualityState.GoreLevel);
+            var allowed = spawning && VfxGoreRule.AllowsBlood(surface, VfxQualityState.GoreLevel);
 
             var played = false;
             if (allowed && row.HasEffect)
@@ -41,6 +42,8 @@ namespace Zombera.Vfx.Runtime
             VfxPriority priority,
             float scale)
         {
+            if (!VfxQualityState.SpawningEnabled) return false;
+
             EnsureFrame();
             return SpawnOneShot(key, position, rotation, priority, scale, out _);
         }
@@ -52,6 +55,8 @@ namespace Zombera.Vfx.Runtime
             VfxPriority priority,
             IVfxGrantListener listener)
         {
+            if (!VfxQualityState.SpawningEnabled) return default;
+
             EnsureFrame();
             var definition = ResolveDefinition(key, position, out var band);
             if (definition == null) return default;
@@ -100,6 +105,8 @@ namespace Zombera.Vfx.Runtime
             out VfxHandle handle)
         {
             handle = default;
+            if (!VfxQualityState.SpawningEnabled) return false;
+
             var definition = ResolveDefinition(key, position, out var band);
             if (definition == null || band == VfxLodBand.Cull) return false;
             if (priority < VfxPriority.ActiveCombat && !IsVisiblePoint(position, 1f)) return false;
@@ -124,9 +131,10 @@ namespace Zombera.Vfx.Runtime
                 ReleaseSlot(evictSlot, true);
             }
 
-            var instance = SpawnInstance(definition, band, position, rotation, scale);
+            var instance = SpawnInstance(definition, band, slot, position, rotation, scale);
             if (instance == null)
             {
+                _largeNear.Release(slot);
                 _budget.Unregister(slot);
                 _handleTable.Free(allocated);
                 return false;
@@ -140,6 +148,7 @@ namespace Zombera.Vfx.Runtime
                 return false;
             }
 
+            RequestSpawnLight(definition, slot, allocated, position);
             handle = allocated;
             return true;
         }
@@ -192,17 +201,31 @@ namespace Zombera.Vfx.Runtime
         private VfxInstance SpawnInstance(
             VfxEffectDefinition definition,
             VfxLodBand band,
+            int slot,
             Vector3 position,
             Quaternion rotation,
             float scale)
         {
-            var pool = GetPool(definition, band);
+            var variant = VariantFor(definition, band, slot);
+            var pool = GetPool(definition, band, variant);
             if (pool == null) return null;
 
             var instance = TakeFromPool(pool);
             if (instance == null) return null;
-            instance.Play(position, rotation, SafeScale(scale));
+            instance.Play(
+                position,
+                rotation,
+                SafeScale(scale),
+                VfxStrippedRules.DistortionAllowed(band, VfxQualityState.HeatHazeEnabled));
             return instance;
+        }
+
+        /// <summary>Mid is always the stripped set; Near drops to it once the one-large cap is taken.</summary>
+        private VfxVariant VariantFor(VfxEffectDefinition definition, VfxLodBand band, int slot)
+        {
+            if (band == VfxLodBand.Mid && definition.MidIsStripped) return VfxVariant.Stripped;
+            if (band != VfxLodBand.Near) return VfxVariant.Full;
+            return _largeNear.Select(slot, definition.LargeNearCap, band);
         }
 
         private static float SafeScale(float scale)

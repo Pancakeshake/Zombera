@@ -6,6 +6,7 @@
     "Zombera.Gameplay",
     "Zombera.AI",
     "Zombera.World",
+    "Zombera.World.City",
     "Zombera.UI",
     "Zombera.Vfx"
   ],

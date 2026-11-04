@@ -1,5 +1,6 @@
 using UnityEngine;
 using Zombera.AI.Turning;
+using Zombera.Characters.Vehicles;
 using Zombera.Core;
 using Zombera.Vfx.Runtime;
 
@@ -62,6 +63,7 @@ namespace Zombera.Vfx.Bridges
         {
             _instance = null;
             _readyLogged = false;
+            AmbientVfxFlyBudget.Reset();
         }
 
         private void Awake()
@@ -138,6 +140,7 @@ namespace Zombera.Vfx.Bridges
             _bus.Subscribe<UnitDeathEvent>(OnUnitDeath);
             _bus.Subscribe<SquadCommandIssuedEvent>(OnSquadCommand);
             _bus.Subscribe<UnitTurnedEvent>(OnUnitTurned);
+            _bus.Subscribe<VehicleHitEvent>(OnVehicleHit);
             _busSubscribed = true;
             CacheOrderKeys();
         }
@@ -149,6 +152,7 @@ namespace Zombera.Vfx.Bridges
                 _bus.Unsubscribe<UnitDeathEvent>(OnUnitDeath);
                 _bus.Unsubscribe<SquadCommandIssuedEvent>(OnSquadCommand);
                 _bus.Unsubscribe<UnitTurnedEvent>(OnUnitTurned);
+                _bus.Unsubscribe<VehicleHitEvent>(OnVehicleHit);
             }
 
             _bus = null;

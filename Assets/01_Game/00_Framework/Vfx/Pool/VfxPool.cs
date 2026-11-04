@@ -9,14 +9,21 @@ namespace Zombera.Vfx.Runtime
         private readonly Transform _root;
         private readonly VfxInstance[] _idle;
         private readonly int _max;
+        private readonly VfxVariant _variant;
         private int _idleCount;
         private int _created;
 
         public VfxPool(GameObject prefab, Transform root, int prewarm, int max)
+            : this(prefab, root, prewarm, max, VfxVariant.Full)
+        {
+        }
+
+        public VfxPool(GameObject prefab, Transform root, int prewarm, int max, VfxVariant variant)
         {
             _prefab = prefab;
             _root = root;
             _max = max < 1 ? 1 : max;
+            _variant = variant;
             _idle = new VfxInstance[_max];
             Lifetime = VfxInstance.MeasureLifetime(prefab);
 
@@ -30,6 +37,8 @@ namespace Zombera.Vfx.Runtime
         }
 
         public float Lifetime { get; }
+
+        public VfxVariant Variant => _variant;
 
         public int Created => _created;
 
@@ -72,7 +81,7 @@ namespace Zombera.Vfx.Runtime
 
             var gameObject = Object.Instantiate(_prefab, _root);
             gameObject.name = _prefab.name;
-            var instance = new VfxInstance(gameObject);
+            var instance = new VfxInstance(gameObject, _variant);
             instance.Owner = this;
             _created++;
             return instance;

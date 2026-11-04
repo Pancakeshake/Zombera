@@ -11,6 +11,7 @@ namespace Zombera.Vfx.Editor
         public VfxEffectDefinition[] Definitions;
         public InHouseProvider Provider;
         public VfxPackProvider FireProvider;
+        public VfxPackProvider ExplosionProvider;
         public VfxSettings Settings;
         public InHouseImpactRow[] Rows;
     }
@@ -38,10 +39,12 @@ namespace Zombera.Vfx.Editor
             }
 
             set.FireProvider = VefectsFireProviderBuilder.Build();
+            set.ExplosionProvider = VefectsExplosionProviderBuilder.Build();
             set.Provider = InHouseSettingsWriter.WriteProvider(set.Definitions);
             set.Settings = InHouseSettingsWriter.WriteSettings(
                 set.Provider,
                 set.FireProvider,
+                set.ExplosionProvider,
                 decalMaterial,
                 set.Rows);
             return set;

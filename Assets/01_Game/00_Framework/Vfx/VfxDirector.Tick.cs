@@ -37,6 +37,7 @@ namespace Zombera.Vfx.Runtime
                     TickDustMotes();
                     ApplyBudget();
                     TickLod();
+                    TickWheels(now);
                     PurgeTerrainIfDue(now);
                 }
             }
@@ -54,6 +55,7 @@ namespace Zombera.Vfx.Runtime
         private void StepLate(float now, int frame)
         {
             EnsureFrame(frame, now);
+            ReleaseExpiredLights(now);
             PopExpired(now);
             DrainFades(now);
         }
@@ -152,13 +154,21 @@ namespace Zombera.Vfx.Runtime
                 return;
             }
 
-            var pool = GetPool(definition, next);
+            var pool = GetPool(definition, next, VariantFor(definition, next, slot));
             if (pool == null) return;
 
             var replacement = TakeFromPool(pool);
-            if (replacement == null) return;
+            if (replacement == null)
+            {
+                _largeNear.Release(slot);
+                return;
+            }
 
-            replacement.Play(position, _slotRotations[slot], _slotScales[slot]);
+            replacement.Play(
+                position,
+                _slotRotations[slot],
+                _slotScales[slot],
+                VfxStrippedRules.DistortionAllowed(next, VfxQualityState.HeatHazeEnabled));
             var previous = _slotInstances[slot];
             _slotInstances[slot] = replacement;
             ScheduleFade(previous, 0.3f);
@@ -175,8 +185,9 @@ namespace Zombera.Vfx.Runtime
             var band = _slotBands[slot];
             if (band == VfxLodBand.Cull) return;
 
-            var instance = SpawnInstance(definition, band, _slotPositions[slot], _slotRotations[slot], _slotScales[slot]);
+            var instance = SpawnInstance(definition, band, slot, _slotPositions[slot], _slotRotations[slot], _slotScales[slot]);
             if (instance != null) _slotInstances[slot] = instance;
+            else _largeNear.Release(slot);
         }
 
         private void PopExpired(float now)
