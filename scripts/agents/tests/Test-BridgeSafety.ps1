@@ -33,7 +33,8 @@ $null = New-Item -ItemType Directory -Path $root -Force
 $orch = Join-Path (Split-Path $agents) 'orch\orch.ps1'
 # Every child bridge must resolve its default orch root to a fresh, empty folder under the
 # lab's test-state, so this suite never reads the live store. The scratch root stays as it was.
-$labTestState = 'A:\ZomberaTemp\orch-lab\test-state'
+$labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
+$labTestState = Join-Path $labRoot 'test-state'
 $script:testDefaultRoot = Join-Path $labTestState ('bridge-safety-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
 $null = New-Item -ItemType Directory -Path $script:testDefaultRoot -Force
 $script:previousDefaultRoot = $env:ORCH_TEST_DEFAULT_ROOT
@@ -249,6 +250,10 @@ function Test-SlotText {
         @("cat > notes.md <<'EOF'`nunity command list`nEOF", '', 'bash'),                             # old trips
         @('powershell -Command "Write-Output ''unity forbidden''"', ''),
         @('Write-Output "see Run-UnityJob.ps1 in the docs"', ''),                                     # old trips
+        @(('Select-String -Path ' + (Join-Path $labRoot 'scripts\Run-UnityJob.ps1') + ' -Pattern ''unity.call|durationMs|startUtc|events.jsonl|Invoke-OrchMutation|Add-OrchEvent'' -ErrorAction SilentlyContinue | Select-Object LineNumber,Line'), ''), # path-only false positive
+        @('powershell -NoProfile -File A:\Zombera\scripts\Run-UnityJob.ps1 -EvalFile x.cs', 'unity'),
+        @('& "A:\Zombera\scripts\agents\Restart-Unity.ps1" -Wait', 'unity'),
+        @('python A:\Zombera\scripts\agents\unity_diag_live.py --once', 'unity'),
         @('cmd /c "unity command list"', 'unity'),
         @('powershell -Command "unity command eval 1"', 'unity'),
         @('bash -c ''blender -b x.blend''', 'blender'),
@@ -366,7 +371,7 @@ function New-OrchStoreWithEditorHold([string] $Name) {
 function Test-OrchIsolation {
     Write-Host 'orch isolation: the suite controls the default store'
     Check 'the default root is a fresh test-state folder with no store' (
-        $script:testDefaultRoot.StartsWith('A:\ZomberaTemp\orch-lab\test-state\', [System.StringComparison]::OrdinalIgnoreCase) -and
+        $script:testDefaultRoot.StartsWith(($labTestState.TrimEnd('\') + '\'), [System.StringComparison]::OrdinalIgnoreCase) -and
         -not (Test-Path -LiteralPath (Join-Path $script:testDefaultRoot 'events.jsonl'))) $script:testDefaultRoot
 
     $d = New-Case 'orch-default-clear'

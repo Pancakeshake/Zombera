@@ -1,4 +1,6 @@
 # OrchUsagePageHtml.ps1 - server-rendered page shell, KPI tiles and resources card.
+. (Join-Path $PSScriptRoot 'OrchUsageRunningTab.ps1')
+
 function ConvertTo-OrchUsageHtmlText {
     param($Value)
     if ($null -eq $Value) { return '' }
@@ -24,6 +26,9 @@ function Get-OrchUsageKpiHtml {
     $html += '<article class="card kpi" id="tile-tokens"><div class="label">TOKENS · TODAY</div><div class="big">' + (Format-OrchUsageNumber $tok.total) + '</div><div class="sub">' + (Format-OrchUsageNumber $tok.messages) + ' messages / steps</div><div class="split">↓ ' + (Format-OrchUsageNumber $tok.input) + ' input · ↑ ' + (Format-OrchUsageNumber $tok.output) + ' output</div></article>'
     $html += '<article class="card kpi" id="tile-agents"><div class="label">ACTIVE AGENTS</div><div class="big">' + [string]$agents.working + ' / ' + [string]$agents.knownToday + '</div><div class="sub">' + [string]$agents.working + ' working · ' + [string]$agents.waiting + ' waiting</div><div class="editor-line"><span class="slot">editor: ' + $agents.editorSlots + '</span> · ' + (ConvertTo-OrchUsageHtmlText $agents.editorText) + '</div></article>'
     $html += '<article class="card kpi" id="tile-health"><div class="label">TEST HEALTH</div><div class="big">' + (ConvertTo-OrchUsageHtmlText $healthMain) + '</div><div class="sub">' + (ConvertTo-OrchUsageHtmlText $healthSub) + '</div></article>'
+    $mailTotal = $(if ($null -ne $View.mail) { [int]$View.mail.totalWaiting } else { 0 })
+    $mailOrch = $(if ($null -ne $View.mail) { [int]$View.mail.orchestratorWaiting } else { 0 })
+    $html += '<article class="card kpi" id="tile-mail"><div class="label">MAIL WAITING</div><div class="big">' + [string]$mailTotal + '</div><div class="sub">' + [string]$mailOrch + ' for orchestrator</div></article>'
     $overCount = 0; $worst = 0.0
     if ($null -ne $View.cli -and $null -ne $View.cli.over) {
         $overCount = [int]$View.cli.over.count
@@ -60,13 +65,22 @@ function Get-OrchUsagePageBody {
     $css = $script:OrchUsagePageCss
     $testPill = ''
     if ($View.testData) { $testPill = '<span class="pill test" id="test-pill">TEST DATA</span>' }
+    $runningTab = Get-OrchUsageRunningTab $View.processes
     $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
     $html += '<title>ORCH / LAB</title><style>' + $css + '</style></head><body><div class="wrap">'
+    $holdNames = @($View.holds | ForEach-Object { [string]$_.name })
+    $holdText = $(if ($holdNames.Count -gt 0) { 'paused · ' + ($holdNames -join ', ') } else { 'running · no holds' })
     $html += '<header class="top"><h1>ORCH / LAB</h1><span class="pill live" id="live-pill">LIVE</span>' + $testPill
-    $html += '<div class="spacer"></div><span class="local" id="local-clock">LOCAL · ' + $View.localNow + '</span><button type="button" class="btn" id="refresh-btn">Refresh</button></header>'
+    $html += '<span class="hold-state" id="hold-state">' + (ConvertTo-OrchUsageHtmlText $holdText) + '</span>'
+    $html += '<div class="spacer"></div><span class="local" id="local-clock">LOCAL · ' + $View.localNow + '</span>'
+    $html += '<button type="button" class="btn" id="pause-btn" title="stops new runs; running ones finish" disabled>Pause all</button>'
+    $html += '<button type="button" class="btn" id="resume-btn" title="lifts only holds set from this dashboard" disabled>Resume</button>'
+    $html += '<button type="button" class="btn" id="refresh-btn">Refresh</button>'
+    $html += '<span class="serve-note" id="serve-note">start orch serve to enable actions</span></header>'
+    $html += '<div class="action-bar"><span class="label">last action</span><pre id="action-reply" class="action-reply" aria-live="polite">(none)</pre></div>'
     $html += '<main>' + (Get-OrchUsageKpiHtml $View)
     $html += '<div class="tabs" role="tablist" aria-label="Sections">'
-    $tabs = @(@('overview', 'Overview'), @('agents', 'Agents'), @('jobs', 'Jobs &amp; CLI'), @('usage', 'Usage &amp; Cost'), @('testing', 'Testing'))
+    $tabs = @(@('overview', 'Overview'), @('running', ('Running (' + $runningTab.Count + ')')), @('agents', 'Agents'), @('jobs', 'Jobs &amp; CLI'), @('usage', 'Usage &amp; Cost'), @('testing', 'Testing'))
     foreach ($t in $tabs) {
         $sel = $(if ($t[0] -eq 'overview') { 'true' } else { 'false' })
         $tab = $(if ($t[0] -eq 'overview') { '0' } else { '-1' })
@@ -77,10 +91,13 @@ function Get-OrchUsagePageBody {
     $html += '<section class="card"><div class="card-head"><span>Running processes</span><span>running first · ended last 12 h</span></div><div id="process-list" class="process-list"></div><div id="process-detail" class="detail" hidden></div><p class="note">Click a row for id, owner, path, last event and summary.</p></section>'
     $html += (Get-OrchUsageSlowestHtml $View.cli)
     $html += '<section class="card"><div class="card-head"><span>Agent activity · last 12 hours</span></div><div id="activity-chart"></div></section>'
-    $html += '<section class="card"><div class="card-head"><span>Quick dispatch</span></div><div class="dispatch"><textarea id="dispatch-text" placeholder="What should the agent do?"></textarea><div class="row"><select id="dispatch-agent"><option>DeepSeek</option><option>Claude</option></select><button type="button" class="btn" id="dispatch-copy">Copy for GrandPlan</button></div><div class="copied" id="dispatch-note"></div><p class="note">Direct dispatch needs the control server, which is not built.</p></div></section>'
-    $html += '</div><div class="stack">' + (Get-OrchUsageResourcesHtml $View.resources)
+    $html += '<section class="card"><div class="card-head"><span>Quick dispatch</span><span id="inbox-line">dispatch inbox: ' + [string][int]$View.dispatch.inboxNew + ' new</span></div><div class="dispatch"><textarea id="dispatch-text" placeholder="What should the agent do?"></textarea><div class="row"><select id="dispatch-agent"><option value="deepseek">DeepSeek</option><option value="claude">Claude</option></select><button type="button" class="btn" id="dispatch-send" title="queued for GrandPlan; nothing starts here" disabled>Dispatch task</button><button type="button" class="btn secondary" id="dispatch-copy">Copy for GrandPlan</button></div><div class="copied" id="dispatch-note"></div><p class="note">A dispatch is queued for GrandPlan as data; nothing starts from this page.</p></div></section>'
+    $html += '</div><div class="stack">' + (Get-OrchUsageFleetHtml $View.fleet) + (Get-OrchUsageResourcesHtml $View.resources)
     $html += '<section class="card"><div class="card-head"><span>Token consumption · provider split</span></div><div id="token-split"></div></section>'
     $html += '</div></div></section>'
+    $html += '<section class="panel" id="panel-running" role="tabpanel" aria-labelledby="tab-running" hidden><div class="stack">'
+    $html += '<section class="card"><div class="card-head"><span>Running now</span><span>live timer</span></div>' + $runningTab.Html + '<p class="note">Ended work stays in Overview; this list only shows what is running now.</p></section>'
+    $html += '</div></section>'
     $html += '<section class="panel" id="panel-agents" role="tabpanel" aria-labelledby="tab-agents" hidden><div class="stack">'
     $html += '<section class="card"><div class="card-head"><span>Top chats by tokens</span></div><div class="table-scroll"><table id="sessions-table"></table></div></section>'
     $html += '<section class="card"><div class="card-head"><span>DeepSeek runs</span></div><div id="run-metrics"></div><div class="table-scroll"><table id="runs-table"></table></div></section>'

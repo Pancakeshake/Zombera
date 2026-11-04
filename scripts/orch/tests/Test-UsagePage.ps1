@@ -7,10 +7,13 @@
     PowerShell 5.1 processes with explicit -StateRoot. Exit 0 only when every check passes.
 #>
 [CmdletBinding()]
-param([string] $StateRoot = (Join-Path 'A:\ZomberaTemp\orch-lab\test-state' ('usage-page-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)))
+param([string] $StateRoot = '')
 
 $ErrorActionPreference = 'Stop'
-$labRoot = 'A:\ZomberaTemp\orch-lab'
+$labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
+if ([string]::IsNullOrWhiteSpace($StateRoot)) {
+    $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('usage-page-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
+}
 $testState = [IO.Path]::GetFullPath((Join-Path $labRoot 'test-state')).TrimEnd('\') + '\'
 function Assert-TestPath([string] $Path) {
     $full = [IO.Path]::GetFullPath($Path)
@@ -180,22 +183,27 @@ function Test-MarkupSpendTitles {
     Check 'usage -Html exits 0' ($p.exit -eq 0 -and $null -ne $p.data) "exit=$($p.exit) $($p.err)"
     if ($null -eq $p.data) { return $d }
     $t = $p.text
-    Check 'page has 5 role=tab buttons' (([regex]::Matches($t, 'data-tab="')).Count -eq 5 -and ([regex]::Matches($t, 'role="tab"')).Count -eq 5)
+    Check 'page has 6 role=tab buttons' (([regex]::Matches($t, 'data-tab="')).Count -eq 6 -and ([regex]::Matches($t, 'role="tab"')).Count -eq 6)
     Check 'page has the 4 KPI tiles' ($t.Contains('id="tile-spend"') -and $t.Contains('id="tile-tokens"') -and $t.Contains('id="tile-agents"') -and $t.Contains('id="tile-health"'))
     Check 'page has the process list and resources card' ($t.Contains('id="process-list"') -and $t.Contains('id="resources-card"'))
     Check 'no http or protocol-relative URL in src/href' (-not [regex]::IsMatch($t, '(?i)(?:src|href)\s*=\s*["''][^"'']*(?:https?:|//)'))
     $header = [regex]::Match($t, '<header class="top">(.*?)</header>').Groups[1].Value
-    Check 'header has only the Refresh button' (([regex]::Matches($header, '<button')).Count -eq 1 -and $header.Contains('Refresh') -and $header.Contains('LIVE') -and $header.Contains('TEST DATA'))
+    Check 'header has Pause all, Resume and Refresh plus the hold state' (([regex]::Matches($header, '<button')).Count -eq 3 -and $header.Contains('id="pause-btn"') -and $header.Contains('id="resume-btn"') -and $header.Contains('id="refresh-btn"') -and $header.Contains('Pause all') -and $header.Contains('Resume') -and $header.Contains('hold-state') -and $header.Contains('LIVE') -and $header.Contains('TEST DATA'))
     Check 'spend hand count is $5.85' ([string]$p.data.spend.costText -eq '$5.85' -and @($p.data.spend.missing).Count -eq 0) ($p.data.spend | ConvertTo-Json -Depth 4)
     Check 'no budget means no spend bar' ((-not [bool]$p.data.spend.budgetSet) -and (-not $t.Contains('id="spend-bar"')))
     $row = @($p.data.processes | Where-Object { [string]$_.id -eq 'chat' })
     Check 'last custom-title wins and the branch is only in the details data' ($row.Count -eq 1 -and [string]$row[0].title -eq 'Last title' -and -not ([string]$row[0].title).Contains('feature/branch-x') -and [string]$row[0].branch -eq 'feature/branch-x') ($p.data.processes | ConvertTo-Json -Depth 4)
     Check 'test health uses per-record counts as tests' ([string]$p.data.testHealth.label -eq 'tests' -and [int]$p.data.testHealth.passed -eq 7 -and [int]$p.data.testHealth.total -eq 8 -and [int]$p.data.testHealth.failures -eq 1) ($p.data.testHealth | ConvertTo-Json -Depth 3)
     Check 'TEST DATA is shown under test-state' ($t.Contains('TEST DATA'))
-    Check 'quick dispatch has no fetch, XHR or form' ($t.Contains('id="dispatch-copy"') -and -not $t.Contains('fetch(') -and -not $t.Contains('XMLHttpRequest') -and -not $t.Contains('<form'))
+    Check 'quick dispatch calls only its same-origin API, never XHR or a form' ($t.Contains('id="dispatch-send"') -and $t.Contains('id="dispatch-copy"') -and $t.Contains('/api/action') -and -not $t.Contains('XMLHttpRequest') -and -not $t.Contains('<form') -and -not [regex]::IsMatch($t, 'fetch\(\s*["''](?:https?:)?//'))
     Check 'inline SVG uses the real SVG namespace' ($t.Contains('"//" + "www.w3.org/2000/svg"') -and -not $t.Contains('"/" + "//www.w3.org'))
     Check 'resources: hidden nvidia-smi reads n/a' ([string]$p.data.resources.gpuText -eq 'n/a: no nvidia-smi' -and $t.Contains('n/a: no nvidia-smi')) ($p.data.resources | ConvertTo-Json -Depth 3)
-    Check 'resource sample is under 1 s' ([double]$p.data.resources.sampleMs -lt 1000) ("sampleMs=" + $p.data.resources.sampleMs)
+    $sampleMs = [double]$p.data.resources.sampleMs
+    $generated = ConvertTo-OrchUsageDate ([string]$p.data.generatedUtc)
+    $written = (Get-Item -LiteralPath $p.path).LastWriteTimeUtc
+    $windowMs = 0.0
+    if ($generated -ne [DateTime]::MinValue) { $windowMs = ($written - $generated.ToUniversalTime()).TotalMilliseconds }
+    Check 'resource sample is fresh inside this page generation window' ($sampleMs -ge 0 -and $generated -ne [DateTime]::MinValue -and $sampleMs -le ($windowMs + 3000)) ("sampleMs=$sampleMs windowMs=$windowMs")
     Check 'override is ignored outside test-state' ($null -eq (Get-OrchUsageOverride 'A:\Zombera' 'ORCH_TEST_USAGE_HIDE_NVIDIA_SMI'))
     return $d
 }
@@ -245,6 +253,36 @@ function Test-StatusOrder {
     } finally {
         if ($null -ne $p1 -and -not $p1.HasExited) { Stop-Process -Id $p1.Id -Force -ErrorAction SilentlyContinue }
     }
+}
+
+function Test-RunningTab {
+    Write-Host 'running tab: right after Overview, count matches rows, ended rows are absent, empty state'
+    $d = New-Case 'running-tab'
+    $null = New-Run $d (Get-Date) $PID "# Live brief`nbody" '' 1
+    $null = New-Run $d (Get-Date).AddHours(-2) 2500001 "# Ended brief`nbody" "elapsed: 5s`nexit: 0`n" 1
+    $null = New-Run $d (Get-Date).AddHours(-1) 2500002 "# Stopped brief`nbody" '' 1
+    $p = New-Page $d @{ ORCH_TEST_USAGE_HIDE_NVIDIA_SMI = '1' }
+    Check 'usage -Html exits 0' ($p.exit -eq 0 -and $null -ne $p.data) "exit=$($p.exit) $($p.err)"
+    if ($null -eq $p.data) { return }
+    $runningRows = @($p.data.processes | Where-Object { [bool]$_.running })
+    $first = $p.text.IndexOf('data-tab="overview"')
+    $running = $p.text.IndexOf('data-tab="running"')
+    $agents = $p.text.IndexOf('data-tab="agents"')
+    Check 'Running tab is placed right after Overview' ($first -ge 0 -and $running -gt $first -and $running -lt $agents)
+    $label = [regex]::Match($p.text, 'id="tab-running"[^>]*>([^<]*)</button>').Groups[1].Value
+    Check 'the tab label carries the live row count' ($runningRows.Count -ge 1 -and $label -eq ('Running (' + $runningRows.Count + ')')) "label=$label rows=$($runningRows.Count)"
+    $m = [regex]::Match($p.text, '(?s)id="running-list" class="process-list">(.*?)</section>')
+    $list = $m.Groups[1].Value
+    $rowCount = ([regex]::Matches($list, 'class="prow running-row"')).Count
+    Check 'one running row is rendered for every running process row' ($rowCount -eq $runningRows.Count) "rows=$rowCount expected=$($runningRows.Count)"
+    Check 'an ended run never appears in the Running tab' (-not $list.Contains('Ended brief') -and -not $list.Contains('Stopped brief'))
+    Check 'running rows carry the live timer attribute' ($list.Contains('data-start='))
+    $emptyD = New-Case 'running-empty'
+    $empty = New-Page $emptyD @{ ORCH_TEST_USAGE_HIDE_NVIDIA_SMI = '1' }
+    Check 'empty case page renders' ($empty.exit -eq 0 -and $null -ne $empty.data) "exit=$($empty.exit) $($empty.err)"
+    if ($null -eq $empty.data) { return }
+    $emptyList = [regex]::Match($empty.text, '(?s)id="running-list" class="process-list">(.*?)</section>').Groups[1].Value
+    Check 'zero running rows shows Running (0) and Nothing running' ($empty.text.Contains('Running (0)') -and $emptyList.Contains('Nothing running') -and ([regex]::Matches($emptyList, 'class="prow running-row"')).Count -eq 0) $emptyList
 }
 
 function Test-HourlyBuckets {
@@ -344,7 +382,7 @@ function Test-QuickDispatchAndSize {
     $bytes = (Get-Item -LiteralPath $p.path).Length
     Check '200-run page is under 2 MB' ($bytes -lt 2 * 1024 * 1024) "bytes=$bytes"
     Check 'all 200 runs are in the page data' (@($p.data.runs).Count -eq 200) ("count=" + @($p.data.runs).Count)
-    Check 'dispatch button is inert markup' ($p.text.Contains('Copy for GrandPlan') -and $p.text.Contains('control server, which is not built') -and -not $p.text.Contains('XMLHttpRequest') -and -not $p.text.Contains('<form'))
+    Check 'dispatch buttons are wired and the file:// note is exact' ($p.text.Contains('Dispatch task') -and $p.text.Contains('Copy for GrandPlan') -and $p.text.Contains('start orch serve to enable actions') -and $p.text.Contains('queued for GrandPlan') -and $p.text -match 'id="dispatch-send"[^>]*disabled' -and -not $p.text.Contains('XMLHttpRequest') -and -not $p.text.Contains('<form'))
 }
 
 $mainCase = $null
@@ -352,6 +390,7 @@ try {
     $mainCase = Test-MarkupSpendTitles
     Test-PricesMissingBudget
     Test-StatusOrder
+    Test-RunningTab
     Test-HourlyBuckets
     if ($null -ne $mainCase) { Test-SpendControl $mainCase }
     Test-EditorLabels

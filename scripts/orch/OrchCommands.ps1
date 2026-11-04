@@ -1,5 +1,7 @@
 # OrchCommands.ps1 - command parsing, rules and handlers for orch phase 1.
 
+. (Join-Path $PSScriptRoot 'OrchUserCommands.ps1')
+
 function ConvertTo-OrchArgs {
     param([string[]] $Tokens)
     $pos = New-Object 'System.Collections.Generic.List[string]'
@@ -10,7 +12,7 @@ function ConvertTo-OrchArgs {
             if ($t -match '^-([A-Za-z][A-Za-z0-9]*)$') {
                 $name = $matches[1].ToLowerInvariant()
                 # Value-less flags. preflight -Offline must not swallow the next option.
-                if ($name -in @('offline', 'nodirtyassets', 'allowunproven', 'all', 'html', 'stop')) { $opt[$name] = 'true'; continue }
+                if ($name -in @('offline', 'nodirtyassets', 'allowunproven', 'all', 'html', 'stop', 'urgent')) { $opt[$name] = 'true'; continue }
                 if ($i + 1 -ge $Tokens.Count) { Throw-Orch 3 "usage: -$name needs a value" }
                 $i++
                 $opt[$name] = [string]$Tokens[$i]
@@ -21,7 +23,6 @@ function ConvertTo-OrchArgs {
     }
     return [pscustomobject]@{ Positionals = @($pos.ToArray()); Options = $opt }
 }
-
 function Get-OrchOpt {
     param($Parsed, [string] $Name)
     if ($Parsed.Options.ContainsKey($Name)) { return [string]$Parsed.Options[$Name] }
@@ -68,6 +69,15 @@ function Test-OrchUserSay {
     param([object[]] $Events, [int] $Seq)
     foreach ($e in @($Events)) {
         if ([int]$e.seq -eq $Seq -and [string]$e.cmd -ceq 'user.say') { return $true }
+    }
+    return $false
+}
+
+# A dashboard click is the user's own consent, but only for a hold the dashboard set.
+function Test-OrchUserClick {
+    param([object[]] $Events, [int] $Seq)
+    foreach ($e in @($Events)) {
+        if ([int]$e.seq -eq $Seq -and [string]$e.cmd -ceq 'user.click') { return $true }
     }
     return $false
 }
@@ -245,7 +255,19 @@ function Invoke-HoldClear {
     $r = Invoke-OrchMutation -Root $Root -Actor $Actor -Build {
         param($state, $events)
         if (-not (Test-OrchHoldSet $state $name)) { Throw-Orch 2 "refused: hold '$name' is not set" }
-        if ($name -eq 'editor') {
+        $hold = $null
+        foreach ($h in @($state.holds)) { if ([string]$h.name -ceq $name) { $hold = $h } }
+        $dashboardHold = ($null -ne $hold -and [string]$hold.actor -ceq 'user-dashboard')
+        if ($dashboardHold) {
+            # The click came from the user's own browser behind the control-server token.
+            # For a hold this dashboard set, that user.click is the user.say equivalent;
+            # a recorded user.say is still accepted. A hold set by anyone else still
+            # needs a real recorded user.say.
+            if ($null -eq $rawSeq) { Throw-Orch 2 'refused: clearing a dashboard hold requires -UserSeq of the user.click' }
+            if (-not (Test-OrchUserClick $events $userSeq) -and -not (Test-OrchUserSay $events $userSeq)) {
+                Throw-Orch 2 "refused: seq $userSeq is not a user.click or user.say event"
+            }
+        } elseif ($name -eq 'editor') {
             # The user set this hold; only a recorded user.say can lift it.
             if ($null -eq $rawSeq) { Throw-Orch 2 'refused: clearing hold editor requires -UserSeq of a user.say' }
             if (-not (Test-OrchUserSay $events $userSeq)) { Throw-Orch 2 "refused: seq $userSeq is not a user.say event" }
@@ -255,30 +277,21 @@ function Invoke-HoldClear {
     return (New-OrchOutput "hold cleared $name" $r.Event)
 }
 
-function Invoke-UserSay {
-    param($Parsed, [string] $Root, [string] $Actor)
-    Require-OrchActor $Actor
-    if (-not $Parsed.Options.ContainsKey('words')) { Throw-Orch 3 'usage: -Words is required' }
-    $words = [string]$Parsed.Options['words']
-    $chat = Require-OrchValue (Require-OrchOpt $Parsed 'chat') '-Chat'
-    $r = Invoke-OrchMutation -Root $Root -Actor $Actor -Build {
-        param($state, $events)
-        return [ordered]@{ cmd = 'user.say'; words = $words; chat = $chat }
-    }
-    return (New-OrchOutput "recorded user.say seq=$($r.Event.seq)" $r.Event)
-}
-
 function Invoke-DecideAdd {
     param($Parsed, [string] $Root, [string] $Actor)
     Require-OrchActor $Actor
     $id = Require-OrchValue (Get-OrchPositional $Parsed 0 '<id>') '<id>'
     $question = Require-OrchValue (Require-OrchOpt $Parsed 'question') '-Question'
+    $options = @()
+    if ($Parsed.Options.ContainsKey('options')) {
+        $options = @(([string]$Parsed.Options['options']) -split '\s*[;|]\s*' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    }
     $r = Invoke-OrchMutation -Root $Root -Actor $Actor -Build {
         param($state, $events)
         foreach ($d in @($state.decisions)) {
             if ([string]$d.id -ceq $id -and [string]$d.state -eq 'open') { Throw-Orch 2 "refused: decision '$id' is already open" }
         }
-        return [ordered]@{ cmd = 'decide.add'; id = $id; question = $question }
+        return [ordered]@{ cmd = 'decide.add'; id = $id; question = $question; options = @($options) }
     }
     return (New-OrchOutput "decision added $id" $r.Event)
 }
@@ -376,12 +389,18 @@ function Invoke-OrchStatus {
         $state = ConvertTo-OrchState -Events $events -Health $store.Health
         Write-OrchDerived -Root $Root -State $state -Events $events -Health $store.Health -HealthDetail $store.Error
         $open = @($state.decisions | Where-Object { [string]$_.state -eq 'open' })
+        $dispatch = @()
+        if (Get-Command Get-OrchDispatchInbox -ErrorAction SilentlyContinue) {
+            $dispatch = @(Get-OrchDispatchInbox $Root)
+        }
+        $newDispatch = @($dispatch | Where-Object { [string]$_.state -eq 'new' })
         $last = @($events)
         if ($last.Count -gt 10) { $last = @($last[($last.Count - 10)..($last.Count - 1)]) }
-        $text = Get-OrchStatusText -State $state -Events $events -Health $store.Health -HealthDetail $store.Error
+        $text = Get-OrchStatusText -State $state -Events $events -Health $store.Health -HealthDetail $store.Error -Dispatch $dispatch
         $data = [ordered]@{
             store = $store.Health; holder = $state.holder; queue = @($state.bookings)
             holds = @($state.holds); decisions = $open; lastEvents = $last
+            dispatch = $newDispatch
         }
         return (New-OrchOutput $text $data)
     }
@@ -442,39 +461,4 @@ function Invoke-StoreRepair {
         return (New-OrchOutput $text ([ordered]@{ ok = $true; repaired = $true; badFile = $badPath; event = $event }))
     }
     finally { Exit-OrchLock $lock }
-}
-
-function Invoke-OrchDispatch {
-    param([string] $Noun, [string] $Verb, [string[]] $Tokens, [string] $Actor, [string] $Root, [bool] $Explicit = $true)
-    # These take a raw argument tail (unity) or options only (commit), not the noun/verb shape.
-    if ($Noun -eq 'unity') { return (Invoke-UnityCommand $Tokens $Root $Actor $Explicit) }
-    if ($Noun -eq 'commit') { return (Invoke-CommitCommand (ConvertTo-OrchArgs $Tokens) $Root $Actor $Explicit) }
-    if ($Noun -eq 'preflight') { return (Invoke-PreflightCommand -Verb $Verb -Tokens $Tokens -Root $Root -Actor $Actor) }
-    if ($Noun -eq 'lint') { return (Invoke-LintCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
-    if ($Noun -eq 'check') { return (Invoke-CheckCommand -Tokens $Tokens -Root $Root -Actor $Actor) }
-    if ($Noun -eq 'results') { return (Invoke-ResultsCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
-    if ($Noun -eq 'usage') { return (Invoke-OrchUsageCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
-    if ($Noun -eq 'sigmap') { return (Invoke-OrchSigmapCommand (ConvertTo-OrchArgs $Tokens)) }
-    $parsed = ConvertTo-OrchArgs $Tokens
-    if ($Noun -eq 'log') {
-        return (Invoke-Log $parsed $Root $Actor)
-    }
-    switch (("$Noun $Verb").Trim()) {
-        'queue book' { return (Invoke-QueueBook $parsed $Root $Actor) }
-        'queue list' { return (Invoke-QueueList $Root) }
-        'queue go' { return (Invoke-QueueGo $parsed $Root $Actor) }
-        'queue release' { return (Invoke-QueueRelease $parsed $Root $Actor) }
-        'queue cancel' { return (Invoke-QueueCancel $parsed $Root $Actor) }
-        'queue amend' { return (Invoke-QueueAmend $parsed $Root $Actor) }
-        'hold set' { return (Invoke-HoldSet $parsed $Root $Actor) }
-        'hold clear' { return (Invoke-HoldClear $parsed $Root $Actor) }
-        'hold list' { return (Invoke-HoldList $Root) }
-        'user say' { return (Invoke-UserSay $parsed $Root $Actor) }
-        'decide add' { return (Invoke-DecideAdd $parsed $Root $Actor) }
-        'decide list' { return (Invoke-DecideList $Root) }
-        'decide answer' { return (Invoke-DecideAnswer $parsed $Root $Actor) }
-        'status' { return (Invoke-OrchStatus $Root) }
-        'store repair' { return (Invoke-StoreRepair $Root $Actor) }
-        default { Throw-Orch 3 "usage: unknown command '$Noun $Verb'" }
-    }
 }

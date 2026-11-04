@@ -3,7 +3,7 @@
 # every other SigMap form (ask/generate/learn/gain/track) writes shared state and is
 # deliberately absent here. The live index is queried with WorkingDirectory -Repo.
 
-$script:SigmapLabTestRoot = 'A:\ZomberaTemp\orch-lab\test-state'
+$script:SigmapLabTestRoot = [IO.Path]::GetFullPath((Join-Path (Join-Path $PSScriptRoot '..\..') 'test-state')).TrimEnd('\')
 
 # Test hooks are honoured only below the lab test-state. A stray variable outside
 # the lab can never point the real preflight or a real brief at a fake command.

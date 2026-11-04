@@ -3,7 +3,7 @@
 
 function New-FakeUsageTranscript([string] $Stamp) {
     return [ordered]@{
-        type = 'assistant'; timestamp = $Stamp; cwd = 'A:\ZomberaTemp\orch-lab'; gitBranch = 'main'
+        type = 'assistant'; timestamp = $Stamp; cwd = $labRoot; gitBranch = 'main'
         message = [ordered]@{
             id = 'msg_anchor_real'; type = 'message'; role = 'assistant'
             content = @([ordered]@{
@@ -51,7 +51,7 @@ function Test-SlowParsedFallback {
     $path = Join-Path $d 'claude\A--Zombera-fixture\fallback.jsonl'
     $good = New-AssistantLine 'good1' 10 1 2 3 0 (New-Utc)
     $bad = [ordered]@{
-        type = 'assistant'; timestamp = (New-Utc); cwd = 'A:\ZomberaTemp\orch-lab'; gitBranch = 'main'
+        type = 'assistant'; timestamp = (New-Utc); cwd = $labRoot; gitBranch = 'main'
         message = [ordered]@{ id = 'bad1'; usage = [ordered]@{ unexpected_counter = 1 } }
     }
     $null = Write-JsonLines $path @($good, $bad)

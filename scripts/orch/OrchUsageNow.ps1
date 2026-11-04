@@ -1,6 +1,8 @@
 # OrchUsageNow.ps1 - the live, read-only half of `orch usage`: what is running now.
 # Windows PowerShell 5.1 only. Process queries only; nothing is stopped here.
 
+. (Join-Path $PSScriptRoot 'OrchUsageLive.ps1')
+
 function Get-OrchUsageProcessRows {
     param([string] $Name)
     $rows = @()
@@ -16,17 +18,6 @@ function Get-OrchUsageProcessBlock {
     param([string] $Name)
     $rows = @(Get-OrchUsageProcessRows $Name)
     return [ordered]@{ count = @($rows).Count; starts = @($rows | ForEach-Object { [string]$_.start }) }
-}
-
-function Test-OrchUsageLiveMarker {
-    param([int] $ProcId, [string] $Marker)
-    if ($ProcId -le 0) { return $false }
-    $cim = $null
-    try { $cim = Get-CimInstance Win32_Process -Filter "ProcessId=$ProcId" -ErrorAction SilentlyContinue } catch { }
-    if ($null -eq $cim) { return $false }
-    $cmd = [string]$cim.CommandLine
-    if ([string]::IsNullOrWhiteSpace($cmd)) { return $false }
-    return ($cmd.IndexOf($Marker, [StringComparison]::OrdinalIgnoreCase) -ge 0)
 }
 
 function Get-OrchUsageLineCount {
@@ -296,7 +287,7 @@ function Get-OrchUsageDeepSeekNow {
     foreach ($folder in @(Get-OrchUsageRunFolders $Root)) {
         $meta = Get-OrchUsageRunMeta $folder
         if ($meta.HasSummary) { continue }
-        $live = Test-OrchUsageLiveMarker $meta.Pid 'Invoke-DeepSeek'
+        $live = Test-OrchUsageRunLive $meta.Pid 'Invoke-DeepSeek' $folder $now 120
         $elapsed = $null
         if ($meta.Start -ne [DateTime]::MinValue) { $elapsed = [math]::Round(($now - $meta.Start.ToUniversalTime()).TotalSeconds, 0) }
         # A run folder is only "in" a window when both its name (start) and its write

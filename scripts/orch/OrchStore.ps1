@@ -100,8 +100,27 @@ function Test-OrchEventShape {
         'hold.set' { $nonEmpty = @('name', 'reason') }
         'hold.clear' { $nonEmpty = @('name') }
         'user.say' { $nonEmpty = @('chat'); if (-not (Test-OrchProp $Evt 'words')) { return $false } }
+        # The dashboard records the user's own button press. It is a consent event only
+        # for holds this dashboard set; see Invoke-HoldClear.
+        'user.click' { $nonEmpty = @('words') }
+        'dispatch.request' { $nonEmpty = @('id', 'agent', 'text') }
+        'dispatch.take' { $nonEmpty = @('id') }
+        'mail.sent' { $nonEmpty = @('id', 'to', 'from') }
+        'mail.delivered' { $nonEmpty = @('id', 'to') }
+        'mail.failed' { $nonEmpty = @('id', 'to', 'reason') }
+        'mail.urgent-stop' { $nonEmpty = @('address', 'pid') }
+        'fleet.enqueued' { $nonEmpty = @('id', 'area') }
+        'fleet.started' { $nonEmpty = @('id', 'area') }
+        'fleet.refused' { $nonEmpty = @('area', 'reason') }
+        'fleet.finished' { $nonEmpty = @('id', 'area', 'result') }
         'decide.add' { $nonEmpty = @('id', 'question') }
         'decide.answer' { $nonEmpty = @('id', 'userSeq') }
+        'mode.switch' { $nonEmpty = @('mode', 'by') }
+        'manager.tick' { $nonEmpty = @('mode') }
+        'manager.action' { $nonEmpty = @('kind', 'status') }
+        'manager.refused' { $nonEmpty = @('reason') }
+        'manager.shadow' { $nonEmpty = @('file') }
+        'review.done' { $nonEmpty = @('jobId', 'area', 'verdict') }
         'log' { if (-not (Test-OrchProp $Evt 'text')) { return $false } }
         'store.repair' { }
         'store.lock-takeover' { $nonEmpty = @('deadPid') }
@@ -122,6 +141,9 @@ function Test-OrchEventShape {
     if ([string]$Evt.cmd -eq 'unity.call' -and (-not (Test-OrchProp $Evt 'args') -or -not (Test-OrchProp $Evt 'exit'))) { return $false }
     if ([string]$Evt.cmd -eq 'queue.book' -and ([string]$Evt.kind -notin @('editor', 'commit', 'blender'))) { return $false }
     if ([string]$Evt.cmd -eq 'queue.release' -and ([string]$Evt.result -notin @('pass', 'fail'))) { return $false }
+    if ([string]$Evt.cmd -eq 'mode.switch' -and ([string]$Evt.mode -notin @('claude', 'deepseek', 'shadow'))) { return $false }
+    if ([string]$Evt.cmd -eq 'manager.action' -and ([string]$Evt.status -notin @('executed', 'shadow'))) { return $false }
+    if ([string]$Evt.cmd -eq 'review.done' -and ([string]$Evt.verdict -notin @('pass', 'fail', 'needs-user', 'refused'))) { return $false }
     if ([string]$Evt.cmd -eq 'queue.amend') {
         # An amend must carry at least one replacement field.
         $hasBooking = (Test-OrchProp $Evt 'booking') -and -not [string]::IsNullOrWhiteSpace([string]$Evt.booking)
@@ -130,6 +152,7 @@ function Test-OrchEventShape {
     }
     if ([string]$Evt.cmd -eq 'hold.set' -and ([string]$Evt.name -notin @('bridge-launch', 'editor', 'commits', 'blender'))) { return $false }
     if ([string]$Evt.cmd -eq 'hold.clear' -and ([string]$Evt.name -notin @('bridge-launch', 'editor', 'commits', 'blender'))) { return $false }
+    if ([string]$Evt.cmd -eq 'dispatch.request' -and ([string]$Evt.agent -notin @('deepseek', 'claude'))) { return $false }
     return $true
 }
 
@@ -402,7 +425,7 @@ function Write-OrchTextAtomic {
 }
 
 function Get-OrchStatusText {
-    param($State, [object[]] $Events, [string] $Health, [string] $HealthDetail = '')
+    param($State, [object[]] $Events, [string] $Health, [string] $HealthDetail = '', [object[]] $Dispatch = @())
     $lines = @()
     $lines += '# orch status'
     $lines += "store=$Health"
@@ -420,6 +443,13 @@ function Get-OrchStatusText {
     if (@($State.holds).Count -eq 0) { $lines += '  (none)' }
     foreach ($h in @($State.holds)) {
         $lines += "  name=$($h.name) reason=$($h.reason) actor=$($h.actor) since=$($h.since)"
+    }
+    $newDispatch = @($Dispatch | Where-Object { [string]$_.state -eq 'new' })
+    $lines += "dispatch inbox: $($newDispatch.Count) new"
+    foreach ($d in $newDispatch) {
+        $text = [string]$d.text
+        if ($text.Length -gt 60) { $text = $text.Substring(0, 60) }
+        $lines += "  $($d.id) $($d.agent): $text"
     }
     $lines += 'open decisions:'
     $open = @($State.decisions | Where-Object { [string]$_.state -eq 'open' })
@@ -444,7 +474,11 @@ function Write-OrchDerived {
     param([string] $Root, $State, [object[]] $Events, [string] $Health, [string] $HealthDetail = '')
     $stateJson = ConvertTo-Json -InputObject $State -Depth 8
     Write-OrchTextAtomic -Path (Join-Path $Root 'state.json') -Text ($stateJson + "`n")
-    $status = Get-OrchStatusText -State $State -Events $Events -Health $Health -HealthDetail $HealthDetail
+    $dispatch = @()
+    if (Get-Command Get-OrchDispatchInbox -ErrorAction SilentlyContinue) {
+        $dispatch = @(Get-OrchDispatchInbox $Root)
+    }
+    $status = Get-OrchStatusText -State $State -Events $Events -Health $Health -HealthDetail $HealthDetail -Dispatch $dispatch
     Write-OrchTextAtomic -Path (Join-Path $Root 'STATUS.md') -Text ($status + "`r`n")
 }
 

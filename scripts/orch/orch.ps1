@@ -6,6 +6,16 @@ $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
 . (Join-Path $PSScriptRoot 'OrchStore.ps1')
 . (Join-Path $PSScriptRoot 'OrchCommands.ps1')
+. (Join-Path $PSScriptRoot 'OrchFleetCommon.ps1')
+. (Join-Path $PSScriptRoot 'OrchOwners.ps1')
+. (Join-Path $PSScriptRoot 'OrchLab.ps1')
+. (Join-Path $PSScriptRoot 'OrchFleetStore.ps1')
+. (Join-Path $PSScriptRoot 'OrchDigest.ps1')
+. (Join-Path $PSScriptRoot 'OrchFleetStart.ps1')
+. (Join-Path $PSScriptRoot 'OrchFleetFinish.ps1')
+. (Join-Path $PSScriptRoot 'OrchFleet.ps1')
+. (Join-Path $PSScriptRoot 'OrchDispatch.ps1')
+. (Join-Path $PSScriptRoot 'OrchMailCommand.ps1')
 . (Join-Path $PSScriptRoot 'OrchGateCommands.ps1')
 . (Join-Path $PSScriptRoot 'OrchPreflight.ps1')
 . (Join-Path $PSScriptRoot 'OrchSigmap.ps1')
@@ -28,6 +38,18 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } 
 . (Join-Path $PSScriptRoot 'OrchUsagePageHtml.ps1')
 . (Join-Path $PSScriptRoot 'OrchUsagePage.ps1')
 . (Join-Path $PSScriptRoot 'OrchUsage.ps1')
+. (Join-Path $PSScriptRoot 'OrchServeDispatch.ps1')
+. (Join-Path $PSScriptRoot 'OrchServeDecisions.ps1')
+. (Join-Path $PSScriptRoot 'OrchServeActions.ps1')
+. (Join-Path $PSScriptRoot 'OrchServeHttp.ps1')
+. (Join-Path $PSScriptRoot 'OrchServe.ps1')
+. (Join-Path $PSScriptRoot 'OrchMode.ps1')
+. (Join-Path $PSScriptRoot 'OrchManagerBudget.ps1')
+. (Join-Path $PSScriptRoot 'OrchManagerPacket.ps1')
+. (Join-Path $PSScriptRoot 'OrchManagerActions.ps1')
+. (Join-Path $PSScriptRoot 'OrchManager.ps1')
+. (Join-Path $PSScriptRoot 'OrchReviewSuites.ps1')
+. (Join-Path $PSScriptRoot 'OrchReviewer.ps1')
 
 $script:OrchResultExit = $null
 try {
@@ -61,7 +83,7 @@ try {
         } elseif ($t -ieq '-Actor') {
             if ($i + 1 -ge $tokens.Count) { Throw-Orch 3 'usage: -Actor needs a value' }
             $i++; $actor = $tokens[$i]
-        } elseif ($t -ieq '-Offline' -or $t -ieq '-NoDirtyAssets' -or $t -ieq '-AllowUnproven' -or $t -ieq '-All' -or $t -ieq '-Html' -or $t -ieq '-Stop') {
+        } elseif ($t -ieq '-Offline' -or $t -ieq '-NoDirtyAssets' -or $t -ieq '-AllowUnproven' -or $t -ieq '-All' -or $t -ieq '-Html' -or $t -ieq '-Stop' -or $t -ieq '-Urgent') {
             # Value-less flags: keep them for the command parser, don't eat the next token.
             # -Html and -Stop must not swallow a following -StateRoot.
             $rest.Add($t)
@@ -89,6 +111,17 @@ try {
             if ($rest.Count -gt 2) { $commandTokens = @($rest.GetRange(2, $rest.Count - 2).ToArray()) }
         } else {
             if ($rest.Count -gt 1) { $commandTokens = @($rest.GetRange(1, $rest.Count - 1).ToArray()) }
+        }
+    } elseif ($noun -eq 'serve') {
+        # `orch serve` has options only; there is no verb to peel off.
+        if ($rest.Count -gt 1) { $commandTokens = @($rest.GetRange(1, $rest.Count - 1).ToArray()) }
+    } elseif ($noun -eq 'mode') {
+        # `orch mode` shows; `orch mode deepseek` switches.
+        if ($rest.Count -ge 2 -and -not ([string]$rest[1]).StartsWith('-')) {
+            $verb = ([string]$rest[1]).ToLowerInvariant()
+            if ($rest.Count -gt 2) { $commandTokens = @($rest.GetRange(2, $rest.Count - 2).ToArray()) }
+        } elseif ($rest.Count -gt 1) {
+            $commandTokens = @($rest.GetRange(1, $rest.Count - 1).ToArray())
         }
     } elseif ($noun -eq 'unity' -or $noun -eq 'commit' -or $noun -eq 'check' -or $noun -eq 'sigmap') {
         # sigmap's first token is its question, not a verb.

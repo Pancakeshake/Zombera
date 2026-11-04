@@ -14,9 +14,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($LabRoot)) {
-    $suiteLab = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
-    if ($suiteLab -match '^A:\\ZomberaTemp\\orch-lab[^\\]*$') { $LabRoot = $suiteLab }
-    else { $LabRoot = 'A:\ZomberaTemp\orch-lab' }
+    $LabRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 }
 $labRoot = $LabRoot
 $testState = [IO.Path]::GetFullPath((Join-Path $labRoot 'test-state')).TrimEnd('\') + '\'
@@ -41,6 +39,9 @@ $marker = 'SECRET_TRANSCRIPT_MARKER_9f4c1e'
 # so the suite can assert them directly without another child process.
 . (Join-Path $labRoot 'scripts\orch\OrchUsagePage.ps1')
 . (Join-Path $labRoot 'scripts\orch\OrchUsage.ps1')
+. (Join-Path $labRoot 'scripts\orch\OrchStore.ps1')
+. (Join-Path $labRoot 'scripts\orch\OrchUsageRead.ps1')
+. (Join-Path $labRoot 'scripts\orch\OrchUsageNow.ps1')
 
 function Check([string] $What, [bool] $Ok, [string] $Detail = '') {
     if ($Ok) { $script:passes++; Write-Host "  ok    $What" }
@@ -126,14 +127,14 @@ function New-Utc([int] $SecondsOffset = 0) {
 
 function New-UserLine([string] $Stamp, [string] $Text) {
     return [ordered]@{
-        type = 'user'; timestamp = $Stamp; cwd = 'A:\ZomberaTemp\orch-lab'; gitBranch = 'main'
+        type = 'user'; timestamp = $Stamp; cwd = $labRoot; gitBranch = 'main'
         message = [ordered]@{ role = 'user'; content = @([ordered]@{ type = 'text'; text = $Text }) }
     }
 }
 
 function New-AssistantLine([string] $Id, [long] $InputTokens, [long] $CacheWrite, [long] $CacheRead, [long] $Output, [long] $Thinking, [string] $Stamp) {
     return [ordered]@{
-        type = 'assistant'; timestamp = $Stamp; cwd = 'A:\ZomberaTemp\orch-lab'; gitBranch = 'main'
+        type = 'assistant'; timestamp = $Stamp; cwd = $labRoot; gitBranch = 'main'
         message = [ordered]@{
             id = $Id; role = 'assistant'; content = @()
             usage = [ordered]@{
@@ -369,7 +370,10 @@ function Test-Html {
     $markerTitles = @($titles | Where-Object { $_.Contains($marker) })
     Check 'marker appears in at most one row title' ($markerTitles.Count -le 1) ("titles=" + ($titles -join ' | '))
     Check 'the marker title is at most 60 chars' (@($markerTitles | Where-Object { $_.Length -gt 60 }).Count -eq 0) ($markerTitles -join ' | ')
-    Check 'marker appears nowhere else in the page' (([regex]::Matches($text, [regex]::Escape($marker))).Count -le 1) ("count=" + ([regex]::Matches($text, [regex]::Escape($marker))).Count)
+    $withoutData = [regex]::Replace($text, '(?s)<script type="application/json" id="usage-data">.*?</script>', '')
+    $withoutRunning = [regex]::Replace($withoutData, '(?s)id="running-list" class="process-list">.*?</section>', '')
+    $restCount = ([regex]::Matches($withoutRunning, [regex]::Escape($marker))).Count
+    Check 'marker appears only in the running row and its data copy' (([regex]::Matches($text, [regex]::Escape($marker))).Count -le 2 -and $restCount -eq 0) ("count=" + ([regex]::Matches($text, [regex]::Escape($marker))).Count + ' rest=' + $restCount)
     Check 'no .tmp file is left behind' (@(Get-ChildItem -LiteralPath (Join-Path $d 'usage') -Filter '*.tmp' -Force).Count -eq 0)
 }
 
@@ -453,6 +457,7 @@ try {
     Test-FakeUsageAnchor
     Test-SlowParsedFallback
     Test-RunningNowCutoff
+    Test-DeepSeekLiveness
     Test-ChatNames
     Test-ElapsedFormat
     Test-GlobalDedupe

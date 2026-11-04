@@ -13,9 +13,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($LabRoot)) {
-    $suiteLab = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
-    if ($suiteLab -match '^A:\\ZomberaTemp\\orch-lab[^\\]*$') { $LabRoot = $suiteLab }
-    else { $LabRoot = 'A:\ZomberaTemp\orch-lab' }
+    $LabRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 }
 $labRoot = $LabRoot
 function Assert-OrchLabPath([string] $Path) {
@@ -187,7 +185,7 @@ function Test-StateMatchesReplay([string] $Root) {
 function Test-HappyPath {
     Write-Host 'happy: every command, then state.json against a fresh replay'
     $c = New-Case 'happy'
-    $r = Invoke-OrchCli $c @('queue', 'book', 'b1', '-Owner', 'alice', '-Kind', 'editor', '-Booking', 'A:\ZomberaTemp\orch-lab\bookings\b1.md', '-Actor', 'alice')
+    $r = Invoke-OrchCli $c @('queue', 'book', 'b1', '-Owner', 'alice', '-Kind', 'editor', '-Booking', (Join-Path $labRoot 'bookings\b1.md'), '-Actor', 'alice')
     Check 'book b1' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
     $r = Invoke-OrchCli $c @('queue', 'book', 'b2', '-Owner', 'bob', '-Kind', 'commit', '-Booking', 'relative\b2.md', '-Actor', 'bob')
     Check 'book b2, booking path stored without reading it' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
@@ -300,6 +298,24 @@ function Test-Unicode {
     Check 'UTF-8 bytes exact for both' ([Convert]::ToBase64String($b1) -ceq [Convert]::ToBase64String($g1) -and [Convert]::ToBase64String($b2) -ceq [Convert]::ToBase64String($g2))
     $raw = [IO.File]::ReadAllBytes((Join-Path $c 'events.jsonl'))
     Check 'events.jsonl is UTF-8 without BOM and has no NUL' (-not ($raw.Length -ge 3 -and $raw[0] -eq 0xEF -and $raw[1] -eq 0xBB -and $raw[2] -eq 0xBF) -and @($raw | Where-Object { $_ -eq 0 }).Count -eq 0)
+}
+
+function Test-WordsFile {
+    Write-Host 'user say: -WordsFile round-trips quotes, dollars, backticks and non-ASCII'
+    $c = New-Case 'words-file'
+    $words = "He said `"please stop`" and 'go' for `$5 with ``ticks`` — café ✓"
+    $path = Assert-OrchLabPath (Join-Path $c 'words.txt')
+    [IO.File]::WriteAllText($path, $words + "`r`n", (New-Object Text.UTF8Encoding($true)))
+    $r = Invoke-OrchCli $c @('user', 'say', '-WordsFile', $path, '-Chat', 'chat', '-Actor', 'chat')
+    Check '-WordsFile exits 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
+    $event = @(Read-Events $c | Where-Object { [string]$_.cmd -ceq 'user.say' } | Select-Object -Last 1)
+    $got = $(if ($event.Count -eq 1) { [string]$event[0].words } else { '' })
+    Check 'the event has the exact words, trailing newline trimmed' ($event.Count -eq 1 -and [string]::Equals($got, $words, [StringComparison]::Ordinal)) "got=$got"
+    Check 'the event shape is the same as -Words' ($event.Count -eq 1 -and [string]$event[0].chat -eq 'chat' -and [string]$event[0].actor -eq 'chat') ($event | ConvertTo-Json -Depth 4)
+    $both = Invoke-OrchCli $c @('user', 'say', '-Words', 'x', '-WordsFile', $path, '-Chat', 'chat', '-Actor', 'chat')
+    Check 'both -Words and -WordsFile is refused' ($both.exit -eq 3 -and $both.err -match 'exactly one') "exit=$($both.exit) $($both.err)"
+    $neither = Invoke-OrchCli $c @('user', 'say', '-Chat', 'chat', '-Actor', 'chat')
+    Check 'neither -Words nor -WordsFile is refused' ($neither.exit -eq 3 -and $neither.err -match '-WordsFile|-Words') "exit=$($neither.exit) $($neither.err)"
 }
 
 function Test-PowerCut {
@@ -430,6 +446,7 @@ try {
     Test-Rules
     Test-EditorHold
     Test-Unicode
+    Test-WordsFile
     Test-PowerCut
     Test-Race
     Test-Locks

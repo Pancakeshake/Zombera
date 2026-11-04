@@ -41,8 +41,8 @@ function Test-Icons {
     Check 'Claude chat without Blender has only claude' ($null -ne $e -and ((@($e.icons) -join ',')) -eq 'claude') ($e | ConvertTo-Json -Depth 4)
     $slow = @($p.data.cli.slowest24 | Where-Object { [string]$_.source -eq 'deepseek' -and [string]$_.tool -eq 'blender' })[0]
     Check 'the slowest DeepSeek Blender call carries deepseek,blender' ($null -ne $slow -and ((@($slow.icons) -join ',')) -eq 'deepseek,blender') ($slow | ConvertTo-Json -Depth 4)
-    Check 'each data URI appears exactly once' (([regex]::Matches($p.text, 'data:image/png;base64,')).Count -eq 3)
-    foreach ($n in @('claude', 'deepseek', 'blender')) {
+    Check 'each data URI appears exactly once' (([regex]::Matches($p.text, 'data:image/png;base64,')).Count -eq 4)
+    foreach ($n in @('claude', 'deepseek', 'blender', 'unity')) {
         Check ('.ico-' + $n + ' is defined exactly once') (([regex]::Matches($p.text, [regex]::Escape('.ico-' + $n + '{background-image'))).Count -eq 1)
     }
     $rowMatch = [regex]::Match($p.text, '<div class="cli-row" data-tool="blender">(.*?)</div></div>')
@@ -74,9 +74,41 @@ function Test-IconsMissingAsset {
     $data = $null
     try { $data = ConvertFrom-Json -InputObject $m.Groups[1].Value -ErrorAction Stop } catch { }
     Check 'the Blender icon class is gone from the copied page' (-not $text.Contains('.ico-blender{background-image'))
-    Check 'the other two data URIs are still embedded' (([regex]::Matches($text, 'data:image/png;base64,')).Count -eq 2)
+    Check 'the other three data URIs are still embedded' (([regex]::Matches($text, 'data:image/png;base64,')).Count -eq 3)
     $runA = @($data.processes | Where-Object { [string]$_.kind -eq 'deepseek' -and ([string]$_.title).Contains('DeepSeek blender run') })[0]
     if ($null -eq $runA) { $runA = @($data.processes | Where-Object { [string]$_.kind -eq 'deepseek' } | Select-Object -First 1)[0] }
     Check 'a DeepSeek Blender run keeps deepseek and drops blender' ($null -ne $runA -and ((@($runA.icons) -join ',')) -eq 'deepseek') ($runA | ConvertTo-Json -Depth 4)
-    Check 'no other icon is lost' ($text.Contains('.ico-claude{background-image') -and $text.Contains('.ico-deepseek{background-image'))
+    Check 'no other icon is lost' ($text.Contains('.ico-claude{background-image') -and $text.Contains('.ico-deepseek{background-image') -and $text.Contains('.ico-unity{background-image'))
+}
+
+function Test-UnityIcons {
+    Write-Host 'icons: editor job, holder and unity CLI rows carry unity; a DeepSeek row does not'
+    $d = New-Case 'unity-icons'
+    $now = [DateTime]::UtcNow
+    $job = "job=playtest: unity icon`nrunning=false`nok=true`ntotalMs=1200`nstartedUtc=" +
+        (Format-Stamp $now.AddMinutes(-3)) + "`nfinishedUtc=" + (Format-Stamp $now.AddMinutes(-2)) + "`n"
+    Write-Text (Join-Path $d 'last-job.txt') $job
+    Write-JsonLines (Join-Path $d 'events.jsonl') @(
+        [ordered]@{ seq = 1; utc = (Format-Stamp $now.AddMinutes(-2)); actor = 'tester'; cmd = 'queue.book'; id = 'u1'; owner = 'agent'; kind = 'editor'; booking = 'playtest: unity icon' },
+        [ordered]@{ seq = 2; utc = (Format-Stamp $now.AddMinutes(-2)); actor = 'tester'; cmd = 'queue.go'; id = 'u1' }
+    )
+    $record = [ordered]@{
+        source = 'orch'; sourceId = 'orch'; file = 'events.jsonl'; tool = 'unity'; command = 'command eval'
+        startUtc = (Format-Stamp $now.AddMinutes(-1)); durationMs = 1000; exit = 0; timed = $true; seenUtc = (Format-Stamp $now)
+    }
+    Write-Text (Join-Path $d 'usage\cli.json') (ConvertTo-Json -InputObject ([ordered]@{ version = 1; records = @($record) }) -Depth 6)
+    $run = Join-Path (Join-Path $d 'bridge') ((Get-Date).ToString('yyyyMMdd-HHmmss') + '-2600001')
+    $null = New-Item -ItemType Directory -Path $run -Force
+    Write-Text (Join-Path $run 'task.txt') "# DeepSeek plain run`nbody`n"
+    $p = New-Page $d (Get-Vars $d)
+    Check 'usage -Html exits 0' ($p.exit -eq 0 -and $null -ne $p.data) "exit=$($p.exit) $($p.err)"
+    if ($null -eq $p.data) { return }
+    $editor = @($p.data.processes | Where-Object { [string]$_.title -eq 'editor job' })[0]
+    $holder = @($p.data.processes | Where-Object { [string]$_.title -eq 'editor slot' })[0]
+    $unityRow = @($p.data.cli.top50 | Where-Object { [string]$_.tool -eq 'unity' })[0]
+    $deep = @($p.data.processes | Where-Object { [string]$_.kind -eq 'deepseek' })[0]
+    Check 'the editor job row carries the unity icon' ($null -ne $editor -and (@($editor.icons) -contains 'unity')) ($editor | ConvertTo-Json -Depth 4)
+    Check 'the holder row carries the unity icon' ($null -ne $holder -and (@($holder.icons) -contains 'unity')) ($holder | ConvertTo-Json -Depth 4)
+    Check 'a unity-tool CLI row carries the unity icon' ($null -ne $unityRow -and (@($unityRow.icons) -contains 'unity')) ($unityRow | ConvertTo-Json -Depth 4)
+    Check 'a DeepSeek row does not carry the unity icon' ($null -ne $deep -and -not (@($deep.icons) -contains 'unity')) ($deep | ConvertTo-Json -Depth 4)
 }

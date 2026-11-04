@@ -135,11 +135,10 @@ param(
     [int] $MaxFinalChars = 600,
 
     # Override only if dsh is not resolvable from PATH.
-    [string] $DshEntry
+    [string] $DshEntry,
+    [string] $Address
 )
-
 $ErrorActionPreference = 'Stop'
-
 function Write-StartStage([string] $Stage) {
     if (-not $StartMarker) { return }
     # Retried, because a lost stage would make the batch runner stop a healthy host.
@@ -151,35 +150,32 @@ function Write-StartStage([string] $Stage) {
         catch { Start-Sleep -Milliseconds 50 }
     }
 }
-
 Write-StartStage 'script-body'
-
 function Write-Trace([string] $Message) {
     [Console]::Error.WriteLine($Message)
 }
-
 function Fail([string] $Message, [int] $Code) {
     Write-Trace "bridge: $Message"
     exit $Code
 }
-
 # A worktree carries an old copy of this script, which misses every later fix. Warned, not refused.
 if ($PSScriptRoot.TrimEnd('\') -ne 'A:\Zombera\scripts\agents') {
     Write-Trace "[bridge] WARNING running the copy in $PSScriptRoot; call A:\Zombera\scripts\agents\Invoke-DeepSeek.ps1, a worktree copy misses later bridge fixes"
 }
-
 if (-not $LabRoot -and -not $Live) {
     Fail 'refusing to start: pass -LabRoot <folder under A:\ZomberaTemp> for a guarded run, or -Live for an unguarded one' 3
 }
 if ($LabRoot -and $Live) { Fail '-LabRoot and -Live together: a run is either guarded in a lab or live' 3 }
 if ($TimeoutSec -gt 86400) { Write-Trace "[limit] -TimeoutSec $TimeoutSec capped at the 24 h run limit, 86400"; $TimeoutSec = 86400 }
-
 . (Join-Path $PSScriptRoot 'BridgeProcess.ps1')
 . (Join-Path $PSScriptRoot 'SlotRules.ps1')
 . (Join-Path $PSScriptRoot 'TreeDelta.ps1')
 . (Join-Path $PSScriptRoot 'OrchGate.ps1')
 . (Join-Path $PSScriptRoot 'SigmapContext.ps1')
-
+if ($Address) {
+    . (Join-Path $PSScriptRoot 'BridgeMailbox.ps1')
+    if (-not (Test-OrchMailAddress $Address -AllowOrchestrator)) { Fail "invalid -Address: $Address" 3 }
+}
 # --- resolve the dsh entry point ------------------------------------------------
 # The PATH entry is a .ps1 shim; a child process cannot run a script, so resolve
 # the node entry the shim would have launched.
@@ -203,7 +199,6 @@ if (-not $DshEntry -or -not (Test-Path $DshEntry)) {
 }
 # Absolute, because dsh starts in another folder.
 $DshEntry = (Resolve-Path $DshEntry).Path
-
 $node = Get-Command node -ErrorAction SilentlyContinue
 if (-not $node) { Fail 'node.exe not found on PATH' 3 }
 
@@ -244,6 +239,7 @@ $bridgeRoot = Join-Path $WorkDir 'artifacts\agent-bridge'
 # sharing a directory and overwriting each other's evidence.
 $runDir = Join-Path $bridgeRoot ((Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $PID)
 $null = New-Item -ItemType Directory -Path $runDir -Force
+$bridgeMailRoot = if ($Address) { Register-BridgeMailboxRun -StateRoot $StateRoot -Address $Address -RunDir $runDir }
 $lastSessionFile = Join-Path $bridgeRoot 'last-session.txt'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $sigmapRun = $null
@@ -542,6 +538,11 @@ if ($slot.tripped) {
     $finalExit = 4
 }
 
+if ($Address) {
+    $mailSessionId = if ($newSession) { $newSession } else { $SessionId }
+    Complete-BridgeMailboxRun -Root $bridgeMailRoot -Address $Address -RunDir $runDir -SessionId $mailSessionId -LabRoot $LabRoot -WorkDir $WorkDir -TaskFile $TaskFile -ExitCode $finalExit
+}
+
 if ($ResultJson) {
     # Relative, forward-slash paths so the orchestrator can match them against
     # git output without re-deriving the workspace prefix.
@@ -581,6 +582,5 @@ if ($ResultJson) {
     [Console]::Out.WriteLine(($record | ConvertTo-Json -Compress -Depth 5))
     exit $finalExit
 }
-
 [Console]::Out.WriteLine($finalText)
 exit $finalExit

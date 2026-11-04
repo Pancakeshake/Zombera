@@ -47,7 +47,7 @@ $script:ProgramPath = '(?:["''][^"''\r\n]*\\|["'']?(?:[^\s"'';&|\r\n]*\\)?)'
 $script:ProgramEnd = '["'']?(?=\s|$|[;&|)])'
 $script:UnityRules = @(
     @('unity command', ($script:CommandStart + $script:ProgramPath + 'unity(?:\.exe)?' + $script:ProgramEnd), 'code'),
-    @('unity editor wrapper', '\b(?:run-unityjob|restart-unity|repair-unitymcpbridge|watch-unitymcpbridge|wait-playtestrun|invoke-unitydiag)\b|\bunity_diag\w*\.py\b', 'code'),
+    @('unity editor wrapper', ($script:CommandStart + '(?:(?:python|python3|py)(?:\.exe)?\s+|(?:powershell|pwsh)(?:\.exe)?\s+(?:[^\s;&|]+\s+)*-file\s+)?' + $script:ProgramPath + '(?:run-unityjob|restart-unity|repair-unitymcpbridge|watch-unitymcpbridge|wait-playtestrun|invoke-unitydiag)(?:\.ps1|\.exe)?|unity_diag\w*\.py' + $script:ProgramEnd), 'code'),
     @('unity editor bridge port', '(?:localhost|127\.0\.0\.1|\[::1\]):24566\b|gamedev-mcp-server', 'raw')
 )
 $script:BlenderRules = @(

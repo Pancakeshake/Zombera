@@ -7,10 +7,13 @@
     Exit 0 only when every check passes.
 #>
 [CmdletBinding()]
-param([string] $StateRoot = (Join-Path 'A:\ZomberaTemp\orch-lab\test-state' ('classify-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)))
+param([string] $StateRoot = '')
 
 $ErrorActionPreference = 'Stop'
-$labRoot = 'A:\ZomberaTemp\orch-lab'
+$labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
+if ([string]::IsNullOrWhiteSpace($StateRoot)) {
+    $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('classify-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
+}
 $testState = [IO.Path]::GetFullPath((Join-Path $labRoot 'test-state')).TrimEnd('\') + '\'
 function Assert-TestPath([string] $Path) {
     $full = [IO.Path]::GetFullPath($Path)

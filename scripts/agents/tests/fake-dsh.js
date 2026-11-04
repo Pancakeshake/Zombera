@@ -12,6 +12,12 @@ if (counter) {
 }
 
 const emit = (event) => process.stdout.write(JSON.stringify(event) + '\n');
+const record = (stdinText) => {
+    if (!process.env.FAKE_DSH_RECORD) return;
+    fs.writeFileSync(process.env.FAKE_DSH_RECORD, JSON.stringify({
+        args: process.argv.slice(2), stdin: stdinText, cwd: process.cwd()
+    }));
+};
 const session = () => emit({ type: 'session', sessionId: 'session-fake', cwd: process.cwd() });
 const answer = () => {
     emit({ type: 'tool_call', tool: 'write', input: { file_path: 'fake/out.txt' } });
@@ -126,8 +132,9 @@ const otherModes = {
     },
     // The write tool on FAKE_PLANT, which it then writes.
     'write-file': async () => {
+        const text = process.env.FAKE_DSH_WRITE_TEXT || ('by dsh ' + Date.now());
         toolCall('w1', 'write', { file_path: plant, content: 'by dsh' });
-        fs.writeFileSync(plant, 'by dsh ' + Date.now());
+        fs.writeFileSync(plant, text);
         toolResult('w1');
         await quiet();
         emit({ type: 'final', text: 'fake answer' });
@@ -161,6 +168,14 @@ switch (mode) {
         session();
         setTimeout(answer, Number(process.env.FAKE_DSH_QUIET_MS || 12000));
         break;
+    case 'record': {
+        // Read the whole brief first, then record argv and stdin byte-for-byte.
+        let input = '';
+        process.stdin.setEncoding('utf8');
+        process.stdin.on('data', (chunk) => { input += chunk; });
+        process.stdin.on('end', () => { record(input); session(); answer(); });
+        break;
+    }
     case 'slow-start':
         // Slow, but inside the cap.
         setTimeout(() => { session(); answer(); }, 3000);

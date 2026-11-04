@@ -2,15 +2,17 @@
 # Windows PowerShell 5.1 only. Reads only appended bytes; records live in usage\cli.json.
 
 $script:OrchUsageScriptRoot = $PSScriptRoot
+. (Join-Path $PSScriptRoot 'OrchUsageClassify.ps1')
 $script:OrchUsageSuggestionDefaults = [ordered]@{
     unity = 10; git = 30; powershell = 60; python = 60; node = 60; bash = 60
-    blender = 600; sigmap = 30; other = 120
+    blender = 600; sigmap = 30; orch = 30; deepseek = 600; other = 120
 }
 # Fixed order: provider first, then tool. Adding an icon is one entry here plus one asset.
 $script:OrchUsageIconTable = @(
     [pscustomobject]@{ Name = 'claude'; Provider = 'claude'; Tool = ''; HasBlender = $false },
     [pscustomobject]@{ Name = 'deepseek'; Provider = 'deepseek'; Tool = ''; HasBlender = $false },
-    [pscustomobject]@{ Name = 'blender'; Provider = ''; Tool = 'blender'; HasBlender = $true }
+    [pscustomobject]@{ Name = 'blender'; Provider = ''; Tool = 'blender'; HasBlender = $true },
+    [pscustomobject]@{ Name = 'unity'; Provider = ''; Tool = 'unity'; HasBlender = $false }
 )
 
 function Get-OrchUsageTimeSuggestionsPath {
@@ -81,34 +83,6 @@ function Get-OrchUsageSuggestion {
     $name = ([string]$Tool).ToLowerInvariant()
     if ($Suggestions.Tools.ContainsKey($name)) { return [double]$Suggestions.Tools[$name] }
     return [double]$Suggestions.Tools['other']
-}
-
-function Get-OrchUsageCommandTool {
-    param([string] $Command)
-    $text = ([string]$Command).Trim()
-    if ([string]::IsNullOrWhiteSpace($text)) { return 'other' }
-    $text = $text -replace '^\s*&\s*', ''
-    $first = ''
-    if ($text.StartsWith('"')) {
-        $end = $text.IndexOf('"', 1)
-        if ($end -gt 0) { $first = $text.Substring(1, $end - 1) }
-    } elseif ($text.StartsWith("'")) {
-        $end = $text.IndexOf("'", 1)
-        if ($end -gt 0) { $first = $text.Substring(1, $end - 1) }
-    } else {
-        $first = ($text -split '\s+', 2)[0]
-    }
-    $base = ''
-    try { $base = [IO.Path]::GetFileName($first.Trim('"', "'")) } catch { $base = $first.Trim('"', "'") }
-    $base = ([string]$base).ToLowerInvariant()
-    if ($base -match '^blender(\.exe)?$') { return 'blender' }
-    if ($base -match '^unity(\.exe)?$') { return 'unity' }
-    if ($base -match '^git(\.exe)?$') { return 'git' }
-    if ($base -match '^(powershell|pwsh)(\.exe)?$') { return 'powershell' }
-    if ($base -match '^(python|python3|py)(\.exe)?$') { return 'python' }
-    if ($base -match '^node(\.exe)?$') { return 'node' }
-    if ($base -match '^(bash|sh|zsh)(\.exe)?$') { return 'bash' }
-    return 'other'
 }
 
 function Get-OrchUsageRedact {

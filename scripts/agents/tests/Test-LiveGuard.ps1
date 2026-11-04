@@ -23,7 +23,8 @@ $psExe = Join-Path $PSHOME 'powershell.exe'
 $root = Join-Path $ScratchParent ('live-guard-test-' + $PID)
 # Child bridges must resolve the default orch root to a fresh, empty folder under the lab's
 # test-state, never the live store.
-$labTestState = 'A:\ZomberaTemp\orch-lab\test-state'
+$labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
+$labTestState = Join-Path $labRoot 'test-state'
 $script:testDefaultRoot = Join-Path $labTestState ('live-guard-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
 $null = New-Item -ItemType Directory -Path $script:testDefaultRoot -Force
 $script:previousDefaultRoot = $env:ORCH_TEST_DEFAULT_ROOT

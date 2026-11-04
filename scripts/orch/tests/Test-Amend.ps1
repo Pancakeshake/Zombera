@@ -6,10 +6,13 @@
     if a root is outside the lab. Exit 0 only when all checks pass.
 #>
 [CmdletBinding()]
-param([string] $StateRoot = (Join-Path 'A:\ZomberaTemp\orch-lab\test-state' ('amend-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)))
+param([string] $StateRoot = '')
 
 $ErrorActionPreference = 'Stop'
-$labRoot = 'A:\ZomberaTemp\orch-lab'
+$labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
+if ([string]::IsNullOrWhiteSpace($StateRoot)) {
+    $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('amend-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
+}
 function Assert-OrchLabPath([string] $Path) {
     $full = [IO.Path]::GetFullPath($Path)
     $lab = [IO.Path]::GetFullPath($labRoot).TrimEnd('\') + '\'

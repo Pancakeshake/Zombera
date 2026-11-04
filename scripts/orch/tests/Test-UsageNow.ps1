@@ -86,3 +86,94 @@ function Test-ElapsedFormat {
     Check '3,700 s prints as 1h 1m' ((Format-OrchUsageSeconds 3700) -eq '1h 1m')
     Check '90,000 s prints as 1d 1h' ((Format-OrchUsageSeconds 90000) -eq '1d 1h')
 }
+
+function New-LiveRunFolder([string] $CaseRoot, [int] $ProcId) {
+    $name = (Get-Date).ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture) + '-' + $ProcId
+    $folder = Join-Path (Join-Path $CaseRoot 'bridge') $name
+    $null = New-Item -ItemType Directory -Path $folder -Force
+    [IO.File]::WriteAllText((Join-Path $folder 'task.txt'), ('# live pid ' + $ProcId), (New-Object Text.UTF8Encoding($false)))
+    return $folder
+}
+
+function Start-SleepChild([string] $Marker = '') {
+    $suffix = ''
+    if (-not [string]::IsNullOrWhiteSpace($Marker)) { $suffix = '; # ' + $Marker }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = Join-Path $PSHOME 'powershell.exe'
+    $psi.Arguments = '-NoProfile -Command "Start-Sleep -Seconds 60' + $suffix + '"'
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $p = New-Object System.Diagnostics.Process
+    $p.StartInfo = $psi
+    $null = $p.Start()
+    Start-Sleep -Milliseconds 400
+    return $p
+}
+
+function Test-DeepSeekLiveness {
+    Write-Host 'now: a live pid, a marked descendant or a fresh write is Running; a reused pid is stopped'
+    $d = New-Case 'liveness'
+    $bridge = Join-Path $d 'bridge'
+    $children = New-Object System.Collections.Generic.List[object]
+    $old = $env:ORCH_TEST_USAGE_BRIDGE_ROOTS
+    $env:ORCH_TEST_USAGE_BRIDGE_ROOTS = $bridge
+    try {
+        $marked = Start-SleepChild 'Invoke-DeepSeek'
+        $children.Add($marked)
+        $direct = New-LiveRunFolder $d $marked.Id
+
+        $descendant = New-LiveRunFolder $d $PID
+        $markedChild = Start-SleepChild 'Invoke-DeepSeek'
+        $children.Add($markedChild)
+
+        $noMarker = Start-SleepChild
+        $children.Add($noMarker)
+        $freshEvents = New-LiveRunFolder $d $noMarker.Id
+        [IO.File]::WriteAllText((Join-Path $freshEvents 'events.ndjson'), "{`"type`":`"status`"}`n", (New-Object Text.UTF8Encoding($false)))
+
+        $secondNoMarker = Start-SleepChild
+        $children.Add($secondNoMarker)
+        $freshGuard = New-LiveRunFolder $d $secondNoMarker.Id
+        [IO.File]::WriteAllText((Join-Path $freshGuard 'live-guard.ndjson'), "{`"type`":`"guard`"}`n", (New-Object Text.UTF8Encoding($false)))
+
+        $thirdNoMarker = Start-SleepChild
+        $children.Add($thirdNoMarker)
+        $freshWrites = New-LiveRunFolder $d $thirdNoMarker.Id
+        [IO.File]::WriteAllText((Join-Path $freshWrites 'live-writes.ndjson'), "{`"type`":`"write`"}`n", (New-Object Text.UTF8Encoding($false)))
+
+        $reused = Start-SleepChild
+        $children.Add($reused)
+        $oldFolder = New-LiveRunFolder $d $reused.Id
+        $oldEvents = Join-Path $oldFolder 'events.ndjson'
+        [IO.File]::WriteAllText($oldEvents, "{`"type`":`"status`"}`n", (New-Object Text.UTF8Encoding($false)))
+        $stale = [DateTime]::UtcNow.AddSeconds(-300)
+        [IO.File]::SetLastWriteTimeUtc($oldEvents, $stale)
+
+        $dead = New-Object System.Diagnostics.Process
+        $dead.StartInfo = (New-Object System.Diagnostics.ProcessStartInfo)
+        $dead.StartInfo.FileName = Join-Path $PSHOME 'powershell.exe'
+        $dead.StartInfo.Arguments = '-NoProfile -Command "exit 0"'
+        $dead.StartInfo.UseShellExecute = $false
+        $dead.StartInfo.CreateNoWindow = $true
+        $null = $dead.Start()
+        $dead.WaitForExit()
+        $deadFolder = New-LiveRunFolder $d $dead.Id
+        [IO.File]::WriteAllText((Join-Path $deadFolder 'events.ndjson'), "{`"type`":`"status`"}`n", (New-Object Text.UTF8Encoding($false)))
+
+        $now = Get-OrchUsageDeepSeekNow $d 24
+        $running = @($now.running | ForEach-Object { [string]$_.folder })
+        $stopped = @($now.recent | ForEach-Object { [string]$_.folder })
+        Check 'the pid command-line marker keeps a run Running' ($running -contains [IO.Path]::GetFileName($direct)) ($running -join ' | ')
+        Check 'a descendant command-line marker keeps a run Running' ($running -contains [IO.Path]::GetFileName($descendant)) ($running -join ' | ')
+        Check 'a fresh events.ndjson keeps a run Running' ($running -contains [IO.Path]::GetFileName($freshEvents)) ($running -join ' | ')
+        Check 'a fresh live-guard.ndjson keeps a run Running' ($running -contains [IO.Path]::GetFileName($freshGuard)) ($running -join ' | ')
+        Check 'a fresh live-writes.ndjson keeps a run Running' ($running -contains [IO.Path]::GetFileName($freshWrites)) ($running -join ' | ')
+        Check 'a live reused pid with no marker and no fresh write stays stopped' ($stopped -contains [IO.Path]::GetFileName($oldFolder) -and -not ($running -contains [IO.Path]::GetFileName($oldFolder))) ($running -join ' | ')
+        Check 'a dead pid stays stopped even with a fresh write' ($stopped -contains [IO.Path]::GetFileName($deadFolder) -and -not ($running -contains [IO.Path]::GetFileName($deadFolder))) ($running -join ' | ')
+    } finally {
+        foreach ($child in $children) {
+            try { if (-not $child.HasExited) { Stop-Process -Id $child.Id -Force -ErrorAction SilentlyContinue } } catch { }
+        }
+        $env:ORCH_TEST_USAGE_BRIDGE_ROOTS = $old
+    }
+}

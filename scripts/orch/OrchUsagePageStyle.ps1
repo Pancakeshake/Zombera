@@ -148,4 +148,13 @@ $script:OrchUsagePageCss += @'
 .cli-filters .btn[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 .cli-filter{font-size:11px;padding:4px 9px}
 #slowest-card .note,#cli-tool-card .note{margin-top:8px}
+.hold-state{font-size:11px;letter-spacing:.04em;color:var(--muted);border:1px solid var(--border);
+  border-radius:999px;padding:3px 9px}
+.serve-note{color:var(--amber);font-size:11.5px;flex-basis:100%}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn.secondary{color:var(--muted)}
+.action-bar{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;
+  border:1px solid var(--border);border-radius:9px;background:var(--card);padding:8px 12px;margin:0 0 14px}
+.action-reply{margin:0;font:11.5px/1.45 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;
+  overflow-wrap:anywhere;max-height:180px;overflow:auto;color:var(--ink)}
 '@

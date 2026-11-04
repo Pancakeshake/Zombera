@@ -7,10 +7,13 @@
     Exit 0 only when every check passes.
 #>
 [CmdletBinding()]
-param([string] $StateRoot = (Join-Path 'A:\ZomberaTemp\orch-lab\test-state' ('usage-cli-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)))
+param([string] $StateRoot = '')
 
 $ErrorActionPreference = 'Stop'
-$labRoot = 'A:\ZomberaTemp\orch-lab'
+$labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
+if ([string]::IsNullOrWhiteSpace($StateRoot)) {
+    $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('usage-cli-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
+}
 $testState = [IO.Path]::GetFullPath((Join-Path $labRoot 'test-state')).TrimEnd('\') + '\'
 function Assert-TestPath([string] $Path) {
     $full = [IO.Path]::GetFullPath($Path)
@@ -163,6 +166,33 @@ function Test-ClaudeDurations {
     $durations = @($calls | ForEach-Object { [int]$_.durationMs })
     Check 'durations are 180000, 45000, 1200 in that order' (($durations -join ',') -eq '180000,45000,1200') ($durations -join ',')
     Check 'tools are blender, python, git' ((@($calls | ForEach-Object { [string]$_.tool }) -join ',') -eq 'blender,python,git') (@($calls | ForEach-Object { $_.tool }) -join ',')
+}
+
+function Test-CommandToolClassification {
+    Write-Host 'classification: leading location/assignments are skipped; powershell -File names its script tool'
+    $real = 'Set-Location A:\ZomberaTemp\vfx-lab; & .\offline\Run-Lab.ps1 2>&1 | Select-Object -Last 30; "exit=$LASTEXITCODE"'
+    $cases = @(
+        @('cd A:\Zombera; git status', 'git'),
+        @('Set-Location A:\Zombera && git status', 'git'),
+        @('pushd A:\Zombera; python x.py', 'python'),
+        @('$p = ''A:\Zombera''; git status', 'git'),
+        @('$env:FOO = ''bar''; node x.js', 'node'),
+        @('cd "A:\Some;Dir"; git status', 'git'),
+        @($real, 'powershell'),
+        @('powershell -NoProfile -File scripts\orch\orch.ps1 usage', 'orch'),
+        @('powershell.exe -ExecutionPolicy Bypass -File A:\Zombera\scripts\agents\Invoke-DeepSeek.ps1 -Task x', 'deepseek'),
+        @('& A:\Zombera\scripts\agents\Invoke-DeepSeekBatch.ps1 -Task x', 'deepseek'),
+        @('Get-Content A:\Zombera\scripts\agents\Invoke-DeepSeek.ps1', 'other'),
+        @('git -C A:\Zombera status', 'git'),
+        @('', 'other')
+    )
+    foreach ($c in $cases) {
+        $got = Get-OrchUsageCommandTool $c[0]
+        Check ('tool: ' + $c[0] + ' -> ' + $c[1]) ($got -eq $c[1]) "got=$got"
+    }
+    $sug = Get-OrchUsageTimeSuggestions
+    Check 'orch has a suggestion default' ($sug.Tools.ContainsKey('orch') -and [double]$sug.Tools['orch'] -gt 0) ($sug.Tools | ConvertTo-Json -Compress)
+    Check 'deepseek has a suggestion default' ($sug.Tools.ContainsKey('deepseek') -and [double]$sug.Tools['deepseek'] -gt 0) ($sug.Tools | ConvertTo-Json -Compress)
 }
 
 function Test-DeepSeekDurations {
@@ -327,6 +357,24 @@ function Write-Suggestions([string] $Path) {
     Write-Text $Path ((ConvertTo-Json -InputObject $payload -Depth 6) + "`n")
 }
 
+# Narrow meaning: no control kills or stops a flagged call. The pause button is a
+# page-wide control with a title, not a visible kill/stop label or id, so it stays legal.
+function Test-NoFlaggedCallKillControl([string] $Html) {
+    if ([regex]::IsMatch($Html, '(?i)\bdata-kill\b')) { return $false }
+    foreach ($m in [regex]::Matches($Html, '(?is)<button\b([^>]*)>(.*?)</button>')) {
+        $attrs = $m.Groups[1].Value
+        $label = [regex]::Replace($m.Groups[2].Value, '<[^>]*>', '')
+        if ($label -match '(?i)\b(kill|stop)\b') { return $false }
+        $id = [regex]::Match($attrs, '(?i)\bid\s*=\s*["'']([^"'']*)["'']')
+        if ($id.Success -and $id.Groups[1].Value -match '(?i)(kill|stop)') { return $false }
+    }
+    $flagged = [regex]::Matches($Html, '(?is)<tr\b[^>]*(?:data-flagged\s*=\s*["'']true["'']|data-over\s*=\s*["'']true["'']|class\s*=\s*["''][^"'']*(?:flagged|over)[^"'']*["''])[^>]*>(.*?)</tr>')
+    foreach ($row in $flagged) {
+        if ($row.Groups[1].Value -match '(?i)<button\b') { return $false }
+    }
+    return $true
+}
+
 function Test-Suggestions {
     Write-Host 'suggestions: 1.5x is amber, 2 s is quiet, 4x is red, a match override wins'
     $d = New-Case 'suggestions'
@@ -357,7 +405,16 @@ function Test-Suggestions {
     Check 'a 2 s git call is not flagged' ($null -ne $fast -and -not [bool]$fast.over) ($fast | ConvertTo-Json -Depth 4)
     Check 'a 4x call is red' ($null -ne $slow -and [bool]$slow.overRed -and [math]::Abs([double]$slow.overRatio - 4) -lt 0.01) ($slow | ConvertTo-Json -Depth 4)
     Check 'the match override wins over the unity default' ($null -ne $override -and [double]$override.suggestionSeconds -eq 120 -and -not [bool]$override.over) ($override | ConvertTo-Json -Depth 4)
-    Check 'the page has no kill or stop control for a flagged call' (-not [regex]::IsMatch($p.text, '(?i)<button[^>]*(kill|stop)') -and -not $p.text.Contains('data-kill'))
+    Check 'the page has no control that kills or stops a flagged call' (Test-NoFlaggedCallKillControl $p.text)
+    Check 'the pause button stays legal' ($p.text.Contains('id="pause-btn"') -and $p.text.Contains('Pause all'))
+    $bad = $p.text.Replace('</main>', '<table><tr data-flagged="true"><td><span class="pill over">Over 2.0x</span></td><td><button data-kill>Kill</button></td></tr></table></main>')
+    $badPath = Assert-TestPath (Join-Path $d 'usage\bad-kill.html')
+    Write-Text $badPath $bad
+    Check 'must-detect: a data-kill button in a flagged row fails the narrowed check' (-not (Test-NoFlaggedCallKillControl ([IO.File]::ReadAllText($badPath))))
+    $badStop = $p.text.Replace('</main>', '<table><tr data-flagged="true"><td><button id="stop-call">Close</button></td></tr></table></main>')
+    $badStopPath = Assert-TestPath (Join-Path $d 'usage\bad-stop.html')
+    Write-Text $badStopPath $badStop
+    Check 'must-detect: a kill/stop id inside a flagged row fails the narrowed check' (-not (Test-NoFlaggedCallKillControl ([IO.File]::ReadAllText($badStopPath))))
     Check 'the page has the Over pill and the suggestion text' ($p.text.Contains('pill over') -and $p.text.Contains('suggested'))
 }
 
@@ -387,6 +444,7 @@ function Test-SuggestionsFallback {
 
 try {
     Test-ClaudeDurations
+    Test-CommandToolClassification
     Test-DeepSeekDurations
     Test-OrchCall
     Test-RunningRows
@@ -399,6 +457,7 @@ try {
     Test-SuggestionsFallback
     Test-Icons
     Test-IconsMissingAsset
+    Test-UnityIcons
 }
 finally {
 }

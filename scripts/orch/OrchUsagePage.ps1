@@ -1,7 +1,9 @@
 # OrchUsagePage.ps1 - builds the real data for the ORCH / LAB page and writes it.
 # The CSS and JS live in OrchUsagePageStyle.ps1 / OrchUsagePageScript.ps1; the system
 # sample lives in OrchUsageResources.ps1. No value on the page is simulated.
-
+. (Join-Path $PSScriptRoot 'OrchUsageBlenderRows.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageMail.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageFleet.ps1')
 function Format-OrchUsageNumber {
     param($Value)
     $n = 0.0
@@ -13,17 +15,14 @@ function Format-OrchUsageNumber {
     if ([math]::Abs($n) -ge 1000) { return ($n / 1000.0).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) + 'K' }
     return $n.ToString('0', [Globalization.CultureInfo]::InvariantCulture)
 }
-
 function Format-OrchUsageMoney {
     param([double] $Value)
     return '$' + $Value.ToString('0.0000', [Globalization.CultureInfo]::InvariantCulture)
 }
-
 function Format-OrchUsageSpend {
     param([double] $Value)
     return '$' + $Value.ToString('0.00', [Globalization.CultureInfo]::InvariantCulture)
 }
-
 function Format-OrchUsageClock {
     param($Value)
     $s = [long][math]::Floor([double]$Value)
@@ -161,7 +160,7 @@ function New-OrchUsageProcessRow {
         [string] $Owner, [string] $Path, [string] $LastEvent, [string] $Summary,
         [string] $Branch = '', [string] $Folder = '', $Icons = @(), [bool] $Over = $false,
         [double] $OverRatio = 0, [bool] $OverRed = $false, $SuggestionSeconds = $null,
-        [string] $Tool = '', [string] $Source = '')
+        [string] $Tool = '', [string] $Source = '', [string] $MailAddress = '', [int] $MailWaiting = 0, [int] $MailUrgent = 0)
     return [ordered]@{
         title = $Title; label = $Label; sub = $Sub; id = $Id; kind = $Kind
         status = $Status; running = $Running; startEpochMs = $StartEpochMs
@@ -169,6 +168,7 @@ function New-OrchUsageProcessRow {
         lastEvent = $LastEvent; summary = $Summary; branch = $Branch; folder = $Folder
         icons = @($Icons); over = $Over; overRatio = $OverRatio; overRed = $OverRed
         suggestionSeconds = $SuggestionSeconds; tool = $Tool; source = $Source
+        mailAddress = $MailAddress; mailWaiting = $MailWaiting; mailUrgent = $MailUrgent
     }
 }
 
@@ -176,8 +176,12 @@ function Get-OrchUsageProcessView {
     param($Totals, $Now, [string] $Root, $Cli = $null)
     $running = New-Object System.Collections.Generic.List[object]
     $ended = New-Object System.Collections.Generic.List[object]
+    $mailSummary = Get-OrchUsageMail $Root
+    $fleetRuns = $(if (Get-Command Get-OrchFleetRunMap -ErrorAction SilentlyContinue) { Get-OrchFleetRunMap $Root } else { @{} })
     $available = @()
     if ($null -ne $Cli) { $available = @($Cli.availableIcons) }
+    $editorIcons = @()
+    if ($null -ne $Cli) { $editorIcons = @(Get-OrchRowIcons '' 'unity' $false $available) }
     foreach ($c in @($Now.claude)) {
         $status = 'Completed'
         if ([string]$c.status -eq 'working') { $status = 'Running' }
@@ -202,7 +206,10 @@ function Get-OrchUsageProcessView {
         if ($null -ne $Cli) { $hasBlender = Test-OrchUsageCliBlenderSource $Cli 'deepseek' ([string]$d.folder) }
         $icons = @()
         if ($null -ne $Cli) { $icons = @(Get-OrchRowIcons 'deepseek' '' $hasBlender $available) }
-        $running.Add((New-OrchUsageProcessRow $title '' ([string]$d.folder + ' · deepseek (' + [string]$d.kind + ')') ([string]$d.folder) 'deepseek' 'Running' $true $start $d.elapsedSeconds $note 'DeepSeek run' ([string]$d.path) (ConvertTo-OrchUsageIsoUtc ([string]$d.recentTime)) ([string]$d.brief) '' '' $icons))
+        $mi = Get-OrchUsageMailForAddress $mailSummary (Get-OrchUsageMailRunAddress ([string]$d.path))
+        $row = New-OrchUsageProcessRow $title '' ([string]$d.folder + ' · deepseek (' + [string]$d.kind + ')') ([string]$d.folder) 'deepseek' 'Running' $true $start $d.elapsedSeconds $note 'DeepSeek run' ([string]$d.path) (ConvertTo-OrchUsageIsoUtc ([string]$d.recentTime)) ([string]$d.brief) '' '' $icons -MailAddress $mi.address -MailWaiting $mi.waiting -MailUrgent $mi.urgent
+        if ($fleetRuns.ContainsKey([int]$d.pid)) { $fr = $fleetRuns[[int]$d.pid]; $row.area = [string]$fr.area; $row.lab = [string]$fr.lab; $row.ownedGlobs = [int]$fr.ownedGlobs; $row.fleetId = [string]$fr.id }
+        $running.Add($row)
     }
     if ($null -ne $Cli) {
         foreach ($c in @($Cli.top50 | Where-Object { $_.running })) {
@@ -210,6 +217,7 @@ function Get-OrchUsageProcessView {
             $running.Add((New-OrchUsageProcessRow ([string]$c.command) $label ('cli · ' + [string]$c.source + ' · ' + [string]$c.sourceLabel) ([string]$c.startUtc) 'cli' 'Running' $true $c.startEpochMs $c.elapsedSeconds ([string]$c.overText) ([string]$c.source) '' ([string]$c.startUtc) ([string]$c.command) '' '' $c.icons $c.over $c.overRatio $c.overRed $c.suggestionSeconds $c.tool $c.source))
         }
     }
+    foreach ($row in @(Get-OrchUsageBlenderRows $available $Cli)) { $running.Add($row) }
     foreach ($d in @($Now.stopped.recent)) {
         $title = [string]$d.title
         if ([string]::IsNullOrWhiteSpace($title)) { $title = [string]$d.brief }
@@ -244,10 +252,10 @@ function Get-OrchUsageProcessView {
             if ($job.stale) {
                 $label = 'current job · ' + $name + ' · running? stale (' + (Format-OrchUsageClock $job.elapsedSeconds) + ', likely a domain reload killed it)'
                 $staleNote = 'started ' + (Format-OrchUsageAge $job.elapsedSeconds) + ' ago'
-                $running.Add((New-OrchUsageProcessRow 'editor job' $label 'editor · job' $name 'editor' 'Waiting' $true (ConvertTo-OrchUsageEpochMs ([string]$job.startedUtc)) $job.elapsedSeconds $staleNote 'orch' (Get-OrchUsageEditorJobPath $Root) (ConvertTo-OrchUsageIsoUtc ([string]$job.startedUtc)) ''))
+                $running.Add((New-OrchUsageProcessRow 'editor job' $label 'editor · job' $name 'editor' 'Waiting' $true (ConvertTo-OrchUsageEpochMs ([string]$job.startedUtc)) $job.elapsedSeconds $staleNote 'orch' (Get-OrchUsageEditorJobPath $Root) (ConvertTo-OrchUsageIsoUtc ([string]$job.startedUtc)) '' '' '' $editorIcons))
             } else {
                 $label = 'current job · ' + $name + ' · running ' + (Format-OrchUsageClock $job.elapsedSeconds)
-                $running.Add((New-OrchUsageProcessRow 'editor job' $label 'editor · job' $name 'editor' 'Running' $true (ConvertTo-OrchUsageEpochMs ([string]$job.startedUtc)) $job.elapsedSeconds '' 'orch' '' (ConvertTo-OrchUsageIsoUtc ([string]$job.startedUtc)) ''))
+                $running.Add((New-OrchUsageProcessRow 'editor job' $label 'editor · job' $name 'editor' 'Running' $true (ConvertTo-OrchUsageEpochMs ([string]$job.startedUtc)) $job.elapsedSeconds '' 'orch' '' (ConvertTo-OrchUsageIsoUtc ([string]$job.startedUtc)) '' '' '' $editorIcons))
             }
         } else {
             $okText = $(if ($job.ok -eq $false) { 'failed' } else { 'ok' })
@@ -257,7 +265,7 @@ function Get-OrchUsageProcessView {
             $ms = $(if ($null -ne $job.totalMs) { ([string]$job.totalMs) + ' ms' } else { 'ms n/a' })
             $label = 'last job · ' + $name + ' · finished ' + $okText + ' ' + $hhmm + ' (' + $age + ') · ' + $ms
             $status = $(if ($job.ok -eq $false) { 'Failed' } else { 'Completed' })
-            $ended.Add((New-OrchUsageProcessRow 'editor job' $label 'editor · job' $name 'editor' $status $false $null $null '' 'orch' '' (ConvertTo-OrchUsageIsoUtc ([string]$job.finishedUtc)) ''))
+            $ended.Add((New-OrchUsageProcessRow 'editor job' $label 'editor · job' $name 'editor' $status $false $null $null '' 'orch' '' (ConvertTo-OrchUsageIsoUtc ([string]$job.finishedUtc)) '' '' '' $editorIcons))
         }
     }
     $holder = $Now.editor.holder
@@ -267,15 +275,14 @@ function Get-OrchUsageProcessView {
         $label = 'slot · ' + $what + ' · holding ' + (Format-OrchUsageClock $holder.elapsedSeconds)
         $start = $null
         if ($null -ne $holder.elapsedSeconds) { $start = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - [long]([double]$holder.elapsedSeconds * 1000) }
-        $running.Add((New-OrchUsageProcessRow 'editor slot' $label 'queue · slot' ([string]$holder.id) 'editor' 'Running' $true $start $holder.elapsedSeconds ([string]$holder.owner) 'orch queue' '' (ConvertTo-OrchUsageIsoUtc ([string]$holder.since)) ''))
+        $running.Add((New-OrchUsageProcessRow 'editor slot' $label 'queue · slot' ([string]$holder.id) 'editor' 'Running' $true $start $holder.elapsedSeconds ([string]$holder.owner) 'orch queue' '' (ConvertTo-OrchUsageIsoUtc ([string]$holder.since)) '' '' '' $editorIcons))
     } else {
-        $ended.Add((New-OrchUsageProcessRow 'editor slot' 'slot · free' 'queue · slot' '' 'editor' 'Completed' $false $null $null '' 'orch queue' '' '' ''))
+        $ended.Add((New-OrchUsageProcessRow 'editor slot' 'slot · free' 'queue · slot' '' 'editor' 'Completed' $false $null $null '' 'orch queue' '' '' '' '' '' $editorIcons))
     }
     $endedRows = @($ended | Sort-Object { [string]$_.lastEvent } -Descending)
     if ($endedRows.Count -gt 12) { $endedRows = @($endedRows[0..11]) }
     return @($running.ToArray() + @($endedRows))
 }
-
 function Get-OrchUsageActivityHours {
     param($Totals)
     $map = @{}
@@ -420,6 +427,8 @@ function Get-OrchUsageViewData {
     }
     $bookings = @(($Totals.bookings | Select-Object -Last 100))
     $health = Get-OrchUsageTestHealth $Root
+    $dispatch = [ordered]@{ inboxNew = 0; new = @() }
+    if (Get-Command Get-OrchDispatchSummary -ErrorAction SilentlyContinue) { $dispatch = Get-OrchDispatchSummary $Root }
     foreach ($s in @($sessions)) {
         $hasBlender = Test-OrchUsageCliBlenderSource $cli 'claude' ([string]$s.id)
         $s | Add-Member -NotePropertyName icons -NotePropertyValue @(Get-OrchRowIcons 'claude' '' $hasBlender $cli.availableIcons) -Force
@@ -445,12 +454,15 @@ function Get-OrchUsageViewData {
             cacheWrite = [long]$tc.cacheWrite + [long]$td.cacheWrite; cacheRead = [long]$tc.cacheRead + [long]$td.cacheRead
         }
         agents = $agents; testHealth = $health; split = $split; cli = $cli
+        fleet = (Get-OrchUsageFleet $Root)
+        mail = (Get-OrchUsageMail $Root)
         resources = (Get-OrchUsageResources $Root $Now)
         processes = @(Get-OrchUsageProcessView $Totals $Now $Root $cli)
         activity = [ordered]@{ hours = @(Get-OrchUsageActivityHours $Totals) }
         sessions = @($sessions); runs = @($runs); runStats = $runStats; days = @($days)
         bookings = @($bookings); checks = $checkView; calls = @($calls); results = @($health.records)
         decisions = @($Now.decisions); holds = @($Now.editor.holds); prices = $prices
+        dispatch = $dispatch
     }
 }
 

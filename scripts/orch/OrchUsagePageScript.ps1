@@ -3,6 +3,8 @@ $script:OrchUsagePageJs = @'
 (function(){
 "use strict";
 var DATA = JSON.parse(document.getElementById("usage-data").textContent);
+var CTRL = null;
+try { if (window.__ORCH_CTRL__ && window.__ORCH_CTRL__.token) { CTRL = window.__ORCH_CTRL__; } } catch (e) { CTRL = null; }
 var NS = "http" + ":" + "//" + "www.w3.org/2000/svg";
 var TAB_KEY = "orchUsageTab", THEME_KEY = "orchUsageTheme";
 function el(tag, cls, text){var e=document.createElement(tag);if(cls){e.className=cls;}if(text!==undefined&&text!==null){e.textContent=String(text);}return e;}
@@ -15,6 +17,56 @@ function money(n){return "$"+Number(n||0).toFixed(4);}
 function clock(v){v=Number(v||0);if(v<0){v=0;}var h=Math.floor(v/3600);var m=Math.floor((v%3600)/60);var s=Math.floor(v%60);function p(x){return (x<10?"0":"")+x;}return h>0?(h+":"+p(m)+":"+p(s)):(p(m)+":"+p(s));}
 function ssGet(k){try{return window.sessionStorage.getItem(k);}catch(e){return null;}}
 function ssSet(k,v){try{window.sessionStorage.setItem(k,v);}catch(e){}}
+function actionsOn(){return !!(CTRL&&CTRL.token);}
+function showReply(obj){
+  var node=document.getElementById("action-reply");if(!node){return;}
+  var text="";try{text=JSON.stringify(obj,null,2);}catch(e){text=String(obj);}
+  node.textContent=text||"(no reply)";
+}
+function postAction(payload,done){
+  if(!actionsOn()){showReply({ok:false,error:"start orch serve to enable actions"});return;}
+  fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json","X-Orch-Token":CTRL.token},body:JSON.stringify(payload)})
+    .then(function(r){return r.json();})
+    .then(function(j){showReply(j);if(done){done(j);}})
+    .catch(function(e){showReply({ok:false,error:String(e)});});
+}
+function holdNames(holds){var out=[];(holds||[]).forEach(function(h){if(h&&h.name){out.push(String(h.name));}});return out;}
+function updateHoldState(){
+  var node=document.getElementById("hold-state");if(!node){return;}
+  var names=holdNames(DATA.holds||[]);
+  node.textContent=names.length?("paused \u00b7 "+names.join(", ")):"running \u00b7 no holds";
+  var pause=document.getElementById("pause-btn"),resume=document.getElementById("resume-btn");
+  var all=["bridge-launch","blender","commits"].every(function(n){return names.indexOf(n)>=0;});
+  var dash=(DATA.holds||[]).some(function(h){return h&&h.actor==="user-dashboard";});
+  if(pause){pause.disabled=!actionsOn()||all;}
+  if(resume){resume.disabled=!actionsOn()||!dash;}
+}
+function updateInbox(n){
+  var node=document.getElementById("inbox-line");if(node){node.textContent="dispatch inbox: "+Number(n||0)+" new";}
+}
+function refreshState(){
+  if(!actionsOn()){return;}
+  fetch("/api/state").then(function(r){return r.json();}).then(function(s){
+    DATA.holds=s.holds||[];updateHoldState();updateInbox(s.inboxNew);renderHolds();
+  }).catch(function(){});
+}
+function initControls(){
+  var note=document.getElementById("serve-note");
+  var pause=document.getElementById("pause-btn"),resume=document.getElementById("resume-btn");
+  if(!actionsOn()){
+    if(note){note.hidden=false;}
+    if(pause){pause.disabled=true;}
+    if(resume){resume.disabled=true;}
+    return;
+  }
+  if(note){note.hidden=true;}
+  if(pause){pause.disabled=false;pause.addEventListener("click",function(){postAction({action:"pause"},function(j){if(j&&j.ok){refreshState();}});});}
+  if(resume){resume.disabled=false;resume.addEventListener("click",function(){postAction({action:"resume"},function(j){if(j&&j.ok){refreshState();}});});}
+  updateHoldState();
+  updateInbox(DATA.dispatch?DATA.dispatch.inboxNew:0);
+  refreshState();
+  setInterval(refreshState,5000);
+}
 function statusClass(s){if(s==="Running"){return "running";}if(s==="Waiting"){return "waiting";}if(s==="Stopped / no report"){return "stopped";}if(s==="Failed"){return "failed";}return "completed";}
 function statusIcon(s){if(s==="Running"){return "\u25B6";}if(s==="Waiting"){return "\u25F7";}if(s==="Stopped / no report"){return "!";}if(s==="Failed"){return "\u2715";}return "\u2713";}
 function copyText(text, done){
@@ -41,6 +93,14 @@ function openDetail(index, row){
   });
   box.appendChild(dl);
   var actions=el("div","actions");
+  if(p.kind==="deepseek"&&(p.status==="Stopped / no report"||p.status==="Failed")){
+    var retry=el("button","btn","Retry job");retry.type="button";retry.disabled=!actionsOn();
+    retry.title="queued for GrandPlan; this does not start a run";
+    retry.addEventListener("click",function(){
+      postAction({action:"retry",run:String(p.folder||"")},function(j){if(j&&j.ok){retry.textContent="queued for GrandPlan";}});
+    });
+    actions.appendChild(retry);
+  }
   var copy=el("button","btn","Copy path");copy.type="button";
   copy.addEventListener("click",function(){copyText(String(p.path||""),function(ok){copy.textContent=ok?"copied":"copy failed";});});
   var close=el("button","btn","Close");close.type="button";
@@ -227,13 +287,26 @@ function initTabs(){
   select(known.length?saved:"overview",false);
 }
 function initDispatch(){
-  var btn=document.getElementById("dispatch-copy");if(!btn){return;}
-  btn.addEventListener("click",function(){
-    var agent=document.getElementById("dispatch-agent").value;
-    var text=document.getElementById("dispatch-text").value.trim();
+  var send=document.getElementById("dispatch-send"),copy=document.getElementById("dispatch-copy");
+  function agent(){var s=document.getElementById("dispatch-agent");return s?String(s.value).toLowerCase():"deepseek";}
+  function text(){var t=document.getElementById("dispatch-text");return t?String(t.value).trim():"";}
+  if(send){
+    send.addEventListener("click",function(){
+      var note=document.getElementById("dispatch-note");
+      var body=text();
+      if(!body){note.textContent="type a request first";return;}
+      if(!actionsOn()){showReply({ok:false,error:"start orch serve to enable actions"});return;}
+      postAction({action:"dispatch",agent:agent(),text:body},function(j){
+        if(j&&j.ok){note.textContent="queued for GrandPlan";}else{note.textContent=(j&&j.error)?String(j.error):"dispatch failed";}
+      });
+    });
+  }
+  if(!copy){return;}
+  copy.addEventListener("click",function(){
+    var body=text();
     var note=document.getElementById("dispatch-note");
-    if(!text){note.textContent="type a request first";return;}
-    var payload="Dispatch request ("+agent+"): "+text;
+    if(!body){note.textContent="type a request first";return;}
+    var payload="Dispatch request ("+agent()+"): "+body;
     copyText(payload,function(ok){note.textContent=ok?"copied - paste it into the GrandPlan chat":"copy failed - select the text manually";});
   });
 }
@@ -253,8 +326,11 @@ function initClock(){
   function draw(){var d=new Date();node.textContent="LOCAL \u00b7 "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
   draw();setInterval(draw,30000);
 }
-document.getElementById("refresh-btn").addEventListener("click",function(){window.location.reload();});
-initTheme();initTabs();initClock();renderProcesses();renderActivity();renderSplit();renderUsageTiles();renderChart("claude","chart-claude");renderChart("deepseek","chart-deepseek");renderSessions();renderRuns();renderQueue();renderCalls();renderResults();renderChecks();renderDecisions();renderHolds();initDispatch();initCliFilters();markStale();
+document.getElementById("refresh-btn").addEventListener("click",function(){
+  if(actionsOn()){postAction({action:"refresh"},function(){setTimeout(refreshState,300);});}
+  else{window.location.reload();}
+});
+initTheme();initTabs();initClock();renderProcesses();renderActivity();renderSplit();renderUsageTiles();renderChart("claude","chart-claude");renderChart("deepseek","chart-deepseek");renderSessions();renderRuns();renderQueue();renderCalls();renderResults();renderChecks();renderDecisions();renderHolds();initControls();initDispatch();initCliFilters();markStale();
 setInterval(tickElapsed,1000);setInterval(markStale,5000);
 })();
 '@
