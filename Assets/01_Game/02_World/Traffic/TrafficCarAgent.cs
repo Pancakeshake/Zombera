@@ -1,4 +1,5 @@
 using UnityEngine;
+using Zombera.Vfx;
 
 namespace Zombera.World.Traffic
 {
@@ -51,6 +52,21 @@ namespace Zombera.World.Traffic
 
         /// <summary>True while the last step had the car in a give-up U-turn.</summary>
         public bool IsUTurning;
+
+        /// <summary>Wheel-dust emitter while this car is in the nearest moving set; default when none.</summary>
+        public VfxHandle WheelDust;
+
+        /// <summary>True only while <see cref="WheelDust" /> is a valid handle, so it is acquired and released once.</summary>
+        public bool WheelDustActive;
+
+        /// <summary>
+        ///     <c>Time.time</c> before which a refused acquire is not retried. Reset on release so a car
+        ///     re-entering the set tries at once.
+        /// </summary>
+        public float WheelDustRetryAt;
+
+        /// <summary>True when the last wheel-dust pass selected this car (last frame's set membership).</summary>
+        public bool WheelDustSelected;
 
         /// <summary>Bike rider binding, or null when this prefab never carries a rider.</summary>
         public TrafficRiderAttachment RiderAttachment;

@@ -67,6 +67,7 @@ namespace Zombera.World.Traffic
 
         private void OnDisable()
         {
+            ReleaseAllWheelDust();
             if (Active == this) Active = null;
         }
 

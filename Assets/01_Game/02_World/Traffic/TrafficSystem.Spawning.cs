@@ -95,6 +95,7 @@ namespace Zombera.World.Traffic
             UpdateRiders();
             RaiseHonkEvents();
             ApplyCarTransforms(deltaTime);
+            UpdateWheelDust();
         }
 
         /// <summary>True when the simulation still drives this car id.</summary>
@@ -178,6 +179,7 @@ namespace Zombera.World.Traffic
 
             _carsById.Remove(carId);
             _cars.Remove(agent);
+            ReleaseWheelDust(agent);
             ReleaseCarVisual(agent, AgentVisualGate.Current);
             _pool?.Return(agent.Instance);
         }
@@ -191,6 +193,7 @@ namespace Zombera.World.Traffic
                 for (var i = _cars.Count - 1; i >= 0; i--)
                 {
                     var car = _cars[i];
+                    ReleaseWheelDust(car);
                     ReleaseCarVisual(car, gate);
                     _pool?.Return(car.Instance);
                 }

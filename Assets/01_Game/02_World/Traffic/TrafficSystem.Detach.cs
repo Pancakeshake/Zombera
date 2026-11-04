@@ -41,6 +41,7 @@ namespace Zombera.World.Traffic
 
             _carsById.Remove(carId);
             _cars.Remove(agent);
+            ReleaseWheelDust(agent);
             instance = agent.Instance;
 
             // Show the car and drop both gate keys; the pool is deliberately not touched.

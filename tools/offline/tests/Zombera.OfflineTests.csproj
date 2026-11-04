@@ -34,6 +34,9 @@
     <Compile Include="..\..\..\Assets\01_Game\02_World\Traffic\AgentVisualFlip.cs">
       <Link>Linked\Traffic\AgentVisualFlip.cs</Link>
     </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\Traffic\TrafficWheelDustSelector.cs">
+      <Link>Linked\Traffic\TrafficWheelDustSelector.cs</Link>
+    </Compile>
     <Compile Include="..\..\..\Assets\01_Game\01_Core\Outbreak\OutbreakGate.cs">
       <Link>Linked\Outbreak\OutbreakGate.cs</Link>
     </Compile>

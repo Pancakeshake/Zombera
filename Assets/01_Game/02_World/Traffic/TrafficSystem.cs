@@ -217,6 +217,7 @@ namespace Zombera.World.Traffic
 
         private void OnDestroy()
         {
+            ReleaseAllWheelDust();
             _pool?.DestroyAll();
         }
 
