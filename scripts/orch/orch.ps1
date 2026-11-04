@@ -7,6 +7,7 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } 
 . (Join-Path $PSScriptRoot 'OrchStore.ps1')
 . (Join-Path $PSScriptRoot 'OrchCommands.ps1')
 . (Join-Path $PSScriptRoot 'OrchGateCommands.ps1')
+. (Join-Path $PSScriptRoot 'OrchPreflight.ps1')
 
 $script:OrchResultExit = $null
 try {
@@ -40,6 +41,9 @@ try {
         } elseif ($t -ieq '-Actor') {
             if ($i + 1 -ge $tokens.Count) { Throw-Orch 3 'usage: -Actor needs a value' }
             $i++; $actor = $tokens[$i]
+        } elseif ($t -ieq '-Offline' -or $t -ieq '-NoDirtyAssets') {
+            # Value-less preflight flags: keep them for the command parser, don't eat the next token.
+            $rest.Add($t)
         } elseif ($t -match '^-[A-Za-z][A-Za-z0-9]*$') {
             # Keep command options and their values together, even if a value looks like a flag.
             $rest.Add($t)
@@ -57,6 +61,14 @@ try {
     if ($noun -eq 'log') {
         if ($rest.Count -lt 2) { Throw-Orch 3 'usage: log "<text>"' }
         $commandTokens = @($rest.GetRange(1, $rest.Count - 1).ToArray())
+    } elseif ($noun -eq 'preflight') {
+        # `orch preflight` has no verb; `orch preflight baseline-saves` does.
+        if ($rest.Count -ge 2 -and -not ([string]$rest[1]).StartsWith('-')) {
+            $verb = ([string]$rest[1]).ToLowerInvariant()
+            if ($rest.Count -gt 2) { $commandTokens = @($rest.GetRange(2, $rest.Count - 2).ToArray()) }
+        } else {
+            if ($rest.Count -gt 1) { $commandTokens = @($rest.GetRange(1, $rest.Count - 1).ToArray()) }
+        }
     } elseif ($noun -eq 'unity' -or $noun -eq 'commit') {
         if ($rest.Count -lt 2) { Throw-Orch 3 "usage: $noun needs its options" }
         $commandTokens = @($rest.GetRange(1, $rest.Count - 1).ToArray())

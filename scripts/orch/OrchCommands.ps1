@@ -9,6 +9,8 @@ function ConvertTo-OrchArgs {
             $t = [string]$Tokens[$i]
             if ($t -match '^-([A-Za-z][A-Za-z0-9]*)$') {
                 $name = $matches[1].ToLowerInvariant()
+                # Value-less flags. preflight -Offline must not swallow the next option.
+                if ($name -in @('offline', 'nodirtyassets')) { $opt[$name] = 'true'; continue }
                 if ($i + 1 -ge $Tokens.Count) { Throw-Orch 3 "usage: -$name needs a value" }
                 $i++
                 $opt[$name] = [string]$Tokens[$i]
@@ -422,6 +424,7 @@ function Invoke-OrchDispatch {
     # These take a raw argument tail (unity) or options only (commit), not the noun/verb shape.
     if ($Noun -eq 'unity') { return (Invoke-UnityCommand $Tokens $Root $Actor $Explicit) }
     if ($Noun -eq 'commit') { return (Invoke-CommitCommand (ConvertTo-OrchArgs $Tokens) $Root $Actor $Explicit) }
+    if ($Noun -eq 'preflight') { return (Invoke-PreflightCommand -Verb $Verb -Tokens $Tokens -Root $Root -Actor $Actor) }
     $parsed = ConvertTo-OrchArgs $Tokens
     if ($Noun -eq 'log') {
         return (Invoke-Log $parsed $Root $Actor)

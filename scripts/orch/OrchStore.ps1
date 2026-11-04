@@ -98,6 +98,11 @@ function Test-OrchEventShape {
         'unity.call' { }
         'unity.refused' { $nonEmpty = @('rule') }
         'commit' { $nonEmpty = @('sha', 'paths') }
+        'preflight' {
+            if (-not (Test-OrchProp $Evt 'ok')) { return $false }
+            if (-not (Test-OrchProp $Evt 'failed')) { return $false }
+        }
+        'preflight.baseline' { if (-not (Test-OrchProp $Evt 'files')) { return $false } }
         default { return $false }
     }
     foreach ($name in $nonEmpty) {
