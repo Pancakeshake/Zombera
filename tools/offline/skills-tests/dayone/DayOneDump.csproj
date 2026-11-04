@@ -39,6 +39,14 @@
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\02_World\SaveIntegration\PlayerSaveProvider.Stats.cs" Link="Linked\SaveData\PlayerSaveProvider.Stats.cs" />
   </ItemGroup>
 
+  <!-- UnitStats.RankTier.cs pulls in the rank-band sources; the baseline archive has no Factions folder. -->
+  <ItemGroup Condition="Exists('$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Factions\RankTierRoll.cs')">
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Factions\FactionRank.cs" Link="Linked\Factions\FactionRank.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Factions\FactionTierIds.cs" Link="Linked\Factions\FactionTierIds.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Factions\RankTierBands.cs" Link="Linked\Factions\RankTierBands.cs" />
+    <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Factions\RankTierRoll.cs" Link="Linked\Factions\RankTierRoll.cs" />
+  </ItemGroup>
+
   <ItemGroup Condition="Exists('$(SkillsSourceRoot)\Assets\01_Game\03_Characters\Stats\UnitStats.LevelUpVfx.cs')">
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\IFootstepListener.cs" Link="Linked\Vfx\IFootstepListener.cs" />
     <Compile Include="$(SkillsSourceRoot)\Assets\01_Game\00_Framework\Core\Vfx\IImpactSoundSink.cs" Link="Linked\Vfx\IImpactSoundSink.cs" />
