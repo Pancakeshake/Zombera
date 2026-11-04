@@ -1,20 +1,69 @@
 # OrchUsage.ps1 - `orch usage`, the HTML page, and the single-instance watcher.
 # Windows PowerShell 5.1 only. The watcher never calls an AI service: it only rereads files.
 
+function Get-OrchUsageFolderShort {
+    param([string] $Project)
+    $prefix = 'A--Zombera--claude-worktrees-'
+    if ([string]$Project -and ([string]$Project).StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+        return ([string]$Project).Substring($prefix.Length)
+    }
+    return [string]$Project
+}
+
+function Get-OrchUsageLocalDay {
+    param([string] $Stamp)
+    if ([string]::IsNullOrWhiteSpace($Stamp)) { return '' }
+    try {
+        $when = [DateTime]::Parse($Stamp, [Globalization.CultureInfo]::InvariantCulture,
+            [Globalization.DateTimeStyles]::RoundtripKind)
+        return $when.ToLocalTime().ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    } catch { return '' }
+}
+
+function Get-OrchUsageFirstLocal {
+    param([string] $Stamp)
+    if ([string]::IsNullOrWhiteSpace($Stamp)) { return '' }
+    try {
+        $when = [DateTime]::Parse($Stamp, [Globalization.CultureInfo]::InvariantCulture,
+            [Globalization.DateTimeStyles]::RoundtripKind)
+        return $when.ToLocalTime().ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+    } catch { return '' }
+}
+
+# Unnamed chats from the same checkout share folder and branch. The first local time and
+# the session-id prefix are what tell those rows apart on the page and in the text report.
 function Get-OrchUsageSessionName {
     param($Session, $Names)
     if ($null -eq $Session) { return '' }
     $id = [string]$Session.id
     if ($Names.ContainsKey($id)) { return [string]$Names[$id] }
-    $text = [string]$Session.project
-    if (-not [string]::IsNullOrWhiteSpace([string]$Session.branch)) { $text += ' / ' + [string]$Session.branch }
-    return $text
+    $parts = @()
+    $folder = Get-OrchUsageFolderShort ([string]$Session.project)
+    if (-not [string]::IsNullOrWhiteSpace($folder)) { $parts += $folder }
+    if (-not [string]::IsNullOrWhiteSpace([string]$Session.branch)) { $parts += [string]$Session.branch }
+    $first = Get-OrchUsageFirstLocal ([string]$Session.first)
+    if (-not [string]::IsNullOrWhiteSpace($first)) { $parts += $first }
+    if (-not [string]::IsNullOrWhiteSpace($id)) { $parts += $id.Substring(0, [Math]::Min(8, $id.Length)) }
+    return ($parts -join ' · ')
 }
 
 function Format-OrchUsageSeconds {
     param($Value)
     if ($null -eq $Value) { return '-' }
-    return ([double]$Value).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) + 's'
+    $seconds = [double]$Value
+    if ($seconds -gt 86400) {
+        $days = [long][Math]::Floor($seconds / 86400.0)
+        $hours = [long][Math]::Floor(($seconds - ($days * 86400.0)) / 3600.0)
+        return $days.ToString([Globalization.CultureInfo]::InvariantCulture) + 'd ' +
+            $hours.ToString([Globalization.CultureInfo]::InvariantCulture) + 'h'
+    }
+    if ($seconds -gt 3600) {
+        $hours = [long][Math]::Floor($seconds / 3600.0)
+        $minutes = [long][Math]::Floor(($seconds - ($hours * 3600.0)) / 60.0)
+        return $hours.ToString([Globalization.CultureInfo]::InvariantCulture) + 'h ' +
+            $minutes.ToString([Globalization.CultureInfo]::InvariantCulture) + 'm'
+    }
+    return $seconds.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) + 's'
 }
 
 function Get-OrchUsagePriceCost {
@@ -67,7 +116,8 @@ function Get-OrchUsageTextReport {
     } else {
         $lines += 'top chats (10 by tokens):'
         $shown = @($Totals.sessions | Where-Object {
-            [string]::IsNullOrWhiteSpace($Since) -or [string]::IsNullOrWhiteSpace([string]$_.last) -or [string]$_.last.Substring(0, 10) -ge $Since
+            [string]::IsNullOrWhiteSpace($Since) -or [string]::IsNullOrWhiteSpace([string]$_.last) -or
+                (Get-OrchUsageLocalDay ([string]$_.last)) -ge $Since
         } | Sort-Object total -Descending | Select-Object -First 10)
         if ($shown.Count -eq 0) { $lines += '  (none)' }
         foreach ($s in $shown) {
@@ -75,7 +125,17 @@ function Get-OrchUsageTextReport {
         }
     }
     $lines += 'now:'
-    $lines += "  claude=$( @($Now.claude).Count ) deepseek=$( @($Now.deepseek | Where-Object { $_.status -eq 'running' }).Count ) editorProcesses=$($Now.editor.processCount) blender=$($Now.blender.count) player=$($Now.player.count)"
+    $lines += "  claude=$( @($Now.claude).Count ) deepseek=$( @($Now.deepseek).Count ) editorProcesses=$($Now.editor.processCount) blender=$($Now.blender.count) player=$($Now.player.count)"
+    $stopped = $Now.stopped
+    if ($null -ne $stopped -and (@($stopped.recent).Count -gt 0 -or [int]$stopped.olderCount -gt 0)) {
+        $lines += "stopped without a report (last $([int]$stopped.hours) h):"
+        foreach ($r in @($stopped.recent)) {
+            $lines += "  $($r.folder) kind=$($r.kind) elapsed=$(Format-OrchUsageSeconds $r.elapsedSeconds) $($r.brief)"
+        }
+        if ([int]$stopped.olderCount -gt 0) {
+            $lines += "  $([int]$stopped.olderCount) older runs stopped without report (oldest $($stopped.oldest))"
+        }
+    }
     $lines += 'editor queue:'
     $shown = @($Totals.bookings | Select-Object -Last 10)
     if ($shown.Count -eq 0) { $lines += '  (none)' }
@@ -132,8 +192,20 @@ function Exit-OrchUsageWatchLock {
     } catch { }
 }
 
+function Get-OrchUsageStoppedHours {
+    param($Parsed)
+    $hours = 24
+    $raw = Get-OrchOpt $Parsed 'stoppedhours'
+    if (-not [string]::IsNullOrWhiteSpace($raw)) {
+        if (-not [int]::TryParse($raw, [ref]$hours) -or $hours -lt 1) {
+            Throw-Orch 3 'usage: -StoppedHours must be a positive integer'
+        }
+    }
+    return $hours
+}
+
 function Invoke-OrchUsageWatch {
-    param([string] $Root, [int] $NowSeconds, [int] $TotalsSeconds)
+    param([string] $Root, [int] $NowSeconds, [int] $TotalsSeconds, [int] $StoppedHours = 24)
     if ($NowSeconds -lt 1 -or $TotalsSeconds -lt 1) { Throw-Orch 3 'usage: watch intervals must be positive seconds' }
     if (-not (Enter-OrchUsageWatchLock $Root)) { Throw-Orch 2 'usage watch: another watcher is already running' }
     $usageDir = Join-Path $Root 'usage'
@@ -155,7 +227,7 @@ function Invoke-OrchUsageWatch {
                 $totals = Update-OrchUsage $Root
                 $nextTotals = [DateTime]::UtcNow.AddSeconds($TotalsSeconds)
             }
-            $now = Get-OrchUsageNow $Root $totals
+            $now = Get-OrchUsageNow $Root $totals $StoppedHours
             $null = Write-OrchUsagePage $Root $totals $now '' 'session'
             Add-OrchUsageLog $Root "page updated claude=$(@($now.claude).Count) deepseek=$(@($now.deepseek).Count) catchingUp=$($totals.catchingUp)"
             $nextNow = [DateTime]::UtcNow.AddSeconds($NowSeconds)
@@ -189,9 +261,9 @@ function Invoke-OrchUsageStop {
 }
 
 function Invoke-OrchUsageReport {
-    param([string] $Root, [string] $Since, [string] $By, [bool] $Html)
+    param([string] $Root, [string] $Since, [string] $By, [bool] $Html, [int] $StoppedHours = 24)
     $totals = Update-OrchUsage $Root
-    $now = Get-OrchUsageNow $Root $totals
+    $now = Get-OrchUsageNow $Root $totals $StoppedHours
     if ($Html) {
         $written = Write-OrchUsagePage $Root $totals $now $Since $By
         $text = "usage page $($written.Path) bytes=$($written.Bytes)"
@@ -210,7 +282,9 @@ function Invoke-OrchUsageReport {
     }
     $data = [ordered]@{
         updatedUtc = [string]$totals.updatedUtc; catchingUp = [bool]$totals.catchingUp
-        bytesRead = [long]$totals.bytesRead; budgetBytes = [long]$totals.budgetBytes
+        bytesRead = [long]$totals.bytesRead; mbRead = [double]$totals.mbRead
+        secsRead = [double]$totals.secsRead; slowParsed = [long]$totals.slowParsed
+        budgetBytes = [long]$totals.budgetBytes
         sessions = @($sessionData); days = @($totals.days); runs = @($totals.runs)
         bookings = @($totals.bookings); checks = $totals.checks; now = $now
     }
@@ -220,6 +294,7 @@ function Invoke-OrchUsageReport {
 function Invoke-OrchUsageCommand {
     param([string] $Verb, [string[]] $Tokens, [string] $Root)
     $parsed = ConvertTo-OrchArgs $Tokens
+    $stoppedHours = Get-OrchUsageStoppedHours $parsed
     if ($Verb -eq 'watch') {
         if ((Get-OrchOpt $parsed 'stop') -eq 'true') { return (Invoke-OrchUsageStop $Root) }
         $nowSeconds = 15; $totalsSeconds = 60
@@ -231,7 +306,7 @@ function Invoke-OrchUsageCommand {
         if (-not [string]::IsNullOrWhiteSpace($raw)) {
             if (-not [int]::TryParse($raw, [ref]$totalsSeconds) -or $totalsSeconds -lt 1) { Throw-Orch 3 'usage: -TotalsSeconds must be a positive integer' }
         }
-        return (Invoke-OrchUsageWatch $Root $nowSeconds $totalsSeconds)
+        return (Invoke-OrchUsageWatch $Root $nowSeconds $totalsSeconds $stoppedHours)
     }
     $by = Get-OrchOpt $parsed 'by'
     if ([string]::IsNullOrWhiteSpace($by)) { $by = 'session' }
@@ -243,5 +318,5 @@ function Invoke-OrchUsageCommand {
             [Globalization.DateTimeStyles]::None, [ref]$d)) { Throw-Orch 3 'usage: -Since must be yyyy-MM-dd' }
     }
     $html = ((Get-OrchOpt $parsed 'html') -eq 'true')
-    return (Invoke-OrchUsageReport $Root $since $by $html)
+    return (Invoke-OrchUsageReport $Root $since $by $html $stoppedHours)
 }

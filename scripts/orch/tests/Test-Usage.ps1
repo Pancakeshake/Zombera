@@ -26,6 +26,10 @@ $psExe = Join-Path $PSHOME 'powershell.exe'
 $script:passes = 0
 $script:failures = 0
 $marker = 'SECRET_TRANSCRIPT_MARKER_9f4c1e'
+# Formatting and name helpers live in the production scripts; dot-source the definitions
+# so the suite can assert them directly without another child process.
+. (Join-Path $labRoot 'scripts\orch\OrchUsagePage.ps1')
+. (Join-Path $labRoot 'scripts\orch\OrchUsage.ps1')
 
 function Check([string] $What, [bool] $Ok, [string] $Detail = '') {
     if ($Ok) { $script:passes++; Write-Host "  ok    $What" }
@@ -309,9 +313,10 @@ function Test-LiveNow {
         $psi2.UseShellExecute = $false; $psi2.CreateNoWindow = $true
         $p2 = New-Object System.Diagnostics.Process; $p2.StartInfo = $psi2; $null = $p2.Start()
         Start-Sleep -Milliseconds 700
-        $liveFolder = Join-Path $d ('bridge\20261104-130000-' + $p1.Id)
-        $deadFolder = Join-Path $d 'bridge\20261104-130001-2000000'
-        $otherFolder = Join-Path $d ('bridge\20261104-130002-' + $p2.Id)
+        $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture)
+        $liveFolder = Join-Path $d ('bridge\' + $stamp + '-' + $p1.Id)
+        $deadFolder = Join-Path $d ('bridge\' + $stamp + '-2000000')
+        $otherFolder = Join-Path $d ('bridge\' + $stamp + '-' + $p2.Id)
         foreach ($f in @($liveFolder, $deadFolder, $otherFolder)) {
             $null = New-Item -ItemType Directory -Path $f -Force
             Write-Text (Join-Path $f 'task.txt') 'marker test'
@@ -321,8 +326,9 @@ function Test-LiveNow {
         Check '10s transcript is working and 10m transcript is not' ($claude.Count -eq 1 -and $claude[0].id -eq 'fresh') ($claude | ConvertTo-Json -Depth 5)
         $live = @($u.data.now.deepseek | Where-Object { $_.pid -eq [int]$p1.Id })
         Check 'live pid with the marker is running' ($live.Count -eq 1 -and [string]$live[0].status -eq 'running') ($u.data.now.deepseek | ConvertTo-Json -Depth 5)
-        $dead = @($u.data.now.deepseek | Where-Object { $_.pid -eq 2000000 })
-        $other = @($u.data.now.deepseek | Where-Object { $_.pid -eq [int]$p2.Id })
+        Check 'running now holds only the live run' (@($u.data.now.deepseek).Count -eq 1)
+        $dead = @($u.data.now.stopped.recent | Where-Object { $_.pid -eq 2000000 })
+        $other = @($u.data.now.stopped.recent | Where-Object { $_.pid -eq [int]$p2.Id })
         Check 'dead pid is stopped without report' ($dead.Count -eq 1 -and [string]$dead[0].status -eq 'stopped without report')
         Check 'live pid without the marker is stopped without report' ($other.Count -eq 1 -and [string]$other[0].status -eq 'stopped without report')
     } finally {
@@ -394,6 +400,9 @@ function Test-Control {
     if ($detected) { Write-Host '  must-detect: the control was detected, so message-id dedupe is doing the work' }
 }
 
+. (Join-Path $PSScriptRoot 'Test-UsageFast.ps1')
+. (Join-Path $PSScriptRoot 'Test-UsageNow.ps1')
+
 try {
     Test-HandCount
     Test-AppendAndShrink
@@ -403,6 +412,13 @@ try {
     Test-Html
     Test-Watch
     Test-Control
+    Test-FakeUsageAnchor
+    Test-SlowParsedFallback
+    Test-RunningNowCutoff
+    Test-ChatNames
+    Test-ElapsedFormat
+    Test-GlobalDedupe
+    Test-RealReaderTiming
 }
 finally {
 }

@@ -13,6 +13,24 @@ function Get-OrchUsageUtcStamp {
     return $Value.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture)
 }
 
+# Seen ids are persisted as a short hash, not the raw id: the global set stays a few
+# hundred KB and no message text or id is copied into the state file. 128 bits is
+# plenty for the ~6k live ids; a collision would need 2^64 ids to become likely.
+function Get-OrchUsageIdHash {
+    param([string] $Id)
+    if ([string]::IsNullOrEmpty($Id)) { return '' }
+    try {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try {
+            $bytes = [Text.Encoding]::UTF8.GetBytes($Id)
+            return ([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace('-', '').Substring(0, 32)
+        } finally { $sha.Dispose() }
+    } catch {
+        # Never let a crypto failure hide messages; the raw id is still a safe set key.
+        return $Id
+    }
+}
+
 # Every test override is honoured only when the state root is inside the lab test-state.
 # This is the same guard as Get-OrchGate: a stray environment variable can never point
 # production at fixture data.
@@ -117,7 +135,8 @@ function Get-OrchUsageClaudeFiles {
             }
         } catch { }
     }
-    return @($files)
+    # Path order makes "the first transcript it is read from" deterministic across refreshes.
+    return @($files | Sort-Object Path)
 }
 
 # A run folder is timestamp-pid under a bridge root. A batch-* folder may hold a
@@ -227,11 +246,16 @@ function New-OrchUsageFileRecord {
 function Read-OrchUsageCursor {
     param([string] $Root)
     $path = Join-Path (Join-Path $Root 'usage') 'cursor.json'
-    $cursor = @{ version = 1; files = @{} }
+    $cursor = @{ version = 2; seen = @(); files = @{} }
     if (-not [IO.File]::Exists($path)) { return $cursor }
     try {
         $obj = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)) -ErrorAction Stop
         if ($null -eq $obj -or $null -eq $obj.files) { return $cursor }
+        # Version 1 stored raw ids per file; version 2 stores one global hash set.
+        $legacy = $true
+        if ($null -ne $obj.PSObject.Properties['version']) {
+            $legacy = ([int]$obj.version -lt 2)
+        }
         foreach ($p in @($obj.files.PSObject.Properties)) {
             $src = $p.Value
             $kind = [string]$src.kind
@@ -240,8 +264,16 @@ function Read-OrchUsageCursor {
             $rec = New-OrchUsageFileRecord $kind $project
             $rec.size = Get-OrchUsageLong $src.size
             $rec.offset = Get-OrchUsageLong $src.offset
+            # rec.ids is only the ids this file contributed; the skip test is the global
+            # set. Keeping the contribution list lets a shrunk file return its ids first.
             $rec.ids = @()
-            if ($null -ne $src.ids) { foreach ($id in @($src.ids)) { $rec.ids += [string]$id } }
+            if ($null -ne $src.ids) {
+                foreach ($id in @($src.ids)) {
+                    $stored = [string]$id
+                    if ($legacy) { $stored = Get-OrchUsageIdHash $stored }
+                    if (-not [string]::IsNullOrWhiteSpace($stored)) { $rec.ids += $stored }
+                }
+            }
             if ($null -ne $src.agg) {
                 $a = $src.agg
                 $rec.agg.id = [string]$a.id
@@ -271,74 +303,30 @@ function Read-OrchUsageCursor {
             }
             $cursor.files[$p.Name] = $rec
         }
+        if ($legacy) {
+            # Per-file totals from before the global set are inflated by forked history.
+            # Re-read transcripts once so the displayed totals actually drop; event files
+            # (DeepSeek runs) keep their offsets and aggregates.
+            foreach ($path in @($cursor.files.Keys)) {
+                $rec = $cursor.files[$path]
+                if ([string]$rec.kind -ne 'transcript') { continue }
+                $rec.offset = [long]0; $rec.size = [long]0; $rec.ids = @()
+                $rec.agg = New-OrchUsageAgg ([string]$rec.agg.id) ([string]$rec.agg.project)
+            }
+            $cursor.seen = @()
+            return $cursor
+        }
+        # A cursor written by a per-file run still seeds the global set from its per-file
+        # ledgers, so a mode switch cannot make already-read ids count a second time.
+        $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        if ($null -ne $obj.seen) { foreach ($h in @($obj.seen)) { if (-not [string]::IsNullOrWhiteSpace([string]$h)) { $null = $seen.Add([string]$h) } } }
+        foreach ($path in @($cursor.files.Keys)) {
+            foreach ($h in @($cursor.files[$path].ids)) { if (-not [string]::IsNullOrWhiteSpace([string]$h)) { $null = $seen.Add([string]$h) } }
+        }
+        $cursor.seen = @($seen)
     } catch { }
     return $cursor
 }
-
-# Reads only the new complete lines. A file that shrank resets its cursor and aggregate;
-# the last line without a newline is deliberately left for the next refresh.
-function Read-OrchUsageAppend {
-    param([string] $Path, $FileRec, $Budget)
-    $result = [pscustomobject]@{ Lines = @(); Bytes = [long]0; Reset = $false; More = $false }
-    if (-not [IO.File]::Exists($Path)) { return $result }
-    $length = ([IO.FileInfo]$Path).Length
-    if ($length -lt [long]$FileRec.size) {
-        $result.Reset = $true
-        $FileRec.offset = [long]0
-        $FileRec.ids = @()
-    }
-    if ($length -le [long]$FileRec.offset) {
-        $FileRec.size = $length
-        return $result
-    }
-    $available = $length - [long]$FileRec.offset
-    if ([long]$Budget.Remaining -le 0) {
-        $result.More = $true
-        return $result
-    }
-    $take = $available
-    if ($take -gt [long]$Budget.Remaining) { $take = [long]$Budget.Remaining }
-    $bytes = New-Object byte[] ([int]$take)
-    $read = 0
-    $fs = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-    try {
-        $null = $fs.Seek([long]$FileRec.offset, [IO.SeekOrigin]::Begin)
-        while ($read -lt $take) {
-            $n = $fs.Read($bytes, $read, [int]($take - $read))
-            if ($n -le 0) { break }
-            $read += $n
-        }
-    } finally { $fs.Dispose() }
-    $Budget.Remaining = [long]$Budget.Remaining - $read
-    $result.Bytes = $read
-    $lastLf = -1
-    for ($i = 0; $i -lt $read; $i++) { if ($bytes[$i] -eq 10) { $lastLf = $i } }
-    if ($lastLf -lt 0) {
-        # A single line larger than the budget: make no progress rather than parse half a line.
-        $FileRec.size = $length
-        $result.More = ($read -lt $available)
-        return $result
-    }
-    $enc = New-Object Text.UTF8Encoding($false)
-    $lines = @()
-    $start = 0
-    $lineBase = [long]$FileRec.offset
-    for ($i = 0; $i -le $lastLf; $i++) {
-        if ($bytes[$i] -ne 10) { continue }
-        $len = $i - $start
-        if ($len -gt 0 -and $bytes[$i - 1] -eq 13) { $len-- }
-        $text = ''
-        if ($len -gt 0) { try { $text = $enc.GetString($bytes, $start, $len) } catch { $text = '' } }
-        $lines += [pscustomobject]@{ Text = $text; Offset = ($lineBase + $start) }
-        $start = $i + 1
-    }
-    $FileRec.offset = $lineBase + $lastLf + 1
-    $FileRec.size = $length
-    $result.Lines = @($lines)
-    $result.More = (($lastLf + 1) -lt $available)
-    return $result
-}
-
 
 function Write-OrchUsageJson {
     param([string] $Path, $Value)
@@ -358,10 +346,24 @@ function Update-OrchUsage {
     }
     $noDedupe = $false
     if ((Get-OrchUsageOverride $Root 'ORCH_TEST_USAGE_NO_DEDUPE') -eq '1') { $noDedupe = $true }
+    # Test-only must-trip control: disabling the JSON anchor makes a fake usage quoted in
+    # tool-result text look like the real one. Guarded by the test-state check above.
+    $unanchored = $false
+    if ((Get-OrchUsageOverride $Root 'ORCH_TEST_USAGE_UNANCHORED') -eq '1') { $unanchored = $true }
+    $patterns = New-OrchUsageFastPatterns -Unanchored $unanchored
+    # Test-only must-trip control: restore the old per-transcript dedupe. It is honoured
+    # only under test-state, so a stray variable can never split the production set.
+    $perFileDedupe = $false
+    if ((Get-OrchUsageOverride $Root 'ORCH_TEST_USAGE_PER_FILE_DEDUPE') -eq '1') { $perFileDedupe = $true }
+    $globalMode = (-not $perFileDedupe -and -not $noDedupe)
     $cursor = Read-OrchUsageCursor $Root
+    $globalSeen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    foreach ($h in @($cursor.seen)) { if (-not [string]::IsNullOrWhiteSpace([string]$h)) { $null = $globalSeen.Add([string]$h) } }
     $budget = @{ Remaining = $budgetBytes }
     $catchingUp = $false
     $bytesRead = [long]0
+    $slowParsed = [long]0
+    $clock = [Diagnostics.Stopwatch]::StartNew()
 
     foreach ($file in @(Get-OrchUsageClaudeFiles $Root)) {
         $path = [string]$file.Path
@@ -372,21 +374,40 @@ function Update-OrchUsage {
         $rec = $cursor.files[$path]
         $rec.kind = 'transcript'; $rec.project = [string]$file.Project
         if ([string]::IsNullOrWhiteSpace([string]$rec.agg.id)) { $rec.agg.id = [IO.Path]::GetFileNameWithoutExtension($path) }
-        $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
-        foreach ($id in @($rec.ids)) { if (-not [string]::IsNullOrWhiteSpace([string]$id)) { $null = $seen.Add([string]$id) } }
+        $fileSeen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($id in @($rec.ids)) { if (-not [string]::IsNullOrWhiteSpace([string]$id)) { $null = $fileSeen.Add([string]$id) } }
+        $seen = $fileSeen
+        if ($globalMode) { $seen = $globalSeen }
+        $contrib = $null
+        if ($globalMode) { $contrib = New-Object 'System.Collections.Generic.List[string]' }
+        # Read-OrchUsageAppend clears rec.ids on a reset, so keep the prior contributions
+        # here to give them back to the global set before this file is read from zero.
+        $priorIds = @($rec.ids)
         $chunk = Read-OrchUsageAppend -Path $path -FileRec $rec -Budget $budget
         $bytesRead += [long]$chunk.Bytes
         if ($chunk.Reset) {
-            $rec.ids = @(); $seen.Clear()
+            if ($globalMode) { foreach ($h in $priorIds) { $null = $globalSeen.Remove([string]$h) } }
+            $rec.ids = @(); $fileSeen.Clear()
             $rec.agg = New-OrchUsageAgg ([IO.Path]::GetFileNameWithoutExtension($path)) ([string]$file.Project)
         }
-        foreach ($line in @($chunk.Lines)) {
-            if ([string]::IsNullOrWhiteSpace([string]$line.Text)) { continue }
-            $obj = $null
-            try { $obj = ConvertFrom-Json -InputObject ([string]$line.Text) -ErrorAction Stop } catch { $obj = $null }
-            if ($null -ne $obj) { Add-OrchUsageTranscriptLine $rec $obj ([long]$line.Offset) $seen $noDedupe }
+        foreach ($text in $chunk.Lines) {
+            if ([string]::IsNullOrWhiteSpace($text)) { continue }
+            if ($text.IndexOf('"usage"', [StringComparison]::Ordinal) -lt 0) { continue }
+            if (-not (Add-OrchUsageTranscriptFast $rec $text $patterns $seen $noDedupe $contrib)) {
+                $slowParsed++
+                $obj = $null
+                try { $obj = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { $obj = $null }
+                if ($null -ne $obj) { Add-OrchUsageTranscriptLine $rec $obj $seen $noDedupe $contrib }
+            }
         }
-        if (@($chunk.Lines).Count -gt 0) { $rec.ids = @($seen) }
+        if ($chunk.Lines.Count -gt 0) {
+            if ($globalMode) {
+                $owned = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+                foreach ($h in @($rec.ids)) { $null = $owned.Add([string]$h) }
+                foreach ($h in @($contrib)) { $null = $owned.Add([string]$h) }
+                $rec.ids = @($owned)
+            } else { $rec.ids = @($seen) }
+        }
         if ($chunk.More) { $catchingUp = $true }
         if ([long]$budget.Remaining -le 0 -and $bytesRead -lt $budgetBytes) { $catchingUp = $true }
     }
@@ -401,17 +422,34 @@ function Update-OrchUsage {
         $chunk = Read-OrchUsageAppend -Path $eventsPath -FileRec $rec -Budget $budget
         $bytesRead += [long]$chunk.Bytes
         if ($chunk.Reset) { $rec.run = New-OrchUsageRunAgg; $rec.ids = @() }
-        foreach ($line in @($chunk.Lines)) {
-            if ([string]::IsNullOrWhiteSpace([string]$line.Text)) { continue }
-            $obj = $null
-            try { $obj = ConvertFrom-Json -InputObject ([string]$line.Text) -ErrorAction Stop } catch { $obj = $null }
-            if ($null -ne $obj) { Add-OrchUsageRunLine $rec $obj }
+        foreach ($text in $chunk.Lines) {
+            if ([string]::IsNullOrWhiteSpace($text)) { continue }
+            if ($text.IndexOf('"usage"', [StringComparison]::Ordinal) -lt 0) { continue }
+            if (-not (Add-OrchUsageRunFast $rec $text $patterns)) {
+                $slowParsed++
+                $obj = $null
+                try { $obj = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { $obj = $null }
+                if ($null -ne $obj) { Add-OrchUsageRunLine $rec $obj }
+            }
         }
         if ($chunk.More) { $catchingUp = $true }
     }
     if ([long]$budget.Remaining -le 0) { $catchingUp = $true }
+    $clock.Stop()
+    $secsRead = [math]::Round($clock.Elapsed.TotalSeconds, 3)
+    $mbRead = [math]::Round(([double]$bytesRead / (1024.0 * 1024.0)), 3)
+    if ($globalMode) {
+        $cursor.seen = @($globalSeen)
+    } else {
+        # Keep the global seed current even in a test-only per-file run.
+        $allSeen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+        foreach ($h in @($cursor.seen)) { $null = $allSeen.Add([string]$h) }
+        foreach ($path in @($cursor.files.Keys)) { foreach ($h in @($cursor.files[$path].ids)) { $null = $allSeen.Add([string]$h) } }
+        $cursor.seen = @($allSeen)
+    }
 
-    $totals = Build-OrchUsageTotals -Root $Root -Cursor $cursor -CatchingUp $catchingUp -BytesRead $bytesRead
+    $totals = Build-OrchUsageTotals -Root $Root -Cursor $cursor -CatchingUp $catchingUp -BytesRead $bytesRead `
+        -SlowParsed $slowParsed -SecsRead $secsRead -MbRead $mbRead
     $totals.budgetBytes = $budgetBytes
     Write-OrchUsageJson -Path (Join-Path $usageDir 'cursor.json') -Value $cursor
     Write-OrchUsageJson -Path (Join-Path $usageDir 'totals.json') -Value $totals

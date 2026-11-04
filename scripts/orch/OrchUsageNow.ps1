@@ -101,12 +101,11 @@ function Get-OrchUsageClaudeNow {
             if ((Test-OrchProp $obj 'gitBranch') -and -not [string]::IsNullOrWhiteSpace([string]$obj.gitBranch)) { $branch = [string]$obj.gitBranch }
             if ((Test-OrchProp $obj 'cwd') -and -not [string]::IsNullOrWhiteSpace([string]$obj.cwd)) { $cwd = [string]$obj.cwd }
         }
-        $name = ''
-        if ($names.ContainsKey($id)) { $name = [string]$names[$id] }
-        if ([string]::IsNullOrWhiteSpace($name)) {
-            $name = [string]$file.Project
-            if (-not [string]::IsNullOrWhiteSpace($branch)) { $name += ' / ' + $branch }
+        $nameSession = $session
+        if ($null -eq $nameSession) {
+            $nameSession = [pscustomobject]@{ id = $id; project = [string]$file.Project; branch = $branch; first = '' }
         }
+        $name = Get-OrchUsageSessionName $nameSession $names
         $status = 'working'
         if ($pending -and -not $recent) { $status = 'awaiting tool' }
         $rows += [pscustomobject]@{
@@ -119,29 +118,52 @@ function Get-OrchUsageClaudeNow {
 }
 
 function Get-OrchUsageDeepSeekNow {
-    param([string] $Root)
+    param([string] $Root, [int] $StoppedHours = 24)
     $now = [DateTime]::UtcNow
-    $rows = @()
+    $running = @()
+    $stopped = @()
     foreach ($folder in @(Get-OrchUsageRunFolders $Root)) {
         $meta = Get-OrchUsageRunMeta $folder
         if ($meta.HasSummary) { continue }
         $live = Test-OrchUsageLiveMarker $meta.Pid 'Invoke-DeepSeek'
-        $status = 'stopped without report'
-        if ($live) { $status = 'running' }
         $elapsed = $null
         if ($meta.Start -ne [DateTime]::MinValue) { $elapsed = [math]::Round(($now - $meta.Start.ToUniversalTime()).TotalSeconds, 0) }
-        $rows += [pscustomobject]@{
+        # A run folder is only "in" a window when both its name (start) and its write
+        # time are inside it. A folder created now for an old run therefore cannot look new.
+        $recentTime = $meta.Start
+        $folderTime = [DateTime]::MinValue
+        try { $folderTime = ([IO.DirectoryInfo]$folder).LastWriteTime } catch { }
+        if ($recentTime -eq [DateTime]::MinValue) { $recentTime = $folderTime }
+        elseif ($folderTime -ne [DateTime]::MinValue -and $folderTime -lt $recentTime) { $recentTime = $folderTime }
+        $row = [pscustomobject]@{
             folder = $meta.Name; brief = $meta.Brief; kind = $(if ($meta.Lab) { 'lab' } else { 'live' })
-            status = $status; pid = $meta.Pid; elapsedSeconds = $elapsed
+            status = 'running'; pid = $meta.Pid; elapsedSeconds = $elapsed
             start = $(if ($meta.Start -eq [DateTime]::MinValue) { '' } else { $meta.Start.ToString('yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) })
+            recentTime = $recentTime
+        }
+        if ($live) {
+            $running += $row
+        } else {
+            $row.status = 'stopped without report'
+            $stopped += $row
         }
     }
-    # Running first, then the most recent stopped-without-report rows. The cap keeps a
-    # long history of abandoned folders from burying the live run.
-    $running = @($rows | Where-Object { $_.status -eq 'running' } | Sort-Object start -Descending)
-    $stopped = @($rows | Where-Object { $_.status -ne 'running' } | Sort-Object start -Descending)
-    if ($stopped.Count -gt 12) { $stopped = @($stopped[0..11]) }
-    return @($running + $stopped)
+    $cutoff = (Get-Date).AddHours(-[double]$StoppedHours)
+    $recent = @($stopped | Where-Object { $_.recentTime -ge $cutoff } | Sort-Object start -Descending)
+    $older = @($stopped | Where-Object { $_.recentTime -lt $cutoff })
+    $oldest = ''
+    if ($older.Count -gt 0) {
+        $oldestTime = ($older | Sort-Object recentTime | Select-Object -First 1).recentTime
+        $oldest = $oldestTime.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    }
+    # Only live runs stay in "Running now"; stopped runs get their own recent/older split.
+    return [pscustomobject]@{
+        running = @($running | Sort-Object start -Descending)
+        recent = @($recent)
+        olderCount = [int]$older.Count
+        oldest = $oldest
+        hours = $StoppedHours
+    }
 }
 
 function Get-OrchUsageJob {
@@ -185,8 +207,9 @@ function Get-OrchUsageQueueNow {
 }
 
 function Get-OrchUsageNow {
-    param([string] $Root, $Totals)
+    param([string] $Root, $Totals, [int] $StoppedHours = 24)
     $queue = Get-OrchUsageQueueNow $Root
+    $deepseekNow = Get-OrchUsageDeepSeekNow $Root $StoppedHours
     $holder = $null
     if ($null -ne $queue.state.holder) {
         $holder = [pscustomobject]@{
@@ -200,7 +223,13 @@ function Get-OrchUsageNow {
     return [ordered]@{
         updatedUtc = (Get-OrchUtc)
         claude = @(Get-OrchUsageClaudeNow $Root $Totals)
-        deepseek = @(Get-OrchUsageDeepSeekNow $Root)
+        deepseek = @($deepseekNow.running)
+        stopped = [ordered]@{
+            hours = [int]$StoppedHours
+            recent = @($deepseekNow.recent)
+            olderCount = [int]$deepseekNow.olderCount
+            oldest = [string]$deepseekNow.oldest
+        }
         editor = [ordered]@{
             holder = $holder; holds = @($holds); job = (Get-OrchUsageJob $Root)
             processCount = @($editorProcesses).Count

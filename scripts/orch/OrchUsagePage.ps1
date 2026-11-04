@@ -59,10 +59,9 @@ function Get-OrchUsageViewData {
     }
     $sessions = @()
     foreach ($s in @($Totals.sessions)) {
-        if (-not [string]::IsNullOrWhiteSpace($fromDay) -and -not [string]::IsNullOrWhiteSpace([string]$s.last) -and [string]$s.last.Substring(0, 10) -lt $fromDay) { continue }
-        $name = [string]$s.id
-        if ($names.ContainsKey([string]$s.id)) { $name = [string]$names[[string]$s.id] }
-        else { $name = [string]$s.project + ' / ' + [string]$s.branch }
+        $lastDay = Get-OrchUsageLocalDay ([string]$s.last)
+        if (-not [string]::IsNullOrWhiteSpace($fromDay) -and -not [string]::IsNullOrWhiteSpace($lastDay) -and $lastDay -lt $fromDay) { continue }
+        $name = Get-OrchUsageSessionName $s $names
         $sessions += [pscustomobject]@{
             id = [string]$s.id; name = $name; project = [string]$s.project; branch = [string]$s.branch
             last = [string]$s.last; messages = [long]$s.messages; input = [long]$s.input
@@ -166,9 +165,14 @@ $script:OrchUsageHtml = @'
 <summary>Running now</summary>
 <div id="now-body"></div>
 </details>
+<details class="section" id="stopped">
+<summary id="stopped-title">Stopped without a report (last 24 h)</summary>
+<div id="stopped-body"></div>
+</details>
 <details class="section" id="today" open>
 <summary>Today and last 7 days</summary>
 <div class="grid4" id="tiles"></div>
+<p class="note">Days use the machine's local date and time zone.</p>
 </details>
 <details class="section" id="charts" open>
 <summary>Tokens per day</summary>
@@ -206,6 +210,13 @@ function el(tag, cls, text){var e=document.createElement(tag);if(cls){e.classNam
 function fmt(n){n=Number(n||0);if(Math.abs(n)>=1e9){return (n/1e9).toFixed(1)+"B";}if(Math.abs(n)>=1e6){return (n/1e6).toFixed(1)+"M";}if(Math.abs(n)>=1e3){return (n/1e3).toFixed(1)+"K";}return String(Math.round(n));}
 function fmt1(n){return Number(n||0).toLocaleString(undefined,{maximumFractionDigits:1});}
 function money(n){return "$"+Number(n||0).toFixed(4);}
+function fmtElapsed(v){
+  if(v===null||v===undefined||isNaN(Number(v))){return "-";}
+  var n=Number(v);
+  if(n>86400){var d=Math.floor(n/86400);var h=Math.floor((n%86400)/3600);return d+"d "+h+"h";}
+  if(n>3600){var hh=Math.floor(n/3600);var m=Math.floor((n%3600)/60);return hh+"h "+m+"m";}
+  return n.toFixed(1)+"s";
+}
 function ssGet(k){try{return window.sessionStorage.getItem(k);}catch(e){return null;}}
 function ssSet(k,v){try{window.sessionStorage.setItem(k,v);}catch(e){}}
 function saveState(){
@@ -238,20 +249,20 @@ function renderNow(){
   for(var i=0;i<cl.length;i++){
     var c=cl[i];var badge=c.status==="working"?"● writing":"◌ awaiting tool";
     var cls=c.status==="working"?"good":"warn";
-    group.appendChild(row("claude",c.name,c.project+(c.branch?" · "+c.branch:"")+(c.cwd?" · "+c.cwd:""),c.ageSeconds+"s ago",badge,cls));
+    group.appendChild(row("claude",c.name,c.project+(c.branch?" · "+c.branch:"")+(c.cwd?" · "+c.cwd:""),fmtElapsed(c.ageSeconds)+" ago",badge,cls));
   }
   var ds=DATA.now.deepseek||[];
   for(var j=0;j<ds.length;j++){
-    var d=ds[j];var bcls=d.status==="running"?"good":"bad";var btext=d.status==="running"?"● running":"⚠ stopped without report";
-    var elapsed=d.elapsedSeconds===null?"":fmt1(d.elapsedSeconds)+"s";
-    group.appendChild(row("deepseek",d.kind+" · "+d.brief,(d.pid?"pid "+d.pid:"")+" · "+d.folder,elapsed,btext,bcls));
+    var d=ds[j];
+    var elapsed=d.elapsedSeconds===null?"":fmtElapsed(d.elapsedSeconds);
+    group.appendChild(row("deepseek",d.kind+" · "+d.brief,(d.pid?"pid "+d.pid:"")+" · "+d.folder,elapsed,"● running","good"));
   }
   var ed=DATA.now.editor||{};
   var holder=ed.holder?ed.holder.owner+" on "+ed.holder.id:"no holder";
   var holds=(ed.holds||[]).map(function(h){return h.name+" ("+h.reason+")";}).join(", ")||"no holds";
   group.appendChild(row("editor","editor",holder+" · "+holds,"processes "+fmt1(ed.processCount),""));
   var job=ed.job||{};
-  if(job.running){group.appendChild(row("editor","current job",job.job||"(unnamed)","running "+fmt1(job.elapsedSeconds)+"s","● running","good"));}
+  if(job.running){group.appendChild(row("editor","current job",job.job||"(unnamed)","running "+fmtElapsed(job.elapsedSeconds),"● running","good"));}
   else if(job.available){group.appendChild(row("editor","current job",job.job||"(none)","not running",""));}
   var bp=DATA.now.blender||{count:0,starts:[]};var pp=DATA.now.player||{count:0,starts:[]};
   group.appendChild(row("process","Blender / player",bp.count+" / "+pp.count,(bp.starts||[]).concat(pp.starts||[]).join(", "),""));
@@ -262,6 +273,21 @@ function renderNow(){
   if(!dec.length){group.appendChild(row("queue","open decisions","(none)","",""));}
   for(var m=0;m<dec.length;m++){group.appendChild(row("queue","open decision",dec[m].question,dec[m].id,""));}
   box.appendChild(group);
+}
+function renderStopped(){
+  var box=document.getElementById("stopped-body");box.textContent="";
+  var s=DATA.now.stopped||{hours:24,recent:[],olderCount:0,oldest:""};
+  document.getElementById("stopped-title").textContent="Stopped without a report (last "+Number(s.hours||24)+" h)";
+  var group=el("div","rows");
+  var recent=s.recent||[];
+  for(var i=0;i<recent.length;i++){
+    var d=recent[i];
+    group.appendChild(row("deepseek",d.kind+" · "+d.brief,(d.pid?"pid "+d.pid:"")+" · "+d.folder,fmtElapsed(d.elapsedSeconds),"⚠ stopped without report","bad"));
+  }
+  if(Number(s.olderCount||0)>0){
+    group.appendChild(row("deepseek","stopped",Number(s.olderCount)+" older runs stopped without report (oldest "+(s.oldest||"?")+")","",""));
+  }
+  if(group.childNodes.length){box.appendChild(group);}
 }
 function tile(title,sum,label){
   var t=el("div","tile");t.appendChild(el("h3",null,title));t.appendChild(el("p","stat-value",fmt(sum.total)));
@@ -351,14 +377,14 @@ function renderSessions(){
 function renderRuns(){
   var stats=DATA.runStats||{};
   var box=document.getElementById("run-metrics");box.textContent="";
-  var metrics=[["runs",fmt1(stats.count)],["pass rate",fmt1(stats.passRate)+"%"],["tokens",fmt(stats.tokens)],["time",fmt1(stats.seconds)+"s"]];
+  var metrics=[["runs",fmt1(stats.count)],["pass rate",fmt1(stats.passRate)+"%"],["tokens",fmt(stats.tokens)],["time",fmtElapsed(stats.seconds)]];
   if(stats.cost!==null&&stats.cost!==undefined){metrics.push(["price",money(stats.cost)]);}
   metrics.forEach(function(p){var m=el("div","metric");m.appendChild(el("b",null,p[1]));m.appendChild(el("span",null,p[0]));box.appendChild(m);});
-  var h=[{key:"brief",label:"brief"},{key:"kind",label:"lab/live"},{key:"start",label:"start"},{key:"elapsed",label:"time",num:true,fmt:function(v){return v===null?"-":fmt1(v)+"s";}},{key:"total",label:"tokens",num:true,fmt:fmt},{key:"steps",label:"steps",num:true,fmt:fmt1},{key:"status",label:"status"},{key:"cost",label:"price",num:true,fmt:function(v){return v===null?"price not set":money(v);}}];
+  var h=[{key:"brief",label:"brief"},{key:"kind",label:"lab/live"},{key:"start",label:"start"},{key:"elapsed",label:"time",num:true,fmt:function(v){return fmtElapsed(v);}},{key:"total",label:"tokens",num:true,fmt:fmt},{key:"steps",label:"steps",num:true,fmt:fmt1},{key:"status",label:"status"},{key:"cost",label:"price",num:true,fmt:function(v){return v===null?"price not set":money(v);}}];
   renderTable(h,DATA.runs.slice(),"runs-table");
 }
 function renderQueue(){
-  var h=[{key:"id",label:"booking"},{key:"booking",label:"what"},{key:"owner",label:"owner"},{key:"state",label:"state"},{key:"waitSeconds",label:"book→go",num:true,fmt:function(v){return v===null?"-":fmt1(v)+"s";}},{key:"holdSeconds",label:"go→release",num:true,fmt:function(v){return v===null?"-":fmt1(v)+"s";}}];
+  var h=[{key:"id",label:"booking"},{key:"booking",label:"what"},{key:"owner",label:"owner"},{key:"state",label:"state"},{key:"waitSeconds",label:"book→go",num:true,fmt:function(v){return fmtElapsed(v);}},{key:"holdSeconds",label:"go→release",num:true,fmt:function(v){return fmtElapsed(v);}}];
   renderTable(h,DATA.bookings.slice(),"queue-table");
 }
 function renderChecks(){
@@ -379,7 +405,7 @@ function initTheme(){
   document.getElementById("theme").addEventListener("click",function(){var cur=document.documentElement.getAttribute("data-theme");if(!cur){cur=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}var next=cur==="dark"?"light":"dark";document.documentElement.setAttribute("data-theme",next);ssSet("orchUsageTheme",next);});
 }
 document.getElementById("updated").textContent=DATA.generatedUtc.replace("T"," ").replace("Z"," UTC");
-initTheme();renderNow();renderTiles();renderChart("claude","chart-claude");renderChart("deepseek","chart-deepseek");renderSessions();renderRuns();renderQueue();renderChecks();restoreState();markStale();
+initTheme();renderNow();renderStopped();renderTiles();renderChart("claude","chart-claude");renderChart("deepseek","chart-deepseek");renderSessions();renderRuns();renderQueue();renderChecks();restoreState();markStale();
 document.querySelectorAll("details[id]").forEach(function(d){d.addEventListener("toggle",saveState);});
 window.addEventListener("scroll",function(){try{ssSet("orchUsageScroll",String(window.scrollY||0));}catch(e){}},{passive:true});
 setInterval(markStale,5000);
