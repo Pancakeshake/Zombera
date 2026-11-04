@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>NpcDialogueLab</AssemblyName>
+    <RootNamespace>Zombera.NpcDialogueLab</RootNamespace>
+    <AssetsDir Condition="'$(AssetsDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\Assets\</AssetsDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="Lab\**\*.cs" Link="Lab\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- The pure social core under test (Social + Factions), linked READ-ONLY (another task owns it). Population supplies Factions' dependency. -->
+  <ItemGroup>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Social\**\*.cs">
+      <Link>Linked\Social\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Factions\**\*.cs">
+      <Link>Linked\Factions\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Population\**\*.cs">
+      <Link>Linked\Population\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\08_UI\Menus\CharacterCreation\CharacterCreatorRandomNamePools.cs">
+      <Link>Linked\UI\CharacterCreatorRandomNamePools.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>

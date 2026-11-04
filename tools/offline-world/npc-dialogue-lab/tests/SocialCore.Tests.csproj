@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TieredCompilation>false</TieredCompilation>
+    <RootNamespace>Zombera.Tests.Social</RootNamespace>
+    <AssemblyName>SocialCore.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <!-- The Unity-free Social + Factions core, linked read-only (never copied). Population supplies Factions' dependency. LangVersion 9 proof-compiles it for Unity. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Social\**\*.cs">
+      <Link>Linked\Social\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Factions\**\*.cs">
+      <Link>Linked\Factions\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Population\**\*.cs">
+      <Link>Linked\Population\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- The same EditMode tests Unity runs, linked unchanged; Unity-host-only files are excluded below. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\..\Assets\Tests\EditMode\Social\**\*.cs">
+      <Link>Linked\Tests\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+
+    <!-- Host/** is the separate Zombera.Tests.Social.Host assembly: it needs UnityEngine plus Zombera.World, Zombera.Characters, Zombera.Systems and Zombera.Economy types, none linked here. -->
+    <Compile Remove="..\..\..\..\Assets\Tests\EditMode\Social\Host\**\*.cs" />
+
+    <!-- Needs CrowdNpcProfileSource, ICrowdPersonLookup and CrowdPersonFacts from the Zombera.World assembly. -->
+    <Compile Remove="..\..\..\..\Assets\Tests\EditMode\Social\CrowdNpcProfileSourceTests.cs" />
+
+    <!-- Needs TradeRefusal and TradeRefusalLines from the Zombera.Economy namespace (Zombera.Core assembly), outside the linked folders. -->
+    <Compile Remove="..\..\..\..\Assets\Tests\EditMode\Social\TradeOptionTests.cs" />
+
+    <!-- Needs NpcSocialStateStore from the Zombera.World assembly. -->
+    <Compile Remove="..\..\..\..\Assets\Tests\EditMode\Social\NpcSocialCrowdStateTests.cs" />
+  </ItemGroup>
+
+</Project>

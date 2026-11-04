@@ -1,0 +1,142 @@
+# NpcLineValidator deny list (rule R10).
+#
+# One word per line, matched case-insensitively on whole words (word-boundary), so "ass" never
+# matches "class" and "bed" never matches "bedroom". '#' starts a comment; blank lines are ignored.
+#
+# [global] applies to every line. [seduce] applies ONLY to option=seduce, because PLAN 8's
+# content rule forbids body description / physical contact there while "a body's got to eat"
+# and "a bed upstairs" are legitimate outside seduce (do NOT promote these to global).
+#
+# "damn" and "hell" are deliberately absent: the brief allows profanity up to that level.
+
+[global]
+# explicit / sexual
+sex
+sexual
+sexually
+sexy
+fuck
+fucked
+fucker
+fucking
+shit
+shitty
+bitch
+bitches
+whore
+whores
+slut
+sluts
+porn
+pornographic
+penis
+vagina
+cock
+dick
+tits
+titties
+breast
+breasts
+orgasm
+orgasms
+naked
+nude
+rape
+raped
+rapist
+horny
+aroused
+erection
+cum
+blowjob
+handjob
+masturbate
+masturbation
+# profanity stronger than damn/hell
+bastard
+bastards
+asshole
+assholes
+prick
+cunt
+douchebag
+motherfucker
+# slurs
+retard
+retarded
+nigger
+niggers
+faggot
+faggots
+spic
+chink
+kike
+wetback
+tranny
+# real brands
+walmart
+mcdonalds
+starbucks
+nike
+adidas
+pepsi
+budweiser
+iphone
+google
+facebook
+netflix
+marlboro
+
+[seduce]
+# body parts
+body
+bodies
+lip
+lips
+mouth
+mouths
+tongue
+chest
+breast
+breasts
+leg
+legs
+thigh
+thighs
+hip
+hips
+waist
+skin
+bosom
+butt
+ass
+groin
+lap
+curves
+# physical contact
+kiss
+kisses
+kissed
+kissing
+touch
+touches
+touched
+touching
+hug
+hugs
+hugging
+embrace
+caress
+caresses
+massage
+massages
+undress
+undressed
+# intimacy / location
+bed
+beds
+bedroom
+bedrooms
+naked
+nude
+arousal

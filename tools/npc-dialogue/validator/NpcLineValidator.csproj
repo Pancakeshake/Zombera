@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>NpcDialogue.Validator</RootNamespace>
+    <AssemblyName>NpcLineValidator</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TieredCompilation>false</TieredCompilation>
+  </PropertyGroup>
+
+  <!-- The validator itself. -->
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+
+  <!--
+    The Unity-free social core, linked read-only (never copied). DialogueLineLibrary.Parse and
+    SocialJson are the SAME types the game runs, so a line this validator accepts is a line the
+    runtime DTO parser accepts. Social + Factions are linked together (Factions supplies the
+    Zombera.Factions types the core now uses; Population supplies Factions' own dependency).
+    LangVersion 9.0 also proof-compiles the core for Unity.
+  -->
+  <ItemGroup>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Social\**\*.cs">
+      <Link>Linked\Social\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Factions\**\*.cs">
+      <Link>Linked\Factions\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Population\**\*.cs">
+      <Link>Linked\Population\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="denylist.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

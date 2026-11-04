@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Unity API-surface check (P0a2 FIX 3): proof-compiles the pure Social + Factions core trees as
+    netstandard2.1 / C# 9 / nullable-disabled with warnings as errors, so any UnityEngine or
+    newer-framework API that sneaks into the core breaks this build instead of only the editor.
+    The sources are linked read-only; nothing is copied and no Unity project file is touched.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Zombera.Social</RootNamespace>
+    <AssemblyName>SocialCore.Compile</AssemblyName>
+  </PropertyGroup>
+
+  <!-- The Unity-free Social + Factions core, linked read-only (never copied). Population supplies Factions' dependency. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Social\**\*.cs">
+      <Link>Linked\Social\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Factions\**\*.cs">
+      <Link>Linked\Factions\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Population\**\*.cs">
+      <Link>Linked\Population\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>
