@@ -48,7 +48,8 @@ namespace Zombera.World.Roads
                 _cachedRoadPolylines,
                 ResolveRoadSettings(),
                 settings,
-                ResolveGroundHeight);
+                ResolveGroundHeight,
+                EnsurePlacementGrid());
 
             Debug.Log("[CityPrefabRoadNetworkBuilder] Placed traffic signals=" + count + ".", this);
         }
@@ -95,7 +96,8 @@ namespace Zombera.World.Roads
                 ResolveRoadSettings(),
                 settings,
                 layout,
-                ResolveGroundHeight);
+                ResolveGroundHeight,
+                EnsurePlacementGrid());
 
             Debug.Log("[CityPrefabRoadNetworkBuilder] Placed street signs=" + count + ".", this);
         }
@@ -146,7 +148,7 @@ namespace Zombera.World.Roads
 
             var count = CityPowerLinePlacer.PlaceForHub(
                 roadNetwork, areasRoot, roads, settings,
-                DistrictLotTerrainLayout, ResolveGroundHeight);
+                DistrictLotTerrainLayout, ResolveGroundHeight, EnsurePlacementGrid());
 
             Debug.Log("[CityPrefabRoadNetworkBuilder] Placed utility poles=" + count + ".", this);
         }
@@ -195,7 +197,7 @@ namespace Zombera.World.Roads
             var seed = Layout != null && Layout.layoutSeed != 0 ? Layout.layoutSeed : 12345;
             var count = CityParkedCarPlacer.PlaceOnLotDriveways(
                 roadNetwork, areasRoot, districtLotTerrainLayout,
-                settings, ResolveGroundHeight, seed);
+                settings, ResolveGroundHeight, seed, EnsurePlacementGrid());
 
             // Car parks run SECOND on purpose: PlaceOnLotDriveways owns the "ParkedCars" container
             // and clears it, so bays parked before it would be destroyed.
@@ -243,7 +245,7 @@ namespace Zombera.World.Roads
             var seed = Layout != null && Layout.layoutSeed != 0 ? Layout.layoutSeed : 12345;
             var count = CityStreetFurniturePlacer.PlaceForHub(
                 roadNetwork, _lastGeneratedRoadNetwork.Roads, _lastGeneratedBounds,
-                ResolveRoadSettings(), settings, ResolveGroundHeight, seed);
+                ResolveRoadSettings(), settings, ResolveGroundHeight, seed, EnsurePlacementGrid());
             Debug.Log("[CityPrefabRoadNetworkBuilder] Placed street furniture=" + count + ".", this);
         }
 

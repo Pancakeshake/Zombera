@@ -1016,7 +1016,7 @@ namespace Zombera.Editor
                 var mf = go.AddComponent<MeshFilter>();
                 mf.sharedMesh = mesh;
                 var mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = CreateRoomVisualMaterial(room.Name, ctx.LevelIndex, ResolveRandomizedRoomColor(room.RoomType));
+                mr.sharedMaterial = CreateRoomVisualMaterial(room.Name, ctx.LevelIndex, ResolveRandomizedRoomColor(room.RoomType, room.Name));
                 _bakedMeshes.Add(mesh);
                 _bakedMaterials.Add(mr.sharedMaterial);
             }
@@ -1055,7 +1055,7 @@ namespace Zombera.Editor
                 var mf = go.AddComponent<MeshFilter>();
                 mf.sharedMesh = mesh;
                 var mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = CreateRoomVisualMaterial(room.Name, ctx.LevelIndex, ResolveRandomizedRoomColor(room.RoomType));
+                mr.sharedMaterial = CreateRoomVisualMaterial(room.Name, ctx.LevelIndex, ResolveRandomizedRoomColor(room.RoomType, room.Name));
                 _bakedMeshes.Add(mesh);
                 _bakedMaterials.Add(mr.sharedMaterial);
             }

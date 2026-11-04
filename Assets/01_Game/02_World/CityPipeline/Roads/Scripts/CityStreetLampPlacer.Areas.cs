@@ -16,8 +16,25 @@ namespace Zombera.World.Roads
     public static partial class CityStreetLampPlacer
     {
         private const float AxisAlignedEdgeEpsilonMeters = 0.05f;
-        private const float RoadSurfaceClearanceMeters = 4f;
         private const float MinEdgeRunMeters = 2f;
+        private const float DefaultRoadGuardMeters = 4f;
+
+        /// <summary>One candidate lamp slot, before the prefab is instantiated.</summary>
+        internal readonly struct LampSlot
+        {
+            internal readonly Vector2 Position;
+            internal readonly float YawDeg;
+            internal readonly bool PassedGuard;
+            internal readonly int EdgeIndex;
+
+            internal LampSlot(Vector2 position, float yawDeg, bool passedGuard, int edgeIndex)
+            {
+                Position = position;
+                YawDeg = yawDeg;
+                PassedGuard = passedGuard;
+                EdgeIndex = edgeIndex;
+            }
+        }
 
         /// <summary>
         ///     Places street lamps around every named area in <paramref name="areasRoot"/>.
@@ -32,7 +49,8 @@ namespace Zombera.World.Roads
             IReadOnlyList<RoadPolyline> roads,
             RoadNetworkSettings settings,
             GameObject lampPrefab,
-            Func<Vector2, float> resolveHeight)
+            Func<Vector2, float> resolveHeight,
+            StreetPlacementGrid placementGrid = null)
         {
             if (parent == null || areasRoot == null || settings == null || resolveHeight == null)
                 return 0;
@@ -42,6 +60,8 @@ namespace Zombera.World.Roads
             var spacing = Mathf.Max(1f, settings.streetLampSpacingMeters);
             var offsetMeters = Mathf.Max(0.1f, settings.streetLampNamedAreaOffsetMeters);
             var cornerSetback = Mathf.Max(0f, settings.markerSnapDistanceMeters);
+            var kerbWidth = Mathf.Max(0f, settings.kerbWidthMeters);
+            var roadIndex = RoadSegmentGridIndex.Build(roads, kerbWidth);
             var lampIndex = 0;
             var placed = 0;
 
@@ -55,46 +75,119 @@ namespace Zombera.World.Roads
                 if (outline == null || outline.Count < 4)
                     continue;
 
-                var centroid = ComputeCentroid(outline);
-                for (var e = 0; e < outline.Count; e++)
+                // Pure pose maths so the offline checks can call the shipped body instead of
+                // transcribing the edge walk.
+                var slots = ComputeAreaLampSlots(
+                    outline, roads, offsetMeters, cornerSetback, spacing, kerbWidth, roadIndex,
+                    placementGrid);
+                for (var s = 0; s < slots.Count; s++)
                 {
-                    var edgeStart = outline[e];
-                    var edgeEnd = outline[(e + 1) % outline.Count];
-
-                    // Only straight, axis-aligned street edges — fillet/arc segments
-                    // at rounded corners are skipped (lamps stop at the corner setback).
-                    if (!IsAxisAlignedEdge(edgeStart, edgeEnd))
+                    if (!slots[s].PassedGuard)
                         continue;
 
-                    placed += PlaceLampsAlongEdge(
-                        parent, edgeStart, edgeEnd, centroid, offsetMeters,
-                        cornerSetback, spacing, lampPrefab, resolveHeight,
-                        marker.AreaId, e, ref lampIndex, roads);
+                    var pos = slots[s].Position;
+                    if (placementGrid != null &&
+                        !StreetPlacementRules.Reserve(placementGrid, pos,
+                            StreetPlacementRules.LampRadiusMeters))
+                        continue;
+
+                    var world = new Vector3(pos.x, resolveHeight(pos), pos.y);
+                    var rotation = Quaternion.Euler(0f, slots[s].YawDeg, 0f);
+                    var instance = UnityEngine.Object.Instantiate(lampPrefab, world, rotation, parent);
+                    instance.name = $"Lamp_A{marker.AreaId}_e{slots[s].EdgeIndex}_{lampIndex++}";
+                    CityGeneratedUndo.RegisterChild(instance, "Place Street Lamp");
+                    placed++;
                 }
             }
 
             return placed;
         }
 
-        private static int PlaceLampsAlongEdge(
-            Transform parent,
+        /// <summary>
+        ///     Every candidate lamp slot on one outline. Rejected slots are returned with
+        ///     <see cref="LampSlot.PassedGuard"/> false so a check can measure both the guard's
+        ///     decisions and the placed set. Lamps face outward: local +X is the outward normal for
+        ///     either outline winding (the previous yaw from the edge direction only did that for
+        ///     clockwise outlines).
+        /// </summary>
+        internal static List<LampSlot> ComputeAreaLampSlots(
+            IReadOnlyList<Vector2> outline,
+            IReadOnlyList<RoadPolyline> roads,
+            float offsetMeters,
+            float cornerSetback,
+            float spacing,
+            float kerbWidth)
+        {
+            return ComputeAreaLampSlots(
+                outline, roads, offsetMeters, cornerSetback, spacing, kerbWidth, null);
+        }
+
+        /// <summary>As above, with the once-per-call road index; a null index keeps the linear scan.</summary>
+        internal static List<LampSlot> ComputeAreaLampSlots(
+            IReadOnlyList<Vector2> outline,
+            IReadOnlyList<RoadPolyline> roads,
+            float offsetMeters,
+            float cornerSetback,
+            float spacing,
+            float kerbWidth,
+            RoadSegmentGridIndex roadIndex)
+        {
+            return ComputeAreaLampSlots(outline, roads, offsetMeters, cornerSetback, spacing, kerbWidth,
+                roadIndex, null);
+        }
+
+        /// <summary>
+        ///     As above, with the layered placement grid: a slot must stand on the SIDEWALK layer,
+        ///     clear of a junction mouth and of every earlier item's occupancy. A null grid keeps the
+        ///     P8 road-edge guard, so overlays built without a grid are unchanged.
+        /// </summary>
+        internal static List<LampSlot> ComputeAreaLampSlots(
+            IReadOnlyList<Vector2> outline,
+            IReadOnlyList<RoadPolyline> roads,
+            float offsetMeters,
+            float cornerSetback,
+            float spacing,
+            float kerbWidth,
+            RoadSegmentGridIndex roadIndex,
+            StreetPlacementGrid placementGrid)
+        {
+            var slots = new List<LampSlot>();
+            if (outline == null || outline.Count < 4)
+                return slots;
+
+            var centroid = ComputeCentroid(outline);
+            for (var e = 0; e < outline.Count; e++)
+            {
+                var edgeStart = outline[e];
+                var edgeEnd = outline[(e + 1) % outline.Count];
+                if (!IsAxisAlignedEdge(edgeStart, edgeEnd))
+                    continue;
+
+                PlaceEdgeSlots(edgeStart, edgeEnd, centroid, offsetMeters, cornerSetback,
+                    spacing, kerbWidth, roads, roadIndex, placementGrid, e, slots);
+            }
+
+            return slots;
+        }
+
+        private static void PlaceEdgeSlots(
             Vector2 edgeStart,
             Vector2 edgeEnd,
             Vector2 centroid,
             float offsetMeters,
             float cornerSetback,
             float spacing,
-            GameObject prefab,
-            Func<Vector2, float> resolveHeight,
-            int areaId,
+            float kerbWidth,
+            IReadOnlyList<RoadPolyline> roads,
+            RoadSegmentGridIndex roadIndex,
+            StreetPlacementGrid placementGrid,
             int edgeIndex,
-            ref int lampIndex,
-            IReadOnlyList<RoadPolyline> roads)
+            List<LampSlot> slots)
         {
             var dir = edgeEnd - edgeStart;
             var edgeLen = dir.magnitude;
             if (edgeLen < MinEdgeRunMeters)
-                return 0;
+                return;
 
             dir /= edgeLen;
             var outward = -ResolveInwardNormal(edgeStart, edgeEnd, centroid);
@@ -113,9 +206,8 @@ namespace Zombera.World.Roads
             if (alongMax < alongMin)
                 (alongMin, alongMax) = (alongMax, alongMin);
 
-            // Face along the street (same convention as the old road-based placement).
-            var facing = Quaternion.LookRotation(new Vector3(-dir.x, 0f, -dir.y), Vector3.up);
-            var placed = 0;
+            // +X = outward in world XZ: yaw maps local +X to (cos yaw, -sin yaw).
+            var yaw = Mathf.Atan2(-outward.y, outward.x) * Mathf.Rad2Deg;
 
             // Grid-aligned slots (multiples of the spacing along the world axis) so
             // lamps on neighbouring blocks line up into one uniform street run.
@@ -126,18 +218,17 @@ namespace Zombera.World.Roads
                     ? new Vector2(t, deepCoord)
                     : new Vector2(deepCoord, t);
 
-                // Defensive: never let a lamp stand on the road surface itself.
-                if (TooCloseToAnyRoad(pos, roads, RoadSurfaceClearanceMeters))
-                    continue;
-
-                var world = new Vector3(pos.x, resolveHeight(pos), pos.y);
-                var instance = UnityEngine.Object.Instantiate(prefab, world, facing, parent);
-                instance.name = $"Lamp_A{areaId}_e{edgeIndex}_{lampIndex++}";
-                CityGeneratedUndo.RegisterChild(instance, "Place Street Lamp");
-                placed++;
+                // Cell query: the lamp's centre must sit on the SIDEWALK layer, clear of a junction
+                // mouth, a door path and every item placed earlier. The centre cell is the test, not
+                // a 0.35 m disc: on a 0.5 m grid the disc also samples the lot cell behind the lamp,
+                // which rejected 20 of 124 lamps that stand wholly on the footpath. The refill grid
+                // knows all of them at once; without it the P8 per-road edge guard runs.
+                var passed = placementGrid != null
+                    ? StreetPlacementRules.AllowsCell(placementGrid, pos,
+                        StreetLayer.Sidewalk, StreetLayer.None, StreetPlacementRules.BlockedStreetFlags)
+                    : !TooCloseToRoadEdge(pos, roads, roadIndex, kerbWidth);
+                slots.Add(new LampSlot(pos, yaw, passed, edgeIndex));
             }
-
-            return placed;
         }
 
         private static bool IsAxisAlignedEdge(Vector2 a, Vector2 b)
@@ -171,6 +262,64 @@ namespace Zombera.World.Roads
             return sum / outline.Count;
         }
 
+        /// <summary>Guard for one road: its own half width plus the kerb; 4 m when the width is unknown.</summary>
+        private static float ResolveRoadGuardMeters(RoadPolyline road, float kerbWidth)
+        {
+            if (road == null || road.widthMeters <= 0.5f)
+                return DefaultRoadGuardMeters;
+            return road.widthMeters * 0.5f + Mathf.Max(0f, kerbWidth);
+        }
+
+        /// <summary>
+        ///     Guard query. An index built for the same roads and kerb answers the identical exact
+        ///     predicate while visiting only the segments that can be within range; without one the
+        ///     original linear scan runs.
+        /// </summary>
+        private static bool TooCloseToRoadEdge(
+            Vector2 point,
+            IReadOnlyList<RoadPolyline> roads,
+            RoadSegmentGridIndex roadIndex,
+            float kerbWidth)
+        {
+            return roadIndex != null
+                ? roadIndex.TooClose(point)
+                : TooCloseToRoadEdge(point, roads, kerbWidth);
+        }
+
+        private static bool TooCloseToRoadEdge(
+            Vector2 point,
+            IReadOnlyList<RoadPolyline> roads,
+            float kerbWidth)
+        {
+            if (roads == null || roads.Count == 0)
+                return false;
+
+            for (var r = 0; r < roads.Count; r++)
+            {
+                var road = roads[r];
+                if (road?.pointsXZ == null || road.pointsXZ.Count < 2)
+                    continue;
+
+                var minDist = ResolveRoadGuardMeters(road, kerbWidth);
+                for (var i = 1; i < road.pointsXZ.Count; i++)
+                {
+                    var a = road.pointsXZ[i - 1];
+                    var b = road.pointsXZ[i];
+                    var ab = b - a;
+                    var t = Vector2.Dot(point - a, ab) / Mathf.Max(0.0001f, Vector2.Dot(ab, ab));
+                    t = Mathf.Clamp01(t);
+                    if (Vector2.Distance(point, a + t * ab) < minDist)
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        ///     Pre-existing fixed-clearance road test, kept unchanged: the part-A lamp mirror and the perf
+        ///     kernel bind this exact signature to transcribe the baseline guard.
+        /// </summary>
         private static bool TooCloseToAnyRoad(
             Vector2 point,
             IReadOnlyList<RoadPolyline> roads,

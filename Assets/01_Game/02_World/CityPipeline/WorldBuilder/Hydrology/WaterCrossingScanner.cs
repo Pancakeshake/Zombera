@@ -11,7 +11,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     ///     same reasons the sea is. Rejecting <see cref="WorldWaterClass.River"/> here silently produced NO
     ///     crossing over any river, which is why no bridge was ever placed over one.
     /// </summary>
-    public static class WaterCrossingScanner
+    public static partial class WaterCrossingScanner
     {
         private const float SampleStepMeters = 8f;
 
@@ -43,7 +43,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             RoadNetworkRuntime roads,
             IWorldTerrainQuery terrainQuery,
             IWorldHydrologyQuery hydrologyQuery,
-            HydrologyProfile profile)
+            HydrologyProfile profile,
+            float bankExtensionMeters = 0f,
+            float deckUndersideOffsetMeters = 0f,
+            IReadOnlyList<CityFlattenPad> cityPads = null)
         {
             var results = new List<WaterCrossing>(16);
             if (roads?.Roads == null || terrainQuery == null || profile == null)
@@ -53,7 +56,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             {
                 var road = roads.Roads[r];
                 if (road?.pointsXZ == null || road.pointsXZ.Count < 2) continue;
-                ScanRoad(road, terrainQuery, hydrologyQuery, profile, results);
+                ScanRoad(
+                    road,
+                    roads,
+                    cityPads,
+                    terrainQuery,
+                    hydrologyQuery,
+                    profile,
+                    bankExtensionMeters,
+                    deckUndersideOffsetMeters,
+                    results);
             }
 
             return results;
@@ -61,9 +73,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         private static void ScanRoad(
             RoadPolyline road,
+            RoadNetworkRuntime roads,
+            IReadOnlyList<CityFlattenPad> cityPads,
             IWorldTerrainQuery terrainQuery,
             IWorldHydrologyQuery hydrologyQuery,
             HydrologyProfile profile,
+            float bankExtensionMeters,
+            float deckUndersideOffsetMeters,
             List<WaterCrossing> results)
         {
             var state = new CrossingScanState();
@@ -82,9 +98,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     AdvanceSample(
                         p,
                         road,
+                        roads,
+                        cityPads,
                         terrainQuery,
                         hydrologyQuery,
                         profile,
+                        bankExtensionMeters,
+                        deckUndersideOffsetMeters,
                         results,
                         ref state);
                 }
@@ -101,16 +121,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 state.BankSlope,
                 state.Class,
                 road,
+                roads,
+                cityPads,
                 profile,
-                terrainQuery, hydrologyQuery);
+                terrainQuery,
+                hydrologyQuery,
+                bankExtensionMeters,
+                deckUndersideOffsetMeters);
         }
 
         private static void AdvanceSample(
             Vector2 point,
             RoadPolyline road,
+            RoadNetworkRuntime roads,
+            IReadOnlyList<CityFlattenPad> cityPads,
             IWorldTerrainQuery terrainQuery,
             IWorldHydrologyQuery hydrologyQuery,
             HydrologyProfile profile,
+            float bankExtensionMeters,
+            float deckUndersideOffsetMeters,
             List<WaterCrossing> results,
             ref CrossingScanState state)
         {
@@ -153,8 +182,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     state.BankSlope,
                     state.Class,
                     road,
+                    roads,
+                    cityPads,
                     profile,
-                    terrainQuery, hydrologyQuery);
+                    terrainQuery,
+                    hydrologyQuery,
+                    bankExtensionMeters,
+                    deckUndersideOffsetMeters);
                 state.InWater = false;
                 state.MaximumDepth = 0f;
             }
@@ -271,9 +305,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float bankSlope,
             WorldWaterClass waterClass,
             RoadPolyline road,
+            RoadNetworkRuntime roads,
+            IReadOnlyList<CityFlattenPad> cityPads,
             HydrologyProfile profile,
             IWorldTerrainQuery terrainQuery,
-            IWorldHydrologyQuery hydrologyQuery)
+            IWorldHydrologyQuery hydrologyQuery,
+            float bankExtensionMeters,
+            float deckUndersideOffsetMeters)
         {
             var width = Vector2.Distance(entry, exit);
             if (width < 1f && maxDepth < WetDepthMeters) return;
@@ -295,7 +333,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             hasher.Append(exit.x);
             hasher.Append(exit.y);
 
-            var deckY = ResolveDeckWorldY(entry, exit, waterClass, terrainQuery, hydrologyQuery, profile);
+            var deck = ResolveDeckSpan(
+                entry,
+                exit,
+                width,
+                waterClass,
+                road,
+                roads,
+                cityPads,
+                terrainQuery,
+                hydrologyQuery,
+                profile,
+                bankExtensionMeters,
+                deckUndersideOffsetMeters,
+                out var entryRampMeters,
+                out var exitRampMeters);
             results.Add(new WaterCrossing(
                 hasher.Finalize(),
                 road.id,
@@ -303,102 +355,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 exit,
                 width,
                 maxDepth,
-                deckY,
+                deck.EntryWorldY,
+                deck.ExitWorldY,
                 road.roadClass,
-                policy));
-        }
-
-        /// <summary>
-        ///     Deck height: the higher bank plus the profile's clearance, which is the carriageway's own level because
-        ///     the infrastructure stamp has already levelled the road corridor into that bank.
-        /// </summary>
-        /// <remarks>
-        ///     <para>
-        ///     ONLY THE CLEARANCE DIFFERS BY WATER CLASS. An inland reach spans a channel whose banks sit either side
-        ///     of a narrow gap, so it needs just enough to clear them; open sea is spanned over water that can swell,
-        ///     so it keeps the larger authored value.
-        ///     </para>
-        ///     <para>
-        ///     WHY THE HIGHER BANK AND NOT AN INTERPOLATION. A bridge deck here is a LEVEL span seated on two
-        ///     abutments, so its height is set by the higher seat - a deck interpolated between the banks would bury
-        ///     one abutment in the ground. But that also means ONE bad bank sample sets the height for the whole
-        ///     crossing, which is how a single bank point on a cliff produced a deck 15 m above the road it was meant
-        ///     to continue. The fix for that is the crossing's EXTENT (a sample taken on a cliff is outside the
-        ///     channel), not a cleverer average here: averaging would trade a visible flyover for a buried abutment.
-        ///     </para>
-        /// </remarks>
-        private static float ResolveDeckWorldY(
-            Vector2 entry,
-            Vector2 exit,
-            WorldWaterClass waterClass,
-            IWorldTerrainQuery terrainQuery,
-            IWorldHydrologyQuery hydrologyQuery,
-            HydrologyProfile profile)
-        {
-            if (terrainQuery == null)
-                return 0f;
-
-            terrainQuery.TrySampleHeight(entry, out var entryY);
-            terrainQuery.TrySampleHeight(exit, out var exitY);
-            var inland = waterClass == WorldWaterClass.River || waterClass == WorldWaterClass.Lake;
-            var clearance = profile == null
-                ? 0f
-                : inland
-                    ? profile.InlandBridgeDeckClearanceMeters
-                    : profile.BridgeDeckClearanceMeters;
-
-            var deck = Mathf.Max(entryY, exitY) + clearance;
-
-            // FREEBOARD FLOOR. The bank is the carriageway's level, but a bank is not the water: the reaches
-            // measured 5.5-6.8 m deep, and a deck placed only `clearance` above the bank can sit level with or
-            // BELOW the surface it spans - a bridge standing in the river rather than over it. Taking the water
-            // surface as a second floor guarantees the deck clears the water by at least the clearance, while the
-            // bank term still keeps it above both abutments. Deck heights are a max of the two, never a mean, so
-            // neither constraint can pull the other down.
-            var waterSurface = ResolveCrossingWaterSurface(entry, exit, terrainQuery, hydrologyQuery);
-            if (!float.IsNaN(waterSurface))
-                deck = Mathf.Max(deck, waterSurface + clearance);
-
-            return deck;
-        }
-
-        /// <summary>
-        ///     Highest water surface on the span's own waterline, or NaN when neither end reports any.
-        /// </summary>
-        /// <remarks>
-        ///     Sampled AT THE WATERLINE ENDPOINTS rather than at the crossing's midpoint: the midpoint of a wide
-        ///     crossing can fall on a dry island or a shallow bar, and a surface read there would understate the
-        ///     water the deck actually has to clear.
-        /// </remarks>
-        private static float ResolveCrossingWaterSurface(
-            Vector2 entry,
-            Vector2 exit,
-            IWorldTerrainQuery terrainQuery,
-            IWorldHydrologyQuery hydrologyQuery)
-        {
-            var best = float.NaN;
-            best = MaxSurface(best, SurfaceAt(entry, terrainQuery, hydrologyQuery));
-            best = MaxSurface(best, SurfaceAt(exit, terrainQuery, hydrologyQuery));
-            return best;
-        }
-
-        private static float MaxSurface(float a, float b)
-        {
-            if (float.IsNaN(b))
-                return a;
-            return float.IsNaN(a) ? b : Mathf.Max(a, b);
-        }
-
-        private static float SurfaceAt(
-            Vector2 worldXZ,
-            IWorldTerrainQuery terrainQuery,
-            IWorldHydrologyQuery hydrologyQuery)
-        {
-            if (hydrologyQuery != null && hydrologyQuery.TrySampleWater(worldXZ, out var hydro))
-                return hydro.SurfaceWorldY;
-            if (terrainQuery != null && terrainQuery.TrySampleWater(worldXZ, out var terrain))
-                return terrain.SurfaceWorldY;
-            return float.NaN;
+                policy,
+                entryRampMeters,
+                exitRampMeters));
         }
     }
 }

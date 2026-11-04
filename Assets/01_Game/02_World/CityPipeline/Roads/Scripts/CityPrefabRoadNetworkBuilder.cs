@@ -62,9 +62,22 @@ namespace Zombera.World.Roads
         ///     <see cref="CityGeneratedUndo" /> for why recording generated content is what overflows the
         ///     undo stack: measured on a 4,497-building city, even one record per container (4,482
         ///     per-building records skipped) still crossed Unity's cap, because a container's record is
-        ///     serialized together with the children it owns.
+        ///     serialized together with the children it owns. The setter also drives
+        ///     <see cref="CityGeneratedUndo.SuppressRecords" /> and <see cref="SuppressEditorDestroyUndo" />, so
+        ///     every content stage honours this one run-level policy.
         /// </remarks>
-        public bool RecordGeneratedContentUndo { get; set; } = true;
+        private bool _recordGeneratedContentUndo = true;
+
+        public bool RecordGeneratedContentUndo
+        {
+            get => _recordGeneratedContentUndo;
+            set
+            {
+                _recordGeneratedContentUndo = value;
+                CityGeneratedUndo.SuppressRecords = !value;
+                SuppressEditorDestroyUndo = !value;
+            }
+        }
 
         public bool RecordTerrainUndo
         {
@@ -135,6 +148,13 @@ namespace Zombera.World.Roads
         [System.NonSerialized] private RoadNetworkRuntime _lastGeneratedRoadNetwork;
         [SerializeField, HideInInspector] private List<RoadPolyline> _cachedRoadPolylines = new();
         [SerializeField, HideInInspector] private List<JunctionRecord> _lastJunctionRegistry = new();
+
+        /// <summary>
+        ///     The junction plan the roads step solved. The sidewalk rebuild re-uses it so the flat build
+        ///     and the driveway-crossing build clip the same band vertices at the same join mouths; a
+        ///     re-solve is equivalent but would be a second expensive pass over the same roads.
+        /// </summary>
+        [System.NonSerialized] private RoadJunctionPlan _lastJunctionPlan;
 
         /// <summary>
         ///     Lift applied to the sampled terrain height for the ROAD and SIDEWALK surfaces, so they sit

@@ -114,12 +114,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private float bridgeCorridorMaxDepthMeters = 18f;
         [Tooltip("Soft cost multiplier applied as waterDepth * this value (higher = prefer dry detours).")]
         [SerializeField] private float waterSoftCostPerMeterDepth = 28f;
-        [Tooltip("Deck clearance above the higher bank sample when resolving Bridge DeckWorldY.")]
+        [Tooltip("LEGACY. Used to raise the deck above the higher bank sample. The deck now meets the roads, so " +
+                 "the bridge rule reads neither this nor the inland value; both stay serialized so existing " +
+                 "profile assets keep their authored numbers. See BridgeDeckMinWaterClearanceMeters.")]
         [SerializeField] private float bridgeDeckClearanceMeters = 1.5f;
-        [Tooltip("Deck clearance above the higher bank for an INLAND crossing (river/lake). Smaller than the sea " +
-                 "clearance because the deck continues the road profile across the width of a channel, not " +
-                 "rides above open water - too large a value steps the carriageway up at the bridge.")]
+        [Tooltip("LEGACY. Sea variant of the old bank clearance; no longer read by the bridge rule.")]
         [SerializeField] private float inlandBridgeDeckClearanceMeters = 0.6f;
+
+        [Tooltip("Minimum gap kept between the deck UNDERSIDE and the water surface at every metre of the span. " +
+                 "When a sample would dip below it the WHOLE deck is raised (both ends equally), so both road " +
+                 "joints step up by the shortfall - reported as a follow-up, never ramped.")]
+        [SerializeField, Min(0f)] private float bridgeDeckMinWaterClearanceMeters = 1f;
+        [Tooltip("Steepest deck grade (rise over run) accepted. A steeper span has its LOW end raised to this cap, " +
+                 "so that one joint steps up by the difference - reported as a follow-up, never ramped. 12% " +
+                 "because R200016's banks differ by 7.01 m over 61.8 m (11.3% natural), which is drivable, and " +
+                 "the user ruled out walls and ramps: an 8% cap stepped that joint 2.07 m for no gain. " +
+                 "Initialised from BridgeDeckSpanSolver.DefaultMaxGrade, the one place the literal lives.")]
+        [SerializeField, Min(0f)] private float bridgeDeckMaxGrade = BridgeDeckSpanSolver.DefaultMaxGrade;
 
         /// <summary>
         ///     Bumped when carve or bathymetry policy changes, so fingerprints invalidate old worlds.
@@ -247,6 +258,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float WaterSoftCostPerMeterDepth => waterSoftCostPerMeterDepth;
         public float BridgeDeckClearanceMeters => bridgeDeckClearanceMeters;
         public float InlandBridgeDeckClearanceMeters => inlandBridgeDeckClearanceMeters;
+        public float BridgeDeckMinWaterClearanceMeters => bridgeDeckMinWaterClearanceMeters;
+        public float BridgeDeckMaxGrade => bridgeDeckMaxGrade;
 
         public int HydrologyAlgorithmVersion => HydrologyAlgorithmVersionValue;
         public int WaterCrossingAlgorithmVersion => WaterCrossingAlgorithmVersionValue;

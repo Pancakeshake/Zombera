@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.World.City;
 
 namespace Zombera.World.Roads
 {
@@ -55,7 +56,8 @@ namespace Zombera.World.Roads
             IReadOnlyList<RoadPolyline> roads,
             RoadNetworkSettings roadSettings,
             CityStreetscapeConfig streetscape,
-            Func<Vector2, float> resolveHeight)
+            Func<Vector2, float> resolveHeight,
+            StreetPlacementGrid placementGrid = null)
         {
             if (networkRoot == null || junctions == null || streetscape == null || resolveHeight == null)
                 return 0;
@@ -64,17 +66,32 @@ namespace Zombera.World.Roads
 
             Clear(networkRoot);
             var container = GetOrCreateContainer(networkRoot);
-            var approaches = new List<JunctionApproach>(32);
-            JunctionApproachUtility.CollectApproaches(junctions, roads, roadSettings, approaches);
 
             var sidewalk = roadSettings != null
                 ? roadSettings.proceduralSidewalkWidthMeters
                 : 1.5f;
+            var kerb = roadSettings != null ? Mathf.Max(0f, roadSettings.kerbWidthMeters) : 0f;
             var placed = 0;
-            for (var i = 0; i < approaches.Count; i++)
+            var index = 0;
+            for (var j = 0; j < junctions.Count; j++)
             {
-                placed += TryPlaceProceduralSignal(
-                    container, approaches[i], streetscape, sidewalk, resolveHeight, i);
+                if (!JunctionApproachUtility.TryGetArms(
+                        junctions[j], roads, roadSettings, out var approaches, out var arms))
+                    continue;
+
+                for (var i = 0; i < approaches.Length; i++)
+                {
+                    // Highway mouths are not city approaches: skip the highway arm always, and the city arms
+                    // of a joined junction unless HighwayMouthCityArmProps opts back in.
+                    if (!JunctionApproachUtility.ShouldPlaceProps(approaches[i]))
+                        continue;
+
+                    var crossHalf = JunctionPropPose.ResolveCrossHalfWidth(
+                        arms, i, roads, approaches[i].RoadHalfWidth);
+                    placed += TryPlaceProceduralSignal(
+                        container, approaches[i], crossHalf, kerb, sidewalk, resolveHeight, index++,
+                        placementGrid);
+                }
             }
 
             return placed;
@@ -83,24 +100,32 @@ namespace Zombera.World.Roads
         private static int TryPlaceProceduralSignal(
             Transform parent,
             JunctionApproach approach,
-            CityStreetscapeConfig settings,
+            float crossHalfWidth,
+            float kerbWidth,
             float sidewalkWidth,
             Func<Vector2, float> resolveHeight,
-            int index)
+            int index,
+            StreetPlacementGrid placementGrid = null)
         {
-            var halfRoad = Mathf.Max(0.5f, approach.RoadHalfWidth);
-            var setback = settings.trafficSignalSetbackMeters;
-            var approachPadding = halfRoad * 2f * 0.267f;
-            var approachDir3 = new Vector3(approach.ApproachDir.x, 0f, approach.ApproachDir.y);
-            var across = new Vector3(-approachDir3.z, 0f, approachDir3.x);
-            var center = new Vector3(approach.JunctionCenterXZ.x, 0f, approach.JunctionCenterXZ.y);
-            var pos = center
-                      + approachDir3 * (setback + approachPadding)
-                      + across * (halfRoad + sidewalkWidth);
+            var pose = JunctionPropPose.Compute(
+                approach, crossHalfWidth, kerbWidth, sidewalkWidth, isSignal: true);
+
+            // Cell query: the signal's FOOT is tested on the single centre cell, like a lamp.
+            // A 0.5 m disc reads the lot cell behind the footpath and rejected three of four
+            // valid P4 corner poses; the footpath band itself is 2 m wide, so the foot is what
+            // the layer test should describe. JUNCTION is deliberately not blocked: a signal
+            // belongs to the junction, and blocking the mouth would delete every one of them.
+            if (!StreetPlacementRules.AllowsCellExact(placementGrid, pose.Position,
+                    StreetLayer.Sidewalk, StreetPlacementRules.SignalBlockedFlags))
+                return 0;
+            if (!StreetPlacementRules.Reserve(placementGrid, pose.Position,
+                    StreetPlacementRules.SignalRadiusMeters))
+                return 0;
+
+            var pos = new Vector3(pose.Position.x, 0f, pose.Position.y);
             pos.y = resolveHeight(new Vector2(pos.x, pos.z));
 
-            var rotation = Quaternion.LookRotation(approachDir3, Vector3.up)
-                         * Quaternion.Euler(0f, 90f, 0f);
+            var rotation = Quaternion.Euler(0f, pose.YawDeg, 0f);
             var instance = UnityEngine.Object.Instantiate(
                 CityPlacerPrefabResolver.TrafficSignal, pos, rotation, parent);
             instance.name = "TrafficSignal_" + index;

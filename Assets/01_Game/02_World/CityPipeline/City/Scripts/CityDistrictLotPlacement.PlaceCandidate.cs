@@ -1,4 +1,5 @@
 using UnityEngine;
+using Zombera.World.City.Interiors;
 using Zombera.World.CityPipeline.WorldBuilder.State;
 using Zombera.World.Roads;
 
@@ -72,7 +73,9 @@ namespace Zombera.World.City
             // Clipped corner/curved lots additionally require the building to fit the
             // lot's actual polygon — the AABB covers fillet regions outside the polygon
             // (past the fence line) where a building would visually sit on the fences.
-            if (!CityBuildingPrefabFootprintUtility.TryMeasureWorldBoundsXZ(instance, out var placedBounds))
+            // instantiatePrefab, not entry.prefab: when UseProxy chose the proxy, the PROXY pin must answer.
+            if (!CityBuildingPrefabFootprintUtility.TryMeasurePlacedBoundsXZ(
+                    instance, instantiatePrefab, out var placedBounds))
             {
                 Object.DestroyImmediate(instance);
                 return false;
@@ -93,7 +96,8 @@ namespace Zombera.World.City
             }
 
             return CommitPlacedBuilding(
-                request, instance, streetFace, placeResult, placedBounds, footprintW, footprintD);
+                request, instance, instantiatePrefab, streetFace, placeResult, placedBounds,
+                footprintW, footprintD);
         }
 
         /// <summary>
@@ -125,8 +129,10 @@ namespace Zombera.World.City
             var instance = Object.Instantiate(instantiatePrefab, rootPos, rotation, request.Parent);
             if (instance == null) return false;
 
+            // The affine inside TryScaleInstanceToLotRect comes from instance.transform.localToWorldMatrix
+            // AFTER this call sets localScale, so the 1.15 cap (and even its clamped shortfall) is included.
             if (!CityBuildingPrefabFootprintUtility.TryScaleInstanceToLotRect(
-                    instance, lotRect, out var filledBounds))
+                    instance, instantiatePrefab, lotRect, out var filledBounds))
             {
                 Object.DestroyImmediate(instance);
                 return false;
@@ -166,13 +172,14 @@ namespace Zombera.World.City
             var placeResult = new CityBuildingRoadFacingUtility.LotPlacementResult(
                 center, rotation, filledBounds.width, filledBounds.height, true);
             return CommitPlacedBuilding(
-                request, instance, streetFace, placeResult, filledBounds,
+                request, instance, instantiatePrefab, streetFace, placeResult, filledBounds,
                 filledBounds.width, filledBounds.height);
         }
 
         private static bool CommitPlacedBuilding(
             DistrictLotPlacementRequest request,
             GameObject instance,
+            GameObject instantiatePrefab,
             BlockFace streetFace,
             CityBuildingRoadFacingUtility.LotPlacementResult placeResult,
             Rect placedBounds,
@@ -182,7 +189,8 @@ namespace Zombera.World.City
             CityGeneratedUndo.RegisterChild(instance, "Place District Building");
             var facing = instance.AddComponent<CityBuildingStreetFacingMarker>();
             facing.streetFace = streetFace;
-            RecordPlacedBuildingAnchor(instance, facing, placeResult, footprintW, footprintD, placedBounds);
+            RecordPlacedBuildingAnchor(
+                instance, facing, placeResult, footprintW, footprintD, instantiatePrefab, placedBounds);
             if (!TryPublishWorldStateBuilding(request, instance, facing, placeResult, placedBounds))
                 return false;
 
@@ -253,7 +261,31 @@ namespace Zombera.World.City
                 DoorAnchorWorld = facing.doorAnchorWorld,
                 Ordinal = request.Ordinal
             };
+            WritePlacedHouseIdentity(
+                instance, data.LotId, request.Ordinal, data.DistrictId,
+                request.PlacedFootprints != null ? request.PlacedFootprints.Count : 0);
             return true;
+        }
+
+        /// <summary>
+        /// Stores the durable identity on a placed house clone. Lot-based when the lot transform carries a lot id;
+        /// otherwise the K2 grid rule (district id + this building's ordinal inside its area). A prefab without a
+        /// HouseIdentity is not a house and is left untouched.
+        /// </summary>
+        internal static void WritePlacedHouseIdentity(
+            GameObject instance, WorldEntityId lotId, int slot, WorldEntityId districtId, int areaOrdinal)
+        {
+            if (instance == null) return;
+            var identity = instance.GetComponent<HouseIdentity>();
+            if (identity == null) return;
+
+            var hasLot = lotId.kind == WorldEntityKind.Lot && !string.IsNullOrEmpty(lotId.value);
+            var hasArea = districtId.kind == WorldEntityKind.District && !string.IsNullOrEmpty(districtId.value);
+            identity.SetPlacementIdentity(
+                hasLot ? lotId.value : string.Empty,
+                hasLot ? slot : 0,
+                !hasLot && hasArea ? districtId.value : string.Empty,
+                !hasLot && hasArea ? areaOrdinal : -1);
         }
 
         private static string ResolveBuildingArchetypeId(CityAssembledBuildingCatalogEntry entry)

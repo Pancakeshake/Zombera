@@ -86,6 +86,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // AlignLayout may bind a scatter override without ApplyCitySitePlan ownership.
             context.CityBuilder?.ClearSessionRegionOverride();
             context.CityBuilder?.ClearAllGeneratedCityContent();
+            context.CityBuilder?.InvalidatePlacementGrid();
             var msContent = watch.ElapsedMilliseconds;
 
             if (mode == WorldResetMode.TerrainAndContent)

@@ -9,13 +9,15 @@ namespace Zombera.World.City
             GameObject instance,
             IReadOnlyList<Vector2> outline,
             float safetyMarginMeters,
-            float sampleStepMeters)
+            float sampleStepMeters,
+            GameObject sourcePrefabForPin = null)
         {
 #if UNITY_EDITOR
             if (instance == null || outline == null || outline.Count < 3)
                 return false;
 
-            if (!CityBuildingPrefabFootprintUtility.TryMeasureWorldBoundsXZ(instance, out var boundsXZ))
+            if (!CityBuildingPrefabFootprintUtility.TryMeasurePlacedBoundsXZ(
+                    instance, sourcePrefabForPin, out var boundsXZ))
                 return false;
 
             var center = boundsXZ.center;

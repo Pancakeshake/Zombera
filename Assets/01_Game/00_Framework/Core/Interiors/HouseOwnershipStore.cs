@@ -12,6 +12,7 @@ namespace Zombera.Interiors
     {
         private readonly Dictionary<string, HouseOwner> _ownersByKey = new();
         private readonly Dictionary<int, string> _keysByHouseId = new();
+        private readonly Dictionary<int, string> _legacyKeysByHouseId = new();
         private int _playerHomeId;
         private string _playerHomeKey = string.Empty;
 
@@ -19,31 +20,83 @@ namespace Zombera.Interiors
         public event Action<int, HouseOwner> OwnerChanged;
 
         /// <summary>
-        /// Stable identity across sessions: world position quantised to 0.1 m plus the plan/archetype key.
-        /// House ids are registration-order counters, so they cannot be the save key.
+        /// Durable identity: <c>lot:&lt;lotId&gt;:&lt;slot&gt;</c>, or the K2 grid key when the area had no lot
+        /// binding. Only a house with neither falls back to the old <c>x:y:z|archetype</c> key.
         /// </summary>
         public static string BuildStableKey(HouseInstance house)
         {
             if (house == null) return string.Empty;
+            if (!string.IsNullOrEmpty(house.LotId)) return "lot:" + house.LotId + ":" + house.Slot;
+            if (!string.IsNullOrEmpty(house.AreaId) && house.AreaOrdinal >= 0)
+                return "grid:" + house.AreaId + ":" + house.AreaOrdinal;
 
             var position = house.Position;
-            var archetype = house.ArchetypeKey ?? string.Empty;
-            return Quantise(position.x) + ":" + Quantise(position.y) + ":" + Quantise(position.z) + "|" + archetype;
+            return BuildLegacyKey(position.x, position.y, position.z, house.ArchetypeKey);
+        }
+
+        /// <summary>The pre-lot identity, kept as a READ-ONLY fallback for a save that still holds it.</summary>
+        public static string BuildLegacyKey(float x, float y, float z, string archetype)
+        {
+            return Quantise(x) + ":" + Quantise(y) + ":" + Quantise(z) + "|" + (archetype ?? string.Empty);
         }
 
         private static int Quantise(float value) => (int)Math.Round(value * 10.0, MidpointRounding.AwayFromZero);
 
         /// <summary>Binds a live id to its stable key and applies any owner already stored for that key.</summary>
-        public void OnHouseRegistered(int houseId, string key)
+        public void OnHouseRegistered(int houseId, string key) => OnHouseRegistered(houseId, key, string.Empty);
+
+        /// <summary>
+        /// Binds the id to its durable key. A save that still holds this house's old positional key is matched
+        /// exactly here, before migration ever runs.
+        /// </summary>
+        public void OnHouseRegistered(int houseId, string key, string legacyKey)
         {
             if (houseId == 0 || string.IsNullOrEmpty(key)) return;
 
             _keysByHouseId[houseId] = key;
-            if (!_ownersByKey.TryGetValue(key, out var owner) || owner == HouseOwner.None) return;
+            if (!string.IsNullOrEmpty(legacyKey)) _legacyKeysByHouseId[houseId] = legacyKey;
+
+            if (!_ownersByKey.TryGetValue(key, out var owner) && !TryTakeLegacyOwner(key, legacyKey, out owner))
+                return;
+            if (owner == HouseOwner.None) return;
 
             if (owner == HouseOwner.Player) ApplyPlayerHome(houseId, key);
             else OwnerChanged?.Invoke(houseId, owner);
         }
+
+        /// <summary>Moves a pending/owned state from the exact old key onto the registered durable key.</summary>
+        private bool TryTakeLegacyOwner(string key, string legacyKey, out HouseOwner owner)
+        {
+            owner = HouseOwner.None;
+            if (string.IsNullOrEmpty(legacyKey) || legacyKey == key) return false;
+            if (!_ownersByKey.TryGetValue(legacyKey, out owner) || owner == HouseOwner.None) return false;
+
+            _ownersByKey.Remove(legacyKey);
+            _ownersByKey[key] = owner;
+            if (_playerHomeKey == legacyKey) _playerHomeKey = key;
+            return true;
+        }
+
+        /// <summary>
+        /// Migration hook: rebinds the pending home from an old key to the matched house's durable key. Idempotent
+        /// and a no-op unless the saved home is still on <paramref name="oldKey"/>.
+        /// </summary>
+        public bool MigratePlayerHome(string oldKey, string newKey)
+        {
+            if (string.IsNullOrEmpty(oldKey) || string.IsNullOrEmpty(newKey) || oldKey == newKey) return false;
+            if (_playerHomeKey != oldKey) return false;
+
+            _ownersByKey.Remove(oldKey);
+            _ownersByKey[newKey] = HouseOwner.Player;
+            _playerHomeKey = newKey;
+            _playerHomeId = 0;
+            if (TryFindRegisteredId(newKey, out var houseId)) ApplyPlayerHome(houseId, newKey);
+            return true;
+        }
+
+        /// <summary>True when this house's old positional key is the given key; used before a migration remap.</summary>
+        public bool HasLegacyKey(int houseId, string key) =>
+            !string.IsNullOrEmpty(key) && _legacyKeysByHouseId.TryGetValue(houseId, out var legacy) && legacy == key;
 
         /// <summary>Drops the live id but keeps the owner by key, so a streamed-out house is restored on return.</summary>
         public void OnHouseUnregistered(int houseId)

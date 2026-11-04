@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Zombera.World.Roads
@@ -55,7 +55,7 @@ namespace Zombera.World.Roads
             // y = 0.1300 m with a spread of 0.0000 m, so the two surfaces cannot be depth-resolved, and each
             // one's painted edge line runs through the crossing. A junction fill cannot hide that because it
             // is coplanar with them too.
-            return CutAtCrossings(built, roads, roadIndex);
+            return CutAtCrossings(built, roads, roadIndex, options.JunctionPlan);
         }
 
         /// <summary>
@@ -68,15 +68,17 @@ namespace Zombera.World.Roads
         private static List<List<Vector2>> CutAtCrossings(
             List<List<Vector2>> built,
             IReadOnlyList<RoadPolyline> roads,
-            int roadIndex)
+            int roadIndex,
+            RoadJunctionPlan plan)
         {
             if (roads == null || roads.Count < 2)
                 return built;
 
+            var fills = plan != null ? plan.Fills : null;
             var result = new List<List<Vector2>>(built.Count);
             for (var i = 0; i < built.Count; i++)
             {
-                var pieces = RoadCrossingCutter.SplitAtCrossings(built[i], roads, roadIndex);
+                var pieces = RoadCrossingCutter.SplitAtCrossings(built[i], roads, roadIndex, fills);
                 if (pieces.Count == 0)
                 {
                     result.Add(built[i]);

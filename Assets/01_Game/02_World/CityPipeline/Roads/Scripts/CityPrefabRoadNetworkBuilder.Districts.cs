@@ -317,7 +317,8 @@ namespace Zombera.World.Roads
             int fencesPlaced;
             try
             {
-                fencesPlaced = CityPrefabResidentialLotBuilder.PlaceFencesOnly(container, config);
+                fencesPlaced = CityPrefabResidentialLotBuilder.PlaceFencesOnly(container, config,
+                    EnsurePlacementGrid());
             }
             finally
             {

@@ -150,7 +150,14 @@ namespace Zombera.Interiors
             // originLocal.y + storey * storeyHeight (Building.cs:774-787). ArchHeader_* pieces sit at the top
             // of the same storey's opening, so the storey is the floor band containing the piece, not the
             // nearest level (a header 2.5 m up would round into the next storey).
-            var storey = Mathf.FloorToInt((part.localPosition.y - grid.Origin.y) / grid.StoreyHeight);
+            //
+            // The +0.01 (3 cm at a 3 m storey) absorbs the float32 error in
+            // floorY + storey*storeyHeight - originLocal.y. On the 15-storey skyscraper, storey 1 arrives a
+            // few ULPs below 3.0 m, so a bare FloorToInt puts every storey-1 wall on storey 0 and its Solid
+            // edge overwrites the ground edge. 0.01 is far below half a storey, so the ArchHeader rule above
+            // (a header 2.5 m up stays on its own storey) is unchanged.
+            var storey = Mathf.FloorToInt(
+                (part.localPosition.y - grid.Origin.y) / grid.StoreyHeight + 0.01f);
             var kind = InteriorKind(name);
             if (kind == HouseEdgeKind.None)
             {

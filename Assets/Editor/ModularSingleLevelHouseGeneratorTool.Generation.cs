@@ -424,8 +424,15 @@ namespace Zombera.Editor
                     doorCount, segmentsPerLevel, context.Plan, context.Settings.RoomSettings, context.Random);
             }
 
+            // The pin is a hard side constraint on every path above (commercial storefront and
+            // room-aware picker alike). It can only replace a pick; if the pinned side has no
+            // perimeter segment at all, generation fails instead of quietly facing elsewhere.
+            if (!TryApplyRequiredMainDoorYaw(
+                    context, groundWidth, groundDepth, segmentsPerLevel, out errorMessage))
+                return false;
+
             Debug.Log($"[ModularSingleLevelHouseGeneratorTool] Placing {context.Plan.GroundDoorIndices.Count} ground door(s) " +
-                      $"(requested {doorCount}, segments={segmentsPerLevel})");
+                      $"(requested {doorCount}, segments={segmentsPerLevel}, requiredYaw={context.Settings.RequiredMainDoorYaw})");
             // Resolve which cell each front door opens onto. The ledger is NOT flushed here: the interior
             // wall plan, the arch decisions and the per-edge accounting all run later, and flushing this
             // early wrote a file that silently omitted every one of those notes. The flush now happens once
@@ -562,6 +569,120 @@ namespace Zombera.Editor
             return PickUniqueIndices(totalSegments, doorCount, random);
         }
 
+        /// <summary>
+        ///     Outward door yaw of one perimeter segment, using the same +Z=0/-Z=180/+X=270/-X=90
+        ///     mapping <see cref="StampMainDoorAnchor" /> stamps and placement consumes. Perimeter walls
+        ///     face inward, so the outward direction is <c>Rotation * back</c>.
+        /// </summary>
+        private static float SegmentDoorYawOffset(WallSegment segment)
+        {
+            var outward = segment.Rotation * Vector3.back;
+            outward.y = 0f;
+            if (outward.sqrMagnitude < 0.0001f)
+                return 0f;
+
+            outward.Normalize();
+            var yaw = Mathf.Atan2(outward.x, outward.z) * Mathf.Rad2Deg;
+            return ((-Mathf.Round(yaw / 90f) * 90f) % 360f + 360f) % 360f;
+        }
+
+        /// <summary>
+        ///     Enforces <see cref="GeneratorSettings.RequiredMainDoorYaw" /> after the normal pick. Keeps
+        ///     the picker's choice when it already sits on the pinned side; otherwise re-picks from that
+        ///     side, preferring a room that may host the front door and then any non-blocking room.
+        ///     Returns false (with a reason) when the side has no segment: a pinned door must not move.
+        /// </summary>
+        private static bool TryApplyRequiredMainDoorYaw(
+            GenerationContext context, int gridWidth, int gridDepth, int totalSegments, out string error)
+        {
+            error = null;
+            var required = context.Settings.RequiredMainDoorYaw;
+            if (required < 0f)
+                return true;
+
+            if (context.Plan.GroundDoorIndices == null || context.Plan.GroundDoorIndices.Count == 0)
+            {
+                error = "pinned main door requires a ground door, but GroundDoorCount resolved to 0";
+                return false;
+            }
+
+            var perimeter = BuildPerimeterSegmentsForDoors(
+                context.Plan, gridWidth, gridDepth, totalSegments, out var roomTypeAtCell);
+            if (perimeter == null)
+            {
+                error = "pinned main door has no ground perimeter to resolve a side on";
+                return false;
+            }
+
+            var requiredYaw = NormalizeQuarterTurn(required);
+            var onSide = CollectSegmentsOnDoorSide(perimeter, totalSegments, requiredYaw);
+            if (onSide.Count == 0)
+            {
+                error = "pinned main door yaw " + requiredYaw + " has no perimeter segment on that side"
+                        + " (grid " + gridWidth + "x" + gridDepth + ")";
+                return false;
+            }
+
+            var kept = new HashSet<int>();
+            foreach (var index in context.Plan.GroundDoorIndices)
+                if (onSide.Contains(index))
+                    kept.Add(index);
+
+            if (kept.Count == 0)
+            {
+                var pool = PreferredDoorSidePool(
+                    perimeter, totalSegments, roomTypeAtCell, context.Settings.RoomSettings, onSide);
+                kept = PickUniqueIndicesFromSet(
+                    pool, Mathf.Min(pool.Count, context.Settings.GroundDoorCount), context.Random);
+            }
+
+            context.Plan.GroundDoorIndices = kept;
+            return true;
+        }
+
+        private static HashSet<int> CollectSegmentsOnDoorSide(
+            List<WallSegment> perimeter, int totalSegments, float requiredYaw)
+        {
+            var result = new HashSet<int>();
+            for (var i = 0; i < perimeter.Count && i < totalSegments; i++)
+                if (Mathf.Abs(SegmentDoorYawOffset(perimeter[i]) - requiredYaw) < 0.1f)
+                    result.Add(i);
+            return result;
+        }
+
+        /// <summary>Pinned side, narrowed to eligible rooms then non-blocking rooms, else the whole side.</summary>
+        private static HashSet<int> PreferredDoorSidePool(
+            List<WallSegment> perimeter, int totalSegments, RoomType?[,] roomTypeAtCell,
+            RoomSettings roomSettings, HashSet<int> onSide)
+        {
+            if (roomSettings == null || roomTypeAtCell == null)
+                return onSide;
+
+            var eligible = CollectFacingSegments(perimeter, totalSegments, roomTypeAtCell, roomSettings, true);
+            var preferred = IntersectIndices(onSide, eligible);
+            if (preferred.Count > 0)
+                return preferred;
+
+            var nonBlocking = CollectFacingSegments(perimeter, totalSegments, roomTypeAtCell, roomSettings, false);
+            preferred = IntersectIndices(onSide, nonBlocking);
+            return preferred.Count > 0 ? preferred : onSide;
+        }
+
+        private static HashSet<int> IntersectIndices(HashSet<int> left, HashSet<int> right)
+        {
+            var result = new HashSet<int>();
+            foreach (var value in left)
+                if (right.Contains(value))
+                    result.Add(value);
+            return result;
+        }
+
+        private static float NormalizeQuarterTurn(float yaw)
+        {
+            yaw = ((yaw % 360f) + 360f) % 360f;
+            return Mathf.Round(yaw / 90f) * 90f % 360f;
+        }
+
         /// <summary>Renders each candidate segment with the cell and room the picker resolved for it.</summary>
         private static string DescribeSegments(
             HashSet<int> indices, List<WallSegment> perimeter, RoomType?[,] roomTypeAtCell)
@@ -618,6 +739,7 @@ namespace Zombera.Editor
         {
             roomTypeAtCell = BuildRoomCellLookupForDoors(plan);
             if (roomTypeAtCell == null) return null;
+            HideGroundStairCells(plan, roomTypeAtCell);
 
             // The perimeter is built for the SAME grid the lookup was built for, and for the same grid the
             // caller counted its segments against. These used to be derived independently — the lookup from
@@ -625,6 +747,27 @@ namespace Zombera.Editor
             // index mean a different cell and put the front door in a bathroom.
             var perimeter = BuildPerimeterSegments(gridWidth, gridDepth, 0f, Vector3.zero);
             return perimeter.Count >= totalSegments ? perimeter : null;
+        }
+
+        /// <summary>
+        ///     Clears the ground-floor stair cell and the cell at its foot from the door lookup, so no front door
+        ///     opens onto them. A cleared cell reads as "no room", which the picker already skips.
+        /// </summary>
+        private static void HideGroundStairCells(GenerationPlan plan, RoomType?[,] roomTypeAtCell)
+        {
+            var gridW = roomTypeAtCell.GetLength(0);
+            var gridD = roomTypeAtCell.GetLength(1);
+
+            foreach (var tr in plan.StairTransitions)
+            {
+                if (tr.LowerLevel != 0) continue;
+
+                if (tr.Ix >= 0 && tr.Ix < gridW && tr.Iz >= 0 && tr.Iz < gridD)
+                    roomTypeAtCell[tr.Ix, tr.Iz] = null;
+
+                if (TryGetForwardNeighborCell(tr.Ix, tr.Iz, tr.RotationY, gridW, gridD, out var fx, out var fz))
+                    roomTypeAtCell[fx, fz] = null;
+            }
         }
 
         /// <summary>
@@ -899,6 +1042,7 @@ namespace Zombera.Editor
             if (flat.Count == 0)
             {
                 var guids = AssetDatabase.FindAssets("t:RoofTypeConfig", new[] { CommercialRoofTypesFolder });
+                System.Array.Sort(guids, System.StringComparer.Ordinal);
                 foreach (var guid in guids)
                 {
                     var cfg = AssetDatabase.LoadAssetAtPath<RoofTypeConfig>(AssetDatabase.GUIDToAssetPath(guid));

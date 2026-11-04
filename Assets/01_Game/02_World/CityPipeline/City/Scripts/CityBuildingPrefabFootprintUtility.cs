@@ -39,6 +39,12 @@ namespace Zombera.World.City
             if (prefab == null)
                 return false;
 
+            // Pinned houses answer here, before the cache and before any hierarchy walk. A name
+            // with no pin (non-modular kits, new prefabs) falls through and measures exactly as
+            // it always did, so no caller needs to know the table exists.
+            if (HousePlacementPins.TryApplyFootprint(prefab, out info))
+                return true;
+
             if (FootprintCache.TryGetValue(prefab, out info))
                 return info.IsValid;
 
@@ -56,6 +62,14 @@ namespace Zombera.World.City
 
             return measured;
         }
+
+        /// <summary>
+        ///     The hierarchy measure the pins were captured with: renderer localBounds X/Z extents only.
+        ///     Exposed for parity so its live side can use the same rect the pin table stores; the cache
+        ///     and the placement path are untouched.
+        /// </summary>
+        internal static bool TryMeasureHierarchyFootprint(GameObject prefab, out BuildingFootprintInfo info) =>
+            TryMeasureFromHierarchy(prefab, out info);
 
         public static Vector3 ResolveRootPosition(Vector3 footprintCenter, Quaternion rotation, Vector2 centerOffsetXZ)
         {
@@ -76,14 +90,23 @@ namespace Zombera.World.City
         ///     store-lot placement so catalog pieces fill the lot (wall-to-wall with
         ///     neighbours) without visible distortion.
         /// </summary>
-        public static bool TryScaleInstanceToLotRect(GameObject instance, Rect lotRect, out Rect placedBounds)
+        public static bool TryScaleInstanceToLotRect(GameObject instance, Rect lotRect, out Rect placedBounds) =>
+            TryScaleInstanceToLotRect(instance, null, lotRect, out placedBounds);
+
+        /// <summary>
+        ///     Pin-aware overload: <paramref name="sourcePrefabForPin" /> names the catalog source, while
+        ///     the instance name still chooses source vs proxy. Unpinned pieces fall through to live
+        ///     renderer measurement inside <see cref="TryMeasurePlacedBoundsXZ" />.
+        /// </summary>
+        public static bool TryScaleInstanceToLotRect(
+            GameObject instance, GameObject sourcePrefabForPin, Rect lotRect, out Rect placedBounds)
         {
             placedBounds = default;
             if (instance == null || lotRect.width < 0.5f || lotRect.height < 0.5f)
                 return false;
 
 #if UNITY_EDITOR
-            if (!TryMeasureWorldBoundsXZ(instance, out var bounds) ||
+            if (!TryMeasurePlacedBoundsXZ(instance, sourcePrefabForPin, out var bounds) ||
                 bounds.width < 0.05f || bounds.height < 0.05f)
                 return false;
 
@@ -108,7 +131,7 @@ namespace Zombera.World.City
 
             instance.transform.localScale = scale;
 
-            if (!TryMeasureWorldBoundsXZ(instance, out placedBounds))
+            if (!TryMeasurePlacedBoundsXZ(instance, sourcePrefabForPin, out placedBounds))
                 return false;
 
             var delta = new Vector3(
@@ -116,7 +139,7 @@ namespace Zombera.World.City
                 0f,
                 lotRect.center.y - placedBounds.center.y);
             instance.transform.position += delta;
-            return TryMeasureWorldBoundsXZ(instance, out placedBounds);
+            return TryMeasurePlacedBoundsXZ(instance, sourcePrefabForPin, out placedBounds);
 #else
             return false;
 #endif
@@ -151,6 +174,46 @@ namespace Zombera.World.City
         }
 
 #if UNITY_EDITOR
+        /// <summary>
+        ///     The single placement-time bounds reader. A pinned house (source or proxy) answers from the
+        ///     pin rectangle pushed through the instance's actual local-to-world XZ affine, so a roof
+        ///     overhang added by regeneration cannot move the house. No pin measures live exactly as
+        ///     before.
+        /// </summary>
+        public static bool TryMeasurePlacedBoundsXZ(
+            GameObject instance, GameObject sourcePrefabForPin, out Rect boundsXZ)
+        {
+            boundsXZ = default;
+            if (instance == null)
+                return false;
+
+            if (HousePlacementPins.TryGetPlacedFootprint(instance, sourcePrefabForPin, out var info))
+            {
+                var matrix = instance.transform.localToWorldMatrix;
+                if (Zombera.Interiors.HousePlacementPinBoundsXZ.TryCompute(
+                        info.WidthMeters,
+                        info.DepthMeters,
+                        info.CenterOffsetXZ.x,
+                        info.CenterOffsetXZ.y,
+                        matrix.m00,
+                        matrix.m02,
+                        matrix.m03,
+                        matrix.m20,
+                        matrix.m22,
+                        matrix.m23,
+                        out var minX,
+                        out var minZ,
+                        out var maxX,
+                        out var maxZ))
+                {
+                    boundsXZ = Rect.MinMaxRect(minX, minZ, maxX, maxZ);
+                    return boundsXZ.width > 0.01f && boundsXZ.height > 0.01f;
+                }
+            }
+
+            return TryMeasureWorldBoundsXZ(instance, out boundsXZ);
+        }
+
         public static bool TryMeasureWorldBoundsXZ(GameObject instance, out Rect boundsXZ)
         {
             boundsXZ = default;
@@ -186,9 +249,12 @@ namespace Zombera.World.City
         {
             info = BuildingFootprintInfo.Invalid;
             GameObject instance = null;
+            // A preview scene, not the active scene: capture and any other measurement must not dirty
+            // World/Boot/World_Gen even for a prefab whose hierarchy cannot be measured in place.
+            var preview = UnityEditor.SceneManagement.EditorSceneManager.NewPreviewScene();
             try
             {
-                instance = PrefabUtility.InstantiatePrefab(prefab) as GameObject;
+                instance = PrefabUtility.InstantiatePrefab(prefab, preview) as GameObject;
                 if (instance == null)
                     return false;
 
@@ -201,6 +267,7 @@ namespace Zombera.World.City
             {
                 if (instance != null)
                     Object.DestroyImmediate(instance);
+                UnityEditor.SceneManagement.EditorSceneManager.ClosePreviewScene(preview);
             }
         }
 #endif

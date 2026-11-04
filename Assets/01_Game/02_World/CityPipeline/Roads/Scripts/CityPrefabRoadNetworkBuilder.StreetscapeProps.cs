@@ -246,7 +246,8 @@ namespace Zombera.World.Roads
             GameObject lampPrefab)
         {
             return CityStreetLampPlacer.PlaceStreetLampsForAreas(
-                lampsContainer, areasRoot, roads, settings, lampPrefab, ResolveGroundHeight);
+                lampsContainer, areasRoot, roads, settings, lampPrefab, ResolveGroundHeight,
+                EnsurePlacementGrid());
         }
 
         /// <summary>

@@ -1,0 +1,670 @@
+{
+  "schemaVersion": 1,
+  "baseSha": "captured-from-worktree",
+  "captureSource": "unity-editor-capture:2026-11-03T12:11:05.1874310Z",
+  "entries": [
+    {
+      "name": "CityCore_SkyScraper_6x4",
+      "proxyName": "CityCore_SkyScraper_6x4_261e152e_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x4192787D", "value": 18.3088322},
+        "depthMeters": {"hex": "0x41517115", "value": 13.0901079},
+        "centerOffsetX": {"hex": "0x40EFAE15", "value": 7.49000025},
+        "centerOffsetZ": {"hex": "0x4083027E", "value": 4.094054}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4192787D", "value": 18.3088322},
+        "depthMeters": {"hex": "0x41517116", "value": 13.0901089},
+        "centerOffsetX": {"hex": "0x40EFAE15", "value": 7.49000025},
+        "centerOffsetZ": {"hex": "0x4083027E", "value": 4.094054}
+      }
+    },
+    {
+      "name": "Commercial_3x5",
+      "proxyName": "Commercial_3x5_68510331_Proxy",
+      "doorYawDegrees": {"hex": "0x00000000", "value": 0},
+      "source": {
+        "widthMeters": {"hex": "0x4111BB80", "value": 9.108276},
+        "depthMeters": {"hex": "0x4180BC82", "value": 16.0920448},
+        "centerOffsetX": {"hex": "0x40435E69", "value": 3.05263734},
+        "centerOffsetZ": {"hex": "0x40CCF594", "value": 6.404978}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4111BB80", "value": 9.108276},
+        "depthMeters": {"hex": "0x4180BC82", "value": 16.0920448},
+        "centerOffsetX": {"hex": "0x40435E68", "value": 3.052637},
+        "centerOffsetZ": {"hex": "0x40CCF594", "value": 6.404978}
+      }
+    },
+    {
+      "name": "Commercial_3x6",
+      "proxyName": "Commercial_3x6_8de52eb8_Proxy",
+      "doorYawDegrees": {"hex": "0x43870000", "value": 270},
+      "source": {
+        "widthMeters": {"hex": "0x41217904", "value": 10.0920448},
+        "depthMeters": {"hex": "0x4190DDC0", "value": 18.1082764},
+        "centerOffsetX": {"hex": "0x4059EB26", "value": 3.40497732},
+        "centerOffsetZ": {"hex": "0x40F1AF35", "value": 7.55263758}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x41217904", "value": 10.0920448},
+        "depthMeters": {"hex": "0x4190DDC0", "value": 18.1082764},
+        "centerOffsetX": {"hex": "0x4059EB28", "value": 3.4049778},
+        "centerOffsetZ": {"hex": "0x40F1AF34", "value": 7.552637}
+      }
+    },
+    {
+      "name": "Commercial_4x3",
+      "proxyName": "Commercial_4x3_c4f6c5c4_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x41516845", "value": 13.0879564},
+        "depthMeters": {"hex": "0x4111BB80", "value": 9.108276},
+        "centerOffsetX": {"hex": "0x4082F9AD", "value": 4.092978},
+        "centerOffsetZ": {"hex": "0x40435E6A", "value": 3.05263758}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x41516846", "value": 13.0879574},
+        "depthMeters": {"hex": "0x4111BB80", "value": 9.108276},
+        "centerOffsetX": {"hex": "0x4082F9AE", "value": 4.09297848},
+        "centerOffsetZ": {"hex": "0x40435E69", "value": 3.05263734}
+      }
+    },
+    {
+      "name": "Commercial_Clothing_Store_4x4",
+      "proxyName": "Commercial_Clothing_Store_4x4_724dea7b_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x41400C4C", "value": 12.0030022},
+        "depthMeters": {"hex": "0x41516F2E", "value": 13.0896435},
+        "centerOffsetX": {"hex": "0x40900000", "value": 4.5},
+        "centerOffsetZ": {"hex": "0x40830096", "value": 4.09382153}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x41400C4C", "value": 12.0030022},
+        "depthMeters": {"hex": "0x41516F2E", "value": 13.0896435},
+        "centerOffsetX": {"hex": "0x40900000", "value": 4.5},
+        "centerOffsetZ": {"hex": "0x40830096", "value": 4.09382153}
+      }
+    },
+    {
+      "name": "Commercial_Corner_Shop_4x5",
+      "proxyName": "Commercial_Corner_Shop_4x5_e8d065ee_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x41400A3F", "value": 12.0025015},
+        "depthMeters": {"hex": "0x4180A23A", "value": 16.0792122},
+        "centerOffsetX": {"hex": "0x4090020E", "value": 4.500251},
+        "centerOffsetZ": {"hex": "0x40B2D5DC", "value": 5.588606}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4141EB88", "value": 12.1200027},
+        "depthMeters": {"hex": "0x4180A23A", "value": 16.0792122},
+        "centerOffsetX": {"hex": "0x40900000", "value": 4.5},
+        "centerOffsetZ": {"hex": "0x40B2D5DD", "value": 5.58860636}
+      }
+    },
+    {
+      "name": "Commercial_4x6",
+      "proxyName": "Commercial_4x6_51e6c8cf_Proxy",
+      "doorYawDegrees": {"hex": "0x00000000", "value": 0},
+      "source": {
+        "widthMeters": {"hex": "0x41436AB5", "value": 12.2135515},
+        "depthMeters": {"hex": "0x4198BC82", "value": 19.0920448},
+        "centerOffsetX": {"hex": "0x40900001", "value": 4.50000048},
+        "centerOffsetZ": {"hex": "0x40FCF594", "value": 7.904978}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x41436AB5", "value": 12.2135515},
+        "depthMeters": {"hex": "0x4198BC82", "value": 19.0920448},
+        "centerOffsetX": {"hex": "0x40900001", "value": 4.50000048},
+        "centerOffsetZ": {"hex": "0x40FCF594", "value": 7.904978}
+      }
+    },
+    {
+      "name": "Commercial_Kitchen_5x4",
+      "proxyName": "Commercial_Kitchen_5x4_a7ffd0bc_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x41700C4C", "value": 15.0030022},
+        "depthMeters": {"hex": "0x4151708F", "value": 13.08998},
+        "centerOffsetX": {"hex": "0x40C00000", "value": 6},
+        "centerOffsetZ": {"hex": "0x408301F8", "value": 4.09399033}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x41726668", "value": 15.1500015},
+        "depthMeters": {"hex": "0x4151708F", "value": 13.08998},
+        "centerOffsetX": {"hex": "0x40C00000", "value": 6},
+        "centerOffsetZ": {"hex": "0x408301F7", "value": 4.09399}
+      }
+    },
+    {
+      "name": "Commercial_Shop_5x4",
+      "proxyName": "Commercial_Shop_5x4_bed6ea6c_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x41700C4C", "value": 15.0030022},
+        "depthMeters": {"hex": "0x41516F2E", "value": 13.0896435},
+        "centerOffsetX": {"hex": "0x40C00000", "value": 6},
+        "centerOffsetZ": {"hex": "0x40830096", "value": 4.09382153}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x41700C4C", "value": 15.0030022},
+        "depthMeters": {"hex": "0x41516F2E", "value": 13.0896435},
+        "centerOffsetX": {"hex": "0x40C00000", "value": 6},
+        "centerOffsetZ": {"hex": "0x40830096", "value": 4.09382153}
+      }
+    },
+    {
+      "name": "Commercial_6x3",
+      "proxyName": "Commercial_6x3_5c93c657_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x4198BC83", "value": 19.0920467},
+        "depthMeters": {"hex": "0x41136AB4", "value": 9.213551},
+        "centerOffsetX": {"hex": "0x40E30A6E", "value": 7.095023},
+        "centerOffsetZ": {"hex": "0x40400000", "value": 3}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4198BC83", "value": 19.0920467},
+        "depthMeters": {"hex": "0x41136AB4", "value": 9.213551},
+        "centerOffsetX": {"hex": "0x40E30A6E", "value": 7.095023},
+        "centerOffsetZ": {"hex": "0x40400000", "value": 3}
+      }
+    },
+    {
+      "name": "Commercial_6x3_2",
+      "proxyName": "Commercial_6x3_2_6fff2815_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x4190DDC0", "value": 18.1082764},
+        "depthMeters": {"hex": "0x41217904", "value": 10.0920448},
+        "centerOffsetX": {"hex": "0x40EE50CC", "value": 7.447363},
+        "centerOffsetZ": {"hex": "0x402614D9", "value": 2.59502244}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4190DDC0", "value": 18.1082764},
+        "depthMeters": {"hex": "0x41217904", "value": 10.0920448},
+        "centerOffsetX": {"hex": "0x40EE50CC", "value": 7.447363},
+        "centerOffsetZ": {"hex": "0x402614D8", "value": 2.5950222}
+      }
+    },
+    {
+      "name": "Hospital_1_Bedroom_21x4",
+      "proxyName": "Hospital_1_Bedroom_21x4_691aa020_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x42801D95", "value": 64.05778},
+        "depthMeters": {"hex": "0x4143EE9E", "value": 12.2457561},
+        "centerOffsetX": {"hex": "0x41EC9F84", "value": 29.5778885},
+        "centerOffsetZ": {"hex": "0x408F7C18", "value": 4.483898}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x42801D95", "value": 64.05778},
+        "depthMeters": {"hex": "0x4143EE9D", "value": 12.2457552},
+        "centerOffsetX": {"hex": "0x41EC9F84", "value": 29.5778885},
+        "centerOffsetZ": {"hex": "0x408F7C17", "value": 4.48389769}
+      }
+    },
+    {
+      "name": "Industrial_Shed_10x7",
+      "proxyName": "Industrial_Shed_10x7_d4e9682b_Proxy",
+      "doorYawDegrees": {"hex": "0x00000000", "value": 0},
+      "source": {
+        "widthMeters": {"hex": "0x41F1FB8A", "value": 30.2478218},
+        "depthMeters": {"hex": "0x41B07653", "value": 22.0577755},
+        "centerOffsetX": {"hex": "0x41584630", "value": 13.5171356},
+        "centerOffsetZ": {"hex": "0x4116C0F9", "value": 9.422112}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x41F1FB8A", "value": 30.2478218},
+        "depthMeters": {"hex": "0x41B07653", "value": 22.0577755},
+        "centerOffsetX": {"hex": "0x41584630", "value": 13.5171356},
+        "centerOffsetZ": {"hex": "0x4116C0F9", "value": 9.422112}
+      }
+    },
+    {
+      "name": "Industrial_Shed_5x3",
+      "proxyName": "Industrial_Shed_5x3_b1e9e974_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x41736AB5", "value": 15.2135515},
+        "depthMeters": {"hex": "0x4120ECA6", "value": 10.0577755},
+        "centerOffsetX": {"hex": "0x40C00001", "value": 6.00000048},
+        "centerOffsetZ": {"hex": "0x4024FC1D", "value": 2.57788777}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x41736AB5", "value": 15.2135515},
+        "depthMeters": {"hex": "0x4120ECA6", "value": 10.0577755},
+        "centerOffsetX": {"hex": "0x40C00001", "value": 6.00000048},
+        "centerOffsetZ": {"hex": "0x4024FC1C", "value": 2.57788754}
+      }
+    },
+    {
+      "name": "Industrial_Shed_5x9",
+      "proxyName": "Industrial_Shed_5x9_9ab79080_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x4180D7E4", "value": 16.1054153},
+        "depthMeters": {"hex": "0x41DAA3D6", "value": 27.329998},
+        "centerOffsetX": {"hex": "0x40B34130", "value": 5.60170746},
+        "centerOffsetZ": {"hex": "0x41400000", "value": 12}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4180D7E4", "value": 16.1054153},
+        "depthMeters": {"hex": "0x41DAA3D6", "value": 27.329998},
+        "centerOffsetX": {"hex": "0x40B34131", "value": 5.601708},
+        "centerOffsetZ": {"hex": "0x41400000", "value": 12}
+      }
+    },
+    {
+      "name": "Industrial_Shed_6x3",
+      "proxyName": "Industrial_Shed_6x3_5f86fd89_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x41987653", "value": 19.0577755},
+        "depthMeters": {"hex": "0x411247DE", "value": 9.142546},
+        "centerOffsetX": {"hex": "0x40E27E0E", "value": 7.07788754},
+        "centerOffsetZ": {"hex": "0x403B88DC", "value": 2.93022823}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x41987653", "value": 19.0577755},
+        "depthMeters": {"hex": "0x411247DE", "value": 9.142546},
+        "centerOffsetX": {"hex": "0x40E27E0E", "value": 7.07788754},
+        "centerOffsetZ": {"hex": "0x403B88DC", "value": 2.93022823}
+      }
+    },
+    {
+      "name": "Industrial_Shed_8x10",
+      "proxyName": "Industrial_Shed_8x10_7b9648f8_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x41C2787D", "value": 24.3088322},
+        "depthMeters": {"hex": "0x41F8ED91", "value": 31.116},
+        "centerOffsetX": {"hex": "0x41280000", "value": 10.5},
+        "centerOffsetZ": {"hex": "0x4151B645", "value": 13.1069994}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x41C2787E", "value": 24.3088341},
+        "depthMeters": {"hex": "0x41F8ED91", "value": 31.116},
+        "centerOffsetX": {"hex": "0x41280000", "value": 10.5},
+        "centerOffsetZ": {"hex": "0x4151B645", "value": 13.1069994}
+      }
+    },
+    {
+      "name": "Residential_1_Bedroom_2x4",
+      "proxyName": "Residential_1_Bedroom_2x4_1aaab9a3_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x40E3B647", "value": 7.11600065},
+        "depthMeters": {"hex": "0x41403C16", "value": 12.0146694},
+        "centerOffsetX": {"hex": "0x3F8DB22E", "value": 1.10700011},
+        "centerOffsetZ": {"hex": "0x40900000", "value": 4.5}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x40E3B647", "value": 7.11600065},
+        "depthMeters": {"hex": "0x4142DC63", "value": 12.1788054},
+        "centerOffsetX": {"hex": "0x3F8DB22E", "value": 1.10700011},
+        "centerOffsetZ": {"hex": "0x40900001", "value": 4.50000048}
+      }
+    },
+    {
+      "name": "Residential_1_Bedroom_3x3",
+      "proxyName": "Residential_1_Bedroom_3x3_519ef25f_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x412186D3", "value": 10.0954161},
+        "depthMeters": {"hex": "0x411170A4", "value": 9.09},
+        "centerOffsetX": {"hex": "0x40263076", "value": 2.59670782},
+        "centerOffsetZ": {"hex": "0x40400000", "value": 3}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x412186D3", "value": 10.0954161},
+        "depthMeters": {"hex": "0x411170A4", "value": 9.09},
+        "centerOffsetX": {"hex": "0x40263076", "value": 2.59670782},
+        "centerOffsetZ": {"hex": "0x40400000", "value": 3}
+      }
+    },
+    {
+      "name": "Residential_1_Bedroom_3x4",
+      "proxyName": "Residential_1_Bedroom_3x4_f1009b3a_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x4121AFC8", "value": 10.1054153},
+        "depthMeters": {"hex": "0x414547AE", "value": 12.33},
+        "centerOffsetX": {"hex": "0x40268260", "value": 2.60170746},
+        "centerOffsetZ": {"hex": "0x40900000", "value": 4.5}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4121AFC8", "value": 10.1054153},
+        "depthMeters": {"hex": "0x414547AE", "value": 12.33},
+        "centerOffsetX": {"hex": "0x40268261", "value": 2.6017077},
+        "centerOffsetZ": {"hex": "0x40900000", "value": 4.5}
+      }
+    },
+    {
+      "name": "Residential_1_Bedroom_3x4_2",
+      "proxyName": "Residential_1_Bedroom_3x4_2_ee6440d8_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x4121DB24", "value": 10.1160011},
+        "depthMeters": {"hex": "0x4143F712", "value": 12.24782},
+        "centerOffsetX": {"hex": "0x4026D918", "value": 2.60700035},
+        "centerOffsetZ": {"hex": "0x40908C5E", "value": 4.51713467}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4121DB24", "value": 10.1160011},
+        "depthMeters": {"hex": "0x4143F712", "value": 12.24782},
+        "centerOffsetX": {"hex": "0x4026D917", "value": 2.607},
+        "centerOffsetZ": {"hex": "0x40908C5E", "value": 4.51713467}
+      }
+    },
+    {
+      "name": "Residential_2_Floor_House_4x4",
+      "proxyName": "Residential_2_Floor_House_4x4_2798c658_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x415186D3", "value": 13.0954161},
+        "depthMeters": {"hex": "0x41425FC4", "value": 12.14838},
+        "centerOffsetX": {"hex": "0x4083183B", "value": 4.096708},
+        "centerOffsetZ": {"hex": "0x409223AE", "value": 4.56685543}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x415186D3", "value": 13.0954161},
+        "depthMeters": {"hex": "0x41425FC3", "value": 12.1483793},
+        "centerOffsetX": {"hex": "0x4083183B", "value": 4.096708},
+        "centerOffsetZ": {"hex": "0x409223AD", "value": 4.566855}
+      }
+    },
+    {
+      "name": "Residential_2_Floor_House_4x4_2",
+      "proxyName": "Residential_2_Floor_House_4x4_2_01aeb37b_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x4151AFC9", "value": 13.1054163},
+        "depthMeters": {"hex": "0x414547AE", "value": 12.33},
+        "centerOffsetX": {"hex": "0x40834131", "value": 4.101708},
+        "centerOffsetZ": {"hex": "0x40900000", "value": 4.5}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4151AFC9", "value": 13.1054163},
+        "depthMeters": {"hex": "0x414547AE", "value": 12.33},
+        "centerOffsetX": {"hex": "0x40834131", "value": 4.101708},
+        "centerOffsetZ": {"hex": "0x40900000", "value": 4.5}
+      }
+    },
+    {
+      "name": "Residential_2_Floor_House_4x4_3",
+      "proxyName": "Residential_2_Floor_House_4x4_3_671ad712_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x4144F0FA", "value": 12.3088322},
+        "depthMeters": {"hex": "0x4150ECA7", "value": 13.0577765},
+        "centerOffsetX": {"hex": "0x408FAE15", "value": 4.49000025},
+        "centerOffsetZ": {"hex": "0x40827E10", "value": 4.07788849}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4144F0FA", "value": 12.3088322},
+        "depthMeters": {"hex": "0x4150ECA6", "value": 13.0577755},
+        "centerOffsetX": {"hex": "0x408FAE14", "value": 4.49},
+        "centerOffsetZ": {"hex": "0x40827E0E", "value": 4.07788754}
+      }
+    },
+    {
+      "name": "Residential_2_Floor_House_4x4_4",
+      "proxyName": "Residential_2_Floor_House_4x4_4_23692ec5_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x4150ECA7", "value": 13.0577765},
+        "depthMeters": {"hex": "0x41436AB5", "value": 12.2135515},
+        "centerOffsetX": {"hex": "0x40827E0F", "value": 4.077888},
+        "centerOffsetZ": {"hex": "0x40900001", "value": 4.50000048}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4150ECA7", "value": 13.0577765},
+        "depthMeters": {"hex": "0x41436AB4", "value": 12.2135506},
+        "centerOffsetX": {"hex": "0x40827E0F", "value": 4.077888},
+        "centerOffsetZ": {"hex": "0x40900000", "value": 4.5}
+      }
+    },
+    {
+      "name": "Residential_2_Floor_House_4x4_5",
+      "proxyName": "Residential_2_Floor_House_4x4_5_28c84a27_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x4151AFC9", "value": 13.1054163},
+        "depthMeters": {"hex": "0x414547AE", "value": 12.33},
+        "centerOffsetX": {"hex": "0x40834131", "value": 4.101708},
+        "centerOffsetZ": {"hex": "0x40900000", "value": 4.5}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4151AFC9", "value": 13.1054163},
+        "depthMeters": {"hex": "0x414547AE", "value": 12.33},
+        "centerOffsetX": {"hex": "0x40834131", "value": 4.101708},
+        "centerOffsetZ": {"hex": "0x40900000", "value": 4.5}
+      }
+    },
+    {
+      "name": "Residential_2_Floor_House_4x4_6",
+      "proxyName": "Residential_2_Floor_House_4x4_6_ccc57530_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x4144F0FA", "value": 12.3088322},
+        "depthMeters": {"hex": "0x4150ECA7", "value": 13.0577765},
+        "centerOffsetX": {"hex": "0x408FAE15", "value": 4.49000025},
+        "centerOffsetZ": {"hex": "0x40827E10", "value": 4.07788849}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4144F0FA", "value": 12.3088322},
+        "depthMeters": {"hex": "0x4150ECA6", "value": 13.0577755},
+        "centerOffsetX": {"hex": "0x408FAE14", "value": 4.49},
+        "centerOffsetZ": {"hex": "0x40827E0E", "value": 4.07788754}
+      }
+    },
+    {
+      "name": "Residential_1_Bedroom_4x5",
+      "proxyName": "Residential_1_Bedroom_4x5_f40d9370_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x4143F713", "value": 12.2478209},
+        "depthMeters": {"hex": "0x41807653", "value": 16.0577755},
+        "centerOffsetX": {"hex": "0x408F73A2", "value": 4.48286533},
+        "centerOffsetZ": {"hex": "0x40B27E0E", "value": 5.57788754}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4143F713", "value": 12.2478209},
+        "depthMeters": {"hex": "0x41807653", "value": 16.0577755},
+        "centerOffsetX": {"hex": "0x408F73A3", "value": 4.482866},
+        "centerOffsetZ": {"hex": "0x40B27E0E", "value": 5.57788754}
+      }
+    },
+    {
+      "name": "Residential_1_Bedroom_4x6",
+      "proxyName": "Residential_1_Bedroom_4x6_53d18d8f_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x4150ECA7", "value": 13.0577765},
+        "depthMeters": {"hex": "0x4191F74F", "value": 18.2457561},
+        "centerOffsetX": {"hex": "0x40827E0F", "value": 4.077888},
+        "centerOffsetZ": {"hex": "0x40EF7C18", "value": 7.483898}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4150ECA7", "value": 13.0577765},
+        "depthMeters": {"hex": "0x4191F74E", "value": 18.2457542},
+        "centerOffsetX": {"hex": "0x40827E0F", "value": 4.077888},
+        "centerOffsetZ": {"hex": "0x40EF7C17", "value": 7.48389769}
+      }
+    },
+    {
+      "name": "Residential_2_Floor_House_5x4",
+      "proxyName": "Residential_2_Floor_House_5x4_d46a5b86_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x4180D7E4", "value": 16.1054153},
+        "depthMeters": {"hex": "0x414547AE", "value": 12.33},
+        "centerOffsetX": {"hex": "0x40B34130", "value": 5.60170746},
+        "centerOffsetZ": {"hex": "0x40900000", "value": 4.5}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4180D7E4", "value": 16.1054153},
+        "depthMeters": {"hex": "0x414547AE", "value": 12.33},
+        "centerOffsetX": {"hex": "0x40B34131", "value": 5.601708},
+        "centerOffsetZ": {"hex": "0x40900000", "value": 4.5}
+      }
+    },
+    {
+      "name": "Residential_2_Floor_House_5x4_2",
+      "proxyName": "Residential_2_Floor_House_5x4_2_5b8cde1e_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x41736AB5", "value": 15.2135515},
+        "depthMeters": {"hex": "0x4150ECA7", "value": 13.0577765},
+        "centerOffsetX": {"hex": "0x40C00001", "value": 6.00000048},
+        "centerOffsetZ": {"hex": "0x40827E10", "value": 4.07788849}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x41736AB5", "value": 15.2135515},
+        "depthMeters": {"hex": "0x4150ECA6", "value": 13.0577755},
+        "centerOffsetX": {"hex": "0x40C00001", "value": 6.00000048},
+        "centerOffsetZ": {"hex": "0x40827E0E", "value": 4.07788754}
+      }
+    },
+    {
+      "name": "Residential_1_Bedroom_6x3",
+      "proxyName": "Residential_1_Bedroom_6x3_933fe2dc_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x4198C36A", "value": 19.095417},
+        "depthMeters": {"hex": "0x4113EE9D", "value": 9.245755},
+        "centerOffsetX": {"hex": "0x40E3183C", "value": 7.0967083},
+        "centerOffsetZ": {"hex": "0x403EF82E", "value": 2.98389769}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4198C36A", "value": 19.095417},
+        "depthMeters": {"hex": "0x4113EE9D", "value": 9.245755},
+        "centerOffsetX": {"hex": "0x40E3183C", "value": 7.0967083},
+        "centerOffsetZ": {"hex": "0x403EF82E", "value": 2.98389769}
+      }
+    },
+    {
+      "name": "Residential_1_Bedroom_6x4",
+      "proxyName": "Residential_1_Bedroom_6x4_c4a61a63_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x4198ED92", "value": 19.1160011},
+        "depthMeters": {"hex": "0x4143EE9D", "value": 12.2457552},
+        "centerOffsetX": {"hex": "0x40E36C8C", "value": 7.10700035},
+        "centerOffsetZ": {"hex": "0x409083E9", "value": 4.51610231}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4198ED92", "value": 19.1160011},
+        "depthMeters": {"hex": "0x4143EE9D", "value": 12.2457552},
+        "centerOffsetX": {"hex": "0x40E36C8C", "value": 7.10700035},
+        "centerOffsetZ": {"hex": "0x409083E9", "value": 4.51610231}
+      }
+    },
+    {
+      "name": "Residential_1_Bedroom_6x4_2",
+      "proxyName": "Residential_1_Bedroom_6x4_2_fbaf32e1_Proxy",
+      "doorYawDegrees": {"hex": "0x00000000", "value": 0},
+      "source": {
+        "widthMeters": {"hex": "0x4192787D", "value": 18.3088322},
+        "depthMeters": {"hex": "0x4151DB23", "value": 13.116},
+        "centerOffsetX": {"hex": "0x40F00000", "value": 7.5},
+        "centerOffsetZ": {"hex": "0x409C9375", "value": 4.893}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4192787E", "value": 18.3088341},
+        "depthMeters": {"hex": "0x4151DB23", "value": 13.116},
+        "centerOffsetX": {"hex": "0x40F00001", "value": 7.50000048},
+        "centerOffsetZ": {"hex": "0x409C9375", "value": 4.893}
+      }
+    },
+    {
+      "name": "Residential_2_Floor_House_6x4",
+      "proxyName": "Residential_2_Floor_House_6x4_badb3dff_Proxy",
+      "doorYawDegrees": {"hex": "0x42B40000", "value": 90},
+      "source": {
+        "widthMeters": {"hex": "0x41987653", "value": 19.0577755},
+        "depthMeters": {"hex": "0x4143F713", "value": 12.2478209},
+        "centerOffsetX": {"hex": "0x40E27E0E", "value": 7.07788754},
+        "centerOffsetZ": {"hex": "0x40908C5F", "value": 4.517135}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x41987653", "value": 19.0577755},
+        "depthMeters": {"hex": "0x4143F712", "value": 12.24782},
+        "centerOffsetX": {"hex": "0x40E27E0E", "value": 7.07788754},
+        "centerOffsetZ": {"hex": "0x40908C5E", "value": 4.51713467}
+      }
+    },
+    {
+      "name": "Residential_2_Floor_House_6x4_2",
+      "proxyName": "Residential_2_Floor_House_6x4_2_a122c129_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x4192787D", "value": 18.3088322},
+        "depthMeters": {"hex": "0x4151DB23", "value": 13.116},
+        "centerOffsetX": {"hex": "0x40F00000", "value": 7.5},
+        "centerOffsetZ": {"hex": "0x40836C8C", "value": 4.10700035}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4192787E", "value": 18.3088341},
+        "depthMeters": {"hex": "0x4151DB23", "value": 13.116},
+        "centerOffsetX": {"hex": "0x40F00001", "value": 7.50000048},
+        "centerOffsetZ": {"hex": "0x40836C8B", "value": 4.107}
+      }
+    },
+    {
+      "name": "Residential_1_Bedroom_6x5",
+      "proxyName": "Residential_1_Bedroom_6x5_4f372be8_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x4192787D", "value": 18.3088322},
+        "depthMeters": {"hex": "0x41807653", "value": 16.0577755},
+        "centerOffsetX": {"hex": "0x40EFAE15", "value": 7.49000025},
+        "centerOffsetZ": {"hex": "0x40B27E0E", "value": 5.57788754}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4192787D", "value": 18.3088322},
+        "depthMeters": {"hex": "0x41807653", "value": 16.0577755},
+        "centerOffsetX": {"hex": "0x40EFAE15", "value": 7.49000025},
+        "centerOffsetZ": {"hex": "0x40B27E0E", "value": 5.57788754}
+      }
+    },
+    {
+      "name": "Residential_1_Bedroom_6x5_2",
+      "proxyName": "Residential_1_Bedroom_6x5_2_3aa5ad07_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x4192787D", "value": 18.3088322},
+        "depthMeters": {"hex": "0x4180ED91", "value": 16.116},
+        "centerOffsetX": {"hex": "0x40F00000", "value": 7.5},
+        "centerOffsetZ": {"hex": "0x40B36C8A", "value": 5.6069994}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4192787E", "value": 18.3088341},
+        "depthMeters": {"hex": "0x4180ED91", "value": 16.116},
+        "centerOffsetX": {"hex": "0x40F00001", "value": 7.50000048},
+        "centerOffsetZ": {"hex": "0x40B36C8B", "value": 5.607}
+      }
+    },
+    {
+      "name": "Residential_1_Bedroom_6x6",
+      "proxyName": "Residential_1_Bedroom_6x6_05574b8f_Proxy",
+      "doorYawDegrees": {"hex": "0x43340000", "value": 180},
+      "source": {
+        "widthMeters": {"hex": "0x4192787D", "value": 18.3088322},
+        "depthMeters": {"hex": "0x4198ED92", "value": 19.1160011},
+        "centerOffsetX": {"hex": "0x40F00000", "value": 7.5},
+        "centerOffsetZ": {"hex": "0x40E36C8C", "value": 7.10700035}
+      },
+      "proxy": {
+        "widthMeters": {"hex": "0x4192787E", "value": 18.3088341},
+        "depthMeters": {"hex": "0x4198ED92", "value": 19.1160011},
+        "centerOffsetX": {"hex": "0x40F00001", "value": 7.50000048},
+        "centerOffsetZ": {"hex": "0x40E36C8C", "value": 7.10700035}
+      }
+    }
+  ]
+}

@@ -28,6 +28,9 @@ namespace Zombera.Editor
             internal int SkippedNavDoorway;
             internal int SkippedNavStorey;
             internal int SkippedNavSize;
+            internal int SkippedNavWallMounted;
+            internal int SkippedNavContained;
+            internal int SkippedNavSealing;
 
             internal void Add(in PropBlockerStats other)
             {
@@ -40,6 +43,9 @@ namespace Zombera.Editor
                 SkippedNavDoorway += other.SkippedNavDoorway;
                 SkippedNavStorey += other.SkippedNavStorey;
                 SkippedNavSize += other.SkippedNavSize;
+                SkippedNavWallMounted += other.SkippedNavWallMounted;
+                SkippedNavContained += other.SkippedNavContained;
+                SkippedNavSealing += other.SkippedNavSealing;
             }
         }
 
@@ -58,25 +64,24 @@ namespace Zombera.Editor
             var stats = default(PropBlockerStats);
             var root = houseRoot.transform;
             var tags = houseRoot.GetComponentsInChildren<HousePropTag>(true);
+            var candidates = new List<NavBlockerCandidate>(tags.Length);
             for (var i = 0; i < tags.Length; i++)
             {
                 var tag = tags[i];
                 if (tag == null) continue;
 
                 stats.Props++;
-                ApplyPropBlocker(context, root, tag.gameObject, clearances, ref stats);
+                ApplyPropCollider(tag.gameObject, ref stats);
+                if (TryCreateNavCandidate(context, root, tag.gameObject, clearances, out var candidate))
+                    candidates.Add(candidate);
             }
 
+            RunNavBlockerPass(context, candidates, ref stats);
             _propBlockerBatch.Add(in stats);
             Debug.Log("[Modular Building] prop blockers " + FormatPropBlockerColumns(in stats));
         }
 
-        private static void ApplyPropBlocker(
-            GenerationContext context,
-            Transform houseRoot,
-            GameObject prop,
-            PropBlockerRect[] clearances,
-            ref PropBlockerStats stats)
+        private static void ApplyPropCollider(GameObject prop, ref PropBlockerStats stats)
         {
             var hasRenderer = TryMeasureRootLocalBounds(prop.transform, out var localBounds);
             var facts = new PropBlockerFacts(
@@ -98,57 +103,6 @@ namespace Zombera.Editor
                     stats.Added++;
                     break;
             }
-
-            // Independent of the Default-layer box above: the proxy strips EVERY collider, including one a
-            // leased prop already carried, so an already-blocked source prop still needs its NavMesh marker.
-            ApplyNavBlocker(context, houseRoot, prop, localBounds, hasRenderer, clearances, ref stats);
-        }
-
-        private static void ApplyNavBlocker(
-            GenerationContext context,
-            Transform houseRoot,
-            GameObject prop,
-            Bounds localBounds,
-            bool hasRenderer,
-            PropBlockerRect[] clearances,
-            ref PropBlockerStats stats)
-        {
-            if (!hasRenderer) return;
-
-            var storey = ResolvePropStorey(context, houseRoot, prop.transform);
-            MeasureNavFootprint(prop.transform, houseRoot, in localBounds,
-                out var footprint, out var sizeX, out var sizeY, out var sizeZ);
-
-            var facts = new PropNavBlockerFacts(
-                hasRenderer, storey, sizeX, sizeY, sizeZ,
-                footprint.Grow(PropBlockerRules.AgentRadiusMeters), clearances);
-
-            switch (PropBlockerRules.DecideNavBlocker(in facts))
-            {
-                case PropNavBlockerAction.SkipStorey:
-                    stats.SkippedNavStorey++;
-                    break;
-                case PropNavBlockerAction.SkipSize:
-                    stats.SkippedNavSize++;
-                    break;
-                case PropNavBlockerAction.SkipClearance:
-                    // Doorways and stairs share this bucket: both are "the agent must walk through here".
-                    stats.SkippedNavDoorway++;
-                    break;
-                case PropNavBlockerAction.AddBlocker:
-                    MarkNavBlocker(prop, localBounds);
-                    stats.NavBlockers++;
-                    break;
-            }
-        }
-
-        private static void MarkNavBlocker(GameObject prop, in Bounds localBounds)
-        {
-            var marker = prop.GetComponent<PropNavBlocker>();
-            if (marker == null)
-                marker = prop.AddComponent<PropNavBlocker>();
-
-            marker.SetLocalBounds(localBounds.center, localBounds.size);
         }
 
         /// <summary>
@@ -229,11 +183,11 @@ namespace Zombera.Editor
                     var segment = wallPlan.Segments[s];
                     if (!segment.IsDoor) continue;
 
-                    // A doorway is a whole cell of missing wall (see Joints.cs), so the kit opening is
-                    // CellSize. The clearance is centred on the wall plane and reaches 0.9 m to each side.
+                    // The plan leaves a 1.2 m Door opening between its two side walls; the old CellSize here
+                    // kept the whole 3 m cell clear. Clearance is centred on the wall plane, 0.9 m each side.
                     clearances.Add(PropBlockerRect.DoorClearance(
                         segment.Segment.Position.x, segment.Segment.Position.z,
-                        segment.Segment.Rotation.eulerAngles.y, CellSize));
+                        segment.Segment.Rotation.eulerAngles.y, PropBlockerRules.DoorOpeningWidthMeters));
                 }
             }
         }
@@ -253,7 +207,8 @@ namespace Zombera.Editor
 
                     var center = wall.Segment.Position + origin;
                     clearances.Add(PropBlockerRect.DoorClearance(
-                        center.x, center.z, wall.Segment.Rotation.eulerAngles.y, CellSize));
+                        center.x, center.z, wall.Segment.Rotation.eulerAngles.y,
+                        PropBlockerRules.DoorOpeningWidthMeters));
                 }
             }
         }
@@ -367,7 +322,10 @@ namespace Zombera.Editor
             + " navBlockers=" + stats.NavBlockers
             + " navSkippedDoorway=" + stats.SkippedNavDoorway
             + " navSkippedStorey=" + stats.SkippedNavStorey
-            + " navSkippedSize=" + stats.SkippedNavSize;
+            + " navSkippedSize=" + stats.SkippedNavSize
+            + " navSkippedWallMounted=" + stats.SkippedNavWallMounted
+            + " navSkippedContained=" + stats.SkippedNavContained
+            + " navSkippedSealing=" + stats.SkippedNavSealing;
 
         private static string FormatRegenerateTotals(int total, int ok, int failed, int unmatched) =>
             "totals=" + total + " ok=" + ok + " failed=" + failed + " unmatched=" + unmatched

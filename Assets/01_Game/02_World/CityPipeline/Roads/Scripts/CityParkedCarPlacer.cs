@@ -48,7 +48,8 @@ namespace Zombera.World.Roads
             DistrictLotTerrainLayout terrainLayout,
             CityStreetscapeConfig streetscape,
             Func<Vector2, float> resolveHeight,
-            int layoutSeed)
+            int layoutSeed,
+            StreetPlacementGrid placementGrid = null)
         {
             if (containerRoot == null || areasRoot == null || terrainLayout == null ||
                 streetscape == null || resolveHeight == null)
@@ -65,7 +66,8 @@ namespace Zombera.World.Roads
 
             for (var a = 0; a < areasRoot.childCount; a++)
                 placed += PlaceForArea(areasRoot.GetChild(a), terrainLayout,
-                    streetscape.parkedCarLotChance, prefabs, resolveHeight, container, rng, a);
+                    streetscape.parkedCarLotChance, prefabs, resolveHeight, container, rng, a,
+                    placementGrid);
 
             return placed;
         }
@@ -93,7 +95,8 @@ namespace Zombera.World.Roads
             Func<Vector2, float> resolveHeight,
             Transform container,
             System.Random rng,
-            int areaIndex)
+            int areaIndex,
+            StreetPlacementGrid placementGrid = null)
         {
             var marker = area.GetComponent<CityNamedAreaMarker>();
             if (marker == null || marker.DistrictType != CityDistrictType.Residential)
@@ -116,7 +119,7 @@ namespace Zombera.World.Roads
                     continue;
 
                 if (TryPlaceCarOnLot(lotsRoot.GetChild(l), blockBounds, layout, anchors,
-                        prefabs, resolveHeight, container, rng, areaIndex, l))
+                        prefabs, resolveHeight, container, rng, areaIndex, l, placementGrid))
                     placed++;
             }
 
@@ -184,7 +187,8 @@ namespace Zombera.World.Roads
             Transform container,
             System.Random rng,
             int areaIndex,
-            int lotIndex)
+            int lotIndex,
+            StreetPlacementGrid placementGrid = null)
         {
             var lotRect = ResolveLotRectForGeneration(lot);
             if (lotRect.width < 4f || lotRect.height < 4f)
@@ -202,36 +206,48 @@ namespace Zombera.World.Roads
                     out var driveRect, out var drivewayFace))
                 return false;
 
-            var prefab = prefabs[rng.Next(prefabs.Length)];
+            // P14 keeps P12's draws: the drawn prefab gets P12's pose first (see TryResolveFittedPose).
+            var firstPrefab = rng.Next(prefabs.Length);
+            var prefab = prefabs[firstPrefab];
             if (prefab == null)
                 return false;
 
-            // Park in the middle-to-house half of the driveway, with a little
-            // lateral jitter so the car stays inside the asphalt band.
             var isHorizontal = IsHorizontalFace(drivewayFace);
             var lateralCenter = isHorizontal ? driveRect.center.x : driveRect.center.y;
             var lateralSpan = isHorizontal ? driveRect.width : driveRect.height;
             var lateralJitter = Mathf.Max(0f, (lateralSpan - CarLateralClearanceMeters) * 0.5f);
-            lateralCenter += (float)(rng.NextDouble() * 2.0 - 1.0) * lateralJitter;
+            var lateralOffset = (float)(rng.NextDouble() * 2.0 - 1.0) * lateralJitter;
 
             var deepFrac = 0.45f + (float)rng.NextDouble() * 0.15f;
             var deepCoord = isHorizontal
                 ? Mathf.Lerp(driveRect.yMin, driveRect.yMax, deepFrac)
                 : Mathf.Lerp(driveRect.xMin, driveRect.xMax, deepFrac);
 
-            var pointXZ = isHorizontal
-                ? new Vector2(lateralCenter, deepCoord)
-                : new Vector2(deepCoord, lateralCenter);
+            var drawnPoint = isHorizontal
+                ? new Vector2(lateralCenter + lateralOffset, deepCoord)
+                : new Vector2(deepCoord, lateralCenter + lateralOffset);
 
             var outward = OutwardForFace(drivewayFace);
             var yaw = Mathf.Atan2(outward.x, outward.z) * Mathf.Rad2Deg;
             yaw += (float)(rng.NextDouble() * 6.0 - 3.0);
+
+            var footprints = ResolveFootprints(prefabs);
+            var motorbikes = ResolveMotorbikeFlags(prefabs);
+            if (!TryResolveFittedPose(driveRect, drivewayFace, yaw, drawnPoint, lateralOffset,
+                    footprints, motorbikes, firstPrefab, out var chosenIndex, out var pointXZ))
+                return false;
+
+            prefab = prefabs[chosenIndex];
+            if (placementGrid != null &&
+                !TryReserveCarFootprint(placementGrid, pointXZ, yaw, footprints[chosenIndex]))
+                return false;
 
             var position = new Vector3(pointXZ.x, resolveHeight(pointXZ), pointXZ.y);
             var rotation = Quaternion.Euler(0f, yaw, 0f);
             var instance = UnityEngine.Object.Instantiate(prefab, position, rotation, container);
             instance.name = $"ParkedCar_D{areaIndex}_{lotIndex}";
             CityGeneratedUndo.RegisterChild(instance, "Place Parked Car");
+            AddParkedCarCollider(instance);
             return true;
         }
 

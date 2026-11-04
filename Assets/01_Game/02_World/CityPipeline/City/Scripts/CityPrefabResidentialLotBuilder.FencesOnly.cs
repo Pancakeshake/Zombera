@@ -60,7 +60,8 @@ namespace Zombera.World.City
         ///     Fence-only pass: clears and re-places fences on existing lot GameObjects.
         ///     Uses mesh bounds from lot fill visuals to reconstruct lot rects.
         /// </summary>
-        public static int PlaceFencesOnly(Transform areasRoot, Config config)
+        public static int PlaceFencesOnly(Transform areasRoot, Config config,
+            StreetPlacementGrid placementGrid = null)
         {
             if (areasRoot == null) return 0;
 
@@ -80,7 +81,7 @@ namespace Zombera.World.City
 
             for (var a = 0; a < areasRoot.childCount; a++)
                 fencesPlaced += PlaceFencesForArea(
-                    areasRoot.GetChild(a), config, placedEdges, ref piecesPlaced);
+                    areasRoot.GetChild(a), config, placedEdges, ref piecesPlaced, placementGrid);
 
             EndFenceProxyBake();
             watch.Stop();
@@ -116,7 +117,8 @@ namespace Zombera.World.City
             Transform areaTransform,
             Config config,
             HashSet<string> placedEdges,
-            ref int piecesPlaced)
+            ref int piecesPlaced,
+            StreetPlacementGrid placementGrid = null)
         {
             var marker = areaTransform.GetComponent<CityNamedAreaMarker>();
             if (marker == null) return 0;
@@ -129,7 +131,7 @@ namespace Zombera.World.City
             if (IsPerimeterFencedDistrict(marker.DistrictType))
             {
                 var fenced = PlaceDistrictPerimeterFence(
-                    areaTransform, marker, config, placedEdges, ref piecesPlaced);
+                    areaTransform, marker, config, placedEdges, ref piecesPlaced, placementGrid);
                 // Baked per area, right after the pieces are placed: the generator is the only
                 // place that knows the container is complete.
                 BakeFenceProxy(areaTransform);
@@ -170,7 +172,7 @@ namespace Zombera.World.City
             {
                 var pieces = PlaceFenceForLotChild(
                     lotsContainer.GetChild(l), choice, fenceRoot, block, config,
-                    placedEdges, fenceAllEdges);
+                    placedEdges, fenceAllEdges, placementGrid);
                 piecesPlaced += pieces;
                 if (pieces > 0) placed++;
             }
@@ -203,7 +205,8 @@ namespace Zombera.World.City
             Rect block,
             Config config,
             HashSet<string> placedEdges,
-            bool fenceAllEdges)
+            bool fenceAllEdges,
+            StreetPlacementGrid placementGrid = null)
         {
             // Reconstruct lot rect: try parent mesh first, then fall back
             // to sub-zone children (set by the lot terrain sub-zone pipeline).
@@ -220,7 +223,7 @@ namespace Zombera.World.City
             };
 
             return PlaceFencesForLot(lot, choice, fenceRoot, block,
-                config.FloorVisualHeight, placedEdges, config.Outline, fenceAllEdges);
+                config.FloorVisualHeight, placedEdges, config.Outline, fenceAllEdges, placementGrid);
         }
 #endif
     }

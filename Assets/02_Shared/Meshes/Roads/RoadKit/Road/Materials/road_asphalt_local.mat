@@ -49,8 +49,8 @@ Material:
     - _AntiTileStrength: 0.7
     - _Base2Angle: 27
     - _Base2Scale: 0.61
-    - _CenterLineMode: 0
-    - _CenterLineWidth: 0.14
+    - _CenterLineMode: 2
+    - _CenterLineWidth: 0.12
     - _DashGap: 5
     - _DashLength: 3
     - _DepthOffset: 0
@@ -59,12 +59,12 @@ Material:
     - _DetailTiling: 1.6
     - _EdgeDirtStrength: 0.6
     - _EdgeDirtWidth: 0.9
-    - _EdgeLineInset: 0.35
-    - _EdgeLineOpacity: 0.6
-    - _EdgeLineWidth: 0.12
+    - _EdgeLineInset: 0.6
+    - _EdgeLineOpacity: 1
+    - _EdgeLineWidth: 0.18
     - _MacroScale: 0.035
     - _MacroTint: 0.22
-    - _MarkingOpacity: 0.45
+    - _MarkingOpacity: 0.72
     - _MarkingWear: 0.65
     - _MarkingWearScale: 0.45
     - _MetallicScale: 0.1

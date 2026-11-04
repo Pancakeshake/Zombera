@@ -226,9 +226,18 @@ namespace Zombera.World.Vehicles
         private static DrivableVehicle EnsureDrivableVehicle(Transform car)
         {
             var existing = car.GetComponent<DrivableVehicle>();
-            if (existing != null) return existing;
+            if (existing != null)
+            {
+                // Covers a component added by an earlier route in this session: the box may still be enabled.
+                existing.DisableParkedBlocker();
+                return existing;
+            }
 
             var created = car.gameObject.AddComponent<DrivableVehicle>();
+
+            // AddComponent runs Awake synchronously, but no grounding sample runs until Seat, and this is the
+            // one place a DrivableVehicle is created, so the box is already gone by that first sample.
+            created.DisableParkedBlocker();
             if (_loggedVehicleComponent) return created;
 
             _loggedVehicleComponent = true;

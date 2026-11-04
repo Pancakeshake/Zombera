@@ -233,6 +233,7 @@ namespace Zombera.World.City
             CityBuildingRoadFacingUtility.LotPlacementResult placement,
             float footprintW,
             float footprintD,
+            GameObject sourcePrefabForPin,
             Rect? measuredFootprint = null)
         {
             DoorSocketBuffer.Clear();
@@ -254,7 +255,8 @@ namespace Zombera.World.City
                 return;
             }
 
-            if (!CityBuildingPrefabFootprintUtility.TryMeasureWorldBoundsXZ(instance, out var footprintXZ))
+            if (!CityBuildingPrefabFootprintUtility.TryMeasurePlacedBoundsXZ(
+                    instance, sourcePrefabForPin, out var footprintXZ))
             {
                 var swapped = Mathf.RoundToInt(placement.Rotation.eulerAngles.y / 90f) % 2 != 0;
                 var extX = (swapped ? footprintD : footprintW) * 0.5f;

@@ -8,18 +8,53 @@ namespace Zombera.World.Roads
         public Vector2 JunctionCenterXZ { get; }
         public Vector2 ApproachDir { get; }
         public float RoadHalfWidth { get; }
+
+        /// <summary>
+        ///     How far this arm's corridor is taken out when the junction polygon is hulled. Zero means
+        ///     the polygon's own reach (the widest arm's half-width). A join T's city arms use a longer
+        ///     reach so the fill covers the city cut the crossing cutter makes, including cuts that merge
+        ///     with a nearby true crossing.
+        /// </summary>
+        public float ReachMeters { get; }
+
         public float StopLineDistance { get; }
+
+        /// <summary>
+        ///     True when this approach is itself the highway arm of a joined terminal. The placers always
+        ///     skip it: a highway mouth is not a city approach, so it gets no signal or street sign.
+        /// </summary>
+        public bool HighwayArm { get; }
+
+        /// <summary>
+        ///     True when the junction has at least one highway terminal joined onto it. Such a junction is
+        ///     a highway mouth even if most of its arms are city streets.
+        /// </summary>
+        public bool HighwayMouthJunction { get; }
+
+        /// <summary>
+        ///     True when the fill polygon must take this arm's corridor along its outward direction
+        ///     rather than its approach direction. See <see cref="JunctionRecord.ReachAlongOutward" />.
+        /// </summary>
+        public bool ReachAlongOutward { get; }
 
         public JunctionApproach(
             Vector2 junctionCenterXZ,
             Vector2 approachDir,
             float roadHalfWidth,
-            float stopLineDistance)
+            float stopLineDistance,
+            float reachMeters = 0f,
+            bool highwayArm = false,
+            bool highwayMouthJunction = false,
+            bool reachAlongOutward = false)
         {
             JunctionCenterXZ = junctionCenterXZ;
             ApproachDir = approachDir;
             RoadHalfWidth = roadHalfWidth;
             StopLineDistance = stopLineDistance;
+            ReachMeters = reachMeters;
+            HighwayArm = highwayArm;
+            HighwayMouthJunction = highwayMouthJunction;
+            ReachAlongOutward = reachAlongOutward;
         }
     }
 
@@ -35,10 +70,19 @@ namespace Zombera.World.Roads
         /// <summary>True when the arm leaves from the polyline's last point, false from its first.</summary>
         public bool AtEnd { get; }
 
-        public JunctionArm(int roadIndex, bool atEnd)
+        /// <summary>
+        ///     True when this arm is a highway terminal joined onto the city polyline. Its trim is taken
+        ///     from the terminal's own position to the junction mouth, not from the junction centre: a
+        ///     joined terminal can sit inside the paved mouth (the A2 case is 2 m from an X), where the
+        ///     normal arm formula would over-cut it by the offset.
+        /// </summary>
+        public bool TerminalJoin { get; }
+
+        public JunctionArm(int roadIndex, bool atEnd, bool terminalJoin = false)
         {
             RoadIndex = roadIndex;
             AtEnd = atEnd;
+            TerminalJoin = terminalJoin;
         }
 
         public bool IsValid => RoadIndex >= 0;
@@ -51,6 +95,27 @@ namespace Zombera.World.Roads
     {
         /// <summary>How far a road endpoint may sit from a junction centre and still belong to it.</summary>
         private const float ArmAttributionMeters = 6f;
+
+        /// <summary>
+        ///     Whether the city arms of a highway-mouth junction (one with a joined highway terminal)
+        ///     still receive the normal procedural signal/sign props. Off by default: a local street that
+        ///     meets a highway is not a city T and should not gain a full signalled junction. The highway
+        ///     arm itself is always skipped; this only gates the remaining city arms. Set true to keep the
+        ///     placers' historical behaviour on those arms.
+        /// </summary>
+        public const bool HighwayMouthCityArmProps = false;
+
+        /// <summary>
+        ///     The single gate both procedural placers use. The highway arm never gets a prop; the city
+        ///     arms of a highway-mouth junction only get one when <see cref="HighwayMouthCityArmProps" />
+        ///     is on. Every other approach keeps exactly the behaviour it had.
+        /// </summary>
+        public static bool ShouldPlaceProps(JunctionApproach approach)
+        {
+            if (approach.HighwayArm)
+                return false;
+            return !approach.HighwayMouthJunction || HighwayMouthCityArmProps;
+        }
 
         public static bool TryGetApproaches(
             JunctionRecord junction,
@@ -82,8 +147,14 @@ namespace Zombera.World.Roads
                 ? junction.RoadWidthMeters * 0.5f
                 : ResolveDefaultHalfWidth(roads, junction.PositionXZ, settings);
 
+            // A record built from explicit join arms already states which road end each arm belongs to
+            // (and, for the city's through arms, that there is deliberately none). Auto-attribution is
+            // only for records detected from endpoint clusters.
+            var explicitArms = junction.Arms != null && junction.Arms.Length == junction.OutwardDirs.Length;
+
             var approachBuffer = new List<JunctionApproach>(junction.OutwardDirs.Length);
             var armBuffer = new List<JunctionArm>(junction.OutwardDirs.Length);
+            var highwayMouth = junction.IsHighwayMouth;
             for (var i = 0; i < junction.OutwardDirs.Length; i++)
             {
                 var outward = junction.OutwardDirs[i];
@@ -92,12 +163,21 @@ namespace Zombera.World.Roads
 
                 outward.Normalize();
                 var approachDir = -outward;
+                var armHalfWidth = ResolveArmHalfWidth(junction, i, halfWidth);
+                var armReach = ResolveArmReach(junction, i);
+                var arm = explicitArms
+                    ? junction.Arms[i]
+                    : AttributeArm(junction.PositionXZ, outward, roads);
                 approachBuffer.Add(new JunctionApproach(
                     junction.PositionXZ,
                     approachDir,
-                    halfWidth,
-                    stopOffset));
-                armBuffer.Add(AttributeArm(junction.PositionXZ, outward, roads));
+                    armHalfWidth,
+                    stopOffset,
+                    armReach,
+                    arm.TerminalJoin,
+                    highwayMouth,
+                    junction.ReachAlongOutward));
+                armBuffer.Add(arm);
             }
 
             if (approachBuffer.Count == 0)
@@ -109,9 +189,30 @@ namespace Zombera.World.Roads
         }
 
         /// <summary>
+        ///     Per-arm half-width when the record states one (a join T is as wide as the highway mouth and
+        ///     as wide as the city carriageway, and those are not the same number); otherwise the
+        ///     junction's own width, which is the historical behaviour.
+        /// </summary>
+        private static float ResolveArmHalfWidth(JunctionRecord junction, int index, float fallback)
+        {
+            var widths = junction.ArmHalfWidths;
+            if (widths == null || index >= widths.Length || widths[index] <= 0.01f)
+                return fallback;
+            return widths[index];
+        }
+
+        private static float ResolveArmReach(JunctionRecord junction, int index)
+        {
+            var reaches = junction.ArmReaches;
+            if (reaches == null || index >= reaches.Length || reaches[index] <= 0.01f)
+                return 0f;
+            return reaches[index];
+        }
+
+        /// <summary>
         ///     The road endpoint lying furthest along <paramref name="outward"/> from the junction.
         /// </summary>
-        private static JunctionArm AttributeArm(
+        public static JunctionArm AttributeArm(
             Vector2 junctionPos,
             Vector2 outward,
             IReadOnlyList<RoadPolyline> roads)

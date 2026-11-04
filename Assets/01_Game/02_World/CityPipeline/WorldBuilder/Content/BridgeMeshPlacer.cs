@@ -64,17 +64,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Transform waterRoot,
             RoadNetworkSettings settings)
         {
-            if (!RoadInfrastructureSpanUtility.TryResolveSpan(
-                    crossing.EntryXZ,
-                    crossing.ExitXZ,
-                    crossing.DeckWorldY,
-                    crossing.DeckWorldY,
-                    out _,
-                    out var spanRotation,
-                    out _))
-                return;
-
+            // THE DECK'S PITCH COMES FROM THE TWO ABUTMENT SOCKETS, NEVER FROM THE CROSSING. The abutments
+            // stand bridgeBankExtensionMeters outside the waterline and their sockets sit inboard again, so the
+            // deck's span is longer than the scanned span; PlaceDeck derives its own rotation from the sockets
+            // it actually has to land on. The abutments and gates stay upright, so they use the yaw only.
             var direction = (crossing.ExitXZ - crossing.EntryXZ).normalized;
+            var yawRotation = Quaternion.LookRotation(
+                new Vector3(direction.x, 0f, direction.y),
+                Vector3.up);
             var extension = Mathf.Max(0f, settings.bridgeBankExtensionMeters);
             var entryApproachXZ = crossing.EntryXZ - direction * extension;
             var exitApproachXZ = crossing.ExitXZ + direction * extension;
@@ -85,21 +82,28 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 bridgeRoot,
                 "Abutment_In",
                 entryApproachXZ,
-                crossing.DeckWorldY,
-                spanRotation * Quaternion.Euler(0f, 180f, 0f));
+                crossing.EntryDeckWorldY,
+                yawRotation * Quaternion.Euler(0f, 180f, 0f));
             var exitAbutment = PlaceAbutment(
                 settings.bridgeAbutmentPrefab,
                 bridgeRoot,
                 "Abutment_Out",
                 exitApproachXZ,
-                crossing.DeckWorldY,
-                spanRotation);
+                crossing.ExitDeckWorldY,
+                yawRotation);
 
             var entryDeck = RequireSocket(entryAbutment, InfrastructureKitSockets.SocketDeck);
             var exitDeck = RequireSocket(exitAbutment, InfrastructureKitSockets.SocketDeck);
-            PlaceDeck(settings.bridgeMidPrefab, bridgeRoot, entryDeck, exitDeck, spanRotation);
-            PlacePier(crossing, bridgeRoot, settings, spanRotation);
-            PlaceGates(settings, bridgeRoot, entryApproachXZ, exitApproachXZ, crossing.DeckWorldY, spanRotation);
+            PlaceDeck(settings.bridgeMidPrefab, bridgeRoot, entryDeck, exitDeck);
+            PlacePier(crossing, bridgeRoot, settings, yawRotation);
+            PlaceGates(
+                settings,
+                bridgeRoot,
+                entryApproachXZ,
+                exitApproachXZ,
+                crossing.EntryDeckWorldY,
+                crossing.ExitDeckWorldY,
+                yawRotation);
 
             var entryApproach = PromoteSocket(
                 bridgeRoot,
@@ -120,7 +124,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 crossing.RoadId,
                 crossing.RoadClass,
                 entryApproach.position,
-                exitApproach.position));
+                exitApproach.position,
+                crossing.EntryRampMeters,
+                crossing.ExitRampMeters,
+                crossing.EntryRampProfile,
+                crossing.ExitRampProfile));
         }
 
         /// <summary>
@@ -145,8 +153,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     put its deck sockets tens of metres high that way. <see cref="BridgeAbutmentSeat" /> does the algebra
         ///     and converts both socket heights back into the root's scaled space.
         ///     </para>
+        ///     <para>
+        ///     EACH ABUTMENT IS SOLVED FOR ITS OWN DECK END. The deck is sloped, so the two blocks get different
+        ///     deck heights and different ground gaps; sharing one height is what kept the span level. The spawn
+        ///     height only exists so the prefab's top offset can be measured - the solve replaces it.
+        ///     </para>
+        ///     <para>
+        ///     THE APPROACH SOCKET SITS AT THE DECK END, not at the old root height. The road blend targets this
+        ///     socket, so putting it anywhere else reintroduces the step the road is supposed to land on. This is
+        ///     also why a unit-scale seat no longer keeps local 0.
+        ///     </para>
         /// </remarks>
-        private static void SeatAbutmentOnGround(GameObject instance)
+        private static void SeatAbutmentOnGround(GameObject instance, float deckTopWorldY)
         {
             if (instance == null)
                 return;
@@ -169,10 +187,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (authoredHeight <= 0.01f)
                 return;
 
-            var deckY = instance.transform.position.y;
             // Where the authored top face sat relative to the prefab root. The block is scaled about its root, so
-            // this is the number that anchors the top face.
-            var topOffsetFromRoot = worldBounds.max.y - deckY;
+            // this is the number that anchors the top face. It is independent of the spawn Y.
+            var topOffsetFromRoot = worldBounds.max.y - instance.transform.position.y;
+            var deckY = deckTopWorldY - topOffsetFromRoot;
 
             var groundY = SampleGroundUnder(instance.transform.position);
             if (float.IsNaN(groundY))
@@ -191,7 +209,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 instance.transform.position.z);
 
             // THE DECK SOCKET MUST STAY AT DECK HEIGHT. The deck mates its own Start socket to this one, so a socket
-            // that misses the far abutment fails PlaceDeck's 0.05 m assertion. The local value is derived from the
+            // that misses the far abutment fails PlaceDeck's assertion. The local value is derived from the
             // desired WORLD height over the seat's scale, never by shifting the old local height.
             var deckSocket = InfrastructureKitSockets.FindSocket(instance.transform, InfrastructureKitSockets.SocketDeck);
             if (deckSocket == null)
@@ -200,19 +218,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var socketLocal = deckSocket.localPosition;
             deckSocket.localPosition = new Vector3(socketLocal.x, seat.DeckSocketLocalY, socketLocal.z);
 
-            // The approach socket kept local 0 at every scale before this fix, i.e. it sat at the old root height.
-            // Keep that world height so the road meets a stretched abutment exactly as it does a unit-scale one.
-            if (!seat.Stretched)
-                return;
-
+            // The rod meets the bridge here, so the approach socket has to be at the deck end, not at root height.
             var approachSocket = InfrastructureKitSockets.FindSocket(
                 instance.transform,
                 InfrastructureKitSockets.SocketApproach);
             if (approachSocket == null)
                 return;
 
-            var approachLocal = approachSocket.localPosition;
-            approachSocket.localPosition = new Vector3(approachLocal.x, seat.ApproachSocketLocalY, approachLocal.z);
+            var approachWorld = approachSocket.position;
+            approachSocket.position = new Vector3(approachWorld.x, deckTopWorldY, approachWorld.z);
         }
 
         /// <summary>
@@ -252,11 +266,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float deckY,
             Quaternion rotation)
         {
+            // THE ABUTMENT STANDS AT THE JOINT, SO THE JOINT IS THE FLOOR. A deck end sampled from a road on a
+            // falling bank can sit below the ground the block has to stand on: seating it there would bury the
+            // top face and sink the deck. Raising that ONE end to the bank ground is the smallest valid move; it
+            // shows up as a step at that joint and is reported in the log rather than ramped.
+            var groundAtJoint = SampleGroundUnder(new Vector3(approachXZ.x, 0f, approachXZ.y));
+            if (!float.IsNaN(groundAtJoint) && deckY < groundAtJoint)
+            {
+                Debug.LogWarning(
+                    $"[BridgeMeshPlacer] {name} deck end {deckY:F2} is below the bank ground " +
+                    $"{groundAtJoint:F2}; raised to the ground. That joint steps up by " +
+                    $"{groundAtJoint - deckY:F2} m.");
+                deckY = groundAtJoint;
+            }
+
             var instance = SpawnPrefab(prefab, root, name, approachXZ, deckY, rotation);
             InfrastructureKitSockets.EnsureBridgeAbutmentSockets(instance);
             // Seat the block on its own ground BEFORE any socket is read, so the deck socket sits on the finished
             // (stretched) face rather than on the authored one.
-            SeatAbutmentOnGround(instance);
+            SeatAbutmentOnGround(instance, deckY);
             var socket = RequireSocket(instance, InfrastructureKitSockets.SocketApproach);
             InfrastructureKitSockets.MoveSocketToWorld(
                 instance.transform,
@@ -265,30 +293,67 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return instance;
         }
 
+        /// <summary>
+        ///     Pitches the deck along its span and lands both sockets on the two abutments.
+        /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///     THE ROTATION IS DERIVED FROM THE TWO DECK SOCKETS, not from the water crossing. Those sockets are
+        ///     the points the deck has to meet, and their span is longer than the scanned span because each
+        ///     abutment stands <c>bridgeBankExtensionMeters</c> outside the waterline and its socket sits inboard
+        ///     again. Using the crossing's span gave a shallower pitch than the deck span needs: harmless on a
+        ///     level deck (pitch zero either way) and metres wrong on the sloped decks this rule now produces -
+        ///     the live seed-1 build failed here with <c>bridge_mid_socket_alignment_failed</c>.
+        ///     </para>
+        ///     <para>
+        ///     <see cref="BridgeDeckSocketChain" /> is the same chain as pure arithmetic and is what the offline
+        ///     lab runs; the live assertion still measures the real transforms as well, so the model can never
+        ///     disagree with the scene silently. The 0.02 m tolerance is unchanged.
+        ///     </para>
+        /// </remarks>
         private GameObject PlaceDeck(
             GameObject prefab,
             Transform root,
             Transform entryDeck,
-            Transform exitDeck,
-            Quaternion rotation)
+            Transform exitDeck)
         {
-            var entryXZ = new Vector2(entryDeck.position.x, entryDeck.position.z);
-            var instance = SpawnPrefab(prefab, root, "Deck", entryXZ, entryDeck.position.y, rotation);
+            var entry = entryDeck.position;
+            var exit = exitDeck.position;
+            var delta = exit - entry;
+            if (delta.magnitude < 0.5f)
+                throw new InvalidOperationException("invalid_bridge_mid_sockets: abutments overlap.");
+
+            var rotation = Quaternion.LookRotation(delta.normalized, Vector3.up);
+            var entryXZ = new Vector2(entry.x, entry.z);
+            var instance = SpawnPrefab(prefab, root, "Deck", entryXZ, entry.y, rotation);
             InfrastructureKitSockets.EnsureMidSockets(instance);
             var start = RequireSocket(instance, InfrastructureKitSockets.SocketStart);
             var end = RequireSocket(instance, InfrastructureKitSockets.SocketEnd);
-            var length = Vector3.Distance(entryDeck.position, exitDeck.position);
+            var length = delta.magnitude;
             var authoredLength = InfrastructureKitSockets.LocalZLength(start, end);
             if (authoredLength < 0.1f)
                 throw new InvalidOperationException("invalid_bridge_mid_sockets: Start/End overlap.");
 
+            var chain = BridgeDeckSocketChain.Place(
+                entry.x, entry.y, entry.z,
+                exit.x, exit.y, exit.z,
+                start.localPosition.x, start.localPosition.y, start.localPosition.z,
+                end.localPosition.x, end.localPosition.y, end.localPosition.z,
+                RoadInfrastructureSpanUtility.AuthoredModuleLengthMeters);
+
             RoadInfrastructureSpanUtility.StretchAndTileUvs(instance, length);
-            InfrastructureKitSockets.MoveSocketToWorld(instance.transform, start, entryDeck.position);
-            if (Vector3.Distance(end.position, exitDeck.position) > 0.05f)
+            InfrastructureKitSockets.MoveSocketToWorld(instance.transform, start, entry);
+            if (chain.ResidualMeters > BridgeDeckSocketChain.SocketToleranceMeters ||
+                Vector3.Distance(end.position, exit) > BridgeDeckSocketChain.SocketToleranceMeters)
                 throw new InvalidOperationException("bridge_mid_socket_alignment_failed: End did not meet abutment.");
             return instance;
         }
 
+        /// <summary>
+        ///     Re-seats the pier under the sloped deck: it is spawned at the span's mid-height, which is exactly where
+        ///     a straight line between the two deck ends passes over the pier's XZ. The pier's authored Socket_Top
+        ///     offset below its pivot is unchanged, so no new literal is introduced.
+        /// </summary>
         private void PlacePier(
             WaterCrossing crossing,
             Transform root,
@@ -314,7 +379,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Transform root,
             Vector2 entryXZ,
             Vector2 exitXZ,
-            float deckY,
+            float entryDeckY,
+            float exitDeckY,
             Quaternion spanRotation)
         {
             if (settings.bridgePortalGatePrefab == null)
@@ -324,14 +390,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 root,
                 "Gate_In",
                 entryXZ,
-                deckY,
+                entryDeckY,
                 spanRotation * Quaternion.Euler(0f, 180f, 0f));
             SpawnPrefab(
                 settings.bridgePortalGatePrefab,
                 root,
                 "Gate_Out",
                 exitXZ,
-                deckY,
+                exitDeckY,
                 spanRotation);
         }
 

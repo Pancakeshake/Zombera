@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
@@ -138,7 +139,10 @@ namespace Zombera.Tests.Editor.WorldBuilder
                     new Vector2(60f, 0f),
                     widthMeters: 20f,
                     maximumDepthMeters: 2f,
-                    deckWorldY: 0f,
+                    // DECK split the level `deckWorldY` into two deck ends. This fixture's intent
+                    // is a LEVEL deck at Y 0, so both ends stay 0 - no assertion is weakened.
+                    entryDeckWorldY: 0f,
+                    exitDeckWorldY: 0f,
                     roadClass: RoadClass.Highway,
                     policy: WaterCrossingPolicy.Bridge)
             });
@@ -228,6 +232,131 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 additive = _softAdditive;
                 multiplier = _softMultiplier;
             }
+        }
+    }
+}
+namespace Zombera.Tests.Editor.WorldBuilder
+{
+    /// <summary>
+    ///     DECK v3.4: the stored ramp profile and the cell-wise embankment cross-section are pure arithmetic, so
+    ///     they can be pinned without a Terrain. The profile is what the stage-27 stamp and the stage-28 asphalt
+    ///     sampler both read; these tests keep it from drifting from the rule.
+    /// </summary>
+    public sealed class BridgeRampProfileTests
+    {
+        [Test]
+        public void Profile_FromFlatGround_FollowsTheRuleGradeAndIsWalked()
+        {
+            var profile = BridgeRampProfile.Build(
+                new Vector2(0f, 0f), Vector2.up, 100f, 112f, 12f,
+                infeasible: false, blocked: false, _ => 100f);
+
+            Assert.IsTrue(profile.Walked);
+            Assert.IsFalse(profile.Infeasible);
+            Assert.AreEqual(112f, profile.TargetAt(0f), 0.001f);
+            Assert.AreEqual(106f, profile.TargetAt(50f), 0.001f);
+            Assert.AreEqual(100f, profile.TargetAt(100f), 0.001f);
+            Assert.AreEqual(0.12f, profile.MaxGrade, 0.001f);
+            Assert.AreEqual(0.12f, profile.RuleGrade, 0.001f);
+        }
+
+        [Test]
+        public void Profile_InfeasibleOrBlocked_IsNotWalked()
+        {
+            var infeasible = BridgeRampProfile.Build(
+                Vector2.zero, Vector2.up, 40f, 120f, 12f,
+                infeasible: true, blocked: false, _ => 100f);
+            var blocked = BridgeRampProfile.Build(
+                Vector2.zero, Vector2.up, 40f, 120f, 12f,
+                infeasible: false, blocked: true, _ => 100f);
+
+            Assert.IsFalse(infeasible.Walked);
+            Assert.IsFalse(blocked.Walked);
+            Assert.IsTrue(infeasible.Infeasible);
+        }
+
+        [Test]
+        public void Profile_Projection_IsStationAlongAndSignedLateral()
+        {
+            var profile = BridgeRampProfile.Build(
+                Vector2.zero, Vector2.up, 100f, 110f, 12f,
+                infeasible: false, blocked: false, _ => 100f);
+
+            profile.Project(new Vector2(3f, 25f), out var station, out var lateral);
+            Assert.AreEqual(25f, station, 0.001f);
+            Assert.AreEqual(-3f, lateral, 0.001f);
+        }
+    }
+
+    /// <summary>The embankment cross-section: flat band, 1:2 side, smooth toe, and the capped re-grade.</summary>
+    public sealed class BridgeRampEmbankmentTests
+    {
+        [Test]
+        public void Fill_IsFlatToTheCrest_ThenFallsAtOneToTwo_AndMeetsNaturalAtTheToe()
+        {
+            Assert.IsTrue(BridgeRampEmbankment.TryResolveHeight(
+                110f, 90f, 8f, 8f, 2f, 60f, 2f, out var crest));
+            Assert.AreEqual(110f, crest, 0.001f);
+
+            Assert.IsTrue(BridgeRampEmbankment.TryResolveHeight(
+                110f, 90f, 28f, 8f, 2f, 60f, 2f, out var mid));
+            Assert.AreEqual(100f, mid, 0.001f);
+
+            Assert.IsTrue(BridgeRampEmbankment.TryResolveHeight(
+                110f, 90f, 48f, 8f, 2f, 60f, 2f, out var toe));
+            Assert.AreEqual(90f, toe, 0.001f);
+
+            Assert.IsFalse(BridgeRampEmbankment.TryResolveHeight(
+                110f, 90f, 65f, 8f, 2f, 60f, 2f, out _));
+        }
+
+        [Test]
+        public void Cut_RisesAtOneToTwo()
+        {
+            Assert.IsTrue(BridgeRampEmbankment.TryResolveHeight(
+                90f, 110f, 28f, 8f, 2f, 60f, 2f, out var mid));
+            Assert.AreEqual(100f, mid, 0.001f);
+        }
+
+        [Test]
+        public void Cap_RegradesToMeetNaturalAtTheClaim_AndReportsTheSteeperSlope()
+        {
+            Assert.IsTrue(BridgeRampEmbankment.TryResolveHeight(
+                110f, 90f, 28f, 8f, 2f, 28f, 2f, out var capped));
+            Assert.AreEqual(90f, capped, 0.001f);
+            Assert.AreEqual(45f, BridgeRampEmbankment.CappedSlopeDegrees(110f, 90f, 20f), 0.01f);
+        }
+    }
+
+    /// <summary>
+    ///     DECK v3.5: the ramp length is solved against the ground at the OUTER end, on the same line the profile
+    ///     reads. These pin the two behaviours the brief turned on: a long ramp when the joint understates the
+    ///     rise, and an honest infeasible fit when the available run cannot reach the cap.
+    /// </summary>
+    public sealed class BridgeRampRuleV35Tests
+    {
+        [Test]
+        public void Resolve_SolvesAgainstTheOuterGround_NotTheJoint()
+        {
+            // The joint is 1 m below the deck (the v3.4 rule would plan an 8 m ramp at 12%), but the ground
+            // falls to 20 m below and then flattens: only a ~167 m ramp is at most 12%.
+            Func<float, float> ground = station => Math.Max(80f, 100f - 0.5f * station);
+            var fit = BridgeRampRule.Resolve(100f, 0.12f, 400f, ground);
+
+            Assert.IsFalse(fit.Infeasible);
+            Assert.LessOrEqual(fit.Grade, 0.1201f);
+            Assert.GreaterOrEqual(fit.RampMeters, 160f);
+            Assert.AreEqual(fit.RiseMeters / fit.RampMeters, fit.Grade, 0.0001f);
+        }
+
+        [Test]
+        public void Resolve_WhenTheRunCannotReachTheCap_ReportsInfeasibleAtTheTrueGrade()
+        {
+            var fit = BridgeRampRule.Resolve(100f, 0.12f, 100f, _ => 70f);
+
+            Assert.IsTrue(fit.Infeasible);
+            Assert.AreEqual(100f, fit.RampMeters, 0.001f);
+            Assert.AreEqual(0.30f, fit.Grade, 0.001f);
         }
     }
 }

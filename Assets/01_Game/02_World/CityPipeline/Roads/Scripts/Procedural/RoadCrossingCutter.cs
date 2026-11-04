@@ -9,41 +9,20 @@ namespace Zombera.World.Roads
     /// </summary>
     /// <remarks>
     ///     <para>
-    ///         WHY THIS IS NEEDED. <see cref="RoadJunctionPlan"/> trims the END of an arm, which covers a T
-    ///         junction's terminating stem. A CROSSING has no end to trim: the road continues on both sides,
-    ///         so its trim is zero and both strips sweep straight through one another. Measured on the bench:
-    ///         T junctions 14 of 14 had a trimmed arm, X junctions 0 of 12, and every X junction reported
-    ///         "arms at this centre = 0" because no road endpoint lies near a mid-span crossing.
+    ///         A T junction's stem has an end to trim; a CROSSING does not, so both strips would sweep
+    ///         through one another and land exactly coplanar (measured y = 0.1300 m, spread 0.0000 m), which
+    ///         z-fights and carries each road's painted edge through the intersection. Splitting the ordered
+    ///         centreline BEFORE any edge offsetting is what makes a cut safe: every downstream stage sees an
+    ///         ordinary road that simply stops short.
     ///     </para>
     ///     <para>
-    ///         WHY THAT SHOWS AS FLICKER. Measured at three X junctions, the asphalt inside the crossing
-    ///         square sat at y = 0.1300 m with a spread of 0.0000 m - a single 1 mm height bucket, i.e. the
-    ///         two strips are EXACTLY coplanar. Coplanar surfaces cannot be depth-resolved, so the winner
-    ///         varies per pixel and per frame, and each strip carries its own painted edge line straight
-    ///         through the crossing. A junction fill cannot hide it: the fill is coplanar with the strips too,
-    ///         so it only adds a third surface to the same tie.
-    ///     </para>
-    ///     <para>
-    ///         WHY THE CUT IS DERIVED FROM ROADS AND NOT FROM JUNCTION OUTLINES. An earlier version cut
-    ///         against <see cref="RoadJunctionFill.Outline"/> - which is the right shape, since a junction's
-    ///         outline IS the overlap - but the outlines the builder holds did not match the ones the plan
-    ///         reports: a 10 m T junction claimed the whole of a 422 m road whose far end lay 427 m from it,
-    ///         while a direct inside test on that same point correctly returned False. Rather than keep
-    ///         chasing that discrepancy, the crossing is computed from the two roads' own centrelines, which
-    ///         is the data a crossing is actually made of and cannot disagree with itself. Each intersection
-    ///         point is expanded by the crossing road's own half-width, so the cut is exactly as wide as the
+    ///         The cut is computed from the two roads' own centrelines, not from junction outlines, because
+    ///         the outline the builder holds and the one the plan reports did not agree in an earlier version.
+    ///         Each intersection is expanded by the crossing road's half-width, so the gap is as wide as the
     ///         road passing through.
     ///     </para>
-    ///     <para>
-    ///         WHY HERE AND NOT IN THE MESH. Splitting has to happen on the ordered centreline BEFORE any
-    ///         edge offsetting is derived from it. A previous attempt split an already-offset run and
-    ///         corrupted the curved roads at the city edge, because it broke the correspondence between the
-    ///         outer and inner edge runs that the bevel and kerb offsetting rely on. This operates on
-    ///         <see cref="RoadPolyline.pointsXZ"/> and hands whole sub-polylines to the existing strip
-    ///         builder, so every downstream stage sees an ordinary road that simply stops short.
-    ///     </para>
     /// </remarks>
-    public static class RoadCrossingCutter
+    public static partial class RoadCrossingCutter
     {
         /// <summary>Cut runs shorter than this are dropped rather than emitted as slivers.</summary>
         private const float MinimumSpanMeters = 0.5f;
@@ -57,14 +36,7 @@ namespace Zombera.World.Roads
         /// <summary>Crossings cut in the last build; zero means the cutter found nothing to do.</summary>
         internal static int LastCrossingsFound { get; private set; }
 
-        /// <summary>
-        ///     Longest single cut, in metres, seen in the last build.
-        /// </summary>
-        /// <remarks>
-        ///     The failure mode of this class is silent - finding no crossing returns the road UNCHANGED,
-        ///     which is indistinguishable from a network that has no crossings - so the widest cut is
-        ///     recorded and logged. A cut far wider than any road means the intersection test went wrong.
-        /// </remarks>
+        /// <summary>Longest single cut seen in the last build; a cut far wider than any road means the test went wrong.</summary>
         internal static float LastWidestCutMeters { get; private set; }
 
         /// <summary>Cuts the last build slid off a bend, so a silent zero is visible.</summary>
@@ -72,6 +44,19 @@ namespace Zombera.World.Roads
 
         /// <summary>How far the worst cut's chord departs from the road it replaces.</summary>
         internal static float LastWorstChordDeviationMeters { get; private set; }
+
+        /// <summary>
+        ///     Fills solved by the last <see cref="RoadJunctionPlan.Build" />. The three-argument
+        ///     <see cref="SplitAtCrossings(IReadOnlyList{Vector2}, IReadOnlyList{RoadPolyline}, int)" />
+        ///     uses these so a caller that holds the plan (the count lab, the mesh shim's rebuild) and one
+        ///     that does not still agree. The explicit overload is the one the builder uses, because the
+        ///     mesh shim compiles its own cutter copy and a static here would not cross that boundary.
+        /// </summary>
+        private static IReadOnlyList<RoadJunctionFill> _activeJoinFills =
+            System.Array.Empty<RoadJunctionFill>();
+
+        internal static void SetActiveJoinFills(IReadOnlyList<RoadJunctionFill> fills) =>
+            _activeJoinFills = fills ?? System.Array.Empty<RoadJunctionFill>();
 
         public static void ResetDiagnostics()
         {
@@ -93,7 +78,19 @@ namespace Zombera.World.Roads
         public static List<List<Vector2>> SplitAtCrossings(
             IReadOnlyList<Vector2> points,
             IReadOnlyList<RoadPolyline> roads,
-            int selfIndex)
+            int selfIndex) =>
+            SplitAtCrossings(points, roads, selfIndex, _activeJoinFills);
+
+        /// <summary>
+        ///     As the three-argument overload, with the junction fills that must not be cut supplied
+        ///     explicitly. This is the form the mesh builder uses: the mesh shim compiles its own copy of
+        ///     this class, so a static set by the product plan would not reach it.
+        /// </summary>
+        public static List<List<Vector2>> SplitAtCrossings(
+            IReadOnlyList<Vector2> points,
+            IReadOnlyList<RoadPolyline> roads,
+            int selfIndex,
+            IReadOnlyList<RoadJunctionFill> joinFills)
         {
             var pieces = new List<List<Vector2>>(2);
             if (points == null || points.Count < 2 || roads == null)
@@ -106,7 +103,7 @@ namespace Zombera.World.Roads
             if (total < MinimumSpanMeters)
                 return pieces;
 
-            var cuts = CollectCrossings(points, cumulative, roads, selfIndex);
+            var cuts = CollectCrossings(points, cumulative, total, roads, selfIndex, joinFills);
             if (cuts.Count == 0)
             {
                 pieces.Add(CopyOf(points));
@@ -124,8 +121,10 @@ namespace Zombera.World.Roads
         private static List<(float Enter, float Exit)> CollectCrossings(
             IReadOnlyList<Vector2> points,
             IReadOnlyList<float> cumulative,
+            float total,
             IReadOnlyList<RoadPolyline> roads,
-            int selfIndex)
+            int selfIndex,
+            IReadOnlyList<RoadJunctionFill> joinFills)
         {
             var cuts = new List<(float Enter, float Exit)>(4);
 
@@ -148,16 +147,31 @@ namespace Zombera.World.Roads
 
                     for (var j = 0; j < other.Count - 1; j++)
                     {
-                        if (!TrySegmentIntersection(points[i], points[i + 1], other[j], other[j + 1], out var t))
+                        if (!TrySegmentIntersection(points[i], points[i + 1], other[j], other[j + 1],
+                                out var t))
                             continue;
 
                         var station = cumulative[i] + segLen * t;
+                        var crossing = Vector2.Lerp(points[i], points[i + 1], Mathf.Clamp01(t));
+
+                        // A joined terminal is trimmed by the junction plan, not cut here. A join inside
+                        // an existing paved mouth cuts nothing at all; a standalone join still cuts the
+                        // city through-road, but centred so the join fill covers it exactly.
+                        if (TryClassifyJoinCut(
+                                joinFills, crossing, station, total, out var keepCentered))
+                            continue;
+
+                        // A highway terminal welded onto another highway's vertex is a joined
+                        // terminal, not a through-crossing; see RoadCrossingCutter.Welds.cs.
+                        if (IsWeldedHighwayTerminal(roads, selfIndex, o, other, crossing))
+                            continue;
 
                         // A symmetric cut of half the crossing road's width either side of the crossing point,
                         // slid clear of any bend it would otherwise shear a chord across.
                         var lo = station - halfWidth;
                         var hi = station + halfWidth;
-                        if (TryShiftCutClearOfBend(points, cumulative, lo, hi, halfWidth,
+                        if (!keepCentered &&
+                            TryShiftCutClearOfBend(points, cumulative, lo, hi, halfWidth,
                                 out var shiftedLo, out var shiftedHi))
                         {
                             LastCutsShifted++;
@@ -176,25 +190,70 @@ namespace Zombera.World.Roads
             return cuts;
         }
 
+        /// <summary>True when this crossing is a joined terminal and its cut must not be emitted.</summary>
+        private static bool TryClassifyJoinCut(
+            IReadOnlyList<RoadJunctionFill> fills,
+            Vector2 point,
+            float station,
+            float total,
+            out bool keepCentered)
+        {
+            keepCentered = false;
+            if (fills == null || fills.Count == 0)
+                return false;
+
+            for (var i = 0; i < fills.Count; i++)
+            {
+                var fill = fills[i];
+                if (fill == null || fill.DominantRoadClass != RoadClass.Highway)
+                    continue;
+                if (!PointInOrNearOutline(point, fill.Outline, 1f))
+                    continue;
+
+                // Self is the joined highway (or the other highway at a shared B terminal): its terminal
+                // is trimmed by the plan, so no crossing cut here.
+                if (station <= 1f || station >= total - 1f)
+                    return true;
+
+                // Self is the city through-road. A join inside an existing X mouth cuts nothing: the X
+                // fill already covers that ground. A standalone T join keeps its city cut, but centred.
+                if (fill.Kind == JunctionKind.X)
+                    return true;
+                keepCentered = true;
+                return false;
+            }
+
+            return false;
+        }
+
+        private static bool PointInOrNearOutline(Vector2 point, IReadOnlyList<Vector2> outline, float tolerance)
+        {
+            if (outline == null || outline.Count < 3)
+                return false;
+
+            var inside = false;
+            for (int i = 0, j = outline.Count - 1; i < outline.Count; j = i++)
+            {
+                var a = outline[i];
+                var b = outline[j];
+                if ((a.y > point.y) != (b.y > point.y) &&
+                    point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x)
+                    inside = !inside;
+
+                if (DistanceToSegment(point, a, b) <= tolerance)
+                    return true;
+            }
+
+            return inside;
+        }
+
         /// <summary>
         ///     Moves a cut clear of any sharp bend it straddles, sliding it along the bend's bisector.
         /// </summary>
         /// <remarks>
-        ///     <para>
-        ///         WHY THE CUT HAS TO MOVE AT ALL. The cut removes a run of the road and rejoins the ends, so
-        ///         it replaces that run with a straight chord. On a straight road that is invisible; on a
-        ///         BEND it shears the corner, and the road's edge line stops following its own sidewalk.
-        ///         Measured: cuts run at 52 crossings with a widest cut of 10.0 m, and the city's corner
-        ///         radius is the same order, so a cut that lands on a corner subtends 30-40 degrees of it.
-        ///     </para>
-        ///     <para>
-        ///         WHY THE BISECTOR AND NOT A SHIFT. A chord is legitimate exactly where the road IS straight,
-        ///         so the cut wants to sit where the two straight arms of the bend would have met. For a bend
-        ///         turning by 2a, the straight arms cross at halfWidth / cos(a) from the vertex measured along
-        ///         the bisector - the standard corner setback. Offsetting by that puts the whole chord inside
-        ///         the two straight runs, which is why the result is clean rather than merely shorter.
-        ///         This is also what the city's own ring corners do when they round a bend: a setback arc.
-        ///     </para>
+        ///     A cut replaces a run with a straight chord. On a straight road that is invisible; on a BEND
+        ///     it shears the corner. The cut is slid so the chord sits inside the two straight arms, at the
+        ///     standard <c>halfWidth / cos(a)</c> corner setback along the bisector.
         /// </remarks>
         private static bool TryShiftCutClearOfBend(
             IReadOnlyList<Vector2> points,
@@ -236,17 +295,8 @@ namespace Zombera.World.Roads
             return false;
         }
 
-        /// <summary>
-        ///     How far the cut's straight chord departs from the road it replaces.
-        /// </summary>
-        /// <remarks>
-        ///     This is the quantity that decides whether a cut is visible. The cut rejoins its two ends with a
-        ///     straight line, so on a bend it replaces an arc with a chord and the road's edge stops following
-        ///     its own sidewalk. What matters visually is the deviation measured against the road's own
-        ///     HALF-WIDTH: below that the chord is still within the carriageway it is meant to be, above it the
-        ///     chord leaves the road's outline. Recorded so the artifact is a number rather than an opinion,
-        ///     and because "how bent is this road" is not visible from the cut interval alone.
-        /// </remarks>
+        // How far the cut's straight chord departs from the road it replaces; above the half-width the
+        // chord leaves the road's outline.
         private static void RecordChordDeviation(
             IReadOnlyList<Vector2> points,
             IReadOnlyList<float> cumulative,

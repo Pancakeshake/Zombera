@@ -64,6 +64,9 @@ namespace Zombera.World.Roads
         /// <summary>Band vertices that landed inside a carriageway, summed over every ring tested.</summary>
         public static int LastVerticesInside;
 
+        /// <summary>Band vertices that landed inside a highway-join fill, summed over every ring tested.</summary>
+        public static int LastJoinFillVertices;
+
         /// <summary>Deepest distance a band vertex reached past a carriageway edge, in metres.</summary>
         public static float LastWorstDepthMeters;
 
@@ -90,6 +93,7 @@ namespace Zombera.World.Roads
             LastDeepestIntrusionMeters = 0f;
             LastCountMismatch = 0;
             LastVerticesInside = 0;
+            LastJoinFillVertices = 0;
             LastWorstDepthMeters = 0f;
             LastOuterSpans = 0;
             LastInnerSpans = 0;
@@ -107,6 +111,23 @@ namespace Zombera.World.Roads
             List<Vector2> innerRing,
             IReadOnlyList<RoadPolyline> roads,
             float roadHalfWidthMeters,
+            out List<List<Vector2>> outerSpans,
+            out List<List<Vector2>> innerSpans) =>
+            TryClipToCarriageways(
+                outerRing, innerRing, roads, roadHalfWidthMeters, null, out outerSpans, out innerSpans);
+
+        /// <summary>
+        ///     As the four-argument overload, but also removes band vertices inside a highway-join fill.
+        ///     The highway's carriageway test alone stops the band at the highway edge; a join's paved
+        ///     mouth is wider than that near the city road, so without the fill test the band would
+        ///     survive over the mouth. The fill outline is the exact boundary the asphalt is paved to.
+        /// </summary>
+        public static bool TryClipToCarriageways(
+            List<Vector2> outerRing,
+            List<Vector2> innerRing,
+            IReadOnlyList<RoadPolyline> roads,
+            float roadHalfWidthMeters,
+            IReadOnlyList<RoadJunctionFill> joinFills,
             out List<List<Vector2>> outerSpans,
             out List<List<Vector2>> innerSpans)
         {
@@ -126,9 +147,16 @@ namespace Zombera.World.Roads
             var remove = new bool[outerRing.Count];
             for (var i = 0; i < outerRing.Count; i++)
             {
-                remove[i] = IsInsideAnyCarriageway(outerRing[i], roads, roadHalfWidthMeters);
+                var inFill = IsInsideJoinFill(outerRing[i], joinFills);
+                remove[i] = inFill || IsInsideAnyCarriageway(outerRing[i], roads, roadHalfWidthMeters);
                 if (!remove[i])
                     continue;
+
+                if (inFill)
+                {
+                    LastJoinFillVertices++;
+                    continue;
+                }
 
                 LastVerticesInside++;
                 var depth = DepthInsideAnyCarriageway(outerRing[i], roads, roadHalfWidthMeters);
@@ -161,6 +189,42 @@ namespace Zombera.World.Roads
 
             LastSpansRemoved += CountRemovedSpans(remove);
             return true;
+        }
+
+        /// <summary>
+        ///     True when the point is inside a highway-join fill polygon. These are the only fills the
+        ///     clipper is given, so an ordinary city junction keeps its historical behaviour exactly.
+        /// </summary>
+        private static bool IsInsideJoinFill(Vector2 point, IReadOnlyList<RoadJunctionFill> fills)
+        {
+            if (fills == null)
+                return false;
+
+            for (var f = 0; f < fills.Count; f++)
+            {
+                var outline = fills[f]?.Outline;
+                if (outline == null || outline.Count < 3)
+                    continue;
+                if (PointInPolygon(point, outline))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool PointInPolygon(Vector2 point, IReadOnlyList<Vector2> polygon)
+        {
+            var inside = false;
+            for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+            {
+                var a = polygon[i];
+                var b = polygon[j];
+                if ((a.y > point.y) != (b.y > point.y) &&
+                    point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x)
+                    inside = !inside;
+            }
+
+            return inside;
         }
 
         /// <summary>

@@ -192,7 +192,9 @@ namespace Zombera.Editor
         {
             _paletteByRoomType.Clear();
 
-            foreach (var guid in AssetDatabase.FindAssets("t:RoomPropPalette"))
+            var guids = AssetDatabase.FindAssets("t:RoomPropPalette");
+            System.Array.Sort(guids, System.StringComparer.Ordinal);
+            foreach (var guid in guids)
             {
                 var palette = AssetDatabase.LoadAssetAtPath<RoomPropPalette>(
                     AssetDatabase.GUIDToAssetPath(guid));

@@ -121,6 +121,10 @@ namespace Zombera.Editor
                 MaxCells = source.MaxCells,
                 FixedWidthCells = source.FixedWidthCells,
                 FixedDepthCells = source.FixedDepthCells,
+
+                // The placement pin's door side. Dropping it here reset it to -1 (unconstrained), so every
+                // RegenerateInPlace ignored its pin and runall-4 stopped on door-yaw-changed anchor=180 pinned=0.
+                RequiredMainDoorYaw = source.RequiredMainDoorYaw,
                 UseFixedRandomSeed = source.UseFixedRandomSeed,
                 RandomSeed = source.RandomSeed,
                 WindowChance = source.WindowChance,

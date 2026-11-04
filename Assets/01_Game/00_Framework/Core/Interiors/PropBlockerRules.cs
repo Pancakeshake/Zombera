@@ -131,6 +131,47 @@ namespace Zombera.Interiors
                 AxisXx, AxisXz, AxisZx, AxisZz);
         }
 
+        /// <summary>
+        ///     True when <paramref name="inner" /> lies entirely inside this rectangle. Used to let a cushion or a
+        ///     stack of books add nothing on top of the sofa or shelf whose hole already covers it.
+        /// </summary>
+        public bool Contains(in PropBlockerRect inner)
+        {
+            if (!ContainsPoint(inner.CenterX + inner.AxisXx * inner.HalfSizeX
+                                     + inner.AxisZx * inner.HalfSizeZ,
+                    inner.CenterZ + inner.AxisXz * inner.HalfSizeX
+                                     + inner.AxisZz * inner.HalfSizeZ))
+                return false;
+
+            if (!ContainsPoint(inner.CenterX - inner.AxisXx * inner.HalfSizeX
+                                     + inner.AxisZx * inner.HalfSizeZ,
+                    inner.CenterZ - inner.AxisXz * inner.HalfSizeX
+                                     + inner.AxisZz * inner.HalfSizeZ))
+                return false;
+
+            if (!ContainsPoint(inner.CenterX + inner.AxisXx * inner.HalfSizeX
+                                     - inner.AxisZx * inner.HalfSizeZ,
+                    inner.CenterZ + inner.AxisXz * inner.HalfSizeX
+                                     - inner.AxisZz * inner.HalfSizeZ))
+                return false;
+
+            return ContainsPoint(inner.CenterX - inner.AxisXx * inner.HalfSizeX
+                                      - inner.AxisZx * inner.HalfSizeZ,
+                inner.CenterZ - inner.AxisXz * inner.HalfSizeX
+                                      - inner.AxisZz * inner.HalfSizeZ);
+        }
+
+        /// <summary>True when a house-local XZ point is inside this oriented rectangle.</summary>
+        public bool ContainsPoint(float x, float z)
+        {
+            var dx = x - CenterX;
+            var dz = z - CenterZ;
+            var alongX = dx * AxisXx + dz * AxisXz;
+            var alongZ = dx * AxisZx + dz * AxisZz;
+            return Math.Abs(alongX) <= HalfSizeX + 0.0001f
+                && Math.Abs(alongZ) <= HalfSizeZ + 0.0001f;
+        }
+
         /// <summary>Separating-axis overlap test. Touching counts as overlap, so a prop never squeezes past.</summary>
         public bool Overlaps(in PropBlockerRect other)
         {
@@ -176,15 +217,20 @@ namespace Zombera.Interiors
         /// <summary>Ground-storey doorway and stair keep-clear rectangles, in the same local space.</summary>
         public readonly PropBlockerRect[] Clearances;
 
+        /// <summary>Height of the prop's lowest renderer point above its own storey floor, in house metres.</summary>
+        public readonly float UndersideAboveFloor;
+
         public PropNavBlockerFacts(
             bool hasRenderer, int storey, float sizeX, float sizeY, float sizeZ,
-            PropBlockerRect grownFootprint, PropBlockerRect[] clearances)
+            float undersideAboveFloor, PropBlockerRect grownFootprint,
+            PropBlockerRect[] clearances)
         {
             HasRenderer = hasRenderer;
             Storey = storey;
             SizeX = sizeX;
             SizeY = sizeY;
             SizeZ = sizeZ;
+            UndersideAboveFloor = undersideAboveFloor;
             GrownFootprint = grownFootprint;
             Clearances = clearances;
         }
@@ -195,6 +241,7 @@ namespace Zombera.Interiors
     {
         SkipNoRenderer,
         SkipStorey,
+        SkipWallMounted,
         SkipSize,
         SkipClearance,
         AddBlocker,
@@ -209,11 +256,24 @@ namespace Zombera.Interiors
         /// <summary>Mirrors StreamingNavMeshTileService.NavMeshBlockerLayer; colliders here drive NavMesh baking.</summary>
         public const int NavMeshBlockerLayer = 7;
 
-        /// <summary>Ground-storey XZ footprint needed to earn a proxy NavMesh blocker.</summary>
-        public const float BlockerMinFootprintSqm = 0.30f;
+        /// <summary>
+        ///     Ground-storey XZ footprint needed to earn a proxy NavMesh blocker. 0.20 m² is the q2-stems floor:
+        ///     a dining chair is 0.44 x 0.53 = 0.23 m², and a base cabinet is 0.42 x 0.60 = 0.25 m². The old
+        ///     0.30 m² gate missed both, while still admitting the 0.30 m height floor.
+        /// </summary>
+        public const float BlockerMinFootprintSqm = 0.20f;
 
         /// <summary>Ground-storey height needed to earn a proxy NavMesh blocker. Thin boxes are fine.</summary>
         public const float BlockerMinHeightMeters = 0.30f;
+
+        /// <summary>
+        ///     A prop whose underside is this high above its floor is a wall cabinet or wall shelf: the player
+        ///     walks under it, so it must not become a floor hole.
+        /// </summary>
+        public const float WallMountedUndersideMeters = 1.4f;
+
+        /// <summary>Clear width of a doorway. The plan's Door edge leaves 1.2 m between its two side walls.</summary>
+        public const float DoorOpeningWidthMeters = 1.2f;
 
         /// <summary>How far a prop's XZ box grows before it is tested against a doorway or stair.</summary>
         public const float AgentRadiusMeters = 0.35f;
@@ -240,18 +300,36 @@ namespace Zombera.Interiors
         }
 
         /// <summary>
-        ///     Ground storey, then size, then clearance. A prop that is both upstairs and large is reported as
-        ///     a storey skip, which is the reason that keeps the whole pass cheap.
+        ///     Ground storey, then wall-mounted, then size, then clearance. A prop that is both upstairs and
+        ///     large is reported as a storey skip, which is the reason that keeps the whole pass cheap.
         /// </summary>
         public static PropNavBlockerAction DecideNavBlocker(in PropNavBlockerFacts facts)
         {
             if (!facts.HasRenderer) return PropNavBlockerAction.SkipNoRenderer;
             if (facts.Storey != 0) return PropNavBlockerAction.SkipStorey;
+            if (facts.UndersideAboveFloor >= WallMountedUndersideMeters)
+                return PropNavBlockerAction.SkipWallMounted;
             if (!MeetsNavBlockerThresholds(facts.SizeX, facts.SizeY, facts.SizeZ))
                 return PropNavBlockerAction.SkipSize;
             if (OverlapsAnyClearance(in facts.GrownFootprint, facts.Clearances))
                 return PropNavBlockerAction.SkipClearance;
             return PropNavBlockerAction.AddBlocker;
+        }
+
+        /// <summary>
+        ///     True when a candidate is already inside the hole of a larger marked prop. Such a cushion or
+        ///     tabletop item adds no walkable-space information and would only spend another collider.
+        /// </summary>
+        public static bool IsInsideAnyMarked(
+            in PropBlockerRect footprint, PropBlockerRect[] marked)
+        {
+            if (marked == null) return false;
+
+            for (var i = 0; i < marked.Length; i++)
+                if (marked[i].Contains(in footprint))
+                    return true;
+
+            return false;
         }
 
         /// <summary>The XZ footprint is an AREA; the height is a single dimension.</summary>

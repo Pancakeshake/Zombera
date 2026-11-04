@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.World.City;
+using Zombera.World.City.Interiors;
 using Zombera.World.CityPipeline.WorldBuilder;
 using Zombera.World.CityPipeline.WorldBuilder.State;
 
@@ -309,7 +310,8 @@ namespace Zombera.World.Roads
                 if (instance == null) continue;
 
                 if (!CityBuildingPrefabPlacementValidator.FitsInsideOutline(
-                        instance, outline, settings.polygonSafetyMarginMeters, settings.gridCellMeters))
+                        instance, outline, settings.polygonSafetyMarginMeters, settings.gridCellMeters,
+                        prefab))
                 {
                     CityPipelineFailureMarkers.Add(
                         new Vector3(placement.WorldPosition.x, groundY, placement.WorldPosition.y),
@@ -320,7 +322,8 @@ namespace Zombera.World.Roads
 
                 var placedBounds = default(Rect);
                 if (GeneratedBuildingStateSink != null &&
-                    !CityBuildingPrefabFootprintUtility.TryMeasureWorldBoundsXZ(instance, out placedBounds))
+                    !CityBuildingPrefabFootprintUtility.TryMeasurePlacedBoundsXZ(
+                        instance, prefab, out placedBounds))
                 {
                     DestroyFailedStateBuilding(instance);
                     continue;
@@ -330,6 +333,7 @@ namespace Zombera.World.Roads
                         instance, marker, placement, placedBounds, p))
                     continue;
 
+                WriteGridHouseIdentity(instance, marker, p);
                 placed++;
             }
 
@@ -360,6 +364,25 @@ namespace Zombera.World.Roads
             WorldStateEntityViewBinding.Bind(instance, id);
             sink.RegisterProvisionalView(instance);
             return true;
+        }
+
+        /// <summary>
+        /// K2 grid rule: an area with no lot binding keeps a durable key from the district id and the building's
+        /// ordinal inside that area. Written on the same clone the state sink binds.
+        /// </summary>
+        private static void WriteGridHouseIdentity(
+            GameObject instance, CityNamedAreaMarker marker, int ordinal)
+        {
+            if (instance == null) return;
+            var identity = instance.GetComponent<HouseIdentity>();
+            if (identity == null) return;
+            if (!WorldStateEntityViewBinding.TryGetBoundId(
+                    marker, WorldEntityKind.District, out var districtId))
+                return;
+            if (districtId.kind != WorldEntityKind.District || string.IsNullOrEmpty(districtId.value))
+                return;
+
+            identity.SetPlacementIdentity(string.Empty, 0, districtId.value, ordinal);
         }
 
         private static GeneratedBuildingPlacementData CreateGridBuildingPlacementData(

@@ -80,8 +80,14 @@ namespace Zombera.World
         ///         amount of proxy re-patching could change the served tile. Same rule as v3/v4: geometry that the
         ///         bake reads is not live until this number moves.
         ///     </para>
+        ///     <para>
+        ///         6 (2026-11-01): PARKED CARS gained a layer-7 NavMesh blocker box at placement. A v5 tile is a
+        ///         car-free NavMesh - units walk through every parked car - and it is served by name at runtime,
+        ///         where no fingerprint pass runs to notice the source list changed. Same rule as v3/v4/v5: the
+        ///         holes are not live until this number moves.
+        ///     </para>
         /// </remarks>
-        private const int NavMeshCacheVersion = 5;
+        private const int NavMeshCacheVersion = 6;
 
         /// <summary>
         ///     Registers cached bakes for EVERY requested agent type, or registers nothing at all.

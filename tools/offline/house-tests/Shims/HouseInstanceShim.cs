@@ -18,5 +18,9 @@ namespace Zombera.Interiors
     {
         public HouseSpawnPositionShim Position;
         public string ArchetypeKey;
+        public string LotId;
+        public int Slot;
+        public string AreaId;
+        public int AreaOrdinal = -1;
     }
 }

@@ -26,7 +26,10 @@ namespace Zombera.World.Roads
             if (plan == null || plan.Fills.Count == 0)
                 return;
 
-            var asphaltRoot = EnsureChildFolder(networkRoot, ProceduralRoadNetworkNames.Asphalt);
+            // The fills are their own layer, not asphalt: without an accumulator they are emitted as
+            // GameObjects here, and they must land in the Junctions folder so the rebuild's clear-and-repave
+            // and WorldTileContentGrouping see the same layer the main build's accumulator produces.
+            var fillRoot = EnsureChildFolder(networkRoot, ProceduralRoadNetworkNames.Junctions);
 
             // MUST match the strips' tile, not the footpath tile. Both are world-anchored, so the sheet
             // stays aligned, but a different divisor changes the texture FREQUENCY and puts a visible
@@ -99,7 +102,7 @@ namespace Zombera.World.Roads
                 }
 
                 var go = new GameObject(mesh.name);
-                go.transform.SetParent(asphaltRoot, false);
+                go.transform.SetParent(fillRoot, false);
                 var mf = go.AddComponent<MeshFilter>();
                 var mr = go.AddComponent<MeshRenderer>();
                 mf.sharedMesh = mesh;

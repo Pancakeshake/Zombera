@@ -786,9 +786,10 @@ namespace Zombera.Editor
                     levelDepth,
                     blockedDoorwayCells,
                     context.Prefabs.Doorway != null,
-                    context.Random);
+                    context.Random,
+                    level: level);
 
-                RemoveStairwellEntranceWalls(context, interiorWalls, rooms, levelWidth, levelDepth);
+                RemoveStairwellEntranceWalls(context, interiorWalls, rooms, levelWidth, levelDepth, level);
 
                 context.Plan.FloorRoomPlans.Add(new FloorRoomPlan
                 {
@@ -875,6 +876,9 @@ namespace Zombera.Editor
 
                 InjectStairwellRooms(context, rooms, roomAt, level, levelWidth, levelDepth);
 
+                ClaimBlockedCells(rooms, roomAt, blockedDoorwayCells, levelWidth, levelDepth,
+                    context.Settings.RoomSettings);
+
                 var archSpans = new List<ArchSpan>();
                 var archRemovedWalls = new List<PlannedInteriorWallSegment>();
                 var interiorWalls = PlanInteriorWalls(
@@ -887,9 +891,10 @@ namespace Zombera.Editor
                     context,
                     openPlan: template.PreferOpenPlan,
                     archSpansOut: archSpans,
-                    archRemovedOut: archRemovedWalls);
+                    archRemovedOut: archRemovedWalls,
+                    level: level);
 
-                RemoveStairwellEntranceWalls(context, interiorWalls, rooms, levelWidth, levelDepth);
+                RemoveStairwellEntranceWalls(context, interiorWalls, rooms, levelWidth, levelDepth, level);
 
                 // Open plan is missing walls, not merged rooms: Kitchen and Dining stay real rooms
                 // (cells, ceilings, visuals, props) and their dividing walls become spanned arches.
@@ -1292,14 +1297,13 @@ namespace Zombera.Editor
                 var originX = origin.x;
                 var originZ = origin.y;
 
-                if (originX < 0)
-                {
-                    if (!TryPlaceRect(occupied, gridWidth, gridDepth, 1, 1, out originX, out originZ))
-                        continue;
-                }
+                var usedFallback = originX < 0;
+                if (usedFallback && !TryPlaceRect(occupied, gridWidth, gridDepth, 1, 1, out originX, out originZ))
+                    continue;
 
-                var rw = Mathf.Min(dim.w, gridWidth - originX);
-                var rd = Mathf.Min(dim.d, gridDepth - originZ);
+                // The fallback only proved one cell free, so it seeds one cell; the flood fill grows it from there.
+                var rw = usedFallback ? 1 : Mathf.Min(dim.w, gridWidth - originX);
+                var rd = usedFallback ? 1 : Mathf.Min(dim.d, gridDepth - originZ);
                 if (rw <= 0 || rd <= 0)
                 {
                     rw = 1;
@@ -1706,16 +1710,10 @@ namespace Zombera.Editor
                 var nz = iz + dz;
                 if (nx < 0 || nx >= ctx.GridW || nz < 0 || nz >= ctx.GridD) continue;
                 if (!ctx.Occupied[nx, nz]) continue;
-                for (var ri = 0; ri < ctx.Regions.Count; ri++)
-                {
-                    var r = ctx.Regions[ri];
-                    if (nx >= r.Ix0 && nx < r.Ix1 && nz >= r.Iz0 && nz < r.Iz1)
-                    {
-                        if (!neighbors.Contains(ri))
-                            neighbors.Add(ri);
-                        break;
-                    }
-                }
+                // The cell's real owner. Bounding boxes overlap once rooms have grown, and picking by box splits rooms.
+                var ri = ctx.RoomAt[nx, nz];
+                if (ri >= 0 && !neighbors.Contains(ri))
+                    neighbors.Add(ri);
             }
             return neighbors;
         }
@@ -2064,7 +2062,8 @@ namespace Zombera.Editor
             List<RoomRegion> rooms, int[,] roomAt, int width, int depth,
             HashSet<Vector2Int> blockedDoorwayCells, bool canUseDoorwayPrefab, GenerationRandom random,
             GenerationContext context = null, bool openPlan = false,
-            List<ArchSpan> archSpansOut = null, List<PlannedInteriorWallSegment> archRemovedOut = null)
+            List<ArchSpan> archSpansOut = null, List<PlannedInteriorWallSegment> archRemovedOut = null,
+            int level = -1)
         {
             var cellRoom = BuildCellRoomLookup(rooms, roomAt, width, depth);
             var boundaries = DiscoverRoomBoundaries(cellRoom, width, depth, blockedDoorwayCells);
@@ -2103,7 +2102,7 @@ namespace Zombera.Editor
             if (archRemovedOut != null) archRemovedOut.AddRange(archRemoved);
 
             EnsureEveryRoomIsReachable(context, rooms, roomAt, planned, width, depth, random,
-                doorCells, canUseDoorwayPrefab, archSpans);
+                doorCells, canUseDoorwayPrefab, archSpans, level, blockedDoorwayCells);
 
             Debug.Log("[FinalDiag] " + DescribeFinalPlan(rooms, roomAt, planned, archSpans, width, depth));
             DescribeArchVsWalls(planned, archSpans, width, depth);
@@ -2595,7 +2594,9 @@ namespace Zombera.Editor
             GenerationRandom random,
             HashSet<(int ix, int iz)> doorCells,
             bool canUseDoorwayPrefab,
-            List<ArchSpan> archSpans)
+            List<ArchSpan> archSpans,
+            int level,
+            HashSet<Vector2Int> blockedDoorwayCells)
         {
             if (!canUseDoorwayPrefab || rooms == null || roomAt == null || walls == null) return;
 
@@ -2610,6 +2611,9 @@ namespace Zombera.Editor
             // existed at all, which is why "roomSealedNoBoundaryToReopen" is so rare while sealed rooms are
             // not. Opening an edge is what this repair does, so opening it must also update the model.
             var blocked = BuildBlockedEdges(walls, width, depth);
+            // The stair's own open edge is removed after this pass, so it already counts as passable here.
+            OpenStairEdges(context, rooms, roomAt, blocked, level, width, depth);
+            var stairCells = StairCellsToAvoid(context, blockedDoorwayCells, level);
             Debug.Log("[ReachDiag] start=" + start + " rooms=" + rooms.Count + " walls=" + walls.Count
                       + " blockedEdges=" + blocked.Count + " grid=" + width + "x" + depth
                       + " doorwayWalls=" + CountDoorwayWalls(walls));
@@ -2628,7 +2632,10 @@ namespace Zombera.Editor
             {
                 var reached = FloodRooms(rooms, roomAt, blocked, width, depth, start);
 
-                var reachedBoundary = FindBoundaryToReopen(walls, reached, blocked, archCovered, width, depth);
+                // A door beside a stair opens onto the stair run, so it is the last resort, not the first choice.
+                var reachedBoundary = FindBoundaryToReopen(walls, reached, blocked, archCovered, width, depth, stairCells);
+                if (reachedBoundary < 0)
+                    reachedBoundary = FindBoundaryToReopen(walls, reached, blocked, archCovered, width, depth, null);
                 if (reachedBoundary < 0)
                 {
                     Debug.Log("[ReachDiag] STOP at attempt " + attempt + " reached=" + reached.Count
@@ -2869,7 +2876,8 @@ namespace Zombera.Editor
             HashSet<((int x, int z) a, (int x, int z) b)> blocked,
             HashSet<((int x, int z) a, (int x, int z) b)> archCovered,
             int width,
-            int depth)
+            int depth,
+            HashSet<(int x, int z)> avoidCells)
         {
             for (var i = 0; i < walls.Count; i++)
             {
@@ -2882,6 +2890,8 @@ namespace Zombera.Editor
 
                 var edge = Order(a, b);
                 if (!blocked.Contains(edge)) continue;
+
+                if (avoidCells != null && (avoidCells.Contains(a) || avoidCells.Contains(b))) continue;
 
                 // AN ALREADY-PASSABLE EDGE IS NOT A CANDIDATE, and this condition used to be inverted.
                 //
@@ -2903,6 +2913,51 @@ namespace Zombera.Editor
             }
 
             return -1;
+        }
+
+        /// <summary>Removes from <paramref name="blocked" /> the edge each stairwell on this level opens.</summary>
+        private static void OpenStairEdges(
+            GenerationContext context, List<RoomRegion> rooms, int[,] roomAt,
+            HashSet<((int x, int z) a, (int x, int z) b)> blocked, int level, int width, int depth)
+        {
+            if (context == null || level < 0) return;
+
+            var openEdges = new HashSet<(int ix, int iz, bool isNorth)>();
+            foreach (var tr in context.Plan.StairTransitions)
+                AddTransitionOpenEdges(tr, level, width, depth, openEdges);
+
+            foreach (var (ix, iz, isNorth) in openEdges)
+            {
+                var a = (x: ix, z: iz);
+                var b = isNorth ? (x: ix, z: iz + 1) : (x: ix + 1, z: iz);
+                if (a.x < 0 || a.z < 0 || b.x >= width || b.z >= depth) continue;
+                if (IsStairwellCell(rooms, roomAt, a) || IsStairwellCell(rooms, roomAt, b))
+                    blocked.Remove(Order(a, b));
+            }
+        }
+
+        private static bool IsStairwellCell(List<RoomRegion> rooms, int[,] roomAt, (int x, int z) cell)
+        {
+            var room = roomAt[cell.x, cell.z];
+            return room >= 0 && rooms[room].RoomType == RoomType.Stairwell;
+        }
+
+        /// <summary>The cells a repair door should stay away from: blocked cells plus upper-floor stair cells.</summary>
+        private static HashSet<(int x, int z)> StairCellsToAvoid(
+            GenerationContext context, HashSet<Vector2Int> blockedDoorwayCells, int level)
+        {
+            var cells = new HashSet<(int x, int z)>();
+            if (blockedDoorwayCells != null)
+                foreach (var cell in blockedDoorwayCells)
+                    cells.Add((cell.x, cell.y));
+
+            if (context == null) return cells;
+
+            foreach (var tr in context.Plan.StairTransitions)
+                if (tr.LowerLevel + 1 == level)
+                    cells.Add((tr.Ix, tr.Iz));
+
+            return cells;
         }
 
         /// <summary>
@@ -3181,6 +3236,8 @@ namespace Zombera.Editor
             for (var ri = 0; ri < rooms.Count; ri++)
             {
                 if (hasOpening[ri]) continue;
+                // A stairwell's opening is its stair edge, which RemoveStairwellEntranceWalls removes later.
+                if (rooms[ri].RoomType == RoomType.Stairwell) continue;
                 if (!OpenOneBoundary(planned, rooms, roomSettings, doorCells, ri)) continue;
 
                 opened++;
@@ -3431,6 +3488,79 @@ namespace Zombera.Editor
             }
         }
 
+        /// <summary>
+        ///     Hands each blocked cell still unowned after stairwell injection to an adjacent ordinary room, so
+        ///     the stair's forward cell is floor of a real room and gets walls like any other cell.
+        /// </summary>
+        private static void ClaimBlockedCells(
+            List<RoomRegion> rooms, int[,] roomAt, HashSet<Vector2Int> blockedCells, int width, int depth,
+            RoomSettings roomSettings)
+        {
+            foreach (var cell in blockedCells)
+            {
+                if (cell.x < 0 || cell.x >= width || cell.y < 0 || cell.y >= depth) continue;
+                if (roomAt[cell.x, cell.y] >= 0) continue;
+
+                var owner = AdjacentOrdinaryRoom(rooms, roomAt, cell, width, depth, roomSettings);
+                if (owner >= 0)
+                    roomAt[cell.x, cell.y] = owner;
+            }
+        }
+
+        private static int AdjacentOrdinaryRoom(
+            List<RoomRegion> rooms, int[,] roomAt, Vector2Int cell, int width, int depth,
+            RoomSettings roomSettings)
+        {
+            var fallback = -1;
+            foreach (var (dx, dz) in s_NeighbourOffsets)
+            {
+                var nx = cell.x + dx;
+                var nz = cell.y + dz;
+                if (nx < 0 || nx >= width || nz < 0 || nz >= depth) continue;
+
+                var room = roomAt[nx, nz];
+                if (room < 0 || rooms[room].RoomType == RoomType.Stairwell) continue;
+
+                if (!ClaimBreaksAvoidRule(rooms, roomAt, cell, room, width, depth, roomSettings))
+                    return room;
+
+                if (fallback < 0)
+                    fallback = room;
+            }
+
+            return fallback;
+        }
+
+        /// <summary>True when giving the cell to this room would make it touch a room an Avoid rule keeps apart.</summary>
+        private static bool ClaimBreaksAvoidRule(
+            List<RoomRegion> rooms, int[,] roomAt, Vector2Int cell, int room, int width, int depth,
+            RoomSettings roomSettings)
+        {
+            if (roomSettings?.AdjacencyRules == null) return false;
+
+            foreach (var (dx, dz) in s_NeighbourOffsets)
+            {
+                var nx = cell.x + dx;
+                var nz = cell.y + dz;
+                if (nx < 0 || nx >= width || nz < 0 || nz >= depth) continue;
+
+                var owner = roomAt[nx, nz];
+                if (owner >= 0 && owner != room && IsAvoidPair(rooms[room].RoomType, rooms[owner].RoomType, roomSettings))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsAvoidPair(RoomType a, RoomType b, RoomSettings roomSettings)
+        {
+            foreach (var rule in roomSettings.AdjacencyRules)
+                if (rule.Adjacency == AdjacencyType.Avoid && OtherEndOf(rule, a) == b)
+                    return true;
+
+            return false;
+        }
+
         private static bool HasStairOnLevel(GenerationContext context, int level)
         {
             foreach (var tr in context.Plan.StairTransitions)
@@ -3450,7 +3580,8 @@ namespace Zombera.Editor
             List<PlannedInteriorWallSegment> interiorWalls,
             List<RoomRegion> rooms,
             int levelWidth,
-            int levelDepth)
+            int levelDepth,
+            int level)
         {
             if (context.Plan.StairTransitions.Length == 0 || interiorWalls.Count == 0)
                 return;
@@ -3465,7 +3596,7 @@ namespace Zombera.Editor
             // Open side on upper level = exit (opposite direction).
             var openEdges = new HashSet<(int ix, int iz, bool isNorth)>();
             foreach (var tr in context.Plan.StairTransitions)
-                AddTransitionOpenEdges(tr, levelWidth, levelDepth, openEdges);
+                AddTransitionOpenEdges(tr, level, levelWidth, levelDepth, openEdges);
 
             if (openEdges.Count == 0)
                 return;
@@ -3488,7 +3619,7 @@ namespace Zombera.Editor
         }
 
         private static void AddTransitionOpenEdges(
-            StairTransition tr, int levelWidth, int levelDepth,
+            StairTransition tr, int level, int levelWidth, int levelDepth,
             HashSet<(int ix, int iz, bool isNorth)> openEdges)
         {
             if (tr.Ix < 0 || tr.Ix >= levelWidth || tr.Iz < 0 || tr.Iz >= levelDepth)
@@ -3496,11 +3627,12 @@ namespace Zombera.Editor
 
             var rot = NormalizeRotationY(tr.RotationY);
 
-            // Stairwell cell at lower level: open on entrance side.
-            AddOpenEdge(tr.Ix, tr.Iz, rot, isLower: true, openEdges);
+            // Each floor opens only its own side of the stair.
+            if (tr.LowerLevel == level)
+                AddOpenEdge(tr.Ix, tr.Iz, rot, isLower: true, openEdges);
 
-            // Stairwell cell at upper level: open on exit side (opposite entrance).
-            AddOpenEdge(tr.Ix, tr.Iz, rot, isLower: false, openEdges);
+            if (tr.LowerLevel + 1 == level)
+                AddOpenEdge(tr.Ix, tr.Iz, rot, isLower: false, openEdges);
         }
 
         private static int NormalizeRotationY(float rotationY)
@@ -3517,22 +3649,10 @@ namespace Zombera.Editor
             if (!stairwellRoomIndices.Contains(wall.RoomA) && !stairwellRoomIndices.Contains(wall.RoomB))
                 return false;
 
-            // Determine which grid cell edge this wall sits on.
-            var pos = wall.Segment.Position;
-            var ix = Mathf.RoundToInt(pos.x / CellSize);
-            var iz = Mathf.RoundToInt(pos.z / CellSize);
-
-            // North walls are at the north edge of cell (ix, iz) facing +Z.
-            // East walls are at the east edge of cell (ix, iz) facing +X.
-            var rotY = NormalizeRotationY(wall.Segment.Rotation.eulerAngles.y);
-
-            // East wall (rot ≈ 270 or -90) is on the +X edge of cell (ix, iz).
-            // North wall (rot ≈ 0) is on the +Z edge of cell (ix, iz).
-            if (rotY == 0)
-                return openEdges.Contains((ix, iz, true));
-            if (rotY == 270 || rotY == 90)
-                return openEdges.Contains((ix, iz, false));
-            return false;
+            // The open-edge key is the seam's low cell plus its axis, the same mapping as SeamCellPair.
+            var alongX = AxisOf(wall.Segment.Rotation) == WallRunAxis.AlongX;
+            SeamCellPair(wall.Segment.Position, alongX, 0, out var low, out _);
+            return openEdges.Contains((low.x, low.z, alongX));
         }
 
         private static void AddOpenEdge(int ix, int iz, int stairRot, bool isLower,

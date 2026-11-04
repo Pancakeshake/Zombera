@@ -95,7 +95,7 @@ MonoBehaviour:
   powerLineWireMaterial: {fileID: 2100000, guid: 92c6a3a4ec722c34d9176c4359b4b988, type: 2}
   spawnPowerLines: 1
   utilityPoleSpacingMeters: 40
-  utilityPoleLateralOffsetMeters: 2
+  utilityPoleLateralOffsetMeters: 1.5
   utilityPoleCrossingClearanceMeters: 0.75
   alternatePowerLineSides: 1
   powerLineWireWidthMeters: 0.05

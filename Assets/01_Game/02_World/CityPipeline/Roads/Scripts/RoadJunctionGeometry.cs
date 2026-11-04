@@ -74,12 +74,17 @@ namespace Zombera.World.Roads
             for (var i = 0; i < approaches.Count; i++)
             {
                 var approach = approaches[i];
-                var direction = approach.ApproachDir;
+                // ApproachDir points INTO the junction, so a corridor built from it lands on the far
+                // side of the junction from its arm. Records that ask for ReachAlongOutward (the
+                // weld-bend fill) need the corridor on the arm's own side instead, which is what puts
+                // both corners of that arm's mouth on the hull. Trim resolution is unaffected: it
+                // still measures along -ApproachDir, i.e. out along the arm.
+                var direction = approach.ReachAlongOutward ? -approach.ApproachDir : approach.ApproachDir;
                 if (direction.sqrMagnitude < 1e-6f)
                     continue;
 
                 direction.Normalize();
-                var tip = centre + direction * reach;
+                var tip = centre + direction * (approach.ReachMeters > 0.01f ? approach.ReachMeters : reach);
                 var normal = new Vector2(-direction.y, direction.x) * approach.RoadHalfWidth;
                 AddWeld(points, tip + normal);
                 AddWeld(points, tip - normal);
@@ -137,6 +142,27 @@ namespace Zombera.World.Roads
             return Mathf.Min(exit, upperBound);
         }
 
+        /// <summary>
+        ///     How far a joined highway terminal is cut back to the junction's paved outline. The terminal
+        ///     can already sit INSIDE the mouth (the A2 join is 2 m from an X), so the normal arm formula -
+        ///     which measures from the junction centre - would over-cut it by that offset. This measures
+        ///     from the terminal itself, back along the highway, to the outline.
+        /// </summary>
+        public static float ResolveTerminalTrimDistance(
+            Vector2 endpoint,
+            Vector2 outward,
+            IReadOnlyList<Vector2> polygon)
+        {
+            if (polygon == null || polygon.Count < 3 || outward.sqrMagnitude < 1e-6f)
+                return 0f;
+            if (!PointInPolygon(endpoint, polygon))
+                return 0f;                                     // outside the mouth: no overlap to remove
+
+            outward.Normalize();
+            var exit = RayExitDistance(endpoint, outward, polygon);
+            return exit <= 0f ? 0f : exit;
+        }
+
         /// <summary>Distance from <paramref name="origin"/> to where the ray leaves a convex polygon.</summary>
         private static float RayExitDistance(Vector2 origin, Vector2 direction, IReadOnlyList<Vector2> polygon)
         {
@@ -192,6 +218,21 @@ namespace Zombera.World.Roads
 
         private static float Cross(Vector2 origin, Vector2 a, Vector2 b) =>
             (a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x);
+
+        private static bool PointInPolygon(Vector2 point, IReadOnlyList<Vector2> polygon)
+        {
+            var inside = false;
+            for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+            {
+                var a = polygon[i];
+                var b = polygon[j];
+                if ((a.y > point.y) != (b.y > point.y) &&
+                    point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x)
+                    inside = !inside;
+            }
+
+            return inside;
+        }
 
         private static void AddWeld(List<Vector2> points, Vector2 candidate)
         {

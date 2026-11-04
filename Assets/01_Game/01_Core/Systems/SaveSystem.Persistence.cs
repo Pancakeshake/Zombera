@@ -22,6 +22,7 @@ namespace Zombera.Core
 
             CurrentSlotId = slotId;
             var cloned = CloneSaveData(saveData);
+            if (!EnsurePremigrationBackup(slotId, cloned)) return;
 
             lock (_saveSlots)
             {
@@ -153,6 +154,7 @@ namespace Zombera.Core
 
         private bool WriteSaveToDisk(string slotId, GameSaveData saveData)
         {
+            if (!EnsurePremigrationBackup(slotId, saveData)) return false;
             var path = GetSaveFilePath(slotId);
 
             try

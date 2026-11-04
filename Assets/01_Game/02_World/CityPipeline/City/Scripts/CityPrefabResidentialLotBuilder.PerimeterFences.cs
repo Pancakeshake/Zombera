@@ -78,7 +78,8 @@ namespace Zombera.World.City
         /// </summary>
         private static int PlaceDistrictPerimeterFence(
             Transform areaTransform, CityNamedAreaMarker marker, Config config,
-            HashSet<string> placedEdges, ref int piecesPlaced)
+            HashSet<string> placedEdges, ref int piecesPlaced,
+            StreetPlacementGrid placementGrid = null)
         {
             var streetscape = config.StreetscapeConfig;
             if (streetscape == null || !streetscape.buildDistrictPerimeterFences) return 0;
@@ -101,7 +102,7 @@ namespace Zombera.World.City
             var pieceLength = ResolveFencePieceLength(choice.Prefab);
 
             var pieces = PlacePathFence(path, streetscape.districtEntranceWidthMeters,
-                                        pieceLength, choice, fenceRoot, groundY, placedEdges);
+                                        pieceLength, choice, fenceRoot, groundY, placedEdges, placementGrid);
 
             piecesPlaced += pieces;
             return pieces > 0 ? 1 : 0;
@@ -241,7 +242,8 @@ namespace Zombera.World.City
         /// </summary>
         private static int PlacePathFence(
             List<Vector2> path, float entranceWidth, float pieceLength,
-            FenceChoice choice, Transform parent, float groundY, HashSet<string> placedEdges)
+            FenceChoice choice, Transform parent, float groundY, HashSet<string> placedEdges,
+            StreetPlacementGrid placementGrid = null)
         {
             var lengths = PerimeterEdgeLengthScratch;
             var total = MeasureEdges(path, lengths);
@@ -296,6 +298,15 @@ namespace Zombera.World.City
                 if (chordLength < 0.6f) continue;
 
                 var mid = (from + to) * 0.5f;
+
+                // The grid already knows where the driveways and door paths are, so a module
+                // standing on one is dropped rather than built across the opening.
+                if (placementGrid != null &&
+                    (FenceCutAt(placementGrid, from) || FenceCutAt(placementGrid, mid) ||
+                     FenceCutAt(placementGrid, to)))
+                    continue;
+
+                placementGrid?.StampFlagsSegment(from, to, 0.1f, StreetGridFlags.Fence);
                 pieces += InstantiatePiece(
                     choice.Prefab, new Vector3(mid.x, groundY, mid.y),
                     TangentRotation(chord / chordLength),

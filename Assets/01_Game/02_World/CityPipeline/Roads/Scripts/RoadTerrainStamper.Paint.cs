@@ -23,6 +23,7 @@ namespace Zombera.World.Roads
             Rect terrainRect,
             bool alphamapOnlyForHighways,
             bool paintCorridor,
+            IReadOnlyList<WaterCrossing> crossings,
             out Rect unionRect,
             out bool anyHeights,
             out bool anyAlphas)
@@ -38,7 +39,11 @@ namespace Zombera.World.Roads
                 if (road?.pointsXZ == null || road.pointsXZ.Count < 2)
                     continue;
 
-                var radius = ResolveStampRadius(road, settings);
+                // The union has to reach the embankment's TOE, not just the old 12 m band: a 20 m cut/fill at
+                // the default 1:2 runs ~40 m a side, so a tile that only touches the toe would otherwise be
+                // skipped and the ramp would stop at the tile edge. A highway still keeps its alphamap-only
+                // circle path; the cell-wise embankment pass owns every ramp height.
+                var radius = Mathf.Max(ResolveStampRadius(road, settings), RampReachForRoad(road, crossings, settings));
                 var expanded = ExpandRect(road.BoundsXZ, radius, radius);
                 if (!TryIntersectRect(tileQueryRect, expanded, out var stampQuery) ||
                     !TryIntersectRect(stampQuery, terrainRect, out var terrainStamp))
@@ -47,9 +52,8 @@ namespace Zombera.World.Roads
                 unionRect = found ? UnionRect(unionRect, terrainStamp) : terrainStamp;
                 found = true;
 
-                // Highway heights are deferred to the later road-bed bake; with the corridor paint off there is
-                // nothing left for a highway to contribute, so it must NOT widen the union or mark a write.
-                var writeHeights = !(alphamapOnlyForHighways && road.roadClass == RoadClass.Highway);
+                var highway = road.roadClass == RoadClass.Highway;
+                var writeHeights = !(alphamapOnlyForHighways && highway) || HasWalkedRamp(road, crossings);
                 if (paintCorridor)
                     anyAlphas = true;
                 if (writeHeights)
@@ -88,13 +92,17 @@ namespace Zombera.World.Roads
                 !TryIntersectRect(stampQuery, terrainRect, out var terrainStamp))
                 return;
 
+            var sampleStep = Mathf.Clamp(width * 0.35f, 3f, 10f);
+
             var ctx = new StampSampleCtx
             {
                 TerrainOriginX = origin.x,
                 TerrainOriginZ = origin.z,
+                TerrainWorldY = origin.y,
+                BankExtensionMeters = Mathf.Max(0f, settings.bridgeBankExtensionMeters),
                 TerrainSize = size,
                 WidthMeters = width,
-                SampleStep = Mathf.Clamp(width * 0.35f, 3f, 10f),
+                SampleStep = sampleStep,
                 TerrainStampRect = terrainStamp,
                 HeightRes = heightRes,
                 AlphaW = alphaW,
@@ -115,6 +123,7 @@ namespace Zombera.World.Roads
                 SkipBridgeSpans = crossings,
                 SkipRadiusMeters = radius + 2f,
                 RoadId = road.id,
+                RoadClass = road.roadClass,
                 WriteHeights = writeHeights && heights != null
             };
 
@@ -145,14 +154,18 @@ namespace Zombera.World.Roads
             var localZ = (wz - ctx.TerrainOriginZ) / Mathf.Max(0.01f, ctx.TerrainSize.z);
             if (localX < 0f || localX > 1f || localZ < 0f || localZ > 1f) return;
 
+            RampStampCounters.Samples++;
+            if (ctx.RoadClass == RoadClass.Highway)
+                RampStampCounters.HighwaySamples++;
+
             if (ctx.WriteHeights)
             {
-                var targetNorm = SampleHeightBufferBilinear(
+                var bufferNorm = SampleHeightBufferBilinear(
                     ctx.Heights, ctx.HeightStartX, ctx.HeightStartZ, ctx.HeightRes, localX, localZ);
                 var hcx = Mathf.RoundToInt(localX * (ctx.HeightRes - 1)) - ctx.HeightStartX;
                 var hcz = Mathf.RoundToInt(localZ * (ctx.HeightRes - 1)) - ctx.HeightStartZ;
                 StampCircleHeights(
-                    ctx.Heights, hcx, hcz, ctx.HeightRadiusX, ctx.HeightRadiusZ, targetNorm, ctx.Falloff);
+                    ctx.Heights, hcx, hcz, ctx.HeightRadiusX, ctx.HeightRadiusZ, bufferNorm, ctx.Falloff);
             }
 
             if (ctx.Alphas == null) return;

@@ -14,6 +14,8 @@ namespace Zombera.Interiors
         private readonly HouseDoorStateStore _doors;
         private readonly HouseOwnershipStore _ownership;
         private readonly Dictionary<string, int> _idByStableKey = new(512);
+        private readonly Dictionary<string, int> _idByLegacyKey = new(512);
+        private readonly Dictionary<int, string> _legacyKeyByHouseId = new(512);
         private HouseInstance[] _nearBuffer = new HouseInstance[0];
         private int _nextId = 1;
 
@@ -48,13 +50,22 @@ namespace Zombera.Interiors
         {
             if (h == null) return 0;
             var stableKey = HouseOwnershipStore.BuildStableKey(h);
+            var legacyKey = HouseOwnershipStore.BuildLegacyKey(
+                h.Position.x, h.Position.y, h.Position.z, h.ArchetypeKey);
             if (h.Id == 0) h.Id = ResolveRegistrationId(stableKey);
             else if (h.Id >= _nextId) _nextId = h.Id + 1;
 
             if (_index.TryGet(h.Id, out _)) Unregister(h.Id);
             _index.Add(h);
             if (!string.IsNullOrEmpty(stableKey)) _idByStableKey[stableKey] = h.Id;
-            _ownership.OnHouseRegistered(h.Id, stableKey);
+            if (!string.IsNullOrEmpty(legacyKey))
+            {
+                _idByLegacyKey[legacyKey] = h.Id;
+                _legacyKeyByHouseId[h.Id] = legacyKey;
+                _doors.Rebind(legacyKey, stableKey);
+            }
+
+            _ownership.OnHouseRegistered(h.Id, stableKey, legacyKey);
             _doors.OnHouseRegistered(h.Id, stableKey);
             HouseRegistered?.Invoke(h.Id);
             return h.Id;
@@ -158,6 +169,30 @@ namespace Zombera.Interiors
         public string GetHouseSaveKey(int houseId) => _ownership.GetHouseSaveKey(houseId);
 
         public bool TryGetPlayerHomeKey(out string key) => _ownership.TryGetPlayerHomeKey(out key);
+
+        /// <summary>The old positional key of a live house, or empty. Read-only save fallback.</summary>
+        public string GetHouseLegacySaveKey(int houseId) =>
+            _legacyKeyByHouseId.TryGetValue(houseId, out var key) ? key : string.Empty;
+
+        /// <summary>True while a registered house's old positional key is exactly <paramref name="legacyKey"/>.</summary>
+        public bool IsLegacyKeyLive(string legacyKey) =>
+            !string.IsNullOrEmpty(legacyKey)
+            && _idByLegacyKey.TryGetValue(legacyKey, out var houseId)
+            && _index.TryGet(houseId, out _);
+
+        /// <summary>
+        /// One-shot migration: rebinds the pending home and its door records from <paramref name="oldKey"/> to
+        /// <paramref name="newKey"/>. A no-op unless the home is still pending on the old key.
+        /// </summary>
+        public bool MigratePlayerHome(string oldKey, string newKey)
+        {
+            var migrated = _ownership.MigratePlayerHome(oldKey, newKey);
+            if (migrated) _doors.Rebind(oldKey, newKey);
+            return migrated;
+        }
+
+        /// <summary>Drops one saved door/barricade record whose index no longer exists on the matched house.</summary>
+        public void DropDoorRecord(string houseKey, int doorIndex) => _doors.Drop(houseKey, doorIndex);
 
         public void SetPendingPlayerHome(string key) => _ownership.SetPendingPlayerHome(key);
 

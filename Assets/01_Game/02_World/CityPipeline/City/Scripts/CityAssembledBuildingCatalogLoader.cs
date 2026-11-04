@@ -13,6 +13,7 @@ namespace Zombera.World.City
             if (string.IsNullOrWhiteSpace(assembledFolder) || !AssetDatabase.IsValidFolder(assembledFolder))
                 return results;
 
+            HousePlacementPins.BeginBuild();
             var proxyBySourceName = LoadProxyMap(proxyFolder);
             var guids = AssetDatabase.FindAssets("t:Prefab", new[] { assembledFolder });
             for (var i = 0; i < guids.Length; i++)
@@ -51,6 +52,7 @@ namespace Zombera.World.City
             }
 
             results.Sort((a, b) => string.Compare(a?.id, b?.id, System.StringComparison.OrdinalIgnoreCase));
+            HousePlacementPins.LogBuildSummary();
             return results;
         }
 

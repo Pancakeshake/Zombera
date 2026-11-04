@@ -48,6 +48,34 @@ namespace Zombera.Interiors
         /// <summary>Drops the id binding but keeps every door state by stable key, so it returns with the house.</summary>
         public void OnHouseUnregistered(int houseId) => _keysByHouseId.Remove(houseId);
 
+        /// <summary>
+        /// Moves every record from an exact old positional key onto the house's durable key. Called when a house
+        /// registers and its legacy key matches a loaded save; also used by the migration host. Idempotent.
+        /// </summary>
+        public void Rebind(string oldKey, string newKey)
+        {
+            if (string.IsNullOrEmpty(oldKey) || string.IsNullOrEmpty(newKey) || oldKey == newKey) return;
+            RebindSet(_open, oldKey, newKey);
+            RebindSet(_locked, oldKey, newKey);
+            RebindSet(_barricaded, oldKey, newKey);
+        }
+
+        private static void RebindSet(HashSet<DoorKey> set, string oldKey, string newKey)
+        {
+            if (set.Count == 0) return;
+            var moved = new List<DoorKey>();
+            foreach (var key in set)
+            {
+                if (string.Equals(key.HouseKey, oldKey, StringComparison.Ordinal)) moved.Add(key);
+            }
+
+            for (var i = 0; i < moved.Count; i++)
+            {
+                set.Remove(moved[i]);
+                set.Add(new DoorKey(newKey, moved[i].DoorIndex));
+            }
+        }
+
         /// <summary>Returns true only when the stored state actually changed. A barricaded door never opens.</summary>
         public bool SetOpen(int houseId, int doorIndex, bool open)
         {
@@ -195,6 +223,16 @@ namespace Zombera.Interiors
             }
 
             return count;
+        }
+
+        /// <summary>Removes one record that no longer fits the matched house (out-of-range index).</summary>
+        public void Drop(string houseKey, int doorIndex)
+        {
+            if (string.IsNullOrEmpty(houseKey)) return;
+            var key = new DoorKey(houseKey, doorIndex);
+            _open.Remove(key);
+            _locked.Remove(key);
+            _barricaded.Remove(key);
         }
 
         private bool TryResolveKey(int houseId, out string houseKey) =>

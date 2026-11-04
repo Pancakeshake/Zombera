@@ -75,6 +75,16 @@ namespace Zombera.World.Roads
             return Mathf.Lerp(terrainHeight, targetHeight, bestWeight);
         }
 
+        /// <summary>
+        ///     Road height near a bridge abutment: blends the road's own surface toward the approach socket over the
+        ///     grade-limited ramp the crossing resolved, not a fixed short distance.
+        /// </summary>
+        /// <remarks>
+        ///     A FIXED 12 m BLEND CANNOT MEET A TALL DECK. Live crossing 200003 arrives 18.3 m below the deck its
+        ///     water clearance requires; easing that over 12 m is a 150% ramp, which is the 17-21 m wall the user
+        ///     saw. The ramp length now comes from <see cref="BridgeRampRule" /> via the crossing, so the road has
+        ///     the run it needs and the terrain stamp uses the same length.
+        /// </remarks>
         public float ResolveBridgeApproachHeight(
             Vector2 worldXZ,
             float roadSurfaceHeight,
@@ -82,30 +92,109 @@ namespace Zombera.World.Roads
         {
             var bestWeight = 0f;
             var targetHeight = roadSurfaceHeight;
-            var length = Mathf.Max(2f, approachMeters);
+            var profileWon = false;
             for (var i = 0; i < _bridges.Count; i++)
             {
                 var bridge = _bridges[i];
-                var forward = (bridge.ExitXZ - bridge.EntryXZ).normalized;
-                TryApplyApproach(
-                    worldXZ,
-                    bridge.EntryXZ,
-                    -forward,
-                    bridge.EntryApproachWorld.y,
-                    length,
-                    ref bestWeight,
-                    ref targetHeight);
-                TryApplyApproach(
-                    worldXZ,
-                    bridge.ExitXZ,
-                    forward,
-                    bridge.ExitApproachWorld.y,
-                    length,
-                    ref bestWeight,
-                    ref targetHeight);
+                // THE STORED PROFILE IS THE ONE RULE. Stage 27 wrote this exact station-to-height table into the
+                // ground, and stage 28 reads the same table off the crossing instead of re-blending the terrain it
+                // just had raised. That is what makes a stage-28 replay idempotent with an empty static cache, and
+                // what keeps the asphalt on the same grade the embankment was built to.
+                TryApplyProfile(
+                    worldXZ, bridge.EntryRampProfile, ref bestWeight, ref targetHeight, ref profileWon);
+                TryApplyProfile(
+                    worldXZ, bridge.ExitRampProfile, ref bestWeight, ref targetHeight, ref profileWon);
+
+                ApplyFallbackBlends(
+                    bridge, worldXZ, approachMeters, ref bestWeight, ref targetHeight, ref profileWon);
             }
 
-            return Mathf.Lerp(roadSurfaceHeight, targetHeight, bestWeight);
+            return profileWon ? targetHeight : Mathf.Lerp(roadSurfaceHeight, targetHeight, bestWeight);
+        }
+
+        /// <summary>
+        ///     No profile (an infeasible end, a tunnel bore, or a v3.2/v3.3 arm): keep the old blend so the road
+        ///     still climbs to the socket, which is exactly the behaviour those ramps had before v3.4.
+        /// </summary>
+        private void ApplyFallbackBlends(
+            ResolvedBridgeApproach bridge,
+            Vector2 worldXZ,
+            float approachMeters,
+            ref float bestWeight,
+            ref float targetHeight,
+            ref bool profileWon)
+        {
+            if (bridge.EntryRampProfile == null || !bridge.EntryRampProfile.Walked ||
+                bridge.ExitRampProfile == null || !bridge.ExitRampProfile.Walked)
+            {
+                ApplyFallbackSides(
+                    bridge, worldXZ, approachMeters, ref bestWeight, ref targetHeight, ref profileWon);
+            }
+        }
+
+        /// <summary>Applies the fixed-blend fallback to whichever end has no walked profile.</summary>
+        private void ApplyFallbackSides(
+            ResolvedBridgeApproach bridge,
+            Vector2 worldXZ,
+            float approachMeters,
+            ref float bestWeight,
+            ref float targetHeight,
+            ref bool profileWon)
+        {
+            var forward = (bridge.ExitXZ - bridge.EntryXZ).normalized;
+            var entryRamp = bridge.EntryRampMeters > 0.0001f ? bridge.EntryRampMeters : approachMeters;
+            var exitRamp = bridge.ExitRampMeters > 0.0001f ? bridge.ExitRampMeters : approachMeters;
+            if (bridge.EntryRampProfile == null || !bridge.EntryRampProfile.Walked)
+            {
+                if (TryApplyApproach(
+                        worldXZ,
+                        bridge.EntryXZ,
+                        -forward,
+                        bridge.EntryApproachWorld.y,
+                        Mathf.Max(2f, entryRamp),
+                        ref bestWeight,
+                        ref targetHeight))
+                    profileWon = false;
+            }
+
+            if (bridge.ExitRampProfile == null || !bridge.ExitRampProfile.Walked)
+            {
+                if (TryApplyApproach(
+                        worldXZ,
+                        bridge.ExitXZ,
+                        forward,
+                        bridge.ExitApproachWorld.y,
+                        Mathf.Max(2f, exitRamp),
+                        ref bestWeight,
+                        ref targetHeight))
+                    profileWon = false;
+            }
+        }
+
+        private void TryApplyProfile(
+            Vector2 worldXZ,
+            BridgeRampProfile profile,
+            ref float bestWeight,
+            ref float targetHeight,
+            ref bool profileWon)
+        {
+            if (profile == null || !profile.Walked)
+                return;
+
+            profile.Project(worldXZ, out var station, out var lateral);
+            if (station < -BridgeRampProfile.JointMarginMeters || station > profile.RampMeters)
+                return;
+            if (Mathf.Abs(lateral) > _lateralSlopMeters)
+                return;
+
+            station = Mathf.Clamp(station, 0f, profile.RampMeters);
+            var weight = profile.WeightAt(station);
+            if (weight <= bestWeight)
+                return;
+
+            bestWeight = weight;
+            targetHeight = profile.TargetAt(station);
+            profileWon = true;
         }
 
         public float ResolveTunnelApproachWidth(
@@ -136,7 +225,7 @@ namespace Zombera.World.Roads
             return lateral <= _lateralSlopMeters ? 1f - along / approachMeters : 0f;
         }
 
-        private void TryApplyApproach(
+        private bool TryApplyApproach(
             Vector2 point,
             Vector2 mouth,
             Vector2 outward,
@@ -148,16 +237,17 @@ namespace Zombera.World.Roads
             var delta = point - mouth;
             var along = Vector2.Dot(delta, outward);
             if (along < 0f || along > approachMeters)
-                return;
+                return false;
             var lateral = Mathf.Abs(delta.x * outward.y - delta.y * outward.x);
             if (lateral > _lateralSlopMeters)
-                return;
+                return false;
 
             var weight = 1f - along / approachMeters;
             if (weight <= bestWeight)
-                return;
+                return false;
             bestWeight = weight;
             targetHeight = mouthHeight;
+            return true;
         }
 
         private void AddRelevantTunnels(int roadId)
@@ -204,8 +294,15 @@ namespace Zombera.World.Roads
                     crossing.StableId,
                     crossing.RoadId,
                     crossing.RoadClass,
-                    new Vector3(crossing.EntryXZ.x, crossing.DeckWorldY, crossing.EntryXZ.y),
-                    new Vector3(crossing.ExitXZ.x, crossing.DeckWorldY, crossing.ExitXZ.y));
+                    new Vector3(crossing.EntryXZ.x, crossing.EntryDeckWorldY, crossing.EntryXZ.y),
+                    new Vector3(crossing.ExitXZ.x, crossing.ExitDeckWorldY, crossing.ExitXZ.y),
+                    // The ramp lengths must survive this fallback: the placer's list carries them, and a
+                    // crossing-only list that dropped them made the road blend fall back to the fixed 12 m
+                    // while the terrain stamp used the re-resolved ramp (measured 1.4-12.4 m apart).
+                    crossing.EntryRampMeters,
+                    crossing.ExitRampMeters,
+                    crossing.EntryRampProfile,
+                    crossing.ExitRampProfile);
                 if (ExpandedSpanBounds(bridge, _lateralSlopMeters).Overlaps(roadBounds))
                     _bridges.Add(bridge);
             }

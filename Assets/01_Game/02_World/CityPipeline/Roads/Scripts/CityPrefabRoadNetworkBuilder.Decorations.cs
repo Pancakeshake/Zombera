@@ -89,7 +89,7 @@ namespace Zombera.World.Roads
                         areaTransform, marker, treeCatalog, settings,
                         ResolvedLotFrontYardDepth, rng,
                         new CityDistrictLotDecorationScatter.RegionRoadsContext(allAreas, roadSettings),
-                        districtLotTerrainLayout));
+                        districtLotTerrainLayout, EnsurePlacementGrid()));
             }
 
             Debug.Log("[CityPrefabRoadNetworkBuilder] Placed trees=" + placed + " (seed=" + wrapperSeed + ").", this);

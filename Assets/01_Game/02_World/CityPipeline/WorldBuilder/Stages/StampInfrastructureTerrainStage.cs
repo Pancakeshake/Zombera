@@ -36,9 +36,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             WorldBuildScopeUtility.CollectTiles(context.Scope, context.Session, _tiles);
             InstallWaterProtection(context);
 
-            var stampPass = StampScopedTiles(context, catalog, settings);
+            // PROOF THE RAMP WRITES CAN HAPPEN. v3.2's ramp block was unreachable for every highway and nothing
+            // counted the ramp heights, so a zero could pass as a result. Reset, then log what actually ran.
+            RampStampCounters.Reset();
+            CountRampEnds(context.Artifacts.Crossings);
+
+            // The claims the embankment may not run into. Built per run from the same artifacts the stamp reads;
+            // nothing here is a static mask that a replay or a domain reload could leave stale.
+            var rampGuard = new RampEmbankmentGuard(
+                context.Artifacts.CityPads,
+                context.Artifacts.Roads,
+                context.Artifacts.Tunnels,
+                context.Artifacts.Hydrology,
+                capStepMeters: settings.RampCapStepMeters);
+
+            var stampPass = StampScopedTiles(context, catalog, settings, rampGuard);
             while (stampPass.MoveNext())
                 yield return stampPass.Current;
+
+            Debug.Log("[RoadTerrainStamper] highway ramp stamp: " + RampStampCounters.Describe());
 
             context.WorldBuilder?.TerrainMutation?.StampRoads(
                 context.Artifacts.Roads,
@@ -66,7 +82,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
         private IEnumerator StampScopedTiles(
             WorldBuildContext context,
             WorldTileCatalog catalog,
-            RoadNetworkSettings settings)
+            RoadNetworkSettings settings,
+            RampEmbankmentGuard rampGuard)
         {
             var roads = context.Artifacts.Roads.Roads;
             var crossings = context.Artifacts.Crossings;
@@ -80,7 +97,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
                 if (RoadTerrainStamper.StampRoadsIntoTerrain(
                         info.Terrain, roads, settings, info.WorldRectXZ, crossings,
-                        alphamapOnlyForHighways: true))
+                        alphamapOnlyForHighways: true, embankmentGuard: rampGuard))
                     _changedTerrains.Add(info.Terrain);
 
                 if (t % 2 != 0)
@@ -94,9 +111,34 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             }
         }
 
-        private void AdvanceInfrastructureReady(WorldTileCatalog catalog)
+        /// <summary>
+        ///     One count per stored ramp end, before any tile is stamped. v3.5 makes "walked" mean "the rule found a
+        ///     length at or under the cap", and an infeasible end is not walked, so these are the counts the brief
+        ///     asks for (good / infeasible / bore-blocked) rather than a guess from the write totals.
+        /// </summary>
+        private static void CountRampEnds(System.Collections.Generic.IReadOnlyList<WaterCrossing> crossings)
         {
-            for (var i = 0; i < _tiles.Count; i++)
+            if (crossings == null)
+                return;
+
+            for (var i = 0; i < crossings.Count; i++)
+            {
+                var crossing = crossings[i];
+                NoteEnd(crossing.EntryRampProfile);
+                NoteEnd(crossing.ExitRampProfile);
+            }
+        }
+
+        private static void NoteEnd(BridgeRampProfile profile)
+        {
+            if (profile == null)
+                return;
+            RampStampCounters.NoteRampEnd(
+                profile.Walked, profile.Infeasible, !profile.Walked && !profile.Infeasible);
+        }
+
+        private void AdvanceInfrastructureReady(WorldTileCatalog catalog)
+        {            for (var i = 0; i < _tiles.Count; i++)
             {
                 if (!catalog.TryGetTile(_tiles[i], out var info)) continue;
                 if (info.State == WorldTileState.TerrainReady)

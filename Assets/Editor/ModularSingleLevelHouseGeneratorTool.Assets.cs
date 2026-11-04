@@ -60,6 +60,8 @@ namespace Zombera.Editor
                 return;
 
             var assetGuids = AssetDatabase.FindAssets("t:Prefab", new[] { folderPath });
+            // FindAssets order is not part of its contract, so the seeded pick would not be stable.
+            System.Array.Sort(assetGuids, System.StringComparer.Ordinal);
             foreach (var guid in assetGuids)
             {
                 var path = AssetDatabase.GUIDToAssetPath(guid);

@@ -158,7 +158,8 @@ namespace Zombera.World.City
                         instance,
                         outline,
                         settings.polygonSafetyMarginMeters,
-                        settings.gridCellMeters))
+                        settings.gridCellMeters,
+                        placement.Entry.prefab))
                 {
                     Object.Destroy(instance);
                     continue;

@@ -85,6 +85,7 @@ namespace Zombera.World.Roads
             // Gated by settings: with the toggle off the plan stays null, which disables both the trim
             // and the fill and leaves the arms overlapping - the baseline for judging a junction change.
             var junctionPlan = settings.spawnJunctionFills ? RoadJunctionPlan.Build(roadList, settings) : null;
+            _lastJunctionPlan = junctionPlan;
 
             var proc = ProceduralCityRoadBuilder.Build(
                 transform,
@@ -117,7 +118,8 @@ namespace Zombera.World.Roads
             {
                 sliceSw.Restart();
                 stripCount += BuildSidewalkBands(
-                    proc.NetworkRoot, blocks, settings, roadList, sampleHeight, accumulator, null);
+                    proc.NetworkRoot, blocks, settings, roadList, sampleHeight, accumulator, null,
+                    junctionPlan);
                 sidewalkMs = sliceSw.ElapsedMilliseconds;
             }
 
@@ -200,11 +202,12 @@ namespace Zombera.World.Roads
             IReadOnlyList<RoadPolyline> roadList,
             System.Func<Vector2, float> sampleHeight,
             ProceduralLayerMeshAccumulator accumulator,
-            IReadOnlyList<SidewalkDrivewayCrossing> crossings)
+            IReadOnlyList<SidewalkDrivewayCrossing> crossings,
+            RoadJunctionPlan junctionPlan)
         {
             return CitySidewalkSitePartitioner.Build(
                 networkRoot, blocks, roadList, settings, sampleHeight, accumulator, crossings,
-                RoadStackSampleLiftMeters);
+                RoadStackSampleLiftMeters, junctionPlan);
         }
     }
 }

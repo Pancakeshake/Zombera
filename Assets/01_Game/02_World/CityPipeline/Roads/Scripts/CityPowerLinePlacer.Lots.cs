@@ -282,8 +282,11 @@ namespace Zombera.World.Roads
                 }
                 else if (!hasDoor &&
                          ComputeGeometricDriveway(spanAcross, left, right, sideWidth, layout,
-                             out driveLeft, out driveWidth))
+                             out var geoMin, out var geoMax))
                 {
+                    // ComputeGeometricDriveway's second out is the band's far edge, not a width.
+                    driveLeft = geoMin;
+                    driveWidth = geoMax - geoMin;
                     hasDriveBand = true;
                 }
 
@@ -373,12 +376,13 @@ namespace Zombera.World.Roads
                 return;
 
             var first = Mathf.Ceil(segMin / spacing) * spacing;
+            var line = Mathf.Round(deepCoord * 10f) / 10f;
             for (var t = first; t <= segMax + 0.01f; t += spacing)
             {
                 var pos = isHorizontal
                     ? new Vector2(t, deepCoord)
                     : new Vector2(deepCoord, t);
-                results.Add(new PoleCandidate(pos, facing));
+                results.Add(new PoleCandidate(pos, facing, isHorizontal, line));
             }
         }
     }

@@ -38,7 +38,8 @@ namespace Zombera.World.Roads
             System.Func<Vector2, float> sampleHeight,
             ProceduralLayerMeshAccumulator accumulator,
             IReadOnlyList<SidewalkDrivewayCrossing> crossings,
-            float sampleLiftMeters)
+            float sampleLiftMeters,
+            RoadJunctionPlan junctionPlan = null)
         {
             if (blocks == null || blocks.Count == 0)
                 return 0;
@@ -47,7 +48,7 @@ namespace Zombera.World.Roads
             // is created - that configuration's layout is unchanged.
             if (accumulator == null)
                 return BuildDirect(networkRoot, blocks, roadList, settings, sampleHeight, crossings,
-                    sampleLiftMeters);
+                    sampleLiftMeters, junctionPlan);
 
             var siteKeys = ResolveSiteKeys(blocks, out var distinctCount);
             if (distinctCount <= 1)
@@ -55,13 +56,13 @@ namespace Zombera.World.Roads
                 // One city (or none) already yields one mesh per layer, so partition nothing and keep the
                 // single-city build byte-for-byte what it was.
                 return BuildDirect(networkRoot, blocks, roadList, settings, sampleHeight, crossings,
-                    sampleLiftMeters);
+                    sampleLiftMeters, junctionPlan);
             }
 
             var strips = 0;
             strips += ProceduralCityBlockSidewalkBuilder.BuildBySite(
                 networkRoot, blocks, roadList, settings, sampleHeight, siteKeys, accumulator, crossings,
-                sampleLiftMeters);
+                sampleLiftMeters, junctionPlan);
 
             // The perimeter ring has no lots fronting it, so no crossing ever reaches it - it is built
             // without crossings rather than filtered, which keeps its road-facing caps untouched. It does
@@ -84,10 +85,12 @@ namespace Zombera.World.Roads
             RoadNetworkSettings settings,
             System.Func<Vector2, float> sampleHeight,
             IReadOnlyList<SidewalkDrivewayCrossing> crossings,
-            float sampleLiftMeters)
+            float sampleLiftMeters,
+            RoadJunctionPlan junctionPlan)
         {
             var strips = ProceduralCityBlockSidewalkBuilder.Build(
-                networkRoot, blocks, roadList, settings, sampleHeight, null, crossings, sampleLiftMeters);
+                networkRoot, blocks, roadList, settings, sampleHeight, null, crossings, sampleLiftMeters,
+                junctionPlan);
 
             strips += CityPerimeterSidewalkBuilder.Build(
                 networkRoot, blocks, roadList, settings, sampleHeight, null, sampleLiftMeters);

@@ -1,7 +1,8 @@
 // Versioned player-home + door block. Version 1 had only playerHomeKey; a v1 save deserialises with an empty door
 // list, so every door loads closed. Version 3 adds barricades; a v2 save has no barricade list, so nothing is
-// barricaded. Doors and barricades are keyed by the house's stable key, like ownership, so they survive streaming
-// and re-registration.
+// barricaded. Version 4 marks a block that a load-time key migration has remapped (migratedFrom/migratedAt) and is
+// what makes the pre-migration .bak mandatory before its first write. Doors and barricades are keyed by the house's
+// stable key, like ownership, so they survive streaming and re-registration.
 
 using System;
 using System.Collections.Generic;
@@ -19,10 +20,16 @@ namespace Zombera.Core
     [Serializable]
     public sealed class HouseOwnershipSaveData
     {
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
 
         public int version = CurrentVersion;
         public string playerHomeKey = string.Empty;
+
+        /// <summary>The old key a migrated home was remapped from; empty for a save that never needed a remap.</summary>
+        public string migratedFrom = string.Empty;
+
+        /// <summary>UTC ISO timestamp of that one-way remap; empty when <see cref="migratedFrom"/> is empty.</summary>
+        public string migratedAt = string.Empty;
 
         /// <summary>Only opened doors are written; absence means closed.</summary>
         public List<HouseDoorSaveEntry> doors = new();

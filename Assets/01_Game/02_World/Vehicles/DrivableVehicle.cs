@@ -119,6 +119,10 @@ namespace Zombera.World.Vehicles
         {
             if (driver == null || _tuning == null || _drivingTuning == null) return;
 
+            // Before CacheParts/SnapGrounding: a parked car's layer-7 box would otherwise be sampled as "ground"
+            // by SampleGroundHeight's Physics.Raycast and the car would climb its own roof.
+            DisableParkedBlocker();
+
             _driver = driver;
             _isOwned = true;
             _accumulator = 0f;
@@ -140,6 +144,27 @@ namespace Zombera.World.Vehicles
             _engineGate.Reset();
             _hornGate.Reset();
             _crashGate.Reset();
+        }
+
+        /// <summary>
+        ///     Disables the parked car's NavMesh blocker for good, before the first grounding sample. A taken car
+        ///     must behave like traffic and a carjacked car, which never carry a bake blocker: the box's only job
+        ///     is to remove walkable area under a parked prop. Called from <see cref="Seat" /> and from the one
+        ///     creation route, so no grounding sample can see the car's own roof. Idempotent, and nothing in the
+        ///     driving path re-enables it.
+        /// </summary>
+        internal void DisableParkedBlocker()
+        {
+            var colliders = GetComponentsInChildren<Collider>(true);
+            for (var i = 0; i < colliders.Length; i++)
+            {
+                var collider = colliders[i];
+                if (collider == null) continue;
+                if (collider.gameObject.layer != StreamingNavMeshTileService.NavMeshBlockerLayer) continue;
+
+                collider.enabled = false;
+                collider.gameObject.SetActive(false);
+            }
         }
 
         /// <summary>Stops the car and forgets the driver; the health and XP totals stay with the owned car.</summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.World.City;
 
 namespace Zombera.World.Roads
 {
@@ -33,7 +34,7 @@ namespace Zombera.World.Roads
     {
         private const string ContainerName = "StreetFurniture";
 
-        private readonly struct PlacementRecord
+        internal readonly struct PlacementRecord
         {
             public readonly Vector2 Position;
             public readonly float Radius;
@@ -45,6 +46,19 @@ namespace Zombera.World.Roads
             }
         }
 
+        /// <summary>One accepted piece of furniture, before the prefab is instantiated.</summary>
+        internal readonly struct FurniturePlacement
+        {
+            internal readonly Vector2 Position;
+            internal readonly float YawDeg;
+
+            internal FurniturePlacement(Vector2 position, float yawDeg)
+            {
+                Position = position;
+                YawDeg = yawDeg;
+            }
+        }
+
         public static int PlaceForHub(
             Transform networkRoot,
             IReadOnlyList<RoadPolyline> roads,
@@ -52,7 +66,8 @@ namespace Zombera.World.Roads
             RoadNetworkSettings roadSettings,
             CityStreetscapeConfig streetscape,
             Func<Vector2, float> resolveHeight,
-            int layoutSeed)
+            int layoutSeed,
+            StreetPlacementGrid placementGrid = null)
         {
             if (networkRoot == null || roads == null || streetscape == null || resolveHeight == null)
                 return 0;
@@ -72,8 +87,8 @@ namespace Zombera.World.Roads
                 if (road?.pointsXZ == null || road.pointsXZ.Count < 2)
                     continue;
 
-                placed += ScatterAlongSidewalk(container, road, boundRect, roadSettings, streetscape, furnitureSettings, resolveHeight, rng, records, -1);
-                placed += ScatterAlongSidewalk(container, road, boundRect, roadSettings, streetscape, furnitureSettings, resolveHeight, rng, records, 1);
+                placed += ScatterAlongSidewalk(container, road, roads, r, boundRect, roadSettings, streetscape, furnitureSettings, resolveHeight, rng, records, -1, placementGrid);
+                placed += ScatterAlongSidewalk(container, road, roads, r, boundRect, roadSettings, streetscape, furnitureSettings, resolveHeight, rng, records, 1, placementGrid);
             }
 
             return placed;
@@ -97,6 +112,8 @@ namespace Zombera.World.Roads
         private static int ScatterAlongSidewalk(
             Transform parent,
             RoadPolyline road,
+            IReadOnlyList<RoadPolyline> roads,
+            int roadIndex,
             Rect boundRect,
             RoadNetworkSettings roadSettings,
             CityStreetscapeConfig streetscape,
@@ -104,7 +121,8 @@ namespace Zombera.World.Roads
             Func<Vector2, float> resolveHeight,
             System.Random rng,
             List<PlacementRecord> records,
-            int sideSign)
+            int sideSign,
+            StreetPlacementGrid placementGrid = null)
         {
             var halfRoad = Mathf.Max(0.5f, road.widthMeters) * 0.5f;
 
@@ -127,64 +145,190 @@ namespace Zombera.World.Roads
             // back over the carriageway.
             var centerOffset = (hasSidewalk ? Mathf.Lerp(inner, outer, 0.5f) : inner + 0.35f) * sideSign;
             var offsetPolyline = RoadMeshBuilder.OffsetPolyline(road.pointsXZ, centerOffset);
-            var length = PolylineLength(offsetPolyline);
-            if (length < 5f)
-                return 0;
 
             var placed = 0;
             // Benches are modeled with the seat along local X and the facing along local +Z,
             // so rotate them 90° per side to sit alongside the road facing it.
             var benchFacingOffsetDegrees = 90f * sideSign;
-            placed += TryScatterType(parent, offsetPolyline, boundRect, CityPlacerPrefabResolver.Bench, settings.benchDensityPer100Meters, length, settings, resolveHeight, rng, records, "Bench", benchFacingOffsetDegrees);
-            placed += TryScatterType(parent, offsetPolyline, boundRect, CityPlacerPrefabResolver.Mailbox, settings.mailboxDensityPer100Meters, length, settings, resolveHeight, rng, records, "Mailbox", 0f);
-            placed += TryScatterType(parent, offsetPolyline, boundRect, CityPlacerPrefabResolver.FireHydrant, settings.hydrantDensityPer100Meters, length, settings, resolveHeight, rng, records, "Hydrant", 0f);
-            placed += TryScatterType(parent, offsetPolyline, boundRect, CityPlacerPrefabResolver.TrashCan, settings.trashCanDensityPer100Meters, length, settings, resolveHeight, rng, records, "TrashCan", 0f);
+            placed += TryScatterType(parent, roads, roadIndex, offsetPolyline, boundRect, kerbWidth, CityPlacerPrefabResolver.Bench, settings.benchDensityPer100Meters, settings, resolveHeight, rng, records, "Bench", benchFacingOffsetDegrees, placementGrid);
+            placed += TryScatterType(parent, roads, roadIndex, offsetPolyline, boundRect, kerbWidth, CityPlacerPrefabResolver.Mailbox, settings.mailboxDensityPer100Meters, settings, resolveHeight, rng, records, "Mailbox", 0f, placementGrid);
+            placed += TryScatterType(parent, roads, roadIndex, offsetPolyline, boundRect, kerbWidth, CityPlacerPrefabResolver.FireHydrant, settings.hydrantDensityPer100Meters, settings, resolveHeight, rng, records, "Hydrant", 0f, placementGrid);
+            placed += TryScatterType(parent, roads, roadIndex, offsetPolyline, boundRect, kerbWidth, CityPlacerPrefabResolver.TrashCan, settings.trashCanDensityPer100Meters, settings, resolveHeight, rng, records, "TrashCan", 0f, placementGrid);
             return placed;
         }
 
         private static int TryScatterType(
             Transform parent,
+            IReadOnlyList<RoadPolyline> roads,
+            int roadIndex,
             List<Vector2> polyline,
             Rect boundRect,
+            float kerbWidth,
             GameObject prefab,
             float densityPer100Meters,
-            float lengthMeters,
             CityStreetFurnitureSettings settings,
             Func<Vector2, float> resolveHeight,
             System.Random rng,
             List<PlacementRecord> records,
             string label,
-            float facingOffsetDegrees)
+            float facingOffsetDegrees,
+            StreetPlacementGrid placementGrid = null)
         {
             if (prefab == null || densityPer100Meters <= 0f)
                 return 0;
 
-            var targetCount = Mathf.Max(0, Mathf.RoundToInt(lengthMeters / 100f * densityPer100Meters));
-            if (targetCount <= 0)
-                return 0;
+            // Pure placement maths so the offline checks call the shipped loop instead of transcribing it.
+            var placements = PlanSidewalkFurniture(polyline, roads, roadIndex, boundRect, kerbWidth,
+                densityPer100Meters, settings.minSeparationMeters, facingOffsetDegrees, records, rng,
+                placementGrid);
+            for (var i = 0; i < placements.Count; i++)
+            {
+                var point = placements[i].Position;
+                var pos = new Vector3(point.x, resolveHeight(point), point.y);
+                var instance = UnityEngine.Object.Instantiate(prefab, pos,
+                    Quaternion.Euler(0f, placements[i].YawDeg, 0f), parent);
+                instance.name = label + "_" + i;
+                CityGeneratedUndo.RegisterChild(instance, "Place Street Furniture");
+            }
 
-            var placed = 0;
+            return placements.Count;
+        }
+
+        /// <summary>
+        ///     One sidewalk line, one prop type: target count, samples, and every rejection in one pure
+        ///     method. A sample is discarded when it is inside the bound rect but on ANY road surface other
+        ///     than the road being dressed (<c>halfWidth + kerb</c>) — the junction boxes the old offset line
+        ///     ran straight through — or when it breaks the shared separation radius.
+        /// </summary>
+        internal static List<FurniturePlacement> PlanSidewalkFurniture(
+            List<Vector2> offsetPolyline,
+            IReadOnlyList<RoadPolyline> roads,
+            int dressedRoadIndex,
+            Rect boundRect,
+            float kerbWidth,
+            float densityPer100Meters,
+            float minSeparationMeters,
+            float facingOffsetDegrees,
+            List<PlacementRecord> records,
+            System.Random rng)
+        {
+            return PlanSidewalkFurniture(offsetPolyline, roads, dressedRoadIndex, boundRect, kerbWidth,
+                densityPer100Meters, minSeparationMeters, facingOffsetDegrees, records, rng, null);
+        }
+
+        /// <summary>
+        ///     As above, with the layered placement grid. A sample must stand on the SIDEWALK layer,
+        ///     clear of a junction / door path / earlier item, and its half-separation disc must be free
+        ///     before it is stamped into the occupancy layer. A null grid keeps the legacy road test.
+        /// </summary>
+        internal static List<FurniturePlacement> PlanSidewalkFurniture(
+            List<Vector2> offsetPolyline,
+            IReadOnlyList<RoadPolyline> roads,
+            int dressedRoadIndex,
+            Rect boundRect,
+            float kerbWidth,
+            float densityPer100Meters,
+            float minSeparationMeters,
+            float facingOffsetDegrees,
+            List<PlacementRecord> records,
+            System.Random rng,
+            StreetPlacementGrid placementGrid)
+        {
+            var placements = new List<FurniturePlacement>();
+            if (offsetPolyline == null || offsetPolyline.Count < 2 || densityPer100Meters <= 0f)
+                return placements;
+
+            var length = PolylineLength(offsetPolyline);
+            if (length < 5f)
+                return placements;
+
+            var targetCount = ResolveTargetCount(length, densityPer100Meters, rng);
+            if (targetCount <= 0)
+                return placements;
+
             var attempts = targetCount * 12;
-            for (var a = 0; a < attempts && placed < targetCount; a++)
+            for (var a = 0; a < attempts && placements.Count < targetCount; a++)
             {
                 var t = (float)rng.NextDouble();
-                if (!TrySamplePolyline(polyline, t, out var point, out var tangent))
+                if (!TrySamplePolyline(offsetPolyline, t, out var point, out var tangent))
                     continue;
                 if (!boundRect.Contains(point))
                     continue;
-                if (!PassesSeparation(point, settings.minSeparationMeters, records))
+                if (IsWithinOtherRoadSurface(point, roads, dressedRoadIndex, kerbWidth))
+                    continue;
+                if (placementGrid != null &&
+                    !StreetPlacementRules.AllowsCell(placementGrid, point,
+                        StreetLayer.Sidewalk, StreetLayer.None, StreetPlacementRules.BlockedStreetFlags))
                     continue;
 
-                var yaw = Mathf.Atan2(tangent.x, tangent.y) * Mathf.Rad2Deg + facingOffsetDegrees + (float)(rng.NextDouble() * 20.0 - 10.0);
-                var pos = new Vector3(point.x, resolveHeight(point), point.y);
-                var instance = UnityEngine.Object.Instantiate(prefab, pos, Quaternion.Euler(0f, yaw, 0f), parent);
-                instance.name = label + "_" + placed;
-                CityGeneratedUndo.RegisterChild(instance, "Place Street Furniture");
-                records.Add(new PlacementRecord(point, settings.minSeparationMeters));
-                placed++;
+                if (!PassesSeparation(point, minSeparationMeters, records))
+                    continue;
+                if (placementGrid != null &&
+                    !StreetPlacementRules.Reserve(placementGrid, point,
+                        Mathf.Max(0.1f, minSeparationMeters) * 0.5f))
+                    continue;
+
+                var yaw = Mathf.Atan2(tangent.x, tangent.y) * Mathf.Rad2Deg + facingOffsetDegrees +
+                          (float)(rng.NextDouble() * 20.0 - 10.0);
+                placements.Add(new FurniturePlacement(point, yaw));
+                records.Add(new PlacementRecord(point, minSeparationMeters));
             }
 
-            return placed;
+            return placements;
+        }
+
+        /// <summary>
+        ///     Stochastic rounding: <c>floor(x)</c> plus one more when a fresh draw falls inside the
+        ///     fraction. The old <c>RoundToInt</c> gave a 96 m block <c>round(0.144) = 0</c> benches, i.e.
+        ///     nothing at all on a real city grid; this still averages <c>len/100*density</c> over many roads
+        ///     but can place a bench on a short one.
+        /// </summary>
+        internal static int ResolveTargetCount(float lengthMeters, float densityPer100Meters,
+            System.Random rng)
+        {
+            if (lengthMeters <= 0f || densityPer100Meters <= 0f)
+                return 0;
+
+            var exact = lengthMeters / 100f * densityPer100Meters;
+            var whole = Mathf.FloorToInt(exact);
+            return whole + (rng.NextDouble() < exact - whole ? 1 : 0);
+        }
+
+        /// <summary>
+        ///     True when the point lies inside the carriageway or kerb of any road except the one being
+        ///     dressed. Linear on purpose: a road side only samples a handful of targets.
+        /// </summary>
+        internal static bool IsWithinOtherRoadSurface(Vector2 point, IReadOnlyList<RoadPolyline> roads,
+            int dressedRoadIndex, float kerbWidth)
+        {
+            if (roads == null)
+                return false;
+
+            var kerb = Mathf.Max(0f, kerbWidth);
+            for (var r = 0; r < roads.Count; r++)
+            {
+                if (r == dressedRoadIndex)
+                    continue;
+
+                var road = roads[r];
+                var points = road?.pointsXZ;
+                if (points == null || points.Count < 2)
+                    continue;
+
+                var clearance = Mathf.Max(1.5f, road.widthMeters * 0.5f) + kerb;
+                for (var i = 1; i < points.Count; i++)
+                    if (DistanceToSegment(point, points[i - 1], points[i]) < clearance)
+                        return true;
+            }
+
+            return false;
+        }
+
+        private static float DistanceToSegment(Vector2 point, Vector2 a, Vector2 b)
+        {
+            var ab = b - a;
+            var t = Vector2.Dot(point - a, ab) / Mathf.Max(0.0001f, Vector2.Dot(ab, ab));
+            return Vector2.Distance(point, a + Mathf.Clamp01(t) * ab);
         }
 
         private static bool PassesSeparation(Vector2 point, float minSeparation, List<PlacementRecord> records)

@@ -26,6 +26,17 @@ namespace Zombera.Interiors
         public Vector3 FrontDoorOutward;
         public string ArchetypeKey;
 
+        /// <summary>Hex lot id from placement (lot-based identity); empty when the area had no lot binding.</summary>
+        public string LotId;
+
+        /// <summary>Slot ordinal inside the lot (0 for a single-lot building); part of the lot-based key.</summary>
+        public int Slot;
+
+        /// <summary>Hex district id used by the K2 grid rule when <see cref="LotId"/> is empty.</summary>
+        public string AreaId;
+        /// <summary>Ordinal inside the area for the K2 grid rule; -1 when not written.</summary>
+        public int AreaOrdinal = -1;
+
         /// <summary>Set by the host on proxy&lt;-&gt;real swaps; surfaced through <see cref="HouseHandle"/>.</summary>
         public bool IsInteractive;
 

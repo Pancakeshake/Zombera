@@ -19,7 +19,7 @@ namespace Zombera.World.City.Editor.Interiors
     public static partial class HousePlanBaker
     {
         /// <summary>Bump whenever baker OUTPUT changes, so every plan re-bakes once. v2: HouseWallEdge chunk tags.</summary>
-        public const int BakerVersion = 2;
+        public const int BakerVersion = 3;
 
         private const string ProxyRoot = "Assets/02_Shared/Proxies/";
         private const string EnsureSummaryFileName = "ensure-fresh.txt";

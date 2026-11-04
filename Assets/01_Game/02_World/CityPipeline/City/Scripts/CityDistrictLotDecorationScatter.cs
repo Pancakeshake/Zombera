@@ -55,6 +55,7 @@ namespace Zombera.World.City
             public readonly System.Random Rng;
             public readonly RegionRoadsContext Region;
             public readonly DistrictLotTerrainLayout TerrainLayout;
+            public readonly StreetPlacementGrid PlacementGrid;
 
             public ScatterRequest(
                 Transform areaTransform,
@@ -64,7 +65,8 @@ namespace Zombera.World.City
                 float frontYardDepthMeters,
                 System.Random rng,
                 RegionRoadsContext region,
-                DistrictLotTerrainLayout terrainLayout = null)
+                DistrictLotTerrainLayout terrainLayout = null,
+                StreetPlacementGrid placementGrid = null)
             {
                 AreaTransform = areaTransform;
                 Marker = marker;
@@ -74,6 +76,7 @@ namespace Zombera.World.City
                 Rng = rng;
                 Region = region;
                 TerrainLayout = terrainLayout;
+                PlacementGrid = placementGrid;
             }
         }
 
@@ -84,19 +87,22 @@ namespace Zombera.World.City
             public readonly CityLotDecorationScatterSettings Settings;
             public readonly float GroundY;
             public readonly System.Random Rng;
+            public readonly StreetPlacementGrid PlacementGrid;
 
             public CategoryScatterContext(
                 Transform parent,
                 Rect? buildingBounds,
                 CityLotDecorationScatterSettings settings,
                 float groundY,
-                System.Random rng)
+                System.Random rng,
+                StreetPlacementGrid placementGrid = null)
             {
                 Parent = parent;
                 BuildingBounds = buildingBounds;
                 Settings = settings;
                 GroundY = groundY;
                 Rng = rng;
+                PlacementGrid = placementGrid;
             }
         }
 
@@ -106,10 +112,13 @@ namespace Zombera.World.City
                 return 0;
 
             var placedBuildings = request.AreaTransform.Find("PlacedBuildings");
+            // Measured once per area: FindBestBuildingBounds used to re-read every building's renderer
+            // bounds for every lot (Σ lots×buildings renderer reads), and the bounds do not change here.
+            var buildingBoundsList = MeasurePlacedBuildings(placedBuildings);
             var lotsContainer = request.AreaTransform.Find(CityPrefabResidentialLotBuilder.DistrictLotsContainerName)
                 ?? request.AreaTransform.Find("ResidentialLots");
             if (lotsContainer == null || lotsContainer.childCount == 0)
-                return ScatterFullBlock(request, placedBuildings);
+                return ScatterFullBlock(request, buildingBoundsList);
 
             var placed = 0;
             var regionsBuffer = new List<YardScatterRegion>(8);
@@ -126,7 +135,7 @@ namespace Zombera.World.City
                     continue;
 
                 var facing = lotTransform.GetComponent<CityLotFacingMarker>();
-                var buildingBounds = FindBestBuildingBounds(placedBuildings, lotRect);
+                var buildingBounds = FindBestBuildingBounds(buildingBoundsList, lotRect);
                 CityLotYardRegionUtility.BuildScatterRegions(
                     lotRect,
                     buildingBounds,
@@ -160,7 +169,7 @@ namespace Zombera.World.City
             return placed;
         }
 
-        private static int ScatterFullBlock(ScatterRequest request, Transform placedBuildings)
+        private static int ScatterFullBlock(ScatterRequest request, IReadOnlyList<Rect> buildingBoundsList)
         {
             ClearLotDecorations(request.AreaTransform);
 
@@ -177,7 +186,7 @@ namespace Zombera.World.City
             CityGeneratedUndo.RegisterRoot(decorRoot, "Place Lot Decorations");
 
             var regionsBuffer = new List<YardScatterRegion>(1);
-            var buildingBounds = FindBestBuildingBounds(placedBuildings, blockBounds);
+            var buildingBounds = FindBestBuildingBounds(buildingBoundsList, blockBounds);
             CityLotYardRegionUtility.BuildScatterRegions(
                 blockBounds,
                 buildingBounds,
@@ -280,7 +289,8 @@ namespace Zombera.World.City
 
             for (var attempt = 0; attempt < maxAttempts && placed < targetCount; attempt++)
             {
-                if (TryPlaceDecoration(ctx, category, prefabs, regions, spacing, heightOffset, placements))
+                if (TryPlaceDecoration(ctx, category, prefabs, regions, spacing, heightOffset,
+                        placements))
                     placed++;
             }
 
@@ -305,6 +315,9 @@ namespace Zombera.World.City
                 return false;
 
             if (!HasClearance(point, spacing, placements))
+                return false;
+
+            if (ctx.PlacementGrid != null && !GridAllows(in ctx, category, point))
                 return false;
 
             var prefab = prefabs[ctx.Rng.Next(prefabs.Count)];
@@ -422,25 +435,57 @@ namespace Zombera.World.City
                 _ => settings.propHeightOffsetMeters
             };
 
-        private static Rect? FindBestBuildingBounds(Transform placedBuildingsRoot, Rect lotRect)
+        /// <summary>
+        ///     Measures every placed building's world XZ bounds once per <see cref="ScatterArea" />. The
+        ///     overlap selection then works on this list, so a lot no longer re-reads every renderer.
+        /// </summary>
+        private static List<Rect> MeasurePlacedBuildings(Transform placedBuildingsRoot)
         {
+            var bounds = new List<Rect>();
             if (placedBuildingsRoot == null)
+                return bounds;
+
+            for (var i = 0; i < placedBuildingsRoot.childCount; i++)
+            {
+                var child = placedBuildingsRoot.GetChild(i);
+                // The marker's rect was recorded at placement from the pin (or from live bounds for an
+                // unpinned piece). Preferring it means a roofed house is cleared with the same rect that
+                // placed it, even if the instance was renamed after placement; only a legacy/markerless
+                // child falls through to the pin-aware measurement by its (Clone-stripped) name.
+                var marker = child.GetComponent<CityBuildingStreetFacingMarker>();
+                var localBounds = default(Rect);
+                var hasBounds = marker != null &&
+                                marker.footprintXZ.width > 0.5f && marker.footprintXZ.height > 0.5f;
+                if (hasBounds)
+                    localBounds = marker.footprintXZ;
+                else if (!CityBuildingPrefabFootprintUtility.TryMeasurePlacedBoundsXZ(
+                             child.gameObject, null, out localBounds))
+                    continue;
+                bounds.Add(localBounds);
+            }
+
+            return bounds;
+        }
+
+        /// <summary>
+        ///     The building whose footprint overlaps the lot most. Pure: the bounds were measured once by
+        ///     <see cref="MeasurePlacedBuildings" />, so the offline check can call this selection directly.
+        /// </summary>
+        internal static Rect? FindBestBuildingBounds(IReadOnlyList<Rect> buildingBounds, Rect lotRect)
+        {
+            if (buildingBounds == null)
                 return null;
 
             Rect? bestBounds = null;
             var bestOverlap = 0f;
-            for (var i = 0; i < placedBuildingsRoot.childCount; i++)
+            for (var i = 0; i < buildingBounds.Count; i++)
             {
-                var child = placedBuildingsRoot.GetChild(i);
-                if (!CityBuildingPrefabFootprintUtility.TryMeasureWorldBoundsXZ(child.gameObject, out var bounds))
-                    continue;
-
-                var overlap = ComputeOverlapArea(bounds, lotRect);
+                var overlap = ComputeOverlapArea(buildingBounds[i], lotRect);
                 if (overlap <= bestOverlap)
                     continue;
 
                 bestOverlap = overlap;
-                bestBounds = bounds;
+                bestBounds = buildingBounds[i];
             }
 
             return bestBounds;

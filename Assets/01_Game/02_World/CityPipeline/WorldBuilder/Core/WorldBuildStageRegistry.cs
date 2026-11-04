@@ -303,10 +303,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     new[] { WorldBuildStageId.GenerateDistrictLots, WorldBuildStageId.BuildEasyRoadsMeshes, WorldBuildStageId.EnsureHouseInteriorChunks, WorldBuildStageId.EnsureBuildingProxies }, new StageDescriptorOptions(false, true, new[] { "buildings" }, none)),
                 D(WorldBuildStageId.GenerateLotTerrain, "City", "Generate Lot Terrain",
                     new[] { WorldBuildStageId.PaintNaturalSurfaces, WorldBuildStageId.PlaceBuildings }, new StageDescriptorOptions(false, true, new[] { "lotTerrain" }, none)),
+                // One rasterise for every street-item placer; must see lots, buildings and driveways
+                // and must run before the first consumer (fences, then signs/lights, parks, lamps,
+                // poles, trees, furniture, cars).
+                D(WorldBuildStageId.BuildStreetPlacementGrid, "City", "Build Street Placement Grid",
+                    new[] { WorldBuildStageId.GenerateLotTerrain, WorldBuildStageId.PlaceBuildings, WorldBuildStageId.BuildEasyRoadsMeshes }, new StageDescriptorOptions(false, true, new[] { "streetPlacementGrid" }, none)),
                 D(WorldBuildStageId.GenerateFences, "City", "Generate Fences",
-                    new[] { WorldBuildStageId.PlaceBuildings }, new StageDescriptorOptions(false, true, new[] { "fences" }, none)),
+                    new[] { WorldBuildStageId.PlaceBuildings, WorldBuildStageId.BuildStreetPlacementGrid }, new StageDescriptorOptions(false, true, new[] { "fences" }, none)),
                 D(WorldBuildStageId.BuildParks, "City", "Build Parks",
-                    new[] { WorldBuildStageId.GenerateDistrictLots, WorldBuildStageId.PlaceBuildings }, new StageDescriptorOptions(false, true, new[] { "parks" }, none)),
+                    new[] { WorldBuildStageId.GenerateDistrictLots, WorldBuildStageId.PlaceBuildings, WorldBuildStageId.BuildStreetPlacementGrid }, new StageDescriptorOptions(false, true, new[] { "parks" }, none)),
                 D(WorldBuildStageId.PlaceCityTrees, "City", "Place City Trees",
                     new[] { WorldBuildStageId.GenerateFences }, new StageDescriptorOptions(false, true, new[] { "cityTrees" }, none)),
                 // Contiguous StreetDressing block — props after city volume (Run Section must stay unbroken).
@@ -385,6 +390,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 { WorldBuildStageId.EnsureBuildingProxies, () => new EnsureBuildingProxiesStage() },
                 { WorldBuildStageId.PlaceBuildings, () => new PlaceBuildingsStage() },
                 { WorldBuildStageId.GenerateLotTerrain, () => new GenerateLotTerrainStage() },
+                { WorldBuildStageId.BuildStreetPlacementGrid, () => new BuildStreetPlacementGridStage() },
                 { WorldBuildStageId.GenerateFences, () => new GenerateFencesStage() },
                 { WorldBuildStageId.GenerateRoadMarkings, () => new GenerateRoadMarkingsStage() },
                 { WorldBuildStageId.GenerateTrafficLights, () => new GenerateTrafficLightsStage() },

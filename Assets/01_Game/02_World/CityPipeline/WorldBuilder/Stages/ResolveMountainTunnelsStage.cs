@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.World.Roads;
 
 namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 {
@@ -65,6 +66,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 yield return null;
             }
 
+            // THE RAMPS ARE MEASURED ON THE GROUND THE CARVE LEFT. This stage owns the carve, so it is also the
+            // first place the post-carve height exists; it is the last stage before StampInfrastructureTerrain
+            // consumes the ramp lengths, and it is where tunnel portals become available to cap a run.
+            var reconciled = ReResolveBridgeRamps(context, settings, hydrology);
+            if (reconciled.HasValue)
+                context.Progress?.Report(Descriptor.Id, 0.9f, reconciled.Value.Describe());
+
             var oceanRenderer = context.WorldBuilder?.OceanWaterRenderer;
             if (oceanRenderer != null && context.Profile.Hydrology != null)
             {
@@ -78,6 +86,35 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 Descriptor.Id,
                 1f,
                 $"Tunnels={tunnelCount}; carved {carved} highway corridor(s)");
+        }
+
+        /// <summary>
+        ///     Replaces the crossings with the same deck ends and re-resolved ramp lengths. Returns null when
+        ///     there is nothing to re-resolve (no crossings, no terrain query or no hydrology profile).
+        /// </summary>
+        private static BridgeRampReconcileResult? ReResolveBridgeRamps(
+            WorldBuildContext context,
+            RoadNetworkSettings settings,
+            HydrologyProfile hydrology)
+        {
+            var crossings = context.Artifacts.Crossings;
+            var terrainQuery = context.WorldBuilder?.TerrainQuery;
+            if (crossings == null || crossings.Count == 0 || terrainQuery == null || hydrology == null)
+                return null;
+
+            var result = BridgeRampReconciler.ReResolve(
+                crossings,
+                context.Artifacts.Roads,
+                context.Artifacts.CityPads,
+                context.Artifacts.Tunnels,
+                terrainQuery,
+                settings != null ? settings.bridgeBankExtensionMeters : 0f,
+                hydrology.BridgeDeckMaxGrade);
+
+            context.Artifacts.SetCrossings(result.Crossings);
+            context.Artifacts.Hydrology?.SetCrossings(result.Crossings);
+            Debug.Log(result.Describe());
+            return result;
         }
 
         private static List<CityFlattenPad> BuildPadScratch(WorldSitePlan sites)

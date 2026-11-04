@@ -4,11 +4,12 @@ using Zombera.Interiors;
 using Zombera.World;
 using Zombera.World.CityPipeline.WorldBuilder;
 using Zombera.World.CityPipeline.WorldBuilder.State;
+using Zombera.World.Population;
 using Zombera.Environment;
 
 namespace Zombera.Systems
 {
-    public sealed class WorldSaveProvider : MonoBehaviour, ICriticalSaveProvider
+    public sealed partial class WorldSaveProvider : MonoBehaviour, ICriticalSaveProvider
     {
         [SerializeField] private WorldManager worldManager;
         [SerializeField] private ChunkLoader chunkLoader;
@@ -32,6 +33,7 @@ namespace Zombera.Systems
         public void OnLoad(GameSaveData saveData)
         {
             EnsureReferences();
+            _loadedLootContainers = saveData.lootContainers;
             RestoreProceduralWorldData(saveData);
             RestoreEnvironmentData(saveData);
             RestorePlayerHomeData(saveData);
@@ -165,6 +167,8 @@ namespace Zombera.Systems
             var data = saveData.houseOwnership ??= new HouseOwnershipSaveData();
             data.version = HouseOwnershipSaveData.CurrentVersion;
             data.playerHomeKey = HouseRegistry.TryGetPlayerHomeKey(out var key) ? key : string.Empty;
+            data.migratedFrom = _migratedFrom;
+            data.migratedAt = _migratedAt;
             PopulateDoorData(data);
             PopulateBarricadeData(data);
         }
@@ -247,12 +251,20 @@ namespace Zombera.Systems
         private void RestorePlayerHomeData(GameSaveData saveData)
         {
             var data = saveData.houseOwnership;
+            _loadedHouseOwnership = data;
+            if (data != null)
+            {
+                _migratedFrom = data.migratedFrom ?? string.Empty;
+                _migratedAt = data.migratedAt ?? string.Empty;
+            }
+
             RestoreDoorData(saveData);
             RestoreBarricadeData(data);
             if (data == null || !data.TryGetPlayerHomeKey(out var key)) return;
 
             HouseRegistry.SetPendingPlayerHome(key);
             Debug.Log("[WorldSaveProvider] pending player home key=" + key, this);
+            if (HomeKeyMigrationRules.IsLegacyFormat(key)) StartHomeKeyMigration(key);
         }
 
         private void RestoreProceduralWorldData(GameSaveData saveData)

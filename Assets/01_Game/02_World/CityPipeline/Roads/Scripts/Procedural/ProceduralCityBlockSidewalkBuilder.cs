@@ -31,11 +31,12 @@ namespace Zombera.World.Roads
             Func<Vector2, float> resolveHeight,
             ProceduralLayerMeshAccumulator accumulator = null,
             IReadOnlyList<SidewalkDrivewayCrossing> drivewayCrossings = null,
-            float sampleLiftMeters = 0f)
+            float sampleLiftMeters = 0f,
+            RoadJunctionPlan junctionPlan = null)
         {
             return BuildBySite(
                 networkRoot, blocks, roads, settings, resolveHeight, null, accumulator, drivewayCrossings,
-                sampleLiftMeters);
+                sampleLiftMeters, junctionPlan);
         }
 
         /// <summary>
@@ -56,7 +57,8 @@ namespace Zombera.World.Roads
             IReadOnlyList<ProceduralSiteKey> siteKeys,
             ProceduralLayerMeshAccumulator accumulator,
             IReadOnlyList<SidewalkDrivewayCrossing> drivewayCrossings,
-            float sampleLiftMeters)
+            float sampleLiftMeters,
+            RoadJunctionPlan junctionPlan = null)
         {
             if (!TryResolveBuildInputs(networkRoot, blocks, settings, out var sidewalkRoot, out var material))
                 return 0;
@@ -64,7 +66,7 @@ namespace Zombera.World.Roads
             var band = BandBuildParams.FromSettings(settings, sampleLiftMeters);
             return BuildInto(
                 sidewalkRoot, blocks, roads, material, resolveHeight, accumulator, in band,
-                drivewayCrossings, siteKeys);
+                drivewayCrossings, siteKeys, junctionPlan);
         }
 
         /// <summary>
@@ -118,7 +120,8 @@ namespace Zombera.World.Roads
             ProceduralLayerMeshAccumulator accumulator,
             in BandBuildParams band,
             IReadOnlyList<SidewalkDrivewayCrossing> drivewayCrossings,
-            IReadOnlyList<ProceduralSiteKey> siteKeys)
+            IReadOnlyList<ProceduralSiteKey> siteKeys,
+            RoadJunctionPlan junctionPlan)
         {
             if (resolveHeight == null)
                 return 0;
@@ -149,7 +152,7 @@ namespace Zombera.World.Roads
 
                 var emitted = PlaceBlockRing(
                     sidewalkRoot, block, roads, material, resolveHeight, accumulator, in band, crossings,
-                    ResolveSiteKey(siteKeys, i));
+                    ResolveSiteKey(siteKeys, i), junctionPlan);
                 placed += emitted;
                 if (emitted > 0)
                     LastBlocksPlaced++;
@@ -257,7 +260,8 @@ namespace Zombera.World.Roads
             ProceduralLayerMeshAccumulator accumulator,
             in BandBuildParams band,
             IReadOnlyList<SidewalkDrivewayCrossing> crossings,
-            ProceduralSiteKey siteKey)
+            ProceduralSiteKey siteKey,
+            RoadJunctionPlan junctionPlan)
         {
             if (!TryBuildBandRings(block, band.BandWidth, out var outerRing, out var innerRing))
                 return 0;
@@ -287,7 +291,9 @@ namespace Zombera.World.Roads
             // that passes 6.66 m from the ring's corner-arc centre, i.e. inside the band's 20.6..23.0 m
             // corner arc, so the band was laid 44 m straight across the carriageway.
             if (BlockBandRoadClipper.TryClipToCarriageways(
-                    outerRing, innerRing, roads, band.RoadHalf, out var outerSpans, out var innerSpans))
+                    outerRing, innerRing, roads, band.RoadHalf,
+                    junctionPlan != null ? junctionPlan.JoinFills : null,
+                    out var outerSpans, out var innerSpans))
             {
                 var clipped = 0;
                 for (var i = 0; i < outerSpans.Count; i++)

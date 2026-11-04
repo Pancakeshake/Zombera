@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using Zombera.World.City;
 
@@ -61,8 +62,8 @@ namespace Zombera.World.Roads
                 contentRoot.transform.SetParent(area, false);
                 CityGeneratedUndo.RegisterRoot(contentRoot, "Create Park Content");
 
-                built += ScatterTrees(contentRoot.transform, marker, catalog, settings, rng);
-                built += ScatterBenches(contentRoot.transform, marker, benchPrefab, settings, rng);
+                built += ScatterTrees(contentRoot.transform, marker, catalog, settings, rng, out var treeTrunks);
+                built += ScatterBenches(contentRoot.transform, marker, benchPrefab, settings, rng, treeTrunks);
             }
 
             Debug.Log("[CityPrefabRoadNetworkBuilder] " + (built > 0
@@ -98,28 +99,28 @@ namespace Zombera.World.Roads
         private int ScatterTrees(
             Transform parent, CityNamedAreaMarker marker,
             CityLotDecorationCatalog catalog, CityParkScatterSettings settings,
-            System.Random rng)
+            System.Random rng, out List<Vector2> treeTrunks)
         {
+            treeTrunks = new List<Vector2>();
             if (catalog.Trees.Count == 0) return 0;
 
-            var count = rng.Next(settings.treeCountMin, settings.treeCountMax + 1);
-            var rect = InsetRect(marker.BoundsXZ, settings.loopPathInsetMeters + 1f);
+            // Placement maths lives in the pure planner; this method only owns prefab + ground height.
+            var poses = CityParkScatterPlanner.PlanTrees(
+                marker.GetHubShiftedBoundsXZ(), settings, catalog.Trees.Count, rng,
+                EnsurePlacementGrid());
             var placed = 0;
-            for (var i = 0; i < count * 8 && placed < count; i++)
+            for (var i = 0; i < poses.Count; i++)
             {
-                var x = (float)(rect.xMin + rng.NextDouble() * rect.width);
-                var z = (float)(rect.yMin + rng.NextDouble() * rect.height);
-                var prefab = catalog.Trees[rng.Next(catalog.Trees.Count)];
+                var pose = poses[i];
+                var prefab = catalog.Trees[pose.PrefabIndex];
                 if (prefab == null) continue;
 
-                var pos = new Vector3(x, 0f, z);
-                var instance = Instantiate(prefab, pos, Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f), parent);
-                // Drawn from the SAME rng as the position and yaw, so a seed still reproduces the
-                // same park exactly - a separate Random here would reshuffle every rebuild.
-                instance.transform.localScale = Vector3.one *
-                    Mathf.Lerp(settings.treeScaleMin, settings.treeScaleMax, (float)rng.NextDouble());
+                var pos = new Vector3(pose.Position.x, ResolveGroundHeight(pose.Position), pose.Position.y);
+                var instance = Instantiate(prefab, pos, Quaternion.Euler(0f, pose.YawDeg, 0f), parent);
+                instance.transform.localScale = Vector3.one * pose.Scale;
                 instance.name = "ParkTree_" + placed;
                 CityGeneratedUndo.RegisterChild(instance, "Place Park Tree");
+                treeTrunks.Add(pose.Position);
                 placed++;
             }
 
@@ -130,31 +131,23 @@ namespace Zombera.World.Roads
         private int ScatterBenches(
             Transform parent, CityNamedAreaMarker marker,
             GameObject benchPrefab, CityParkScatterSettings settings,
-            System.Random rng)
+            System.Random rng, IReadOnlyList<Vector2> treeTrunks)
         {
             if (benchPrefab == null) return 0;
 
-            var count = rng.Next(settings.benchCountMin, settings.benchCountMax + 1);
-            var rect = InsetRect(marker.BoundsXZ, settings.loopPathInsetMeters + 0.5f);
-            for (var i = 0; i < count; i++)
+            var poses = CityParkScatterPlanner.PlanBenches(
+                marker.GetHubShiftedBoundsXZ(), settings, treeTrunks, rng,
+                EnsurePlacementGrid());
+            for (var i = 0; i < poses.Count; i++)
             {
-                var x = (float)(rect.xMin + rng.NextDouble() * rect.width);
-                var z = (float)(rect.yMin + rng.NextDouble() * rect.height);
-                var pos = new Vector3(x, 0f, z);
-                var instance = Instantiate(benchPrefab, pos, Quaternion.Euler(0f, (float)(rng.NextDouble() * 360.0), 0f), parent);
+                var pose = poses[i];
+                var pos = new Vector3(pose.Position.x, ResolveGroundHeight(pose.Position), pose.Position.y);
+                var instance = Instantiate(benchPrefab, pos, Quaternion.Euler(0f, pose.YawDeg, 0f), parent);
                 instance.name = "ParkBench_" + i;
                 CityGeneratedUndo.RegisterChild(instance, "Place Park Bench");
             }
 
-            return count > 0 ? 1 : 0;
-        }
-
-        private static Rect InsetRect(Rect r, float inset)
-        {
-            return new Rect(
-                r.xMin + inset, r.yMin + inset,
-                Mathf.Max(0f, r.width - inset * 2f),
-                Mathf.Max(0f, r.height - inset * 2f));
+            return poses.Count > 0 ? 1 : 0;
         }
     }
 }

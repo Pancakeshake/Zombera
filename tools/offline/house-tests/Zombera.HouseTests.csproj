@@ -36,6 +36,48 @@
     <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\HouseOwner.cs">
       <Link>Linked\HouseOwner.cs</Link>
     </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\PropBlockerRules.cs">
+      <Link>Linked\PropBlockerRules.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\PropReachabilityRules.cs">
+      <Link>Linked\PropReachabilityRules.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\HouseRegenerationPolicy.cs">
+      <Link>Linked\HouseRegenerationPolicy.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\HousePlacementPinTable.cs">
+      <Link>Linked\HousePlacementPinTable.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\HousePlacementPinBoundsXZ.cs">
+      <Link>Linked\HousePlacementPinBoundsXZ.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Interiors\HousePlacementPinJson.cs">
+      <Link>Linked\HousePlacementPinJson.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Inventory\ContainerIds.cs">
+      <Link>Linked\ContainerIds.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\01_Core\Systems\SaveData\HouseOwnershipSaveData.cs">
+      <Link>Linked\HouseOwnershipSaveData.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\01_Core\Systems\SaveData\PremigrationBackupRules.cs">
+      <Link>Linked\PremigrationBackupRules.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\Population\Scripts\Model\HomeKeyMigrationRules.cs">
+      <Link>Linked\HomeKeyMigrationRules.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\Population\Scripts\Model\HouseRecord.cs">
+      <Link>Linked\HouseRecord.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\Population\Scripts\Model\HouseOccupancy.cs">
+      <Link>Linked\HouseOccupancy.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\Population\Scripts\Model\DeterministicRng.cs">
+      <Link>Linked\DeterministicRng.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\Population\Scripts\Model\HouseBedroomTable.cs">
+      <Link>Linked\HouseBedroomTable.cs</Link>
+    </Compile>
   </ItemGroup>
 
   <ItemGroup>

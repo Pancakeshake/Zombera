@@ -112,6 +112,26 @@ namespace Zombera.World.Roads
         ///     Rebuild asphalt meshes only (keeps sidewalks/props). Used after tunnel mouths
         ///     snap highways so roads abut portals and skip the bore.
         /// </summary>
+        /// <remarks>
+        ///     <para>
+        ///         This runs LAST on the shipped world, so its output is what ships. It must therefore apply the
+        ///         main build's junction plan - the trims and the fills - to the roads that changed after the
+        ///         main build; the polyline POINTS are the only thing it takes from the rebuilt world (the
+        ///         tunnel-mouth snaps and resolved bridge approaches insert points).
+        ///     </para>
+        ///     <para>
+        ///         It deliberately does NOT combine. The shipped Asphalt folder is per-strip, so
+        ///         <c>WorldTileContentGrouping</c> buckets each strip into one tile and it streams with the
+        ///         tile. A combined mesh spans dozens of tiles, becomes a spanning object that is never
+        ///         unloaded, and draws at every distance. The per-layer combine belongs to the main build.
+        ///     </para>
+        ///     <para>
+        ///         Height is exactly what the caller passes; stage 2A keeps HEAD's rebuild height (+0.08 m)
+        ///         and the height change is a separate patch. The junction fills are emitted through the same
+        ///         <paramref name="resolveHeight" /> the strips use, plus <c>roadSurfaceLiftMeters</c>, so they
+        ///         meet their arms at that height.
+        ///     </para>
+        /// </remarks>
         public static int RebuildAsphalt(
             Transform hubRoot,
             IReadOnlyList<RoadPolyline> roads,
@@ -128,10 +148,27 @@ namespace Zombera.World.Roads
             resolveHeight ??= _ => 0f;
             options = ApplyDefaultOptions(options);
             options.PlaceAsphalt = true;
+
+            // Re-solve the junction plan on the roads this sweep is about to emit. The main build solved it
+            // immediately before its own sweep, on the polylines as they were then; the approach links have
+            // inserted points since, so its trim table (keyed by road index and end) no longer describes
+            // these roads. A caller-supplied plan still wins, which keeps this a pure rebuild primitive.
+            if (options.JunctionPlan == null && settings.spawnJunctionFills)
+                options.JunctionPlan = RoadJunctionPlan.Build(roads, settings);
+
+            // The fills live in their own folder. Clear them before re-paving, or the world keeps fills at
+            // their pre-snap heights over arms that have moved.
+            if (options.JunctionPlan != null)
+                ClearFolderChildren(root.Find(ProceduralRoadNetworkNames.Junctions));
+
             var stats = BuildAsphaltStrips(root, roads, settings, resolveHeight, options);
+            EmitJunctionFills(root, roads, options, settings, resolveHeight);
+
             Debug.Log(
                 "[ProceduralCityRoadBuilder] RebuildAsphalt strips=" + stats.StripCount +
-                " polylines=" + roads.Count + ".",
+                " polylines=" + roads.Count +
+                " junctionFills=" + (options.JunctionPlan != null ? options.JunctionPlan.Fills.Count : 0) +
+                ".",
                 root);
             return stats.StripCount;
         }

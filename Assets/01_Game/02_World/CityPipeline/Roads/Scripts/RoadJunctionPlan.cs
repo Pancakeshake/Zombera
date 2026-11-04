@@ -36,9 +36,13 @@ namespace Zombera.World.Roads
 
         private readonly Dictionary<long, float> _trimByRoadEnd = new();
         private readonly List<RoadJunctionFill> _fills = new();
+        private readonly List<RoadJunctionFill> _joinFills = new();
 
         /// <summary>The paved polygons, one per junction that had enough arms to be one.</summary>
         public IReadOnlyList<RoadJunctionFill> Fills => _fills;
+
+        /// <summary>Fills that pave a highway join, for the sidewalk clipper.</summary>
+        public IReadOnlyList<RoadJunctionFill> JoinFills => _joinFills;
 
         /// <summary>Junctions that produced a polygon, for logging.</summary>
         public int SolvedJunctions => _fills.Count;
@@ -67,6 +71,11 @@ namespace Zombera.World.Roads
             for (var j = 0; j < junctions.Count; j++)
                 plan.SolveOne(junctions[j], roads, settings);
 
+            // The crossing cutter must know which terminal touches are joins: a joined highway terminal
+            // is trimmed by this plan, not cut by the crossing test, and a join already inside an existing
+            // paved mouth must not cut the city road a second time. The fills carry the kind/material the
+            // cutter reads; ordinary junction fills are ignored because they are not highway-dominant.
+            RoadCrossingCutter.SetActiveJoinFills(plan._fills);
             return plan;
         }
 
@@ -94,31 +103,50 @@ namespace Zombera.World.Roads
             // is therefore 32% brighter and twice as shiny as the local streets it meets, which is the grey
             // patch. So the dominant arm is resolved HERE, where the arms are known, and carried on the fill.
             var dominant = ResolveDominantArm(approaches, arms, roads, junction.RoadWidthMeters * 0.5f);
-            _fills.Add(new RoadJunctionFill(
+            var fill = new RoadJunctionFill(
                 junction.PositionXZ,
                 polygon,
                 junction.Kind,
                 dominant.RoadClass,
                 dominant.HalfWidthMeters,
-                dominant.ApproachDir));
+                dominant.ApproachDir,
+                junction.HasTerminalJoin);
+            _fills.Add(fill);
+            if (fill.IsHighwayJoin)
+                _joinFills.Add(fill);
 
             for (var i = 0; i < approaches.Length && i < arms.Length; i++)
             {
                 var arm = arms[i];
                 if (!arm.IsValid)
                 {
-                    UnattributedArms++;
+                    // Explicit city through-arms are deliberately unattributed; counting them would
+                    // report a join as a junction with broken arms.
+                    if (junction.Arms == null)
+                        UnattributedArms++;
                     continue;
                 }
 
-                // NOTE: casting from the junction centre and casting from `centre + ApproachDir * reach`
-                // were both tried and MEASURED IDENTICAL on the bench (mean gap 1.2903 m, worst 5.2827 m,
-                // asphalt verts unchanged at 3166). The displaced origin was therefore not the cause of
-                // the short highway stub. The displacement is kept because it matches the polygon's own
-                // frame, but do not "fix" it again expecting a change - the cause is elsewhere.
-                var reach = ReachAlongArm(junction.PositionXZ, roads[arm.RoadIndex], arm.AtEnd);
-                var centre = junction.PositionXZ + approaches[i].ApproachDir * reach;
-                var trim = RoadJunctionGeometry.ResolveTrimDistance(centre, approaches, i, polygon);
+                float trim;
+                if (arm.TerminalJoin)
+                {
+                    // A joined terminal can sit inside the mouth; measure from the terminal itself.
+                    var points = roads[arm.RoadIndex].pointsXZ;
+                    var endpoint = arm.AtEnd ? points[^1] : points[0];
+                    trim = RoadJunctionGeometry.ResolveTerminalTrimDistance(
+                        endpoint, -approaches[i].ApproachDir, polygon);
+                }
+                else
+                {
+                    // NOTE: casting from the junction centre and casting from `centre + ApproachDir * reach`
+                    // were both tried and MEASURED IDENTICAL on the bench (mean gap 1.2903 m, worst 5.2827 m,
+                    // asphalt verts unchanged at 3166). The displaced origin was therefore not the cause of
+                    // the short highway stub. The displacement is kept because it matches the polygon's own
+                    // frame, but do not "fix" it again expecting a change - the cause is elsewhere.
+                    var reach = ReachAlongArm(junction.PositionXZ, roads[arm.RoadIndex], arm.AtEnd);
+                    var centre = junction.PositionXZ + approaches[i].ApproachDir * reach;
+                    trim = RoadJunctionGeometry.ResolveTrimDistance(centre, approaches, i, polygon);
+                }
 
                 // A road can border two junctions at one endpoint; the further cut wins.
                 var key = Key(arm.RoadIndex, arm.AtEnd);
@@ -155,12 +183,21 @@ namespace Zombera.World.Roads
             {
                 var arm = arms[i];
                 var halfWidth = ResolveArmHalfWidth(arm, roads, fallbackHalfWidth);
-                if (halfWidth <= best)
+                var armClass = ResolveArmClass(arm, roads);
+                // A highway arm is the road a driver reads a highway join's surface as belonging to, and
+                // it is also the marker the crossing cutter uses to recognise a join fill. Prefer it on a
+                // width tie: an augmented X's existing arms inherit the junction's fallback width, which
+                // can equal the highway's, and without this the fill would keep the city material and the
+                // cutter would miss the join.
+                var preferHighway = armClass == RoadClass.Highway && bestClass != RoadClass.Highway;
+                if (halfWidth < best - 0.001f)
+                    continue;
+                if (halfWidth <= best + 0.001f && !preferHighway)
                     continue;
 
                 best = halfWidth;
                 bestHalfWidth = halfWidth;
-                bestClass = ResolveArmClass(arm, roads);
+                bestClass = armClass;
                 bestDir = approaches[i].ApproachDir;
             }
 
@@ -210,13 +247,15 @@ namespace Zombera.World.Roads
             JunctionKind kind,
             RoadClass dominantRoadClass = RoadClass.Local,
             float dominantHalfWidthMeters = 5f,
-            Vector2 dominantApproachDir = default)
+            Vector2 dominantApproachDir = default,
+            bool isHighwayJoin = false)
         {
             CentreXZ = centreXZ;
             Outline = outline;
             Kind = kind;
             DominantRoadClass = dominantRoadClass;
             DominantHalfWidthMeters = Mathf.Max(0.5f, dominantHalfWidthMeters);
+            IsHighwayJoin = isHighwayJoin;
             _axis = dominantApproachDir.sqrMagnitude > 0.0001f ? dominantApproachDir.normalized : Vector2.right;
             _acrossNormal = new Vector2(-_axis.y, _axis.x);
         }
@@ -224,6 +263,12 @@ namespace Zombera.World.Roads
         public Vector2 CentreXZ { get; }
         public IReadOnlyList<Vector2> Outline { get; }
         public JunctionKind Kind { get; }
+
+        /// <summary>
+        ///     True when this fill paves a highway join (or an existing junction that gained a highway
+        ///     arm). The block sidewalk clipper stops the near band at these outlines.
+        /// </summary>
+        public bool IsHighwayJoin { get; }
 
         /// <summary>
         ///     Road class of the widest arm, so the fill can be paved with the same material that road uses.

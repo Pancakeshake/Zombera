@@ -27,7 +27,7 @@ namespace Zombera.Editor
             if (root == null || plan == null)
                 return;
 
-            var doorForward = Vector3.zero;
+            var offset = 0f;
             var found = false;
 
             for (var l = 0; l < plan.PerimeterWallPlans.Count && !found; l++)
@@ -42,8 +42,9 @@ namespace Zombera.Editor
                     if (!seg.IsDoor)
                         continue;
 
-                    // Wall segments face inward; the door's outward direction is backward.
-                    doorForward = seg.Segment.Rotation * Vector3.back;
+                    // Wall segments face inward; SegmentDoorYawOffset is the one mapping the door
+                    // picker, this stamp and placement all share.
+                    offset = SegmentDoorYawOffset(seg.Segment);
                     found = true;
                     break;
                 }
@@ -58,17 +59,6 @@ namespace Zombera.Editor
                 anchor.hasDoor = false;
                 return;
             }
-
-            doorForward.y = 0f;
-            if (doorForward.sqrMagnitude < 0.0001f)
-            {
-                anchor.hasDoor = false;
-                return;
-            }
-
-            doorForward.Normalize();
-            var yaw = Mathf.Atan2(doorForward.x, doorForward.z) * Mathf.Rad2Deg;
-            var offset = ((-Mathf.Round(yaw / 90f) * 90f) % 360f + 360f) % 360f;
 
             anchor.hasDoor = true;
             anchor.doorYawOffset = offset;
@@ -482,6 +472,8 @@ namespace Zombera.Editor
                 }
             }
 
+            // Directory enumeration order is filesystem-dependent; the seeded pick must not inherit it.
+            materialPaths.Sort(System.StringComparer.Ordinal);
             return materialPaths;
         }
 
@@ -489,13 +481,13 @@ namespace Zombera.Editor
         {
             if (isExterior)
             {
-                var pick = materialPaths[UnityEngine.Random.Range(0, materialPaths.Count)];
+                var pick = materialPaths[context.Random.RangeExclusive(0, materialPaths.Count)];
                 return UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(pick);
             }
 
             if (context.CachedInteriorDoorMaterial == null)
             {
-                var pick = materialPaths[UnityEngine.Random.Range(0, materialPaths.Count)];
+                var pick = materialPaths[context.Random.RangeExclusive(0, materialPaths.Count)];
                 context.CachedInteriorDoorMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>(pick);
             }
             return context.CachedInteriorDoorMaterial;

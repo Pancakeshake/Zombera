@@ -11,6 +11,7 @@ using System.Text;
 using UnityEditor;
 using UnityEngine;
 using Zombera.Data;
+using Zombera.Interiors;
 using Zombera.World.City;
 using Zombera.World.City.Editor.Interiors;
 using Zombera.World.City.Interiors;
@@ -96,6 +97,12 @@ namespace Zombera.Editor
             if (string.IsNullOrWhiteSpace(existingPrefabPath))
                 return "unmatched: empty prefab path";
 
+            var houseName = Path.GetFileNameWithoutExtension(existingPrefabPath);
+            if (!TryRequirePinTable(out var pins, out var pinError))
+                return "REFUSED: " + pinError;
+            if (!pins.TryGet(houseName, out _))
+                return "REFUSED: pin table lacks " + houseName;
+
             if (baseSettings == null)
                 baseSettings = CreateRegenerationSettings(false);
             if (!TryResolveExistingHouse(existingPrefabPath, baseSettings, out var house, out var reason))
@@ -105,7 +112,7 @@ namespace Zombera.Editor
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(normalizedPath);
             TryReadGenerationRecord(prefab, out var record);
 
-            ApplyRegenerationSettings(baseSettings, existingPrefabPath, house);
+            var seed = ApplyRegenerationSettings(baseSettings, existingPrefabPath, house);
             if (record != null)
                 ApplyRecordedSettings(baseSettings, record);
             ApplySeedDecision(baseSettings, record != null, record,
@@ -116,7 +123,7 @@ namespace Zombera.Editor
 
             return "regenerated " + normalizedPath
                    + " template=" + house.Template.DisplayName
-                   + " floors=" + house.Floors + " (" + house.FloorSource + ")";
+                   + " floors=" + house.Floors + " (" + house.FloorSource + ") seed=" + seed;
         }
 
         /// <summary>Rebuilds every prefab under <see cref="DefaultOutputFolder" />, then runs freshness once.</summary>
@@ -136,6 +143,9 @@ namespace Zombera.Editor
             var summary = RegenerateAllInPlace();
             if (summary.StartsWith("REFUSED", StringComparison.Ordinal))
                 return EditorJobResult.Failure(summary, summary);
+            // R1: the job verdict names the exact house whose failure stopped the batch.
+            if (TryReadMarker(summary, "stopped=", out var stoppedAt))
+                return EditorJobResult.Failure("STOPPED at " + stoppedAt, summary);
             if (!TryReadCount(summary, "failed=", out var failed) ||
                 !TryReadCount(summary, "unmatched=", out var unmatched))
                 return EditorJobResult.Failure("house regenerate in place: " + summary, summary);
@@ -152,9 +162,21 @@ namespace Zombera.Editor
             if (paths.Count > MaxRegeneratePrefabs)
                 return "REFUSED: " + paths.Count + " prefabs exceed the budget of " + MaxRegeneratePrefabs + ".";
 
+            // P4 hard gate: a missing or partial table means regenerate cannot promise the door side
+            // or footprint a saved home was placed against, so it must refuse before touching a prefab.
+            if (!TryRequirePinTable(out var pins, out var pinError))
+                return "REFUSED: " + pinError;
+            var expectedNames = new List<string>(paths.Count);
+            for (var i = 0; i < paths.Count; i++)
+                expectedNames.Add(Path.GetFileNameWithoutExtension(paths[i]));
+            if (!HousePlacementPinTable.TryValidateForRegenerate(pins, expectedNames, out var gateError))
+                return "REFUSED: " + gateError;
+
             var settings = CreateRegenerationSettings(!dryRun);
             var report = new StringBuilder(2048);
             int ok = 0, failed = 0, unmatched = 0;
+            var overwritten = new List<string>();
+            string stoppedAt = null;
 
             if (!dryRun)
                 s_SuppressPostGenerateFreshness = true;
@@ -162,11 +184,28 @@ namespace Zombera.Editor
             {
                 for (var i = 0; i < paths.Count; i++)
                 {
+                    var normalized = NormalizePath(paths[i]);
                     var line = ProcessOneHouse(paths[i], settings, dryRun, out var outcome);
                     report.AppendLine(line);
-                    if (outcome == RegenerateOutcome.Ok) ok++;
-                    else if (outcome == RegenerateOutcome.Unmatched) unmatched++;
-                    else failed++;
+                    if (outcome == RegenerateOutcome.Ok)
+                    {
+                        ok++;
+                        if (!dryRun) overwritten.Add(normalized);
+                    }
+                    else
+                    {
+                        if (outcome == RegenerateOutcome.Unmatched) unmatched++;
+                        else failed++;
+                        // A failed house was written by Generate before its checks ran; an unmatched one
+                        // never reached Generate. Both are listed when the batch stops here.
+                        if (!dryRun) overwritten.Add(normalized);
+                    }
+
+                    if (HouseRegenerationPolicy.ShouldStopBatch(dryRun, outcome == RegenerateOutcome.Ok))
+                    {
+                        stoppedAt = normalized;
+                        break;
+                    }
                 }
             }
             finally
@@ -175,12 +214,26 @@ namespace Zombera.Editor
             }
 
             if (!dryRun)
-                report.AppendLine(RefreshFreshnessOnce());
+            {
+                // R1: a stopped batch must not run freshness over the mixed set it left behind.
+                if (stoppedAt == null)
+                {
+                    report.AppendLine(RefreshFreshnessOnce());
+                }
+                else
+                {
+                    report.AppendLine("overwritten=" + (overwritten.Count == 0
+                        ? "(none)"
+                        : string.Join(",", overwritten)));
+                    report.AppendLine("STOPPED at " + stoppedAt);
+                }
+            }
 
             report.AppendLine(FormatRegenerateTotals(paths.Count, ok, failed, unmatched));
 
             var wrote = TryWriteRegenerateReport(report);
-            return FormatRegenerateSummary(dryRun, paths.Count, ok, failed, unmatched, wrote);
+            var summary = FormatRegenerateSummary(dryRun, paths.Count, ok, failed, unmatched, wrote);
+            return stoppedAt == null ? summary : summary + " stopped=" + stoppedAt;
         }
 
         private static string ProcessOneHouse(
@@ -188,47 +241,26 @@ namespace Zombera.Editor
         {
             var normalized = NormalizePath(path);
             var guidBefore = AssetDatabase.AssetPathToGUID(normalized);
+            var seed = HouseRegenerationPolicy.SeedFor(normalized);
 
             if (!TryResolveExistingHouse(normalized, settings, out var house, out var reason))
             {
                 outcome = RegenerateOutcome.Unmatched;
-                return FormatReportLine(normalized, guidBefore, guidBefore, "-", 0, "unmatched: " + reason);
+                return FormatReportLine(normalized, guidBefore, guidBefore, "-", 0, seed,
+                    "unmatched: " + reason);
             }
 
             if (dryRun)
             {
                 outcome = RegenerateOutcome.Ok;
                 return FormatReportLine(normalized, guidBefore, guidBefore,
-                    house.Template.DisplayName, house.Floors, "dry-run");
+                    house.Template.DisplayName, house.Floors, seed, "dry-run");
             }
 
-            ApplyRegenerationSettings(settings, normalized, house);
+            seed = ApplyRegenerationSettings(settings, normalized, house);
             var generated = Generate(settings);
             var guidAfter = AssetDatabase.AssetPathToGUID(normalized);
-            return ClassifyGenerated(normalized, guidBefore, guidAfter, house, generated, out outcome);
-        }
-
-        private static string ClassifyGenerated(
-            string path, string guidBefore, string guidAfter, ResolvedHouse house, string generated,
-            out RegenerateOutcome outcome)
-        {
-            if (generated == null)
-            {
-                outcome = RegenerateOutcome.Failed;
-                return FormatReportLine(path, guidBefore, guidAfter,
-                    house.Template.DisplayName, house.Floors, "FAIL generate-null");
-            }
-
-            if (!string.Equals(guidBefore, guidAfter, StringComparison.OrdinalIgnoreCase))
-            {
-                outcome = RegenerateOutcome.Failed;
-                return FormatReportLine(path, guidBefore, guidAfter,
-                    house.Template.DisplayName, house.Floors, "FAIL guid-changed");
-            }
-
-            outcome = RegenerateOutcome.Ok;
-            return FormatReportLine(path, guidBefore, guidAfter,
-                house.Template.DisplayName, house.Floors, "ok");
+            return ClassifyGenerated(normalized, guidBefore, guidAfter, house, generated, seed, out outcome);
         }
 
         private static string RefreshFreshnessOnce()
@@ -240,7 +272,8 @@ namespace Zombera.Editor
             return "freshness plans=\"" + plans + "\" proxies=\"" + proxies + "\"";
         }
 
-        private static void ApplyRegenerationSettings(
+        /// <summary>Applies one house's identity and pins a stable seed; returns the seed written to the report.</summary>
+        private static int ApplyRegenerationSettings(
             GeneratorSettings settings, string path, ResolvedHouse house)
         {
             settings.BuildingCategoryOverride = house.Category;
@@ -252,6 +285,10 @@ namespace Zombera.Editor
             settings.OverwritePrefabPath = NormalizePath(path);
             settings.SkyscraperMode = ShouldUseSkyscraperMode(house);
             settings.SkipRoofAndCeiling = false;
+            settings.UseFixedRandomSeed = true;
+            settings.RandomSeed = HouseRegenerationPolicy.SeedFor(settings.OverwritePrefabPath);
+            settings.RequiredMainDoorYaw = ResolvePinnedDoorYaw(settings.OverwritePrefabPath);
+            return settings.RandomSeed;
         }
 
         private static bool ShouldUseSkyscraperMode(ResolvedHouse house) =>
@@ -465,11 +502,6 @@ namespace Zombera.Editor
             return settings;
         }
 
-        private static string FormatReportLine(
-            string path, string guidBefore, string guidAfter, string template, int floors, string result) =>
-            "path=" + path + " guidBefore=" + guidBefore + " guidAfter=" + guidAfter
-            + " template=" + template + " floors=" + floors + " result=" + result;
-
         private static bool TryReadCount(string summary, string marker, out int value)
         {
             value = 0;
@@ -480,6 +512,20 @@ namespace Zombera.Editor
             var end = start;
             while (end < summary.Length && char.IsDigit(summary[end])) end++;
             return end > start && int.TryParse(summary.Substring(start, end - start), out value);
+        }
+
+        private static bool TryReadMarker(string summary, string marker, out string value)
+        {
+            value = null;
+            if (string.IsNullOrEmpty(summary)) return false;
+            var start = summary.IndexOf(marker, StringComparison.Ordinal);
+            if (start < 0) return false;
+            start += marker.Length;
+            var end = start;
+            while (end < summary.Length && !char.IsWhiteSpace(summary[end])) end++;
+            if (end <= start) return false;
+            value = summary.Substring(start, end - start);
+            return true;
         }
 
         private static bool TryWriteRegenerateReport(StringBuilder report)

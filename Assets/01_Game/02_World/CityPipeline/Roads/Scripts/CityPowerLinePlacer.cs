@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.World.City;
 
 namespace Zombera.World.Roads
 {
@@ -21,18 +22,25 @@ namespace Zombera.World.Roads
         private const float DuplicateSlotEpsilonMeters = 0.5f;
 
         /// <summary>
-        ///     A resolved pole position on a lot's sidewalk line.
+        ///     A resolved pole position on a lot's sidewalk line, carrying the frontage line it belongs to.
         /// </summary>
         internal readonly struct PoleCandidate
         {
             public readonly Vector2 PositionXZ;
             public readonly Quaternion Facing;
+            public readonly bool IsHorizontal;
+            public readonly float Line;
 
-            public PoleCandidate(Vector2 positionXZ, Quaternion facing)
+            public PoleCandidate(Vector2 positionXZ, Quaternion facing, bool isHorizontal, float line)
             {
                 PositionXZ = positionXZ;
                 Facing = facing;
+                IsHorizontal = isHorizontal;
+                Line = line;
             }
+
+            /// <summary>Position along the frontage line (X on a horizontal street, Z on a vertical one).</summary>
+            public float Along => IsHorizontal ? PositionXZ.x : PositionXZ.y;
         }
 
         // ── Hub entry point ──
@@ -43,7 +51,8 @@ namespace Zombera.World.Roads
             IReadOnlyList<RoadPolyline> roads,
             CityStreetscapeConfig streetscape,
             DistrictLotTerrainLayout lotTerrainLayout,
-            Func<Vector2, float> resolveHeight)
+            Func<Vector2, float> resolveHeight,
+            StreetPlacementGrid placementGrid = null)
         {
             if (networkRoot == null || areasRoot == null || streetscape == null || resolveHeight == null)
                 return 0;
@@ -70,71 +79,104 @@ namespace Zombera.World.Roads
             if (candidates.Count == 0)
                 return 0;
 
-            // Grid-major ordering (Z then X) so wires chain along streets instead
-            // of jumping across blocks.
-            candidates.Sort(CompareByGridPosition);
+            // Lamps run in the stage before poles (28 before 29), so the previous stage's instances
+            // are read back from the scene. The placement grid cannot do this: every ground item
+            // stamps the same OccupiedGround bit, so it cannot tell a lamp from a signal, sign,
+            // bench, tree or another pole.
+            var lamps = new List<Vector2>(256);
+            CollectPlacedLamps(networkRoot, lamps);
 
-            var poleTops = new List<Vector3>(candidates.Count);
-            var placed = 0;
+            // Frontage-major ordering (axis, line, along) and duplicate collapse, then the lamp
+            // separation: a pole within LampClearanceMeters of a lamp moves LampShiftMeters along
+            // its own frontage line when the new base is clear (see the .LampShift partial).
+            var placedCandidates = ResolveCandidates(candidates, lamps, placementGrid,
+                out var shifted, out var keptInPlace);
+            if (placedCandidates.Count == 0)
+                return 0;
 
-            for (var i = 0; i < candidates.Count; i++)
+            if (lamps.Count > 0)
+                Debug.Log("[CityPowerLinePlacer] lamp separation: lamps=" + lamps.Count +
+                          " shifted=" + shifted + " keptInPlace=" + keptInPlace);
+
+            var poleTops = new List<Vector3>(placedCandidates.Count);
+            for (var i = 0; i < placedCandidates.Count; i++)
             {
-                var pos = candidates[i].PositionXZ;
-                if (poleTops.Count > 0 &&
-                    Vector2.Distance(pos, ToXZ(poleTops[poleTops.Count - 1])) < DuplicateSlotEpsilonMeters)
-                    continue; // same grid slot claimed by two neighbouring lots
+                var pos = placedCandidates[i].PositionXZ;
+
+                // NO GATE (brief 17 §1, GrandPlan option b): the pole only stamps occupancy, so a
+                // building / junction / door-path / occupancy rejection can never drop one. The lamp
+                // separation above relocates a pole, it does not reject it. The invalid-base count is
+                // reported by the proof (artifacts\offline-world\street-dress\grid), not acted on here.
+                StreetPlacementRules.StampOccupancy(placementGrid, pos,
+                    StreetPlacementRules.PoleRadiusMeters);
 
                 var world = new Vector3(pos.x, resolveHeight(pos), pos.y);
                 var instance = UnityEngine.Object.Instantiate(
-                    CityPlacerPrefabResolver.UtilityPole, world, candidates[i].Facing, container);
+                    CityPlacerPrefabResolver.UtilityPole, world, placedCandidates[i].Facing, container);
                 instance.name = "UtilityPole_B" + i;
                 CityGeneratedUndo.RegisterChild(instance, "Place Utility Pole");
                 poleTops.Add(world + Vector3.up * WireTopOffsetMeters);
-                placed++;
             }
 
-            ConnectPolesWithWires(wiresRoot, poleTops, streetscape);
-            return placed;
+            ConnectPolesWithWires(wiresRoot, placedCandidates, poleTops, streetscape);
+            return placedCandidates.Count;
         }
-
-        private static Vector2 ToXZ(Vector3 v) => new(v.x, v.z);
 
         // ── Spatial ordering ──
 
         private static int CompareByGridPosition(PoleCandidate a, PoleCandidate b)
         {
-            const float cellSize = 20f;
-            var az = Mathf.RoundToInt(a.PositionXZ.y / cellSize);
-            var bz = Mathf.RoundToInt(b.PositionXZ.y / cellSize);
-            if (az != bz)
-                return az.CompareTo(bz);
+            if (a.IsHorizontal != b.IsHorizontal)
+                return a.IsHorizontal ? 1 : -1;
 
-            var ax = Mathf.RoundToInt(a.PositionXZ.x / cellSize);
-            var bx = Mathf.RoundToInt(b.PositionXZ.x / cellSize);
-            if (ax != bx)
-                return ax.CompareTo(bx);
-
-            return a.PositionXZ.x.CompareTo(b.PositionXZ.x);
+            var line = a.Line.CompareTo(b.Line);
+            return line != 0 ? line : a.Along.CompareTo(b.Along);
         }
 
         // ── Wire connection ──
 
+        /// <summary>
+        ///     Index pairs of consecutive poles on one frontage line within the span budget. Kept pure and
+        ///     internal so an offline check exercises the shipped chain instead of transcribing it.
+        /// </summary>
+        internal static List<(int A, int B)> BuildWireSpans(List<PoleCandidate> poles, float spacing)
+        {
+            const float wireSpacingFactor = 1.75f;
+            var spans = new List<(int A, int B)>();
+            if (poles == null || poles.Count < 2)
+                return spans;
+
+            var maxSpan = spacing * wireSpacingFactor;
+            for (var i = 1; i < poles.Count; i++)
+            {
+                if (poles[i - 1].IsHorizontal != poles[i].IsHorizontal)
+                    continue;
+                if (Mathf.Abs(poles[i - 1].Line - poles[i].Line) > 0.001f)
+                    continue;
+                if (Vector2.Distance(poles[i - 1].PositionXZ, poles[i].PositionXZ) > maxSpan)
+                    continue;
+                spans.Add((i - 1, i));
+            }
+
+            return spans;
+        }
+
         private static void ConnectPolesWithWires(
             Transform wiresRoot,
+            List<PoleCandidate> poles,
             List<Vector3> poleTops,
             CityStreetscapeConfig settings)
         {
             if (wiresRoot == null || poleTops.Count < 2)
                 return;
 
-            for (var i = 1; i < poleTops.Count; i++)
+            var spans = BuildWireSpans(poles, settings.utilityPoleSpacingMeters);
+            for (var s = 0; s < spans.Count; s++)
             {
-                var a = poleTops[i - 1];
-                var b = poleTops[i];
-                if (Vector3.Distance(a, b) > settings.utilityPoleSpacingMeters * 1.75f)
-                    continue;
+                var a = poleTops[spans[s].A];
+                var b = poleTops[spans[s].B];
 
-                var wireGo = new GameObject("PowerWire_" + i);
+                var wireGo = new GameObject("PowerWire_" + spans[s].B);
                 wireGo.transform.SetParent(wiresRoot, false);
                 var lr = wireGo.AddComponent<LineRenderer>();
                 lr.positionCount = 2;

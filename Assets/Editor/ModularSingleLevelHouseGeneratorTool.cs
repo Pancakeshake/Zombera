@@ -145,6 +145,14 @@ namespace Zombera.Editor
         /// <summary>How many doorways to place on the ground floor perimeter (0..perimeter segments).</summary>
         public int GroundDoorCount = 1;
 
+        /// <summary>
+        ///     When &gt;= 0, the ground door must sit on this prefab-local side. Values use the placement
+        ///     convention +Z=0, -Z=180, +X=270, -X=90; -1 means unconstrained. Regenerate fills it from the
+        ///     placement pin table so a re-rolled house keeps its door on the side the saved home faced.
+        ///     No perimeter segment on that side is a hard generation failure, never a silent re-pick.
+        /// </summary>
+        public float RequiredMainDoorYaw = -1f;
+
         /// <summary>Legacy fixed room count. Used only when both <see cref="MinRoomsPerFloor"/> and <see cref="MaxRoomsPerFloor"/> are zero.</summary>
         public int RoomCount;
 
@@ -425,6 +433,7 @@ namespace Zombera.Editor
 
             // 2. Search project-wide.
             var guids = AssetDatabase.FindAssets("t:BuildingKitConfig");
+            System.Array.Sort(guids, System.StringComparer.Ordinal);
             if (guids.Length > 0)
             {
                 var path = AssetDatabase.GUIDToAssetPath(guids[0]);

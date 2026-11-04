@@ -65,6 +65,20 @@ namespace Zombera.Interiors
 
         public static bool TryGetPlayerHomeKey(out string key) => _core.TryGetPlayerHomeKey(out key);
 
+        /// <summary>The old positional key of a live house, or empty. Read-only save fallback.</summary>
+        public static string GetHouseLegacySaveKey(int houseId) => _core.GetHouseLegacySaveKey(houseId);
+
+        /// <summary>True while a registered house's old positional key exactly matches the saved key.</summary>
+        public static bool IsLegacyKeyLive(string legacyKey) => _core.IsLegacyKeyLive(legacyKey);
+
+        /// <summary>Rebinds a pending home and its door records from an old key to a matched durable key.</summary>
+        public static bool MigratePlayerHome(string oldKey, string newKey) =>
+            _core.MigratePlayerHome(oldKey, newKey);
+
+        /// <summary>Drops one saved door/barricade record whose index no longer exists on the matched house.</summary>
+        public static void DropDoorRecord(string houseKey, int doorIndex) =>
+            _core.DropDoorRecord(houseKey, doorIndex);
+
         /// <summary>Applies a loaded home now when its house is live, otherwise when that house registers.</summary>
         public static void SetPendingPlayerHome(string key) => _core.SetPendingPlayerHome(key);
 

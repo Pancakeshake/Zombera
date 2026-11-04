@@ -35,6 +35,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         EnsureBuildingProxies = 52,
         PlaceBuildings = 21,
         GenerateLotTerrain = 22,
+        /// <summary>
+        ///     Rasterises the layered street-placement grid once, after every input it reads
+        ///     (lot terrain, buildings, road meshes) and immediately before the first consumer.
+        ///     Id 53 is outside the 1-41 full range on purpose: like 51/52 it runs because
+        ///     GenerateFences lists it as a hard prerequisite.
+        /// </summary>
+        BuildStreetPlacementGrid = 53,
         GenerateFences = 23,
         GenerateRoadMarkings = 24,
         GenerateTrafficLights = 25,

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using Zombera.World.City;
 
 namespace Zombera.World.Roads
 {
@@ -66,7 +67,8 @@ namespace Zombera.World.Roads
             RoadNetworkSettings roadSettings,
             CityStreetscapeConfig streetscape,
             CityMathRoadLayout layout,
-            Func<Vector2, float> resolveHeight)
+            Func<Vector2, float> resolveHeight,
+            StreetPlacementGrid placementGrid = null)
         {
             if (networkRoot == null || junctions == null || streetscape == null || resolveHeight == null)
                 return 0;
@@ -75,21 +77,32 @@ namespace Zombera.World.Roads
 
             Clear(networkRoot);
             var container = GetOrCreateContainer(networkRoot);
-            var approaches = new List<JunctionApproach>(32);
-            JunctionApproachUtility.CollectApproaches(junctions, roads, roadSettings, approaches);
-            if (approaches.Count == 0)
-                return 0;
 
             var sidewalk = roadSettings != null
                 ? roadSettings.proceduralSidewalkWidthMeters
                 : 1.5f;
+            var kerb = roadSettings != null ? Mathf.Max(0f, roadSettings.kerbWidthMeters) : 0f;
             var placed = 0;
             var nameIndex = 0;
-            for (var i = 0; i < approaches.Count; i++)
+            for (var j = 0; j < junctions.Count; j++)
             {
-                placed += TryPlaceProceduralSign(
-                    container, approaches[i], streetscape, sidewalk,
-                    resolveHeight, roads, layout, ref nameIndex);
+                if (!JunctionApproachUtility.TryGetArms(
+                        junctions[j], roads, roadSettings, out var approaches, out var arms))
+                    continue;
+
+                for (var i = 0; i < approaches.Length; i++)
+                {
+                    // Same gate as the traffic signals: no prop on the highway arm, and none on the city
+                    // arms of a joined junction unless HighwayMouthCityArmProps opts back in.
+                    if (!JunctionApproachUtility.ShouldPlaceProps(approaches[i]))
+                        continue;
+
+                    var crossHalf = JunctionPropPose.ResolveCrossHalfWidth(
+                        arms, i, roads, approaches[i].RoadHalfWidth);
+                    placed += TryPlaceProceduralSign(
+                        container, approaches[i], crossHalf, kerb, sidewalk,
+                        resolveHeight, roads, layout, ref nameIndex, placementGrid);
+                }
             }
 
             return placed;
@@ -98,25 +111,33 @@ namespace Zombera.World.Roads
         private static int TryPlaceProceduralSign(
             Transform parent,
             JunctionApproach approach,
-            CityStreetscapeConfig settings,
+            float crossHalfWidth,
+            float kerbWidth,
             float sidewalkWidth,
             Func<Vector2, float> resolveHeight,
             IReadOnlyList<RoadPolyline> roads,
             CityMathRoadLayout layout,
-            ref int nameIndex)
+            ref int nameIndex,
+            StreetPlacementGrid placementGrid = null)
         {
-            var halfRoad = Mathf.Max(0.5f, approach.RoadHalfWidth);
-            var setback = settings.streetSignCornerOffsetMeters;
-            var approachDir3 = new Vector3(approach.ApproachDir.x, 0f, approach.ApproachDir.y);
-            var across = new Vector3(-approachDir3.z, 0f, approachDir3.x);
-            var center = new Vector3(approach.JunctionCenterXZ.x, 0f, approach.JunctionCenterXZ.y);
-            var pos = center
-                      + approachDir3 * (setback + 1.5f)
-                      - across * (halfRoad + sidewalkWidth);
+            var pose = JunctionPropPose.Compute(
+                approach, crossHalfWidth, kerbWidth, sidewalkWidth, isSignal: false);
+
+            // Cell query: the sign's FOOT is tested on the single centre cell, like a lamp.
+            // A 0.5 m disc also reads the lot cell behind the footpath; the sign stands on the
+            // 2 m footpath, and the junction flag is not a reason to delete a corner sign.
+            if (!StreetPlacementRules.AllowsCellExact(placementGrid, pose.Position,
+                    StreetLayer.Sidewalk, StreetPlacementRules.SignalBlockedFlags))
+                return 0;
+            if (!StreetPlacementRules.Reserve(placementGrid, pose.Position,
+                    StreetPlacementRules.SignalRadiusMeters))
+                return 0;
+
+            var pos = new Vector3(pose.Position.x, 0f, pose.Position.y);
             pos.y = resolveHeight(new Vector2(pos.x, pos.z));
 
-            var look = Quaternion.LookRotation(approachDir3, Vector3.up);
-            var cardinal = SnapToCardinal(look);
+            // Cardinal snap is part of the pose helper, so the sign keeps its existing rotation.
+            var cardinal = Quaternion.Euler(0f, pose.YawDeg, 0f);
             var label = CityStreetNameUtility.ResolveRoadDisplayNameAtPoint(
                 pos, roads, layout);
 
@@ -186,18 +207,18 @@ namespace Zombera.World.Roads
                 tmp.text = label;
         }
 
-        private static Quaternion SnapToCardinal(Quaternion q)
-        {
-            var euler = q.eulerAngles;
-            var snapped = Mathf.Round(euler.y / 90f) * 90f;
-            return Quaternion.Euler(0f, snapped, 0f);
-        }
-
         private static float ResolveSidewalkWidth(RoadNetworkSettings settings)
         {
             if (settings == null || !settings.spawnSidewalkMeshes)
                 return 0f;
             return settings.ResolveSidewalkWidthMeters();
+        }
+
+        private static Quaternion SnapToCardinal(Quaternion q)
+        {
+            var euler = q.eulerAngles;
+            var snapped = Mathf.Round(euler.y / 90f) * 90f;
+            return Quaternion.Euler(0f, snapped, 0f);
         }
 
         /// <summary>

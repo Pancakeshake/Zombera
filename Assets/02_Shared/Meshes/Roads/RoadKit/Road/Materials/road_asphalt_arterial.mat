@@ -59,9 +59,9 @@ Material:
     - _DetailTiling: 1.6
     - _EdgeDirtStrength: 0.6
     - _EdgeDirtWidth: 0.9
-    - _EdgeLineInset: 0.35
-    - _EdgeLineOpacity: 0.6
-    - _EdgeLineWidth: 0.12
+    - _EdgeLineInset: 0.6
+    - _EdgeLineOpacity: 1
+    - _EdgeLineWidth: 0.18
     - _MacroScale: 0.035
     - _MacroTint: 0.22
     - _MarkingOpacity: 0.72

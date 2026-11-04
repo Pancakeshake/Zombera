@@ -254,7 +254,7 @@ namespace Zombera.World.Roads
         public bool spawnPowerLines = true;
         [Min(1f)] public float utilityPoleSpacingMeters = 40f;
         [Tooltip("Distance of the pole line outside each lot's street-facing edge, onto the sidewalk/footpath strip.")]
-        [Min(0f)] public float utilityPoleLateralOffsetMeters = 2f;
+        [Min(0f)] public float utilityPoleLateralOffsetMeters = 1.5f;
         [Tooltip("Extra clearance around each lot's painted driveway and front-door path so poles stand clear of the crossings.")]
         [Min(0f)] public float utilityPoleCrossingClearanceMeters = 0.75f;
         public bool alternatePowerLineSides = true;

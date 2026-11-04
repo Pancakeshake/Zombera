@@ -86,8 +86,13 @@ namespace Zombera.World.Roads
             var sampleHeight = (System.Func<Vector2, float>)(xz =>
                 terrainSampler.Sample(xz, ResolveGroundHeightWithoutHeightmap) + RoadStackSampleLiftMeters);
 
+            var junctionPlan = _lastJunctionPlan;
+            if (junctionPlan == null && settings.spawnJunctionFills)
+                junctionPlan = RoadJunctionPlan.Build(roadList, settings);
+
             var strips = BuildSidewalkBands(
-                networkRoot, blocks, settings, roadList, sampleHeight, accumulator, _drivewayCrossings);
+                networkRoot, blocks, settings, roadList, sampleHeight, accumulator, _drivewayCrossings,
+                junctionPlan);
 
             if (useAccumulator)
                 ProceduralCityRoadBuilder.FinalizeAccumulator(networkRoot, settings, accumulator);

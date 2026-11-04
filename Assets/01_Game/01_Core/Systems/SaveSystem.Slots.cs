@@ -88,11 +88,14 @@ namespace Zombera.Core
 
             var path = GetSaveFilePath(slotId);
             var backupPath = path + ".bak";
+            var premigrationPath = GetPremigrationBackupPath(slotId);
 
             try
             {
                 if (File.Exists(path)) File.Delete(path);
                 if (File.Exists(backupPath)) File.Delete(backupPath);
+                // Deliberate: the pre-migration generation belongs to this slot and goes with it.
+                if (File.Exists(premigrationPath)) File.Delete(premigrationPath);
             }
             catch (Exception e)
             {
@@ -140,11 +143,14 @@ namespace Zombera.Core
             var oldBackup = oldPath + ".bak";
             var newPath = GetSaveFilePath(newName);
             var newBackup = newPath + ".bak";
+            var oldPremigration = GetPremigrationBackupPath(slotId);
+            var newPremigration = GetPremigrationBackupPath(newName);
 
             try
             {
                 if (File.Exists(oldPath)) File.Move(oldPath, newPath);
                 if (File.Exists(oldBackup)) File.Move(oldBackup, newBackup);
+                if (File.Exists(oldPremigration)) File.Move(oldPremigration, newPremigration);
                 SaveFileCodec.RewriteKeepingBackup(newPath, SaveFileCodec.Serialize(renamedData));
                 return true;
             }

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Data;
+using Zombera.Interiors;
 using Zombera.World.City;
 
 namespace Zombera.Editor
@@ -88,18 +89,17 @@ namespace Zombera.Editor
         ///     shift so each room instance looks distinct, even within the same type.
         ///     Alpha is preserved from the base colour.
         /// </summary>
-        private static Color ResolveRandomizedRoomColor(RoomType type)
+        private static Color ResolveRandomizedRoomColor(RoomType type, string roomName)
         {
             var baseColor = ResolveRoomTypeColor(type);
             float h, s, v;
             Color.RGBToHSV(baseColor, out h, out s, out v);
 
-            // Jitter hue by ±0.04 (keeps rooms in the same colour family)
-            h = (h + UnityEngine.Random.Range(-0.04f, 0.04f) + 1f) % 1f;
-            // Jitter saturation by ±0.08
-            s = Mathf.Clamp01(s + UnityEngine.Random.Range(-0.08f, 0.08f));
-            // Jitter value (brightness) by ±0.06
-            v = Mathf.Clamp01(v + UnityEngine.Random.Range(-0.06f, 0.06f));
+            // Seeded from the room name, not UnityEngine.Random: a regenerate must keep the same debug tint.
+            var random = new System.Random(HouseRegenerationPolicy.SeedFor(roomName));
+            h = (h + (float)(random.NextDouble() * 0.08 - 0.04) + 1f) % 1f;
+            s = Mathf.Clamp01(s + (float)(random.NextDouble() * 0.16 - 0.08));
+            v = Mathf.Clamp01(v + (float)(random.NextDouble() * 0.12 - 0.06));
 
             var randomized = Color.HSVToRGB(h, s, v);
             randomized.a = baseColor.a; // preserve alpha from base

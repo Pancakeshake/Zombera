@@ -276,6 +276,12 @@ namespace Zombera.World.City
 
             if (prefab == null) return 0f;
 
+            // A pinned house returns the yaw captured before regeneration. The pin wins over the
+            // live BuildingDoorAnchor: if regenerate moved the door, placement must still face the
+            // side the saved house was placed on.
+            if (HousePlacementPins.TryGetDoorYaw(prefab.name, out var pinnedYaw))
+                return pinnedYaw;
+
             // Authoritative: the generator stamps the main door's outward yaw on
             // the prefab root — prefer it over socket-order guessing.
             var stamped = prefab.GetComponent<BuildingDoorAnchor>();

@@ -11,6 +11,14 @@ namespace Zombera.World.City
         /// <summary>Reused edge buffer — fence placement is single-threaded and non-reentrant.</summary>
         private static readonly List<CityLotFenceEdgeUtility.FenceEdgeSegment> FenceEdgeScratch = new();
 
+        /// <summary>Reused output buffer for the driveway/door-path cuts of one uncovered edge.</summary>
+        private static readonly List<CityLotFenceEdgeUtility.FenceEdgeSegment> FenceRunScratch = new();
+
+        /// <summary>Sample step and end trim for a gate cut; one cell is 0.5 m.</summary>
+        private const float FenceCutSampleStepMeters = 0.25f;
+        private const float FenceCutTrimMeters = 0.3f;
+        private const float FenceCutProbeRadiusMeters = 0.15f;
+
         /// <summary>Piece length per resolved fence prefab (socket span, else renderer-bounds estimate).</summary>
         private static readonly Dictionary<GameObject, float> FencePieceLengthCache = new();
 
@@ -31,20 +39,23 @@ namespace Zombera.World.City
         private static int PlaceFencesForLot(
             LotPlacement lot, FenceChoice choice, Transform parent, Rect blockBounds,
             float floorVisualHeight, HashSet<string> placedEdges,
-            IReadOnlyList<Vector2> outline, bool fenceAllEdges = false)
+            IReadOnlyList<Vector2> outline, bool fenceAllEdges = false,
+            StreetPlacementGrid placementGrid = null)
         {
             var groundY = parent.position.y + floorVisualHeight + 0.01f;
 
             if ((lot.IsCurvedLot || lot.IsCornerLot) && lot.ClippedOutline != null && lot.ClippedOutline.Count >= 3)
-                return PlaceCurvedLotFences(lot.ClippedOutline, outline, choice, parent, groundY, placedEdges, fenceAllEdges);
+                return PlaceCurvedLotFences(lot.ClippedOutline, outline, choice, parent, groundY, placedEdges,
+                    fenceAllEdges, placementGrid);
 
-            return PlaceRectLotFences(lot.Bounds, blockBounds, choice, parent, groundY, placedEdges, fenceAllEdges);
+            return PlaceRectLotFences(lot.Bounds, blockBounds, choice, parent, groundY, placedEdges, fenceAllEdges,
+                placementGrid);
         }
 
         private static int PlaceCurvedLotFences(
             List<Vector2> clip, IReadOnlyList<Vector2> outline,
             FenceChoice choice, Transform parent, float groundY, HashSet<string> placedEdges,
-            bool fenceAllEdges)
+            bool fenceAllEdges, StreetPlacementGrid placementGrid)
         {
             var edges = FenceEdgeScratch;
             edges.Clear();
@@ -52,7 +63,7 @@ namespace Zombera.World.City
 
             var pieces = 0;
             for (var i = 0; i < edges.Count; i++)
-                pieces += TryPlaceFenceEdge(edges[i], choice, parent, groundY, placedEdges);
+                pieces += TryPlaceFenceEdge(edges[i], choice, parent, groundY, placedEdges, placementGrid);
 
             return pieces;
         }
@@ -60,7 +71,7 @@ namespace Zombera.World.City
         private static int PlaceRectLotFences(
             Rect lotRect, Rect blockBounds,
             FenceChoice choice, Transform parent, float groundY, HashSet<string> placedEdges,
-            bool fenceAllEdges)
+            bool fenceAllEdges, StreetPlacementGrid placementGrid)
         {
             var edges = FenceEdgeScratch;
             edges.Clear();
@@ -68,13 +79,14 @@ namespace Zombera.World.City
 
             var pieces = 0;
             for (var i = 0; i < edges.Count; i++)
-                pieces += TryPlaceFenceEdge(edges[i], choice, parent, groundY, placedEdges);
+                pieces += TryPlaceFenceEdge(edges[i], choice, parent, groundY, placedEdges, placementGrid);
 
             return pieces;
         }
 
         private static int TryPlaceFenceEdge(
-            CityLotFenceEdgeUtility.FenceEdgeSegment edge, FenceChoice choice, Transform parent, float groundY, HashSet<string> placedEdges)
+            CityLotFenceEdgeUtility.FenceEdgeSegment edge, FenceChoice choice, Transform parent, float groundY,
+            HashSet<string> placedEdges, StreetPlacementGrid placementGrid)
         {
             var ax = edge.X0 < edge.X1 ? edge.X0 : edge.X1;
             var bx = edge.X0 < edge.X1 ? edge.X1 : edge.X0;
@@ -85,17 +97,137 @@ namespace Zombera.World.City
 
             if (!placedEdges.Add(key)) return 0;
 
-            return PlaceFenceEdge(edge, choice, parent, groundY);
+            // The key sees only EXACT shared edges. Neighbouring lots can share part of a collinear
+            // side/back line (different depths, one shortened by the 3 m corner setback), so place only
+            // the part this run's coverage has not fenced yet. Coverage rides on the placed-edge set it
+            // belongs to, so no caller signature changes.
+            var uncovered = CityFenceLineCoverage.SubtractCovered(placedEdges, edge);
+            var pieces = 0;
+            for (var i = 0; i < uncovered.Count; i++)
+            {
+                var runs = CutFenceAtGates(uncovered[i], placementGrid);
+                for (var r = 0; r < runs.Count; r++)
+                    pieces += PlaceFenceEdge(runs[r], choice, parent, groundY, placementGrid);
+            }
+
+            return pieces;
         }
 
+        /// <summary>
+        ///     Split one uncovered straight run into the parts that are not over a driveway or a
+        ///     door path. The grid already knows both layers, so the fence is simply cut there:
+        ///     the 121 edges the replay measured crossing a driveway cannot be produced any more.
+        /// </summary>
+        /// <remarks>
+        ///     The sample index is an integer and the final sample is EXACTLY <c>length</c>. The old
+        ///     <c>t += step</c> loop only closed an open run at a sample that happened to equal
+        ///     <c>length</c>, so a non-quarter-metre edge (29.20 m, 20.16 m) silently lost its whole
+        ///     run: 14,560 edges / 365 km over five seeds (brief 26).
+        ///     <para>
+        ///         The trim is applied only to a run end that a gate actually blocks. An ungated edge
+        ///         returns one run byte-identical to its input, so HEAD's fence for it is unchanged.
+        ///     </para>
+        /// </remarks>
+        private static List<CityLotFenceEdgeUtility.FenceEdgeSegment> CutFenceAtGates(
+            CityLotFenceEdgeUtility.FenceEdgeSegment edge, StreetPlacementGrid grid)
+        {
+            var runs = FenceRunScratch;
+            runs.Clear();
+            if (grid == null)
+            {
+                runs.Add(edge);
+                return runs;
+            }
+
+            var start = edge.Start;
+            var end = edge.End;
+            var length = Vector2.Distance(start, end);
+            if (length < 0.01f)
+                return runs;
+            var dir = (end - start) / length;
+
+            var steps = Mathf.Max(1, Mathf.CeilToInt(length / FenceCutSampleStepMeters));
+            var runStart = -1f;
+            var trimRunStart = false;
+            var sawGate = false;
+            for (var i = 0; i <= steps; i++)
+            {
+                var at = i == steps ? length : Mathf.Min(i * FenceCutSampleStepMeters, length);
+                if (FenceCutAt(grid, start + dir * at))
+                {
+                    sawGate = true;
+                    if (runStart < 0f)
+                        continue;
+                    EmitGateRun(runs, start, end, dir, length, runStart, at, trimRunStart, true);
+                    runStart = -1f;
+                    continue;
+                }
+
+                if (runStart < 0f)
+                {
+                    runStart = at;
+                    trimRunStart = i > 0;
+                }
+
+                if (at < length)
+                    continue;
+                EmitGateRun(runs, start, end, dir, length, runStart, at, trimRunStart, false);
+                runStart = -1f;
+            }
+
+            // The final sample is always exactly `length`, so this cannot fire today. It stays as a
+            // guard so a future edit cannot reintroduce the silent drop.
+            if (runStart >= 0f)
+                EmitGateRun(runs, start, end, dir, length, runStart, length, trimRunStart, false);
+
+            // No gate on this edge at all: hand back the original segment untouched, including a
+            // sub-0.6 m edge that PlaceFenceEdge still fences (HEAD does). The 0.6 m minimum is a
+            // rule for the stubs left BESIDE a gate, not for an ungated edge.
+            if (!sawGate)
+            {
+                runs.Clear();
+                runs.Add(edge);
+            }
+
+            return runs;
+        }
+
+        /// <summary>
+        ///     Add one kept run. A gate-blocked boundary is retracted by the trim; the edge's own
+        ///     start/end are kept exactly, down to the original <c>Vector2</c> coordinate.
+        /// </summary>
+        private static void EmitGateRun(
+            List<CityLotFenceEdgeUtility.FenceEdgeSegment> runs, Vector2 start, Vector2 end,
+            Vector2 dir, float length, float runStart, float runEnd, bool trimStart, bool trimEnd)
+        {
+            var runBegin = trimStart ? runStart + FenceCutTrimMeters : runStart;
+            var runLimit = trimEnd ? runEnd - FenceCutTrimMeters : runEnd;
+            if (runLimit - runBegin < 0.6f)
+                return;
+
+            var a = runBegin <= 0f ? start : start + dir * runBegin;
+            var b = runLimit >= length ? end : start + dir * runLimit;
+            runs.Add(new CityLotFenceEdgeUtility.FenceEdgeSegment(a.x, a.y, b.x, b.y));
+        }
+
+        private static bool FenceCutAt(StreetPlacementGrid grid, Vector2 point) =>
+            grid.AnyCircle(point, FenceCutProbeRadiusMeters, StreetLayer.Driveway,
+                StreetGridFlags.DoorPath);
+
         private static int PlaceFenceEdge(
-            CityLotFenceEdgeUtility.FenceEdgeSegment edge, FenceChoice choice, Transform parent, float groundY)
+            CityLotFenceEdgeUtility.FenceEdgeSegment edge, FenceChoice choice, Transform parent, float groundY,
+            StreetPlacementGrid placementGrid)
         {
             var fencePrefab = choice.Prefab;
             if (fencePrefab == null) return 0;
 
             var x0 = edge.X0; var z0 = edge.Z0;
             var x1 = edge.X1; var z1 = edge.Z1;
+
+            // Record the kept run in the layered map, so a later placer sees the fence line even
+            // though it is not an occupancy disc.
+            placementGrid?.StampFlagsSegment(new Vector2(x0, z0), new Vector2(x1, z1), 0.1f,
+                StreetGridFlags.Fence);
             var totalLength = Mathf.Max(0.5f, Vector2.Distance(new Vector2(x0, z0), new Vector2(x1, z1)));
             var dir = new Vector3(x1 - x0, 0f, z1 - z0).normalized;
             var quat = EdgeRotation(x0, z0, x1, z1);

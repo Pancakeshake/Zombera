@@ -16,10 +16,40 @@ namespace Zombera.World.City.Interiors
 
         [SerializeField] private HousePlanAsset _plan;
 
+        // Written by PlaceBuildings (lot path: lot id + slot; grid path: district id + area ordinal). New field
+        // names only: nothing here renames an existing serialized field.
+        [SerializeField] private string _placedLotId = string.Empty;
+        [SerializeField] private int _placedSlot;
+        [SerializeField] private string _placedAreaId = string.Empty;
+        [SerializeField] private int _placedAreaOrdinal = -1;
+
         private bool _registered;
         private int _houseId;
 
         public HousePlanAsset Plan => _plan;
+
+        /// <summary>Hex lot id carried by placement; empty for a grid-area building.</summary>
+        public string PlacedLotId => _placedLotId;
+
+        public int PlacedSlot => _placedSlot;
+
+        /// <summary>Hex district id for the K2 grid rule; empty for a lot building.</summary>
+        public string PlacedAreaId => _placedAreaId;
+
+        public int PlacedAreaOrdinal => _placedAreaOrdinal;
+
+        /// <summary>
+        /// Records the placement identity on the placed clone. The lot path passes the lot id and slot; the grid
+        /// path passes the district id and the building's ordinal inside that area. Field names are new, and the
+        /// existing plan field is untouched.
+        /// </summary>
+        public void SetPlacementIdentity(string lotId, int slot, string areaId, int areaOrdinal)
+        {
+            _placedLotId = lotId ?? string.Empty;
+            _placedSlot = slot;
+            _placedAreaId = areaId ?? string.Empty;
+            _placedAreaOrdinal = areaOrdinal;
+        }
 
         /// <summary>Registry id assigned in <see cref="OnEnable"/>, or 0 while disabled.</summary>
         public int HouseId => _houseId;
@@ -54,6 +84,10 @@ namespace Zombera.World.City.Interiors
                 Position = transform.position,
                 Rotation = transform.rotation,
                 ArchetypeKey = ArchetypeKey(),
+                LotId = _placedLotId,
+                Slot = _placedSlot,
+                AreaId = _placedAreaId,
+                AreaOrdinal = _placedAreaOrdinal,
                 FallbackFootprintXZ = footprint,
                 FallbackHeight = height,
                 IsInteractive = true,

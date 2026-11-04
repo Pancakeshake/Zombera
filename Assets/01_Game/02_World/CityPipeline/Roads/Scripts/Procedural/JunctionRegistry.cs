@@ -17,27 +17,99 @@ namespace Zombera.World.Roads
         public Vector2[] OutwardDirs { get; }
         public float RoadWidthMeters { get; }
 
+        /// <summary>
+        ///     Index-aligned with <see cref="OutwardDirs"/> when the record came from explicit joins. A
+        ///     detected record leaves this null and its arms are attributed by endpoint proximity.
+        /// </summary>
+        public JunctionArm[] Arms { get; }
+
+        /// <summary>
+        ///     Per-arm half-widths, index-aligned with <see cref="OutwardDirs"/>. A join T is as wide as
+        ///     the highway mouth and as wide as the city carriageway, and those differ; null keeps the
+        ///     historical single width for every arm.
+        /// </summary>
+        public float[] ArmHalfWidths { get; }
+
+        /// <summary>
+        ///     Per-arm corridor reach for the fill polygon. Zero keeps the polygon's own reach. A join T's
+        ///     city arms use a longer reach so the fill covers the city cut, which the crossing cutter
+        ///     measures along the city and can merge with a nearby true crossing.
+        /// </summary>
+        public float[] ArmReaches { get; }
+
+        /// <summary>
+        ///     True only for a junction the join path CREATED as a highway-mouth T. It is false for a
+        ///     pre-existing junction that merely received a highway arm (the A2 merge), so gating the city
+        ///     arms cannot change an existing junction's props.
+        /// </summary>
+        public bool IsHighwayMouth { get; }
+
+        /// <summary>
+        ///     True when each arm's fill corridor must reach along its OUTWARD direction. The polygon
+        ///     places a corridor by <see cref="JunctionApproach.ApproachDir" />, which is the negated
+        ///     outward, so by default a corridor sits on the far side of the junction from its arm. The
+        ///     weld-bend record sets this because its single non-carrier arm would otherwise leave that
+        ///     arm's own mouth out of the hull; every other record keeps the default, unchanged outline.
+        /// </summary>
+        public bool ReachAlongOutward { get; }
+
         public JunctionRecord(
             Vector2 positionXZ,
             JunctionKind kind,
             Vector2[] outwardDirs,
-            float roadWidthMeters = 0f)
+            float roadWidthMeters = 0f,
+            JunctionArm[] arms = null,
+            float[] armHalfWidths = null,
+            float[] armReaches = null,
+            bool isHighwayMouth = false,
+            bool reachAlongOutward = false)
         {
             PositionXZ = positionXZ;
             Kind = kind;
             OutwardDirs = outwardDirs;
             RoadWidthMeters = roadWidthMeters;
+            Arms = arms;
+            ArmHalfWidths = armHalfWidths;
+            ArmReaches = armReaches;
+            IsHighwayMouth = isHighwayMouth;
+            ReachAlongOutward = reachAlongOutward;
         }
 
+        /// <summary>True when at least one arm is a highway terminal joined onto this junction.</summary>
+        public bool HasTerminalJoin
+        {
+            get
+            {
+                if (Arms == null)
+                    return false;
+                for (var i = 0; i < Arms.Length; i++)
+                {
+                    if (Arms[i].TerminalJoin)
+                        return true;
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>
+        ///     The per-arm highway-mouth flag: true when index is the arm of a highway terminal joined onto
+        ///     this junction. Set only by the join path (<see cref="AppendJoins" />), false for every arm of
+        ///     a junction detected from city geometry alone.
+        /// </summary>
+        public bool IsHighwayArm(int index) =>
+            Arms != null && index >= 0 && index < Arms.Length && Arms[index].TerminalJoin;
+
         public JunctionRecord WithRoadWidth(float roadWidthMeters) =>
-            new(PositionXZ, Kind, OutwardDirs, roadWidthMeters);
+            new(PositionXZ, Kind, OutwardDirs, roadWidthMeters, Arms, ArmHalfWidths, ArmReaches,
+                IsHighwayMouth);
     }
 
     /// <summary>
     ///     Polyline-derived junction detection (endpoint clusters + axis-aligned crossings).
     ///     Data-only — no prefab placement.
     /// </summary>
-    public static class JunctionRegistry
+    public static partial class JunctionRegistry
     {
         private const float JunctionInsetFallback = RoadKitPrefabs.JunctionFootprintMeters * 0.5f;
         private const float DefaultRoadWidthMeters = 7f;
@@ -50,8 +122,20 @@ namespace Zombera.World.Roads
             public int Count;
         }
 
-        public static List<JunctionRecord> Detect(IReadOnlyList<RoadPolyline> roads)
+        public static List<JunctionRecord> Detect(IReadOnlyList<RoadPolyline> roads) =>
+            Detect(roads, out _);
+
+        /// <summary>
+        ///     Detection plus the highway joins the geometry already expresses. A join becomes a T with
+        ///     the city road's two through arms and the highway stem; when it falls inside an existing
+        ///     junction's paved mouth it is added as an arm of that junction instead, so two fills do not
+        ///     overlap and fight over the same arm trims.
+        /// </summary>
+        public static List<JunctionRecord> Detect(
+            IReadOnlyList<RoadPolyline> roads,
+            out List<HighwayCityJoin> joins)
         {
+            joins = new List<HighwayCityJoin>(0);
             if (roads == null || roads.Count == 0)
                 return new List<JunctionRecord>(0);
 
@@ -76,6 +160,14 @@ namespace Zombera.World.Roads
 
             AppendAxisAlignedCrossings(roads, results);
             EnrichRoadWidths(results, roads);
+
+            var detected = results.ToArray();
+            var pipelineJoins = HighwayCityJoinBuilder.CollectJoins(roads);
+            if (pipelineJoins.Count > 0)
+            {
+                AppendJoins(results, detected, pipelineJoins, roads, out joins);
+                AppendWeldBendJunctions(results, joins, roads);
+            }
             return results;
         }
 

@@ -55,11 +55,17 @@ namespace Zombera.World.City.Editor.Interiors
         {
             reason = null;
             var identity = contents.GetComponent<HouseIdentity>();
-            if (identity == null) identity = contents.AddComponent<HouseIdentity>();
+            var identityAdded = identity == null;
+            if (identityAdded) identity = contents.AddComponent<HouseIdentity>();
 
             var serialized = new SerializedObject(identity);
             serialized.FindProperty("_plan").objectReferenceValue = asset;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
+            var propertiesChanged = serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            // Saving an unchanged source prefab is not harmless: Unity would rewrite its bytes and append
+            // default HouseIdentity fields. Only write when binding actually changed something.
+            if (!HouseRegenerationPolicy.NeedsSourceWrite(identityAdded, propertiesChanged))
+                return true;
 
             PrefabUtility.SaveAsPrefabAsset(contents, prefabPath, out var saved);
             if (saved) return true;
