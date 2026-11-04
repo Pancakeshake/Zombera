@@ -157,7 +157,8 @@ function Invoke-OrchModeCommand {
     }
     $mode = ([string]$Verb).ToLowerInvariant()
     if ($mode -notin $script:OrchModes) { Throw-Orch 3 'usage: mode must be claude|deepseek|shadow' }
-    if ([string]::IsNullOrWhiteSpace($Actor)) { $Actor = 'user' }
+    # A switch is a CLI action unless the caller says otherwise; only a passed -Actor user is the user.
+    if ([string]::IsNullOrWhiteSpace($Actor)) { $Actor = 'cli' }
     $before = Read-OrchModeFile $Root
     $store = Read-OrchStore $Root
     if ($store.Health -ne 'ok') { Throw-Orch 5 "store=$($store.Health): mode switch refused" }

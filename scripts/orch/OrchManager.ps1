@@ -206,10 +206,84 @@ function Get-OrchManagerFinishedMarker {
     return [pscustomobject]@{ seq = $seq; editorTime = $editorTime }
 }
 
+# One bridge turn on a fixed seed brief. It records the router's session.json, so a user
+# can start the router with `orch manager seed` instead of hand-writing mail\orchestrator.
+function Invoke-OrchManagerSeed {
+    param([string] $Root, [string] $LabRoot, [string] $DshEntry = '')
+    $rules = Join-Path $PSScriptRoot 'ORCHESTRATOR-RULES.md'
+    if (-not [IO.File]::Exists($rules)) { Throw-Orch 3 "rules file missing: $rules" }
+    # Never under A:\Zombera\artifacts (the default state root lives inside a protected root).
+    if ([string]::IsNullOrWhiteSpace($LabRoot)) { $LabRoot = 'A:\ZomberaTemp\orch-manager-seed' }
+    $LabRoot = [IO.Path]::GetFullPath($LabRoot).TrimEnd('\')
+    if (-not [IO.Directory]::Exists($LabRoot)) { $null = [IO.Directory]::CreateDirectory($LabRoot) }
+    $managerDir = Join-Path $Root 'manager'
+    if (-not [IO.Directory]::Exists($managerDir)) { $null = [IO.Directory]::CreateDirectory($managerDir) }
+    $briefPath = Join-Path $managerDir 'seed-brief.md'
+    $brief = @(
+        '# Router seed turn',
+        '',
+        "Read the router rules at $rules and follow them.",
+        'Answer with exactly one JSON block and nothing else:',
+        '',
+        '```json',
+        '{"actions":[]}',
+        '```',
+        '',
+        'Propose no action in this turn; it only creates the router session.'
+    ) -join "`r`n"
+    Write-OrchTextAtomic -Path $briefPath -Text ($brief + "`r`n")
+    $bridge = Join-Path (Split-Path $PSScriptRoot -Parent) 'agents\Invoke-DeepSeek.ps1'
+    if (-not [IO.File]::Exists($bridge)) { Throw-Orch 3 "bridge missing: $bridge" }
+    if ([string]::IsNullOrWhiteSpace($DshEntry)) { $DshEntry = $env:ORCH_MANAGER_DSH_ENTRY }
+    if ([string]::IsNullOrWhiteSpace($DshEntry)) { $DshEntry = $env:ORCH_MAIL_DSH_ENTRY }
+    $args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $bridge, '-TaskFile', $briefPath,
+        '-Address', 'orchestrator', '-StateRoot', $Root, '-LabRoot', $LabRoot, '-ResultJson', '-MaxFinalChars', '20000')
+    if (-not [string]::IsNullOrWhiteSpace($DshEntry)) { $args += @('-DshEntry', $DshEntry) }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = Join-Path $PSHOME 'powershell.exe'
+    $psi.Arguments = ($args | ForEach-Object { ConvertTo-OrchProcessArg ([string]$_) }) -join ' '
+    $psi.WorkingDirectory = $Root
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $p = New-Object System.Diagnostics.Process
+    $p.StartInfo = $psi
+    $null = $p.Start()
+    $p.StandardInput.Close()
+    $outTask = $p.StandardOutput.ReadToEndAsync()
+    $errTask = $p.StandardError.ReadToEndAsync()
+    $exited = $p.WaitForExit(600000)
+    if (-not $exited) { Stop-OrchManagerProcessTree $p.Id; try { $null = $p.WaitForExit(5000) } catch { } }
+    $out = ''; $err = ''
+    try { if ($outTask.Wait(5000)) { $out = $outTask.Result } } catch { }
+    try { if ($errTask.Wait(5000)) { $err = $errTask.Result } } catch { }
+    $record = $null
+    $line = @($out -split "`r?`n" | Where-Object { $_.Trim().StartsWith('{') } | Select-Object -Last 1)
+    if ($line.Count -gt 0) { try { $record = ConvertFrom-Json -InputObject $line[0] -ErrorAction Stop } catch { } }
+    $exit = -1
+    if ($p.HasExited) { $exit = [int]$p.ExitCode }
+    if (-not $exited) { Throw-Orch 1 'manager seed: bridge timed out' }
+    if ($exit -ne 0) { Throw-Orch 1 "manager seed: bridge exit $exit $($err.Trim())" }
+    if ($null -eq $record -or -not [bool]$record.ok) { Throw-Orch 1 'manager seed: bridge returned no successful JSON record' }
+    $session = Get-OrchMailSession $Root 'orchestrator'
+    if ($null -eq $session -or [string]::IsNullOrWhiteSpace([string]$session.sessionId)) {
+        Throw-Orch 1 'manager seed: no orchestrator session.json was written'
+    }
+    $text = "seed=ok session=$($session.sessionId) lab=$LabRoot brief=$briefPath"
+    return (New-OrchOutput $text ([ordered]@{
+        ok = $true; session = [string]$session.sessionId; labRoot = $LabRoot; brief = $briefPath
+    }))
+}
+
 function Invoke-OrchManagerCommand {
     param([string] $Verb, [string[]] $Tokens, [string] $Root)
     $parsed = ConvertTo-OrchArgs $Tokens
     switch ([string]$Verb) {
+        'seed' {
+            return (Invoke-OrchManagerSeed $Root (Get-OrchOpt $parsed 'labroot') (Get-OrchOpt $parsed 'dshentry'))
+        }
         'tick' {
             $rules = Join-Path $PSScriptRoot 'ORCHESTRATOR-RULES.md'
             return (Invoke-OrchManagerTick $Root $rules (Get-OrchOpt $parsed 'dshentry'))

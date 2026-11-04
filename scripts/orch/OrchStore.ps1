@@ -432,9 +432,19 @@ function Get-OrchStatusText {
     if (-not [string]::IsNullOrWhiteSpace($HealthDetail)) { $lines += "storeError=$HealthDetail" }
     if ($null -eq $State.holder) { $lines += 'holder=none' } else { $lines += "holder=$($State.holder) booking=$($State.holderBooking)" }
     $lines += 'queue:'
-    if (@($State.bookings).Count -eq 0) { $lines += '  (empty)' }
+    $all = @($State.bookings)
+    # Active work first; a dead booking must never push a live one out of a truncated packet.
+    $deadStates = @('released-pass', 'released-fail', 'cancelled')
+    $active = @($all | Where-Object { [string]$_.state -notin $deadStates } | Sort-Object @{ Expression = { if ([string]$_.state -eq 'holding') { 0 } else { 1 } } }, @{ Expression = { [int]$_.bookSeq } })
+    $dead = @($all | Where-Object { [string]$_.state -in $deadStates })
+    $dead = @($dead | Sort-Object @{ Expression = { $s = [int]$_.bookSeq; if ($null -ne $_.releaseSeq) { $s = [int]$_.releaseSeq }; if ($null -ne $_.cancelSeq -and [int]$_.cancelSeq -gt $s) { $s = [int]$_.cancelSeq }; $s } } -Descending)
+    $deadCount = $dead.Count
+    $ordered = @($active)
+    if ($deadCount -gt 0) { $ordered += "  released/cancelled: $deadCount total; newest $([Math]::Min(3, $deadCount)):"; $ordered += @($dead | Select-Object -First 3) }
+    if ($ordered.Count -eq 0) { $lines += '  (empty)' }
     $order = 0
-    foreach ($b in @($State.bookings)) {
+    foreach ($b in $ordered) {
+        if ($b -is [string]) { $lines += $b; continue }
         $order++
         $h = 'none'; if ($null -ne $b.holder) { $h = [string]$b.holder }
         $lines += "  $order id=$($b.id) state=$($b.state) owner=$($b.owner) holder=$h kind=$($b.kind) booking=$($b.booking)"

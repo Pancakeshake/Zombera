@@ -25,11 +25,16 @@ $liveScript = Join-Path $root 'fake-live-run.ps1'
 $psExe = Join-Path $PSHOME 'powershell.exe'
 $script:passes = 0
 $script:failures = 0
+$script:mustDetects = 0
 $script:decoy = $null
 
 function Check([string] $What, [bool] $Ok, [string] $Detail = '') {
     if ($Ok) { $script:passes++; Write-Host "  ok    $What" }
     else { $script:failures++; Write-Host "  FAIL  $What  $Detail" }
+}
+function MustDetect([string] $What, [bool] $Ok, [string] $Detail = '') {
+    if ($Ok) { $script:mustDetects++; Write-Host "  must-detect  $What" }
+    else { $script:failures++; Write-Host "  FAIL must-detect $What  $Detail" }
 }
 
 function Quote-Arg([string] $A) {
@@ -432,10 +437,29 @@ function Test-BridgeSafety {
     }
 }
 
+function Test-OrchestratorBridgeRun {
+    Write-Host 'orchestrator bridge: -Address orchestrator registers, finishes and writes session.json'
+    $c = New-MailCase 'orchestrator-bridge' 'orchestrator'
+    $sessionPath = Join-Path $c.Root 'mail\orchestrator\session.json'
+    Remove-Item -LiteralPath $sessionPath -Force
+    $null = Send-Mail $c.Root 'orchestrator' 'router mail stays here' 'vfx' $true
+    $vars = @{ FAKE_DSH_MODE = 'healthy'; FAKE_DSH_COUNTER = (Join-Path $c.Root 'launches.txt') }
+    $r = Invoke-Host @($bridge, '-TaskFile', (Join-Path $c.Work 'brief.md'), '-WorkDir', $c.Work,
+        '-LabRoot', $c.Lab, '-StateRoot', $c.Root, '-Address', 'orchestrator', '-DshEntry', $fakeDsh, '-ResultJson') $vars
+    $session = $null
+    try { $session = ConvertFrom-Json (Read-Text $sessionPath) } catch { }
+    Check 'a bridge run with -Address orchestrator completes' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
+    Check 'the bridge writes mail\orchestrator\session.json' ($null -ne $session -and
+        [string]$session.sessionId -eq 'session-fake' -and [int]$session.lastExit -eq 0) ($session | ConvertTo-Json -Compress)
+    Check 'orchestrator mail is still never auto-delivered' (
+        (Get-Count (Join-Path $c.Root 'mail\orchestrator\inbox')) -eq 1 -and (Get-Launches $c.Root) -eq 1)
+    MustDetect 'the router session can be created through the bridge' ($r.exit -eq 0 -and $null -ne $session)
+}
+
 # --- run --------------------------------------------------------------------------
 $cases = 'Test-RoundTrip', 'Test-Corrupt', 'Test-ConcurrentSenders', 'Test-DeliverNoLive', 'Test-DeliverLiveQuiet',
     'Test-DeliverUrgent', 'Test-RunEndDelivery', 'Test-ResumeLimit', 'Test-NoSession', 'Test-NoAddressUnchanged',
-    'Test-Orchestrator', 'Test-Hub', 'Test-BridgeSafety'
+    'Test-Orchestrator', 'Test-OrchestratorBridgeRun', 'Test-Hub', 'Test-BridgeSafety'
 try {
     foreach ($name in $cases) {
         if ($Only -and $name -notlike "*$Only*") { continue }
@@ -445,7 +469,7 @@ try {
     if ($null -ne $script:decoy) { Stop-Process -Id $script:decoy.Id -Force -ErrorAction SilentlyContinue }
 }
 Write-Host ''
-Write-Host "$script:passes passed, $script:failures failed. Evidence: $root"
+Write-Host "$script:passes passed, $script:failures failed, $script:mustDetects must-detects. Evidence: $root"
 if ($script:failures -gt 0) { exit 1 }
 Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
 exit 0

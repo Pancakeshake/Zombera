@@ -10,10 +10,18 @@ function Test-ManagerMode {
     $accepted = Invoke-Orch $case.State @('mode', 'deepseek')
     $modeFile = Read-Json (Join-Path $case.State 'orchestrator.json')
     Check 'deepseek with recent user words is accepted' ($accepted.exit -eq 0 -and [string]$modeFile.mode -eq 'deepseek' -and
-        [string]$modeFile.by -eq 'user' -and -not [string]::IsNullOrWhiteSpace([string]$modeFile.since)) "exit=$($accepted.exit) $($accepted.err)"
+        [string]$modeFile.by -eq 'cli' -and -not [string]::IsNullOrWhiteSpace([string]$modeFile.since)) "exit=$($accepted.exit) $($accepted.err)"
     $events = @(Get-Events $case.State)
     $switch = @($events | Where-Object { [string]$_.cmd -eq 'mode.switch' -and [string]$_.mode -eq 'deepseek' })
     Check 'the switch is one mode.switch event with a userSeq' ($switch.Count -eq 1 -and [int]$switch[0].userSeq -ge 1) ($switch | ConvertTo-Json -Depth 4)
+    MustDetect 'a mode switch with no -Actor records cli, not user' ($accepted.exit -eq 0 -and
+        [string]$modeFile.by -eq 'cli' -and $switch.Count -eq 1 -and [string]$switch[0].actor -eq 'cli' -and [string]$switch[0].by -eq 'cli') ($switch | ConvertTo-Json -Depth 4)
+
+    $null = Add-UserWords $case.State 'please use deepseek for this switch too'
+    $explicit = Invoke-Orch $case.State @('mode', 'deepseek', '-Actor', 'user')
+    $userSwitch = @(Get-Events $case.State | Where-Object { [string]$_.cmd -eq 'mode.switch' -and [string]$_.actor -eq 'user' })
+    Check 'an explicit -Actor user is recorded as the user' ($explicit.exit -eq 0 -and
+        [string](Read-Json (Join-Path $case.State 'orchestrator.json')).by -eq 'user' -and $userSwitch.Count -eq 1) "exit=$($explicit.exit) $($explicit.err)"
 
     $claude = New-Case 'mode-claude'
     $null = Invoke-Orch $claude.State @('mode', 'claude')
@@ -92,6 +100,118 @@ function Test-ManagerPacket {
     Check 'the saved packet is also under 12 KB and matches the resumed session input' ($packetText.Length -gt 0 -and
         [Text.Encoding]::UTF8.GetByteCount($packetText) -lt 12288 -and $packetText.Contains('No saves')) "packetBytes=$([Text.Encoding]::UTF8.GetByteCount($packetText))"
     MustDetect 'the 12 KB boundary is asserted, not assumed' ($bytes -lt 12288)
+}
+
+function Add-PacketEvents([string] $State, $NewEvents) {
+    $existing = @(Get-Events $State)
+    $seq = 1
+    if ($existing.Count -gt 0) { $seq = [int]$existing[$existing.Count - 1].seq + 1 }
+    $utc = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture)
+    $lines = New-Object System.Collections.Generic.List[string]
+    foreach ($e in @($NewEvents)) {
+        $ev = [ordered]@{ seq = $seq; utc = $utc; actor = [string]$e.actor; cmd = [string]$e.cmd }
+        foreach ($k in $e.Keys) { if ($k -notin @('actor', 'cmd')) { $ev[$k] = $e[$k] } }
+        $lines.Add((ConvertTo-Json -InputObject $ev -Compress))
+        $seq++
+    }
+    $path = Join-Path $State 'events.jsonl'
+    $all = @()
+    if ([IO.File]::Exists($path)) { $all = @([IO.File]::ReadAllLines($path)) }
+    [IO.File]::WriteAllLines($path, @($all + $lines.ToArray()), (New-Object Text.UTF8Encoding($false)))
+}
+
+function Get-ManagerPacket([string] $State) {
+    $r = Invoke-Orch $State @('manager', 'packet')
+    $path = ''
+    $m = [regex]::Match(([string]$r.out + "`n" + [string]$r.err), 'packet=([^\r\n]+?)\s+bytes=')
+    if ($m.Success) { $path = $m.Groups[1].Value.Trim() }
+    $text = ''
+    if ($path -and [IO.File]::Exists($path)) { $text = Read-Text $path }
+    return [pscustomobject]@{ Result = $r; Path = $path; Text = $text }
+}
+
+function Test-ManagerPacketEvents {
+    $case = New-Case 'packet-events'
+    $run = @()
+    for ($i = 0; $i -lt 9; $i++) { $run += @{ actor = 'orch'; cmd = 'unity.call'; args = 'eval'; exit = 0 } }
+    Add-PacketEvents $case.State $run
+    $packet = Get-ManagerPacket $case.State
+    $callLines = @($packet.Text -split "`r?`n" | Where-Object { $_ -like '- seq=*' -and $_ -match 'cmd=unity\.call' })
+    Check 'nine identical actor+cmd events collapse to one line' ($packet.Result.exit -eq 0 -and
+        $callLines.Count -eq 1 -and $callLines[0] -match 'count=9') "exit=$($packet.Result.exit) lines=$($callLines.Count) $($packet.Result.err)"
+    MustDetect 'the collapsed event line carries its count' ($callLines.Count -eq 1 -and $callLines[0] -match 'count=9')
+
+    $busy = New-Case 'packet-events-busy'
+    $old = @()
+    # Distinct actors keep the 90 newest lines from collapsing, so the section itself must drop old lines.
+    for ($i = 0; $i -lt 260; $i++) { $old += @{ actor = ('filler-' + $i); cmd = 'log'; text = ('OLD-FILLER-' + $i) } }
+    Add-PacketEvents $busy.State $old
+    $recent = @()
+    for ($i = 0; $i -lt 9; $i++) { $recent += @{ actor = 'orch'; cmd = 'unity.call'; args = 'eval'; exit = 0 } }
+    $recent += @{ actor = 'area-one'; cmd = 'commit'; sha = 'abc1234'; paths = @('src/a.txt'); text = 'NEWEST-COMMIT-MARKER' }
+    $recent += @{ actor = 'orch'; cmd = 'mode.switch'; mode = 'shadow'; by = 'cli'; text = 'NEWEST-MODE-MARKER' }
+    Add-PacketEvents $busy.State $recent
+    $busyPacket = Get-ManagerPacket $busy.State
+    $text = [string]$busyPacket.Text
+    Check 'a busy store keeps the newest events in the packet' ($busyPacket.Result.exit -eq 0 -and
+        $text.Contains('NEWEST-COMMIT-MARKER') -and $text.Contains('NEWEST-MODE-MARKER')) "exit=$($busyPacket.Result.exit) $($busyPacket.Result.err)"
+    Check 'the events section says how many older events were dropped' ($text -match '\(\d+ older events? omitted' -or
+        $text -match '\(\d+ older event lines dropped') 'no drop count in packet'
+    MustDetect 'the newest event survives event-section truncation' ($text.Contains('NEWEST-COMMIT-MARKER') -and
+        $text.Contains('NEWEST-MODE-MARKER'))
+    MustDetect 'event truncation states the dropped count' ($text -match '\(\d+ older events? omitted' -or
+        $text -match '\(\d+ older event lines dropped')
+}
+
+function Test-ManagerPacketQueue {
+    $case = New-Case 'packet-queue'
+    $events = @()
+    for ($i = 1; $i -le 20; $i++) {
+        $id = 'dead-' + $i
+        $result = 'pass'; if ($i % 2 -eq 0) { $result = 'fail' }
+        $events += @{ actor = 'queue'; cmd = 'queue.book'; id = $id; owner = 'dead-owner'; kind = 'editor'; booking = ('b-' + $i) }
+        $events += @{ actor = 'queue'; cmd = 'queue.go'; id = $id }
+        $events += @{ actor = 'queue'; cmd = 'queue.release'; id = $id; result = $result }
+    }
+    $events += @{ actor = 'queue'; cmd = 'queue.book'; id = 'live-booked'; owner = 'live-owner'; kind = 'editor'; booking = 'b-live' }
+    $events += @{ actor = 'queue'; cmd = 'queue.book'; id = 'live-held'; owner = 'live-owner'; kind = 'editor'; booking = 'b-live' }
+    $events += @{ actor = 'queue'; cmd = 'queue.go'; id = 'live-held' }
+    Add-PacketEvents $case.State $events
+    $packet = Get-ManagerPacket $case.State
+    $text = [string]$packet.Text
+    $start = $text.IndexOf('## orch status')
+    $end = $text.IndexOf('## Events since last tick')
+    $status = ''
+    if ($start -ge 0 -and $end -gt $start) { $status = $text.Substring($start, $end - $start) }
+    Check 'the packet queue shows live bookings, held before merely booked' ($packet.Result.exit -eq 0 -and
+        $status -match 'id=live-held' -and $status -match 'id=live-booked' -and
+        $status.IndexOf('id=live-held') -lt $status.IndexOf('id=live-booked')) "exit=$($packet.Result.exit) $($packet.Result.err)"
+    Check 'released bookings are one count plus the newest three' ($status -match 'released/cancelled:\s*20 total' -and
+        $status -match 'id=dead-20' -and $status -match 'id=dead-19' -and $status -match 'id=dead-18' -and
+        $status -notmatch 'id=dead-17\b') $status
+    MustDetect 'a live booking is not cut from the packet queue' ($status -match 'id=live-held' -and $status -match 'id=live-booked')
+    MustDetect 'dead bookings are counted and capped at the newest three' ($status -match 'released/cancelled:\s*20 total' -and
+        $status -notmatch 'id=dead-17\b')
+}
+
+function Test-ManagerSeed {
+    $case = New-Case 'seed'
+    $mailDir = Join-Path $case.State 'mail\orchestrator'
+    if ([IO.Directory]::Exists($mailDir)) { Remove-Item -LiteralPath $mailDir -Recurse -Force }
+    $lab = Join-Path $case.Root 'seed-lab'
+    Set-Final '{"actions":[]}'
+    $r = Invoke-Orch $case.State @('manager', 'seed', '-LabRoot', $lab)
+    $session = Read-Json (Join-Path $case.State 'mail\orchestrator\session.json')
+    $record = Read-Text (Join-Path $case.Root 'record.txt')
+    $brief = Read-Text (Join-Path $case.State 'manager\seed-brief.md')
+    Check 'orch manager seed creates mail\orchestrator\session.json in one command' ($r.exit -eq 0 -and
+        $null -ne $session -and [string]$session.sessionId -eq 'manager-fake' -and
+        [int]$session.lastExit -eq 0) "exit=$($r.exit) $($r.out) $($r.err)"
+    Check 'the fixed seed brief reads ORCHESTRATOR-RULES.md and asks for the empty action list' (
+        $brief.Contains('ORCHESTRATOR-RULES.md') -and $brief.Contains('{"actions":[]}'))
+    Check 'the seeded bridge run received that brief' ($record.Contains('ORCHESTRATOR-RULES.md') -and
+        $record.Contains('{"actions":[]}'))
+    MustDetect 'one command seeds the router session without a hand-written session.json' ($r.exit -eq 0 -and $null -ne $session)
 }
 
 function Get-BookingPath([pscustomobject] $Case, [string] $Name = 'one.json') {

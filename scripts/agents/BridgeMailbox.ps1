@@ -10,7 +10,7 @@ function Get-BridgeMailStateRoot {
 
 function Register-BridgeMailboxRun {
     param([string] $StateRoot, [string] $Address, [string] $RunDir)
-    Assert-OrchMailAddress $Address | Out-Null
+    Assert-OrchMailAddress $Address -AllowOrchestrator | Out-Null
     $root = Get-BridgeMailStateRoot $StateRoot
     $null = Initialize-OrchMailAddress $root $Address
     [IO.File]::WriteAllText((Join-Path $RunDir 'address.txt'), $Address, (New-Object Text.UTF8Encoding($false)))

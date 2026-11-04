@@ -43,25 +43,47 @@ function Get-OrchPacketEventLines {
     param([string] $Root, [int] $SinceSeq, [int] $Max = 90)
     $store = Read-OrchStore $Root
     $events = @($store.Events | Where-Object { [int]$_.seq -gt $SinceSeq })
+    if ($events.Count -eq 0) { return @('(no new events)') }
+    $omitted = 0
+    $kept = $events
+    if ($events.Count -gt $Max) {
+        $omitted = $events.Count - $Max
+        $kept = @($events | Select-Object -Last $Max)
+    }
     $lines = @()
-    foreach ($e in @($events | Select-Object -Last $Max)) {
+    $i = 0
+    while ($i -lt $kept.Count) {
+        $first = $kept[$i]
+        $last = $first
+        $run = 1
+        $key = [string]$first.actor + "`n" + [string]$first.cmd
+        while (($i + $run) -lt $kept.Count) {
+            $next = $kept[$i + $run]
+            if (([string]$next.actor + "`n" + [string]$next.cmd) -cne $key) { break }
+            $last = $next
+            $run++
+        }
         $extra = ''
         foreach ($name in @('id', 'kind', 'area', 'result', 'status', 'to', 'from')) {
-            if (Test-OrchProp $e $name) {
-                $value = Format-OrchPacketValue $e.$name 80
+            if (Test-OrchProp $last $name) {
+                $value = Format-OrchPacketValue $last.$name 80
                 if (-not [string]::IsNullOrWhiteSpace($value)) { $extra += " $name=$value" }
             }
         }
         foreach ($name in @('reason', 'text', 'question')) {
-            if (Test-OrchProp $e $name) {
-                $value = Format-OrchPacketValue $e.$name 180
+            if (Test-OrchProp $last $name) {
+                $value = Format-OrchPacketValue $last.$name 180
                 if (-not [string]::IsNullOrWhiteSpace($value)) { $extra += " $name=$value" }
             }
         }
-        $lines += "- seq=$($e.seq) utc=$($e.utc) actor=$($e.actor) cmd=$($e.cmd)$extra"
+        if ($run -gt 1) {
+            $lines += "- seq=$($first.seq)..$($last.seq) utc=$($last.utc) actor=$($last.actor) cmd=$($last.cmd) count=$run$extra"
+        } else {
+            $lines += "- seq=$($last.seq) utc=$($last.utc) actor=$($last.actor) cmd=$($last.cmd)$extra"
+        }
+        $i += $run
     }
-    if ($events.Count -gt $Max) { $lines = @("- ($($events.Count - $Max) older events omitted)") + $lines }
-    if ($lines.Count -eq 0) { $lines = @('(no new events)') }
+    if ($omitted -gt 0) { $lines = @("- ($omitted older events omitted; newest kept)") + $lines }
     return @($lines)
 }
 
@@ -134,20 +156,53 @@ function Get-OrchPacketBudgetLines {
 }
 
 # Append one section, truncating it so the whole packet stays below the byte cap.
+# -DropOldest keeps the newest lines (used for the events section) and counts what it dropped.
 function Add-OrchPacketSection {
-    param($Parts, [string] $Title, [string[]] $Lines, [ref] $Bytes, [int] $MaxBytes = 0)
+    param($Parts, [string] $Title, [string[]] $Lines, [ref] $Bytes, [int] $MaxBytes = 0, [switch] $DropOldest)
     if ($Bytes.Value -ge $script:OrchPacketMaxBytes) { return }
     $body = @($Lines)
-    $text = "## $Title`r`n" + (($body -join "`r`n"))
+    $omitted = 0
+    if ($DropOldest -and $body.Count -gt 0 -and $body[0] -match '^- \((\d+) older events omitted') {
+        $omitted = [int]$Matches[1]
+        if ($body.Count -gt 1) { $body = @($body[1..($body.Count - 1)]) } else { $body = @() }
+    }
     $room = $script:OrchPacketMaxBytes - [int]$Bytes.Value - 4
     if ($MaxBytes -gt 0 -and $room -gt $MaxBytes) { $room = $MaxBytes }
     if ($room -lt 80) { return }
-    while ((Get-OrchPacketBytes $text) -gt $room -and $body.Count -gt 1) {
-        $body = @($body[0..($body.Count - 2)])
-        $text = "## $Title`r`n" + (($body -join "`r`n")) + "`r`n- (truncated)"
-    }
-    if ((Get-OrchPacketBytes $text) -gt $room) {
-        $text = $text.Substring(0, [Math]::Min($text.Length, [Math]::Max(0, $room - 20))) + "`r`n- (truncated)"
+    $dropped = 0
+    if ($DropOldest) {
+        while ($body.Count -gt 1) {
+            $text = "## $Title`r`n" + (@($body) -join "`r`n")
+            if ((Get-OrchPacketBytes $text) -le $room) { break }
+            # Drop the OLDEST line; the newest stay in the packet.
+            $body = @($body[1..($body.Count - 1)])
+            $dropped++
+        }
+        $marker = @()
+        if ($omitted -gt 0 -and $dropped -gt 0) {
+            $marker = @("- ($omitted older events omitted, $dropped older event lines dropped; newest kept)")
+        } elseif ($omitted -gt 0) {
+            $marker = @("- ($omitted older events omitted; newest kept)")
+        } elseif ($dropped -gt 0) {
+            $marker = @("- ($dropped older event lines dropped; newest kept)")
+        }
+        $text = "## $Title`r`n" + ((@($marker) + @($body)) -join "`r`n")
+        if ((Get-OrchPacketBytes $text) -gt $room -and $body.Count -gt 0) {
+            $prefix = "## $Title`r`n" + (($marker -join "`r`n") + "`r`n")
+            $budget = [Math]::Max(0, $room - (Get-OrchPacketBytes $prefix) - 4)
+            $one = [string]$body[0]
+            if ($one.Length -gt $budget) { $one = $one.Substring(0, [Math]::Max(0, $budget)) + '...' }
+            $text = $prefix + $one
+        }
+    } else {
+        $text = "## $Title`r`n" + (($body -join "`r`n"))
+        while ((Get-OrchPacketBytes $text) -gt $room -and $body.Count -gt 1) {
+            $body = @($body[0..($body.Count - 2)])
+            $text = "## $Title`r`n" + (($body -join "`r`n")) + "`r`n- (truncated)"
+        }
+        if ((Get-OrchPacketBytes $text) -gt $room) {
+            $text = $text.Substring(0, [Math]::Min($text.Length, [Math]::Max(0, $room - 20))) + "`r`n- (truncated)"
+        }
     }
     $Parts.Add($text)
     $Bytes.Value = [int]$Bytes.Value + (Get-OrchPacketBytes ($text + "`r`n`r`n"))
@@ -176,7 +231,7 @@ function New-OrchManagerPacket {
     $parts.Add($header + "`r`n`r`n## Rules`r`n" + $rules)
     $bytes = Get-OrchPacketBytes ($parts[0] + "`r`n`r`n")
     Add-OrchPacketSection $parts 'orch status' @($status -split "`r?`n") ([ref]$bytes) 1200
-    Add-OrchPacketSection $parts 'Events since last tick' (Get-OrchPacketEventLines $Root $cursor.lastSeq) ([ref]$bytes) 2400
+    Add-OrchPacketSection $parts 'Events since last tick' (Get-OrchPacketEventLines $Root $cursor.lastSeq) ([ref]$bytes) 2400 -DropOldest
     Add-OrchPacketSection $parts 'Fleet queue and running' (Get-OrchPacketFleetLines $Root) ([ref]$bytes) 800
     Add-OrchPacketSection $parts 'Finished run records' (Get-OrchPacketFinishedLines $Root) ([ref]$bytes) 700
     Add-OrchPacketSection $parts 'Mail to orchestrator' (Get-OrchPacketMailLines $Root) ([ref]$bytes) 700
