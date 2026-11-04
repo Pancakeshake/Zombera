@@ -6,7 +6,9 @@ $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } catch { }
 . (Join-Path $PSScriptRoot 'OrchStore.ps1')
 . (Join-Path $PSScriptRoot 'OrchCommands.ps1')
+. (Join-Path $PSScriptRoot 'OrchGateCommands.ps1')
 
+$script:OrchResultExit = $null
 try {
     $tokens = New-Object 'System.Collections.Generic.List[string]'
     if ($null -ne $RawArgs) { foreach ($a in $RawArgs) { $tokens.Add([string]$a) } }
@@ -16,6 +18,20 @@ try {
     $rest = New-Object 'System.Collections.Generic.List[string]'
     for ($i = 0; $i -lt $tokens.Count; $i++) {
         $t = $tokens[$i]
+        if ($t -eq '--') {
+            # Everything after -- belongs to the gated child command, verbatim. (The
+            # powershell.exe -File host consumes a bare -- before this script sees it, so
+            # -UnityArgs is the separator that survives; both are accepted here.)
+            $rest.Add($t)
+            for ($j = $i + 1; $j -lt $tokens.Count; $j++) { $rest.Add($tokens[$j]) }
+            break
+        }
+        if ($t -ieq '-UnityArgs') {
+            # One argument per token. Put -StateRoot/-Actor before -UnityArgs.
+            $rest.Add($t)
+            for ($j = $i + 1; $j -lt $tokens.Count; $j++) { $rest.Add($tokens[$j]) }
+            break
+        }
         if ($t -ieq '-StateRoot') {
             if ($i + 1 -ge $tokens.Count) { Throw-Orch 3 'usage: -StateRoot needs a path' }
             $i++; $stateRoot = $tokens[$i]
@@ -41,6 +57,9 @@ try {
     if ($noun -eq 'log') {
         if ($rest.Count -lt 2) { Throw-Orch 3 'usage: log "<text>"' }
         $commandTokens = @($rest.GetRange(1, $rest.Count - 1).ToArray())
+    } elseif ($noun -eq 'unity' -or $noun -eq 'commit') {
+        if ($rest.Count -lt 2) { Throw-Orch 3 "usage: $noun needs its options" }
+        $commandTokens = @($rest.GetRange(1, $rest.Count - 1).ToArray())
     } else {
         if ($rest.Count -eq 1 -and $noun -eq 'status') {
             $verb = ''
@@ -51,14 +70,16 @@ try {
             if ($rest.Count -gt 2) { $commandTokens = @($rest.GetRange(2, $rest.Count - 2).ToArray()) }
         }
     }
-    $root = Resolve-OrchRoot -StateRoot $stateRoot
-    $result = Invoke-OrchDispatch -Noun $noun -Verb $verb -Tokens $commandTokens -Actor $actor -Root $root
+    $rootInfo = Resolve-OrchRootInfo -StateRoot $stateRoot
+    $root = $rootInfo.Root
+    $result = Invoke-OrchDispatch -Noun $noun -Verb $verb -Tokens $commandTokens -Actor $actor -Root $root -Explicit $rootInfo.Explicit
     if ($json) {
         $text = ConvertTo-Json -InputObject $result.Data -Depth 10 -Compress
         [Console]::Out.WriteLine($text)
-    } else {
+    } elseif ($result.Text) {
         foreach ($line in @($result.Text)) { [Console]::Out.WriteLine([string]$line) }
     }
+    if ($null -ne $script:OrchResultExit) { exit [int]$script:OrchResultExit }
     exit 0
 } catch {
     $ex = $_.Exception

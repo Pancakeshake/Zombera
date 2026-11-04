@@ -31,7 +31,8 @@
 
     Exit codes: 0 answered, 1 dsh failed, 2 timed out (including a dead start),
     3 bridge/config error (including no -LabRoot or -Live), 4 a guard tripped,
-    5 empty run: dsh exited 0 with no final answer (-RetryEmpty launches one with no tool call once more).
+    5 empty run: dsh exited 0 with no final answer (-RetryEmpty launches one with no tool call once more),
+    6 held by orch (a hold, a missing/wrong -Slot, or an unhealthy store).
 
     Every run declares where it may write. -LabRoot <folder> is the guarded run: dsh runs in that
     folder and LiveGuard.ps1 watches -ProtectedRoot (';'-separated; default Assets, ProjectSettings,
@@ -112,6 +113,13 @@ param(
     [switch] $AllowUnity,
     [switch] $AllowBlender,
 
+    # Orch: the booking that currently holds the editor slot, required with -AllowUnity once a
+    # store exists. -StateRoot/-OrchRoot override ORCH_ROOT exactly as the orch CLI does.
+    [Alias('Slot')]
+    [string] $SlotId,
+    [string] $StateRoot,
+    [string] $OrchRoot,
+
     # Leave processes the run started running after dsh exits, instead of ending them.
     [switch] $KeepChildren,
 
@@ -166,6 +174,7 @@ if ($TimeoutSec -gt 86400) { Write-Trace "[limit] -TimeoutSec $TimeoutSec capped
 . (Join-Path $PSScriptRoot 'BridgeProcess.ps1')
 . (Join-Path $PSScriptRoot 'SlotRules.ps1')
 . (Join-Path $PSScriptRoot 'TreeDelta.ps1')
+. (Join-Path $PSScriptRoot 'OrchGate.ps1')
 
 # --- resolve the dsh entry point ------------------------------------------------
 # The PATH entry is a .ps1 shim; a child process cannot run a script, so resolve
@@ -224,6 +233,11 @@ else {
     $taskText = ($Task -join ' ').Trim()
 }
 if (-not $taskText) { Fail 'no task supplied; pass -Task "<text>" or -TaskFile <path>' 3 }
+
+# --- orch gate ------------------------------------------------------------------
+# Before the run dir and before dsh: a held launch leaves no evidence directory behind.
+$orchGate = Resolve-BridgeOrchGate -StateRoot $StateRoot -OrchRoot $OrchRoot
+Assert-BridgeOrchAllow $orchGate $AllowUnity.IsPresent $AllowBlender.IsPresent $SlotId
 
 # --- run directory --------------------------------------------------------------
 $bridgeRoot = Join-Path $WorkDir 'artifacts\agent-bridge'

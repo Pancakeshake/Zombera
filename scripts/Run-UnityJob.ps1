@@ -45,7 +45,7 @@
 
 .NOTES
     Exit codes: 0 job ran and ok; 1 job failed or timed out; 2 refused (another job is running);
-    3 could not queue at all.
+    3 could not queue at all; 6 held by orch (a hold, a missing/wrong -Slot, or an unhealthy store).
 #>
 [CmdletBinding(DefaultParameterSetName = 'Eval')]
 param(
@@ -69,6 +69,15 @@ param(
 
     [string]$ProjectPath = 'A:\Zombera',
     [string]$UnityExe    = '',
+
+    # Orch: the booking that currently holds the editor slot. Required once a store exists.
+    [string]$Slot,
+    [string]$StateRoot,
+    [string]$OrchRoot,
+
+    # Gate only: print the verdict and exit without touching Unity. Used by the offline tests.
+    [Parameter(ParameterSetName = 'CheckOnly', Mandatory = $true)]
+    [switch]$OrchCheckOnly,
 
     [int]$TimeoutSeconds = 900,
 
@@ -96,6 +105,42 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# ---------------------------------------------------------------- orch gate
+# Before any unity call and before this script writes its trace or artifacts. The gate is read-only.
+. (Join-Path $PSScriptRoot 'orch\OrchStore.ps1')
+$orchRootInfo = Resolve-OrchRootInfo -StateRoot $StateRoot -OrchRoot $OrchRoot
+$orchGateRoot = $orchRootInfo.Root
+# A test-state root must never fall through to the real editor on PATH, even for -OrchCheckOnly.
+if ([string]::IsNullOrWhiteSpace($UnityExe)) {
+    $testLab = [IO.Path]::GetFullPath('A:\ZomberaTemp\orch-lab\test-state').TrimEnd('\') + '\'
+    if ($orchGateRoot.StartsWith($testLab, [StringComparison]::OrdinalIgnoreCase)) {
+        [Console]::Error.WriteLine('test state root needs -UnityExe')
+        exit 3
+    }
+}
+$orchGate = Get-OrchGate -StateRoot $orchGateRoot
+$orchRule = ''
+$orchReason = ''
+if (-not $orchGate.present) {
+    Write-OrchNoStoreNotice $orchGate.root $orchRootInfo.Explicit
+} elseif ($orchGate.health -ne 'ok') {
+    $orchRule = 'store'; $orchReason = "store=$($orchGate.health)"
+} elseif ($orchGate.holds.ContainsKey('editor')) {
+    $orchRule = 'editor'; $orchReason = [string]$orchGate.holds['editor']
+} elseif ([string]::IsNullOrWhiteSpace($Slot)) {
+    $orchRule = 'editor'; $orchReason = '-Slot is required and must name the current editor holder'
+} elseif ($null -eq $orchGate.holder -or [string]$orchGate.holder.id -cne $Slot) {
+    $orchRule = 'editor'; $orchReason = "-Slot '$Slot' is not the current editor holder"
+} elseif ([string]$orchGate.holder.kind -ne 'editor') {
+    $orchRule = 'editor'; $orchReason = "-Slot '$Slot' is kind $($orchGate.holder.kind), not editor"
+}
+if ($orchRule) {
+    [Console]::Error.WriteLine("held: $orchRule ($orchReason)")
+    if ($OrchCheckOnly) { Write-Host 'orch: refused' }
+    exit 6
+}
+if ($OrchCheckOnly) { Write-Host 'orch: allowed'; exit 0 }
 
 # Append-only progress trace, so a hang can be located from outside the process. Cheap, and the only
 # way to see where a piped invocation stopped (Write-Host output is buffered by the caller's pipe).

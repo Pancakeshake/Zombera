@@ -85,7 +85,12 @@ param(
     [switch] $AllowBlender,
     [switch] $RetryEmpty,
     [switch] $KeepChildren,
-    [switch] $LabBaseline
+    [switch] $LabBaseline,
+
+    # Orch: default booking for every task; a task's own "slot" wins. See Invoke-DeepSeek.ps1.
+    [string] $Slot,
+    [string] $StateRoot,
+    [string] $OrchRoot
 )
 
 $ErrorActionPreference = 'Stop'
@@ -99,6 +104,7 @@ if ($PSScriptRoot.TrimEnd('\') -ne 'A:\Zombera\scripts\agents') {
 
 . (Join-Path $PSScriptRoot 'BridgeProcess.ps1')
 . (Join-Path $PSScriptRoot 'TreeDelta.ps1')
+. (Join-Path $PSScriptRoot 'OrchGate.ps1')
 
 # Without an explicit -WorkDir a lab task's host gets none, so the bridge uses that task's lab.
 # With one, the bridge refuses any task whose lab does not hold it.
@@ -145,8 +151,10 @@ foreach ($entry in $raw) {
     }
     $own = $entry -isnot [string]
     $taskLab = if ($own -and $entry.labRoot) { [string]$entry.labRoot } else { $LabRoot }
+    # A task's own "slot" wins over the batch-level -Slot.
+    $taskSlot = if ($own -and $entry.slot) { [string]$entry.slot } else { $Slot }
     $tasks += [pscustomobject]@{
-        id = $id; brief = $brief; scope = $scope; labRoot = $taskLab
+        id = $id; brief = $brief; scope = $scope; labRoot = $taskLab; slot = $taskSlot
         live = ($own -and $entry.live -eq $true) -or ($Live -and -not $taskLab)
         allowUnity = $AllowUnity -or ($own -and $entry.allowUnity -eq $true)
         allowBlender = $AllowBlender -or ($own -and $entry.allowBlender -eq $true)
@@ -162,6 +170,17 @@ $both = @($tasks | Where-Object { $_.labRoot -and $_.live } | ForEach-Object { $
 if ($both) { throw ("task(s) $($both -join ', ') declare both a lab and live") }
 $dupes = $tasks | Group-Object id | Where-Object { $_.Count -gt 1 }
 if ($dupes) { throw ("duplicate task ids: " + (($dupes | ForEach-Object { $_.Name }) -join ', ')) }
+
+# Batch-level holds that apply to every task are refused before any task starts. Per-task slots
+# are enforced by each bridge child, so one held task does not stop its siblings.
+$orchGate = Resolve-BridgeOrchGate -StateRoot $StateRoot -OrchRoot $OrchRoot
+if ($null -ne $orchGate) {
+    if ($orchGate.health -ne 'ok') { Exit-OrchHeld 'store' "store=$($orchGate.health)" }
+    if ($orchGate.holds.ContainsKey('bridge-launch')) { Exit-OrchHeld 'bridge-launch' ([string]$orchGate.holds['bridge-launch']) }
+    if ($AllowBlender -and $orchGate.holds.ContainsKey('blender')) { Exit-OrchHeld 'blender' ([string]$orchGate.holds['blender']) }
+    # A global -AllowUnity applies to every task, so a global editor hold refuses the whole batch.
+    if ($AllowUnity -and $orchGate.holds.ContainsKey('editor')) { Exit-OrchHeld 'editor' ([string]$orchGate.holds['editor']) }
+}
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 foreach ($t in $tasks) {
@@ -183,6 +202,9 @@ function Start-Task($task, $exe, $bridge, $workdir, $timeout, $maxFinal, [int] $
               '-TimeoutSec', "$timeout", '-IdleAlarmSec', "$IdleAlarmSec", '-MaxFinalChars', "$maxFinal",
               '-StartCapSec', "$StartCapSec", '-StartRetries', "$StartRetries", '-StartMarker', $marker)
     if ($workDirGiven -or -not $task.labRoot) { $args += @('-WorkDir', $workdir) }
+    if ($task.slot) { $args += @('-Slot', $task.slot) }
+    if ($StateRoot) { $args += @('-StateRoot', $StateRoot) }
+    if ($OrchRoot) { $args += @('-OrchRoot', $OrchRoot) }
     if ($task.labRoot) { $args += @('-LabRoot', $task.labRoot) }
     if ($task.labRoot -and $ProtectedRoot) { $args += @('-ProtectedRoot', ($ProtectedRoot -join ';')) }
     if ($task.labRoot -and $LabBaseline) { $args += '-LabBaseline' }

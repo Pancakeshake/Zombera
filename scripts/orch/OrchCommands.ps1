@@ -418,7 +418,10 @@ function Invoke-StoreRepair {
 }
 
 function Invoke-OrchDispatch {
-    param([string] $Noun, [string] $Verb, [string[]] $Tokens, [string] $Actor, [string] $Root)
+    param([string] $Noun, [string] $Verb, [string[]] $Tokens, [string] $Actor, [string] $Root, [bool] $Explicit = $true)
+    # These take a raw argument tail (unity) or options only (commit), not the noun/verb shape.
+    if ($Noun -eq 'unity') { return (Invoke-UnityCommand $Tokens $Root $Actor $Explicit) }
+    if ($Noun -eq 'commit') { return (Invoke-CommitCommand (ConvertTo-OrchArgs $Tokens) $Root $Actor $Explicit) }
     $parsed = ConvertTo-OrchArgs $Tokens
     if ($Noun -eq 'log') {
         return (Invoke-Log $parsed $Root $Actor)

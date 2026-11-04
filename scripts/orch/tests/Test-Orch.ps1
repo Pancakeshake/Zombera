@@ -19,7 +19,7 @@ function Assert-OrchLabPath([string] $Path) {
     return $full
 }
 $StateRoot = Assert-OrchLabPath $StateRoot
-$orch = Join-Path $labRoot 'scripts\orch\orch.ps1'
+$orch = Join-Path $PSScriptRoot '..\orch.ps1'
 $testSelf = $PSCommandPath
 $psExe = Join-Path $PSHOME 'powershell.exe'
 $script:passes = 0
