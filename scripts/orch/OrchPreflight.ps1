@@ -2,6 +2,7 @@
 # Windows PowerShell 5.1 only. Read-only except baseline-saves, which writes only
 # under the state root. Every check is a small function so the file stays traceable.
 . (Join-Path $PSScriptRoot 'OrchPreflightEditor.ps1')
+. (Join-Path $PSScriptRoot 'OrchPreflightSigmap.ps1')
 
 
 function Test-OrchPreflightFlag {
@@ -353,6 +354,7 @@ function Invoke-OrchPreflight {
     Add-OrchPreflightDiskCheck $checks 'C' $opts.MinFreeGB
     Add-OrchPreflightDiskCheck $checks 'A' $opts.MinFreeGB
     Add-OrchPreflightJobCheck $checks $opts.JobsDir
+    Add-OrchPreflightSigmapChecks $checks $opts.Repo
     if ($opts.Offline) {
         Add-OrchPreflightCheck $checks 'editor' 'INFO' 'skipped'
     } else {

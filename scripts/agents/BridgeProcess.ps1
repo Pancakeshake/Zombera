@@ -19,6 +19,16 @@ function Quote-Arg([string] $Value) {
     return $Value
 }
 
+# Every line the bridge writes carries a UTC stamp. It is injected, not re-serialized,
+# so every other field in the dsh event keeps its exact shape.
+function Add-DeepSeekEventUtc([string] $Line) {
+    $t = ([string]$Line).TrimEnd()
+    if (-not $t.StartsWith('{')) { return $Line }
+    if ($t.IndexOf('"utc"', [StringComparison]::Ordinal) -ge 0) { return $Line }
+    $stamp = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture)
+    return '{' + '"utc":"' + $stamp + '",' + $t.Substring(1)
+}
+
 # Stops a process and everything it started, children first, by PID only: the
 # user may have their own node, dsh web or blender running. A child older than
 # its parent is a reused PID, not a child.

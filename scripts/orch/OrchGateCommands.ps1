@@ -118,9 +118,12 @@ function Invoke-OrchCapturedProcess {
         $psi.FileName = $Exe
         $psi.Arguments = $argLine
     }
+    $startUtc = Get-OrchUtc
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
+    $stdout = ''; $stderr = ''; $code = -1
+    $outTask = $null; $errTask = $null
     try {
         $null = $p.Start()
         $p.StandardInput.Close()
@@ -130,15 +133,20 @@ function Invoke-OrchCapturedProcess {
         $stdout = $outTask.Result
         $stderr = $errTask.Result
         $code = $p.ExitCode
+    } catch {
+        # A call that never started still leaves a unity.call event with exit and duration.
+        $stderr = "orch: editor call failed: $($_.Exception.Message)"
+        $code = -1
     } finally {
         $clock.Stop()
-        $p.Dispose()
+        try { $p.Dispose() } catch { }
     }
     return [pscustomobject]@{
         ExitCode = [int]$code
         Stdout = [string]$stdout
         Stderr = [string]$stderr
         DurationMs = [int]$clock.ElapsedMilliseconds
+        StartUtc = [string]$startUtc
     }
 }
 
@@ -198,7 +206,7 @@ function Invoke-UnityCommand {
             param($state, $events)
             return [ordered]@{
                 cmd = 'unity.call'; slot = $slot; args = @($unityArgs); exit = $code
-                durationMs = [int]$captured.DurationMs; stdoutBytes = [int]$stdoutBytes
+                startUtc = [string]$captured.StartUtc; durationMs = [int]$captured.DurationMs; stdoutBytes = [int]$stdoutBytes
             }
         }
     }

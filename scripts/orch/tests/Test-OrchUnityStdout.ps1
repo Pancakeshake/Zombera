@@ -203,6 +203,7 @@ function Test-Lines {
     $call = $calls | Select-Object -Last 1
     Check 'one unity.call event' ($calls.Count -eq 1) "calls=$($calls.Count)"
     Check 'unity.call records durationMs and stdoutBytes' ($null -ne $call -and $null -ne $call.PSObject.Properties['durationMs'] -and $null -ne $call.PSObject.Properties['stdoutBytes'] -and [int]$call.durationMs -ge 0) ($call | ConvertTo-Json -Depth 4)
+    Check 'unity.call records a parseable startUtc' ($null -ne $call -and $null -ne $call.PSObject.Properties['startUtc'] -and [string]$call.startUtc -match '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$') ($call | ConvertTo-Json -Depth 4)
     Check 'stdoutBytes is the UTF-8 byte count' ($null -ne $call -and [int]$call.stdoutBytes -eq [Text.Encoding]::UTF8.GetByteCount($linesExpected)) "bytes=$($call.stdoutBytes)"
     Check 'unity.call does not store the stdout text' ($null -ne $call -and $null -eq $call.PSObject.Properties['stdout'] -and $null -eq $call.PSObject.Properties['stdoutText']) ($call | ConvertTo-Json -Depth 4)
 }

@@ -70,6 +70,9 @@ param(
     # Immune to command-line quoting, and the brief stays reviewable on disk.
     [string] $TaskFile,
 
+    # Optional read-only SigMap preamble, appended to the brief and recorded in the run.
+    [string] $SigmapQuestion,
+
     [string] $WorkDir = (Get-Location).Path,
 
     [string] $SessionId,
@@ -175,6 +178,7 @@ if ($TimeoutSec -gt 86400) { Write-Trace "[limit] -TimeoutSec $TimeoutSec capped
 . (Join-Path $PSScriptRoot 'SlotRules.ps1')
 . (Join-Path $PSScriptRoot 'TreeDelta.ps1')
 . (Join-Path $PSScriptRoot 'OrchGate.ps1')
+. (Join-Path $PSScriptRoot 'SigmapContext.ps1')
 
 # --- resolve the dsh entry point ------------------------------------------------
 # The PATH entry is a .ps1 shim; a child process cannot run a script, so resolve
@@ -225,13 +229,8 @@ if ($LabRoot) {
     $dshCwd = (Resolve-Path $LabRoot).Path
 }
 
-if ($TaskFile) {
-    if (-not (Test-Path $TaskFile)) { Fail "task file does not exist: $TaskFile" 3 }
-    $taskText = (Get-Content $TaskFile -Raw).Trim()
-}
-else {
-    $taskText = ($Task -join ' ').Trim()
-}
+if ($TaskFile -and -not (Test-Path $TaskFile)) { Fail "task file does not exist: $TaskFile" 3 }
+$taskText = Get-DeepSeekBriefText -Task $Task -TaskFile $TaskFile
 if (-not $taskText) { Fail 'no task supplied; pass -Task "<text>" or -TaskFile <path>' 3 }
 
 # --- orch gate ------------------------------------------------------------------
@@ -247,6 +246,11 @@ $runDir = Join-Path $bridgeRoot ((Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $P
 $null = New-Item -ItemType Directory -Path $runDir -Force
 $lastSessionFile = Join-Path $bridgeRoot 'last-session.txt'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
+$sigmapRun = $null
+if ($SigmapQuestion) {
+    $sigmapRun = Add-SigmapContextToBrief -BriefText $taskText -Question $SigmapQuestion -RunDir $runDir
+    $taskText = [string]$sigmapRun.BriefText
+}
 [System.IO.File]::WriteAllText((Join-Path $runDir 'task.txt'), $taskText, $utf8)
 
 $slot = New-SlotGuard $AllowUnity.IsPresent $AllowBlender.IsPresent
@@ -331,7 +335,7 @@ function Read-DshEvents($run) {
         $line = $null
         try { $line = $run.lineTask.GetAwaiter().GetResult() } catch { }
         if ($null -eq $line) { $run.atEnd = $true; break }
-        $eventsWriter.WriteLine($line)
+        $eventsWriter.WriteLine((Add-DeepSeekEventUtc $line))
         [void]$stdoutLines.Append($line).Append("`n")
         if ($guard) { Add-GuardToolEvent $guard $line }
         Add-SlotToolEvent $slot $line
@@ -454,6 +458,7 @@ $summary.Add("workdir: $WorkDir")
 $summary.Add("mode: $PermissionMode")
 $summary.Add("elapsed: ${elapsed}s")
 $summary.Add("exit: $exitCode")
+if ($sigmapRun) { $summary.Add([string]$sigmapRun.Trace) }
 if ($startAttempts -gt 1) { $summary.Add("start attempts: $startAttempts") }
 
 $finalText = ''

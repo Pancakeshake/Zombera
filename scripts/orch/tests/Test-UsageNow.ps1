@@ -36,9 +36,16 @@ function Test-RunningNowCutoff {
     $page = Join-Path $d 'usage\index.html'
     if ($html.exit -eq 0 -and (Test-Path -LiteralPath $page)) {
         $pageText = [IO.File]::ReadAllText($page)
-        Check 'page has the stopped section title and says days are local' ($pageText.Contains('Stopped without a report (last 24 h)') -and $pageText.Contains("Days use the machine's local date and time zone."))
+        # The old "Stopped without a report" section is gone; the 2 h run is now an ended
+        # row in the Overview process list, so assert the new data rather than old markup.
+        $m = [regex]::Match($pageText, '<script type="application/json" id="usage-data">(.*?)</script>')
+        $pageData = $null
+        try { $pageData = ConvertFrom-Json -InputObject $m.Groups[1].Value -ErrorAction Stop } catch { }
+        $stoppedRows = @()
+        if ($null -ne $pageData) { $stoppedRows = @($pageData.processes | Where-Object { [string]$_.status -eq 'Stopped / no report' }) }
+        Check 'page has the 5 tabs and the stopped run as an ended process row' ($pageText.Contains('data-tab="overview"') -and $pageText.Contains('data-tab="testing"') -and $stoppedRows.Count -eq 1 -and [string]$stoppedRows[0].title -eq ('stopped ' + $two.Folder)) ($pageData | ConvertTo-Json -Depth 4)
     } else {
-        Check 'page has the stopped section title and says days are local' $false "exit=$($html.exit) $($html.err)"
+        Check 'page has the 5 tabs and the stopped run as an ended process row' $false "exit=$($html.exit) $($html.err)"
     }
 }
 

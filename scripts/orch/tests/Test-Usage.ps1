@@ -180,7 +180,7 @@ function New-HandFixture([string] $CaseRoot) {
     $a1 = New-AssistantLine 'm1' 100 10 20 5 2 $stamp
     $a2 = New-AssistantLine 'm2' 200 30 40 7 3 '2026-11-04T11:00:00.000Z'
     $a3 = New-AssistantLine 'm3' 300 50 60 11 4 '2026-11-04T12:00:00.000Z'
-    $u = New-UserLine $stamp $marker
+    $u = New-UserLine $stamp 'main first prompt'
     $null = Write-JsonLines $main @($u, $a1, $a1, $a2, $a2, $a2, $a3)
     $sub = Join-Path $CaseRoot 'claude\A--Zombera-fixture\subagents\agent-1.jsonl'
     $a4 = New-AssistantLine 'm4' 50 1 2 3 1 '2026-11-05T09:00:00.000Z'
@@ -349,9 +349,9 @@ function Test-LiveNow {
 }
 
 function Test-Html {
-    Write-Host 'html: self-contained, under 2 MB, embedded data, no tmp file and no message text'
+    Write-Host 'html: self-contained, under 2 MB, embedded data, no tmp file and one private title'
     $d = New-Case 'html'
-    $null = New-HandFixture $d
+    $fx = New-HandFixture $d
     $u = Get-UsageJson $d (Get-UsageVars $d)
     $r = Invoke-OrchCli $d @('usage', '-Html') (Get-UsageVars $d)
     Check 'usage -Html exits 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
@@ -361,10 +361,36 @@ function Test-Html {
     $text = [IO.File]::ReadAllText($page)
     Check 'page is under 2 MB' ((Get-Item -LiteralPath $page).Length -lt 2 * 1024 * 1024)
     Check 'no http:// or https:// anywhere in the page' (-not $text.Contains('http://') -and -not $text.Contains('https://'))
-    Check 'no protocol-relative URL in any src or href' (-not [regex]::IsMatch($text, '(?i)(?:src|href)\s*=\s*["''][^"'']*//'))
+    Check 'no protocol-relative URL in any src or href' (-not [regex]::IsMatch($text, '(?i)(?:src|href)\s*["''][^"'']*//'))
     Check 'embedded data has sessions and generatedUtc' ($text.Contains('id="usage-data"') -and $text.Contains('"sessions"') -and $text.Contains('"generatedUtc"'))
-    Check 'no message text marker in the page' (-not $text.Contains($marker))
+    # The fallback title is allowed in exactly one running row; no table, detail or other
+    # JSON field may carry the marker.
+    $titles = @($u.data.now.claude | ForEach-Object { [string]$_.title })
+    $markerTitles = @($titles | Where-Object { $_.Contains($marker) })
+    Check 'marker appears in at most one row title' ($markerTitles.Count -le 1) ("titles=" + ($titles -join ' | '))
+    Check 'the marker title is at most 60 chars' (@($markerTitles | Where-Object { $_.Length -gt 60 }).Count -eq 0) ($markerTitles -join ' | ')
+    Check 'marker appears nowhere else in the page' (([regex]::Matches($text, [regex]::Escape($marker))).Count -le 1) ("count=" + ([regex]::Matches($text, [regex]::Escape($marker))).Count)
     Check 'no .tmp file is left behind' (@(Get-ChildItem -LiteralPath (Join-Path $d 'usage') -Filter '*.tmp' -Force).Count -eq 0)
+}
+
+function Test-PrivateFallbackTitle {
+    Write-Host 'privacy: a 40-char hex token in the first user text becomes <redacted>'
+    $d = New-Case 'privacy'
+    $hex = 'a' * 40
+    $path = Join-Path $d 'claude\A--Zombera-fixture\private.jsonl'
+    $text = 'token ' + $hex + "`nsecond line with <tag> should not leak"
+    $null = Write-JsonLines $path @((New-UserLine (New-Utc) $text))
+    $u = Get-UsageJson $d (Get-UsageVars $d)
+    $r = Invoke-OrchCli $d @('usage', '-Html') (Get-UsageVars $d)
+    Check 'usage -Html exits 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
+    $page = Join-Path $d 'usage\index.html'
+    if (-not (Test-Path -LiteralPath $page)) { Check 'privacy page exists' $false; return }
+    $pageText = [IO.File]::ReadAllText($page)
+    $titles = @($u.data.now.claude | ForEach-Object { [string]$_.title })
+    $row = @($titles | Where-Object { $_.Contains('<redacted>') })
+    Check 'fallback title shows <redacted>' ($row.Count -eq 1) ($titles -join ' | ')
+    Check 'the 40-char token is nowhere in the page' (-not $pageText.Contains($hex))
+    Check 'text after the newline or < is dropped' ($row.Count -eq 1 -and -not $row[0].Contains('second line') -and -not $row[0].Contains('tag')) ($row -join ' | ')
 }
 
 function Test-Watch {
@@ -421,6 +447,7 @@ try {
     Test-DeepSeekTokens
     Test-LiveNow
     Test-Html
+    Test-PrivateFallbackTitle
     Test-Watch
     Test-Control
     Test-FakeUsageAnchor

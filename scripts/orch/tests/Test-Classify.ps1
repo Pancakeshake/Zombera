@@ -68,6 +68,7 @@ Write-Text (Join-Path $Fixture 'Assets\01_Game\Combat\Uncovered\Thing.cs') 'name
 Write-Text (Join-Path $Fixture 'Assets\01_Game\Combat\Shaders\Test.shader') 'Shader "Test/Unused" { }'
 Write-Text (Join-Path $Fixture 'Assets\01_Game\World\Bar.cs') 'namespace Zombera.World { internal static class Bar { } }'
 Write-Text (Join-Path $Fixture 'scripts\agents\SlotRules.ps1') '# fixture'
+. (Join-Path $labRoot 'scripts\orch\OrchStore.ps1')
 . (Join-Path $labRoot 'scripts\orch\OrchClassify.ps1')
 
 function Test-Compile {

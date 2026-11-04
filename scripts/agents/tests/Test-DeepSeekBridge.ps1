@@ -151,6 +151,12 @@ function Test-Healthy {
     }
     $events = @(Get-Content (Join-Path $run 'events.ndjson'))
     Check 'events.ndjson holds the three events' ($events.Count -eq 3) "lines=$($events.Count)"
+    $allUtc = $true
+    foreach ($line in $events) {
+        try { $evt = ConvertFrom-Json -InputObject $line -ErrorAction Stop; if ([string]::IsNullOrWhiteSpace([string]$evt.utc)) { $allUtc = $false } }
+        catch { $allUtc = $false }
+    }
+    Check 'every events.ndjson line carries utc' $allUtc ($events -join ' | ')
 }
 
 function Test-QuietLongRun {

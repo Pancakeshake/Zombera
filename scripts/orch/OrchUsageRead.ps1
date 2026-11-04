@@ -201,7 +201,9 @@ function Get-OrchUsageRunMeta {
             if ($xm.Success -and $null -eq $exitCode) { $exitCode = [int]$xm.Groups[1].Value }
         }
     }
-    $brief = Read-OrchUsageFirstLine (Join-Path $Folder 'task.txt') 120
+    # A brief's first "# " heading beats the scope-lock prose; the row title uses the same rule.
+    $brief = Get-OrchUsageRunTitle $Folder
+    if ([string]::IsNullOrWhiteSpace($brief)) { $brief = Read-OrchUsageFirstLine (Join-Path $Folder 'task.txt') 120 }
     $lab = $Folder.StartsWith('A:\ZomberaTemp\', [StringComparison]::OrdinalIgnoreCase)
     $status = 'no-report'
     if ($hasSummary) { if ($exitCode -eq 0) { $status = 'pass' } else { $status = 'fail' } }
@@ -219,13 +221,16 @@ function New-OrchUsageAgg {
         first = ''; last = ''; messages = [long]0
         input = [long]0; cacheWrite = [long]0; cacheRead = [long]0
         output = [long]0; thinking = [long]0; days = @{}
+        # hour keys are local "yyyy-MM-ddTHH" so the activity chart follows the
+        # machine's clock; dayModels keys are "yyyy-MM-dd|model" for today's spend.
+        hours = @{}; dayModels = @{}
     }
 }
 
 function New-OrchUsageRunAgg {
     return @{
         input = [long]0; output = [long]0; cacheRead = [long]0; cacheWrite = [long]0
-        total = [long]0; steps = [long]0
+        total = [long]0; steps = [long]0; hours = @{}
     }
 }
 
@@ -233,94 +238,9 @@ function New-OrchUsageFileRecord {
     param([string] $Kind, [string] $Project)
     return @{
         kind = $Kind; project = $Project; size = [long]0; offset = [long]0
-        ids = @(); agg = (New-OrchUsageAgg ([IO.Path]::GetFileNameWithoutExtension($Project)) $Project)
+        ids = @(); pending = @{}; agg = (New-OrchUsageAgg ([IO.Path]::GetFileNameWithoutExtension($Project)) $Project)
         run = (New-OrchUsageRunAgg)
     }
-}
-
-function Read-OrchUsageCursor {
-    param([string] $Root)
-    $path = Join-Path (Join-Path $Root 'usage') 'cursor.json'
-    $cursor = @{ version = 2; seen = @(); files = @{} }
-    if (-not [IO.File]::Exists($path)) { return $cursor }
-    try {
-        $obj = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)) -ErrorAction Stop
-        if ($null -eq $obj -or $null -eq $obj.files) { return $cursor }
-        # Version 1 stored raw ids per file; version 2 stores one global hash set.
-        $legacy = $true
-        if ($null -ne $obj.PSObject.Properties['version']) {
-            $legacy = ([int]$obj.version -lt 2)
-        }
-        foreach ($p in @($obj.files.PSObject.Properties)) {
-            $src = $p.Value
-            $kind = [string]$src.kind
-            if ([string]::IsNullOrWhiteSpace($kind)) { $kind = 'transcript' }
-            $project = [string]$src.project
-            $rec = New-OrchUsageFileRecord $kind $project
-            $rec.size = Get-OrchUsageLong $src.size
-            $rec.offset = Get-OrchUsageLong $src.offset
-            # rec.ids is only the ids this file contributed; the skip test is the global
-            # set. Keeping the contribution list lets a shrunk file return its ids first.
-            $rec.ids = @()
-            if ($null -ne $src.ids) {
-                foreach ($id in @($src.ids)) {
-                    $stored = [string]$id
-                    if ($legacy) { $stored = Get-OrchUsageIdHash $stored }
-                    if (-not [string]::IsNullOrWhiteSpace($stored)) { $rec.ids += $stored }
-                }
-            }
-            if ($null -ne $src.agg) {
-                $a = $src.agg
-                $rec.agg.id = [string]$a.id
-                $rec.agg.project = [string]$a.project
-                $rec.agg.cwd = [string]$a.cwd
-                $rec.agg.branch = [string]$a.branch
-                $rec.agg.first = [string]$a.first
-                $rec.agg.last = [string]$a.last
-                foreach ($n in @('messages', 'input', 'cacheWrite', 'cacheRead', 'output', 'thinking')) {
-                    $rec.agg[$n] = Get-OrchUsageLong $a.$n
-                }
-                if ($null -ne $a.days) {
-                    foreach ($dp in @($a.days.PSObject.Properties)) {
-                        $d = $dp.Value
-                        $rec.agg.days[$dp.Name] = @{
-                            messages = Get-OrchUsageLong $d.messages; input = Get-OrchUsageLong $d.input
-                            cacheWrite = Get-OrchUsageLong $d.cacheWrite; cacheRead = Get-OrchUsageLong $d.cacheRead
-                            output = Get-OrchUsageLong $d.output; thinking = Get-OrchUsageLong $d.thinking
-                        }
-                    }
-                }
-            }
-            if ($null -ne $src.run) {
-                foreach ($n in @('input', 'output', 'cacheRead', 'cacheWrite', 'total', 'steps')) {
-                    $rec.run[$n] = Get-OrchUsageLong $src.run.$n
-                }
-            }
-            $cursor.files[$p.Name] = $rec
-        }
-        if ($legacy) {
-            # Per-file totals from before the global set are inflated by forked history.
-            # Re-read transcripts once so the displayed totals actually drop; event files
-            # (DeepSeek runs) keep their offsets and aggregates.
-            foreach ($path in @($cursor.files.Keys)) {
-                $rec = $cursor.files[$path]
-                if ([string]$rec.kind -ne 'transcript') { continue }
-                $rec.offset = [long]0; $rec.size = [long]0; $rec.ids = @()
-                $rec.agg = New-OrchUsageAgg ([string]$rec.agg.id) ([string]$rec.agg.project)
-            }
-            $cursor.seen = @()
-            return $cursor
-        }
-        # A cursor written by a per-file run still seeds the global set from its per-file
-        # ledgers, so a mode switch cannot make already-read ids count a second time.
-        $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
-        if ($null -ne $obj.seen) { foreach ($h in @($obj.seen)) { if (-not [string]::IsNullOrWhiteSpace([string]$h)) { $null = $seen.Add([string]$h) } } }
-        foreach ($path in @($cursor.files.Keys)) {
-            foreach ($h in @($cursor.files[$path].ids)) { if (-not [string]::IsNullOrWhiteSpace([string]$h)) { $null = $seen.Add([string]$h) } }
-        }
-        $cursor.seen = @($seen)
-    } catch { }
-    return $cursor
 }
 
 function Write-OrchUsageJson {
@@ -359,6 +279,11 @@ function Update-OrchUsage {
     $bytesRead = [long]0
     $slowParsed = [long]0
     $clock = [Diagnostics.Stopwatch]::StartNew()
+    # CLI timing has its own incremental ledger. The cursor keeps only pending calls,
+    # so an unchanged refresh reads zero bytes and returns the same records.
+    $nowUtc = [DateTime]::UtcNow
+    $cliRecords = Read-OrchUsageCliRecords $Root
+    $swapCli = ((Get-OrchUsageOverride $Root 'ORCH_TEST_USAGE_CLI_SWAP_TIMESTAMPS') -eq '1')
 
     foreach ($file in @(Get-OrchUsageClaudeFiles $Root)) {
         $path = [string]$file.Path
@@ -382,11 +307,31 @@ function Update-OrchUsage {
         $bytesRead += [long]$chunk.Bytes
         if ($chunk.Reset) {
             if ($globalMode) { foreach ($h in $priorIds) { $null = $globalSeen.Remove([string]$h) } }
-            $rec.ids = @(); $fileSeen.Clear()
+            $rec.ids = @(); $fileSeen.Clear(); $rec.pending = @{}
+            Remove-OrchUsageCliFile $cliRecords $path
             $rec.agg = New-OrchUsageAgg ([IO.Path]::GetFileNameWithoutExtension($path)) ([string]$file.Project)
         }
+        if ($null -eq $rec.pending) { $rec.pending = @{} }
         foreach ($text in $chunk.Lines) {
             if ([string]::IsNullOrWhiteSpace($text)) { continue }
+            $wantCli = ($text.IndexOf('"tool_use"', [StringComparison]::Ordinal) -ge 0 -and
+                $text.IndexOf('"command"', [StringComparison]::Ordinal) -ge 0)
+            if (-not $wantCli -and $text.IndexOf('"tool_result"', [StringComparison]::Ordinal) -ge 0) {
+                $wantCli = $true
+                $tid = [regex]::Match($text, '"tool_use_id"\s*:\s*"((?:[^"\\]|\\.)*)"')
+                if ($tid.Success) {
+                    $tidText = $tid.Groups[1].Value
+                    if ($tidText.IndexOf('\') -ge 0) { $tidText = ConvertFrom-OrchUsageJsonString $tidText }
+                    if (-not $rec.pending.ContainsKey($tidText)) { $wantCli = $false }
+                }
+            }
+            if ($wantCli) {
+                $cliObj = $null
+                try { $cliObj = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { $cliObj = $null }
+                if ($null -ne $cliObj) {
+                    Update-OrchUsageClaudeCli $rec $cliObj $cliRecords $path ([IO.Path]::GetFileNameWithoutExtension($path)) $swapCli
+                }
+            }
             if ($text.IndexOf('"usage"', [StringComparison]::Ordinal) -lt 0) { continue }
             if (-not (Add-OrchUsageTranscriptFast $rec $text $patterns $seen $noDedupe $contrib)) {
                 $slowParsed++
@@ -414,22 +359,65 @@ function Update-OrchUsage {
         }
         $rec = $cursor.files[$eventsPath]
         $rec.kind = 'run'; $rec.project = ''
+        # Step events carry no timestamp. Bucket them under the run's start hour (the only
+        # time on disk); older runs read at startup therefore do not land in "now".
+        $meta = Get-OrchUsageRunMeta $folder
+        $runHour = ''
+        if ($meta.Start -ne [DateTime]::MinValue) {
+            $runHour = $meta.Start.ToString('yyyy-MM-ddTHH', [Globalization.CultureInfo]::InvariantCulture)
+        } else {
+            try { $runHour = ([IO.DirectoryInfo]$folder).LastWriteTime.ToString('yyyy-MM-ddTHH', [Globalization.CultureInfo]::InvariantCulture) } catch { }
+        }
         $chunk = Read-OrchUsageAppend -Path $eventsPath -FileRec $rec -Budget $budget
         $bytesRead += [long]$chunk.Bytes
-        if ($chunk.Reset) { $rec.run = New-OrchUsageRunAgg; $rec.ids = @() }
+        if ($chunk.Reset) { $rec.run = New-OrchUsageRunAgg; $rec.ids = @(); $rec.pending = @{}; Remove-OrchUsageCliFile $cliRecords $eventsPath }
+        if ($null -eq $rec.pending) { $rec.pending = @{} }
         foreach ($text in $chunk.Lines) {
             if ([string]::IsNullOrWhiteSpace($text)) { continue }
+            if ($text.IndexOf('"tool_call"', [StringComparison]::Ordinal) -ge 0 -or $text.IndexOf('"tool_result"', [StringComparison]::Ordinal) -ge 0) {
+                $cliObj = $null
+                try { $cliObj = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { $cliObj = $null }
+                if ($null -ne $cliObj) {
+                    Update-OrchUsageRunCli $rec $cliObj $cliRecords $eventsPath ([string]$meta.Name) $swapCli
+                }
+            }
             if ($text.IndexOf('"usage"', [StringComparison]::Ordinal) -lt 0) { continue }
-            if (-not (Add-OrchUsageRunFast $rec $text $patterns)) {
+            if (-not (Add-OrchUsageRunFast $rec $text $patterns $runHour)) {
                 $slowParsed++
                 $obj = $null
                 try { $obj = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { $obj = $null }
-                if ($null -ne $obj) { Add-OrchUsageRunLine $rec $obj }
+                if ($null -ne $obj) { Add-OrchUsageRunLine $rec $obj $runHour }
             }
         }
         if ($chunk.More) { $catchingUp = $true }
     }
+
+    # The orch store's own events.jsonl is append-only. Only unity.call lines carry a
+    # finished duration; old lines without one stay untimed rather than guessed.
+    $orchEventsPath = Join-Path $Root 'events.jsonl'
+    if ([IO.File]::Exists($orchEventsPath)) {
+        if (-not $cursor.files.ContainsKey($orchEventsPath)) {
+            $cursor.files[$orchEventsPath] = New-OrchUsageFileRecord 'orch' ''
+        }
+        $rec = $cursor.files[$orchEventsPath]
+        $rec.kind = 'orch'; $rec.project = ''
+        if ($null -eq $rec.pending) { $rec.pending = @{} }
+        $chunk = Read-OrchUsageAppend -Path $orchEventsPath -FileRec $rec -Budget $budget
+        $bytesRead += [long]$chunk.Bytes
+        if ($chunk.Reset) { $rec.pending = @{}; Remove-OrchUsageCliFile $cliRecords $orchEventsPath }
+        foreach ($text in $chunk.Lines) {
+            if ([string]::IsNullOrWhiteSpace($text)) { continue }
+            if ($text.IndexOf('"unity.call"', [StringComparison]::Ordinal) -lt 0) { continue }
+            $cliObj = $null
+            try { $cliObj = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { $cliObj = $null }
+            if ($null -ne $cliObj) { Update-OrchUsageOrchCli $rec $cliObj $cliRecords $orchEventsPath }
+        }
+        if ($chunk.More) { $catchingUp = $true }
+    }
     if ([long]$budget.Remaining -le 0) { $catchingUp = $true }
+    $cliRecords = Remove-OrchUsageCliOld $cliRecords $nowUtc
+    Write-OrchUsageCliRecords $Root $cliRecords
+    $cliRunning = @(Get-OrchUsageCliRunning $cursor $nowUtc)
     $clock.Stop()
     $secsRead = [math]::Round($clock.Elapsed.TotalSeconds, 3)
     $mbRead = [math]::Round(([double]$bytesRead / (1024.0 * 1024.0)), 3)
@@ -446,6 +434,8 @@ function Update-OrchUsage {
     $totals = Build-OrchUsageTotals -Root $Root -Cursor $cursor -CatchingUp $catchingUp -BytesRead $bytesRead `
         -SlowParsed $slowParsed -SecsRead $secsRead -MbRead $mbRead
     $totals.budgetBytes = $budgetBytes
+    $totals['cli'] = $cliRecords.ToArray()
+    $totals['cliRunning'] = $cliRunning
     Write-OrchUsageJson -Path (Join-Path $usageDir 'cursor.json') -Value $cursor
     Write-OrchUsageJson -Path (Join-Path $usageDir 'totals.json') -Value $totals
     return $totals
@@ -471,19 +461,4 @@ function Read-OrchUsageNames {
         }
     } catch { }
     return $map
-}
-
-function Read-OrchUsagePrices {
-    param([string] $Root)
-    $path = Get-OrchUsagePricesPath $Root
-    if (-not [IO.File]::Exists($path)) { return $null }
-    try {
-        $obj = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)) -ErrorAction Stop
-        if ($null -eq $obj -or $null -eq $obj.deepseek) { return $null }
-        $in = [double]0; $cr = [double]0; $out = [double]0
-        $null = [double]::TryParse([string]$obj.deepseek.input, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$in)
-        $null = [double]::TryParse([string]$obj.deepseek.cacheRead, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$cr)
-        $null = [double]::TryParse([string]$obj.deepseek.output, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$out)
-        return [pscustomobject]@{ input = $in; cacheRead = $cr; output = $out }
-    } catch { return $null }
 }

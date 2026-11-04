@@ -454,6 +454,7 @@ function Invoke-OrchDispatch {
     if ($Noun -eq 'check') { return (Invoke-CheckCommand -Tokens $Tokens -Root $Root -Actor $Actor) }
     if ($Noun -eq 'results') { return (Invoke-ResultsCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'usage') { return (Invoke-OrchUsageCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'sigmap') { return (Invoke-OrchSigmapCommand (ConvertTo-OrchArgs $Tokens)) }
     $parsed = ConvertTo-OrchArgs $Tokens
     if ($Noun -eq 'log') {
         return (Invoke-Log $parsed $Root $Actor)

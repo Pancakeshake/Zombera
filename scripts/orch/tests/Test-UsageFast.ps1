@@ -105,8 +105,11 @@ function Test-GlobalDedupe {
 
 function Write-OrchUsageOldReader([string] $Root, [string] $ReaderDir) {
     $null = New-Item -ItemType Directory -Path $ReaderDir -Force
+    # Pin the timing baseline to the reader before the t9c split. Using HEAD would
+    # compare the new reader with itself once the split is committed.
+    $baseline = '3b49ff8'
     foreach ($name in @('OrchUsageRead.ps1', 'OrchUsageReadSources.ps1')) {
-        $text = & git -C $labRoot show ('HEAD:scripts/orch/' + $name)
+        $text = & git -C $labRoot show ($baseline + ':scripts/orch/' + $name)
         if ($LASTEXITCODE -ne 0) { throw "git show failed for $name" }
         $body = (@($text) -join "`n")
         # Point the baseline reader's test-state guard at this run's test-state, whatever

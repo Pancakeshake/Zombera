@@ -68,10 +68,11 @@ function Format-OrchUsageSeconds {
 
 function Get-OrchUsagePriceCost {
     param($Prices, $Row)
-    if ($null -eq $Prices) { return $null }
-    # cacheWrite has no separate price key; bill it at the input rate.
-    return (([double]$Row.input + [double]$Row.cacheWrite) * $Prices.input +
-        [double]$Row.cacheRead * $Prices.cacheRead + [double]$Row.output * $Prices.output) / 1000000.0
+    if ($null -eq $Prices -or $null -eq $Prices.deepseek) { return $null }
+    $p = $Prices.deepseek
+    # cacheWrite falls back to the input rate in the legacy T9 file.
+    return ([double]$Row.input * $p.input + [double]$Row.cacheWrite * $p.cacheWrite +
+        [double]$Row.cacheRead * $p.cacheRead + [double]$Row.output * $p.output) / 1000000.0
 }
 
 function Get-OrchUsageTextReport {
@@ -124,6 +125,19 @@ function Get-OrchUsageTextReport {
             $lines += "  $(Get-OrchUsageSessionName $s $names) messages=$($s.messages) input=$($s.input) cacheWrite=$($s.cacheWrite) cacheRead=$($s.cacheRead) output=$($s.output) total=$($s.total) cacheReadShare=$($s.cacheReadShare)% last=$($s.last)"
         }
     }
+    $sessionNames = @{}
+    foreach ($s in @($Totals.sessions)) { $sessionNames[[string]$s.id] = (Get-OrchUsageSessionName $s $names) }
+    $runLabels = @{}
+    foreach ($r in @($Totals.runs)) {
+        $label = [string]$r.brief
+        if ([string]::IsNullOrWhiteSpace($label)) { $label = [string]$r.folder }
+        $runLabels[[string]$r.folder] = $label
+    }
+    $suggestions = Get-OrchUsageTimeSuggestions -Root $Root
+    $cli = Get-OrchUsageCliView -Records $Totals.cli -Running $Totals.cliRunning -Suggestions $suggestions `
+        -SessionNames $sessionNames -RunLabels $runLabels -NowUtc ([DateTime]::UtcNow)
+    foreach ($line in @(Get-OrchUsageCliTextLines $cli)) { $lines += [string]$line }
+    if (-not [string]::IsNullOrWhiteSpace([string]$suggestions.Notice)) { $lines += [string]$suggestions.Notice }
     $lines += 'now:'
     $lines += "  claude=$( @($Now.claude).Count ) deepseek=$( @($Now.deepseek).Count ) editorProcesses=$($Now.editor.processCount) blender=$($Now.blender.count) player=$($Now.player.count)"
     $stopped = $Now.stopped
@@ -287,6 +301,7 @@ function Invoke-OrchUsageReport {
         budgetBytes = [long]$totals.budgetBytes
         sessions = @($sessionData); days = @($totals.days); runs = @($totals.runs)
         bookings = @($totals.bookings); checks = $totals.checks; now = $now
+        cli = @($totals.cli); cliRunning = @($totals.cliRunning)
     }
     return (New-OrchOutput $text $data)
 }

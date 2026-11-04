@@ -8,13 +8,24 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } 
 . (Join-Path $PSScriptRoot 'OrchCommands.ps1')
 . (Join-Path $PSScriptRoot 'OrchGateCommands.ps1')
 . (Join-Path $PSScriptRoot 'OrchPreflight.ps1')
+. (Join-Path $PSScriptRoot 'OrchSigmap.ps1')
 . (Join-Path $PSScriptRoot 'OrchLintEditorCalls.ps1')
 . (Join-Path $PSScriptRoot 'OrchClassify.ps1')
 . (Join-Path $PSScriptRoot 'OrchResults.ps1')
 . (Join-Path $PSScriptRoot 'OrchCheck.ps1')
 . (Join-Path $PSScriptRoot 'OrchUsageRead.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageReadCursor.ps1')
 . (Join-Path $PSScriptRoot 'OrchUsageReadSources.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageTotals.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsagePrices.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageCli.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageCliView.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageCliPage.ps1')
 . (Join-Path $PSScriptRoot 'OrchUsageNow.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageResources.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsagePageStyle.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsagePageScript.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsagePageHtml.ps1')
 . (Join-Path $PSScriptRoot 'OrchUsagePage.ps1')
 . (Join-Path $PSScriptRoot 'OrchUsage.ps1')
 
@@ -79,7 +90,8 @@ try {
         } else {
             if ($rest.Count -gt 1) { $commandTokens = @($rest.GetRange(1, $rest.Count - 1).ToArray()) }
         }
-    } elseif ($noun -eq 'unity' -or $noun -eq 'commit' -or $noun -eq 'check') {
+    } elseif ($noun -eq 'unity' -or $noun -eq 'commit' -or $noun -eq 'check' -or $noun -eq 'sigmap') {
+        # sigmap's first token is its question, not a verb.
         if ($rest.Count -lt 2) { Throw-Orch 3 "usage: $noun needs its options" }
         $commandTokens = @($rest.GetRange(1, $rest.Count - 1).ToArray())
     } else {

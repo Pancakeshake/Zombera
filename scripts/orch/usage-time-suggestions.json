@@ -1,0 +1,33 @@
+{
+    "unity":  10,
+    "git":  30,
+    "powershell":  60,
+    "python":  60,
+    "node":  60,
+    "bash":  60,
+    "blender":  600,
+    "sigmap":  30,
+    "other":  120,
+    "overrides":  [
+                      {
+                          "match":  "recompile",
+                          "seconds":  120
+                      },
+                      {
+                          "match":  "command run_script",
+                          "seconds":  10
+                      },
+                      {
+                          "match":  "command eval",
+                          "seconds":  10
+                      },
+                      {
+                          "match":  "command list",
+                          "seconds":  10
+                      },
+                      {
+                          "match":  "command status",
+                          "seconds":  10
+                      }
+                  ]
+}

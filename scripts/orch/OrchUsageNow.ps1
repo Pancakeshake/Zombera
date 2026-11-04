@@ -29,31 +29,187 @@ function Test-OrchUsageLiveMarker {
     return ($cmd.IndexOf($Marker, [StringComparison]::OrdinalIgnoreCase) -ge 0)
 }
 
-# Reads only the tail. A transcript written minutes ago can still be waiting on a tool call.
-function Get-OrchUsageLastTranscriptLine {
+function Get-OrchUsageLineCount {
     param([string] $Path)
+    if (-not [IO.File]::Exists($Path)) { return 0 }
+    $fs = $null
     try {
         $fs = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-        try {
-            $take = [Math]::Min([long]262144, [long]$fs.Length)
-            if ($take -le 0) { return $null }
-            $null = $fs.Seek(-$take, [IO.SeekOrigin]::End)
-            $bytes = New-Object byte[] ([int]$take)
-            $read = 0
-            while ($read -lt $take) {
-                $n = $fs.Read($bytes, $read, [int]($take - $read))
-                if ($n -le 0) { break }
-                $read += $n
-            }
-        } finally { $fs.Dispose() }
-        $text = (New-Object Text.UTF8Encoding($false)).GetString($bytes, 0, $read)
-        $lines = @($text -split "`n")
-        for ($i = $lines.Count - 1; $i -ge 0; $i--) {
-            $line = $lines[$i].Trim()
-            if ([string]::IsNullOrWhiteSpace($line)) { continue }
-            try { return (ConvertFrom-Json -InputObject $line -ErrorAction Stop) } catch { return $null }
+        $buf = New-Object byte[] 65536
+        $count = [long]0
+        $last = -1
+        while ($true) {
+            $n = $fs.Read($buf, 0, $buf.Length)
+            if ($n -le 0) { break }
+            for ($i = 0; $i -lt $n; $i++) { if ($buf[$i] -eq 10) { $count++ } }
+            $last = $buf[$n - 1]
         }
-    } catch { }
+        if ($last -ne -1 -and $last -ne 10) { $count++ }
+        return [int]$count
+    } catch { return 0 }
+    finally { if ($null -ne $fs) { $fs.Dispose() } }
+}
+
+function Read-OrchUsageTailLines {
+    param([string] $Path, [int] $MaxBytes = 262144)
+    if (-not [IO.File]::Exists($Path)) { return @() }
+    $fs = $null
+    try {
+        $fs = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        $take = [Math]::Min([long]$MaxBytes, [long]$fs.Length)
+        if ($take -le 0) { return @() }
+        $null = $fs.Seek(-$take, [IO.SeekOrigin]::End)
+        $bytes = New-Object byte[] ([int]$take)
+        $read = 0
+        while ($read -lt $take) {
+            $n = $fs.Read($bytes, $read, [int]($take - $read))
+            if ($n -le 0) { break }
+            $read += $n
+        }
+    } finally { if ($null -ne $fs) { $fs.Dispose() } }
+    $text = (New-Object Text.UTF8Encoding($false)).GetString($bytes, 0, $read)
+    $lines = @($text -split "`n")
+    if ($take -lt ([IO.FileInfo]$Path).Length -and $lines.Count -gt 1) { $lines = @($lines[1..($lines.Count - 1)]) }
+    return @($lines)
+}
+
+function Read-OrchUsageHeadLines {
+    param([string] $Path, [int] $MaxBytes = 131072)
+    if (-not [IO.File]::Exists($Path)) { return @() }
+    $fs = $null
+    try {
+        $fs = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        $take = [Math]::Min([long]$MaxBytes, [long]$fs.Length)
+        if ($take -le 0) { return @() }
+        $bytes = New-Object byte[] ([int]$take)
+        $read = 0
+        while ($read -lt $take) {
+            $n = $fs.Read($bytes, $read, [int]($take - $read))
+            if ($n -le 0) { break }
+            $read += $n
+        }
+    } finally { if ($null -ne $fs) { $fs.Dispose() } }
+    return @(((New-Object Text.UTF8Encoding($false)).GetString($bytes, 0, $read)) -split "`n")
+}
+
+function ConvertFrom-OrchUsageJsonLine {
+    param([string] $Line)
+    $text = ([string]$Line).Trim()
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    try { return (ConvertFrom-Json -InputObject $text -ErrorAction Stop) } catch { return $null }
+}
+
+function Get-OrchUsageClaudeCustomTitle {
+    param([string] $Path)
+    $lines = @(Read-OrchUsageTailLines $Path 524288)
+    for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+        $line = [string]$lines[$i]
+        if ($line.IndexOf('"customTitle"', [StringComparison]::Ordinal) -lt 0) { continue }
+        $obj = ConvertFrom-OrchUsageJsonLine $line
+        if ($null -ne $obj -and [string]$obj.type -eq 'custom-title' -and
+            -not [string]::IsNullOrWhiteSpace([string]$obj.customTitle)) { return ([string]$obj.customTitle).Trim() }
+    }
+    return ''
+}
+
+function Get-OrchUsageClaudeFirstUserText {
+    param([string] $Path)
+    foreach ($line in @(Read-OrchUsageHeadLines $Path 131072)) {
+        $line = [string]$line
+        if ($line.IndexOf('"type":"user"', [StringComparison]::Ordinal) -lt 0 -and
+            $line.IndexOf('"type": "user"', [StringComparison]::Ordinal) -lt 0) { continue }
+        $obj = ConvertFrom-OrchUsageJsonLine $line
+        if ($null -eq $obj -or [string]$obj.type -ne 'user' -or $null -eq $obj.message) { continue }
+        $content = $obj.message.content
+        $text = ''
+        if ($content -is [string]) { $text = $content }
+        else {
+            foreach ($part in @($content)) {
+                if ($null -ne $part -and [string]$part.type -eq 'text') { $text += [string]$part.text + ' ' }
+            }
+        }
+        $text = Get-OrchUsagePrivateTitle $text
+        if (-not [string]::IsNullOrWhiteSpace($text)) { return $text }
+    }
+    return ''
+}
+
+function Get-OrchUsageClaudeInfo {
+    param([string] $Path, [DateTime] $LastWriteUtc)
+    $title = Get-OrchUsageClaudeCustomTitle $Path
+    if ([string]::IsNullOrWhiteSpace($title)) {
+        $title = Get-OrchUsageClaudeFirstUserText $Path
+        if ($title.Length -gt 60) { $title = $title.Substring(0, 60) }
+    }
+    if ([string]::IsNullOrWhiteSpace($title)) { $title = '(untitled chat)' }
+    $pending = @{}
+    $lastActive = [DateTime]::MinValue
+    $lastKind = ''
+    $lastAssistant = $null
+    foreach ($line in @(Read-OrchUsageTailLines $Path 262144)) {
+        $obj = ConvertFrom-OrchUsageJsonLine ([string]$line)
+        if ($null -eq $obj) { continue }
+        $type = [string]$obj.type
+        if ($type -eq 'assistant' -and $null -ne $obj.message) {
+            $stamp = $LastWriteUtc
+            if (Test-OrchProp $obj 'timestamp') {
+                try { $stamp = [DateTime]::Parse([string]$obj.timestamp, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime() } catch { }
+            }
+            if ($stamp -gt $lastActive) { $lastActive = $stamp }
+            $lastKind = 'assistant'; $lastAssistant = $obj
+            foreach ($part in @($obj.message.content)) {
+                if ($null -ne $part -and [string]$part.type -eq 'tool_use') {
+                    $pending[[string]$part.id] = [pscustomobject]@{ name = [string]$part.name; at = $stamp }
+                }
+            }
+        } elseif ($type -eq 'user' -and $null -ne $obj.message) {
+            $stamp = $LastWriteUtc
+            if (Test-OrchProp $obj 'timestamp') {
+                try { $stamp = [DateTime]::Parse([string]$obj.timestamp, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime() } catch { }
+            }
+            if ($stamp -gt $lastActive) { $lastActive = $stamp }
+            $hasResult = $false
+            foreach ($part in @($obj.message.content)) {
+                if ($null -ne $part -and [string]$part.type -eq 'tool_result') {
+                    $hasResult = $true
+                    $pending.Remove([string]$part.tool_use_id)
+                }
+            }
+            if ($hasResult) { $lastKind = 'tool_result' }
+        }
+    }
+    if ($lastActive -eq [DateTime]::MinValue) { $lastActive = $LastWriteUtc }
+    $age = [math]::Round(([DateTime]::UtcNow - $lastActive).TotalSeconds, 0)
+    if ($age -lt 0) { $age = 0 }
+    $status = 'idle'; $note = 'last active ' + (Format-OrchUsageAge $age)
+    if ($pending.Count -gt 0) {
+        $latest = @($pending.Values | Sort-Object at -Descending | Select-Object -First 1)[0]
+        $toolAge = [math]::Round(([DateTime]::UtcNow - $latest.at).TotalSeconds, 0)
+        if ($toolAge -lt 0) { $toolAge = 0 }
+        $status = 'waiting'; $note = 'running tool ' + $latest.name + ' ' + (Format-OrchUsageClock $toolAge)
+    } elseif ($lastKind -eq 'assistant') {
+        $finished = $true
+        foreach ($part in @($lastAssistant.message.content)) {
+            if ($null -ne $part -and [string]$part.type -eq 'tool_use') { $finished = $false }
+        }
+        if (-not $finished) { $status = 'working'; $note = 'last active ' + (Format-OrchUsageAge $age) }
+        elseif ($age -le 60) { $status = 'working'; $note = 'last active ' + (Format-OrchUsageAge $age) }
+    } elseif ($age -le 60) {
+        $status = 'working'; $note = 'last active ' + (Format-OrchUsageAge $age)
+    }
+    return [pscustomobject]@{ title = $title; status = $status; note = $note; ageSeconds = $age }
+}
+
+# The last line is checked only to decide whether an older transcript still waits on a
+# tool call; the full tail is read only for rows that will be shown.
+function Get-OrchUsageLastTranscriptLine {
+    param([string] $Path)
+    $lines = @(Read-OrchUsageTailLines $Path 262144)
+    for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+        $line = ([string]$lines[$i]).Trim()
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+        return (ConvertFrom-OrchUsageJsonLine $line)
+    }
     return $null
 }
 
@@ -81,14 +237,9 @@ function Get-OrchUsageClaudeNow {
         try { $lastWrite = ([IO.FileInfo]$path).LastWriteTimeUtc } catch { continue }
         $age = ($now - $lastWrite).TotalSeconds
         $recent = ($age -le 120)
-        $obj = $null
         $pending = $false
         if (-not $recent) {
-            $obj = Get-OrchUsageLastTranscriptLine $path
-            $pending = Test-OrchUsagePendingTool $obj
-        } else {
-            # A very recent write is enough; do not scan a multi-megabyte tail again.
-            $pending = $false
+            $pending = Test-OrchUsagePendingTool (Get-OrchUsageLastTranscriptLine $path)
         }
         if (-not $recent -and -not $pending) { continue }
         $id = [IO.Path]::GetFileNameWithoutExtension($path)
@@ -97,24 +248,44 @@ function Get-OrchUsageClaudeNow {
         $branch = ''
         $cwd = ''
         if ($null -ne $session) { $branch = [string]$session.branch; $cwd = [string]$session.cwd }
-        if ($null -ne $obj) {
-            if ((Test-OrchProp $obj 'gitBranch') -and -not [string]::IsNullOrWhiteSpace([string]$obj.gitBranch)) { $branch = [string]$obj.gitBranch }
-            if ((Test-OrchProp $obj 'cwd') -and -not [string]::IsNullOrWhiteSpace([string]$obj.cwd)) { $cwd = [string]$obj.cwd }
+        $info = Get-OrchUsageClaudeInfo $path $lastWrite
+        $start = $lastWrite
+        if ($null -ne $session -and -not [string]::IsNullOrWhiteSpace([string]$session.first)) {
+            try { $start = [DateTime]::Parse([string]$session.first, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime() } catch { }
         }
-        $nameSession = $session
-        if ($null -eq $nameSession) {
-            $nameSession = [pscustomobject]@{ id = $id; project = [string]$file.Project; branch = $branch; first = '' }
-        }
-        $name = Get-OrchUsageSessionName $nameSession $names
-        $status = 'working'
-        if ($pending -and -not $recent) { $status = 'awaiting tool' }
         $rows += [pscustomobject]@{
-            id = $id; name = $name; project = [string]$file.Project; branch = $branch; cwd = $cwd
+            id = $id; name = [string]$info.title; title = [string]$info.title
+            project = [string]$file.Project; branch = $branch; cwd = $cwd; path = $path
             last = $lastWrite.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
-            ageSeconds = [math]::Round($age, 0); status = $status; nameSet = $names.ContainsKey($id)
+            ageSeconds = [math]::Round($age, 0); status = [string]$info.status; note = [string]$info.note
+            startUtc = $start.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
+            first = $start.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
+            nameSet = $names.ContainsKey($id)
         }
     }
     return @($rows | Sort-Object last -Descending)
+}
+
+function Get-OrchUsageRunTitle {
+    param([string] $Folder)
+    $path = Join-Path $Folder 'task.txt'
+    if (-not [IO.File]::Exists($path)) { return '' }
+    $lines = @()
+    try { $lines = @([IO.File]::ReadLines($path) | Select-Object -First 80) } catch { return '' }
+    foreach ($line in $lines) {
+        $text = ([string]$line).Trim()
+        if ($text -match '^#\s+(.+)$') { return $Matches[1].Trim() }
+    }
+    foreach ($line in $lines) {
+        $text = ([string]$line).Trim()
+        if ([string]::IsNullOrWhiteSpace($text)) { continue }
+        if ($text -match '^(?i)PATHS:') { continue }
+        if ($text -match '^(?i)Scope') { continue }
+        if ($text -match '^(?i)-\s*The ONLY folder') { continue }
+        if ($text.Length -gt 120) { $text = $text.Substring(0, 120) }
+        return $text
+    }
+    return ''
 }
 
 function Get-OrchUsageDeepSeekNow {
@@ -135,13 +306,17 @@ function Get-OrchUsageDeepSeekNow {
         try { $folderTime = ([IO.DirectoryInfo]$folder).LastWriteTime } catch { }
         if ($recentTime -eq [DateTime]::MinValue) { $recentTime = $folderTime }
         elseif ($folderTime -ne [DateTime]::MinValue -and $folderTime -lt $recentTime) { $recentTime = $folderTime }
+        $eventsPath = Join-Path $folder 'events.ndjson'
+        $lastWriteAge = $null
+        try { $lastWriteAge = [math]::Round(($now - ([IO.FileInfo]$eventsPath).LastWriteTimeUtc).TotalSeconds, 0) } catch { }
         $row = [pscustomobject]@{
-            folder = $meta.Name; brief = $meta.Brief; kind = $(if ($meta.Lab) { 'lab' } else { 'live' })
-            status = 'running'; pid = $meta.Pid; elapsedSeconds = $elapsed
-            start = $(if ($meta.Start -eq [DateTime]::MinValue) { '' } else { $meta.Start.ToString('yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) })
-            recentTime = $recentTime
+            folder = $meta.Name; path = $folder; brief = $meta.Brief; title = (Get-OrchUsageRunTitle $folder)
+            kind = $(if ($meta.Lab) { 'lab' } else { 'live' }); status = 'running'; pid = $meta.Pid
+            elapsedSeconds = $elapsed; start = $(if ($meta.Start -eq [DateTime]::MinValue) { '' } else { $meta.Start.ToString('yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) })
+            recentTime = $recentTime; eventsLines = 0; lastWriteAgeSeconds = $lastWriteAge
         }
         if ($live) {
+            $row.eventsLines = Get-OrchUsageLineCount $eventsPath
             $running += $row
         } else {
             $row.status = 'stopped without report'
@@ -169,7 +344,10 @@ function Get-OrchUsageDeepSeekNow {
 function Get-OrchUsageJob {
     param([string] $Root)
     $path = Get-OrchUsageEditorJobPath $Root
-    $job = [ordered]@{ running = $false; job = ''; startedUtc = ''; elapsedSeconds = $null; available = $false }
+    $job = [ordered]@{
+        running = $false; job = ''; startedUtc = ''; elapsedSeconds = $null; available = $false
+        finishedUtc = ''; ok = $null; totalMs = $null; error = ''; ageSeconds = $null; stale = $false
+    }
     if (-not [IO.File]::Exists($path)) { return $job }
     $job.available = $true
     $map = @{}
@@ -180,12 +358,26 @@ function Get-OrchUsageJob {
     }
     $job.job = [string]$map['job']
     $job.startedUtc = [string]$map['startedUtc']
+    $job.finishedUtc = [string]$map['finishedUtc']
+    $job.error = [string]$map['error']
     $job.running = ([string]$map['running'] -eq 'true')
+    if ($map.ContainsKey('ok')) { $job.ok = ([string]$map['ok'] -eq 'true') }
+    $total = 0
+    if ($map.ContainsKey('totalMs') -and [int]::TryParse([string]$map['totalMs'], [ref]$total)) { $job.totalMs = $total }
+    $nowUtc = [DateTime]::UtcNow
     if ($job.running -and -not [string]::IsNullOrWhiteSpace([string]$job.startedUtc)) {
         try {
             $started = [DateTime]::Parse([string]$job.startedUtc, [Globalization.CultureInfo]::InvariantCulture,
                 [Globalization.DateTimeStyles]::RoundtripKind)
-            $job.elapsedSeconds = [math]::Round(([DateTime]::UtcNow - $started.ToUniversalTime()).TotalSeconds, 0)
+            $job.elapsedSeconds = [math]::Round(($nowUtc - $started.ToUniversalTime()).TotalSeconds, 0)
+            if ($job.elapsedSeconds -gt 1800) { $job.stale = $true }
+        } catch { }
+    }
+    if (-not $job.running -and -not [string]::IsNullOrWhiteSpace([string]$job.finishedUtc)) {
+        try {
+            $finished = [DateTime]::Parse([string]$job.finishedUtc, [Globalization.CultureInfo]::InvariantCulture,
+                [Globalization.DateTimeStyles]::RoundtripKind)
+            $job.ageSeconds = [math]::Round(($nowUtc - $finished.ToUniversalTime()).TotalSeconds, 0)
         } catch { }
     }
     return $job
@@ -203,7 +395,21 @@ function Get-OrchUsageQueueNow {
     $open = @($state.decisions | Where-Object { [string]$_.state -eq 'open' } | ForEach-Object {
         [pscustomobject]@{ id = [string]$_.id; question = [string]$_.question }
     })
-    return [pscustomobject]@{ state = $state; booked = @($booked); decisions = @($open) }
+    $calls = @()
+    $goTimes = @{}
+    foreach ($evt in @($store.Events)) {
+        if ([string]$evt.cmd -eq 'queue.go' -and -not [string]::IsNullOrWhiteSpace([string]$evt.id)) {
+            $goTimes[[string]$evt.id] = [string]$evt.utc
+        }
+        if ([string]$evt.cmd -ne 'unity.call') { continue }
+        $calls += [pscustomobject]@{
+            seq = [int]$evt.seq; utc = [string]$evt.utc; startUtc = [string]$evt.startUtc
+            durationMs = $evt.durationMs; slot = [string]$evt.slot
+            actor = [string]$evt.actor; exit = $evt.exit
+        }
+    }
+    if ($calls.Count -gt 50) { $calls = @($calls[($calls.Count - 50)..($calls.Count - 1)]) }
+    return [pscustomobject]@{ state = $state; booked = @($booked); decisions = @($open); calls = @($calls); goTimes = $goTimes }
 }
 
 function Get-OrchUsageNow {
@@ -212,8 +418,28 @@ function Get-OrchUsageNow {
     $deepseekNow = Get-OrchUsageDeepSeekNow $Root $StoppedHours
     $holder = $null
     if ($null -ne $queue.state.holder) {
+        $booking = $null
+        foreach ($b in @($queue.state.bookings)) {
+            if ([string]$b.id -ceq [string]$queue.state.holderBooking) { $booking = $b; break }
+        }
+        $holdingSince = ''
+        $elapsed = $null
+        if ($null -ne $booking) { $holdingSince = [string]$booking.goUtc }
+        if ([string]::IsNullOrWhiteSpace($holdingSince) -and $queue.goTimes.ContainsKey([string]$queue.state.holderBooking)) {
+            $holdingSince = [string]$queue.goTimes[[string]$queue.state.holderBooking]
+        }
+        if (-not [string]::IsNullOrWhiteSpace($holdingSince)) {
+            try {
+                $since = [DateTime]::Parse($holdingSince, [Globalization.CultureInfo]::InvariantCulture,
+                    [Globalization.DateTimeStyles]::RoundtripKind)
+                $elapsed = [math]::Round(([DateTime]::UtcNow - $since.ToUniversalTime()).TotalSeconds, 0)
+            } catch { }
+        }
         $holder = [pscustomobject]@{
             owner = [string]$queue.state.holder; id = [string]$queue.state.holderBooking
+            booking = $(if ($null -ne $booking) { [string]$booking.booking } else { '' })
+            kind = $(if ($null -ne $booking) { [string]$booking.kind } else { '' })
+            since = $holdingSince; elapsedSeconds = $elapsed
         }
     }
     $holds = @($queue.state.holds | ForEach-Object {
@@ -239,5 +465,6 @@ function Get-OrchUsageNow {
         player = (Get-OrchUsageProcessBlock 'Zombera')
         queue = @($queue.booked)
         decisions = @($queue.decisions)
+        calls = @($queue.calls)
     }
 }
