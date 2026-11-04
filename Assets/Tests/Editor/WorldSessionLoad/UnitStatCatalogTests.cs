@@ -143,8 +143,35 @@ namespace Zombera.Tests.Editor.WorldSessionLoad
             Assert.AreEqual(UnitStatCatalog.GetCategory(UnitStatKey.Thieving),
                 UnitStatCatalog.GetCategory(UnitStatKey.Driving),
                 "Driving belongs in the same category as Thieving.");
-            Assert.AreEqual("Handling, top speed and crash damage behind the wheel; faster hotwiring.",
+            Assert.AreEqual("Handling, top speed and crash damage behind the wheel.",
                 UnitStatCatalog.GetBlurb(UnitStatKey.Driving));
+        }
+
+        /// <summary>
+        ///     Electrician and Smithing are appended after Driving with the next free ids; their scope is
+        ///     deliberately narrow, so the text is pinned rather than inferred.
+        /// </summary>
+        [Test]
+        public void ElectricianAndSmithing_UseTheAppendedIdsAndNarrowScope()
+        {
+            Assert.AreEqual(24, (int)UnitStatKey.Electrician);
+            Assert.AreEqual(18, (int)UnitSkillType.Electrician);
+            Assert.AreEqual(25, (int)UnitStatKey.Smithing);
+            Assert.AreEqual(19, (int)UnitSkillType.Smithing);
+
+            Assert.IsTrue(UnitStatCatalog.TryGetSkill(UnitStatKey.Electrician, out var electrician));
+            Assert.AreEqual(UnitSkillType.Electrician, electrician);
+            Assert.IsTrue(UnitStatCatalog.TryGetSkill(UnitStatKey.Smithing, out var smithing));
+            Assert.AreEqual(UnitSkillType.Smithing, smithing);
+
+            Assert.AreEqual(UnitStatCatalog.GetCategory(UnitStatKey.Driving),
+                UnitStatCatalog.GetCategory(UnitStatKey.Electrician),
+                "Electrician belongs with Driving.");
+            Assert.AreEqual(UnitStatCatalog.GetCategory(UnitStatKey.Smithing),
+                UnitStatCatalog.GetCategory(UnitStatKey.Mechanics),
+                "Smithing belongs with Mechanics.");
+            StringAssert.Contains("Hotwiring only", UnitStatCatalog.GetBlurb(UnitStatKey.Electrician));
+            StringAssert.Contains("Car armour only", UnitStatCatalog.GetBlurb(UnitStatKey.Smithing));
         }
 
         /// <summary>Each tier member maps to a key and back to itself.</summary>

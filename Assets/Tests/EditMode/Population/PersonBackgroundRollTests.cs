@@ -150,23 +150,55 @@ namespace Zombera.Tests.Population
         }
 
         [Test]
-        public void ElectricianUsesMechanicsUntilItsOwnKeyLands()
+        public void ElectricianSpecialisesInElectricianWithHalfMechanics()
         {
-            Assume.That(PersonBackgrounds.IsLanded(24), Is.False, "key 24 landed; this fallback test is obsolete");
+            Assert.That(PersonBackgrounds.IsLanded(PersonStatKeys.Electrician), Is.True);
 
+            long specialistCount = 0;
             foreach (var seed in Seeds)
             {
                 for (var person = 0; person < PersonCount; person++)
                 {
                     var block = PersonSkills.Roll(person, seed, PersonBackground.Electrician, 20);
-                    var mechanics = block[PersonStatKeys.Mechanics];
-                    if (mechanics <= PersonSkills.MinSkillLevel) continue;
+                    var electrician = block[PersonStatKeys.Electrician];
+                    if (electrician <= PersonSkills.MinSkillLevel) continue;
 
-                    Assert.That(mechanics, Is.InRange(PersonSkills.MinSpecialistPrimaryLevel,
+                    specialistCount++;
+                    Assert.That(electrician, Is.InRange(PersonSkills.MinSpecialistPrimaryLevel,
                         PersonSkills.MaxSpecialtyLevel), "seed " + seed + " person " + person);
-                    AssertNoSkillAboveOneExcept(block, PersonStatKeys.Mechanics);
+                    var expected = electrician / 2 < 1 ? 1 : electrician / 2;
+                    Assert.That(block[PersonStatKeys.Mechanics], Is.EqualTo(expected),
+                        "seed " + seed + " person " + person + " electrician " + electrician);
                 }
             }
+
+            Assert.That(specialistCount, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void WelderSpecialisesInSmithingWithHalfMechanics()
+        {
+            Assert.That(PersonBackgrounds.IsLanded(PersonStatKeys.Smithing), Is.True);
+
+            long specialistCount = 0;
+            foreach (var seed in Seeds)
+            {
+                for (var person = 0; person < PersonCount; person++)
+                {
+                    var block = PersonSkills.Roll(person, seed, PersonBackground.Welder, 20);
+                    var smithing = block[PersonStatKeys.Smithing];
+                    if (smithing <= PersonSkills.MinSkillLevel) continue;
+
+                    specialistCount++;
+                    Assert.That(smithing, Is.InRange(PersonSkills.MinSpecialistPrimaryLevel,
+                        PersonSkills.MaxSpecialtyLevel), "seed " + seed + " person " + person);
+                    var expected = smithing / 2 < 1 ? 1 : smithing / 2;
+                    Assert.That(block[PersonStatKeys.Mechanics], Is.EqualTo(expected),
+                        "seed " + seed + " person " + person + " smithing " + smithing);
+                }
+            }
+
+            Assert.That(specialistCount, Is.GreaterThan(0));
         }
 
         [Test]

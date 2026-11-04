@@ -40,6 +40,12 @@ namespace Zombera.Systems
         /// <summary>Steps the ghost yaw by its snap kind's step (PLAN §5.5). Default R.</summary>
         public const string InputActionNameBuildRotate = GameplayInputBindings.BuildRotate;
 
+        /// <summary>Hold-to-repair on a damaged running car in direct control. Default G.</summary>
+        public const string InputActionNameRepairVehicle = GameplayInputBindings.RepairVehicle;
+
+        /// <summary>Hold to fit an armour plate to a nearby car. Default J because H is the horn.</summary>
+        public const string InputActionNameFitArmour = GameplayInputBindings.FitArmour;
+
         [Header("Input Rebinding")] [SerializeField]
         private InputActionAsset gameplayInputActionAsset;
 

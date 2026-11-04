@@ -5,7 +5,7 @@ namespace Zombera.Driving
 {
     public struct HotwireContext
     {
-        public float DrivingLevel;
+        public int ElectricianLevel;
         public bool IsLocked;
     }
 
@@ -33,7 +33,7 @@ namespace Zombera.Driving
                 };
             }
 
-            var fx = DrivingSkillEffects.From(c.DrivingLevel, t);
+            var fx = HotwireSkillEffects.From(c.ElectricianLevel, t);
             var alarmTriggered = rng.NextFloat01() < fx.AlarmChance;
             return new HotwireOutcome
             {

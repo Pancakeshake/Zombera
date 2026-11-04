@@ -21,12 +21,18 @@ namespace Zombera.World.Vehicles
         private const string RuntimeRootName = "RuntimeVehicles";
         private const string CameraAnchorName = "CameraAnchor";
         private const string HotwireUiName = "HotwireProgress";
+        private const string HotwireVerb = "Hotwiring";
+        private const string RepairVerb = "Repairing";
         private const float HotwireCancelDistance = 1f;
+        private const float ActionCancelDistance = 1f;
+        private const float ActionReachMeters = 2.5f;
+        private const float ActionMessageSeconds = 2f;
 
         public static VehicleDrivingService Instance { get; private set; }
 
         private readonly DrivingTuning _drivingTuning = new();
         private readonly HotwireSession _hotwireSession = new();
+        private readonly HotwireSession _actionSession = new();
         private readonly List<DrivableVehicle> _ownedVehicles = new(8);
         private readonly List<Collider> _unitColliders = new(8);
         private readonly List<bool> _unitColliderEnabled = new(8);
@@ -50,6 +56,18 @@ namespace Zombera.World.Vehicles
         private Transform _hotwireCar;
         private HotwireOutcome _hotwireOutcome;
         private bool _hotwireDamaged;
+
+        private Unit _actionActor;
+        private DrivableVehicle _actionVehicle;
+        private CarRepairOutcome _repairOutcome;
+        private CarArmourFitOutcome _armourOutcome;
+        private TimedActionKind _actionKind;
+        private bool _actionDamaged;
+        private bool _actionHoldMode;
+        private bool _repairHoldHeldLastFrame;
+        private bool _armourHoldHeldLastFrame;
+        private float _actionMessageRemaining;
+
         private float _alarmRemaining;
         private Transform _alarmCar;
         private NoiseRateGate _alarmGate;
@@ -58,6 +76,9 @@ namespace Zombera.World.Vehicles
         public float HotwireProgress01 => _hotwireSession.Progress01;
         public float HotwireRemainingSeconds => _hotwireSession.RemainingSeconds;
         public bool HotwireAlarmActive => _alarmRemaining > 0f && _alarmCar != null;
+        public bool IsRepairRunning => _actionSession.IsRunning && _actionKind == TimedActionKind.Repair;
+        public float RepairProgress01 => IsRepairRunning ? _actionSession.Progress01 : 0f;
+        public float RepairRemainingSeconds => IsRepairRunning ? _actionSession.RemainingSeconds : 0f;
         public DrivableVehicle SeatedVehicle => _vehicle;
 
         private void Awake()
@@ -91,6 +112,7 @@ namespace Zombera.World.Vehicles
         {
             ForceExitAll();
             CancelHotwire();
+            CancelTimedAction();
 
             if (_interactRegistered) DirectControlInteractRouter.Unregister(this);
             if (_provider != null) InteractionTargetRegistry.Unregister(_provider);
@@ -111,7 +133,10 @@ namespace Zombera.World.Vehicles
             if (manager == null || manager.CurrentState != GameState.Playing) return;
 
             var dt = Time.deltaTime;
+            TickTimedActionInput();
             TickHotwire(dt);
+            TickTimedAction(dt);
+            TickTimedActionMessage(dt);
             TickAlarm(dt);
             TickZombieCarContact(dt);
         }
@@ -131,6 +156,7 @@ namespace Zombera.World.Vehicles
 
         private void OnControlChanged(Unit current)
         {
+            if (_actionSession.IsRunning) CancelTimedAction();
             if (_driver == null) return;
             if (ReferenceEquals(current, _driver)) return;
 
@@ -153,6 +179,7 @@ namespace Zombera.World.Vehicles
             if (gameEvent.NewState == GameState.Paused) return;
 
             CancelHotwire();
+            CancelTimedAction();
             ForceExitAll();
         }
 

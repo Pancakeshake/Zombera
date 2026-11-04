@@ -17,18 +17,21 @@ namespace Zombera.World.Vehicles
         /// </summary>
         public bool BeginEntry(Unit actor, int index)
         {
-            if (actor == null || _driver != null || _hotwireSession.IsRunning) return false;
+            if (actor == null || _driver != null || _hotwireSession.IsRunning || _actionSession.IsRunning) return false;
             if (actor.Health != null && actor.Health.IsDead) return false;
 
             if (TryGetIndexVehicle(index, out var owned) && owned != null)
+            {
+                if (owned.IsDisabled) return false;
                 return Enter(actor, owned.transform, VehicleEntryKind.Owned);
+            }
 
             if (!TryGetIndexTransform(index, out var car) || car == null) return false;
 
             var stats = actor.Stats;
-            var level = stats != null ? stats.GetStatLevel(UnitStatKey.Driving) : 1;
+            var level = stats != null ? stats.GetStatLevel(UnitStatKey.Electrician) : 1;
             var outcome = HotwireRules.Resolve(
-                new HotwireContext { DrivingLevel = level, IsLocked = true },
+                new HotwireContext { ElectricianLevel = level, IsLocked = true },
                 _rng,
                 _drivingTuning);
 
@@ -86,7 +89,7 @@ namespace Zombera.World.Vehicles
             if (entered && outcome.Xp > 0f)
             {
                 var stats = actor.Stats;
-                if (stats != null) stats.RecordDrivingExperience(outcome.Xp);
+                if (stats != null) stats.RecordElectricianExperience(outcome.Xp);
             }
 
             EndHotwireSession();
@@ -163,9 +166,18 @@ namespace Zombera.World.Vehicles
         {
             if (_hotwireUi == null) return;
 
+            if (!visible)
+            {
+                HideProgressUi();
+                return;
+            }
+
+            _actionMessageRemaining = 0f;
             _hotwireUi.SetTarget(target);
-            _hotwireUi.SetVisible(visible);
-            if (visible) _hotwireUi.SetProgress(_hotwireSession.RemainingSeconds, _hotwireSession.Progress01);
+            _hotwireUi.SetVerb(HotwireVerb);
+            _hotwireUi.ClearMessage();
+            _hotwireUi.SetVisible(true);
+            _hotwireUi.SetProgress(_hotwireSession.RemainingSeconds, _hotwireSession.Progress01);
         }
 
         private void UpdateHotwireProgress()

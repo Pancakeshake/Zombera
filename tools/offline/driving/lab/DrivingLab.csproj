@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>DrivingLab</AssemblyName>
+    <RootNamespace>Zombera.DrivingLab</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Sources under test, linked (never copied) from the worktree. No UnityEngine reference. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Driving\*.cs">
+      <Link>Linked\Driving\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+      <Link>Linked\Skills\SkillProgressionCurve.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Skills\SkillXpCost.cs">
+      <Link>Linked\Skills\SkillXpCost.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Random\IRandomSource.cs">
+      <Link>Linked\Random\IRandomSource.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Random\SystemRandomSource.cs">
+      <Link>Linked\Random\SystemRandomSource.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>

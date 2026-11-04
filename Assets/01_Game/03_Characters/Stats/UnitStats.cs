@@ -93,6 +93,8 @@ namespace Zombera.Characters
         [SerializeField] private int thieving = MinSkillLevel;
         [SerializeField] private int takedown = MinSkillLevel;
         [SerializeField] private int driving = MinSkillLevel;
+        [SerializeField] private int electrician = MinSkillLevel;
+        [SerializeField] private int smithing = MinSkillLevel;
 
         [Header("Survival")] [SerializeField] private float stamina = 100f;
 
@@ -276,6 +278,8 @@ namespace Zombera.Characters
         [SerializeField] [Min(0f)] private float thievingExperience;
         [SerializeField] [Min(0f)] private float takedownExperience;
         [SerializeField] [Min(0f)] private float drivingExperience;
+        [SerializeField] [Min(0f)] private float electricianExperience;
+        [SerializeField] [Min(0f)] private float smithingExperience;
 
         [Header("Debug")] [SerializeField] private bool enableLiveXpDebug;
 
@@ -319,6 +323,8 @@ namespace Zombera.Characters
         public int Thieving => thieving;
         public int Takedown => takedown;
         public int Driving => driving;
+        public int Electrician => electrician;
+        public int Smithing => smithing;
         public float Stamina => stamina;
         public float MaxStamina => baseMaxStamina * GetEnduranceStaminaMultiplier();
         public float StaminaRatio => MaxStamina > 0f ? Mathf.Clamp01(stamina / MaxStamina) : 0f;

@@ -69,7 +69,7 @@ namespace Zombera.World.Vehicles
         /// </summary>
         public bool BeginCarjack(Unit actor, int carId)
         {
-            if (actor == null || _driver != null || _hotwireSession.IsRunning) return false;
+            if (actor == null || _driver != null || _hotwireSession.IsRunning || _actionSession.IsRunning) return false;
             if (actor.Health != null && actor.Health.IsDead) return false;
             if (VehicleOccupancy.IsSeated(actor)) return false;
 

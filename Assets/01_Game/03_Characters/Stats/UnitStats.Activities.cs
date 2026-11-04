@@ -227,5 +227,15 @@ namespace Zombera.Characters
             if (xp <= 0f) return;
             AddExperienceInternal(UnitStatKey.Driving, xp);
         }
+
+        /// <summary>
+        ///     Electrician XP for a completed hotwire. Called by the vehicle host; the amount comes from
+        ///     <c>DrivingTuning.HotwireSuccessXp</c>, so this adds exactly <paramref name="xp" />.
+        /// </summary>
+        public void RecordElectricianExperience(float xp)
+        {
+            if (xp <= 0f) return;
+            AddExperienceInternal(UnitStatKey.Electrician, xp);
+        }
     }
 }

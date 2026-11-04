@@ -116,7 +116,11 @@ namespace Zombera.Characters
 
             // Driving. The shared front-loaded curve is used at runtime (see EvaluateXpRequirement);
             // the row remains for the data-driven layer and for any future retune.
-            new() { statKey = UnitStatKey.Driving, baseXpRequirement = 20f, growthPerLevel = 4f }
+            new() { statKey = UnitStatKey.Driving, baseXpRequirement = 20f, growthPerLevel = 4f },
+
+            // Electrician and Smithing match Mechanics' cost.
+            new() { statKey = UnitStatKey.Electrician, baseXpRequirement = 26f, growthPerLevel = 5f },
+            new() { statKey = UnitStatKey.Smithing, baseXpRequirement = 26f, growthPerLevel = 5f }
 
             // UnitStatKey.Toughness is intentionally absent: it is a reserved slot with no progression.
         };

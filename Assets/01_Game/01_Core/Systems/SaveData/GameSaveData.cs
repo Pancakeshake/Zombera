@@ -40,6 +40,9 @@ namespace Zombera.Core
         /// <summary>Wanted stars and police-response state (WantedSaveProvider).</summary>
         public WantedSaveData wanted = new();
 
+        /// <summary>Owned and seated cars plus entries a load could not apply (VehicleSaveProvider).</summary>
+        public VehicleSaveData vehicles = new();
+
         /// <summary>PopulationSavePayload document: seed + world time + one delta per city. Empty when not booted.</summary>
         public string populationState = string.Empty;
 

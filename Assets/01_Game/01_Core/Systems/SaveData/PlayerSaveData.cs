@@ -151,11 +151,15 @@ namespace Zombera.Core
         public int takedown;
         public float takedownXp;
 
-        // ── Appended with the driving feature ───────────────────────────────────────────────
-        // Old saves have no driving/drivingXp keys; JsonUtility leaves the int at 0, and
-        // SetStatProgress clamps it up to MinSkillLevel, so Driving loads at level 1 with 0 XP.
+        // ── Appended with the driving / electrician / smithing feature ─────────────────────
+        // Old saves have no driving/electrician/smithing keys; JsonUtility leaves the ints at 0,
+        // and SetStatProgress clamps each up to MinSkillLevel, so they load at level 1 with 0 XP.
         public int driving;
         public float drivingXp;
+        public int electrician;
+        public float electricianXp;
+        public int smithing;
+        public float smithingXp;
 
         // ── Table-backed stats (keys from 26 up) ────────────────────────────────────────────
         // Old saves have no extendedStats key; JsonUtility leaves this empty, and every row then

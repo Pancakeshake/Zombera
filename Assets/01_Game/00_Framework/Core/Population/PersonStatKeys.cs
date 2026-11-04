@@ -50,7 +50,7 @@ namespace Zombera.Core.Population
         /// <summary>
         ///     False for a stat that is in the table (and can be set by an override) but is never drawn by
         ///     <see cref="PersonSkills.Roll" />: the roll consumes no stream value for it and the block keeps its
-        ///     default level. Driving is player-trained, so NPCs start without it.
+        ///     default level. Driving, Electrician and Smithing are player-trained, so NPCs start without them.
         /// </summary>
         public bool Rolled { get; }
     }
@@ -100,7 +100,11 @@ namespace Zombera.Core.Population
         // Claimed by Vehicle Driving in skill-ids.md; 22 is reserved for Landscaping.
         public const int Driving = 23;
 
-        /// <summary>Last id claimed by the skill id registry. Keys 24 and 25 belong to Vehicle.</summary>
+        // Appended after Driving. Both are player-trained, so the NPC roll skips them.
+        public const int Electrician = 24;
+        public const int Smithing = 25;
+
+        /// <summary>Last id claimed by the skill id registry.</summary>
         public const int LastClaimedKey = 56;
 
         /// <summary>Largest key in the table. 0 = "not a rollable key" once a key is above it.</summary>
@@ -136,10 +140,12 @@ namespace Zombera.Core.Population
             new PersonStatSpec(Intimidation, PersonStatTier.Skill, "Intimidation"),
             new PersonStatSpec(Takedown, PersonStatTier.Skill, "Takedown"),
             new PersonStatSpec(Driving, PersonStatTier.Skill, "Driving", rolled: false),
+            new PersonStatSpec(Electrician, PersonStatTier.Skill, "Electrician", rolled: false),
+            new PersonStatSpec(Smithing, PersonStatTier.Skill, "Smithing", rolled: false),
 
             // Claimed ids 26-56 stay out of UnitStatKey until their gameplay lands, but the block
             // reserves a slot for each now so a person can carry it without a storage change.
-            // 22, 24 and 25 are deliberately absent: Landscaping is reserved, and Vehicle owns 24/25.
+            // 22 is deliberately absent: Landscaping has it reserved.
             new PersonStatSpec(26, PersonStatTier.Skill, "Pistols", rolled: false),
             new PersonStatSpec(27, PersonStatTier.Skill, "Rifles", rolled: false),
             new PersonStatSpec(28, PersonStatTier.Skill, "Shotguns", rolled: false),

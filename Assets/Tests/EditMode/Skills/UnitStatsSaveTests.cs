@@ -11,8 +11,9 @@ namespace Zombera.Tests.Skills
 {
     /// <summary>
     ///     Save/load coverage for the skills appended after the legacy snapshot:
-    ///     <see cref="UnitStatKey.Thieving" />, <see cref="UnitStatKey.Takedown" /> and
-    ///     <see cref="UnitStatKey.Driving" />.
+    ///     <see cref="UnitStatKey.Thieving" />, <see cref="UnitStatKey.Takedown" />,
+    ///     <see cref="UnitStatKey.Driving" />, <see cref="UnitStatKey.Electrician" /> and
+    ///     <see cref="UnitStatKey.Smithing" />.
     /// </summary>
     /// <remarks>
     ///     TWO THINGS CAN GO WRONG HERE, AND NEITHER OF THEM THROWS.
@@ -23,8 +24,8 @@ namespace Zombera.Tests.Skills
     ///             proves the new fields actually carry a value.
     ///         </item>
     ///         <item>
-    ///             An old save has no <c>thieving</c>/<c>takedown</c>/<c>driving</c> keys at all, so
-    ///             <c>JsonUtility</c> leaves the ints at 0. That is only harmless because
+    ///             An old save has no <c>thieving</c>/<c>takedown</c>/<c>driving</c>/<c>electrician</c>/<c>smithing</c>
+    ///             keys at all, so <c>JsonUtility</c> leaves the ints at 0. That is only harmless because
     ///             <c>SetStatProgress</c> clamps a level up to <c>MinSkillLevel</c> — two independent
     ///             pieces of code agreeing by accident, which is exactly what a test is for.
     ///         </item>
@@ -42,7 +43,7 @@ namespace Zombera.Tests.Skills
         private const string BuildMethodName = "BuildUnitStatsSaveData";
         private const string ApplyMethodName = "ApplyUnitStatsSaveData";
 
-        private const int PostSnapshotStatCount = 3; // Thieving, Takedown, Driving (stats added after the legacy save snapshot)
+        private const int PostSnapshotStatCount = 5; // Thieving, Takedown, Driving, Electrician, Smithing
 
         private readonly List<GameObject> _spawned = new();
 
@@ -128,7 +129,7 @@ namespace Zombera.Tests.Skills
         }
 
         [Test]
-        public void OldFormatJson_WithoutNewFields_LoadsBothSkillsAtLevelOne()
+        public void OldFormatJson_WithoutNewFields_LoadsNewSkillsAtLevelOne()
         {
             Assert.AreEqual(UnitStatCatalog.NamedTrainableStatKeys.Length - PostSnapshotStatCount, LegacyStats.Length,
                 "The old-format copy must list every stat that existed before Thieving/Takedown/Driving. " +
@@ -146,11 +147,15 @@ namespace Zombera.Tests.Skills
             StringAssert.DoesNotContain("thieving", json, "The old-format fixture must not carry the new fields.");
             StringAssert.DoesNotContain("takedown", json, "The old-format fixture must not carry the new fields.");
             StringAssert.DoesNotContain("driving", json, "The old-format fixture must not carry the new fields.");
+            StringAssert.DoesNotContain("electrician", json, "The old-format fixture must not carry the new fields.");
+            StringAssert.DoesNotContain("smithing", json, "The old-format fixture must not carry the new fields.");
 
             var data = JsonUtility.FromJson<UnitStatsSaveData>(json);
             Assert.AreEqual(0, data.thieving, "JsonUtility is expected to default a missing int to 0.");
             Assert.AreEqual(0, data.takedown, "JsonUtility is expected to default a missing int to 0.");
             Assert.AreEqual(0, data.driving, "JsonUtility is expected to default a missing int to 0.");
+            Assert.AreEqual(0, data.electrician, "JsonUtility is expected to default a missing int to 0.");
+            Assert.AreEqual(0, data.smithing, "JsonUtility is expected to default a missing int to 0.");
 
             var stats = NewStats();
             Apply(stats, data);
@@ -164,6 +169,12 @@ namespace Zombera.Tests.Skills
             Assert.AreEqual(UnitStats.MinSkillLevel, stats.Driving,
                 "An old save must load Driving at level 1, not 0.");
             Assert.AreEqual(0f, stats.GetStatExperience(UnitStatKey.Driving), 0.0001f);
+            Assert.AreEqual(UnitStats.MinSkillLevel, stats.Electrician,
+                "An old save must load Electrician at the level Driving gets, not 0.");
+            Assert.AreEqual(0f, stats.GetStatExperience(UnitStatKey.Electrician), 0.0001f);
+            Assert.AreEqual(UnitStats.MinSkillLevel, stats.Smithing,
+                "An old save must load Smithing at the level Driving gets, not 0.");
+            Assert.AreEqual(0f, stats.GetStatExperience(UnitStatKey.Smithing), 0.0001f);
 
             for (var i = 0; i < LegacyStats.Length; i++)
             {
@@ -175,6 +186,32 @@ namespace Zombera.Tests.Skills
             }
 
             Assert.AreEqual(88.5f, stats.Stamina, 0.001f, "Stamina did not load from an old save.");
+        }
+
+        [Test]
+        public void SaveWithoutElectricianOrSmithing_StartsThemAtLevelOneAndLeavesDrivingAlone()
+        {
+            // A save written before these fields existed deserialises them as 0/0. Driving's own
+            // level must survive untouched, and the new skills must start where an old save puts
+            // Driving: MinSkillLevel with no XP.
+            var data = new UnitStatsSaveData
+            {
+                hasSkillProgressionData = true,
+                driving = 9,
+                drivingXp = 3.25f
+            };
+
+            var stats = NewStats();
+            Apply(stats, data);
+
+            Assert.AreEqual(9, stats.Driving, "Adding fields must not disturb Driving's saved level.");
+            Assert.AreEqual(3.25f, stats.GetStatExperience(UnitStatKey.Driving), 0.0001f);
+            Assert.AreEqual(UnitStats.MinSkillLevel, stats.Electrician,
+                "Electrician must start at the same level an old save gives Driving.");
+            Assert.AreEqual(0f, stats.GetStatExperience(UnitStatKey.Electrician), 0.0001f);
+            Assert.AreEqual(UnitStats.MinSkillLevel, stats.Smithing,
+                "Smithing must start at the same level an old save gives Driving.");
+            Assert.AreEqual(0f, stats.GetStatExperience(UnitStatKey.Smithing), 0.0001f);
         }
 
         [Test]
@@ -193,6 +230,10 @@ namespace Zombera.Tests.Skills
             Assert.AreEqual(source.GetStatExperience(UnitStatKey.Takedown), built.takedownXp, 0.0001f);
             Assert.AreEqual(source.Driving, built.driving, "Build must copy the Driving level.");
             Assert.AreEqual(source.GetStatExperience(UnitStatKey.Driving), built.drivingXp, 0.0001f);
+            Assert.AreEqual(source.Electrician, built.electrician, "Build must copy the Electrician level.");
+            Assert.AreEqual(source.GetStatExperience(UnitStatKey.Electrician), built.electricianXp, 0.0001f);
+            Assert.AreEqual(source.Smithing, built.smithing, "Build must copy the Smithing level.");
+            Assert.AreEqual(source.GetStatExperience(UnitStatKey.Smithing), built.smithingXp, 0.0001f);
 
             var json = JsonUtility.ToJson(built);
             StringAssert.Contains("\"thieving\"", json, "Thieving must be written by name.");
@@ -201,6 +242,10 @@ namespace Zombera.Tests.Skills
             StringAssert.Contains("\"takedownXp\"", json, "Takedown XP must be written by name.");
             StringAssert.Contains("\"driving\"", json, "Driving must be written by name.");
             StringAssert.Contains("\"drivingXp\"", json, "Driving XP must be written by name.");
+            StringAssert.Contains("\"electrician\"", json, "Electrician must be written by name.");
+            StringAssert.Contains("\"electricianXp\"", json, "Electrician XP must be written by name.");
+            StringAssert.Contains("\"smithing\"", json, "Smithing must be written by name.");
+            StringAssert.Contains("\"smithingXp\"", json, "Smithing XP must be written by name.");
 
             var restored = NewStats();
             Apply(restored, JsonUtility.FromJson<UnitStatsSaveData>(json));
@@ -264,6 +309,27 @@ namespace Zombera.Tests.Skills
                 "Zero or negative XP must not change the Driving level.");
             Assert.AreEqual(0f, stats.GetStatExperience(UnitStatKey.Driving), 0.0001f,
                 "Zero or negative XP must not change the Driving XP total.");
+        }
+
+        [Test]
+        public void RecordElectricianExperience_AwardsToElectricianOnly()
+        {
+            var stats = NewStats();
+            var drivingLevel = stats.Driving;
+            var drivingXp = stats.GetStatExperience(UnitStatKey.Driving);
+
+            stats.RecordElectricianExperience(2f);
+
+            Assert.AreEqual(2f, stats.GetStatExperience(UnitStatKey.Electrician), 0.0001f,
+                "A successful hotwire is worth 2.0 XP to Electrician.");
+            Assert.AreEqual(drivingLevel, stats.Driving, "Hotwire XP must not train Driving.");
+            Assert.AreEqual(drivingXp, stats.GetStatExperience(UnitStatKey.Driving), 0.0001f);
+            Assert.AreEqual(UnitStats.MinSkillLevel, stats.Electrician);
+
+            stats.RecordElectricianExperience(0f);
+            stats.RecordElectricianExperience(-5f);
+            Assert.AreEqual(2f, stats.GetStatExperience(UnitStatKey.Electrician), 0.0001f,
+                "Zero or negative XP must not change the Electrician total.");
         }
 
         private UnitStats NewStats()

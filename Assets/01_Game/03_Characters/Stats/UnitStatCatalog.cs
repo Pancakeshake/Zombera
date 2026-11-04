@@ -36,7 +36,7 @@ namespace Zombera.Characters
         ///     <c>(UnitSkillType)SkillCount</c> is not a skill. Iterate <see cref="AllSkillTypes" /> instead,
         ///     never a numeric range.
         /// </remarks>
-        public const int SkillCount = 15;
+        public const int SkillCount = 17;
 
         /// <summary>
         ///     Every named trainable stat, in storage-key order. Excludes the retired
@@ -64,10 +64,12 @@ namespace Zombera.Characters
 
             // Appended with the perception / stealth feature. Values 19/20 are reserved for NPC
             // Dialogue's Charm/Intimidation, so Thieving and Takedown are not adjacent here.
-            // Driving (23) follows a reserved Landscaping slot (22).
+            // Driving (23) follows a reserved Landscaping slot (22); Electrician (24) and Smithing (25) follow it.
             UnitStatKey.Thieving,
             UnitStatKey.Takedown,
-            UnitStatKey.Driving
+            UnitStatKey.Driving,
+            UnitStatKey.Electrician,
+            UnitStatKey.Smithing
         };
 
         /// <summary>
@@ -93,7 +95,7 @@ namespace Zombera.Characters
             UnitAttributeType.Perception
         };
 
-        /// <summary>All fifteen named skills. Table rows are added to the <see cref="AllSkillTypes" /> property.</summary>
+        /// <summary>All seventeen named skills. Table rows are added to the <see cref="AllSkillTypes" /> property.</summary>
         public static readonly UnitSkillType[] NamedSkillTypes =
         {
             UnitSkillType.Shooting,
@@ -110,7 +112,9 @@ namespace Zombera.Characters
             UnitSkillType.Leadership,
             UnitSkillType.Thieving,
             UnitSkillType.Takedown,
-            UnitSkillType.Driving
+            UnitSkillType.Driving,
+            UnitSkillType.Electrician,
+            UnitSkillType.Smithing
         };
 
         /// <summary>All named skills plus one per table row, cached like <see cref="TrainableStatKeys" />.</summary>
@@ -156,6 +160,8 @@ namespace Zombera.Characters
                 UnitSkillType.Thieving => UnitStatKey.Thieving,
                 UnitSkillType.Takedown => UnitStatKey.Takedown,
                 UnitSkillType.Driving => UnitStatKey.Driving,
+                UnitSkillType.Electrician => UnitStatKey.Electrician,
+                UnitSkillType.Smithing => UnitStatKey.Smithing,
                 _ => ResolveTableSkillStatKey(skill)
             };
         }
@@ -178,7 +184,7 @@ namespace Zombera.Characters
                 or UnitStatKey.Perception;
         }
 
-        /// <summary>True when <paramref name="key" /> is one of the fifteen tier-2 skills.</summary>
+        /// <summary>True when <paramref name="key" /> is one of the seventeen tier-2 skills.</summary>
         public static bool IsSkill(UnitStatKey key)
         {
             // Goes through the switch table instead of "not an attribute and not Toughness": with
@@ -233,6 +239,8 @@ namespace Zombera.Characters
                 case UnitStatKey.Thieving: skill = UnitSkillType.Thieving; return true;
                 case UnitStatKey.Takedown: skill = UnitSkillType.Takedown; return true;
                 case UnitStatKey.Driving: skill = UnitSkillType.Driving; return true;
+                case UnitStatKey.Electrician: skill = UnitSkillType.Electrician; return true;
+                case UnitStatKey.Smithing: skill = UnitSkillType.Smithing; return true;
                 default:
                     if (TryGetDefinition(key, out var definition))
                     {
@@ -289,6 +297,8 @@ namespace Zombera.Characters
                 UnitStatKey.Stealth => FieldCategory,
                 UnitStatKey.Thieving => FieldCategory,
                 UnitStatKey.Driving => FieldCategory,
+                UnitStatKey.Electrician => FieldCategory,
+                UnitStatKey.Smithing => ProductionCategory,
                 UnitStatKey.Negotiation => FieldCategory,
                 UnitStatKey.Leadership => FieldCategory,
 
@@ -333,7 +343,9 @@ namespace Zombera.Characters
                 UnitStatKey.Scavenging => "Loot yield from containers.",
                 UnitStatKey.Stealth => "Noise, posture and detection radius.",
                 UnitStatKey.Thieving => "Pickpocket and theft success.",
-                UnitStatKey.Driving => "Handling, top speed and crash damage behind the wheel; faster hotwiring.",
+                UnitStatKey.Driving => "Handling, top speed and crash damage behind the wheel.",
+                UnitStatKey.Electrician => "Hotwiring only: hotwire time and alarm chance.",
+                UnitStatKey.Smithing => "Car armour only: forging armour plates for cars.",
                 UnitStatKey.Negotiation => "Faction standing gained and trade prices.",
                 UnitStatKey.Leadership => "Squad capacity and command aura.",
 

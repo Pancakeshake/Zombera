@@ -1,0 +1,8 @@
+*
+!.gitignore
+!Run-LiveGate.ps1
+!LiveGate.Common.ps1
+!LiveGate.Build.ps1
+!README.md
+!LiveGate.Checks.ps1
+!LiveGate.AsmdefRefs.ps1

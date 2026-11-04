@@ -68,8 +68,11 @@ namespace Zombera.World.Vehicles
             if (_service == null || query.Actor == null) return false;
 
             var index = candidate.TargetIndex;
-            return VehicleCandidateIndex.IsTraffic(index)
-                ? _service.BeginCarjack(query.Actor, VehicleCandidateIndex.DecodeTraffic(index))
+            if (VehicleCandidateIndex.IsTraffic(index))
+                return _service.BeginCarjack(query.Actor, VehicleCandidateIndex.DecodeTraffic(index));
+
+            return _service.IsWreck(index)
+                ? _service.BeginRepair(query.Actor, index)
                 : _service.BeginEntry(query.Actor, index);
         }
 
@@ -82,7 +85,8 @@ namespace Zombera.World.Vehicles
             if (!ReferenceEquals(actor, DirectControlRegistry.Current)) return false;
             if (VehicleOccupancy.IsSeated(actor)) return false;
 
-            return _service != null && !_service.IsHotwireRunning;
+            return _service != null && !_service.IsHotwireRunning && !_service.IsRepairRunning &&
+                   !_service.IsArmourFitRunning;
         }
 
         private bool TryBuildParkedCandidate(Vector3 position, out InteractionCandidate candidate)

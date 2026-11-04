@@ -28,6 +28,8 @@ namespace Zombera.World.Vehicles
             if (VehicleOccupancy.IsSeated(actor)) return false;
 
             var vehicle = EnsureDrivableVehicle(car);
+            ReleaseRestoreExclusion(vehicle);
+            vehicle.CaptureHomeForSave(kind == VehicleEntryKind.Carjack, car.name);
             if (_runtimeRoot != null) car.SetParent(_runtimeRoot, true);
             vehicle.Configure(_drivingTuning);
             vehicle.Seat(actor);

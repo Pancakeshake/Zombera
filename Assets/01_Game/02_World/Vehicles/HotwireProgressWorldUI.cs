@@ -1,4 +1,5 @@
 // Scope: world-space hotwire progress bar and label, owned and created once by VehicleDrivingService.
+using System;
 using System.Globalization;
 using TMPro;
 using UnityEngine;
@@ -12,7 +13,8 @@ namespace Zombera.World.Vehicles
     /// </summary>
     public sealed class HotwireProgressWorldUI : MonoBehaviour
     {
-        private const string LabelFormat = "Hotwiring… {0:0.0}s";
+        private const string DefaultVerb = "Hotwiring";
+        private const string LabelFormat = "{0}… {1:0.0}s";
         private const float LabelFontSize = 9f;
         private const float CanvasWorldScale = 0.01f;
         private static readonly Vector3 _worldOffset = new(0f, 2.35f, 0f);
@@ -23,6 +25,8 @@ namespace Zombera.World.Vehicles
         private TMP_Text _label;
         private Transform _target;
         private Camera _worldCamera;
+        private string _verb = DefaultVerb;
+        private string _message;
         private int _lastTenths = int.MinValue;
 
         /// <summary>Idempotent; the service calls it once after adding this component.</summary>
@@ -63,6 +67,31 @@ namespace Zombera.World.Vehicles
             _canvas.enabled = visible;
         }
 
+        /// <summary>Chooses the progress verb ("Hotwiring", "Repairing"); only the next tenth re-formats.</summary>
+        public void SetVerb(string verb)
+        {
+            if (string.IsNullOrEmpty(verb) || string.Equals(verb, _verb, StringComparison.Ordinal)) return;
+
+            _verb = verb;
+            _lastTenths = int.MinValue;
+        }
+
+        /// <summary>Holds a plain message in the label; <see cref="ClearMessage" /> resumes progress text.</summary>
+        public void ShowMessage(string message)
+        {
+            _message = message ?? string.Empty;
+            _lastTenths = int.MinValue;
+            if (_label != null) _label.text = _message;
+        }
+
+        public void ClearMessage()
+        {
+            if (_message == null) return;
+
+            _message = null;
+            _lastTenths = int.MinValue;
+        }
+
         /// <summary>Updates the fill and the remaining-seconds label; the caller ticks this every frame.</summary>
         public void SetProgress(float remainingSeconds, float progress01)
         {
@@ -96,13 +125,15 @@ namespace Zombera.World.Vehicles
 
         private void RefreshLabel(float remainingSeconds)
         {
+            if (_message != null) return;
+
             var tenths = Mathf.CeilToInt(remainingSeconds * 10f);
             if (tenths < 0) tenths = 0;
             if (tenths == _lastTenths) return;
 
             _lastTenths = tenths;
             if (_label != null)
-                _label.text = string.Format(CultureInfo.InvariantCulture, LabelFormat, tenths * 0.1f);
+                _label.text = string.Format(CultureInfo.InvariantCulture, LabelFormat, _verb, tenths * 0.1f);
         }
 
         private static void CreateBackground(Transform parent)

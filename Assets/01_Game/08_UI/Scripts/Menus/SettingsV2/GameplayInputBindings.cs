@@ -68,6 +68,8 @@ namespace Zombera.UI.SettingsV2
         public const string SquadDefendCommand = "SquadDefendCommand";
         public const string BuildMenu = "BuildMenu";
         public const string BuildRotate = "BuildRotate";
+        public const string RepairVehicle = "RepairVehicle";
+        public const string FitArmour = "FitArmour";
 
         /// <summary>The PlayerPrefs key every binding override for this map is stored under.</summary>
         public static string BuildBindingOverridesPrefKey(string mapName)
@@ -182,6 +184,11 @@ namespace Zombera.UI.SettingsV2
             // BuildRotate alone cannot stop that read.
             AddButtonAction(map, BuildMenu, "<Keyboard>/b");
             AddButtonAction(map, BuildRotate, "<Keyboard>/r");
+
+            // Vehicles: hold G to repair a damaged running car in direct control; hold J to fit an armour plate
+            // to a nearby car (J because H is the horn).
+            AddButtonAction(map, RepairVehicle, "<Keyboard>/g");
+            AddButtonAction(map, FitArmour, "<Keyboard>/j");
 
             var selectAllAction = map.FindAction(SelectAll, false) ??
                                   map.AddAction(SelectAll, InputActionType.Button);

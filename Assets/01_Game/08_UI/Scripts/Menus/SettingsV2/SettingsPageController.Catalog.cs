@@ -256,7 +256,9 @@ namespace Zombera.UI.SettingsV2
             { GameplayInputBindings.SquadFollowCommand, "Squad: Follow" },
             { GameplayInputBindings.SquadDefendCommand, "Squad: Defend" },
             { GameplayInputBindings.BuildMenu, "Build Menu" },
-            { GameplayInputBindings.BuildRotate, "Rotate Building" }
+            { GameplayInputBindings.BuildRotate, "Rotate Building" },
+            { GameplayInputBindings.RepairVehicle, "Repair Vehicle (hold)" },
+            { GameplayInputBindings.FitArmour, "Fit Car Armour (hold)" }
         };
 
         private const string FixedKeysHeaderTitle = "Fixed keys (cannot be changed yet)";

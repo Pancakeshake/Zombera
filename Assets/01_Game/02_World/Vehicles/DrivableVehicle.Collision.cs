@@ -185,7 +185,8 @@ namespace Zombera.World.Vehicles
             _xpMeter?.NotifyCrash();
 
             var outcome = CrashRules.Resolve(impactSpeed, in _effects, _drivingTuning);
-            _state.Health = Mathf.Max(0f, _state.Health - outcome.CarDamage);
+            var carDamage = CarArmourRules.Reduce(outcome.CarDamage, _armourLevel, _drivingTuning);
+            _state.Health = Mathf.Max(0f, _state.Health - carDamage);
             if (outcome.DriverDamage > 0f) ApplyDriverImpactDamage(outcome.DriverDamage);
             if (outcome.NoiseRadius <= 0f) return;
             if (!_crashGate.TryFire(Time.time)) return;

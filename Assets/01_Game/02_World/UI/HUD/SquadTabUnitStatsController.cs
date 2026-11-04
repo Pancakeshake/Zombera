@@ -342,9 +342,14 @@ namespace Zombera.UI
                 UnitStatKey.Cooking => "Not yet trained: there is no food or cooking system.",
                 UnitStatKey.Vigilance => "Not yet trained: guard duty is not an assignable job yet.",
                 UnitStatKey.Negotiation => "Not yet trained: there is no trade system yet.",
-                UnitStatKey.Mechanics => "Not yet trained: no vehicles, power grid or turrets exist yet.",
+                UnitStatKey.Mechanics => "How to level: Repair cars with a repair kit.",
                 UnitStatKey.Leadership => "Not yet trained: there is no squad-size cap for it to raise.",
-                UnitStatKey.Driving => "How to level: Drive vehicles at speed, keep clean high-speed runs and hotwire parked cars.",
+
+                // ── Appended vehicle skills ─────────────────────────────────────────────────
+                UnitStatKey.Driving => "How to level: Drive vehicles at speed, keep clean high-speed runs.",
+                UnitStatKey.Electrician => "How to level: Hotwire parked cars.",
+                UnitStatKey.Smithing =>
+                    "How to level: Fit armour plates to cars, or forge them once the Forge is available.",
 
                 // ── Derived ────────────────────────────────────────────────────────────────
                 UnitStatKey.Toughness => "Derived from Constitution — not trained directly.",
@@ -408,11 +413,15 @@ namespace Zombera.UI
                 UnitStatKey.Negotiation =>
                     $"Effects: +{(stats.GetNegotiationStandingGainMultiplier() - 1f) * 100f:0.#}% faction standing gain, {(1f - stats.GetNegotiationPriceMultiplier()) * 100f:0.#}% better prices. No system consumes these yet.",
                 UnitStatKey.Mechanics =>
-                    $"Effects: +{(stats.GetMechanicsRepairSpeedMultiplier() - 1f) * 100f:0.#}% repair speed. No system consumes this yet.",
+                    GetMechanicsEffectsText(stats.GetStatLevel(UnitStatKey.Mechanics)),
                 UnitStatKey.Leadership =>
                     $"Effects: +{stats.GetLeadershipSquadSizeBonus():0.#} squad capacity, +{(stats.GetLeadershipAuraRadiusMultiplier() - 1f) * 100f:0.#}% aura radius. No system consumes these yet.",
                 UnitStatKey.Driving =>
                     GetDrivingEffectsText(stats.GetStatLevel(UnitStatKey.Driving)),
+                UnitStatKey.Electrician =>
+                    GetElectricianEffectsText(stats.GetStatLevel(UnitStatKey.Electrician)),
+                UnitStatKey.Smithing =>
+                    GetSmithingEffectsText(stats.GetStatLevel(UnitStatKey.Smithing)),
 
                 UnitStatKey.Toughness =>
                     $"Effects: {stats.GetToughnessDamageReduction() * 100f:0.#}% incoming damage reduction, derived from Constitution.",
@@ -431,8 +440,29 @@ namespace Zombera.UI
             var effects = DrivingSkillEffects.From(drivingLevel, DrivingTuningDefaults);
             return
                 $"Effects: Top speed {effects.TopSpeedMultiplier * 100f:0.#}% · Handling {effects.HandlingMultiplier * 100f:0.#}% · " +
-                $"Crash damage {effects.CrashDamageMultiplier * 100f:0.#}% · Hotwire {effects.HotwireSeconds:0.#} s · " +
-                $"Alarm {effects.AlarmChance * 100f:0.#}%";
+                $"Crash damage {effects.CrashDamageMultiplier * 100f:0.#}%";
+        }
+
+        private static string GetElectricianEffectsText(int electricianLevel)
+        {
+            var effects = HotwireSkillEffects.From(electricianLevel, DrivingTuningDefaults);
+            return
+                $"Effects: Hotwire {effects.HotwireSeconds:0.#} s · Alarm {effects.AlarmChance * 100f:0.#}%. " +
+                "Hotwiring only — power stays under Mechanics.";
+        }
+
+        private static string GetMechanicsEffectsText(int mechanicsLevel)
+        {
+            var outcome = CarRepairRules.Resolve(mechanicsLevel, 0f, 100f, DrivingTuningDefaults);
+            return
+                $"Effects: Repair {outcome.Seconds:0.#} s · Restores {outcome.Restored:0.#}% of max health. " +
+                "Power grid and turrets still use Mechanics.";
+        }
+
+        private static string GetSmithingEffectsText(int smithingLevel)
+        {
+            var outcome = CarArmourRules.ResolveFit(smithingLevel, DrivingTuningDefaults);
+            return $"Effects: Fit an armour plate in {outcome.Seconds:0.#} s. Car armour only.";
         }
 
         private static void SetText(TextMeshProUGUI target, string value)

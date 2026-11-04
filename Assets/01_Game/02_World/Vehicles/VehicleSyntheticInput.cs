@@ -15,6 +15,12 @@ namespace Zombera.World.Vehicles
         public static float Steer;
         public static bool Handbrake;
 
+        /// <summary>Held repair key, so a probe can start the hold action without owning the keyboard.</summary>
+        public static bool RepairHeld;
+
+        /// <summary>Held armour-fit key, so a probe can start that hold action without owning the keyboard.</summary>
+        public static bool FitArmourHeld;
+
         /// <summary>Consumed once by the vehicle host so one probe call produces exactly one horn press.</summary>
         public static bool HornRequested;
 
@@ -31,6 +37,8 @@ namespace Zombera.World.Vehicles
             Throttle = 0f;
             Steer = 0f;
             Handbrake = false;
+            RepairHeld = false;
+            FitArmourHeld = false;
             HornRequested = false;
         }
 

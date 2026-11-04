@@ -181,26 +181,40 @@ namespace Zombera.Tests.Population
         }
 
         [Test]
-        public void DrivingIsAppendedAsANonRolledSkill()
+        public void DrivingElectricianAndSmithingAreAppendedNonRolledSkills()
         {
             Assert.That(PersonStatKeys.Driving, Is.EqualTo(23),
                 "Vehicle Driving claims 23 in skill-ids.md; 22 is reserved for Landscaping");
+            Assert.That(PersonStatKeys.Electrician, Is.EqualTo(24), "Electrician is appended after Driving");
+            Assert.That(PersonStatKeys.Smithing, Is.EqualTo(25), "Smithing is appended after Electrician");
             Assert.That(PersonStatKeys.MaxKey, Is.EqualTo(PersonStatKeys.LastClaimedKey));
             Assert.That(PersonStatKeys.MaxKey, Is.LessThan(PersonStatKeys.SlotCount));
             Assert.That(PersonStatKeys.TryGetSpec(22, out _), Is.False, "22 must stay free for Landscaping");
 
-            Assert.That(PersonStatKeys.TryGetSpec(PersonStatKeys.Driving, out var spec), Is.True,
-                "Driving must still occupy a table row and a block slot");
-            Assert.That(spec.Tier, Is.EqualTo(PersonStatTier.Skill));
-            Assert.That(spec.Rolled, Is.False);
-
-            // Data-driven so Vehicle's Electrician 24 and Smithing 25 keep passing: every row below
-            // Driving is rolled, every row at Driving or above is not.
+            // Data-driven so later rows keep passing: every row below Driving is rolled, every row
+            // at Driving or above is not.
             for (var i = 0; i < PersonStatKeys.Count; i++)
             {
                 var row = PersonStatKeys.Spec(i);
                 Assert.That(row.Rolled, Is.EqualTo(row.Key < PersonStatKeys.Driving),
                     "row " + row.Name + " (" + row.Key + ") has the wrong roll flag");
+            }
+
+            var playerTrained = new[]
+            {
+                PersonStatKeys.Driving,
+                PersonStatKeys.Electrician,
+                PersonStatKeys.Smithing
+            };
+            for (var i = 0; i < playerTrained.Length; i++)
+            {
+                var key = playerTrained[i];
+                Assert.That(PersonStatKeys.IsRollable(key), Is.False,
+                    key + " is player-trained, so the NPC roll must not draw it");
+                Assert.That(PersonStatKeys.TryGetSpec(key, out var spec), Is.True,
+                    key + " must still occupy a table row and a block slot");
+                Assert.That(spec.Tier, Is.EqualTo(PersonStatTier.Skill));
+                Assert.That(spec.Rolled, Is.False);
             }
 
             Assert.That(PersonStatKeys.CountRolled(PersonStatTier.Attribute),

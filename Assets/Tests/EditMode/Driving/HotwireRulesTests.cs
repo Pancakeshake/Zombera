@@ -1,4 +1,4 @@
-// HotwireRules tests: no draw when unlocked, exactly one when locked, alarm threshold and skill seconds.
+// HotwireRules tests: no draw when unlocked, exactly one when locked, alarm threshold and Electrician seconds.
 using NUnit.Framework;
 using Zombera.Driving;
 
@@ -12,7 +12,7 @@ namespace Zombera.Tests.Driving
         public void UnlockedCar_ConsumesNoRandomnessAndAwardsNothing()
         {
             var rng = new FakeRandomSource(0.1f);
-            var context = new HotwireContext { DrivingLevel = 1f, IsLocked = false };
+            var context = new HotwireContext { ElectricianLevel = 1, IsLocked = false };
 
             var outcome = HotwireRules.Resolve(in context, rng, _tuning);
 
@@ -27,7 +27,7 @@ namespace Zombera.Tests.Driving
         public void LockedCar_ConsumesExactlyOneDraw()
         {
             var rng = new FakeRandomSource(0.2f, 0.9f);
-            var context = new HotwireContext { DrivingLevel = 50f, IsLocked = true };
+            var context = new HotwireContext { ElectricianLevel = 50, IsLocked = true };
 
             HotwireRules.Resolve(in context, rng, _tuning);
 
@@ -37,7 +37,7 @@ namespace Zombera.Tests.Driving
         [Test]
         public void AlarmTriggersWhenTheDrawIsBelowTheChance()
         {
-            var context = new HotwireContext { DrivingLevel = 100f, IsLocked = true };
+            var context = new HotwireContext { ElectricianLevel = 100, IsLocked = true };
 
             var low = HotwireRules.Resolve(in context, new FakeRandomSource(0.04f), _tuning);
             var high = HotwireRules.Resolve(in context, new FakeRandomSource(0.06f), _tuning);
@@ -47,10 +47,10 @@ namespace Zombera.Tests.Driving
         }
 
         [Test]
-        public void LevelOneAndHundred_ReturnTheirHotwireSeconds()
+        public void ElectricianLevelOneAndHundred_ReturnTheirHotwireSeconds()
         {
-            var lowContext = new HotwireContext { DrivingLevel = 1f, IsLocked = true };
-            var highContext = new HotwireContext { DrivingLevel = 100f, IsLocked = true };
+            var lowContext = new HotwireContext { ElectricianLevel = 1, IsLocked = true };
+            var highContext = new HotwireContext { ElectricianLevel = 100, IsLocked = true };
 
             var low = HotwireRules.Resolve(in lowContext, new FakeRandomSource(0.9f), _tuning);
             var high = HotwireRules.Resolve(in highContext, new FakeRandomSource(0.9f), _tuning);
@@ -59,6 +59,32 @@ namespace Zombera.Tests.Driving
             Assert.That(high.Seconds, Is.EqualTo(3f).Within(1e-4f));
             Assert.That(low.Xp, Is.EqualTo(_tuning.HotwireSuccessXp));
             Assert.That(high.Xp, Is.EqualTo(_tuning.HotwireSuccessXp));
+        }
+
+        [Test]
+        public void ElectricianLevel_ChangesSecondsAndAlarmChance()
+        {
+            var lowContext = new HotwireContext { ElectricianLevel = 1, IsLocked = true };
+            var highContext = new HotwireContext { ElectricianLevel = 100, IsLocked = true };
+
+            var low = HotwireRules.Resolve(in lowContext, new FakeRandomSource(0.9f), _tuning);
+            var high = HotwireRules.Resolve(in highContext, new FakeRandomSource(0.9f), _tuning);
+
+            Assert.That(high.Seconds, Is.LessThan(low.Seconds),
+                "A higher Electrician level must finish the hotwire sooner.");
+            Assert.That(high.AlarmChance, Is.LessThan(low.AlarmChance),
+                "A higher Electrician level must make the alarm less likely.");
+            Assert.That(low.Xp, Is.EqualTo(high.Xp), "Hotwire XP comes from tuning, not from the level.");
+        }
+
+        [Test]
+        public void DrivingLevel_DoesNotInfluenceHotwire()
+        {
+            // Hotwire reads Electrician only: the two hotwire values no longer exist on Driving's
+            // effect bundle, and the context has no Driving level to pass.
+            Assert.That(typeof(DrivingSkillEffects).GetProperty("HotwireSeconds"), Is.Null);
+            Assert.That(typeof(DrivingSkillEffects).GetProperty("AlarmChance"), Is.Null);
+            Assert.That(typeof(HotwireContext).GetField("DrivingLevel"), Is.Null);
         }
     }
 }

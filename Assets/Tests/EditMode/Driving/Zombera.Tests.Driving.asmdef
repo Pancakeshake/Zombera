@@ -3,6 +3,7 @@
   "rootNamespace": "Zombera.Tests.Driving",
   "references": [
     "Zombera.Core",
+    "Zombera.Gameplay",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

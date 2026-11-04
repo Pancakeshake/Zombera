@@ -42,6 +42,8 @@ namespace Zombera.Characters
                 case UnitStatKey.Thieving: return ref thieving;
                 case UnitStatKey.Takedown: return ref takedown;
                 case UnitStatKey.Driving: return ref driving;
+                case UnitStatKey.Electrician: return ref electrician;
+                case UnitStatKey.Smithing: return ref smithing;
 
                 // Retired slot, kept only so values 6-10 above did not shift. There is no stored
                 // level to return: Toughness is derived from Constitution at read time.
@@ -86,6 +88,8 @@ namespace Zombera.Characters
                 case UnitStatKey.Thieving: return ref thievingExperience;
                 case UnitStatKey.Takedown: return ref takedownExperience;
                 case UnitStatKey.Driving: return ref drivingExperience;
+                case UnitStatKey.Electrician: return ref electricianExperience;
+                case UnitStatKey.Smithing: return ref smithingExperience;
 
                 case UnitStatKey.Toughness:
                     throw new InvalidOperationException(

@@ -182,7 +182,23 @@ namespace Zombera.World.Vehicles
         {
             if (amount <= 0f) return;
 
-            _state.Health = Mathf.Max(0f, _state.Health - amount);
+            var damage = _drivingTuning != null
+                ? CarArmourRules.Reduce(amount, _armourLevel, _drivingTuning)
+                : amount;
+            if (damage <= 0f) return;
+
+            _state.Health = Mathf.Max(0f, _state.Health - damage);
+        }
+
+        /// <summary>Restores car-body health from a repair kit; never above the configured maximum.</summary>
+        public void RepairBy(float amount)
+        {
+            if (amount <= 0f) return;
+
+            var max = MaxHealth;
+            if (max <= 0f) return;
+
+            _state.Health = Mathf.Min(max, _state.Health + amount);
         }
 
         /// <summary>Parents the seated unit to the car's seat anchor with the footprint's local seat offset.</summary>

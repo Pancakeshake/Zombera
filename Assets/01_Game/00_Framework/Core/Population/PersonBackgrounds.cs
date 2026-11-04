@@ -19,17 +19,16 @@ namespace Zombera.Core.Population
     /// </remarks>
     public static class PersonBackgrounds
     {
-        // Ids claimed in the skill registry but with no UnitStatKey / UnitStatCatalog row yet.
+        // Landed with Vehicle Driving (Electrician, Smithing); the rows target them directly.
         private const int ElectricianSkillKey = 24;
         private const int SmithingSkillKey = 25;
+        // Ids claimed in the skill registry but with no UnitStatKey / UnitStatCatalog row yet.
         private const int CarpentrySkillKey = 39;
         private const int GunsmithingSkillKey = 43;
         private const int ChemistrySkillKey = 46;
 
         private static readonly int[] UnlandedKeySet =
         {
-            ElectricianSkillKey,
-            SmithingSkillKey,
             CarpentrySkillKey,
             GunsmithingSkillKey,
             ChemistrySkillKey

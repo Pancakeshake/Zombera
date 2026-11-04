@@ -14,6 +14,16 @@ namespace Zombera.Driving
         public float CrashDamageAtMax = 0.50f;
         public float HotwireSecondsAtMin = 12f;
         public float HotwireSecondsAtMax = 3f;
+        public float RepairSecondsAtMin = 20f;
+        public float RepairSecondsAtMax = 6f;
+        public float RepairFractionAtMin = 0.4f;
+        public float RepairFractionAtMax = 1f;
+        public float RepairXp = 3f;
+        public int ArmourMaxLevel = 3;
+        public float ArmourReductionPerLevel = 0.2f;
+        public float ArmourFitSecondsAtMin = 15f;
+        public float ArmourFitSecondsAtMax = 5f;
+        public float ArmourFitXp = 3f;
         public float AlarmChanceAtMin = 0.45f;
         public float AlarmChanceAtMax = 0.05f;
         public float NoiseAtMin = 1.00f;
@@ -68,5 +78,14 @@ namespace Zombera.Driving
         public float CleanRunMeters = 200f;
         public float CleanRunSpeedFraction = 0.6f;
         public float CleanRunXp = 1f;
+
+        /// <summary>How far a saved home may move and still count as the same parked spot (metres).</summary>
+        public float RestoreHomeToleranceMeters = 1f;
+
+        /// <summary>
+        ///     Radius reserved around each restored car in the traffic system: a car's half-length plus a
+        ///     spawning traffic car's half-length, with margin (metres).
+        /// </summary>
+        public float RestoreExclusionRadiusMeters = 5f;
     }
 }

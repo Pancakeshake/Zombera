@@ -81,8 +81,14 @@ namespace Zombera.Characters
 
         // 22 reserved: Landscaping
 
-        /// <summary>Handling, top speed and crash damage behind the wheel; faster hotwiring.</summary>
+        /// <summary>Handling, top speed and crash damage behind the wheel.</summary>
         Driving = 23,
+
+        /// <summary>Hotwiring parked cars only; power stays under Mechanics.</summary>
+        Electrician = 24,
+
+        /// <summary>Car armour only; no effect is trained yet.</summary>
+        Smithing = 25,
 
         // ── Combat specialities. Each levels on its base and reads through SpecialityRules. ───
 
@@ -204,6 +210,17 @@ namespace Zombera.Characters
         ///     host rather than a <c>WorkJobType</c> — a deliberate exception to "every skill maps to a job".
         /// </summary>
         Driving = 17,
+
+        /// <summary>
+        ///     Hotwiring parked cars: time and alarm risk. Covers hotwiring only — power stays under
+        ///     <see cref="Mechanics" />. Player-trained from the vehicle host.
+        /// </summary>
+        Electrician = 18,
+
+        /// <summary>
+        ///     Car armour only. No effect is trained yet; player-trained when forging exists.
+        /// </summary>
+        Smithing = 19,
 
         // ── Combat specialities. The skill value is always the key minus 6. ────────────────
 
