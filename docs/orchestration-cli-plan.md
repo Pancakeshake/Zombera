@@ -113,6 +113,26 @@ landed in a gap. No Unity is needed until phase 3.
    nothing, and its proposals are compared with what GrandPlan actually did.
 5. **Live swap**: `mode deepseek` / `mode claude`, first used for one quiet afternoon.
 
+## Claude-off mode: a DeepSeek fleet with DeepSeek managers (2026-11-05)
+
+User: "the idea is to make a system that works when claude is out of credits replacing claude with 1-2 deepseek chats
+that manage and others that do the work" (orch user.say seq 371). Built in the orch lab in this order:
+
+- **T9f** correctness: liveness, tool classification, lab root from `$PSScriptRoot`, Running tab, Unity icon.
+- **T9g** mailbox: `orch msg`, delivery by resuming the run's DeepSeek session, urgent stop+resume, run-to-run mail.
+- **T11a** fleet: one separate git repo per area under `A:\ZomberaTemp\fleet\<area>`, file ownership
+  (`owners.json`), a scheduler (`orch fleet`) with caps (10 workers, 3 test-heavy, RAM/CPU floors, one run per
+  area, no overlapping ownership, editor jobs become bookings, one Blender), and area digests sent to dependent
+  areas (`deps.json`) on finish.
+- **T11b** managers: a router session (address `orchestrator`) resumed each tick with a <12 KB packet, replying
+  only with whitelisted JSON actions validated in PowerShell; a reviewer session behind a fixed verifier
+  (suites, ownership, stale-mirror reverts, meta GUIDs, forbidden words, 500 lines) that queues passes as
+  `commit-pending` and never commits; user decisions answered by typing words on the localhost control page;
+  `orch mode shadow` first, `deepseek` only after the user's own words; a handback file for Claude.
+
+Limits that do not go away: one Unity editor slot (offline-first work scales, editor work queues), commits wait for
+Claude review (decision 3 below) unless the user changes that, and every user-gated step still needs the user's words.
+
 ## Decisions for the user
 
 1. In DeepSeek mode, may the loop give editor GOs to pre-scripted bookings (recommended), or only run labs?
