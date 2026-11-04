@@ -123,7 +123,10 @@ Each of these cost a run. They apply to every brief.
   scheduled task or Explorer.
 - **Slot rules are code.** Every run trips, exit 4, on a shell command that calls `unity` / `unity.exe`
   (`unity command|recompile|test`, `Run-UnityJob`, `Restart-Unity`, `unity_diag*.py`, `localhost:24566`)
-  or starts Blender, and on a `blender` or `unity` process appearing in its job. Pass `-AllowUnity` only
+  or starts Blender, and on a `blender` or `unity` process appearing in its job. The command rules read code
+  only: text inside quoted strings, here-strings and heredocs does not trip them, except a quoted program
+  path, a string handed to an interpreter (`-c`, `-Command`, `/c`, `iex`) and `$( )` subexpressions; the
+  `localhost:24566` and Blender-path rules read the raw text. Pass `-AllowUnity` only
   inside a granted slot and `-AllowBlender` only on the Queue's turn; in a batch, `-AllowUnity` /
   `-AllowBlender` or a task's `"allowUnity": true` / `"allowBlender": true`. The record's
   `slotGuard.blenderPeak` counts Blenders the run held. dsh reports a call after making it, so a short

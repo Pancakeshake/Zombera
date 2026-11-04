@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Tests the bridge's fail-closed start, Job Object, slot rules and hashed batch delta. No dsh, Unity or Blender.
 
@@ -12,7 +12,7 @@
         hole 1  Test-FailClosed       no -LabRoot or -Live: refused before anything starts
         hole 3  Test-HashedDelta      an already-dirty file edited again shows in changes.txt
         hole 4  Test-Orphans          a child whose parent exited is ended with the run
-        hole 5  Test-SlotText/Runs    Unity and Blender calls trip unless allowed
+        hole 5  Test-SlotText/Runs    Unity and Blender calls trip unless allowed; quoted text does not
         empty   Test-EmptyRun         dsh exits 0 with no answer: exit 5, not 0
         24 h    Test-RunLimit         the run limit, and a report-only alarm on a quiet run
 
@@ -230,13 +230,79 @@ function Test-SlotText {
         @('Get-Content scripts\blender\riprap_kit.py | Select-Object -First 5', ''),
         @('git log --grep unity --oneline', ''),
         @('python scripts\blender\preview_kit.py --out a.png', ''),
-        @('dotnet build tools\offline-world\Unity.Stubs.csproj', '')
+        @('dotnet build tools\offline-world\Unity.Stubs.csproj', ''),
+        @('$t = "live RunAll not executed (unity forbidden)"', ''),                                   # old trips
+        @('Write-Output ''done; unity command eval was not run''', ''),                              # old trips
+        @('git commit -m "Guard: (blender --background) is refused"', ''),                           # old trips
+        @("@'`nunity command eval 1`n'@ | Set-Content a.txt", ''),                                    # old trips
+        @("@`"`nblender --background `$x`n`"@ | Set-Content b.txt", ''),                              # old trips
+        @('echo "skip; unity status"', '', 'bash'),                                                   # old trips
+        @("cat > notes.md <<'EOF'`nunity command list`nEOF", '', 'bash'),                             # old trips
+        @('powershell -Command "Write-Output ''unity forbidden''"', ''),
+        @('Write-Output "see Run-UnityJob.ps1 in the docs"', ''),                                     # old trips
+        @('cmd /c "unity command list"', 'unity'),
+        @('powershell -Command "unity command eval 1"', 'unity'),
+        @('bash -c ''blender -b x.blend''', 'blender'),
+        @('Invoke-Expression "unity status"', 'unity'),
+        @('iex ''unity status''', 'unity'),
+        @('Write-Output "$(unity status)"', 'unity'),
+        @('echo "$(blender --version)"', 'blender', 'bash'),
+        @('echo "`blender --version`"', 'blender', 'bash'),
+        @('& "C:\Program Files\Unity\Hub\Editor\6000.0.1f1\Editor\Unity.exe" -batchmode', 'unity'),
+        @('Start-Process -FilePath "blender.exe" -ArgumentList ''-b''', 'blender'),
+        @('$b = "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"; & $b -b', 'blender'),
+        @('Invoke-RestMethod "http://localhost:24566/p/abc"', 'unity'),
+        @('powershell -File "scripts\Run-UnityJob.ps1" -EvalFile x.cs', 'unity'),
+        @('& "A:\Zombera\scripts\Run-UnityJob.ps1" -EvalFile x.cs', 'unity'),
+        @('(unity status)', 'unity'),
+        @('$x = ''a''; unity command list', 'unity'),
+        @('Write-Output "a""b"; unity status', 'unity'),
+        @('Write-Output "a`"b"; unity status', 'unity'),
+        @('echo "it''s"; blender -b', 'blender', 'bash'),
+        @('rg -c "unity command" docs\unity-cli-setup.md', ''),
+        @('grep -c unity a.txt', '', 'bash'),
+        @('grep -c "blender -b" notes.txt', '', 'bash'),
+        @('"unity status" | Out-File a.txt', ''),                     # old trips
+        @('$names = @("unity")', ''),                                 # old trips
+        @('Start-Process git -ArgumentList "log --grep unity"', ''),
+        @('powershell -NoProfile -ExecutionPolicy Bypass -Command "unity command list"', 'unity'),
+        @('Start-Process powershell -ArgumentList ''-Command "unity status"''', 'unity'),
+        @('cmd.exe /c "blender -b x.blend"', 'blender'),
+        @('& pwsh -c ''unity status''', 'unity'),
+        @('bash -c "unity status"', 'unity'),
+        @('ls; "C:\tools\blender.exe" -b', 'blender', 'bash'),
+        @('. "C:\Program Files\Unity\Hub\Editor\6000.0.1f1\Editor\Unity.exe" -batchmode', 'unity')
     )
     foreach ($c in $cases) {
         $slot = New-SlotGuard $false $false
-        Test-SlotCommand $slot $c[0]
+        $shell = 'pwsh'
+        if ($c.Count -gt 2) { $shell = $c[2] }
+        Test-SlotCommand $slot $c[0] $shell
         $got = if (-not $slot.tripped) { '' } elseif ($slot.rule -match '^unity') { 'unity' } else { 'blender' }
         Check "rule: $($c[0]) -> $(if ($c[1]) { $c[1] } else { 'no trip' })" ($got -eq $c[1]) "got '$got' $($slot.rule)"
+    }
+    $fixture = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'fixtures\slot-worldlab-brief19.ndjson') -Raw
+    $line = @($fixture -split "`r?`n")[0]
+    $slot = New-SlotGuard $false $false
+    Add-SlotToolEvent $slot $line
+    Check 'World Lab brief-19 proof append (quoted "(unity forbidden)") does not trip' (-not $slot.tripped) "rule=$($slot.rule)"
+    $line = ([ordered]@{ type = 'tool_call'; callId = 'call_positive_pwsh'; tool = 'pwsh'; input = @{ command = 'unity command list' } } | ConvertTo-Json -Compress)
+    $slot = New-SlotGuard $false $false
+    Add-SlotToolEvent $slot $line
+    Check 'a pwsh tool call that runs unity command trips' ($line.StartsWith('{"type":"tool_call"') -and $slot.tripped) "rule=$($slot.rule)"
+    $line = ([ordered]@{ type = 'tool_call'; callId = 'call_positive_bash'; tool = 'bash'; input = @{ command = 'echo "$(blender --version)"' } } | ConvertTo-Json -Compress)
+    $slot = New-SlotGuard $false $false
+    Add-SlotToolEvent $slot $line
+    Check 'a bash tool call that runs blender in $( ) trips' ($line.StartsWith('{"type":"tool_call"') -and $slot.tripped) "rule=$($slot.rule)"
+    $long = 'cmd /q ' + ('a' * 40) + ' x'
+    $long2 = 'powershell -NoProfile ' + ('b' * 40) + ' x'
+    $long3 = 'Start-Process powershell -ArgumentList ' + ('c' * 40) + ' x'
+    foreach ($t in @($long, $long2, $long3)) {
+        $slot = New-SlotGuard $false $false
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        Test-SlotCommand $slot $t
+        $sw.Stop()
+        Check "no backtracking blow-up: $($t.Substring(0, 25))" ((-not $slot.tripped) -and ($sw.ElapsedMilliseconds -lt 1000)) "$($sw.ElapsedMilliseconds) ms"
     }
     $slot = New-SlotGuard $true $false
     Test-SlotCommand $slot 'unity command eval "1"'
