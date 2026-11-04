@@ -1,0 +1,25 @@
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+index f7a99c3af..8f721c8f0 100644
+--- a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+@@ -1709,16 +1709,10 @@ namespace Zombera.Editor
+                 var nz = iz + dz;
+                 if (nx < 0 || nx >= ctx.GridW || nz < 0 || nz >= ctx.GridD) continue;
+                 if (!ctx.Occupied[nx, nz]) continue;
+-                for (var ri = 0; ri < ctx.Regions.Count; ri++)
+-                {
+-                    var r = ctx.Regions[ri];
+-                    if (nx >= r.Ix0 && nx < r.Ix1 && nz >= r.Iz0 && nz < r.Iz1)
+-                    {
+-                        if (!neighbors.Contains(ri))
+-                            neighbors.Add(ri);
+-                        break;
+-                    }
+-                }
++                // The cell's real owner. Bounding boxes overlap once rooms have grown, and picking by box splits rooms.
++                var ri = ctx.RoomAt[nx, nz];
++                if (ri >= 0 && !neighbors.Contains(ri))
++                    neighbors.Add(ri);
+             }
+             return neighbors;
+         }

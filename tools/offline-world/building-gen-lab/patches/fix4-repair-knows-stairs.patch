@@ -1,0 +1,147 @@
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+index b20c4cf52..1719fc6b3 100644
+--- a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+@@ -786,7 +786,8 @@ namespace Zombera.Editor
+                     levelDepth,
+                     blockedDoorwayCells,
+                     context.Prefabs.Doorway != null,
+-                    context.Random);
++                    context.Random,
++                    level: level);
+ 
+                 RemoveStairwellEntranceWalls(context, interiorWalls, rooms, levelWidth, levelDepth, level);
+ 
+@@ -889,7 +890,8 @@ namespace Zombera.Editor
+                     context,
+                     openPlan: template.PreferOpenPlan,
+                     archSpansOut: archSpans,
+-                    archRemovedOut: archRemovedWalls);
++                    archRemovedOut: archRemovedWalls,
++                    level: level);
+ 
+                 RemoveStairwellEntranceWalls(context, interiorWalls, rooms, levelWidth, levelDepth, level);
+ 
+@@ -2066,7 +2068,8 @@ namespace Zombera.Editor
+             List<RoomRegion> rooms, int[,] roomAt, int width, int depth,
+             HashSet<Vector2Int> blockedDoorwayCells, bool canUseDoorwayPrefab, GenerationRandom random,
+             GenerationContext context = null, bool openPlan = false,
+-            List<ArchSpan> archSpansOut = null, List<PlannedInteriorWallSegment> archRemovedOut = null)
++            List<ArchSpan> archSpansOut = null, List<PlannedInteriorWallSegment> archRemovedOut = null,
++            int level = -1)
+         {
+             var cellRoom = BuildCellRoomLookup(rooms, roomAt, width, depth);
+             var boundaries = DiscoverRoomBoundaries(cellRoom, width, depth, blockedDoorwayCells);
+@@ -2105,7 +2108,7 @@ namespace Zombera.Editor
+             if (archRemovedOut != null) archRemovedOut.AddRange(archRemoved);
+ 
+             EnsureEveryRoomIsReachable(context, rooms, roomAt, planned, width, depth, random,
+-                doorCells, canUseDoorwayPrefab, archSpans);
++                doorCells, canUseDoorwayPrefab, archSpans, level, blockedDoorwayCells);
+ 
+             Debug.Log("[FinalDiag] " + DescribeFinalPlan(rooms, roomAt, planned, archSpans, width, depth));
+             DescribeArchVsWalls(planned, archSpans, width, depth);
+@@ -2600,7 +2603,9 @@ namespace Zombera.Editor
+             GenerationRandom random,
+             HashSet<(int ix, int iz)> doorCells,
+             bool canUseDoorwayPrefab,
+-            List<ArchSpan> archSpans)
++            List<ArchSpan> archSpans,
++            int level,
++            HashSet<Vector2Int> blockedDoorwayCells)
+         {
+             if (!canUseDoorwayPrefab || rooms == null || roomAt == null || walls == null) return;
+ 
+@@ -2615,6 +2620,9 @@ namespace Zombera.Editor
+             // existed at all, which is why "roomSealedNoBoundaryToReopen" is so rare while sealed rooms are
+             // not. Opening an edge is what this repair does, so opening it must also update the model.
+             var blocked = BuildBlockedEdges(walls, width, depth);
++            // The stair's own open edge is removed after this pass, so it already counts as passable here.
++            OpenStairEdges(context, rooms, roomAt, blocked, level, width, depth);
++            var stairCells = StairCellsToAvoid(context, blockedDoorwayCells, level);
+             Debug.Log("[ReachDiag] start=" + start + " rooms=" + rooms.Count + " walls=" + walls.Count
+                       + " blockedEdges=" + blocked.Count + " grid=" + width + "x" + depth
+                       + " doorwayWalls=" + CountDoorwayWalls(walls));
+@@ -2633,7 +2641,10 @@ namespace Zombera.Editor
+             {
+                 var reached = FloodRooms(rooms, roomAt, blocked, width, depth, start);
+ 
+-                var reachedBoundary = FindBoundaryToReopen(walls, reached, blocked, archCovered, width, depth);
++                // A door beside a stair opens onto the stair run, so it is the last resort, not the first choice.
++                var reachedBoundary = FindBoundaryToReopen(walls, reached, blocked, archCovered, width, depth, stairCells);
++                if (reachedBoundary < 0)
++                    reachedBoundary = FindBoundaryToReopen(walls, reached, blocked, archCovered, width, depth, null);
+                 if (reachedBoundary < 0)
+                 {
+                     Debug.Log("[ReachDiag] STOP at attempt " + attempt + " reached=" + reached.Count
+@@ -2874,7 +2885,8 @@ namespace Zombera.Editor
+             HashSet<((int x, int z) a, (int x, int z) b)> blocked,
+             HashSet<((int x, int z) a, (int x, int z) b)> archCovered,
+             int width,
+-            int depth)
++            int depth,
++            HashSet<(int x, int z)> avoidCells)
+         {
+             for (var i = 0; i < walls.Count; i++)
+             {
+@@ -2888,6 +2900,8 @@ namespace Zombera.Editor
+                 var edge = Order(a, b);
+                 if (!blocked.Contains(edge)) continue;
+ 
++                if (avoidCells != null && (avoidCells.Contains(a) || avoidCells.Contains(b))) continue;
++
+                 // AN ALREADY-PASSABLE EDGE IS NOT A CANDIDATE, and this condition used to be inverted.
+                 //
+                 // `blocked` holds the edges a non-door wall CLOSES — the impassable ones — so the boundary
+@@ -2910,6 +2924,51 @@ namespace Zombera.Editor
+             return -1;
+         }
+ 
++        /// <summary>Removes from <paramref name="blocked" /> the edge each stairwell on this level opens.</summary>
++        private static void OpenStairEdges(
++            GenerationContext context, List<RoomRegion> rooms, int[,] roomAt,
++            HashSet<((int x, int z) a, (int x, int z) b)> blocked, int level, int width, int depth)
++        {
++            if (context == null || level < 0) return;
++
++            var openEdges = new HashSet<(int ix, int iz, bool isNorth)>();
++            foreach (var tr in context.Plan.StairTransitions)
++                AddTransitionOpenEdges(tr, level, width, depth, openEdges);
++
++            foreach (var (ix, iz, isNorth) in openEdges)
++            {
++                var a = (x: ix, z: iz);
++                var b = isNorth ? (x: ix, z: iz + 1) : (x: ix + 1, z: iz);
++                if (a.x < 0 || a.z < 0 || b.x >= width || b.z >= depth) continue;
++                if (IsStairwellCell(rooms, roomAt, a) || IsStairwellCell(rooms, roomAt, b))
++                    blocked.Remove(Order(a, b));
++            }
++        }
++
++        private static bool IsStairwellCell(List<RoomRegion> rooms, int[,] roomAt, (int x, int z) cell)
++        {
++            var room = roomAt[cell.x, cell.z];
++            return room >= 0 && rooms[room].RoomType == RoomType.Stairwell;
++        }
++
++        /// <summary>The cells a repair door should stay away from: blocked cells plus upper-floor stair cells.</summary>
++        private static HashSet<(int x, int z)> StairCellsToAvoid(
++            GenerationContext context, HashSet<Vector2Int> blockedDoorwayCells, int level)
++        {
++            var cells = new HashSet<(int x, int z)>();
++            if (blockedDoorwayCells != null)
++                foreach (var cell in blockedDoorwayCells)
++                    cells.Add((cell.x, cell.y));
++
++            if (context == null) return cells;
++
++            foreach (var tr in context.Plan.StairTransitions)
++                if (tr.LowerLevel + 1 == level)
++                    cells.Add((tr.Ix, tr.Iz));
++
++            return cells;
++        }
++
+         /// <summary>
+         ///     TEMPORARY DIAGNOSTIC. Reports why the repair could not open a sealed room: the start room, the
+         ///     unreached rooms, and every non-door wall that straddles reached / unreached with whether the

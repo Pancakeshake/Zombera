@@ -1,0 +1,94 @@
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+index d669b917c..2939309d9 100644
+--- a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+@@ -788,7 +788,7 @@ namespace Zombera.Editor
+                     context.Prefabs.Doorway != null,
+                     context.Random);
+ 
+-                RemoveStairwellEntranceWalls(context, interiorWalls, rooms, levelWidth, levelDepth);
++                RemoveStairwellEntranceWalls(context, interiorWalls, rooms, levelWidth, levelDepth, level);
+ 
+                 context.Plan.FloorRoomPlans.Add(new FloorRoomPlan
+                 {
+@@ -889,7 +889,7 @@ namespace Zombera.Editor
+                     archSpansOut: archSpans,
+                     archRemovedOut: archRemovedWalls);
+ 
+-                RemoveStairwellEntranceWalls(context, interiorWalls, rooms, levelWidth, levelDepth);
++                RemoveStairwellEntranceWalls(context, interiorWalls, rooms, levelWidth, levelDepth, level);
+ 
+                 // Open plan is missing walls, not merged rooms: Kitchen and Dining stay real rooms
+                 // (cells, ceilings, visuals, props) and their dividing walls become spanned arches.
+@@ -3456,7 +3456,8 @@ namespace Zombera.Editor
+             List<PlannedInteriorWallSegment> interiorWalls,
+             List<RoomRegion> rooms,
+             int levelWidth,
+-            int levelDepth)
++            int levelDepth,
++            int level)
+         {
+             if (context.Plan.StairTransitions.Length == 0 || interiorWalls.Count == 0)
+                 return;
+@@ -3471,7 +3472,7 @@ namespace Zombera.Editor
+             // Open side on upper level = exit (opposite direction).
+             var openEdges = new HashSet<(int ix, int iz, bool isNorth)>();
+             foreach (var tr in context.Plan.StairTransitions)
+-                AddTransitionOpenEdges(tr, levelWidth, levelDepth, openEdges);
++                AddTransitionOpenEdges(tr, level, levelWidth, levelDepth, openEdges);
+ 
+             if (openEdges.Count == 0)
+                 return;
+@@ -3494,7 +3495,7 @@ namespace Zombera.Editor
+         }
+ 
+         private static void AddTransitionOpenEdges(
+-            StairTransition tr, int levelWidth, int levelDepth,
++            StairTransition tr, int level, int levelWidth, int levelDepth,
+             HashSet<(int ix, int iz, bool isNorth)> openEdges)
+         {
+             if (tr.Ix < 0 || tr.Ix >= levelWidth || tr.Iz < 0 || tr.Iz >= levelDepth)
+@@ -3502,11 +3503,12 @@ namespace Zombera.Editor
+ 
+             var rot = NormalizeRotationY(tr.RotationY);
+ 
+-            // Stairwell cell at lower level: open on entrance side.
+-            AddOpenEdge(tr.Ix, tr.Iz, rot, isLower: true, openEdges);
++            // Each floor opens only its own side of the stair.
++            if (tr.LowerLevel == level)
++                AddOpenEdge(tr.Ix, tr.Iz, rot, isLower: true, openEdges);
+ 
+-            // Stairwell cell at upper level: open on exit side (opposite entrance).
+-            AddOpenEdge(tr.Ix, tr.Iz, rot, isLower: false, openEdges);
++            if (tr.LowerLevel + 1 == level)
++                AddOpenEdge(tr.Ix, tr.Iz, rot, isLower: false, openEdges);
+         }
+ 
+         private static int NormalizeRotationY(float rotationY)
+@@ -3523,22 +3525,10 @@ namespace Zombera.Editor
+             if (!stairwellRoomIndices.Contains(wall.RoomA) && !stairwellRoomIndices.Contains(wall.RoomB))
+                 return false;
+ 
+-            // Determine which grid cell edge this wall sits on.
+-            var pos = wall.Segment.Position;
+-            var ix = Mathf.RoundToInt(pos.x / CellSize);
+-            var iz = Mathf.RoundToInt(pos.z / CellSize);
+-
+-            // North walls are at the north edge of cell (ix, iz) facing +Z.
+-            // East walls are at the east edge of cell (ix, iz) facing +X.
+-            var rotY = NormalizeRotationY(wall.Segment.Rotation.eulerAngles.y);
+-
+-            // East wall (rot ≈ 270 or -90) is on the +X edge of cell (ix, iz).
+-            // North wall (rot ≈ 0) is on the +Z edge of cell (ix, iz).
+-            if (rotY == 0)
+-                return openEdges.Contains((ix, iz, true));
+-            if (rotY == 270 || rotY == 90)
+-                return openEdges.Contains((ix, iz, false));
+-            return false;
++            // The open-edge key is the seam's low cell plus its axis, the same mapping as SeamCellPair.
++            var alongX = AxisOf(wall.Segment.Rotation) == WallRunAxis.AlongX;
++            SeamCellPair(wall.Segment.Position, alongX, out var low, out _);
++            return openEdges.Contains((low.x, low.z, alongX));
+         }
+ 
+         private static void AddOpenEdge(int ix, int iz, int stairRot, bool isLower,

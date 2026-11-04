@@ -1,0 +1,92 @@
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+index 8f721c8f0..b217d645b 100644
+--- a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+@@ -876,7 +876,8 @@ namespace Zombera.Editor
+ 
+                 InjectStairwellRooms(context, rooms, roomAt, level, levelWidth, levelDepth);
+ 
+-                ClaimBlockedCells(rooms, roomAt, blockedDoorwayCells, levelWidth, levelDepth);
++                ClaimBlockedCells(rooms, roomAt, blockedDoorwayCells, levelWidth, levelDepth,
++                    context.Settings.RoomSettings);
+ 
+                 var archSpans = new List<ArchSpan>();
+                 var archRemovedWalls = new List<PlannedInteriorWallSegment>();
+@@ -3498,22 +3499,25 @@ namespace Zombera.Editor
+         ///     the stair's forward cell is floor of a real room and gets walls like any other cell.
+         /// </summary>
+         private static void ClaimBlockedCells(
+-            List<RoomRegion> rooms, int[,] roomAt, HashSet<Vector2Int> blockedCells, int width, int depth)
++            List<RoomRegion> rooms, int[,] roomAt, HashSet<Vector2Int> blockedCells, int width, int depth,
++            RoomSettings roomSettings)
+         {
+             foreach (var cell in blockedCells)
+             {
+                 if (cell.x < 0 || cell.x >= width || cell.y < 0 || cell.y >= depth) continue;
+                 if (roomAt[cell.x, cell.y] >= 0) continue;
+ 
+-                var owner = AdjacentOrdinaryRoom(rooms, roomAt, cell, width, depth);
++                var owner = AdjacentOrdinaryRoom(rooms, roomAt, cell, width, depth, roomSettings);
+                 if (owner >= 0)
+                     roomAt[cell.x, cell.y] = owner;
+             }
+         }
+ 
+         private static int AdjacentOrdinaryRoom(
+-            List<RoomRegion> rooms, int[,] roomAt, Vector2Int cell, int width, int depth)
++            List<RoomRegion> rooms, int[,] roomAt, Vector2Int cell, int width, int depth,
++            RoomSettings roomSettings)
+         {
++            var fallback = -1;
+             foreach (var (dx, dz) in s_NeighbourOffsets)
+             {
+                 var nx = cell.x + dx;
+@@ -3521,11 +3525,46 @@ namespace Zombera.Editor
+                 if (nx < 0 || nx >= width || nz < 0 || nz >= depth) continue;
+ 
+                 var room = roomAt[nx, nz];
+-                if (room >= 0 && rooms[room].RoomType != RoomType.Stairwell)
++                if (room < 0 || rooms[room].RoomType == RoomType.Stairwell) continue;
++
++                if (!ClaimBreaksAvoidRule(rooms, roomAt, cell, room, width, depth, roomSettings))
+                     return room;
++
++                if (fallback < 0)
++                    fallback = room;
+             }
+ 
+-            return -1;
++            return fallback;
++        }
++
++        /// <summary>True when giving the cell to this room would make it touch a room an Avoid rule keeps apart.</summary>
++        private static bool ClaimBreaksAvoidRule(
++            List<RoomRegion> rooms, int[,] roomAt, Vector2Int cell, int room, int width, int depth,
++            RoomSettings roomSettings)
++        {
++            if (roomSettings?.AdjacencyRules == null) return false;
++
++            foreach (var (dx, dz) in s_NeighbourOffsets)
++            {
++                var nx = cell.x + dx;
++                var nz = cell.y + dz;
++                if (nx < 0 || nx >= width || nz < 0 || nz >= depth) continue;
++
++                var owner = roomAt[nx, nz];
++                if (owner >= 0 && owner != room && IsAvoidPair(rooms[room].RoomType, rooms[owner].RoomType, roomSettings))
++                    return true;
++            }
++
++            return false;
++        }
++
++        private static bool IsAvoidPair(RoomType a, RoomType b, RoomSettings roomSettings)
++        {
++            foreach (var rule in roomSettings.AdjacencyRules)
++                if (rule.Adjacency == AdjacencyType.Avoid && OtherEndOf(rule, a) == b)
++                    return true;
++
++            return false;
+         }
+ 
+         private static bool HasStairOnLevel(GenerationContext context, int level)

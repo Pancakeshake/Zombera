@@ -1,0 +1,277 @@
+diff --git a/tools/offline-world/building-gen-lab/BuildingGenLab.csproj b/tools/offline-world/building-gen-lab/BuildingGenLab.csproj
+index e50265e..a34bf4a 100644
+--- a/tools/offline-world/building-gen-lab/BuildingGenLab.csproj
++++ b/tools/offline-world/building-gen-lab/BuildingGenLab.csproj
+@@ -61,6 +61,9 @@
+     <Compile Include="$(AssetsDir)Editor\ModularSingleLevelHouseGeneratorTool.Arches.cs">
+       <Link>Linked\Generator\Arches.cs</Link>
+     </Compile>
++    <Compile Include="$(AssetsDir)Editor\ModularSingleLevelHouseGeneratorTool.RoofPitch.cs">
++      <Link>Linked\Generator\RoofPitch.cs</Link>
++    </Compile>
+     <Compile Include="$(AssetsDir)Editor\BuildingArchetypeModels.cs">
+       <Link>Linked\Data\BuildingArchetypeModels.cs</Link>
+     </Compile>
+diff --git a/tools/offline-world/building-gen-lab/Generator/GeneratorLabAccess.cs b/tools/offline-world/building-gen-lab/Generator/GeneratorLabAccess.cs
+index a6f1525..e6e1197 100644
+--- a/tools/offline-world/building-gen-lab/Generator/GeneratorLabAccess.cs
++++ b/tools/offline-world/building-gen-lab/Generator/GeneratorLabAccess.cs
+@@ -84,6 +84,7 @@ namespace Zombera.Editor
+         private static PlanView ConvertPlan(GenerationContext context, GeneratorSettings settings, string label)
+         {
+             var plan = context.Plan;
++            var roofSlope = LabRoofSlope(plan, context.ActiveRoofType);
+             var view = new PlanView
+             {
+                 Label = label,
+@@ -105,7 +106,12 @@ namespace Zombera.Editor
+                 NeedsStairs = plan.NeedsStairs,
+                 MinExteriorDoors = context.ActiveTemplate?.MinExteriorDoors ?? -1,
+                 MaxExteriorDoors = context.ActiveTemplate?.MaxExteriorDoors ?? -1,
+-                RoofStyle = context.ActiveRoofType?.Style.ToString()
++                RoofStyle = context.ActiveRoofType?.Style.ToString(),
++                // AssetLibrary.Populate copies m_Name into UnityEngine.Object.name, so this is the asset's name.
++                RoofConfig = context.ActiveRoofType != null ? context.ActiveRoofType.name : null,
++                BuildingCategory = context.BuildingCategory.ToString(),
++                RoofPitchDeg = roofSlope.PitchDeg,
++                RoofRiseM = roofSlope.RiseM
+             };
+ 
+             foreach (var index in plan.GroundDoorIndices)
+diff --git a/tools/offline-world/building-gen-lab/Generator/GeneratorLabRoof.cs b/tools/offline-world/building-gen-lab/Generator/GeneratorLabRoof.cs
+new file mode 100644
+index 0000000..13abb03
+--- /dev/null
++++ b/tools/offline-world/building-gen-lab/Generator/GeneratorLabRoof.cs
+@@ -0,0 +1,61 @@
++// Lab-only: the slope each roof style builds, from the REAL height helpers in RoofPitch.cs. Spans mirror Roofs.cs.
++using UnityEngine;
++using Zombera.BuildingGenLab;
++
++namespace Zombera.Editor
++{
++    public static partial class ModularSingleLevelHouseGeneratorTool
++    {
++        /// <summary>
++        ///     The pitch and rise the real builder would use for this style and footprint. Pitch is degrees
++        ///     above flat; a negative pitch means flat or no roof, mirroring the plan view's sentinel.
++        /// </summary>
++        private static (float PitchDeg, float RiseM) LabRoofSlope(GenerationPlan plan, RoofTypeConfig config)
++        {
++            if (config == null || config.Style == RoofStyle.Flat)
++                return (-1f, 0f);
++
++            var topLevel = plan.FloorCount - 1;
++            var wallTopY = LevelFloorSurfaceY(topLevel) + WallHeight;
++            var (w, d, _) = ResolveFloorFootprint(plan, topLevel);
++            var buildW = w * CellSize;
++            var buildD = d * CellSize;
++            var halfW = buildW * 0.5f;
++
++            switch (config.Style)
++            {
++                case RoofStyle.Gable:
++                {
++                    // Mirrors PlaceScaledRoofAssembly in Roofs.cs: the slope runs across the door's wall axis.
++                    var half = IsDoorOnXWall(plan, topLevel) ? buildD * 0.5f : halfW;
++                    var peak = PitchedPeakHeight(config, half);
++                    return (Mathf.Atan(peak / half) * Mathf.Rad2Deg, peak);
++                }
++                case RoofStyle.Saltbox:
++                {
++                    // Mirrors SaltboxCtx.wideHalfSpan: the ridge shift widens the shallow side.
++                    var peak = PitchedPeakHeight(config, halfW);
++                    var wide = halfW + Mathf.Abs(halfW * config.SaltboxRidgeOffset);
++                    return (Mathf.Atan(peak / wide) * Mathf.Rad2Deg, peak);
++                }
++                case RoofStyle.Gambrel:
++                {
++                    // Overall pitch only. The real break point comes from the trapezoid mesh bounds
++                    // (ComputeEffectiveBreakX), which the lab cannot read.
++                    var peak = PitchedPeakHeight(config, halfW);
++                    return (Mathf.Atan(peak / halfW) * Mathf.Rad2Deg, peak);
++                }
++                case RoofStyle.Shed:
++                {
++                    // The builder slopes along one axis picked from the door, so take the longer side:
++                    // the lowest pitch it could build.
++                    var span = Mathf.Max(buildW, buildD);
++                    var rise = ShedRise(config, span, wallTopY);
++                    return (Mathf.Atan(rise / span) * Mathf.Rad2Deg, rise);
++                }
++                default:
++                    return (-1f, 0f);
++            }
++        }
++    }
++}
+diff --git a/tools/offline-world/building-gen-lab/Model/PlanView.cs b/tools/offline-world/building-gen-lab/Model/PlanView.cs
+index 0f5eefa..1fc108a 100644
+--- a/tools/offline-world/building-gen-lab/Model/PlanView.cs
++++ b/tools/offline-world/building-gen-lab/Model/PlanView.cs
+@@ -40,6 +40,11 @@ namespace Zombera.BuildingGenLab
+         public List<string> LedgerNotes { get; } = new();
+         public List<string> Warnings { get; } = new();
+         public string RoofStyle { get; set; }
++        public string RoofConfig { get; set; }
++        public string BuildingCategory { get; set; }
++        /// <summary>Degrees of slope; -1 means flat or no roof.</summary>
++        public float RoofPitchDeg { get; set; } = -1f;
++        public float RoofRiseM { get; set; }
+ 
+         public PlanColor RoomColor(string typeName) =>
+             ModularSingleLevelHouseGeneratorTool.LabRoomColor(typeName);
+@@ -78,6 +83,10 @@ namespace Zombera.BuildingGenLab
+             sb.Append("minExteriorDoors=").Append(MinExteriorDoors).Append('\n');
+             sb.Append("maxExteriorDoors=").Append(MaxExteriorDoors).Append('\n');
+             sb.Append("roofStyle=").Append(RoofStyle ?? string.Empty).Append('\n');
++            sb.Append("roofConfig=").Append(RoofConfig ?? string.Empty).Append('\n');
++            sb.Append("roofPitchDeg=").Append(RoofPitchDeg.ToString("F2", CultureInfo.InvariantCulture)).Append('\n');
++            sb.Append("roofRiseM=").Append(RoofRiseM.ToString("F3", CultureInfo.InvariantCulture)).Append('\n');
++            sb.Append("buildingCategory=").Append(BuildingCategory ?? string.Empty).Append('\n');
+         }
+ 
+         private void AppendLists(StringBuilder sb)
+diff --git a/tools/offline-world/building-gen-lab/README.md b/tools/offline-world/building-gen-lab/README.md
+index 9ca975e..e89cc4a 100644
+--- a/tools/offline-world/building-gen-lab/README.md
++++ b/tools/offline-world/building-gen-lab/README.md
+@@ -14,7 +14,7 @@ The planner is *linked read-only* from production and *sliced* where the product
+ Unity editor/window code. There is no re-implementation of a planner decision.
+ 
+ Linked (compiled from `Assets/` exactly as shipped):
+-`ModularSingleLevelHouseGeneratorTool.{Models,Planning,Generation,WallChecks,Validation,Ledger,Diagnostics,Joints,Arches}.cs`,
++`ModularSingleLevelHouseGeneratorTool.{Models,Planning,Generation,WallChecks,Validation,Ledger,Diagnostics,Joints,Arches,RoofPitch}.cs`,
+ `BuildingArchetypeModels.cs`, `ModularBuildingCategoryResolver.cs`, `ResidentialHouseTemplate.cs`,
+ `RoofTypeConfig.cs`, `RoomSettings.cs`, `BuildingArchetypeLibrary.cs`, `CityDistrictType.cs`,
+ `CityBuildingPrefabNaming.cs`, and the sandbox `Render/PngWriter.cs` (`Raster`).
+@@ -73,11 +73,20 @@ commercial and arch variants exist because the healthy base lacks those features
+ controls mutate `Gen*` / `GenArchCovered` directly. A rule with no control, or a broken control, is a
+ suite failure; `plan_deterministic` is fed two runs instead of a mutated plan.
+ 
++## Roofs
++
++The lab reports each building's roof config, style, pitch and rise, read from the real `RoofPitch.cs`
++helpers rather than re-implemented. The `roof_pitch_visible` rule fails a residential plan whose pitched
++roof slopes less than 12°. Two spans are approximations: a shed roof is measured on the longer footprint
++side (the builder picks one axis from the door, so this is the lowest pitch it could build), and a gambrel
++uses its overall pitch only (the real break point comes from trapezoid mesh bounds the lab cannot read).
++Roof geometry, prefabs and meshes are still not checked.
++
+ ## Not reachable offline
+ 
+ - Prop placement: needs prefab bounds and built `RoomVolumes` (reported on one `SKIP` line, never pass/fail).
+ - Prefab geometry, part dimensions and placement offsets.
+-- Roofs, ceilings, guttering, facades.
++- Roof geometry and meshes, ceilings, guttering, facades (roof style and pitch are checked, see Roofs).
+ - `Building.cs` output: the actual hierarchy, materials and `RoomVolume` labels.
+ - Unity physics/NavMesh and any post-generation freshness pass.
+ 
+diff --git a/tools/offline-world/building-gen-lab/Rules/ControlPlans.cs b/tools/offline-world/building-gen-lab/Rules/ControlPlans.cs
+index 0a595e1..8c28054 100644
+--- a/tools/offline-world/building-gen-lab/Rules/ControlPlans.cs
++++ b/tools/offline-world/building-gen-lab/Rules/ControlPlans.cs
+@@ -40,6 +40,18 @@ namespace Zombera.BuildingGenLab
+             return plan;
+         }
+ 
++        /// <summary>Healthy plus a residential gable roof that clears the 12 degree floor.</summary>
++        public static PlanView HealthyPitchedRoof()
++        {
++            var plan = Healthy();
++            plan.BuildingCategory = "Residential";
++            plan.RoofStyle = "Gable";
++            plan.RoofConfig = "control";
++            plan.RoofPitchDeg = 30f;
++            plan.RoofRiseM = 3f;
++            return plan;
++        }
++
+         /// <summary>Healthy plus one arch tile on a room seam, with both rooms allowing open plan.</summary>
+         public static PlanView HealthyArch()
+         {
+diff --git a/tools/offline-world/building-gen-lab/Rules/Controls.cs b/tools/offline-world/building-gen-lab/Rules/Controls.cs
+index 33b4cbd..73e177a 100644
+--- a/tools/offline-world/building-gen-lab/Rules/Controls.cs
++++ b/tools/offline-world/building-gen-lab/Rules/Controls.cs
+@@ -190,7 +190,8 @@ namespace Zombera.BuildingGenLab
+                 plan => ControlPlans.AddWall(plan.Levels[0], 3f, 4.5f, true, 2, 0, false)),
+             ["stair_extra_opening"] = new(ControlPlans.HealthyStair, plan => plan.Levels[0].InteriorWalls.RemoveAll(
+                 w => Math.Abs(w.X - 1.5f) < 0.001f && Math.Abs(w.Z - 3f) < 0.001f)),
+-            ["upper_landing_skipped"] = new(ControlPlans.HealthyStair, plan => plan.SkipUpperLanding.Clear())
++            ["upper_landing_skipped"] = new(ControlPlans.HealthyStair, plan => plan.SkipUpperLanding.Clear()),
++            ["roof_pitch_visible"] = new(ControlPlans.HealthyPitchedRoof, plan => plan.RoofPitchDeg = 5f)
+         };
+     }
+ }
+diff --git a/tools/offline-world/building-gen-lab/Rules/RoofRules.cs b/tools/offline-world/building-gen-lab/Rules/RoofRules.cs
+new file mode 100644
+index 0000000..0404255
+--- /dev/null
++++ b/tools/offline-world/building-gen-lab/Rules/RoofRules.cs
+@@ -0,0 +1,31 @@
++using System;
++using System.Collections.Generic;
++using System.Globalization;
++
++namespace Zombera.BuildingGenLab
++{
++    /// <summary>Rules that judge the roof slope the real height helpers would build.</summary>
++    public static class RoofRules
++    {
++        public const string PitchVisible = "roof_pitch_visible";
++
++        public static IEnumerable<IPlanRule> All()
++        {
++            yield return new Rule(PitchVisible,
++                "A residential house with a pitched roof style must slope at least 12 degrees, or it reads as flat from the game camera.",
++                CheckPitchVisible);
++        }
++
++        private static void CheckPitchVisible(PlanView plan, List<Violation> into)
++        {
++            if (plan.BuildingCategory != "Residential" || plan.RoofPitchDeg < 0f)
++                return;
++
++            if (plan.RoofPitchDeg < 12f)
++                Report.Add(plan, into, PitchVisible, -1,
++                    "roof " + plan.RoofConfig + " style=" + plan.RoofStyle + " pitch=" +
++                    plan.RoofPitchDeg.ToString("F1", CultureInfo.InvariantCulture) + "deg rise=" +
++                    plan.RoofRiseM.ToString("F2", CultureInfo.InvariantCulture) + "m < 12deg");
++        }
++    }
++}
+diff --git a/tools/offline-world/building-gen-lab/Rules/RuleRegistry.cs b/tools/offline-world/building-gen-lab/Rules/RuleRegistry.cs
+index c72f5a5..f610eba 100644
+--- a/tools/offline-world/building-gen-lab/Rules/RuleRegistry.cs
++++ b/tools/offline-world/building-gen-lab/Rules/RuleRegistry.cs
+@@ -19,6 +19,7 @@ namespace Zombera.BuildingGenLab
+             rules.AddRange(DoorWindowRules.All());
+             rules.AddRange(PerimeterRules.All());
+             rules.AddRange(StairRules.All());
++            rules.AddRange(RoofRules.All());
+             return rules;
+         }
+ 
+diff --git a/tools/offline-world/building-gen-lab/Shims/UnityEngineShim.cs b/tools/offline-world/building-gen-lab/Shims/UnityEngineShim.cs
+index 9f76aa3..fb65eee 100644
+--- a/tools/offline-world/building-gen-lab/Shims/UnityEngineShim.cs
++++ b/tools/offline-world/building-gen-lab/Shims/UnityEngineShim.cs
+@@ -6,6 +6,8 @@ namespace UnityEngine
+     public static class Mathf
+     {
+         public const float PI = (float)Math.PI;
++        public const float Deg2Rad = PI / 180f;
++        public const float Rad2Deg = 180f / PI;
+         public const float Epsilon = 1e-5f;
+         public const float Infinity = float.PositiveInfinity;
+ 
+@@ -49,6 +51,8 @@ namespace UnityEngine
+         public static float Pow(float value, float power) => (float)Math.Pow(value, power);
+         public static float Sin(float value) => (float)Math.Sin(value);
+         public static float Cos(float value) => (float)Math.Cos(value);
++        public static float Tan(float f) => (float)System.Math.Tan(f);
++        public static float Atan(float f) => (float)System.Math.Atan(f);
+         public static float Atan2(float y, float x) => (float)Math.Atan2(y, x);
+         public static float MoveTowards(float current, float target, float maxDelta) =>
+             Abs(target - current) <= maxDelta ? target : current + Sign(target - current) * maxDelta;

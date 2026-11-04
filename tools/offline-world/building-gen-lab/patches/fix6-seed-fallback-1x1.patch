@@ -1,0 +1,25 @@
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+index 3d39e7c9a..f7a99c3af 100644
+--- a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+@@ -1296,14 +1296,13 @@ namespace Zombera.Editor
+                 var originX = origin.x;
+                 var originZ = origin.y;
+ 
+-                if (originX < 0)
+-                {
+-                    if (!TryPlaceRect(occupied, gridWidth, gridDepth, 1, 1, out originX, out originZ))
+-                        continue;
+-                }
++                var usedFallback = originX < 0;
++                if (usedFallback && !TryPlaceRect(occupied, gridWidth, gridDepth, 1, 1, out originX, out originZ))
++                    continue;
+ 
+-                var rw = Mathf.Min(dim.w, gridWidth - originX);
+-                var rd = Mathf.Min(dim.d, gridDepth - originZ);
++                // The fallback only proved one cell free, so it seeds one cell; the flood fill grows it from there.
++                var rw = usedFallback ? 1 : Mathf.Min(dim.w, gridWidth - originX);
++                var rd = usedFallback ? 1 : Mathf.Min(dim.d, gridDepth - originZ);
+                 if (rw <= 0 || rd <= 0)
+                 {
+                     rw = 1;

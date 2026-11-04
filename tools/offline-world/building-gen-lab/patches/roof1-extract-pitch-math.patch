@@ -1,0 +1,179 @@
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.RoofPitch.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.RoofPitch.cs
+new file mode 100644
+index 0000000..d3210ba
+--- /dev/null
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.RoofPitch.cs
+@@ -0,0 +1,56 @@
++﻿// Roof height and pitch math. Kept free of PrefabUtility/AssetDatabase so the offline building lab can link it.
++#if UNITY_EDITOR
++using UnityEngine;
++
++namespace Zombera.Editor
++{
++    public static partial class ModularSingleLevelHouseGeneratorTool
++    {
++
++        private static (int width, int depth, Vector3 offset) ResolveFloorFootprint(GenerationPlan plan, int level)
++        {
++            return plan.SkyscraperMode
++                ? (plan.FloorWidths[level], plan.FloorDepths[level], plan.FloorOffsets[level])
++                : (plan.Width, plan.Depth, Vector3.zero);
++        }
++
++        /// <summary>
++        ///     Returns true when the building's main door is on an X-facing wall,
++        ///     false when on a Z-facing wall. Determines whether the roof ridge
++        ///     runs along Z (door on X wall, default) or X (door on Z wall).
++        /// </summary>
++        private static bool IsDoorOnXWall(GenerationPlan plan, int topLevel)
++        {
++            foreach (var levelPlan in plan.PerimeterWallPlans)
++            {
++                if (levelPlan.Level != topLevel) continue;
++                foreach (var seg in levelPlan.Segments)
++                {
++                    if (!seg.IsDoor) continue;
++                    var doorForward = seg.Segment.Rotation * Vector3.forward;
++                    return Mathf.Abs(Vector3.Dot(doorForward, Vector3.right)) > 0.5f;
++                }
++            }
++            return false;
++        }
++
++        /// <summary>Peak height above the wall top for a gable, saltbox or gambrel roof spanning <paramref name="halfSpan"/> metres each side.</summary>
++        internal static float PitchedPeakHeight(RoofTypeConfig config, float halfSpan)
++        {
++            return WallHeight * config.PeakHeightMultiplier;
++        }
++
++        /// <summary>Height a shed roof rises across <paramref name="span"/> metres, from its low edge to its high edge.</summary>
++        internal static float ShedRise(RoofTypeConfig config, float span, float wallTopY)
++        {
++            return wallTopY * config.ShedHighScale - wallTopY * config.ShedLowScale;
++        }
++
++        /// <summary>Y scale of the wall stack that closes the gap under a shed roof's high edge.</summary>
++        internal static float ShedHighWallScale(RoofTypeConfig config, float rise)
++        {
++            return config.ShedHighScale;
++        }
++    }
++}
++#endif
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Roofs.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Roofs.cs
+index 7f420d0..3fa0c66 100644
+--- a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Roofs.cs
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Roofs.cs
+@@ -185,8 +185,8 @@ namespace Zombera.Editor
+             var cx = off.x + halfW - halfCell;
+             var cz = off.z + buildD * 0.5f - halfCell;
+ 
+-            var peakH = WallHeight * config.PeakHeightMultiplier;
+             var slopeHalfSpan = doorOnXWall ? buildD * 0.5f : halfW;
++            var peakH = PitchedPeakHeight(config, slopeHalfSpan);
+             // Ridge/panel meshes are long along their LOCAL Z — for door-on-X the
+             // ridge runs along world X, so the piece is rotated 90° and the long
+             // scale lands on Z while X stays thickness.
+@@ -559,13 +559,6 @@ namespace Zombera.Editor
+             mesh.uv = uvs;
+         }
+ 
+-        private static (int width, int depth, Vector3 offset) ResolveFloorFootprint(GenerationPlan plan, int level)
+-        {
+-            return plan.SkyscraperMode
+-                ? (plan.FloorWidths[level], plan.FloorDepths[level], plan.FloorOffsets[level])
+-                : (plan.Width, plan.Depth, Vector3.zero);
+-        }
+-
+         private static void PlaceRoofTile(GameObject roofPrefab, Transform roofParent, string tileName, float cx, float cz, float alignBottomY)
+         {
+             var go = (GameObject)PrefabUtility.InstantiatePrefab(roofPrefab, roofParent);
+@@ -678,26 +671,6 @@ namespace Zombera.Editor
+             go.transform.localScale = Vector3.one;
+         }
+ 
+-        /// <summary>
+-        ///     Returns true when the building's main door is on an X-facing wall,
+-        ///     false when on a Z-facing wall. Determines whether the roof ridge
+-        ///     runs along Z (door on X wall, default) or X (door on Z wall).
+-        /// </summary>
+-        private static bool IsDoorOnXWall(GenerationPlan plan, int topLevel)
+-        {
+-            foreach (var levelPlan in plan.PerimeterWallPlans)
+-            {
+-                if (levelPlan.Level != topLevel) continue;
+-                foreach (var seg in levelPlan.Segments)
+-                {
+-                    if (!seg.IsDoor) continue;
+-                    var doorForward = seg.Segment.Rotation * Vector3.forward;
+-                    return Mathf.Abs(Vector3.Dot(doorForward, Vector3.right)) > 0.5f;
+-                }
+-            }
+-            return false;
+-        }
+-
+         // ── Shed roof: single-slope lean-to ──
+ 
+         private static void PlaceShedRoof(Transform roofParent, RoofTypeConfig config, GenerationPlan plan, PrefabDependencies prefs)
+@@ -707,15 +680,13 @@ namespace Zombera.Editor
+             var (w, d, off) = ResolveFloorFootprint(plan, topLevel);
+             var buildW = w * CellSize;
+             var buildD = d * CellSize;
+-            var highY = wallTopY * config.ShedHighScale;
+-            var lowY  = wallTopY * config.ShedLowScale;
+ 
+             var (lowEdge, doorForward) = DetectShedDoorEdge(plan, config, topLevel, off, buildW, buildD);
+             var isZAxis = lowEdge == ShedDirection.North || lowEdge == ShedDirection.South;
+             // East = maxX, North = maxZ. True when the low edge is at the max-coordinate side.
+             var lowAtMax = lowEdge == ShedDirection.East || lowEdge == ShedDirection.North;
+             var spanLength = isZAxis ? buildD : buildW;
+-            var deltaY = highY - lowY;
++            var deltaY = ShedRise(config, spanLength, wallTopY);
+             var angleDeg = Mathf.Atan(deltaY / spanLength) * Mathf.Rad2Deg;
+ 
+             var (gableEdge0, gableEdge1) = DetectGableEdges(plan, topLevel, isZAxis, off, buildW, buildD);
+@@ -738,7 +709,7 @@ namespace Zombera.Editor
+                 SpanLength = spanLength, DeltaY = deltaY
+             };
+             PlaceShedGables(roofParent, sgCtx, gableEdge0, gableEdge1);
+-            PlaceShedHighWalls(roofParent, prefs, plan, config, topLevel, doorForward);
++            PlaceShedHighWalls(roofParent, prefs, plan, config, deltaY, topLevel, doorForward);
+         }
+ 
+         private static (ShedDirection lowEdge, Vector3 doorForward) DetectShedDoorEdge(
+@@ -942,7 +913,7 @@ namespace Zombera.Editor
+         }
+ 
+         private static void PlaceShedHighWalls(Transform roofParent, PrefabDependencies prefs, GenerationPlan plan,
+-            RoofTypeConfig config, int topLevel, Vector3 doorForward)
++            RoofTypeConfig config, float rise, int topLevel, Vector3 doorForward)
+         {
+             if (prefs.Wall == null) return;
+ 
+@@ -960,7 +931,7 @@ namespace Zombera.Editor
+                     wgo.name = $"Shed_Wall_L{topLevel}_{seg.SegmentIndex:D2}_Hi";
+                     wgo.transform.localPosition = seg.Segment.Position + new Vector3(0f, WallHeight, 0f);
+                     wgo.transform.localRotation = seg.Segment.Rotation;
+-                    wgo.transform.localScale = new Vector3(1f, config.ShedHighScale, 1f);
++                    wgo.transform.localScale = new Vector3(1f, ShedHighWallScale(config, rise), 1f);
+                     BakeMeshScale(wgo);
+                 }
+                 break;
+@@ -996,7 +967,7 @@ namespace Zombera.Editor
+                 Cz = off.z + BuildD * 0.5f - halfCell;
+                 HalfW = halfW;
+ 
+-                PeakH = WallHeight * config.PeakHeightMultiplier;
++                PeakH = PitchedPeakHeight(config, halfW);
+                 var ridgeXOffset = config.SaltboxRidgeTowardPositiveX
+                     ? halfW * config.SaltboxRidgeOffset
+                     : -halfW * config.SaltboxRidgeOffset;
+@@ -1164,7 +1135,7 @@ namespace Zombera.Editor
+                 Cz = off.z + BuildD * 0.5f - halfCell;
+                 HalfW = halfW;
+ 
+-                PeakH = WallHeight * config.PeakHeightMultiplier;
++                PeakH = PitchedPeakHeight(config, halfW);
+                 BreakH = PeakH * config.GambrelBreakHeight;
+                 BreakX = halfW * config.GambrelBreakWidth;
+                 RidgeX = halfW * config.GambrelRidgeWidth;

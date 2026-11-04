@@ -1,0 +1,323 @@
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Generation.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Generation.cs
+index 7c0d137..207f007 100644
+--- a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Generation.cs
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Generation.cs
+@@ -187,7 +187,7 @@ namespace Zombera.Editor
+             context.BuildingCategory = activeTemplate != null
+                 ? activeTemplate.LotType
+                 : normalizedSettings.BuildingCategoryOverride;
+-            context.ActiveRoofType = ResolveRoofType(activeTemplate, random, context.BuildingCategory);
++            context.ActiveRoofType = ResolveRoofType(activeTemplate, random, context.BuildingCategory, width, depth);
+ 
+             SetupSkyscraperContext(normalizedSettings, context, width, depth, floorCount);
+ 
+@@ -843,7 +843,7 @@ namespace Zombera.Editor
+         ///     Commercial buildings always resolve to a flat/parapet config (see <see cref="ResolveCommercialRoofType"/>).
+         ///     Returns null when the template is null or has no allowed roof types (falls back to BuildingKitConfig defaults).
+         /// </summary>
+-        private static RoofTypeConfig ResolveRoofType(ResidentialHouseTemplate template, GenerationRandom random, CityDistrictType category)
++        private static RoofTypeConfig ResolveRoofType(ResidentialHouseTemplate template, GenerationRandom random, CityDistrictType category, int width, int depth)
+         {
+             if (category == CityDistrictType.Commercial)
+                 return ResolveCommercialRoofType(template, random);
+@@ -873,11 +873,48 @@ namespace Zombera.Editor
+             var idx = Mathf.FloorToInt(random.Value01() * valid.Count);
+             var picked = valid[idx];
+ 
++            if (category == CityDistrictType.Residential && !RoofFitsFootprint(picked, width, depth))
++            {
++                var substitute = NextFittingRoof(valid, idx, width, depth, picked.Style != RoofStyle.Flat);
++                if (substitute != null)
++                {
++                    Debug.Log($"[ModularSingleLevelHouseGeneratorTool] Roof '{picked.DisplayName}' does not suit a {width}x{depth} footprint — using '{substitute.DisplayName}' (next fitting entry).");
++                    picked = substitute;
++                }
++            }
++
+             Debug.Log($"[ModularSingleLevelHouseGeneratorTool] Picked roof type '{picked.DisplayName}' (style={picked.Style}) — roll {idx} of {valid.Count} valid entries (from {allowed.Length} slots) for template '{template.DisplayName}'.");
+ 
+             return picked;
+         }
+ 
++        /// <summary>
++        ///     Walks forward from <paramref name="start"/> (wrapping) to the first roof that suits the footprint, without
++        ///     consuming a random roll, so the house layout and every other pick stay identical. A pitched pick is
++        ///     replaced by the next fitting pitched entry when one exists; if none does, a second pass accepts any
++        ///     fitting style. Null when none fits.
++        /// </summary>
++        private static RoofTypeConfig NextFittingRoof(List<RoofTypeConfig> valid, int start, int width, int depth, bool keepPitched)
++        {
++            var candidate = NextFittingRoofPass(valid, start, width, depth, keepPitched);
++            return candidate ?? NextFittingRoofPass(valid, start, width, depth, keepPitched: false);
++        }
++
++        /// <summary>One wrapping pass from <paramref name="start"/>; <paramref name="keepPitched"/> skips flat candidates.</summary>
++        private static RoofTypeConfig NextFittingRoofPass(List<RoofTypeConfig> valid, int start, int width, int depth, bool keepPitched)
++        {
++            for (var step = 1; step < valid.Count; step++)
++            {
++                var candidate = valid[(start + step) % valid.Count];
++                if (keepPitched && candidate.Style == RoofStyle.Flat)
++                    continue;
++                if (RoofFitsFootprint(candidate, width, depth))
++                    return candidate;
++            }
++
++            return null;
++        }
++
+         /// <summary>
+         ///     Commercial buildings only get flat or parapet roofs. Prefers the template's
+         ///     flat-style entries, otherwise picks from the shared Flat roof-type folder.
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.RoofPitch.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.RoofPitch.cs
+new file mode 100644
+index 0000000..5e03bb9
+--- /dev/null
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.RoofPitch.cs
+@@ -0,0 +1,78 @@
++﻿// Roof height and pitch math. Kept free of PrefabUtility/AssetDatabase so the offline building lab can link it.
++#if UNITY_EDITOR
++using UnityEngine;
++
++namespace Zombera.Editor
++{
++    public static partial class ModularSingleLevelHouseGeneratorTool
++    {
++
++        private static (int width, int depth, Vector3 offset) ResolveFloorFootprint(GenerationPlan plan, int level)
++        {
++            return plan.SkyscraperMode
++                ? (plan.FloorWidths[level], plan.FloorDepths[level], plan.FloorOffsets[level])
++                : (plan.Width, plan.Depth, Vector3.zero);
++        }
++
++        /// <summary>
++        ///     Returns true when the building's main door is on an X-facing wall,
++        ///     false when on a Z-facing wall. Determines whether the roof ridge
++        ///     runs along Z (door on X wall, default) or X (door on Z wall).
++        /// </summary>
++        private static bool IsDoorOnXWall(GenerationPlan plan, int topLevel)
++        {
++            foreach (var levelPlan in plan.PerimeterWallPlans)
++            {
++                if (levelPlan.Level != topLevel) continue;
++                foreach (var seg in levelPlan.Segments)
++                {
++                    if (!seg.IsDoor) continue;
++                    var doorForward = seg.Segment.Rotation * Vector3.forward;
++                    return Mathf.Abs(Vector3.Dot(doorForward, Vector3.right)) > 0.5f;
++                }
++            }
++            return false;
++        }
++
++        /// <summary>Peak height above the wall top for a gable, saltbox or gambrel roof spanning <paramref name="halfSpan"/> metres each side.</summary>
++        internal static float PitchedPeakHeight(RoofTypeConfig config, float halfSpan)
++        {
++            if (config.ReferencePitchDeg <= 0f)
++                return WallHeight * config.PeakHeightMultiplier;
++
++            var slope = Mathf.Tan(config.ReferencePitchDeg * Mathf.Deg2Rad) * config.PeakHeightMultiplier;
++            return Mathf.Clamp(halfSpan * slope, config.MinPeakHeight, config.MaxPeakHeight);
++        }
++
++        /// <summary>Height a shed roof rises across <paramref name="span"/> metres, from its low edge to its high edge.</summary>
++        internal static float ShedRise(RoofTypeConfig config, float span, float wallTopY)
++        {
++            if (config.ShedPitchDeg <= 0f)
++                return wallTopY * config.ShedHighScale - wallTopY * config.ShedLowScale;
++
++            return Mathf.Min(span * Mathf.Tan(config.ShedPitchDeg * Mathf.Deg2Rad), config.MaxShedRise);
++        }
++
++        /// <summary>Y scale of the wall stack that closes the gap under a shed roof's high edge.</summary>
++        internal static float ShedHighWallScale(RoofTypeConfig config, float rise)
++        {
++            return config.ShedPitchDeg <= 0f ? config.ShedHighScale : rise / WallHeight;
++        }
++
++        /// <summary>True when this roof suits a footprint of <paramref name="width"/> x <paramref name="depth"/> cells.</summary>
++        internal static bool RoofFitsFootprint(RoofTypeConfig config, int width, int depth)
++        {
++            switch (config.Style)
++            {
++                case RoofStyle.Shed:
++                    return Mathf.Max(width, depth) <= config.MaxShedSpanCells;
++                case RoofStyle.Saltbox:
++                case RoofStyle.Gambrel:
++                    return width >= config.MinSaltboxGambrelWidthCells;
++                default:
++                    return true;
++            }
++        }
++    }
++}
++#endif
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.RoofPitch.cs.meta b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.RoofPitch.cs.meta
+new file mode 100644
+index 0000000..0afa10a
+--- /dev/null
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.RoofPitch.cs.meta
+@@ -0,0 +1,11 @@
++fileFormatVersion: 2
++guid: 205f60d1793e475989438082ab4a2ecd
++MonoImporter:
++  externalObjects: {}
++  serializedVersion: 2
++  defaultReferences: []
++  executionOrder: 0
++  icon: {instanceID: 0}
++  userData: 
++  assetBundleName: 
++  assetBundleVariant: 
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Roofs.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Roofs.cs
+index 7f420d0..3fa0c66 100644
+--- a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Roofs.cs
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Roofs.cs
+@@ -185,8 +185,8 @@ namespace Zombera.Editor
+             var cx = off.x + halfW - halfCell;
+             var cz = off.z + buildD * 0.5f - halfCell;
+ 
+-            var peakH = WallHeight * config.PeakHeightMultiplier;
+             var slopeHalfSpan = doorOnXWall ? buildD * 0.5f : halfW;
++            var peakH = PitchedPeakHeight(config, slopeHalfSpan);
+             // Ridge/panel meshes are long along their LOCAL Z — for door-on-X the
+             // ridge runs along world X, so the piece is rotated 90° and the long
+             // scale lands on Z while X stays thickness.
+@@ -559,13 +559,6 @@ namespace Zombera.Editor
+             mesh.uv = uvs;
+         }
+ 
+-        private static (int width, int depth, Vector3 offset) ResolveFloorFootprint(GenerationPlan plan, int level)
+-        {
+-            return plan.SkyscraperMode
+-                ? (plan.FloorWidths[level], plan.FloorDepths[level], plan.FloorOffsets[level])
+-                : (plan.Width, plan.Depth, Vector3.zero);
+-        }
+-
+         private static void PlaceRoofTile(GameObject roofPrefab, Transform roofParent, string tileName, float cx, float cz, float alignBottomY)
+         {
+             var go = (GameObject)PrefabUtility.InstantiatePrefab(roofPrefab, roofParent);
+@@ -678,26 +671,6 @@ namespace Zombera.Editor
+             go.transform.localScale = Vector3.one;
+         }
+ 
+-        /// <summary>
+-        ///     Returns true when the building's main door is on an X-facing wall,
+-        ///     false when on a Z-facing wall. Determines whether the roof ridge
+-        ///     runs along Z (door on X wall, default) or X (door on Z wall).
+-        /// </summary>
+-        private static bool IsDoorOnXWall(GenerationPlan plan, int topLevel)
+-        {
+-            foreach (var levelPlan in plan.PerimeterWallPlans)
+-            {
+-                if (levelPlan.Level != topLevel) continue;
+-                foreach (var seg in levelPlan.Segments)
+-                {
+-                    if (!seg.IsDoor) continue;
+-                    var doorForward = seg.Segment.Rotation * Vector3.forward;
+-                    return Mathf.Abs(Vector3.Dot(doorForward, Vector3.right)) > 0.5f;
+-                }
+-            }
+-            return false;
+-        }
+-
+         // ── Shed roof: single-slope lean-to ──
+ 
+         private static void PlaceShedRoof(Transform roofParent, RoofTypeConfig config, GenerationPlan plan, PrefabDependencies prefs)
+@@ -707,15 +680,13 @@ namespace Zombera.Editor
+             var (w, d, off) = ResolveFloorFootprint(plan, topLevel);
+             var buildW = w * CellSize;
+             var buildD = d * CellSize;
+-            var highY = wallTopY * config.ShedHighScale;
+-            var lowY  = wallTopY * config.ShedLowScale;
+ 
+             var (lowEdge, doorForward) = DetectShedDoorEdge(plan, config, topLevel, off, buildW, buildD);
+             var isZAxis = lowEdge == ShedDirection.North || lowEdge == ShedDirection.South;
+             // East = maxX, North = maxZ. True when the low edge is at the max-coordinate side.
+             var lowAtMax = lowEdge == ShedDirection.East || lowEdge == ShedDirection.North;
+             var spanLength = isZAxis ? buildD : buildW;
+-            var deltaY = highY - lowY;
++            var deltaY = ShedRise(config, spanLength, wallTopY);
+             var angleDeg = Mathf.Atan(deltaY / spanLength) * Mathf.Rad2Deg;
+ 
+             var (gableEdge0, gableEdge1) = DetectGableEdges(plan, topLevel, isZAxis, off, buildW, buildD);
+@@ -738,7 +709,7 @@ namespace Zombera.Editor
+                 SpanLength = spanLength, DeltaY = deltaY
+             };
+             PlaceShedGables(roofParent, sgCtx, gableEdge0, gableEdge1);
+-            PlaceShedHighWalls(roofParent, prefs, plan, config, topLevel, doorForward);
++            PlaceShedHighWalls(roofParent, prefs, plan, config, deltaY, topLevel, doorForward);
+         }
+ 
+         private static (ShedDirection lowEdge, Vector3 doorForward) DetectShedDoorEdge(
+@@ -942,7 +913,7 @@ namespace Zombera.Editor
+         }
+ 
+         private static void PlaceShedHighWalls(Transform roofParent, PrefabDependencies prefs, GenerationPlan plan,
+-            RoofTypeConfig config, int topLevel, Vector3 doorForward)
++            RoofTypeConfig config, float rise, int topLevel, Vector3 doorForward)
+         {
+             if (prefs.Wall == null) return;
+ 
+@@ -960,7 +931,7 @@ namespace Zombera.Editor
+                     wgo.name = $"Shed_Wall_L{topLevel}_{seg.SegmentIndex:D2}_Hi";
+                     wgo.transform.localPosition = seg.Segment.Position + new Vector3(0f, WallHeight, 0f);
+                     wgo.transform.localRotation = seg.Segment.Rotation;
+-                    wgo.transform.localScale = new Vector3(1f, config.ShedHighScale, 1f);
++                    wgo.transform.localScale = new Vector3(1f, ShedHighWallScale(config, rise), 1f);
+                     BakeMeshScale(wgo);
+                 }
+                 break;
+@@ -996,7 +967,7 @@ namespace Zombera.Editor
+                 Cz = off.z + BuildD * 0.5f - halfCell;
+                 HalfW = halfW;
+ 
+-                PeakH = WallHeight * config.PeakHeightMultiplier;
++                PeakH = PitchedPeakHeight(config, halfW);
+                 var ridgeXOffset = config.SaltboxRidgeTowardPositiveX
+                     ? halfW * config.SaltboxRidgeOffset
+                     : -halfW * config.SaltboxRidgeOffset;
+@@ -1164,7 +1135,7 @@ namespace Zombera.Editor
+                 Cz = off.z + BuildD * 0.5f - halfCell;
+                 HalfW = halfW;
+ 
+-                PeakH = WallHeight * config.PeakHeightMultiplier;
++                PeakH = PitchedPeakHeight(config, halfW);
+                 BreakH = PeakH * config.GambrelBreakHeight;
+                 BreakX = halfW * config.GambrelBreakWidth;
+                 RidgeX = halfW * config.GambrelRidgeWidth;
+diff --git a/Assets/Editor/RoofTypeConfig.cs b/Assets/Editor/RoofTypeConfig.cs
+index 345a818..bbc6520 100644
+--- a/Assets/Editor/RoofTypeConfig.cs
++++ b/Assets/Editor/RoofTypeConfig.cs
+@@ -200,6 +200,29 @@ namespace Zombera.Editor
+         [Min(0.01f)]
+         public float ShedPanelXScale = 0.3333f;
+ 
++        [Header("Pitch")]
++        [Tooltip("Roof pitch in degrees at PeakHeightMultiplier 1. The multiplier scales the slope, so Low-Pitch (0.5) and Steep (1.8) stay relative on every footprint. 0 = legacy fixed peak (WallHeight x multiplier).")]
++        public float ReferencePitchDeg = 30f;
++
++        [Tooltip("Lowest peak height in metres for a gable, saltbox or gambrel roof.")]
++        public float MinPeakHeight = 1.5f;
++
++        [Tooltip("Highest peak height in metres for a gable, saltbox or gambrel roof.")]
++        public float MaxPeakHeight = 6f;
++
++        [Tooltip("Shed roof pitch in degrees across its span. 0 = legacy rise (wallTopY x (ShedHighScale - ShedLowScale)).")]
++        public float ShedPitchDeg = 15f;
++
++        [Tooltip("Highest rise in metres for a shed roof.")]
++        public float MaxShedRise = 3.5f;
++
++        [Header("Footprint fit (residential pick)")]
++        [Tooltip("Shed: allowed only when both footprint sides are at most this many cells.")]
++        public int MaxShedSpanCells = 4;
++
++        [Tooltip("Saltbox and Gambrel: allowed only when the footprint is at least this many cells wide (their slopes run across X).")]
++        public int MinSaltboxGambrelWidthCells = 4;
++
+         [Header("Gambrel")]
+         [Tooltip("Gable prefab for gambrel ends — fills the two-slope profile.")]
+         public GameObject GambrelGablePrefab;

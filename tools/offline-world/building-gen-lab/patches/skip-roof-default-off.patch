@@ -1,0 +1,38 @@
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Regenerate.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Regenerate.cs
+index 78c7858..aa5e387 100644
+--- a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Regenerate.cs
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Regenerate.cs
+@@ -231,6 +231,7 @@ namespace Zombera.Editor
+             settings.FixedDepthCells = house.Depth;
+             settings.OverwritePrefabPath = NormalizePath(path);
+             settings.SkyscraperMode = ShouldUseSkyscraperMode(house);
++            settings.SkipRoofAndCeiling = false;
+         }
+ 
+         private static bool ShouldUseSkyscraperMode(ResolvedHouse house) =>
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.cs
+index 13fbb6f..f39465f 100644
+--- a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.cs
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.cs
+@@ -179,15 +179,15 @@ namespace Zombera.Editor
+         public int SkyscraperShrinkStep = 1;
+ 
+         /// <summary>
+-        ///     When enabled, the generator skips roof assembly, ceiling tiles, parapet walls, and guttering —
+-        ///     leaving the top floor open.
++        ///     When enabled, the generator skips roof assembly and exterior roof details — leaving the top floor
++        ///     open for an interior review pass. Ceiling tiles are always placed.
+         /// </summary>
+         /// <remarks>
+-        ///     ON by default, so a generated building is an open-topped shell whose interior can be read at a
+-        ///     glance. A roof hides exactly the walls, rooms and openings that building layout work is judged
+-        ///     on. Untick it in Overrides to get a roofed building back.
++        ///     OFF by default, because a generated house is a shipped house and must not lose its roof silently.
++        ///     A person who wants the open-topped review shell ticks it in Overrides; regenerate-in-place also
++        ///     forces it false, so a saved window setting cannot drop every roof in the batch.
+         /// </remarks>
+-        public bool SkipRoofAndCeiling = true;
++        public bool SkipRoofAndCeiling;
+ 
+         /// <summary>
+         ///     When enabled, the generator bakes per-room coloured "RoomVis" floor quads into the prefab — one

@@ -1,0 +1,40 @@
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Generation.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Generation.cs
+index 7c0d137a3..2377063b4 100644
+--- a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Generation.cs
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Generation.cs
+@@ -617,6 +617,7 @@ namespace Zombera.Editor
+         {
+             roomTypeAtCell = BuildRoomCellLookupForDoors(plan);
+             if (roomTypeAtCell == null) return null;
++            HideGroundStairCells(plan, roomTypeAtCell);
+ 
+             // The perimeter is built for the SAME grid the lookup was built for, and for the same grid the
+             // caller counted its segments against. These used to be derived independently — the lookup from
+@@ -626,6 +627,27 @@ namespace Zombera.Editor
+             return perimeter.Count >= totalSegments ? perimeter : null;
+         }
+ 
++        /// <summary>
++        ///     Clears the ground-floor stair cell and the cell at its foot from the door lookup, so no front door
++        ///     opens onto them. A cleared cell reads as "no room", which the picker already skips.
++        /// </summary>
++        private static void HideGroundStairCells(GenerationPlan plan, RoomType?[,] roomTypeAtCell)
++        {
++            var gridW = roomTypeAtCell.GetLength(0);
++            var gridD = roomTypeAtCell.GetLength(1);
++
++            foreach (var tr in plan.StairTransitions)
++            {
++                if (tr.LowerLevel != 0) continue;
++
++                if (tr.Ix >= 0 && tr.Ix < gridW && tr.Iz >= 0 && tr.Iz < gridD)
++                    roomTypeAtCell[tr.Ix, tr.Iz] = null;
++
++                if (TryGetForwardNeighborCell(tr.Ix, tr.Iz, tr.RotationY, gridW, gridD, out var fx, out var fz))
++                    roomTypeAtCell[fx, fz] = null;
++            }
++        }
++
+         /// <summary>
+         ///     The ground floor's own grid size, which is the grid every perimeter index is interpreted
+         ///     against. Falls back to the plan's dimensions only when no ground floor exists yet.

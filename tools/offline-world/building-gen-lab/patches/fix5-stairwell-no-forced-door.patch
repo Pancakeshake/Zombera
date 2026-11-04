@@ -1,0 +1,13 @@
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+index 1719fc6b3..3d39e7c9a 100644
+--- a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+@@ -3233,6 +3233,8 @@ namespace Zombera.Editor
+             for (var ri = 0; ri < rooms.Count; ri++)
+             {
+                 if (hasOpening[ri]) continue;
++                // A stairwell's opening is its stair edge, which RemoveStairwellEntranceWalls removes later.
++                if (rooms[ri].RoomType == RoomType.Stairwell) continue;
+                 if (!OpenOneBoundary(planned, rooms, roomSettings, doorCells, ri)) continue;
+ 
+                 opened++;

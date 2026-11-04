@@ -1,0 +1,55 @@
+diff --git a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+index 2939309d9..b20c4cf52 100644
+--- a/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
++++ b/Assets/Editor/ModularSingleLevelHouseGeneratorTool.Planning.cs
+@@ -875,6 +875,8 @@ namespace Zombera.Editor
+ 
+                 InjectStairwellRooms(context, rooms, roomAt, level, levelWidth, levelDepth);
+ 
++                ClaimBlockedCells(rooms, roomAt, blockedDoorwayCells, levelWidth, levelDepth);
++
+                 var archSpans = new List<ArchSpan>();
+                 var archRemovedWalls = new List<PlannedInteriorWallSegment>();
+                 var interiorWalls = PlanInteriorWalls(
+@@ -3437,6 +3439,41 @@ namespace Zombera.Editor
+             }
+         }
+ 
++        /// <summary>
++        ///     Hands each blocked cell still unowned after stairwell injection to an adjacent ordinary room, so
++        ///     the stair's forward cell is floor of a real room and gets walls like any other cell.
++        /// </summary>
++        private static void ClaimBlockedCells(
++            List<RoomRegion> rooms, int[,] roomAt, HashSet<Vector2Int> blockedCells, int width, int depth)
++        {
++            foreach (var cell in blockedCells)
++            {
++                if (cell.x < 0 || cell.x >= width || cell.y < 0 || cell.y >= depth) continue;
++                if (roomAt[cell.x, cell.y] >= 0) continue;
++
++                var owner = AdjacentOrdinaryRoom(rooms, roomAt, cell, width, depth);
++                if (owner >= 0)
++                    roomAt[cell.x, cell.y] = owner;
++            }
++        }
++
++        private static int AdjacentOrdinaryRoom(
++            List<RoomRegion> rooms, int[,] roomAt, Vector2Int cell, int width, int depth)
++        {
++            foreach (var (dx, dz) in s_NeighbourOffsets)
++            {
++                var nx = cell.x + dx;
++                var nz = cell.y + dz;
++                if (nx < 0 || nx >= width || nz < 0 || nz >= depth) continue;
++
++                var room = roomAt[nx, nz];
++                if (room >= 0 && rooms[room].RoomType != RoomType.Stairwell)
++                    return room;
++            }
++
++            return -1;
++        }
++
+         private static bool HasStairOnLevel(GenerationContext context, int level)
+         {
+             foreach (var tr in context.Plan.StairTransitions)
