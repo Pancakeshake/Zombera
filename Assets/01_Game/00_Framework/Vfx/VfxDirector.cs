@@ -75,7 +75,13 @@ namespace Zombera.Vfx.Runtime
         private void OnDestroy()
         {
             if (ReferenceEquals(VfxService.FootstepListener, this)) VfxService.SetFootstepListener(null);
-            if (_instance == this) _instance = null;
+            // A duplicate spawned while the singleton lives is destroyed from Awake; it must not wipe the real
+            // director's globals. Only the instance that owns the globals clears them as it goes away.
+            if (ReferenceEquals(_instance, this))
+            {
+                _instance = null;
+                RippleGlobals.Reset();
+            }
         }
 
         private void Initialize()

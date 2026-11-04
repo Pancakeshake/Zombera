@@ -82,6 +82,7 @@ Shader "Zombera/Water/URP Water"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "ZomberaWaterWaves.hlsl"
+            #include "ZomberaWaterRipples.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _ShallowColor;
@@ -230,6 +231,9 @@ Shader "Zombera/Water/URP Water"
                 // and what the absorption tint is measured against. At the Low tier the offset is skipped entirely,
                 // because the depth read is the expensive part of this pass.
                 int tier = (int)round(_QualityTier);
+                // The tier gate is inside the ripple entry point's caller rather than in the shader variant, so the
+                // low tier keeps its exact previous arithmetic and no material property or SRP-batcher field changes.
+                if (tier >= 1) normalWS = ZomberaApplyRipples(normalWS, worldXZ, viewDistance, time);
                 float sceneDepth = SampleSceneDepth(input.positionCS.xy / _ScreenParams.xy);
                 float sceneEyeDepth = LinearEyeDepth(sceneDepth, _ZBufferParams);
                 float waterEyeDepth = LinearEyeDepth(input.positionCS.z, _ZBufferParams);

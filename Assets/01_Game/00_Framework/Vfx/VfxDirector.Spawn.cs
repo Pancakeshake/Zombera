@@ -9,6 +9,8 @@ namespace Zombera.Vfx.Runtime
         {
             EnsureFrame();
             var surface = _surfaces.Resolve(in impact, out var point, out var normal);
+            if (surface == SurfaceKind.Water)
+                _ripples.Push(point, Time.time, VfxRippleRules.ImpactStrength(impact.Strength01));
             var row = _matrix.Get(surface, impact.Class);
             var normalForRotation = normal.sqrMagnitude > 0.0001f ? normal : Vector3.up;
             var rotation = Quaternion.FromToRotation(Vector3.up, normalForRotation);

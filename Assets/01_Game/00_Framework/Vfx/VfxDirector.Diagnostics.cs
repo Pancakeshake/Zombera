@@ -1,4 +1,6 @@
 // Diagnostics partial: allocation-free counters for the play-mode slot probe.
+using UnityEngine;
+
 namespace Zombera.Vfx.Runtime
 {
     public sealed partial class VfxDirector
@@ -10,6 +12,39 @@ namespace Zombera.Vfx.Runtime
         private long _devTickAllocBytes;
         private int _devPoolGrowths;
         private int _devFootstepsPlayed;
+        private float _devRainOverride = -1f;
+
+        public static float DevRainOverride
+        {
+            get { return _instance != null ? _instance._devRainOverride : -1f; }
+            set
+            {
+                if (_instance != null) _instance._devRainOverride = value;
+            }
+        }
+
+        public static bool DevPushRipple(Vector3 position, float strength)
+        {
+            var director = _instance;
+            if (director == null) return false;
+            director._ripples.Push(position, Time.time, strength);
+            return true;
+        }
+
+        public static void DevClearRipples()
+        {
+            var director = _instance;
+            if (director != null) director._ripples.Clear();
+        }
+
+        public static int DevRippleLiveCount
+        {
+            get
+            {
+                var director = _instance;
+                return director != null ? director._ripples.CountLive(Time.time, VfxRippleRules.Lifetime) : 0;
+            }
+        }
 
         public static long DevTickAllocBytes
         {

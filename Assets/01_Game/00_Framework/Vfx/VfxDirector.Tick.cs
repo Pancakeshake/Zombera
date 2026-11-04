@@ -41,7 +41,13 @@ namespace Zombera.Vfx.Runtime
                 }
             }
 
-            RippleGlobals.Apply(_ripples, Rain, VfxQualityState.QualityTier);
+            var rain = Rain;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // The override belongs to the ripple path only. The surface resolver keeps reading GameEnvironment so a
+            // dev rain setting can never change which footstep or impact effect a surface resolves to.
+            if (_devRainOverride >= 0f) rain = _devRainOverride;
+#endif
+            RippleGlobals.Apply(_ripples, rain, VfxQualityState.QualityTier, Time.time);
         }
 
         /// <summary>Runs the LateUpdate body with a caller-supplied clock and frame number.</summary>

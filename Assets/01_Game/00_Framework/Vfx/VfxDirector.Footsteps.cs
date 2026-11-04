@@ -19,6 +19,9 @@ namespace Zombera.Vfx.Runtime
             _devFootstepsPlayed++;
 #endif
             var surface = ResolveFootstepSurface(position, ground, out var waterDepth);
+            // The ripple is pushed before the key lookup so a missing splash key still leaves a ring on the water.
+            if (surface == SurfaceKind.Water)
+                _ripples.Push(position, Time.time, VfxRippleRules.FootstepStrength(zombie));
             var keyId = VfxFootstepRules.KeyFor(surface, waterDepth);
             if (string.IsNullOrEmpty(keyId)) return;
 

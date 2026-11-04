@@ -54,6 +54,19 @@ namespace Zombera.Vfx.Runtime
             }
         }
 
+        public int CountLive(float now, float lifetime)
+        {
+            var live = 0;
+            for (var i = 0; i < Capacity; i++)
+            {
+                if (_strength[i] <= 0f) continue;
+                var age = now - _startTime[i];
+                if (age >= 0f && age <= lifetime) live++;
+            }
+
+            return live;
+        }
+
         public void Clear()
         {
             for (var i = 0; i < Capacity; i++)
