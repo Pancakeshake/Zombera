@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <AssemblyName>RealNet</AssemblyName>
+    <RootNamespace>RealNet</RootNamespace>
+    <DllDir Condition="'$(DllDir)' == ''">A:\Zombera\tools\offline-world\city-layout\bin\Debug\net10.0</DllDir>
+  </PropertyGroup>
+  <ItemGroup><Compile Include="Program.cs" /></ItemGroup>
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(DllDir)\UnityEngine.CoreModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.TerrainModule"><HintPath>$(DllDir)\UnityEngine.TerrainModule.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(DllDir)\UnityEngine.PhysicsModule.dll</HintPath></Reference>
+    <Reference Include="Zombera.Core"><HintPath>$(DllDir)\Zombera.Core.dll</HintPath></Reference>
+    <Reference Include="Zombera.Gameplay"><HintPath>$(DllDir)\Zombera.Gameplay.dll</HintPath></Reference>
+    <Reference Include="Zombera.World"><HintPath>$(DllDir)\Zombera.World.dll</HintPath></Reference>
+    <Reference Include="Zombera.World.City"><HintPath>$(DllDir)\Zombera.World.City.dll</HintPath></Reference>
+    <Reference Include="CityLayout.Lab"><HintPath>$(DllDir)\CityLayout.Lab.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>

@@ -1,0 +1,445 @@
+diff --git a/Assets/01_Game/02_World/CityPipeline/Roads/Scripts/CityPrefabRoadNetworkBuilder.Region.Build.cs b/Assets/01_Game/02_World/CityPipeline/Roads/Scripts/CityPrefabRoadNetworkBuilder.Region.Build.cs
+index d3bb452..924cf71 100644
+--- a/Assets/01_Game/02_World/CityPipeline/Roads/Scripts/CityPrefabRoadNetworkBuilder.Region.Build.cs
++++ b/Assets/01_Game/02_World/CityPipeline/Roads/Scripts/CityPrefabRoadNetworkBuilder.Region.Build.cs
+@@ -194,7 +194,8 @@ namespace Zombera.World.Roads
+                     "[CityPrefabRoadNetworkBuilder] Highway-city joins: " + highwayJoin.Joins +
+                     " dead end(s) terminated on the city network (max " + highwayJoin.MaxMeters.ToString("F2") +
+                     " m, total " + highwayJoin.TotalMeters.ToString("F2") + " m), " + highwayJoin.Welded +
+-                    " highway-highway end(s) left alone, " + highwayJoin.Unjoined + " unjoined.",
++                    " welded highway end(s) left alone, " + highwayJoin.WeldGroupsMoved +
++                    " welded group(s) moved, " + highwayJoin.Unjoined + " unjoined.",
+                     this);
+             }
+ 
+diff --git a/Assets/01_Game/02_World/CityPipeline/Roads/Scripts/HighwayCityJoinBuilder.Groups.cs b/Assets/01_Game/02_World/CityPipeline/Roads/Scripts/HighwayCityJoinBuilder.Groups.cs
+new file mode 100644
+index 0000000..f6ea75e
+--- /dev/null
++++ b/Assets/01_Game/02_World/CityPipeline/Roads/Scripts/HighwayCityJoinBuilder.Groups.cs
+@@ -0,0 +1,151 @@
++using System.Collections.Generic;
++using UnityEngine;
++
++namespace Zombera.World.Roads
++{
++    /// <summary>
++    ///     Weld-group join pass for <see cref="HighwayCityJoinBuilder" />. A weld group is every highway
++    ///     terminal within <see cref="WeldRadiusMeters" /> of another: the two ends of one chain stop, or one
++    ///     end and the next route segment's start. The group is the unit of the join because moving only one
++    ///     member would tear the weld apart.
++    /// </summary>
++    public static partial class HighwayCityJoinBuilder
++    {
++        private sealed class WeldGroup
++        {
++            public readonly List<int> EndIndices = new();
++            public WeldKind Kind;
++        }
++
++        private sealed class JoinTally
++        {
++            public int Moved;
++            public int Welded;
++            public int Unjoined;
++            public int WeldGroupsMoved;
++            public float MaxMeters;
++            public float TotalMeters;
++
++            public void RecordMove(int terminals, float distance)
++            {
++                Moved += terminals;
++                TotalMeters += distance;
++                if (distance > MaxMeters)
++                    MaxMeters = distance;
++            }
++        }
++
++        private static void ApplyGroups(
++            IReadOnlyList<RoadPolyline> roads,
++            List<HighwayEnd> ends,
++            ref JoinTally tally)
++        {
++            var groups = BuildWeldGroups(ends);
++            for (var g = 0; g < groups.Count; g++)
++                ApplyGroup(roads, ends, groups[g], ref tally);
++        }
++
++        private static void ApplyGroup(
++            IReadOnlyList<RoadPolyline> roads,
++            List<HighwayEnd> ends,
++            WeldGroup group,
++            ref JoinTally tally)
++        {
++            var point = ends[group.EndIndices[0]].Point;
++            if (!TryFindNearestCity(roads, point, out var hit))
++                return;
++
++            if (hit.Distance <= JoinToleranceMeters)
++                return;
++
++            if (group.EndIndices.Count > 1)
++            {
++                ApplyWeldGroup(roads, ends, group, hit, ref tally);
++                return;
++            }
++
++            ApplySingleEnd(roads, ends[group.EndIndices[0]], hit, ref tally);
++        }
++
++        private static void ApplyWeldGroup(
++            IReadOnlyList<RoadPolyline> roads,
++            List<HighwayEnd> ends,
++            WeldGroup group,
++            NearestHit hit,
++            ref JoinTally tally)
++        {
++            if (hit.Distance > WeldGroupJoinMeters)
++            {
++                tally.Welded += group.EndIndices.Count;
++                if (hit.Distance > MaxJoinMeters)
++                    tally.Unjoined += group.EndIndices.Count;
++                return;
++            }
++
++            InsertVertex(roads[hit.RoadIndex], hit.SegmentIndex, hit.Point);
++            for (var i = 0; i < group.EndIndices.Count; i++)
++                SetTerminal(ends[group.EndIndices[i]], hit.Point);
++
++            tally.RecordMove(group.EndIndices.Count, hit.Distance);
++            tally.WeldGroupsMoved++;
++        }
++
++        private static void ApplySingleEnd(
++            IReadOnlyList<RoadPolyline> roads,
++            HighwayEnd end,
++            NearestHit hit,
++            ref JoinTally tally)
++        {
++            if (hit.Distance > MaxJoinMeters)
++            {
++                tally.Unjoined++;
++                return;
++            }
++
++            InsertVertex(roads[hit.RoadIndex], hit.SegmentIndex, hit.Point);
++            SetTerminal(end, hit.Point);
++            tally.RecordMove(1, hit.Distance);
++        }
++
++        private static List<WeldGroup> BuildWeldGroups(List<HighwayEnd> ends)
++        {
++            var groups = new List<WeldGroup>();
++            var assigned = new bool[ends.Count];
++            for (var i = 0; i < ends.Count; i++)
++            {
++                if (assigned[i])
++                    continue;
++
++                var group = new WeldGroup();
++                group.EndIndices.Add(i);
++                assigned[i] = true;
++                for (var cursor = 0; cursor < group.EndIndices.Count; cursor++)
++                    CollectWeldNeighbours(ends, group, assigned, group.EndIndices[cursor]);
++
++                group.Kind = ClassifyWeld(ends, i);
++                groups.Add(group);
++            }
++
++            return groups;
++        }
++
++        private static void CollectWeldNeighbours(
++            List<HighwayEnd> ends,
++            WeldGroup group,
++            bool[] assigned,
++            int source)
++        {
++            var point = ends[source].Point;
++            for (var i = 0; i < ends.Count; i++)
++            {
++                if (assigned[i])
++                    continue;
++                if ((ends[i].Point - point).sqrMagnitude > WeldRadiusMeters * WeldRadiusMeters)
++                    continue;
++
++                assigned[i] = true;
++                group.EndIndices.Add(i);
++            }
++        }
++    }
++}
+diff --git a/Assets/01_Game/02_World/CityPipeline/Roads/Scripts/HighwayCityJoinBuilder.cs b/Assets/01_Game/02_World/CityPipeline/Roads/Scripts/HighwayCityJoinBuilder.cs
+index 6339353..e221d03 100644
+--- a/Assets/01_Game/02_World/CityPipeline/Roads/Scripts/HighwayCityJoinBuilder.cs
++++ b/Assets/01_Game/02_World/CityPipeline/Roads/Scripts/HighwayCityJoinBuilder.cs
+@@ -83,13 +83,13 @@ namespace Zombera.World.Roads
+     ///         new crossing of a lot or water is introduced.
+     ///     </para>
+     ///     <para>
+-    ///         THROUGH WELDS ARE STILL LEFT ALONE; DEAD ENDS ARE NOT. A welded end used to be skipped
+-    ///         before the city search, on the argument that "a highway end near another highway end is a
+-    ///         highway chain junction". That is true only when one segment ENDS and the next STARTS there:
+-    ///         the route continues through the point. At a blunt stop both segments END there (or both
+-    ///         START), the route does not continue, and the two 12 m strips overlap for tens of metres at a
+-    ///         shallow angle instead of meeting a city road. Those shared dead ends now join the city like
+-    ///         any other dead end, and each joined terminal is emitted as a <see cref="HighwayCityJoin" />.
++    ///         A WELD GROUP IS JOINED AS ONE UNIT. A group is every terminal within
++    ///         <see cref="WeldRadiusMeters" /> of another; moving only one of its ends would tear the weld,
++    ///         so all of its terminals snap to the same point on the city road and the city road receives
++    ///         one inserted vertex. A group farther than <see cref="WeldGroupJoinMeters" /> is left exactly
++    ///         as welded and reported, so a genuine open-country highway continuation does not move. This
++    ///         includes a Through chain (one end, one start): it still meets the city at a T, and the
++    ///         measured chain turn is reported by the lab rather than assumed to be harmless.
+     ///     </para>
+     ///     <para>
+     ///         Idempotent by construction: after a join the terminal is exactly on the city polyline, so a
+@@ -112,6 +112,14 @@ namespace Zombera.World.Roads
+         /// </summary>
+         public const float MaxJoinMeters = 250f;
+ 
++        /// <summary>
++        ///     A welded highway group farther than this from a city road is a genuine continuation and is
++        ///     left alone. The measured gap on the five lab seeds is 30.000 m (21 groups) and 30.001 m (one
++        ///     group), with no end between 30.001 m and the 250 m safety cap; 34 m clears the observed value
++        ///     by 4 m without reaching any observed open-country end.
++        /// </summary>
++        public const float WeldGroupJoinMeters = 34f;
++
+         public readonly struct JoinResult
+         {
+             public JoinResult(
+@@ -121,7 +129,8 @@ namespace Zombera.World.Roads
+                 int unjoined,
+                 float maxMeters,
+                 float totalMeters,
+-                IReadOnlyList<HighwayCityJoin> records)
++                IReadOnlyList<HighwayCityJoin> records,
++                int weldGroupsMoved = 0)
+             {
+                 Joins = joins;
+                 Moved = moved;
+@@ -130,6 +139,7 @@ namespace Zombera.World.Roads
+                 MaxMeters = maxMeters;
+                 TotalMeters = totalMeters;
+                 Records = records ?? new List<HighwayCityJoin>(0);
++                WeldGroupsMoved = weldGroupsMoved;
+             }
+ 
+             /// <summary>Every joined highway terminal, including ones already on the city line.</summary>
+@@ -138,10 +148,13 @@ namespace Zombera.World.Roads
+             /// <summary>Terminals this pass actually moved onto the city line.</summary>
+             public int Moved { get; }
+ 
+-            /// <summary>Highway ends skipped because they weld to another highway end as a THROUGH chain.</summary>
++            /// <summary>
++            ///     Welded highway ends left alone because their group is beyond
++            ///     <see cref="WeldGroupJoinMeters" />, or because no city road was found.
++            /// </summary>
+             public int Welded { get; }
+ 
+-            /// <summary>Dead ends with no city road within <see cref="MaxJoinMeters" />.</summary>
++            /// <summary>Highway ends with no city road within <see cref="MaxJoinMeters" />.</summary>
+             public int Unjoined { get; }
+ 
+             public float MaxMeters { get; }
+@@ -149,6 +162,9 @@ namespace Zombera.World.Roads
+             public float TotalMeters { get; }
+ 
+             public IReadOnlyList<HighwayCityJoin> Records { get; }
++
++            /// <summary>Welded groups this pass moved as one unit.</summary>
++            public int WeldGroupsMoved { get; }
+         }
+ 
+         private readonly struct NearestHit
+@@ -204,52 +220,19 @@ namespace Zombera.World.Roads
+             if (ends.Count == 0 || cityCount == 0)
+                 return default;
+ 
+-            var moved = 0;
+-            var welded = 0;
+-            var unjoined = 0;
+-            var maxMeters = 0f;
+-            var totalMeters = 0f;
+-
+-            for (var e = 0; e < ends.Count; e++)
+-            {
+-                var end = ends[e];
+-                var weld = ClassifyWeld(ends, e);
+-                if (weld == WeldKind.Through)
+-                {
+-                    welded++;
+-                    continue;
+-                }
+-
+-                if (!TryFindNearestCity(roads, end.Point, out var hit))
+-                    continue;
+-
+-                if (hit.Distance > MaxJoinMeters)
+-                {
+-                    unjoined++;
+-                    continue;
+-                }
+-
+-                // Snap even an end already inside the tolerance: the join must be an exact shared vertex
+-                // for the plan and the cutter, and the move is at most JoinToleranceMeters.
+-                if (hit.Distance > 1e-4f)
+-                {
+-                    InsertVertex(roads[hit.RoadIndex], hit.SegmentIndex, hit.Point);
+-                    SetTerminal(end, hit.Point);
+-                    moved++;
+-                    totalMeters += hit.Distance;
+-                    if (hit.Distance > maxMeters)
+-                        maxMeters = hit.Distance;
+-                }
+-            }
++            var tally = new JoinTally();
++            ApplyGroups(roads, ends, ref tally);
+ 
+             var records = CollectJoins(roads);
+-            return new JoinResult(records.Count, moved, welded, unjoined, maxMeters, totalMeters, records);
++            return new JoinResult(records.Count, tally.Moved, tally.Welded, tally.Unjoined,
++                tally.MaxMeters, tally.TotalMeters, records, tally.WeldGroupsMoved);
+         }
+ 
+         /// <summary>
+-        ///     The joins the current geometry already expresses. Idempotent: a highway dead end within
++        ///     The joins the current geometry already expresses. Idempotent: a highway terminal within
+         ///     <see cref="JoinToleranceMeters" /> of a city road is a join, whether this pass moved it or a
+-        ///     previous build did. Through-welded highway chains are not joins.
++        ///     previous build did. A joined weld group contributes one record per terminal, including a
++        ///     Through chain whose two segments now meet the city at the same shared vertex.
+         /// </summary>
+         public static List<HighwayCityJoin> CollectJoins(IReadOnlyList<RoadPolyline> roads)
+         {
+@@ -260,9 +243,6 @@ namespace Zombera.World.Roads
+ 
+             for (var e = 0; e < ends.Count; e++)
+             {
+-                if (ClassifyWeld(ends, e) == WeldKind.Through)
+-                    continue;
+-
+                 var end = ends[e];
+                 if (!TryFindNearestCity(roads, end.Point, out var hit))
+                     continue;
+diff --git a/Assets/Tests/EditMode/Traffic/HighwayCityJoinBuilderWeldTests.cs b/Assets/Tests/EditMode/Traffic/HighwayCityJoinBuilderWeldTests.cs
+new file mode 100644
+index 0000000..19ab412
+--- /dev/null
++++ b/Assets/Tests/EditMode/Traffic/HighwayCityJoinBuilderWeldTests.cs
+@@ -0,0 +1,114 @@
++using NUnit.Framework;
++using UnityEngine;
++using Zombera.World.Roads;
++
++namespace Zombera.Tests.Traffic
++{
++    /// <summary>
++    ///     Pins the weld-group contract: a group inside <see cref="HighwayCityJoinBuilder.WeldGroupJoinMeters" />
++    ///     moves as one unit, a group beyond it stays untouched, a lone terminal keeps the old single-end
++    ///     behaviour, and a second pass changes nothing.
++    /// </summary>
++    [TestFixture]
++    public sealed class HighwayCityJoinBuilderWeldTests
++    {
++        private const float LimitMeters = HighwayCityJoinBuilder.WeldGroupJoinMeters;
++
++        [Test]
++        public void WeldGroup_InsideLimit_JoinsAllEndsToTheSameCityVertex()
++        {
++            var network = BuildWeldGroup(30f);
++            var city = City(network);
++            var incoming = HighwayIncoming(network);
++            var outgoing = HighwayOutgoing(network);
++
++            var result = HighwayCityJoinBuilder.Apply(network);
++
++            Assert.AreEqual(1, result.WeldGroupsMoved);
++            Assert.AreEqual(2, result.Moved);
++            Assert.AreEqual(new Vector2(40f, 0f), incoming.pointsXZ[^1]);
++            Assert.AreEqual(new Vector2(40f, 0f), outgoing.pointsXZ[0]);
++            Assert.AreEqual(3, city.pointsXZ.Count);
++            Assert.IsTrue(city.pointsXZ.Contains(new Vector2(40f, 0f)));
++        }
++
++        [Test]
++        public void WeldGroup_BeyondLimit_IsLeftUntouched()
++        {
++            var network = BuildWeldGroup(LimitMeters + 6f);
++            var incoming = HighwayIncoming(network);
++            var outgoing = HighwayOutgoing(network);
++
++            var result = HighwayCityJoinBuilder.Apply(network);
++
++            Assert.AreEqual(0, result.WeldGroupsMoved);
++            Assert.AreEqual(0, result.Moved);
++            Assert.AreEqual(2, result.Welded);
++            Assert.AreEqual(new Vector2(40f, LimitMeters + 6f), incoming.pointsXZ[^1]);
++            Assert.AreEqual(new Vector2(40f, LimitMeters + 6f), outgoing.pointsXZ[0]);
++            Assert.AreEqual(2, City(network).pointsXZ.Count);
++        }
++
++        [Test]
++        public void SingleTerminal_KeepsItsExistingJoinBehaviour()
++        {
++            var network = new RoadNetworkRuntime(7);
++            var city = Road(100, RoadClass.Arterial, new Vector2(0f, 0f), new Vector2(100f, 0f));
++            var highway = Road(200, RoadClass.Highway, new Vector2(40f, 330f), new Vector2(40f, 30f));
++            network.AddRoad(city);
++            network.AddRoad(highway);
++
++            var result = HighwayCityJoinBuilder.Apply(network);
++
++            Assert.AreEqual(0, result.WeldGroupsMoved);
++            Assert.AreEqual(1, result.Moved);
++            Assert.AreEqual(new Vector2(40f, 0f), highway.pointsXZ[^1]);
++            Assert.AreEqual(3, city.pointsXZ.Count);
++        }
++
++        [Test]
++        public void SecondPass_DoesNothing()
++        {
++            var network = BuildWeldGroup(30f);
++            var city = City(network);
++            HighwayCityJoinBuilder.Apply(network);
++            var vertexCount = city.pointsXZ.Count;
++
++            var second = HighwayCityJoinBuilder.Apply(network);
++
++            Assert.AreEqual(0, second.Moved);
++            Assert.AreEqual(0, second.WeldGroupsMoved);
++            Assert.AreEqual(vertexCount, city.pointsXZ.Count);
++            Assert.AreEqual(new Vector2(40f, 0f), HighwayIncoming(network).pointsXZ[^1]);
++            Assert.AreEqual(new Vector2(40f, 0f), HighwayOutgoing(network).pointsXZ[0]);
++        }
++
++        private static RoadNetworkRuntime BuildWeldGroup(float height)
++        {
++            var network = new RoadNetworkRuntime(7);
++            var city = Road(100, RoadClass.Arterial, new Vector2(0f, 0f), new Vector2(100f, 0f));
++            var first = Road(200, RoadClass.Highway, new Vector2(40f, height + 300f), new Vector2(40f, height));
++            var second = Road(201, RoadClass.Highway, new Vector2(40f, height), new Vector2(40f, height - 300f));
++            network.AddRoad(city);
++            network.AddRoad(first);
++            network.AddRoad(second);
++            return network;
++        }
++
++        private static RoadPolyline City(RoadNetworkRuntime network) =>
++            network.Roads[0];
++
++        private static RoadPolyline HighwayIncoming(RoadNetworkRuntime network) =>
++            network.Roads[1];
++
++        private static RoadPolyline HighwayOutgoing(RoadNetworkRuntime network) =>
++            network.Roads[2];
++
++        private static RoadPolyline Road(int id, RoadClass roadClass, params Vector2[] points)
++        {
++            var road = new RoadPolyline { id = id, roadClass = roadClass, widthMeters = 12f };
++            road.pointsXZ.AddRange(points);
++            return road;
++        }
++    }
++}

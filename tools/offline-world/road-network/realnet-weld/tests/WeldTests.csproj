@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>WeldTests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="HighwayCityJoinBuilderWeldTests.cs" />
+    <Compile Include="Runner.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="nunit.framework"><HintPath>A:\Zombera\tools\offline-world\city-layout\bin\Debug\net10.0\nunit.framework.dll</HintPath></Reference>
+    <Reference Include="nunitlite"><HintPath>A:\Zombera\tools\offline-world\city-layout\bin\Debug\net10.0\nunitlite.dll</HintPath></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>A:\ZomberaTemp\rn06\build\lib\UnityEngine.CoreModule.dll</HintPath></Reference>
+    <Reference Include="Zombera.World.City"><HintPath>A:\ZomberaTemp\rn06\lib-under-test\Zombera.World.City.dll</HintPath></Reference>
+    <Reference Include="Zombera.World"><HintPath>A:\ZomberaTemp\rn06\build\lib\Zombera.World.dll</HintPath></Reference>
+    <Reference Include="Zombera.Core"><HintPath>A:\ZomberaTemp\rn06\build\lib\Zombera.Core.dll</HintPath></Reference>
+  </ItemGroup>
+</Project>
