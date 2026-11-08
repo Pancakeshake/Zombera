@@ -189,7 +189,7 @@ function Invoke-OrchServeRequest {
     # SAFETY 3: only this fixed name is read. Any command/path fields in the body are
     # ignored: they are never inspected, joined, or passed to a shell.
     $action = [string]$body.action
-    if ($action -notin @('pause', 'resume', 'dispatch', 'retry', 'refresh', 'decide-answer')) {
+    if ($action -notin @('pause', 'resume', 'dispatch', 'retry', 'refresh', 'decide-answer', 'chat-ask-answer')) {
         Write-OrchServeJson $Context 400 ([ordered]@{ ok = $false; error = "unknown action '$action'" })
         return
     }

@@ -7,6 +7,11 @@ function Invoke-OrchDispatch {
         if (-not (Test-Path function:Invoke-OrchChatPostCommand)) { . (Join-Path $PSScriptRoot 'OrchChatPost.ps1') }
         return (Invoke-OrchChatPostCommand -Tokens $Tokens -Root $Root)
     }
+    # shortcut: `orch chat ask` is this command, so a thread literally named "ask" is unreachable that way.
+    if ($Noun -eq 'chat' -and $Verb -eq 'ask') {
+        if (-not (Test-Path function:Invoke-OrchChatAskCommand)) { . (Join-Path $PSScriptRoot 'OrchChatAsk.ps1') }
+        return (Invoke-OrchChatAskCommand -Tokens $Tokens -Root $Root -Actor $Actor)
+    }
     if ($Noun -eq 'manager') { return (Invoke-OrchManagerCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'review') { return (Invoke-OrchReviewCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'lab') { return (Invoke-OrchLabCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
