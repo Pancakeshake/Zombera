@@ -298,7 +298,7 @@ namespace Zombera.Editor
                     var cut = levelPlan.CutSegments[i];
                     PlacePerimeterWallSegment(context, wallsParent, stairsParent, levelPlan.Level,
                         new PlannedPerimeterSegment(cut.Segment, 1000 + i, cut.IsDoor, cut.IsWindow,
-                            isVehicleDoor: cut.IsVehicleDoor), null); // large-program dispatch
+                            isVehicleDoor: cut.IsVehicleDoor, isOpenEdge: cut.IsOpenEdge), null); // large-program dispatch
                 }
             }
         }
@@ -357,7 +357,7 @@ namespace Zombera.Editor
             var runStart = -1;
             for (var i = sideStart; i < sideEnd; i++)
             {
-                var isGlass = !levelPlan.Segments[i].IsDoor;
+                var isGlass = !levelPlan.Segments[i].IsDoor && !levelPlan.Segments[i].IsOpenEdge;
                 if (isGlass && runStart < 0)
                     runStart = i;
 
@@ -422,9 +422,11 @@ namespace Zombera.Editor
             GameObject glassOverride)
         {
             var isVehicleDoor = plannedSegment.IsVehicleDoor;
-            var prefab = isVehicleDoor
-                ? context.Settings.ExteriorVehicleDoorPrefab != null ? context.Settings.ExteriorVehicleDoorPrefab : context.Prefabs.Doorway
-                : glassOverride != null ? glassOverride : ResolvePerimeterWallPrefab(context, plannedSegment);
+            var prefab = plannedSegment.IsOpenEdge
+                ? context.Settings.ExteriorOpenEdgePrefab
+                : isVehicleDoor
+                    ? context.Settings.ExteriorVehicleDoorPrefab != null ? context.Settings.ExteriorVehicleDoorPrefab : context.Prefabs.Doorway
+                    : glassOverride != null ? glassOverride : ResolvePerimeterWallPrefab(context, plannedSegment);
             if (prefab == null)
                 return;
 
@@ -489,13 +491,14 @@ namespace Zombera.Editor
 
                 foreach (var seg in levelPlan.Segments)
                 {
-                    if (seg.IsNoWall) continue; // cutout
+                    if (seg.IsNoWall || seg.IsOpenEdge) continue; // cutout or open edge: no wall to stand on
                     PlaceParapetPiece(wallsParent, prefs.Wall, config, topLevel, seg.Segment, seg.SegmentIndex);
                 }
 
                 for (var i = 0; i < levelPlan.CutSegments.Count; i++) // cutout
-                    PlaceParapetPiece(wallsParent, prefs.Wall, config, topLevel,
-                        levelPlan.CutSegments[i].Segment, 1000 + i);
+                    if (!levelPlan.CutSegments[i].IsOpenEdge) // no wall under the parapet
+                        PlaceParapetPiece(wallsParent, prefs.Wall, config, topLevel,
+                            levelPlan.CutSegments[i].Segment, 1000 + i);
                 break;
             }
         }

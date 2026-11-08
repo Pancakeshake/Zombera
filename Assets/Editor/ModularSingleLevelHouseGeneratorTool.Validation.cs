@@ -160,6 +160,7 @@ namespace Zombera.Editor
                 RoofPrefab = source.RoofPrefab,
                 ExteriorDoorPrefab = source.ExteriorDoorPrefab,
                 ExteriorVehicleDoorPrefab = source.ExteriorVehicleDoorPrefab,
+                ExteriorOpenEdgePrefab = source.ExteriorOpenEdgePrefab,
                 InteriorDoorPrefab = source.InteriorDoorPrefab,
 
                 // Both were dropped here, and the omission was invisible from the window: the window

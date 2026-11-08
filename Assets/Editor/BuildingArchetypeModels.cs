@@ -128,7 +128,43 @@ namespace Zombera.Editor
         Booking = 41,
 
         /// <summary>Custody or public interview room.</summary>
-        Interview = 42 // police-station dispatch
+        Interview = 42, // police-station dispatch
+
+        /// <summary>Teaching room: desks, board and storage.</summary>
+        Classroom = 43,
+
+        /// <summary>Book stacks and reading area.</summary>
+        Library = 44,
+
+        /// <summary>Shared: any gym, fitness or weights room.</summary>
+        Gym = 45,
+
+        /// <summary>Shared: apparatus hall, ambulance bay or any indoor vehicle bay (Garage stays residential).</summary>
+        VehicleBay = 46,
+
+        /// <summary>Shared: gear room, staff or student lockers.</summary>
+        LockerRoom = 47,
+
+        /// <summary>Shared: cold store, freezer or walk-in.</summary>
+        ColdRoom = 48,
+
+        /// <summary>Shared: any large public circulation or arcade.</summary>
+        Concourse = 49,
+
+        /// <summary>Shared: cinema, school hall or assembly, lecture theatre (prop fallback Chapel).</summary>
+        Auditorium = 50,
+
+        /// <summary>Shared: locked staff-side display (gun rack, ammunition, pharmacy cage, jewellery).</summary>
+        SecureDisplay = 51,
+
+        /// <summary>Shared: factory floor, assembly or packing hall, warehouse racking hall (prop fallback Workshop).</summary>
+        ProductionHall = 52,
+
+        /// <summary>Shared: roofed semi-outdoor stock area inside the footprint (prop fallback Stockroom).</summary>
+        Yard = 53,
+
+        /// <summary>Shared: bank vault, strongroom, safe-deposit or safe room, armoury (prop fallback Evidence).</summary>
+        Vault = 54 // large-building shared block (roomtype-allocation.md)
     }
 
     /// <summary>

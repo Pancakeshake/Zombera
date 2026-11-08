@@ -392,6 +392,8 @@ namespace Zombera.Editor
                 var levelPlan = new LevelWallPlan { Level = level, WallY = wallY };
                 var vehicleDoors = new HashSet<(Vector2Int owned, Vector2Int outside)>(
                     LargeVehicleDoorEdges(plan, context.ActiveTemplate, level));
+                var openEdges = new HashSet<(Vector2Int owned, Vector2Int outside)>(
+                    LargeOpenEdges(plan, context.ActiveTemplate, level));
 
                 for (var i = 0; i < perimeter.Count; i++)
                 {
@@ -416,15 +418,20 @@ namespace Zombera.Editor
                           && context.Settings.WindowChance > 0f
                           && context.Random.Value01() < context.Settings.WindowChance;
                     var isVehicleDoor = isDoor && vehicleDoors.Remove(VehicleDoorEdge(i, levelWidth, levelDepth));
-                    levelPlan.Segments.Add(new PlannedPerimeterSegment(perimeter[i], i, isDoor, isWindow,
-                        isVehicleDoor: isVehicleDoor));
+                    var isOpenEdge = !isDoor && openEdges.Remove(VehicleDoorEdge(i, levelWidth, levelDepth));
+                    levelPlan.Segments.Add(new PlannedPerimeterSegment(perimeter[i], i, isDoor,
+                        isOpenEdge ? false : isWindow, isVehicleDoor: isVehicleDoor, isOpenEdge: isOpenEdge));
                 }
 
-                ApplyCutoutsToLevelWalls(context, levelPlan, levelWidth, levelDepth, vehicleDoors); // cutout
+                ApplyCutoutsToLevelWalls(context, levelPlan, levelWidth, levelDepth, vehicleDoors, openEdges); // cutout
                 foreach (var edge in vehicleDoors)
                     Debug.LogWarning("[Large] dropped L" + level + " vehicle door " + edge.owned.x + "," + edge.owned.y
                                      + " -> " + edge.outside.x + "," + edge.outside.y
                                      + ": not a door on that level.");
+                foreach (var edge in openEdges)
+                    Debug.LogWarning("[Large] dropped L" + level + " open edge " + edge.owned.x + "," + edge.owned.y
+                                     + " -> " + edge.outside.x + "," + edge.outside.y
+                                     + ": not a ring/cut edge, or a door.");
 
                 if (level == 0 && plan.PrimaryDoorSegmentIndex < 0)
                 {
@@ -2183,6 +2190,7 @@ namespace Zombera.Editor
             {
                 ApplyLargeProgramDoors(context, level, rooms, roomAt, planned, doorCells); // large-program dispatch
                 context.Plan.LargeFixtures[level] = PlaceLargeProgramFixtures(context, level, rooms, roomAt); // large-program dispatch
+                context.Plan.LargeLootTags[level] = LargeRoomLootTags(context, level, rooms); // large-program dispatch
             }
 
             // Record what the planner actually produced — position and axis per piece — so a wall found on

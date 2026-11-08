@@ -189,7 +189,8 @@ namespace Zombera.Editor
 
         /// <summary>Suppresses cut-facing ring pieces (draws already spent) and adds the owned/cut seam walls.</summary>
         private static void ApplyCutoutsToLevelWalls(GenerationContext context, LevelWallPlan levelPlan,
-            int width, int depth, HashSet<(Vector2Int owned, Vector2Int outside)> vehicleDoors)
+            int width, int depth, HashSet<(Vector2Int owned, Vector2Int outside)> vehicleDoors,
+            HashSet<(Vector2Int owned, Vector2Int outside)> openEdges)
         {
             var plan = context.Plan;
             var level = levelPlan.Level;
@@ -204,11 +205,12 @@ namespace Zombera.Editor
                     false, false, isNoWall: true);
             }
 
-            AppendCutSeams(context, levelPlan, width, depth, vehicleDoors);
+            AppendCutSeams(context, levelPlan, width, depth, vehicleDoors, openEdges);
         }
 
         private static void AppendCutSeams(GenerationContext context, LevelWallPlan levelPlan, int width, int depth,
-            HashSet<(Vector2Int owned, Vector2Int outside)> vehicleDoors)
+            HashSet<(Vector2Int owned, Vector2Int outside)> vehicleDoors,
+            HashSet<(Vector2Int owned, Vector2Int outside)> openEdges)
         {
             var plan = context.Plan;
             var level = levelPlan.Level;
@@ -219,8 +221,8 @@ namespace Zombera.Editor
             for (var x = 0; x < width; x++)
             for (var z = 0; z < depth; z++)
             {
-                if (x + 1 < width) AddCutSeamIfNeeded(context, levelPlan, level, wallY, x, z, x + 1, z, pendingDoors, vehicleDoors);
-                if (z + 1 < depth) AddCutSeamIfNeeded(context, levelPlan, level, wallY, x, z, x, z + 1, pendingDoors, vehicleDoors);
+                if (x + 1 < width) AddCutSeamIfNeeded(context, levelPlan, level, wallY, x, z, x + 1, z, pendingDoors, vehicleDoors, openEdges);
+                if (z + 1 < depth) AddCutSeamIfNeeded(context, levelPlan, level, wallY, x, z, x, z + 1, pendingDoors, vehicleDoors, openEdges);
             }
 
             foreach (var (owned, cut) in pendingDoors)
@@ -231,7 +233,8 @@ namespace Zombera.Editor
         private static void AddCutSeamIfNeeded(GenerationContext context, LevelWallPlan levelPlan, int level,
             float wallY, int ax, int az, int bx, int bz,
             HashSet<(Vector2Int owned, Vector2Int cut)> pendingDoors,
-            HashSet<(Vector2Int owned, Vector2Int outside)> vehicleDoors)
+            HashSet<(Vector2Int owned, Vector2Int outside)> vehicleDoors,
+            HashSet<(Vector2Int owned, Vector2Int outside)> openEdges)
         {
             var plan = context.Plan;
             var aCut = IsCut(plan, level, ax, az);
@@ -247,6 +250,7 @@ namespace Zombera.Editor
             var isDoor = pendingDoors.Remove((new Vector2Int(owned.Item1, owned.Item2),
                 new Vector2Int(cut.Item1, cut.Item2)));
             var isVehicleDoor = false;
+            var isOpenEdge = false;
             if (isDoor)
             {
                 isWindow = false;
@@ -255,9 +259,13 @@ namespace Zombera.Editor
                 isVehicleDoor = vehicleDoors.Remove((new Vector2Int(owned.Item1, owned.Item2),
                     new Vector2Int(cut.Item1, cut.Item2)));
             }
+            else
+                isOpenEdge = openEdges.Remove((new Vector2Int(owned.Item1, owned.Item2),
+                    new Vector2Int(cut.Item1, cut.Item2)));
 
             levelPlan.CutSegments.Add(new PlannedCutSegment(
-                BuildCutWall(owned, cut, wallY), owned, cut, isWindow, isDoor, isVehicleDoor));
+                BuildCutWall(owned, cut, wallY), owned, cut, isOpenEdge ? false : isWindow, isDoor,
+                isVehicleDoor, isOpenEdge));
         }
 
         /// <summary>Seam wall positioned and faced like a ring wall: forward points into the owned cell.</summary>
@@ -355,9 +363,11 @@ namespace Zombera.Editor
             public readonly bool IsDoor;
             /// <summary>An existing cut door marked as a vehicle door; the door count and draw are unchanged.</summary>
             public readonly bool IsVehicleDoor;
+            /// <summary>No solid wall on this owned/cut edge; the seam and its draw are unchanged.</summary>
+            public readonly bool IsOpenEdge;
 
             public PlannedCutSegment(WallSegment segment, (int ix, int iz) owned, (int ix, int iz) cut,
-                bool isWindow, bool isDoor, bool isVehicleDoor = false)
+                bool isWindow, bool isDoor, bool isVehicleDoor = false, bool isOpenEdge = false)
             {
                 Segment = segment;
                 Owned = owned;
@@ -365,6 +375,7 @@ namespace Zombera.Editor
                 IsWindow = isWindow;
                 IsDoor = isDoor;
                 IsVehicleDoor = isVehicleDoor;
+                IsOpenEdge = isOpenEdge;
             }
         }
     }

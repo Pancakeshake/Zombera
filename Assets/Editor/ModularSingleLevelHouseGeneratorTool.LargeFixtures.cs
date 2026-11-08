@@ -131,6 +131,7 @@ namespace Zombera.Editor
             for (var z = fixture.Cells.y; z < fixture.Cells.y + fixture.Cells.height; z++)
             {
                 var go = PrefabUtility.InstantiatePrefab(prefab, parent) as GameObject;
+                if (go == null) continue;
                 go.transform.localPosition = new Vector3(x * CellSize + origin.x + offset.x, floorY,
                     z * CellSize + origin.z + offset.z);
                 go.transform.localRotation = rotation;

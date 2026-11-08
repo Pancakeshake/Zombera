@@ -266,9 +266,11 @@ namespace Zombera.Editor
             public readonly bool IsNoWall;
             /// <summary>An existing ring door marked as a vehicle door; the door count and draw are unchanged.</summary>
             public readonly bool IsVehicleDoor;
+            /// <summary>No solid wall on this ring edge; the ring index and its draw are unchanged.</summary>
+            public readonly bool IsOpenEdge;
 
             public PlannedPerimeterSegment(WallSegment segment, int segmentIndex, bool isDoor, bool isWindow,
-                bool isNoWall = false, bool isVehicleDoor = false)
+                bool isNoWall = false, bool isVehicleDoor = false, bool isOpenEdge = false)
             {
                 Segment = segment;
                 SegmentIndex = segmentIndex;
@@ -276,6 +278,7 @@ namespace Zombera.Editor
                 IsWindow = isWindow;
                 IsNoWall = isNoWall;
                 IsVehicleDoor = isVehicleDoor;
+                IsOpenEdge = isOpenEdge;
             }
         }
 
@@ -389,6 +392,8 @@ namespace Zombera.Editor
             internal List<(int Level, RectInt Rect)> FootprintCutoutOverride;
             /// <summary>Large-program fixtures per level; empty unless a type or lab dispatcher returns some.</summary>
             internal Dictionary<int, List<LargeFixture>> LargeFixtures = new();
+            // read by the loot system (planned); the lab writes it to plan-json
+            internal Dictionary<int, Dictionary<int, string>> LargeLootTags = new();
             internal StairTransition[] StairTransitions = Array.Empty<StairTransition>();
             internal HashSet<FloorCell> SkipUpperLandingFloors = new();
             internal HashSet<int> GroundDoorIndices = s_EmptyIntSet;
