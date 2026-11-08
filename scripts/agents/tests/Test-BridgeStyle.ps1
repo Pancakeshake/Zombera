@@ -30,6 +30,9 @@ $labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd(
 $testState = Join-Path $labRoot 'test-state'
 $root = Join-Path $testState ('bridge-style-test-' + $PID)
 $null = New-Item -ItemType Directory -Path $root -Force
+# Fake runs must not append to the lab's shared prompt-budget ledger.
+$script:previousPromptLedger = $env:ORCH_BRIDGE_PROMPT_LEDGER
+$env:ORCH_BRIDGE_PROMPT_LEDGER = Join-Path $testState ('bridge-style-prompt-budget-' + $PID + '.ndjson')
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $script:failures = 0
 $script:passes = 0
@@ -275,6 +278,8 @@ try {
     }
 }
 finally {
+    if ($null -eq $script:previousPromptLedger) { Remove-Item -Path Env:\ORCH_BRIDGE_PROMPT_LEDGER -ErrorAction SilentlyContinue }
+    else { $env:ORCH_BRIDGE_PROMPT_LEDGER = $script:previousPromptLedger }
     if ($script:failures -gt 0) { Write-Host "`nEvidence kept in $root" }
 }
 

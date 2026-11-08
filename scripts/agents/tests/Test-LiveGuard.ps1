@@ -32,6 +32,9 @@ $env:ORCH_TEST_DEFAULT_ROOT = $script:testDefaultRoot
 # A default SigMap now runs per brief; point the hook at a missing fixture so no test reaches the real one.
 $script:previousTestSigmap = $env:ORCH_TEST_SIGMAP
 $env:ORCH_TEST_SIGMAP = Join-Path $labTestState ('live-guard-no-sigmap-' + $PID + '.ps1')
+# Fake runs must not append to the lab's shared prompt-budget ledger.
+$script:previousPromptLedger = $env:ORCH_BRIDGE_PROMPT_LEDGER
+$env:ORCH_BRIDGE_PROMPT_LEDGER = Join-Path $labTestState ('live-guard-prompt-budget-' + $PID + '.ndjson')
 # An older bridge without -Live gets nothing extra.
 $live = @(if ((Get-Command $bridge).Parameters.ContainsKey('Live')) { '-Live' })
 $null = New-Item -ItemType Directory -Path $root -Force
@@ -438,6 +441,8 @@ finally {
     else { $env:ORCH_TEST_DEFAULT_ROOT = $script:previousDefaultRoot }
     if ($null -eq $script:previousTestSigmap) { Remove-Item -Path Env:\ORCH_TEST_SIGMAP -ErrorAction SilentlyContinue }
     else { $env:ORCH_TEST_SIGMAP = $script:previousTestSigmap }
+    if ($null -eq $script:previousPromptLedger) { Remove-Item -Path Env:\ORCH_BRIDGE_PROMPT_LEDGER -ErrorAction SilentlyContinue }
+    else { $env:ORCH_BRIDGE_PROMPT_LEDGER = $script:previousPromptLedger }
 }
 
 Write-Host ''
