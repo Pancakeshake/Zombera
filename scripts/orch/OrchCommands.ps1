@@ -171,6 +171,9 @@ function Invoke-QueueRelease {
     $result = Require-OrchValue (Require-OrchOpt $Parsed 'result') '-Result'
     $note = Get-OrchOpt $Parsed 'note'
     if ($result -notin @('pass', 'fail')) { Throw-Orch 3 'usage: -Result must be pass|fail' }
+    # The editor reset runs before the mutation takes the lock, and only for the holder.
+    $mcpNote = $null; $holding = Get-OrchBooking (Get-OrchReadState $Root).State $id
+    if ($null -ne $holding -and [string]$holding.state -eq 'holding' -and [string]$holding.holder -ceq $Actor -and (Test-Path function:Invoke-OrchMcpReleaseHook)) { $mcpNote = Invoke-OrchMcpReleaseHook -Slot $id -Root $Root -Actor $Actor -UnityExe (Get-OrchOpt $Parsed 'unityexe') }
     $r = Invoke-OrchMutation -Root $Root -Actor $Actor -Build {
         param($state, $events)
         $b = Get-OrchBooking $state $id
@@ -178,7 +181,9 @@ function Invoke-QueueRelease {
         if ([string]$b.holder -cne $Actor) { Throw-Orch 2 'refused: only the current holder may release' }
         return [ordered]@{ cmd = 'queue.release'; id = $id; result = $result; note = $note }
     }
-    return (New-OrchOutput "released $id result=$result" $r.Event)
+    $text = "released $id result=$result"
+    if ($mcpNote) { $text += "`n$mcpNote" }
+    return (New-OrchOutput $text $r.Event)
 }
 
 function Invoke-QueueCancel {

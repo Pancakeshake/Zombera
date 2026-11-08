@@ -17,6 +17,7 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } 
 . (Join-Path $PSScriptRoot 'OrchDispatch.ps1')
 . (Join-Path $PSScriptRoot 'OrchMailCommand.ps1')
 . (Join-Path $PSScriptRoot 'OrchGateCommands.ps1')
+. (Join-Path $PSScriptRoot 'OrchMcp.ps1')
 . (Join-Path $PSScriptRoot 'OrchPreflight.ps1')
 . (Join-Path $PSScriptRoot 'OrchSigmap.ps1')
 . (Join-Path $PSScriptRoot 'OrchLintEditorCalls.ps1')
