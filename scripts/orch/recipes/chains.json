@@ -1,0 +1,32 @@
+{
+  "schema": "orch.recipe.chains/1",
+  "version": "chains-v1",
+  "chains": [
+    {
+      "id": "unity.quick-health",
+      "title": "Quick Unity health: editor state, compile check, console delta",
+      "steps": [
+        { "recipe": "unity.editor-state", "params": {}, "as": "state", "onFail": "stop" },
+        { "recipe": "unity.compile-check", "params": {}, "as": "compile", "onFail": "stop" },
+        { "recipe": "unity.console-delta", "params": {}, "as": "console", "onFail": "stop" }
+      ]
+    },
+    {
+      "id": "unity.shot-retest",
+      "title": "Screenshot, then retest against the previous successful baseline",
+      "steps": [
+        { "recipe": "unity.screenshot-camera", "params": {}, "as": "now", "onFail": "stop" },
+        { "recipe": "tool.image-diff", "params": { "a": "${baseline.png}", "b": "${now.png}" }, "as": "diff", "onFail": "stop" }
+      ]
+    },
+    {
+      "id": "toolkit.latency",
+      "title": "CLI latency probe across Unity and Blender",
+      "steps": [
+        { "recipe": "unity.eval-ping", "params": {}, "as": "unityPing", "onFail": "stop" },
+        { "recipe": "unity.status", "params": {}, "as": "unityStatus", "onFail": "continue" },
+        { "recipe": "blender.startup-ping", "params": {}, "as": "blenderPing", "onFail": "stop" }
+      ]
+    }
+  ]
+}

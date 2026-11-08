@@ -3,6 +3,60 @@
 # and appends its event with actor=user-dashboard.
 # Windows PowerShell 5.1 only.
 
+if (-not (Get-Command Send-OrchChatMail -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchChatMail.ps1') }
+if (-not (Get-Command Resolve-OrchChatUploadIds -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchChatUploads.ps1') }
+if (-not (Get-Command Resolve-OrchPromptDraft -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchPromptRefinement.ps1') }
+if (-not (Get-Command Invoke-OrchChatSendIdempotent -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchChatSendNonces.ps1') }
+if (-not (Get-Command Invoke-OrchServeChatSend -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchServeChatSendIdempotency.ps1') }
+
+function Get-OrchServeChatSendOptions {
+    param($Body, [string] $Root)
+    $profileId = ''
+    if ($null -ne $Body.PSObject.Properties['profileId']) { $profileId = [string]$Body.profileId }
+    $profiles = @('gpt6-luna', 'deepseek-flash', 'claude55-opus-high', 'gpt61-sol-high')
+    if (-not [string]::IsNullOrWhiteSpace($profileId) -and $profileId -cnotin $profiles) {
+        Throw-Orch 3 'chat-send: unsupported orchestrator profile'
+    }
+    $workerAuto = $false
+    if ($null -ne $Body.PSObject.Properties['workerAuto']) {
+        if ($Body.workerAuto -isnot [bool]) { Throw-Orch 3 'chat-send: workerAuto must be a boolean' }
+        $workerAuto = [bool]$Body.workerAuto
+    }
+    $workers = @()
+    if ($null -ne $Body.PSObject.Properties['workers']) {
+        $rawWorkers = $Body.workers
+        if ($rawWorkers -isnot [System.Array]) { Throw-Orch 3 'chat-send: workers must be an array' }
+        foreach ($worker in @($rawWorkers)) {
+            $value = ([string]$worker).ToLowerInvariant()
+            if ($value -notin @('local', 'luna', 'sol', 'deepseek')) { Throw-Orch 3 'chat-send: unsupported worker choice' }
+            if ($workers -notcontains $value) { $workers += $value }
+        }
+        if ($workers.Count -gt 4) { Throw-Orch 3 'chat-send: at most four workers may be selected' }
+    }
+    $ids = @()
+    if ($null -ne $Body.PSObject.Properties['attachmentIds']) {
+        if ($Body.attachmentIds -isnot [System.Array]) { Throw-Orch 3 'chat-send: attachmentIds must be an array' }
+        $ids = @($Body.attachmentIds | ForEach-Object { [string]$_ })
+    }
+    $attachments = @(Resolve-OrchChatUploadIds -Root $Root -Ids $ids)
+    $totalBytes = [long]0
+    foreach ($item in $attachments) { $totalBytes += [long]$item.bytes }
+    if ($attachments.Count -gt 4 -or $totalBytes -gt 16MB) { Throw-Orch 3 'chat-send: attachment limit exceeded' }
+    return [pscustomobject]@{ ProfileId = $profileId; WorkerAuto = $workerAuto; Workers = @($workers); Attachments = @($attachments) }
+}
+
+function Get-OrchServeChatReceiptValue {
+    param($Receipt, [string] $Name)
+    if ($null -eq $Receipt) { return '' }
+    if ($Receipt -is [System.Collections.IDictionary]) {
+        if (-not $Receipt.Contains($Name) -or $null -eq $Receipt[$Name]) { return '' }
+        return [string]$Receipt[$Name]
+    }
+    $property = $Receipt.PSObject.Properties[$Name]
+    if ($null -eq $property -or $null -eq $property.Value) { return '' }
+    return [string]$property.Value
+}
+
 function New-OrchServeParsed {
     param([string[]] $Positionals = @(), [hashtable] $Options = @{})
     return [pscustomobject]@{ Positionals = @($Positionals); Options = $Options }
@@ -155,12 +209,118 @@ function Invoke-OrchServeRefresh {
         ($now - $script:OrchServeLastRefresh).TotalSeconds -lt 5) {
         return [ordered]@{ ok = $true; action = 'refresh'; result = 'throttled' }
     }
-    $written = Update-OrchServePage $Root
-    $script:OrchServeLastRefresh = $now
-    return [ordered]@{
-        ok = $true; action = 'refresh'; result = 'refreshed'; bytes = $written.Bytes
-        path = $written.Path; generatedUtc = (Get-OrchUtc)
+    if (-not (Get-Command Start-OrchServeRefreshWorker -ErrorAction SilentlyContinue)) {
+        return [ordered]@{ ok = $false; action = 'refresh'; result = 'failed'; message = 'refresh worker is unavailable' }
     }
+    $started = Start-OrchServeRefreshWorker $Root
+    if ($started) {
+        $script:OrchServeLastRefresh = Get-Date
+        return [ordered]@{ ok = $true; action = 'refresh'; result = 'queued' }
+    }
+    $worker = $script:OrchServeRefreshWorker
+    if ($null -ne $worker -and $null -ne $worker.Process) {
+        try { if (-not $worker.Process.HasExited) { return [ordered]@{ ok = $true; action = 'refresh'; result = 'already-running' } } } catch { }
+    }
+    return [ordered]@{ ok = $false; action = 'refresh'; result = 'failed'; message = 'refresh worker could not be started' }
+}
+
+function Test-OrchServeCodexChatTarget {
+    param([string] $Root, [string] $Name)
+    if ($Name -eq 'grandplan') { return $false }
+    if (-not (Get-Command Get-OrchCodexChatLookup -ErrorAction SilentlyContinue)) { return $false }
+    $lookup = Get-OrchCodexChatLookup -Root $Root -Name $Name
+    if (-not [string]::IsNullOrWhiteSpace([string]$lookup.Error)) {
+        Throw-Orch 3 ('chat action: Codex identity unavailable; refusing a generic control: ' + [string]$lookup.Error)
+    }
+    return ($null -ne $lookup.Row)
+}
+
+function Invoke-OrchServeChatSendCore {
+    param($Body, [string] $Root, [string] $ClientSendId = '', [string] $PayloadHash = '',
+        [string] $ServerMessageId = '', [string] $PromptDraft = '')
+    $name = [string]$Body.name
+    Assert-OrchThreadName $name | Out-Null
+    $options = Get-OrchServeChatSendOptions -Body $Body -Root $Root
+    $text = [string]$Body.text
+    if ([string]::IsNullOrWhiteSpace($text) -and $options.Attachments.Count -eq 0) { Throw-Orch 3 'chat-send: text or an image is required' }
+    if ($text.Length -gt 8000) { Throw-Orch 3 'chat-send: text is limited to 8000 characters' }
+    # The Codex row owns a stable address and refuses unsupported controls before any
+    # generic ThreadName/mail path can create a dead address or a Claude-shaped action.
+    if (Test-OrchServeCodexChatTarget $Root $name) {
+        if ($options.Attachments.Count -gt 0 -or -not [string]::IsNullOrWhiteSpace($options.ProfileId) -or $options.WorkerAuto -or $options.Workers.Count -gt 0) {
+            Throw-Orch 3 'chat-send: image and orchestrator options are only available on grandplan'
+        }
+        $sent = Invoke-OrchChatAction -Action 'chat-send' -Body $Body -Root $Root `
+            -ClientSendId $ClientSendId -ClientPayloadHash $PayloadHash -ServerMessageId $ServerMessageId
+        return (New-OrchServeChatSendReceipt -Sent $sent -ClientSendId $ClientSendId -ServerMessageId $ServerMessageId)
+    }
+    $route = [string]$Body.route
+    if ([string]::IsNullOrWhiteSpace($route)) { $route = 'auto' }
+    $route = $route.ToLowerInvariant()
+    if ($route -notin @('auto', 'deepseek', 'claude', 'codex')) { Throw-Orch 3 'chat-send: route must be auto|deepseek|claude|codex' }
+    # Grand Orchestrator keeps the existing thread-turn behaviour. Every other chat is
+    # addressed through its mailbox, with one user.say by actor=user-dashboard.
+    if ($name -ne 'grandplan') {
+        if ($options.Attachments.Count -gt 0 -or -not [string]::IsNullOrWhiteSpace($options.ProfileId) -or $options.WorkerAuto -or $options.Workers.Count -gt 0) {
+            Throw-Orch 3 'chat-send: image and orchestrator options are only available on grandplan'
+        }
+        $sent = Send-OrchChatMail -Root $Root -Name $name -Text $text -ClientSendId $ClientSendId `
+            -ClientPayloadHash $PayloadHash -ServerMessageId $ServerMessageId
+        return (New-OrchServeChatSendReceipt -Sent $sent -ClientSendId $ClientSendId -ServerMessageId $ServerMessageId)
+    }
+    $sendArgs = @{
+        Root = $Root; Name = $name; Text = $text; Route = $route; Actor = 'user-dashboard'
+        ProfileId = $options.ProfileId; WorkerAuto = $options.WorkerAuto
+        Workers = @($options.Workers); Attachments = @($options.Attachments)
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ClientSendId)) {
+        $sendArgs.ClientSendId = $ClientSendId
+        $sendArgs.ClientPayloadHash = $PayloadHash
+        $sendArgs.ServerMessageId = $ServerMessageId
+    }
+    if ($null -ne $Body.PSObject.Properties['promptDraftId'] -and -not [string]::IsNullOrWhiteSpace([string]$Body.promptDraftId)) {
+        $sendArgs.PromptDraft = if (-not [string]::IsNullOrWhiteSpace($PromptDraft)) { $PromptDraft } else { Resolve-OrchPromptDraft -Root $Root -Id ([string]$Body.promptDraftId) -OriginalText $text }
+    }
+    $sent = Send-OrchThreadMessage @sendArgs
+    $status = [string]$sent.status
+    return [ordered]@{
+        ok = [bool]$sent.ok; id = [string]$sent.id
+        status = $status; note = [string]$sent.note; route = [string]$sent.route
+        target = [string]$sent.target
+        requestedProfile = Get-OrchServeChatReceiptValue $sent 'requestedProfile'
+        effectiveProfile = Get-OrchServeChatReceiptValue $sent 'effectiveProfile'
+        routingReason = Get-OrchServeChatReceiptValue $sent 'routingReason'
+    }
+}
+
+function Invoke-OrchServeChatHandoff {
+    param($Body, [string] $Root)
+    $name = [string]$Body.name
+    Assert-OrchThreadName $name | Out-Null
+    if (Test-OrchServeCodexChatTarget $Root $name) {
+        return (Invoke-OrchChatAction -Action 'chat-handoff' -Body $Body -Root $Root)
+    }
+    return (Request-OrchChatHandoff -Root $Root -Name $name)
+}
+
+function Invoke-OrchServeChatPause {
+    param($Body, [string] $Root)
+    $name = [string]$Body.name
+    Assert-OrchThreadName $name | Out-Null
+    if (Test-OrchServeCodexChatTarget $Root $name) {
+        return (Invoke-OrchChatAction -Action 'chat-pause' -Body $Body -Root $Root)
+    }
+    return (Set-OrchChatPause -Root $Root -Name $name -Words ([string]$Body.words))
+}
+
+function Invoke-OrchServeChatResume {
+    param($Body, [string] $Root)
+    $name = [string]$Body.name
+    Assert-OrchThreadName $name | Out-Null
+    if (Test-OrchServeCodexChatTarget $Root $name) {
+        return (Invoke-OrchChatAction -Action 'chat-resume' -Body $Body -Root $Root)
+    }
+    return (Clear-OrchChatPause -Root $Root -Name $name -Words ([string]$Body.words))
 }
 
 function Invoke-OrchServeAction {
@@ -172,9 +332,24 @@ function Invoke-OrchServeAction {
         'pause' { return (Invoke-OrchServePause $Root) }
         'resume' { return (Invoke-OrchServeResume $Root) }
         'dispatch' { return (Invoke-OrchServeDispatch $Body $Root) }
-        'retry' { return (Invoke-OrchServeRetry $Body $Root) }
+        # T18: the chat-reuse dispatcher. These are separate from the GrandPlan inbox.
+        'dispatch-suggest' { return (Invoke-OrchServeDispatchSuggest $Body $Root) }
+        'dispatch-send' { return (Invoke-OrchServeDispatchSend $Body $Root) }
+        'retry' {
+            if ([string]$Body.kind -ceq 'chat-job') {
+                if (-not (Get-Command Invoke-OrchChatJobRetry -ErrorAction SilentlyContinue)) {
+                    . (Join-Path $PSScriptRoot 'OrchChatJobRetry.ps1')
+                }
+                return (Invoke-OrchChatJobRetry -Root $Root -Body $Body)
+            }
+            return (Invoke-OrchServeRetry $Body $Root)
+        }
         'decide-answer' { return (Invoke-OrchServeDecideAnswer $Body $Root) }
         'refresh' { return (Invoke-OrchServeRefresh $Root) }
+        'chat-send' { return (Invoke-OrchServeChatSend $Body $Root) }
+        'chat-handoff' { return (Invoke-OrchServeChatHandoff $Body $Root) }
+        'chat-pause' { return (Invoke-OrchServeChatPause $Body $Root) }
+        'chat-resume' { return (Invoke-OrchServeChatResume $Body $Root) }
         default { Throw-Orch 3 "unknown action '$Action'" }
     }
 }

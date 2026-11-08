@@ -1,0 +1,349 @@
+{
+  "schema": "orch.recipe.catalog/1",
+  "version": 1,
+  "projectPath": "A:\\Zombera",
+  "recipes": [
+    {
+      "id": "unity.editor-version",
+      "title": "Read the running Unity editor version",
+      "kind": "unity",
+      "operation": "editor-version",
+      "validation": "unity.version",
+      "parameters": {},
+      "projectOutputs": [],
+      "outputs": [],
+      "limits": {
+        "timeoutSeconds": 60,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "unity.harness-status",
+      "title": "Observe the play-test harness status",
+      "kind": "unity",
+      "operation": "harness-status",
+      "validation": "unity.harness-status",
+      "parameters": {},
+      "projectOutputs": [],
+      "outputs": [],
+      "limits": {
+        "timeoutSeconds": 60,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "unity.harness-selfcheck",
+      "title": "Run the play-test harness pure-logic self check",
+      "kind": "unity",
+      "operation": "harness-selfcheck",
+      "validation": "unity.harness-selfcheck",
+      "parameters": {},
+      "projectOutputs": [
+        {
+          "path": "A:\\Zombera\\artifacts\\playtest\\selfcheck.txt",
+          "kind": "known-project-artifact"
+        }
+      ],
+      "outputs": [],
+      "limits": {
+        "timeoutSeconds": 120,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "blender.fbx-audit",
+      "title": "Audit retopo FBX exports headlessly",
+      "kind": "blender",
+      "operation": "fbx-audit",
+      "validation": "blender.fbx-audit",
+      "parameters": {
+        "inputDir": {
+          "type": "string",
+          "required": true,
+          "maxLength": 1024
+        },
+        "expectedCount": {
+          "type": "int",
+          "required": false,
+          "min": 1,
+          "max": 200
+        },
+        "expectedFaces": {
+          "type": "int",
+          "required": false,
+          "min": 1,
+          "max": 10000000
+        }
+      },
+      "projectOutputs": [],
+      "outputs": [],
+      "limits": {
+        "timeoutSeconds": 300,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "unity.status",
+      "title": "Read the running editor project, version and ready state",
+      "kind": "unity",
+      "operation": "status",
+      "validation": "unity.status",
+      "parameters": {},
+      "projectOutputs": [],
+      "outputs": [],
+      "limits": {
+        "timeoutSeconds": 60,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "unity.eval-ping",
+      "title": "Latency probe: eval must return 1",
+      "kind": "unity",
+      "operation": "eval-ping",
+      "validation": "unity.eval-ping",
+      "parameters": {},
+      "projectOutputs": [],
+      "outputs": [],
+      "limits": {
+        "timeoutSeconds": 60,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "unity.editor-state",
+      "title": "Read compiling, playing, paused and dirty open-scene count",
+      "kind": "unity",
+      "operation": "editor-state",
+      "validation": "unity.editor-state",
+      "parameters": {},
+      "projectOutputs": [],
+      "outputs": [],
+      "limits": {
+        "timeoutSeconds": 60,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "unity.compile-check",
+      "title": "Compile the in-memory no-op recipe script without loading it",
+      "kind": "unity",
+      "operation": "compile-check",
+      "validation": "unity.compile-check",
+      "parameters": {},
+      "projectOutputs": [],
+      "outputs": [],
+      "limits": {
+        "timeoutSeconds": 120,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "unity.console-delta",
+      "title": "Read new console entries after the persisted cursor",
+      "kind": "unity",
+      "operation": "console-delta",
+      "validation": "unity.console-delta",
+      "parameters": {},
+      "projectOutputs": [],
+      "outputs": [
+        {
+          "name": "counts",
+          "path": "console-delta.json"
+        },
+        {
+          "name": "lines",
+          "path": "console-delta.txt"
+        }
+      ],
+      "limits": {
+        "timeoutSeconds": 120,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "unity.editmode-tests",
+      "title": "Run one filtered EditMode test group without saving scenes",
+      "kind": "unity",
+      "operation": "editmode-tests",
+      "validation": "unity.editmode-tests",
+      "parameters": {
+        "filter": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120
+        }
+      },
+      "projectOutputs": [],
+      "outputs": [
+        {
+          "name": "counts",
+          "path": "editmode-tests.json"
+        },
+        {
+          "name": "lines",
+          "path": "editmode-tests.txt"
+        },
+        {
+          "name": "evalBefore",
+          "path": "eval-before.txt"
+        },
+        {
+          "name": "evalAfter",
+          "path": "eval-after.txt"
+        }
+      ],
+      "limits": {
+        "timeoutSeconds": 900,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "unity.screenshot-camera",
+      "title": "Render a camera to a PNG inside the recipe run directory",
+      "kind": "unity",
+      "operation": "screenshot-camera",
+      "validation": "unity.screenshot-camera",
+      "parameters": {
+        "camera": {
+          "type": "string",
+          "required": false,
+          "maxLength": 80
+        },
+        "width": {
+          "type": "int",
+          "required": false,
+          "min": 64,
+          "max": 2048
+        },
+        "height": {
+          "type": "int",
+          "required": false,
+          "min": 64,
+          "max": 2048
+        },
+        "output": {
+          "type": "string",
+          "required": false,
+          "maxLength": 1024
+        }
+      },
+      "projectOutputs": [],
+      "outputs": [
+        {
+          "name": "png",
+          "path": "screenshot-camera.png"
+        }
+      ],
+      "limits": {
+        "timeoutSeconds": 180,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "unity.screenshot-sceneview",
+      "title": "Render the active Scene View camera to a PNG in the run directory",
+      "kind": "unity",
+      "operation": "screenshot-sceneview",
+      "validation": "unity.screenshot-sceneview",
+      "parameters": {
+        "width": {
+          "type": "int",
+          "required": false,
+          "min": 64,
+          "max": 2048
+        },
+        "height": {
+          "type": "int",
+          "required": false,
+          "min": 64,
+          "max": 2048
+        },
+        "output": {
+          "type": "string",
+          "required": false,
+          "maxLength": 1024
+        }
+      },
+      "projectOutputs": [],
+      "outputs": [
+        {
+          "name": "png",
+          "path": "screenshot-sceneview.png"
+        }
+      ],
+      "limits": {
+        "timeoutSeconds": 180,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "blender.startup-ping",
+      "title": "Headless Blender 5.1 startup marker probe",
+      "kind": "blender",
+      "operation": "startup-ping",
+      "validation": "blender.startup-ping",
+      "parameters": {},
+      "projectOutputs": [],
+      "outputs": [],
+      "limits": {
+        "timeoutSeconds": 120,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "tool.image-diff",
+      "title": "Compare two PNGs in-process and write a red-on-dim diff",
+      "kind": "tool",
+      "operation": "image-diff",
+      "validation": "tool.image-diff",
+      "parameters": {
+        "a": {
+          "type": "string",
+          "required": true,
+          "maxLength": 1024
+        },
+        "b": {
+          "type": "string",
+          "required": true,
+          "maxLength": 1024
+        },
+        "threshold": {
+          "type": "int",
+          "required": false,
+          "min": 0,
+          "max": 255
+        }
+      },
+      "projectOutputs": [],
+      "outputs": [
+        {
+          "name": "png",
+          "path": "image-diff.png"
+        },
+        {
+          "name": "counts",
+          "path": "image-diff.json"
+        }
+      ],
+      "limits": {
+        "timeoutSeconds": 120,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    }
+  ]
+}

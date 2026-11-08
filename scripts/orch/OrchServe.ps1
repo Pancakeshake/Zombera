@@ -1,7 +1,18 @@
 # OrchServe.ps1 - `orch serve`, the local control server for the ORCH / LAB page.
 # Windows PowerShell 5.1 only. It serves the generated page and a small fixed JSON API.
 # SAFETY 1: the only listener prefix is http://127.0.0.1:<port>/ - never +, * or a LAN address.
-# SAFETY 4: this file never starts the editor, kills a process or deletes a file.
+# SAFETY 4: this file never starts the editor or deletes a file. It starts only its own
+# refresh child and stops that child's creation-checked tree with the shared helper.
+if (-not (Get-Command Read-OrchServeStateSnapshot -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'OrchServeSnapshot.ps1')
+}
+if (-not (Get-Command Update-OrchCliHistorySnapshot -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'OrchUsageCliHistory.ps1')
+    . (Join-Path $PSScriptRoot 'OrchCliHistorySnapshot.ps1')
+}
+if (-not (Get-Command Start-OrchOllamaIfDown -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'OrchOllamaStart.ps1')
+}
 
 function New-OrchServeToken {
     $bytes = New-Object byte[] 32
@@ -26,6 +37,171 @@ function Update-OrchServePage {
     $written = Write-OrchUsagePage $Root $totals $now '' 'session'
     Add-OrchUsageLog $Root ('serve page updated bytes=' + [string]$written.Bytes)
     return $written
+}
+
+function New-OrchServePlaceholderPage {
+    param([string] $Token, [int] $Port)
+    $cfg = '<script>window.__ORCH_CTRL__={"token":"' + $Token + '","port":' + [string]$Port + '};</script>'
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>ORCH / LAB - preparing</title>' +
+        $cfg + '</head><body><main><h1>ORCH / LAB</h1><p>Preparing dashboard. Last completed data will appear when available.</p></main></body></html>'
+}
+
+function Update-OrchServeLocalWorkerHealth {
+    param([string] $Root)
+    try {
+        if (-not (Get-Command Get-OrchOllamaStatus -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchOllama.ps1') }
+        $configPath = Join-Path $Root 'usage\ollama-config.json'
+        if (-not [IO.File]::Exists($configPath)) { throw 'verified RX 6600 Ollama config is missing' }
+        $config = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($configPath, [Text.Encoding]::UTF8)) -ErrorAction Stop
+        $backends = @($config.backends)
+        if ($backends.Count -ne 1) { throw 'Ollama config must contain only the RX 6600 backend' }
+        $backend = $backends[0]
+        if ([string]$backend.name -cne 'rx6600' -or [string]$backend.baseUrl -cne 'http://127.0.0.1:11434' -or [string]$backend.gpu -cne 'RX 6600') {
+            throw 'Ollama config does not match the verified RX 6600 loopback backend'
+        }
+        $status = Get-OrchOllamaStatus -Root $Root -Backend 'rx6600'
+        $rows = @($status.backends)
+        if ($rows.Count -ne 1) { throw 'RX 6600 Ollama status did not produce exactly one backend' }
+        $row = $rows[0]
+        if (-not [bool]$status.ok -or -not [bool]$row.ok) {
+            $reason = [string]$row.error
+            if ([string]::IsNullOrWhiteSpace($reason)) { $reason = 'RX 6600 Ollama status is unhealthy' }
+            throw $reason
+        }
+        $hasModel = @($row.models | ForEach-Object { [string]$_.name }) -contains 'qwen2.5-coder:7b'
+        if (-not [bool]$row.ok -or [string]$row.name -cne 'rx6600' -or [string]$row.baseUrl -cne 'http://127.0.0.1:11434' -or
+            [string]$row.gpu -cne 'RX 6600' -or -not $hasModel) {
+            $reason = [string]$row.error
+            if ([string]::IsNullOrWhiteSpace($reason)) { $reason = 'RX 6600 backend did not verify the required local model' }
+            throw $reason
+        }
+        Add-OrchUsageLog $Root ('serve local Ollama status refreshed backend=rx6600 model=qwen2.5-coder:7b checked=' + [string]$row.checkedUtc)
+        return $true
+    } catch {
+        try { Add-OrchUsageLog $Root ('serve local Ollama refresh error ' + $_.Exception.Message) } catch { }
+        return $false
+    }
+}
+
+# Start the local model server when the dashboard is up. The helper never throws into
+# the refresh pass; the 2 s probe inside is the only wait it can add.
+function Invoke-OrchServeOllamaAutostart {
+    param([string] $Root)
+    try {
+        if (-not (Get-Command Start-OrchOllamaIfDown -ErrorAction SilentlyContinue)) { return $null }
+        return (Start-OrchOllamaIfDown -Root $Root)
+    } catch { return $null }
+}
+
+# One refresh child per pass. The HTTP loop only starts/monitors it; no page or chat
+# scan runs inside the acceptance loop.
+function Invoke-OrchServeRefreshOnce {
+    param([string] $Root)
+    $delay = 0
+    if (Get-Command Test-OrchUnderTestState -ErrorAction SilentlyContinue) {
+        if (Test-OrchUnderTestState $Root) {
+            $raw = [string]$env:ORCH_TEST_SERVE_REFRESH_DELAY_MS
+            if (-not [string]::IsNullOrWhiteSpace($raw)) { $null = [int]::TryParse($raw, [ref]$delay) }
+            if ($env:ORCH_TEST_SERVE_REFRESH_FAIL -eq '1') { throw 'serve refresh: fixture failure' }
+        }
+    }
+    if ($delay -gt 0) { Start-Sleep -Milliseconds $delay }
+    # The active server refreshes the paid DeepSeek balance in this background pass, never
+    # in GET / or the browser poll. The updater owns its interval, one-fetch lock and the
+    # 10-second HTTP timeout; a failure is cached honestly and cannot stop the page build.
+    if (Get-Command Update-OrchDeepSeekBalance -ErrorAction SilentlyContinue) {
+        try { $null = Update-OrchDeepSeekBalance -Root $Root }
+        catch { Add-OrchUsageLog $Root ('serve balance refresh error ' + $_.Exception.Message) }
+    }
+    $null = Invoke-OrchServeOllamaAutostart -Root $Root
+    $null = Update-OrchServeLocalWorkerHealth -Root $Root
+    if (Get-Command Update-OrchUsageUnityBestState -ErrorAction SilentlyContinue) { Update-OrchUsageUnityBestState -Root $Root }
+    $written = Update-OrchServePage $Root
+    $actionLock = $null
+    try {
+        $actionLock = Enter-OrchServeActionLock -Root $Root -TimeoutMs 30000
+        Add-OrchUsageLog $Root 'serve action lock held collector'
+        if (Get-Command Test-OrchUnderTestState -ErrorAction SilentlyContinue) {
+            if (Test-OrchUnderTestState $Root -and $env:ORCH_TEST_SERVE_COLLECT_HOLD_MS -match '^\d+$') {
+                Start-Sleep -Milliseconds ([int]$env:ORCH_TEST_SERVE_COLLECT_HOLD_MS)
+            }
+        }
+        try { $null = Collect-OrchThreadRuns $Root } catch { Add-OrchUsageLog $Root ('serve thread collect error ' + $_.Exception.Message) }
+        try { $null = Update-OrchGrandPlanThread $Root } catch { Add-OrchUsageLog $Root ('serve thread grandplan error ' + $_.Exception.Message) }
+    } finally { Exit-OrchServeActionLock $actionLock }
+    try {
+        $historySnapshot = Update-OrchCliHistorySnapshot -Root $Root
+        if (-not $historySnapshot.ok) { Add-OrchUsageLog $Root ('serve CLI history snapshot skipped: ' + [string]$historySnapshot.notice) }
+    } catch { Add-OrchUsageLog $Root 'serve CLI history snapshot skipped: refresh error' }
+    $state = Get-OrchServeState -Root $Root -Fresh
+    if ($null -eq $state -or $null -eq $state.chat) { throw 'serve refresh: no completed chat state' }
+    $path = Write-OrchServeStateSnapshot -Root $Root -State $state
+    Add-OrchUsageLog $Root ('serve snapshot written bytes=' + [string]$written.Bytes)
+    return [pscustomobject]@{ Path = $path; Bytes = [int]$written.Bytes }
+}
+
+function Start-OrchServeRefreshWorker {
+    param([string] $Root)
+    $worker = $script:OrchServeRefreshWorker
+    if ($null -ne $worker -and $null -ne $worker.Process) {
+        try { if (-not $worker.Process.HasExited) { return $false } } catch { }
+        try { $worker.Process.Dispose() } catch { }
+        $script:OrchServeRefreshWorker = $null
+    }
+    $exe = Join-Path $PSHOME 'powershell.exe'
+    $orch = Join-Path $PSScriptRoot 'orch.ps1'
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $exe
+    $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $orch + '" serve -RefreshOnly true -StateRoot "' + $Root + '"'
+    $psi.WorkingDirectory = $PSScriptRoot
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    foreach ($key in [Environment]::GetEnvironmentVariables().Keys) {
+        $psi.EnvironmentVariables[[string]$key] = [string][Environment]::GetEnvironmentVariable([string]$key)
+    }
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    $started = Get-Date
+    try {
+        $null = $proc.Start()
+        $script:OrchServeRefreshWorker = @{ Process = $proc; StartedAt = $started }
+        Add-OrchUsageLog $Root ('serve refresh worker start pid=' + [string]$proc.Id)
+        return $true
+    } catch {
+        try { $proc.Dispose() } catch { }
+        Add-OrchUsageLog $Root ('serve refresh worker start error ' + $_.Exception.Message)
+        return $false
+    }
+}
+
+function Update-OrchServeRefreshWorker {
+    param([string] $Root, [int] $IntervalSeconds)
+    $worker = $script:OrchServeRefreshWorker
+    if ($null -ne $worker -and $null -ne $worker.Process) {
+        $exited = $false
+        try { $exited = $worker.Process.HasExited } catch { $exited = $true }
+        if ($exited) {
+            $code = ''
+            try { $code = [string]$worker.Process.ExitCode } catch { }
+            Add-OrchUsageLog $Root ('serve refresh worker exit=' + $code)
+            try { $worker.Process.Dispose() } catch { }
+            $script:OrchServeRefreshWorker = $null
+            $script:OrchServeRefreshNext = [DateTime]::UtcNow.AddSeconds($IntervalSeconds)
+        }
+    }
+    if ($null -eq $script:OrchServeRefreshWorker -and [DateTime]::UtcNow -ge $script:OrchServeRefreshNext) {
+        $null = Start-OrchServeRefreshWorker $Root
+        $script:OrchServeRefreshNext = [DateTime]::UtcNow.AddSeconds($IntervalSeconds)
+    }
+}
+
+function Stop-OrchServeRefreshWorker {
+    param([string] $Root)
+    $worker = $script:OrchServeRefreshWorker
+    $script:OrchServeRefreshWorker = $null
+    if ($null -eq $worker -or $null -eq $worker.Process) { return }
+    try { if (-not $worker.Process.HasExited) { $null = Stop-OrchProcessTree -RootId $worker.Process.Id -StartedAfter $worker.StartedAt } } catch { Add-OrchUsageLog $Root ('serve refresh worker stop error ' + $_.Exception.Message) }
+    try { $worker.Process.Dispose() } catch { }
 }
 
 function Invoke-OrchServeCommand {
@@ -53,11 +229,22 @@ function Invoke-OrchServeCommand {
             Throw-Orch 3 'usage: -TotalsSeconds must be a positive integer'
         }
     }
+    if ((Get-OrchOpt $parsed 'refreshonly') -eq 'true') {
+        try {
+            $written = Invoke-OrchServeRefreshOnce -Root $Root
+            return (New-OrchOutput ('serve refresh: ' + [string]$written.Bytes + ' bytes') ([ordered]@{ refreshed = $true; bytes = [int]$written.Bytes; path = [string]$written.Path }))
+        } catch {
+            Add-OrchUsageLog $Root ('serve refresh failed ' + $_.Exception.Message)
+            Throw-Orch 1 ('serve refresh failed: ' + $_.Exception.Message)
+        }
+    }
     # A fresh 32-byte hex token for every start. It is written into the served page and
     # required in X-Orch-Token on every POST.
     $script:OrchServeToken = New-OrchServeToken
     $script:OrchServePort = $port
     $script:OrchServeLastRefresh = [DateTime]::MinValue
+    $script:OrchServeRefreshWorker = $null
+    $script:OrchServeRefreshNext = [DateTime]::UtcNow
     $listener = New-OrchServeListener -Port $port
     try {
         try { $listener.Start() }
@@ -65,19 +252,17 @@ function Invoke-OrchServeCommand {
             Throw-Orch 4 ("serve: cannot listen on http://127.0.0.1:$port/ : " + $_.Exception.Message)
         }
         Add-OrchUsageLog $Root "serve start pid=$PID port=$port"
-        $totals = $null
-        try { $totals = Update-OrchUsage $Root } catch { Add-OrchUsageLog $Root ('serve totals error ' + $_.Exception.Message) }
-        if ($null -eq $totals) { $totals = Update-OrchUsage $Root }
-        try {
-            $now = Get-OrchUsageNow $Root $totals 24
-            $null = Write-OrchUsagePage $Root $totals $now '' 'session'
-        } catch { Add-OrchUsageLog $Root ('serve page error ' + $_.Exception.Message) }
-        $nextNow = [DateTime]::UtcNow.AddSeconds($nowSeconds)
-        $nextTotals = [DateTime]::UtcNow.AddSeconds($totalsSeconds)
+        $ollamaStart = Invoke-OrchServeOllamaAutostart -Root $Root
+        if ($null -ne $ollamaStart -and [bool]$ollamaStart.launched) {
+            Add-OrchUsageLog $Root ('serve ollama autostart state=' + [string]$ollamaStart.state + ' ' + [string]$ollamaStart.reason)
+        }
+        # Never build the page/snapshot before accepting requests. The last completed
+        # page/snapshot is served immediately; one worker refreshes in the background.
+        $null = Start-OrchServeRefreshWorker $Root
         $pending = $listener.GetContextAsync()
         while ($true) {
             $saw = $false
-            try { $saw = $pending.Wait(250) }
+            try { $saw = $pending.Wait(100) }
             catch { break }
             if ($saw) {
                 $context = $null
@@ -91,20 +276,11 @@ function Invoke-OrchServeCommand {
                 }
                 $pending = $listener.GetContextAsync()
             }
-            if ([DateTime]::UtcNow -ge $nextTotals) {
-                try { $totals = Update-OrchUsage $Root } catch { Add-OrchUsageLog $Root ('serve totals error ' + $_.Exception.Message) }
-                $nextTotals = [DateTime]::UtcNow.AddSeconds($totalsSeconds)
-            }
-            if ([DateTime]::UtcNow -ge $nextNow) {
-                try {
-                    $now = Get-OrchUsageNow $Root $totals 24
-                    $null = Write-OrchUsagePage $Root $totals $now '' 'session'
-                } catch { Add-OrchUsageLog $Root ('serve page error ' + $_.Exception.Message) }
-                $nextNow = [DateTime]::UtcNow.AddSeconds($nowSeconds)
-            }
+            Update-OrchServeRefreshWorker -Root $Root -IntervalSeconds $nowSeconds
         }
     } finally {
         Add-OrchUsageLog $Root 'serve stop'
+        Stop-OrchServeRefreshWorker $Root
         try { $listener.Stop() } catch { }
         try { $listener.Close() } catch { }
     }

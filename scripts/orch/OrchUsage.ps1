@@ -1,5 +1,11 @@
-# OrchUsage.ps1 - `orch usage`, the HTML page, and the single-instance watcher.
+﻿# OrchUsage.ps1 - `orch usage`, the HTML page, and the single-instance watcher.
 # Windows PowerShell 5.1 only. The watcher never calls an AI service: it only rereads files.
+
+. (Join-Path $PSScriptRoot 'OrchBalance.ps1')
+. (Join-Path $PSScriptRoot 'OrchFx.ps1')
+if (-not (Get-Command Start-OrchOllamaIfDown -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'OrchOllamaStart.ps1')
+}
 
 function Get-OrchUsageFolderShort {
     param([string] $Project)
@@ -135,7 +141,7 @@ function Get-OrchUsageTextReport {
     }
     $suggestions = Get-OrchUsageTimeSuggestions -Root $Root
     $cli = Get-OrchUsageCliView -Records $Totals.cli -Running $Totals.cliRunning -Suggestions $suggestions `
-        -SessionNames $sessionNames -RunLabels $runLabels -NowUtc ([DateTime]::UtcNow)
+        -SessionNames $sessionNames -RunLabels $runLabels -NowUtc ([DateTime]::UtcNow) -Ended $Totals.cliEnded
     foreach ($line in @(Get-OrchUsageCliTextLines $cli)) { $lines += [string]$line }
     if (-not [string]::IsNullOrWhiteSpace([string]$suggestions.Notice)) { $lines += [string]$suggestions.Notice }
     $lines += 'now:'
@@ -237,13 +243,50 @@ function Invoke-OrchUsageWatch {
         $nextNow = [DateTime]::MinValue
         while (-not $stopSeen) {
             if ([IO.File]::Exists($flag)) { $stopSeen = $true; break }
+            # Keep the local model server up while the dashboard runs. The probe is
+            # capped at 2 s and a missing server is launched at most once per 300 s.
+            try {
+                $ollamaAuto = Start-OrchOllamaIfDown -Root $Root
+                if ($null -ne $ollamaAuto -and [bool]$ollamaAuto.launched) {
+                    Add-OrchUsageLog $Root ('ollama autostart state=' + [string]$ollamaAuto.state + ' ' + [string]$ollamaAuto.reason)
+                }
+            } catch { }
+            $totalsMs = 0
             if ([DateTime]::UtcNow -ge $nextTotals) {
+                $totalsClock = [Diagnostics.Stopwatch]::StartNew()
                 $totals = Update-OrchUsage $Root
+                $totalsClock.Stop()
+                $totalsMs = [math]::Round($totalsClock.Elapsed.TotalMilliseconds, 0)
                 $nextTotals = [DateTime]::UtcNow.AddSeconds($TotalsSeconds)
             }
+            # T13a: harvest finished thread runs and keep the GrandPlan thread current.
+            # Each step is independent and logged; neither can stop the watch.
+            try { $null = Collect-OrchThreadRuns $Root } catch { Add-OrchUsageLog $Root ('thread collect error ' + $_.Exception.Message) }
+            try { $null = Update-OrchGrandPlanThread $Root } catch { Add-OrchUsageLog $Root ('thread grandplan error ' + $_.Exception.Message) }
+            # T13k: refresh the DeepSeek balance tile (local state only; never blocks the page).
+            $null = Update-OrchDeepSeekBalance -Root $Root
+            # T22a: classify chats into topics in the watch, never during page render.
+            # A model failure or a slow tick is logged and cannot stop the watch.
+            if (Get-Command Update-OrchChatTopics -ErrorAction SilentlyContinue) {
+                # A test-state watch never talks to the model unless the suite opts in with
+                # a fake seam; the real state root always classifies.
+                $skipTopics = $false
+                if (Get-Command Test-OrchUnderTestState -ErrorAction SilentlyContinue) {
+                    if ((Test-OrchUnderTestState $Root) -and $env:ORCH_TEST_CHAT_TOPICS_WATCH -ne '1') { $skipTopics = $true }
+                }
+                if (-not $skipTopics) {
+                    try { $null = Update-OrchChatTopics -Root $Root -MaxModelCalls 5 -TimeoutSec 15 }
+                    catch { Add-OrchUsageLog $Root ('chat topics error ' + $_.Exception.Message) }
+                }
+            }
+            $null = Update-OrchFxRate -Root $Root
+            $nowClock = [Diagnostics.Stopwatch]::StartNew()
             $now = Get-OrchUsageNow $Root $totals $StoppedHours
+            # T13r: Write-OrchUsagePage also writes usage\live.json (Add-OrchUsageLive).
             $null = Write-OrchUsagePage $Root $totals $now '' 'session'
-            Add-OrchUsageLog $Root "page updated claude=$(@($now.claude).Count) deepseek=$(@($now.deepseek).Count) catchingUp=$($totals.catchingUp)"
+            $nowClock.Stop()
+            $nowMs = [math]::Round($nowClock.Elapsed.TotalMilliseconds, 0)
+            Add-OrchUsageLog $Root "page updated claude=$(@($now.claude).Count) deepseek=$(@($now.deepseek).Count) catchingUp=$($totals.catchingUp) nowMs=$nowMs totalsMs=$totalsMs"
             $nextNow = [DateTime]::UtcNow.AddSeconds($NowSeconds)
             while ([DateTime]::UtcNow -lt $nextNow) {
                 Start-Sleep -Seconds 1
@@ -283,7 +326,7 @@ function Invoke-OrchUsageReport {
         $text = "usage page $($written.Path) bytes=$($written.Bytes)"
         return (New-OrchOutput $text ([ordered]@{
             path = $written.Path; bytes = $written.Bytes; updatedUtc = [string]$totals.updatedUtc
-            catchingUp = [bool]$totals.catchingUp
+            catchingUp = [bool]$totals.catchingUp; fallback = [bool]$written.Fallback
         }))
     }
     $text = Get-OrchUsageTextReport $Root $totals $now $Since $By
@@ -301,7 +344,7 @@ function Invoke-OrchUsageReport {
         budgetBytes = [long]$totals.budgetBytes
         sessions = @($sessionData); days = @($totals.days); runs = @($totals.runs)
         bookings = @($totals.bookings); checks = $totals.checks; now = $now
-        cli = @($totals.cli); cliRunning = @($totals.cliRunning)
+        cli = @($totals.cli); cliRunning = @($totals.cliRunning); cliEnded = @($totals.cliEnded)
     }
     return (New-OrchOutput $text $data)
 }
@@ -310,6 +353,8 @@ function Invoke-OrchUsageCommand {
     param([string] $Verb, [string[]] $Tokens, [string] $Root)
     $parsed = ConvertTo-OrchArgs $Tokens
     $stoppedHours = Get-OrchUsageStoppedHours $parsed
+    if ($Verb -eq 'balance') { return (Invoke-OrchUsageBalanceCommand -Parsed $parsed -Root $Root) }
+    if ($Verb -eq 'fx') { return (Invoke-OrchUsageFxCommand -Parsed $parsed -Root $Root) }
     if ($Verb -eq 'watch') {
         if ((Get-OrchOpt $parsed 'stop') -eq 'true') { return (Invoke-OrchUsageStop $Root) }
         $nowSeconds = 15; $totalsSeconds = 60
