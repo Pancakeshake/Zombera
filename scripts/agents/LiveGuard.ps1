@@ -38,6 +38,7 @@
 
 . (Join-Path $PSScriptRoot 'SlotRules.ps1')
 . (Join-Path $PSScriptRoot 'BridgeProcess.ps1')
+. (Join-Path $PSScriptRoot 'OwnedOutputGuard.ps1')
 
 $script:FileWriteTools = 'write', 'edit'
 $script:AttributionWindowSec = 120
@@ -218,6 +219,8 @@ function Add-GuardToolEvent($guard, [string] $Line) {
 function Test-GuardFileTool($guard, $toolCall) {
     $path = Resolve-GuardPath "$($toolCall.input.file_path)" $guard.cwd
     if ((Test-UnderAny $path $guard.roots) -and -not (Test-UnderAny $path $guard.excludes)) { Set-GuardTrip $guard "$($toolCall.tool) tool call on a protected path" $path }
+    $ownedProblem = Get-OwnedOutputPathProblem $path
+    if ($ownedProblem) { Set-GuardTrip $guard "$($toolCall.tool) tool call on owned pipeline output: $ownedProblem" $path }
 }
 
 function Add-GuardShell($guard, $toolCall) {

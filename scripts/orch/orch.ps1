@@ -8,6 +8,7 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } 
 . (Join-Path $PSScriptRoot 'OrchCommands.ps1')
 . (Join-Path $PSScriptRoot 'OrchFleetCommon.ps1')
 . (Join-Path $PSScriptRoot 'OrchOwners.ps1')
+. (Join-Path $PSScriptRoot 'OrchAsset.ps1')
 . (Join-Path $PSScriptRoot 'OrchLab.ps1')
 . (Join-Path $PSScriptRoot 'OrchFleetStore.ps1')
 . (Join-Path $PSScriptRoot 'OrchDigest.ps1')

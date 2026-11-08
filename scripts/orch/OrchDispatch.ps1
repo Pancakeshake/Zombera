@@ -16,6 +16,7 @@ function Invoke-OrchDispatch {
     if ($Noun -eq 'review') { return (Invoke-OrchReviewCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'lab') { return (Invoke-OrchLabCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'owners') { return (Invoke-OrchOwnersCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'asset') { return (Invoke-OrchAssetCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'fleet') { return (Invoke-OrchFleetCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     # These take a raw argument tail (unity) or options only (commit), not the noun/verb shape.
     if ($Noun -eq 'unity') { return (Invoke-UnityCommand $Tokens $Root $Actor $Explicit) }

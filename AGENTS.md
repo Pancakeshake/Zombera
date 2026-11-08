@@ -96,6 +96,7 @@ input point inside. Also there: `HideTags = ["Torso"]` is per item, and painted 
 - Use the **SigMap** signature index before broad file searches — `sigmap ask "<question>"` or `sigmap --query "<topic>"` return signatures without reading whole files. Scope any raw `rg` to C# (`-g '*.cs'`): an unscoped sweep over `Assets` takes ~12 s because it walks the 1.7 GB scenes.
 - Check `Packages/manifest.json` for local/embedded packages before editing package code.
 - **WorldBuilder:** read `docs/world-builder-pipeline.md` (SoT → task → STOP, ≤3–4 opens). Never invent stage order. Order/prereqs/outputs → `WorldBuildStageRegistry` only.
+- **Content** (prop/garment/house/world/anim/weapon/zombie): owning pipeline only, via `orch asset` — [`docs/agents/pipelines.md`](docs/agents/pipelines.md).
 
 ### Animation Sources — Read This Before Choosing A Clip
 

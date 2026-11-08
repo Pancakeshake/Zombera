@@ -1,0 +1,302 @@
+{
+  "schema": "orch.asset.catalog/1",
+  "types": {
+    "prop": {
+      "owner": "prop bakery (scripts/blender/props/run_convert.py)",
+      "doc": "docs/agents/pipelines.md",
+      "kind": "python",
+      "gate": "blender",
+      "run": [
+        "python", "scripts/blender/props/run_convert.py",
+        "--stage", "{stage}", "--source-root", "{sourceRoot}",
+        "--workers", "1",
+        "[--select {select}]", "[--limit {limit}]", "--reduce", "{reduce}"
+      ],
+      "params": {
+        "stage": { "type": "path", "required": true, "pattern": "^[A-Za-z]:[\\\\/].+$", "maxLength": 0 },
+        "sourceRoot": { "type": "path", "required": true, "pattern": "^[A-Za-z]:[\\\\/].+$", "maxLength": 0 },
+        "select": { "type": "string", "required": false, "pattern": "^[A-Za-z0-9_.,-]+$", "maxLength": 400 },
+        "limit": { "type": "string", "required": false, "pattern": "^[0-9]{1,4}$", "maxLength": 4 },
+        "reduce": { "type": "string", "required": false, "pattern": "^(decimate|triage)$", "maxLength": 9, "default": "decimate" }
+      },
+      "inputs": [
+        "D:\\Condran_Game_Assets\\Models (CGAxis library, read-only)",
+        "artifacts/prop-bake/_pipeline-pilot/pilot-list.csv"
+      ],
+      "outputs": [
+        "{stage}",
+        "artifacts/prop-bake/_pipeline-pilot/work",
+        "artifacts/prop-bake/_pipeline-pilot/convert-progress.json"
+      ],
+      "neverDo": [
+        "--publish (copies into A:\\Condran_Game_Assets\\Condran_Cleaned_Models)",
+        "write anything on D:",
+        "save bakery-original.blend",
+        "Quad Remesher or a metallic bake on props",
+        "mesh-wide recalc_face_normals",
+        "--workers above 1",
+        "kill processes by name"
+      ],
+      "check": [
+        {
+          "kind": "json-map-all",
+          "file": "artifacts/prop-bake/_pipeline-pilot/convert-progress.json",
+          "field": "pass",
+          "value": true,
+          "also": [ { "field": "state", "value": "done" } ]
+        }
+      ],
+      "slotChecks": []
+    },
+    "garment": {
+      "owner": "complete-asset pipeline (scripts/complete-asset/pipeline.py)",
+      "doc": "docs/agents/garment-export-findings.md",
+      "kind": "python",
+      "gate": "blender",
+      "run": [
+        "python", "scripts/complete-asset/pipeline.py",
+        "--items", "{items}", "--race", "{race}", "--build", "next", "--jobs", "1",
+        "[--category {category}]",
+        { "whenParam": "dryRun", "equals": "1", "args": [ "--dry-run" ] }
+      ],
+      "params": {
+        "items": { "type": "string", "required": true, "pattern": "^[A-Za-z0-9_ ,-]+$", "maxLength": 400 },
+        "race": { "type": "string", "required": false, "pattern": "^(male|female|both)$", "maxLength": 6, "default": "both" },
+        "category": { "type": "string", "required": false, "pattern": "^[A-Za-z0-9_,-]+$", "maxLength": 0 },
+        "dryRun": { "type": "string", "required": false, "pattern": "^[01]$", "maxLength": 1, "default": "0" }
+      },
+      "inputs": [
+        "scripts/complete-asset/garment_records.json",
+        "the master blend (read-only)"
+      ],
+      "outputs": [
+        "clothes-fit/build<N>/",
+        "clothes-fit/build<N>.blend",
+        "clothes-fit/build<N>.txt"
+      ],
+      "neverDo": [
+        "full 80-cell builds (target with --items)",
+        "a bare yaw (solve the frame, det +1, orientation from the feet)",
+        "a posed master (moved>1mm must be 0)",
+        "copy the frame across races",
+        "split one blend object into two items",
+        "blame weights before measuring weight sums",
+        "commit garment output (Clothing/, 00_Inbox/Models/)",
+        "Unity export while the garment hold is on"
+      ],
+      "check": [
+        {
+          "kind": "marker",
+          "file": "{lastRunStdout}",
+          "markers": [ "PUBLISHED" ],
+          "alternatives": [ "COMPLETE ASSET PIPELINE" ]
+        }
+      ],
+      "slotChecks": [
+        "UMA export is on HOLD (garments are Blender-only until the user lifts it): ExportOutfitSet.ps1 + AgentScripts/QueueOutfitSet.cs, verified by artifacts/uma-content/last-run.txt"
+      ]
+    },
+    "house": {
+      "owner": "ModularSingleLevelHouseGeneratorTool",
+      "doc": "docs/agents/pipelines.md",
+      "kind": "unity",
+      "gate": "unity",
+      "run": [
+        "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+        "scripts/Run-UnityJob.ps1", "-EvalFile",
+        "scripts/orch/recipes/asset-evals/{evalFile}", "-Slot", "{slot}"
+      ],
+      "evalFiles": {
+        "regenerate": "house.cs",
+        "dryrun": "house-dryrun.cs"
+      },
+      "params": {
+        "mode": { "type": "string", "required": false, "pattern": "^(regenerate|dryrun)$", "maxLength": 10, "default": "dryrun" }
+      },
+      "inputs": [
+        "Assets/02_Shared/Prefabs/Building/Building_Modular_Parts",
+        "BuildingKitConfig.asset",
+        "house-placement-pins.json"
+      ],
+      "outputs": [
+        "Assets/02_Shared/Prefabs/Building/Buildings_Modular_Complete/",
+        "Assets/02_Shared/Proxies/Buildings_Complete/",
+        "Assets/02_Shared/Proxies/HouseChunks/",
+        "Assets/Resources/World/StreamedCityCatalog.asset",
+        "artifacts/house-interior/regen/regenerate-report.txt"
+      ],
+      "neverDo": [
+        "hand-edit a house prefab",
+        "create new prefabs (GUIDs must survive)",
+        "scene-only fixes",
+        "side re-bakes (HousePlanBaker) outside the generator"
+      ],
+      "check": [
+        {
+          "kind": "kv",
+          "file": "artifacts/jobs/last-job.txt",
+          "jobLike": "house regenerate in place",
+          "expect": { "running": "false", "ok": "true", "error": "" }
+        },
+        {
+          "kind": "marker",
+          "file": "artifacts/house-interior/regen/regenerate-report.txt",
+          "markers": [ "result=" ]
+        }
+      ],
+      "slotChecks": []
+    },
+    "world": {
+      "owner": "World Builder (WorldBuildStageRegistry order; WorldPipelineFullRun)",
+      "doc": "docs/world-builder-pipeline.md",
+      "kind": "unity",
+      "gate": "unity",
+      "run": [
+        "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+        "scripts/Run-UnityJob.ps1", "-EvalFile",
+        "scripts/orch/recipes/asset-evals/{evalFile}", "-Slot", "{slot}"
+      ],
+      "evalFiles": {
+        "full": "world.cs",
+        "content": "world-content.cs"
+      },
+      "params": {
+        "mode": { "type": "string", "required": false, "pattern": "^(full|content)$", "maxLength": 7, "default": "full" }
+      },
+      "inputs": [
+        "WorldBuildStageRegistry stage order"
+      ],
+      "outputs": [
+        "Assets/00_Scenes/00_Game/World.unity",
+        "Assets/00_Scenes/01_Test_Dev/World_Gen/World_Gen.unity",
+        "Assets/01_Game/02_World/Streaming/Resources/NavMeshTiles/",
+        "Assets/01_Game/02_World/Streaming/FenceProxies/",
+        "artifacts/world-pipeline/progress.txt"
+      ],
+      "neverDo": [
+        "save World_Gen.unity / SaveOpenScenes / SaveAssets by hand",
+        "run a build inside eval or MCP",
+        "invent or reorder stages",
+        "edit World.unity directly (change the stage or generator)",
+        "run in MainMenu"
+      ],
+      "check": [
+        {
+          "kind": "kv",
+          "file": "artifacts/jobs/last-job.txt",
+          "jobLike": "world pipeline",
+          "expect": { "running": "false", "ok": "true", "error": "" }
+        }
+      ],
+      "slotChecks": []
+    },
+    "anim": {
+      "owner": "UAL \u2192 UMA baker (Assets/Editor/Animation/UalToUmaClipBaker.cs)",
+      "doc": "docs/agents/animation-sources.md",
+      "kind": "unity",
+      "gate": "unity",
+      "run": null,
+      "notWired": "UalToUmaClipBaker has no queued entry (Run/RunZombies/Verify and UalToProjectShape.Run are synchronous)",
+      "params": {},
+      "inputs": [
+        "Assets/02_Shared/Animations/Animation Packs/ (UAL1.fbx, UAL2.fbx, ExtractedClips/)"
+      ],
+      "outputs": [
+        "Assets/02_Shared/Animations/UAL_Converted/",
+        "Assets/02_Shared/Animations/UMA_Baked/",
+        "Assets/02_Shared/Animations/Zombie_Baked/",
+        "artifacts/master-studio/bake-report.txt"
+      ],
+      "neverDo": [
+        "retarget in Blender for a Unity-Humanoid target",
+        "rely on finger curves on UMA",
+        "count curves by binding.path alone (check propertyName too)",
+        "skip UalLoopSettingsFix on _fixed clips"
+      ],
+      "check": [
+        {
+          "kind": "marker",
+          "file": "artifacts/master-studio/bake-report.txt",
+          "markers": [ "VERDICT: every sampled clip animates its skeleton" ]
+        }
+      ],
+      "slotChecks": []
+    },
+    "weapon": {
+      "owner": "scripts/blender/ExportWeaponsToInbox.py",
+      "doc": "docs/agents/pipelines.md",
+      "kind": "blender",
+      "gate": "unity",
+      "run": [
+        "<blender>", "--background", "--python",
+        "scripts/blender/ExportWeaponsToInbox.py"
+      ],
+      "params": {},
+      "inputs": [
+        "Assets/01_Game/05_Combat/Weapons/ (source FBX, read-only)"
+      ],
+      "outputs": [
+        "Assets/00_Inbox/Models/<Item>.fbx",
+        "artifacts/uma-export/weapon-export.json"
+      ],
+      "neverDo": [
+        "export TestBlade",
+        "modify the source FBX",
+        "run while another Blender is open"
+      ],
+      "check": [
+        {
+          "kind": "json-all",
+          "file": "artifacts/uma-export/weapon-export.json",
+          "field": "ok",
+          "value": true
+        },
+        {
+          "kind": "marker",
+          "file": "{lastRunStdout}",
+          "markers": [ "EXPORT_DONE", "failed=0" ]
+        }
+      ],
+      "slotChecks": []
+    },
+    "zombie": {
+      "owner": "retopo pipeline (scripts/blender/run_retopo_pipeline.ps1)",
+      "doc": "docs/zombie-retopo-pipeline.md",
+      "kind": "blender",
+      "gate": "unity",
+      "run": [
+        "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+        "scripts/blender/run_retopo_pipeline.ps1", "-Character", "{character}"
+      ],
+      "params": {
+        "character": { "type": "string", "required": false, "pattern": "^[A-Za-z0-9_]{1,40}$", "maxLength": 40, "default": "Nurse" }
+      },
+      "inputs": [
+        "Master.blend (read-only)"
+      ],
+      "outputs": [
+        "artifacts/pipeline/",
+        "artifacts/export/<C>_rigged.fbx",
+        "Assets/00_Inbox/Models/<C>_Retopo.fbx"
+      ],
+      "neverDo": [
+        "modify Master.blend",
+        "trust Auto-Rig Pro auto-detect or auto-weights",
+        "skip Stage 2b padding",
+        "set ErrorActionPreference=Stop",
+        "rename the inbox FBX"
+      ],
+      "note": "Stage 1 needs GUI Blender (not --background).",
+      "check": [
+        {
+          "kind": "marker",
+          "file": "{lastRunStdout}",
+          "markers": [ "PIPELINE OK" ]
+        }
+      ],
+      "slotChecks": [
+        "AgentScripts/CheckHumanoidRetopo.cs (isValid=True isHuman=True) and AgentScripts/AnimDeformCheck.cs"
+      ]
+    }
+  }
+}
