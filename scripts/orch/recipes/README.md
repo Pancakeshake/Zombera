@@ -67,6 +67,7 @@ have meant inventing a preview script rather than reusing an existing one.
 - `unity.dev-build` needs the editor holder; a `last-job.txt` with `running=true` blocks with exit **6** (`job-running`), and `REFUSED:` from the queue blocks with `queue-refused`.
 - `unity.playtest-baseline` needs the editor holder and the active scene must be exactly `Boot`; otherwise it fails `scene-not-boot` before any arm.
 - `world.offline-lab` needs no slot; it mirrors into the fixed offline-world tree, refuses a tree under `A:\Zombera`, and fails `dll-missing` when any of the four DLLs is absent.
+- `world.offline-lab` runs must not overlap: they share the fixed offline-world tree and its Run-Tests output folders, so run one at a time.
 - Screenshot `width`/`height` are bounded 64..2048; a named camera is bounded and optional. Any
   `output` must be an absolute `.png` inside the private run directory; `A:\Zombera\Assets` is refused.
 - A test-state store is fail-closed: it requires an explicit `-TestExecutorPath` inside the same

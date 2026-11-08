@@ -22,6 +22,9 @@ $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.e
 . (Join-Path $labRoot 'scripts\orch\OrchRecipeProcess.ps1')
 $script:passes = 0
 $script:failures = 0
+$linkBase = Join-Path 'A:\ZomberaTemp' ((Split-Path $labRoot -Leaf) + '-linktargets')
+$linkRoot = Join-Path $linkBase (Split-Path $runRoot -Leaf)
+$null = New-Item -ItemType Directory -Path $linkRoot -Force; $script:testLinks = @()
 
 function Assert-TestPath([string] $Path) {
     $full = [IO.Path]::GetFullPath($Path)
@@ -220,6 +223,32 @@ function New-FbxDir([string] $Root, [int] $Count = 2) {
     for ($i = 0; $i -lt $Count; $i++) { [IO.File]::WriteAllText((Join-Path $dir ("item$i`_Retopo.fbx")), 'fake-fbx', (New-Object Text.UTF8Encoding($false))) }
     return $dir
 }
+function New-TestLink([string] $Path, [string] $Target, [string] $Kind) {
+    $full = Assert-TestPath $Path; $t = [IO.Path]::GetFullPath($Target).TrimEnd('\')
+    if ($t.Equals($labRoot, [StringComparison]::OrdinalIgnoreCase) -or $t.StartsWith($labRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "link target is inside the lab: $t" }
+    if ($full.TrimEnd('\').StartsWith($t + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "link target is an ancestor of the link: $t" }
+    $null = New-Item -ItemType $Kind -Path $full -Target $t -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $full)) { return $false }
+    $script:testLinks += $full; return $true
+}
+function Remove-TestLink([string] $Path) {
+    try { $attrs = [IO.File]::GetAttributes($Path) } catch { return }
+    if (($attrs -band [IO.FileAttributes]::ReparsePoint) -eq 0) { return }
+    if (($attrs -band [IO.FileAttributes]::Directory) -ne 0) { [IO.Directory]::Delete($Path, $false) } else { [IO.File]::Delete($Path) }
+}
+function Get-ReparsePoints([string] $Root) {
+    $found = @()
+    foreach ($i in @(Get-ChildItem -LiteralPath $Root -Force -ErrorAction SilentlyContinue)) {
+        if (($i.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { $found += $i.FullName } elseif ($i.PSIsContainer) { $found += @(Get-ReparsePoints $i.FullName) }
+    }
+    return $found
+}
+function Remove-TestLinks {
+    foreach ($path in @($script:testLinks)) { Remove-TestLink $path }; $script:testLinks = @()
+    if ((Test-Path -LiteralPath $linkRoot) -and (([IO.File]::GetAttributes($linkRoot)) -band [IO.FileAttributes]::ReparsePoint) -eq 0 -and -not @(Get-ReparsePoints $linkRoot)) { Remove-Item -LiteralPath $linkRoot -Recurse -Force }
+    if ((Test-Path -LiteralPath $linkBase) -and -not @(Get-ChildItem -LiteralPath $linkBase -Force)) { Remove-Item -LiteralPath $linkBase -Force }
+}
+trap { Remove-TestLinks; throw $_ }
 
 Write-Host '1: List and Plan start no process'
 $r = Invoke-Host @($recipeExe, 'List')
@@ -315,24 +344,30 @@ $r = Invoke-Recipe @('Run', '-Recipe', 'unity.editor-version', '-StateRoot', $ca
 Check 'LabRoot outside ZomberaTemp exits 3' ($r.exit -eq 3) "exit=$($r.exit) $($r.err)"
 $r = Invoke-Recipe @('Run', '-Recipe', 'unity.editor-version', '-StateRoot', $case, '-Slot', 'e1', '-Report', 'C:\x.json') $fake 'version-ok' $case
 Check 'caller output destination is an unknown option' ($r.exit -eq 3) "exit=$($r.exit) $($r.err)"
-$junction = Assert-TestPath (Join-Path $case 'lab-junction')
-$null = New-Item -ItemType Junction -Path $junction -Target $labRoot -ErrorAction SilentlyContinue
-if (Test-Path -LiteralPath $junction) {
-    $r = Invoke-Recipe @('Run', '-Recipe', 'unity.editor-version', '-StateRoot', $case, '-Slot', 'e1', '-LabRoot', $junction) $fake 'version-ok' $case
-    Check 'junction LabRoot exits 3' ($r.exit -eq 3) "exit=$($r.exit) $($r.err)"
+$labTarget = Join-Path $linkRoot 'lab-root'; $null = New-Item -ItemType Directory -Path $labTarget -Force; $junction = Assert-TestPath (Join-Path $case 'lab-junction')
+if (New-TestLink $junction $labTarget 'Junction') {
+    try {
+        $r = Invoke-Recipe @('Run', '-Recipe', 'unity.editor-version', '-StateRoot', $case, '-Slot', 'e1', '-LabRoot', $junction) $fake 'version-ok' $case
+        Check 'junction LabRoot exits 3' ($r.exit -eq 3 -and $r.err -match 'reparse point is not allowed') "exit=$($r.exit) $($r.err)"
+    } finally { Remove-TestLink $junction }
 } else { Check 'junction LabRoot test skipped (no junction permission)' $true }
 $case = New-Store 'input-links'; $fake = New-Fake $case; Book-And-Go $case 'b1' 'blender' 'bob'; $fbx = New-FbxDir $case
+$outside = Join-Path $linkRoot 'outside.fbx'; [IO.File]::WriteAllText($outside, 'fake-fbx', (New-Object Text.UTF8Encoding($false)))
 $link = Assert-TestPath (Join-Path $fbx 'linked_Retopo.fbx')
-$null = New-Item -ItemType SymbolicLink -Path $link -Target (Join-Path $case 'outside.fbx') -ErrorAction SilentlyContinue
-if (Test-Path -LiteralPath $link) {
-    $r = Invoke-Recipe @('Run', '-Recipe', 'blender.fbx-audit', '-InputDir', $fbx, '-StateRoot', $case, '-Slot', 'b1') $fake 'blender-ok' $case
-    Check 'linked FBX file input exits 3' ($r.exit -eq 3) "exit=$($r.exit) $($r.err)"
+if (New-TestLink $link $outside 'SymbolicLink') {
+    try {
+        $r = Invoke-Recipe @('Run', '-Recipe', 'blender.fbx-audit', '-InputDir', $fbx, '-StateRoot', $case, '-Slot', 'b1') $fake 'blender-ok' $case
+        Check 'linked FBX file input exits 3' ($r.exit -eq 3 -and $r.err -match 'linked input is not allowed in InputDir') "exit=$($r.exit) $($r.err)"
+    } finally { Remove-TestLink $link }
 } else { Check 'linked FBX file input test skipped (no symlink permission)' $true }
+$fbxTarget = Join-Path $linkRoot 'fbx assets'; $null = New-Item -ItemType Directory -Path $fbxTarget -Force
+foreach ($n in 'item0_Retopo.fbx', 'item1_Retopo.fbx') { [IO.File]::WriteAllText((Join-Path $fbxTarget $n), 'fake-fbx', (New-Object Text.UTF8Encoding($false))) }
 $junctionInput = Assert-TestPath (Join-Path $case 'linked-fbx-dir')
-$null = New-Item -ItemType Junction -Path $junctionInput -Target $fbx -ErrorAction SilentlyContinue
-if (Test-Path -LiteralPath $junctionInput) {
-    $r = Invoke-Recipe @('Run', '-Recipe', 'blender.fbx-audit', '-InputDir', $junctionInput, '-StateRoot', $case, '-Slot', 'b1') $fake 'blender-ok' $case
-    Check 'junction FBX input directory exits 3' ($r.exit -eq 3) "exit=$($r.exit) $($r.err)"
+if (New-TestLink $junctionInput $fbxTarget 'Junction') {
+    try {
+        $r = Invoke-Recipe @('Run', '-Recipe', 'blender.fbx-audit', '-InputDir', $junctionInput, '-StateRoot', $case, '-Slot', 'b1') $fake 'blender-ok' $case
+        Check 'junction FBX input directory exits 3' ($r.exit -eq 3 -and $r.err -match 'reparse point is not allowed') "exit=$($r.exit) $($r.err)"
+    } finally { Remove-TestLink $junctionInput }
 } else { Check 'junction FBX input test skipped (no junction permission)' $true }
 
 Write-Host '4: exit 0 with bad semantics fails'
@@ -454,6 +489,9 @@ Check 'start/end are ISO UTC' ($res.startUtc -match 'Z$' -and $res.endUtc -match
 Check 'durations are truthful and separated' ([int]$res.durationMs -ge [int]$res.processDurationMs -and [int]$res.validationDurationMs -ge 0 -and [int]$res.processDurationMs -gt 0) ($res | ConvertTo-Json -Compress)
 Check 'plan hash is unchanged' ($res.planUnchanged -and $res.planSha256Before -eq $res.planSha256After) ($res.planSha256Before)
 Check 'artifacts are inside the run directory' ((Test-Path $res.artifacts.plan) -and (Test-Path $res.artifacts.result) -and (Test-Path $res.artifacts.stdout) -and (Test-Path $res.artifacts.streams)) $res.artifacts
+Remove-TestLinks; $left = @(Get-ReparsePoints $runRoot)
+Check 'no links left behind in the run root' ($left.Count -eq 0) ($left -join '; ')
+Check 'link-target dir removed' (-not (Test-Path -LiteralPath $linkRoot)) $linkRoot
 
 Write-Host ''
 Write-Host "$script:passes passed, $script:failures failed. Evidence: $runRoot"
