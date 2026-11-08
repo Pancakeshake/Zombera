@@ -91,11 +91,20 @@ function Book-And-Go([string] $Root, [string] $Id, [string] $Kind, [string] $Own
     $r = Invoke-OrchCli $Root @('queue', 'go', $Id, '-Actor', $Owner)
     if ($r.exit -ne 0) { throw "go $Id failed: $($r.err)" }
 }
-function New-EvidenceStub([string] $Case) {
+function New-EvidenceStub([string] $Case, [switch] $Blank) {
     $png = Assert-TestPath (Join-Path $Case 'shot.png')
-    if (-not (Test-Path -LiteralPath $png)) {
+    if ($Blank) {
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fixtures\evidence\shot-blank-boot.png') -Destination $png -Force
+    } elseif (-not (Test-Path -LiteralPath $png)) {
         Add-Type -AssemblyName System.Drawing
         $bitmap = New-Object System.Drawing.Bitmap 1280, 720
+        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+        try {
+            $rect = New-Object System.Drawing.Rectangle 0, 0, 1280, 720
+            $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush $rect, ([System.Drawing.Color]::Black), ([System.Drawing.Color]::White), 0
+            $graphics.FillRectangle($brush, $rect); $brush.Dispose()
+            $graphics.FillRectangle([System.Drawing.Brushes]::Red, 100, 100, 200, 200)
+        } finally { $graphics.Dispose() }
         $bitmap.Save($png, [System.Drawing.Imaging.ImageFormat]::Png); $bitmap.Dispose()
     }
     $body = @'
@@ -241,14 +250,30 @@ function Test-SlotSuccess {
     Check 'console counts are 1 error / 1 warning' ($consolePart.counts.errors -eq 1 -and $consolePart.counts.warnings -eq 1)
     Check 'shot part is ok' ($shotPart.status -eq 'ok')
     Check 'shot dimensions are 1280x720' ($shotPart.counts.width -eq 1280 -and $shotPart.counts.height -eq 720)
+    Check 'shot is not blank' ($shotPart.counts.distinctColours -gt 4)
     foreach ($name in @('console-delta.txt', 'console-delta.json', 'console-result.json', 'screenshot-camera.png', 'shot-result.json')) { Check "pack has $name" (Test-Path -LiteralPath (Join-Path $pack.FullName $name)) }
     Check 'the recipe stub actually ran' (Test-Path -LiteralPath $stub.Marker)
     $summary = [IO.File]::ReadAllText((Join-Path $pack.FullName 'summary.md'))
     Check 'summary has the first error line' ($summary -match '\[error\] boom')
 }
 
+function Test-SlotBlank {
+    Write-Host '9: a blank screenshot is a warning, not a failure'
+    $c = New-Case 'blank'; $recipeLab = Assert-TestPath (Join-Path $c 'recipe-lab'); $root = New-StoreRoot $recipeLab
+    Book-And-Go $root 'e1' 'editor' 'alice'; $stub = New-EvidenceStub $c -Blank
+    $log = New-Log $c @('error blank'); $jobs = New-Jobs $c; $out = Join-Path $c 'out'
+    $r = Invoke-OrchCli $root @('evidence', 'collect', '-Slot', 'e1', '-Parts', 'console,shot', '-EditorLog', $log, '-JobsDir', $jobs, '-OutRoot', $out) (Get-SlotEnv $stub $recipeLab $c)
+    Check 'blank run exits 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
+    $pack = Get-NewestPack $out; if ($null -eq $pack) { return }
+    $doc = Read-Evidence $pack; $shotPart = Get-Part $doc 'shot'
+    Check 'shot part is blank' ($shotPart.status -eq 'blank') "status=$($shotPart.status)"
+    Check 'blank shot has at most 4 colours' ($shotPart.counts.distinctColours -le 4) "colours=$($shotPart.counts.distinctColours)"
+    $summary = [IO.File]::ReadAllText((Join-Path $pack.FullName 'summary.md'))
+    Check 'summary has shot: blank' ($summary -match 'shot: blank')
+}
+
 function Test-Last {
-    Write-Host '9: orch evidence last prints the newest pack summary'
+    Write-Host '10: orch evidence last prints the newest pack summary'
     $c = New-Case 'last'; $log = New-Log $c @('error LAST-MARKER'); $jobs = New-Jobs $c; $out = Join-Path $c 'evidence'
     $r = Invoke-OrchCli $c @('evidence', 'collect', '-Parts', 'log,jobs', '-EditorLog', $log, '-JobsDir', $jobs, '-OutRoot', $out)
     Check 'collect for last exits 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
@@ -258,7 +283,7 @@ function Test-Last {
 }
 
 function Test-LiveLabRoot {
-    Write-Host '10: a non-test root gets the fixed live LabRoot and creates no folder'
+    Write-Host '11: a non-test root gets the fixed live LabRoot and creates no folder'
     $live = 'A:\ZomberaTemp\orch-evidence'; $before = Test-Path -LiteralPath $live
     $context = New-OrchEvidenceContext -Options @{} -Root 'A:\Zombera' -Actor 'tester' -PackDir ''
     Check 'a non-test context has the live LabRoot' ($context.LabRoot -eq $live) "LabRoot=$($context.LabRoot)"
@@ -266,7 +291,7 @@ function Test-LiveLabRoot {
 }
 
 function Test-LogJobsNoLabRoot {
-    Write-Host '11: a log,jobs run creates no live LabRoot folder'
+    Write-Host '12: a log,jobs run creates no live LabRoot folder'
     $live = 'A:\ZomberaTemp\orch-evidence'; $before = Test-Path -LiteralPath $live
     $c = New-Case 'nolab'; $log = New-Log $c @('error none'); $jobs = New-Jobs $c; $out = Assert-TestPath (Join-Path $c 'out')
     $tokens = @('-Parts', 'log,jobs', '-EditorLog', $log, '-JobsDir', $jobs, '-OutRoot', $out)
@@ -276,7 +301,7 @@ function Test-LogJobsNoLabRoot {
 }
 
 function Test-NoOutsideWrites {
-    Write-Host '12: nothing was written outside test-state'
+    Write-Host '13: nothing was written outside test-state'
     $after = @(Get-ChildItem -LiteralPath (Join-Path $labRoot 'artifacts') -Force -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
     Check 'the lab artifacts directory is unchanged' ((Compare-Object $script:labArtifactsBefore $after) -eq $null)
     Check 'no lab-level evidence directory was created' (-not (Test-Path -LiteralPath (Join-Path $labRoot 'evidence')))
@@ -293,6 +318,7 @@ try {
     Test-BadProbe
     Test-BlockedSlot
     Test-SlotSuccess
+    Test-SlotBlank
     Test-Last
     Test-LiveLabRoot
     Test-LogJobsNoLabRoot

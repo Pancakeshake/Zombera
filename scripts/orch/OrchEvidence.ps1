@@ -5,6 +5,8 @@
 if (-not (Test-Path function:Get-OrchUtc)) { . (Join-Path $PSScriptRoot 'OrchStore.ps1') }
 if (-not (Test-Path function:Invoke-OrchCapturedProcess)) { . (Join-Path $PSScriptRoot 'OrchGateCommands.ps1') }
 if (-not (Test-Path function:New-OrchOutput)) { . (Join-Path $PSScriptRoot 'OrchCommands.ps1') }
+if (-not (Test-Path function:Get-OrchLiveRepoRoot)) { . (Join-Path $PSScriptRoot 'OrchLabPaths.ps1') }
+. (Join-Path $PSScriptRoot 'OrchEvidenceShot.ps1')
 $script:OrchEvidencePartNames = @('log', 'jobs', 'console', 'shot', 'probe')
 $script:OrchEvidenceLiveLabRoot = 'A:\ZomberaTemp\orch-evidence'
 $script:OrchEvidenceDefaultPattern = 'error|exception|warning|CS\d{4}|failed|NullReference'
@@ -341,17 +343,13 @@ function Invoke-OrchEvidenceShotPart {
     $source = ''; if (-not [string]::IsNullOrWhiteSpace($call.RunDir)) { $source = Join-Path $call.RunDir $pngName }
     if ($source -eq '' -or -not [IO.File]::Exists($source)) { $part = Get-OrchEvidenceRecipeFailure $Context $call 'shot' 'shot-result.json'; $part.Reason = "screenshot output missing: $pngName"; $part.HeaderNote = $part.Reason; $part.Ms = [int]$clock.ElapsedMilliseconds; return $part }
     $dest = Join-Path $Context.PackDir $pngName; [IO.File]::Copy($source, $dest, $true); $files.Add($pngName)
-    $size = (Get-Item -LiteralPath $dest -Force).Length; $width = 0; $height = 0
-    $stream = [IO.File]::Open($dest, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
-    try { $pngBytes = New-Object 'System.Byte[]' 24; $pngRead = $stream.Read($pngBytes, 0, 24) } finally { $stream.Dispose() }
-    if ($pngRead -ge 24 -and $pngBytes[0] -eq 137 -and $pngBytes[1] -eq 80 -and $pngBytes[2] -eq 78 -and $pngBytes[3] -eq 71) {
-        $width = ([int]$pngBytes[16] -shl 24) -bor ([int]$pngBytes[17] -shl 16) -bor ([int]$pngBytes[18] -shl 8) -bor [int]$pngBytes[19]
-        $height = ([int]$pngBytes[20] -shl 24) -bor ([int]$pngBytes[21] -shl 16) -bor ([int]$pngBytes[22] -shl 8) -bor [int]$pngBytes[23]
-    }
-    $counts = [ordered]@{ bytes = [long]$size; width = [int]$width; height = [int]$height }; $detail = @(('file={0} bytes={1} {2}x{3}' -f $pngName, $size, $width, $height))
+    $size = (Get-Item -LiteralPath $dest -Force).Length
+    $png = Read-OrchEvidenceShotPng $dest; $width = $png.Width; $height = $png.Height; $distinct = $png.DistinctColours
+    $counts = [ordered]@{ bytes = [long]$size; width = [int]$width; height = [int]$height; distinctColours = [int]$distinct; samples = [int]$png.Samples }; $detail = @(('file={0} bytes={1} {2}x{3}' -f $pngName, $size, $width, $height))
     $note = ('{0}x{1} bytes={2}' -f $width, $height, $size)
     $part = New-OrchEvidencePart -Name 'shot' -Status 'ok' -Reason '' -Files @($files.ToArray()) -Counts $counts -Ms ([int]$clock.ElapsedMilliseconds) -Detail $detail -HeaderNote $note
     if ($width -le 0 -or $height -le 0) { $part.Status = 'failed'; $part.Reason = 'PNG dimensions could not be read'; $part.HeaderNote = $part.Reason }
+    elseif ($distinct -ge 0 -and $distinct -le 4) { $part.Status = 'blank'; $part.Reason = "screenshot is blank ($distinct distinct colours in $($png.Samples) samples)"; $part.HeaderNote = $part.Reason }
     return $part
 }
 

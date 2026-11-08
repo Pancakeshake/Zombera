@@ -51,6 +51,8 @@ job runner — the slot parts call them as child processes and inherit their gat
   `unity.console-delta` and `unity.screenshot-camera` / `unity.screenshot-sceneview` recipes.
   `probe` writes `queue-probe.cs` and runs `Run-UnityJob.ps1`. Recipe artifacts for the slot
   parts land under `A:\ZomberaTemp\orch-evidence\artifacts\orch-recipes`.
+- **Blank shot:** fewer than 5 distinct colours in a 48x27 sample is reported as `shot: blank`
+  (a warning; it does not change the exit code).
 - **Token cap:** `-TokenCap` (default 2000, range 200..8000) is estimated as characters / 4. The
   longest detail sections are trimmed first, and a trimmed summary ends with
   `(trimmed to N tokens; full files in <dir>)`.
