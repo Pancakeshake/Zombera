@@ -33,7 +33,12 @@
     3 bridge/config error (including no -LabRoot or -Live), 4 a guard tripped,
     5 empty run: dsh exited 0 with no final answer (-RetryEmpty launches one with no tool call once more),
     6 held by orch (a hold, a missing/wrong -Slot, or an unhealthy store),
-    7 prompt budget reached: one call's prompt hit -MaxPromptTokens (off by default on a resume; see BridgeBudget.ps1).
+    7 prompt budget stop, only with -StopAtPromptBudget: one call's prompt hit -MaxPromptTokens. Without it the
+      run warns and carries on (off by default on a resume; see BridgeBudget.ps1).
+
+    Every run appends one JSON totals line to <repo>\artifacts\agent-bridge\prompt-budget.ndjson,
+    where <repo> is the repo this script lives in (a lab's -WorkDir is not used). Set
+    ORCH_BRIDGE_PROMPT_LEDGER to override the full path.
 
     Every run declares where it may write. -LabRoot <folder> is the guarded run: dsh runs in that
     folder and LiveGuard.ps1 watches -ProtectedRoot (';'-separated; default Assets, ProjectSettings,
@@ -138,11 +143,14 @@ param(
     [switch] $ResultJson,
     [int] $MaxFinalChars = 600,
 
-    # Prompt-size budget: stop the run when one call's prompt (input + cache read + cache
-    # write) reaches this many tokens. 0 turns it off. -1 (the default) reads
-    # ORCH_BRIDGE_MAX_PROMPT, then 150000; a resume (-SessionId or -Continue) defaults to 0
-    # (off), while an explicit value still applies. See BridgeBudget.ps1.
+    # Prompt-size budget: warn when one call's prompt (input + cache read + cache write)
+    # reaches this many tokens; the run continues. -StopAtPromptBudget stops it and exits 7
+    # instead. 0 turns it off. -1 (the default) reads ORCH_BRIDGE_MAX_PROMPT, then 150000; a
+    # resume (-SessionId or -Continue) defaults to 0 (off), while an explicit value still
+    # applies. The ledger is <repo>\artifacts\agent-bridge\prompt-budget.ndjson, or the full
+    # path in ORCH_BRIDGE_PROMPT_LEDGER. See BridgeBudget.ps1.
     [int] $MaxPromptTokens = -1,
+    [switch] $StopAtPromptBudget,
 
     # Override only if dsh is not resolvable from PATH.
     [string] $DshEntry,
@@ -240,15 +248,15 @@ $taskText = Get-DeepSeekBriefText -Task $Task -TaskFile $TaskFile
 if (-not $taskText) { Fail 'no task supplied; pass -Task "<text>" or -TaskFile <path>' 3 }
 
 # -1 means the environment sets the default; the brief's default is 150000. 0 keeps the run
-# unbudgeted, though peakPromptTokens is still measured. A resume defaults to 0: its context is
-# already large, so a budget would stop its first call before it could make progress.
+# unbudgeted, though the totals are still measured. A resume defaults to 0: its context is
+# already large, so a budget would warn (or stop, with -StopAtPromptBudget) on its first call.
 if ($MaxPromptTokens -lt 0 -and ($SessionId -or $Continue)) { $MaxPromptTokens = 0 }
 elseif ($MaxPromptTokens -lt 0) {
     $envBudget = 0
     if ([int]::TryParse("$env:ORCH_BRIDGE_MAX_PROMPT", [ref]$envBudget) -and $envBudget -ge 0) { $MaxPromptTokens = $envBudget }
     else { $MaxPromptTokens = 150000 }
 }
-$promptBudget = New-PromptBudget $MaxPromptTokens
+$promptBudget = New-PromptBudget $MaxPromptTokens -StopAtPromptBudget:$StopAtPromptBudget
 
 # --- orch gate ------------------------------------------------------------------
 # Before the run dir and before dsh: a held launch leaves no evidence directory behind.
@@ -466,10 +474,10 @@ while ($true) {
 }
 $elapsed = [math]::Round(((Get-Date) - $launchedAt).TotalSeconds, 1)
 $eventsWriter.Dispose()
-# Catch the lines that only arrived as dsh exited, for peakPromptTokens. It must never start
-# a stop after the fact, and it must not overwrite the last text captured at a budget stop.
+# Catch the lines that only arrived as dsh exited, for the run totals. It must never start a
+# stop after the fact (a warn is fine), and it must not overwrite the last text captured at a stop.
 if (-not $promptBudget.stopped) {
-    $promptBudget.enabled = $false
+    if ($promptBudget.mode -eq 'stop') { $promptBudget.enabled = $false }
     Read-PromptBudgetEvents $promptBudget (Join-Path $runDir 'events.ndjson')
 }
 
@@ -530,6 +538,7 @@ if ($guard -and $guard.writeCount -gt 0) { $summary.Add("live writes seen: $($gu
 foreach ($err in $errors) { $summary.Add("error: $err") }
 if ($emptyRetries -gt 0) { $summary.Add("empty retry: attempt 1 had no answer and no tool call, launched once more") }
 if ($budgetStopped) { $summary.Add("prompt budget: stopped at step $($promptBudget.stepAtStop) (call $($promptBudget.calls)), prompt $($promptBudget.promptTokensAtStop) >= $MaxPromptTokens") }
+if ($promptBudget.warned) { $summary.Add("prompt budget: warn at step $($promptBudget.stepAtWarn) (call $($promptBudget.callAtWarn)), prompt $($promptBudget.promptTokensAtWarn) >= $MaxPromptTokens; not stopped (warn-only; -StopAtPromptBudget stops)") }
 $summary.Add("run: $runDir")
 
 [System.IO.File]::WriteAllLines((Join-Path $runDir 'summary.txt'), $summary)
@@ -537,6 +546,9 @@ $summary.Add("run: $runDir")
 if ($budgetStopped) {
     $budgetSession = if ($newSession) { $newSession } else { $SessionId }
     Write-BridgeBudgetStop -Budget $promptBudget -RunDir $runDir -LabChanges $labChanges -SessionId $budgetSession -Files $budgetFiles
+}
+if ($promptBudget.warned) {
+    Write-Trace "[budget] prompt budget: warn at step $($promptBudget.stepAtWarn) (call $($promptBudget.callAtWarn)), prompt $($promptBudget.promptTokensAtWarn) >= $MaxPromptTokens; not stopped (warn-only; -StopAtPromptBudget stops)"
 }
 
 # Progress to stderr so stdout stays a clean answer for the caller to capture.
@@ -582,6 +594,10 @@ if ($slot.tripped) {
     $finalExit = 4
 }
 
+$ledgerPath = Get-PromptBudgetLedgerPath -AgentsRoot $PSScriptRoot -Override $env:ORCH_BRIDGE_PROMPT_LEDGER
+$ledgerError = Write-PromptBudgetLedger -Path $ledgerPath -Budget $promptBudget -RunDir $runDir -ExitCode $finalExit -Resume ([bool]($SessionId -or $Continue))
+if ($ledgerError) { Write-Trace "prompt budget ledger: $ledgerError" }
+
 if ($Address) {
     $mailSessionId = if ($newSession) { $newSession } else { $SessionId }
     Complete-BridgeMailboxRun -Root $bridgeMailRoot -Address $Address -RunDir $runDir -SessionId $mailSessionId -LabRoot $LabRoot -WorkDir $WorkDir -TaskFile $TaskFile -ExitCode $finalExit
@@ -621,11 +637,18 @@ if ($ResultJson) {
         job           = $jobReport
         idle          = $idle
         peakPromptTokens = [int]$promptBudget.peak
+        promptCalls   = [int]$promptBudget.calls
+        totalPromptTokens = [long]$promptBudget.total
     }
     if ($budgetStopped) {
         $record['budgetStopped'] = $true
         $record['promptTokensAtStop'] = [int]$promptBudget.promptTokensAtStop
         $record['stepAtStop'] = [int]$promptBudget.stepAtStop
+    }
+    if ($promptBudget.warned) {
+        $record['budgetWarned'] = $true
+        $record['promptTokensAtWarn'] = [int]$promptBudget.promptTokensAtWarn
+        $record['stepAtWarn'] = [int]$promptBudget.stepAtWarn
     }
     if ($guard) { $record['liveGuard'] = Get-LiveGuardReport $guard }
     if ($labChanges) { $record['labChanges'] = $labChanges }

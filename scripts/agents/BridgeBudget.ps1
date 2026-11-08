@@ -3,8 +3,9 @@
 #
 # The budget is the prompt of ONE call, because every call re-sends the whole context:
 #     inputTokens + cacheReadTokens + cacheWriteTokens
-# from the run's status/step_end usage event. A run stops when a call's prompt reaches the
-# budget, which is the first point where a split into a fresh run can save the rest.
+# from the run's status/step_end usage event. A run warns when a call's prompt reaches the
+# budget -- the first point where a split into a fresh run can save the rest -- and keeps
+# going. -StopAtPromptBudget turns that warning into the stop.
 #
 # The reader keeps a byte offset and parses only bytes appended since the last poll, the way
 # the existing events readers do. A partial trailing line is left unconsumed (the offset stops
@@ -16,23 +17,33 @@
 # while the run is live with non-urgent mail it does nothing. `dsh --json` has no live input
 # channel. So there is no channel to send one message through, and none was built.
 #
-# Exit code 7 is the budget stop. 4 is already the guard's, 5 empty, 6 held.
+# Exit code 7 is the budget stop, only with -StopAtPromptBudget. 4 is already the guard's, 5 empty, 6 held.
+#
+# The run totals ledger is <repo>\artifacts\agent-bridge\prompt-budget.ndjson, where <repo> is the
+# repo the bridge script lives in, not the run's -WorkDir: a lab is disposable, the totals are not.
+# ORCH_BRIDGE_PROMPT_LEDGER overrides the full path (the tests use it to stay inside their case).
 
 function New-PromptBudget {
-    param([int] $MaxPromptTokens)
+    param([int] $MaxPromptTokens, [switch] $StopAtPromptBudget)
     $enabled = ($MaxPromptTokens -gt 0)
     return [pscustomobject]@{
         limit              = $MaxPromptTokens
         enabled            = $enabled
+        mode               = $(if (-not $enabled) { 'off' } elseif ($StopAtPromptBudget) { 'stop' } else { 'warn' })
         offset             = [long]0
         lastReadBytes      = 0
         calls              = 0
+        total              = [long]0
         peak               = 0
         lastPrompt         = 0
         lastAssistant      = ''
         stopped            = $false
         promptTokensAtStop = 0
         stepAtStop         = 0
+        warned             = $false
+        promptTokensAtWarn = 0
+        stepAtWarn         = 0
+        callAtWarn         = 0
     }
 }
 
@@ -89,10 +100,19 @@ function Add-PromptBudgetCall {
     $usage = $Event.usage
     $prompt = [long]$usage.inputTokens + [long]$usage.cacheReadTokens + [long]$usage.cacheWriteTokens
     $Budget.calls++
+    $Budget.total += $prompt
     $Budget.lastPrompt = $prompt
     if ($prompt -gt $Budget.peak) { $Budget.peak = $prompt }
     if (-not $Budget.enabled) { return }
     if ($Budget.stopped -or $prompt -lt $Budget.limit) { return }
+    if ($Budget.mode -eq 'warn') {
+        if ($Budget.warned) { return }
+        $Budget.warned = $true
+        $Budget.promptTokensAtWarn = $prompt
+        $Budget.stepAtWarn = $(if ($null -ne $Event.step) { [int]$Event.step } else { $Budget.calls })
+        $Budget.callAtWarn = $Budget.calls
+        return
+    }
     $Budget.stopped = $true
     $Budget.promptTokensAtStop = $prompt
     $Budget.stepAtStop = $(if ($null -ne $Event.step) { [int]$Event.step } else { $Budget.calls })
@@ -126,4 +146,48 @@ function Write-BridgeBudgetStop {
     $lines.Add('')
     $lines.Add('split the rest into a new run; resuming this session keeps the large context')
     [IO.File]::WriteAllLines((Join-Path $RunDir 'budget-stop.md'), $lines, (New-Object Text.UTF8Encoding($false)))
+}
+
+# The ledger lives at the bridge's repo root, not in a run's WorkDir, so disposable labs do not
+# lose the totals. ORCH_BRIDGE_PROMPT_LEDGER overrides the full path.
+function Get-PromptBudgetLedgerPath {
+    param([string] $AgentsRoot, [string] $Override)
+    if ($Override) { return $Override }
+    return (Join-Path (Split-Path (Split-Path $AgentsRoot)) 'artifacts\agent-bridge\prompt-budget.ndjson')
+}
+
+# Append one run's totals to the shared ledger. A parallel run may hold the file, so retry
+# briefly on the write lock; the caller traces a returned error instead of failing the run.
+function Write-PromptBudgetLedger {
+    param([string] $Path, $Budget, [string] $RunDir, [int] $ExitCode, [bool] $Resume)
+    try { $null = [IO.Directory]::CreateDirectory((Split-Path $Path -Parent)) }
+    catch { return "$($_.Exception.Message)" }
+    $entry = [ordered]@{
+        utc          = (Get-Date).ToUniversalTime().ToString('o')
+        runDir       = Split-Path $RunDir -Leaf
+        limit        = [int]$Budget.limit
+        mode         = $Budget.mode
+        calls        = [int]$Budget.calls
+        peak         = [int]$Budget.peak
+        total        = [long]$Budget.total
+        warnedAtStep = $(if ($Budget.warned) { [int]$Budget.stepAtWarn } else { 0 })
+        stopped      = [bool]$Budget.stopped
+        exitCode     = $ExitCode
+        resume       = $Resume
+    }
+    $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes((($entry | ConvertTo-Json -Compress) + "`n"))
+    $lastError = ''
+    for ($try = 0; $try -lt 10; $try++) {
+        $fs = $null
+        try {
+            $fs = [IO.File]::Open($Path, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+            $fs.Write($bytes, 0, $bytes.Length)
+            return ''
+        }
+        catch [IO.IOException] { $lastError = "$($_.Exception.Message)" }
+        catch { return "$($_.Exception.Message)" }
+        finally { if ($fs) { $fs.Dispose() } }
+        Start-Sleep -Milliseconds 100
+    }
+    return $lastError
 }

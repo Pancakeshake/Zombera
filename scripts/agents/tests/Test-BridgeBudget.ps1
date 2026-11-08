@@ -3,12 +3,12 @@
     Tests the DeepSeek bridge's prompt-size budget, with no dsh, no network and no Unity.
 
 .DESCRIPTION
-    Runs the real Invoke-DeepSeek.ps1 against a fake dsh that emits step_end usage. The first
-    case is the must-detect before the fix: on 76cb8dd a run whose prompt reaches 400K runs to
-    the end. After the fix it must stop at the first step at or over the budget, write
-    budget-stop.md and the record must say so. Also covers -MaxPromptTokens 0, the incremental
-    reader (one appended line reads only that line), an under-budget run, and the batch
-    runner's per-task "maxPromptTokens".
+    Runs the real Invoke-DeepSeek.ps1 against a fake dsh that emits step_end usage. A run whose
+    prompt reaches the budget warns by default and runs to the end; -StopAtPromptBudget keeps the
+    old stop at the first step at or over the budget, with budget-stop.md and exit 7. Also covers
+    -MaxPromptTokens 0, run totals and the prompt-budget.ndjson ledger, the incremental reader
+    (one appended line reads only that line), an under-budget run, and the batch runner's
+    per-task "maxPromptTokens".
 
     Exit 0 means all passed. Evidence stays under <lab>\test-state\bridge-budget-test-<pid>.
 
@@ -119,7 +119,7 @@ function Invoke-Bridge([string] $Name, [string] $Mode, [string[]] $Extra = @()) 
     $dir = New-Case $Name
     $hostArgs = @($bridge, '-TaskFile', (Join-Path $dir 'brief.md'), '-WorkDir', $dir, '-DshEntry', $fake,
                   '-ResultJson', '-StartCapSec', '20', '-TimeoutSec', '120', '-Live') + $Extra
-    $r = Invoke-Host $hostArgs -Env @{ FAKE_BUDGET_MODE = $Mode }
+    $r = Invoke-Host $hostArgs -Env @{ FAKE_BUDGET_MODE = $Mode; ORCH_BRIDGE_PROMPT_LEDGER = (Join-Path $dir 'prompt-budget.ndjson') }
     $r | Add-Member -NotePropertyName dir -NotePropertyValue $dir
     return $r
 }
@@ -142,8 +142,8 @@ function Test-GrowingRunToEnd {
 }
 
 function Test-DefaultStopsAt150K {
-    Write-Host 'the default budget stops a growing run at the first step at or over 150K'
-    $r = Invoke-Bridge 'grow-default' 'grow400'
+    Write-Host 'the default budget with -StopAtPromptBudget stops a growing run at the first step at or over 150K'
+    $r = Invoke-Bridge 'grow-default' 'grow400' @('-StopAtPromptBudget')
     Check 'new exit code 7' ($r.exit -eq 7 -and $r.record.exitCode -eq 7) "exit=$($r.exit) $($r.stderr)"
     Check 'budgetStopped=true' ($r.record.budgetStopped -eq $true)
     Check 'promptTokensAtStop is the tripping call (160000)' ($r.record.promptTokensAtStop -eq 160000) "at=$($r.record.promptTokensAtStop)"
@@ -163,11 +163,69 @@ function Test-DefaultStopsAt150K {
     Check 'the run tree is stopped, no final answer' ($r.record.final -ne 'grew to 400000')
 }
 
+function Test-DefaultWarnsAt150K {
+    Write-Host 'the default budget warns at the first step at or over 150K and lets the run finish'
+    $r = Invoke-Bridge 'grow-warn' 'grow400'
+    Check 'exit 0, not stopped' ($r.exit -eq 0 -and $r.record.exitCode -eq 0 -and $r.record.ok) "exit=$($r.exit) $($r.stderr)"
+    Check 'the run reached its end' ($r.record.final -eq 'grew to 400000') "final=$($r.record.final)"
+    Check 'budgetWarned=true' ($r.record.budgetWarned -eq $true)
+    Check 'promptTokensAtWarn is the first crossing (160000)' ($r.record.promptTokensAtWarn -eq 160000) "at=$($r.record.promptTokensAtWarn)"
+    Check 'stepAtWarn is 5' ($r.record.stepAtWarn -eq 5) "step=$($r.record.stepAtWarn)"
+    Check 'no budget-stop.md' (Test-NoBudgetStopFile $r.record)
+    Check 'peakPromptTokens reaches 400000' ($r.record.peakPromptTokens -eq 400000) "peak=$($r.record.peakPromptTokens)"
+    $warn = 'prompt budget: warn at step 5 (call 5), prompt 160000 >= 150000; not stopped (warn-only; -StopAtPromptBudget stops)'
+    $summary = if ($r.record -and $r.record.runDir) { Get-Content (Join-Path $r.record.runDir 'summary.txt') -Raw } else { '' }
+    Check 'the summary has the warn line' ($summary.Contains($warn)) "summary=$summary"
+    Check 'the trace has the warn facts' ($r.stderr.Contains($warn)) "stderr=$($r.stderr)"
+}
+
+function Test-ExplicitStopStill7 {
+    Write-Host '-StopAtPromptBudget keeps the exit-7 stop and budget-stop.md'
+    $r = Invoke-Bridge 'grow-stop-switch' 'grow400' @('-MaxPromptTokens', '150000', '-StopAtPromptBudget')
+    Check 'exit 7' ($r.exit -eq 7 -and $r.record.exitCode -eq 7) "exit=$($r.exit) $($r.stderr)"
+    Check 'budgetStopped=true, not warned' ($r.record.budgetStopped -eq $true -and -not $r.record.budgetWarned)
+    Check 'promptTokensAtStop is the tripping call (160000)' ($r.record.promptTokensAtStop -eq 160000) "at=$($r.record.promptTokensAtStop)"
+    Check 'stepAtStop is 5' ($r.record.stepAtStop -eq 5) "step=$($r.record.stepAtStop)"
+    if (-not $r.record -or -not $r.record.runDir) { Check 'budget-stop.md written' $false 'no run dir'; return }
+    Check 'budget-stop.md written' (Test-Path (Join-Path $r.record.runDir 'budget-stop.md'))
+}
+
+function Test-RunTotalsRecorded {
+    Write-Host 'the record and prompt-budget.ndjson hold real run totals'
+    $r = Invoke-Bridge 'totals-warn' 'grow-small'
+    Check 'exit 0' ($r.exit -eq 0 -and $r.record.ok) "exit=$($r.exit) $($r.stderr)"
+    Check 'promptCalls is 3' ($r.record.promptCalls -eq 3) "calls=$($r.record.promptCalls)"
+    Check 'totalPromptTokens is the exact sum 180000' ($r.record.totalPromptTokens -eq 180000) "total=$($r.record.totalPromptTokens)"
+    Check 'peakPromptTokens is 90000' ($r.record.peakPromptTokens -eq 90000) "peak=$($r.record.peakPromptTokens)"
+    $ledgerPath = Join-Path $r.dir 'prompt-budget.ndjson'
+    Check 'ledger written' (Test-Path $ledgerPath) $ledgerPath
+    $lines = @(Get-Content $ledgerPath -ErrorAction SilentlyContinue)
+    Check 'one ledger line for the run' ($lines.Count -eq 1) "lines=$($lines.Count)"
+    $entry = if ($lines.Count) { $lines[-1] | ConvertFrom-Json } else { $null }
+    Check 'ledger calls/peak/total/mode match the record' ($entry -and $entry.calls -eq 3 -and $entry.peak -eq 90000 -and $entry.total -eq 180000 -and $entry.mode -eq 'warn') "entry=$($entry | ConvertTo-Json -Compress)"
+    Check 'ledger names the run dir, exit and no stop' ($entry -and $entry.runDir -eq (Split-Path $r.record.runDir -Leaf) -and $entry.exitCode -eq 0 -and -not $entry.stopped -and $entry.warnedAtStep -eq 0 -and -not $entry.resume)
+    . $budgetModule
+    $resolved = Get-PromptBudgetLedgerPath -AgentsRoot $agents
+    Check 'no override: the ledger resolves to the bridge repo root' ($resolved -eq (Join-Path $labRoot 'artifacts\agent-bridge\prompt-budget.ndjson')) "resolved=$resolved"
+    $off = Invoke-Bridge 'totals-off' 'grow-small' @('-MaxPromptTokens', '0')
+    $offPath = Join-Path $off.dir 'prompt-budget.ndjson'
+    $offLines = @(Get-Content $offPath -ErrorAction SilentlyContinue)
+    $offEntry = if ($offLines.Count) { $offLines[-1] | ConvertFrom-Json } else { $null }
+    Check 'an unbudgeted run writes mode=off' ($off.exit -eq 0 -and $offEntry -and $offEntry.mode -eq 'off' -and $offEntry.calls -eq 3 -and $offEntry.total -eq 180000) "exit=$($off.exit) entry=$($offEntry | ConvertTo-Json -Compress)"
+    $continueDir = Join-Path $root 'totals-continue'
+    $null = New-Item -ItemType Directory -Path (Join-Path $continueDir 'artifacts\agent-bridge') -Force
+    [IO.File]::WriteAllText((Join-Path $continueDir 'artifacts\agent-bridge\last-session.txt'), 'session-continue')
+    $cont = Invoke-Bridge 'totals-continue' 'grow-small' @('-Continue')
+    $contLines = @(Get-Content (Join-Path $cont.dir 'prompt-budget.ndjson') -ErrorAction SilentlyContinue)
+    $contEntry = if ($contLines.Count) { $contLines[-1] | ConvertFrom-Json } else { $null }
+    Check 'a -Continue run records resume=true' ($cont.exit -eq 0 -and $contEntry -and $contEntry.resume -eq $true) "exit=$($cont.exit) entry=$($contEntry | ConvertTo-Json -Compress)"
+}
+
 function Test-ExplicitBudget {
-    Write-Host 'an explicit -MaxPromptTokens 150000 stops the same run; 200000 lets it go past'
-    $r = Invoke-Bridge 'grow-explicit' 'grow400' @('-MaxPromptTokens', '150000')
+    Write-Host 'an explicit -MaxPromptTokens 150000 with -StopAtPromptBudget stops the same run; 200000 lets it go past'
+    $r = Invoke-Bridge 'grow-explicit' 'grow400' @('-MaxPromptTokens', '150000', '-StopAtPromptBudget')
     Check 'exit 7 at 150000' ($r.exit -eq 7 -and $r.record.budgetStopped) "exit=$($r.exit)"
-    $r2 = Invoke-Bridge 'grow-200k' 'grow400' @('-MaxPromptTokens', '200000')
+    $r2 = Invoke-Bridge 'grow-200k' 'grow400' @('-MaxPromptTokens', '200000', '-StopAtPromptBudget')
     Check 'at 200000 it stops on the 200000 call (step 6)' ($r2.exit -eq 7 -and $r2.record.promptTokensAtStop -eq 200000 -and $r2.record.stepAtStop -eq 6) "exit=$($r2.exit) at=$($r2.record.promptTokensAtStop)"
 }
 
@@ -178,8 +236,8 @@ function Test-ResumeBudgetOffByDefault {
     Check 'the final answer after 400K is present' ($r.record.final -eq 'grew to 400000') "final=$($r.record.final)"
     Check 'no budget-stop.md on a resumed run' (Test-NoBudgetStopFile $r.record)
     Check 'peakPromptTokens is 400000 on a resume' ($r.record.peakPromptTokens -eq 400000) "peak=$($r.record.peakPromptTokens)"
-    $r2 = Invoke-Bridge 'resume-explicit' 'grow400' @('-SessionId', 'session-resume', '-MaxPromptTokens', '150000')
-    Check 'an explicit -MaxPromptTokens 150000 still stops a resume with exit 7' ($r2.exit -eq 7 -and $r2.record.budgetStopped) "exit=$($r2.exit) stopped=$($r2.record.budgetStopped)"
+    $r2 = Invoke-Bridge 'resume-explicit' 'grow400' @('-SessionId', 'session-resume', '-MaxPromptTokens', '150000', '-StopAtPromptBudget')
+    Check 'an explicit -MaxPromptTokens 150000 with -StopAtPromptBudget still stops a resume with exit 7' ($r2.exit -eq 7 -and $r2.record.budgetStopped) "exit=$($r2.exit) stopped=$($r2.record.budgetStopped)"
 }
 
 function Test-IncrementalReader {
@@ -193,7 +251,7 @@ function Test-IncrementalReader {
     $line1 = '{"type":"status","phase":"step_end","step":1,"usage":{"inputTokens":40000,"cacheReadTokens":0,"cacheWriteTokens":0}}'
     $line2 = '{"type":"status","phase":"step_end","step":2,"usage":{"inputTokens":90000,"cacheReadTokens":0,"cacheWriteTokens":0}}'
     [IO.File]::WriteAllText($file, $line1 + "`n")
-    $b = New-PromptBudget 150000
+    $b = New-PromptBudget 150000 -StopAtPromptBudget
     Read-PromptBudgetEvents $b $file
     Check 'first read parses the only line' ($b.calls -eq 1 -and $b.peak -eq 40000) "calls=$($b.calls) peak=$($b.peak)"
     Check 'offset is the file length' ($b.offset -eq (Get-Item $file).Length) "offset=$($b.offset) len=$((Get-Item $file).Length)"
@@ -286,7 +344,8 @@ function Test-SoftStepSkipped {
 }
 
 # --- run ------------------------------------------------------------------------
-$cases = 'Test-GrowingRunToEnd', 'Test-DefaultStopsAt150K', 'Test-ExplicitBudget', 'Test-ResumeBudgetOffByDefault',
+$cases = 'Test-GrowingRunToEnd', 'Test-DefaultStopsAt150K', 'Test-DefaultWarnsAt150K', 'Test-ExplicitStopStill7',
+         'Test-RunTotalsRecorded', 'Test-ExplicitBudget', 'Test-ResumeBudgetOffByDefault',
          'Test-IncrementalReader', 'Test-UnderBudgetUnchanged', 'Test-IncrementalInRealRun', 'Test-BatchTaskBudget',
          'Test-SoftStepSkipped'
 foreach ($c in $cases) {
