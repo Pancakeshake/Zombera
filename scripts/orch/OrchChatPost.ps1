@@ -76,9 +76,20 @@ function Save-OrchChatPostMedia {
     return @($items)
 }
 
+function Get-OrchChatPostGenMs {
+    param([hashtable] $Options)
+    if (-not $Options.ContainsKey('genms')) { return $null }
+    $value = [string]$Options['genms']
+    if ($value -notmatch '^[0-9]{1,9}$') {
+        Throw-Orch 3 'chat post: -GenMs must be a non-negative integer (milliseconds)'
+    }
+    return [int]$value
+}
+
 function Get-OrchChatPostSourceId {
-    param([string] $Thread, [string[]] $MediaIds, [string] $Caption)
+    param([string] $Thread, [string[]] $MediaIds, [string] $Caption, $GenMs = $null)
     $material = $Thread + "`n" + ($MediaIds -join ',') + "`n" + $Caption
+    if ($null -ne $GenMs) { $material += "`n" + ([string]$GenMs) }
     $sha = [Security.Cryptography.SHA256]::Create()
     try { $bytes = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($material)) }
     finally { $sha.Dispose() }
@@ -90,7 +101,7 @@ function Invoke-OrchChatPostCommand {
     $parsed = ConvertTo-OrchThreadOptions $Tokens
     $opts = $parsed.Options
     if ($opts.ContainsKey('help')) {
-        return (New-OrchOutput 'usage: orch chat post -Thread <name> -Image <path>[,<path>...] -Caption <text> [-From <chat name>]' ([ordered]@{ help = $true }))
+        return (New-OrchOutput 'usage: orch chat post -Thread <name> -Image <path>[,<path>...] -Caption <text> [-From <chat name>] [-GenMs <ms>]' ([ordered]@{ help = $true }))
     }
     $thread = 'grandplan'
     if ($opts.ContainsKey('thread') -and -not [string]::IsNullOrWhiteSpace([string]$opts['thread'])) {
@@ -99,14 +110,16 @@ function Invoke-OrchChatPostCommand {
     Assert-OrchThreadName $thread | Out-Null
     $images = @(Get-OrchChatPostImages $opts)
     $caption = Get-OrchChatPostCaption $opts
+    $genMs = Get-OrchChatPostGenMs $opts
     $from = Get-OrchChatPostFrom $opts
     $items = @(Save-OrchChatPostMedia -Root $Root -Images $images -Caption $caption)
     $ids = @()
     foreach ($item in @($items)) { $ids += [string]$item.id }
-    $sourceId = Get-OrchChatPostSourceId -Thread $thread -MediaIds $ids -Caption $caption
+    $sourceId = Get-OrchChatPostSourceId -Thread $thread -MediaIds $ids -Caption $caption -GenMs $genMs
     $text = 'Posted image'
     if (-not [string]::IsNullOrWhiteSpace($from)) { $text = 'Posted by ' + $from }
     $extra = @{ media = @($items); role = 'subchat'; poster = $from }
+    if ($null -ne $genMs) { $extra['genMs'] = [int]$genMs }
     $result = Add-OrchThreadMessage -Root $Root -Name $thread -From 'claude' -Route 'post' `
         -Status 'done' -SourceId $sourceId -Text $text -Extra $extra
     $id = [string]$result.Message.id
@@ -114,5 +127,6 @@ function Invoke-OrchChatPostCommand {
     if (-not [bool]$result.Added) { $state = 'already-posted' }
     $line = $thread + ' ' + $state + ' id=' + $id + ' images=' + $items.Count
     $data = [ordered]@{ thread = $thread; id = $id; added = [bool]$result.Added; media = $items.Count }
+    if ($null -ne $genMs) { $data['genMs'] = [int]$genMs }
     return (New-OrchOutput $line $data)
 }

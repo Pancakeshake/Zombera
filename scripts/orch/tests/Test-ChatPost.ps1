@@ -42,7 +42,8 @@ function Invoke-Post([string[]] $Tokens) {
 }
 function Invoke-PostExpectRefused([string[]] $Tokens) {
     $script:lastError = ''
-    try { $null = Invoke-Post $Tokens } catch { $script:lastError = $_.Exception.Message }
+    $script:lastExit = 0
+    try { $null = Invoke-Post $Tokens } catch { $script:lastError = $_.Exception.Message; $script:lastExit = [int]$_.Exception.Data['OrchExit'] }
     return $script:lastError
 }
 
@@ -140,6 +141,41 @@ Check 'the default thread is grandplan when -Thread is omitted' (
     $null -ne $default -and [string]$default.Data.thread -ceq 'grandplan' -and
     $defaultMessages.Count -eq ($before + 1) -and
     [string]$defaultLast.media[0].caption -ceq 'default thread post') "thread=$($default.Data.thread)"
+Check 'a post without -GenMs stores no genMs property' (-not (Test-OrchProp $defaultLast 'genMs')) "genMs=$($defaultLast.genMs)"
+
+$before = @(Get-Messages 'grandplan').Count
+$timed = Invoke-Post @('-Image', $pngPath, '-Caption', 'timed post', '-GenMs', '10692')
+$timedMessages = @(Get-Messages 'grandplan')
+$timedLast = $timedMessages | Select-Object -Last 1
+Check 'GenMs 10692 is stored as a number and leaves the caption and text unchanged' (
+    $null -ne $timed -and [bool]$timed.Data.added -and
+    $timedMessages.Count -eq ($before + 1) -and (Test-OrchProp $timedLast 'genMs') -and
+    ($timedLast.genMs -is [int] -or $timedLast.genMs -is [long]) -and [int]$timedLast.genMs -eq 10692 -and
+    [int]$timed.Data.genMs -eq 10692 -and
+    [string]$timedLast.media[0].caption -ceq 'timed post' -and [string]$timedLast.text -ceq 'Posted image') "msgs=$($timedMessages.Count) genMs=$($timedLast.genMs)"
+
+$timedAgain = Invoke-Post @('-Image', $pngPath, '-Caption', 'timed post', '-GenMs', '10692')
+$untimed = Invoke-Post @('-Image', $pngPath, '-Caption', 'timed post')
+Check 'GenMs is part of the idempotency source and omitted GenMs keeps the old source' (
+    $null -ne $timedAgain -and -not [bool]$timedAgain.Data.added -and
+    [string]$timedAgain.Data.id -ceq [string]$timed.Data.id -and
+    $null -ne $untimed -and [bool]$untimed.Data.added -and
+    [string]$untimed.Data.id -cne [string]$timed.Data.id -and
+    @(Get-Messages 'grandplan').Count -eq ($before + 2)) "again=$($timedAgain.Text) untimed=$($untimed.Text)"
+
+$before = @(Get-Messages 'grandplan').Count
+$mediaBefore = Get-MediaCount
+$genMessage = 'chat post: -GenMs must be a non-negative integer (milliseconds)'
+$negError = Invoke-PostExpectRefused @('-Image', $pngPath, '-Caption', 'bad gen', '-GenMs', '-5'); $negExit = $script:lastExit
+$decError = Invoke-PostExpectRefused @('-Image', $pngPath, '-Caption', 'bad gen', '-GenMs', '1.5'); $decExit = $script:lastExit
+$abcError = Invoke-PostExpectRefused @('-Image', $pngPath, '-Caption', 'bad gen', '-GenMs', 'abc'); $abcExit = $script:lastExit
+$emptyError = Invoke-PostExpectRefused @('-Image', $pngPath, '-Caption', 'bad gen', '-GenMs', ''); $emptyExit = $script:lastExit
+Check 'GenMs negative, decimal, text and empty are refused with exit 3 and save nothing' (
+    $negError -ceq $genMessage -and $negExit -eq 3 -and
+    $decError -ceq $genMessage -and $decExit -eq 3 -and
+    $abcError -ceq $genMessage -and $abcExit -eq 3 -and
+    $emptyError -ceq $genMessage -and $emptyExit -eq 3 -and
+    @(Get-Messages 'grandplan').Count -eq $before -and (Get-MediaCount) -eq $mediaBefore) "neg=$negError/$negExit dec=$decError/$decExit abc=$abcError/$abcExit empty=$emptyError/$emptyExit"
 
 $eventsBefore = @((Read-OrchStore -Root $root).Events).Count
 $before = @(Get-Messages 'grandplan').Count
@@ -157,7 +193,7 @@ Remove-Item Function:\Invoke-OrchChatPostCommand -ErrorAction SilentlyContinue
 $dispatchError = ''
 $dispatched = $null
 try {
-    $dispatched = Invoke-OrchDispatch -Noun 'chat' -Verb 'post' -Tokens @('-Thread', 'dispatch', '-Image', $pngPath, '-Caption', 'dispatch caption') -Root $root -Actor 'cli'
+    $dispatched = Invoke-OrchDispatch -Noun 'chat' -Verb 'post' -Tokens @('-Thread', 'dispatch', '-Image', $pngPath, '-Caption', 'dispatch caption', '-GenMs', '250') -Root $root -Actor 'cli'
 } catch { $dispatchError = $_.Exception.Message }
 $dispatchMessages = @(Get-Messages 'dispatch')
 Check 'the dispatcher routes chat post and auto-loads the command' (
@@ -165,7 +201,8 @@ Check 'the dispatcher routes chat post and auto-loads the command' (
     $null -ne $dispatched -and [string]$dispatched.Data.thread -ceq 'dispatch' -and
     [bool]$dispatched.Data.added -and $dispatchMessages.Count -eq 1 -and
     [string]$dispatchMessages[0].from -ceq 'claude' -and
-    [string]$dispatchMessages[0].route -ceq 'post') "error=$dispatchError text=$($dispatched.Text)"
+    [string]$dispatchMessages[0].route -ceq 'post' -and
+    [int]$dispatchMessages[0].genMs -eq 250) "error=$dispatchError text=$($dispatched.Text)"
 
 Write-Host "chat post: passes=$($script:passes) failures=$($script:failures). Evidence: $root"
 if ($script:failures -gt 0) { exit 1 }
