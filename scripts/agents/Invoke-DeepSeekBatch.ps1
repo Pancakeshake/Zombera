@@ -68,6 +68,10 @@ param(
 
     [int] $MaxFinalChars = 500,
 
+    # Passed to each bridge: its prompt-size budget (0 turns it off). -1 lets the bridge apply
+    # ORCH_BRIDGE_MAX_PROMPT or its own 150000 default. A task's "maxPromptTokens" wins for that task.
+    [int] $MaxPromptTokens = -1,
+
     [string] $OutDir,
 
     [string] $BridgeScript,
@@ -153,8 +157,13 @@ foreach ($entry in $raw) {
     $taskLab = if ($own -and $entry.labRoot) { [string]$entry.labRoot } else { $LabRoot }
     # A task's own "slot" wins over the batch-level -Slot.
     $taskSlot = if ($own -and $entry.slot) { [string]$entry.slot } else { $Slot }
+    $taskMax = $MaxPromptTokens
+    if ($own -and $entry.PSObject.Properties['maxPromptTokens'] -and $null -ne $entry.maxPromptTokens) {
+        $taskMax = [int]$entry.maxPromptTokens
+    }
     $tasks += [pscustomobject]@{
         id = $id; brief = $brief; scope = $scope; labRoot = $taskLab; slot = $taskSlot
+        maxPromptTokens = $taskMax
         live = ($own -and $entry.live -eq $true) -or ($Live -and -not $taskLab)
         allowUnity = $AllowUnity -or ($own -and $entry.allowUnity -eq $true)
         allowBlender = $AllowBlender -or ($own -and $entry.allowBlender -eq $true)
@@ -203,6 +212,7 @@ function Start-Task($task, $exe, $bridge, $workdir, $timeout, $maxFinal, [int] $
               '-StartCapSec', "$StartCapSec", '-StartRetries', "$StartRetries", '-StartMarker', $marker)
     if ($workDirGiven -or -not $task.labRoot) { $args += @('-WorkDir', $workdir) }
     if ($task.slot) { $args += @('-Slot', $task.slot) }
+    if ($task.maxPromptTokens -ge 0) { $args += @('-MaxPromptTokens', "$($task.maxPromptTokens)") }
     if ($StateRoot) { $args += @('-StateRoot', $StateRoot) }
     if ($OrchRoot) { $args += @('-OrchRoot', $OrchRoot) }
     if ($task.labRoot) { $args += @('-LabRoot', $task.labRoot) }
@@ -279,7 +289,7 @@ function Complete-Task($run) {
             id = $run.id; ok = $false; exitCode = $procExit; elapsedSec = 0; toolCalls = 0
             filesWritten = @(); final = ''
             errors = @("bridge produced no JSON record: " + $stderrText.Trim())
-            sessionId = $null; runDir = $null
+            sessionId = $null; runDir = $null; peakPromptTokens = 0
         }
     }
 
@@ -302,6 +312,10 @@ function Complete-Task($run) {
         job          = $rec.job
         labChanges   = $rec.labChanges
         idle         = $rec.idle
+        peakPromptTokens = [int]$rec.peakPromptTokens
+        budgetStopped = [bool]$rec.budgetStopped
+        promptTokensAtStop = [int]$rec.promptTokensAtStop
+        stepAtStop   = [int]$rec.stepAtStop
     }
 }
 
@@ -312,7 +326,7 @@ function New-DeadHostRecord($run) {
         elapsedSec = [math]::Round(((Get-Date) - $run.started).TotalSeconds, 1); toolCalls = 0
         filesWritten = @(); final = ''
         errors = @("dead start: task host did not launch dsh in ${HostCapSec}s on all $($run.attempt) attempt(s)")
-        sessionId = $null; runDir = $null; startHung = $true
+        sessionId = $null; runDir = $null; startHung = $true; peakPromptTokens = 0
     }
 }
 
