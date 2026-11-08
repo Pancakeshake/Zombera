@@ -181,6 +181,11 @@
           "type": "string",
           "required": true,
           "maxLength": 120
+        },
+        "filterType": {
+          "type": "string",
+          "required": false,
+          "maxLength": 20
         }
       },
       "projectOutputs": [],

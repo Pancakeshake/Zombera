@@ -242,6 +242,18 @@ Check 'editmode rejects a bad filter' ($message -match 'invalid format') $messag
 $message = ''
 try { $null = Resolve-OrchRecipeParameters -Recipe $recipe -Params @{} } catch { $message = $_.Exception.Message }
 Check 'editmode requires a filter' ($message -match 'missing required parameter') $message
+$argv = @(Get-OrchRecipeArgv -Catalog $catalog -Recipe $recipe -Parameters @{ filter = 'MyFixture.MyTest' } -AdapterPath '' -ReportPath '' -RunDir $null -ProjectRoot '' -LabRoot '')
+Check 'editmode default filterType emits no --filter_type' (-not ($argv -contains '--filter_type')) ($argv -join '|')
+$argv = @(Get-OrchRecipeArgv -Catalog $catalog -Recipe $recipe -Parameters @{ filter = 'MyFixture.MyTest'; filterType = 'testName' } -AdapterPath '' -ReportPath '' -RunDir $null -ProjectRoot '' -LabRoot '')
+Check 'editmode testName filterType emits no --filter_type' (-not ($argv -contains '--filter_type')) ($argv -join '|')
+foreach ($filterType in @('assembly', 'category')) {
+    $argv = @(Get-OrchRecipeArgv -Catalog $catalog -Recipe $recipe -Parameters @{ filter = 'MyFixture.MyTest'; filterType = $filterType } -AdapterPath '' -ReportPath '' -RunDir $null -ProjectRoot '' -LabRoot '')
+    $at = [array]::IndexOf($argv, '--filter_type')
+    Check "editmode $filterType filterType appends --filter_type $filterType" ($at -ge 0 -and $at + 1 -lt $argv.Count -and [string]$argv[$at + 1] -eq $filterType) ($argv -join '|')
+}
+$message = ''
+try { $null = Resolve-OrchRecipeParameters -Recipe $recipe -Params @{ filter = 'MyFixture.MyTest'; filterType = 'bogus' } } catch { $message = $_.Exception.Message }
+Check 'editmode rejects a bogus filterType' ($message -match 'invalid format') $message
 $message = ''
 try { $null = Resolve-OrchRecipeParameters -Recipe $recipe -Params @{ filter = ('a' * 121) } } catch { $message = $_.Exception.Message }
 Check 'editmode rejects an over-long filter' ($message -match 'too long') $message

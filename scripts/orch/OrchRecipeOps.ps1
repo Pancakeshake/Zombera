@@ -118,7 +118,13 @@ function Get-OrchRecipeOpsArgv {
     }
     if ($op -eq 'editmode-tests') {
         $filter = [string]$Parameters['filter']
-        return @('command', 'run_tests', '--project-path', $project, '--', '--mode', 'editor', '--filter', $filter)
+        # filterType is optional and defaults to testName, which is the CLI's own default and
+        # therefore emits no extra argument, so existing callers plan exactly as before.
+        $filterType = 'testName'
+        if ($Parameters.Contains('filterType')) { $filterType = [string]$Parameters['filterType'] }
+        $argv = @('command', 'run_tests', '--project-path', $project, '--', '--mode', 'editor', '--filter', $filter)
+        if ($filterType -cne 'testName') { $argv += @('--filter_type', $filterType) }
+        return $argv
     }
     if ($op -eq 'screenshot-camera' -or $op -eq 'screenshot-sceneview') {
         $width = 1280; $height = 720

@@ -56,6 +56,7 @@ $script:OrchRecipeOperations = @{
 # loosen them. The catalog still declares a matching maxLength.
 $script:OrchRecipeStringPatterns = @{
     'unity.editmode-tests|filter' = '^[A-Za-z0-9_.]{1,120}$'
+    'unity.editmode-tests|filterType' = '^(testName|assembly|category)$'
     'unity.screenshot-camera|camera' = '^[A-Za-z0-9 _.\-]{1,80}$'
 }
 
