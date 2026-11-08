@@ -1,8 +1,8 @@
 # OrchFleetStart.ps1 - build a worker's stdin header and start the bridge.
 # Windows PowerShell 5.1 only. The bridge is always started with -Address and -LabRoot.
 
-if (-not (Get-Command Get-OrchFleetAreaDigestPath -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchFleetStore.ps1') }
-if (-not (Get-Command Get-OrchFleetRecentDigests -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchDigest.ps1') }
+if (-not (Test-Path function:Get-OrchFleetAreaDigestPath)) { . (Join-Path $PSScriptRoot 'OrchFleetStore.ps1') }
+if (-not (Test-Path function:Get-OrchFleetRecentDigests)) { . (Join-Path $PSScriptRoot 'OrchDigest.ps1') }
 
 function Get-OrchFleetWorkerHeader {
     param([string] $Root, [string] $Area, [string] $Lab, [string] $TaskFile)

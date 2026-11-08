@@ -1,8 +1,8 @@
 # OrchDigest.ps1 - a worker's changed paths, signatures, area file and digest mail.
 # Windows PowerShell 5.1 only. A digest carries paths and names, never the diff body.
 
-if (-not (Get-Command Test-OrchGlobMatch -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchFleetCommon.ps1') }
-if (-not (Get-Command Get-OrchMailUtc -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchMailbox.ps1') }
+if (-not (Test-Path function:Test-OrchGlobMatch)) { . (Join-Path $PSScriptRoot 'OrchFleetCommon.ps1') }
+if (-not (Test-Path function:Get-OrchMailUtc)) { . (Join-Path $PSScriptRoot 'OrchMailbox.ps1') }
 
 function ConvertFrom-OrchGitDocument {
     param([string] $Status, [string] $Rest)

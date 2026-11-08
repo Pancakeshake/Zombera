@@ -8,7 +8,7 @@ function Get-OrchUsageRecipeBenchText {
     if ($null -eq $Value) { return '' }
     $text = [string]$Value
     if ($text.Length -gt $Limit) { $text = $text.Substring(0, $Limit) }
-    if (Get-Command ConvertTo-OrchUsageHtmlText -ErrorAction SilentlyContinue) { return (ConvertTo-OrchUsageHtmlText $text) }
+    if (Test-Path function:ConvertTo-OrchUsageHtmlText) { return (ConvertTo-OrchUsageHtmlText $text) }
     return $text.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;').Replace('"', '&quot;')
 }
 
@@ -122,7 +122,7 @@ function Read-OrchUsageRecipeBench {
     $result = [ordered]@{ available = $false; generatedUtc = ''; entries = @(); message = 'CLI toolkit bench data unavailable.' }
     try {
         if ([string]::IsNullOrWhiteSpace($StateRoot)) { throw 'state root is required' }
-        if (-not (Get-Command Test-OrchCliHistorySafePath -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchUsageCliHistory.ps1') }
+        if (-not (Test-Path function:Test-OrchCliHistorySafePath)) { . (Join-Path $PSScriptRoot 'OrchUsageCliHistory.ps1') }
         if (-not (Test-OrchCliHistorySafePath -Root $StateRoot -Path $StateRoot)) { throw 'unsafe state root' }
         $path = Join-Path $StateRoot 'usage\recipe-bench.json'
         if (-not [IO.File]::Exists($path)) { $result.available = $true; $result.message = ''; return $result }

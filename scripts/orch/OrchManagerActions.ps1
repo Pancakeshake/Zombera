@@ -17,14 +17,14 @@ function Get-OrchForbiddenShellMatch {
 
 function Get-OrchManagerFleetRoot {
     param([string] $Root)
-    if (Get-Command Get-OrchFleetRoot -ErrorAction SilentlyContinue) { return (Get-OrchFleetRoot $null) }
+    if (Test-Path function:Get-OrchFleetRoot) { return (Get-OrchFleetRoot $null) }
     return 'A:\ZomberaTemp\fleet'
 }
 
 function Get-OrchManagerAreaLab {
     param([string] $Root, [string] $Area)
     if (-not (Test-OrchFleetArea $Area)) { return '' }
-    if (Get-Command Read-OrchLabRegistry -ErrorAction SilentlyContinue) {
+    if (Test-Path function:Read-OrchLabRegistry) {
         $registry = Read-OrchLabRegistry $Root
         if ($registry.Contains($Area)) {
             $lab = [string]$registry[$Area].lab

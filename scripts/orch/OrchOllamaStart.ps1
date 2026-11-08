@@ -27,7 +27,7 @@ function ConvertTo-OrchOllamaStartUtc {
 function Test-OrchOllamaAutostartTestState {
     param([string] $Root)
     if ([string]::IsNullOrWhiteSpace($Root)) { return $false }
-    if (Get-Command Test-OrchUnderTestState -ErrorAction SilentlyContinue) {
+    if (Test-Path function:Test-OrchUnderTestState) {
         try { if (Test-OrchUnderTestState $Root) { return $true } } catch { }
     }
     try {
@@ -67,11 +67,11 @@ function Write-OrchOllamaAutostartRecord {
 # One HTTP probe with a two-second cap. Any failure is data, never an exception.
 function Invoke-OrchOllamaStartProbe {
     param([string] $Root)
-    if (-not (Get-Command Invoke-OrchOllamaRequest -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path function:Invoke-OrchOllamaRequest)) {
         . (Join-Path $PSScriptRoot 'OrchOllama.ps1')
     }
     $base = ''
-    if (Get-Command Get-OrchOllamaDefaultBaseUrl -ErrorAction SilentlyContinue) {
+    if (Test-Path function:Get-OrchOllamaDefaultBaseUrl) {
         $base = [string](Get-OrchOllamaDefaultBaseUrl)
     }
     $call = @{ Method = 'GET'; Path = '/api/version'; TimeoutSec = 2; Root = $Root }

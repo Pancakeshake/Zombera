@@ -1,8 +1,8 @@
 # OrchFleetFinish.ps1 - finish a dead worker: ownership check, area file and digest mail.
 # Windows PowerShell 5.1 only. The caller holds the OrchStore lock for the whole finish.
 
-if (-not (Get-Command Get-OrchLabChangedPaths -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchDigest.ps1') }
-if (-not (Get-Command Find-OrchFleetRunDir -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchFleetStore.ps1') }
+if (-not (Test-Path function:Get-OrchLabChangedPaths)) { . (Join-Path $PSScriptRoot 'OrchDigest.ps1') }
+if (-not (Test-Path function:Find-OrchFleetRunDir)) { . (Join-Path $PSScriptRoot 'OrchFleetStore.ps1') }
 
 function Complete-OrchFleetJob {
     param([string] $Root, $Job)

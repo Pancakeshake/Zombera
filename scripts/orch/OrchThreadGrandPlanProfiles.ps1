@@ -1,6 +1,6 @@
 # OrchThreadGrandPlanProfiles.ps1 - launch the root coordinator using its resolved profile.
 
-if (-not (Get-Command Invoke-OrchThreadClaimedDispatch -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchDispatchJournal.ps1') }
+if (-not (Test-Path function:Invoke-OrchThreadClaimedDispatch)) { . (Join-Path $PSScriptRoot 'OrchDispatchJournal.ps1') }
 
 function Get-OrchThreadProviderSessionId {
     param([string] $Root, [string] $Provider, [string] $Role = 'orchestrator')
@@ -64,7 +64,7 @@ function Add-OrchGrandPlanProfileTaskContext {
         ) -join "`r`n"
         $text += "`r`n" + $draftBlock
     }
-    if (-not (Get-Command Add-OrchSharedPromptPolicy -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchPromptPolicies.ps1') }
+    if (-not (Test-Path function:Add-OrchSharedPromptPolicy)) { . (Join-Path $PSScriptRoot 'OrchPromptPolicies.ps1') }
     $text = Add-OrchSharedPromptPolicy -Root (Get-OrchPromptPolicyRepoRoot) -Text $text -Role 'orchestrator'
     Write-OrchTextAtomic -Path ([string]$Task.Path) -Text ($text + "`r`n")
     $Task.Text = $text
@@ -140,7 +140,7 @@ function Start-OrchThreadGrandPlanProfileTurn {
         if ($sent.status -ne 'sent') { return $sent }
         $block = Get-OrchThreadActionBlock ([string]$sent.reply)
         if ($block.ok -and @($block.actions).Count -gt 0) {
-            if (-not (Get-Command Get-OrchGrandPlanReplyLineage -ErrorAction SilentlyContinue)) {
+            if (-not (Test-Path function:Get-OrchGrandPlanReplyLineage)) {
                 . (Join-Path $PSScriptRoot 'OrchThreadGrandPlanReply.ps1')
             }
             $actionSource = 'gpprofile:' + $MessageId
@@ -154,7 +154,7 @@ function Start-OrchThreadGrandPlanProfileTurn {
         return $sent
     }
     if ($provider -notin @('codex', 'deepseek')) { return [pscustomobject]@{ ok=$false; id=$MessageId; status='failed'; note='chat: selected coordinator provider has no launcher'; task=$task.Path } }
-    if ($provider -eq 'codex' -and -not (Get-Command Invoke-OrchThreadCodex -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchThreadsCodex.ps1') }
+    if ($provider -eq 'codex' -and -not (Test-Path function:Invoke-OrchThreadCodex)) { . (Join-Path $PSScriptRoot 'OrchThreadsCodex.ps1') }
     $pending = [ordered]@{
         messageId=$MessageId; name=$Name; text=$Text; taskFile=$task.Path; lab=$task.Lab; pid=0
         stdoutPath=''; stderrPath=''; startedUtc=(New-OrchThreadUtc)

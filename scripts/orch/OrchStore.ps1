@@ -485,7 +485,7 @@ function Write-OrchDerived {
     $stateJson = ConvertTo-Json -InputObject $State -Depth 8
     Write-OrchTextAtomic -Path (Join-Path $Root 'state.json') -Text ($stateJson + "`n")
     $dispatch = @()
-    if (Get-Command Get-OrchDispatchInbox -ErrorAction SilentlyContinue) {
+    if (Test-Path function:Get-OrchDispatchInbox) {
         $dispatch = @(Get-OrchDispatchInbox $Root)
     }
     $status = Get-OrchStatusText -State $State -Events $Events -Health $Health -HealthDetail $HealthDetail -Dispatch $dispatch

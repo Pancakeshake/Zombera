@@ -1,7 +1,7 @@
 # OrchMailbox.ps1 - the durable mailbox store shared by `orch msg`, the bridge and usage.
 # Windows PowerShell 5.1 only. Writes are atomic and all mutations take the OrchStore lock.
 
-if (-not (Get-Command Enter-OrchLock -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchStore.ps1') }
+if (-not (Test-Path function:Enter-OrchLock)) { . (Join-Path $PSScriptRoot 'OrchStore.ps1') }
 
 $script:OrchMailMaxBytes = 16384
 $script:OrchMailAddressPattern = '^[a-z0-9-]{1,40}$'

@@ -390,7 +390,7 @@ function Invoke-OrchStatus {
         Write-OrchDerived -Root $Root -State $state -Events $events -Health $store.Health -HealthDetail $store.Error
         $open = @($state.decisions | Where-Object { [string]$_.state -eq 'open' })
         $dispatch = @()
-        if (Get-Command Get-OrchDispatchInbox -ErrorAction SilentlyContinue) {
+        if (Test-Path function:Get-OrchDispatchInbox) {
             $dispatch = @(Get-OrchDispatchInbox $Root)
         }
         $newDispatch = @($dispatch | Where-Object { [string]$_.state -eq 'new' })

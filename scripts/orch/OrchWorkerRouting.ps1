@@ -1,10 +1,10 @@
 # OrchWorkerRouting.ps1 - configured worker pool and constrained task-type policy.
 # Workers are helpers; only the Grand Orchestrator owns the user reply and gated actions.
-if (-not (Get-Command Resolve-OrchWorkerAutoDecision -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Resolve-OrchWorkerAutoDecision)) {
     . (Join-Path $PSScriptRoot 'OrchWorkerAutoDecision.ps1')
 }
 
-if (-not (Get-Command Invoke-OrchThreadClaimedDispatch -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchDispatchJournal.ps1') }
+if (-not (Test-Path function:Invoke-OrchThreadClaimedDispatch)) { . (Join-Path $PSScriptRoot 'OrchDispatchJournal.ps1') }
 
 function Get-OrchWorkerIds {
     return @('local', 'luna', 'sol', 'deepseek')
@@ -204,7 +204,7 @@ function Get-OrchWorkerTrustedParentLineage {
     $none = [pscustomobject]@{ ok=$false; messageId=''; clientSendId='' }
     if ([string]::IsNullOrWhiteSpace($ParentMessageId) -or [string]::IsNullOrWhiteSpace($ParentClientSendId)) { return $none }
     try {
-        if (-not (Get-Command Read-OrchChatSendNonce -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchChatSendNonces.ps1') }
+        if (-not (Test-Path function:Read-OrchChatSendNonce)) { . (Join-Path $PSScriptRoot 'OrchChatSendNonces.ps1') }
         $nonce = Read-OrchChatSendNonce -Root $Root -ClientSendId $ParentClientSendId
         if ($null -eq $nonce -or [string]$nonce.name -cne 'grandplan' -or [string]$nonce.messageId -cne $ParentMessageId) { return $none }
         $parent = $null
@@ -421,8 +421,8 @@ function Start-OrchThreadWorkerTurn {
     if (-not [string]::IsNullOrWhiteSpace($RetryOf) -and $lineage.ok) { $pending.retryOf=$RetryOf; $pending.retryClientSendId=$RetryClientSendId }
     if ($worker -eq 'local') {
         if (@($Attachments).Count -gt 0) { return [pscustomobject]@{ ok=$false; id=$MessageId; status='refused'; note='local qwen profile has no verified image capability' } }
-        if (-not (Get-Command Invoke-OrchOllamaChat -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchOllama.ps1') }
-        if (-not (Get-Command Add-OrchSharedPromptPolicy -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchPromptPolicies.ps1') }
+        if (-not (Test-Path function:Invoke-OrchOllamaChat)) { . (Join-Path $PSScriptRoot 'OrchOllama.ps1') }
+        if (-not (Test-Path function:Add-OrchSharedPromptPolicy)) { . (Join-Path $PSScriptRoot 'OrchPromptPolicies.ps1') }
         $systemText = Add-OrchSharedPromptPolicy -Root (Get-OrchPromptPolicyRepoRoot) `
             -Text 'You are a worker. Provide evidence or a result for the Grand Orchestrator. Do not choose or imply user consent, perform gated actions, or claim authority.' `
             -Role 'worker'

@@ -2,8 +2,8 @@
 # Windows PowerShell 5.1 only. Read-only: no file, process, model or network write.
 # The caller forwards; this file only classifies the text and picks the most recent chat.
 
-if (-not (Get-Command Get-OrchChatTopicTextMatch -ErrorAction SilentlyContinue) -or
-    -not (Get-Command Read-OrchChatTopicsStore -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Get-OrchChatTopicTextMatch) -or
+    -not (Test-Path function:Read-OrchChatTopicsStore)) {
     . (Join-Path $PSScriptRoot 'OrchChatTopics.ps1')
 }
 
@@ -54,7 +54,7 @@ function Test-OrchTopicRouteWorkerRow {
 
 function Get-OrchTopicRouteChatRows {
     param([string] $Root)
-    if (-not (Get-Command Get-OrchChatRows -ErrorAction SilentlyContinue)) { return @() }
+    if (-not (Test-Path function:Get-OrchChatRows)) { return @() }
     try { return @(Get-OrchChatRows -StateRoot $Root -IncludeArchived -NoWriteCache) } catch { return @() }
 }
 
@@ -164,8 +164,8 @@ function Resolve-OrchTopicTarget {
 # current behaviour and runs the configured GrandPlan turn.
 function Invoke-OrchTopicRouteForward {
     param([string] $Root, [string] $Name, [string] $Text, [string] $MessageId, [string] $Actor, [string] $Provider)
-    if (-not (Get-Command Add-OrchThreadSystem -ErrorAction SilentlyContinue) -or
-        -not (Get-Command Find-OrchThreadMessage -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path function:Add-OrchThreadSystem) -or
+        -not (Test-Path function:Find-OrchThreadMessage)) {
         return [pscustomobject]@{
             ok = $false; id = $MessageId; status = 'stayed'; route = 'topic'; target = ''
             topic = ''; provider = ''; confidence = 0.0
@@ -204,11 +204,11 @@ function Invoke-OrchTopicRouteForward {
             reason = 'already routed; duplicate forward suppressed'; note = [string]$prior.text
         }
     }
-    if (-not (Get-Command Send-OrchDispatch -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path function:Send-OrchDispatch)) {
         $p = Join-Path $PSScriptRoot 'OrchDispatchSend.ps1'
         if (Test-Path -LiteralPath $p) { . $p }
     }
-    if (-not (Get-Command Send-OrchDispatch -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path function:Send-OrchDispatch)) {
         return [pscustomobject]@{
             ok = $false; id = $MessageId; status = 'stayed'; route = 'topic'; target = $target
             topic = $topic; provider = $providerOut; confidence = $confidence

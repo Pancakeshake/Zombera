@@ -1,7 +1,7 @@
 # OrchChatTopics.ps1 - local topic groups for chats: store, keyword rules, one model call.
 # Windows PowerShell 5.1 only. The only model call goes through Invoke-OrchOllamaChat.
-if (-not (Get-Command Write-OrchTextAtomic -ErrorAction SilentlyContinue) -or
-    -not (Get-Command Get-OrchUtc -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Write-OrchTextAtomic) -or
+    -not (Test-Path function:Get-OrchUtc)) {
     . (Join-Path $PSScriptRoot 'OrchStore.ps1')
 }
 foreach ($helperName in @('OrchChatTopicsRules.ps1', 'OrchChatTopicsPrompt.ps1', 'OrchChatTopicsParse.ps1')) {
@@ -104,10 +104,10 @@ function ConvertTo-OrchChatTopicRelated {
 function Get-OrchChatTopicModelName {
     param([string] $Root)
     $model = 'qwen2.5-coder:7b'
-    if (Get-Command Get-OrchInferenceRouteDefaults -ErrorAction SilentlyContinue) {
+    if (Test-Path function:Get-OrchInferenceRouteDefaults) {
         try { $defaults = Get-OrchInferenceRouteDefaults; if (-not [string]::IsNullOrWhiteSpace([string]$defaults.local.model)) { $model = [string]$defaults.local.model } } catch { }
     }
-    if (Get-Command Read-OrchInferenceRouteTable -ErrorAction SilentlyContinue) {
+    if (Test-Path function:Read-OrchInferenceRouteTable) {
         try { $table = Read-OrchInferenceRouteTable $Root; if (-not [string]::IsNullOrWhiteSpace([string]$table.local.model)) { $model = [string]$table.local.model } } catch { }
     }
     return $model
@@ -147,7 +147,7 @@ function Write-OrchChatTopicsStore {
         related = (ConvertTo-OrchChatTopicRelated (Get-OrchChatTopicProp $Store 'related'))
     }
     $text = ((ConvertTo-Json -InputObject $out -Depth 12) + "`n")
-    if (Get-Command Write-OrchTextAtomic -ErrorAction SilentlyContinue) { Write-OrchTextAtomic -Path $path -Text $text; return }
+    if (Test-Path function:Write-OrchTextAtomic) { Write-OrchTextAtomic -Path $path -Text $text; return }
     $tmp = $path + '.tmp-' + [guid]::NewGuid().ToString('N')
     [IO.File]::WriteAllText($tmp, $text, (New-Object Text.UTF8Encoding($false)))
     if ([IO.File]::Exists($path)) {
@@ -194,7 +194,7 @@ function Invoke-OrchChatTopicModel {
     param([string] $Root, [string] $Chat, [string] $Title, [string] $Summary = '', [int] $TimeoutSec = 15)
     $result = [pscustomobject]@{ ok = $false; topic = ''; related = @(); error = '' }
     try {
-        if (-not (Get-Command Invoke-OrchOllamaChat -ErrorAction SilentlyContinue)) {
+        if (-not (Test-Path function:Invoke-OrchOllamaChat)) {
             $result.error = 'ollama client unavailable'
             return $result
         }
@@ -232,7 +232,7 @@ function Invoke-OrchChatTopicModel {
 }
 function Get-OrchChatTopicSummaryFacts {
     param([string] $Root, [string] $Name)
-    if (-not (Get-Command Read-OrchChatSummaryRecord -ErrorAction SilentlyContinue)) { return '' }
+    if (-not (Test-Path function:Read-OrchChatSummaryRecord)) { return '' }
     $record = $null
     try { $record = Read-OrchChatSummaryRecord $Root $Name } catch { return '' }
     if ($null -eq $record) { return '' }
@@ -295,7 +295,7 @@ function Update-OrchChatTopics {
     try {
         if ($null -eq $Rows) {
             $Rows = @()
-            if (Get-Command Get-OrchChatRows -ErrorAction SilentlyContinue) {
+            if (Test-Path function:Get-OrchChatRows) {
                 try { $Rows = @(Get-OrchChatRows -StateRoot $Root -NoWriteCache) } catch { $Rows = @() }
             }
         } else { $Rows = @($Rows) }
@@ -353,7 +353,7 @@ function Update-OrchChatTopics {
             if ($by -ne 'model') {
                 $topic = Get-OrchChatTopicRuleLabel $title $summary
                 $related = @(); $ruleCount++
-                if (-not [string]::IsNullOrWhiteSpace($modelError) -and (Get-Command Add-OrchUsageLog -ErrorAction SilentlyContinue)) {
+                if (-not [string]::IsNullOrWhiteSpace($modelError) -and (Test-Path function:Add-OrchUsageLog)) {
                     try { Add-OrchUsageLog $Root ('chat topics: ' + $name + ': ' + $modelError) } catch { }
                 }
             }
@@ -385,7 +385,7 @@ function Set-OrchChatTopicOverride {
             return [pscustomobject]@{ chat = $chatOut; topic = $topicOut; by = '' }
         }
         $rows = @()
-        if (Get-Command Get-OrchChatRows -ErrorAction SilentlyContinue) {
+        if (Test-Path function:Get-OrchChatRows) {
             try { $rows = @(Get-OrchChatRows -StateRoot $Root -NoWriteCache) } catch { $rows = @() }
         }
         $found = $null

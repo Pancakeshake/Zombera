@@ -2,7 +2,7 @@
 # rework-rate is the share of changed lines in files that a later commit changed
 # again within 48 hours. revert-commits counts subjects containing "revert".
 
-if (-not (Get-Command Invoke-OrchQualityGit -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Invoke-OrchQualityGit)) {
     . (Join-Path $PSScriptRoot 'OrchQualityCode.ps1')
 }
 

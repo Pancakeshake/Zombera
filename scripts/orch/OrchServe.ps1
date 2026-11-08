@@ -3,14 +3,14 @@
 # SAFETY 1: the only listener prefix is http://127.0.0.1:<port>/ - never +, * or a LAN address.
 # SAFETY 4: this file never starts the editor or deletes a file. It starts only its own
 # refresh child and stops that child's creation-checked tree with the shared helper.
-if (-not (Get-Command Read-OrchServeStateSnapshot -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Read-OrchServeStateSnapshot)) {
     . (Join-Path $PSScriptRoot 'OrchServeSnapshot.ps1')
 }
-if (-not (Get-Command Update-OrchCliHistorySnapshot -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Update-OrchCliHistorySnapshot)) {
     . (Join-Path $PSScriptRoot 'OrchUsageCliHistory.ps1')
     . (Join-Path $PSScriptRoot 'OrchCliHistorySnapshot.ps1')
 }
-if (-not (Get-Command Start-OrchOllamaIfDown -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Start-OrchOllamaIfDown)) {
     . (Join-Path $PSScriptRoot 'OrchOllamaStart.ps1')
 }
 
@@ -49,7 +49,7 @@ function New-OrchServePlaceholderPage {
 function Update-OrchServeLocalWorkerHealth {
     param([string] $Root)
     try {
-        if (-not (Get-Command Get-OrchOllamaStatus -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchOllama.ps1') }
+        if (-not (Test-Path function:Get-OrchOllamaStatus)) { . (Join-Path $PSScriptRoot 'OrchOllama.ps1') }
         $configPath = Join-Path $Root 'usage\ollama-config.json'
         if (-not [IO.File]::Exists($configPath)) { throw 'verified RX 6600 Ollama config is missing' }
         $config = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($configPath, [Text.Encoding]::UTF8)) -ErrorAction Stop
@@ -88,7 +88,7 @@ function Update-OrchServeLocalWorkerHealth {
 function Invoke-OrchServeOllamaAutostart {
     param([string] $Root)
     try {
-        if (-not (Get-Command Start-OrchOllamaIfDown -ErrorAction SilentlyContinue)) { return $null }
+        if (-not (Test-Path function:Start-OrchOllamaIfDown)) { return $null }
         return (Start-OrchOllamaIfDown -Root $Root)
     } catch { return $null }
 }
@@ -98,7 +98,7 @@ function Invoke-OrchServeOllamaAutostart {
 function Invoke-OrchServeRefreshOnce {
     param([string] $Root)
     $delay = 0
-    if (Get-Command Test-OrchUnderTestState -ErrorAction SilentlyContinue) {
+    if (Test-Path function:Test-OrchUnderTestState) {
         if (Test-OrchUnderTestState $Root) {
             $raw = [string]$env:ORCH_TEST_SERVE_REFRESH_DELAY_MS
             if (-not [string]::IsNullOrWhiteSpace($raw)) { $null = [int]::TryParse($raw, [ref]$delay) }
@@ -109,19 +109,19 @@ function Invoke-OrchServeRefreshOnce {
     # The active server refreshes the paid DeepSeek balance in this background pass, never
     # in GET / or the browser poll. The updater owns its interval, one-fetch lock and the
     # 10-second HTTP timeout; a failure is cached honestly and cannot stop the page build.
-    if (Get-Command Update-OrchDeepSeekBalance -ErrorAction SilentlyContinue) {
+    if (Test-Path function:Update-OrchDeepSeekBalance) {
         try { $null = Update-OrchDeepSeekBalance -Root $Root }
         catch { Add-OrchUsageLog $Root ('serve balance refresh error ' + $_.Exception.Message) }
     }
     $null = Invoke-OrchServeOllamaAutostart -Root $Root
     $null = Update-OrchServeLocalWorkerHealth -Root $Root
-    if (Get-Command Update-OrchUsageUnityBestState -ErrorAction SilentlyContinue) { Update-OrchUsageUnityBestState -Root $Root }
+    if (Test-Path function:Update-OrchUsageUnityBestState) { Update-OrchUsageUnityBestState -Root $Root }
     $written = Update-OrchServePage $Root
     $actionLock = $null
     try {
         $actionLock = Enter-OrchServeActionLock -Root $Root -TimeoutMs 30000
         Add-OrchUsageLog $Root 'serve action lock held collector'
-        if (Get-Command Test-OrchUnderTestState -ErrorAction SilentlyContinue) {
+        if (Test-Path function:Test-OrchUnderTestState) {
             if (Test-OrchUnderTestState $Root -and $env:ORCH_TEST_SERVE_COLLECT_HOLD_MS -match '^\d+$') {
                 Start-Sleep -Milliseconds ([int]$env:ORCH_TEST_SERVE_COLLECT_HOLD_MS)
             }

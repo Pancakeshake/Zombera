@@ -19,7 +19,7 @@ function Get-OrchUsageBenchmarkCatalog {
     } catch { return $null }
 }
 
-if (-not (Get-Command Test-OrchCliHistorySafePath -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchUsageCliHistory.ps1') }
+if (-not (Test-Path function:Test-OrchCliHistorySafePath)) { . (Join-Path $PSScriptRoot 'OrchUsageCliHistory.ps1') }
 
 function Assert-OrchUsageUnityFields {
     param($Object, [string[]] $Allowed, [string[]] $Required)
@@ -136,7 +136,7 @@ function Get-OrchUsageUnityChecks {
     $script:OrchUsageLastStateRoot = $StateRoot
     $result = [ordered]@{ available = $false; generatedUtc = ''; checks = @(); message = 'Unity check evidence unavailable.' }
     try {
-        if (-not (Get-Command Test-OrchCliHistorySafePath -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchUsageCliHistory.ps1') }
+        if (-not (Test-Path function:Test-OrchCliHistorySafePath)) { . (Join-Path $PSScriptRoot 'OrchUsageCliHistory.ps1') }
         if (-not (Test-OrchCliHistorySafePath -Root $StateRoot -Path $StateRoot)) { throw 'unsafe state root' }
         $path = Join-Path $StateRoot 'usage\unity-checks.json'
         if (-not (Test-OrchCliHistorySafePath -Root $StateRoot -Path $path)) { throw 'unsafe evidence path' }

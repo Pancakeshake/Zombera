@@ -2,7 +2,7 @@
 # No process, no slot, no network. Inputs must be PNGs inside the lab; the only write is the
 # diff PNG and its JSON summary inside the private recipe run directory.
 
-if (-not (Get-Command New-OrchRecipeCheck -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:New-OrchRecipeCheck)) {
     function New-OrchRecipeCheck {
         param([string] $Name, [bool] $Ok, [string] $Detail = '')
         return [ordered]@{ name = $Name; ok = [bool]$Ok; detail = [string]$Detail }

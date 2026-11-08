@@ -3,10 +3,10 @@
 # creation check; a reused PID is never called a running agent.
 # Windows PowerShell 5.1 only.
 
-if (-not (Get-Command Get-OrchBalanceView -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchBalance.ps1') }
-if (-not (Get-Command Get-OrchWeeklyLeftSummary -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchWeeklyLeft.ps1') }
-if (-not (Get-Command Get-OrchProcessTree -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchProcessTree.ps1') }
-if (-not (Get-Command Get-OrchChatValue -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchChatTree.ps1') }
+if (-not (Test-Path function:Get-OrchBalanceView)) { . (Join-Path $PSScriptRoot 'OrchBalance.ps1') }
+if (-not (Test-Path function:Get-OrchWeeklyLeftSummary)) { . (Join-Path $PSScriptRoot 'OrchWeeklyLeft.ps1') }
+if (-not (Test-Path function:Get-OrchProcessTree)) { . (Join-Path $PSScriptRoot 'OrchProcessTree.ps1') }
+if (-not (Test-Path function:Get-OrchChatValue)) { . (Join-Path $PSScriptRoot 'OrchChatTree.ps1') }
 
 function Get-OrchChatOpsProcessTable {
     param([string] $Root)
@@ -341,7 +341,7 @@ function Get-OrchChatOps {
         if (-not (Test-OrchProp $row 'statusSource')) { $needsResolve = $true; break }
     }
     if ($needsResolve) {
-        if (-not (Get-Command Resolve-OrchChatRows -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchChatStatus.ps1') }
+        if (-not (Test-Path function:Resolve-OrchChatRows)) { . (Join-Path $PSScriptRoot 'OrchChatStatus.ps1') }
         $statusRows = @(Resolve-OrchChatRows -Root $Root -Rows $statusRows -Context (Get-OrchChatStatusContext -Root $Root -NowUtc $NowUtc))
     }
     $weekly = Get-OrchWeeklyLeftSummary -Root $Root -NowUtc $NowUtc

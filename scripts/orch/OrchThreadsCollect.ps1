@@ -1,9 +1,9 @@
 # OrchThreadsCollect.ps1 - collect finished bridge runs exactly once.
 # Windows PowerShell 5.1 only. Never blocks a request on a live run.
 
-if (-not (Get-Command Test-OrchChatRecordedProcess -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchChatOps.ps1') }
-if (-not (Get-Command Get-OrchThreadMissingOutcome -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchThreadRecovery.ps1') }
-if (-not (Get-Command Get-OrchDispatchJobStatus -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchDispatchJournal.ps1') }
+if (-not (Test-Path function:Test-OrchChatRecordedProcess)) { . (Join-Path $PSScriptRoot 'OrchChatOps.ps1') }
+if (-not (Test-Path function:Get-OrchThreadMissingOutcome)) { . (Join-Path $PSScriptRoot 'OrchThreadRecovery.ps1') }
+if (-not (Test-Path function:Get-OrchDispatchJobStatus)) { . (Join-Path $PSScriptRoot 'OrchDispatchJournal.ps1') }
 
 function Get-OrchThreadRunRecord {
     param([string] $StdoutPath)
@@ -97,7 +97,7 @@ function New-OrchThreadRetryFailureEvidence {
     $threadDir = Get-OrchThreadDir $Root ([string]$Pending.name)
     $stdoutPath = [string]$Pending.stdoutPath
     $allowedLabRoot = 'A:\ZomberaTemp'
-    if (Get-Command Test-OrchUnderTestState -ErrorAction SilentlyContinue) {
+    if (Test-Path function:Test-OrchUnderTestState) {
         if (Test-OrchUnderTestState $Root) { $allowedLabRoot = Join-Path $Root 'threads-labs' }
     }
     if (-not (Test-OrchThreadRunDirOwned $RunDir $lab) -or
@@ -257,7 +257,7 @@ function Collect-OrchThreadRuns {
         $expectedPath = ''
         if ($null -ne $pending.PSObject.Properties['processExpectedPath']) { $expectedPath = [string]$pending.processExpectedPath }
         $verified = $false
-        if ($procId -gt 0 -and (Get-Command Test-OrchChatRecordedProcess -ErrorAction SilentlyContinue)) {
+        if ($procId -gt 0 -and (Test-Path function:Test-OrchChatRecordedProcess)) {
             if (-not $processTableLoaded) {
                 $processTable = @(Get-OrchChatOpsProcessTable -Root $Root)
                 $processTableBound = $true
@@ -399,14 +399,14 @@ function Collect-OrchThreadRuns {
         if ([string]::IsNullOrWhiteSpace($key)) { $key = [string]$pending.messageId }
         $reply = Get-OrchThreadReplyFromText $final
         $replyMedia = @()
-        if (Get-Command Add-OrchChatMediaLinks -ErrorAction SilentlyContinue) {
+        if (Test-Path function:Add-OrchChatMediaLinks) {
             $mediaBase = [string]$pending.lab
             if (-not [string]::IsNullOrWhiteSpace($runDir) -and (Test-OrchThreadRunDirOwned $runDir ([string]$pending.lab))) { $mediaBase = $runDir }
             try {
                 $replyMedia = @(Add-OrchChatMediaLinks -Root $Root -Text $final -Role 'assistant' -BaseDir $mediaBase -Source $provider -MaxCount 4)
             } catch { $replyMedia = @() }
         }
-        if ($thread -eq 'grandplan' -and (Get-Command Invoke-OrchThreadGrandPlanReply -ErrorAction SilentlyContinue)) {
+        if ($thread -eq 'grandplan' -and (Test-Path function:Invoke-OrchThreadGrandPlanReply)) {
             $gp = Invoke-OrchThreadGrandPlanReply -Root $Root -Text $final -RunDir $runDir -MessageId ([string]$pending.messageId) `
                 -Provider $provider -SessionId $sessionId -Usage $usage -Model $model -Media $replyMedia `
                 -ProfileId $profileId -RequestedProfile $requestedProfile -EffectiveProfile $effectiveProfile -Effort $effort -RoutingReason $routingReason -Role $role

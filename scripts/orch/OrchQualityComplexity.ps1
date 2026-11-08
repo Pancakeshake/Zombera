@@ -3,7 +3,7 @@
 # branch/loop/catch/?:/goto scores 1 + nesting and each &&/|| sequence scores 1.
 # The label "approx" travels with every metric produced here.
 
-if (-not (Get-Command Get-OrchQualityGitFileText -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Get-OrchQualityGitFileText)) {
     . (Join-Path $PSScriptRoot 'OrchQualityCode.ps1')
 }
 

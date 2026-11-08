@@ -1,8 +1,8 @@
 # OrchFleetStore.ps1 - the durable fleet job state, config and read-side summary.
 # Windows PowerShell 5.1 only. Mutations happen while the caller holds the OrchStore lock.
 
-if (-not (Get-Command ConvertTo-OrchPathKey -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchFleetCommon.ps1') }
-if (-not (Get-Command Read-OrchOwners -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchOwners.ps1') }
+if (-not (Test-Path function:ConvertTo-OrchPathKey)) { . (Join-Path $PSScriptRoot 'OrchFleetCommon.ps1') }
+if (-not (Test-Path function:Read-OrchOwners)) { . (Join-Path $PSScriptRoot 'OrchOwners.ps1') }
 
 function Get-OrchFleetDir {
     param([string] $Root)

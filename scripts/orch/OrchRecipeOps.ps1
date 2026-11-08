@@ -414,6 +414,6 @@ function Invoke-OrchRecipeToolRun {
 
 # The image-diff implementation is pure System.Drawing and lives in its own file.
 $imageDiffPath = Join-Path $PSScriptRoot 'OrchRecipeImageDiff.ps1'
-if ([IO.File]::Exists($imageDiffPath) -and -not (Get-Command Invoke-OrchRecipeImageDiff -ErrorAction SilentlyContinue)) {
+if ([IO.File]::Exists($imageDiffPath) -and -not (Test-Path function:Invoke-OrchRecipeImageDiff)) {
     . $imageDiffPath
 }

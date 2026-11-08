@@ -387,7 +387,7 @@ function New-OrchRecipePlan {
 }
 
 # The add-only operations live in OrchRecipeOps.ps1; load them when a caller has not.
-if (-not (Get-Command Get-OrchRecipeOpsArgv -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Get-OrchRecipeOpsArgv)) {
     $opsPath = Join-Path $PSScriptRoot 'OrchRecipeOps.ps1'
     if ([IO.File]::Exists($opsPath)) { . $opsPath }
 }

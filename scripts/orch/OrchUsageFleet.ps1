@@ -1,9 +1,9 @@
 # OrchUsageFleet.ps1 - read-only Fleet card data for the ORCH / LAB page.
 # Windows PowerShell 5.1 only. No scheduler action is taken from the page.
 
-if (-not (Get-Command Get-OrchFleetSummary -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchFleetStore.ps1') }
-if (-not (Get-Command Read-OrchOwners -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchOwners.ps1') }
-if (-not (Get-Command ConvertTo-OrchUsageHtmlText -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Get-OrchFleetSummary)) { . (Join-Path $PSScriptRoot 'OrchFleetStore.ps1') }
+if (-not (Test-Path function:Read-OrchOwners)) { . (Join-Path $PSScriptRoot 'OrchOwners.ps1') }
+if (-not (Test-Path function:ConvertTo-OrchUsageHtmlText)) {
     function ConvertTo-OrchUsageHtmlText { param($Value) if ($null -eq $Value) { return '' }; return ([string]$Value).Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;').Replace('"', '&quot;') }
 }
 

@@ -2,7 +2,7 @@
 # Each mark carries a title tooltip and an aria/sr-only text label.
 # Windows PowerShell 5.1 only.
 
-if (-not (Get-Command Get-OrchUsageLogoDataUri -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchUsagePageLogo.ps1') }
+if (-not (Test-Path function:Get-OrchUsageLogoDataUri)) { . (Join-Path $PSScriptRoot 'OrchUsagePageLogo.ps1') }
 
 function Get-OrchUsageProviderName {
     param([string] $Driver)

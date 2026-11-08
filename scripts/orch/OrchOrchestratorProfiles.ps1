@@ -1,7 +1,7 @@
 # OrchOrchestratorProfiles.ps1 - explicit coordinator profiles and quota-aware fallback.
 # Model IDs are catalog IDs, never fuzzy aliases. No profile is silently substituted.
 
-if (-not (Get-Command Get-OrchWorkerPool -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchWorkerRouting.ps1') }
+if (-not (Test-Path function:Get-OrchWorkerPool)) { . (Join-Path $PSScriptRoot 'OrchWorkerRouting.ps1') }
 
 function Get-OrchProfileConfigPath {
     param([string] $Root)
@@ -63,7 +63,7 @@ function Get-OrchCodexModelMetadata {
 
 function Get-OrchProfileQuota {
     param([string] $Root, [string] $Provider, [DateTime] $NowUtc = [DateTime]::UtcNow)
-    if (-not (Get-Command Get-OrchWeeklyLeft -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchWeeklyLeft.ps1') }
+    if (-not (Test-Path function:Get-OrchWeeklyLeft)) { . (Join-Path $PSScriptRoot 'OrchWeeklyLeft.ps1') }
     try { $view = Get-OrchWeeklyLeft -Root $Root -Provider $Provider -NowUtc $NowUtc }
     catch { return [pscustomobject]@{ known = $false; leftPercent = $null; reason = 'quota reading unavailable' } }
     $fresh = [bool]$view.available -and -not [bool]$view.unknown -and -not [bool]$view.stale -and $null -ne $view.leftPercent

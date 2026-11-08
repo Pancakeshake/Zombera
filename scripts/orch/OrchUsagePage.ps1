@@ -177,7 +177,7 @@ function Get-OrchUsageProcessView {
     $running = New-Object System.Collections.Generic.List[object]
     $ended = New-Object System.Collections.Generic.List[object]
     $mailSummary = Get-OrchUsageMail $Root
-    $fleetRuns = $(if (Get-Command Get-OrchFleetRunMap -ErrorAction SilentlyContinue) { Get-OrchFleetRunMap $Root } else { @{} })
+    $fleetRuns = $(if (Test-Path function:Get-OrchFleetRunMap) { Get-OrchFleetRunMap $Root } else { @{} })
     $available = @()
     if ($null -ne $Cli) { $available = @($Cli.availableIcons) }
     $editorIcons = @()
@@ -428,7 +428,7 @@ function Get-OrchUsageViewData {
     $bookings = @(($Totals.bookings | Select-Object -Last 100))
     $health = Get-OrchUsageTestHealth $Root
     $dispatch = [ordered]@{ inboxNew = 0; new = @() }
-    if (Get-Command Get-OrchDispatchSummary -ErrorAction SilentlyContinue) { $dispatch = Get-OrchDispatchSummary $Root }
+    if (Test-Path function:Get-OrchDispatchSummary) { $dispatch = Get-OrchDispatchSummary $Root }
     foreach ($s in @($sessions)) {
         $hasBlender = Test-OrchUsageCliBlenderSource $cli 'claude' ([string]$s.id)
         $s | Add-Member -NotePropertyName icons -NotePropertyValue @(Get-OrchRowIcons 'claude' '' $hasBlender $cli.availableIcons) -Force

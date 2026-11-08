@@ -5,7 +5,7 @@
 # No test-state import, catalog/expected.json import, notes exposure, network or key read.
 # Windows PowerShell 5.1 only.
 
-if (-not (Get-Command Read-OrchWorkerAutoJsonLines -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Read-OrchWorkerAutoJsonLines)) {
     . (Join-Path $PSScriptRoot 'OrchWorkerAutoJson.ps1')
 }
 $script:OrchWorkerAutoEvidenceMaxAgeSeconds = 604800   # 7 days

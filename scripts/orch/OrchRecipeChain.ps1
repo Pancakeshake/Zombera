@@ -358,7 +358,7 @@ function Get-OrchRecipeChainExitCode {
 }
 
 # The run half lives in a sibling so both files stay under the 500-line limit.
-if (-not (Get-Command Invoke-OrchRecipeChain -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Invoke-OrchRecipeChain)) {
     . (Join-Path $PSScriptRoot 'OrchRecipeChainRun.ps1')
 }
 

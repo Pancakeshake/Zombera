@@ -7,7 +7,7 @@
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'agents\BridgeProcess.ps1')
 
 $script:OrchMailResumeLimit = 5
-if (-not (Get-Command New-OrchOutput -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:New-OrchOutput)) {
     function New-OrchOutput { param($Text, $Data) return [pscustomobject]@{ Text = $Text; Data = $Data } }
 }
 

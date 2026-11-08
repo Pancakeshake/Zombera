@@ -1,10 +1,10 @@
 # OrchFleet.ps1 - enqueue, list, tick and cancel for the worker scheduler.
 # Windows PowerShell 5.1 only. A tick holds the store lock across its whole decision.
 
-if (-not (Get-Command Read-OrchFleetState -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchFleetStore.ps1') }
-if (-not (Get-Command Start-OrchFleetRun -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchFleetStart.ps1') }
-if (-not (Get-Command Complete-OrchFleetJob -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchFleetFinish.ps1') }
-if (-not (Get-Command Test-OrchManagerWorkerBudget -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchManagerBudget.ps1') }
+if (-not (Test-Path function:Read-OrchFleetState)) { . (Join-Path $PSScriptRoot 'OrchFleetStore.ps1') }
+if (-not (Test-Path function:Start-OrchFleetRun)) { . (Join-Path $PSScriptRoot 'OrchFleetStart.ps1') }
+if (-not (Test-Path function:Complete-OrchFleetJob)) { . (Join-Path $PSScriptRoot 'OrchFleetFinish.ps1') }
+if (-not (Test-Path function:Test-OrchManagerWorkerBudget)) { . (Join-Path $PSScriptRoot 'OrchManagerBudget.ps1') }
 
 function Invoke-OrchFleetEnqueue {
     param($Parsed, [string] $Root)

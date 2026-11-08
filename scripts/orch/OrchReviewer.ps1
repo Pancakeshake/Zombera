@@ -3,7 +3,7 @@
 
 $script:OrchReviewMaxDiffBytes = 40960
 
-if (-not (Get-Command Get-OrchForbiddenShellMatch -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Get-OrchForbiddenShellMatch)) {
     function Get-OrchForbiddenShellMatch {
         param([string] $Text)
         $pattern = '(?i)(\bRun-UnityJob(?:\.ps1)?\b|\borch\s+unity\b|\bunity(?:\.exe)?\s+(?:command|recompile|test)\b|\$\{?[A-Za-z_:]*unity[A-Za-z_]*\}?\s+(?:command|recompile|test)\b|\bgit\s+push\b|\bRemove-Item\b|\bStop-Process\b|\bSaveScene\b|\brm\s+-rf\b)'
@@ -12,10 +12,10 @@ if (-not (Get-Command Get-OrchForbiddenShellMatch -ErrorAction SilentlyContinue)
         return ''
     }
 }
-if (-not (Get-Command Get-OrchManagerAreaLab -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Get-OrchManagerAreaLab)) {
     function Get-OrchManagerAreaLab {
         param([string] $Root, [string] $Area)
-        if (Get-Command Read-OrchLabRegistry -ErrorAction SilentlyContinue) {
+        if (Test-Path function:Read-OrchLabRegistry) {
             $registry = Read-OrchLabRegistry $Root
             if ($registry.Contains($Area)) {
                 $lab = [string]$registry[$Area].lab
@@ -25,10 +25,10 @@ if (-not (Get-Command Get-OrchManagerAreaLab -ErrorAction SilentlyContinue)) {
         return ''
     }
 }
-if (-not (Get-Command Test-OrchReviewSuites -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Test-OrchReviewSuites)) {
     . (Join-Path $PSScriptRoot 'OrchReviewSuites.ps1')
 }
-if (-not (Get-Command Stop-OrchManagerProcessTree -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Stop-OrchManagerProcessTree)) {
     function Stop-OrchManagerProcessTree {
         param([int] $RootId)
         if ($RootId -le 0 -or $RootId -eq $PID) { return }

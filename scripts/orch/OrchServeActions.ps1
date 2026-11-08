@@ -3,11 +3,11 @@
 # and appends its event with actor=user-dashboard.
 # Windows PowerShell 5.1 only.
 
-if (-not (Get-Command Send-OrchChatMail -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchChatMail.ps1') }
-if (-not (Get-Command Resolve-OrchChatUploadIds -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchChatUploads.ps1') }
-if (-not (Get-Command Resolve-OrchPromptDraft -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchPromptRefinement.ps1') }
-if (-not (Get-Command Invoke-OrchChatSendIdempotent -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchChatSendNonces.ps1') }
-if (-not (Get-Command Invoke-OrchServeChatSend -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchServeChatSendIdempotency.ps1') }
+if (-not (Test-Path function:Send-OrchChatMail)) { . (Join-Path $PSScriptRoot 'OrchChatMail.ps1') }
+if (-not (Test-Path function:Resolve-OrchChatUploadIds)) { . (Join-Path $PSScriptRoot 'OrchChatUploads.ps1') }
+if (-not (Test-Path function:Resolve-OrchPromptDraft)) { . (Join-Path $PSScriptRoot 'OrchPromptRefinement.ps1') }
+if (-not (Test-Path function:Invoke-OrchChatSendIdempotent)) { . (Join-Path $PSScriptRoot 'OrchChatSendNonces.ps1') }
+if (-not (Test-Path function:Invoke-OrchServeChatSend)) { . (Join-Path $PSScriptRoot 'OrchServeChatSendIdempotency.ps1') }
 
 function Get-OrchServeChatSendOptions {
     param($Body, [string] $Root)
@@ -209,7 +209,7 @@ function Invoke-OrchServeRefresh {
         ($now - $script:OrchServeLastRefresh).TotalSeconds -lt 5) {
         return [ordered]@{ ok = $true; action = 'refresh'; result = 'throttled' }
     }
-    if (-not (Get-Command Start-OrchServeRefreshWorker -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path function:Start-OrchServeRefreshWorker)) {
         return [ordered]@{ ok = $false; action = 'refresh'; result = 'failed'; message = 'refresh worker is unavailable' }
     }
     $started = Start-OrchServeRefreshWorker $Root
@@ -227,7 +227,7 @@ function Invoke-OrchServeRefresh {
 function Test-OrchServeCodexChatTarget {
     param([string] $Root, [string] $Name)
     if ($Name -eq 'grandplan') { return $false }
-    if (-not (Get-Command Get-OrchCodexChatLookup -ErrorAction SilentlyContinue)) { return $false }
+    if (-not (Test-Path function:Get-OrchCodexChatLookup)) { return $false }
     $lookup = Get-OrchCodexChatLookup -Root $Root -Name $Name
     if (-not [string]::IsNullOrWhiteSpace([string]$lookup.Error)) {
         Throw-Orch 3 ('chat action: Codex identity unavailable; refusing a generic control: ' + [string]$lookup.Error)
@@ -337,7 +337,7 @@ function Invoke-OrchServeAction {
         'dispatch-send' { return (Invoke-OrchServeDispatchSend $Body $Root) }
         'retry' {
             if ([string]$Body.kind -ceq 'chat-job') {
-                if (-not (Get-Command Invoke-OrchChatJobRetry -ErrorAction SilentlyContinue)) {
+                if (-not (Test-Path function:Invoke-OrchChatJobRetry)) {
                     . (Join-Path $PSScriptRoot 'OrchChatJobRetry.ps1')
                 }
                 return (Invoke-OrchChatJobRetry -Root $Root -Body $Body)

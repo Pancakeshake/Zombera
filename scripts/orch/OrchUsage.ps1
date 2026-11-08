@@ -3,7 +3,7 @@
 
 . (Join-Path $PSScriptRoot 'OrchBalance.ps1')
 . (Join-Path $PSScriptRoot 'OrchFx.ps1')
-if (-not (Get-Command Start-OrchOllamaIfDown -ErrorAction SilentlyContinue)) {
+if (-not (Test-Path function:Start-OrchOllamaIfDown)) {
     . (Join-Path $PSScriptRoot 'OrchOllamaStart.ps1')
 }
 
@@ -267,11 +267,11 @@ function Invoke-OrchUsageWatch {
             $null = Update-OrchDeepSeekBalance -Root $Root
             # T22a: classify chats into topics in the watch, never during page render.
             # A model failure or a slow tick is logged and cannot stop the watch.
-            if (Get-Command Update-OrchChatTopics -ErrorAction SilentlyContinue) {
+            if (Test-Path function:Update-OrchChatTopics) {
                 # A test-state watch never talks to the model unless the suite opts in with
                 # a fake seam; the real state root always classifies.
                 $skipTopics = $false
-                if (Get-Command Test-OrchUnderTestState -ErrorAction SilentlyContinue) {
+                if (Test-Path function:Test-OrchUnderTestState) {
                     if ((Test-OrchUnderTestState $Root) -and $env:ORCH_TEST_CHAT_TOPICS_WATCH -ne '1') { $skipTopics = $true }
                 }
                 if (-not $skipTopics) {

@@ -3,9 +3,9 @@
 # Claude and collection helpers are dot-sourced at the bottom after the store exists.
 
 
-if (-not (Get-Command Read-OrchStore -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchStore.ps1') }
-if (-not (Get-Command Invoke-OrchMutation -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchCommands.ps1') }
-if (-not (Get-Command Get-OrchMode -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchMode.ps1') }
+if (-not (Test-Path function:Read-OrchStore)) { . (Join-Path $PSScriptRoot 'OrchStore.ps1') }
+if (-not (Test-Path function:Invoke-OrchMutation)) { . (Join-Path $PSScriptRoot 'OrchCommands.ps1') }
+if (-not (Test-Path function:Get-OrchMode)) { . (Join-Path $PSScriptRoot 'OrchMode.ps1') }
 
 $script:OrchThreadNamePattern = '^[a-z0-9][a-z0-9-]{0,39}$'
 $script:OrchThreadMaxText = 12000
@@ -242,7 +242,7 @@ function Add-OrchThreadUserChatEvent {
 
 function Get-OrchThreadRows {
     param([string] $Root)
-    if (Get-Command Get-OrchChatRows -ErrorAction SilentlyContinue) {
+    if (Test-Path function:Get-OrchChatRows) {
         try { return @(Get-OrchChatRows -StateRoot $Root) } catch { return @() }
     }
     return @()
@@ -282,11 +282,11 @@ function Get-OrchThreadAttachmentPublicMetadata {
 # only for the human root submission and never for agent/forwarded output.
 function Invoke-OrchGrandPlanAutoRoute {
     param([string] $Root, [string] $Name, [string] $Text, [string] $MessageId, [string] $Actor)
-    if (-not (Get-Command Send-OrchDispatch -ErrorAction SilentlyContinue)) {
+    if (-not (Test-Path function:Send-OrchDispatch)) {
         $p = Join-Path $PSScriptRoot 'OrchDispatchSend.ps1'
         if (Test-Path -LiteralPath $p) { . $p }
     }
-    if (-not (Get-Command Send-OrchDispatch -ErrorAction SilentlyContinue)) { return $null }
+    if (-not (Test-Path function:Send-OrchDispatch)) { return $null }
     # Control, questions and general conversation stay with the configured GrandPlan
     # brain and never invoke the dispatcher/model ranker. Only a work-shaped request
     # is considered by the existing dispatch path.
@@ -417,7 +417,7 @@ function Send-OrchThreadMessage {
         try { $null = Add-OrchThreadUserChatEvent -Root $Root -Name $Name -Route $profileRoute -Text $body -Actor $Actor } catch { }
     }
     if ($Name -eq 'grandplan' -and -not $FromGrandPlan -and $null -ne $profileResolution -and @($Attachments).Count -eq 0) {
-        if (Get-Command Invoke-OrchTopicRouteForward -ErrorAction SilentlyContinue) {
+        if (Test-Path function:Invoke-OrchTopicRouteForward) {
             $topicRoute = $null
             try {
                 $topicRoute = Invoke-OrchTopicRouteForward -Root $Root -Name $Name -Text $body -MessageId $id -Actor $Actor `
@@ -449,7 +449,7 @@ function Send-OrchThreadMessage {
         return $sent
     }
     if ($Name -eq 'grandplan') {
-        if (Get-Command Start-OrchThreadGrandPlanTurn -ErrorAction SilentlyContinue) {
+        if (Test-Path function:Start-OrchThreadGrandPlanTurn) {
             return (Start-OrchThreadGrandPlanTurn -Root $Root -Name $Name -Text $body -MessageId $id -Route $grandRoute)
         }
         $r = Add-OrchThreadSystem -Root $Root -Name $Name -Text 'failed: grandplan turn is unavailable' -SourceId ('gp-missing:' + $id)
@@ -463,11 +463,11 @@ function Send-OrchThreadMessage {
 }
 
 # Load the partials only after the store functions above are defined.
-if (-not (Get-Command New-OrchThreadTurnTask -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchThreadsTurns.ps1') }
-if (-not (Get-Command Send-OrchThreadToClaude -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchThreadsClaude.ps1') }
-if (-not (Get-Command Invoke-OrchThreadCodex -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchThreadsCodex.ps1') }
-if (-not (Get-Command Collect-OrchThreadRuns -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchThreadsCollect.ps1') }
-if (-not (Get-Command Add-OrchThreadDelegations -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchThreadsDelegations.ps1') }
-if (-not (Get-Command Get-OrchOrchestratorCatalog -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchOrchestratorProfiles.ps1') }
-if (-not (Get-Command Start-OrchThreadWorkerTurn -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchWorkerRouting.ps1') }
-if (-not (Get-Command Invoke-OrchTopicRouteForward -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'OrchChatTopicRoute.ps1') }
+if (-not (Test-Path function:New-OrchThreadTurnTask)) { . (Join-Path $PSScriptRoot 'OrchThreadsTurns.ps1') }
+if (-not (Test-Path function:Send-OrchThreadToClaude)) { . (Join-Path $PSScriptRoot 'OrchThreadsClaude.ps1') }
+if (-not (Test-Path function:Invoke-OrchThreadCodex)) { . (Join-Path $PSScriptRoot 'OrchThreadsCodex.ps1') }
+if (-not (Test-Path function:Collect-OrchThreadRuns)) { . (Join-Path $PSScriptRoot 'OrchThreadsCollect.ps1') }
+if (-not (Test-Path function:Add-OrchThreadDelegations)) { . (Join-Path $PSScriptRoot 'OrchThreadsDelegations.ps1') }
+if (-not (Test-Path function:Get-OrchOrchestratorCatalog)) { . (Join-Path $PSScriptRoot 'OrchOrchestratorProfiles.ps1') }
+if (-not (Test-Path function:Start-OrchThreadWorkerTurn)) { . (Join-Path $PSScriptRoot 'OrchWorkerRouting.ps1') }
+if (-not (Test-Path function:Invoke-OrchTopicRouteForward)) { . (Join-Path $PSScriptRoot 'OrchChatTopicRoute.ps1') }
