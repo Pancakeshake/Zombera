@@ -56,166 +56,24 @@ Blender is driven **headlessly**. The MCP addon cannot do that at all.
 
 ### Retopologising + rigging a character — read the runbook first
 
-Turning an existing character mesh into a game-ready asset (retopo → UV/bake → rig → export) is a solved,
-reproducible pipeline:
-
-```powershell
-powershell -File scripts\blender\run_retopo_pipeline.ps1 -Character Nurse   # ~68 s, five stages
-```
-
-**Read [`docs/zombie-retopo-pipeline.md`](docs/zombie-retopo-pipeline.md) before touching it.** Five
-findings there each broke the pipeline *silently* and cost runs to find — do not re-derive them:
-
-1. **Auto-Rig Pro mis-detects limbs on a garment mesh** — its finger bones landed on the **feet**
-   (`c_index3.l` head z = −0.923) and animated vertices stretched **122x**, because hand markers were seeded
-   against an assumed pose. This character is near **T-pose** (hand at z=1.290, hip 0.988) and every
-   silhouette-based seed landed on the skirt.
-2. **The FBX armature imports at object scale 0.01**, so mesh and bones sit 100× apart in the modifier's space.
-3. **The armature imports POSED, not at rest** (`Hips matrix_basis` ≈ (−0.30, 1.85, 0.25)). An armature
-   modifier evaluates pose *minus* rest, so this displaced the mesh **2.07 m** on a 1.9 m character. Clearing
-   the pose is what produced `rest deviation 0.000000`.
-4. **Blender's auto-weighting fails one-sided here** — bone heat gave `left-mass 901.1 / right-mass 25.8`
-   (ratio 34.95) and envelope weighting assigned nothing. Copying the **authored** weights across with a Data
-   Transfer gives ratio 0.94.
-5. **A coarse retopo mesh covers only ~28% of its texture atlas**, so the bake leaves ~72% of each texture
-   black and mipmapping averages that black into the model — measured every mip level **97.8% too dark**,
-   which reads as blotchy dark patches. Stage **2b** pads each island's colour outward; skipping it produces
-   a visibly wrong model. Pad by nearest-colour flood fill, not repeated averaging (averaging decays in
-   brightness and still measured `p05=0.000` after 24 passes).
-
-**Do not retarget animations in Blender for a Unity-Humanoid target** — Unity retargets through the Avatar,
-so one Humanoid clip drives any Humanoid character. The **skeleton** is still required (Unity builds the
-Avatar from bone positions), but the clip is not. `Nurse_Zombie.fbx` and `ExtractedClips` are already
-Humanoid; `UAL1/UAL2.fbx` are now Humanoid too (see the animation-source table above).
-
-Also: **every long-running Blender script here quits by default** unless passed `--keep-open`. A window that
-"collapsed" is usually that, not a crash — check the log's last line for `Blender quit` before believing in
-a crash, and compare `%LOCALAPPDATA%\Temp\*.crash.txt` timestamps.
+`powershell -File scripts\blender\run_retopo_pipeline.ps1 -Character Nurse` (~68 s, five stages). **Read
+[`docs/zombie-retopo-pipeline.md`](docs/zombie-retopo-pipeline.md) first** — five findings each broke it *silently*
+(Auto-Rig Pro limb mis-detection on a garment mesh, 0.01 armature object scale, armature imports posed not at rest,
+one-sided auto-weighting → copy authored weights, ~72% black atlas → Stage 2b nearest-colour padding). Do not retarget
+animations in Blender for a Unity-Humanoid target. Long Blender scripts quit by default unless `--keep-open`.
+Full text: [`docs/agents/retopo-findings.md`](docs/agents/retopo-findings.md).
 
 ### Exporting a garment from Blender to UMA — read this first
 
-`scripts/blender/ExportShirtShellToBody.py` → `master-shirt-export/<Stem>.fbx` →
-`AgentScripts/RebuildShirtShellItem.cs` (copies into the inbox, preserving `.meta`/GUID, then
-`UmaContentPipelineRunner.QueueClothing`) → 11 stages → `AgentScripts/ShowShirtsInScene.cs` to see it.
-
-**Nine findings cost a full export/rebuild/render cycle each, and most of them produced a clean, plausible
-render while being wrong.** Do not "just re-export" past them.
-
-1. **A bare yaw is not a frame change.** The exporter applied a 180° yaw *without the translation that goes
-   with it*. Right rotation, missing offset: the garment fitted at the front and buried its whole back
-   panel. Solve the transform and apply it, or don't rotate at all — never rotate by eye.
-
-2. **A reflection scores as well as a rotation.** `diag(1,-1,1)` reached the same 4.8 mm residual as
-   `diag(-1,-1,1)` because a body is near left/right symmetric — but its determinant is −1, so it mirrors
-   the mesh and inverts every triangle's winding. The render was inside-out (holes in the chest, two flaps
-   beside the head) **while every fit number read perfect**. Constrain to det +1.
-
-3. **Decide orientation from an ASYMMETRIC landmark, never a global distance.** A permutation sweep
-   minimising median nearest-neighbour distance preferred the *flipped* mapping (0.0075 m against 0.0224 m)
-   and shipped the garment backwards for an entire session. Chest protrusion is also unreliable — the back
-   and shoulders protrude further. Feet are reliable, and `AgentScripts/facing_probe.py` measures them:
-
-   ```
-   master body : toes -y  ->  faces -y
-   slot body   : toes +y  ->  faces +y     => diag(-1,-1,1), a proper 180° rotation
-   ```
-
-   Any orientation claim needs a landmark that can actually see the difference being tested.
-
-4. **The blend's `UMA_Human_Male` IS UMA's body — 7.5 mm median surface distance.** It is a different
-   *mesh* (3,328 verts against 6,218 across 7 slots), so do not conclude "the garment was fitted to a
-   stand-in" from a bad Unity render. Measure body-to-body before blaming the source.
-
-5. **The exporter reads the RAW mesh, so the master must be at rest.** `bake_mesh_to_world` uses
-   `mesh_obj.data.vertices`, ignoring the `ARMATURE` modifier. Measured: one posed bone (`LeftArm`,
-   0.574 m at the armature's 0.01 scale = 5.7 mm world) moved 391 of 4,794 vertices, and the export
-   carried the rest shape while Blender displayed the posed one. Run `AgentScripts/shirt_pose_probe.py`
-   and require `moved>1mm=0` before exporting. **Do not "fix" this by applying the modifier stack and
-   re-adding an `ARMATURE` modifier** — that shipped a visibly wrong export (the FBX writer appears to
-   evaluate the re-added modifier) and was reverted. Clear the pose in the master instead.
-
-6. **Weights are never the problem; position is.** Clearance displaces vertices along the body normal and
-   cannot touch weights, which are per-vertex indices. A garment authored on the body takes `--clearance 0`.
-   Only things that change vertex count or index (dynotopo, remesh, decimate, subdivide) destroy weights.
-
-7. **The frame is PER RACE — solve it for each one, never copy it across.** The female rig is parked ~1.8 m
-   away in X and needs its own solve (`--armature Hips_Female --body UMA_Human_Female --align-body
-   uma-body-female.json`); it lands at 6.1 mm residual against the male's 4.8 mm. Keep the control:
-   `--no-frame-rotation` scores 26.5 mm on the same female body and leaves a 211 mm worst point, so the
-   smaller number is the answer — believe the residual, not the fact that the male happened to use 180°.
-   `AgentScripts/ExportUmaBodyJson.cs` (`RunAll`) dumps BOTH bodies to JSON; the female body slots live in
-   `HumanFemale/Slots`, not `Slots/Body`.
-
-8. **A garment that is ONE object in the blend must be ONE item in the pipeline.** The pack and its harness
-   were joined in the master (`Backpack_M` = 2,562 verts, straps included) and the two boots likewise
-   (`Camo_boots_M` = 517). Exporting the straps as their own item as well draws the same harness twice, and
-   two recipes cannot occupy one wardrobe slot anyway. `--mesh` still accepts a comma list for an asset that
-   genuinely IS split — exporting only the named object is silent about the rest, which is how half a
-   backpack shipped once.
-
-9. **"The weights are broken" is the first theory and it was WRONG — measure the sums before acting on it.**
-   The straps rendered as torn shards, which is exactly what weights not summing to 1 produce: a skinned
-   vertex is `Σ wᵢ·boneᵢ`, and UMA's `Global`/`Root` wrapper bones sit at the armature origin, which for a
-   UMA avatar is **the feet** — so under-weighted vertices collapse toward the ankles, and the item's own
-   icon framed on them. `weighted_verts == vertex_count` cannot see this. `scripts/blender/ProbeGarmentWeights.py`
-   measures it, and **all 14 garments came back at exactly 1.000**. The "tear" was thin straps against a flat
-   generated albedo. Fix the texture before rebuilding the skinning.
-
-10. **NEVER capture a UMA preview at the world origin in Clothes Fitting.** `UMA_GLIB`, `InventoryIconRenderRig`
-    and every forgotten `~JawProbe_*` / `~DnaProbe_*` avatar from a previous probe all stand at (0,0,0), so an
-    avatar built at the origin is buried in a stack and a capture framed on "the Head bone" photographs
-    whichever body is nearest along the view ray. This cost hours: four dressed females with **identical** slot
-    lists and jaw values rendered "closed" at the origin and "open" at x=42, which reads as geometry depending
-    on position — an impossibility that sent the investigation into the race assets, the T-poses, the DNA
-    plugins and the bone poses. The closed-mouth face in those images was the **male** avatar in the stack.
-    Place throwaway builds far apart (x = 60, 64, 68, 72) and delete `~*` roots first.
-
-11. **The female mouth is open because the JAW is 10.28° past its own T-pose, and the head is skinned to it.**
-    Measured: `Mandible` local rotation is euler Y **310.65** on a built female and **300.37** on a male, and
-    300.37 is what *every* race T-pose stores. The head slot looks unskinned to the jaw — it binds no
-    `Mandible` — but it **does bind `MandibleAdjust`**, a child of it, so the lower lip and chin rotate down and
-    the mouth hangs open. Nothing else explains it: DNA values, skeleton modifiers, the bone-pose starting
-    weight and the slots' own bind rotations are all **identical** between the races (verified one by one).
-    Fix: pre-close the jaw in `Female_Unified_TPose_Mecanim_Tight` (store 290.09 so the build lands on 300.37),
-    via `UmaTPose.DeSerialize` → edit `boneInfo` → `Serialize()`. The built female then reports
-    `Mandible = 300.371` and renders shut. Male unaffected (separate asset).
-
-12. **A bone changed after generation does not exist.** `generator.GenerateSingleUMA(umaData, false)` does NOT
-    rebuild a baked mesh from a posted bone: setting `Mandible.localRotation` and regenerating produced a
-    **byte-identical** render twice, with the log confirming the bone had moved. For the same reason, swapping
-    a slot in `umaData.umaRecipe.slotDataList` (in place *or* by assigning a new array) is ignored — five
-    different head assets, 3,033 / 785 / 3,126 / 422 vertices, all produced the same **6,429**-vertex result.
-    Correct the input the build reads, or do not expect a change.
-
-13. **`Collider.ClosestPoint` returns the INPUT POINT for a point inside the collider.** A returned distance of
-    `0.0 mm` therefore means "inside", not "on the surface" and certainly not "outside". Reading it backwards
-    inverted a containment result and briefly pointed the whole investigation at the wrong mesh.
-
-**Measure against the body that wears it, and keep a control.** `AgentScripts/MeasureSlotFit.cs` reports
-signed distance from a garment slot to UMA's own base-recipe body slots, in slot space, and measures UMA's
-shipped `MaleHoodie` with the same code as a control — **9.1% inside** is what a garment that works looks
-like. It prints both yaw states side by side so an orientation question can be asked without changing the
-asset. Then confirm in Unity: `AgentScripts/RebuildShirtShellItem.cs` logs `worn verts − bare verts`, which
-must equal the garment's imported vertex count exactly.
-
-**Two content behaviours that are per item, not per slot:**
-
-- **`HideTags = ["Torso"]` is opt-in by name** (`UmaContentPipelineRegistry.ItemsHidingTorso`). A **loose,
-  coarse** garment needs it — the body breaks through between its vertices and the render shows skin
-  patches across the chest. A **tight** garment must not have it — hiding `MaleTorso` also removes a
-  fragment carrying arm geometry, which is left floating beside the hand. Occupying `Chest` cannot tell
-  the two apart, which is why the wardrobe slot is not consulted.
-- **Painted textures DO reach Unity — they have to be staged in `<ItemFolder>/Model/`, not just the inbox.**
-  `BuildOverlay` *generates* the albedo only when `ImportSourceTextures` finds no source maps, and that
-  method reads the folder of `context.MeshSourcePath` — which is **null for a rigged clothing build**, so it
-  falls back to `<ItemFolder>/Model/`. Measured: with the 2048² authored maps sitting in the inbox only,
-  every one of ten items built with `[0] _BaseMap <- generated '<Item>_Albedo_Mask'` and rendered flat pale
-  fabric, while the report's texture block printed nothing but the flat-smoothness note. Stage the maps into
-  **both** the inbox and `Model/` and the same block reads `albedo <- <Item>_basecolor_2048.png` and
-  `_BaseMap (TintedTexture) <- authored 'Base_Map'`. `_roughness` is still deliberately overridden by the
-  flat 0.10 smoothness. The `<Item>_Metallic` channel is a 4x4 generated flat, so a garment renders matte
-  cloth by design. A texture that is *painted into the blend's material* rather than present as an image
-  the exporter can write will still be lost — check `images` in the inventory before assuming it shipped.
+`scripts/blender/ExportShirtShellToBody.py` → `master-shirt-export/<Stem>.fbx` → `AgentScripts/RebuildShirtShellItem.cs`
+→ 11 stages → `AgentScripts/ShowShirtsInScene.cs`. **Read
+[`docs/agents/garment-export-findings.md`](docs/agents/garment-export-findings.md) before any garment export or rebuild**
+— 13 findings, most of which rendered clean and plausible while wrong: solve the frame (never a bare yaw), det +1 only,
+decide orientation from an asymmetric landmark (feet), the master must be at rest (`moved>1mm=0`), solve the frame per
+race, one blend object = one item, measure weight sums before blaming weights, never capture a UMA preview at the world
+origin, the female jaw T-pose fix, bone/slot changes after generation are ignored, `Collider.ClosestPoint` returns the
+input point inside. Also there: `HideTags = ["Torso"]` is per item, and painted textures must be staged in
+`<ItemFolder>/Model/` as well as the inbox.
 
 ### Key Directories
 
@@ -241,36 +99,11 @@ must equal the garment's imported vertex count exactly.
 
 ### Animation Sources — Read This Before Choosing A Clip
 
-There are two animation sets in this project and they are **not** interchangeable. Choosing the wrong one wastes hours, so check here first.
-
-| Source | Clips | Rig | Plays on UMA? | Finger curves per clip |
-|---|---|---|---|---|
-| **`Animation Packs/UAL1.fbx`, `UAL2.fbx`** | 254 + 270 | **Humanoid** (was Generic), UE4 Mannequin | **Expected — verify in Unity before relying on it** | **400** measured under the old Generic import |
-| **`Animation Packs/ExtractedClips/`** | 625 | **Humanoid muscle curves** | **YES, directly** | **40** (Humanoid muscles) |
-
-**UAL1.fbx / UAL2.fbx** — the licensed library, and the better source of *motion* (it has a full sword moveset: `Sword_Attack`, `Sword_Combo`, `Sword_Block`, `Sword_Heavy_A/B`, `Sword_Enter`, `Sword_Exit`, `Sword_Idle`). Measured, both are imported with **`animationType = Generic`**, so their clips bind as UE4 FK bone paths — `type=Transform path='Armature/root' prop='m_LocalRotation.x'`, bones named `root`/`pelvis`/`spine_01`/`clavicle_l`/`upperarm_r`. **Those paths do not resolve on a UMA rig**, whose bones are `Hips`/`Spine`/`RightArm`/`RightHand`. To use them the importer must become Humanoid (which generates an Avatar and lets Unity retarget), or the clips must be retargeted explicitly.
-
-**Update 2026-10-28:** both `.fbx.meta` files now read `animationType: 3` (Humanoid), so the importer change above has been made. The Generic description is the history of why it was needed. Before building on a UAL clip, confirm it plays on a UMA avatar in a Unity slot. The finger-curve counts were measured under the old Generic import, and a Humanoid import carries finger motion as muscles instead.
-
-**`ExtractedClips/`** — 625 clips, kept as **reference only**. These bind as `type=Animator path='' prop='RootT.x' / 'LeftFootQ.w'` — Mecanim Humanoid muscle curves — which is exactly why they play on UMA today with no conversion.
-
-**Both sets animate the fingers fully.** All 254 UAL1 clips and all 270 UAL2 clips carry **400 finger curves each** (the five digits of both hands, `localPosition` xyz + `localRotation` xyzw + `localScale` xyz per bone), and all 625 ExtractedClips carry 40 Humanoid finger muscles each. So a sword grip is already animated in the source data — nothing needs an IK or pose layer to close the hand.
-
-**Rule of thumb:** if a clip must work on the UMA soldier today, take it from `ExtractedClips`. If it must look like a weapon swing, it lives in UAL — and getting it onto UMA is the task, not an afterthought.
-
-**How to count curves correctly, because getting this wrong produced a confident false negative.** A Generic clip names its bone in **`binding.path`**; a Humanoid clip names its muscle in **`binding.propertyName`**. Searching only `propertyName` for `index_`/`thumb_` reports **zero finger animation across all 524 UAL clips**, which is the opposite of the truth:
-
-```csharp
-// WRONG - misses every Generic clip
-if (b.propertyName.Contains("index_")) ...
-
-// RIGHT - check both fields
-var hit = b.path.IndexOf("index_", ...) >= 0 || b.propertyName.IndexOf("index_", ...) >= 0;
-```
-
-When a measurement says a paid, fully rigged animation library has no hand animation, suspect the measurement before believing it.
-
----
+`Animation Packs/UAL1.fbx`, `UAL2.fbx` (licensed, full sword moveset; now Humanoid imports — verify on a UMA avatar
+before relying on them) vs `Animation Packs/ExtractedClips/` (625 Humanoid-muscle clips, reference only, play on UMA
+directly). **Rule of thumb:** must work on the UMA soldier today → `ExtractedClips`; must look like a weapon swing → UAL,
+and getting it onto UMA is the task. When counting finger curves check **both** `binding.path` and
+`binding.propertyName`. Full table and history: [`docs/agents/animation-sources.md`](docs/agents/animation-sources.md).
 
 ## 2. Code Complexity & File Size (Hard Rules — for code you write)
 
@@ -411,38 +244,12 @@ ZombieController zombie = Instantiate(zombiePrefab);
 
 ### Context Preservation
 
-- **SigMap retrieval works here — reach for it before a broad file search.** `sigmap --query "<topic>"`
-  ranks files with a score and a `Sigs` count; `sigmap ask "<question>"` returns ~660 tokens of real
-  signatures in ~0.5 s (~$0.003). Measured 2026-10-25: the index holds **2,471 files / 8,734 signature
-  lines and zero empty sections**; `--query PlayerSpawner` returns all six partials,
-  `--query ChunkLoader` puts `ChunkLoader.cs` first, and `ask "how does world streaming work"` surfaces
-  `ChunkLoader.cs` and `StreamingNavMeshTileService.BakeSync.cs`.
-- **Rank order only means something when scores differ — ties are unordered.** `--query ZombieController`
-  scored **nine** files at `4.60` and put the real `ZombieController.cs` at **rank 8**, behind seven
-  `ZombieAnimationController.*` partials that merely contain both tokens. Use the `Sigs` column as the
-  tiebreaker (9 there, 1 for each false friend) and read the whole table, not the top row.
-- **If a file you expect is absent, suspect the index, not the file.** Only `srcDirs` members are indexed,
-  and it respects `.gitignore` — which is why the whole `Assets/Editor/CityPipeline/Build/` toolchain was
-  missing until `[Bb]uild/` was anchored. `Assets/Plans/` is **not** indexed at all, so the old "plan docs
-  outrank real source" complaint is now structurally impossible — use `rg` for plan documents.
+- **Use SigMap before a broad file search:** `sigmap ask "<question>"` / `sigmap --query "<topic>"`. Ties in score are
+  unordered — use the `Sigs` column as tiebreaker. A missing file usually means the index, not the file (`srcDirs`,
+  `.gitignore`; `Assets/Plans/` is not indexed — use `rg`). The C# extractor needs a local `partial` patch that
+  `npm i -g sigmap` reverts. Output goes to the gitignored `.sigmap/context.md` only — never add a committed output back.
+  Details and reapply steps: [`docs/agents/sigmap.md`](docs/agents/sigmap.md).
 - Read exact line ranges instead of whole files when working from signature anchors.
-- **Regeneration is automatic and scoped.** `.git/hooks/post-commit` runs `sigmap --generate` only when the
-  commit touched `.cs`/`.py`/`.ps1`/`.js`; `gen-context.config.json` pins `srcDirs` to `Assets/01_Game`,
-  `Assets/Editor`, `Assets/Tests`, `Assets/ai.meshy` and `scripts`; `.contextignore` drops `Library/` and the
-  285 GB of `clothes-fit/` output. A run takes **~42 s** instead of 5+ minutes and indexes **2,471 of 2,591
-  files (95%)**.
-- **The C# extractor needs a local patch for `partial` classes.** Upstream `src/extractors/csharp.js`
-  accepts only `abstract|sealed|static`, so every `partial class` file extracted **0 signatures** and
-  vanished from the index — all 8 `PlayerSpawner*.cs` partials were invisible while their neighbours were
-  indexed, which is why coverage stalled at 65%. Adding `partial` took it to 95%. The patch lives in the
-  **global** package (`%APPDATA%\npm\node_modules\sigmap\src\extractors\csharp.js` *and* `gen-context.js`,
-  which carries a bundled copy), so `npm i -g sigmap` reverts it. Reapply by replacing
-  `(?:abstract\s+|sealed\s+|static\s+)?` with `(?:(?:abstract|sealed|static|partial)\s+)*`, then delete
-  `.sigmap-cache.json` and regenerate — the cache is mtime-keyed and would otherwise reuse the empty
-  extractions.
-- **Output goes to the gitignored `.sigmap/context.md`**, never `.github/copilot-instructions.md` — this repo
-  reads `AGENTS.md` directly and no longer ships that file. `sigmap ask` / `sigmap --query` work without any
-  committed output, so do not add one back.
 
 ### Edit Efficiency
 
@@ -519,49 +326,13 @@ Unity work often has **no immediate feedback**. Always verify:
   `http://localhost:24566/p/<projectPin>` — not stdio. `.vscode/mcp.json` points clients at it. If Unity
   logs connection-refused errors against `localhost:24566`, start the MCP server in the IDE.
 
-#### Bridge session drops (`Session not found`)
+#### Bridge session drops, keep-alive watcher, stuck log cache
 
-Tool calls fail with `Streamable HTTP error ... {"code":-32001,"message":"Session not found"}` whenever the client's cached session id is orphaned. That happens when the **plugin respawns the server (PID change)** and on **idle expiry** (server PID unchanged). It does **not** happen on every editor restart — measured, see "Keeping the bridge alive automatically" below. The client never self-heals: the server answers a stale session with HTTP 200 + `-32001` instead of the spec's `404`, so `@modelcontextprotocol/sdk` never treats it as session expiry and never reconnects.
-
-```powershell
-powershell -File scripts\Repair-UnityMcpBridge.ps1          # re-initialize the session
-powershell -File scripts\Repair-UnityMcpBridge.ps1 -Status  # diagnose only, writes nothing
-```
-
-(PowerShell 7 is not installed on this machine — the only shell is Windows PowerShell 5.1 — so `pwsh` is not a working
-command here. See §9 rule 7.)
-
-Do not respond by editing game code or restarting Unity repeatedly — the *session* is stale, not the project. The script writes the DSH profile patch under `~/.dsh`, which is outside the repo, so a sandboxed agent needs write access there.
-
-#### Keeping the bridge alive automatically
-
-```powershell
-# Start ONCE, from outside any agent sandbox (see below). It then runs in the background.
-Start-Process explorer.exe scripts\Start-McpBridgeWatcher.cmd
-powershell -File scripts\Watch-UnityMcpBridge.ps1 -Status   # is it healthy?
-powershell -File scripts\Watch-UnityMcpBridge.ps1 -Once     # repair now, then exit
-```
-
-`Watch-UnityMcpBridge.ps1` polls `gamedev-mcp-server` and runs the repair itself when the bridge needs it, logging to
-`artifacts/mcp-bridge/watch.log`. **It must be started from outside the sandbox** — through Explorer or a Scheduled
-Task — because it repairs by rewriting `~/.dsh/…/cordis.patch.yml`, and the DSH sandbox **cannot** widen its writable
-roots: *"One primary workspace root per session … extra writable roots are not part of `SandboxExecutionPolicy`."* A
-sandboxed watcher could detect a broken bridge but never fix one, so it would need an escalation on every repair.
-
-**Two traps are recorded in that script because both bit here:**
-
-- **Never name a variable `$pid`.** PowerShell's `$PID` is a read-only automatic holding the *current*
-  process's id, so `$pid = Get-ServerPid` fails silently and leaves your own id in place. The first
-  version compared the watcher against the server, always saw a difference, and "repaired" on a trigger
-  that had not happened — a watcher that fires on a bogus signal is worse than none. Use `$serverPidNow`.
-- **An editor restart does NOT break the bridge.** Measured: across a full stop-and-relaunch the server
-  held the same PID and `mcp__unity__*` kept working with the repair deliberately skipped. A PID change
-  means a *plugin* restart; idle expiry — which leaves no local trace — is the likelier real outage,
-  which is why the watcher also repairs periodically.
-
-#### Log retrieval when the console cache is stuck
-
-`console-get-logs` reads a plugin cache at `Temp/mcp-server/ai-editor-logs.txt`, capped at a **hardcoded 512 MB**. If a stray process holds that file open, it cannot rotate, so `console-get-logs` returns history **with gaps** (`console-clear-logs` fails outright with "being used by another process"). Unity's own `%LOCALAPPDATA%\Unity\Editor\Editor.log` is the complete, live alternative and needs no plugin.
+`Session not found` means the client's session id is stale, not the project — don't edit game code or restart Unity
+repeatedly: run `powershell -File scripts\Repair-UnityMcpBridge.ps1` (`-Status` to diagnose). The watcher
+`scripts\Watch-UnityMcpBridge.ps1` must be started from outside any sandbox (`Start-Process explorer.exe
+scripts\Start-McpBridgeWatcher.cmd`). Never name a PowerShell variable `$pid`. If `console-get-logs` has gaps, read
+`%LOCALAPPDATA%\Unity\Editor\Editor.log`. Details: [`docs/agents/unity-mcp-bridge.md`](docs/agents/unity-mcp-bridge.md).
 
 ## 9. Never Block the Unity Main Thread from a Tool Call
 
@@ -653,88 +424,21 @@ a genuine error returns immediately instead of being retried four times and misl
 
 ### Building a player
 
-```powershell
-# Queue it (returns immediately; the build runs as an EditorJobQueue job, never inside a tool call).
-unity command eval "return Zombera.Editor.Build.DevelopmentBuild.Queue();" --project-path A:\Zombera
-# Then wait on the FILESYSTEM: artifacts/jobs/last-job.txt until running=false,
-# then read artifacts/build/last-build.txt for result= / buildSeconds= / totalSizeMB=.
-```
-
-**Measured 137–212 s and ~5.1 GB, so treat "does it build?" as a routine check, not a ceremony.**
-Four things that each cost a build here:
-
-- **The output path is STABLE** (`artifacts/build/player`) and that is load-bearing — Windows Defender
-  decides per full executable path, so a new folder per build means a new firewall prompt every time, and
-  a stable path keeps the shader cache warm (which is what removes the "discard the first player run after
-  a build" hazard). Use `Queue(false)` only when two builds must coexist.
-- **Never edit a `.cs` file while a build is running.** Measured: it makes `BuildPlayer` return a default
-  summary and the job fails in ~1.5 s with `build result=Unknown` — which reads like a mysterious build
-  failure rather than self-inflicted.
-- **`BuildOptions.Development` alone is NOT enough for `com.unity.pipeline`.** The package decides whether
-  to bake its runtime settings by reading **`EditorUserBuildSettings.development`** — the Build Settings
-  *checkbox*. With it off, the package's preprocess early-returns and the player ships with **no runtime
-  Pipeline server**, silently: the build succeeds and the only symptom is a descriptor file that never
-  appears. `DevelopmentBuild.Run` now sets the flag for you; the build console must show both
-  `Pipeline: push-signing key ...` and `Pipeline: Runtime server ENABLED in build.`
-- **The build never saves a scene** — it clears dirty flags in memory. Do not "help" by saving.
-
-`totalErrors=` in `last-build.txt` is **not** zero on a healthy build: ~20 pre-existing EasyRoads/UMA
-shader errors are expected. Compare the count against the previous build rather than against zero.
+Queue it — `unity command eval "return Zombera.Editor.Build.DevelopmentBuild.Queue();" --project-path A:\Zombera` —
+then wait on `artifacts/jobs/last-job.txt` (`running=false`) and read `artifacts/build/last-build.txt`. 137–212 s,
+~5.1 GB, stable output path `artifacts/build/player` (use `Queue(false)` only when two builds must coexist). **Never edit
+a `.cs` file while a build runs; the build never saves a scene — do not save one.** `totalErrors=` is ~20 on a healthy
+build: compare against the previous build. Details: [`docs/agents/building-a-player.md`](docs/agents/building-a-player.md).
 
 ### The play-test loop
 
-**One call arms a whole play session; nothing needs Unity while it runs.** Through the CLI —
-`unity command zombera_playtest_arm -- --mode baseline|perftrace|deepcapture` — or, over MCP, the same
-statics:
-
-```csharp
-PlayTestHarness.ArmBaseline()      // Boot -> join -> 5 s, clean numbers
-PlayTestHarness.ArmPerfTrace()     // + GameManager PerfTrace scopes -> perf-scopes.txt
-PlayTestHarness.ArmDeepCapture()   // + binary profiler capture, and STAYS in play mode
-PlayTestHarness.Abort()            // end an armed or leave-in-play run
-PlayTestHarness.Status()           // armed? playing? last run?
-PlayTestHarness.SelfCheck()        // pure-logic checks, no play mode
-```
-
-Then wait on the **filesystem**, never on Unity:
-
-```powershell
-powershell -File scripts\Wait-PlayTestRun.ps1 -RunId <id> -TimeoutSeconds 420
-```
-
-Run it as a background job and collect it with `job_output`. The `runId` is in `artifacts/jobs/last-job.txt` once the arm job has run.
-
-**Four things this harness had to get right, each of which cost a run to learn:**
-
-- **A play session spans a domain reload, so it cannot be one `EditorJobQueue` job.** `EditorSettings` sets `EnterPlayModeOptions = DisableSceneReload`, which leaves the **domain reload enabled**. The arm job therefore only flips the flags and sets `EditorApplication.isPlaying = true`; `PlayTestRecorder` (`[InitializeOnLoad]`) picks the run up from `SessionState` in the new domain. A job that *blocked* for a load would be the MCP retry storm in slow motion.
-- **`EnteredPlayMode` is a one-shot edge and can be missed.** It is raised inside the same reload that runs the `[InitializeOnLoad]` constructor, so it can fire before the subscription exists — measured: play mode came up, the game ran for minutes, and nothing captured. Capture is now a **polled condition** on `EditorApplication.update`, not just an edge.
-- **Scene reload is disabled, so play mode runs whatever is open, in whatever state it is in.** The harness refuses to arm unless the active scene is `Boot`, and never saves a scene: it clears dirty flags in memory with `SceneDirtiness` instead. An armed run flips `GameManager.autoStartSessionForTesting` (which skips `MainMenu`, so no input is needed) and restores it — on the normal path, on abort, and on a leaked arm.
-- **Measure load stalls, not just load totals.** `Players` was 30.9 s in the baseline, and the *stage* number did not show that 25.4 s of it was a single frozen frame. `frames.txt` records per-second buckets and counts frames over 50 ms/100 ms for exactly this reason.
-
-**Discard the first play session after an editor restart.** Measured here: the first run of a session reported `joinedMs=67400` with `Players=30936`, and the next two runs — one with `perfTrace` on, one clean — reported `41247` and `41416` with `Players≈5300`. The whole 26 s difference sat in the single stage that generates the squad's UMA characters, and both later runs agreed to 0.4%. That is one-time warm-up (shader variants, UMA library/atlas), not a regression, and a loop that trusted run 1 as its baseline would have credited the next code change with a 26 s win it did not make. Take the baseline from the second run onward, and change one thing at a time.
-
-**The editor also drifts SLOWER across one long session, so never compare A-then-B.** Eight runs in one session measured `joinedMs` at 41247, 41416, 42671, 44553, 43975, 45845 — a monotonic ~11% climb over about ninety minutes, with identical stage times (5425–5949 ms) throughout. The drift lives outside the stages, in scene load and activation. Two consequences, both learned the hard way:
-
-- **Interleave the A/B**: run A, run B, run A, run B and compare the pairs. A sequential A,A,B,B comparison in this repo compares the change against the clock.
-- **Re-establish the baseline in each session**, and treat any single-run difference under ~1.5 s as noise.
-
-**The two runs you compare must have had the same settle window.** `profile-gameplay.txt` reports `selfMsTotal` — a SUM across the sampled frames — so a 25 s window and a 5 s window produce totals that differ by 5× before any code change is considered. This nearly produced a fabricated 5× win: `fix1-buildinggroup-scan` ran `settleSeconds=25` (267 frames) and the next run used `settleSeconds=5` (67 frames), so `WorkerBrain.Update` appeared to fall from 8484 ms to 1617 ms when the real change was 31.8 → 24.1 ms **per frame**, about −24%. Always check `settleSeconds` in both `run.json` files, and compare per-frame (`selfMsTotal / framesRead`) or per-call (`selfMsTotal / calls`), never the raw total. `meanCpuMs` is the same trap in a different shape: it is a mean over a bimodal distribution, so pair it with `frames.txt`'s median, which for a gameplay window runs roughly half the mean.
-
-**Use a marker that cannot have changed as a drift control.** `Terrain.UpdateSplatProperties` is engine-internal and driven by 144 active terrains, so it cannot move because of game code. Measured 5.68 ms/frame and 5.69 ms/frame in the two runs above — the windows were comparable even though their totals were not. When a claimed win is small, check a control marker first; when it is large, a control proves the comparison is not drift.
-
-**And do not run a profile dump before a measurement.** A loaded capture stays resident in `ProfilerDriver`: a run armed right after `PlayTestProfilerDump` started with ~1.3 GB more allocated (18,409 MB vs 16,700–16,800 MB) and came out slower. `PlayTestHarness` now clears resident profiler frames as part of arming and reports `profilerFramesCleared=` in the job details, so check that line if a run looks anomalous.
-
-Two attributions were made from the capture and then **refuted by experiment**, which is why they are recorded here rather than assumed:
-
-- `Application.TickSceneTracker` (6,856 ms of the load frame) was called "Scene View overhead" and the Scene View was closed for a run. The cost did **not** go away: `sceneViews=0` was confirmed in the confound block, yet `joinedMs` did not fall. It is editor-side scene tracking that runs regardless, not the Scene View.
-- The Inspector was never actually closed (`inspectorWindows=1`), so its 2,412 ms remains untested. Whether the ~12 s of editor-side branches in that frame can be removed by closing windows is **unproven** — the only honest statement is that they are editor-only costs a build would not pay.
-
-**`fpsMedian` alone is not the metric.** The settle window reports `mainThreadMs` from `ProfilerRecorder` because the frame delta can sit on a vsync/`targetFrameRate` floor. `available=NO` on a counter means the name does not exist in this Unity build and is reported rather than omitted, so a missing name can never be misread as a real zero. A stage reported as `ran=absent` never logged at all — `Buildings` is a permanent example: the ordered chain is Terrain → NavMesh → Players → Zombies and no step awaits it.
-
-**`perfTrace: true` is what fills `perf-scopes.txt`.** `PerfTrace.Scope` calls `Profiler.BeginSample` unconditionally but only logs when `GameManager.enablePerfTraceLogs` is on, and those `[PerfTrace] <label> took <ms> ms` lines are the sub-stage attribution. Read them from the console rather than with a `ProfilerRecorder`: each scope runs once during the load, so a recorder sampled during the post-join window reads zero and would report a fast subsystem.
-
-`PerfTrace` lives in **`Zombera.Core`** (`00_Framework/Core/Debugging/PerfTrace.cs`), not in `Zombera.World`. It was moved because `Zombera.World` *references* `Zombera.World.City`, so the Roads/City code could not see it and adding the reverse reference would be a circular assembly dependency. The namespace is unchanged, so no call site needed editing. Put shared instrumentation in Core.
-
+Arm with `unity command zombera_playtest_arm -- --mode baseline|perftrace|deepcapture` (or `PlayTestHarness.Arm*()`),
+then wait on the filesystem with `scripts\Wait-PlayTestRun.ps1 -RunId <id> -TimeoutSeconds 420` as a background job.
+The active scene must be `Boot`; the harness never saves a scene. **Before comparing runs read
+[`docs/agents/playtest-harness.md`](docs/agents/playtest-harness.md):** discard the first run after an editor restart,
+interleave A/B (the editor drifts slower over a session), match `settleSeconds` and compare per-frame, use
+`Terrain.UpdateSplatProperties` as a drift control, never profile-dump right before a measurement, and treat a single-run
+difference under ~1.5 s as noise.
 
 ### Deep play-test findings - moved to `docs/playtest-loop.md`
 
@@ -759,18 +463,10 @@ concluding the tests are broken.
 
 #### Never let Unity prompt to save the scene
 
-**This is how tests are made here — do not re-derive it.** The Test Runner will not start while any open scene is dirty, and offers to save it. Every world build leaves `World_Gen.unity` dirty, so the prompt appears after every build, and accepting it writes a **~1.7 GB** scene to disk that is fully regenerated anyway. It must never be saved.
-
-The scene does **not** need to be opened, closed or saved. Clear the dirty flag in memory instead:
-
-```csharp
-Zombera.Editor.SceneDirtiness.ClearForTests("before river-water tests");  // before the run
-Zombera.Editor.SceneDirtiness.ClearForTests("after river-water tests");   // and again in RunFinished
-```
-
-**Both ends, or it looks fixed and is not.** The tests dirty the scene they ran in, so clearing only before the run hands the *next* run the same prompt. `ClearForTests` logs one line with the count cleared; `-1` means the internal `EditorSceneManager.ClearSceneDirtiness` API is gone after a Unity upgrade, and then the prompt is unavoidable.
-
-Already wired into `RiverWaterVerificationJob` (the queued suite — see the Machinery table). Any *other* entry point that starts a test run must call it too, before and after. Do not "fix" a dirty-scene refusal by saving, and do not swap in a new scene: swapping unloads the built world the tests are meant to measure.
+Never save `World_Gen.unity` (~1.7 GB, fully regenerated) to get past the Test Runner's dirty-scene prompt, and don't
+swap in a new scene. Call `Zombera.Editor.SceneDirtiness.ClearForTests("<why>")` **before the run and again in
+`RunFinished`** — any entry point that starts a test run must do both; `-1` cleared means the internal API is gone.
+Details: [`docs/agents/never-save-scene.md`](docs/agents/never-save-scene.md).
 
 ### Reading a failure
 

@@ -1,0 +1,1 @@
+﻿IvanMurzak Unity-MCP tool skills, moved out of .claude/skills on 2026-11-08 (user: "Apply both", orch seq 1085) so they are not listed in every session (~11K tokens). The mcp__unity__* tools still work without them. To restore one, move its folder back into .claude/skills.
