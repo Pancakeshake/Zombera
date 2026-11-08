@@ -53,6 +53,8 @@ namespace Zombera.Editor
             if (overridden != null)
                 return overridden;
             if (UsesWarehouseProgram(context.ActiveTemplate)) return WarehouseFixtures(level); // warehouse dispatch
+            if (UsesFactoryProgram(context.ActiveTemplate)) // factory dispatch
+                return FactoryFixtures(level);
             // <chat> dispatch
             return new List<LargeFixture>();
         }

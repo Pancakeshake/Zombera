@@ -37,6 +37,8 @@ namespace Zombera.Editor
             var overridden = LabLootTagsOverride?.Invoke(level);
             if (overridden == null)
             {
+                if (UsesFactoryProgram(context?.ActiveTemplate)) // factory dispatch
+                    return FactoryLootTags(level);
                 // <chat> dispatch
                 return new Dictionary<int, string>();
             }

@@ -12,6 +12,7 @@ namespace Zombera.Editor
         internal static bool UsesLargeProgram(ResidentialHouseTemplate template) =>
             template != null && (template.LotType == CityDistrictType.Hospital || UsesTowerProgram(template) ||
                                  UsesGasStationProgram(template) || // gas-station dispatch
+                                 UsesFactoryProgram(template) || // factory dispatch
                                  UsesPoliceProgram(template) || // police-station dispatch
                                  UsesWarehouseProgram(template)); // warehouse dispatch
 
@@ -25,6 +26,7 @@ namespace Zombera.Editor
                 return WarehouseFootprintCutouts(plan, template, level); // warehouse dispatch
 
             var rects = new List<RectInt>();
+            if (UsesFactoryProgram(template)) rects.AddRange(FactoryFootprintCutouts(level)); // factory dispatch
             var overrides = plan.FootprintCutoutOverride;
             if (overrides == null)
                 return rects;
@@ -40,6 +42,8 @@ namespace Zombera.Editor
         private static List<int> LargeProgramReachSeeds(GenerationContext context, List<RoomRegion> rooms,
             int[,] roomAt, int level, int width, int depth)
         {
+            if (UsesFactoryProgram(context?.ActiveTemplate)) // factory dispatch
+                return FactoryReachSeeds(rooms, roomAt, level);
             if (UsesPoliceProgram(context?.ActiveTemplate))
                 return PoliceReachSeeds(context, rooms, roomAt, level, width, depth); // police-station dispatch
             if (UsesWarehouseProgram(context?.ActiveTemplate))
@@ -76,6 +80,8 @@ namespace Zombera.Editor
             var overridden = LabCutoutDoorsOverride?.Invoke(plan, level);
             if (overridden != null)
                 return overridden;
+            if (UsesFactoryProgram(template)) // factory dispatch
+                return FactoryCutoutDoors(level);
             // large-program dispatch
             return new List<(Vector2Int owned, Vector2Int cut)>();
         }
@@ -84,6 +90,7 @@ namespace Zombera.Editor
         private static void ApplyLargeProgramDoors(GenerationContext context, int level, List<RoomRegion> rooms,
             int[,] roomAt, List<PlannedInteriorWallSegment> planned, HashSet<(int ix, int iz)> doorCells)
         {
+            if (UsesFactoryProgram(context?.ActiveTemplate)) ApplyFactoryDoors(context, level, rooms, roomAt, planned, doorCells); // factory dispatch
             if (UsesPoliceProgram(context?.ActiveTemplate)) ApplyPoliceDoors(context, level, rooms, roomAt, planned, doorCells); // police-station dispatch
             if (UsesWarehouseProgram(context?.ActiveTemplate)) ApplyWarehouseDoors(context, level, rooms, roomAt, planned, doorCells); // warehouse dispatch
         }
@@ -100,6 +107,8 @@ namespace Zombera.Editor
                 return overridden;
             if (UsesWarehouseProgram(template))
                 return WarehouseVehicleDoorEdges(plan, template, level); // warehouse dispatch
+            if (UsesFactoryProgram(template)) // factory dispatch
+                return FactoryVehicleDoorEdges(level);
             // <chat> dispatch
             return new List<(Vector2Int owned, Vector2Int outside)>();
         }
@@ -109,6 +118,8 @@ namespace Zombera.Editor
             GenerationContext context, int level, int width, int depth,
             HashSet<Vector2Int> blockedDoorwayCells)
         {
+            if (UsesFactoryProgram(context.ActiveTemplate)) // factory dispatch
+                return PlaceFactoryRooms(context, level, width, depth, blockedDoorwayCells);
             if (UsesGasStationProgram(context.ActiveTemplate))
                 return PlaceGasStationRooms(context, level, width, depth, blockedDoorwayCells); // gas-station dispatch
             if (UsesTowerProgram(context.ActiveTemplate)) // tower dispatch
@@ -126,6 +137,8 @@ namespace Zombera.Editor
         private static HashSet<int> PickLargeProgramDoorIndices(GenerationPlan plan, GeneratorSettings settings,
             int groundWidth, int groundDepth, ResidentialHouseTemplate template)
         {
+            if (UsesFactoryProgram(template)) // factory dispatch
+                return PickFactoryDoorIndices(plan, settings, groundWidth, groundDepth);
             if (UsesGasStationProgram(template))
                 return PickGasStationDoorIndices(plan, settings, groundWidth, groundDepth); // gas-station dispatch
             if (UsesTowerProgram(template)) // tower dispatch
