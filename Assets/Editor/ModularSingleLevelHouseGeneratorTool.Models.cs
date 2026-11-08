@@ -231,13 +231,20 @@ namespace Zombera.Editor
             public readonly int SegmentIndex;
             public readonly bool IsDoor;
             public readonly bool IsWindow;
+            /// <summary>Ring segment facing a cut cell: index and draw kept, no wall piece emitted.</summary>
+            public readonly bool IsNoWall;
+            /// <summary>An existing ring door marked as a vehicle door; the door count and draw are unchanged.</summary>
+            public readonly bool IsVehicleDoor;
 
-            public PlannedPerimeterSegment(WallSegment segment, int segmentIndex, bool isDoor, bool isWindow)
+            public PlannedPerimeterSegment(WallSegment segment, int segmentIndex, bool isDoor, bool isWindow,
+                bool isNoWall = false, bool isVehicleDoor = false)
             {
                 Segment = segment;
                 SegmentIndex = segmentIndex;
                 IsDoor = isDoor;
                 IsWindow = isWindow;
+                IsNoWall = isNoWall;
+                IsVehicleDoor = isVehicleDoor;
             }
         }
 
@@ -265,6 +272,8 @@ namespace Zombera.Editor
             internal int Level;
             internal float WallY;
             internal readonly List<PlannedPerimeterSegment> Segments = new();
+            /// <summary>Owned/cut seam walls, placed like ring walls; no door can live on them.</summary>
+            internal readonly List<PlannedCutSegment> CutSegments = new();
         }
 
         private sealed class FloorRoomPlan
@@ -343,6 +352,12 @@ namespace Zombera.Editor
             internal int Depth;
             internal int FloorCount;
             internal bool NeedsStairs;
+            /// <summary>Per-level holes in the footprint; -1 cells inside them are outside, not unowned.</summary>
+            internal List<RectInt>[] CutoutsByLevel;
+            /// <summary>Lab-only synthetic mask, copied from the settings once before stair planning.</summary>
+            internal List<(int Level, RectInt Rect)> FootprintCutoutOverride;
+            /// <summary>Large-program fixtures per level; empty unless a type or lab dispatcher returns some.</summary>
+            internal Dictionary<int, List<LargeFixture>> LargeFixtures = new();
             internal StairTransition[] StairTransitions = Array.Empty<StairTransition>();
             internal HashSet<FloorCell> SkipUpperLandingFloors = new();
             internal HashSet<int> GroundDoorIndices = s_EmptyIntSet;

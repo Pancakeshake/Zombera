@@ -44,12 +44,13 @@ namespace Zombera.Editor
             if (roofConfig != null && roofConfig.Style == RoofStyle.Shed)
                 return;
 
-            PlaceGutterSegments(prefs, roofParent, d, off, wallBaseY, buildW, gutterXOffset, gutterYOffset, gutterZOffset);
+            PlaceGutterSegments(prefs, roofParent, plan, topLevel, w, d, off, wallBaseY, gutterXOffset, gutterYOffset, gutterZOffset);
             PlaceGutterBrackets(prefs, roofParent, d);
             PlaceDownpipesOnGutters(prefs, roofParent);
         }
 
-        private static void PlaceGutterSegments(PrefabDependencies prefs, Transform roofParent, int cellCount, Vector3 off, float wallY, float buildW, float xOffset = 0f, float yOffset = 0f, float zOffset = 0f)
+        private static void PlaceGutterSegments(PrefabDependencies prefs, Transform roofParent, GenerationPlan plan,
+            int level, int cellWidth, int cellCount, Vector3 off, float wallY, float xOffset = 0f, float yOffset = 0f, float zOffset = 0f)
         {
             if (prefs.Gutter3m == null) return;
 
@@ -57,10 +58,12 @@ namespace Zombera.Editor
             {
                 var gz = off.z + iz * CellSize + zOffset;
                 var lPos = new Vector3(off.x - 1.7f + xOffset, wallY + yOffset, gz);
-                PlaceGutterPiece(prefs.Gutter3m, roofParent, $"Gutter_L_{iz}", lPos, Quaternion.Euler(0f, 270f, 0f));
+                if (!IsCut(plan, level, 0, iz)) // cutout: no gutter over a notch
+                    PlaceGutterPiece(prefs.Gutter3m, roofParent, $"Gutter_L_{iz}", lPos, Quaternion.Euler(0f, 270f, 0f));
 
-                var rPos = new Vector3(off.x + buildW - 1.3f + xOffset, wallY + yOffset, gz);
-                PlaceGutterPiece(prefs.Gutter3m, roofParent, $"Gutter_R_{iz}", rPos, Quaternion.Euler(0f, 90f, 0f));
+                var rPos = new Vector3(off.x + cellWidth * CellSize - 1.3f + xOffset, wallY + yOffset, gz);
+                if (!IsCut(plan, level, cellWidth - 1, iz))
+                    PlaceGutterPiece(prefs.Gutter3m, roofParent, $"Gutter_R_{iz}", rPos, Quaternion.Euler(0f, 90f, 0f));
 
                 if (iz == 0)
                     Debug.Log($"[PlaceGuttering] iz=0: L={lPos} R={rPos}");

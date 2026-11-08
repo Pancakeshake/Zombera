@@ -1,0 +1,115 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Zombera.World.City;
+
+namespace Zombera.Editor
+{
+    public static partial class ModularSingleLevelHouseGeneratorTool
+    {
+        /// <summary>The brief's large-program predicate: only the Hospital template for now.</summary>
+        internal static bool UsesLargeProgram(ResidentialHouseTemplate template) =>
+            template != null && (template.LotType == CityDistrictType.Hospital || UsesTowerProgram(template)); // tower dispatch
+
+        /// <summary>Per-type dispatcher for the large-program footprint holes.</summary>
+        private static List<RectInt> LargeFootprintCutouts(GenerationPlan plan, ResidentialHouseTemplate template,
+            int level)
+        {
+            var rects = new List<RectInt>();
+            var overrides = plan.FootprintCutoutOverride;
+            if (overrides == null)
+                return rects;
+
+            // Lot-type dispatch lines land here as each type gains authored cut-outs.
+            foreach (var (cutLevel, rect) in overrides)
+                if (cutLevel == level)
+                    rects.Add(rect);
+            return rects;
+        }
+
+        /// <summary>Per-type dispatcher for the reachability seeds. Default is the one front-door room.</summary>
+        private static List<int> LargeProgramReachSeeds(GenerationContext context, List<RoomRegion> rooms,
+            int[,] roomAt, int level, int width, int depth)
+        {
+            // Per-type seed lines land here as each type gains its own reach seeds.
+            var start = FrontDoorRoomIndex(context?.Plan, roomAt, width, depth);
+            return start < 0 ? new List<int>() : new List<int> { start };
+        }
+
+        /// <summary>Union of the single-start floods, so each zone can be entered from its own door.</summary>
+        private static HashSet<int> FloodRooms(
+            List<RoomRegion> rooms,
+            int[,] roomAt,
+            HashSet<((int x, int z) a, (int x, int z) b)> blocked,
+            int width,
+            int depth,
+            IReadOnlyList<int> starts)
+        {
+            var reached = new HashSet<int>();
+            if (starts == null) return reached;
+            foreach (var start in starts)
+                reached.UnionWith(FloodRooms(rooms, roomAt, blocked, width, depth, start));
+            return reached;
+        }
+
+        /// <summary>Lab-only hook: a one-pair cut door on a chosen level, null in production.</summary>
+        private static Func<GenerationPlan, int, List<(Vector2Int owned, Vector2Int cut)>> LabCutoutDoorsOverride;
+
+        /// <summary>Per-type dispatcher for the doors on cut-out edges. Default is no door.</summary>
+        private static List<(Vector2Int owned, Vector2Int cut)> LargeCutoutDoors(GenerationPlan plan,
+            ResidentialHouseTemplate template, int level)
+        {
+            var overridden = LabCutoutDoorsOverride?.Invoke(plan, level);
+            if (overridden != null)
+                return overridden;
+            // large-program dispatch
+            return new List<(Vector2Int owned, Vector2Int cut)>();
+        }
+
+        /// <summary>Per-type dispatcher for the large-program interior doors. Default does nothing.</summary>
+        private static void ApplyLargeProgramDoors(GenerationContext context, int level, List<RoomRegion> rooms,
+            int[,] roomAt, List<PlannedInteriorWallSegment> planned, HashSet<(int ix, int iz)> doorCells)
+        {
+            // large-program dispatch
+        }
+
+        /// <summary>Lab-only hook: a level's vehicle-door edges, null in production.</summary>
+        private static Func<GenerationPlan, int, List<(Vector2Int owned, Vector2Int outside)>> LabVehicleDoorsOverride;
+
+        /// <summary>Per-type dispatcher for vehicle-door edges. Default is none: every door stays as picked.</summary>
+        private static List<(Vector2Int owned, Vector2Int outside)> LargeVehicleDoorEdges(GenerationPlan plan,
+            ResidentialHouseTemplate template, int level)
+        {
+            var overridden = LabVehicleDoorsOverride?.Invoke(plan, level);
+            if (overridden != null)
+                return overridden;
+            // <chat> dispatch
+            return new List<(Vector2Int owned, Vector2Int outside)>();
+        }
+
+        /// <summary>Per-type dispatcher for the large-program floor layout.</summary>
+        private static (List<RoomRegion> rooms, int[,] roomAt) PlaceLargeProgramRooms(
+            GenerationContext context, int level, int width, int depth,
+            HashSet<Vector2Int> blockedDoorwayCells)
+        {
+            if (UsesTowerProgram(context.ActiveTemplate)) // tower dispatch
+                return PlaceTowerProgramRooms(context, level, width, depth, blockedDoorwayCells);
+            var result = PlaceHospitalProgramRooms(context, level, width, depth, blockedDoorwayCells); // hospital-layout dispatch
+            ClipLargeRoomsToCutouts(context.Plan, level, result.rooms, result.roomAt); // cutout
+            return result;
+        }
+
+        /// <summary>Per-type dispatcher for the large-program exterior doors.</summary>
+        private static HashSet<int> PickLargeProgramDoorIndices(GenerationPlan plan, GeneratorSettings settings,
+            int groundWidth, int groundDepth, ResidentialHouseTemplate template)
+        {
+            if (UsesTowerProgram(template)) // tower dispatch
+                return PickTowerDoorIndices(plan, settings, groundWidth, groundDepth);
+            var doors = PickHospitalDoorIndices(plan, settings, groundWidth, groundDepth); // hospital-layout dispatch
+            RemoveCutFacingDoors(plan, settings, 0, groundWidth, groundDepth, doors); // cutout
+            return doors;
+        }
+    }
+}
+#endif

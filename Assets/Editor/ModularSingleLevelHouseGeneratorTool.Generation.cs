@@ -270,7 +270,8 @@ namespace Zombera.Editor
             GeneratorSettings settings, GenerationContext context,
             int width, int depth, int floorCount)
         {
-            if (!settings.SkyscraperMode || settings.SkyscraperShrinkStartFloor >= floorCount)
+            if (!settings.SkyscraperMode || settings.SkyscraperShrinkStartFloor >= floorCount ||
+                UsesTowerProgram(context.ActiveTemplate)) // tower dispatch: straight prism, no setbacks
             {
                 context.Plan.MinFootprintWidth = width;
                 context.Plan.MinFootprintDepth = depth;
@@ -326,6 +327,7 @@ namespace Zombera.Editor
         {
             context.Plan.StairTransitions = Array.Empty<StairTransition>();
             context.Plan.SkipUpperLandingFloors.Clear();
+            FillCutouts(context); // cutout
 
             if (context.Plan.NeedsStairs)
             {
@@ -335,8 +337,13 @@ namespace Zombera.Editor
                 var stairPlanW = context.Plan.MinFootprintWidth;
                 var stairPlanD = context.Plan.MinFootprintDepth;
 
-                if (!TryPlanStairLocations(stairPlanW, stairPlanD, context.Plan.EffectiveStairCount,
-                        context.Random, out var stairTransitions))
+                StairTransition[] stairTransitions;
+                // large-program dispatch
+                var plannedStairs = UsesLargeProgram(context.ActiveTemplate)
+                    ? TryPlanLargeCores(context.Plan, context.ActiveTemplate, out stairTransitions)
+                    : TryPlanStairLocations(stairPlanW, stairPlanD, context.Plan.EffectiveStairCount,
+                        context.Random, out stairTransitions);
+                if (!plannedStairs)
                 {
                     var need = context.Plan.EffectiveStairCount;
                     errorMessage =
@@ -346,6 +353,8 @@ namespace Zombera.Editor
 
                 context.Plan.StairTransitions = stairTransitions;
             }
+
+            DropCutoutsCoveringStairs(context); // cutout
 
             context.Plan.SkipUpperLandingFloors = BuildStairUpperLandingSkipSet(
                 context.Plan.StairTransitions,
@@ -420,8 +429,12 @@ namespace Zombera.Editor
             }
             else
             {
-                context.Plan.GroundDoorIndices = PickNonBlockingDoorIndices(
-                    doorCount, segmentsPerLevel, context.Plan, context.Settings.RoomSettings, context.Random);
+                // large-program dispatch
+                var largeProgram = UsesLargeProgram(context.ActiveTemplate);
+                context.Plan.GroundDoorIndices = largeProgram
+                    ? PickLargeProgramDoorIndices(context.Plan, context.Settings, groundWidth, groundDepth, context.ActiveTemplate) // tower dispatch
+                    : PickNonBlockingDoorIndices(
+                        doorCount, segmentsPerLevel, context.Plan, context.Settings.RoomSettings, context.Random);
             }
 
             // The pin is a hard side constraint on every path above (commercial storefront and
@@ -535,7 +548,7 @@ namespace Zombera.Editor
             var perimeter = BuildPerimeterSegmentsForDoors(
                 plan, groundWidth, groundDepth, totalSegments, out var roomTypeAtCell);
             if (perimeter == null)
-                return PickUniqueIndices(totalSegments, doorCount, random);
+                return PickUniqueDoorIndicesExcludingCut(plan, totalSegments, groundWidth, groundDepth, doorCount, random); // cutout
 
             // Pass 1: a segment facing a room that may host the front door.
             var eligible = CollectFacingSegments(perimeter, totalSegments, roomTypeAtCell, roomSettings,
@@ -566,7 +579,7 @@ namespace Zombera.Editor
             // Pass 3: last-resort fallback (should be rare with proper templates).
             Debug.Log("[DoorPass] PASS3 FALLBACK — no eligible and no non-blocking segment on a "
                       + groundWidth + "x" + groundDepth + " grid, totalSegments=" + totalSegments);
-            return PickUniqueIndices(totalSegments, doorCount, random);
+            return PickUniqueDoorIndicesExcludingCut(plan, totalSegments, groundWidth, groundDepth, doorCount, random); // cutout
         }
 
         /// <summary>
@@ -616,6 +629,7 @@ namespace Zombera.Editor
 
             var requiredYaw = NormalizeQuarterTurn(required);
             var onSide = CollectSegmentsOnDoorSide(perimeter, totalSegments, requiredYaw);
+            RemoveCutFacingSegments(context.Plan, 0, gridWidth, gridDepth, onSide); // cutout
             if (onSide.Count == 0)
             {
                 error = "pinned main door yaw " + requiredYaw + " has no perimeter segment on that side"
@@ -740,6 +754,7 @@ namespace Zombera.Editor
             roomTypeAtCell = BuildRoomCellLookupForDoors(plan);
             if (roomTypeAtCell == null) return null;
             HideGroundStairCells(plan, roomTypeAtCell);
+            HideCutCells(plan, 0, roomTypeAtCell); // cutout
 
             // The perimeter is built for the SAME grid the lookup was built for, and for the same grid the
             // caller counted its segments against. These used to be derived independently — the lookup from

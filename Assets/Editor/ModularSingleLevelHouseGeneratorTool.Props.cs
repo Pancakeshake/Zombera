@@ -70,6 +70,8 @@ namespace Zombera.Editor
             // which is what keeps the two systems from dressing one room twice.
             var dressedRooms = new HashSet<string>();
 
+            PlaceLargeFixtureProps(context, root, dressedRooms); // large-program dispatch
+
             for (var i = 0; i < LayoutRoomTypes.Length; i++)
                 PlaceRoomLayouts(context, root, LayoutRoomTypes[i], dressedRooms);
 

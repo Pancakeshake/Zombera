@@ -19,7 +19,8 @@ namespace Zombera.Editor
             for (var ix = 0; ix < plan.Width; ix++)
             {
                 for (var iz = 0; iz < plan.Depth; iz++)
-                    PlaceGroundFoundationAndFloor(context, groundFloorParent, ix, iz);
+                    if (!IsCut(plan, 0, ix, iz)) // cutout: no foundation or slab under a notch
+                        PlaceGroundFoundationAndFloor(context, groundFloorParent, ix, iz);
             }
         }
 
@@ -71,6 +72,7 @@ namespace Zombera.Editor
                 {
                     if (plan.SkipUpperLandingFloors.Contains(new FloorCell(level, ix, iz)))
                         continue;
+                    if (IsCut(plan, level, ix, iz)) continue; // cutout
 
                     PlaceUpperFloorSlab(
                         slabPrefab,

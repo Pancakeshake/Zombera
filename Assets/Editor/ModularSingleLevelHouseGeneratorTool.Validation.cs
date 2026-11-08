@@ -159,6 +159,7 @@ namespace Zombera.Editor
                 ExteriorStairsPrefab = source.ExteriorStairsPrefab,
                 RoofPrefab = source.RoofPrefab,
                 ExteriorDoorPrefab = source.ExteriorDoorPrefab,
+                ExteriorVehicleDoorPrefab = source.ExteriorVehicleDoorPrefab,
                 InteriorDoorPrefab = source.InteriorDoorPrefab,
 
                 // Both were dropped here, and the omission was invisible from the window: the window
@@ -167,7 +168,9 @@ namespace Zombera.Editor
                 // CLI/MCP path and tests — where "GenerateProxyPrefab = false" was silently replaced by
                 // the field initializer's true, and a proxy was baked beside a building that asked for none.
                 GenerateProxyPrefab = source.GenerateProxyPrefab,
-                ProxyOutputFolder = source.ProxyOutputFolder
+                ProxyOutputFolder = source.ProxyOutputFolder,
+                // Lab-only synthetic cut-outs; a missed copy here silently drops every --cutout run.
+                FootprintCutoutOverride = source.FootprintCutoutOverride
             };
         }
     }

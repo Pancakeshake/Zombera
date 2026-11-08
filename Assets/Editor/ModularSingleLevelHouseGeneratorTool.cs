@@ -119,6 +119,9 @@ namespace Zombera.Editor
         [Tooltip("Drag a door prefab for perimeter (exterior) doors. Leave empty to use the kit's Doorway.prefab.")]
         public GameObject ExteriorDoorPrefab;
 
+        [Tooltip("Optional roller/vehicle door prefab placed flush on a vehicle door. Empty = open kit doorway.")]
+        public GameObject ExteriorVehicleDoorPrefab;
+
         [Tooltip("Drag a door prefab for interior room-to-room doors. Leave empty to use the kit's Doorway.prefab.")]
         public GameObject InteriorDoorPrefab;
 

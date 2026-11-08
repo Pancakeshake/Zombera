@@ -457,14 +457,15 @@ namespace Zombera.Editor
         ///     be circular. Handing it every candidate cell gives the host room a perimeter cell to claim,
         ///     and the picker — which only considers segments facing a host room — then lands the door on it.
         /// </remarks>
-        internal static HashSet<(int ix, int iz)> CandidateFrontDoorCells(int width, int depth)
+        internal static HashSet<(int ix, int iz)> CandidateFrontDoorCells(GenerationPlan plan, int width, int depth)
         {
             var cells = new HashSet<(int ix, int iz)>();
             var perimeter = BuildPerimeterSegments(width, depth, 0f);
 
             for (var i = 0; i < perimeter.Count; i++)
                 foreach (var cell in CellsFacingSegment(i, width, depth))
-                    cells.Add(cell);
+                    if (!IsCut(plan, 0, cell.ix, cell.iz)) // cutout
+                        cells.Add(cell);
 
             return cells;
         }

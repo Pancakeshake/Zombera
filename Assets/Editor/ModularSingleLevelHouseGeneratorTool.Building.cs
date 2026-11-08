@@ -288,8 +288,17 @@ namespace Zombera.Editor
 
                 foreach (var plannedSegment in levelPlan.Segments)
                 {
+                    if (plannedSegment.IsNoWall) continue; // cutout
                     glassBySegment.TryGetValue(plannedSegment.SegmentIndex, out var glassPiece);
                     PlacePerimeterWallSegment(context, wallsParent, stairsParent, levelPlan.Level, plannedSegment, glassPiece);
+                }
+
+                for (var i = 0; i < levelPlan.CutSegments.Count; i++) // cutout
+                {
+                    var cut = levelPlan.CutSegments[i];
+                    PlacePerimeterWallSegment(context, wallsParent, stairsParent, levelPlan.Level,
+                        new PlannedPerimeterSegment(cut.Segment, 1000 + i, cut.IsDoor, cut.IsWindow,
+                            isVehicleDoor: cut.IsVehicleDoor), null); // large-program dispatch
                 }
             }
         }
@@ -412,12 +421,15 @@ namespace Zombera.Editor
             PlannedPerimeterSegment plannedSegment,
             GameObject glassOverride)
         {
-            var prefab = glassOverride != null ? glassOverride : ResolvePerimeterWallPrefab(context, plannedSegment);
+            var isVehicleDoor = plannedSegment.IsVehicleDoor;
+            var prefab = isVehicleDoor
+                ? context.Settings.ExteriorVehicleDoorPrefab != null ? context.Settings.ExteriorVehicleDoorPrefab : context.Prefabs.Doorway
+                : glassOverride != null ? glassOverride : ResolvePerimeterWallPrefab(context, plannedSegment);
             if (prefab == null)
                 return;
 
             // Doors from external packs don't include wall surround — place kit doorway behind them
-            var isOverrideDoor = plannedSegment.IsDoor && prefab != context.Prefabs.Doorway;
+            var isOverrideDoor = !isVehicleDoor && plannedSegment.IsDoor && prefab != context.Prefabs.Doorway;
             if (isOverrideDoor && context.Prefabs.Doorway != null)
             {
                 var doorFrame = PrefabUtility.InstantiatePrefab(context.Prefabs.Doorway, wallsParent) as GameObject;
@@ -445,7 +457,7 @@ namespace Zombera.Editor
                 ApplyDoorAdapter(go, context, isExterior: true);
             }
 
-            if (plannedSegment.IsDoor)
+            if (plannedSegment.IsDoor && !isVehicleDoor)
                 TryPlaceExteriorStairsForDoor(context, stairsParent, plannedSegment);
 
             // Shop-glass segments are their own window wall — don't nest the old
@@ -477,19 +489,30 @@ namespace Zombera.Editor
 
                 foreach (var seg in levelPlan.Segments)
                 {
-                    var go = PrefabUtility.InstantiatePrefab(prefs.Wall, wallsParent) as GameObject;
-                    if (go == null) continue;
-
-                    go.name = $"Parapet_L{topLevel}_{seg.SegmentIndex:D2}";
-                    go.transform.localPosition = seg.Segment.Position + new Vector3(0f, WallHeight, 0f);
-                    go.transform.localRotation = seg.Segment.Rotation;
-                    go.transform.localScale = new Vector3(1f, config.ParapetYScale, config.ParapetZScale);
-                    // Push inward along the wall's forward axis
-                    go.transform.localPosition += go.transform.forward * config.ParapetInset;
-                    BakeMeshScale(go);
+                    if (seg.IsNoWall) continue; // cutout
+                    PlaceParapetPiece(wallsParent, prefs.Wall, config, topLevel, seg.Segment, seg.SegmentIndex);
                 }
+
+                for (var i = 0; i < levelPlan.CutSegments.Count; i++) // cutout
+                    PlaceParapetPiece(wallsParent, prefs.Wall, config, topLevel,
+                        levelPlan.CutSegments[i].Segment, 1000 + i);
                 break;
             }
+        }
+
+        private static void PlaceParapetPiece(Transform wallsParent, GameObject wallPrefab, RoofTypeConfig config,
+            int topLevel, WallSegment segment, int index)
+        {
+            var go = PrefabUtility.InstantiatePrefab(wallPrefab, wallsParent) as GameObject;
+            if (go == null) return;
+
+            go.name = $"Parapet_L{topLevel}_{index:D2}";
+            go.transform.localPosition = segment.Position + new Vector3(0f, WallHeight, 0f);
+            go.transform.localRotation = segment.Rotation;
+            go.transform.localScale = new Vector3(1f, config.ParapetYScale, config.ParapetZScale);
+            // Push inward along the wall's forward axis
+            go.transform.localPosition += go.transform.forward * config.ParapetInset;
+            BakeMeshScale(go);
         }
 
         // ── Retrofit entry points ────────────────────────────────────────────

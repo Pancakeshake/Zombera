@@ -78,7 +78,7 @@ namespace Zombera.Editor
                 lastUsedAtLevel[new Vector2Int(ix, iz)] = t;
 
                 var isLast = t == transitionCount - 1;
-                var rot = PickStairRotation(ix, iz, width, depth, isLast, random);
+                var rot = PickStairRotation(ix, iz, width, depth, isLast, t, random); // cutout: flight level
 
                 result[t] = new StairTransition(t, ix, iz, rot);
                 holesAtLevel[t + 1].Add(new Vector2Int(ix, iz));
@@ -106,6 +106,8 @@ namespace Zombera.Editor
 
                 if (canChain)
                 {
+                    if (IsCutOnFlight(ctx.CurrentLevel, chainTarget.x, chainTarget.y)) // cutout
+                        return TryPickStairCell(ctx, random, out ix, out iz);
                     ix = chainTarget.x;
                     iz = chainTarget.y;
                     return true;
@@ -155,6 +157,7 @@ namespace Zombera.Editor
         {
             if (ix < 0 || ix >= ctx.Width || iz < 0 || iz >= ctx.Depth)
                 return false;
+            if (IsCutOnFlight(ctx.CurrentLevel, ix, iz)) return false; // cutout
 
             var cell = new Vector2Int(ix, iz);
             if (ctx.HoleCellsOnThisLevel.Contains(cell))
@@ -208,7 +211,7 @@ namespace Zombera.Editor
         /// direction works.
         /// </summary>
         private static float PickStairRotation(int ix, int iz, int width, int depth, bool requireClearance,
-            GenerationRandom random)
+            int lowerLevel, GenerationRandom random) // cutout: level used by the flight
         {
             var preferred = new List<int>();
             var fallback = new List<int>();
@@ -218,6 +221,7 @@ namespace Zombera.Editor
                 var rot = r * 90f;
                 if (!TryGetForwardNeighborCell(ix, iz, rot, width, depth, out var fx, out var fz))
                     continue;
+                if (IsCutOnFlight(lowerLevel, fx, fz)) continue; // cutout
 
                 if (HasForwardClearance(fx, fz, rot, width, depth))
                     preferred.Add(r);
@@ -386,6 +390,8 @@ namespace Zombera.Editor
                 Debug.Log("[GridTrace] PlanPerimeterWalls L" + level + " ring=" + levelWidth + "x" + levelDepth
                           + " segments=" + perimeter.Count);
                 var levelPlan = new LevelWallPlan { Level = level, WallY = wallY };
+                var vehicleDoors = new HashSet<(Vector2Int owned, Vector2Int outside)>(
+                    LargeVehicleDoorEdges(plan, context.ActiveTemplate, level));
 
                 for (var i = 0; i < perimeter.Count; i++)
                 {
@@ -405,8 +411,16 @@ namespace Zombera.Editor
                                    && context.Prefabs.Window != null
                                    && context.Settings.WindowChance > 0f
                                    && context.Random.Value01() < context.Settings.WindowChance;
-                    levelPlan.Segments.Add(new PlannedPerimeterSegment(perimeter[i], i, isDoor, isWindow));
+                    var isVehicleDoor = isDoor && vehicleDoors.Remove(VehicleDoorEdge(i, levelWidth, levelDepth));
+                    levelPlan.Segments.Add(new PlannedPerimeterSegment(perimeter[i], i, isDoor, isWindow,
+                        isVehicleDoor: isVehicleDoor));
                 }
+
+                ApplyCutoutsToLevelWalls(context, levelPlan, levelWidth, levelDepth, vehicleDoors); // cutout
+                foreach (var edge in vehicleDoors)
+                    Debug.LogWarning("[Large] dropped L" + level + " vehicle door " + edge.owned.x + "," + edge.owned.y
+                                     + " -> " + edge.outside.x + "," + edge.outside.y
+                                     + ": not a door on that level.");
 
                 if (level == 0 && plan.PrimaryDoorSegmentIndex < 0)
                 {
@@ -845,9 +859,18 @@ namespace Zombera.Editor
             var plan = context.Plan;
 
             // Build a flat list of concrete room slots from the template.
-            var roomSlots = CollectTemplateRoomSlots(template, context.Random, context.Settings.RoomSettings);
-            if (roomSlots.Count == 0)
+            var largeProgram = UsesLargeProgram(template);
+            var roomSlots = largeProgram
+                ? new List<RoomSlot>()
+                : CollectTemplateRoomSlots(template, context.Random, context.Settings.RoomSettings);
+            if (!largeProgram && roomSlots.Count == 0)
                 return;
+
+            var splitStoreys = !largeProgram && plan.FloorCount > 1 && !plan.SkyscraperMode && UsesStoreySplit(template);
+            var useHouseMinima = splitStoreys && UsesHouseProgram(template);
+            var slotsByLevel = splitStoreys
+                ? SplitSlotsPerStorey(roomSlots, template, plan, context.Settings.RoomSettings)
+                : null;
 
             for (var level = 0; level < plan.FloorCount; level++)
             {
@@ -865,16 +888,27 @@ namespace Zombera.Editor
                 if (totalCells <= 0)
                     continue;
 
-                // Place rooms using percentage-based allocation.
-                var (rooms, roomAt) = PlaceTemplateRooms(
-                    roomSlots, levelWidth, levelDepth,
-                    blockedDoorwayCells,
-                    context.Settings.RoomSettings, context.Random, level);
+                var levelSlots = splitStoreys ? slotsByLevel[level] : roomSlots;
+                var circulation = splitStoreys
+                    ? BuildStoreyCirculationAnchor(plan, level, levelWidth, levelDepth, levelSlots,
+                        context.Settings.RoomSettings)
+                    : null;
+
+                // large-program dispatch
+                var (rooms, roomAt) = largeProgram
+                    ? PlaceLargeProgramRooms(context, level, levelWidth, levelDepth, blockedDoorwayCells)
+                    : PlaceTemplateRooms(levelSlots, levelWidth, levelDepth, blockedDoorwayCells,
+                        context.Settings.RoomSettings, context.Random, plan, level, circulation?.Cells,
+                        circulation?.Host, useHouseMinima);
 
                 if (rooms.Count == 0)
                     continue;
 
                 InjectStairwellRooms(context, rooms, roomAt, level, levelWidth, levelDepth);
+
+                if (splitStoreys)
+                    ClaimStairFootCellsToCirculation(rooms, roomAt, plan.StairTransitions, level,
+                        levelWidth, levelDepth, context.Settings.RoomSettings);
 
                 ClaimBlockedCells(rooms, roomAt, blockedDoorwayCells, levelWidth, levelDepth,
                     context.Settings.RoomSettings);
@@ -895,6 +929,8 @@ namespace Zombera.Editor
                     level: level);
 
                 RemoveStairwellEntranceWalls(context, interiorWalls, rooms, levelWidth, levelDepth, level);
+                if (UsesTowerProgram(template)) // tower dispatch
+                    EnsureTowerStaffDoor(rooms, interiorWalls);
 
                 // Open plan is missing walls, not merged rooms: Kitchen and Dining stay real rooms
                 // (cells, ceilings, visuals, props) and their dividing walls become spanned arches.
@@ -968,7 +1004,11 @@ namespace Zombera.Editor
             HashSet<Vector2Int> blockedCells,
             RoomSettings roomSettings,
             GenerationRandom random,
-            int level = 0)
+            GenerationPlan plan,
+            int level = 0,
+            List<(int ix, int iz)> circulationCells = null,
+            RoomType? circulationHost = null,
+            bool useHouseMinima = false)
         {
             var regions = new List<RoomRegion>();
             if (slots.Count == 0 || gridWidth <= 0 || gridDepth <= 0)
@@ -983,7 +1023,8 @@ namespace Zombera.Editor
                     blockedInBounds++;
                 }
 
-            var availableCells = gridWidth * gridDepth - blockedInBounds;
+            var availableCells = gridWidth * gridDepth - blockedInBounds
+                                 - SeedCutoutCells(plan, level, occupied, gridWidth, gridDepth); // cutout
 
             // Open plan is applied AFTER placement, by dropping the walls between open-plan rooms
             // (SuppressOpenPlanWalls). It used to be applied here by merging their slots, which
@@ -991,10 +1032,11 @@ namespace Zombera.Editor
             // visual or props, and the floor read as one oversized LivingRoom.
             var ordered = new List<RoomSlot>(slots);
 
-            var roomTargets = ComputeRoomTargets(ordered, availableCells, roomSettings);
+            var roomTargets = ComputeRoomTargets(ordered, availableCells, roomSettings, useHouseMinima);
 
             var placedIndices = PlaceRoomSlots(regions, ordered, roomTargets, occupied, gridWidth, gridDepth,
-                roomSettings, FrontDoorCellsForLevel(level, gridWidth, gridDepth));
+                roomSettings, FrontDoorCellsForLevel(plan, level, gridWidth, gridDepth),
+                circulationCells, circulationHost, level, useHouseMinima);
 
             var ctx = new RoomFloodFillContext(regions, placedIndices, roomTargets, occupied, (gridWidth, gridDepth), random);
             FloodFillRemaining(ctx);
@@ -1007,7 +1049,7 @@ namespace Zombera.Editor
             // Restored after removing it made every room's shape change at once and the reports got
             // worse, not better. The "unowned cells" that justified removing it were a measurement
             // error on my side: the partitioner tiles the footprint exactly.
-            MakeRegionsSquare(ctx.Regions, gridWidth, gridDepth);
+            MakeRegionsSquare(ctx.Regions, gridWidth, gridDepth, roomSettings, useHouseMinima);
 
             ClampRegionsToGrid(regions, gridWidth, gridDepth);
 
@@ -1032,7 +1074,7 @@ namespace Zombera.Editor
         ///     that cannot exist, the minima are scaled down to fit and the shortfall is logged.
         /// </remarks>
         private static int[] ComputeRoomTargets(List<RoomSlot> ordered, int availableCells,
-            RoomSettings roomSettings)
+            RoomSettings roomSettings, bool useHouseMinima)
         {
             var count = ordered.Count;
             var targets = new int[count];
@@ -1042,7 +1084,9 @@ namespace Zombera.Editor
             var minSum = 0;
             for (var i = 0; i < count; i++)
             {
-                minima[i] = Mathf.Max(1, roomSettings != null ? roomSettings.MinTilesFor(ordered[i].Type) : 1);
+                minima[i] = useHouseMinima
+                    ? EffectiveMinCells(ordered[i].Type, roomSettings)
+                    : Mathf.Max(1, roomSettings != null ? roomSettings.MinTilesFor(ordered[i].Type) : 1);
                 minSum += minima[i];
             }
 
@@ -1071,7 +1115,7 @@ namespace Zombera.Editor
             }
 
             TrimToFloor(targets, availableCells);
-            ClampToTargetBand(ordered, targets, roomSettings, availableCells);
+            ClampToTargetBand(ordered, targets, roomSettings, availableCells, useHouseMinima);
             return targets;
         }
 
@@ -1128,7 +1172,8 @@ namespace Zombera.Editor
         ///     BELOW its authored floor share while another sits above its ceiling.
         /// </remarks>
         private static void ClampToTargetBand(
-            List<RoomSlot> ordered, int[] targets, RoomSettings roomSettings, int availableCells)
+            List<RoomSlot> ordered, int[] targets, RoomSettings roomSettings, int availableCells,
+            bool useHouseMinima)
         {
             if (roomSettings == null) return;
 
@@ -1143,7 +1188,9 @@ namespace Zombera.Editor
                     if (minPct <= 0) continue;
 
                     var wanted = Mathf.CeilToInt(availableCells * minPct / 100f);
-                    var floor = roomSettings.MinTilesFor(ordered[i].Type);
+                    var floor = useHouseMinima
+                        ? EffectiveMinCells(ordered[i].Type, roomSettings)
+                        : roomSettings.MinTilesFor(ordered[i].Type);
                     if (wanted <= Mathf.Max(floor, targets[i])) continue;
 
                     deficit = wanted - Mathf.Max(floor, targets[i]);
@@ -1154,7 +1201,7 @@ namespace Zombera.Editor
                 if (deficitRoom < 0) break;
 
                 var taken = TakeFromRoomsAboveCeiling(ordered, targets, roomSettings, deficitRoom, deficit,
-                    availableCells);
+                    availableCells, useHouseMinima);
                 if (taken == 0) break;
 
                 targets[deficitRoom] += taken;
@@ -1167,7 +1214,7 @@ namespace Zombera.Editor
         /// </summary>
         private static int TakeFromRoomsAboveCeiling(
             List<RoomSlot> ordered, int[] targets, RoomSettings roomSettings,
-            int receiver, int wanted, int availableCells)
+            int receiver, int wanted, int availableCells, bool useHouseMinima)
         {
             var taken = 0;
             for (var i = 0; i < ordered.Count && taken < wanted; i++)
@@ -1178,7 +1225,9 @@ namespace Zombera.Editor
                 if (maxPct <= 0 || maxPct >= 100) continue;
 
                 var ceiling = availableCells * maxPct / 100f;
-                var floor = Mathf.Max(1, roomSettings.MinTilesFor(ordered[i].Type));
+                var floor = useHouseMinima
+                    ? EffectiveMinCells(ordered[i].Type, roomSettings)
+                    : Mathf.Max(1, roomSettings.MinTilesFor(ordered[i].Type));
                 var spare = Mathf.Min(targets[i] - floor, Mathf.FloorToInt(targets[i] - ceiling));
                 if (spare <= 0) continue;
 
@@ -1243,7 +1292,11 @@ namespace Zombera.Editor
             int gridWidth,
             int gridDepth,
             RoomSettings roomSettings = null,
-            HashSet<(int ix, int iz)> frontDoorCells = null)
+            HashSet<(int ix, int iz)> frontDoorCells = null,
+            List<(int ix, int iz)> circulationCells = null,
+            RoomType? circulationHost = null,
+            int level = 0,
+            bool useHouseMinima = false)
         {
             var placeOrder = new List<int>();
             for (var i = 0; i < ordered.Count; i++)
@@ -1259,13 +1312,17 @@ namespace Zombera.Editor
             // The host preference is a preference and not a reservation: the door is chosen AFTER the rooms,
             // because the picker has to know which cells face a blocking room. At placement time the door is
             // a target, and the plan ledger verdicts whether it was met.
-            var hostFirst = frontDoorCells != null && frontDoorCells.Count > 0 && roomSettings != null;
+            var hasCirculationAnchor = circulationCells != null && circulationCells.Count > 0;
+            var hostFirst = (frontDoorCells != null && frontDoorCells.Count > 0 || hasCirculationAnchor)
+                && roomSettings != null;
             placeOrder.Sort((a, b) =>
             {
                 if (hostFirst)
                 {
-                    var aHosts = roomSettings.CanHostFrontDoor(ordered[a].Type);
-                    var bHosts = roomSettings.CanHostFrontDoor(ordered[b].Type);
+                    var aHosts = roomSettings.CanHostFrontDoor(ordered[a].Type)
+                                 || IsCirculationHost(ordered[a].Type, circulationHost);
+                    var bHosts = roomSettings.CanHostFrontDoor(ordered[b].Type)
+                                 || IsCirculationHost(ordered[b].Type, circulationHost);
                     if (aHosts != bHosts) return aHosts ? -1 : 1;
                 }
 
@@ -1275,6 +1332,7 @@ namespace Zombera.Editor
             var placedIndices = new List<int>();
             var placedRooms = new List<RoomSlot>();
             var anchored = frontDoorCells == null || frontDoorCells.Count == 0;
+            var circulationAnchored = !hasCirculationAnchor || !circulationHost.HasValue;
 
             // Which room owns each seed rectangle, so adjacency can be tested against real neighbouring
             // cells. Built here rather than read from the plan grid, which does not exist until after this
@@ -1289,15 +1347,26 @@ namespace Zombera.Editor
                 var slot = ordered[idx];
                 var targetArea = roomTargets[idx];
                 var minSide = roomSettings != null ? roomSettings.MinTileSideFor(slot.Type) : 1;
-                var dim = BestRectForArea(targetArea, gridWidth, gridDepth, minSide);
+                var dim = useHouseMinima
+                    ? HouseSeedDim(slot.Type, gridWidth, gridDepth, roomSettings)
+                    : BestRectForArea(targetArea, gridWidth, gridDepth, minSide);
+                if (!circulationAnchored && IsCirculationHost(slot.Type, circulationHost))
+                    dim = ChooseCirculationHostDim(dim, occupied, circulationCells, gridWidth, gridDepth);
 
-                var origin = ChooseSeedOrigin(slot, dim, occupied, gridWidth, gridDepth,
-                    roomSettings, placedRooms, frontDoorCells, ownerOfCell, ref anchored);
+                var origin = useHouseMinima
+                    ? ChooseHouseSeedOrigin(slot, dim, occupied, gridWidth, gridDepth,
+                        roomSettings, placedRooms, frontDoorCells, ownerOfCell,
+                        circulationCells, circulationHost, ref anchored, ref circulationAnchored, out dim)
+                    : ChooseSeedOrigin(slot, dim, occupied, gridWidth, gridDepth,
+                        roomSettings, placedRooms, frontDoorCells, ownerOfCell,
+                        circulationCells, circulationHost, ref anchored, ref circulationAnchored);
 
                 var originX = origin.x;
                 var originZ = origin.y;
 
                 var usedFallback = originX < 0;
+                if (ShouldDropHouseRoom(useHouseMinima, slot.Type, level, idx, ordered, origin, dim))
+                    continue;
                 if (usedFallback && !TryPlaceRect(occupied, gridWidth, gridDepth, 1, 1, out originX, out originZ))
                     continue;
 
@@ -1339,8 +1408,27 @@ namespace Zombera.Editor
             List<RoomSlot> placedRooms,
             HashSet<(int ix, int iz)> frontDoorCells,
             int[,] ownerOfCell,
-            ref bool anchored)
+            List<(int ix, int iz)> circulationCells,
+            RoomType? circulationHost,
+            ref bool anchored,
+            ref bool circulationAnchored)
         {
+            // Circulation is attempted first when this slot is the chosen host. The host picker leaves
+            // another front-door host on the floor, so this does not replace the level-0 door anchor.
+            if (!circulationAnchored && IsCirculationHost(slot.Type, circulationHost))
+            {
+                var circulationOrigin = TryPlaceCirculationAnchor(
+                    occupied, circulationCells, dim, gridWidth, gridDepth);
+                if (circulationOrigin.x >= 0)
+                {
+                    circulationAnchored = true;
+                    return circulationOrigin;
+                }
+
+                circulationAnchored = true;
+                HousePlanLedger.NoteRuleGaveWay("stairCirculationAnchor", slot.Type.ToString());
+            }
+
             // The front-door room is placed first onto the door's own cell. If that cell's rectangle does
             // not fit, the anchor is released for the rest of the floor and the fact is recorded.
             if (!anchored && roomSettings != null && roomSettings.CanHostFrontDoor(slot.Type))
@@ -1507,11 +1595,12 @@ namespace Zombera.Editor
         ///     face a blocking room. The placer therefore treats these as a target rather than a fact, and
         ///     the plan ledger's req2 verdict reports whether it was met.
         /// </remarks>
-        private static HashSet<(int ix, int iz)> FrontDoorCellsForLevel(int level, int gridWidth, int gridDepth)
+        private static HashSet<(int ix, int iz)> FrontDoorCellsForLevel(GenerationPlan plan, int level,
+            int gridWidth, int gridDepth) // cutout: mask-aware candidate cells
         {
             if (level != 0) return EmptyCellSet;
 
-            return HousePlanLedger.CandidateFrontDoorCells(gridWidth, gridDepth);
+            return HousePlanLedger.CandidateFrontDoorCells(plan, gridWidth, gridDepth);
         }
 
         private static readonly HashSet<(int ix, int iz)> EmptyCellSet = new();
@@ -2076,6 +2165,11 @@ namespace Zombera.Editor
             var doorCells = new HashSet<(int ix, int iz)>();
             var planned = AssignDoorwaysToBoundaries(boundaries, canUseDoorwayPrefab, random, doorCells,
                 rooms, context?.Settings?.RoomSettings);
+            if (context != null && UsesLargeProgram(context.ActiveTemplate))
+            {
+                ApplyLargeProgramDoors(context, level, rooms, roomAt, planned, doorCells); // large-program dispatch
+                context.Plan.LargeFixtures[level] = PlaceLargeProgramFixtures(context, level, rooms, roomAt); // large-program dispatch
+            }
 
             // Record what the planner actually produced — position and axis per piece — so a wall found on
             // the wrong seam in the built prefab can be traced to the plan entry that placed it.
@@ -2600,8 +2694,9 @@ namespace Zombera.Editor
         {
             if (!canUseDoorwayPrefab || rooms == null || roomAt == null || walls == null) return;
 
-            var start = FrontDoorRoomIndex(roomAt, width, depth);
-            if (start < 0) return;
+            var start = FrontDoorRoomIndex(context?.Plan, roomAt, width, depth); // cutout: context null for commercial
+            var starts = LargeProgramReachSeeds(context, rooms, roomAt, level, width, depth); // large-program dispatch
+            if (starts.Count == 0) return;
 
             // The door-reachability model is built ONCE here and then kept current as repairs are made,
             // instead of being rebuilt from the wall list on every pass. Rebuilding has one hard flaw: a
@@ -2630,7 +2725,7 @@ namespace Zombera.Editor
             // terminates with either every room reached or nothing left to open.
             for (var attempt = 0; attempt <= walls.Count; attempt++)
             {
-                var reached = FloodRooms(rooms, roomAt, blocked, width, depth, start);
+                var reached = FloodRooms(rooms, roomAt, blocked, width, depth, starts);
 
                 // A door beside a stair opens onto the stair run, so it is the last resort, not the first choice.
                 var reachedBoundary = FindBoundaryToReopen(walls, reached, blocked, archCovered, width, depth, stairCells);
@@ -3018,9 +3113,9 @@ namespace Zombera.Editor
         private static readonly (int dx, int dz)[] s_NeighbourOffsets = { (1, 0), (-1, 0), (0, 1), (0, -1) };
 
         /// <summary>The room the primary ground door opens onto, or -1 when it cannot be resolved.</summary>
-        private static int FrontDoorRoomIndex(int[,] roomAt, int width, int depth)
+        private static int FrontDoorRoomIndex(GenerationPlan plan, int[,] roomAt, int width, int depth) // cutout
         {
-            foreach (var cell in HousePlanLedger.CandidateFrontDoorCells(width, depth))
+            foreach (var cell in HousePlanLedger.CandidateFrontDoorCells(plan, width, depth))
             {
                 if (cell.ix < 0 || cell.ix >= width || cell.iz < 0 || cell.iz >= depth) continue;
 
@@ -3393,7 +3488,8 @@ namespace Zombera.Editor
         ///     rebuilds the room rectangles from cell ownership afterwards so the room shapes the visible
         ///     floor quads and labels use agree with the grid the walls are built from.
         /// </remarks>
-        private static void MakeRegionsSquare(List<RoomRegion> regions, int gridW, int gridD)
+        private static void MakeRegionsSquare(List<RoomRegion> regions, int gridW, int gridD,
+            RoomSettings roomSettings = null, bool useHouseMinima = false)
         {
             for (var i = 0; i < regions.Count; i++)
             {
@@ -3404,6 +3500,8 @@ namespace Zombera.Editor
                     continue;
 
                 var side = Mathf.Min(w, d);
+                if (useHouseMinima && WouldUndercutHouseMinimum(r.RoomType, side, roomSettings))
+                    continue;
                 // Centre the square within the original rectangle, then clamp to grid.
                 var cx = (r.Ix0 + r.Ix1) / 2;
                 var cz = (r.Iz0 + r.Iz1) / 2;
@@ -3477,6 +3575,7 @@ namespace Zombera.Editor
                 // Check if this cell is already claimed by another room (shouldn't be, but guard).
                 if (roomAt != null && roomAt[tr.Ix, tr.Iz] >= 0)
                     continue;
+                if (IsCut(context.Plan, level, tr.Ix, tr.Iz)) continue; // cutout
 
                 var name = $"Stairwell_L{tr.LowerLevel}_to_L{tr.LowerLevel + 1}";
                 var stairwellRoom = new RoomRegion(tr.Ix, tr.Iz, tr.Ix + 1, tr.Iz + 1, name, RoomType.Stairwell);

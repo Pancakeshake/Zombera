@@ -29,6 +29,8 @@ namespace Zombera.Editor
         private static void DispatchConfigRoof(GenerationContext context, Transform roofParent, RoofTypeConfig config)
         {
             var plan = context.Plan;
+            if (config.Style != RoofStyle.Flat)
+                LogRoofCutoutsIgnored(plan); // cutout: one scaled assembly cannot follow a notch
             switch (config.Style)
             {
                 case RoofStyle.Gable:
@@ -62,6 +64,7 @@ namespace Zombera.Editor
             var prefs = context.Prefabs;
             if (prefs.RoofRidge != null || prefs.RoofPanel != null)
             {
+                LogRoofCutoutsIgnored(plan); // cutout: kit cap is one scaled assembly
                 PlaceKitRoofCap(roofParent, prefs, plan);
                 if (plan.SkyscraperMode)
                     PlaceKitStepBackRoofs(roofParent, prefs, plan);
@@ -81,7 +84,8 @@ namespace Zombera.Editor
             var (w, d, off) = ResolveFloorFootprint(plan, topLevel);
             for (var ix = 0; ix < w; ix++)
                 for (var iz = 0; iz < d; iz++)
-                    PlaceRoofTile(roofPrefab, roofParent, $"Roof_Top_{ix}_{iz}", ix * CellSize + off.x, iz * CellSize + off.z, wallTopY);
+                    if (!IsCut(plan, topLevel, ix, iz)) // cutout: per-cell tiles follow the notch
+                        PlaceRoofTile(roofPrefab, roofParent, $"Roof_Top_{ix}_{iz}", ix * CellSize + off.x, iz * CellSize + off.z, wallTopY);
         }
 
         private static void PlaceLegacyStepBackRoofs(Transform roofParent, GameObject roofPrefab, GenerationPlan plan)
@@ -456,10 +460,41 @@ namespace Zombera.Editor
             var (w, d, off) = ResolveFloorFootprint(plan, topLevel);
 
             var halfCell = CellSize * 0.5f;
+            if (HasCuts(plan, topLevel)) // cutout: split the stretched cap into solid row runs
+            {
+                PlaceFlatRoofCutStrips(roofParent, config, plan, topLevel, w, d, off, wallTopY);
+                return;
+            }
+
             var centerX = off.x + w * CellSize * 0.5f - halfCell;
             var centerZ = off.z + d * CellSize * 0.5f - halfCell;
 
             PlaceStretchedFlatTile(config, roofParent, "Roof_Top", w, d, centerX, centerZ, wallTopY);
+        }
+
+        private static void PlaceFlatRoofCutStrips(Transform roofParent, RoofTypeConfig config, GenerationPlan plan,
+            int topLevel, int w, int d, Vector3 off, float wallTopY)
+        {
+            var halfCell = CellSize * 0.5f;
+            for (var iz = 0; iz < d; iz++)
+            {
+                var runStart = -1;
+                for (var ix = 0; ix <= w; ix++)
+                {
+                    var solid = ix < w && !IsCut(plan, topLevel, ix, iz);
+                    if (solid && runStart < 0)
+                        runStart = ix;
+                    if (solid || runStart < 0)
+                        continue;
+
+                    var run = ix - runStart;
+                    var cx = off.x + (runStart + run * 0.5f) * CellSize - halfCell;
+                    var cz = off.z + iz * CellSize;
+                    PlaceStretchedFlatTile(config, roofParent, $"Roof_Top_{iz}_{runStart}", run, 1, cx, cz,
+                        wallTopY);
+                    runStart = -1;
+                }
+            }
         }
 
         private static void PlaceFlatStepBackRoofs(Transform roofParent, RoofTypeConfig config, GenerationPlan plan)
