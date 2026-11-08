@@ -1,0 +1,12 @@
+{
+  "success": false,
+  "command": "unity command console",
+  "data": null,
+  "errors": [
+    {
+      "code": "COMMAND_FAILED",
+      "message": "Failed to execute command 'console': Connection reset by server"
+    }
+  ],
+  "warnings": []
+}

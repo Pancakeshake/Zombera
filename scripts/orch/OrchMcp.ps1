@@ -3,17 +3,20 @@
 # files under <Root>\mcp are the only offline record. `status` and `sets` never call the editor.
 # Windows PowerShell 5.1 only.
 
+if (-not (Test-Path function:ConvertFrom-OrchUnityCliOutput)) {
+    . (Join-Path $PSScriptRoot 'OrchUnityCliOutput.ps1')
+}
 if (-not (Test-Path function:Get-OrchUtc)) { . (Join-Path $PSScriptRoot 'OrchStore.ps1') }
 if (-not (Test-Path function:Get-OrchLiveRepoRoot)) { . (Join-Path $PSScriptRoot 'OrchLabPaths.ps1') }
 if (-not (Test-Path function:Write-OrchTextAtomic)) { . (Join-Path $PSScriptRoot 'OrchStoreWrite.ps1') }
 
-$script:OrchMcpMinimal = @('ping', 'unity-tool-list', 'tool-set-enabled-state')
+$script:OrchMcpMinimal = @('unity-tool-list', 'tool-set-enabled-state')
 
 # terrain/navigation/particlesystem/lighting/physics/profiler are aliases of rql: those Unity
 # packages ship RQL source providers, not their own MCP tools. There is deliberately no
 # probuilder/inputsystem/timeline/splines set; those tools are manual-only, and only `all` reaches them.
 $script:OrchMcpSets = [ordered]@{
-    'minimal' = @('ping', 'unity-tool-list', 'tool-set-enabled-state')
+    'minimal' = @('unity-tool-list', 'tool-set-enabled-state')
     'rql' = @('rql-query', 'rql-mutate', 'rql-schema')
     'terrain' = @('rql-query', 'rql-mutate', 'rql-schema')
     'navigation' = @('rql-query', 'rql-mutate', 'rql-schema')
@@ -138,33 +141,25 @@ function Get-OrchMcpHead {
     return $flat.Substring(0, $Max)
 }
 
-# run_script may print the returned string directly or wrap it in a JSON envelope. Accept both,
+# run_script may print the returned string directly or wrap it in a table/envelope. Accept both,
 # but only a line that starts with MCP_OK / MCP_BLOCKED is a verdict.
 function Get-OrchMcpResultLine {
     param([string] $Text)
-    $trimmed = ([string]$Text).Trim()
-    if ($trimmed.Length -gt 0 -and [int]$trimmed[0] -eq 0xFEFF) { $trimmed = $trimmed.Substring(1) }
-    if ([string]::IsNullOrWhiteSpace($trimmed)) { return $null }
-    $lines = @($trimmed -split "`r?`n")
-    for ($i = $lines.Count - 1; $i -ge 0; $i--) {
-        $line = $lines[$i].Trim()
-        if ($line.StartsWith('MCP_OK') -or $line.StartsWith('MCP_BLOCKED')) { return $line }
-    }
-    try {
-        $doc = ConvertFrom-Json -InputObject $trimmed
-        $value = $null
-        if ($null -ne $doc.PSObject.Properties['result']) { $value = $doc.result }
-        if ($null -ne $doc.PSObject.Properties['data'] -and $null -ne $doc.data -and
-            $null -ne $doc.data.PSObject.Properties['result']) {
-            $value = $doc.data.result
-            if ($null -ne $value -and $null -ne $value.PSObject.Properties['result']) { $value = $value.result }
-        }
-        if ($value -isnot [string]) { return $null }
-        foreach ($line in ([string]$value -split "`r?`n")) {
+    $parsed = ConvertFrom-OrchUnityCliOutput -Text $Text
+    if ($null -eq $parsed -or $parsed.Success -eq $false -or $null -eq $parsed.Result) { return $null }
+    if ($parsed.Result -is [string]) {
+        foreach ($line in ([string]$parsed.Result -split "`r?`n")) {
             $one = $line.Trim()
             if ($one.StartsWith('MCP_OK') -or $one.StartsWith('MCP_BLOCKED')) { return $one }
         }
-    } catch { }
+    }
+    if ($parsed.Format -eq 'bare') {
+        $lines = @([string]$parsed.Raw -split "`r?`n")
+        for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+            $one = $lines[$i].Trim()
+            if ($one.StartsWith('MCP_OK') -or $one.StartsWith('MCP_BLOCKED')) { return $one }
+        }
+    }
     return $null
 }
 

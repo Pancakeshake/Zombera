@@ -5,8 +5,8 @@
 .DESCRIPTION
     Every state root, stub and marker is under <lab>\test-state; the guard throws before any write
     if a path leaves it. Every editor call passes -UnityExe pointing at a stub .cmd under test-state,
-    so this suite never contacts an editor. The stub records its argv, prints a canned MCP_OK line,
-    or exits 1 / prints MCP_BLOCKED when told to by a marker file.
+    so this suite never contacts an editor. The stub records its argv and prints the real unity table,
+    or exits 1 / prints MCP_BLOCKED / echoes a bare line when told to by a marker file.
 #>
 [CmdletBinding()]
 param([string] $StateRoot = '')
@@ -105,10 +105,14 @@ function Book-And-Go([string] $Root, [string] $Id, [string] $Kind, [string] $Own
     if ($r.exit -ne 0) { throw "go $Id failed: $($r.err)" }
 }
 
-# A stub .cmd under test-state. It records argv, then prints a canned verdict or obeys a marker.
+# A stub .cmd under test-state. It records argv, then prints a canned table or obeys a marker.
 function New-Stub([string] $Dir) {
     $argsPath = Join-Path $Dir 'args.txt'
+    $stubOut = Join-Path $Dir 'stub-out.txt'
     $stub = Join-Path $Dir 'stub.cmd'
+    $header = 'Command' + "`t" + 'Success' + "`t" + 'Result' + "`t" + 'Parameters'
+    $row = 'run_script' + "`t" + 'true' + "`t" + '{"diagnostics":[],"success":true,"result":"MCP_OK total=40 enabled=8 enabledTokens=100 allTokens=900","message":"Executed"}' + "`t" + '{}'
+    [IO.File]::WriteAllText($stubOut, ($header + "`r`n" + $row + "`r`n"), (New-Object Text.UTF8Encoding($false)))
     $body = @"
 @echo off
 >>"$argsPath" echo %*
@@ -117,11 +121,21 @@ if exist "$Dir\blocked.marker" (
   echo MCP_BLOCKED reason=stub-blocked
   exit /b 0
 )
-echo MCP_OK total=40 enabled=8 enabledTokens=100 allTokens=900
+if exist "$Dir\bare.marker" (
+  echo MCP_OK total=40 enabled=8 enabledTokens=100 allTokens=900
+  exit /b 0
+)
+type "$stubOut"
 exit /b 0
 "@
     [IO.File]::WriteAllText($stub, ($body -replace "`n", "`r`n"), (New-Object Text.UTF8Encoding($false)))
     return [pscustomobject]@{ exe = $stub; args = $argsPath; dir = $Dir }
+}
+
+function Set-StubOutput($Stub, [string] $Row) {
+    $header = 'Command' + "`t" + 'Success' + "`t" + 'Result' + "`t" + 'Parameters'
+    $text = $header + "`r`n" + $Row + "`r`n"
+    [IO.File]::WriteAllText((Join-Path $Stub.dir 'stub-out.txt'), $text, (New-Object Text.UTF8Encoding($false)))
 }
 
 function Clear-Args($Stub) {
@@ -129,11 +143,12 @@ function Clear-Args($Stub) {
 }
 
 function Set-StubMode($Stub, [string] $Mode) {
-    foreach ($name in @('fail.marker', 'blocked.marker')) {
+    foreach ($name in @('fail.marker', 'blocked.marker', 'bare.marker')) {
         Remove-Item -LiteralPath (Join-Path $Stub.dir $name) -Force -ErrorAction SilentlyContinue
     }
     if ($Mode -eq 'fail') { [IO.File]::WriteAllText((Join-Path $Stub.dir 'fail.marker'), 'x') }
     if ($Mode -eq 'blocked') { [IO.File]::WriteAllText((Join-Path $Stub.dir 'blocked.marker'), 'x') }
+    if ($Mode -eq 'bare') { [IO.File]::WriteAllText((Join-Path $Stub.dir 'bare.marker'), 'x') }
 }
 
 function Get-ArgsText($Stub) {
@@ -205,7 +220,7 @@ function Test-Enable {
 
     $desired = Get-DesiredJson $d
     $ids = @($desired.enable)
-    $expected = @('ping', 'unity-tool-list', 'tool-set-enabled-state',
+    $expected = @('unity-tool-list', 'tool-set-enabled-state',
         'rql-query', 'rql-mutate', 'rql-schema',
         'animation-create', 'animation-get-data', 'animation-modify',
         'animator-create', 'animator-get-data', 'animator-modify')
@@ -271,8 +286,8 @@ function Test-ReleaseWithSets {
     Check 'release: the stub got McpToolState.Apply' ($argsText -match 'McpToolState\.Apply') $argsText
     $desired = Get-DesiredJson $d
     $ids = @($desired.enable)
-    $minimal = @('ping', 'unity-tool-list', 'tool-set-enabled-state')
-    Check 'release: desired is minimal only' ($ids.Count -eq 3 -and (@($minimal | Where-Object { $ids -notcontains $_ }).Count -eq 0)) ($ids -join ',')
+    $minimal = @('unity-tool-list', 'tool-set-enabled-state')
+    Check 'release: desired is minimal only' ($ids.Count -eq 2 -and (@($minimal | Where-Object { $ids -notcontains $_ }).Count -eq 0)) ($ids -join ',')
     Check 'release: desired sets are empty' (@($desired.sets).Count -eq 0) (@($desired.sets) -join ',')
     $state = Get-StateJson $d
     Check 'release: state sets are empty' (@($state.sets).Count -eq 0) (@($state.sets) -join ',')
@@ -314,6 +329,50 @@ function Test-ReleaseNoSets {
     Check 'release no sets: the stub was not called' (-not (Test-Path -LiteralPath $s.args))
 }
 
+# --- 8. the real table, table failures, a blocked result and the bare line -------------------
+function Test-CliShapes {
+    Write-Host '8: the default stub is the real unity table; failures and the bare line still work'
+    $d = New-Store 'cli-table'
+    $s = New-Stub $d
+    Book-And-Go $d 'e1' 'editor' 'alice'
+    $r = Invoke-OrchCli $d @('mcp', 'dump', '-Slot', 'e1', '-UnityExe', $s.exe)
+    Check 'table dump: exit 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
+    Check 'table dump: prints the MCP_OK line' ($r.out -match 'MCP_OK total=40') $r.out
+
+    $d = New-Store 'cli-table-failure'
+    $s = New-Stub $d
+    Book-And-Go $d 'e1' 'editor' 'alice'
+    Set-StubOutput $s ('run_script' + "`t" + 'false' + "`t" + '{"diagnostics":[],"success":false,"result":null,"message":"Executed"}' + "`t" + '{}')
+    $r = Invoke-OrchCli $d @('mcp', 'dump', '-Slot', 'e1', '-UnityExe', $s.exe)
+    Check 'table failure: exit 1' ($r.exit -eq 1) "exit=$($r.exit) $($r.err)"
+    Check 'table failure: says no MCP_OK result line' ($r.err -match 'no MCP_OK result line') $r.err
+
+    $d = New-Store 'cli-table-blocked'
+    $s = New-Stub $d
+    Book-And-Go $d 'e1' 'editor' 'alice'
+    Set-StubOutput $s ('run_script' + "`t" + 'true' + "`t" + '{"diagnostics":[],"success":true,"result":"MCP_BLOCKED reason=no-plugin","message":"Executed"}' + "`t" + '{}')
+    $r = Invoke-OrchCli $d @('mcp', 'dump', '-Slot', 'e1', '-UnityExe', $s.exe)
+    Check 'table blocked: exit 1' ($r.exit -eq 1) "exit=$($r.exit) $($r.err)"
+    Check 'table blocked: names no-plugin' ($r.err -match 'no-plugin') $r.err
+
+    $d = New-Store 'cli-bare'
+    $s = New-Stub $d
+    Book-And-Go $d 'e1' 'editor' 'alice'
+    Set-StubMode $s 'bare'
+    $r = Invoke-OrchCli $d @('mcp', 'dump', '-Slot', 'e1', '-UnityExe', $s.exe)
+    Check 'bare line: exit 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
+    Check 'bare line: prints the MCP_OK line' ($r.out -match 'MCP_OK total=40') $r.out
+
+    $d = New-Store 'cli-minimal'
+    $s = New-Stub $d
+    Book-And-Go $d 'e1' 'editor' 'alice'
+    $r = Invoke-OrchCli $d @('mcp', 'reset', '-Slot', 'e1', '-UnityExe', $s.exe)
+    if ($r.exit -ne 0) { throw "minimal reset failed: $($r.err)" }
+    $ids = @((Get-DesiredJson $d).enable)
+    Check 'minimal set: exactly 2 tools' ($ids.Count -eq 2) ($ids -join ',')
+    Check 'minimal set: no ping' (-not ($ids -contains 'ping')) ($ids -join ',')
+}
+
 try {
     Test-Arguments
     Test-Gate
@@ -322,6 +381,7 @@ try {
     Test-ReleaseWithSets
     Test-ReleaseFailure
     Test-ReleaseNoSets
+    Test-CliShapes
 }
 finally {
 }

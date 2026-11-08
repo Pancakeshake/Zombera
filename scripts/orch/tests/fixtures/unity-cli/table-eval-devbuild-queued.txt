@@ -1,0 +1,2 @@
+Command	Success	Result	Parameters
+eval	true	{"output":null,"diagnostics":[],"success":true,"result":"QUEUED development build 20261108-155722 -> A:\\Zombera\\artifacts/build\\player\\Zombera.exe (STABLE path) (progress in artifacts/jobs/last-job.txt)"}	{"code":"return Zombera.Editor.Build.DevelopmentBuild.Queue();"}

@@ -109,6 +109,7 @@ $ErrorActionPreference = 'Stop'
 # ---------------------------------------------------------------- orch gate
 # Before any unity call and before this script writes its trace or artifacts. The gate is read-only.
 . (Join-Path $PSScriptRoot 'orch\OrchStore.ps1')
+. (Join-Path $PSScriptRoot 'orch\OrchUnityCliOutput.ps1')
 $orchRootInfo = Resolve-OrchRootInfo -StateRoot $StateRoot -OrchRoot $OrchRoot
 $orchGateRoot = $orchRootInfo.Root
 # A test-state root must never fall through to the real editor on PATH, even for -OrchCheckOnly.
@@ -256,11 +257,7 @@ function Get-EnvelopeError {
 
 function ConvertTo-JsonSafe {
     param([string]$Text)
-    if ([string]::IsNullOrWhiteSpace($Text)) { return $null }
-    $t = $Text.Trim()
-    $start = $t.IndexOf('{')
-    if ($start -lt 0) { return $null }
-    try { return ($t.Substring($start) | ConvertFrom-Json) } catch { return $null }
+    return (ConvertFrom-OrchUnityCliOutput -Text $Text).Document
 }
 
 # The queue call's human text, whichever envelope it arrived in.

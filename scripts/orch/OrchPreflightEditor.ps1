@@ -1,6 +1,8 @@
 # OrchPreflightEditor.ps1 - editor-JSON parsing and editor checks for orch preflight.
 # Split out of OrchPreflight.ps1 so every file stays under 500 lines.
 
+if (-not (Test-Path function:ConvertFrom-OrchUnityCliOutput)) { . (Join-Path $PSScriptRoot 'OrchUnityCliOutput.ps1') }
+
 function Get-OrchPreflightEditorArgs {
     param([string] $Repo)
     # Live failure 2026-11-04: without these the CLI printed human text and every editor check failed.
@@ -130,12 +132,7 @@ function Get-OrchPreflightEditorData {
     if ($null -eq $code) { $code = 0 }
     $text = ((@($out) | ForEach-Object { [string]$_ }) -join "`n").Trim()
     if ($text.Length -gt 0 -and [int]$text[0] -eq 0xFEFF) { $text = $text.Substring(1) }
-    $start = $text.IndexOf('{')
-    $end = $text.LastIndexOf('}')
-    $outer = $null
-    if ($start -ge 0 -and $end -gt $start) {
-        try { $outer = ConvertFrom-Json -InputObject $text.Substring($start, $end - $start + 1) -ErrorAction Stop } catch { }
-    }
+    $outer = (ConvertFrom-OrchUnityCliOutput -Text $text).Document
     if ($null -eq $outer) {
         return [pscustomobject]@{ Ok = $false; Error = "could not parse the CLI JSON: $(Get-OrchPreflightTextHead $text)" }
     }

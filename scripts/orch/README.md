@@ -15,9 +15,13 @@ Unity slot, and returns to the minimal set when that slot is released.
 - `orch mcp reset -Slot <id>` — back to `minimal` only.
 - `orch mcp dump -Slot <id>` — refresh `mcp\live.json` from the editor without changing anything.
 
-Sets: `minimal` (`ping`, `unity-tool-list`, `tool-set-enabled-state`, always on), `rql`, `terrain`,
+Sets: `minimal` (`unity-tool-list`, `tool-set-enabled-state`, always on), `rql`, `terrain`,
 `navigation`, `particlesystem`, `lighting`, `physics`, `profiler`, `animation`, `scripts`,
 `screenshots`, `packages`, `tests`, and `all`.
+
+Unity CLI stdout comes in three shapes: table, envelope (`--format json`) and bare. The shared parser
+is `scripts\orch\OrchUnityCliOutput.ps1`; it is the only place that knows those shapes.
+Parse unity CLI stdout only through it.
 
 A flip is an **editor call**, so it needs the booking currently holding the slot (`-Slot <id>`,
 otherwise exit 6). `probuilder`, `inputsystem`, `timeline` and `splines` have no set: those tools are

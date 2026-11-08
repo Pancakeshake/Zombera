@@ -1,0 +1,2 @@
+Command	Success	Result	Parameters
+run_script	true	{"diagnostics":[],"compileMs":496,"executeMs":0,"assemblyName":null,"success":true,"result":null,"message":"Compiled successfully (dry run; nothing was loaded or executed)."}	{"file":"A:\\Zombera\\scripts\\orch\\recipes\\unity\\McpToolState.cs","entry":"McpToolState.Dump","dry_run":"true"}

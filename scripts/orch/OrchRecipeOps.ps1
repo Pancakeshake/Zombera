@@ -5,6 +5,7 @@
 if ([string]::IsNullOrWhiteSpace($script:OrchRecipeCodeRoot)) {
     $script:OrchRecipeCodeRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 }
+if (-not (Test-Path function:ConvertFrom-OrchUnityCliOutput)) { . (Join-Path $PSScriptRoot 'OrchUnityCliOutput.ps1') }
 
 function Write-OrchRecipeTextArtifact {
     param([string] $Path, [string] $Text)
@@ -20,7 +21,9 @@ function ConvertFrom-OrchRecipeJsonText {
     param([string] $Text)
     $trimmed = ([string]$Text).Trim()
     if ([string]::IsNullOrWhiteSpace($trimmed)) { return $null }
-    try { return ($trimmed | ConvertFrom-Json) } catch { }
+    $output = ConvertFrom-OrchUnityCliOutput -Text $trimmed
+    if ($output.Format -eq 'table') { $document = $output.Json } else { $document = $output.Document }
+    if ($null -ne $document) { return $document }
     $lines = @($trimmed -split "`r?`n")
     for ($i = $lines.Count - 1; $i -ge 0 -and $i -ge ($lines.Count - 1000); $i--) {
         $line = $lines[$i].Trim()

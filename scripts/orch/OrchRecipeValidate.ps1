@@ -1,6 +1,8 @@
 # OrchRecipeValidate.ps1 - semantic validation of actual CLI output and the Blender report.
 # Exit code 0 alone is never success. Details name fields and counts, never raw output.
 
+if (-not (Test-Path function:ConvertFrom-OrchUnityCliOutput)) { . (Join-Path $PSScriptRoot 'OrchUnityCliOutput.ps1') }
+
 function New-OrchRecipeCheck {
     param([string] $Name, [bool] $Ok, [string] $Detail = '')
     return [ordered]@{ name = $Name; ok = [bool]$Ok; detail = [string]$Detail }
@@ -13,10 +15,18 @@ function Test-OrchRecipeProp {
 }
 
 function Get-OrchRecipeResultText {
-    param([string] $Stdout)
+    param([string] $Stdout, [string] $TestStateRoot = '')
     $text = [string]$Stdout
     $trimmed = $text.Trim()
     if ([string]::IsNullOrWhiteSpace($trimmed)) { return [pscustomobject]@{ Text = ''; Json = $null } }
+    $output = ConvertFrom-OrchUnityCliOutput -Text $trimmed -TestStateRoot $TestStateRoot
+    if ($output.Format -eq 'table') {
+        $value = $output.Result
+        $resultText = ''
+        if ($value -is [string]) { $resultText = [string]$value }
+        elseif ($null -ne $value) { $resultText = ($value | ConvertTo-Json -Compress -Depth 8) }
+        return [pscustomobject]@{ Text = $resultText; Json = $output.Json }
+    }
     try {
         $parsed = ConvertFrom-Json -InputObject $trimmed
         if ($parsed -is [string]) { return [pscustomobject]@{ Text = [string]$parsed; Json = $null } }
