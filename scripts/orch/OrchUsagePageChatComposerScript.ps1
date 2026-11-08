@@ -316,5 +316,8 @@ function initComposer(){
     if(files.length){event.preventDefault();addComposerFiles(files);}});}
 }
 function send(){sendComposer();}
+function chatDraftGet(){var input=q("chat-input");return {thread:String(state.name||""),text:input?String(input.value||""):"",attachments:composerItems.map(function(item){return String(item.file&&item.file.name||"");})};}
+function chatDraftSet(draft){draft=draft||{};if(draft.thread&&rowByName(String(draft.thread))){selectThread(String(draft.thread),false);}var input=q("chat-input");if(input&&!String(input.value||"")&&typeof draft.text==="string"){input.value=draft.text;}}
+window.__ORCH_CHAT_DRAFT__={get:chatDraftGet,set:chatDraftSet};
 '@
 }

@@ -1,4 +1,5 @@
 # OrchUsagePageHtml.ps1 - server-rendered page shell, KPI tiles and resources card.
+if (-not (Test-Path function:Get-OrchUsageTokenReloadScript)) { . (Join-Path $PSScriptRoot 'OrchUsagePageTokenReload.ps1') }
 . (Join-Path $PSScriptRoot 'OrchUsageRunningTab.ps1')
 
 function ConvertTo-OrchUsageHtmlText {
@@ -67,7 +68,9 @@ function Get-OrchUsagePageBody {
     if ($View.testData) { $testPill = '<span class="pill test" id="test-pill">TEST DATA</span>' }
     $runningTab = Get-OrchUsageRunningTab $View.processes
     $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-    $html += '<title>ORCH / LAB</title><style>' + $css + '</style></head><body><div class="wrap">'
+    $html += '<title>ORCH / LAB</title><style>' + $css + '</style></head><body>'
+    if (Test-Path function:Get-OrchUsageTokenReloadScript) { $html += '<script>' + (Get-OrchUsageTokenReloadScript) + '</script>' }
+    $html += '<div class="wrap">'
     $holdNames = @($View.holds | ForEach-Object { [string]$_.name })
     $holdText = $(if ($holdNames.Count -gt 0) { 'paused · ' + ($holdNames -join ', ') } else { 'running · no holds' })
     $html += '<header class="top"><h1>ORCH / LAB</h1><span class="pill live" id="live-pill">LIVE</span>' + $testPill
