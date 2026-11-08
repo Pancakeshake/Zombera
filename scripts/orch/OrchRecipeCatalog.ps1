@@ -16,6 +16,9 @@ $script:OrchRecipeIds = @(
     'unity.screenshot-camera',
     'unity.screenshot-sceneview',
     'blender.startup-ping',
+    'unity.dev-build',
+    'unity.playtest-baseline',
+    'world.offline-lab',
     'tool.image-diff'
 )
 
@@ -46,6 +49,33 @@ $script:OrchRecipeOperations = @{
     'unity.screenshot-camera' = @{ Kind = 'unity'; Operation = 'screenshot-camera'; Validation = 'unity.screenshot-camera'; Outputs = @(@{ Name = 'png'; Path = 'screenshot-camera.png' }) }
     'unity.screenshot-sceneview' = @{ Kind = 'unity'; Operation = 'screenshot-sceneview'; Validation = 'unity.screenshot-sceneview'; Outputs = @(@{ Name = 'png'; Path = 'screenshot-sceneview.png' }) }
     'blender.startup-ping' = @{ Kind = 'blender'; Operation = 'startup-ping'; Validation = 'blender.startup-ping'; Outputs = @() }
+    'unity.dev-build' = @{
+        Kind = 'unity'; Operation = 'dev-build'; Validation = 'unity.dev-build'
+        Outputs = @(
+            @{ Name = 'devBuild'; Path = 'dev-build.json' },
+            @{ Name = 'lastBuild'; Path = 'last-build.txt' },
+            @{ Name = 'lastBuildPrior'; Path = 'last-build-prior.txt' },
+            @{ Name = 'lastJob'; Path = 'last-job.txt' },
+            @{ Name = 'pipelineLog'; Path = 'editor-log-pipeline.txt' }
+        )
+    }
+    'unity.playtest-baseline' = @{
+        Kind = 'unity'; Operation = 'playtest-baseline'; Validation = 'unity.playtest-baseline'
+        Outputs = @(
+            @{ Name = 'playtest'; Path = 'playtest.json' },
+            @{ Name = 'run'; Path = 'run.json' },
+            @{ Name = 'lastJob'; Path = 'last-job.txt' },
+            @{ Name = 'wait'; Path = 'wait-playtest.txt' }
+        )
+    }
+    'world.offline-lab' = @{
+        Kind = 'tool'; Operation = 'offline-lab'; Validation = 'tool.offline-lab'
+        Outputs = @(
+            @{ Name = 'offlineLab'; Path = 'offline-lab.json' },
+            @{ Name = 'compile'; Path = 'compile.txt' },
+            @{ Name = 'tests'; Path = 'tests.txt' }
+        )
+    }
     'tool.image-diff' = @{
         Kind = 'tool'; Operation = 'image-diff'; Validation = 'tool.image-diff'
         Outputs = @(@{ Name = 'png'; Path = 'image-diff.png' }, @{ Name = 'counts'; Path = 'image-diff.json' })
@@ -314,6 +344,14 @@ function New-OrchRecipePlan {
     } elseif ($op -eq 'editmode-tests') {
         $notes += 'Calls Zombera.Editor.SceneDirtiness.ClearForTests before AND after the test run; no scene is ever saved.'
         $notes += 'The filter is required and bounded; the run must report passed/failed/skipped.'
+    } elseif ($op -eq 'dev-build') {
+        $notes += 'Never saves a scene; the build clears dirty flags in memory.'
+        $notes += 'Do not edit a .cs file while the build runs (BuildPlayer then returns result=Unknown in ~1.5 s).'
+    } elseif ($op -eq 'playtest-baseline') {
+        $notes += 'Active scene must be Boot; the harness never saves a scene.'
+        $notes += 'Compare runs only with equal settleSeconds, per frame, interleaved A/B; differences under ~1.5 s are noise (docs/agents/playtest-harness.md).'
+    } elseif ($op -eq 'offline-lab') {
+        $notes += 'Run-Tests.ps1 writes the shared tools\offline-world\tests\lib and TestResults; do not run while another chat runs that suite.'
     } elseif ($op -eq 'screenshot-camera' -or $op -eq 'screenshot-sceneview') {
         $notes += 'Renders with a temporary RenderTexture/Texture2D and writes only inside the private run directory.'
         $notes += 'The scene is never modified, saved or entered in play mode.'

@@ -151,6 +151,19 @@ function Get-OrchRecipeOpsArgv {
     if ($op -eq 'startup-ping') {
         return @('--background', '--factory-startup', '--disable-autoexec', '--python-expr', "import sys; print('RECIPE_OK')")
     }
+    if ($op -eq 'dev-build') {
+        return @('command', 'eval', 'return Zombera.Editor.Build.DevelopmentBuild.Queue();', '--project-path', $project)
+    }
+    if ($op -eq 'playtest-baseline') {
+        return @('command', 'zombera_playtest_arm', '--project-path', $project, '--', '--mode', 'baseline')
+    }
+    if ($op -eq 'offline-lab') {
+        if ((Test-Path function:Get-OrchRecipeOfflineLabRoots) -and (Test-Path function:Get-OrchRecipeOfflineLabCompileArgv)) {
+            $roots = Get-OrchRecipeOfflineLabRoots -ProjectRoot $ProjectRoot
+            return @(Get-OrchRecipeOfflineLabCompileArgv -TreeRoot $roots.TreeRoot)
+        }
+        return @()
+    }
     if ($op -eq 'image-diff') { return @() }
     throw "unsupported recipe operation: $($Recipe.operation)"
 }

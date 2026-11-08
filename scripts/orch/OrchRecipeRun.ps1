@@ -2,6 +2,8 @@
 # private evidence and a truthful result record. No retry, no booking mutation.
 
 . (Join-Path $PSScriptRoot 'OrchRecipeOps.ps1')
+. (Join-Path $PSScriptRoot 'OrchRecipeLongJobs.ps1')
+. (Join-Path $PSScriptRoot 'OrchRecipeOfflineLab.ps1')
 . (Join-Path $PSScriptRoot 'OrchRecipeImageDiff.ps1')
 
 # Plan resolves FBX input for every blender recipe before the plan exists. Only fbx-audit takes
@@ -161,6 +163,9 @@ function Invoke-OrchRecipeRun {
     $stderrPath = Join-Path $runDir 'stderr.txt'
     $isTool = ([string]$Recipe.kind -eq 'tool')
     $isMulti = ([string]$Recipe.operation -eq 'editmode-tests')
+    $isDevBuild = ([string]$Recipe.operation -eq 'dev-build')
+    $isPlaytest = ([string]$Recipe.operation -eq 'playtest-baseline')
+    $isOfflineLab = ([string]$Recipe.operation -eq 'offline-lab')
     $adapter = $null
     if ([string]$Recipe.operation -eq 'fbx-audit') {
         $adapter = Get-OrchRecipeAdapterPath
@@ -173,6 +178,8 @@ function Invoke-OrchRecipeRun {
         if ([string]$Recipe.operation -eq 'fbx-audit') {
             $input = Resolve-OrchRecipeFbxInput -InputDir ([string]$Parameters['inputDir']) -LabRoot $run.LabRoot -MaxFiles 200
         }
+    } elseif ($isOfflineLab) {
+        $exe = Resolve-OrchRecipeOfflineLabExecutable -TestExecutorPath $TestExecutorPath -StateRoot $StateRoot
     }
     $plan = New-OrchRecipePlan -Catalog $Catalog -Recipe $Recipe -Parameters $Parameters -LabRoot $run.LabRoot `
         -RunDir $runDir -StateRoot $StateRoot -Slot $Slot -ExecutablePath $exe -AdapterPath $adapter -InputInfo $input `
@@ -221,6 +228,27 @@ function Invoke-OrchRecipeRun {
             Write-OrchRecipeNewTextFile $resultPath ($result | ConvertTo-Json -Depth 12)
             return [pscustomobject]@{ Result = $result; ExitCode = 1 }
         }
+    }
+    if ($isDevBuild) {
+        return (Invoke-OrchRecipeDevBuildRun -Recipe $Recipe -Exe $exe -Plan $plan -PlanPath $planPath `
+            -PlanHashBefore $planHashBefore -RunDir $runDir -RunStartUtc $runStartUtc -TotalClock $totalClock `
+            -GateRecord $gateRecord -TestTimeoutSeconds $TestTimeoutSeconds -TestIdentity $TestIdentity `
+            -StdoutPath $stdoutPath -StderrPath $stderrPath -ResultPath $resultPath `
+            -StateRoot $StateRoot -ProjectArtifactRoot $ProjectArtifactRoot)
+    }
+    if ($isPlaytest) {
+        return (Invoke-OrchRecipePlaytestBaselineRun -Recipe $Recipe -Exe $exe -Plan $plan -PlanPath $planPath `
+            -PlanHashBefore $planHashBefore -RunDir $runDir -RunStartUtc $runStartUtc -TotalClock $totalClock `
+            -GateRecord $gateRecord -TestTimeoutSeconds $TestTimeoutSeconds -TestIdentity $TestIdentity `
+            -StdoutPath $stdoutPath -StderrPath $stderrPath -ResultPath $resultPath `
+            -StateRoot $StateRoot -ProjectArtifactRoot $ProjectArtifactRoot -TestExecutorPath $TestExecutorPath)
+    }
+    if ($isOfflineLab) {
+        return (Invoke-OrchRecipeOfflineLabRun -Recipe $Recipe -Exe $exe -Plan $plan -PlanPath $planPath `
+            -PlanHashBefore $planHashBefore -RunDir $runDir -RunStartUtc $runStartUtc -TotalClock $totalClock `
+            -GateRecord $gateRecord -TestTimeoutSeconds $TestTimeoutSeconds -TestIdentity $TestIdentity `
+            -StdoutPath $stdoutPath -StderrPath $stderrPath -ResultPath $resultPath `
+            -StateRoot $StateRoot -ProjectArtifactRoot $ProjectArtifactRoot)
     }
     if ($isMulti) {
         return (Invoke-OrchRecipeEditModeRun -Recipe $Recipe -Exe $exe -Plan $plan -PlanPath $planPath `

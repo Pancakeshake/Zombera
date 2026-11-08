@@ -303,7 +303,11 @@ function Invoke-OrchRecipeEntry {
             if ($parsed.Repeat -gt 0) { throw 'Plan does not take -Repeat' }
             $adapter = Get-OrchRecipeAdapterPath
             $exe = $null
-            try { $exe = Resolve-OrchRecipeExecutable -Recipe $recipe -TestExecutorPath $null -StateRoot $stateRoot } catch { $exe = $null }
+            if ([string]$recipe.operation -eq 'offline-lab') {
+                try { $exe = Resolve-OrchRecipeOfflineLabExecutable -TestExecutorPath $null -StateRoot $stateRoot } catch { $exe = $null }
+            } else {
+                try { $exe = Resolve-OrchRecipeExecutable -Recipe $recipe -TestExecutorPath $null -StateRoot $stateRoot } catch { $exe = $null }
+            }
             $input = $null
             if ([string]$recipe.kind -eq 'blender') {
                 $input = Resolve-OrchRecipeFbxInput -InputDir ([string]$parameters['inputDir']) -LabRoot $labRoot -MaxFiles 200

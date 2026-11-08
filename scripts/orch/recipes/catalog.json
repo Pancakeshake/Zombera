@@ -310,6 +310,102 @@
       }
     },
     {
+      "id": "unity.dev-build",
+      "title": "Queue and verify one Unity development player build",
+      "kind": "unity",
+      "operation": "dev-build",
+      "validation": "unity.dev-build",
+      "parameters": {},
+      "projectOutputs": [],
+      "outputs": [
+        {
+          "name": "devBuild",
+          "path": "dev-build.json"
+        },
+        {
+          "name": "lastBuild",
+          "path": "last-build.txt"
+        },
+        {
+          "name": "lastBuildPrior",
+          "path": "last-build-prior.txt"
+        },
+        {
+          "name": "lastJob",
+          "path": "last-job.txt"
+        },
+        {
+          "name": "pipelineLog",
+          "path": "editor-log-pipeline.txt"
+        }
+      ],
+      "limits": {
+        "timeoutSeconds": 900,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "unity.playtest-baseline",
+      "title": "Arm, wait for and summarise one baseline play-test run",
+      "kind": "unity",
+      "operation": "playtest-baseline",
+      "validation": "unity.playtest-baseline",
+      "parameters": {},
+      "projectOutputs": [],
+      "outputs": [
+        {
+          "name": "playtest",
+          "path": "playtest.json"
+        },
+        {
+          "name": "run",
+          "path": "run.json"
+        },
+        {
+          "name": "lastJob",
+          "path": "last-job.txt"
+        },
+        {
+          "name": "wait",
+          "path": "wait-playtest.txt"
+        }
+      ],
+      "limits": {
+        "timeoutSeconds": 900,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
+      "id": "world.offline-lab",
+      "title": "Compile and test the offline World assembly chain",
+      "kind": "tool",
+      "operation": "offline-lab",
+      "validation": "tool.offline-lab",
+      "parameters": {},
+      "projectOutputs": [],
+      "outputs": [
+        {
+          "name": "offlineLab",
+          "path": "offline-lab.json"
+        },
+        {
+          "name": "compile",
+          "path": "compile.txt"
+        },
+        {
+          "name": "tests",
+          "path": "tests.txt"
+        }
+      ],
+      "limits": {
+        "timeoutSeconds": 3600,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
       "id": "tool.image-diff",
       "title": "Compare two PNGs in-process and write a red-on-dim diff",
       "kind": "tool",

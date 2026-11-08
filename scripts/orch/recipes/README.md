@@ -42,6 +42,9 @@ still validated by the catalogue bounds before any process starts.
 | `unity.compile-check` | `run_script --file recipes\unity\RecipeNoop.cs --dry_run true` | no diagnostics, no `error/warning CS` lines |
 | `unity.console-delta` | `command console ... --since <persisted cursor>` | errors/warnings counts + lines in `console-delta.json`/`.txt` |
 | `unity.editmode-tests` | `command run_tests -- --mode editor --filter <bounded>` | `passed`/`failed`/`skipped` in `editmode-tests.json`; `ClearForTests` before and after |
+| `unity.dev-build` | queue `Zombera.Editor.Build.DevelopmentBuild.Queue()`, wait on `artifacts\jobs\last-job.txt` by filesystem poll | `dev-build.json`; build report, pipeline-server line and errors-vs-previous checked |
+| `unity.playtest-baseline` | scene check, `zombera_playtest_arm -- --mode baseline`, then `Wait-PlayTestRun.ps1` | `playtest.json`; outcome, join time, frame rate and main-thread counters |
+| `world.offline-lab` | mirror three source trees, `Build-Offline.ps1 -SourceRoot`, stage four DLLs, `Run-Tests.ps1 -SkipCompile` | `offline-lab.json`, `compile.txt`, `tests.txt`; compile errors, all four DLLs and TRX counts |
 | `unity.screenshot-camera` | `run_script` of `recipes\unity\RecipeCameraShot.cs` | PNG in the private run dir; marker, byte count and IHDR dimensions checked |
 | `unity.screenshot-sceneview` | same with `RecipeSceneViewShot.cs` | PNG in the run dir; clear `RECIPE_BLOCKED` reason when no active Scene View |
 | `blender.startup-ping` | `--background --factory-startup --disable-autoexec --python-expr "import sys; print('RECIPE_OK')"` | exactly one `RECIPE_OK` line |
@@ -59,6 +62,9 @@ have meant inventing a preview script rather than reusing an existing one.
 - `tool.image-diff` needs no slot and starts no process; it reads only PNGs inside the lab and writes
   only inside the recipe run directory.
 - `unity.editmode-tests.filter` is required and must match `^[A-Za-z0-9_.]{1,120}$`.
+- `unity.dev-build` needs the editor holder; a `last-job.txt` with `running=true` blocks with exit **6** (`job-running`), and `REFUSED:` from the queue blocks with `queue-refused`.
+- `unity.playtest-baseline` needs the editor holder and the active scene must be exactly `Boot`; otherwise it fails `scene-not-boot` before any arm.
+- `world.offline-lab` needs no slot; it mirrors into the fixed offline-world tree, refuses a tree under `A:\Zombera`, and fails `dll-missing` when any of the four DLLs is absent.
 - Screenshot `width`/`height` are bounded 64..2048; a named camera is bounded and optional. Any
   `output` must be an absolute `.png` inside the private run directory; `A:\Zombera\Assets` is refused.
 - A test-state store is fail-closed: it requires an explicit `-TestExecutorPath` inside the same

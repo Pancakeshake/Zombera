@@ -168,7 +168,7 @@ function Invoke-CliCapture([string[]] $Arguments) {
 }
 
 Write-Host '1: catalog, plans and no-process Plan'
-Check 'catalog has all fourteen recipes' (@($catalog.Recipes).Count -eq 14) "count=$(@($catalog.Recipes).Count)"
+Check 'catalog has all seventeen recipes' (@($catalog.Recipes).Count -eq 17) "count=$(@($catalog.Recipes).Count)"
 $before = if (Test-Path (Join-Path $runRoot 'fake-ran.txt')) { [int](Get-Content (Join-Path $runRoot 'fake-ran.txt') -Raw) } else { 0 }
 foreach ($case in $script:planCases) {
     $recipe = Get-OrchRecipeById $catalog $case.id
