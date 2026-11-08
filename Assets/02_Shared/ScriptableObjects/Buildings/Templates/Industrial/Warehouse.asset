@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1153882a1c31aa479830f76066dec2f, type: 3}
+  m_Name: Warehouse
+  m_EditorClassIdentifier: Zombera.Editor::Zombera.Editor.ResidentialHouseTemplate
+  RoomSettings: {fileID: 0}
+  DisplayName: Warehouse
+  LotType: 2
+  PreferOpenPlan: 0
+  PreferredFloorCount: 1
+  MinFootprintWidth: 30
+  MaxFootprintWidth: 30
+  MinFootprintDepth: 21
+  MaxFootprintDepth: 21
+  RequiredRooms:
+  - RoomType: 22
+    MinCount: 2
+    MaxCount: 2
+  - RoomType: 11
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 6
+    MinCount: 2
+    MaxCount: 2
+  - RoomType: 17
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 9
+    MinCount: 2
+    MaxCount: 2
+  - RoomType: 15
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 27
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 47
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 3
+    MinCount: 2
+    MaxCount: 2
+  - RoomType: 4
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 14
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 38
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 52
+    MinCount: 1
+    MaxCount: 1
+  OptionalRooms: []
+  AllowedRoofTypes: []
+  MinExteriorDoors: 11
+  MaxExteriorDoors: 11
+  AllowSideWindows: 1
+  CornerStorefront: 0

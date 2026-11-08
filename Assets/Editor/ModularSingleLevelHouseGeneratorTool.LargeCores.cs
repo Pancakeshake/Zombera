@@ -72,6 +72,7 @@ namespace Zombera.Editor
             UsesTowerProgram(template) ? TowerCoresFor(plan)
             : UsesPoliceProgram(template) ? PoliceCoresFor(plan, template) // police-station dispatch
             : UsesGasStationProgram(template) ? GasStationCoresFor(plan, template) // gas-station dispatch
+            : UsesWarehouseProgram(template) ? WarehouseCoresFor(plan, template) // warehouse dispatch
             : LargeCoresForWidth(plan.Width);
 
         /// <summary>The flight alternates between the core's two stored cells.</summary>

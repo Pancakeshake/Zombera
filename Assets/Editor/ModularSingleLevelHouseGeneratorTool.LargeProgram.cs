@@ -12,7 +12,8 @@ namespace Zombera.Editor
         internal static bool UsesLargeProgram(ResidentialHouseTemplate template) =>
             template != null && (template.LotType == CityDistrictType.Hospital || UsesTowerProgram(template) ||
                                  UsesGasStationProgram(template) || // gas-station dispatch
-                                 UsesPoliceProgram(template)); // police-station dispatch
+                                 UsesPoliceProgram(template) || // police-station dispatch
+                                 UsesWarehouseProgram(template)); // warehouse dispatch
 
         /// <summary>Per-type dispatcher for the large-program footprint holes.</summary>
         private static List<RectInt> LargeFootprintCutouts(GenerationPlan plan, ResidentialHouseTemplate template,
@@ -20,6 +21,8 @@ namespace Zombera.Editor
         {
             if (UsesPoliceProgram(template))
                 return PoliceFootprintCutouts(plan, template, level); // police-station dispatch
+            if (UsesWarehouseProgram(template))
+                return WarehouseFootprintCutouts(plan, template, level); // warehouse dispatch
 
             var rects = new List<RectInt>();
             var overrides = plan.FootprintCutoutOverride;
@@ -39,6 +42,8 @@ namespace Zombera.Editor
         {
             if (UsesPoliceProgram(context?.ActiveTemplate))
                 return PoliceReachSeeds(context, rooms, roomAt, level, width, depth); // police-station dispatch
+            if (UsesWarehouseProgram(context?.ActiveTemplate))
+                return WarehouseReachSeeds(context, rooms, roomAt, level, width, depth); // warehouse dispatch
 
             // Per-type seed lines land here as each type gains its own reach seeds.
             var start = FrontDoorRoomIndex(context?.Plan, roomAt, width, depth);
@@ -80,6 +85,7 @@ namespace Zombera.Editor
             int[,] roomAt, List<PlannedInteriorWallSegment> planned, HashSet<(int ix, int iz)> doorCells)
         {
             if (UsesPoliceProgram(context?.ActiveTemplate)) ApplyPoliceDoors(context, level, rooms, roomAt, planned, doorCells); // police-station dispatch
+            if (UsesWarehouseProgram(context?.ActiveTemplate)) ApplyWarehouseDoors(context, level, rooms, roomAt, planned, doorCells); // warehouse dispatch
         }
 
         /// <summary>Lab-only hook: a level's vehicle-door edges, null in production.</summary>
@@ -92,6 +98,8 @@ namespace Zombera.Editor
             var overridden = LabVehicleDoorsOverride?.Invoke(plan, level);
             if (overridden != null)
                 return overridden;
+            if (UsesWarehouseProgram(template))
+                return WarehouseVehicleDoorEdges(plan, template, level); // warehouse dispatch
             // <chat> dispatch
             return new List<(Vector2Int owned, Vector2Int outside)>();
         }
@@ -105,6 +113,8 @@ namespace Zombera.Editor
                 return PlaceGasStationRooms(context, level, width, depth, blockedDoorwayCells); // gas-station dispatch
             if (UsesTowerProgram(context.ActiveTemplate)) // tower dispatch
                 return PlaceTowerProgramRooms(context, level, width, depth, blockedDoorwayCells);
+            if (UsesWarehouseProgram(context.ActiveTemplate)) // warehouse dispatch
+                return PlaceWarehouseRooms(context, level, width, depth, blockedDoorwayCells);
             var result = UsesPoliceProgram(context.ActiveTemplate)
                 ? PlacePoliceRooms(context, level, width, depth, blockedDoorwayCells) // police-station dispatch
                 : PlaceHospitalProgramRooms(context, level, width, depth, blockedDoorwayCells); // hospital-layout dispatch
@@ -120,6 +130,13 @@ namespace Zombera.Editor
                 return PickGasStationDoorIndices(plan, settings, groundWidth, groundDepth); // gas-station dispatch
             if (UsesTowerProgram(template)) // tower dispatch
                 return PickTowerDoorIndices(plan, settings, groundWidth, groundDepth);
+            if (UsesWarehouseProgram(template)) // warehouse dispatch
+            {
+                var warehouseDoors = PickWarehouseDoorIndices(plan, settings, groundWidth, groundDepth);
+                RemoveCutFacingDoors(plan, settings, 0, groundWidth, groundDepth, warehouseDoors); // cutout
+                return warehouseDoors;
+            }
+
             var doors = UsesPoliceProgram(ResolveActiveTemplate(settings))
                 ? PickPoliceDoorIndices(plan, settings, groundWidth, groundDepth) // police-station dispatch
                 : PickHospitalDoorIndices(plan, settings, groundWidth, groundDepth); // hospital-layout dispatch

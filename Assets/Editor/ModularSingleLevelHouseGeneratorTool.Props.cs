@@ -239,6 +239,9 @@ namespace Zombera.Editor
             // A lift shaft is circulation only; neither the palette nor the global prop fallback may furnish it.
             if (room.RoomType == RoomType.LiftShaft)
                 return;
+            if (UsesWarehouseProgram(context.ActiveTemplate) &&
+                WarehouseRoomLeftEmpty(room.Name)) // warehouse dispatch
+                return;
 
             if (!TryResolveRoomEntry(config, room.RoomType,
                     out var props, out var fillAttempts))

@@ -52,6 +52,7 @@ namespace Zombera.Editor
             var overridden = LabFixturesOverride?.Invoke(context.Plan, level);
             if (overridden != null)
                 return overridden;
+            if (UsesWarehouseProgram(context.ActiveTemplate)) return WarehouseFixtures(level); // warehouse dispatch
             // <chat> dispatch
             return new List<LargeFixture>();
         }

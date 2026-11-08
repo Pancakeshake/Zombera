@@ -129,6 +129,13 @@ namespace Zombera.Editor
                 if (dressedRooms.Contains(key))
                     continue;
 
+                if (UsesWarehouseProgram(context.ActiveTemplate) &&
+                    WarehouseRoomLeftEmpty(candidate.RoomName)) // warehouse dispatch
+                {
+                    dressedRooms.Add(key);
+                    continue;
+                }
+
                 if (!TryGetPalette(candidate.RoomName, out var palette))
                     continue;
 
