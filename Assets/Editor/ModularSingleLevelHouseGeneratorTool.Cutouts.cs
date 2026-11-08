@@ -243,10 +243,14 @@ namespace Zombera.Editor
 
             var owned = aCut ? (bx, bz) : (ax, az);
             var cut = aCut ? (ax, az) : (bx, bz);
+            var seamWindow = UsesLargeProgram(context.ActiveTemplate)
+                ? LargeCutSeamWindow(context, level, new Vector2Int(owned.Item1, owned.Item2),
+                    new Vector2Int(cut.Item1, cut.Item2))
+                : null; // large-program dispatch
             var isWindow = context.Prefabs.Window != null
-                           && context.Settings.WindowChance > 0f
-                           && (!IsCommercialSnapType(context) || owned.Item2 != cut.Item2)
-                           && context.Random.Value01() < context.Settings.WindowChance;
+                           && (seamWindow ?? (context.Settings.WindowChance > 0f
+                                              && (!IsCommercialSnapType(context) || owned.Item2 != cut.Item2)
+                                              && context.Random.Value01() < context.Settings.WindowChance));
             var isDoor = pendingDoors.Remove((new Vector2Int(owned.Item1, owned.Item2),
                 new Vector2Int(cut.Item1, cut.Item2)));
             var isVehicleDoor = false;

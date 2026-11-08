@@ -52,6 +52,8 @@ namespace Zombera.Editor
             var overridden = LabFixturesOverride?.Invoke(context.Plan, level);
             if (overridden != null)
                 return overridden;
+            if (UsesBankProgram(context.ActiveTemplate))
+                return PlaceBankFixtures(context, level, rooms, roomAt); // bank dispatch
             if (UsesWarehouseProgram(context.ActiveTemplate)) return WarehouseFixtures(level); // warehouse dispatch
             if (UsesFactoryProgram(context.ActiveTemplate)) // factory dispatch
                 return FactoryFixtures(level);

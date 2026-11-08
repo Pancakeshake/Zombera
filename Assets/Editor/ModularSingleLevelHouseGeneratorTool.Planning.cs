@@ -408,7 +408,8 @@ namespace Zombera.Editor
                                   + ")");
                     // Snapping commercial types keep windows off the side walls.
                     var sideWindowAllowed = !IsCommercialSnapType(context) || i < 2 * levelWidth;
-                    var windowRule = WindowRuleFor(context.ActiveTemplate); // retail dispatch
+                    var windowRule = UsesBankProgram(context.ActiveTemplate) ? BankWindowRule // bank dispatch
+                        : WindowRuleFor(context.ActiveTemplate); // retail dispatch
                     var isWindow = windowRule != null
                         ? !isDoor && context.Prefabs.Window != null &&
                           windowRule(plan, level, i, levelWidth, levelDepth) // retail dispatch
@@ -457,7 +458,9 @@ namespace Zombera.Editor
             // Commercial interiors are deterministic: front sales floor + one back room.
             if (context.BuildingCategory == CityDistrictType.Commercial)
             {
-                if (UsesGasStationProgram(context.ActiveTemplate))
+                if (UsesBankProgram(context.ActiveTemplate))
+                    PlanTemplateRooms(context); // bank dispatch
+                else if (UsesGasStationProgram(context.ActiveTemplate))
                     PlanTemplateRooms(context); // gas-station dispatch
                 else
                     PlanCommercialRooms(context);
@@ -760,6 +763,8 @@ namespace Zombera.Editor
 
         private static bool IsCommercialSnapType(GenerationContext context)
         {
+            if (UsesBankProgram(context.ActiveTemplate))
+                return false; // bank dispatch
             if (UsesGasStationProgram(context.ActiveTemplate))
                 return false; // gas-station dispatch: the gas program owns its doors
             if (context.BuildingCategory != CityDistrictType.Commercial)
@@ -2181,7 +2186,10 @@ namespace Zombera.Editor
             var doorCells = new HashSet<(int ix, int iz)>();
             var archSpans = new List<ArchSpan>();
             var archRemoved = new List<PlannedInteriorWallSegment>();
-            var planned = context != null && UsesGasStationProgram(context.ActiveTemplate)
+            var planned = context != null && UsesBankProgram(context.ActiveTemplate)
+                ? PlanBankInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
+                    archSpans, archRemoved) // bank dispatch
+                : context != null && UsesGasStationProgram(context.ActiveTemplate)
                 ? PlanGasStationInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
                     archSpans, archRemoved) // gas-station dispatch
                 : AssignDoorwaysToBoundaries(boundaries, canUseDoorwayPrefab, random, doorCells,

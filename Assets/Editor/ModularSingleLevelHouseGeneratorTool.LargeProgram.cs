@@ -13,6 +13,7 @@ namespace Zombera.Editor
             template != null && (template.LotType == CityDistrictType.Hospital || UsesTowerProgram(template) ||
                                  UsesGasStationProgram(template) || // gas-station dispatch
                                  UsesFactoryProgram(template) || // factory dispatch
+                                 UsesBankProgram(template) || // bank dispatch
                                  UsesPoliceProgram(template) || // police-station dispatch
                                  UsesWarehouseProgram(template)); // warehouse dispatch
 
@@ -20,6 +21,10 @@ namespace Zombera.Editor
         private static List<RectInt> LargeFootprintCutouts(GenerationPlan plan, ResidentialHouseTemplate template,
             int level)
         {
+            if (UsesBankProgram(template))
+                return level == 0
+                    ? new List<RectInt> { new(0, 0, 7, 1), new(11, 0, 5, 1) } // bank dispatch
+                    : new List<RectInt>();
             if (UsesPoliceProgram(template))
                 return PoliceFootprintCutouts(plan, template, level); // police-station dispatch
             if (UsesWarehouseProgram(template))
@@ -45,6 +50,8 @@ namespace Zombera.Editor
         {
             if (UsesFactoryProgram(context?.ActiveTemplate)) // factory dispatch
                 return FactoryReachSeeds(rooms, roomAt, level);
+            if (UsesBankProgram(context?.ActiveTemplate))
+                return BankReachSeeds(rooms, level); // bank dispatch
             if (UsesPoliceProgram(context?.ActiveTemplate))
                 return PoliceReachSeeds(context, rooms, roomAt, level, width, depth); // police-station dispatch
             if (UsesWarehouseProgram(context?.ActiveTemplate))
@@ -88,6 +95,14 @@ namespace Zombera.Editor
             return new List<(Vector2Int owned, Vector2Int cut)>();
         }
 
+        /// <summary>Per-type cut-seam window rule; null keeps the default random draw.</summary>
+        private static bool? LargeCutSeamWindow(GenerationContext context, int level, Vector2Int owned, Vector2Int cut)
+        {
+            if (UsesBankProgram(context.ActiveTemplate))
+                return IsBankWindowEdge(owned, cut); // bank dispatch
+            return null;
+        }
+
         /// <summary>Per-type dispatcher for the large-program interior doors. Default does nothing.</summary>
         private static void ApplyLargeProgramDoors(GenerationContext context, int level, List<RoomRegion> rooms,
             int[,] roomAt, List<PlannedInteriorWallSegment> planned, HashSet<(int ix, int iz)> doorCells)
@@ -123,6 +138,8 @@ namespace Zombera.Editor
         {
             if (UsesFactoryProgram(context.ActiveTemplate)) // factory dispatch
                 return PlaceFactoryRooms(context, level, width, depth, blockedDoorwayCells);
+            if (UsesBankProgram(context.ActiveTemplate))
+                return PlaceBankRooms(context, level, width, depth, blockedDoorwayCells); // bank dispatch
             if (UsesGasStationProgram(context.ActiveTemplate))
                 return PlaceGasStationRooms(context, level, width, depth, blockedDoorwayCells); // gas-station dispatch
             if (UsesTowerProgram(context.ActiveTemplate)) // tower dispatch
@@ -142,6 +159,8 @@ namespace Zombera.Editor
         {
             if (UsesFactoryProgram(template)) // factory dispatch
                 return PickFactoryDoorIndices(plan, settings, groundWidth, groundDepth);
+            if (UsesBankProgram(template))
+                return PickBankDoorIndices(plan, settings, groundWidth, groundDepth); // bank dispatch
             if (UsesGasStationProgram(template))
                 return PickGasStationDoorIndices(plan, settings, groundWidth, groundDepth); // gas-station dispatch
             if (UsesTowerProgram(template)) // tower dispatch

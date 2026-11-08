@@ -400,6 +400,7 @@ namespace Zombera.Editor
             Debug.Log(planGrids.ToString());
 
             context.Plan.CornerStorefront = context.BuildingCategory == CityDistrictType.Commercial
+                                            && !UsesBankProgram(context.ActiveTemplate)
                                             && context.ActiveTemplate != null
                                             && context.ActiveTemplate.CornerStorefront;
             context.Plan.CornerSideIsLeft = context.Random.Value01() < 0.5f;

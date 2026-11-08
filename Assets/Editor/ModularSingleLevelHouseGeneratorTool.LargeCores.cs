@@ -71,6 +71,7 @@ namespace Zombera.Editor
             ResidentialHouseTemplate template) =>
             UsesTowerProgram(template) ? TowerCoresFor(plan)
             : UsesPoliceProgram(template) ? PoliceCoresFor(plan, template) // police-station dispatch
+            : UsesBankProgram(template) ? BankCoresFor(plan, template) // bank dispatch
             : UsesGasStationProgram(template) ? GasStationCoresFor(plan, template) // gas-station dispatch
             : UsesWarehouseProgram(template) ? WarehouseCoresFor(plan, template) // warehouse dispatch
             : UsesFactoryProgram(template) ? new List<LargeCoreRect>() // factory dispatch
