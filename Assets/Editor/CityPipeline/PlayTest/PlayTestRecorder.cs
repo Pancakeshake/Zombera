@@ -215,6 +215,9 @@ namespace Zombera.Editor.PlayTest
         {
             if (_phase != Phase.Idle)
             {
+                if (_phase == Phase.Done)
+                    LogRefusedOnce("watchdog");
+
                 _armedObservedAt = -1d;
                 return;
             }
@@ -266,6 +269,10 @@ namespace Zombera.Editor.PlayTest
         {
             switch (change)
             {
+                case PlayModeStateChange.ExitingEditMode:
+                    ResetPhaseForNewSession();
+                    break;
+
                 case PlayModeStateChange.EnteredPlayMode:
                     TryBeginCapture();
                     break;
@@ -378,7 +385,12 @@ namespace Zombera.Editor.PlayTest
         private static void TryBeginCapture()
         {
             if (_phase != Phase.Idle)
+            {
+                if (_phase == Phase.Done)
+                    LogRefusedOnce("begin");
+
                 return;
+            }
 
             if (!SessionState.GetBool(PlayTestHarness.ArmedKey, false))
                 return;
