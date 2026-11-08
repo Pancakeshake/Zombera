@@ -166,7 +166,7 @@ function Start-OrchThreadGrandPlanProfileTurn {
         if ($provider -eq 'codex') {
             return (Invoke-OrchThreadCodex -Root $Root -Name $Name -TaskFile $task.Path -Lab $task.Lab -MessageId $MessageId `
                 -SessionId $sessionId -Model ([string]$profile.model) -Effort ([string]$profile.effort) -ProfileId $ProfileId `
-                -Role 'orchestrator' -Attachments $paths)
+                -Tier 'design' -Role 'orchestrator' -Attachments $paths)
         }
         return (Invoke-OrchThreadDeepSeek -Root $Root -Name $Name -TaskFile $task.Path -Lab $task.Lab -MessageId $MessageId -SessionId $sessionId)
     }.GetNewClosure()

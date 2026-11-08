@@ -459,8 +459,10 @@ function Start-OrchThreadWorkerTurn {
     $launchAction = {
         if ($worker -in @('luna', 'sol')) {
             $codexLaunch = Get-OrchCodexWorkerLaunch $worker
+            # The station's Sol coordinator worker is design; the Luna worker stays mechanical.
+            $codexTier = if ($worker -eq 'sol') { 'design' } else { 'mechanical' }
             return (Invoke-OrchThreadCodex -Root $Root -Name $Name -TaskFile $task.Path -Lab $task.Lab -TimeoutSec 3600 -MessageId $MessageId `
-                -SessionId $session -Model $codexLaunch.model -Effort $codexLaunch.effort -ProfileId $codexLaunch.profileId -Role 'worker' -Address $Name -Attachments $paths)
+                -SessionId $session -Model $codexLaunch.model -Effort $codexLaunch.effort -ProfileId $codexLaunch.profileId -Tier $codexTier -Role 'worker' -Address $Name -Attachments $paths)
         }
         return (Invoke-OrchThreadDeepSeek -Root $Root -Name $Name -TaskFile $task.Path -Lab $task.Lab -TimeoutSec 3600 -MessageId $MessageId -SessionId $session)
     }.GetNewClosure()

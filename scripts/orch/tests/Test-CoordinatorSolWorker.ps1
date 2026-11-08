@@ -101,7 +101,7 @@ $capture = Join-Path $state 'sol-codex-capture.json'
 $fake = Join-Path $state 'fake-sol-codex.ps1'
 Write-TestText $fake @'
 [CmdletBinding()]
-param([string]$TaskFile,[string]$LabRoot,[string]$WorkDir,[int]$TimeoutSec,[switch]$ResultJson,[string]$Role,[string]$Model,[string]$ReasoningEffort,[string]$ProfileId,[string]$Address,[string[]]$Image)
+param([string]$TaskFile,[string]$LabRoot,[string]$WorkDir,[int]$TimeoutSec,[switch]$ResultJson,[string]$Role,[string]$Model,[string]$ReasoningEffort,[string]$ProfileId,[string]$Address,[string[]]$Image,[string]$Tier = 'mechanical')
 $capture = [ordered]@{ taskFile=$TaskFile; role=$Role; model=$Model; effort=$ReasoningEffort; profileId=$ProfileId; address=$Address; image=@($Image) }
 [IO.File]::WriteAllText($env:ORCH_TEST_WORKER_CAPTURE, (ConvertTo-Json -InputObject $capture -Depth 6 -Compress))
 $record = [ordered]@{ provider='codex'; ok=$true; exitCode=0; final='REPLY: sol worker result'; runDir=''; model=$Model; effort=$ReasoningEffort; role=$Role; sessionId='fake-sol-session' }
