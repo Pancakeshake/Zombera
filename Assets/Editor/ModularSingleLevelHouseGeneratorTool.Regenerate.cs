@@ -138,27 +138,16 @@ namespace Zombera.Editor
                 ? "QUEUED -> " + RegenerateReportRelativePath
                 : "REFUSED: " + error;
 
-        private static EditorJobResult RunQueuedRegenerate()
-        {
-            var summary = RegenerateAllInPlace();
-            if (summary.StartsWith("REFUSED", StringComparison.Ordinal))
-                return EditorJobResult.Failure(summary, summary);
-            // R1: the job verdict names the exact house whose failure stopped the batch.
-            if (TryReadMarker(summary, "stopped=", out var stoppedAt))
-                return EditorJobResult.Failure("STOPPED at " + stoppedAt, summary);
-            if (!TryReadCount(summary, "failed=", out var failed) ||
-                !TryReadCount(summary, "unmatched=", out var unmatched))
-                return EditorJobResult.Failure("house regenerate in place: " + summary, summary);
-            if (failed > 0 || unmatched > 0)
-                return EditorJobResult.Failure(
-                    "house regenerate in place: failed=" + failed + " unmatched=" + unmatched, summary);
-            return EditorJobResult.Success(summary);
-        }
+        private static EditorJobResult RunQueuedRegenerate() =>
+            EvaluateRegenerateSummary(RegenerateAllInPlace());
 
-        private static string RunRegeneration(bool dryRun)
+        private static string RunRegeneration(bool dryRun, string pathSegment = null)
         {
             BeginPropBlockerBatch();
-            var paths = BuildingProxyBaker.CollectSourcePrefabPaths(DefaultOutputFolder);
+            var paths = FilterBySegment(
+                BuildingProxyBaker.CollectSourcePrefabPaths(DefaultOutputFolder), pathSegment);
+            if (!string.IsNullOrEmpty(pathSegment) && paths.Count == 0)
+                return "REFUSED: no prefabs under " + pathSegment;
             if (paths.Count > MaxRegeneratePrefabs)
                 return "REFUSED: " + paths.Count + " prefabs exceed the budget of " + MaxRegeneratePrefabs + ".";
 
