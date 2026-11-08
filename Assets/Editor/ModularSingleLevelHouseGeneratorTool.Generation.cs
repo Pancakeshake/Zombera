@@ -432,7 +432,7 @@ namespace Zombera.Editor
                 // large-program dispatch
                 var largeProgram = UsesLargeProgram(context.ActiveTemplate);
                 context.Plan.GroundDoorIndices = largeProgram
-                    ? PickLargeProgramDoorIndices(context.Plan, context.Settings, groundWidth, groundDepth, context.ActiveTemplate) // tower dispatch
+                    ? PickLargeProgramDoorIndices(context.Plan, context.Settings, groundWidth, groundDepth, context.ActiveTemplate)
                     : PickNonBlockingDoorIndices(
                         doorCount, segmentsPerLevel, context.Plan, context.Settings.RoomSettings, context.Random);
             }

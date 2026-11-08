@@ -15,7 +15,9 @@ namespace Zombera.World.City
         /// <summary>Back strip + two side legs opening onto the street (U court).</summary>
         Court,
         /// <summary>Rear shop with a paved pump forecourt.</summary>
-        GasStation
+        GasStation,
+        /// <summary>GS1 gas-station site laid out from the lot-local site plan.</summary> // gas-station site
+        GasStationSite // gas-station site
     }
 
     /// <summary>One building slot inside a commercial lot plan.</summary>
@@ -70,6 +72,7 @@ namespace Zombera.World.City
             public BlockFace CornerFace;
             public readonly List<Rect> WalkwayRects = new(2);
             public readonly List<Rect> ParkingRects = new(2);
+            public readonly List<Rect> PavingRects = new(16); // gas-station site
         }
 
         /// <summary>
@@ -95,6 +98,9 @@ namespace Zombera.World.City
             if (kind is CommercialLotKind.StoreLot or CommercialLotKind.StoreLotCorner)
                 return BuildStoreLotPlan(lotRect, streetFace, candidates, rng,
                     preferCorner: kind == CommercialLotKind.StoreLotCorner);
+
+            if (kind == CommercialLotKind.GasStationSite) // gas-station site
+                return BuildGasStationSitePlan(lotRect, streetFace, candidates); // gas-station site
 
             var geometry = PlanGeometry(lotRect, blockBounds, streetFace, kind);
             plan.Type = geometry.Type;
@@ -164,7 +170,13 @@ namespace Zombera.World.City
             {
                 AddZones(geometry.ParkingRects, parkingTextureLayer, 0f, "CommercialParking", zones);
 
-                if (stripeTextureLayer >= 0 && stripeRects != null)
+                if (kind == CommercialLotKind.GasStationSite) // gas-station site
+                {
+                    AddZones(geometry.PavingRects, parkingTextureLayer, 0f, "GasForecourt", zones); // gas-station site
+                    if (stripeTextureLayer >= 0 && stripeRects != null) // gas-station site
+                        AppendGasStationSiteStripes(geometry.ParkingRects, streetFace, stripeRects); // gas-station site
+                }
+                else if (stripeTextureLayer >= 0 && stripeRects != null)
                 {
                     for (var i = 0; i < geometry.ParkingRects.Count; i++)
                     {
@@ -289,6 +301,13 @@ namespace Zombera.World.City
             CityBuildingRoadFacingUtility.TryGetLotOpenFaces(
                 lot, blockBounds, blockBounds.width >= blockBounds.height, openFaces);
             var cornerFace = FindAdjacentOpenFace(streetFace, openFaces);
+
+            if (kind == CommercialLotKind.GasStationSite) // gas-station site
+            {
+                if (SupportsGasStationSite(lot, streetFace)) // gas-station site
+                    BuildGasStationSiteGeometry(lot, streetFace, geometry); // gas-station site
+                return geometry; // gas-station site
+            }
 
             if (kind == CommercialLotKind.GasStation)
             {

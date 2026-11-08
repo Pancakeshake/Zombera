@@ -406,11 +406,15 @@ namespace Zombera.Editor
                                   + ")");
                     // Snapping commercial types keep windows off the side walls.
                     var sideWindowAllowed = !IsCommercialSnapType(context) || i < 2 * levelWidth;
-                    var isWindow = !isDoor
-                                   && sideWindowAllowed
-                                   && context.Prefabs.Window != null
-                                   && context.Settings.WindowChance > 0f
-                                   && context.Random.Value01() < context.Settings.WindowChance;
+                    var windowRule = WindowRuleFor(context.ActiveTemplate); // retail dispatch
+                    var isWindow = windowRule != null
+                        ? !isDoor && context.Prefabs.Window != null &&
+                          windowRule(plan, level, i, levelWidth, levelDepth) // retail dispatch
+                        : !isDoor
+                          && sideWindowAllowed
+                          && context.Prefabs.Window != null
+                          && context.Settings.WindowChance > 0f
+                          && context.Random.Value01() < context.Settings.WindowChance;
                     var isVehicleDoor = isDoor && vehicleDoors.Remove(VehicleDoorEdge(i, levelWidth, levelDepth));
                     levelPlan.Segments.Add(new PlannedPerimeterSegment(perimeter[i], i, isDoor, isWindow,
                         isVehicleDoor: isVehicleDoor));
@@ -446,7 +450,10 @@ namespace Zombera.Editor
             // Commercial interiors are deterministic: front sales floor + one back room.
             if (context.BuildingCategory == CityDistrictType.Commercial)
             {
-                PlanCommercialRooms(context);
+                if (UsesGasStationProgram(context.ActiveTemplate))
+                    PlanTemplateRooms(context); // gas-station dispatch
+                else
+                    PlanCommercialRooms(context);
                 FinishFloorRoomPlans(context.Plan);
                 return;
             }
@@ -746,6 +753,8 @@ namespace Zombera.Editor
 
         private static bool IsCommercialSnapType(GenerationContext context)
         {
+            if (UsesGasStationProgram(context.ActiveTemplate))
+                return false; // gas-station dispatch: the gas program owns its doors
             if (context.BuildingCategory != CityDistrictType.Commercial)
                 return false;
             return context.ActiveTemplate == null || !context.ActiveTemplate.AllowSideWindows;
@@ -2163,8 +2172,13 @@ namespace Zombera.Editor
             // Cells carrying a doorway, recorded as the boundary is assigned. Taken from the PLAN rather
             // than re-derived from placed pieces, which are pulled and butted off their own seam.
             var doorCells = new HashSet<(int ix, int iz)>();
-            var planned = AssignDoorwaysToBoundaries(boundaries, canUseDoorwayPrefab, random, doorCells,
-                rooms, context?.Settings?.RoomSettings);
+            var archSpans = new List<ArchSpan>();
+            var archRemoved = new List<PlannedInteriorWallSegment>();
+            var planned = context != null && UsesGasStationProgram(context.ActiveTemplate)
+                ? PlanGasStationInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
+                    archSpans, archRemoved) // gas-station dispatch
+                : AssignDoorwaysToBoundaries(boundaries, canUseDoorwayPrefab, random, doorCells,
+                    rooms, context?.Settings?.RoomSettings);
             if (context != null && UsesLargeProgram(context.ActiveTemplate))
             {
                 ApplyLargeProgramDoors(context, level, rooms, roomAt, planned, doorCells); // large-program dispatch
@@ -2177,8 +2191,6 @@ namespace Zombera.Editor
                 foreach (var kv in boundaries)
                     HousePlanLedger.NoteWallSegments(kv.Key.Item1, kv.Key.Item2, planned);
 
-            var archSpans = new List<ArchSpan>();
-            var archRemoved = new List<PlannedInteriorWallSegment>();
             var archTilesByPair = new Dictionary<(int a, int b), int>();
 
             if (openPlan && context != null)

@@ -8,9 +8,10 @@ namespace Zombera.Editor
 {
     public static partial class ModularSingleLevelHouseGeneratorTool
     {
-        /// <summary>The brief's large-program predicate: hospital and police templates.</summary>
+        /// <summary>The brief's large-program predicate: Hospital, the gas-station shop, the police station and the office tower.</summary>
         internal static bool UsesLargeProgram(ResidentialHouseTemplate template) =>
             template != null && (template.LotType == CityDistrictType.Hospital || UsesTowerProgram(template) ||
+                                 UsesGasStationProgram(template) || // gas-station dispatch
                                  UsesPoliceProgram(template)); // police-station dispatch
 
         /// <summary>Per-type dispatcher for the large-program footprint holes.</summary>
@@ -100,6 +101,8 @@ namespace Zombera.Editor
             GenerationContext context, int level, int width, int depth,
             HashSet<Vector2Int> blockedDoorwayCells)
         {
+            if (UsesGasStationProgram(context.ActiveTemplate))
+                return PlaceGasStationRooms(context, level, width, depth, blockedDoorwayCells); // gas-station dispatch
             if (UsesTowerProgram(context.ActiveTemplate)) // tower dispatch
                 return PlaceTowerProgramRooms(context, level, width, depth, blockedDoorwayCells);
             var result = UsesPoliceProgram(context.ActiveTemplate)
@@ -113,6 +116,8 @@ namespace Zombera.Editor
         private static HashSet<int> PickLargeProgramDoorIndices(GenerationPlan plan, GeneratorSettings settings,
             int groundWidth, int groundDepth, ResidentialHouseTemplate template)
         {
+            if (UsesGasStationProgram(template))
+                return PickGasStationDoorIndices(plan, settings, groundWidth, groundDepth); // gas-station dispatch
             if (UsesTowerProgram(template)) // tower dispatch
                 return PickTowerDoorIndices(plan, settings, groundWidth, groundDepth);
             var doors = UsesPoliceProgram(ResolveActiveTemplate(settings))

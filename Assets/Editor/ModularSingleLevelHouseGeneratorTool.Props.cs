@@ -79,6 +79,7 @@ namespace Zombera.Editor
             // the authored layouts, which are art-directed and win, and it marks each room it takes in
             // `dressedRooms` — the same set the scatter walk below checks, which is what stops one room being
             // dressed by two systems. A room type with no palette is untouched and scatters as it always did.
+            PlaceRetailFixtures(context, root, dressedRooms);
             PlacePaletteRooms(context, root, dressedRooms);
 
             var config = context.Settings?.RoomSettings?.PropConfig;
@@ -143,6 +144,76 @@ namespace Zombera.Editor
         ///     1. Guaranteed standalone props.
         ///     2. Weighted random fill from remaining spawn attempts.
         /// </summary>
+        /// <summary>Places the authored retail fixtures and marks their rooms as dressed.</summary>
+        private static int PlaceRetailFixtures(GenerationContext context, Transform root,
+            HashSet<string> dressedRooms)
+        {
+            var kind = RetailFixtures.RetailKindFor(context.ActiveTemplate);
+            if (kind == null || context.Plan == null)
+                return 0;
+
+            var placed = 0;
+            foreach (var floor in context.Plan.FloorRoomPlans)
+            {
+                var rooms = new List<RetailRoomRect>(floor.Rooms.Count);
+                foreach (var room in floor.Rooms)
+                    rooms.Add(ToRetailRoom(room));
+
+                var plan = RetailFixtures.BuildPlan(kind, rooms);
+                if (plan.Placements.Count == 0)
+                    continue;
+
+                var origin = GetFloorOriginOffset(context, floor.Level);
+                var floorY = LevelFloorSurfaceY(floor.Level);
+                var container = new GameObject("RetailFixtures_L" + floor.Level);
+                container.transform.SetParent(root, false);
+
+                var dressedRoomsHere = new HashSet<int>();
+                foreach (var placement in plan.Placements)
+                {
+                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(placement.Prefab.Path);
+                    if (prefab == null)
+                    {
+                        Debug.LogWarning("[RetailFixtures] prefab not found: " + placement.Prefab.Path);
+                        continue;
+                    }
+
+                    var go = Object.Instantiate(prefab,
+                        new Vector3(placement.X + origin.x, floorY + origin.y, placement.Z + origin.z),
+                        Quaternion.Euler(0f, placement.Yaw, 0f), container.transform);
+                    go.name = placement.Prefab.Name + "_" + placement.Prefab.Role;
+                    placed++;
+                    var roomIndex = RetailFixtures.RoomIndexForPlacement(rooms, placement);
+                    if (roomIndex >= 0)
+                        dressedRoomsHere.Add(roomIndex);
+                }
+
+                foreach (var roomIndex in dressedRoomsHere)
+                    MarkRetailRoomDressed(dressedRooms, floor, roomIndex, origin);
+            }
+
+            if (placed > 0)
+                Debug.Log($"[RetailFixtures] placed {placed} retail fixture(s).");
+            return placed;
+        }
+
+        private static RetailRoomRect ToRetailRoom(RoomRegion room) =>
+            new(room.RoomType, room.Ix0, room.Iz0, room.Ix1, room.Iz1);
+
+        private static void MarkRetailRoomDressed(HashSet<string> dressedRooms, FloorRoomPlan floor,
+            int roomIndex, Vector3 origin)
+        {
+            if (dressedRooms == null)
+                return;
+            var room = floor.Rooms[roomIndex];
+            var typeName = Zombera.Data.RoomFloorSkinConfig.RoomTypeNameFromIndex((int)room.RoomType);
+            if (string.IsNullOrEmpty(typeName))
+                return;
+            var centre = RoomCentreOfCells(floor.RoomAt, floor.FloorPlanWidth, floor.FloorPlanDepth,
+                roomIndex) + origin;
+            dressedRooms.Add(RoomKey(typeName, floor.Level, centre));
+        }
+
         private static void PlacePropsInRoom(
             GenerationContext context,
             InteriorPropConfig config,

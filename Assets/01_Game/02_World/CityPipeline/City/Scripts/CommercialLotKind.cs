@@ -31,6 +31,12 @@ namespace Zombera.World.City
         StoreLot = 5,
 
         /// <summary>Store lot at a street corner of a block layout — prefers corner-shop pieces.</summary>
-        StoreLotCorner = 6
+        StoreLotCorner = 6,
+
+        /// <summary>
+        ///     GS1 gas-station site: the lot-local forecourt / canopy / pump / parking plan
+        ///     mapped onto the lot's street face. No prop consumer yet — geometry data only.
+        /// </summary>
+        GasStationSite = 7
     }
 }
