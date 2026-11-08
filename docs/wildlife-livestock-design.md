@@ -145,7 +145,7 @@ Proposed: one `WildlifeSpeciesDef` config asset or JSON row per species. Fields:
 - yields: meat, hide, bone, feather, egg and milk amounts;
 - animation: clip mapping into the shared controller.
 
-Proposed: values live in this asset, not in code, per AGENTS.md "Tuning" (`AGENTS.md:332-334`).
+Proposed: values live in this asset, not in code, per AGENTS.md §3 "Tuning".
 
 Proposed starting values for the v1 roster (to tune in phase 3):
 
@@ -226,7 +226,7 @@ Starting caps from the species data: 24 live Tier W animals, 30 livestock per ba
 
 ### 5.6 Gating
 
-Proposed: spawning and ticking run only in `GameState` `LoadingWorld`, `Playing` and `Paused`, per AGENTS.md §3 (`AGENTS.md:310-314`).
+Proposed: spawning and ticking run only in `GameState` `LoadingWorld`, `Playing` and `Paused`, per AGENTS.md §3 "World vs Menu Gating".
 Nothing spawns or ticks in `MainMenu`.
 The spawner also checks the gate before it subscribes, so a menu scene cannot build a herd list.
 
