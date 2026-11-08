@@ -164,6 +164,17 @@ function Get-OrchRecipeOpsArgv {
         }
         return @()
     }
+    if ($op -eq 'player-drive') {
+        $source = $project
+        if (-not [string]::IsNullOrWhiteSpace($ProjectRoot)) { $source = [IO.Path]::GetFullPath($ProjectRoot).TrimEnd('\') }
+        $buildDir = Join-Path $source 'artifacts\build\player'
+        $code = 'return Zombera.Core.GameManager.Instance != null ? Zombera.Core.GameManager.Instance.CurrentState.ToString() : string.Empty;'
+        return @(
+            ('command runtime_status --runtime-path ' + $buildDir),
+            ('command eval "' + $code + '" --runtime-path ' + $buildDir),
+            ('command quit --runtime-path ' + $buildDir)
+        )
+    }
     if ($op -eq 'image-diff') { return @() }
     throw "unsupported recipe operation: $($Recipe.operation)"
 }

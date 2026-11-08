@@ -45,6 +45,7 @@ still validated by the catalogue bounds before any process starts.
 | `unity.dev-build` | queue `Zombera.Editor.Build.DevelopmentBuild.Queue()`, wait on `artifacts\jobs\last-job.txt` by filesystem poll | `dev-build.json`; build report, pipeline-server line and errors-vs-previous checked |
 | `unity.playtest-baseline` | scene check, `zombera_playtest_arm -- --mode baseline`, then `Wait-PlayTestRun.ps1` | `playtest.json`; outcome, join time, frame rate and main-thread counters |
 | `world.offline-lab` | mirror three source trees, `Build-Offline.ps1 -SourceRoot`, stage four DLLs, `Run-Tests.ps1 -SkipCompile` | `offline-lab.json`, `compile.txt`, `tests.txt`; compile errors, all four DLLs and TRX counts |
+| `tool.player-drive` | launch `artifacts\build\player` via explorer, then `command runtime_status`, `eval` game state and `quit` over the runtime server | `player-drive.json`, `commands.txt`; pid, path and start time verified before any stop |
 | `unity.screenshot-camera` | `run_script` of `recipes\unity\RecipeCameraShot.cs` | PNG in the private run dir; marker, byte count and IHDR dimensions checked |
 | `unity.screenshot-sceneview` | same with `RecipeSceneViewShot.cs` | PNG in the run dir; clear `RECIPE_BLOCKED` reason when no active Scene View |
 | `blender.startup-ping` | `--background --factory-startup --disable-autoexec --python-expr "import sys; print('RECIPE_OK')"` | exactly one `RECIPE_OK` line |
@@ -61,6 +62,7 @@ have meant inventing a preview script rather than reusing an existing one.
   refuse. Run Blender recipes only with the current `kind=blender` holder. A refusal is exit **6**.
 - `tool.image-diff` needs no slot and starts no process; it reads only PNGs inside the lab and writes
   only inside the recipe run directory.
+- `tool.player-drive` needs no slot; it stops only the pid it launched and verified.
 - `unity.editmode-tests.filter` is required and must match `^[A-Za-z0-9_.]{1,120}$`.
 - `unity.dev-build` needs the editor holder; a `last-job.txt` with `running=true` blocks with exit **6** (`job-running`), and `REFUSED:` from the queue blocks with `queue-refused`.
 - `unity.playtest-baseline` needs the editor holder and the active scene must be exactly `Boot`; otherwise it fails `scene-not-boot` before any arm.

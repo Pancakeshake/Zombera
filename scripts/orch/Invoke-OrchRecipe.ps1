@@ -305,6 +305,8 @@ function Invoke-OrchRecipeEntry {
             $exe = $null
             if ([string]$recipe.operation -eq 'offline-lab') {
                 try { $exe = Resolve-OrchRecipeOfflineLabExecutable -TestExecutorPath $null -StateRoot $stateRoot } catch { $exe = $null }
+            } elseif ([string]$recipe.operation -eq 'player-drive') {
+                try { $exe = Resolve-OrchRecipePlayerDriveExecutable -TestExecutorPath $null -StateRoot $stateRoot } catch { $exe = $null }
             } else {
                 try { $exe = Resolve-OrchRecipeExecutable -Recipe $recipe -TestExecutorPath $null -StateRoot $stateRoot } catch { $exe = $null }
             }

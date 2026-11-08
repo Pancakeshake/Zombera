@@ -19,6 +19,7 @@ $script:OrchRecipeIds = @(
     'unity.dev-build',
     'unity.playtest-baseline',
     'world.offline-lab',
+    'tool.player-drive',
     'tool.image-diff'
 )
 
@@ -74,6 +75,13 @@ $script:OrchRecipeOperations = @{
             @{ Name = 'offlineLab'; Path = 'offline-lab.json' },
             @{ Name = 'compile'; Path = 'compile.txt' },
             @{ Name = 'tests'; Path = 'tests.txt' }
+        )
+    }
+    'tool.player-drive' = @{
+        Kind = 'tool'; Operation = 'player-drive'; Validation = 'tool.player-drive'
+        Outputs = @(
+            @{ Name = 'playerDrive'; Path = 'player-drive.json' },
+            @{ Name = 'commands'; Path = 'commands.txt' }
         )
     }
     'tool.image-diff' = @{
@@ -352,6 +360,8 @@ function New-OrchRecipePlan {
         $notes += 'Compare runs only with equal settleSeconds, per frame, interleaved A/B; differences under ~1.5 s are noise (docs/agents/playtest-harness.md).'
     } elseif ($op -eq 'offline-lab') {
         $notes += 'Run-Tests.ps1 writes the shared tools\offline-world\tests\lib and TestResults; do not run while another chat runs that suite.'
+    } elseif ($op -eq 'player-drive') {
+        $notes += 'Launches artifacts\build\player via explorer; stops only the pid it launched and verified.'
     } elseif ($op -eq 'screenshot-camera' -or $op -eq 'screenshot-sceneview') {
         $notes += 'Renders with a temporary RenderTexture/Texture2D and writes only inside the private run directory.'
         $notes += 'The scene is never modified, saved or entered in play mode.'

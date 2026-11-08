@@ -4,6 +4,7 @@
 . (Join-Path $PSScriptRoot 'OrchRecipeOps.ps1')
 . (Join-Path $PSScriptRoot 'OrchRecipeLongJobs.ps1')
 . (Join-Path $PSScriptRoot 'OrchRecipeOfflineLab.ps1')
+. (Join-Path $PSScriptRoot 'OrchRecipePlayerDrive.ps1')
 . (Join-Path $PSScriptRoot 'OrchRecipeImageDiff.ps1')
 
 # Plan resolves FBX input for every blender recipe before the plan exists. Only fbx-audit takes
@@ -166,6 +167,7 @@ function Invoke-OrchRecipeRun {
     $isDevBuild = ([string]$Recipe.operation -eq 'dev-build')
     $isPlaytest = ([string]$Recipe.operation -eq 'playtest-baseline')
     $isOfflineLab = ([string]$Recipe.operation -eq 'offline-lab')
+    $isPlayerDrive = ([string]$Recipe.operation -eq 'player-drive')
     $adapter = $null
     if ([string]$Recipe.operation -eq 'fbx-audit') {
         $adapter = Get-OrchRecipeAdapterPath
@@ -180,6 +182,8 @@ function Invoke-OrchRecipeRun {
         }
     } elseif ($isOfflineLab) {
         $exe = Resolve-OrchRecipeOfflineLabExecutable -TestExecutorPath $TestExecutorPath -StateRoot $StateRoot
+    } elseif ($isPlayerDrive) {
+        $exe = Resolve-OrchRecipePlayerDriveExecutable -TestExecutorPath $TestExecutorPath -StateRoot $StateRoot
     }
     $plan = New-OrchRecipePlan -Catalog $Catalog -Recipe $Recipe -Parameters $Parameters -LabRoot $run.LabRoot `
         -RunDir $runDir -StateRoot $StateRoot -Slot $Slot -ExecutablePath $exe -AdapterPath $adapter -InputInfo $input `
@@ -245,6 +249,13 @@ function Invoke-OrchRecipeRun {
     }
     if ($isOfflineLab) {
         return (Invoke-OrchRecipeOfflineLabRun -Recipe $Recipe -Exe $exe -Plan $plan -PlanPath $planPath `
+            -PlanHashBefore $planHashBefore -RunDir $runDir -RunStartUtc $runStartUtc -TotalClock $totalClock `
+            -GateRecord $gateRecord -TestTimeoutSeconds $TestTimeoutSeconds -TestIdentity $TestIdentity `
+            -StdoutPath $stdoutPath -StderrPath $stderrPath -ResultPath $resultPath `
+            -StateRoot $StateRoot -ProjectArtifactRoot $ProjectArtifactRoot)
+    }
+    if ($isPlayerDrive) {
+        return (Invoke-OrchRecipePlayerDriveRun -Recipe $Recipe -Exe $exe -Plan $plan -PlanPath $planPath `
             -PlanHashBefore $planHashBefore -RunDir $runDir -RunStartUtc $runStartUtc -TotalClock $totalClock `
             -GateRecord $gateRecord -TestTimeoutSeconds $TestTimeoutSeconds -TestIdentity $TestIdentity `
             -StdoutPath $stdoutPath -StderrPath $stderrPath -ResultPath $resultPath `

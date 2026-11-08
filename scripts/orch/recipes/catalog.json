@@ -406,6 +406,43 @@
       }
     },
     {
+      "id": "tool.player-drive",
+      "title": "Launch, drive and close the built player over its runtime server",
+      "kind": "tool",
+      "operation": "player-drive",
+      "validation": "tool.player-drive",
+      "parameters": {
+        "runSeconds": {
+          "type": "int",
+          "required": false,
+          "min": 60,
+          "max": 900
+        },
+        "bootTimeoutSeconds": {
+          "type": "int",
+          "required": false,
+          "min": 30,
+          "max": 600
+        }
+      },
+      "projectOutputs": [],
+      "outputs": [
+        {
+          "name": "playerDrive",
+          "path": "player-drive.json"
+        },
+        {
+          "name": "commands",
+          "path": "commands.txt"
+        }
+      ],
+      "limits": {
+        "timeoutSeconds": 1200,
+        "maxStdoutBytes": 2097152,
+        "maxStderrBytes": 2097152
+      }
+    },
+    {
       "id": "tool.image-diff",
       "title": "Compare two PNGs in-process and write a red-on-dim diff",
       "kind": "tool",
