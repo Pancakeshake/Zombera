@@ -28,6 +28,10 @@ powershell -File scripts\Restart-Unity.ps1           # stop, clean up, relaunch,
      and accepting writes `World_Gen.unity`. The script therefore terminates without sending a window-close message,
      so no prompt can appear. A force-kill is the SAFE choice here.
    - **A force-kill leaves `Temp\UnityLockfile`** behind. The script removes it.
+   - **The stopped editor's own descendants are stopped by parent-pid walk, never by name.** `Unity.ILPP.Runner`
+     has the same name under every editor, so the script takes a WMI snapshot before the kill, walks
+     `ParentProcessId` down from the editor it stopped, and checks each child's creation time against its parent
+     (guarding PID reuse). It stops those descendants only; runners belonging to other editors are left alone.
    - **The surviving `Unity.Licensing.Client` holds the global `Unity-LicenseClient-<user>` mutex.** Left alone, later
      launches fail licensing and exit 1 after ~75 s *without writing `Editor.log`*, which looks like a project problem
      and is not. The script stops it **only when no other editor remains**.

@@ -89,9 +89,47 @@ $editorLog = Join-Path $env:LOCALAPPDATA 'Unity\Editor\Editor.log'
 $unityExe = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Unity.exe'
 $bridgeScript = Join-Path $PSScriptRoot 'Repair-UnityMcpBridge.ps1'
 
+. (Join-Path $PSScriptRoot 'RestartUnityProcessTree.ps1')
+
 function Write-Step { param([string]$Text) Write-Host "== $Text" -ForegroundColor Cyan }
 function Write-Ok { param([string]$Text) Write-Host "   $Text" -ForegroundColor Green }
 function Write-Warn2 { param([string]$Text) Write-Host "   $Text" -ForegroundColor Yellow }
+
+function Get-RootCreationUtc {
+    param($Snapshot, [int]$ProcessId)
+    $row = $Snapshot | Where-Object { $_.ProcessId -eq $ProcessId } | Select-Object -First 1
+    if ($row) { return $row.CreationUtc }
+    $proc = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+    if ($proc) { return $proc.StartTime.ToUniversalTime() }
+    return [datetime]::MinValue
+}
+
+function Write-DescendantTree {
+    param($Snapshot, [int]$ProcessId, [datetime]$RootCreationUtc)
+    Write-Host "   descendants of PID ${ProcessId}:"
+    if ($null -eq $Snapshot) {
+        Write-Warn2 'descendants unknown (WMI denied); none stopped'
+        return
+    }
+    $descendants = @(Get-ProcessDescendants -RootId $ProcessId -RootCreationUtc $RootCreationUtc -Snapshot $Snapshot)
+    if ($descendants.Count -eq 0) { Write-Host '      none'; return }
+    foreach ($d in $descendants) {
+        Write-Host "      $($d.Name) PID $($d.ProcessId) started $($d.CreationUtc.ToLocalTime())"
+    }
+}
+
+function Write-OrphanedRunners {
+    param($Snapshot)
+    if ($null -eq $Snapshot) { return }
+    $live = @{}
+    foreach ($row in @($Snapshot)) { $live[[int]$row.ProcessId] = $true }
+    $runners = @($Snapshot | Where-Object {
+        $_.Name -eq 'Unity.ILPP.Runner' -and -not $live.ContainsKey([int]$_.ParentProcessId)
+    })
+    foreach ($r in $runners) {
+        Write-Host "   orphaned Unity.ILPP.Runner: PID $($r.ProcessId) (parent $($r.ParentProcessId) not running)"
+    }
+}
 
 <#
     Identifies the editor that holds THIS project. Two independent strategies, in
@@ -174,6 +212,12 @@ foreach ($e in $mine) { Write-Host "   OURS  PID $($e.Id)" -ForegroundColor Gree
 foreach ($e in $others) { Write-Host "   other PID $($e.Id)" -ForegroundColor DarkGray }
 
 if ($Status) {
+    $snapshot = Get-ProcessSnapshot
+    foreach ($e in $mine) {
+        $created = Get-RootCreationUtc -Snapshot $snapshot -ProcessId $e.Id
+        Write-DescendantTree -Snapshot $snapshot -ProcessId $e.Id -RootCreationUtc $created
+    }
+    Write-OrphanedRunners -Snapshot $snapshot
     if (Test-Path -LiteralPath $lockFile) { Write-Host "   lockfile: present" }
     else { Write-Host "   lockfile: absent" }
     if (Test-Path -LiteralPath $editorLog) { Write-Host "   Editor.log: $((Get-Item $editorLog).LastWriteTime)" }
@@ -206,6 +250,17 @@ if ($mine.Count -eq 0) {
     } catch { }
     foreach ($h in $handlers) { Stop-Process -Id $h.ProcessId -Force -ErrorAction SilentlyContinue }
 
+    # Snapshot before the kill: the tree we own is the tree our editor has now.
+    # Other editors' ILPP runners share the name, so they are never touched.
+    $snapshot = Get-ProcessSnapshot
+    $descendants = @()
+    if ($null -eq $snapshot) {
+        Write-Warn2 'descendants unknown (WMI denied); none stopped'
+    } else {
+        $rootCreated = Get-RootCreationUtc -Snapshot $snapshot -ProcessId $target.Id
+        $descendants = @(Get-ProcessDescendants -RootId $target.Id -RootCreationUtc $rootCreated -Snapshot $snapshot)
+    }
+
     Stop-Process -Id $target.Id -Force -ErrorAction Stop
 
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
@@ -218,6 +273,10 @@ if ($mine.Count -eq 0) {
         exit 1
     }
     Write-Ok "PID $($target.Id) exited"
+
+    foreach ($row in @(Stop-ProcessDescendants -Descendants $descendants)) {
+        Write-Ok "$($row.Result) $($row.Name) PID $($row.ProcessId)"
+    }
 }
 
 # Hazard 3a: the stale lockfile left by a force-kill blocks the next launch.
@@ -239,8 +298,8 @@ $remaining = @(Get-UnityEditors)
 if ($null -ne $remaining -and $remaining.Count -gt 0) {
     Write-Step "Leaving Unity.Licensing.Client alone ($($remaining.Count) other editor(s) still running)"
 } else {
-    Write-Step 'Stopping orphaned Unity.Licensing.Client and Unity.ILPP.Runner'
-    foreach ($name in @('Unity.Licensing.Client', 'Unity.ILPP.Runner')) {
+    Write-Step 'Stopping orphaned Unity.Licensing.Client'
+    foreach ($name in @('Unity.Licensing.Client')) {
         $procs = @(Get-Process -Name $name -ErrorAction SilentlyContinue)
         foreach ($p in $procs) {
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
