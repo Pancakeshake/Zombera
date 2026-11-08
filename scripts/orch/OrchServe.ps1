@@ -113,6 +113,11 @@ function Invoke-OrchServeRefreshOnce {
         try { $null = Update-OrchDeepSeekBalance -Root $Root }
         catch { Add-OrchUsageLog $Root ('serve balance refresh error ' + $_.Exception.Message) }
     }
+    # Tools card connection checks: bounded loopback probes, own 5-minute TTL and lock, never in GET / or the poll.
+    if (Test-Path function:Update-OrchToolsHealth) {
+        try { $null = Update-OrchToolsHealth -RepositoryRoot ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))) }
+        catch { Add-OrchUsageLog $Root ('serve tools health refresh error ' + $_.Exception.Message) }
+    }
     $null = Invoke-OrchServeOllamaAutostart -Root $Root
     $null = Update-OrchServeLocalWorkerHealth -Root $Root
     if (Test-Path function:Update-OrchUsageUnityBestState) { Update-OrchUsageUnityBestState -Root $Root }
