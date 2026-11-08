@@ -85,6 +85,18 @@ try {
     $selfDesc = @(Get-ProcessDescendants -RootId 400 -RootCreationUtc $t0.AddSeconds(1) -Snapshot $cycle)
     Check 'self-parent: is not its own descendant' ($selfDesc.Count -eq 0)
 
+    # --- pure: a kept child is neither returned nor walked ---
+    $keepSnapshot = @(
+        New-Row 100 0 'root' $t0
+        New-Row 200 100 'Unity.ILPP.Runner.exe' $t0.AddSeconds(1)
+        New-Row 210 100 'gamedev-mcp-server.exe' $t0.AddSeconds(2)
+        New-Row 310 210 'conhost.exe' $t0.AddSeconds(3)
+    )
+    $keptDesc = @(Get-ProcessDescendants -RootId 100 -RootCreationUtc $t0 -Snapshot $keepSnapshot -KeepName 'gamedev-mcp-server.exe')
+    Check 'keep: kept child and its children are excluded' (($keptDesc.ProcessId -join ',') -eq '200') ($keptDesc.ProcessId -join ',')
+    $allDesc = @(Get-ProcessDescendants -RootId 100 -RootCreationUtc $t0 -Snapshot $keepSnapshot)
+    Check 'keep: without KeepName the whole tree is returned' (($allDesc.ProcessId -join ',') -eq '200,210,310') ($allDesc.ProcessId -join ',')
+
     # --- real: parent -> child, with a decoy outside the chain ---
     $childPidFile = Join-Path $root 'child.pid'
     $parentScript = Join-Path $root 'parent.ps1'
@@ -146,6 +158,8 @@ Wait-Process -Id `$c.Id
     $restartText = Get-Content -LiteralPath $restartScript -Raw
     $byName = [regex]::IsMatch($restartText, 'foreach\s*\(\s*\$name\s+in\s+@\([^)]*Unity\.ILPP\.Runner')
     Check 'restart: no ILPP runner in a by-name list' (-not $byName)
+    $keepVar = [regex]::IsMatch($restartText, '\$keepDescendants\s*=\s*@\([^)]*gamedev-mcp-server\.exe')
+    Check 'restart: keep list names the MCP bridge' $keepVar
 } finally {
     foreach ($processId in $script:pids) {
         Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue

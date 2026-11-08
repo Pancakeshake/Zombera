@@ -89,6 +89,9 @@ $editorLog = Join-Path $env:LOCALAPPDATA 'Unity\Editor\Editor.log'
 $unityExe = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Unity.exe'
 $bridgeScript = Join-Path $PSScriptRoot 'Repair-UnityMcpBridge.ps1'
 
+# Keep the MCP bridge: the new editor reattaches to it, and nothing relaunches it.
+$keepDescendants = @('gamedev-mcp-server.exe')
+
 . (Join-Path $PSScriptRoot 'RestartUnityProcessTree.ps1')
 
 function Write-Step { param([string]$Text) Write-Host "== $Text" -ForegroundColor Cyan }
@@ -105,16 +108,25 @@ function Get-RootCreationUtc {
 }
 
 function Write-DescendantTree {
-    param($Snapshot, [int]$ProcessId, [datetime]$RootCreationUtc)
+    param($Snapshot, [int]$ProcessId, [datetime]$RootCreationUtc, [string[]]$KeepName = @())
     Write-Host "   descendants of PID ${ProcessId}:"
     if ($null -eq $Snapshot) {
         Write-Warn2 'descendants unknown (WMI denied); none stopped'
         return
     }
-    $descendants = @(Get-ProcessDescendants -RootId $ProcessId -RootCreationUtc $RootCreationUtc -Snapshot $Snapshot)
-    if ($descendants.Count -eq 0) { Write-Host '      none'; return }
-    foreach ($d in $descendants) {
-        Write-Host "      $($d.Name) PID $($d.ProcessId) started $($d.CreationUtc.ToLocalTime())"
+    $descendants = @(Get-ProcessDescendants -RootId $ProcessId -RootCreationUtc $RootCreationUtc -Snapshot $Snapshot -KeepName $KeepName)
+    if ($descendants.Count -eq 0) {
+        Write-Host '      none'
+    } else {
+        foreach ($d in $descendants) {
+            Write-Host "      $($d.Name) PID $($d.ProcessId) started $($d.CreationUtc.ToLocalTime())"
+        }
+    }
+    $kept = @($Snapshot | Where-Object {
+        [int]$_.ParentProcessId -eq $ProcessId -and $KeepName -contains $_.Name
+    })
+    foreach ($k in $kept) {
+        Write-Host "      kept: $($k.Name) PID $($k.ProcessId) (MCP bridge)"
     }
 }
 
@@ -215,7 +227,7 @@ if ($Status) {
     $snapshot = Get-ProcessSnapshot
     foreach ($e in $mine) {
         $created = Get-RootCreationUtc -Snapshot $snapshot -ProcessId $e.Id
-        Write-DescendantTree -Snapshot $snapshot -ProcessId $e.Id -RootCreationUtc $created
+        Write-DescendantTree -Snapshot $snapshot -ProcessId $e.Id -RootCreationUtc $created -KeepName $keepDescendants
     }
     Write-OrphanedRunners -Snapshot $snapshot
     if (Test-Path -LiteralPath $lockFile) { Write-Host "   lockfile: present" }
@@ -258,7 +270,7 @@ if ($mine.Count -eq 0) {
         Write-Warn2 'descendants unknown (WMI denied); none stopped'
     } else {
         $rootCreated = Get-RootCreationUtc -Snapshot $snapshot -ProcessId $target.Id
-        $descendants = @(Get-ProcessDescendants -RootId $target.Id -RootCreationUtc $rootCreated -Snapshot $snapshot)
+        $descendants = @(Get-ProcessDescendants -RootId $target.Id -RootCreationUtc $rootCreated -Snapshot $snapshot -KeepName $keepDescendants)
     }
 
     Stop-Process -Id $target.Id -Force -ErrorAction Stop

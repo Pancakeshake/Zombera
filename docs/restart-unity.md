@@ -32,6 +32,7 @@ powershell -File scripts\Restart-Unity.ps1           # stop, clean up, relaunch,
      has the same name under every editor, so the script takes a WMI snapshot before the kill, walks
      `ParentProcessId` down from the editor it stopped, and checks each child's creation time against its parent
      (guarding PID reuse). It stops those descendants only; runners belonging to other editors are left alone.
+     `gamedev-mcp-server.exe` is kept: the relaunched editor reattaches to it, and nothing relaunches it.
    - **The surviving `Unity.Licensing.Client` holds the global `Unity-LicenseClient-<user>` mutex.** Left alone, later
      launches fail licensing and exit 1 after ~75 s *without writing `Editor.log`*, which looks like a project problem
      and is not. The script stops it **only when no other editor remains**.

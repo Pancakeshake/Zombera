@@ -42,7 +42,8 @@ function Get-ProcessDescendants {
     param(
         [int]$RootId,
         [datetime]$RootCreationUtc,
-        [object[]]$Snapshot
+        [object[]]$Snapshot,
+        [string[]]$KeepName = @()
     )
 
     $byParent = Get-ProcessChildIndex -Snapshot $Snapshot
@@ -61,6 +62,7 @@ function Get-ProcessDescendants {
         foreach ($row in $byParent[$current.Id]) {
             $childId = [int]$row.ProcessId
             if ($visited.Contains($childId)) { continue }
+            if ($KeepName -contains $row.Name) { continue }
             if ($row.CreationUtc -lt $current.CreationUtc) { continue }
             $null = $visited.Add($childId)
             $child = [pscustomobject]@{
