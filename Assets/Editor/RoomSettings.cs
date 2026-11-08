@@ -298,13 +298,13 @@ namespace Zombera.Editor
                                 && type != RoomType.Workshop && type != RoomType.StorageUnit
                                 && type != RoomType.JailCell && type != RoomType.Pharmacy
                                 && type != RoomType.Chapel,
-                BlockFrontDoor = type == RoomType.Bedroom || type == RoomType.Stairwell
+                BlockFrontDoor = requested != RoomType.Reception && (type == RoomType.Bedroom || type == RoomType.Stairwell
                                  || type == RoomType.Stockroom || type == RoomType.CommercialKitchen
                                  || type == RoomType.ChangeRoom || type == RoomType.Office
                                  || type == RoomType.StaffRoom
                                  || type == RoomType.Workshop || type == RoomType.StorageUnit
                                  || type == RoomType.JailCell || type == RoomType.Pharmacy
-                                 || type == RoomType.Chapel,
+                                 || type == RoomType.Chapel),
                 FloorPercentageMin = type == RoomType.Stairwell ? 0 : 5,
                 FloorPercentageMax = type == RoomType.Stairwell ? 10 : 25
             };

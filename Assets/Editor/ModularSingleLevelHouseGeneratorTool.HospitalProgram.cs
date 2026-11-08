@@ -35,6 +35,10 @@ namespace Zombera.Editor
                 for (var z = 0; z < depth; z++)
                     roomAt[x, z] = -1;
 
+            if (HospitalForms.TryGet(width, depth, out var form))
+                return PlaceHospitalFormRooms(context, level, form);
+
+            // shortcut: the D=4 path is retired once the template is D=5.
             var cores = LargeCoresForWidth(width);
             if (cores.Count < 2 || depth < 4)
                 return (rooms, roomAt);
@@ -324,6 +328,9 @@ namespace Zombera.Editor
         private static HashSet<int> PickHospitalDoorIndices(GenerationPlan plan, GeneratorSettings settings,
             int groundWidth, int groundDepth)
         {
+            if (HospitalForms.TryGet(groundWidth, groundDepth, out var form))
+                return PickHospitalFormDoorIndices(form, settings, groundWidth, groundDepth);
+
             var doors = new HashSet<int>();
             var entryX = FindLargeEntryCellX(plan, groundWidth / 2);
             entryX = Mathf.Clamp(entryX, 0, Mathf.Max(0, groundWidth - 1));
@@ -335,6 +342,55 @@ namespace Zombera.Editor
             settings.GroundDoorCount = doors.Count;
             return doors;
         }
+
+        private static HashSet<int> PickHospitalFormDoorIndices(HospitalForm form, GeneratorSettings settings,
+            int groundWidth, int groundDepth)
+        {
+            var liftX = form.LiftX(groundWidth);
+            var doors = new HashSet<int> { liftX, liftX + 1, 2 * groundWidth + groundDepth + 3 };
+            if (form.BayKind == HospitalBayKind.Room)
+                doors.Add(groundWidth + 1);
+            settings.GroundDoorCount = doors.Count;
+            return doors;
+        }
+
+        /// <summary>Rewrites the planned doorways to the form's fixed list. Only a v2 form acts.</summary>
+        private static void ApplyHospitalDoors(GenerationContext context, int level, List<RoomRegion> rooms,
+            int[,] roomAt, List<PlannedInteriorWallSegment> planned,
+            HashSet<(int ix, int iz)> doorCells)
+        {
+            var width = roomAt.GetLength(0);
+            var depth = roomAt.GetLength(1);
+            if (!HospitalForms.TryGet(width, depth, out var form) ||
+                !HospitalForms.TryFit(form, width, out var levels) ||
+                level < 0 || level >= levels.Count)
+                return;
+
+            var wanted = new HashSet<(int ax, int az, int bx, int bz)>();
+            foreach (var door in HospitalForms.DoorsFor(form, levels[level], level))
+                wanted.Add(CanonicalDoor(door.ax, door.az, door.bx, door.bz));
+
+            doorCells?.Clear();
+            for (var i = 0; i < planned.Count; i++)
+            {
+                var wall = planned[i];
+                var isDoor = TryWallCellPair(width, depth, wall, out var a, out var b) &&
+                             wanted.Contains(CanonicalDoor(a.x, a.z, b.x, b.z));
+                if (isDoor && doorCells != null)
+                {
+                    AddCell(doorCells, a.x, a.z);
+                    AddCell(doorCells, b.x, b.z);
+                }
+
+                if (wall.IsDoorway == isDoor)
+                    continue;
+                planned[i] = new PlannedInteriorWallSegment(wall.Segment, wall.RoomA, wall.RoomB,
+                    wall.SegmentIndex, isDoor);
+            }
+        }
+
+        private static (int ax, int az, int bx, int bz) CanonicalDoor(int ax, int az, int bx, int bz) =>
+            ax < bx || (ax == bx && az < bz) ? (ax, az, bx, bz) : (bx, bz, ax, az);
 
         private static int FindLargeEntryCellX(GenerationPlan plan, int fallback)
         {

@@ -27,6 +27,7 @@ namespace Zombera.Editor
 
             var rects = new List<RectInt>();
             if (UsesFactoryProgram(template)) rects.AddRange(FactoryFootprintCutouts(level)); // factory dispatch
+            if (template?.LotType == CityDistrictType.Hospital) rects.AddRange(HospitalFootprintCutouts(plan, template, level)); // hospital-layout dispatch
             var overrides = plan.FootprintCutoutOverride;
             if (overrides == null)
                 return rects;
@@ -83,6 +84,7 @@ namespace Zombera.Editor
             if (UsesFactoryProgram(template)) // factory dispatch
                 return FactoryCutoutDoors(level);
             // large-program dispatch
+            if (template?.LotType == CityDistrictType.Hospital) return HospitalCutoutDoors(plan, template, level); // hospital-layout dispatch
             return new List<(Vector2Int owned, Vector2Int cut)>();
         }
 
@@ -93,6 +95,7 @@ namespace Zombera.Editor
             if (UsesFactoryProgram(context?.ActiveTemplate)) ApplyFactoryDoors(context, level, rooms, roomAt, planned, doorCells); // factory dispatch
             if (UsesPoliceProgram(context?.ActiveTemplate)) ApplyPoliceDoors(context, level, rooms, roomAt, planned, doorCells); // police-station dispatch
             if (UsesWarehouseProgram(context?.ActiveTemplate)) ApplyWarehouseDoors(context, level, rooms, roomAt, planned, doorCells); // warehouse dispatch
+            if (context.ActiveTemplate?.LotType == CityDistrictType.Hospital) ApplyHospitalDoors(context, level, rooms, roomAt, planned, doorCells); // hospital-layout dispatch
         }
 
         /// <summary>Lab-only hook: a level's vehicle-door edges, null in production.</summary>

@@ -74,6 +74,7 @@ namespace Zombera.Editor
             : UsesGasStationProgram(template) ? GasStationCoresFor(plan, template) // gas-station dispatch
             : UsesWarehouseProgram(template) ? WarehouseCoresFor(plan, template) // warehouse dispatch
             : UsesFactoryProgram(template) ? new List<LargeCoreRect>() // factory dispatch
+            : template != null && template.LotType == Zombera.World.City.CityDistrictType.Hospital ? HospitalCoresFor(plan, template) // hospital-layout dispatch
             : LargeCoresForWidth(plan.Width);
 
         /// <summary>The flight alternates between the core's two stored cells.</summary>
