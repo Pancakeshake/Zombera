@@ -30,6 +30,9 @@ $script:testDefaultRoot = Join-Path $labTestState ('deepseek-bridge-' + (Get-Dat
 $null = New-Item -ItemType Directory -Path $script:testDefaultRoot -Force
 $script:previousDefaultRoot = $env:ORCH_TEST_DEFAULT_ROOT
 $env:ORCH_TEST_DEFAULT_ROOT = $script:testDefaultRoot
+# A default SigMap now runs per brief; point the hook at a missing fixture so no test reaches the real one.
+$script:previousTestSigmap = $env:ORCH_TEST_SIGMAP
+$env:ORCH_TEST_SIGMAP = Join-Path $labTestState ('deepseek-bridge-no-sigmap-' + $PID + '.ps1')
 # Every run must declare itself now; an older bridge without -Live gets nothing extra.
 $live = @(if ((Get-Command $bridge).Parameters.ContainsKey('Live')) { '-Live' })
 $batchLive = @(if ((Get-Command $batch).Parameters.ContainsKey('Live')) { '-Live' })

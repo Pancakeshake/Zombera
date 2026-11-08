@@ -72,7 +72,10 @@ param(
     [string] $TaskFile,
 
     # Optional read-only SigMap preamble, appended to the brief and recorded in the run.
+    # Omitted, the brief's first non-empty line (Markdown # stripped) is the question.
     [string] $SigmapQuestion,
+
+    [switch] $NoStyle, [switch] $NoSigmap,  # per-run opt-outs: prompt parts, SigMap; style is off by default on a resume
 
     [string] $WorkDir = (Get-Location).Path,
 
@@ -178,7 +181,7 @@ if ($TimeoutSec -gt 86400) { Write-Trace "[limit] -TimeoutSec $TimeoutSec capped
 . (Join-Path $PSScriptRoot 'SlotRules.ps1')
 . (Join-Path $PSScriptRoot 'TreeDelta.ps1')
 . (Join-Path $PSScriptRoot 'OrchGate.ps1')
-. (Join-Path $PSScriptRoot 'SigmapContext.ps1')
+. (Join-Path $PSScriptRoot 'SigmapContext.ps1'); . (Join-Path $PSScriptRoot 'BridgeStyle.ps1')
 . (Join-Path $PSScriptRoot 'BridgeBudget.ps1')
 if ($Address) {
     . (Join-Path $PSScriptRoot 'BridgeMailbox.ps1')
@@ -261,11 +264,8 @@ $null = New-Item -ItemType Directory -Path $runDir -Force
 $bridgeMailRoot = if ($Address) { Register-BridgeMailboxRun -StateRoot $StateRoot -Address $Address -RunDir $runDir }
 $lastSessionFile = Join-Path $bridgeRoot 'last-session.txt'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-$sigmapRun = $null
-if ($SigmapQuestion) {
-    $sigmapRun = Add-SigmapContextToBrief -BriefText $taskText -Question $SigmapQuestion -RunDir $runDir
-    $taskText = [string]$sigmapRun.BriefText
-}
+$briefRun = Get-BridgeBriefRun -Text $taskText -AgentsRoot $PSScriptRoot -Question $SigmapQuestion -RunDir $runDir -NoStyle:($NoStyle -or $SessionId -or $Continue) -NoSigmap:$NoSigmap
+$taskText = [string]$briefRun.Text; $styleName = [string]$briefRun.Style; $sigmapStatus = [string]$briefRun.Sigmap
 [System.IO.File]::WriteAllText((Join-Path $runDir 'task.txt'), $taskText, $utf8)
 
 $slot = New-SlotGuard $AllowUnity.IsPresent $AllowBlender.IsPresent
@@ -485,7 +485,7 @@ $summary.Add("workdir: $WorkDir")
 $summary.Add("mode: $PermissionMode")
 $summary.Add("elapsed: ${elapsed}s")
 $summary.Add("exit: $exitCode")
-if ($sigmapRun) { $summary.Add([string]$sigmapRun.Trace) }
+$summary.Add("style=$styleName"); $summary.Add("sigmap=$sigmapStatus")
 if ($startAttempts -gt 1) { $summary.Add("start attempts: $startAttempts") }
 
 $finalText = ''
@@ -611,7 +611,7 @@ if ($ResultJson) {
         emptyRun      = [bool]$emptyRun
         emptyRetried  = ($emptyRetries -gt 0)
         elapsedSec    = $elapsed
-        sessionId     = $newSession
+        sessionId     = $newSession; style = $styleName; sigmap = $sigmapStatus
         toolCalls     = $toolCount
         filesWritten  = @($relativeFiles)
         final         = $bounded

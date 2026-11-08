@@ -39,6 +39,9 @@ $script:testDefaultRoot = Join-Path $labTestState ('bridge-safety-' + (Get-Date 
 $null = New-Item -ItemType Directory -Path $script:testDefaultRoot -Force
 $script:previousDefaultRoot = $env:ORCH_TEST_DEFAULT_ROOT
 $env:ORCH_TEST_DEFAULT_ROOT = $script:testDefaultRoot
+# A default SigMap now runs per brief; point the hook at a missing fixture so no test reaches the real one.
+$script:previousTestSigmap = $env:ORCH_TEST_SIGMAP
+$env:ORCH_TEST_SIGMAP = Join-Path $labTestState ('bridge-safety-no-sigmap-' + $PID + '.ps1')
 $fakeBlender = Join-Path $root 'fakeblender.exe'
 Copy-Item (Get-Command node).Source $fakeBlender
 $live = @(if ((Get-Command $bridge).Parameters.ContainsKey('Live')) { '-Live' })
@@ -467,6 +470,8 @@ finally {
     Get-Process fakeblender -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $fakeBlender } | Stop-Process -Force -ErrorAction SilentlyContinue
     if ($null -eq $script:previousDefaultRoot) { Remove-Item -Path Env:\ORCH_TEST_DEFAULT_ROOT -ErrorAction SilentlyContinue }
     else { $env:ORCH_TEST_DEFAULT_ROOT = $script:previousDefaultRoot }
+    if ($null -eq $script:previousTestSigmap) { Remove-Item -Path Env:\ORCH_TEST_SIGMAP -ErrorAction SilentlyContinue }
+    else { $env:ORCH_TEST_SIGMAP = $script:previousTestSigmap }
 }
 
 Write-Host ''

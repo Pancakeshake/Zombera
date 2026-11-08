@@ -29,6 +29,9 @@ $script:testDefaultRoot = Join-Path $labTestState ('live-guard-' + (Get-Date -Fo
 $null = New-Item -ItemType Directory -Path $script:testDefaultRoot -Force
 $script:previousDefaultRoot = $env:ORCH_TEST_DEFAULT_ROOT
 $env:ORCH_TEST_DEFAULT_ROOT = $script:testDefaultRoot
+# A default SigMap now runs per brief; point the hook at a missing fixture so no test reaches the real one.
+$script:previousTestSigmap = $env:ORCH_TEST_SIGMAP
+$env:ORCH_TEST_SIGMAP = Join-Path $labTestState ('live-guard-no-sigmap-' + $PID + '.ps1')
 # An older bridge without -Live gets nothing extra.
 $live = @(if ((Get-Command $bridge).Parameters.ContainsKey('Live')) { '-Live' })
 $null = New-Item -ItemType Directory -Path $root -Force
@@ -433,6 +436,8 @@ finally {
     Stop-Process -Id $decoy.Id -Force -ErrorAction SilentlyContinue
     if ($null -eq $script:previousDefaultRoot) { Remove-Item -Path Env:\ORCH_TEST_DEFAULT_ROOT -ErrorAction SilentlyContinue }
     else { $env:ORCH_TEST_DEFAULT_ROOT = $script:previousDefaultRoot }
+    if ($null -eq $script:previousTestSigmap) { Remove-Item -Path Env:\ORCH_TEST_SIGMAP -ErrorAction SilentlyContinue }
+    else { $env:ORCH_TEST_SIGMAP = $script:previousTestSigmap }
 }
 
 Write-Host ''
