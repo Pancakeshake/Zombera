@@ -18,6 +18,7 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } 
 . (Join-Path $PSScriptRoot 'OrchMailCommand.ps1')
 . (Join-Path $PSScriptRoot 'OrchGateCommands.ps1')
 . (Join-Path $PSScriptRoot 'OrchMcp.ps1')
+. (Join-Path $PSScriptRoot 'OrchEvidence.ps1')
 . (Join-Path $PSScriptRoot 'OrchPreflight.ps1')
 . (Join-Path $PSScriptRoot 'OrchSigmap.ps1')
 . (Join-Path $PSScriptRoot 'OrchLintEditorCalls.ps1')
@@ -105,7 +106,7 @@ try {
     if ($noun -eq 'log') {
         if ($rest.Count -lt 2) { Throw-Orch 3 'usage: log "<text>"' }
         $commandTokens = @($rest.GetRange(1, $rest.Count - 1).ToArray())
-    } elseif ($noun -eq 'preflight' -or $noun -eq 'usage') {
+    } elseif ($noun -eq 'preflight' -or $noun -eq 'usage' -or $noun -eq 'evidence') {
         # These nouns may have no verb (`orch usage -Html`); their options start with '-'.
         if ($rest.Count -ge 2 -and -not ([string]$rest[1]).StartsWith('-')) {
             $verb = ([string]$rest[1]).ToLowerInvariant()

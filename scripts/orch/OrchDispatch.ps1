@@ -20,6 +20,7 @@ function Invoke-OrchDispatch {
     # These take a raw argument tail (unity) or options only (commit), not the noun/verb shape.
     if ($Noun -eq 'unity') { return (Invoke-UnityCommand $Tokens $Root $Actor $Explicit) }
     if ($Noun -eq 'mcp') { return (Invoke-OrchMcpCommand -Verb $Verb -Tokens $Tokens -Root $Root -Actor $Actor -Explicit $Explicit) }
+    if ($Noun -eq 'evidence') { return (Invoke-OrchEvidenceCommand -Verb $Verb -Tokens $Tokens -Root $Root -Actor $Actor -Explicit $Explicit) }
     if ($Noun -eq 'commit') { return (Invoke-CommitCommand (ConvertTo-OrchArgs $Tokens) $Root $Actor $Explicit) }
     if ($Noun -eq 'preflight') { return (Invoke-PreflightCommand -Verb $Verb -Tokens $Tokens -Root $Root -Actor $Actor) }
     if ($Noun -eq 'lint') { return (Invoke-LintCommand -Verb $Verb -Tokens $Tokens -Root $Root) }

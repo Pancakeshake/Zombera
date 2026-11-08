@@ -31,3 +31,33 @@ On `queue release` the hook resets the tool set before the booking is released. 
 the release still succeeds, `state.json` gets `pendingReset: true`, and the output tells you to run
 `orch mcp reset -Slot <next>` in the next slot. State lives under `<orch root>\mcp\`
 (`desired.json`, `state.json`, and the editor-written `live.json`).
+
+## `orch evidence` — one compact debug pack
+
+`orch evidence [collect]` gathers one folder an agent can read: the Editor.log tail, the job files,
+and (with a booked slot) the console delta, a screenshot and an optional probe report. `summary.md`
+is the short read; the part files are the full evidence. Nothing here replaces the recipes or the
+job runner — the slot parts call them as child processes and inherit their gates.
+
+- **No `-Slot`:** only the no-slot parts run. `-Parts console`, `shot` or `probe` are then reported
+  as `skipped (no slot)`. Default parts: `log,jobs`.
+- **With `-Slot <id>`:** the slot parts run through the current `kind=editor` holder. Default parts:
+  `log,jobs,console,shot`. Add `probe` with `-Probe <name>` (name: `^[A-Za-z0-9_.-]{1,64}$`).
+- **Parts:** `log` reads at most the last `-TailMB` MB of Editor.log (default 4) with
+  `FileShare.ReadWrite`, keeps `-Pattern` matches plus `-Context` lines (default 1), collapses
+  identical consecutive lines as `(xN)`, and keeps the newest `-MaxLines` (default 120).
+  `-SinceCursor` starts at the byte offset saved by the previous run. `jobs` copies
+  `last-job.txt` and `last-step.json` (64 KB cap each). `console` and `shot` use the
+  `unity.console-delta` and `unity.screenshot-camera` / `unity.screenshot-sceneview` recipes.
+  `probe` writes `queue-probe.cs` and runs `Run-UnityJob.ps1`. Recipe artifacts for the slot
+  parts land under `A:\ZomberaTemp\orch-evidence\artifacts\orch-recipes`.
+- **Token cap:** `-TokenCap` (default 2000, range 200..8000) is estimated as characters / 4. The
+  longest detail sections are trimmed first, and a trimmed summary ends with
+  `(trimmed to N tokens; full files in <dir>)`.
+- **Output:** `<orch root>\evidence\<yyyyMMdd-HHmmss>-<6 hex>\` with the part files,
+  `evidence.json` (status, reason, files, counts, ms per part) and `summary.md`. Exit 0 when every
+  requested part is ok or skipped, 6 when a gate blocked a part, 1 on a failed part, 3 on bad
+  options. `orch evidence last` prints the newest pack's `summary.md` and starts no process.
+- Options: `-Shot camera|sceneview` (default `camera`), `-Parts`, `-Pattern`, `-Context`,
+  `-MaxLines`, `-TailMB`, `-SinceCursor`, `-Probe`, `-Slot`, `-TokenCap`. Test seams:
+  `-EditorLog`, `-JobsDir`, `-ProbesDir`, `-OutRoot`.
