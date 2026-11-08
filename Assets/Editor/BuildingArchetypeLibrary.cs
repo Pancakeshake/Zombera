@@ -125,6 +125,12 @@ namespace Zombera.Editor
                 if (template == null)
                     continue;
 
+                // WHY: special buildings reach the city only through A3b's by-name lot lookup and the 6b
+                // prefab slot; they must never reach random generation. The side effect is that the window
+                // dropdown no longer lists them; 6b uses a throwaway library instead.
+                if (CitySpecialSiteTemplateNames.IsSpecial(template.DisplayName))
+                    continue;
+
                 // Primary key: the parent folder of the asset when it lives under TemplatesRoot.
                 var zone = ResolveZoneForPath(path, folderZoneLookup);
                 if (!zone.HasValue)
