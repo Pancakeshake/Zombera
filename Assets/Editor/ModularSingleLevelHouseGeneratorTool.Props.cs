@@ -165,6 +165,10 @@ namespace Zombera.Editor
                 return;
             }
 
+            // A lift shaft is circulation only; neither the palette nor the global prop fallback may furnish it.
+            if (room.RoomType == RoomType.LiftShaft)
+                return;
+
             if (!TryResolveRoomEntry(config, room.RoomType,
                     out var props, out var fillAttempts))
             {
@@ -379,7 +383,11 @@ namespace Zombera.Editor
             if (dressedRooms == null || dressedRooms.Count == 0)
                 return false;
 
-            var typeName = Zombera.Data.RoomFloorSkinConfig.RoomTypeNameFromIndex((int)room.RoomType);
+            // The palette pass registers a hospital room under its own NAME. Pre-hospital types keep
+            // the base name lookup, including its null result for Workshop, Pharmacy and friends.
+            var typeName = room.RoomType >= RoomType.Reception
+                ? room.RoomType.ToString()
+                : Zombera.Data.RoomFloorSkinConfig.RoomTypeNameFromIndex((int)room.RoomType);
             if (string.IsNullOrEmpty(typeName))
                 return false;
 
@@ -1085,7 +1093,7 @@ namespace Zombera.Editor
                 for (var ri = 0; ri < floorPlan.Rooms.Count; ri++)
                 {
                     var room = floorPlan.Rooms[ri];
-                    var typeName = Zombera.Data.RoomFloorSkinConfig.RoomTypeNameFromIndex((int)room.RoomType);
+                    var typeName = Zombera.Data.RoomFloorSkinConfig.RoomTypeNameFromIndex((int)HospitalPropFallback(room.RoomType));
                     if (string.IsNullOrEmpty(typeName))
                         continue;
 
@@ -1170,7 +1178,7 @@ namespace Zombera.Editor
 
             foreach (var rect in BuildRoomFloorRects(context))
             {
-                var typeName = Zombera.Data.RoomFloorSkinConfig.RoomTypeNameFromIndex((int)rect.RoomType);
+                var typeName = Zombera.Data.RoomFloorSkinConfig.RoomTypeNameFromIndex((int)HospitalPropFallback(rect.RoomType));
                 if (string.IsNullOrEmpty(typeName))
                     continue;
 
@@ -1249,7 +1257,7 @@ namespace Zombera.Editor
             if (themeMaterials.TryGetValue(cell, out var themed) && themed != null)
                 return themed;
 
-            var typeName = Zombera.Data.RoomFloorSkinConfig.RoomTypeNameFromIndex((int)rect.RoomType);
+            var typeName = Zombera.Data.RoomFloorSkinConfig.RoomTypeNameFromIndex((int)HospitalPropFallback(rect.RoomType));
             if (string.IsNullOrEmpty(typeName))
                 return null;
 

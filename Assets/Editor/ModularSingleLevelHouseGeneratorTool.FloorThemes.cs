@@ -64,8 +64,11 @@ namespace Zombera.Editor
         ///     Bedroom or Bathroom carries a wall or a door by construction — <c>WantsArch</c> refuses to
         ///     arch them. So a change of material at those boundaries always has a divider under it.
         /// </remarks>
-        private static bool IsPrivateFloorRoom(RoomType type) =>
-            type == RoomType.Bedroom || type == RoomType.Bathroom;
+        private static bool IsPrivateFloorRoom(RoomType type)
+        {
+            type = HospitalPropFallback(type);
+            return type == RoomType.Bedroom || type == RoomType.Bathroom;
+        }
 
         /// <summary>
         ///     One connected walkable floor surface within a single level: every cell reachable from every
@@ -492,7 +495,7 @@ namespace Zombera.Editor
                 if (!surface.RoomTypes.TryGetValue(roomIndex, out var roomType))
                     continue;
 
-                var typeName = RoomFloorSkinConfig.RoomTypeNameFromIndex((int)roomType);
+                var typeName = RoomFloorSkinConfig.RoomTypeNameFromIndex((int)HospitalPropFallback(roomType));
                 if (string.IsNullOrEmpty(typeName))
                     continue;
 

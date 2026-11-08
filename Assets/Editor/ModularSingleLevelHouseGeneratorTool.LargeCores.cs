@@ -66,10 +66,12 @@ namespace Zombera.Editor
             return cores;
         }
 
-        /// <summary>Hospital and house plans keep the end shafts; a tower uses its single centred core.</summary>
+        /// <summary>Hospital, house and tower plans keep their cores; police has none.</summary>
         private static List<LargeCoreRect> LargeCoresFor(GenerationPlan plan,
             ResidentialHouseTemplate template) =>
-            UsesTowerProgram(template) ? TowerCoresFor(plan) : LargeCoresForWidth(plan.Width); // tower dispatch
+            UsesTowerProgram(template) ? TowerCoresFor(plan)
+            : UsesPoliceProgram(template) ? PoliceCoresFor(plan, template) // police-station dispatch
+            : LargeCoresForWidth(plan.Width);
 
         /// <summary>The flight alternates between the core's two stored cells.</summary>
         internal static (int ix, int iz) LargeStairCell(LargeCoreRect core, int level) =>

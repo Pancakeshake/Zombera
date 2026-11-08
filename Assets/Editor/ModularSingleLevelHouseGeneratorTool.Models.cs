@@ -44,6 +44,21 @@ namespace Zombera.Editor
             ["JailCell"] = RoomType.JailCell,
             ["Pharmacy"] = RoomType.Pharmacy,
             ["Chapel"] = RoomType.Chapel,
+            ["Reception"] = RoomType.Reception,
+            ["Waiting"] = RoomType.Waiting,
+            ["Emergency"] = RoomType.Emergency,
+            ["Imaging"] = RoomType.Imaging,
+            ["Laboratory"] = RoomType.Laboratory,
+            ["ExamRoom"] = RoomType.ExamRoom,
+            ["OperatingTheatre"] = RoomType.OperatingTheatre,
+            ["Scrub"] = RoomType.Scrub,
+            ["Recovery"] = RoomType.Recovery,
+            ["NurseStation"] = RoomType.NurseStation,
+            ["CleanUtility"] = RoomType.CleanUtility,
+            ["DirtyUtility"] = RoomType.DirtyUtility,
+            ["Ward"] = RoomType.Ward,
+            ["Physio"] = RoomType.Physio,
+            ["LiftShaft"] = RoomType.LiftShaft,
         };
 
         /// <summary>Resolves a default room name to its type, falling back to LivingRoom for unknown names.</summary>
@@ -76,7 +91,23 @@ namespace Zombera.Editor
             [RoomType.StorageUnit] = new Color(0.70f, 0.70f, 0.68f, 0.55f), // bare concrete
             [RoomType.JailCell] = new Color(0.52f, 0.58f, 0.66f, 0.55f),    // institutional slate
             [RoomType.Pharmacy] = new Color(0.80f, 0.90f, 0.88f, 0.55f),    // clinical white-green
-            [RoomType.Chapel] = new Color(0.88f, 0.82f, 0.62f, 0.55f)       // candlelight
+            [RoomType.Chapel] = new Color(0.88f, 0.82f, 0.62f, 0.55f),      // candlelight
+            [RoomType.Reception] = new Color(0.98f, 0.91f, 0.78f, 0.55f),   // circulation cream
+            [RoomType.Waiting] = new Color(0.98f, 0.91f, 0.78f, 0.55f),     // circulation cream
+            [RoomType.Emergency] = new Color(0.96f, 0.79f, 0.69f, 0.55f),   // treatment orange
+            [RoomType.Imaging] = new Color(0.87f, 0.82f, 0.95f, 0.55f),     // surgery/imaging purple
+            [RoomType.Laboratory] = new Color(0.77f, 0.86f, 0.96f, 0.55f),  // support blue
+            [RoomType.ExamRoom] = new Color(0.78f, 0.92f, 0.77f, 0.55f),    // patient care green
+            [RoomType.OperatingTheatre] = new Color(0.87f, 0.82f, 0.95f, 0.55f), // surgery/imaging purple
+            [RoomType.Scrub] = new Color(0.87f, 0.82f, 0.95f, 0.55f),       // surgery/imaging purple
+            [RoomType.Recovery] = new Color(0.87f, 0.82f, 0.95f, 0.55f),    // surgery/imaging purple
+            [RoomType.NurseStation] = new Color(0.98f, 0.91f, 0.78f, 0.55f), // circulation cream
+            [RoomType.CleanUtility] = new Color(0.77f, 0.86f, 0.96f, 0.55f), // support blue
+            [RoomType.DirtyUtility] = new Color(0.77f, 0.86f, 0.96f, 0.55f), // support blue
+            [RoomType.Ward] = new Color(0.78f, 0.92f, 0.77f, 0.55f),        // patient care green
+            [RoomType.Lounge] = new Color(0.78f, 0.92f, 0.77f, 0.55f),      // patient care green
+            [RoomType.Physio] = new Color(0.87f, 0.82f, 0.95f, 0.55f),      // surgery/imaging purple
+            [RoomType.LiftShaft] = new Color(0.62f, 0.62f, 0.62f, 0.55f)    // grey
         };
 
         private static Color ResolveRoomTypeColor(RoomType type)

@@ -1004,6 +1004,7 @@ namespace Zombera.Editor
         /// </summary>
         private static RoofTypeConfig ResolveRoofType(ResidentialHouseTemplate template, GenerationRandom random, CityDistrictType category)
         {
+            if (UsesPoliceProgram(template)) return ResolveCommercialRoofType(template, random); // police-station dispatch
             if (category == CityDistrictType.Commercial)
                 return ResolveCommercialRoofType(template, random);
 

@@ -129,7 +129,7 @@ namespace Zombera.Editor
                 if (dressedRooms.Contains(key))
                     continue;
 
-                if (!_paletteByRoomType.TryGetValue(candidate.RoomName, out var palette))
+                if (!TryGetPalette(candidate.RoomName, out var palette))
                     continue;
 
                 var seed = context.Random.RangeExclusive(0, PaletteSeedRange);
@@ -185,6 +185,22 @@ namespace Zombera.Editor
             }
 
             return RoomKey(candidate.RoomName, level, RoomCentreOf(volume));
+        }
+
+        /// <summary>Resolves a room's palette, borrowing its fallback type's palette when it has none.</summary>
+        private static bool TryGetPalette(string roomName, out RoomPropPalette palette)
+        {
+            palette = null;
+
+            // A lift shaft takes no palette at all, even by the fallback route.
+            if (string.Equals(roomName, nameof(RoomType.LiftShaft), System.StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (_paletteByRoomType.TryGetValue(roomName, out palette))
+                return true;
+
+            return s_RoomTypeByName.TryGetValue(roomName, out var type)
+                   && _paletteByRoomType.TryGetValue(HospitalPropFallback(type).ToString(), out palette);
         }
 
         /// <summary>Loads every palette once and indexes it by the room type it names.</summary>

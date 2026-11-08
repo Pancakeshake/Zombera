@@ -61,7 +61,74 @@ namespace Zombera.Editor
         Pharmacy,
 
         /// <summary>Chapel or meeting hall — benches facing one end. The natural survivor-camp set piece.</summary>
-        Chapel
+        Chapel,
+
+        // ── Hospital rooms (hospital-layout, HB1) ── appended; serialized as ints.
+
+        /// <summary>Hospital reception and information desk at the entrance.</summary>
+        Reception = 22,
+
+        /// <summary>Waiting area for patients and visitors.</summary>
+        Waiting = 23,
+
+        /// <summary>Emergency department: triage and treatment bays.</summary>
+        Emergency = 24,
+
+        /// <summary>Imaging suite: X-ray and scanner rooms.</summary>
+        Imaging = 25,
+
+        /// <summary>Laboratory / pathology bench room.</summary>
+        Laboratory = 26,
+
+        /// <summary>Consultation and examination room.</summary>
+        ExamRoom = 27,
+
+        /// <summary>Operating theatre.</summary>
+        OperatingTheatre = 28,
+
+        /// <summary>Scrub room adjoining an operating theatre.</summary>
+        Scrub = 29,
+
+        /// <summary>Post-anaesthesia recovery bay.</summary>
+        Recovery = 30,
+
+        /// <summary>Staffed nurse station coordinating a ward.</summary>
+        NurseStation = 31,
+
+        /// <summary>Clean utility / sterile supply store.</summary>
+        CleanUtility = 32,
+
+        /// <summary>Dirty utility / sluice room.</summary>
+        DirtyUtility = 33,
+
+        /// <summary>Inpatient ward with beds.</summary>
+        Ward = 34,
+
+        /// <summary>Staff or patient lounge.</summary>
+        Lounge = 35,
+
+        /// <summary>Physiotherapy / rehabilitation room.</summary>
+        Physio = 36,
+
+        /// <summary>Lift shaft: circulation only, no props or floor palette.</summary>
+        LiftShaft = 37,
+
+        // ── Police rooms (police-station, PS1) ── appended; serialized as ints.
+
+        /// <summary>Staff briefing and muster room.</summary>
+        Briefing = 38,
+
+        /// <summary>Records and file store.</summary>
+        Records = 39,
+
+        /// <summary>Evidence store.</summary>
+        Evidence = 40,
+
+        /// <summary>Booking desk and charge area.</summary>
+        Booking = 41,
+
+        /// <summary>Custody or public interview room.</summary>
+        Interview = 42 // police-station dispatch
     }
 
     /// <summary>

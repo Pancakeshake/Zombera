@@ -52,13 +52,25 @@ namespace Zombera.Editor
         public int fallbackSpawnAttempts = 4;
 
         /// <summary>
-        ///     Returns the room entry for the given type, or null.
+        ///     Returns the room entry for the given type, or null. A hospital room borrows its fallback's entry.
         /// </summary>
         public RoomPropEntry? GetEntryForRoom(RoomType roomType)
         {
+            if (roomType == RoomType.LiftShaft)
+                return null;
+
             foreach (var entry in roomEntries)
                 if (entry.roomType == roomType)
                     return entry;
+
+            var fallback = ModularSingleLevelHouseGeneratorTool.HospitalPropFallback(roomType);
+            if (fallback == roomType)
+                return null;
+
+            foreach (var entry in roomEntries)
+                if (entry.roomType == fallback)
+                    return entry;
+
             return null;
         }
     }

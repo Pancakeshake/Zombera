@@ -8,14 +8,18 @@ namespace Zombera.Editor
 {
     public static partial class ModularSingleLevelHouseGeneratorTool
     {
-        /// <summary>The brief's large-program predicate: only the Hospital template for now.</summary>
+        /// <summary>The brief's large-program predicate: hospital and police templates.</summary>
         internal static bool UsesLargeProgram(ResidentialHouseTemplate template) =>
-            template != null && (template.LotType == CityDistrictType.Hospital || UsesTowerProgram(template)); // tower dispatch
+            template != null && (template.LotType == CityDistrictType.Hospital || UsesTowerProgram(template) ||
+                                 UsesPoliceProgram(template)); // police-station dispatch
 
         /// <summary>Per-type dispatcher for the large-program footprint holes.</summary>
         private static List<RectInt> LargeFootprintCutouts(GenerationPlan plan, ResidentialHouseTemplate template,
             int level)
         {
+            if (UsesPoliceProgram(template))
+                return PoliceFootprintCutouts(plan, template, level); // police-station dispatch
+
             var rects = new List<RectInt>();
             var overrides = plan.FootprintCutoutOverride;
             if (overrides == null)
@@ -32,6 +36,9 @@ namespace Zombera.Editor
         private static List<int> LargeProgramReachSeeds(GenerationContext context, List<RoomRegion> rooms,
             int[,] roomAt, int level, int width, int depth)
         {
+            if (UsesPoliceProgram(context?.ActiveTemplate))
+                return PoliceReachSeeds(context, rooms, roomAt, level, width, depth); // police-station dispatch
+
             // Per-type seed lines land here as each type gains its own reach seeds.
             var start = FrontDoorRoomIndex(context?.Plan, roomAt, width, depth);
             return start < 0 ? new List<int>() : new List<int> { start };
@@ -71,7 +78,7 @@ namespace Zombera.Editor
         private static void ApplyLargeProgramDoors(GenerationContext context, int level, List<RoomRegion> rooms,
             int[,] roomAt, List<PlannedInteriorWallSegment> planned, HashSet<(int ix, int iz)> doorCells)
         {
-            // large-program dispatch
+            if (UsesPoliceProgram(context?.ActiveTemplate)) ApplyPoliceDoors(context, level, rooms, roomAt, planned, doorCells); // police-station dispatch
         }
 
         /// <summary>Lab-only hook: a level's vehicle-door edges, null in production.</summary>
@@ -95,7 +102,9 @@ namespace Zombera.Editor
         {
             if (UsesTowerProgram(context.ActiveTemplate)) // tower dispatch
                 return PlaceTowerProgramRooms(context, level, width, depth, blockedDoorwayCells);
-            var result = PlaceHospitalProgramRooms(context, level, width, depth, blockedDoorwayCells); // hospital-layout dispatch
+            var result = UsesPoliceProgram(context.ActiveTemplate)
+                ? PlacePoliceRooms(context, level, width, depth, blockedDoorwayCells) // police-station dispatch
+                : PlaceHospitalProgramRooms(context, level, width, depth, blockedDoorwayCells); // hospital-layout dispatch
             ClipLargeRoomsToCutouts(context.Plan, level, result.rooms, result.roomAt); // cutout
             return result;
         }
@@ -106,7 +115,9 @@ namespace Zombera.Editor
         {
             if (UsesTowerProgram(template)) // tower dispatch
                 return PickTowerDoorIndices(plan, settings, groundWidth, groundDepth);
-            var doors = PickHospitalDoorIndices(plan, settings, groundWidth, groundDepth); // hospital-layout dispatch
+            var doors = UsesPoliceProgram(ResolveActiveTemplate(settings))
+                ? PickPoliceDoorIndices(plan, settings, groundWidth, groundDepth) // police-station dispatch
+                : PickHospitalDoorIndices(plan, settings, groundWidth, groundDepth); // hospital-layout dispatch
             RemoveCutFacingDoors(plan, settings, 0, groundWidth, groundDepth, doors); // cutout
             return doors;
         }

@@ -112,8 +112,12 @@ namespace Zombera.Editor
         }
 
         /// <summary>Front-door hosts. Hallway first — it is the entry spine, not a closet.</summary>
-        public static bool DefaultHostsFrontDoor(RoomType type) =>
-            type == RoomType.Hallway || type == RoomType.LivingRoom;
+        public static bool DefaultHostsFrontDoor(RoomType type)
+        {
+            if (type == RoomType.Reception) return true;
+            type = ModularSingleLevelHouseGeneratorTool.HospitalPropFallback(type);
+            return type == RoomType.Hallway || type == RoomType.LivingRoom;
+        }
 
         /// <summary>Rooms that must reach an external wall. Private rooms, so they can have a window.</summary>
         /// <remarks>
@@ -122,8 +126,11 @@ namespace Zombera.Editor
         ///     holding cell is internal by definition, a storage bay's only opening is its roll-up door, and
         ///     a workshop's light comes from a roof panel rather than a window.
         /// </remarks>
-        public static bool DefaultNeedsExternalWall(RoomType type) =>
-            type == RoomType.Bedroom || type == RoomType.Bathroom || type == RoomType.Pharmacy;
+        public static bool DefaultNeedsExternalWall(RoomType type)
+        {
+            type = ModularSingleLevelHouseGeneratorTool.HospitalPropFallback(type);
+            return type == RoomType.Bedroom || type == RoomType.Bathroom || type == RoomType.Pharmacy;
+        }
 
         /// <summary>
         ///     Smallest allowed SHORT side of a room's seed rectangle, in cells.
@@ -142,7 +149,7 @@ namespace Zombera.Editor
         /// </remarks>
         public int MinTileSideFor(RoomType type)
         {
-            if (type == RoomType.Hallway) return 1;
+            if (ModularSingleLevelHouseGeneratorTool.HospitalPropFallback(type) == RoomType.Hallway) return 1;
 
             var cfg = GetConfig(type);
             return cfg.MinTileSide >= 1 ? cfg.MinTileSide : 2;
@@ -216,6 +223,7 @@ namespace Zombera.Editor
         /// </remarks>
         public static int DefaultMinTiles(RoomType type)
         {
+            type = ModularSingleLevelHouseGeneratorTool.HospitalPropFallback(type);
             switch (type)
             {
                 case RoomType.LivingRoom: return 3;
@@ -279,9 +287,11 @@ namespace Zombera.Editor
 
         public static RoomTypeConfig DefaultFor(RoomType type)
         {
+            var requested = type;
+            type = ModularSingleLevelHouseGeneratorTool.HospitalPropFallback(type);
             var cfg = new RoomTypeConfig
             {
-                Type = type,
+                Type = requested,
                 AllowOpenPlan = type != RoomType.Bathroom && type != RoomType.Stairwell
                                 && type != RoomType.CommercialKitchen && type != RoomType.ChangeRoom
                                 && type != RoomType.Office && type != RoomType.StaffRoom
