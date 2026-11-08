@@ -20,6 +20,7 @@ function Get-OrchUsageBenchmarkCatalog {
 }
 
 if (-not (Test-Path function:Test-OrchCliHistorySafePath)) { . (Join-Path $PSScriptRoot 'OrchUsageCliHistory.ps1') }
+if (-not (Test-Path function:Resolve-OrchUsageDiscoveryCheck)) { . (Join-Path $PSScriptRoot 'OrchUsageDiscoveryCache.ps1') }
 
 function Assert-OrchUsageUnityFields {
     param($Object, [string[]] $Allowed, [string[]] $Required)
@@ -163,6 +164,7 @@ function Get-OrchUsageUnityChecks {
             $seen[$record.id] = $true; $records += $record
         }
         $result.available = $true; $result.generatedUtc = $generated.ToString('o')
+        $records = @(Resolve-OrchUsageDiscoveryCheck -StateRoot $StateRoot -ProjectRoot ([string]$data.projectPath) -Checks $records)
         $result.checks = @(Add-OrchUsageUnityBestTimes -Root $StateRoot -Checks $records -ReadOnly); $result.message = ''
     } catch { }
     return $result
