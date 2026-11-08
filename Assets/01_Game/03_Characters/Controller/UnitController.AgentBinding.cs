@@ -242,6 +242,14 @@ namespace Zombera.Characters
         private static INavMeshTileReadiness s_cachedNavMeshService;
         private static float s_nextNavMeshServiceLookupAt;
 
+        // Domain reload is off in play mode, so statics outlive the session that set them.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetNavMeshServiceCache()
+        {
+            s_cachedNavMeshService = null;
+            s_nextNavMeshServiceLookupAt = 0f;
+        }
+
         private bool IsLocalNavMeshReadyForAgentBinding()
         {
             // Session-wide readiness already answers what the per-unit check below would re-derive by scanning
@@ -262,7 +270,8 @@ namespace Zombera.Characters
 
             // Throttle the scan on a MISS too. The cache used to require a non-null result, so when no service
             // existed every activation paid a full FindObjectsByType over the outbreak-sized scene.
-            if (now < s_nextNavMeshServiceLookupAt)
+            // A destroyed service is still a non-null interface reference; only a UnityEngine.Object compare sees it.
+            if (now < s_nextNavMeshServiceLookupAt && !(s_cachedNavMeshService is Object cached && cached == null))
                 return s_cachedNavMeshService;
 
             s_nextNavMeshServiceLookupAt = now + 2f;
