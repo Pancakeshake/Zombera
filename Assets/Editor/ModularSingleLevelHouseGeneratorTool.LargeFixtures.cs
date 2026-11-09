@@ -65,6 +65,8 @@ namespace Zombera.Editor
                 return PlaceSupermarketFixtures(context, level, rooms, roomAt); // supermarket dispatch
             if (UsesGymProgram(context.ActiveTemplate))
                 return PlaceGymFixtures(context, level, rooms, roomAt); // gym dispatch
+            if (UsesGunStoreProgram(context.ActiveTemplate))
+                return GunStoreFixtures(level); // gun-store dispatch
             // <chat> dispatch
             return new List<LargeFixture>();
         }

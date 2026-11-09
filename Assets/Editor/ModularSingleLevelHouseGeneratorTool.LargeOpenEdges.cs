@@ -40,6 +40,8 @@ namespace Zombera.Editor
                 if (UsesFactoryProgram(context?.ActiveTemplate)) // factory dispatch
                     return FactoryLootTags(level);
                 if (UsesBankProgram(context?.ActiveTemplate)) return BankLootTags(rooms, level); // bank dispatch
+                if (UsesGunStoreProgram(context?.ActiveTemplate))
+                    return GunStoreLootTags(rooms); // gun-store dispatch
                 // <chat> dispatch
                 return new Dictionary<int, string>();
             }
