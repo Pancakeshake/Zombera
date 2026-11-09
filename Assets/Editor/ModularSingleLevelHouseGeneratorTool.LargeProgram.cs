@@ -25,6 +25,7 @@ namespace Zombera.Editor
                                  UsesGunStoreProgram(template) || // gun-store dispatch
                                  UsesFireStationProgram(template) || // fire-station dispatch
                                  UsesHardwareStoreProgram(template) || // hardware-store dispatch
+                                 UsesHotelProgram(template) || // hotel dispatch
                                  UsesGymProgram(template)); // gym dispatch
 
         /// <summary>Per-type dispatcher for the large-program footprint holes.</summary>
@@ -41,6 +42,8 @@ namespace Zombera.Editor
                 return WarehouseFootprintCutouts(plan, template, level); // warehouse dispatch
             if (UsesPrisonProgram(template))
                 return PrisonFootprintCutouts(plan, template, level); // prison-campus dispatch
+            if (UsesHotelProgram(template))
+                return HotelFootprintCutouts(plan, template, level); // hotel dispatch
 
             var rects = new List<RectInt>();
             if (UsesFactoryProgram(template)) rects.AddRange(FactoryFootprintCutouts(level)); // factory dispatch
@@ -75,6 +78,8 @@ namespace Zombera.Editor
                 return PoliceReachSeeds(context, rooms, roomAt, level, width, depth); // police-station dispatch
             if (UsesWarehouseProgram(context?.ActiveTemplate))
                 return WarehouseReachSeeds(context, rooms, roomAt, level, width, depth); // warehouse dispatch
+            if (UsesHotelProgram(context?.ActiveTemplate))
+                return HotelReachSeeds(context, rooms, roomAt, level, width, depth); // hotel dispatch
 
             // Per-type seed lines land here as each type gains its own reach seeds.
             if (UsesPharmacyProgram(context?.ActiveTemplate))
@@ -139,6 +144,8 @@ namespace Zombera.Editor
                 return FireStationCutoutDoors(level);
             if (UsesHardwareStoreProgram(template))
                 return HardwareStoreCutoutDoors(); // hardware-store dispatch
+            if (UsesHotelProgram(template))
+                return HotelCutoutDoors(plan, template, level); // hotel dispatch
             return new List<(Vector2Int owned, Vector2Int cut)>();
         }
 
@@ -162,6 +169,8 @@ namespace Zombera.Editor
                 ApplyPrisonDoors(context, level, rooms, roomAt, planned, doorCells); // prison-campus dispatch
             if (UsesFireStationProgram(context?.ActiveTemplate))
                 ApplyFireStationDoors(context, level, rooms, roomAt, planned, doorCells); // fire-station dispatch
+            if (UsesHotelProgram(context?.ActiveTemplate))
+                ApplyHotelDoors(context, level, rooms, roomAt, planned, doorCells); // hotel dispatch
         }
 
         /// <summary>Lab-only hook: a level's vehicle-door edges, null in production.</summary>
@@ -228,6 +237,7 @@ namespace Zombera.Editor
                 return PlaceHardwareStoreRooms(context, level, width, depth, blockedDoorwayCells); // hardware-store dispatch
             var result = UsesPoliceProgram(context.ActiveTemplate)
                 ? PlacePoliceRooms(context, level, width, depth, blockedDoorwayCells) // police-station dispatch
+                : UsesHotelProgram(context.ActiveTemplate) ? PlaceHotelRooms(context, level, width, depth, blockedDoorwayCells) // hotel dispatch
                 : PlaceHospitalProgramRooms(context, level, width, depth, blockedDoorwayCells); // hospital-layout dispatch
             ClipLargeRoomsToCutouts(context.Plan, level, result.rooms, result.roomAt); // cutout
             return result;
@@ -274,6 +284,7 @@ namespace Zombera.Editor
                 return PickHardwareStoreDoorIndices(plan, settings, groundWidth, groundDepth); // hardware-store dispatch
             var doors = UsesPoliceProgram(ResolveActiveTemplate(settings))
                 ? PickPoliceDoorIndices(plan, settings, groundWidth, groundDepth) // police-station dispatch
+                : UsesHotelProgram(template) ? PickHotelDoorIndices(plan, settings, groundWidth, groundDepth) // hotel dispatch
                 : PickHospitalDoorIndices(plan, settings, groundWidth, groundDepth); // hospital-layout dispatch
             RemoveCutFacingDoors(plan, settings, 0, groundWidth, groundDepth, doors); // cutout
             return doors;

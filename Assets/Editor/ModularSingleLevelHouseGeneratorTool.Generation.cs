@@ -1013,6 +1013,7 @@ namespace Zombera.Editor
             if (UsesFactoryProgram(template)) return ResolveCommercialRoofType(template, random); // factory dispatch
             if (UsesPrisonProgram(template)) return ResolveCommercialRoofType(template, random); // prison-campus dispatch
             if (UsesFireStationProgram(template)) return ResolveCommercialRoofType(template, random); // fire-station dispatch
+            if (UsesHotelProgram(template)) return ResolveCommercialRoofType(template, random); // hotel dispatch
             if (category == CityDistrictType.Commercial)
                 return ResolveCommercialRoofType(template, random);
 
