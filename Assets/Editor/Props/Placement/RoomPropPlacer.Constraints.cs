@@ -287,6 +287,17 @@ namespace Zombera.Editor
             return mask;
         }
 
+        /// <summary>Reserves every wall that carries a doorway, for callers that keep the whole wall clear.</summary>
+        public static int BuildAllDoorWallMask(
+            in Rect interior, IReadOnlyList<RoomDoorway> doorways, float tolerance)
+        {
+            var mask = 0;
+            foreach (var run in BuildWallRuns(interior))
+                if (TryGetDoorInterval(run, doorways, tolerance, out _, out _))
+                    mask |= 1 << run.Id;
+            return mask;
+        }
+
         /// <summary>What a wall must have left beside its door to be worth keeping in service, in metres.</summary>
         private const float WallWorthKeeping = 0.90f;
 

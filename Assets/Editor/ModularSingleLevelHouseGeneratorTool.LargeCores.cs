@@ -66,7 +66,7 @@ namespace Zombera.Editor
             return cores;
         }
 
-        /// <summary>Hospital, house and tower plans keep their cores; police, gas stations and pharmacies have none.</summary>
+        /// <summary>Hospital, house and tower plans keep their cores; police, gas stations, pharmacies and schools have none.</summary>
         private static List<LargeCoreRect> LargeCoresFor(GenerationPlan plan,
             ResidentialHouseTemplate template) =>
             UsesTowerProgram(template) ? TowerCoresFor(plan)
@@ -88,6 +88,7 @@ namespace Zombera.Editor
             : UsesHardwareStoreProgram(template) ? HardwareStoreCoresFor(plan, template) // hardware-store dispatch
             : UsesHotelProgram(template) ? HotelCoresFor(plan, template) // hotel dispatch
             : UsesOfficeProgram(template) ? OfficeCoresFor(plan) // office-building dispatch
+            : UsesSchoolProgram(template) ? SchoolCoresFor(plan, template) // high-school dispatch
             : LargeCoresForWidth(plan.Width);
 
         /// <summary>The flight alternates between the core's two stored cells.</summary>

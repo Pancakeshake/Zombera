@@ -239,7 +239,8 @@ namespace Zombera.Editor
         /// </param>
         public static PlacementResult Place(
             Session session, RoomScan.RoomCandidate room, RoomPropPalette palette, bool avoidDoorWall,
-            int seed = 0, bool isFireStation = false) // fire-station dispatch
+            int seed = 0, bool isFireStation = false, // fire-station dispatch
+            bool reserveAllDoorWalls = false) // high-school dispatch
         {
             var result = new PlacementResult();
 
@@ -255,7 +256,7 @@ namespace Zombera.Editor
                 return result;
             }
 
-            var request = BuildRequest(room, palette, avoidDoorWall, seed);
+            var request = BuildRequest(room, palette, avoidDoorWall, seed, reserveAllDoorWalls);
 
             // BEDROOM RULES GO ON THE REQUEST AFTER IT IS BUILT, because they need the SESSION: which bedroom is
             // the master depends on the other bedrooms in the same building, and BuildRequest only ever sees one
@@ -311,8 +312,9 @@ namespace Zombera.Editor
         ///     without restating the room-local conversion.
         /// </summary>
         public static RoomPlacementRequest BuildRequestForDiagnostics(
-            RoomScan.RoomCandidate room, RoomPropPalette palette, bool avoidDoorWall, int seed = 0) =>
-            BuildRequest(room, palette, avoidDoorWall, seed);
+            RoomScan.RoomCandidate room, RoomPropPalette palette, bool avoidDoorWall, int seed = 0,
+            bool reserveAllDoorWalls = false) =>
+            BuildRequest(room, palette, avoidDoorWall, seed, reserveAllDoorWalls);
 
         /// <summary>
         ///     Builds the placer's request for one room, in the ROOM-LOCAL frame the placer works in.
@@ -326,7 +328,8 @@ namespace Zombera.Editor
         ///     room-width and a half out.
         /// </remarks>
         private static RoomPlacementRequest BuildRequest(
-            RoomScan.RoomCandidate room, RoomPropPalette palette, bool avoidDoorWall, int seed)
+            RoomScan.RoomCandidate room, RoomPropPalette palette, bool avoidDoorWall, int seed,
+            bool reserveAllDoorWalls = false)
         {
             var request = new RoomPlacementRequest
             {
@@ -385,6 +388,7 @@ namespace Zombera.Editor
             request.BlockedWalls = avoidDoorWall || palette.avoidDoorWalls
                 ? RoomPropPlacer.BuildDoorWallMask(request.Interior, request.Doorways, DoorWallTolerance)
                 : 0;
+            if (reserveAllDoorWalls) request.BlockedWalls |= RoomPropPlacer.BuildAllDoorWallMask(request.Interior, request.Doorways, DoorWallTolerance); // high-school dispatch
 
             // THE PALETTE'S BUDGET AND FILL ROLES BELONG TO EVERY ROOM TYPE, not just the bedroom. Both used to be
             // copied inside `ApplyBedroomArchetype`, which returns unless the room is named a Bedroom — so a hallway

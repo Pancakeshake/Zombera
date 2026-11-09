@@ -16,7 +16,7 @@ namespace Zombera.Editor
 
         /// <summary>The existing room type whose props a police room borrows.</summary>
         internal static RoomType PolicePropFallback(RoomType type) =>
-            s_PolicePropFallback.TryGetValue(type, out var fallback) ? fallback : type;
+            s_PolicePropFallback.TryGetValue(type, out var fallback) ? fallback : SchoolPropFallback(type); // high-school dispatch
     }
 }
 #endif
