@@ -82,6 +82,7 @@ namespace Zombera.Editor
             : UsesSupermarketProgram(template) ? SupermarketCoresFor(plan, template) // supermarket dispatch
             : UsesGymProgram(template) ? GymCoresFor(plan, template) // gym dispatch
             : UsesPrisonProgram(template) ? PrisonCoresFor(plan, template) // prison-campus dispatch
+            : UsesMallProgram(template) ? MallCoresFor(plan, template) // shopping-mall dispatch
             : LargeCoresForWidth(plan.Width);
 
         /// <summary>The flight alternates between the core's two stored cells.</summary>

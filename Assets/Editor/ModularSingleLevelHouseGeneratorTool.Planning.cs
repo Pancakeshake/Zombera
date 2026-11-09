@@ -14,15 +14,16 @@ namespace Zombera.Editor
             return FloorSurfaceY + level * WallHeight;
         }
 
-        private static int ResolveAxisCells(int fixedCellsOrZero, int min, int max, GenerationRandom random)
+        private static int ResolveAxisCells(int fixedCellsOrZero, int min, int max, int cap,
+            GenerationRandom random) // shopping-mall dispatch
         {
-            min = Mathf.Clamp(min, MinFootprintCells, MaxFootprintCells);
-            max = Mathf.Clamp(max, MinFootprintCells, MaxFootprintCells);
+            min = Mathf.Clamp(min, MinFootprintCells, cap); // shopping-mall dispatch
+            max = Mathf.Clamp(max, MinFootprintCells, cap); // shopping-mall dispatch
             if (max < min)
                 max = min;
 
             if (fixedCellsOrZero > 0)
-                return Mathf.Clamp(fixedCellsOrZero, MinFootprintCells, MaxFootprintCells);
+                return Mathf.Clamp(fixedCellsOrZero, MinFootprintCells, cap); // shopping-mall dispatch
 
             return random.RangeInclusive(min, max);
         }
@@ -472,6 +473,8 @@ namespace Zombera.Editor
                     PlanTemplateRooms(context); // supermarket dispatch
                 else if (UsesGymProgram(context.ActiveTemplate))
                     PlanTemplateRooms(context); // gym dispatch
+                else if (UsesMallProgram(context.ActiveTemplate))
+                    PlanTemplateRooms(context); // shopping-mall dispatch
                 else
                     PlanCommercialRooms(context);
                 FinishFloorRoomPlans(context.Plan);
@@ -787,6 +790,8 @@ namespace Zombera.Editor
                 return false; // supermarket dispatch
             if (UsesGymProgram(context.ActiveTemplate))
                 return false; // gym dispatch: the gym program owns its doors
+            if (UsesMallProgram(context.ActiveTemplate))
+                return false; // shopping-mall dispatch
             if (context.BuildingCategory != CityDistrictType.Commercial)
                 return false;
             return context.ActiveTemplate == null || !context.ActiveTemplate.AllowSideWindows;
@@ -2227,6 +2232,9 @@ namespace Zombera.Editor
                 : context != null && UsesGymProgram(context.ActiveTemplate)
                     ? PlanGymInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
                         archSpans, archRemoved) // gym dispatch
+                : context != null && UsesMallProgram(context.ActiveTemplate)
+                    ? PlanMallInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
+                        archSpans, archRemoved) // shopping-mall dispatch
                     : AssignDoorwaysToBoundaries(boundaries, canUseDoorwayPrefab, random, doorCells,
                         rooms, context?.Settings?.RoomSettings);
             if (context != null && UsesLargeProgram(context.ActiveTemplate))

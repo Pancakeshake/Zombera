@@ -59,6 +59,8 @@ namespace Zombera.Editor
             ["Ward"] = RoomType.Ward,
             ["Physio"] = RoomType.Physio,
             ["LiftShaft"] = RoomType.LiftShaft,
+            ["Concourse"] = RoomType.Concourse,
+            ["Auditorium"] = RoomType.Auditorium,
         };
 
         /// <summary>Resolves a default room name to its type, falling back to LivingRoom for unknown names.</summary>
@@ -107,7 +109,9 @@ namespace Zombera.Editor
             [RoomType.Ward] = new Color(0.78f, 0.92f, 0.77f, 0.55f),        // patient care green
             [RoomType.Lounge] = new Color(0.78f, 0.92f, 0.77f, 0.55f),      // patient care green
             [RoomType.Physio] = new Color(0.87f, 0.82f, 0.95f, 0.55f),      // surgery/imaging purple
-            [RoomType.LiftShaft] = new Color(0.62f, 0.62f, 0.62f, 0.55f)    // grey
+            [RoomType.LiftShaft] = new Color(0.62f, 0.62f, 0.62f, 0.55f),   // grey
+            [RoomType.Concourse] = new Color(0.99f, 0.95f, 0.84f, 0.55f),   // circulation cream
+            [RoomType.Auditorium] = new Color(0.87f, 0.83f, 0.93f, 0.55f)   // cinema lilac
         };
 
         private static Color ResolveRoomTypeColor(RoomType type)

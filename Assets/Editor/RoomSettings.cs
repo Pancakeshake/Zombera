@@ -238,6 +238,8 @@ namespace Zombera.Editor
                 // against one wall, which is why they are the cheap end of this table rather than the dear.
                 case RoomType.Workshop: return 3;
                 case RoomType.Chapel: return 3;
+                case RoomType.Auditorium: return 3;
+                case RoomType.Concourse: return 1;
                 case RoomType.StorageUnit: return 2;
                 case RoomType.JailCell: return 2;
                 case RoomType.Pharmacy: return 2;
@@ -297,14 +299,16 @@ namespace Zombera.Editor
                                 && type != RoomType.Office && type != RoomType.StaffRoom
                                 && type != RoomType.Workshop && type != RoomType.StorageUnit
                                 && type != RoomType.JailCell && type != RoomType.Pharmacy
-                                && type != RoomType.Chapel,
+                                && type != RoomType.Chapel
+                                && type != RoomType.Auditorium,
                 BlockFrontDoor = requested != RoomType.Reception && (type == RoomType.Bedroom || type == RoomType.Stairwell
                                  || type == RoomType.Stockroom || type == RoomType.CommercialKitchen
                                  || type == RoomType.ChangeRoom || type == RoomType.Office
                                  || type == RoomType.StaffRoom
                                  || type == RoomType.Workshop || type == RoomType.StorageUnit
                                  || type == RoomType.JailCell || type == RoomType.Pharmacy
-                                 || type == RoomType.Chapel),
+                                 || type == RoomType.Chapel
+                                 || type == RoomType.Auditorium),
                 FloorPercentageMin = type == RoomType.Stairwell ? 0 : 5,
                 FloorPercentageMax = type == RoomType.Stairwell ? 10 : 25
             };

@@ -227,12 +227,13 @@ namespace Zombera.Editor
         private static (int width, int depth) ResolveFootprintDimensions(
             GeneratorSettings settings, ResidentialHouseTemplate template, GenerationRandom random)
         {
+            var cap = FootprintCapFor(template); // shopping-mall dispatch
             int minW, maxW, minD, maxD;
 
             if (template != null)
             {
                 minW = Mathf.Max(MinFootprintCells, template.MinFootprintWidth);
-                maxW = ClampFootprintAxis(template.MaxFootprintWidth, minW);
+                maxW = ClampFootprintAxis(template.MaxFootprintWidth, minW, cap); // shopping-mall dispatch
 
                 var templateMinD = template.MinFootprintDepth > 0
                     ? template.MinFootprintDepth
@@ -241,28 +242,30 @@ namespace Zombera.Editor
                     ? template.MaxFootprintDepth
                     : template.MaxFootprintWidth;
                 minD = Mathf.Max(MinFootprintCells, templateMinD);
-                maxD = ClampFootprintAxis(templateMaxD, minD);
+                maxD = ClampFootprintAxis(templateMaxD, minD, cap); // shopping-mall dispatch
             }
             else
             {
-                minW = Mathf.Clamp(settings.MinCells, MinFootprintCells, MaxFootprintCells);
-                maxW = Mathf.Clamp(settings.MaxCells, MinFootprintCells, MaxFootprintCells);
+                minW = Mathf.Clamp(settings.MinCells, MinFootprintCells, cap); // shopping-mall dispatch
+                maxW = Mathf.Clamp(settings.MaxCells, MinFootprintCells, cap); // shopping-mall dispatch
                 if (maxW < minW) maxW = minW;
                 minD = minW;
                 maxD = maxW;
             }
 
             // Resolve each axis independently — FixedWidthCells / FixedDepthCells pin their axis.
-            var width = ResolveAxisCells(settings.FixedWidthCells, minW, maxW, random);
-            var depth = ResolveAxisCells(settings.FixedDepthCells, minD, maxD, random);
+            var fixedWidth = UsesMallProgram(template) ? MallWidth : settings.FixedWidthCells; // shopping-mall dispatch
+            var fixedDepth = UsesMallProgram(template) ? MallDepth : settings.FixedDepthCells; // shopping-mall dispatch
+            var width = ResolveAxisCells(fixedWidth, minW, maxW, cap, random); // shopping-mall dispatch
+            var depth = ResolveAxisCells(fixedDepth, minD, maxD, cap, random); // shopping-mall dispatch
             return (width, depth);
         }
 
-        private static int ClampFootprintAxis(int maxValue, int minValue)
+        private static int ClampFootprintAxis(int maxValue, int minValue, int cap) // shopping-mall dispatch
         {
             var clamped = maxValue > 0
-                ? Mathf.Min(MaxFootprintCells, maxValue)
-                : MaxFootprintCells;
+                ? Mathf.Min(cap, maxValue) // shopping-mall dispatch
+                : cap; // shopping-mall dispatch
             return clamped < minValue ? minValue : clamped;
         }
 
