@@ -464,6 +464,8 @@ namespace Zombera.Editor
                     PlanTemplateRooms(context); // gas-station dispatch
                 else if (UsesPharmacyProgram(context.ActiveTemplate))
                     PlanTemplateRooms(context); // pharmacy dispatch
+                else if (UsesRestaurantProgram(context.ActiveTemplate))
+                    PlanTemplateRooms(context); // restaurant dispatch
                 else
                     PlanCommercialRooms(context);
                 FinishFloorRoomPlans(context.Plan);
@@ -771,6 +773,8 @@ namespace Zombera.Editor
                 return false; // gas-station dispatch: the gas program owns its doors
             if (UsesPharmacyProgram(context.ActiveTemplate))
                 return false; // pharmacy dispatch
+            if (UsesRestaurantProgram(context.ActiveTemplate))
+                return false; // restaurant dispatch: the restaurant program owns its doors
             if (context.BuildingCategory != CityDistrictType.Commercial)
                 return false;
             return context.ActiveTemplate == null || !context.ActiveTemplate.AllowSideWindows;
@@ -2199,6 +2203,9 @@ namespace Zombera.Editor
                 : context != null && UsesPharmacyProgram(context.ActiveTemplate)
                     ? PlanPharmacyInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
                         archSpans, archRemoved) // pharmacy dispatch
+                : context != null && UsesRestaurantProgram(context.ActiveTemplate)
+                    ? PlanRestaurantInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
+                        archSpans, archRemoved) // restaurant dispatch
                     : AssignDoorwaysToBoundaries(boundaries, canUseDoorwayPrefab, random, doorCells,
                         rooms, context?.Settings?.RoomSettings);
             if (context != null && UsesLargeProgram(context.ActiveTemplate))

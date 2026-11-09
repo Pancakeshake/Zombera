@@ -57,6 +57,8 @@ namespace Zombera.Editor
             if (UsesWarehouseProgram(context.ActiveTemplate)) return WarehouseFixtures(level); // warehouse dispatch
             if (UsesFactoryProgram(context.ActiveTemplate)) // factory dispatch
                 return FactoryFixtures(level);
+            if (UsesRestaurantProgram(context.ActiveTemplate))
+                return PlaceRestaurantFixtures(context, level, rooms, roomAt); // restaurant dispatch
             // <chat> dispatch
             return new List<LargeFixture>();
         }
@@ -105,6 +107,9 @@ namespace Zombera.Editor
 
                     var room = floor.Rooms[roomIndex];
                     var prefab = FindFixturePrefab(config, room.RoomType, fixture.Kind);
+                    if (prefab == null && UsesRestaurantProgram(context.ActiveTemplate) &&
+                        RestaurantPrefabs.TryGetValue(fixture.Kind, out var restaurantPrefab))
+                        prefab = AssetDatabase.LoadAssetAtPath<GameObject>(restaurantPrefab.Path); // restaurant dispatch
                     if (prefab == null)
                     {
                         if (unknownKinds.Add(fixture.Kind))

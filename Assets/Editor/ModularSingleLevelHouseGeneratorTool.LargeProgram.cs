@@ -15,6 +15,7 @@ namespace Zombera.Editor
                                  UsesFactoryProgram(template) || // factory dispatch
                                  UsesPharmacyProgram(template) || // pharmacy dispatch
                                  UsesBankProgram(template) || // bank dispatch
+                                 UsesRestaurantProgram(template) || // restaurant dispatch
                                  UsesPoliceProgram(template) || // police-station dispatch
                                  UsesWarehouseProgram(template)); // warehouse dispatch
 
@@ -34,6 +35,8 @@ namespace Zombera.Editor
             var rects = new List<RectInt>();
             if (UsesFactoryProgram(template)) rects.AddRange(FactoryFootprintCutouts(level)); // factory dispatch
             if (template?.LotType == CityDistrictType.Hospital) rects.AddRange(HospitalFootprintCutouts(plan, template, level)); // hospital-layout dispatch
+            if (UsesRestaurantProgram(template))
+                rects.AddRange(RestaurantCutouts(level)); // restaurant dispatch
             var overrides = plan.FootprintCutoutOverride;
             if (overrides == null)
                 return rects;
@@ -93,6 +96,8 @@ namespace Zombera.Editor
                 return overridden;
             if (UsesFactoryProgram(template)) // factory dispatch
                 return FactoryCutoutDoors(level);
+            if (UsesRestaurantProgram(template))
+                return RestaurantCutoutDoors(level); // restaurant dispatch
             // large-program dispatch
             if (template?.LotType == CityDistrictType.Hospital) return HospitalCutoutDoors(plan, template, level); // hospital-layout dispatch
             return new List<(Vector2Int owned, Vector2Int cut)>();
@@ -147,6 +152,8 @@ namespace Zombera.Editor
                 return PlaceGasStationRooms(context, level, width, depth, blockedDoorwayCells); // gas-station dispatch
             if (UsesPharmacyProgram(context.ActiveTemplate))
                 return PlacePharmacyRooms(context, level, width, depth, blockedDoorwayCells); // pharmacy dispatch
+            if (UsesRestaurantProgram(context.ActiveTemplate))
+                return PlaceRestaurantRooms(context, level, width, depth, blockedDoorwayCells); // restaurant dispatch
             if (UsesTowerProgram(context.ActiveTemplate)) // tower dispatch
                 return PlaceTowerProgramRooms(context, level, width, depth, blockedDoorwayCells);
             if (UsesWarehouseProgram(context.ActiveTemplate)) // warehouse dispatch
@@ -170,6 +177,8 @@ namespace Zombera.Editor
                 return PickGasStationDoorIndices(plan, settings, groundWidth, groundDepth); // gas-station dispatch
             if (UsesPharmacyProgram(template))
                 return PickPharmacyDoorIndices(plan, settings, groundWidth, groundDepth); // pharmacy dispatch
+            if (UsesRestaurantProgram(template))
+                return PickRestaurantDoorIndices(plan, settings, groundWidth, groundDepth); // restaurant dispatch
             if (UsesTowerProgram(template)) // tower dispatch
                 return PickTowerDoorIndices(plan, settings, groundWidth, groundDepth);
             if (UsesWarehouseProgram(template)) // warehouse dispatch

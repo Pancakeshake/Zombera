@@ -16,7 +16,9 @@ namespace Zombera.Editor
             ["Gas Station"] = new("gas-station", CityDistrictType.Commercial,
                 WantsStorefrontWindow, BuildGasPlan),
             ["Pharmacy"] = new("pharmacy", CityDistrictType.Commercial,
-                WantsPharmacyStorefrontWindow, BuildPharmacyPlan) // pharmacy dispatch
+                WantsPharmacyStorefrontWindow, BuildPharmacyPlan), // pharmacy dispatch
+            ["Restaurant"] = new("restaurant", CityDistrictType.Commercial,
+                RestaurantWindows, _ => new RetailFixturePlan()) // restaurant dispatch
         };
 
         private static readonly RetailPrefab GasChiller = new("GasChiller",
