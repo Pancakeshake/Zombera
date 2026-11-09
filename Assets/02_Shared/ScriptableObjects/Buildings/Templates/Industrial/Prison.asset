@@ -1,0 +1,87 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1153882a1c31aa479830f76066dec2f, type: 3}
+  m_Name: Prison
+  m_EditorClassIdentifier: Zombera.Editor::Zombera.Editor.ResidentialHouseTemplate
+  RoomSettings: {fileID: 0}
+  DisplayName: Prison
+  LotType: 2
+  PreferOpenPlan: 0
+  PreferredFloorCount: 1
+  MinFootprintWidth: 19
+  MaxFootprintWidth: 19
+  MinFootprintDepth: 20
+  MaxFootprintDepth: 20
+  RequiredRooms:
+  - RoomType: 14
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 38
+    MinCount: 2
+    MaxCount: 2
+  - RoomType: 15
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 13
+    MinCount: 2
+    MaxCount: 2
+  - RoomType: 3
+    MinCount: 5
+    MaxCount: 5
+  - RoomType: 22
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 23
+    MinCount: 2
+    MaxCount: 2
+  - RoomType: 42
+    MinCount: 2
+    MaxCount: 2
+  - RoomType: 4
+    MinCount: 12
+    MaxCount: 12
+  - RoomType: 41
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 11
+    MinCount: 2
+    MaxCount: 2
+  - RoomType: 27
+    MinCount: 4
+    MaxCount: 4
+  - RoomType: 6
+    MinCount: 6
+    MaxCount: 6
+  - RoomType: 17
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 5
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 9
+    MinCount: 2
+    MaxCount: 2
+  - RoomType: 12
+    MinCount: 1
+    MaxCount: 1
+  - RoomType: 19
+    MinCount: 42
+    MaxCount: 42
+  - RoomType: 35
+    MinCount: 3
+    MaxCount: 3
+  OptionalRooms: []
+  AllowedRoofTypes: []
+  MinExteriorDoors: 9
+  MaxExteriorDoors: 9
+  AllowSideWindows: 1
+  CornerStorefront: 0

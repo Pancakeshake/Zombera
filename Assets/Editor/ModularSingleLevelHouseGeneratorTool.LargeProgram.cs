@@ -20,6 +20,7 @@ namespace Zombera.Editor
                                  UsesPostOfficeProgram(template) || // post-office dispatch
                                  UsesSupermarketProgram(template) || // supermarket dispatch
                                  UsesWarehouseProgram(template) || // warehouse dispatch
+                                 UsesPrisonProgram(template) || // prison-campus dispatch
                                  UsesGymProgram(template)); // gym dispatch
 
         /// <summary>Per-type dispatcher for the large-program footprint holes.</summary>
@@ -34,6 +35,8 @@ namespace Zombera.Editor
                 return PoliceFootprintCutouts(plan, template, level); // police-station dispatch
             if (UsesWarehouseProgram(template))
                 return WarehouseFootprintCutouts(plan, template, level); // warehouse dispatch
+            if (UsesPrisonProgram(template))
+                return PrisonFootprintCutouts(plan, template, level); // prison-campus dispatch
 
             var rects = new List<RectInt>();
             if (UsesFactoryProgram(template)) rects.AddRange(FactoryFootprintCutouts(level)); // factory dispatch
@@ -73,6 +76,8 @@ namespace Zombera.Editor
                 return SupermarketReachSeeds(rooms, level); // supermarket dispatch
             if (UsesGymProgram(context?.ActiveTemplate))
                 return GymReachSeeds(context, rooms, roomAt, level, width, depth); // gym dispatch
+            if (UsesPrisonProgram(context?.ActiveTemplate))
+                return PrisonReachSeeds(context, rooms, roomAt, level, width, depth); // prison-campus dispatch
             var start = FrontDoorRoomIndex(context?.Plan, roomAt, width, depth);
             return start < 0 ? new List<int>() : new List<int> { start };
         }
@@ -109,6 +114,8 @@ namespace Zombera.Editor
                 return RestaurantCutoutDoors(level); // restaurant dispatch
             // large-program dispatch
             if (template?.LotType == CityDistrictType.Hospital) return HospitalCutoutDoors(plan, template, level); // hospital-layout dispatch
+            if (UsesPrisonProgram(template))
+                return PrisonCutoutDoors(plan, template, level); // prison-campus dispatch
             return new List<(Vector2Int owned, Vector2Int cut)>();
         }
 
@@ -128,6 +135,8 @@ namespace Zombera.Editor
             if (UsesPoliceProgram(context?.ActiveTemplate)) ApplyPoliceDoors(context, level, rooms, roomAt, planned, doorCells); // police-station dispatch
             if (UsesWarehouseProgram(context?.ActiveTemplate)) ApplyWarehouseDoors(context, level, rooms, roomAt, planned, doorCells); // warehouse dispatch
             if (context.ActiveTemplate?.LotType == CityDistrictType.Hospital) ApplyHospitalDoors(context, level, rooms, roomAt, planned, doorCells); // hospital-layout dispatch
+            if (UsesPrisonProgram(context?.ActiveTemplate))
+                ApplyPrisonDoors(context, level, rooms, roomAt, planned, doorCells); // prison-campus dispatch
         }
 
         /// <summary>Lab-only hook: a level's vehicle-door edges, null in production.</summary>
@@ -177,6 +186,8 @@ namespace Zombera.Editor
                 return PlaceSupermarketRooms(context, level, width, depth, blockedDoorwayCells); // supermarket dispatch
             if (UsesGymProgram(context.ActiveTemplate))
                 return PlaceGymRooms(context, level, width, depth, blockedDoorwayCells); // gym dispatch
+            if (UsesPrisonProgram(context.ActiveTemplate)) // prison-campus dispatch
+                return PlacePrisonRooms(context, level, width, depth, blockedDoorwayCells);
             var result = UsesPoliceProgram(context.ActiveTemplate)
                 ? PlacePoliceRooms(context, level, width, depth, blockedDoorwayCells) // police-station dispatch
                 : PlaceHospitalProgramRooms(context, level, width, depth, blockedDoorwayCells); // hospital-layout dispatch
@@ -213,6 +224,8 @@ namespace Zombera.Editor
                 return PickSupermarketDoorIndices(plan, settings, groundWidth, groundDepth); // supermarket dispatch
             if (UsesGymProgram(template))
                 return PickGymDoorIndices(plan, settings, groundWidth, groundDepth); // gym dispatch
+            if (UsesPrisonProgram(template)) // prison-campus dispatch
+                return PickPrisonDoorIndices(plan, settings, groundWidth, groundDepth);
             var doors = UsesPoliceProgram(ResolveActiveTemplate(settings))
                 ? PickPoliceDoorIndices(plan, settings, groundWidth, groundDepth) // police-station dispatch
                 : PickHospitalDoorIndices(plan, settings, groundWidth, groundDepth); // hospital-layout dispatch

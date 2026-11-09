@@ -1008,6 +1008,7 @@ namespace Zombera.Editor
             if (UsesPoliceProgram(template)) return ResolveCommercialRoofType(template, random); // police-station dispatch
             if (UsesWarehouseProgram(template)) return ResolveCommercialRoofType(template, random); // warehouse dispatch
             if (UsesFactoryProgram(template)) return ResolveCommercialRoofType(template, random); // factory dispatch
+            if (UsesPrisonProgram(template)) return ResolveCommercialRoofType(template, random); // prison-campus dispatch
             if (category == CityDistrictType.Commercial)
                 return ResolveCommercialRoofType(template, random);
 
