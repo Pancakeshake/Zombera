@@ -14,7 +14,9 @@ namespace Zombera.Editor
         private static readonly Dictionary<string, RetailKind> RetailKinds = new(StringComparer.Ordinal)
         {
             ["Gas Station"] = new("gas-station", CityDistrictType.Commercial,
-                WantsStorefrontWindow, BuildGasPlan)
+                WantsStorefrontWindow, BuildGasPlan),
+            ["Pharmacy"] = new("pharmacy", CityDistrictType.Commercial,
+                WantsPharmacyStorefrontWindow, BuildPharmacyPlan) // pharmacy dispatch
         };
 
         private static readonly RetailPrefab GasChiller = new("GasChiller",

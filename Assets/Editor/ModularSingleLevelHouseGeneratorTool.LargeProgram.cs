@@ -8,11 +8,12 @@ namespace Zombera.Editor
 {
     public static partial class ModularSingleLevelHouseGeneratorTool
     {
-        /// <summary>The brief's large-program predicate: Hospital, the gas-station shop, the police station and the office tower.</summary>
+        /// <summary>The brief's large-program predicate: Hospital, the gas-station shop, the pharmacy, the police station and the office tower.</summary>
         internal static bool UsesLargeProgram(ResidentialHouseTemplate template) =>
             template != null && (template.LotType == CityDistrictType.Hospital || UsesTowerProgram(template) ||
                                  UsesGasStationProgram(template) || // gas-station dispatch
                                  UsesFactoryProgram(template) || // factory dispatch
+                                 UsesPharmacyProgram(template) || // pharmacy dispatch
                                  UsesBankProgram(template) || // bank dispatch
                                  UsesPoliceProgram(template) || // police-station dispatch
                                  UsesWarehouseProgram(template)); // warehouse dispatch
@@ -58,6 +59,8 @@ namespace Zombera.Editor
                 return WarehouseReachSeeds(context, rooms, roomAt, level, width, depth); // warehouse dispatch
 
             // Per-type seed lines land here as each type gains its own reach seeds.
+            if (UsesPharmacyProgram(context?.ActiveTemplate))
+                return PharmacyReachSeeds(context, rooms, roomAt, level, width, depth); // pharmacy dispatch
             var start = FrontDoorRoomIndex(context?.Plan, roomAt, width, depth);
             return start < 0 ? new List<int>() : new List<int> { start };
         }
@@ -142,6 +145,8 @@ namespace Zombera.Editor
                 return PlaceBankRooms(context, level, width, depth, blockedDoorwayCells); // bank dispatch
             if (UsesGasStationProgram(context.ActiveTemplate))
                 return PlaceGasStationRooms(context, level, width, depth, blockedDoorwayCells); // gas-station dispatch
+            if (UsesPharmacyProgram(context.ActiveTemplate))
+                return PlacePharmacyRooms(context, level, width, depth, blockedDoorwayCells); // pharmacy dispatch
             if (UsesTowerProgram(context.ActiveTemplate)) // tower dispatch
                 return PlaceTowerProgramRooms(context, level, width, depth, blockedDoorwayCells);
             if (UsesWarehouseProgram(context.ActiveTemplate)) // warehouse dispatch
@@ -163,6 +168,8 @@ namespace Zombera.Editor
                 return PickBankDoorIndices(plan, settings, groundWidth, groundDepth); // bank dispatch
             if (UsesGasStationProgram(template))
                 return PickGasStationDoorIndices(plan, settings, groundWidth, groundDepth); // gas-station dispatch
+            if (UsesPharmacyProgram(template))
+                return PickPharmacyDoorIndices(plan, settings, groundWidth, groundDepth); // pharmacy dispatch
             if (UsesTowerProgram(template)) // tower dispatch
                 return PickTowerDoorIndices(plan, settings, groundWidth, groundDepth);
             if (UsesWarehouseProgram(template)) // warehouse dispatch

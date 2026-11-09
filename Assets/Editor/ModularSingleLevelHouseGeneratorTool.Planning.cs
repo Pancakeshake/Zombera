@@ -462,6 +462,8 @@ namespace Zombera.Editor
                     PlanTemplateRooms(context); // bank dispatch
                 else if (UsesGasStationProgram(context.ActiveTemplate))
                     PlanTemplateRooms(context); // gas-station dispatch
+                else if (UsesPharmacyProgram(context.ActiveTemplate))
+                    PlanTemplateRooms(context); // pharmacy dispatch
                 else
                     PlanCommercialRooms(context);
                 FinishFloorRoomPlans(context.Plan);
@@ -767,6 +769,8 @@ namespace Zombera.Editor
                 return false; // bank dispatch
             if (UsesGasStationProgram(context.ActiveTemplate))
                 return false; // gas-station dispatch: the gas program owns its doors
+            if (UsesPharmacyProgram(context.ActiveTemplate))
+                return false; // pharmacy dispatch
             if (context.BuildingCategory != CityDistrictType.Commercial)
                 return false;
             return context.ActiveTemplate == null || !context.ActiveTemplate.AllowSideWindows;
@@ -2192,8 +2196,11 @@ namespace Zombera.Editor
                 : context != null && UsesGasStationProgram(context.ActiveTemplate)
                 ? PlanGasStationInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
                     archSpans, archRemoved) // gas-station dispatch
-                : AssignDoorwaysToBoundaries(boundaries, canUseDoorwayPrefab, random, doorCells,
-                    rooms, context?.Settings?.RoomSettings);
+                : context != null && UsesPharmacyProgram(context.ActiveTemplate)
+                    ? PlanPharmacyInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
+                        archSpans, archRemoved) // pharmacy dispatch
+                    : AssignDoorwaysToBoundaries(boundaries, canUseDoorwayPrefab, random, doorCells,
+                        rooms, context?.Settings?.RoomSettings);
             if (context != null && UsesLargeProgram(context.ActiveTemplate))
             {
                 ApplyLargeProgramDoors(context, level, rooms, roomAt, planned, doorCells); // large-program dispatch

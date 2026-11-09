@@ -66,7 +66,7 @@ namespace Zombera.Editor
             return cores;
         }
 
-        /// <summary>Hospital, house and tower plans keep their cores; police and gas stations have none.</summary>
+        /// <summary>Hospital, house and tower plans keep their cores; police, gas stations and pharmacies have none.</summary>
         private static List<LargeCoreRect> LargeCoresFor(GenerationPlan plan,
             ResidentialHouseTemplate template) =>
             UsesTowerProgram(template) ? TowerCoresFor(plan)
@@ -75,6 +75,7 @@ namespace Zombera.Editor
             : UsesGasStationProgram(template) ? GasStationCoresFor(plan, template) // gas-station dispatch
             : UsesWarehouseProgram(template) ? WarehouseCoresFor(plan, template) // warehouse dispatch
             : UsesFactoryProgram(template) ? new List<LargeCoreRect>() // factory dispatch
+            : UsesPharmacyProgram(template) ? PharmacyCoresFor(plan, template) // pharmacy dispatch
             : template != null && template.LotType == Zombera.World.City.CityDistrictType.Hospital ? HospitalCoresFor(plan, template) // hospital-layout dispatch
             : LargeCoresForWidth(plan.Width);
 
