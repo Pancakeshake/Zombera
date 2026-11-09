@@ -26,7 +26,9 @@ namespace Zombera.Editor
             ["Hardware Store"] = new("hardware-store", CityDistrictType.Commercial,
                 WantsHardwareWindow, BuildHardwarePlan), // hardware-store dispatch
             ["Hotel"] = new("hotel", CityDistrictType.CityCore, null, BuildHotelPlan), // hotel dispatch
-            [OfficeDisplayName] = new("office", CityDistrictType.CityCore, OfficeWindows, _ => new RetailFixturePlan()) // office-building dispatch
+            [OfficeDisplayName] = new("office", CityDistrictType.CityCore, OfficeWindows, _ => new RetailFixturePlan()), // office-building dispatch
+            ["Library"] = new("library", CityDistrictType.CityCore,
+                LibraryWindowSegment, _ => new RetailFixturePlan()) // library dispatch
         };
 
         private static readonly RetailPrefab GasChiller = new("GasChiller",

@@ -69,6 +69,8 @@ namespace Zombera.Editor
                 return GunStoreFixtures(level); // gun-store dispatch
             if (UsesOfficeProgram(context.ActiveTemplate))
                 return OfficeFixtures(context, level, rooms, roomAt); // office-building dispatch
+            if (UsesLibraryProgram(context.ActiveTemplate))
+                return LibraryFixtures(level); // library dispatch
             // <chat> dispatch
             return new List<LargeFixture>();
         }

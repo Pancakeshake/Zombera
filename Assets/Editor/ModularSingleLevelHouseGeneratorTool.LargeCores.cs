@@ -89,6 +89,7 @@ namespace Zombera.Editor
             : UsesHotelProgram(template) ? HotelCoresFor(plan, template) // hotel dispatch
             : UsesOfficeProgram(template) ? OfficeCoresFor(plan) // office-building dispatch
             : UsesSchoolProgram(template) ? SchoolCoresFor(plan, template) // high-school dispatch
+            : UsesLibraryProgram(template) ? LibraryCoresFor(plan, template) // library dispatch
             : LargeCoresForWidth(plan.Width);
 
         /// <summary>The flight alternates between the core's two stored cells.</summary>

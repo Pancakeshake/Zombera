@@ -250,6 +250,10 @@ namespace Zombera.Editor
             var isWindow = UsesRestaurantProgram(context.ActiveTemplate)
                 ? context.Prefabs.Window != null &&
                   RestaurantCutWindow(level, owned, cut) // restaurant dispatch
+                : UsesLibraryProgram(context.ActiveTemplate)
+                ? context.Prefabs.Window != null &&
+                  IsLibraryWindowEdge(new Vector2Int(owned.Item1, owned.Item2),
+                      new Vector2Int(cut.Item1, cut.Item2)) // library dispatch
                 : context.Prefabs.Window != null
                   && (seamWindow ?? (context.Settings.WindowChance > 0f
                                      && (!IsCommercialSnapType(context) || owned.Item2 != cut.Item2)
