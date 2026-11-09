@@ -35,7 +35,7 @@ namespace Zombera.UI.SquadManagement
                     icon.sprite = def.inventoryIcon;
                 }
 
-                if (nameText) nameText.text = def.displayName;
+                if (nameText) nameText.text = ItemDisplayNames.For(def);
             }
             else if (nameText)
             {
@@ -59,7 +59,7 @@ namespace Zombera.UI.SquadManagement
                     icon.enabled = true;
                     icon.sprite = ingredient.item.inventoryIcon;
                 }
-                if (nameText) nameText.text = ingredient.item.displayName;
+                if (nameText) nameText.text = ItemDisplayNames.For(ingredient.item);
             }
 
             int owned = 0;

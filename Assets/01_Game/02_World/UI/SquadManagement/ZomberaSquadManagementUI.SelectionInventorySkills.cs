@@ -89,11 +89,7 @@ namespace Zombera.UI.SquadManagement
         {
             if (item == null) return "Unknown Item";
 
-            if (!string.IsNullOrWhiteSpace(item.displayName)) return item.displayName.Trim();
-
-            if (!string.IsNullOrWhiteSpace(item.itemId)) return item.itemId.Trim();
-
-            return item.name;
+            return ItemDisplayNames.For(item);
         }
 
         private void BuildSkillsForContext(LiveSurvivorContext context)

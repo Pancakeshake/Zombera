@@ -7,6 +7,8 @@ namespace Zombera.Inventory
     {
         private readonly Dictionary<string, ItemDef> _defs =
             new Dictionary<string, ItemDef>(StringComparer.Ordinal);
+        private readonly Dictionary<string, string> _aliases =
+            new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly Dictionary<string, List<ItemDef>> _byTag =
             new Dictionary<string, List<ItemDef>>(StringComparer.Ordinal);
 
@@ -37,7 +39,19 @@ namespace Zombera.Inventory
                 return false;
             }
 
-            return _defs.TryGetValue(defId, out def);
+            if (_defs.TryGetValue(defId, out def))
+            {
+                return true;
+            }
+
+            if (_aliases.TryGetValue(defId, out var canonicalId) &&
+                _defs.TryGetValue(canonicalId, out def))
+            {
+                return true;
+            }
+
+            def = null;
+            return false;
         }
 
         public ItemDef Get(string defId)
@@ -89,6 +103,18 @@ namespace Zombera.Inventory
 
             _defs.Add(def.Id, def);
             _byTag.Clear();
+        }
+
+        /// <summary>
+        ///     Makes an old <c>_f</c> (or unsuffixed) save id resolve to the one canonical def without
+        ///     creating a second catalog entry.
+        /// </summary>
+        public void AddAlias(string aliasId, string canonicalId)
+        {
+            if (string.IsNullOrEmpty(aliasId) || string.IsNullOrEmpty(canonicalId)) return;
+            if (_defs.ContainsKey(aliasId)) return;
+
+            _aliases[aliasId] = canonicalId;
         }
 
         public IReadOnlyList<string> Validate()

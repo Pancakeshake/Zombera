@@ -244,7 +244,7 @@ namespace Zombera.Inventory
             ItemInstanceIdAllocator ids,
             ref int skipped)
         {
-            if (string.IsNullOrEmpty(defId) || !catalog.TryGet(defId, out _))
+            if (string.IsNullOrEmpty(defId) || !catalog.TryGet(defId, out var def))
             {
                 skipped++;
                 return;
@@ -253,7 +253,7 @@ namespace Zombera.Inventory
             bag.Add(new ItemInstanceSaveDataV2
             {
                 id = ids.Allocate(),
-                defId = defId,
+                defId = def.Id,
                 qty = quantity < 1 ? 1 : quantity,
                 quality = (byte)ItemQuality.Common,
                 condition = condition,

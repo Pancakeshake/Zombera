@@ -109,7 +109,7 @@ namespace Zombera.Editor.Economy
         {
             for (var i = 0; i < registries.Count; i++)
             {
-                var definition = registries[i].GetItem(id);
+                var definition = registries[i].GetItemExact(id);
                 if (definition != null) return definition;
             }
 

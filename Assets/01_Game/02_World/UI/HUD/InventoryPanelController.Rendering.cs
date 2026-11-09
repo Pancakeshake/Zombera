@@ -211,7 +211,7 @@ namespace Zombera.UI
             var trimmedQuery = query != null ? query.Trim() : string.Empty;
             if (trimmedQuery.Length == 0) return true;
 
-            return ContainsIgnoreCase(item.displayName, trimmedQuery)
+            return ContainsIgnoreCase(ItemDisplayNames.For(item), trimmedQuery)
                    || ContainsIgnoreCase(item.itemId, trimmedQuery)
                    || ContainsIgnoreCase(item.name, trimmedQuery);
         }
@@ -309,9 +309,7 @@ namespace Zombera.UI
         {
             if (item == null) return "Unknown";
 
-            if (!string.IsNullOrWhiteSpace(item.displayName)) return item.displayName.Trim();
-
-            return !string.IsNullOrWhiteSpace(item.itemId) ? item.itemId.Trim() : item.name;
+            return ItemDisplayNames.For(item);
         }
 
         private static string BuildInitial(string value)

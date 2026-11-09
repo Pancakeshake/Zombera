@@ -20,6 +20,8 @@ namespace Zombera.Inventory
         private readonly EquipmentWardrobeLedger _wardrobeLedger = new();
         private readonly List<string> _wornSlots = new(8);
         private readonly List<string> _claimedSlots = new(8);
+        private static readonly HashSet<string> _warnedMissingRaceRecipes =
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         private void SyncEquipmentAppearanceFromEquipment(bool rebuildCharacter = true)
         {
@@ -46,7 +48,7 @@ namespace Zombera.Inventory
             foreach (var binding in equippedItems)
             {
                 if (binding.item == null) continue;
-                if (!TryResolveWardrobeWrite(binding, out var slotName, out var recipeName)) continue;
+                if (!TryResolveWardrobeWrite(avatar, binding, out var slotName, out var recipeName)) continue;
 
                 _wornSlots.Add(slotName);
                 changed |= WriteWorn(avatar, slotName, recipeName);
@@ -55,20 +57,66 @@ namespace Zombera.Inventory
             return changed;
         }
 
-        private static bool TryResolveWardrobeWrite(EquipmentSlotBinding binding, out string slotName, out string recipeName)
+        private static bool TryResolveWardrobeWrite(
+            DynamicCharacterAvatar avatar,
+            EquipmentSlotBinding binding,
+            out string slotName,
+            out string recipeName)
         {
             var overrideSlot = binding.item.appearanceWardrobeSlotOverride;
             var recipeAsset = binding.item.appearanceWardrobeRecipe as UMAWardrobeRecipe;
             if (recipeAsset != null)
             {
-                recipeName = recipeAsset.name;
+                recipeName = ResolveRaceRecipe(avatar, recipeAsset.name);
                 slotName = string.IsNullOrEmpty(overrideSlot) ? recipeAsset.wardrobeSlot : overrideSlot;
                 return !string.IsNullOrEmpty(slotName);
             }
 
-            recipeName = binding.item.appearanceWardrobeRecipeName;
+            recipeName = ResolveRaceRecipe(avatar, binding.item.appearanceWardrobeRecipeName);
             slotName = string.IsNullOrEmpty(overrideSlot) ? UmaWardrobeSlotMap.MapForEquipmentSync(binding.slot) : overrideSlot;
             return !string.IsNullOrEmpty(recipeName) && !string.IsNullOrEmpty(slotName);
+        }
+
+        private static string ResolveRaceRecipe(DynamicCharacterAvatar avatar, string recipeName)
+        {
+            if (avatar == null) return recipeName;
+
+            var race = avatar.activeRace;
+            var raceName = race != null ? race.name : null;
+            var resolved = GarmentPairRules.RecipeForRace(recipeName, raceName, WardrobeRecipeExists);
+            if (!string.Equals(resolved, recipeName, StringComparison.OrdinalIgnoreCase)) return resolved;
+
+            WarnIfRaceRecipeMissing(recipeName, raceName);
+            return recipeName;
+        }
+
+        private static void WarnIfRaceRecipeMissing(string recipeName, string raceName)
+        {
+            if (raceName == null || string.IsNullOrEmpty(recipeName)) return;
+
+            var wantsFemale = GarmentPairRules.RaceSuffix(raceName) == "_F";
+            var isMaleRecipe = recipeName.EndsWith("_M_Recipe", StringComparison.OrdinalIgnoreCase);
+            var isFemaleRecipe = recipeName.EndsWith("_F_Recipe", StringComparison.OrdinalIgnoreCase);
+            if ((!isMaleRecipe && !isFemaleRecipe) ||
+                (wantsFemale && isFemaleRecipe) ||
+                (!wantsFemale && isMaleRecipe))
+            {
+                return;
+            }
+
+            if (!_warnedMissingRaceRecipes.Add(recipeName)) return;
+
+            var suffixLength = "_M_Recipe".Length;
+            var missing = recipeName.Substring(0, recipeName.Length - suffixLength) +
+                          GarmentPairRules.RaceSuffix(raceName) + "_Recipe";
+            Debug.LogWarning("[EquipmentSystem] Race '" + raceName + "' wants wardrobe recipe '" +
+                             missing + "' for '" + recipeName + "', but it was not found; keeping the original.");
+        }
+
+        private static bool WardrobeRecipeExists(string recipeName)
+        {
+            var indexer = UMAAssetIndexer.Instance;
+            return indexer != null && indexer.GetAsset<UMAWardrobeRecipe>(recipeName) != null;
         }
 
         private bool WriteWorn(DynamicCharacterAvatar avatar, string slotName, string recipeName)

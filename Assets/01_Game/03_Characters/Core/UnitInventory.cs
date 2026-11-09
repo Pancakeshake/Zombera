@@ -89,7 +89,7 @@ namespace Zombera.Characters
             if (itemDefinition == null || quantity <= 0) return false;
             EnsureBag();
 
-            if (!_bag.TryRemove(itemDefinition.itemId, quantity, null)) return false;
+            if (!_bag.TryRemove(CanonicalItemId(itemDefinition.itemId), quantity, null)) return false;
 
             NotifyInventoryChanged();
             return true;
@@ -113,7 +113,7 @@ namespace Zombera.Characters
             if (itemDefinition == null || quantity <= 0) return false;
             EnsureBag();
 
-            if (!InventoryRuntime.TryGetDef(itemDefinition.itemId, out var def)) return false;
+            if (!InventoryRuntime.TryGetDef(CanonicalItemId(itemDefinition.itemId), out var def)) return false;
 
             if (def.Stackable)
             {
@@ -130,14 +130,14 @@ namespace Zombera.Characters
         {
             if (itemDefinition == null) return false;
             EnsureBag();
-            return _bag.Count(itemDefinition.itemId) > 0;
+            return _bag.Count(CanonicalItemId(itemDefinition.itemId)) > 0;
         }
 
         public int GetQuantity(ItemDefinition itemDefinition)
         {
             if (itemDefinition == null) return 0;
             EnsureBag();
-            return _bag.Count(itemDefinition.itemId);
+            return _bag.Count(CanonicalItemId(itemDefinition.itemId));
         }
 
         public void SetWeightLimit(float value)
@@ -232,6 +232,11 @@ namespace Zombera.Characters
             return false;
         }
 
+        private static string CanonicalItemId(string itemId)
+        {
+            return GarmentPairRules.CanonicalId(itemId, id => InventoryRuntime.TryGetDefinition(id, out _));
+        }
+
         private void EnsureBag()
         {
             if (_bag != null) return;
@@ -291,7 +296,8 @@ namespace Zombera.Characters
             for (var i = 0; i < contents.Count; i++)
             {
                 var instance = contents[i];
-                if (!InventoryRuntime.TryGetDefinition(instance.DefId, out var definition))
+                var defId = CanonicalItemId(instance.DefId);
+                if (!InventoryRuntime.TryGetDefinition(defId, out var definition))
                 {
                     LogMissingDefinition(instance.DefId);
                     continue;

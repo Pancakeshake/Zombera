@@ -16,47 +16,39 @@ namespace Zombera.Inventory
             out Dictionary<string, ItemDefinition> definitions)
         {
             definitions = new Dictionary<string, ItemDefinition>(StringComparer.Ordinal);
-            var caseInsensitive = new Dictionary<string, ItemDefinition>(StringComparer.OrdinalIgnoreCase);
+            var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
             var defs = new List<ItemDef>();
             if (assets == null)
             {
                 return new ItemCatalog(defs);
             }
 
-            foreach (var asset in assets)
+            var assetList = CollectAssets(assets);
+            var knownAssets = CollectAssetsById(assetList);
+            var seen = new Dictionary<string, ItemDefinition>(StringComparer.Ordinal);
+            var seenCaseInsensitive = new Dictionary<string, ItemDefinition>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < assetList.Count; i++)
             {
-                if (asset == null)
+                var asset = assetList[i];
+                ValidateUniqueId(asset, seen, seenCaseInsensitive);
+                seen.Add(asset.itemId, asset);
+                seenCaseInsensitive.Add(asset.itemId, asset);
+
+                var canonicalId = GarmentPairRules.CanonicalId(asset.itemId, knownAssets.ContainsKey);
+                if (!string.Equals(canonicalId, asset.itemId, StringComparison.OrdinalIgnoreCase))
                 {
+                    aliases[asset.itemId] = knownAssets.TryGetValue(canonicalId, out var canonicalAsset)
+                        ? canonicalAsset.itemId
+                        : canonicalId;
                     continue;
-                }
-
-                if (string.IsNullOrWhiteSpace(asset.itemId))
-                {
-                    Debug.LogWarning("[ItemCatalogProvider] Skipping item asset '" + asset.name +
-                                     "' because it has no itemId.", asset);
-                    continue;
-                }
-
-                if (definitions.TryGetValue(asset.itemId, out var existing))
-                {
-                    throw new InvalidOperationException(
-                        "[ItemCatalogProvider] Duplicate itemId '" + asset.itemId + "' on '" +
-                        asset.name + "' and '" + existing.name + "'. Item ids are save keys; fix the content.");
-                }
-
-                if (caseInsensitive.TryGetValue(asset.itemId, out var caseExisting))
-                {
-                    throw new InvalidOperationException(
-                        "[ItemCatalogProvider] ItemId '" + asset.itemId + "' collides case-insensitively with '" +
-                        caseExisting.itemId + "' ('" + asset.name + "' vs '" + caseExisting.name + "').");
                 }
 
                 definitions.Add(asset.itemId, asset);
-                caseInsensitive.Add(asset.itemId, asset);
                 defs.Add(ToDef(asset));
             }
 
             var catalog = new ItemCatalog(defs);
+            AddAliases(definitions, aliases, catalog);
             var problems = catalog.Validate();
             if (problems.Count > 0)
             {
@@ -67,6 +59,67 @@ namespace Zombera.Inventory
             }
 
             return catalog;
+        }
+
+        private static List<ItemDefinition> CollectAssets(IEnumerable<ItemDefinition> assets)
+        {
+            var assetList = new List<ItemDefinition>();
+            foreach (var asset in assets)
+            {
+                if (asset == null) continue;
+
+                if (string.IsNullOrWhiteSpace(asset.itemId))
+                {
+                    Debug.LogWarning("[ItemCatalogProvider] Skipping item asset '" + asset.name +
+                                     "' because it has no itemId.", asset);
+                    continue;
+                }
+
+                assetList.Add(asset);
+            }
+
+            return assetList;
+        }
+
+        private static Dictionary<string, ItemDefinition> CollectAssetsById(List<ItemDefinition> assets)
+        {
+            var byId = new Dictionary<string, ItemDefinition>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < assets.Count; i++) byId[assets[i].itemId] = assets[i];
+            return byId;
+        }
+
+        private static void ValidateUniqueId(
+            ItemDefinition asset,
+            Dictionary<string, ItemDefinition> definitions,
+            Dictionary<string, ItemDefinition> caseInsensitive)
+        {
+            if (definitions.TryGetValue(asset.itemId, out var existing))
+            {
+                throw new InvalidOperationException(
+                    "[ItemCatalogProvider] Duplicate itemId '" + asset.itemId + "' on '" +
+                    asset.name + "' and '" + existing.name + "'. Item ids are save keys; fix the content.");
+            }
+
+            if (caseInsensitive.TryGetValue(asset.itemId, out var caseExisting))
+            {
+                throw new InvalidOperationException(
+                    "[ItemCatalogProvider] ItemId '" + asset.itemId + "' collides case-insensitively with '" +
+                    caseExisting.itemId + "' ('" + asset.name + "' vs '" + caseExisting.name + "').");
+            }
+        }
+
+        private static void AddAliases(
+            Dictionary<string, ItemDefinition> definitions,
+            Dictionary<string, string> aliases,
+            ItemCatalog catalog)
+        {
+            foreach (var alias in aliases)
+            {
+                if (!definitions.TryGetValue(alias.Value, out var canonical)) continue;
+
+                definitions[alias.Key] = canonical;
+                catalog.AddAlias(alias.Key, canonical.itemId);
+            }
         }
 
         public static ItemDef ToDef(ItemDefinition asset)
@@ -82,7 +135,7 @@ namespace Zombera.Inventory
             var hint = ResolveHint(asset, isGarment, isWeapon);
             return new ItemDef(
                 asset.itemId,
-                string.IsNullOrEmpty(asset.displayName) ? asset.name : asset.displayName,
+                ItemDisplayNames.For(asset),
                 ResolveCategory(asset),
                 asset.tags ?? Array.Empty<string>(),
                 asset.weight,

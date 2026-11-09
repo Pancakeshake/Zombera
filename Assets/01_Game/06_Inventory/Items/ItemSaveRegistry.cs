@@ -110,9 +110,38 @@ namespace Zombera.Inventory
         public ItemDefinition GetItem(string itemId)
         {
             if (!_isInitialized) Initialize();
-            
+
+            if (string.IsNullOrWhiteSpace(itemId)) return null;
+
+            var resolvedId = GarmentPairRules.CanonicalId(itemId, _lookup.ContainsKey);
+            return _lookup.TryGetValue(resolvedId, out var item) ? item : null;
+        }
+
+        /// <summary>
+        ///     Looks up exactly <paramref name="itemId" /> without the garment-pair redirect. Use this
+        ///     when the id is a content key that must address its own asset (for example price rows).
+        /// </summary>
+        public ItemDefinition GetItemExact(string itemId)
+        {
+            if (!_isInitialized) Initialize();
+
             if (string.IsNullOrWhiteSpace(itemId)) return null;
             return _lookup.TryGetValue(itemId, out var item) ? item : null;
+        }
+
+        /// <summary>The single item id a garment pair resolves to; other ids are returned unchanged.</summary>
+        public string CanonicalId(string itemId)
+        {
+            if (!_isInitialized) Initialize();
+            return GarmentPairRules.CanonicalId(itemId, _lookup.ContainsKey);
+        }
+
+        /// <summary>True when this item is the hidden <c>_F</c> (or unsuffixed) half of a pair.</summary>
+        public bool IsAlias(ItemDefinition item)
+        {
+            if (item == null || string.IsNullOrWhiteSpace(item.itemId)) return false;
+
+            return !string.Equals(CanonicalId(item.itemId), item.itemId, StringComparison.OrdinalIgnoreCase);
         }
 
         public void Clear()

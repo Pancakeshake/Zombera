@@ -1,7 +1,7 @@
 #region
 
+using System;
 using System.Collections.Generic;
-using System.Linq;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -51,9 +51,13 @@ namespace Zombera.Characters
             var safeQuantityPerItem = Mathf.Max(1, quantityPerItem);
             var safeQuantityPerAmmoItem = Mathf.Max(1, quantityPerAmmoItem);
             var neededKg = 0f;
+            var seenCanonicalIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var item in loadoutItems.Where(item => item != null))
+            foreach (var item in loadoutItems)
             {
+                if (item == null) continue;
+                if (!seenCanonicalIds.Add(CanonicalItemId(item.itemId))) continue;
+
                 var targetQuantity = ResolveTargetQuantity(item, safeQuantityPerItem, safeQuantityPerAmmoItem);
                 var currentQuantity = inventory.GetQuantity(item);
                 var neededQuantity = Mathf.Max(0, targetQuantity - currentQuantity);
@@ -66,9 +70,13 @@ namespace Zombera.Characters
 
             var addedOrSatisfied = 0;
             var failedAdds = 0;
+            seenCanonicalIds.Clear();
 
-            foreach (var item in loadoutItems.Where(item => item != null))
+            foreach (var item in loadoutItems)
             {
+                if (item == null) continue;
+                if (!seenCanonicalIds.Add(CanonicalItemId(item.itemId))) continue;
+
                 var targetQuantity = ResolveTargetQuantity(item, safeQuantityPerItem, safeQuantityPerAmmoItem);
                 var currentQuantity = inventory.GetQuantity(item);
                 var neededQuantity = Mathf.Max(0, targetQuantity - currentQuantity);
@@ -148,6 +156,12 @@ namespace Zombera.Characters
         {
             if (item != null && item.itemType == ItemType.Ammo) return Mathf.Max(1, quantityPerAmmoItem);
             return Mathf.Max(1, quantityPerItem);
+        }
+
+        private static string CanonicalItemId(string itemId)
+        {
+            return GarmentPairRules.CanonicalId(itemId,
+                id => InventoryRuntime.TryGetDefinition(id, out _));
         }
 
         private static void AddUniqueItems(List<ItemDefinition> destination, ItemDefinition[] source)

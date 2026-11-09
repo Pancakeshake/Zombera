@@ -441,7 +441,7 @@ namespace Zombera.Inventory
         {
             instance = null;
             if (data == null || string.IsNullOrEmpty(data.defId) ||
-                !context.Catalog.TryGet(data.defId, out _))
+                !context.Catalog.TryGet(data.defId, out var definition))
             {
                 return false;
             }
@@ -450,7 +450,7 @@ namespace Zombera.Inventory
             var quantity = data.qty < 1 ? 1 : data.qty;
             instance = new ItemInstance(
                 id,
-                data.defId,
+                definition.Id,
                 quantity,
                 (ItemQuality)data.quality,
                 data.condition,
