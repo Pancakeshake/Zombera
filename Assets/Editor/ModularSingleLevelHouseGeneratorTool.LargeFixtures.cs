@@ -71,6 +71,8 @@ namespace Zombera.Editor
                 return OfficeFixtures(context, level, rooms, roomAt); // office-building dispatch
             if (UsesLibraryProgram(context.ActiveTemplate))
                 return LibraryFixtures(level); // library dispatch
+            if (UsesChurchProgram(context.ActiveTemplate))
+                return PlaceChurchFixtures(context, level, rooms, roomAt); // church dispatch
             // <chat> dispatch
             return new List<LargeFixture>();
         }

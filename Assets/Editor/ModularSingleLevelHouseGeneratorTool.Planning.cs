@@ -411,14 +411,16 @@ namespace Zombera.Editor
                     var sideWindowAllowed = !IsCommercialSnapType(context) || i < 2 * levelWidth;
                     var windowRule = UsesBankProgram(context.ActiveTemplate) ? BankWindowRule // bank dispatch
                         : WindowRuleFor(context.ActiveTemplate); // retail dispatch
-                    var isWindow = windowRule != null
-                        ? !isDoor && context.Prefabs.Window != null &&
-                          windowRule(plan, level, i, levelWidth, levelDepth) // retail dispatch
-                        : !isDoor
-                          && sideWindowAllowed
-                          && context.Prefabs.Window != null
-                          && context.Settings.WindowChance > 0f
-                          && context.Random.Value01() < context.Settings.WindowChance;
+                    var isWindow = UsesChurchProgram(context.ActiveTemplate) // church dispatch
+                        ? !isDoor && context.Prefabs.Window != null && ChurchIsPerimeterWindow(i)
+                        : windowRule != null
+                            ? !isDoor && context.Prefabs.Window != null &&
+                              windowRule(plan, level, i, levelWidth, levelDepth) // retail dispatch
+                            : !isDoor
+                              && sideWindowAllowed
+                              && context.Prefabs.Window != null
+                              && context.Settings.WindowChance > 0f
+                              && context.Random.Value01() < context.Settings.WindowChance;
                     var isVehicleDoor = isDoor && vehicleDoors.Remove(VehicleDoorEdge(i, levelWidth, levelDepth));
                     var isOpenEdge = !isDoor && openEdges.Remove(VehicleDoorEdge(i, levelWidth, levelDepth));
                     levelPlan.Segments.Add(new PlannedPerimeterSegment(perimeter[i], i, isDoor,
@@ -481,6 +483,8 @@ namespace Zombera.Editor
                     PlanTemplateRooms(context); // hardware-store dispatch
                 else if (UsesLibraryProgram(context.ActiveTemplate))
                     PlanTemplateRooms(context); // library dispatch
+                else if (UsesChurchProgram(context.ActiveTemplate))
+                    PlanTemplateRooms(context); // church dispatch
                 else
                     PlanCommercialRooms(context);
                 FinishFloorRoomPlans(context.Plan);
@@ -804,6 +808,8 @@ namespace Zombera.Editor
                 return false; // hardware-store dispatch: the hardware program owns its windows
             if (UsesLibraryProgram(context.ActiveTemplate))
                 return false; // library dispatch: the library program owns its doors
+            if (UsesChurchProgram(context.ActiveTemplate))
+                return false; // church dispatch
             if (context.BuildingCategory != CityDistrictType.Commercial)
                 return false;
             return context.ActiveTemplate == null || !context.ActiveTemplate.AllowSideWindows;
@@ -2256,6 +2262,9 @@ namespace Zombera.Editor
                 : context != null && UsesLibraryProgram(context.ActiveTemplate)
                     ? PlanLibraryInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
                         archSpans, archRemoved) // library dispatch
+                : context != null && UsesChurchProgram(context.ActiveTemplate)
+                    ? PlanChurchInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
+                        archSpans, archRemoved) // church dispatch
                     : AssignDoorwaysToBoundaries(boundaries, canUseDoorwayPrefab, random, doorCells,
                         rooms, context?.Settings?.RoomSettings);
             if (context != null && UsesLargeProgram(context.ActiveTemplate))

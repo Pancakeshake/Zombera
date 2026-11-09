@@ -29,6 +29,7 @@ namespace Zombera.Editor
                                  UsesOfficeProgram(template) || // office-building dispatch
                                  UsesSchoolProgram(template) || // high-school dispatch
                                  UsesLibraryProgram(template) || // library dispatch
+                                 UsesChurchProgram(template) || // church dispatch
                                  UsesGymProgram(template)); // gym dispatch
 
         /// <summary>Per-type dispatcher for the large-program footprint holes.</summary>
@@ -64,6 +65,8 @@ namespace Zombera.Editor
                 return level == 0
                     ? new List<RectInt> { new(13, 2, 1, 3), new(13, 5, 2, 5), new(13, 10, 2, 1), new(14, 0, 1, 5) } // library dispatch
                     : rects;
+            if (UsesChurchProgram(template))
+                return ChurchFootprintCutouts(plan, template, level); // church dispatch
             var overrides = plan.FootprintCutoutOverride;
             if (overrides == null)
                 return rects;
@@ -115,6 +118,8 @@ namespace Zombera.Editor
                 return SchoolReachSeeds(context, rooms, roomAt, level, width, depth); // high-school dispatch
             if (UsesLibraryProgram(context?.ActiveTemplate))
                 return LibraryReachSeeds(rooms, level); // library dispatch
+            if (UsesChurchProgram(context?.ActiveTemplate))
+                return ChurchReachSeeds(context, rooms, roomAt, level, width, depth); // church dispatch
             var start = FrontDoorRoomIndex(context?.Plan, roomAt, width, depth);
             return start < 0 ? new List<int>() : new List<int> { start };
         }
@@ -164,6 +169,8 @@ namespace Zombera.Editor
             if (UsesSchoolProgram(template)) return SchoolCutoutDoors(plan, template, level); // high-school dispatch
             if (UsesLibraryProgram(template))
                 return LibraryCutoutDoors(level); // library dispatch
+            if (UsesChurchProgram(template))
+                return ChurchCutoutDoors(plan, template, level); // church dispatch
             return new List<(Vector2Int owned, Vector2Int cut)>();
         }
 
@@ -172,6 +179,8 @@ namespace Zombera.Editor
         {
             if (UsesBankProgram(context.ActiveTemplate))
                 return IsBankWindowEdge(owned, cut); // bank dispatch
+            if (UsesChurchProgram(context.ActiveTemplate))
+                return ChurchCutSeamWindow(owned, cut); // church dispatch
             return null;
         }
 
@@ -266,6 +275,8 @@ namespace Zombera.Editor
                     ? PlaceSchoolRooms(context, level, width, depth, blockedDoorwayCells) // high-school dispatch
                 : UsesLibraryProgram(context.ActiveTemplate)
                     ? PlaceLibraryRooms(context, level, width, depth, blockedDoorwayCells) // library dispatch
+                : UsesChurchProgram(context.ActiveTemplate)
+                    ? PlaceChurchRooms(context, level, width, depth, blockedDoorwayCells) // church dispatch
                     : PlaceHospitalProgramRooms(context, level, width, depth, blockedDoorwayCells); // hospital-layout dispatch
             ClipLargeRoomsToCutouts(context.Plan, level, result.rooms, result.roomAt); // cutout
             return result;
@@ -318,6 +329,8 @@ namespace Zombera.Editor
                     ? PickSchoolDoorIndices(plan, settings, groundWidth, groundDepth) // high-school dispatch
                 : UsesLibraryProgram(template)
                     ? PickLibraryDoorIndices(plan, settings, groundWidth, groundDepth) // library dispatch
+                : UsesChurchProgram(template)
+                    ? PickChurchDoorIndices(plan, settings, groundWidth, groundDepth) // church dispatch
                     : PickHospitalDoorIndices(plan, settings, groundWidth, groundDepth); // hospital-layout dispatch
             RemoveCutFacingDoors(plan, settings, 0, groundWidth, groundDepth, doors); // cutout
             return doors;
