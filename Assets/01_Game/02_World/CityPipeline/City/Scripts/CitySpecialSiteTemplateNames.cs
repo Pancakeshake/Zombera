@@ -38,7 +38,8 @@ namespace Zombera.World.City
             "Hospital",
             "Prison",
             "High School",
-            "Multi-storey Carpark"
+            "Multi-storey Carpark",
+            "Gym"
         };
 
         /// <summary>DisplayName prefixes, matched trimmed and case-insensitively; each ends in a space.</summary>

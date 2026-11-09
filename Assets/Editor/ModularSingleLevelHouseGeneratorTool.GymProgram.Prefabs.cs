@@ -1,0 +1,91 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+
+namespace Zombera.Editor
+{
+    public static partial class ModularSingleLevelHouseGeneratorTool
+    {
+        /// <summary>Gym-only stand-ins from the shipped prop palettes; there is no gym-equipment art.</summary>
+        internal static readonly Dictionary<string, RetailPrefab> GymPrefabs =
+            new(StringComparer.Ordinal)
+            {
+                [GymTreadmillKind] = new(GymTreadmillKind, "SM_MetalStorageRack_A",
+                    "Assets/03_ThirdParty/GameReady3D/Post_Apocalyptic_Asset_Pack/Prefabs/SM_MetalStorageRack_A.prefab",
+                    "8ffc193ab9e5cc1418301e87b037ca42", 0.4f, 0.4f, 0f),
+                [GymBikeKind] = new(GymBikeKind, "SM_MetalStorageRack_B",
+                    "Assets/03_ThirdParty/GameReady3D/Post_Apocalyptic_Asset_Pack/Prefabs/SM_MetalStorageRack_B.prefab",
+                    "62d266bd92be93f4889e6dc42b4d4380", 0.4f, 0.4f, 0f),
+                [GymPowerRackKind] = new(GymPowerRackKind, "SM_Racks01 Variant Variant",
+                    "Assets/02_Shared/Prefabs/Props Library/Racks/SM_Racks01 Variant Variant.prefab",
+                    "7a137c114e8ed66439ed2e850ae91af2", 0.4f, 0.4f, 0f),
+                [GymBenchKind] = new(GymBenchKind, "SM_Bench",
+                    "Assets/03_ThirdParty/GameReady3D/Post_Apocalyptic_Asset_Pack/Prefabs/SM_Bench.prefab",
+                    "069d33320e4bfbe48992cf1f7c87ba46", 0.4f, 0.4f, 0f),
+                [GymDumbbellRackKind] = new(GymDumbbellRackKind, "SM_Racks02 Variant Variant",
+                    "Assets/02_Shared/Prefabs/Props Library/Racks/SM_Racks02 Variant Variant.prefab",
+                    "d6076d97e9ac0224c85969f7e443e554", 0.4f, 0.4f, 0f),
+                [GymRigKind] = new(GymRigKind, "SM_Crane01 Variant",
+                    "Assets/02_Shared/Prefabs/Props Library/Work Equipment/SM_Crane01 Variant.prefab",
+                    "7186bbd18e8203b4b8405c9896802bf4", 0.4f, 0.4f, 0f),
+                [GymBallRackKind] = new(GymBallRackKind, "SM_RacksBox01 Variant Variant",
+                    "Assets/02_Shared/Prefabs/Props Library/Boxes/SM_RacksBox01 Variant Variant.prefab",
+                    "e1747a24a2d282d4198a164933c7b67d", 0.4f, 0.4f, 0f),
+                [GymPlyoBoxKind] = new(GymPlyoBoxKind, "SM_WoodenBox_A",
+                    "Assets/03_ThirdParty/GameReady3D/Post_Apocalyptic_Asset_Pack/Prefabs/SM_WoodenBox_A.prefab",
+                    "0b8e66d8a31e899429b4d9587d09e691", 0.4f, 0.4f, 0f),
+                [GymMachineKind] = new(GymMachineKind, "SM_DrillPress Variant",
+                    "Assets/02_Shared/Prefabs/Props Library/Work Equipment/SM_DrillPress Variant.prefab",
+                    "1a97ef5dc2278e64a8608cf1fc4e1948", 0.4f, 0.4f, 0f),
+                [GymFoamRollerKind] = new(GymFoamRollerKind, "SM_Racks03 Variant Variant",
+                    "Assets/02_Shared/Prefabs/Props Library/Racks/SM_Racks03 Variant Variant.prefab",
+                    "9170aaabb6eb5c04e86f045fcca451e0", 0.4f, 0.4f, 0f),
+                [GymMatKind] = new(GymMatKind, "Fabric01_URP Variant",
+                    "Assets/02_Shared/Prefabs/Props Library/Fabric/Fabric01_URP Variant.prefab",
+                    "a03011e0f68822b4aaf112fd3f0e3f6d", 0.3f, 0.3f, 0f),
+                [GymMirrorKind] = new(GymMirrorKind, "SM_MetalSheet_A",
+                    "Assets/03_ThirdParty/GameReady3D/Post_Apocalyptic_Asset_Pack/Prefabs/SM_MetalSheet_A.prefab",
+                    "b024c588b23891d4e82ee87a8351f140", 0.3f, 0.3f, 0f),
+                [GymShelfKind] = new(GymShelfKind, "Shelf1m_URP Variant",
+                    "Assets/02_Shared/Prefabs/Props Library/Shelves/Shelf1m_URP Variant.prefab",
+                    "13781609b1ca7494ebaab4bb9fa611bc", 0.4f, 0.4f, 0f),
+                [GymSpinBikeKind] = new(GymSpinBikeKind, "SM_Bench02 Variant Variant",
+                    "Assets/02_Shared/Prefabs/Props Library/Benches/Broken/SM_Bench02 Variant Variant.prefab",
+                    "2cafeacee1963be4dbf81c891cb214b7", 0.4f, 0.4f, 0f),
+                [GymWaterKind] = new(GymWaterKind, "Sink_094x045x113_Black",
+                    "Assets/02_Shared/Prefabs/Props_Per_Room/Kitchen/Sink_094x045x113_Black.prefab",
+                    "e0c25afe0995fdb49a4176c21ee41397", 0.4f, 0.4f, 0f),
+                [GymReceptionDeskKind] = new(GymReceptionDeskKind, "SM_Desk",
+                    "Assets/03_ThirdParty/GameReady3D/Post_Apocalyptic_Asset_Pack/Prefabs/SM_Desk.prefab",
+                    "b7052a38bd42d7b429593bf311e2225c", 0.4f, 0.4f, 0f),
+                [GymDeskKind] = new(GymDeskKind, "Table20",
+                    "Assets/02_Shared/Prefabs/Props Library/Tables/Table20.prefab",
+                    "6d93daa4a577dbd45802498b5f3f5322", 0.4f, 0.4f, 0f),
+                [GymTableKind] = new(GymTableKind, "Table24",
+                    "Assets/02_Shared/Prefabs/Props Library/Tables/Table24.prefab",
+                    "c2079f25333fe0d44b008ca90a24a104", 0.4f, 0.4f, 0f),
+                [GymKitchenetteKind] = new(GymKitchenetteKind, "KitchenOven_066x047x070_White",
+                    "Assets/02_Shared/Prefabs/Props_Per_Room/Kitchen/KitchenOven_066x047x070_White.prefab",
+                    "6670c5f1a52137a4a9ec1f951daa7b92", 0.4f, 0.4f, 0f),
+                [GymFirstAidBedKind] = new(GymFirstAidBedKind, "SM_Bed_A",
+                    "Assets/03_ThirdParty/GameReady3D/Post_Apocalyptic_Asset_Pack/Prefabs/SM_Bed_A.prefab",
+                    "1d842965401edf04ba80335fa7181fbd", 0.4f, 0.4f, 0f),
+                [GymCleaningShelfKind] = new(GymCleaningShelfKind, "Shelf2m_URP Variant",
+                    "Assets/02_Shared/Prefabs/Props Library/Shelves/Shelf2m_URP Variant.prefab",
+                    "83bccc6bb8a75134e9c688e2c22ee970", 0.4f, 0.4f, 0f),
+                [GymWcKind] = new(GymWcKind, "Toilet02",
+                    "Assets/02_Shared/Prefabs/Props Library/Bathroom/Toilet02.prefab",
+                    "569d4778d1488de478571fb92dd5201e", 0.4f, 0.4f, 0f),
+                [GymShowerKind] = new(GymShowerKind, "ShowerSystem02",
+                    "Assets/02_Shared/Prefabs/Props Library/Bathroom/ShowerSystem02.prefab",
+                    "188ea6ba08e7ba346ae2789802cdd18a", 0.4f, 0.4f, 0f),
+                [GymLockerKind] = new(GymLockerKind, "Locker02Closed_URP Variant",
+                    "Assets/02_Shared/Prefabs/Props Library/Lockers/Locker02Closed_URP Variant.prefab",
+                    "a7cf9d9ce94ae1a41a55434981d1d5df", 0.4f, 0.4f, 0f),
+                [GymSinkKind] = new(GymSinkKind, "WashBasin02",
+                    "Assets/02_Shared/Prefabs/Props Library/Bathroom/WashBasin02.prefab",
+                    "6fbaee036fe391c459651218c11422f2", 0.4f, 0.4f, 0f)
+            };
+    }
+}
+#endif

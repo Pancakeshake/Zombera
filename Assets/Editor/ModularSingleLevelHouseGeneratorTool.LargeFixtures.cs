@@ -63,6 +63,8 @@ namespace Zombera.Editor
                 return PlacePostOfficeFixtures(context, level, rooms, roomAt); // post-office dispatch
             if (UsesSupermarketProgram(context.ActiveTemplate))
                 return PlaceSupermarketFixtures(context, level, rooms, roomAt); // supermarket dispatch
+            if (UsesGymProgram(context.ActiveTemplate))
+                return PlaceGymFixtures(context, level, rooms, roomAt); // gym dispatch
             // <chat> dispatch
             return new List<LargeFixture>();
         }
@@ -116,6 +118,9 @@ namespace Zombera.Editor
                         prefab = AssetDatabase.LoadAssetAtPath<GameObject>(restaurantPrefab.Path); // restaurant dispatch
                     if (prefab == null && UsesSupermarketProgram(context.ActiveTemplate))
                         prefab = SupermarketFixturePrefab(fixture.Kind); // supermarket dispatch
+                    if (prefab == null && UsesGymProgram(context.ActiveTemplate) &&
+                        GymPrefabs.TryGetValue(fixture.Kind, out var gymPrefab))
+                        prefab = AssetDatabase.LoadAssetAtPath<GameObject>(gymPrefab.Path); // gym dispatch
                     if (prefab == null)
                     {
                         if (unknownKinds.Add(fixture.Kind))

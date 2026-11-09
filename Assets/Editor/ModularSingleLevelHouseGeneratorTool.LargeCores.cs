@@ -80,6 +80,7 @@ namespace Zombera.Editor
             : UsesRestaurantProgram(template) ? RestaurantCoresFor(plan, template) // restaurant dispatch
             : UsesPostOfficeProgram(template) ? PostOfficeCoresFor(plan, template) // post-office dispatch
             : UsesSupermarketProgram(template) ? SupermarketCoresFor(plan, template) // supermarket dispatch
+            : UsesGymProgram(template) ? GymCoresFor(plan, template) // gym dispatch
             : LargeCoresForWidth(plan.Width);
 
         /// <summary>The flight alternates between the core's two stored cells.</summary>
