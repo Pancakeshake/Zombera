@@ -23,6 +23,7 @@ namespace Zombera.Editor
                                  UsesPrisonProgram(template) || // prison-campus dispatch
                                  UsesMallProgram(template) || // shopping-mall dispatch
                                  UsesGunStoreProgram(template) || // gun-store dispatch
+                                 UsesFireStationProgram(template) || // fire-station dispatch
                                  UsesGymProgram(template)); // gym dispatch
 
         /// <summary>Per-type dispatcher for the large-program footprint holes.</summary>
@@ -47,6 +48,7 @@ namespace Zombera.Editor
                 rects.AddRange(RestaurantCutouts(level)); // restaurant dispatch
             if (UsesGunStoreProgram(template) && level == 0)
                 rects.Add(new RectInt(0, 7, 1, 1)); // gun-store dispatch
+            if (UsesFireStationProgram(template)) rects.AddRange(FireStationFootprintCutouts(level)); // fire-station dispatch
             var overrides = plan.FootprintCutoutOverride;
             if (overrides == null)
                 return rects;
@@ -86,6 +88,8 @@ namespace Zombera.Editor
                 return MallReachSeeds(level, roomAt); // shopping-mall dispatch
             if (UsesGunStoreProgram(context?.ActiveTemplate))
                 return GunStoreReachSeeds(context, rooms, roomAt, level, width, depth); // gun-store dispatch
+            if (UsesFireStationProgram(context?.ActiveTemplate))
+                return FireStationReachSeeds(rooms, roomAt, level); // fire-station dispatch
             var start = FrontDoorRoomIndex(context?.Plan, roomAt, width, depth);
             return start < 0 ? new List<int>() : new List<int> { start };
         }
@@ -126,6 +130,8 @@ namespace Zombera.Editor
                 return PrisonCutoutDoors(plan, template, level); // prison-campus dispatch
             if (UsesGunStoreProgram(template)) // gun-store dispatch
                 return new List<(Vector2Int owned, Vector2Int cut)> { (new Vector2Int(1, 7), new Vector2Int(0, 7)) };
+            if (UsesFireStationProgram(template)) // fire-station dispatch
+                return FireStationCutoutDoors(level);
             return new List<(Vector2Int owned, Vector2Int cut)>();
         }
 
@@ -147,6 +153,8 @@ namespace Zombera.Editor
             if (context.ActiveTemplate?.LotType == CityDistrictType.Hospital) ApplyHospitalDoors(context, level, rooms, roomAt, planned, doorCells); // hospital-layout dispatch
             if (UsesPrisonProgram(context?.ActiveTemplate))
                 ApplyPrisonDoors(context, level, rooms, roomAt, planned, doorCells); // prison-campus dispatch
+            if (UsesFireStationProgram(context?.ActiveTemplate))
+                ApplyFireStationDoors(context, level, rooms, roomAt, planned, doorCells); // fire-station dispatch
         }
 
         /// <summary>Lab-only hook: a level's vehicle-door edges, null in production.</summary>
@@ -169,6 +177,7 @@ namespace Zombera.Editor
                 return SupermarketVehicleDoorEdges(plan, level); // supermarket dispatch
             if (UsesMallProgram(template))
                 return MallVehicleDoorEdges(plan, level); // shopping-mall dispatch
+            if (UsesFireStationProgram(template)) return FireStationVehicleDoorEdges(level); // fire-station dispatch
             // <chat> dispatch
             return new List<(Vector2Int owned, Vector2Int outside)>();
         }
@@ -204,6 +213,8 @@ namespace Zombera.Editor
                 return PlaceMallRooms(context, level, width, depth, blockedDoorwayCells); // shopping-mall dispatch
             if (UsesGunStoreProgram(context.ActiveTemplate))
                 return PlaceGunStoreRooms(context, level, width, depth, blockedDoorwayCells); // gun-store dispatch
+            if (UsesFireStationProgram(context.ActiveTemplate))
+                return PlaceFireStationRooms(context, level, width, depth, blockedDoorwayCells); // fire-station dispatch
             var result = UsesPoliceProgram(context.ActiveTemplate)
                 ? PlacePoliceRooms(context, level, width, depth, blockedDoorwayCells) // police-station dispatch
                 : PlaceHospitalProgramRooms(context, level, width, depth, blockedDoorwayCells); // hospital-layout dispatch
@@ -246,6 +257,8 @@ namespace Zombera.Editor
                 return PickMallDoorIndices(plan, settings, groundWidth, groundDepth); // shopping-mall dispatch
             if (UsesGunStoreProgram(template))
                 return PickGunStoreDoorIndices(plan, settings, groundWidth, groundDepth); // gun-store dispatch
+            if (UsesFireStationProgram(template))
+                return PickFireStationDoorIndices(plan, settings, groundWidth, groundDepth); // fire-station dispatch
             var doors = UsesPoliceProgram(ResolveActiveTemplate(settings))
                 ? PickPoliceDoorIndices(plan, settings, groundWidth, groundDepth) // police-station dispatch
                 : PickHospitalDoorIndices(plan, settings, groundWidth, groundDepth); // hospital-layout dispatch

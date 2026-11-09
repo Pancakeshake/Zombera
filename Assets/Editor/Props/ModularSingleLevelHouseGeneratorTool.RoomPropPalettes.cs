@@ -140,7 +140,8 @@ namespace Zombera.Editor
                     continue;
 
                 var seed = context.Random.RangeExclusive(0, PaletteSeedRange);
-                var result = RoomPropPlacementTool.Place(session, candidate, palette, false, seed);
+                var result = RoomPropPlacementTool.Place(session, candidate, palette, false, seed, // fire-station dispatch
+                    isFireStation: UsesFireStationProgram(context.ActiveTemplate)); // fire-station dispatch
                 made += result.Placed;
 
                 if (!result.Ok)

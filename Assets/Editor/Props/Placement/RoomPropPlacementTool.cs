@@ -239,7 +239,7 @@ namespace Zombera.Editor
         /// </param>
         public static PlacementResult Place(
             Session session, RoomScan.RoomCandidate room, RoomPropPalette palette, bool avoidDoorWall,
-            int seed = 0)
+            int seed = 0, bool isFireStation = false) // fire-station dispatch
         {
             var result = new PlacementResult();
 
@@ -278,7 +278,11 @@ namespace Zombera.Editor
                 return fitted;
             }
 
-            if (!RoomPropPlacer.TryPack(request, modules, palette.RequiredRoles, palette.OptionalRoles,
+            var requiredRoles = palette.RequiredRoles; // fire-station dispatch
+            var optionalRoles = palette.OptionalRoles; // fire-station dispatch
+            FireStationProps.Apply(isFireStation, room.RoomName, request, modules, ref requiredRoles, ref optionalRoles); // fire-station dispatch
+
+            if (!RoomPropPlacer.TryPack(request, modules, requiredRoles, optionalRoles, // fire-station dispatch
                     placements, out var reason))
             {
                 result.Reason = reason;
