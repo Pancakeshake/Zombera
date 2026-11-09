@@ -477,6 +477,8 @@ namespace Zombera.Editor
                     PlanTemplateRooms(context); // shopping-mall dispatch
                 else if (UsesGunStoreProgram(context.ActiveTemplate))
                     PlanTemplateRooms(context); // gun-store dispatch
+                else if (UsesHardwareStoreProgram(context.ActiveTemplate))
+                    PlanTemplateRooms(context); // hardware-store dispatch
                 else
                     PlanCommercialRooms(context);
                 FinishFloorRoomPlans(context.Plan);
@@ -796,6 +798,8 @@ namespace Zombera.Editor
                 return false; // shopping-mall dispatch
             if (UsesGunStoreProgram(context.ActiveTemplate))
                 return false; // gun-store dispatch: the gun program owns its doors
+            if (UsesHardwareStoreProgram(context.ActiveTemplate))
+                return false; // hardware-store dispatch: the hardware program owns its windows
             if (context.BuildingCategory != CityDistrictType.Commercial)
                 return false;
             return context.ActiveTemplate == null || !context.ActiveTemplate.AllowSideWindows;
@@ -2242,6 +2246,9 @@ namespace Zombera.Editor
                 : context != null && UsesGunStoreProgram(context.ActiveTemplate)
                     ? PlanGunStoreInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
                         archSpans, archRemoved) // gun-store dispatch
+                : context != null && UsesHardwareStoreProgram(context.ActiveTemplate)
+                    ? PlanHardwareStoreInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
+                        archSpans, archRemoved) // hardware-store dispatch
                     : AssignDoorwaysToBoundaries(boundaries, canUseDoorwayPrefab, random, doorCells,
                         rooms, context?.Settings?.RoomSettings);
             if (context != null && UsesLargeProgram(context.ActiveTemplate))

@@ -22,7 +22,9 @@ namespace Zombera.Editor
             ["Gym"] = new("gym", CityDistrictType.Commercial,
                 GymWindows, _ => new RetailFixturePlan()), // gym dispatch
             ["Gun Store"] = new("gun-store", CityDistrictType.Commercial,
-                WantsStorefrontWindow, BuildGunStorePlan)
+                WantsStorefrontWindow, BuildGunStorePlan),
+            ["Hardware Store"] = new("hardware-store", CityDistrictType.Commercial,
+                WantsHardwareWindow, BuildHardwarePlan) // hardware-store dispatch
         };
 
         private static readonly RetailPrefab GasChiller = new("GasChiller",

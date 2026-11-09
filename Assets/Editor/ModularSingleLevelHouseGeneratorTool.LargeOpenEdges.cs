@@ -18,6 +18,8 @@ namespace Zombera.Editor
             var overridden = LabOpenEdgesOverride?.Invoke(plan, level);
             if (overridden != null)
                 return overridden;
+            if (UsesHardwareStoreProgram(template))
+                return HardwareStoreOpenEdges(); // hardware-store dispatch
             // <chat> dispatch
             return new List<(Vector2Int owned, Vector2Int outside)>();
         }
@@ -42,6 +44,8 @@ namespace Zombera.Editor
                 if (UsesBankProgram(context?.ActiveTemplate)) return BankLootTags(rooms, level); // bank dispatch
                 if (UsesGunStoreProgram(context?.ActiveTemplate))
                     return GunStoreLootTags(rooms); // gun-store dispatch
+                if (UsesHardwareStoreProgram(context?.ActiveTemplate))
+                    return HardwareStoreLootTags(rooms); // hardware-store dispatch
                 // <chat> dispatch
                 return new Dictionary<int, string>();
             }
