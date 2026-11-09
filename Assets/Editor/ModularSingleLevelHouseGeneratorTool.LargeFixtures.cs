@@ -59,6 +59,8 @@ namespace Zombera.Editor
                 return FactoryFixtures(level);
             if (UsesRestaurantProgram(context.ActiveTemplate))
                 return PlaceRestaurantFixtures(context, level, rooms, roomAt); // restaurant dispatch
+            if (UsesPostOfficeProgram(context.ActiveTemplate))
+                return PlacePostOfficeFixtures(context, level, rooms, roomAt); // post-office dispatch
             // <chat> dispatch
             return new List<LargeFixture>();
         }

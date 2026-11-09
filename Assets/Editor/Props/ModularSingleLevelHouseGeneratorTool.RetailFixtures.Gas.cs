@@ -57,9 +57,11 @@ namespace Zombera.Editor
             RetailKindFor(template) != null;
 
         private static RetailWindowRule WindowRuleFor(ResidentialHouseTemplate template) =>
+            UsesPostOfficeProgram(template) ? PostOfficeWindowRule : // post-office dispatch
             TryRetailKindFor(template, out var kind) ? kind.Windows : null;
 
         private static RetailWindowRule WindowRuleFor(string displayName) =>
+            IsPostOfficeDisplayName(displayName) ? PostOfficeWindowRule : // post-office dispatch
             displayName != null && RetailKinds.TryGetValue(displayName, out var kind) ? kind.Windows : null;
 
         private static bool TryRetailKindFor(ResidentialHouseTemplate template, out RetailKind kind)
