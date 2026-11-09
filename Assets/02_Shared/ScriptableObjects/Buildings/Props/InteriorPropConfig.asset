@@ -1231,5 +1231,53 @@ MonoBehaviour:
       scaleOverride: 1
   doorClearanceRadius: 1.5
   interiorDoorClearanceRadius: 2
-  fallbackProps: []
+  fallbackProps:
+  - prefab: {fileID: 3775568056328673362, guid: b7052a38bd42d7b429593bf311e2225c, type: 3}
+    weight: 1
+    maxPerRoom: 2
+    guaranteedCount: 0
+    randomiseYaw: 1
+    yawSnapDegrees: 90
+    yOffset: 0
+    wallAlignment: 1
+    minWallDistance: 0.3
+    minDoorDistance: 0.5
+    footprintRadius: 0.5
+    scaleOverride: 1
+  - prefab: {fileID: 1224848627447909689, guid: 6d93daa4a577dbd45802498b5f3f5322, type: 3}
+    weight: 1
+    maxPerRoom: 2
+    guaranteedCount: 0
+    randomiseYaw: 1
+    yawSnapDegrees: 90
+    yOffset: 0
+    wallAlignment: 1
+    minWallDistance: 0.3
+    minDoorDistance: 0.5
+    footprintRadius: 0.5
+    scaleOverride: 1
+  - prefab: {fileID: 1536631825534379703, guid: f67dcd098116f564e9254a36dabc3092, type: 3}
+    weight: 1
+    maxPerRoom: 2
+    guaranteedCount: 0
+    randomiseYaw: 1
+    yawSnapDegrees: 90
+    yOffset: 0
+    wallAlignment: 1
+    minWallDistance: 0.3
+    minDoorDistance: 0.5
+    footprintRadius: 0.5
+    scaleOverride: 1
+  - prefab: {fileID: 5119570805568163284, guid: fec02892bb3e93843861d4933d9e6abc, type: 3}
+    weight: 1
+    maxPerRoom: 2
+    guaranteedCount: 0
+    randomiseYaw: 1
+    yawSnapDegrees: 90
+    yOffset: 0
+    wallAlignment: 1
+    minWallDistance: 0.3
+    minDoorDistance: 0.5
+    footprintRadius: 0.5
+    scaleOverride: 1
   fallbackSpawnAttempts: 0

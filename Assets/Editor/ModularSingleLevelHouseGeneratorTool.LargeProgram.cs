@@ -26,6 +26,7 @@ namespace Zombera.Editor
                                  UsesFireStationProgram(template) || // fire-station dispatch
                                  UsesHardwareStoreProgram(template) || // hardware-store dispatch
                                  UsesHotelProgram(template) || // hotel dispatch
+                                 UsesOfficeProgram(template) || // office-building dispatch
                                  UsesGymProgram(template)); // gym dispatch
 
         /// <summary>Per-type dispatcher for the large-program footprint holes.</summary>
@@ -100,6 +101,8 @@ namespace Zombera.Editor
                 return FireStationReachSeeds(rooms, roomAt, level); // fire-station dispatch
             if (UsesHardwareStoreProgram(context?.ActiveTemplate))
                 return HardwareStoreReachSeeds(rooms, roomAt, width, depth); // hardware-store dispatch
+            if (UsesOfficeProgram(context?.ActiveTemplate))
+                return OfficeReachSeeds(context, rooms, roomAt, level, width, depth); // office-building dispatch
             var start = FrontDoorRoomIndex(context?.Plan, roomAt, width, depth);
             return start < 0 ? new List<int>() : new List<int> { start };
         }
@@ -171,6 +174,8 @@ namespace Zombera.Editor
                 ApplyFireStationDoors(context, level, rooms, roomAt, planned, doorCells); // fire-station dispatch
             if (UsesHotelProgram(context?.ActiveTemplate))
                 ApplyHotelDoors(context, level, rooms, roomAt, planned, doorCells); // hotel dispatch
+            if (UsesOfficeProgram(context?.ActiveTemplate))
+                ApplyOfficeDoors(context, level, rooms, roomAt, planned, doorCells); // office-building dispatch
         }
 
         /// <summary>Lab-only hook: a level's vehicle-door edges, null in production.</summary>
@@ -196,6 +201,8 @@ namespace Zombera.Editor
             if (UsesFireStationProgram(template)) return FireStationVehicleDoorEdges(level); // fire-station dispatch
             if (UsesHardwareStoreProgram(template))
                 return HardwareStoreVehicleDoorEdges(level); // hardware-store dispatch
+            if (UsesOfficeProgram(template))
+                return OfficeVehicleDoorEdges(plan, template, level); // office-building dispatch
             // <chat> dispatch
             return new List<(Vector2Int owned, Vector2Int outside)>();
         }
@@ -238,6 +245,7 @@ namespace Zombera.Editor
             var result = UsesPoliceProgram(context.ActiveTemplate)
                 ? PlacePoliceRooms(context, level, width, depth, blockedDoorwayCells) // police-station dispatch
                 : UsesHotelProgram(context.ActiveTemplate) ? PlaceHotelRooms(context, level, width, depth, blockedDoorwayCells) // hotel dispatch
+                : UsesOfficeProgram(context.ActiveTemplate) ? PlaceOfficeRooms(context, level, width, depth, blockedDoorwayCells) // office-building dispatch
                 : PlaceHospitalProgramRooms(context, level, width, depth, blockedDoorwayCells); // hospital-layout dispatch
             ClipLargeRoomsToCutouts(context.Plan, level, result.rooms, result.roomAt); // cutout
             return result;
@@ -285,6 +293,7 @@ namespace Zombera.Editor
             var doors = UsesPoliceProgram(ResolveActiveTemplate(settings))
                 ? PickPoliceDoorIndices(plan, settings, groundWidth, groundDepth) // police-station dispatch
                 : UsesHotelProgram(template) ? PickHotelDoorIndices(plan, settings, groundWidth, groundDepth) // hotel dispatch
+                : UsesOfficeProgram(template) ? PickOfficeDoorIndices(plan, settings, groundWidth, groundDepth) // office-building dispatch
                 : PickHospitalDoorIndices(plan, settings, groundWidth, groundDepth); // hospital-layout dispatch
             RemoveCutFacingDoors(plan, settings, 0, groundWidth, groundDepth, doors); // cutout
             return doors;

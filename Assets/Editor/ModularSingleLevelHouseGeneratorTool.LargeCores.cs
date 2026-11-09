@@ -87,6 +87,7 @@ namespace Zombera.Editor
             : UsesFireStationProgram(template) ? new List<LargeCoreRect>() // fire-station dispatch
             : UsesHardwareStoreProgram(template) ? HardwareStoreCoresFor(plan, template) // hardware-store dispatch
             : UsesHotelProgram(template) ? HotelCoresFor(plan, template) // hotel dispatch
+            : UsesOfficeProgram(template) ? OfficeCoresFor(plan) // office-building dispatch
             : LargeCoresForWidth(plan.Width);
 
         /// <summary>The flight alternates between the core's two stored cells.</summary>

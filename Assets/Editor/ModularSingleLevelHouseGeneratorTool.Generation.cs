@@ -1014,6 +1014,7 @@ namespace Zombera.Editor
             if (UsesPrisonProgram(template)) return ResolveCommercialRoofType(template, random); // prison-campus dispatch
             if (UsesFireStationProgram(template)) return ResolveCommercialRoofType(template, random); // fire-station dispatch
             if (UsesHotelProgram(template)) return ResolveCommercialRoofType(template, random); // hotel dispatch
+            if (UsesOfficeProgram(template)) return ResolveCommercialRoofType(template, random); // office-building dispatch
             if (category == CityDistrictType.Commercial)
                 return ResolveCommercialRoofType(template, random);
 
