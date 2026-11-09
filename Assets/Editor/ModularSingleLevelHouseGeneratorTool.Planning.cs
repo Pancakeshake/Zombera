@@ -468,6 +468,8 @@ namespace Zombera.Editor
                     PlanTemplateRooms(context); // restaurant dispatch
                 else if (UsesPostOfficeProgram(context.ActiveTemplate))
                     PlanTemplateRooms(context); // post-office dispatch
+                else if (UsesSupermarketProgram(context.ActiveTemplate))
+                    PlanTemplateRooms(context); // supermarket dispatch
                 else
                     PlanCommercialRooms(context);
                 FinishFloorRoomPlans(context.Plan);
@@ -779,6 +781,8 @@ namespace Zombera.Editor
                 return false; // restaurant dispatch: the restaurant program owns its doors
             if (UsesPostOfficeProgram(context.ActiveTemplate))
                 return false; // post-office dispatch
+            if (UsesSupermarketProgram(context.ActiveTemplate))
+                return false; // supermarket dispatch
             if (context.BuildingCategory != CityDistrictType.Commercial)
                 return false;
             return context.ActiveTemplate == null || !context.ActiveTemplate.AllowSideWindows;
@@ -2213,6 +2217,9 @@ namespace Zombera.Editor
                 : context != null && UsesPostOfficeProgram(context.ActiveTemplate)
                     ? PlanPostOfficeInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
                         archSpans, archRemoved) // post-office dispatch
+                : context != null && UsesSupermarketProgram(context.ActiveTemplate)
+                    ? PlanSupermarketInteriorWalls(boundaries, rooms, roomAt, width, depth, doorCells,
+                        archSpans, archRemoved) // supermarket dispatch
                     : AssignDoorwaysToBoundaries(boundaries, canUseDoorwayPrefab, random, doorCells,
                         rooms, context?.Settings?.RoomSettings);
             if (context != null && UsesLargeProgram(context.ActiveTemplate))

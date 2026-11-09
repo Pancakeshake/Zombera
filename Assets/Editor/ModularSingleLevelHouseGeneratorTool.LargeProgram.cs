@@ -18,6 +18,7 @@ namespace Zombera.Editor
                                  UsesRestaurantProgram(template) || // restaurant dispatch
                                  UsesPoliceProgram(template) || // police-station dispatch
                                  UsesPostOfficeProgram(template) || // post-office dispatch
+                                 UsesSupermarketProgram(template) || // supermarket dispatch
                                  UsesWarehouseProgram(template)); // warehouse dispatch
 
         /// <summary>Per-type dispatcher for the large-program footprint holes.</summary>
@@ -67,6 +68,8 @@ namespace Zombera.Editor
                 return PharmacyReachSeeds(context, rooms, roomAt, level, width, depth); // pharmacy dispatch
             if (UsesPostOfficeProgram(context?.ActiveTemplate))
                 return PostOfficeReachSeeds(rooms, level); // post-office dispatch
+            if (UsesSupermarketProgram(context?.ActiveTemplate))
+                return SupermarketReachSeeds(rooms, level); // supermarket dispatch
             var start = FrontDoorRoomIndex(context?.Plan, roomAt, width, depth);
             return start < 0 ? new List<int>() : new List<int> { start };
         }
@@ -140,6 +143,8 @@ namespace Zombera.Editor
                 return FactoryVehicleDoorEdges(level);
             if (UsesPostOfficeProgram(template))
                 return PostOfficeVehicleDoorEdges(plan, level); // post-office dispatch
+            if (UsesSupermarketProgram(template))
+                return SupermarketVehicleDoorEdges(plan, level); // supermarket dispatch
             // <chat> dispatch
             return new List<(Vector2Int owned, Vector2Int outside)>();
         }
@@ -165,6 +170,8 @@ namespace Zombera.Editor
                 return PlaceWarehouseRooms(context, level, width, depth, blockedDoorwayCells);
             if (UsesPostOfficeProgram(context.ActiveTemplate))
                 return PlacePostOfficeRooms(context, level, width, depth, blockedDoorwayCells); // post-office dispatch
+            if (UsesSupermarketProgram(context.ActiveTemplate))
+                return PlaceSupermarketRooms(context, level, width, depth, blockedDoorwayCells); // supermarket dispatch
             var result = UsesPoliceProgram(context.ActiveTemplate)
                 ? PlacePoliceRooms(context, level, width, depth, blockedDoorwayCells) // police-station dispatch
                 : PlaceHospitalProgramRooms(context, level, width, depth, blockedDoorwayCells); // hospital-layout dispatch
@@ -197,6 +204,8 @@ namespace Zombera.Editor
 
             if (UsesPostOfficeProgram(template))
                 return PickPostOfficeDoorIndices(plan, settings, groundWidth, groundDepth); // post-office dispatch
+            if (UsesSupermarketProgram(template))
+                return PickSupermarketDoorIndices(plan, settings, groundWidth, groundDepth); // supermarket dispatch
             var doors = UsesPoliceProgram(ResolveActiveTemplate(settings))
                 ? PickPoliceDoorIndices(plan, settings, groundWidth, groundDepth) // police-station dispatch
                 : PickHospitalDoorIndices(plan, settings, groundWidth, groundDepth); // hospital-layout dispatch

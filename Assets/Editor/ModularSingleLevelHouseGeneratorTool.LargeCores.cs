@@ -79,6 +79,7 @@ namespace Zombera.Editor
             : template != null && template.LotType == Zombera.World.City.CityDistrictType.Hospital ? HospitalCoresFor(plan, template) // hospital-layout dispatch
             : UsesRestaurantProgram(template) ? RestaurantCoresFor(plan, template) // restaurant dispatch
             : UsesPostOfficeProgram(template) ? PostOfficeCoresFor(plan, template) // post-office dispatch
+            : UsesSupermarketProgram(template) ? SupermarketCoresFor(plan, template) // supermarket dispatch
             : LargeCoresForWidth(plan.Width);
 
         /// <summary>The flight alternates between the core's two stored cells.</summary>
