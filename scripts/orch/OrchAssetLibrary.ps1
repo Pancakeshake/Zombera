@@ -76,6 +76,17 @@ function Assert-OrchAssetLibraryConfigPaths {
             Throw-Orch 3 "itemTrees entry '$($tree.Name)' is inside the build folder $($Config.Build)"
         }
     }
+    foreach ($tree in @($Config.ExportOnlyTrees)) {
+        Assert-OrchAssetLibraryNotProtected $Config $tree.Path "exportOnlyTrees entry '$($tree.Name)'"
+        if (Test-OrchRecipeUnder $tree.Path $Config.Build) {
+            Throw-Orch 3 "exportOnlyTrees entry '$($tree.Name)' is inside the build folder $($Config.Build)"
+        }
+        foreach ($itemTree in @($Config.ItemTrees)) {
+            if ((Test-OrchRecipeUnder $tree.Path $itemTree.Path) -or (Test-OrchRecipeUnder $itemTree.Path $tree.Path)) {
+                Throw-Orch 3 "exportOnlyTrees entry '$($tree.Name)' overlaps itemTrees entry '$($itemTree.Name)'"
+            }
+        }
+    }
     Assert-OrchAssetLibraryNotProtected $Config $Config.Build 'build'
 }
 
@@ -101,21 +112,154 @@ function Get-OrchAssetLibraryConfig {
         }
         $itemTrees += [pscustomobject]@{ Name = $name; Path = $path }
     }
+    $exportOnlyTrees = @()
+    $exportOnlyRaw = @()
+    if ($null -ne $file.Raw.PSObject.Properties['exportOnlyTrees']) {
+        $exportOnlyRaw = @($file.Raw.exportOnlyTrees | Where-Object { $null -ne $_ })
+    }
+    foreach ($tree in $exportOnlyRaw) {
+        if ([string]::IsNullOrWhiteSpace([string]$tree)) { Throw-Orch 1 "asset library exportOnlyTrees has an empty entry: $($file.Path)" }
+        $name = ([string]$tree).Replace('/', '\').Trim('\')
+        if ([IO.Path]::IsPathRooted($name) -or $name.Contains(':') -or
+            @($name -split '\\' | Where-Object { $_ -eq '..' }).Count -gt 0) {
+            Throw-Orch 1 "asset library exportOnlyTrees entry must be relative to root: $tree"
+        }
+        $path = ConvertTo-OrchAssetLibraryPath (Join-Path $root $name)
+        if (-not (Test-OrchRecipeUnder $path $root)) {
+            Throw-Orch 1 "asset library exportOnlyTrees entry leaves the root: $tree"
+        }
+        $exportOnlyTrees += [pscustomobject]@{ Name = $name; Path = $path }
+    }
     $ignore = @('ready.json')
     if ($null -ne $file.Raw.PSObject.Properties['exportIgnore']) {
         $ignore = @($file.Raw.exportIgnore | ForEach-Object { [string]$_ } | Where-Object { $_ })
         if ($ignore.Count -eq 0) { $ignore = @('ready.json') }
     }
+    $linkLog = ''
+    if ($null -ne $file.Raw.PSObject.Properties['linkLog']) { $linkLog = [string]$file.Raw.linkLog }
     $config = [pscustomobject]@{
-        Path = $file.Path; Root = $root; ItemTrees = @($itemTrees)
+        Path = $file.Path; Root = $root; ItemTrees = @($itemTrees); ExportOnlyTrees = @($exportOnlyTrees)
         Build = (Resolve-OrchAssetLibraryChild $root ([string]$file.Raw.build))
         SourceMap = (Resolve-OrchAssetLibraryChild $root ([string]$file.Raw.sourceMap))
+        LinkLog = $(if ($linkLog) { Resolve-OrchAssetLibraryChild $root $linkLog } else { '' })
+        LinkIndex = @{}
         MapColumns = $file.Raw.mapColumns
         ProtectedTrees = @($protected)
         ExportIgnore = @($ignore)
     }
+    $config.LinkIndex = (Read-OrchAssetLinkLog $config).Index
     Assert-OrchAssetLibraryConfigPaths $config
     return $config
+}
+
+function Test-OrchAssetRelativePath {
+    param([string] $Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    if ([IO.Path]::IsPathRooted($Path) -or $Path.Contains(':')) { return $false }
+    return (@($Path.Replace('/', '\') -split '\\' | Where-Object { $_ -eq '..' }).Count -eq 0)
+}
+
+function Read-OrchAssetLinkLog {
+    param($Config)
+    $index = [hashtable]::new([StringComparer]::OrdinalIgnoreCase)
+    $path = [string]$Config.LinkLog
+    if ([string]::IsNullOrWhiteSpace($path) -or -not [IO.File]::Exists($path)) {
+        return [pscustomobject]@{ Path = $path; Index = $index }
+    }
+    $lines = @([IO.File]::ReadAllLines($path))
+    if ($lines.Count -eq 0) { return [pscustomobject]@{ Path = $path; Index = $index } }
+    $header = @($lines[0] -split "`t")
+    $linkAt = [array]::IndexOf($header, 'link_path')
+    $sourceAt = [array]::IndexOf($header, 'source_path')
+    if ($linkAt -lt 0 -or $sourceAt -lt 0) { return [pscustomobject]@{ Path = $path; Index = $index } }
+    $needed = [Math]::Max($linkAt, $sourceAt)
+    for ($i = 1; $i -lt $lines.Count; $i++) {
+        if ([string]::IsNullOrWhiteSpace($lines[$i])) { continue }
+        $fields = @($lines[$i] -split "`t")
+        if ($fields.Count -le $needed) { continue }
+        $link = [string]$fields[$linkAt]
+        $source = [string]$fields[$sourceAt]
+        if (-not (Test-OrchAssetRelativePath $link) -or -not (Test-OrchAssetRelativePath $source)) { continue }
+        $key = ConvertTo-OrchAssetLibraryPath (Join-Path $Config.Root $link)
+        $sourceKey = ConvertTo-OrchAssetLibraryPath (Join-Path $Config.Root $source)
+        if ($index.ContainsKey($key)) {
+            if ([string]$index[$key].Source -ine $sourceKey) { $index[$key].Ambiguous = $true }
+            continue
+        }
+        $index[$key] = [pscustomobject]@{
+            Link = $key; LinkRelative = $link; Source = $sourceKey; SourceRelative = $source; Ambiguous = $false
+        }
+    }
+    return [pscustomobject]@{ Path = $path; Index = $index }
+}
+
+function Get-OrchAssetLinkEntry {
+    param($Config, [string] $Path)
+    if ($null -eq $Config.LinkIndex -or $Config.LinkIndex.Count -eq 0) { return $null }
+    $key = ConvertTo-OrchAssetLibraryPath $Path
+    if ($Config.LinkIndex.ContainsKey($key)) { return $Config.LinkIndex[$key] }
+    return $null
+}
+
+function Get-OrchAssetLinkCount {
+    param([string] $Path)
+    if (-not ('OrchAssetFileLinkNative' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+public static class OrchAssetFileLinkNative {
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FILETIME { public uint Low; public uint High; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BY_HANDLE_FILE_INFORMATION {
+        public uint FileAttributes; public FILETIME CreationTime; public FILETIME LastAccessTime;
+        public FILETIME LastWriteTime; public uint VolumeSerialNumber; public uint FileSizeHigh;
+        public uint FileSizeLow; public uint NumberOfLinks; public uint FileIndexHigh; public uint FileIndexLow;
+    }
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetFileInformationByHandle(IntPtr hFile, out BY_HANDLE_FILE_INFORMATION info);
+    public static int GetLinkCount(string path) {
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) {
+            BY_HANDLE_FILE_INFORMATION info;
+            if (!GetFileInformationByHandle(stream.SafeFileHandle.DangerousGetHandle(), out info)) {
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+            return (int)info.NumberOfLinks;
+        }
+    }
+}
+'@
+    }
+    if (-not [IO.File]::Exists($Path)) { return 1 }
+    try { return [int][OrchAssetFileLinkNative]::GetLinkCount($Path) }
+    catch {
+        if (-not [IO.File]::Exists($Path)) { return 1 }
+        throw ("link count unknown: {0}: {1}" -f $Path, $_.Exception.Message)
+    }
+}
+
+function Break-OrchAssetFolderLinks {
+    param([string] $Folder)
+    $broken = New-Object System.Collections.ArrayList
+    if (-not [IO.Directory]::Exists($Folder)) { return @() }
+    foreach ($file in @(Get-ChildItem -LiteralPath $Folder -Recurse -File -Force -ErrorAction Stop)) {
+        if ((Get-OrchAssetLinkCount $file.FullName) -le 1) { continue }
+        $temp = Join-Path $file.DirectoryName ('.orch-unlink-' + [guid]::NewGuid().ToString('N') + '.tmp')
+        $backup = $temp + '.bak'
+        Copy-Item -LiteralPath $file.FullName -Destination $temp -Force -ErrorAction Stop
+        try {
+            [IO.File]::Replace($temp, $file.FullName, $backup)
+            if ([IO.File]::Exists($backup)) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }
+        } catch {
+            if ([IO.File]::Exists($temp)) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
+            throw
+        }
+        $relative = $file.FullName.Substring($Folder.Length).TrimStart('\').Replace('\', '/')
+        [void]$broken.Add($relative)
+    }
+    return @($broken.ToArray())
 }
 
 function Resolve-OrchAssetLibraryItem {
@@ -132,8 +276,13 @@ function Resolve-OrchAssetLibraryItem {
     if ([string]::IsNullOrWhiteSpace($name)) { Throw-Orch 3 'asset library item is empty' }
     $first = @($name -split '\\')[0]
     $tree = @($Config.ItemTrees | Where-Object { $_.Name -ieq $first } | Select-Object -First 1)
+    $exportOnly = $false
     if ($tree.Count -eq 0) {
-        $allowed = (@($Config.ItemTrees | ForEach-Object { $_.Name }) -join ', ')
+        $tree = @($Config.ExportOnlyTrees | Where-Object { $_.Name -ieq $first } | Select-Object -First 1)
+        $exportOnly = $tree.Count -gt 0
+    }
+    if ($tree.Count -eq 0) {
+        $allowed = (@(@($Config.ItemTrees) + @($Config.ExportOnlyTrees) | ForEach-Object { $_.Name }) -join ', ')
         Throw-Orch 3 "asset library item must start with one of: $allowed"
     }
     $folder = ConvertTo-OrchAssetLibraryPath (Join-Path $Config.Root $name)
@@ -141,7 +290,15 @@ function Resolve-OrchAssetLibraryItem {
         Throw-Orch 3 "asset library item leaves the root: $Item"
     }
     Assert-OrchAssetLibraryNotProtected $Config $folder "asset library item '$Item'"
-    return [pscustomobject]@{ Name = $name.Replace('\', '/'); Folder = $folder }
+    return [pscustomobject]@{ Name = $name.Replace('\', '/'); Folder = $folder; ExportOnly = $exportOnly }
+}
+
+function Test-OrchAssetLibraryPathInTrees {
+    param([string] $Path, $Trees)
+    foreach ($tree in @($Trees)) {
+        if (Test-OrchRecipeUnder $Path $tree.Path) { return $true }
+    }
+    return $false
 }
 
 function Get-OrchAssetFileSha256 {
@@ -230,7 +387,18 @@ function New-OrchAssetReadyMarker {
         schema = 'orch.asset.ready/1'; ready = $true; by = $By
         at = (Format-OrchRecipeUtc (Get-OrchRecipeUtcNow)); files = $files
     }
-    [IO.File]::WriteAllText($marker, ($record | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+    $temp = Join-Path $resolved.Folder ('.ready-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    [IO.File]::WriteAllText($temp, ($record | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+    try {
+        if ([IO.File]::Exists($marker)) {
+            $backup = $temp + '.bak'
+            [IO.File]::Replace($temp, $marker, $backup)
+            if ([IO.File]::Exists($backup)) { Remove-Item -LiteralPath $backup -Force -ErrorAction SilentlyContinue }
+        } else { [IO.File]::Move($temp, $marker) }
+    } catch {
+        if ([IO.File]::Exists($temp)) { Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue }
+        throw
+    }
     return [pscustomobject]@{ Item = $resolved.Name; Folder = $resolved.Folder; Marker = $marker; Cleared = $false; Files = $files.Count }
 }
 

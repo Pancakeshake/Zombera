@@ -2,8 +2,10 @@
   "schema": "orch.asset.library/1",
   "root": "A:\\Condran_Game_Assets",
   "itemTrees": [ "Condran_Kits", "Condran_Vehicles" ],
+  "exportOnlyTrees": [ "Condran_Game_Ready" ],
   "build": "_build",
   "sourceMap": "_organise\\unity-source-map.tsv",
+  "linkLog": "_organise\\texture-links-all.tsv",
   "mapColumns": { "library": "library_path", "unity": "unity_path", "guid": "guid", "sha256": "sha256", "status": "status" },
   "protectedTrees": [ "D:\\Condran_Game_Assets", "{root}\\Condran_Cleaned_Models" ],
   "exportIgnore": [ "ready.json", "*-manifest*.json", "*.log" ]

@@ -71,6 +71,10 @@ turns on) and `UnityLibrary\_shared\` (files used by several items; never an ite
 `_build` is build scratch, never an item tree. An item outside the trees, a protected path, or a config whose
 item tree or build folder overlaps a protected tree is refused (exit 3).
 
+`Condran_Game_Ready\<Category>\<Sub>\<Name>` is export-only: `ready`, `export plan`, `export run` and `export list`
+work there, but any recipe build (`orch asset run ... -Execute`) refuses it with `export-only tree: <item>`. Builds
+still happen in `Condran_Kits` / `Condran_Vehicles`.
+
 ```powershell
 orch asset ready Condran_Kits\fence-kit -By cody
 orch asset export plan Condran_Kits\fence-kit

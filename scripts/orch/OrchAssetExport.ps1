@@ -44,29 +44,58 @@ function New-OrchAssetExportRefusal {
     return [ordered]@{ scope = $Scope; library = $Library; unity = $Unity; status = $Status; detail = $Detail }
 }
 
+function Set-OrchAssetExportRecordFromRow {
+    param($Record, $Row, [string] $RepoRoot, [bool] $Linked = $false, [string] $Source = '')
+    if (-not [bool]$Row.Valid) { $Record.Status = 'bad-map-row'; $Record.Detail = [string]$Row.Issue; return $Record }
+    $Record.Unity = [string]$Row.Unity
+    $Record.UnityFullPath = Join-Path $RepoRoot ($Record.Unity -replace '/', '\')
+    $problem = Get-OwnedOutputPathProblem $Record.Unity
+    if ($problem) { $Record.Status = 'owned-output'; $Record.Detail = $problem; return $Record }
+    $meta = $Record.UnityFullPath + '.meta'
+    if (-not [IO.File]::Exists($meta)) { $Record.Status = 'meta-missing'; $Record.Detail = $meta; return $Record }
+    if ((Get-OrchAssetMetaGuid $meta) -cne [string]$Row.Guid) {
+        $Record.Status = 'guid-mismatch'; $Record.Detail = "meta guid is not $($Row.Guid)"; return $Record
+    }
+    $exists = [IO.File]::Exists($Record.UnityFullPath)
+    try { $linkCount = Get-OrchAssetLinkCount $Record.UnityFullPath }
+    catch { $Record.Status = 'link-unknown'; $Record.Detail = [string]$_.Exception.Message; return $Record }
+    if ($exists -and $linkCount -gt 1) {
+        $Record.Status = 'linked-target'; $Record.Detail = 'Unity target is a hard link'; return $Record
+    }
+    $same = $exists -and ((Get-OrchAssetFileSha256 $Record.UnityFullPath) -ceq $Record.Sha256)
+    if ($Linked) {
+        $Record.Detail = "shared source $Source"
+        if ($same) { $Record.Status = 'same' } else { $Record.Status = 'shared-changed' }
+        return $Record
+    }
+    $Record.Status = $(if ($same) { 'same' } else { 'copy' })
+    return $Record
+}
+
+function Test-OrchAssetLinkSource {
+    param($Link, [string] $Sha256)
+    if (-not [IO.File]::Exists([string]$Link.Source)) { return $false }
+    return ((Get-OrchAssetFileSha256 ([string]$Link.Source)) -ceq $Sha256)
+}
+
 function Get-OrchAssetExportFileRecord {
-    param($Map, [string] $RepoRoot, $File)
+    param($Map, $Config, [string] $RepoRoot, $File)
     $record = [pscustomobject]@{
         Library = $File.Relative; LibraryFullPath = $File.Path; Unity = ''; UnityFullPath = ''
         Status = ''; Detail = ''; Sha256 = ''
     }
     $record.Sha256 = Get-OrchAssetFileSha256 $File.Path
     $row = Get-OrchAssetSourceMapRow $Map $File.Path
-    if ($null -eq $row) { $record.Status = 'no-map-row'; $record.Detail = 'no source-map row'; return $record }
-    if (-not [bool]$row.Valid) { $record.Status = 'bad-map-row'; $record.Detail = [string]$row.Issue; return $record }
-    $record.Unity = [string]$row.Unity
-    $record.UnityFullPath = Join-Path $RepoRoot ($record.Unity -replace '/', '\')
-    $problem = Get-OwnedOutputPathProblem $record.Unity
-    if ($problem) { $record.Status = 'owned-output'; $record.Detail = $problem; return $record }
-    $meta = $record.UnityFullPath + '.meta'
-    if (-not [IO.File]::Exists($meta)) { $record.Status = 'meta-missing'; $record.Detail = $meta; return $record }
-    if ((Get-OrchAssetMetaGuid $meta) -cne [string]$row.Guid) {
-        $record.Status = 'guid-mismatch'; $record.Detail = "meta guid is not $($row.Guid)"; return $record
+    if ($null -ne $row) { return (Set-OrchAssetExportRecordFromRow $record $row $RepoRoot) }
+    $link = Get-OrchAssetLinkEntry $Config $File.Path
+    if ($null -eq $link) { $record.Status = 'no-map-row'; $record.Detail = 'no source-map row'; return $record }
+    if ($link.Ambiguous) { $record.Status = 'link-ambiguous'; $record.Detail = 'link log has conflicting sources'; return $record }
+    if (-not (Test-OrchAssetLinkSource $link $record.Sha256)) {
+        $record.Status = 'link-sha-mismatch'; $record.Detail = "sha does not match link source $($link.SourceRelative)"; return $record
     }
-    if (-not [IO.File]::Exists($record.UnityFullPath)) { $record.Status = 'copy'; return $record }
-    if ((Get-OrchAssetFileSha256 $record.UnityFullPath) -cne $record.Sha256) { $record.Status = 'copy'; return $record }
-    $record.Status = 'same'
-    return $record
+    $row = Get-OrchAssetSourceMapRow $Map ([string]$link.Source)
+    if ($null -eq $row) { $record.Status = 'no-map-row'; $record.Detail = "via link: $($link.SourceRelative)"; return $record }
+    return (Set-OrchAssetExportRecordFromRow $record $row $RepoRoot $true ([string]$link.SourceRelative))
 }
 
 function Get-OrchAssetExportPlan {
@@ -82,7 +111,7 @@ function Get-OrchAssetExportPlan {
     }
     $files = New-Object System.Collections.ArrayList
     foreach ($file in @(Get-OrchAssetLibraryItemFiles $resolved.Folder $Config.ExportIgnore $true)) {
-        $record = Get-OrchAssetExportFileRecord $Map $RepoRoot $file
+        $record = Get-OrchAssetExportFileRecord $Map $Config $RepoRoot $file
         [void]$files.Add($record)
         if ($record.Status -notin @('copy', 'same')) {
             [void]$refusals.Add((New-OrchAssetExportRefusal 'file' $record.Library $record.Unity $record.Status $record.Detail))
@@ -103,7 +132,10 @@ function Get-OrchAssetExportPlanText {
         "copy=$($Plan.CopyCount) same=$($Plan.SameCount) refused=$($Plan.RefusedCount)")
     foreach ($file in @($Plan.Files)) {
         if ($file.Status -eq 'copy') { $lines += "copy $($file.Library) -> $($file.Unity)" }
-        elseif ($file.Status -eq 'same') { $lines += "same $($file.Library) -> $($file.Unity)" }
+        elseif ($file.Status -eq 'same') {
+            $detail = if ($file.Detail) { " ($($file.Detail))" } else { '' }
+            $lines += "same $($file.Library) -> $($file.Unity)$detail"
+        }
     }
     foreach ($refusal in @($Plan.Refusals)) {
         $what = if ($refusal.library) { $refusal.library } else { $Plan.Item }
@@ -117,7 +149,7 @@ function Invoke-OrchAssetExportList {
     param($Config, $Map, [string] $RepoRoot)
     $items = New-Object System.Collections.ArrayList
     $lines = @()
-    foreach ($tree in @($Config.ItemTrees)) {
+    foreach ($tree in @(@($Config.ItemTrees) + @($Config.ExportOnlyTrees))) {
         if (-not [IO.Directory]::Exists($tree.Path)) { continue }
         $dirs = @(Get-ChildItem -LiteralPath $tree.Path -Recurse -Directory -Depth 4 -Force -ErrorAction SilentlyContinue | Sort-Object FullName)
         foreach ($dir in $dirs) {
@@ -252,6 +284,9 @@ function Get-OrchAssetExportTargetDirs {
 function Copy-OrchAssetExportFile {
     param($File, [string] $BackupRoot)
     $destination = [string]$File.UnityFullPath
+    if ([IO.File]::Exists($destination) -and (Get-OrchAssetLinkCount $destination) -gt 1) {
+        throw "linked-target: $($File.Unity)"
+    }
     if ([IO.File]::Exists($destination)) {
         $backup = Join-Path $BackupRoot ([string]$File.Unity -replace '/', '\')
         $backupParent = Split-Path $backup -Parent

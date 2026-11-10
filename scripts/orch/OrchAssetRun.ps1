@@ -2,7 +2,7 @@
 # This file wraps existing entry commands. It never contains a pipeline implementation.
 
 function Resolve-OrchAssetParameters {
-    param($Entry, [hashtable] $Params, [bool] $RequireRequired = $true)
+    param($Entry, [hashtable] $Params, [bool] $RequireRequired = $true, [bool] $RefuseExportOnly = $false)
     if ($null -eq $Params) { $Params = @{} }
     $names = @($Entry.params.PSObject.Properties.Name | Where-Object { $_ })
     $values = @{}
@@ -40,8 +40,17 @@ function Resolve-OrchAssetParameters {
         foreach ($name in $names) {
             if ([string]$Entry.params.$name.type -ne 'libraryItem' -or -not $values.ContainsKey($name)) { continue }
             $resolved = Resolve-OrchAssetLibraryItem $config ([string]$values[$name])
+            if ($RefuseExportOnly -and $resolved.ExportOnly) { Throw-Orch 3 "export-only tree: $($values[$name])" }
             $values[$name] = $resolved.Folder
             $values['item'] = $resolved.Folder
+        }
+        if ($RefuseExportOnly) {
+            foreach ($output in @($Entry.outputs)) {
+                $expanded = Expand-OrchAssetText ([string]$output) $values
+                if (Test-OrchAssetLibraryPathInTrees $expanded $config.ExportOnlyTrees) {
+                    Throw-Orch 3 "export-only tree: $expanded"
+                }
+            }
         }
     }
     return $values
@@ -205,17 +214,42 @@ function New-OrchAssetRunDirectory {
 }
 
 function New-OrchAssetResultRecord {
-    param([string] $Status, [string] $ErrorCode, $Gate, [string] $Type, $Plan, [string] $RunDir, [datetime] $StartUtc, [datetime] $EndUtc, [int] $DurationMs, $Exit, $Checks)
+    param([string] $Status, [string] $ErrorCode, $Gate, [string] $Type, $Plan, [string] $RunDir, [datetime] $StartUtc, [datetime] $EndUtc, [int] $DurationMs, $Exit, $Checks, $LinksBroken = @())
     return [ordered]@{
         schema = 'orch.asset.result/1'; status = $Status; errorCode = [string]$ErrorCode; type = $Type
         startUtc = (Format-OrchRecipeUtc $StartUtc); endUtc = (Format-OrchRecipeUtc $EndUtc); durationMs = [int]$DurationMs
         exit = $Exit; checks = @($Checks); gate = $Gate; commandLine = [string]$Plan.commandLine
+        linksBroken = @($LinksBroken)
         artifacts = [ordered]@{
             runDir = $RunDir; plan = (Join-Path $RunDir 'plan.json'); stdout = (Join-Path $RunDir 'stdout.txt')
             stderr = (Join-Path $RunDir 'stderr.txt'); result = (Join-Path $RunDir 'result.json')
         }
         notWired = [string]$Plan.notWired
     }
+}
+
+function Save-OrchAssetRunLinkFailure {
+    param($Plan, [string] $Type, [string] $RunDir, [datetime] $StartUtc, [int] $DurationMs, $LinksBroken, [string] $Reason)
+    $end = Get-OrchRecipeUtcNow
+    $check = [ordered]@{ name = 'link-break'; ok = $false; detail = $Reason }
+    $result = New-OrchAssetResultRecord -Status 'failed' -ErrorCode 'link-break-failed' -Gate ([ordered]@{ ok = $true; rule = '' }) `
+        -Type $Type -Plan $Plan -RunDir $RunDir -StartUtc $StartUtc -EndUtc $end -DurationMs $DurationMs `
+        -Exit $null -Checks @($check) -LinksBroken @($LinksBroken)
+    Write-OrchAssetTextFile (Join-Path $RunDir 'result.json') ($result | ConvertTo-Json -Depth 12)
+    $script:OrchResultExit = 1
+    return (New-OrchOutput @("asset run failed: link break failed: $Reason", "runDir: $RunDir", 'status: failed') $result)
+}
+
+function Get-OrchAssetRunLinkFolders {
+    param($Plan)
+    $item = [string]$Plan.params['item']
+    if ([string]::IsNullOrWhiteSpace($item) -or -not [IO.Directory]::Exists($item)) { return @() }
+    foreach ($output in @($Plan.outputs)) {
+        if ([string]::IsNullOrWhiteSpace([string]$output)) { continue }
+        try { $full = [IO.Path]::GetFullPath([string]$output) } catch { continue }
+        if (Test-OrchRecipeUnder $full $item) { return @($item) }
+    }
+    return @()
 }
 
 function Save-OrchAssetBlocked {
@@ -263,7 +297,7 @@ function Assert-OrchAssetBlenderAvailable {
 
 function Invoke-OrchAssetRunCommand {
     param($Entry, [string] $Type, $Parsed, [string] $StateRoot, [string] $RepoRoot)
-    $values = Resolve-OrchAssetParameters -Entry $Entry -Params $Parsed.Params -RequireRequired $true
+    $values = Resolve-OrchAssetParameters -Entry $Entry -Params $Parsed.Params -RequireRequired $true -RefuseExportOnly $true
     $plan = New-OrchAssetPlan -Entry $Entry -Type $Type -Values $values -Slot ([string]$Parsed.Slot) -StateRoot $StateRoot `
         -RepoRoot $RepoRoot -TestBlenderPath $Parsed.TestBlenderPath -TestUnityJobPath $Parsed.TestUnityJobPath
     if (-not $Parsed.Execute) { return (New-OrchOutput (Get-OrchAssetPlanText $plan) $plan) }
@@ -281,6 +315,11 @@ function Invoke-OrchAssetRunCommand {
         $others = @(Get-Process -Name blender -ErrorAction SilentlyContinue)
         if ($others.Count -gt 0) { return (Save-OrchAssetBlocked 'blender-running' 'another Blender process is already running' $gate $Type $plan $runDir $start) }
         try { (Get-Process -Id $PID).PriorityClass = 'Idle' } catch { }
+    }
+    $linksBroken = @()
+    foreach ($folder in @(Get-OrchAssetRunLinkFolders $plan)) {
+        try { $linksBroken += @(Break-OrchAssetFolderLinks $folder) }
+        catch { return (Save-OrchAssetRunLinkFailure $plan $Type $runDir $start ([int]$clock.ElapsedMilliseconds) $linksBroken ([string]$_.Exception.Message)) }
     }
     $launch = Get-OrchAssetLaunchSpec $plan $StateRoot $RepoRoot $Parsed.TestExecutorPath
     $timeout = if ([int]$Parsed.TestTimeoutSeconds -gt 0) { [int]$Parsed.TestTimeoutSeconds } else { 7200 }
@@ -302,13 +341,14 @@ function Invoke-OrchAssetRunCommand {
     $end = Get-OrchRecipeUtcNow
     $result = New-OrchAssetResultRecord -Status $status -ErrorCode $(if ($ok) { '' } else { 'check-failed' }) -Gate ([ordered]@{ ok = $true; rule = '' }) `
         -Type $Type -Plan $plan -RunDir $runDir -StartUtc $start -EndUtc $end -DurationMs ([int]$clock.ElapsedMilliseconds) `
-        -Exit $process.ExitCode -Checks @($checks)
+        -Exit $process.ExitCode -Checks @($checks) -LinksBroken @($linksBroken)
     Write-OrchAssetTextFile (Join-Path $runDir 'result.json') ($result | ConvertTo-Json -Depth 12)
     $exit = if ($status -eq 'passed') { 0 } elseif ($status -eq 'timed-out') { 124 } else { 1 }
     $script:OrchResultExit = $exit
     $lines = @()
     foreach ($line in @($checkResult.Text)) { $lines += $line }
     $lines += "process: exit=$($process.ExitCode) timeout=$($process.TimedOut)"
+    $lines += "linksBroken=$(@($linksBroken).Count)"
     $lines += "status: $status"
     $lines += "runDir: $runDir"
     return (New-OrchOutput $lines $result)
