@@ -34,6 +34,16 @@ function Resolve-OrchAssetParameters {
             }
         }
     }
+    if (Test-OrchAssetLibraryEntry $Entry) {
+        $config = Get-OrchAssetLibraryConfig
+        $values['library'] = $config.Root
+        foreach ($name in $names) {
+            if ([string]$Entry.params.$name.type -ne 'libraryItem' -or -not $values.ContainsKey($name)) { continue }
+            $resolved = Resolve-OrchAssetLibraryItem $config ([string]$values[$name])
+            $values[$name] = $resolved.Folder
+            $values['item'] = $resolved.Folder
+        }
+    }
     return $values
 }
 

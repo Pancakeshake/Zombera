@@ -297,6 +297,129 @@
       "slotChecks": [
         "AgentScripts/CheckHumanoidRetopo.cs (isValid=True isHuman=True) and AgentScripts/AnimDeformCheck.cs"
       ]
+    },
+    "kit-fence": {
+      "owner": "scripts/blender/build_fence_kit.py",
+      "doc": "docs/agents/pipelines.md",
+      "kind": "blender",
+      "gate": "blender",
+      "run": [
+        "<blender>", "--background", "--factory-startup", "--python",
+        "scripts/blender/build_fence_kit.py", "--", "--out", "{item}"
+      ],
+      "params": {
+        "item": { "type": "libraryItem", "required": false, "pattern": "^[A-Za-z0-9_.\\\\/-]+$", "maxLength": 260, "default": "Condran_Kits\\fence-kit" }
+      },
+      "inputs": [ "the asset library item folder" ],
+      "outputs": [ "{item}" ],
+      "neverDo": [
+        "write into Models or Condran_Cleaned_Models",
+        "export to Unity from the build (use orch asset export)",
+        "run while another Blender is open"
+      ],
+      "check": [
+        { "kind": "marker", "file": "{item}\\kit-manifest.json", "markers": [ "pieces" ] }
+      ],
+      "slotChecks": []
+    },
+    "kit-fence-barbed": {
+      "owner": "scripts/blender/build_fence_barbed_kit.py",
+      "doc": "docs/agents/pipelines.md",
+      "kind": "blender",
+      "gate": "blender",
+      "run": [
+        "<blender>", "--background", "--factory-startup", "--python",
+        "scripts/blender/build_fence_barbed_kit.py", "--",
+        "--out", "{library}\\_build\\kits\\fence-barbed", "--publish", "{item}"
+      ],
+      "params": {
+        "item": { "type": "libraryItem", "required": false, "pattern": "^[A-Za-z0-9_.\\\\/-]+$", "maxLength": 260, "default": "Condran_Kits\\barbed-wire-kit" }
+      },
+      "inputs": [ "the asset library item folder", "the asset library build folder" ],
+      "outputs": [ "{item}" ],
+      "neverDo": [
+        "write into Models or Condran_Cleaned_Models",
+        "export to Unity from the build (use orch asset export)",
+        "run while another Blender is open"
+      ],
+      "check": [
+        { "kind": "marker", "file": "{item}\\barbed-manifest.json", "markers": [ "pieces" ] }
+      ],
+      "slotChecks": []
+    },
+    "kit-wall-rail": {
+      "owner": "scripts/blender/build_wall_rail_kit.py",
+      "doc": "docs/agents/pipelines.md",
+      "kind": "blender",
+      "gate": "blender",
+      "run": [
+        "<blender>", "--background", "--factory-startup", "--python",
+        "scripts/blender/build_wall_rail_kit.py", "--", "--out", "{item}"
+      ],
+      "params": {
+        "item": { "type": "libraryItem", "required": false, "pattern": "^[A-Za-z0-9_.\\\\/-]+$", "maxLength": 260, "default": "Condran_Kits\\wall-rail-kit" }
+      },
+      "inputs": [ "the asset library item folder" ],
+      "outputs": [ "{item}" ],
+      "neverDo": [
+        "write into Models or Condran_Cleaned_Models",
+        "export to Unity from the build (use orch asset export)",
+        "run while another Blender is open"
+      ],
+      "check": [
+        { "kind": "marker", "file": "{item}\\kit-manifest.json", "markers": [ "pieces" ] }
+      ],
+      "slotChecks": []
+    },
+    "kit-arch3": {
+      "owner": "scripts/blender/build_arch_kit3.py",
+      "doc": "docs/agents/pipelines.md",
+      "kind": "blender",
+      "gate": "blender",
+      "run": [
+        "<blender>", "--background", "--factory-startup", "--python",
+        "scripts/blender/build_arch_kit3.py", "--", "--out", "{item}"
+      ],
+      "params": {
+        "item": { "type": "libraryItem", "required": false, "pattern": "^[A-Za-z0-9_.\\\\/-]+$", "maxLength": 260, "default": "Condran_Kits\\arch-kit-3m" }
+      },
+      "inputs": [ "the asset library item folder" ],
+      "outputs": [ "{item}" ],
+      "neverDo": [
+        "write into Models or Condran_Cleaned_Models",
+        "export to Unity from the build (use orch asset export)",
+        "run while another Blender is open"
+      ],
+      "check": [
+        { "kind": "marker", "file": "{item}\\kit-manifest.json", "markers": [ "pieces" ] }
+      ],
+      "slotChecks": []
+    },
+    "vehicle": {
+      "owner": "scripts/blender/run_car_pipeline.ps1",
+      "doc": "docs/agents/pipelines.md",
+      "kind": "blender",
+      "gate": "blender",
+      "run": [
+        "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+        "scripts/blender/run_car_pipeline.ps1", "-Only", "{car}",
+        "-OutDir", "{library}\\_build\\vehicles\\{car}", "-ExportDir", "{item}"
+      ],
+      "params": {
+        "car": { "type": "string", "required": true, "pattern": "^[A-Za-z0-9_-]{1,40}$", "maxLength": 40 },
+        "item": { "type": "libraryItem", "required": true, "pattern": "^[A-Za-z0-9_.\\\\/-]+$", "maxLength": 260 }
+      },
+      "inputs": [ "Master_with_UMA.blend (read-only)" ],
+      "outputs": [ "{item}" ],
+      "neverDo": [
+        "write into Models or Condran_Cleaned_Models",
+        "export to Unity from the build (use orch asset export)",
+        "run while another Blender is open"
+      ],
+      "check": [
+        { "kind": "file-glob", "file": "{item}\\*.fbx" }
+      ],
+      "slotChecks": []
     }
   }
 }

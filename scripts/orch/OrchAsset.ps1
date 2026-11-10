@@ -1,7 +1,10 @@
-# OrchAsset.ps1 - the asset pipeline catalog, list and on-disk checks.
+# OrchAsset.ps1 - the asset pipeline catalog, list, on-disk checks, library ready and Unity export.
 # Windows PowerShell 5.1 only. It wraps existing entry commands; it never runs a pipeline itself.
 
 . (Join-Path $PSScriptRoot 'OrchAssetRun.ps1')
+. (Join-Path $PSScriptRoot 'OrchAssetCheck.ps1')
+. (Join-Path $PSScriptRoot 'OrchAssetLibrary.ps1')
+. (Join-Path $PSScriptRoot 'OrchAssetExport.ps1')
 
 if (-not (Test-Path function:New-OrchOutput)) {
     function New-OrchOutput { param($Text, $Data) return [pscustomobject]@{ Text = $Text; Data = $Data } }
@@ -16,6 +19,7 @@ function Import-OrchAssetDependencies {
         @{ File = 'OrchGateCommands.ps1'; Probe = '' }
         @{ File = 'OrchRecipeGate.ps1'; Probe = '' }
         @{ File = 'OrchRecipeProcess.ps1'; Probe = '' }
+        @{ File = '..\agents\OwnedOutputGuard.ps1'; Probe = 'Get-OwnedOutputPathProblem' }
     )
     $functionNames = New-Object 'System.Collections.Generic.List[string]'
     foreach ($dep in $deps) {
@@ -42,7 +46,8 @@ function Import-OrchAssetDependencies {
     $script:OrchAssetDepsLoaded = $true
 }
 
-$script:OrchAssetTypes = @('prop', 'garment', 'house', 'world', 'anim', 'weapon', 'zombie')
+$script:OrchAssetTypes = @('prop', 'garment', 'house', 'world', 'anim', 'weapon', 'zombie',
+    'kit-fence', 'kit-fence-barbed', 'kit-wall-rail', 'kit-arch3', 'vehicle')
 
 function Test-OrchAssetField {
     param($Object, [string] $Name)
@@ -61,7 +66,9 @@ function Assert-OrchAssetCatalog {
     }
     if (-not (Test-OrchAssetField $Catalog 'types')) { Throw-Orch 1 'asset catalog has no types table' }
     $names = @($Catalog.types.PSObject.Properties.Name)
-    if ($names.Count -ne $script:OrchAssetTypes.Count) { Throw-Orch 1 'asset catalog does not have exactly seven types' }
+    if ($names.Count -ne $script:OrchAssetTypes.Count) {
+        Throw-Orch 1 "asset catalog does not have exactly $($script:OrchAssetTypes.Count) types"
+    }
     foreach ($type in $script:OrchAssetTypes) {
         if ($names -notcontains $type) { Throw-Orch 1 "asset catalog is missing type $type" }
         $entry = $Catalog.types.$type
@@ -81,7 +88,7 @@ function Assert-OrchAssetCatalog {
             }
         }
         foreach ($check in @($entry.check)) {
-            if ([string]$check.kind -notin @('kv', 'json-all', 'json-map-all', 'marker')) {
+            if ([string]$check.kind -notin @('kv', 'json-all', 'json-map-all', 'marker', 'file-glob')) {
                 Throw-Orch 1 "asset catalog type $type has an unknown check kind"
             }
             if ([string]::IsNullOrWhiteSpace([string]$check.file)) { Throw-Orch 1 "asset catalog type $type check has no file" }
@@ -100,7 +107,7 @@ function Read-OrchAssetCatalog {
 
 function Get-OrchAssetEntry {
     param($Catalog, [string] $Type)
-    if ([string]::IsNullOrWhiteSpace($Type)) { Throw-Orch 3 'usage: orch asset <type> <list|run|check>' }
+    if ([string]::IsNullOrWhiteSpace($Type)) { Throw-Orch 3 'usage: orch asset <type> <list|run|check> | ready | export' }
     if ($script:OrchAssetTypes -notcontains $Type) { Throw-Orch 3 "usage: unknown asset type '$Type'" }
     return $Catalog.types.$Type
 }
@@ -187,6 +194,7 @@ function ConvertTo-OrchAssetCheckText {
     if ($kind -eq 'kv') { return "kv $file jobLike=$([string]$Check.jobLike)" }
     if ($kind -eq 'json-all') { return "json-all $file $($Check.field)=$($Check.value)" }
     if ($kind -eq 'json-map-all') { return "json-map-all $file $($Check.field)=$($Check.value)" }
+    if ($kind -eq 'file-glob') { return "file-glob $file" }
     $markers = @($Check.markers)
     return "marker $file markers=$($markers -join ',')"
 }
@@ -257,153 +265,6 @@ function Get-OrchAssetLastRunStdout {
     return $null
 }
 
-function Resolve-OrchAssetCheckFile {
-    param([string] $Pattern, [string] $RepoRoot, [string] $Type, [hashtable] $Values)
-    if ($Pattern -eq '{lastRunStdout}') { return (Get-OrchAssetLastRunStdout $RepoRoot $Type) }
-    $relative = Expand-OrchAssetText $Pattern $Values
-    if ($relative -match '^[A-Za-z]:[\\/]') { return [IO.Path]::GetFullPath($relative) }
-    return (Join-Path $RepoRoot ($relative -replace '/', '\'))
-}
-
-function New-OrchAssetCheckResult {
-    param([string] $Name, [bool] $Ok, [string] $Detail, [string] $File, [string] $Age)
-    return [ordered]@{ name = $Name; ok = [bool]$Ok; detail = [string]$Detail; file = [string]$File; age = [string]$Age }
-}
-
-function Test-OrchAssetKvCheck {
-    param($Check, [string] $File, [string] $Age)
-    $text = [IO.File]::ReadAllText($File)
-    $values = @{}
-    foreach ($line in @($text -split "`r?`n")) {
-        if ($line.Trim() -eq '--- details ---') { break }
-        $at = $line.IndexOf('=')
-        if ($at -lt 1) { continue }
-        $values[$line.Substring(0, $at).Trim()] = $line.Substring($at + 1).Trim()
-    }
-    $failures = @()
-    foreach ($name in @($Check.expect.PSObject.Properties.Name)) {
-        $want = [string]$Check.expect.$name
-        if (-not $values.ContainsKey($name)) { $failures += "$name missing"; continue }
-        if ([string]$values[$name] -cne $want) { $failures += "$name=$($values[$name]) want $want" }
-    }
-    if ([string]$Check.jobLike) {
-        $job = if ($values.ContainsKey('job')) { [string]$values['job'] } else { '' }
-        if ($job.IndexOf([string]$Check.jobLike, [StringComparison]::OrdinalIgnoreCase) -lt 0) { $failures += "job does not contain $($Check.jobLike)" }
-    }
-    foreach ($detail in @($Check.detailsContains)) {
-        if (-not $text.Contains([string]$detail)) { $failures += "details missing $detail" }
-    }
-    return (New-OrchAssetCheckResult 'kv' ($failures.Count -eq 0) ($failures -join '; ') $File $Age)
-}
-
-function Test-OrchAssetJsonAllCheck {
-    param($Check, [string] $File, [string] $Age)
-    $text = [IO.File]::ReadAllText($File)
-    if (-not $text.TrimStart().StartsWith('[')) { return (New-OrchAssetCheckResult 'json-all' $false 'root is not a JSON array' $File $Age) }
-    try { $parsed = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { return (New-OrchAssetCheckResult 'json-all' $false 'invalid JSON' $File $Age) }
-    $items = @($parsed)
-    if ($items.Count -eq 0) { return (New-OrchAssetCheckResult 'json-all' $false 'empty array' $File $Age) }
-    $failed = @()
-    for ($i = 0; $i -lt $items.Count; $i++) {
-        if (-not (Test-OrchAssetFieldEquals $items[$i] $Check.field $Check.value)) { $failed += "[$i] $($Check.field)" }
-    }
-    return (New-OrchAssetCheckResult 'json-all' ($failed.Count -eq 0) (($failed -join ', ') + $(if ($failed.Count -gt 0) { ' mismatch' } else { '' })) $File $Age)
-}
-
-function Test-OrchAssetFieldEquals {
-    param($Object, [string] $Field, $Expected)
-    if ($null -eq $Object) { return $false }
-    $property = $Object.PSObject.Properties[$Field]
-    if ($null -eq $property) { return $false }
-    if ($Expected -is [bool]) { return ([bool]$property.Value -eq [bool]$Expected) }
-    if ($Expected -is [int] -or $Expected -is [long]) { return ([string]$property.Value -ceq [string]$Expected) }
-    return ([string]$property.Value -ceq [string]$Expected)
-}
-
-function Test-OrchAssetJsonMapAllCheck {
-    param($Check, [string] $File, [string] $Age, [string] $Select)
-    $text = [IO.File]::ReadAllText($File)
-    if (-not $text.TrimStart().StartsWith('{')) { return (New-OrchAssetCheckResult 'json-map-all' $false 'root is not a JSON object' $File $Age) }
-    try { $parsed = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { return (New-OrchAssetCheckResult 'json-map-all' $false 'invalid JSON' $File $Age) }
-    $properties = @($parsed.PSObject.Properties)
-    if ($properties.Count -eq 0) { return (New-OrchAssetCheckResult 'json-map-all' $false 'empty object' $File $Age) }
-    $keys = @()
-    if ([string]::IsNullOrWhiteSpace($Select)) {
-        $keys = @($properties.Name)
-    } else {
-        $keys = @($Select -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-    }
-    $failed = @()
-    foreach ($key in $keys) {
-        $property = $parsed.PSObject.Properties[$key]
-        if ($null -eq $property) { $failed += "$key missing"; continue }
-        if (-not (Test-OrchAssetFieldEquals $property.Value $Check.field $Check.value)) { $failed += "$key.$($Check.field)" }
-        foreach ($also in @($Check.also)) {
-            if (-not (Test-OrchAssetFieldEquals $property.Value $also.field $also.value)) { $failed += "$key.$($also.field)" }
-        }
-    }
-    return (New-OrchAssetCheckResult 'json-map-all' ($failed.Count -eq 0) (($failed -join ', ') + $(if ($failed.Count -gt 0) { ' mismatch' } else { '' })) $File $Age)
-}
-
-function Test-OrchAssetMarkerCheck {
-    param($Check, [string] $File, [string] $Age)
-    $text = [IO.File]::ReadAllText($File)
-    $markers = @($Check.markers | Where-Object { $null -ne $_ })
-    $missing = @($markers | Where-Object { -not $text.Contains([string]$_) })
-    if ($missing.Count -eq 0 -and $markers.Count -gt 0) {
-        return (New-OrchAssetCheckResult 'marker' $true '' $File $Age)
-    }
-    $alternatives = @($Check.alternatives | Where-Object { $null -ne $_ })
-    if ($alternatives.Count -gt 0) {
-        foreach ($alternative in $alternatives) {
-            if ($text.Contains([string]$alternative)) { return (New-OrchAssetCheckResult 'marker' $true "alternative $alternative" $File $Age) }
-        }
-    }
-    if ($markers.Count -eq 0) { return (New-OrchAssetCheckResult 'marker' $false 'no markers declared' $File $Age) }
-    return (New-OrchAssetCheckResult 'marker' $false ("missing " + ($missing -join ', ')) $File $Age)
-}
-
-function Invoke-OrchAssetSingleCheck {
-    param($Check, [string] $RepoRoot, [string] $Type, [hashtable] $Values)
-    $file = Resolve-OrchAssetCheckFile ([string]$Check.file) $RepoRoot $Type $Values
-    if ([string]::IsNullOrWhiteSpace($file) -or -not [IO.File]::Exists($file)) {
-        return (New-OrchAssetCheckResult ([string]$Check.kind) $false 'report file is missing' ([string]$file) 'missing')
-    }
-    $age = Get-OrchAssetAgeText $file
-    $select = ''
-    if ($Values.ContainsKey('select')) { $select = [string]$Values['select'] }
-    switch ([string]$Check.kind) {
-        'kv' { return (Test-OrchAssetKvCheck $Check $file $age) }
-        'json-all' { return (Test-OrchAssetJsonAllCheck $Check $file $age) }
-        'json-map-all' { return (Test-OrchAssetJsonMapAllCheck $Check $file $age $select) }
-        'marker' { return (Test-OrchAssetMarkerCheck $Check $file $age) }
-        default { return (New-OrchAssetCheckResult ([string]$Check.kind) $false 'unknown check kind' $file $age) }
-    }
-}
-
-function Invoke-OrchAssetCheck {
-    param($Entry, [string] $Type, [string] $RepoRoot, [hashtable] $Values)
-    $checks = @($Entry.check)
-    $slotChecks = @($Entry.slotChecks | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
-    $results = New-Object System.Collections.ArrayList
-    $lines = @()
-    foreach ($check in $checks) {
-        $result = Invoke-OrchAssetSingleCheck $check $RepoRoot $Type $Values
-        [void]$results.Add($result)
-        $status = if ($result.ok) { 'pass' } else { 'fail' }
-        $lines += "check=$($result.name) status=$status file=$($result.file) age=$($result.age) $($result.detail)".Trim()
-    }
-    foreach ($slotCheck in $slotChecks) { $lines += "needs-slot: $slotCheck" }
-    $failed = @($results | Where-Object { -not $_.ok })
-    $exit = if ($failed.Count -gt 0) { 1 } elseif ($results.Count -eq 0 -and $slotChecks.Count -gt 0) { 2 } elseif ($results.Count -eq 0) { 1 } else { 0 }
-    if ($results.Count -eq 0 -and $slotChecks.Count -eq 0) { $lines += 'check=fail status=fail reason=no check declared' }
-    $data = [ordered]@{
-        schema = 'orch.asset.check/1'; type = $Type; ok = ($failed.Count -eq 0 -and $results.Count -gt 0)
-        needsSlot = ($results.Count -eq 0 -and $slotChecks.Count -gt 0); checks = @($results); slotChecks = @($slotChecks); exit = $exit
-    }
-    return (New-OrchOutput $lines $data)
-}
-
 function ConvertTo-OrchAssetParsed {
     param([string[]] $Tokens)
     $parsed = [ordered]@{
@@ -458,6 +319,9 @@ function ConvertTo-OrchAssetParsed {
 function Invoke-OrchAssetCommand {
     param([string] $Verb, [string[]] $Tokens, [string] $Root)
     Import-OrchAssetDependencies
+    if ($Verb -eq 'export' -or $Verb -eq 'ready') {
+        return (Invoke-OrchAssetLibraryCommand $Verb $Tokens $Root)
+    }
     $catalog = Read-OrchAssetCatalog
     if ($Verb -eq 'list') {
         foreach ($token in @($Tokens)) { if ($token -ine '-Json') { Throw-Orch 3 'usage: orch asset list' } }
@@ -467,7 +331,7 @@ function Invoke-OrchAssetCommand {
     }
     $entry = Get-OrchAssetEntry $catalog $Verb
     if (@($Tokens).Count -eq 0 -or ([string]$Tokens[0]).StartsWith('-')) {
-        Throw-Orch 3 'usage: orch asset <type> <list|run|check> [-Slot <id>] [-Param k=v ...] [-Execute]'
+        Throw-Orch 3 'usage: orch asset <type> <list|run|check> | ready | export [-Slot <id>] [-Param k=v ...] [-Execute]'
     }
     $action = ([string]$Tokens[0]).ToLowerInvariant()
     $actionTokens = @()

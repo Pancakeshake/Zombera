@@ -95,14 +95,14 @@ function Invoke-OrchAssetCli([string[]] $Arguments, [hashtable] $Environment = @
 
 Write-Host '1: catalog, fields, eval files and parallelism'
 $catalog = Read-OrchAssetCatalog
-Check 'catalog has exactly seven types' (@($catalog.types.PSObject.Properties.Name).Count -eq 7) "count=$(@($catalog.types.PSObject.Properties.Name).Count)"
-foreach ($type in @('prop', 'garment', 'house', 'world', 'anim', 'weapon', 'zombie')) {
+Check 'catalog has exactly twelve types' (@($catalog.types.PSObject.Properties.Name).Count -eq 12) "count=$(@($catalog.types.PSObject.Properties.Name).Count)"
+foreach ($type in @('prop', 'garment', 'house', 'world', 'anim', 'weapon', 'zombie', 'kit-fence', 'kit-fence-barbed', 'kit-wall-rail', 'kit-arch3', 'vehicle')) {
     $entry = $catalog.types.$type
     foreach ($field in @('owner', 'doc', 'kind', 'gate', 'run', 'check', 'params', 'inputs', 'outputs', 'neverDo')) {
         Check "$type has $field" (Test-OrchAssetField $entry $field) ''
     }
     Check "$type declares a check kind" (@($entry.check).Count -gt 0) ''
-    foreach ($check in @($entry.check)) { Check "$type check kind is known" ([string]$check.kind -in @('kv', 'json-all', 'json-map-all', 'marker')) ([string]$check.kind) }
+    foreach ($check in @($entry.check)) { Check "$type check kind is known" ([string]$check.kind -in @('kv', 'json-all', 'json-map-all', 'marker', 'file-glob')) ([string]$check.kind) }
 }
 Check 'anim is explicitly not wired' ($null -eq $catalog.types.anim.run -and $catalog.types.anim.notWired) ''
 $evalDir = Join-Path $labRoot 'scripts\orch\recipes\asset-evals'
@@ -124,8 +124,8 @@ foreach ($type in @('prop', 'garment')) {
 Write-Host '2: list starts no process'
 Remove-Item -LiteralPath (Join-Path $runRoot 'fake-argv.txt') -ErrorAction SilentlyContinue
 $r = Invoke-OrchAssetCli @('asset', 'list')
-Check 'asset list exits 0 and prints seven types' ($r.exit -eq 0 -and @($r.out -split "`n" | Where-Object { $_ -match '^type=' }).Count -eq 7) "exit=$($r.exit) $($r.out)"
-foreach ($type in @('prop', 'garment', 'house', 'world', 'anim', 'weapon', 'zombie')) {
+Check 'asset list exits 0 and prints twelve types' ($r.exit -eq 0 -and @($r.out -split "`n" | Where-Object { $_ -match '^type=' }).Count -eq 12) "exit=$($r.exit) $($r.out)"
+foreach ($type in @('prop', 'garment', 'house', 'world', 'anim', 'weapon', 'zombie', 'kit-fence', 'kit-fence-barbed', 'kit-wall-rail', 'kit-arch3', 'vehicle')) {
     $r = Invoke-OrchAssetCli @('asset', $type, 'list')
     Check "$type list exits 0" ($r.exit -eq 0) "exit=$($r.exit) $($r.out)"
     Check "$type list prints owner, command and check" ($r.out -match 'owner:' -and $r.out -match 'command:' -and $r.out -match 'check:') $r.out
@@ -226,6 +226,9 @@ $null = New-Item -ItemType Directory -Path $depsRoot -Force
 try {
     Copy-Item -LiteralPath (Join-Path $labRoot 'scripts\orch\OrchAsset.ps1') -Destination $depsRoot
     Copy-Item -LiteralPath (Join-Path $labRoot 'scripts\orch\OrchAssetRun.ps1') -Destination $depsRoot
+    Copy-Item -LiteralPath (Join-Path $labRoot 'scripts\orch\OrchAssetCheck.ps1') -Destination $depsRoot
+    Copy-Item -LiteralPath (Join-Path $labRoot 'scripts\orch\OrchAssetLibrary.ps1') -Destination $depsRoot
+    Copy-Item -LiteralPath (Join-Path $labRoot 'scripts\orch\OrchAssetExport.ps1') -Destination $depsRoot
     $depsRecipes = Join-Path $depsRoot 'recipes'
     $null = New-Item -ItemType Directory -Path $depsRecipes -Force
     Copy-Item -LiteralPath (Join-Path $labRoot 'scripts\orch\recipes\assets.json') -Destination $depsRecipes

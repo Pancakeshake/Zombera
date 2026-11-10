@@ -86,7 +86,7 @@ try {
         } elseif ($t -ieq '-Actor') {
             if ($i + 1 -ge $tokens.Count) { Throw-Orch 3 'usage: -Actor needs a value' }
             $i++; $actor = $tokens[$i]
-        } elseif ($t -ieq '-Offline' -or $t -ieq '-NoDirtyAssets' -or $t -ieq '-AllowUnproven' -or $t -ieq '-All' -or $t -ieq '-Html' -or $t -ieq '-Stop' -or $t -ieq '-Urgent') {
+        } elseif ($t -ieq '-Offline' -or $t -ieq '-NoDirtyAssets' -or $t -ieq '-AllowUnproven' -or $t -ieq '-All' -or $t -ieq '-Html' -or $t -ieq '-Stop' -or $t -ieq '-Urgent' -or $t -ieq '-Execute' -or $t -ieq '-Clear') {
             # Value-less flags: keep them for the command parser, don't eat the next token.
             # -Html and -Stop must not swallow a following -StateRoot.
             $rest.Add($t)

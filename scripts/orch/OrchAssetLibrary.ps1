@@ -1,0 +1,330 @@
+# OrchAssetLibrary.ps1 - asset library config, health, items, protected trees, source map and ready marker.
+# Function definitions only: dot-sourcing it loads no other file and touches no disk.
+
+function Get-OrchAssetLibraryConfigPath {
+    $override = [Environment]::GetEnvironmentVariable('CONDRAN_ASSETS_LIBRARY_CONFIG', 'Process')
+    if (-not [string]::IsNullOrWhiteSpace($override)) { return [IO.Path]::GetFullPath($override) }
+    return (Join-Path $PSScriptRoot 'recipes\asset-library.json')
+}
+
+function ConvertTo-OrchAssetLibraryPath {
+    param([string] $Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return '' }
+    return ([IO.Path]::GetFullPath($Path.Replace('/', '\'))).TrimEnd('\')
+}
+
+function Resolve-OrchAssetLibraryChild {
+    param([string] $Root, [string] $Child)
+    $value = ([string]$Child).Replace('/', '\')
+    if ([IO.Path]::IsPathRooted($value)) { return (ConvertTo-OrchAssetLibraryPath $value) }
+    return (ConvertTo-OrchAssetLibraryPath (Join-Path $Root $value))
+}
+
+function Read-OrchAssetLibraryFile {
+    $path = Get-OrchAssetLibraryConfigPath
+    if (-not [IO.File]::Exists($path)) { Throw-Orch 1 "asset library config not found: $path" }
+    try { $raw = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path)) -ErrorAction Stop }
+    catch { Throw-Orch 1 "asset library config is invalid JSON: $path" }
+    if ([string]$raw.schema -cne 'orch.asset.library/1') { Throw-Orch 1 "asset library config is not orch.asset.library/1: $path" }
+    foreach ($name in @('root', 'itemTrees', 'build', 'sourceMap', 'mapColumns', 'protectedTrees')) {
+        if ($null -eq $raw.PSObject.Properties[$name]) { Throw-Orch 1 "asset library config has no $name`: $path" }
+    }
+    foreach ($name in @('build', 'sourceMap')) {
+        if ([string]::IsNullOrWhiteSpace([string]$raw.$name)) { Throw-Orch 1 "asset library config has an empty $name`: $path" }
+    }
+    if (@($raw.itemTrees | Where-Object { $_ }).Count -eq 0) { Throw-Orch 1 "asset library config has no itemTrees: $path" }
+    foreach ($role in @('library', 'unity', 'guid', 'sha256', 'status')) {
+        if ([string]::IsNullOrWhiteSpace([string]$raw.mapColumns.$role)) { Throw-Orch 1 "asset library mapColumns has no $role`: $path" }
+    }
+    return [pscustomobject]@{ Path = $path; Raw = $raw }
+}
+
+function Get-OrchAssetLibraryRoot {
+    param($Raw)
+    $override = [Environment]::GetEnvironmentVariable('CONDRAN_ASSETS_ROOT', 'Process')
+    $value = if (-not [string]::IsNullOrWhiteSpace($override)) { $override } else { [string]$Raw.root }
+    if ([string]::IsNullOrWhiteSpace($value)) {
+        Throw-Orch 3 'asset library root not set (asset-library.json root or CONDRAN_ASSETS_ROOT)'
+    }
+    $root = ConvertTo-OrchAssetLibraryPath $value
+    if (-not [IO.Directory]::Exists($root)) { Throw-Orch 1 "asset library root unreachable: $root" }
+    try { $null = @(Get-ChildItem -LiteralPath $root -Force -ErrorAction Stop | Select-Object -First 1) }
+    catch { Throw-Orch 1 "asset library root unreachable: $root" }
+    return $root
+}
+
+function Get-OrchAssetLibraryProtectedTree {
+    param($Config, [string] $Path)
+    $full = ConvertTo-OrchAssetLibraryPath $Path
+    foreach ($tree in @($Config.ProtectedTrees)) {
+        if (Test-OrchRecipeUnder $full $tree) { return [string]$tree }
+    }
+    return ''
+}
+
+function Assert-OrchAssetLibraryNotProtected {
+    param($Config, [string] $Path, [string] $What)
+    $tree = Get-OrchAssetLibraryProtectedTree $Config $Path
+    if ($tree) { Throw-Orch 3 "$What is inside protected tree $tree" }
+}
+
+function Assert-OrchAssetLibraryConfigPaths {
+    param($Config)
+    foreach ($tree in @($Config.ItemTrees)) {
+        Assert-OrchAssetLibraryNotProtected $Config $tree.Path "itemTrees entry '$($tree.Name)'"
+        if (Test-OrchRecipeUnder $tree.Path $Config.Build) {
+            Throw-Orch 3 "itemTrees entry '$($tree.Name)' is inside the build folder $($Config.Build)"
+        }
+    }
+    Assert-OrchAssetLibraryNotProtected $Config $Config.Build 'build'
+}
+
+function Get-OrchAssetLibraryConfig {
+    $file = Read-OrchAssetLibraryFile
+    $root = Get-OrchAssetLibraryRoot $file.Raw
+    $protected = @()
+    foreach ($pattern in @($file.Raw.protectedTrees)) {
+        if ([string]::IsNullOrWhiteSpace([string]$pattern)) { continue }
+        $protected += ConvertTo-OrchAssetLibraryPath (([string]$pattern).Replace('{root}', $root))
+    }
+    $itemTrees = @()
+    foreach ($tree in @($file.Raw.itemTrees)) {
+        if ([string]::IsNullOrWhiteSpace([string]$tree)) { Throw-Orch 1 "asset library itemTrees has an empty entry: $($file.Path)" }
+        $name = ([string]$tree).Replace('/', '\').Trim('\')
+        if ([IO.Path]::IsPathRooted($name) -or $name.Contains(':') -or
+            @($name -split '\\' | Where-Object { $_ -eq '..' }).Count -gt 0) {
+            Throw-Orch 1 "asset library itemTrees entry must be relative to root: $tree"
+        }
+        $path = ConvertTo-OrchAssetLibraryPath (Join-Path $root $name)
+        if (-not (Test-OrchRecipeUnder $path $root)) {
+            Throw-Orch 1 "asset library itemTrees entry leaves the root: $tree"
+        }
+        $itemTrees += [pscustomobject]@{ Name = $name; Path = $path }
+    }
+    $ignore = @('ready.json')
+    if ($null -ne $file.Raw.PSObject.Properties['exportIgnore']) {
+        $ignore = @($file.Raw.exportIgnore | ForEach-Object { [string]$_ } | Where-Object { $_ })
+        if ($ignore.Count -eq 0) { $ignore = @('ready.json') }
+    }
+    $config = [pscustomobject]@{
+        Path = $file.Path; Root = $root; ItemTrees = @($itemTrees)
+        Build = (Resolve-OrchAssetLibraryChild $root ([string]$file.Raw.build))
+        SourceMap = (Resolve-OrchAssetLibraryChild $root ([string]$file.Raw.sourceMap))
+        MapColumns = $file.Raw.mapColumns
+        ProtectedTrees = @($protected)
+        ExportIgnore = @($ignore)
+    }
+    Assert-OrchAssetLibraryConfigPaths $config
+    return $config
+}
+
+function Resolve-OrchAssetLibraryItem {
+    param($Config, [string] $Item)
+    if ([string]::IsNullOrWhiteSpace($Item)) { Throw-Orch 3 'asset library item is empty' }
+    if (Test-OrchRecipeControlChars $Item) { Throw-Orch 3 'asset library item contains control characters' }
+    if ([IO.Path]::IsPathRooted($Item)) { Throw-Orch 3 "asset library item must be relative: $Item" }
+    if ($Item.Contains(':')) { Throw-Orch 3 "asset library item must not contain ':': $Item" }
+    $segments = @($Item.Replace('/', '\') -split '\\')
+    foreach ($segment in $segments) {
+        if ($segment -eq '..') { Throw-Orch 3 "asset library item must not contain ..: $Item" }
+    }
+    $name = (@($segments | Where-Object { $_ -and $_ -ne '.' }) -join '\')
+    if ([string]::IsNullOrWhiteSpace($name)) { Throw-Orch 3 'asset library item is empty' }
+    $first = @($name -split '\\')[0]
+    $tree = @($Config.ItemTrees | Where-Object { $_.Name -ieq $first } | Select-Object -First 1)
+    if ($tree.Count -eq 0) {
+        $allowed = (@($Config.ItemTrees | ForEach-Object { $_.Name }) -join ', ')
+        Throw-Orch 3 "asset library item must start with one of: $allowed"
+    }
+    $folder = ConvertTo-OrchAssetLibraryPath (Join-Path $Config.Root $name)
+    if (-not (Test-OrchRecipeUnder $folder $Config.Root)) {
+        Throw-Orch 3 "asset library item leaves the root: $Item"
+    }
+    Assert-OrchAssetLibraryNotProtected $Config $folder "asset library item '$Item'"
+    return [pscustomobject]@{ Name = $name.Replace('\', '/'); Folder = $folder }
+}
+
+function Get-OrchAssetFileSha256 {
+    param([string] $Path)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        try { return ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '').ToLowerInvariant() }
+        finally { $stream.Dispose() }
+    } finally { $sha.Dispose() }
+}
+
+function Test-OrchAssetExportIgnored {
+    param([string] $RelativePath, [string[]] $Patterns)
+    $leaf = Split-Path ([string]$RelativePath) -Leaf
+    foreach ($pattern in @($Patterns)) {
+        if ([string]::IsNullOrWhiteSpace($pattern)) { continue }
+        if ($leaf -like $pattern) { return $true }
+    }
+    return $false
+}
+
+function Get-OrchAssetLibraryItemFiles {
+    param([string] $Folder, [string[]] $Ignore = @(), [bool] $ExcludeReady = $true)
+    $files = New-Object System.Collections.ArrayList
+    foreach ($file in @(Get-ChildItem -LiteralPath $Folder -Recurse -File -Force -ErrorAction Stop | Sort-Object FullName)) {
+        $relative = $file.FullName.Substring($Folder.Length).TrimStart('\')
+        if ($ExcludeReady -and $relative -ieq 'ready.json') { continue }
+        if (Test-OrchAssetExportIgnored $relative $Ignore) { continue }
+        [void]$files.Add([pscustomobject]@{ Path = $file.FullName; Relative = $relative.Replace('\', '/') })
+    }
+    return @($files.ToArray())
+}
+
+function Get-OrchAssetReadyState {
+    param([string] $Folder, [string[]] $Ignore = @())
+    $marker = Join-Path $Folder 'ready.json'
+    if (-not [IO.File]::Exists($marker)) {
+        return [pscustomobject]@{ State = 'missing'; Marker = $marker; Declared = @{}; Reason = 'no ready.json' }
+    }
+    try { $parsed = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($marker)) -ErrorAction Stop }
+    catch { return [pscustomobject]@{ State = 'stale'; Marker = $marker; Declared = @{}; Reason = 'ready.json is invalid JSON' } }
+    if ([string]$parsed.schema -cne 'orch.asset.ready/1' -or -not [bool]$parsed.ready -or
+        $null -eq $parsed.PSObject.Properties['files']) {
+        return [pscustomobject]@{ State = 'stale'; Marker = $marker; Declared = @{}; Reason = 'ready.json is not orch.asset.ready/1' }
+    }
+    $declared = @{}
+    foreach ($property in @($parsed.files.PSObject.Properties)) { $declared[[string]$property.Name] = [string]$property.Value }
+    $current = @{}
+    foreach ($file in @(Get-OrchAssetLibraryItemFiles $Folder $Ignore $true)) {
+        $current[$file.Relative] = Get-OrchAssetFileSha256 $file.Path
+    }
+    $reason = ''
+    if ($current.Count -ne $declared.Count) { $reason = 'file set changed' }
+    if (-not $reason) {
+        foreach ($name in $current.Keys) {
+            if (-not $declared.ContainsKey($name)) { $reason = "file set changed: $name"; break }
+            if ([string]$declared[$name] -cne [string]$current[$name]) { $reason = "hash changed: $name"; break }
+        }
+    }
+    if (-not $reason) {
+        foreach ($name in $declared.Keys) { if (-not $current.ContainsKey($name)) { $reason = "file set changed: $name"; break } }
+    }
+    $state = if ($reason) { 'stale' } else { 'ready' }
+    return [pscustomobject]@{ State = $state; Marker = $marker; Declared = $declared; Reason = $reason }
+}
+
+function New-OrchAssetReadyMarker {
+    param($Config, [string] $Item, [string] $By, [bool] $Clear)
+    $resolved = Resolve-OrchAssetLibraryItem $Config $Item
+    if (-not [IO.Directory]::Exists($resolved.Folder)) { Throw-Orch 3 "asset library item does not exist: $Item" }
+    $marker = Join-Path $resolved.Folder 'ready.json'
+    if ($By -notmatch '^[A-Za-z0-9_. -]{1,64}$') {
+        Throw-Orch 3 'ready -By is required and must match ^[A-Za-z0-9_. -]{1,64}$'
+    }
+    if ($Clear) {
+        if ([IO.File]::Exists($marker)) { Remove-Item -LiteralPath $marker -Force }
+        return [pscustomobject]@{ Item = $resolved.Name; Folder = $resolved.Folder; Marker = $marker; Cleared = $true; Files = 0 }
+    }
+    $files = [ordered]@{}
+    foreach ($file in @(Get-OrchAssetLibraryItemFiles $resolved.Folder $Config.ExportIgnore $true)) {
+        $files[$file.Relative] = Get-OrchAssetFileSha256 $file.Path
+    }
+    if ($files.Count -eq 0) { Throw-Orch 3 "asset library item has no files: $Item" }
+    $record = [ordered]@{
+        schema = 'orch.asset.ready/1'; ready = $true; by = $By
+        at = (Format-OrchRecipeUtc (Get-OrchRecipeUtcNow)); files = $files
+    }
+    [IO.File]::WriteAllText($marker, ($record | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+    return [pscustomobject]@{ Item = $resolved.Name; Folder = $resolved.Folder; Marker = $marker; Cleared = $false; Files = $files.Count }
+}
+
+function New-OrchAssetSourceMapRow {
+    param($Config, [string] $Line, [int] $LineIndex, [hashtable] $Columns)
+    $fields = @($Line -split "`t")
+    $row = [pscustomobject]@{
+        Library = ''; LibraryKey = ''; Unity = ''; Guid = ''; Sha256 = ''; Status = ''
+        Valid = $false; Issue = ''; Line = ($LineIndex + 1)
+    }
+    $needed = 0
+    foreach ($role in @('library', 'unity', 'guid', 'sha256', 'status')) {
+        if ($Columns[$role] -gt $needed) { $needed = $Columns[$role] }
+    }
+    if ($fields.Count -le $needed) { $row.Issue = 'row has too few columns'; return $row }
+    $row.Library = [string]$fields[$Columns['library']]
+    $row.Unity = ([string]$fields[$Columns['unity']]).Replace('\', '/')
+    $row.Guid = [string]$fields[$Columns['guid']]
+    $row.Sha256 = [string]$fields[$Columns['sha256']]
+    $row.Status = ([string]$fields[$Columns['status']]).ToLowerInvariant()
+    if ([string]::IsNullOrWhiteSpace($row.Library)) { $row.Issue = 'library path is empty'; return $row }
+    if ([IO.Path]::IsPathRooted($row.Library) -or $row.Library.Contains(':') -or
+        @($row.Library.Replace('/', '\') -split '\\' | Where-Object { $_ -eq '..' }).Count -gt 0) {
+        $row.Issue = 'library path must be relative to root'; return $row
+    }
+    try { $row.LibraryKey = ConvertTo-OrchAssetLibraryPath (Join-Path $Config.Root $row.Library) }
+    catch { $row.Issue = 'library path is invalid'; return $row }
+    if (-not $row.Unity.StartsWith('Assets/', [StringComparison]::OrdinalIgnoreCase)) {
+        $row.Issue = 'unity path must start Assets/'; return $row
+    }
+    if (@($row.Unity -split '/' | Where-Object { $_ -eq '..' }).Count -gt 0) { $row.Issue = 'unity path contains ..'; return $row }
+    if ($row.Unity -match '(?i)\.meta$') { $row.Issue = 'unity path is a .meta'; return $row }
+    if ($row.Guid -cnotmatch '^[0-9a-f]{32}$') { $row.Issue = 'guid is not 32 lowercase hex'; return $row }
+    if ($row.Status -notin @('copied', 'existing')) { $row.Issue = 'status is not copied or existing'; return $row }
+    $row.Valid = $true
+    return $row
+}
+
+function Read-OrchAssetSourceMap {
+    param($Config)
+    $path = $Config.SourceMap
+    if (-not [IO.File]::Exists($path)) { Throw-Orch 1 "asset source map not found: $path" }
+    $lines = @([IO.File]::ReadAllLines($path))
+    if ($lines.Count -eq 0) { Throw-Orch 1 "asset source map is empty: $path" }
+    $header = @($lines[0] -split "`t")
+    $columns = @{}
+    foreach ($role in @('library', 'unity', 'guid', 'sha256', 'status')) {
+        $name = [string]$Config.MapColumns.$role
+        $at = [array]::IndexOf($header, $name)
+        if ($at -lt 0) { Throw-Orch 1 "asset source map has no '$name' column: $path" }
+        $columns[$role] = $at
+    }
+    $rows = New-Object System.Collections.ArrayList
+    $index = @{}
+    for ($i = 1; $i -lt $lines.Count; $i++) {
+        if ([string]::IsNullOrWhiteSpace($lines[$i])) { continue }
+        $row = New-OrchAssetSourceMapRow $Config $lines[$i] $i $columns
+        if ([string]::IsNullOrWhiteSpace($row.LibraryKey)) {
+            [void]$rows.Add($row)
+            continue
+        }
+        if ($index.ContainsKey($row.LibraryKey)) { $row.Valid = $false; $row.Issue = 'duplicate library row' }
+        $index[$row.LibraryKey] = $row
+        [void]$rows.Add($row)
+    }
+    return [pscustomobject]@{ Path = $path; Rows = @($rows.ToArray()); Index = $index }
+}
+
+function Get-OrchAssetSourceMapRow {
+    param($Map, [string] $LibraryPath)
+    $key = ConvertTo-OrchAssetLibraryPath $LibraryPath
+    if ($Map.Index.ContainsKey($key)) { return $Map.Index[$key] }
+    return $null
+}
+
+function Get-OrchAssetMetaGuid {
+    param([string] $Path)
+    if (-not [IO.File]::Exists($Path)) { return '' }
+    foreach ($line in @([IO.File]::ReadAllLines($Path))) {
+        $match = [regex]::Match($line, '^\s*guid:\s*([0-9a-fA-F]{32})\s*$')
+        if ($match.Success) { return $match.Groups[1].Value.ToLowerInvariant() }
+    }
+    return ''
+}
+
+function Test-OrchAssetLibraryEntry {
+    param($Entry)
+    foreach ($name in @($Entry.params.PSObject.Properties.Name | Where-Object { $_ })) {
+        if ([string]$Entry.params.$name.type -eq 'libraryItem') { return $true }
+    }
+    foreach ($token in @($Entry.run)) {
+        $texts = if ($token -is [string]) { @([string]$token) } else { @($token.args) }
+        foreach ($text in $texts) { if ([string]$text -match '\{(library|item)\}') { return $true } }
+    }
+    foreach ($check in @($Entry.check)) { if ([string]$check.file -match '\{(library|item)\}') { return $true } }
+    return $false
+}
