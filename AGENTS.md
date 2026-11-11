@@ -454,15 +454,8 @@ difference under ~1.5 s as noise.
 
 ### Deep play-test findings - moved to `docs/playtest-loop.md`
 
-The measured evidence behind the rules above — where the load time actually goes in the editor and in
-a built player, the GPU-vs-CPU frame question, and the hypotheses that were tested and **refuted by
-experiment** — now lives in [`docs/playtest-loop.md`](docs/playtest-loop.md). Read it before changing
-load time, frame time or allocation, and before claiming a performance win: it records what is
-already settled so you do not re-run a refuted experiment.
-
-The number that reframes optimisation work is in there: in a built player the load is one giant
-~10-15 s blocking frame, the CPU work that removed 400 ms hitches left the frame rate unmoved, and
-`gpuMs` (~24 ms of a ~29.5 ms frame) is the larger half while the main thread is not the limiter.
+Read [`docs/playtest-loop.md`](docs/playtest-loop.md) before changing load time, frame time or allocation, or
+claiming a performance win: it holds the measured evidence and the hypotheses already **refuted by experiment**.
 
 ### Running tests
 
