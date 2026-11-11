@@ -6,7 +6,8 @@
     "Assets/Editor",
     "Assets/Tests",
     "Assets/ai.meshy",
-    "scripts"
+    "scripts",
+    "AgentScripts"
   ],
 
   "_customOutput_comment": "REQUIRED KEY NAME. The writer also honours 'output', but the query engine (buildSigIndex) looks ONLY for 'customOutput'; without it, --query silently falls back to probing adapter paths and ranks AGENTS.md headings instead of source. Output is gitignored on purpose: this repo reads AGENTS.md directly and no longer ships .github/copilot-instructions.md.",
