@@ -242,8 +242,17 @@ ZombieController zombie = Instantiate(zombiePrefab);
 
 - Run up to 5 focused research tasks in parallel when reading many files.
 - Batch multiple SEARCH/REPLACE edits to the same file in a single call.
+- **Batch look-ups: one call, not one per fact.** Every request re-reads the whole chat context, so five single
+  look-ups cost five contexts. Decide what the step needs — files, greps, `git status`/`diff`/`log`, run-dir summaries —
+  and send it together: several tool calls in one message, or one shell command joined with `;`. Measured 2026-11-11
+  over a week of chats: back-to-back single look-ups held ~29% of all Claude prompt tokens.
 
 ### Context Preservation
+
+- **A code question goes to SigMap first, in that same batch** — "where is X", "what is its signature", "which file
+  owns Y". Then read only the line range it names. It indexes the live `srcDirs` only: for a lab tree under
+  `A:\ZomberaTemp`, use it to find the file and read the lab copy; run output, logs, briefs and diffs are not in it.
+  Measured the same week: 8 SigMap queries against ~3,200 look-ups that named a `.cs` file.
 
 - **Use SigMap before a broad file search:** `sigmap ask "<question>"` / `sigmap --query "<topic>"`. Ties in score are
   unordered — use the `Sigs` column as tiebreaker. A missing file usually means the index, not the file (`srcDirs`,
