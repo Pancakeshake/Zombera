@@ -250,7 +250,9 @@ ZombieController zombie = Instantiate(zombiePrefab);
 ### Context Preservation
 
 - **A code question goes to SigMap first, in that same batch** — "where is X", "what is its signature", "which file
-  owns Y". Then read only the line range it names. It indexes the live `srcDirs` only: for a lab tree under
+  owns Y". Use `sigmap --query "<topic>"`: it prints the signatures to stdout and writes nothing, where `sigmap ask`
+  writes one shared `.context/query-context.md` that costs a second read and that another chat can overwrite.
+  Then read only the line range it names. It indexes the live `srcDirs` only: for a lab tree under
   `A:\ZomberaTemp`, use it to find the file and read the lab copy; run output, logs, briefs and diffs are not in it.
   Measured the same week: 8 SigMap queries against ~3,200 look-ups that named a `.cs` file.
 
