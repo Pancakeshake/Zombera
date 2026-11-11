@@ -16,6 +16,10 @@
         `git add -A` after it, and the exact diff between them. The lab's own .git, if any, is
         never touched, and the bridge's evidence folder is left out.
 
+    Test-LabTreeOver
+        True as soon as the lab holds more than N files, so the default baseline can be skipped
+        without walking a large lab. Stops at the first over-limit file.
+
     Limits: a file over 64 MB is compared by size and write time only. A path that is dirty before
     and after with the same size, write time and hash counts as unchanged. Who made a change is not
     known here; the batch splits by what its tasks' file tools named.
@@ -115,22 +119,60 @@ function Split-BatchChanges($Before, $After, $Named, [string[]] $Ignore = @()) {
     return $mine, $other
 }
 
+# True once the tree holds more than $Max files. A .git folder and the exclude folders (the
+# bridge's own run dir) are not counted, and the walk stops at the first over-limit file.
+function Test-LabTreeOver([string] $Lab, [int] $Max, [string[]] $Exclude = @()) {
+    $skip = @($Exclude | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') + '\' })
+    $stack = New-Object System.Collections.Stack
+    $stack.Push($Lab.TrimEnd('\'))
+    $count = 0
+    while ($stack.Count -gt 0) {
+        $dir = [string]$stack.Pop()
+        $entries = @()
+        try { $entries = @(Get-ChildItem -LiteralPath $dir -Force -ErrorAction Stop) } catch { continue }
+        foreach ($e in $entries) {
+            if (-not $e.PSIsContainer) {
+                if (++$count -gt $Max) { return $true }
+            }
+            elseif ($e.Name -ne '.git' -and -not ($e.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+                $full = $e.FullName.TrimEnd('\') + '\'
+                if (-not @($skip | Where-Object { $full.StartsWith($_, [System.StringComparison]::OrdinalIgnoreCase) }).Count) { $stack.Push($e.FullName) }
+            }
+        }
+    }
+    return $false
+}
+
 function Invoke-BaselineGit([string] $GitDir, [string] $Lab, [string[]] $GitArgs) {
     $ErrorActionPreference = 'Continue'
     $out = & git --git-dir=$GitDir --work-tree=$Lab -c core.autocrlf=false -c core.safecrlf=false -c user.name=bridge -c user.email=bridge@localhost @GitArgs 2>&1
     return @{ exit = $LASTEXITCODE; out = ($out | Out-String) }
 }
 
-# The bridge's own evidence folder, relative to the lab, is left out of both commits.
+# The bridge's own evidence folder, relative to the lab, is kept out of both commits by an
+# anchored line in the private repo's info/exclude. Naming it in the pathspec made git refuse
+# the add whenever the lab's own .gitignore also ignored it.
 function New-LabBaseline([string] $Lab, [string] $RunDir, [string] $EvidenceDir) {
     $t = Get-Date
     $gitDir = Join-Path $RunDir 'lab-baseline.git'
-    $exclude = ':(exclude)' + ((Resolve-Path $EvidenceDir).Path.Substring((Resolve-Path $Lab).Path.TrimEnd('\').Length).TrimStart('\') -replace '\\', '/')
-    $base = @{ gitDir = $gitDir; lab = $Lab; exclude = $exclude; ok = $false; seconds = 0; error = '' }
-    $steps = @(@('init', '-q'), @('add', '-A', '--', '.', $exclude), @('commit', '-q', '--allow-empty', '--no-verify', '-m', 'baseline'))
-    foreach ($s in $steps) {
-        $r = Invoke-BaselineGit $gitDir $Lab $s
-        if ($r.exit -ne 0) { $base.error = "git $($s[0]) failed: $($r.out.Trim())"; break }
+    $base = @{ gitDir = $gitDir; lab = $Lab; ok = $false; seconds = 0; error = '' }
+    $r = Invoke-BaselineGit $gitDir $Lab @('init', '-q')
+    if ($r.exit -ne 0) { $base.error = "git init failed: $($r.out.Trim())" }
+    else {
+        $labFull = (Resolve-Path $Lab).Path.TrimEnd('\')
+        $evidenceFull = (Resolve-Path $EvidenceDir).Path
+        if ($evidenceFull.StartsWith($labFull + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+            # shortcut: glob characters in an explicit -WorkDir name are not escaped; upgrade if one is ever used.
+            $rel = ($evidenceFull.Substring($labFull.Length + 1) -replace '\\', '/').TrimEnd('/')
+            if ($rel) {
+                $utf8 = New-Object System.Text.UTF8Encoding($false)
+                [System.IO.File]::WriteAllText((Join-Path $gitDir 'info\exclude'), "/$rel/`n", $utf8)
+            }
+        }
+        foreach ($s in @(@('add', '-A', '--', '.'), @('commit', '-q', '--allow-empty', '--no-verify', '-m', 'baseline'))) {
+            $r = Invoke-BaselineGit $gitDir $Lab $s
+            if ($r.exit -ne 0) { $base.error = "git $($s[0]) failed: $($r.out.Trim())"; break }
+        }
     }
     $base.ok = -not $base.error
     $base.seconds = [math]::Round(((Get-Date) - $t).TotalSeconds, 1)
@@ -141,7 +183,7 @@ function Get-LabChanges($Base, [string] $RunDir) {
     if (-not $Base.ok) { return [ordered]@{ ok = $false; error = $Base.error } }
     $t = Get-Date
     $diffFile = Join-Path $RunDir 'lab.diff'
-    $null = Invoke-BaselineGit $Base.gitDir $Base.lab @('add', '-A', '--', '.', $Base.exclude)
+    $null = Invoke-BaselineGit $Base.gitDir $Base.lab @('add', '-A', '--', '.')
     $names = Invoke-BaselineGit $Base.gitDir $Base.lab @('diff', '--cached', '--name-status', '--no-renames', 'HEAD')
     $null = Invoke-BaselineGit $Base.gitDir $Base.lab @('diff', '--cached', '--binary', '--no-renames', "--output=$diffFile", 'HEAD')
     $kinds = @{ A = 'added'; M = 'modified'; D = 'deleted'; T = 'modified' }

@@ -1,6 +1,7 @@
 # BridgeStyle.ps1 - prompt parts prepended to a DeepSeek brief.
-# Windows PowerShell 5.1 only. Read-only: it reads prompts/ponytail.md and calls
-# ctx\CtxPrompt.ps1, and never runs a command, writes a file or touches the store.
+# Windows PowerShell 5.1 only. Read-only: it reads prompts/ponytail.md,
+# prompts/batch.md and calls ctx\CtxPrompt.ps1, and never runs a command, writes a
+# file or touches the store.
 #
 # API:
 #   Get-BridgeSigmapQuestion -Text <brief>   first non-empty line, leading Markdown # stripped.
@@ -97,6 +98,15 @@ function Format-BridgeBrief {
         $blocks.Add("## Context tool (ctx)`n`n" + $ctxBlock.Trim())
         $parts.Add('ctx')
     }
+    # The batch rule rides with either part and with orch's own ponytail policy; it is not
+    # a style part, so the recorded Style values stay ponytail+ctx | ponytail | ctx | none.
+    if (($blocks.Count -gt 0 -or $orchPolicy) -and $Text.IndexOf('## Steps cost tokens', [StringComparison]::Ordinal) -lt 0) {
+        $batch = Read-BridgePromptFile (Join-Path $AgentsRoot 'prompts\batch.md')
+        if (-not [string]::IsNullOrWhiteSpace($batch)) {
+            $runChecks = [IO.Path]::GetFullPath((Join-Path $AgentsRoot 'Run-Checks.ps1'))
+            $blocks.Add("## Steps cost tokens`n`n" + $batch.Trim().Replace('{RUN_CHECKS}', $runChecks))
+        }
+    }
     if ($blocks.Count -eq 0) { return [pscustomobject]@{ Text = $Text; Style = 'none' } }
 
     $insert = ($blocks -join "`n`n")
@@ -109,7 +119,8 @@ function Format-BridgeBrief {
         $joined = $before + "`n`n" + $insert
         if ($after) { $joined += "`n`n" + $after }
     }
-    return [pscustomobject]@{ Text = $joined; Style = ($parts -join '+') }
+    $style = if ($parts.Count -eq 0) { 'none' } else { $parts -join '+' }
+    return [pscustomobject]@{ Text = $joined; Style = $style }
 }
 
 # SigMap is best-effort: a missing or failing lookup changes nothing but the recorded status.

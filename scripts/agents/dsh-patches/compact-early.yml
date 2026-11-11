@@ -1,0 +1,5 @@
+# Trigger compaction-basic at ~110,000 tokens and keep ~24,000 tokens verbatim.
+- id: compaction-basic
+  config:
+    thresholdRatio: 0.11
+    retainTokens: 24000

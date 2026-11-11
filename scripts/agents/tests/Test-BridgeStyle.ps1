@@ -7,9 +7,9 @@
     sigmap under this lab's test-state. No dsh, no real sigmap, no network. Exit 0 means all passed.
 
     Covered: vendored prompt (no front matter, no slash commands), parts in order after the scope
-    lock, insertion at the top without one, -NoStyle / ORCH_BRIDGE_STYLE=none / batch "style":"none",
-    default SigMap question, missing/failing SigMap carrying on as skipped, and -NoSigmap making no
-    sigmap call at all.
+    lock, insertion at the top without one, the batch-rule block and its no-duplicate rule,
+    -NoStyle / ORCH_BRIDGE_STYLE=none / batch "style":"none", default SigMap question,
+    missing/failing SigMap carrying on as skipped, and -NoSigmap making no sigmap call at all.
 #>
 [CmdletBinding()]
 param([string] $Only)
@@ -175,6 +175,7 @@ function Test-StyleOptOuts {
         Check "$($case.name): run ok" ($r.exit -eq 0 -and $r.record.ok) "exit=$($r.exit)"
         Check "$($case.name): no ponytail heading" (-not $task.Contains('## Working style (ponytail)')) ''
         Check "$($case.name): no ctx block" (-not $task.Contains('ctx-guidance:v1:begin')) ''
+        Check "$($case.name): no batch rule" (-not $task.Contains('## Steps cost tokens')) ''
         Check "$($case.name): task.txt records style=none" ($task -match 'style=none') ''
         Check "$($case.name): record style=none" ($r.record.style -eq 'none') "style=$($r.record.style)"
     }
@@ -199,7 +200,7 @@ function Test-StyleOptOuts {
         $taskPath = Join-Path $r.record.runDir 'task.txt'
         $task = if ([IO.File]::Exists($taskPath)) { [IO.File]::ReadAllText($taskPath) } else { '' }
         Check 'batch task.txt records style=none' ($task -match 'style=none') ''
-        Check 'batch task.txt has no ponytail or ctx part' (-not $task.Contains('## Working style (ponytail)') -and -not $task.Contains('ctx-guidance:v1:begin')) ''
+        Check 'batch task.txt has no ponytail, ctx or batch part' (-not $task.Contains('## Working style (ponytail)') -and -not $task.Contains('ctx-guidance:v1:begin') -and -not $task.Contains('## Steps cost tokens')) ''
     }
 }
 
@@ -252,6 +253,45 @@ function Test-OrchPonytailPolicy {
     Check 'ctx part present once' (([regex]::Matches($task, [regex]::Escape('## Context tool (ctx)'))).Count -eq 1 -and ([regex]::Matches($task, [regex]::Escape('ctx-guidance:v1:begin'))).Count -eq 1) ''
     Check 'record style=ctx' ($r.record.style -eq 'ctx') "style=$($r.record.style)"
     Check 'task.txt records style=ctx' ($task -match '<!-- bridge-style: style=ctx;') ''
+    Check 'batch rule present once with the policy' (([regex]::Matches($task, [regex]::Escape('## Steps cost tokens'))).Count -eq 1) ''
+    Check 'batch rule names the absolute Run-Checks.ps1' ($task.Contains((Join-Path $agents 'Run-Checks.ps1'))) ''
+}
+
+function Test-BatchRule {
+    Write-Host 'must-detect 12: the batch rule rides with the style parts, once'
+    $heading = [regex]::Escape('## Steps cost tokens')
+    $runChecks = [IO.Path]::GetFullPath((Join-Path $agents 'Run-Checks.ps1'))
+    $brief = "# Batch brief`r`n`r`n## Scope lock`r`n`r`nLab only.`r`n`r`n## Build`r`n`r`nDo the work.`r`n"
+    $r = Invoke-Brief 'batch-rule' $brief @('-NoSigmap')
+    if (-not $r.record) { Check 'batch run produced a record' $false $r.stderr; return }
+    $task = Get-TaskText $r
+    Check 'run ok' ($r.exit -eq 0 -and $r.record.ok) "exit=$($r.exit) $($r.stderr)"
+    Check 'batch rule present once' (([regex]::Matches($task, $heading)).Count -eq 1) ''
+    Check 'batch rule names the absolute Run-Checks.ps1' ($task.Contains($runChecks)) $runChecks
+    Check 'no {RUN_CHECKS} placeholder left' (-not $task.Contains('{RUN_CHECKS}')) ''
+    Check 'batch rule keeps the one-command advice' ($task.Contains('-Script <a>,<b>')) ''
+    Check 'batch rule sits after ctx and before the next section' ($task.IndexOf('## Context tool (ctx)') -lt $task.IndexOf('## Steps cost tokens') -and $task.IndexOf('## Steps cost tokens') -lt $task.IndexOf('## Build')) ''
+    Check 'Style stays ponytail+ctx with the batch rule' ($r.record.style -eq 'ponytail+ctx') "style=$($r.record.style)"
+
+    Write-Host 'an existing heading is not duplicated'
+    $existing = "# Batch already`r`n`r`n## Steps cost tokens`r`n`r`nMine.`r`n`r`n## Scope lock`r`n`r`nLab only.`r`n"
+    $r2 = Invoke-Brief 'batch-existing' $existing @('-NoSigmap')
+    if (-not $r2.record) { Check 'existing-heading run produced a record' $false $r2.stderr; return }
+    $task2 = Get-TaskText $r2
+    Check 'run ok with an existing heading' ($r2.exit -eq 0 -and $r2.record.ok) "exit=$($r2.exit) $($r2.stderr)"
+    Check 'existing heading is not duplicated' (([regex]::Matches($task2, $heading)).Count -eq 1) ''
+    Check 'the brief keeps its own text under that heading' ($task2.Contains('Mine.')) ''
+    Check 'Style stays ponytail+ctx with an existing heading' ($r2.record.style -eq 'ponytail+ctx') "style=$($r2.record.style)"
+
+    Write-Host 'orch ponytail policy still gets the batch rule'
+    $policy = "# Batch policy`r`n`r`n## Scope lock`r`n`r`nLab only.`r`n`r`n[ponytail-policy:v5.3.3]`r`n"
+    $r3 = Invoke-Brief 'batch-policy' $policy @('-NoSigmap')
+    if (-not $r3.record) { Check 'policy run produced a record' $false $r3.stderr; return }
+    $task3 = Get-TaskText $r3
+    Check 'run ok with the orch policy' ($r3.exit -eq 0 -and $r3.record.ok) "exit=$($r3.exit) $($r3.stderr)"
+    Check 'orch policy: batch rule present once' (([regex]::Matches($task3, $heading)).Count -eq 1) ''
+    Check 'orch policy: still no bridge ponytail part' (-not $task3.Contains('## Working style (ponytail)')) ''
+    Check 'orch policy: Style stays ctx' ($r3.record.style -eq 'ctx') "style=$($r3.record.style)"
 }
 
 function Test-ResumeSkipsStyle {
@@ -264,13 +304,14 @@ function Test-ResumeSkipsStyle {
     Check 'run ok' ($r.exit -eq 0 -and $r.record.ok) "exit=$($r.exit) $($r.stderr)"
     Check 'no ponytail part on resume' (-not $task.Contains('## Working style (ponytail)')) ''
     Check 'no ctx part on resume' (-not $task.Contains('ctx-guidance:v1:begin')) ''
+    Check 'no batch rule on resume' (-not $task.Contains('## Steps cost tokens')) ''
     Check 'record style=none on resume' ($r.record.style -eq 'none') "style=$($r.record.style)"
     Check 'SigMap still runs on resume' ("$($r.record.sigmap)" -match '^ok') "sigmap=$($r.record.sigmap)"
     Check 'SigMap not skipped (NoSigmap) on resume' ("$($r.record.sigmap)" -ne 'skipped (NoSigmap)') "sigmap=$($r.record.sigmap)"
 }
 
 # --- run ------------------------------------------------------------------------
-$cases = 'Test-Install', 'Test-DefaultParts', 'Test-NoScopeLock', 'Test-StyleOptOuts', 'Test-SigmapDefault', 'Test-NoSigmap', 'Test-OrchPonytailPolicy', 'Test-ResumeSkipsStyle'
+$cases = 'Test-Install', 'Test-DefaultParts', 'Test-NoScopeLock', 'Test-StyleOptOuts', 'Test-SigmapDefault', 'Test-NoSigmap', 'Test-OrchPonytailPolicy', 'Test-BatchRule', 'Test-ResumeSkipsStyle'
 try {
     foreach ($c in $cases) {
         if ($Only -and $c -notlike "*$Only*") { continue }

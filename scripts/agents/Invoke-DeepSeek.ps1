@@ -51,7 +51,11 @@
     Every run: SlotRules.ps1 trips on a Unity or Blender call unless -AllowUnity / -AllowBlender,
     and dsh runs in a Job Object (BridgeProcess.ps1), so a stop ends everything it started, orphans
     included. Processes still in the job when dsh exits are ended too, and listed in the record's
-    job block, unless -KeepChildren. -LabBaseline records the exact diff of the lab (TreeDelta.ps1).
+    job block, unless -KeepChildren. A lab run records the exact diff of the lab by default
+    (TreeDelta.ps1) and prints a digest after the answer, unless -NoLabDigest is passed. The
+    default baseline is skipped when the lab holds more than -LabDigestMaxFiles files; a skip
+    is traced and the digest says the changes were not recorded. -LabBaseline always takes it,
+    past the size guard.
 
 .PARAMETER Task
     The task text. Everything not bound to a named parameter is joined with
@@ -136,7 +140,14 @@ param(
     [switch] $KeepChildren,
 
     # Lab runs: commit the lab to a private repo in the run dir first, and record the exact diff after.
+    # The default, unless -NoLabDigest; passing it means always take the baseline, past the size guard.
     [switch] $LabBaseline,
+
+    # Lab runs: do not take the lab baseline by default, and do not print the digest.
+    [switch] $NoLabDigest,
+
+    # Lab runs: skip the default baseline when the lab holds more than this many files.
+    [int] $LabDigestMaxFiles = 20000,
 
     # Machine-readable single-record output, for the batch fan-out runner. Keeps
     # stdout to one bounded JSON object instead of the full answer.
@@ -154,6 +165,10 @@ param(
 
     # Override only if dsh is not resolvable from PATH.
     [string] $DshEntry,
+
+    # Optional dsh overlay patch list(s), passed as launcher flags. Each must be an existing file.
+    [string[]] $DshPatch,
+
     [string] $Address
 )
 $ErrorActionPreference = 'Stop'
@@ -176,6 +191,33 @@ function Fail([string] $Message, [int] $Code) {
     Write-Trace "bridge: $Message"
     exit $Code
 }
+# One line for the digest and summary; the JSON record keeps the full error.
+function Get-LabNotRecordedReason($LabChanges) {
+    $line = @(([string]$LabChanges.error -split "`r?`n") | Where-Object { $_.Trim() }) | Select-Object -First 1
+    $line = "$line".Trim()
+    if (-not $line) { return 'no baseline' }
+    if ($line.Length -gt 160) { return $line.Substring(0, 160) }
+    return $line
+}
+# The block printed after a lab run's answer. Takes the plain values, returns the lines.
+function Get-LabDigestLines($LabChanges, [int] $Exit, [int] $Tools, $Elapsed, $TotalTokens, $PeakTokens, [int] $Writes, [string] $RunDir) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add('--- bridge digest')
+    $lines.Add("exit $Exit, $Tools tool calls, $Elapsed s, prompt tokens $TotalTokens (peak $PeakTokens)")
+    if (-not $LabChanges -or -not $LabChanges.ok) {
+        $lines.Add("lab changes: not recorded ($(Get-LabNotRecordedReason $LabChanges))")
+    }
+    else {
+        $bytes = 0
+        if ($LabChanges.diff -and (Test-Path -LiteralPath $LabChanges.diff -PathType Leaf)) { $bytes = (Get-Item -LiteralPath $LabChanges.diff).Length }
+        $lines.Add("lab changes: $($LabChanges.count), diff $($LabChanges.diff) ($bytes bytes)")
+        foreach ($change in @($LabChanges.changes | Select-Object -First 40)) { $lines.Add("  $change") }
+        if ($LabChanges.count -gt 40) { $lines.Add("  ... $($LabChanges.count - 40) more in the diff") }
+    }
+    $lines.Add("live writes seen: $Writes")
+    $lines.Add("run: $RunDir")
+    return $lines
+}
 # A worktree carries an old copy of this script, which misses every later fix. Warned, not refused.
 if ($PSScriptRoot.TrimEnd('\') -ne 'A:\Zombera\scripts\agents') {
     Write-Trace "[bridge] WARNING running the copy in $PSScriptRoot; call A:\Zombera\scripts\agents\Invoke-DeepSeek.ps1, a worktree copy misses later bridge fixes"
@@ -184,6 +226,13 @@ if (-not $LabRoot -and -not $Live) {
     Fail 'refusing to start: pass -LabRoot <folder under A:\ZomberaTemp> for a guarded run, or -Live for an unguarded one' 3
 }
 if ($LabRoot -and $Live) { Fail '-LabRoot and -Live together: a run is either guarded in a lab or live' 3 }
+$resolvedDshPatches = @()
+if ($null -ne $DshPatch) {
+    foreach ($patchPath in $DshPatch) {
+        if (-not $patchPath -or -not (Test-Path -LiteralPath $patchPath -PathType Leaf)) { Fail "dsh patch file not found: $patchPath" 3 }
+        $resolvedDshPatches += (Resolve-Path -LiteralPath $patchPath).Path
+    }
+}
 if ($TimeoutSec -gt 86400) { Write-Trace "[limit] -TimeoutSec $TimeoutSec capped at the 24 h run limit, 86400"; $TimeoutSec = 86400 }
 . (Join-Path $PSScriptRoot 'BridgeProcess.ps1')
 . (Join-Path $PSScriptRoot 'SlotRules.ps1')
@@ -278,6 +327,7 @@ $taskText = [string]$briefRun.Text; $styleName = [string]$briefRun.Style; $sigma
 
 $slot = New-SlotGuard $AllowUnity.IsPresent $AllowBlender.IsPresent
 $baseline = $null
+$labDigestSkipped = ''
 if ($LabRoot) {
     $ownFiles = @($runDir, $(if ($StartMarker) { Split-Path $StartMarker }))
     $guard = New-LiveGuard $LabRoot $ProtectedRoot $runDir $ownFiles
@@ -287,6 +337,16 @@ if ($LabRoot) {
         $baseline = New-LabBaseline $dshCwd $runDir $bridgeRoot
         Write-Trace "[lab-baseline] $(if ($baseline.ok) { 'committed' } else { $baseline.error }) in $($baseline.seconds)s"
     }
+    elseif (-not $NoLabDigest) {
+        if (Test-LabTreeOver $dshCwd $LabDigestMaxFiles @($runDir)) {
+            $labDigestSkipped = "skipped: lab over $LabDigestMaxFiles files"
+            Write-Trace "[lab-baseline] skipped: lab has more than $LabDigestMaxFiles files; pass -LabBaseline to force"
+        }
+        else {
+            $baseline = New-LabBaseline $dshCwd $runDir $bridgeRoot
+            Write-Trace "[lab-baseline] $(if ($baseline.ok) { 'committed' } else { $baseline.error }) in $($baseline.seconds)s"
+        }
+    }
 }
 
 if (-not $SessionId -and $Continue -and (Test-Path $lastSessionFile)) {
@@ -295,7 +355,9 @@ if (-not $SessionId -and $Continue -and (Test-Path $lastSessionFile)) {
 }
 
 # --- launch ---------------------------------------------------------------------
-$dshArgs = @('--profile', 'headless', '--json')
+$dshArgs = @('--profile', 'headless')
+foreach ($patchPath in $resolvedDshPatches) { $dshArgs += @('--patch', $patchPath) }
+$dshArgs += '--json'
 if ($SessionId) { $dshArgs += @('--session-id', $SessionId) }
 
 Write-Trace "[mode] $PermissionMode"
@@ -482,7 +544,9 @@ if (-not $promptBudget.stopped) {
 }
 
 if ($guard) { Complete-LiveGuard $guard }
-$labChanges = if ($baseline) { Get-LabChanges $baseline $runDir } else { $null }
+$labChanges = if ($baseline) { Get-LabChanges $baseline $runDir }
+              elseif ($labDigestSkipped) { [ordered]@{ ok = $false; error = $labDigestSkipped } }
+              else { $null }
 $stdout = $stdoutLines.ToString()
 [System.IO.File]::WriteAllText((Join-Path $runDir 'stderr.txt'), $stderr, $utf8)
 
@@ -491,6 +555,7 @@ $summary = New-Object System.Collections.Generic.List[string]
 $summary.Add("task: $taskText")
 $summary.Add("workdir: $WorkDir")
 $summary.Add("mode: $PermissionMode")
+if ($resolvedDshPatches.Count) { $summary.Add("dsh patches: $($resolvedDshPatches -join '; ')") }
 $summary.Add("elapsed: ${elapsed}s")
 $summary.Add("exit: $exitCode")
 $summary.Add("style=$styleName"); $summary.Add("sigmap=$sigmapStatus")
@@ -533,7 +598,7 @@ if ($newSession) { [System.IO.File]::WriteAllText($lastSessionFile, $newSession,
 if ($guard -and $guard.tripped) { $errors += "live guard: $($guard.tripTime) $($guard.tripPath) :: $($guard.reason)" }
 if ($slot.tripped) { $errors += "slot rules: $($slot.time) $($slot.rule) :: $($slot.detail)" }
 if ($jobReport.leftover.Count) { $summary.Add("left running when dsh exited: $($jobReport.leftover -join ', ')$(if ($jobReport.leftoverEnded) { ', ended' })") }
-if ($labChanges) { $summary.Add("lab changes: $($labChanges.count), diff $($labChanges.diff)") }
+if ($labChanges) { $summary.Add($(if ($labChanges.ok) { "lab changes: $($labChanges.count), diff $($labChanges.diff)" } else { "lab changes: not recorded ($(Get-LabNotRecordedReason $labChanges))" })) }
 if ($guard -and $guard.writeCount -gt 0) { $summary.Add("live writes seen: $($guard.writeCount), see live-guard.ndjson") }
 foreach ($err in $errors) { $summary.Add("error: $err") }
 if ($emptyRetries -gt 0) { $summary.Add("empty retry: attempt 1 had no answer and no tool call, launched once more") }
@@ -656,4 +721,9 @@ if ($ResultJson) {
     exit $finalExit
 }
 [Console]::Out.WriteLine($finalText)
+if ($LabRoot -and -not $NoLabDigest -and -not $ResultJson) {
+    foreach ($line in (Get-LabDigestLines $labChanges $finalExit $toolCount $elapsed $promptBudget.total $promptBudget.peak $guard.writeCount $runDir)) {
+        [Console]::Out.WriteLine($line)
+    }
+}
 exit $finalExit

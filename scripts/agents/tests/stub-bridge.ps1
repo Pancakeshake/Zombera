@@ -4,6 +4,8 @@ param([string]$TaskFile, [string]$WorkDir, [switch]$ResultJson, [int]$TimeoutSec
       [int]$StartCapSec, [int]$StartRetries, [string]$StartMarker, [switch]$Live)
 
 $mode = $env:STUB_BRIDGE_MODE
+# What the batch passed down, including the arguments this stub has no parameter for.
+if ($env:STUB_BRIDGE_ARGS) { [System.IO.File]::WriteAllText($env:STUB_BRIDGE_ARGS, ($args -join ' ')) }
 $attempt = [int]([regex]::Match($StartMarker, 'start-(\d+)\.log').Groups[1].Value)
 
 function Write-Record {
