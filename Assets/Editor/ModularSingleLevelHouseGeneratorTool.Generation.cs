@@ -328,6 +328,9 @@ namespace Zombera.Editor
 
         private static bool TryComputeGenerationPlan(GenerationContext context, out string errorMessage)
         {
+            if (!string.IsNullOrWhiteSpace(context.Settings.LayoutJsonPath))
+                return TryComputeLayoutGenerationPlan(context, out errorMessage);
+
             context.Plan.StairTransitions = Array.Empty<StairTransition>();
             context.Plan.SkipUpperLandingFloors.Clear();
             FillCutouts(context); // cutout

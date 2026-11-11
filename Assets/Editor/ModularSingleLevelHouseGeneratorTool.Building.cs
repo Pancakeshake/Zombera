@@ -36,6 +36,9 @@ namespace Zombera.Editor
 
         private static string BuildHierarchyAndSavePrefab(GenerationContext context)
         {
+            if (context.Settings != null && context.Settings.LayoutPlan != null)
+                return BuildLayoutHierarchyAndSavePrefab(context);
+
             var root = new GameObject(context.AssetFileName);
             var floorsParent = new GameObject("Floors");
             var ceilingsParent = new GameObject("Ceilings");
