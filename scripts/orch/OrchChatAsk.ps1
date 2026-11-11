@@ -147,7 +147,10 @@ function Read-OrchChatAsk {
     $words = ''
     $userSeq = $null
     $choice = ''
-    if ([string]$decision.state -ne 'open') {
+    if ([string]$decision.state -eq 'withdrawn') {
+        $choice = 'closed'
+        $words = [string]$decision.withdrawReason
+    } elseif ([string]$decision.state -ne 'open') {
         if ($null -ne $decision.answerUserSeq) {
             $userSeq = [int]$decision.answerUserSeq
             foreach ($e in @($read.Store.Events)) {
@@ -162,7 +165,49 @@ function Read-OrchChatAsk {
         answeredAt = [string]$decision.answeredAt; gated = $gated
     }
     if ([string]$decision.state -eq 'open') { return (New-OrchOutput ($id + ' open') $data) }
+    if ([string]$decision.state -eq 'withdrawn') {
+        $data['reason'] = $words
+        return (New-OrchOutput ($id + ' closed reason=' + $words) $data)
+    }
     return (New-OrchOutput ($id + ' answered choice=' + $choice + ' words=' + $words) $data)
+}
+
+# Close an open chat-ask card. A closed card is never an approval: no user.say is written.
+function Invoke-OrchChatAskClose {
+    param([string] $Root, [string] $Id, [string] $Reason, [string] $Actor = 'cli')
+    $id = ([string]$Id).Trim()
+    if ([string]::IsNullOrWhiteSpace($id)) { Throw-Orch 3 'chat ask: -Close needs a decision id' }
+    $reasonText = ([string]$Reason).Trim()
+    if ($reasonText.Length -lt 1 -or $reasonText.Length -gt 160) {
+        Throw-Orch 3 'chat ask: -Reason must be 1..160 characters'
+    }
+    if ($reasonText -match '[\x00-\x1f\x7f]') { Throw-Orch 3 'chat ask: -Reason must not contain control characters' }
+    if ([string]::IsNullOrWhiteSpace($Actor)) { $Actor = 'cli' }
+    $read = Get-OrchReadState $Root
+    $decision = Get-OrchChatAskDecision $read.State $id
+    if ($null -eq $decision) { Throw-Orch 2 ("chat ask: unknown decision '" + $id + "'") }
+    $asked = Get-OrchChatAskEvent $read.Store.Events $id
+    if ($null -eq $asked -or -not (Test-OrchProp $asked 'kind') -or [string]$asked.kind -cne 'chat-ask') {
+        Throw-Orch 2 ("chat ask: decision '" + $id + "' was not asked by chat ask")
+    }
+    if ([string]$decision.state -ne 'open') { Throw-Orch 2 ("chat ask: decision '" + $id + "' is not open") }
+    $thread = [string]$asked.thread
+    $null = Invoke-OrchMutation -Root $Root -Actor $Actor -Build {
+        param($state, $events)
+        $d = Get-OrchChatAskDecision $state $id
+        if ($null -eq $d) { Throw-Orch 2 ("chat ask: unknown decision '" + $id + "'") }
+        $e = Get-OrchChatAskEvent $events $id
+        if ($null -eq $e -or -not (Test-OrchProp $e 'kind') -or [string]$e.kind -cne 'chat-ask') {
+            Throw-Orch 2 ("chat ask: decision '" + $id + "' was not asked by chat ask")
+        }
+        if ([string]$d.state -ne 'open') { Throw-Orch 2 ("chat ask: decision '" + $id + "' is not open") }
+        return [ordered]@{ cmd = 'decide.withdraw'; id = $id; reason = $reasonText }
+    }
+    $extra = @{ askAnswer = [ordered]@{ id = $id; choice = 'closed'; words = $reasonText; via = 'withdrawn'; userSeq = $null } }
+    # Same sourceId as an answer, so a chat waiting on ask-answer:<id> wakes.
+    $null = Add-OrchThreadMessage -Root $Root -Name $thread -From 'system' -Route 'ask-answer' `
+        -Status 'done' -SourceId ('ask-answer:' + $id) -Text ('Closed: ' + $reasonText) -Extra $extra -DedupeLast 400
+    return [pscustomobject]@{ Id = $id; Thread = $thread; State = 'withdrawn'; Reason = $reasonText }
 }
 
 function Invoke-OrchChatAskCommand {
@@ -172,9 +217,19 @@ function Invoke-OrchChatAskCommand {
     if ($opts.ContainsKey('help')) {
         return (New-OrchOutput @(
             'usage: orch chat ask -Question <text> -Options "Yes|No" [-Context <text>] [-Thread <name>] [-From <chat>] [-Id <id>] [-Gated]',
-            '       orch chat ask -Read <id> [-Wait <seconds>]') ([ordered]@{ help = $true }))
+            '       orch chat ask -Read <id> [-Wait <seconds>]',
+            '       orch chat ask -Close <id> [-Reason <text>]') ([ordered]@{ help = $true }))
     }
     if ($opts.ContainsKey('read')) { return (Read-OrchChatAsk -Opts $opts -Root $Root) }
+    if ($opts.ContainsKey('close')) {
+        $closeId = ([string]$opts['close']).Trim()
+        $closeReason = 'answered in chat'
+        if ($opts.ContainsKey('reason')) { $closeReason = Get-OrchChatAskText ([string]$opts['reason']) '-Reason' 160 }
+        $closed = Invoke-OrchChatAskClose -Root $Root -Id $closeId -Reason $closeReason -Actor $Actor
+        return (New-OrchOutput ($closed.Id + ' closed reason=' + $closed.Reason) ([ordered]@{
+            id = $closed.Id; thread = $closed.Thread; state = 'withdrawn'; reason = $closed.Reason
+        }))
+    }
 
     $thread = Get-OrchChatAskThread $opts
     Assert-OrchThreadName $thread | Out-Null

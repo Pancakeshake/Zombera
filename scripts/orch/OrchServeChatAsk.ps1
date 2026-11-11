@@ -1,8 +1,9 @@
-# OrchServeChatAsk.ps1 - answer a chat ask card: record the user's words, answer, append the reply.
+# OrchServeChatAsk.ps1 - answer or close a chat ask card: record the user's words, answer, append the reply.
 # Windows PowerShell 5.1 only. Body fields are data, never a command or path.
 
 if (-not (Test-Path function:Get-OrchReadState)) { . (Join-Path $PSScriptRoot 'OrchCommands.ps1') }
 if (-not (Test-Path function:Add-OrchThreadMessage)) { . (Join-Path $PSScriptRoot 'OrchThreads.ps1') }
+if (-not (Test-Path function:Invoke-OrchChatAskClose)) { . (Join-Path $PSScriptRoot 'OrchChatAsk.ps1') }
 if (-not (Test-Path function:New-OrchServeParsed)) { . (Join-Path $PSScriptRoot 'OrchServeActions.ps1') }
 
 function Get-OrchChatAskServeEvent {
@@ -54,7 +55,12 @@ function Invoke-OrchServeChatAskAnswer {
     if ($null -eq $decision) { Throw-Orch 3 ("chat ask: unknown decision '" + $id + "'") }
     $asked = Get-OrchChatAskServeEvent $read.Store.Events $id
     if ($null -eq $asked) { Throw-Orch 3 ("chat ask: decision '" + $id + "' was not asked by chat ask") }
-    if ([string]$decision.state -ne 'open') { Throw-Orch 2 ("chat ask: decision '" + $id + "' is already answered") }
+    if ([string]$decision.state -ne 'open') {
+        if ([string]$decision.state -eq 'withdrawn') {
+            Throw-Orch 2 ("chat ask: decision '" + $id + "' is already closed")
+        }
+        Throw-Orch 2 ("chat ask: decision '" + $id + "' is already answered")
+    }
     $options = @($asked.options)
     $gated = (Test-OrchProp $asked 'gated') -and ([bool]$asked.gated)
     $thread = [string]$asked.thread
@@ -69,9 +75,21 @@ function Invoke-OrchServeChatAskAnswer {
         askAnswer = [ordered]@{ id = $id; choice = $choice; words = $words; via = $via; userSeq = $userSeq }
     }
     $null = Add-OrchThreadMessage -Root $Root -Name $thread -From 'system' -Route 'ask-answer' `
-        -Status 'done' -SourceId ('ask-answer:' + $id) -Text ('Answered: ' + $words) -Extra $extra
+        -Status 'done' -SourceId ('ask-answer:' + $id) -Text ('Answered: ' + $words) -Extra $extra -DedupeLast 400
     return [ordered]@{
         ok = $true; action = 'chat-ask-answer'; id = $id; userSeq = $userSeq
-        choice = $choice; words = $words
+        choice = $choice; words = $words; via = $via
+    }
+}
+
+# Same close as `orch chat ask -Close`, with the dashboard's fixed actor and reason.
+function Invoke-OrchServeChatAskClose {
+    param($Body, [string] $Root)
+    $id = [string]$Body.id
+    if ([string]::IsNullOrWhiteSpace($id)) { Throw-Orch 3 'chat ask: id is required' }
+    $closed = Invoke-OrchChatAskClose -Root $Root -Id $id -Reason 'dismissed on the page' -Actor 'user-dashboard'
+    return [ordered]@{
+        ok = $true; action = 'chat-ask-close'; id = $closed.Id; state = 'withdrawn'
+        choice = 'closed'; words = $closed.Reason; via = 'withdrawn'; userSeq = $null
     }
 }

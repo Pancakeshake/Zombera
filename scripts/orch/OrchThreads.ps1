@@ -185,7 +185,7 @@ function Add-OrchThreadMessage {
     $mutex = Enter-OrchThreadMutex $path
     try {
         if (-not [IO.Directory]::Exists($dir)) { $null = [IO.Directory]::CreateDirectory($dir) }
-        $existing = $(if ($DedupeLast -gt 0) { @(Read-OrchThreadMessages -Root $Root -Name $Name -Last $DedupeLast) } else { @(Read-OrchThreadMessages -Root $Root -Name $Name) })
+        $existing = $(if ($DedupeLast -gt 0) { @(Read-OrchThreadMessagesTail -Root $Root -Name $Name -Last $DedupeLast) } else { @(Read-OrchThreadMessages -Root $Root -Name $Name) })
         if (-not [string]::IsNullOrWhiteSpace($SourceId)) {
             foreach ($m in @($existing)) {
                 if ([string]$m.sourceId -ceq $SourceId) {

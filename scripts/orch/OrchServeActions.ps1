@@ -349,6 +349,10 @@ function Invoke-OrchServeAction {
             if (-not (Test-Path function:Invoke-OrchServeChatAskAnswer)) { . (Join-Path $PSScriptRoot 'OrchServeChatAsk.ps1') }
             return (Invoke-OrchServeChatAskAnswer $Body $Root)
         }
+        'chat-ask-close' {
+            if (-not (Test-Path function:Invoke-OrchServeChatAskClose)) { . (Join-Path $PSScriptRoot 'OrchServeChatAsk.ps1') }
+            return (Invoke-OrchServeChatAskClose $Body $Root)
+        }
         'refresh' { return (Invoke-OrchServeRefresh $Root) }
         'chat-send' { return (Invoke-OrchServeChatSend $Body $Root) }
         'chat-handoff' { return (Invoke-OrchServeChatHandoff $Body $Root) }

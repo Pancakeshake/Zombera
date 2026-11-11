@@ -32,6 +32,27 @@ the release still succeeds, `state.json` gets `pendingReset: true`, and the outp
 `orch mcp reset -Slot <next>` in the next slot. State lives under `<orch root>\mcp\`
 (`desired.json`, `state.json`, and the editor-written `live.json`).
 
+## `orch cost` — one token count for a period
+
+`orch cost [-Since yyyy-MM-dd] [-Until yyyy-MM-dd] [-TranscriptDir <dir>] [-RunsIndex <file>] [-Json]`
+counts Claude transcript requests and DeepSeek run events with the same rules every time. It prints a
+short text report and writes the same numbers to `<orch root>\artifacts\orch\cost\cost-<since>_<until>.json`;
+`-Json` prints that JSON instead. Read-only: no orch event and no state change. A missing transcripts
+directory or runs index reports `not found` and the other half still runs. The report never includes
+message text, command text, transcript paths or chat titles — only counts, dates, tool names and the
+first 8 characters of a transcript file name.
+
+## `orch land` — land a committed lab, commit only its hunks
+
+`orch land -Lab <lab root> [-Base <commit>] [-Target <repo root>] [-Apply -UserSeq <n> [-Message <one line> | -MessageFile <file>]]`
+runs `tools\Land-OrchToLive.ps1` against a committed lab and prints the copy list, `holder=` and one
+`commit ok` / `commit skip` line per file. `-Base` defaults to the lab's single root commit and
+`-Target` to the orch root. `-Apply` needs a recorded `user.say` seq and refuses while an editor slot
+is held (exit 6); the copy is byte-safe and backs up first. With `-Message` or `-MessageFile` it
+stages each `commit ok` patch into the target index and makes one `git commit` with no pathspec, so
+someone else's uncommitted work is never committed; skipped files stay in the working tree as
+`left uncommitted`. The record is `<orch root>\artifacts\orch\land\land-<yyyyMMdd-HHmmss>.json`.
+
 ## `orch evidence` — one compact debug pack
 
 `orch evidence [collect]` gathers one folder an agent can read: the Editor.log tail, the job files,
