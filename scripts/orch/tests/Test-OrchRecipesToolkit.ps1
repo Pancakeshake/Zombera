@@ -71,6 +71,7 @@ if ($line -match 'ClearForTests') { [Console]::Out.WriteLine('{"result":0}'); ex
 if ($line -match 'run_tests') {
     if ($variant -eq 'tests-fail') { [Console]::Out.WriteLine('{"data":{"result":{"passed":1,"failed":2,"skipped":0}}}'); exit 0 }
     if ($variant -eq 'tests-badformat') { [Console]::Out.WriteLine('no counts here'); exit 0 }
+    if ($variant -eq 'tests-timeout') { [Console]::Out.WriteLine("Pipeline command 'run_tests' timed out after 30000ms"); exit 0 }
     [Console]::Out.WriteLine('{"data":{"result":{"passed":3,"failed":0,"skipped":1}}}'); exit 0
 }
 if ($line -match 'run_script') {
@@ -233,6 +234,8 @@ $testsJson = Join-Path $r.Result.artifacts.runDir 'editmode-tests.json'
 $tests = Get-Content -LiteralPath $testsJson -Raw | ConvertFrom-Json
 Check 'editmode writes passed/failed/skipped' ([int]$tests.passed -eq 3 -and [int]$tests.failed -eq 0 -and [int]$tests.skipped -eq 1) ($tests | ConvertTo-Json -Compress)
 Check 'editmode wrote both ClearForTests outputs' ((Test-Path (Join-Path $r.Result.artifacts.runDir 'eval-before.txt')) -and (Test-Path (Join-Path $r.Result.artifacts.runDir 'eval-after.txt'))) ''
+$r = Invoke-RecipeRun 'unity.editmode-tests' @{ filter = 'MyFixture.MyTest' } $editorStore 'e1' 'tests-timeout'
+Check 'editmode reports a unity CLI client timeout' ($r.ExitCode -eq 1 -and $r.Result.status -eq 'failed' -and $r.Result.errorCode -eq 'client-timeout') "exit=$($r.ExitCode) got=$($r.Result.errorCode)"
 
 Write-Host '4: bounded parameters and screenshot output paths'
 $recipe = Get-OrchRecipeById $catalog 'unity.editmode-tests'
@@ -244,6 +247,9 @@ try { $null = Resolve-OrchRecipeParameters -Recipe $recipe -Params @{} } catch {
 Check 'editmode requires a filter' ($message -match 'missing required parameter') $message
 $argv = @(Get-OrchRecipeArgv -Catalog $catalog -Recipe $recipe -Parameters @{ filter = 'MyFixture.MyTest' } -AdapterPath '' -ReportPath '' -RunDir $null -ProjectRoot '' -LabRoot '')
 Check 'editmode default filterType emits no --filter_type' (-not ($argv -contains '--filter_type')) ($argv -join '|')
+$timeoutAt = [array]::IndexOf($argv, '--timeout')
+$separatorAt = [array]::IndexOf($argv, '--')
+Check 'editmode argv passes the CLI timeout before --' ($timeoutAt -ge 0 -and $timeoutAt + 1 -lt $separatorAt -and [string]$argv[$timeoutAt + 1] -eq [string][int]$recipe.limits.timeoutSeconds) ($argv -join '|')
 $argv = @(Get-OrchRecipeArgv -Catalog $catalog -Recipe $recipe -Parameters @{ filter = 'MyFixture.MyTest'; filterType = 'testName' } -AdapterPath '' -ReportPath '' -RunDir $null -ProjectRoot '' -LabRoot '')
 Check 'editmode testName filterType emits no --filter_type' (-not ($argv -contains '--filter_type')) ($argv -join '|')
 foreach ($filterType in @('assembly', 'category')) {

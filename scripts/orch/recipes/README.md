@@ -41,7 +41,7 @@ still validated by the catalogue bounds before any process starts.
 | `unity.editor-state` | one-line `eval` | `isCompiling`/`isPlaying`/`isPaused` + `dirtyOpenScenes` key=value |
 | `unity.compile-check` | `run_script --file recipes\unity\RecipeNoop.cs --dry_run true` | no diagnostics, no `error/warning CS` lines |
 | `unity.console-delta` | `command console ... --since <persisted cursor>` | errors/warnings counts + lines in `console-delta.json`/`.txt` |
-| `unity.editmode-tests` | `command run_tests -- --mode editor --filter <bounded>` | `passed`/`failed`/`skipped` in `editmode-tests.json`; `ClearForTests` before and after |
+| `unity.editmode-tests` | `command run_tests --timeout <limits.timeoutSeconds> -- --mode editor --filter <bounded>` | `passed`/`failed`/`skipped` in `editmode-tests.json`; `ClearForTests` before and after |
 | `unity.dev-build` | queue `Zombera.Editor.Build.DevelopmentBuild.Queue()`, wait on `artifacts\jobs\last-job.txt` by filesystem poll | `dev-build.json`; build report, pipeline-server line and errors-vs-previous checked |
 | `unity.playtest-baseline` | scene check, `zombera_playtest_arm -- --mode baseline`, then `Wait-PlayTestRun.ps1` | `playtest.json`; outcome, join time, frame rate and main-thread counters |
 | `world.offline-lab` | mirror three source trees, `Build-Offline.ps1 -SourceRoot`, stage four DLLs, `Run-Tests.ps1 -SkipCompile` | `offline-lab.json`, `compile.txt`, `tests.txt`; compile errors, all four DLLs and TRX counts |

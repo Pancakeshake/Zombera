@@ -125,7 +125,7 @@ function Get-OrchRecipeOpsArgv {
         # therefore emits no extra argument, so existing callers plan exactly as before.
         $filterType = 'testName'
         if ($Parameters.Contains('filterType')) { $filterType = [string]$Parameters['filterType'] }
-        $argv = @('command', 'run_tests', '--project-path', $project, '--', '--mode', 'editor', '--filter', $filter)
+        $argv = @('command', 'run_tests', '--project-path', $project, '--timeout', [string][int]$Recipe.limits.timeoutSeconds, '--', '--mode', 'editor', '--filter', $filter)
         if ($filterType -cne 'testName') { $argv += @('--filter_type', $filterType) }
         return $argv
     }
@@ -295,6 +295,17 @@ function Get-OrchRecipeTestCounts {
 function Test-OrchRecipeEditModeResult {
     param([string] $Stdout, [string] $RunDir, [string] $Filter, [int] $ProcessExit)
     $checks = New-Object System.Collections.ArrayList
+    if ([string]$Stdout -match 'timed out after \d+ms') {
+        $reason = 'unity CLI client timed out; tests may still run in the editor'
+        [void]$checks.Add((New-OrchRecipeCheck 'tests.client-timeout' $false $reason))
+        Write-OrchRecipeTextArtifact (Join-Path $RunDir 'editmode-tests.json') (([ordered]@{
+            schema = 'orch.recipe.editmode-tests/1'; filter = [string]$Filter; ok = $false
+            error = $reason; passed = 0; failed = 0; skipped = 0; total = 0
+        }) | ConvertTo-Json -Depth 4)
+        Write-OrchRecipeTextArtifact (Join-Path $RunDir 'editmode-tests.txt') "passed=0 failed=0 skipped=0`r`n"
+        $counts = [pscustomobject]@{ Ok = $false; Passed = 0; Failed = 0; Skipped = 0; Total = 0; Reason = $reason }
+        return [pscustomobject]@{ Ok = $false; Checks = @($checks); ErrorCode = 'client-timeout'; Counts = $counts }
+    }
     $counts = Get-OrchRecipeTestCounts $Stdout
     if (-not $counts.Ok) {
         [void]$checks.Add((New-OrchRecipeCheck 'tests.format' $false $counts.Reason))
