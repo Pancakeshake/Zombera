@@ -29,6 +29,7 @@ function Invoke-OrchDispatch {
     if ($Noun -eq 'results') { return (Invoke-ResultsCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'usage') { return (Invoke-OrchUsageCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'msg') { return (Invoke-OrchMailCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'slot') { return (Invoke-OrchSlotCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'sigmap') { return (Invoke-OrchSigmapCommand (ConvertTo-OrchArgs $Tokens)) }
     if ($Noun -eq 'dispatch') { return (Invoke-OrchDispatchCommand -Verb $Verb -Tokens $Tokens -Root $Root -Actor $Actor) }
     if ($Noun -eq 'serve') { return (Invoke-OrchServeCommand -Tokens $Tokens -Root $Root) }

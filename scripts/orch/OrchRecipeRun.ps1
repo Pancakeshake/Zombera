@@ -6,6 +6,7 @@
 . (Join-Path $PSScriptRoot 'OrchRecipeOfflineLab.ps1')
 . (Join-Path $PSScriptRoot 'OrchRecipePlayerDrive.ps1')
 . (Join-Path $PSScriptRoot 'OrchRecipeImageDiff.ps1')
+. (Join-Path $PSScriptRoot 'OrchRecipeRecompile.ps1')
 
 # Plan resolves FBX input for every blender recipe before the plan exists. Only fbx-audit takes
 # an FBX directory; the ping must not be forced to name one. The original resolver is retained.
@@ -152,7 +153,8 @@ function Invoke-OrchRecipeRun {
     param(
         $Catalog, $Recipe, $Parameters, [string] $LabRoot, [string] $StateRoot,
         [string] $Slot, [string] $TestExecutorPath, [int] $TestTimeoutSeconds,
-        [string] $TestIdentity, [string] $ProjectArtifactRoot
+        [string] $TestIdentity, [string] $ProjectArtifactRoot,
+        [string] $TestEditorLogPath, [double] $PollIntervalSeconds = 2
     )
     $runStartUtc = Get-OrchRecipeUtcNow
     $totalClock = [Diagnostics.Stopwatch]::StartNew()
@@ -164,6 +166,7 @@ function Invoke-OrchRecipeRun {
     $stderrPath = Join-Path $runDir 'stderr.txt'
     $isTool = ([string]$Recipe.kind -eq 'tool')
     $isMulti = ([string]$Recipe.operation -eq 'editmode-tests')
+    $isRecompile = ([string]$Recipe.operation -eq 'recompile')
     $isDevBuild = ([string]$Recipe.operation -eq 'dev-build')
     $isPlaytest = ([string]$Recipe.operation -eq 'playtest-baseline')
     $isOfflineLab = ([string]$Recipe.operation -eq 'offline-lab')
@@ -266,6 +269,13 @@ function Invoke-OrchRecipeRun {
             -PlanHashBefore $planHashBefore -RunDir $runDir -RunStartUtc $runStartUtc -TotalClock $totalClock `
             -GateRecord $gateRecord -TestTimeoutSeconds $TestTimeoutSeconds -TestIdentity $TestIdentity `
             -StdoutPath $stdoutPath -StderrPath $stderrPath -ResultPath $resultPath)
+    }
+    if ($isRecompile) {
+        return (Invoke-OrchRecipeRecompileRun -Recipe $Recipe -Exe $exe -Plan $plan -PlanPath $planPath `
+            -PlanHashBefore $planHashBefore -RunDir $runDir -RunStartUtc $runStartUtc -TotalClock $totalClock `
+            -GateRecord $gateRecord -TestTimeoutSeconds $TestTimeoutSeconds -TestIdentity $TestIdentity `
+            -StdoutPath $stdoutPath -StderrPath $stderrPath -ResultPath $resultPath `
+            -TestEditorLogPath $TestEditorLogPath -PollIntervalSeconds $PollIntervalSeconds)
     }
     if ($isTool) {
         return (Invoke-OrchRecipeToolRun -Recipe $Recipe -Parameters $Parameters -Plan $plan -PlanPath $planPath `

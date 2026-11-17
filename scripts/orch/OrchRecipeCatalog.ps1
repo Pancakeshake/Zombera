@@ -13,6 +13,7 @@ $script:OrchRecipeIds = @(
     'unity.compile-check',
     'unity.console-delta',
     'unity.editmode-tests',
+    'unity.recompile',
     'unity.screenshot-camera',
     'unity.screenshot-sceneview',
     'blender.startup-ping',
@@ -47,6 +48,7 @@ $script:OrchRecipeOperations = @{
             @{ Name = 'evalAfter'; Path = 'eval-after.txt' }
         )
     }
+    'unity.recompile' = @{ Kind = 'unity'; Operation = 'recompile'; Validation = 'unity.recompile'; Outputs = @() }
     'unity.screenshot-camera' = @{ Kind = 'unity'; Operation = 'screenshot-camera'; Validation = 'unity.screenshot-camera'; Outputs = @(@{ Name = 'png'; Path = 'screenshot-camera.png' }) }
     'unity.screenshot-sceneview' = @{ Kind = 'unity'; Operation = 'screenshot-sceneview'; Validation = 'unity.screenshot-sceneview'; Outputs = @(@{ Name = 'png'; Path = 'screenshot-sceneview.png' }) }
     'blender.startup-ping' = @{ Kind = 'blender'; Operation = 'startup-ping'; Validation = 'blender.startup-ping'; Outputs = @() }

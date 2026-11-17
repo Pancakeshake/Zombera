@@ -53,6 +53,7 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) } 
 . (Join-Path $PSScriptRoot 'OrchManager.ps1')
 . (Join-Path $PSScriptRoot 'OrchReviewSuites.ps1')
 . (Join-Path $PSScriptRoot 'OrchReviewer.ps1')
+. (Join-Path $PSScriptRoot 'OrchSlot.ps1')
 
 $script:OrchResultExit = $null
 try {

@@ -129,6 +129,7 @@ function Get-OrchRecipeOpsArgv {
         if ($filterType -cne 'testName') { $argv += @('--filter_type', $filterType) }
         return $argv
     }
+    if ($op -eq 'recompile') { return @('recompile', '--project-path', $project) }
     if ($op -eq 'screenshot-camera' -or $op -eq 'screenshot-sceneview') {
         $width = 1280; $height = 720
         if ($Parameters.Contains('width')) { $width = [int]$Parameters['width'] }
