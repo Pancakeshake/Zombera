@@ -93,6 +93,17 @@ function Invoke-OrchServeOllamaAutostart {
     } catch { return $null }
 }
 
+# Free Claude plan estimate between the paid readings. It reads local transcripts only,
+# and the script owns its 10-minute throttle. A failure is logged and never stops the pass.
+function Update-OrchServeClaudeEstimate {
+    param([string] $Root)
+    if ((Test-Path function:Test-OrchUnderTestState) -and (Test-OrchUnderTestState $Root)) { return }
+    try {
+        $line = @(& python -I (Join-Path $PSScriptRoot 'orch_usage_estimate.py') --root $Root) | Select-Object -Last 1
+        Add-OrchUsageLog $Root ('serve claude plan ' + [string]$line)
+    } catch { Add-OrchUsageLog $Root ('serve claude plan estimate error ' + $_.Exception.Message) }
+}
+
 # One refresh child per pass. The HTTP loop only starts/monitors it; no page or chat
 # scan runs inside the acceptance loop.
 function Invoke-OrchServeRefreshOnce {
@@ -113,6 +124,7 @@ function Invoke-OrchServeRefreshOnce {
         try { $null = Update-OrchDeepSeekBalance -Root $Root }
         catch { Add-OrchUsageLog $Root ('serve balance refresh error ' + $_.Exception.Message) }
     }
+    Update-OrchServeClaudeEstimate -Root $Root
     # Tools card connection checks: bounded loopback probes, own 5-minute TTL and lock, never in GET / or the poll.
     if (Test-Path function:Update-OrchToolsHealth) {
         try { $null = Update-OrchToolsHealth -RepositoryRoot ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))) }
