@@ -237,6 +237,7 @@ function Test-HappyPath {
     Check 'log' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
     $r = Invoke-OrchCli $c @('status', '-Json')
     Check 'status -Json is one JSON object' ($r.exit -eq 0 -and @($r.out -split "`r?`n" | Where-Object { $_.Trim() }).Count -eq 1 -and $r.out.Trim().StartsWith('{')) "exit=$($r.exit) $($r.out) $($r.err)"
+    Check 'status carries the machine line' ($r.out -match 'machine: memFree=\S+ cpu=\S+ blender=\d+/') $r.out
     $state = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText((Join-Path $c 'state.json'), [Text.Encoding]::UTF8))
     Check 'booking states replay to released-pass, released-fail, cancelled' (@($state.bookings | Where-Object { $_.id -eq 'b1' -and $_.state -eq 'released-pass' }).Count -eq 1 -and @($state.bookings | Where-Object { $_.id -eq 'b2' -and $_.state -eq 'released-fail' }).Count -eq 1 -and @($state.bookings | Where-Object { $_.id -eq 'b3' -and $_.state -eq 'cancelled' }).Count -eq 1)
     Check 'holds empty and d1 answered' (@($state.holds).Count -eq 0 -and @($state.decisions | Where-Object { $_.id -eq 'd1' -and $_.state -eq 'answered' }).Count -eq 1)

@@ -377,6 +377,9 @@ function Invoke-DecideList {
 
 function Invoke-OrchStatus {
     param([string] $Root)
+    # Sampled before the lock: the counters take about a second.
+    . (Join-Path $PSScriptRoot 'OrchMachineLine.ps1')
+    $machine = Get-OrchMachineLine
     $lock = Enter-OrchLock $Root
     try {
         $store = Read-OrchStore $Root
@@ -402,10 +405,11 @@ function Invoke-OrchStatus {
         $last = @($events)
         if ($last.Count -gt 10) { $last = @($last[($last.Count - 10)..($last.Count - 1)]) }
         $text = Get-OrchStatusText -State $state -Events $events -Health $store.Health -HealthDetail $store.Error -Dispatch $dispatch
+        $text += "`r`n" + $machine
         $data = [ordered]@{
             store = $store.Health; holder = $state.holder; queue = @($state.bookings)
             holds = @($state.holds); decisions = $open; lastEvents = $last
-            dispatch = $newDispatch
+            dispatch = $newDispatch; machine = $machine
         }
         return (New-OrchOutput $text $data)
     }
