@@ -157,10 +157,10 @@ function Test-OrchEventShape {
 }
 
 function Get-OrchStoreLines {
-    param([byte[]] $Bytes)
+    param([byte[]] $Bytes, [int] $From = 0)
     $lines = @()
-    $start = 0
-    for ($i = 0; $i -lt $Bytes.Length; $i++) {
+    $start = $From
+    for ($i = $From; $i -lt $Bytes.Length; $i++) {
         if ($Bytes[$i] -eq 10) {
             $length = $i - $start
             if ($length -gt 0 -and $Bytes[$i - 1] -eq 13) { $length-- }
@@ -174,6 +174,40 @@ function Get-OrchStoreLines {
         $lines += [pscustomobject]@{ Start = $start; Length = $length }
     }
     return @($lines)
+}
+
+# The stamp is this file's own write time: a changed validator must drop every old mark.
+function Get-OrchStoreMark {
+    param([byte[]] $Bytes, [int] $Length, [int] $Count)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $hash = [BitConverter]::ToString($sha.ComputeHash($Bytes, 0, $Length)) }
+    finally { $sha.Dispose() }
+    return "$Length $Count $hash $([IO.File]::GetLastWriteTimeUtc($PSCommandPath).Ticks)"
+}
+
+# Returns the byte length of the validated prefix, or 0. Any mismatch is a cold read.
+function Read-OrchStorePrefix {
+    param([string] $Root, [byte[]] $Bytes, $Events)
+    try {
+        $path = Join-Path $Root 'events.checked'
+        if (-not [IO.File]::Exists($path)) { return 0 }
+        $text = [IO.File]::ReadAllText($path)
+        $fields = $text.Split(' ')
+        if ($fields.Count -lt 2) { return 0 }
+        $length = 0
+        $count = 0
+        if (-not [int]::TryParse($fields[0], [ref]$length)) { return 0 }
+        if (-not [int]::TryParse($fields[1], [ref]$count)) { return 0 }
+        if ($length -lt 1 -or $length -gt $Bytes.Length) { return 0 }
+        if ($text -cne (Get-OrchStoreMark $Bytes $length $count)) { return 0 }
+        $strict = New-Object System.Text.UTF8Encoding($false, $true)
+        $prefix = $strict.GetString($Bytes, 0, $length - 1)
+        $parsed = [object[]](ConvertFrom-Json -InputObject ('[' + $prefix.Replace("`n", ',') + ']') -ErrorAction Stop)
+        if ($null -ne $parsed) { $Events.AddRange($parsed) }
+        if ($Events.Count -eq $count) { return $length }
+    } catch { }
+    $Events.Clear()
+    return 0
 }
 
 function Read-OrchEventLine {
@@ -206,25 +240,32 @@ function Read-OrchStore {
     if (-not [IO.File]::Exists($path)) { return $store }
     $bytes = [IO.File]::ReadAllBytes($path)
     $store.Length = $bytes.Length
-    $lines = @(Get-OrchStoreLines $bytes)
+    $events = New-Object System.Collections.Generic.List[object]
+    $from = Read-OrchStorePrefix -Root $Root -Bytes $bytes -Events $events
+    $base = $events.Count
+    $lines = @(Get-OrchStoreLines $bytes $from)
+    $store.Events = $events.ToArray()
     if ($lines.Count -eq 0) { return $store }
     $strict = New-Object System.Text.UTF8Encoding($false, $true)
-    $events = @()
     for ($n = 0; $n -lt $lines.Count; $n++) {
         $line = $lines[$n]
-        $parsed = Read-OrchEventLine -Bytes $bytes -Line $line -Strict $strict -ExpectedSeq ($n + 1)
+        $index = $base + $n + 1
+        $parsed = Read-OrchEventLine -Bytes $bytes -Line $line -Strict $strict -ExpectedSeq $index
         if (-not $parsed.Ok) {
-            $store.BadLine = $n + 1
+            $store.BadLine = $index
             $store.BadStart = $line.Start
-            $store.Error = "line $($n + 1) is invalid"
+            $store.Error = "line $index is invalid"
             if ($n -eq ($lines.Count - 1)) { $store.Health = 'tail-corrupt' }
             else { $store.Health = 'corrupt' }
-            $store.Events = $events
+            $store.Events = $events.ToArray()
             return $store
         }
-        $events += $parsed.Event
+        $events.Add($parsed.Event)
     }
-    $store.Events = $events
+    $store.Events = $events.ToArray()
+    if ($lines.Count -gt 0 -and $bytes[$bytes.Length - 1] -eq 10) {
+        try { [IO.File]::WriteAllText((Join-Path $Root 'events.checked'), (Get-OrchStoreMark $bytes $bytes.Length $events.Count)) } catch { }
+    }
     return $store
 }
 
