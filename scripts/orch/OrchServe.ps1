@@ -99,7 +99,10 @@ function Update-OrchServeClaudeEstimate {
     param([string] $Root)
     if ((Test-Path function:Test-OrchUnderTestState) -and (Test-OrchUnderTestState $Root)) { return }
     try {
-        $line = @(& python -I (Join-Path $PSScriptRoot 'orch_usage_estimate.py') --root $Root) | Select-Object -Last 1
+        # shortcut: fixed 3.10 install path for a serve loop started without python on PATH, change it when Python is upgraded
+        $python = (Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+        if (-not $python) { $python = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python310\python.exe' }
+        $line = @(& $python -I (Join-Path $PSScriptRoot 'orch_usage_estimate.py') --root $Root) | Select-Object -Last 1
         Add-OrchUsageLog $Root ('serve claude plan ' + [string]$line)
     } catch { Add-OrchUsageLog $Root ('serve claude plan estimate error ' + $_.Exception.Message) }
 }
