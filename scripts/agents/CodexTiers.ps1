@@ -1,14 +1,12 @@
 # CodexTiers.ps1 - the bridge's one table of Codex model/effort defaults per run tier.
-# The model IDs and efforts are the ones already named by the orch profile catalog
-# (scripts\orch\OrchOrchestratorProfiles.ps1: gpt6-luna/medium, gpt61-sol-high/high)
-# and the Sol worker launch (scripts\orch\OrchWorkerRouting.ps1). This file is the
-# bridge's single source; Test-CodexTiers guards it against drift.
+# Both tiers use GPT 6.2 Astra since 2026-11-21 (user seq 6037); only the effort differs.
+# This file is the bridge's single source; Test-CodexTiers guards it.
 # Windows PowerShell 5.1 only. Nothing here starts a model.
 
 $script:CodexTierNames = @('mechanical', 'design')
 $script:CodexTierDefaults = @{
-    mechanical = [pscustomobject]@{ Model = 'gpt-6-luna'; ReasoningEffort = 'medium' }
-    design     = [pscustomobject]@{ Model = 'gpt-6.1-sol'; ReasoningEffort = 'high' }
+    mechanical = [pscustomobject]@{ Model = 'gpt-6.2-astra'; ReasoningEffort = 'medium' }
+    design     = [pscustomobject]@{ Model = 'gpt-6.2-astra'; ReasoningEffort = 'high' }
 }
 
 function Get-CodexTierNames {

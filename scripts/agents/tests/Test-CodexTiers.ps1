@@ -138,34 +138,29 @@ if (Test-Only 'table') {
     $names = @(Get-CodexTierNames)
     Check 'the tier table names exactly mechanical and design' (@($names).Count -eq 2 -and $names -contains 'mechanical' -and $names -contains 'design') ($names -join ',')
     $mechanical = Get-CodexTierLaunch -Tier 'mechanical'
-    Check 'mechanical defaults to gpt-6-luna at medium' ($mechanical.Model -eq 'gpt-6-luna' -and $mechanical.ReasoningEffort -eq 'medium') ($mechanical | ConvertTo-Json -Compress)
+    Check 'mechanical defaults to gpt-6.2-astra at medium' ($mechanical.Model -eq 'gpt-6.2-astra' -and $mechanical.ReasoningEffort -eq 'medium') ($mechanical | ConvertTo-Json -Compress)
     $design = Get-CodexTierLaunch -Tier 'design'
-    Check 'design defaults to gpt-6.1-sol at high' ($design.Model -eq 'gpt-6.1-sol' -and $design.ReasoningEffort -eq 'high') ($design | ConvertTo-Json -Compress)
+    Check 'design defaults to gpt-6.2-astra at high' ($design.Model -eq 'gpt-6.2-astra' -and $design.ReasoningEffort -eq 'high') ($design | ConvertTo-Json -Compress)
     $explicit = Get-CodexTierLaunch -Tier 'design' -Model 'gpt-6-luna' -ReasoningEffort 'low'
     Check 'an explicit model and effort win over the tier' ($explicit.Model -eq 'gpt-6-luna' -and $explicit.ReasoningEffort -eq 'low') ($explicit | ConvertTo-Json -Compress)
-    # Reuse proof: the same model/effort pairs are already in the orch profile catalog.
-    $profilesPath = Join-Path $labRoot 'scripts\orch\OrchOrchestratorProfiles.ps1'
-    $profiles = [IO.File]::ReadAllText($profilesPath, $utf8)
-    Check 'the table reuses the catalog gpt6-luna/medium pair' ($profiles.Contains("id='gpt6-luna'") -and $profiles.Contains("model='gpt-6-luna'; effort='medium'"))
-    Check 'the table reuses the catalog gpt61-sol-high/high pair' ($profiles.Contains("id='gpt61-sol-high'") -and $profiles.Contains("model='gpt-6.1-sol'; effort='high'"))
 }
 
 if (Test-Only 'mechanical') {
     $r = Invoke-CodexCase 'mechanical' "# fake brief`n`nbody`n"
     Check 'a default run exits 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.stderr)"
-    Check 'no -Model passes -m gpt-6-luna' ((Get-ArgAfter $r.argv '-m') -eq 'gpt-6-luna') "argv=$($r.argv -join ' ')"
+    Check 'no -Model passes -m gpt-6.2-astra' ((Get-ArgAfter $r.argv '-m') -eq 'gpt-6.2-astra') "argv=$($r.argv -join ' ')"
     Check 'no -ReasoningEffort passes medium' ((Get-EffortArg $r.argv) -eq 'medium') "argv=$($r.argv -join ' ')"
-    Check 'summary.txt records tier, model and effort' ($r.summary -match '(?m)^tier: mechanical\r?$' -and $r.summary -match '(?m)^model: gpt-6-luna\r?$' -and $r.summary -match '(?m)^effort: medium\r?$') $r.summary
-    Check 'the JSON record carries tier, model and effort' ($null -ne $r.record -and [string]$r.record.tier -eq 'mechanical' -and [string]$r.record.model -eq 'gpt-6-luna' -and [string]$r.record.effort -eq 'medium') ($r.record | ConvertTo-Json -Compress -Depth 4)
+    Check 'summary.txt records tier, model and effort' ($r.summary -match '(?m)^tier: mechanical\r?$' -and $r.summary -match '(?m)^model: gpt-6\.2-astra\r?$' -and $r.summary -match '(?m)^effort: medium\r?$') $r.summary
+    Check 'the JSON record carries tier, model and effort' ($null -ne $r.record -and [string]$r.record.tier -eq 'mechanical' -and [string]$r.record.model -eq 'gpt-6.2-astra' -and [string]$r.record.effort -eq 'medium') ($r.record | ConvertTo-Json -Compress -Depth 4)
     Check 'run.json carries tier, model and effort' ((Test-Path -LiteralPath (Join-Path $r.runDir 'run.json')) -and ([IO.File]::ReadAllText((Join-Path $r.runDir 'run.json'), $utf8) -match '"tier":"mechanical"')) $r.runDir
 }
 
 if (Test-Only 'design') {
     $r = Invoke-CodexCase 'design' "# design brief`n" @('-Tier', 'design')
     Check 'design exits 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.stderr)"
-    Check '-Tier design passes -m gpt-6.1-sol' ((Get-ArgAfter $r.argv '-m') -eq 'gpt-6.1-sol') "argv=$($r.argv -join ' ')"
+    Check '-Tier design passes -m gpt-6.2-astra' ((Get-ArgAfter $r.argv '-m') -eq 'gpt-6.2-astra') "argv=$($r.argv -join ' ')"
     Check '-Tier design passes high effort' ((Get-EffortArg $r.argv) -eq 'high') "argv=$($r.argv -join ' ')"
-    Check 'design is recorded in summary.txt and the JSON record' ($r.summary -match '(?m)^tier: design\r?$' -and [string]$r.record.tier -eq 'design' -and [string]$r.record.model -eq 'gpt-6.1-sol' -and [string]$r.record.effort -eq 'high') ($r.record | ConvertTo-Json -Compress -Depth 4)
+    Check 'design is recorded in summary.txt and the JSON record' ($r.summary -match '(?m)^tier: design\r?$' -and [string]$r.record.tier -eq 'design' -and [string]$r.record.model -eq 'gpt-6.2-astra' -and [string]$r.record.effort -eq 'high') ($r.record | ConvertTo-Json -Compress -Depth 4)
 }
 
 if (Test-Only 'explicit') {
