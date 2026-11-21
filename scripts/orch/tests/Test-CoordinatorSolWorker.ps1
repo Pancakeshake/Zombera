@@ -43,7 +43,7 @@ $script:quota = @{
 function Get-OrchWeeklyLeft { param([string] $Root, [string] $Provider, [DateTime] $NowUtc) return $script:quota[$Provider] }
 function Get-OrchCodexModelMetadata {
     param([string] $Model)
-    if ($Model -in @('gpt-6-luna','gpt-6.1-sol')) {
+    if ($Model -in @('gpt-6.2-astra','gpt-6.2-astra')) {
         return [pscustomobject]@{ slug=$Model; supported=$true; efforts=@('low','medium','high','xhigh'); modalities=@('text','image') }
     }
     return $null
@@ -67,9 +67,9 @@ Check 'threshold 0 is stored and surfaced as 0, never as the default 15' `
 
 $pool = @((Get-OrchWorkerPool -Root $state).workers)
 $sol = @($pool | Where-Object { [string]$_.id -eq 'sol' })
-Check 'the worker catalog publishes Sol as a selected Codex gpt-6.1-sol worker' `
+Check 'the worker catalog publishes Sol as a selected Codex gpt-6.2-astra worker' `
     ($sol.Count -eq 1 -and [bool]$sol[0].selected -and [bool]$sol[0].available -and
-     [string]$sol[0].provider -eq 'codex' -and [string]$sol[0].model -eq 'gpt-6.1-sol') `
+     [string]$sol[0].provider -eq 'codex' -and [string]$sol[0].model -eq 'gpt-6.2-astra') `
     (($sol | ConvertTo-Json -Compress -Depth 4))
 
 $review = Resolve-OrchWorkerRoutingPolicy -Root $state -Task 'Review this change for correctness risks' `
@@ -123,11 +123,11 @@ $deadline = [DateTime]::UtcNow.AddSeconds(10)
 while ([DateTime]::UtcNow -lt $deadline -and -not [IO.File]::Exists($capture)) { Start-Sleep -Milliseconds 50 }
 $captured = $null
 if ([IO.File]::Exists($capture)) { $captured = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($capture, [Text.Encoding]::UTF8)) }
-Check 'Sol launches through the Codex path as gpt-6.1-sol/high worker' `
-    ($launched.ok -and $null -ne $captured -and [string]$captured.model -eq 'gpt-6.1-sol' -and
-     [string]$captured.effort -eq 'high' -and [string]$captured.profileId -eq 'gpt61-sol-high' -and
+Check 'Sol launches through the Codex path as gpt-6.2-astra/high worker' `
+    ($launched.ok -and $null -ne $captured -and [string]$captured.model -eq 'gpt-6.2-astra' -and
+     [string]$captured.effort -eq 'high' -and [string]$captured.profileId -eq 'gpt62-astra-high' -and
      [string]$captured.role -eq 'worker' -and [string]$captured.address -eq 'child-sol' -and
-     $null -ne $pending -and [string]$pending.provider -eq 'codex' -and [string]$pending.model -eq 'gpt-6.1-sol' -and
+     $null -ne $pending -and [string]$pending.provider -eq 'codex' -and [string]$pending.model -eq 'gpt-6.2-astra' -and
      [string]$pending.workerId -eq 'sol') `
     ('launch=' + [string]$launched.note + ' captured=' + (($captured | ConvertTo-Json -Compress -Depth 4)))
 if ($null -ne $pending -and [int]$pending.pid -gt 0) {
@@ -138,11 +138,11 @@ $null = Collect-OrchThreadRuns -Root $state
 $solReply = @(Read-OrchThreadMessages -Root $state -Name 'child-sol' | Where-Object { [string]$_.from -eq 'worker' })
 Check 'collection records the Sol worker reply with its Codex identity' `
     ($solReply.Count -eq 1 -and [string]$solReply[0].workerId -eq 'sol' -and
-     [string]$solReply[0].provider -eq 'codex' -and [string]$solReply[0].model -eq 'gpt-6.1-sol') `
+     [string]$solReply[0].provider -eq 'codex' -and [string]$solReply[0].model -eq 'gpt-6.2-astra') `
     ('replies=' + [string]$solReply.Count)
 Remove-Item Env:ORCH_TEST_THREAD_CODEX_LAUNCHER,Env:ORCH_TEST_WORKER_CAPTURE -ErrorAction SilentlyContinue
 
-# Measured Sol evidence is recognized for the Codex/gpt-6.1-sol identity.
+# Measured Sol evidence is recognized for the Codex/gpt-6.2-astra identity.
 $evidence = Join-Path $state 'evidence'
 $null = New-Item -ItemType Directory -Path (Join-Path $evidence 'assignments') -Force
 $evidenceTask = [ordered]@{ id='cal-sol-review'; routingTaskType='reasoning-review'; evidenceKind='measured'; minScore=0.8 }
@@ -158,14 +158,14 @@ function New-SolTrialRow {
     return (ConvertTo-Json -InputObject $row -Compress -Depth 6)
 }
 $rows = @(
-    (New-SolTrialRow 'codex' 'gpt-6.1-sol' 's1' 1.0 'high'),
-    (New-SolTrialRow 'codex' 'gpt-6.1-sol' 's2' 1.0 'high'),
-    (New-SolTrialRow 'codex' 'gpt-6-luna' 's1' 0.8 'medium'),
-    (New-SolTrialRow 'codex' 'gpt-6-luna' 's2' 0.8 'medium')
+    (New-SolTrialRow 'codex' 'gpt-6.2-astra' 's1' 1.0 'high'),
+    (New-SolTrialRow 'codex' 'gpt-6.2-astra' 's2' 1.0 'high'),
+    (New-SolTrialRow 'codex' 'gpt-6.2-astra' 's1' 0.8 'medium'),
+    (New-SolTrialRow 'codex' 'gpt-6.2-astra' 's2' 0.8 'medium')
 )
 Write-TestText (Join-Path $evidence 'assignments\trials.jsonl') ((@($rows) -join "`n") + "`n")
-$solCandidate = [pscustomobject]@{ id='sol'; provider='codex'; model='gpt-6.1-sol' }
-$lunaCandidate = [pscustomobject]@{ id='luna'; provider='codex'; model='gpt-6-luna' }
+$solCandidate = [pscustomobject]@{ id='sol'; provider='codex'; model='gpt-6.2-astra' }
+$lunaCandidate = [pscustomobject]@{ id='luna'; provider='codex'; model='gpt-6.2-astra' }
 $tierZero = [pscustomobject]@{ tier=0; low=$false; exhausted=$false }
 $bench = Get-OrchWorkerAutoBenchmark -Root $evidence -TaskType 'reasoning-review' `
     -Candidates @($solCandidate,$lunaCandidate) -Order @('sol','luna') `
@@ -183,9 +183,9 @@ Check 'threshold 0 keeps Claude at 5% left' `
 $script:quota.claude = (New-Quota 0)
 $exhausted = Resolve-OrchEffectiveProfile -Root $state -RequestedProfile 'claude55-opus-high'
 Check 'threshold 0 switches to Sol at 0% left with the fallback reason' `
-    ($exhausted.ok -and [string]$exhausted.effectiveProfile -eq 'gpt61-sol-high' -and
+    ($exhausted.ok -and [string]$exhausted.effectiveProfile -eq 'gpt62-astra-high' -and
      [string]$exhausted.reason -match 'Claude weekly quota exhausted' -and
-     [string]$exhausted.reason -match 'GPT-6.1 Sol is orchestrating until Claude quota returns') ([string]$exhausted.reason)
+     [string]$exhausted.reason -match 'GPT-6.2 Astra is orchestrating until Claude quota returns') ([string]$exhausted.reason)
 $script:quota.claude = (New-Quota 40)
 $returned = Resolve-OrchEffectiveProfile -Root $state -RequestedProfile 'claude55-opus-high'
 Check 'a fresh >0% Claude reading switches back to Claude' `
@@ -193,19 +193,19 @@ Check 'a fresh >0% Claude reading switches back to Claude' `
 $script:quota.claude = (New-Quota 0 -Stale $true)
 $stale = Resolve-OrchEffectiveProfile -Root $state -RequestedProfile 'claude55-opus-high'
 Check 'a stale Claude reading never switches to Sol' `
-    ([string]$stale.effectiveProfile -ne 'gpt61-sol-high' -and [string]$stale.reason -match 'stale') ([string]$stale.reason)
+    ([string]$stale.effectiveProfile -ne 'gpt62-astra-high' -and [string]$stale.reason -match 'stale') ([string]$stale.reason)
 $script:quota.claude = (New-Quota 12)
 Write-Config -Threshold 15
 $threshold15 = Resolve-OrchEffectiveProfile -Root $state -RequestedProfile 'claude55-opus-high'
 Check 'a configured 15% threshold still shares at 12% left' `
-    ($threshold15.ok -and [string]$threshold15.effectiveProfile -eq 'gpt61-sol-high') ([string]$threshold15.reason)
+    ($threshold15.ok -and [string]$threshold15.effectiveProfile -eq 'gpt62-astra-high') ([string]$threshold15.reason)
 
 # The coordinator instruction is conditional on Claude/Sol and names the enabled workers.
 Write-Config -Threshold 0 -Workers @('sol','luna')
 $catalog = Get-OrchOrchestratorCatalog -Root $state
 $claudeProfile = @($catalog.profiles | Where-Object { [string]$_.id -eq 'claude55-opus-high' })[0]
-$solProfile = @($catalog.profiles | Where-Object { [string]$_.id -eq 'gpt61-sol-high' })[0]
-$lunaProfile = @($catalog.profiles | Where-Object { [string]$_.id -eq 'gpt6-luna' })[0]
+$solProfile = @($catalog.profiles | Where-Object { [string]$_.id -eq 'gpt62-astra-high' })[0]
+$lunaProfile = @($catalog.profiles | Where-Object { [string]$_.id -eq 'gpt62-astra-medium' })[0]
 $taskPath = Join-Path $state 'coordinator-task.md'
 $task = [pscustomobject]@{ Path=$taskPath; Text=("## User message`r`n" + 'Review this change.') }
 $null = Add-OrchGrandPlanProfileTaskContext -Root $state -Task $task -Profile $claudeProfile `
@@ -223,23 +223,23 @@ $null = Add-OrchGrandPlanProfileTaskContext -Root $state -Task $solTask -Profile
     -RequestedProfile 'claude55-opus-high' -RoutingReason 'fallback' -WorkerAuto $true -Workers @('sol','luna')
 $solText = [IO.File]::ReadAllText($solTaskPath, [Text.Encoding]::UTF8)
 Check 'the Sol fallback coordinator receives the same delegation instruction' `
-    ($solText.Contains('effectiveProfile: gpt61-sol-high') -and $solText.Contains('Coordinator mode: plan, route and review only')) ''
+    ($solText.Contains('effectiveProfile: gpt62-astra-high') -and $solText.Contains('Coordinator mode: plan, route and review only')) ''
 $lunaTaskPath = Join-Path $state 'luna-coordinator-task.md'
 $lunaTask = [pscustomobject]@{ Path=$lunaTaskPath; Text=("## User message`r`n" + 'Review this change.') }
 $null = Add-OrchGrandPlanProfileTaskContext -Root $state -Task $lunaTask -Profile $lunaProfile `
-    -RequestedProfile 'gpt6-luna' -RoutingReason 'fixture' -WorkerAuto $true -Workers @('sol','luna')
+    -RequestedProfile 'gpt62-astra-medium' -RoutingReason 'fixture' -WorkerAuto $true -Workers @('sol','luna')
 $lunaText = [IO.File]::ReadAllText($lunaTaskPath, [Text.Encoding]::UTF8)
 Check 'the non-coordinator profile does not receive the delegation block' (-not $lunaText.Contains('Coordinator mode: plan, route and review only')) ''
 
 # The composer offers Sol next to Luna in the same checked worker-chip style.
 function ConvertTo-OrchUsageChatText { param([string] $Text) return [string]$Text }
 $composerHtml = Get-OrchUsageChatComposerHtml -SelectedName 'grandplan' -Title 'Grand Orchestrator' -IsServer $true
-Check 'the composer HTML offers a checked GPT-6.1 Sol worker chip next to Luna' `
-    ($composerHtml.Contains('value="sol" checked') -and $composerHtml.Contains('> GPT-6.1 Sol</label>') -and
+Check 'the composer HTML offers a checked GPT-6.2 Astra High worker chip next to Luna' `
+    ($composerHtml.Contains('value="sol" checked') -and $composerHtml.Contains('> Sol (Astra high)</label>') -and
      $composerHtml.IndexOf('value="luna"') -lt $composerHtml.IndexOf('value="sol"')) ''
 $composerScript = Get-OrchUsageChatComposerScript
 Check 'the composer worker catalog includes the Sol label' `
-    ($composerScript.Contains('{id:"sol",label:"GPT-6.1 Sol"}')) ''
+    ($composerScript.Contains('{id:"sol",label:"Sol (Astra high)"}')) ''
 
 Write-Host "coordinator sol worker: $script:passes passed, $script:failures failed"
 if ($script:failures -gt 0) { exit 1 }

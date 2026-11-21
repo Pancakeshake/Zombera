@@ -12,8 +12,8 @@ function Get-OrchWorkerIds {
 
 function Get-OrchCodexWorkerLaunch {
     param([string] $Id)
-    if ($Id -ceq 'sol') { return [pscustomobject]@{ model='gpt-6.1-sol'; effort='high'; profileId='gpt61-sol-high' } }
-    return [pscustomobject]@{ model='gpt-6-luna'; effort='medium'; profileId='gpt-6-luna' }
+    if ($Id -ceq 'sol') { return [pscustomobject]@{ model='gpt-6.2-astra'; effort='high'; profileId='gpt62-astra-high' } }
+    return [pscustomobject]@{ model='gpt-6.2-astra'; effort='medium'; profileId='gpt62-astra-medium' }
 }
 
 function Get-OrchWorkerPool {
@@ -235,7 +235,7 @@ function Get-OrchWorkerFrozenAssignment {
     $id = [string]$Pending.workerId
     $autoMember = $Pending.PSObject.Properties['assignmentAuto']
     $known = @{
-        luna = @('codex','gpt-6-luna'); sol = @('codex','gpt-6.1-sol'); deepseek = @('deepseek','deepseek-flash')
+        luna = @('codex','gpt-6.2-astra'); sol = @('codex','gpt-6.2-astra'); deepseek = @('deepseek','deepseek-flash')
         local = @('local','qwen2.5-coder:7b')
     }
     if (-not $known.ContainsKey($id) -or [string]$Pending.provider -cne $known[$id][0] -or

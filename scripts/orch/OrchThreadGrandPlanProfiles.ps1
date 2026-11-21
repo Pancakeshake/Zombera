@@ -39,7 +39,7 @@ function Add-OrchGrandPlanProfileTaskContext {
         ('checkedWorkers: ' + ($selected -join ', ')),
         ('currentlyAvailableCheckedWorkers: ' + ($availableWorkers -join ', '))
     )
-    if ([string]$Profile.id -in @('claude55-opus-high', 'gpt61-sol-high')) {
+    if ([string]$Profile.id -in @('claude55-opus-high', 'gpt62-astra-high')) {
         $enabledText = if ($availableWorkers.Count -gt 0) { $availableWorkers -join ', ' } else { 'none currently available' }
         $policy += @(
             ('Coordinator mode: plan, route and review only; delegate implementation and file edits to the enabled workers: ' + $enabledText + '.'),

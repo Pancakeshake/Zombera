@@ -13,7 +13,7 @@ function Get-OrchServeChatSendOptions {
     param($Body, [string] $Root)
     $profileId = ''
     if ($null -ne $Body.PSObject.Properties['profileId']) { $profileId = [string]$Body.profileId }
-    $profiles = @('gpt6-luna', 'deepseek-flash', 'claude55-opus-high', 'gpt61-sol-high')
+    $profiles = @('gpt62-astra-medium', 'deepseek-flash', 'claude55-opus-high', 'gpt62-astra-high')
     if (-not [string]::IsNullOrWhiteSpace($profileId) -and $profileId -cnotin $profiles) {
         Throw-Orch 3 'chat-send: unsupported orchestrator profile'
     }

@@ -143,6 +143,14 @@ if (Test-Only 'table') {
     Check 'design defaults to gpt-6.2-astra at high' ($design.Model -eq 'gpt-6.2-astra' -and $design.ReasoningEffort -eq 'high') ($design | ConvertTo-Json -Compress)
     $explicit = Get-CodexTierLaunch -Tier 'design' -Model 'gpt-6-luna' -ReasoningEffort 'low'
     Check 'an explicit model and effort win over the tier' ($explicit.Model -eq 'gpt-6-luna' -and $explicit.ReasoningEffort -eq 'low') ($explicit | ConvertTo-Json -Compress)
+    $profileText = [IO.File]::ReadAllText((Join-Path $labRoot 'scripts\orch\OrchOrchestratorProfiles.ps1'), $utf8)
+    Check 'orch profiles pin gpt-6.2-astra medium and high' `
+        ($profileText.Contains("id='gpt62-astra-medium'") -and $profileText.Contains("model='gpt-6.2-astra'; effort='medium'") -and
+         $profileText.Contains("id='gpt62-astra-high'") -and $profileText.Contains("model='gpt-6.2-astra'; effort='high'")) ''
+    $routingText = [IO.File]::ReadAllText((Join-Path $labRoot 'scripts\orch\OrchWorkerRouting.ps1'), $utf8)
+    Check 'orch workers pin gpt-6.2-astra medium and high profiles' `
+        ($routingText.Contains("model='gpt-6.2-astra'; effort='medium'; profileId='gpt62-astra-medium'") -and
+         $routingText.Contains("model='gpt-6.2-astra'; effort='high'; profileId='gpt62-astra-high'")) ''
 }
 
 if (Test-Only 'mechanical') {

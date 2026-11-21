@@ -16,11 +16,11 @@ function Read-OrchProfileConfig {
     param([string] $Root)
     $path = Get-OrchProfileConfigPath $Root
     if (-not [IO.File]::Exists($path)) {
-        return [pscustomobject]@{ selectedProfile = 'gpt61-sol-high'; lowUsageThresholdPercent = 15; workerAuto = $true; workers = @('local', 'luna', 'sol', 'deepseek') }
+        return [pscustomobject]@{ selectedProfile = 'gpt62-astra-high'; lowUsageThresholdPercent = 15; workerAuto = $true; workers = @('local', 'luna', 'sol', 'deepseek') }
     }
     try {
         $config = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)) -ErrorAction Stop
-        if ($null -eq $config.PSObject.Properties['selectedProfile']) { $config | Add-Member -NotePropertyName selectedProfile -NotePropertyValue 'gpt61-sol-high' }
+        if ($null -eq $config.PSObject.Properties['selectedProfile']) { $config | Add-Member -NotePropertyName selectedProfile -NotePropertyValue 'gpt62-astra-high' }
         if ($null -eq $config.PSObject.Properties['lowUsageThresholdPercent']) { $config | Add-Member -NotePropertyName lowUsageThresholdPercent -NotePropertyValue 15 }
         if ($null -eq $config.PSObject.Properties['workerAuto']) { $config | Add-Member -NotePropertyName workerAuto -NotePropertyValue $true }
         if ($null -eq $config.PSObject.Properties['workers']) { $config | Add-Member -NotePropertyName workers -NotePropertyValue @('local', 'luna', 'sol', 'deepseek') }
@@ -28,7 +28,7 @@ function Read-OrchProfileConfig {
         $config.lowUsageThresholdPercent = ConvertTo-OrchProfileThreshold $config.lowUsageThresholdPercent
         return $config
     }
-    catch { return [pscustomobject]@{ selectedProfile = 'gpt61-sol-high'; lowUsageThresholdPercent = 15; workerAuto = $true; workers = @('local', 'luna', 'sol', 'deepseek'); configError = 'profile config is invalid' } }
+    catch { return [pscustomobject]@{ selectedProfile = 'gpt62-astra-high'; lowUsageThresholdPercent = 15; workerAuto = $true; workers = @('local', 'luna', 'sol', 'deepseek'); configError = 'profile config is invalid' } }
 }
 
 function ConvertTo-OrchProfileThreshold {
@@ -74,10 +74,10 @@ function Get-OrchProfileQuota {
 
 function Get-OrchProfileDefinitions {
     return @(
-        [pscustomobject][ordered]@{ id='gpt6-luna'; label='GPT6Luna'; provider='codex'; model='gpt-6-luna'; effort='medium'; imageSupport=$true; catalogModel='gpt-6-luna' },
+        [pscustomobject][ordered]@{ id='gpt62-astra-medium'; label='GPT6.2AstraMedium'; provider='codex'; model='gpt-6.2-astra'; effort='medium'; imageSupport=$true; catalogModel='gpt-6.2-astra' },
         [pscustomobject][ordered]@{ id='deepseek-flash'; label='DeepSeekFlash'; provider='deepseek'; model=''; effort=''; imageSupport=$false; catalogModel='' },
         [pscustomobject][ordered]@{ id='claude55-opus-high'; label='Claude5.5OpusHigh'; provider='claude'; model='claude-opus-5-5'; effort='high'; imageSupport=$true; catalogModel='claude-opus-5-5' },
-        [pscustomobject][ordered]@{ id='gpt61-sol-high'; label='GPT6.1SolHigh'; provider='codex'; model='gpt-6.1-sol'; effort='high'; imageSupport=$true; catalogModel='gpt-6.1-sol' }
+        [pscustomobject][ordered]@{ id='gpt62-astra-high'; label='GPT6.2AstraHigh'; provider='codex'; model='gpt-6.2-astra'; effort='high'; imageSupport=$true; catalogModel='gpt-6.2-astra' }
     )
 }
 
@@ -127,11 +127,11 @@ function Get-OrchOrchestratorCatalog {
             $claudeQuota = Get-OrchProfileQuota $Root 'claude' $NowUtc
             $threshold = [double]$config.lowUsageThresholdPercent
             $fallbackDefinition = $null
-            foreach ($other in @(Get-OrchProfileDefinitions)) { if ([string]$other.id -eq 'gpt61-sol-high') { $fallbackDefinition = $other; break } }
+            foreach ($other in @(Get-OrchProfileDefinitions)) { if ([string]$other.id -eq 'gpt62-astra-high') { $fallbackDefinition = $other; break } }
             $fallbackReady = ($null -ne $fallbackDefinition -and [bool](Get-OrchProfileAvailability $Root $fallbackDefinition $NowUtc).available)
             if ($claudeQuota.known -and [double]$claudeQuota.leftPercent -le $threshold -and $fallbackReady) {
                 $available = $true
-                $reason = 'intent routes to GPT-6.1 because Claude quota is at/below configured threshold'
+                $reason = 'intent routes to GPT-6.2 Astra because Claude quota is at/below configured threshold'
             }
         }
         $profiles += [pscustomobject][ordered]@{
@@ -141,7 +141,7 @@ function Get-OrchOrchestratorCatalog {
         }
     }
     $selected = [string]$config.selectedProfile
-    if (@($profiles | ForEach-Object { [string]$_.id }) -notcontains $selected) { $selected = 'gpt61-sol-high' }
+    if (@($profiles | ForEach-Object { [string]$_.id }) -notcontains $selected) { $selected = 'gpt62-astra-high' }
     $pool = Get-OrchWorkerPool -Root $Root -Config $config -NowUtc $NowUtc
     $usage = Get-OrchUsageRoutingPolicy -Root $Root -ThresholdPercent ([double]$config.lowUsageThresholdPercent) -NowUtc $NowUtc
     $workerConfig = Get-OrchWorkerPool -Root $Root -Config $config -NowUtc $NowUtc
@@ -199,15 +199,15 @@ function Resolve-OrchEffectiveProfile {
         $threshold = [double]$catalog.usageRouting.lowUsageThresholdPercent
         $shouldShare = $false; $reason = ''
         if (-not $claudeQuota.known) { $reason = [string]$claudeQuota.reason }
-        elseif ([double]$claudeQuota.leftPercent -le 0) { $shouldShare = $true; $reason = 'Claude weekly quota exhausted; GPT-6.1 Sol is orchestrating until Claude quota returns (Claude weekly quota is exhausted)' }
+        elseif ([double]$claudeQuota.leftPercent -le 0) { $shouldShare = $true; $reason = 'Claude weekly quota exhausted; GPT-6.2 Astra is orchestrating until Claude quota returns (Claude weekly quota is exhausted)' }
         elseif ([double]$claudeQuota.leftPercent -le $threshold) { $shouldShare = $true; $reason = ('Claude weekly quota is at or below configured ' + [string]$threshold + '% sharing threshold') }
         if ($shouldShare) {
             $fallback = $null
-            foreach ($candidate in @($catalog.profiles)) { if ([string]$candidate.id -eq 'gpt61-sol-high') { $fallback = $candidate; break } }
+            foreach ($candidate in @($catalog.profiles)) { if ([string]$candidate.id -eq 'gpt62-astra-high') { $fallback = $candidate; break } }
             if ($null -ne $fallback -and [bool]$fallback.available) {
                 return [pscustomobject]@{ ok=$true; requestedProfile=$requested; effectiveProfile=[string]$fallback.id; reason=$reason; profile=$fallback }
             }
-            return [pscustomobject]@{ ok=$false; requestedProfile=$requested; effectiveProfile=''; reason=($reason + '; GPT-6.1 fallback is unavailable: ' + [string]$fallback.reason); profile=$null }
+            return [pscustomobject]@{ ok=$false; requestedProfile=$requested; effectiveProfile=''; reason=($reason + '; GPT-6.2 Astra fallback is unavailable: ' + [string]$fallback.reason); profile=$null }
         }
         if (-not [bool]$profile.available) { return [pscustomobject]@{ ok=$false; requestedProfile=$requested; effectiveProfile=''; reason=[string]$profile.reason; profile=$null } }
     } elseif (-not [bool]$profile.available) {
@@ -223,6 +223,6 @@ function Get-OrchUsageRoutingPolicy {
     $claude = Get-OrchProfileQuota $Root 'claude' $NowUtc
     return [pscustomobject][ordered]@{
         lowUsageThresholdPercent = $ThresholdPercent; codex = $codex; claude = $claude
-        claudeFallbackProfile = 'gpt61-sol-high'; fallbackRequiresFreshCodexQuota = $true
+        claudeFallbackProfile = 'gpt62-astra-high'; fallbackRequiresFreshCodexQuota = $true
     }
 }

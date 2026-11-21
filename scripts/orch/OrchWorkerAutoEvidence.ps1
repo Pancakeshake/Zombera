@@ -60,7 +60,7 @@ function Get-OrchWorkerAutoIdentityMap {
         if ($null -eq $candidate) { continue }
         $id = [string]$candidate.id
         switch ($id) {
-            'luna' { $map[$id] = [pscustomobject]@{ agent = 'codex'; model = 'gpt-6-luna' } }; 'sol' { $map[$id] = [pscustomobject]@{ agent = 'codex'; model = 'gpt-6.1-sol' } }
+            'luna' { $map[$id] = [pscustomobject]@{ agent = 'codex'; model = 'gpt-6.2-astra' } }; 'sol' { $map[$id] = [pscustomobject]@{ agent = 'codex'; model = 'gpt-6.2-astra' } }
             'local' { $map[$id] = [pscustomobject]@{ agent = 'local'; model = 'qwen2.5-coder:7b' } }
             'deepseek' {
                 $model = [string]$candidate.model

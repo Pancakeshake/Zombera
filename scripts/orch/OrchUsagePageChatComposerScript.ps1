@@ -2,12 +2,12 @@
 function Get-OrchUsageChatComposerScript {
 @'
 var COMPOSER_PROFILES=[
-  {id:"gpt6-luna",label:"GPT-6 Luna",provider:"luna"},
+  {id:"gpt62-astra-medium",label:"GPT-6.2 Astra Medium",provider:"luna"},
   {id:"deepseek-flash",label:"DeepSeek Flash",provider:"deepseek"},
   {id:"claude55-opus-high",label:"Claude 5.5 Opus High",provider:"claude"},
-  {id:"gpt61-sol-high",label:"GPT-6.1 Sol High",provider:"gpt"}
+  {id:"gpt62-astra-high",label:"GPT-6.2 Astra High",provider:"gpt"}
 ];
-var COMPOSER_WORKERS=[{id:"local",label:"Local"},{id:"luna",label:"GPT-6 Luna"},{id:"sol",label:"GPT-6.1 Sol"},{id:"deepseek",label:"DeepSeek"}];
+var COMPOSER_WORKERS=[{id:"local",label:"Local"},{id:"luna",label:"Luna (Astra medium)"},{id:"sol",label:"Sol (Astra high)"},{id:"deepseek",label:"DeepSeek"}];
 var COMPOSER_MAX_FILES=4,COMPOSER_MAX_BYTES=4*1024*1024;
 var COMPOSER_MIMES={"image/png":true,"image/jpeg":true,"image/webp":true,"image/gif":true};
 var composerItems=[],composerSending=false,composerInitialized=false,composerRouteResult=null,optimisticMessages=Object.create(null);
@@ -63,7 +63,7 @@ function profileLabel(id){
 function syncProfileOptions(){
   var select=q("chat-profile");if(!select){return;}
   var saved=lsGet(PROFILE_KEY),current=composerSelectedProfile(),serverValue=String(val(val(chat,"orchestrator",null),"selectedProfile",""));
-  var wanted=(current&&composerProfileById(current))?current:((saved&&composerProfileById(saved))?saved:(serverValue||"gpt6-luna"));
+  var wanted=(current&&composerProfileById(current))?current:((saved&&composerProfileById(saved))?saved:(serverValue||"gpt62-astra-medium"));
   clear(select);
   composerCatalog().forEach(function(p){
     var id=String(val(p,"id",""));if(!id){return;}
@@ -75,8 +75,8 @@ function syncProfileOptions(){
   });
   var selected=composerProfileById(wanted);
   if(!selected){
-    var fallback=composerProfileById("gpt6-luna");
-    if(fallback&&val(fallback,"available",true)!==false){wanted="gpt6-luna";}
+    var fallback=composerProfileById("gpt62-astra-medium");
+    if(fallback&&val(fallback,"available",true)!==false){wanted="gpt62-astra-medium";}
     else{wanted="";composerCatalog().some(function(p){if(val(p,"available",true)!==false){wanted=String(p.id);return true;}return false;});}
   }
   select.value=wanted;
