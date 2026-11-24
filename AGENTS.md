@@ -386,6 +386,8 @@ Both are avoided the same way: **queue a job and read the files it writes.**
    Unity) nothing calls the editor. Before a GO, `orch preflight` replaces the hand checks. The user's own words are
    recorded with `orch user say` before any user-gated step. Book, release and decide through
    `scripts\orch\orch.ps1`; the switch-on record is [`docs/orch-switch-on.md`](docs/orch-switch-on.md).
+   **Self-serve GO** (seq 6204): GO your own booking when `holder=none`, preflight's editor checks pass and
+   `heavy=ok`; a free editor goes to whoever is ready; release when the steps end.
 
 ### Machinery
 

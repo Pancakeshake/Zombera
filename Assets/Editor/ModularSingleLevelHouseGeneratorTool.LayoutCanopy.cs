@@ -204,11 +204,11 @@ namespace Zombera.Editor
             {
                 if (covered[x, z])
                     continue;
-                var size = LargestFit(plan.FloorSizes, plan.Grid, width - x, depth - z);
+                var size = LargestFit(plan.WallWidths, plan.Grid, width - x, depth - z);
                 if (size <= 0f)
                 {
                     error = "$.exterior.canopies[" + index +
-                            "].rect: the deck cannot be tiled from the declared floor size set";
+                            "].rect: the deck cannot be tiled from the wall width set";
                     return false;
                 }
 
@@ -318,15 +318,33 @@ namespace Zombera.Editor
             LayoutPlan plan, LayoutCanopy canopy, float x0, float z0, float x1, float z1,
             float slabTop)
         {
-            if (x1 - x0 <= 0.005f || z1 - z0 <= 0.005f)
+            var width = x1 - x0;
+            var depth = z1 - z0;
+            if (width <= 0.005f || depth <= 0.005f)
                 return;
+            // The attached edge is clipped by half a wall, so a module tile is named at its
+            // module size and scaled down to the clipped one; the outer edge stays put.
+            var moduleWidth = LayoutModule(width);
+            var moduleDepth = LayoutModule(depth);
             var thicknessCm = LayoutCm(canopy.Thickness);
-            AddLayoutPlacement(plan, "Canopy/" + canopy.Id + "/Deck",
-                "canopy_w" + LayoutCm(x1 - x0) + "_d" + LayoutCm(z1 - z0) + "_t" + thicknessCm,
-                "CanopySlab_" + canopy.Id + "_" + F(x0) + "_" + F(z0),
-                new Vector3((x0 + x1) * 0.5f, slabTop - canopy.Thickness, (z0 + z1) * 0.5f),
-                Quaternion.identity);
+            plan.ShellPieces.Add(new LayoutKitPlacement
+            {
+                Group = "Canopy/" + canopy.Id + "/Deck",
+                Key = "canopy_w" + LayoutCm(moduleWidth) + "_d" + LayoutCm(moduleDepth) +
+                      "_t" + thicknessCm,
+                Name = "CanopySlab_" + canopy.Id + "_" + F(x0) + "_" + F(z0),
+                Position = new Vector3((x0 + x1) * 0.5f, slabTop - canopy.Thickness,
+                    (z0 + z1) * 0.5f),
+                Rotation = Quaternion.identity,
+                HasBox = true,
+                BoxSize = new Vector3(width, canopy.Thickness, depth),
+                BoxPivot = new Vector3(width * 0.5f, 0f, depth * 0.5f),
+                Scale = new Vector3(width / moduleWidth, 1f, depth / moduleDepth)
+            });
         }
+
+        private static float LayoutModule(float metres) =>
+            Mathf.CeilToInt(metres / 0.5f - 1e-4f) * 0.5f;
 
         private static void AddCanopyFascia(LayoutPlan plan, LayoutCanopy canopy, LayoutRect slab,
             float slabTop)

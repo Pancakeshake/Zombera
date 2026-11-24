@@ -234,6 +234,9 @@ namespace Zombera.Editor
                 AddWallSpan(plan, run, cursor, remaining, bottom, gap, prefix, suffix);
         }
 
+        private const float WallCourseHeight = 3f;
+
+        /// <summary>One wall span, cut at every 3 m course line strictly inside it.</summary>
         private static void AddWallSpan(
             LayoutPlan plan, LayoutRunPlan run, float start, float width, float bottom, float gap,
             string prefix, string suffix)
@@ -248,6 +251,24 @@ namespace Zombera.Editor
                 return;
             }
 
+            var top = bottom + gap;
+            var course = (Mathf.Floor(bottom / WallCourseHeight) + 1f) * WallCourseHeight;
+            while (course < top - 0.005f)
+            {
+                if (course > bottom + 0.005f)
+                    AddWallPiece(plan, run, start, width, bottom, course - bottom, prefix, suffix);
+                bottom = course;
+                course += WallCourseHeight;
+            }
+
+            if (top - bottom >= 0.005f)
+                AddWallPiece(plan, run, start, width, bottom, top - bottom, prefix, suffix);
+        }
+
+        private static void AddWallPiece(
+            LayoutPlan plan, LayoutRunPlan run, float start, float width, float bottom, float height,
+            string prefix, string suffix)
+        {
             run.Pieces.Add(new LayoutPiecePlan
             {
                 IsOpening = false,
@@ -255,9 +276,9 @@ namespace Zombera.Editor
                 Start = start,
                 Width = width,
                 Bottom = bottom,
-                Height = gap,
+                Height = height,
                 Suffix = suffix,
-                Key = prefix + "_w" + LayoutCm(width) + "_h" + LayoutCm(gap)
+                Key = prefix + "_w" + LayoutCm(width) + "_h" + LayoutCm(height)
             });
         }
 
@@ -271,22 +292,11 @@ namespace Zombera.Editor
                 return true;
             var prefix = run.Exterior ? "wall_ext" : "wall_int";
             var cursor = start;
-            var height = LayoutTie.Cm(plan.StoreyHeight);
-            for (var i = 0; i < plan.WallWidths.Length; i++)
+            foreach (var size in plan.WallWidths)
             {
-                var size = plan.WallWidths[i];
                 while (remaining >= size - 0.005f)
                 {
-                    run.Pieces.Add(new LayoutPiecePlan
-                    {
-                        IsOpening = false,
-                        Prefix = prefix,
-                        Start = cursor,
-                        Width = size,
-                        Bottom = 0f,
-                        Height = plan.StoreyHeight,
-                        Key = prefix + "_w" + LayoutTie.Cm(size) + "_h" + height
-                    });
+                    AddWallSpan(plan, run, cursor, size, 0f, plan.StoreyHeight, prefix, null);
                     cursor += size;
                     remaining -= size;
                 }

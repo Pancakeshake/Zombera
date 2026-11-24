@@ -223,11 +223,44 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        ///     Canonical cut key: the clipped plan polygon in the cell frame at 1 cm, CCW, starting at
-        ///     its lexicographically smallest vertex. Pitch is in the key so the piece's slope is part
-        ///     of its identity; the same clipped shape and pitch reuses one kit id.
+        ///     Canonical cut key: the clipped plan polygon at 1 cm, translated to its own min corner,
+        ///     CCW, starting at its lexicographically smallest vertex. A flat piece also takes the
+        ///     smallest of its four quarter turns. Pitch stays in the key, so slope is identity.
+        ///     <paramref name="quarter" /> and <paramref name="offset" /> place the canonical shape
+        ///     back on the real one; <paramref name="origin" /> is the real min corner in the cell.
         /// </summary>
-        private static bool RoofCanonicalClip(List<Vector2> local, out List<Vector2> clip)
+        private static bool RoofCanonicalClip(
+            List<Vector2> local, bool flat, out List<Vector2> clip, out int quarter,
+            out Vector2 offset, out Vector2 origin)
+        {
+            quarter = 0;
+            offset = Vector2.zero;
+            origin = Vector2.zero;
+            if (!RoofRoundedClip(local, out clip, out origin))
+                return false;
+            // shortcut: a mirror needs a negative scale the placement has none; for a symmetric
+            // shape a quarter turn already covers it, so only the four turns are canonical here.
+            // A pitched cut also keeps its orientation: a fall-line mirror needs the same scale.
+            if (!flat)
+                return true;
+            var actual = clip;
+            for (var turn = 1; turn < 4; turn++)
+            {
+                var candidate = RoofTurnedClip(actual, turn);
+                if (!RoofClipBefore(candidate, clip))
+                    continue;
+                clip = candidate;
+                quarter = turn;
+            }
+
+            // canonical = turn(real) - min, so real = -turn(canonical turn) + turn(min).
+            if (quarter != 0)
+                offset = -RoofClipMin(RoofTurnPoints(clip, -quarter));
+            return true;
+        }
+
+        private static bool RoofRoundedClip(
+            List<Vector2> local, out List<Vector2> clip, out Vector2 origin)
         {
             clip = new List<Vector2>(local.Count);
             foreach (var point in local)
@@ -240,6 +273,32 @@ namespace Zombera.Editor
             if (clip.Count > 1 && PlanDistance(clip[0], clip[clip.Count - 1]) < 1e-6f)
                 clip.RemoveAt(clip.Count - 1);
             RemoveRoofCollinear(clip);
+            if (clip.Count < 3 || RoofPolygonArea(clip) < 1e-6f)
+            {
+                clip = null;
+                origin = Vector2.zero;
+                return false;
+            }
+
+            origin = RoofClipMin(clip);
+            for (var i = 0; i < clip.Count; i++)
+                clip[i] -= origin;
+            return RoofNormalizeClip(clip);
+        }
+
+        private static List<Vector2> RoofTurnedClip(List<Vector2> clip, int quarter)
+        {
+            var turned = RoofTurnPoints(clip, quarter);
+            RemoveRoofCollinear(turned);
+            var min = RoofClipMin(turned);
+            for (var i = 0; i < turned.Count; i++)
+                turned[i] -= min;
+            RoofNormalizeClip(turned);
+            return turned;
+        }
+
+        private static bool RoofNormalizeClip(List<Vector2> clip)
+        {
             if (clip.Count < 3 || RoofPolygonArea(clip) < 1e-6f)
                 return false;
             if (RoofSignedArea(clip) < 0f)
@@ -254,8 +313,71 @@ namespace Zombera.Editor
             var rotated = new List<Vector2>(clip.Count);
             for (var i = 0; i < clip.Count; i++)
                 rotated.Add(clip[(start + i) % clip.Count]);
-            clip = rotated;
+            clip.Clear();
+            clip.AddRange(rotated);
             return true;
+        }
+
+        private static List<Vector2> RoofTurnPoints(List<Vector2> points, int quarter)
+        {
+            var steps = ((quarter % 4) + 4) % 4;
+            var result = new List<Vector2>(points.Count);
+            foreach (var point in points)
+            {
+                var x = point.x;
+                var z = point.y;
+                for (var step = 0; step < steps; step++)
+                {
+                    var next = x;
+                    x = z;
+                    z = -next;
+                }
+
+                result.Add(new Vector2(x, z));
+            }
+
+            return result;
+        }
+
+        private static Vector2 RoofClipMin(List<Vector2> clip)
+        {
+            var min = clip[0];
+            foreach (var point in clip)
+            {
+                min.x = Mathf.Min(min.x, point.x);
+                min.y = Mathf.Min(min.y, point.y);
+            }
+
+            return min;
+        }
+
+        private static Vector2 RoofClipMax(List<Vector2> clip)
+        {
+            var max = clip[0];
+            foreach (var point in clip)
+            {
+                max.x = Mathf.Max(max.x, point.x);
+                max.y = Mathf.Max(max.y, point.y);
+            }
+
+            return max;
+        }
+
+        private static bool RoofClipBefore(List<Vector2> first, List<Vector2> second)
+        {
+            for (var i = 0; i < first.Count && i < second.Count; i++)
+            {
+                if (first[i].x < second[i].x - 1e-9f)
+                    return true;
+                if (first[i].x > second[i].x + 1e-9f)
+                    return false;
+                if (first[i].y < second[i].y - 1e-9f)
+                    return true;
+                if (first[i].y > second[i].y + 1e-9f)
+                    return false;
+            }
+
+            return first.Count < second.Count;
         }
 
         private static void RemoveRoofCollinear(List<Vector2> clip)

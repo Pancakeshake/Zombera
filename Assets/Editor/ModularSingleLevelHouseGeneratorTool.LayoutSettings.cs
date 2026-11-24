@@ -76,16 +76,16 @@ namespace Zombera.Editor
         public string LayoutKitFolder = "Assets/02_Shared/Prefabs/Building/Layout_Kit";
 
         /// <summary>Wall piece widths in metres; sorted longest first by the plan.</summary>
-        public float[] LayoutWallWidths = { 3f, 2f, 1.5f, 1f, 0.5f };
+        public float[] LayoutWallWidths = { 3f, 0.5f };
 
         /// <summary>Floor tile widths/depths in metres; sorted longest first by the plan.</summary>
-        public float[] LayoutFloorSizes = { 3f, 2f, 1.5f, 1f, 0.5f };
+        public float[] LayoutFloorSizes = { 3f, 1f, 0.5f };
 
         /// <summary>Roof panel plan sizes along the eave × up the slope (metres).</summary>
-        public float[] LayoutRoofPanelSizes = { 3f, 2f, 1.5f, 1f, 0.5f };
+        public float[] LayoutRoofPanelSizes = { 3f, 0.5f };
 
         /// <summary>Roof trim piece lengths in metres; sorted longest first by the plan.</summary>
-        public float[] LayoutTrimLengths = { 3f, 2f, 1.5f, 1f, 0.5f };
+        public float[] LayoutTrimLengths = { 3f, 0.5f };
 
         /// <summary>Shortest trim piece in metres; every run remainder snaps to a standard length.</summary>
         public float LayoutTrimMinPiece = 0.25f;

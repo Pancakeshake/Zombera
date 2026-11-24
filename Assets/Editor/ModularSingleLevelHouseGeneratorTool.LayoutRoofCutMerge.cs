@@ -20,6 +20,7 @@ namespace Zombera.Editor
             LayoutPlan plan, LayoutRoof roof, RoofLocalFrame[] local, List<RoofCutPiece> cuts,
             out List<LayoutKitPlacement> placements)
         {
+            MergeRoofCutCells(cuts);
             MergeRoofCutSlivers(plan, local, cuts);
             placements = new List<LayoutKitPlacement>(cuts.Count);
             foreach (var piece in cuts)
@@ -29,6 +30,63 @@ namespace Zombera.Editor
                 AddRoofCut(plan, roof, piece.Plane, local[piece.Plane], piece.Ls, piece.Lt,
                     piece.Polygon, placements);
             }
+        }
+
+        /// <summary>
+        ///     Pieces in one cell on one plane whose union is convex are one cut. The triangulation
+        ///     diagonal is the usual pair; a partly covered edge cell becomes its covered polygon.
+        /// </summary>
+        private static void MergeRoofCutCells(List<RoofCutPiece> cuts)
+        {
+            for (var i = 0; i < cuts.Count; i++)
+            {
+                if (cuts[i].Merged)
+                    continue;
+                var changed = true;
+                while (changed)
+                {
+                    changed = false;
+                    for (var j = i + 1; j < cuts.Count; j++)
+                    {
+                        if (cuts[j].Merged || cuts[j].Plane != cuts[i].Plane ||
+                            cuts[j].Ls != cuts[i].Ls || cuts[j].Lt != cuts[i].Lt)
+                            continue;
+                        if (!TryUnionRoofPolygons(cuts[i].Polygon, cuts[j].Polygon, out var union) ||
+                            !IsRoofPolygonConvex(union))
+                            continue;
+                        cuts[i].Polygon = union;
+                        cuts[j].Merged = true;
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        private static bool IsRoofPolygonConvex(List<Vector2> polygon)
+        {
+            var positive = false;
+            var known = false;
+            for (var i = 0; i < polygon.Count; i++)
+            {
+                var a = polygon[(i + polygon.Count - 1) % polygon.Count];
+                var b = polygon[i];
+                var c = polygon[(i + 1) % polygon.Count];
+                var cross = PlanCross(b - a, c - b);
+                if (Math.Abs(cross) <= 1e-6f)
+                    continue;
+                var sign = cross > 0f;
+                if (!known)
+                {
+                    positive = sign;
+                    known = true;
+                }
+                else if (sign != positive)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>

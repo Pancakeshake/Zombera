@@ -94,7 +94,7 @@ namespace Zombera.Editor
         {
             var offset = WallThickness * 0.5f + plan.SignBandThickness * 0.5f;
             var cursor = band.Start;
-            foreach (var width in StorefrontPanels(band.Width, 2f))
+            foreach (var width in SignBandWidths(plan, band.Width))
             {
                 var middle = cursor + width * 0.5f;
                 var position = band.Axis == "x"
@@ -109,6 +109,20 @@ namespace Zombera.Editor
                     position, LayoutAxisRotation(band.Axis));
                 cursor += width;
             }
+        }
+
+        private static IEnumerable<float> SignBandWidths(LayoutPlan plan, float total)
+        {
+            var remaining = total;
+            foreach (var size in plan.TrimLengths)
+                while (remaining >= size - 0.005f)
+                {
+                    remaining -= size;
+                    yield return size;
+                }
+
+            if (remaining > 0.005f)
+                yield return remaining;
         }
 
         /// <summary>

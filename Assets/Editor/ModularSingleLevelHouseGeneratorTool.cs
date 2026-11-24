@@ -81,13 +81,17 @@ namespace Zombera.Editor
             _ = DefaultProxyOutputFolder;
         }
 
+        // Set by unattended editor jobs: the modal dialog would freeze a slot.
+        internal static bool SuppressFailDialog;
+
         private static string FailGeneration(string message)
         {
             if (string.IsNullOrWhiteSpace(message))
                 message = "Generation failed due to invalid configuration.";
 
             Debug.LogError($"[ModularSingleLevelHouseGeneratorTool] {message}");
-            EditorUtility.DisplayDialog("Modular House Generator", message, "OK");
+            if (!SuppressFailDialog)
+                EditorUtility.DisplayDialog("Modular House Generator", message, "OK");
             return null;
         }
     }

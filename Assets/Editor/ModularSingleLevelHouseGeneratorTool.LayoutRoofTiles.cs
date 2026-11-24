@@ -140,7 +140,7 @@ namespace Zombera.Editor
                     foreach (var facet in facets[plane])
                     {
                         var part = RoofClipConvex(cell, facet);
-                        var area = RoofPolygonArea(part);
+                        var area = RoofCoveredArea(part);
                         if (area <= 1e-7f)
                             continue;
                         covered += area;
@@ -169,6 +169,26 @@ namespace Zombera.Editor
             return true;
         }
 
+        /// <summary>Area at the kit's 1 cm resolution, so a clipped full cell stays a full cell.</summary>
+        private static float RoofCoveredArea(List<Vector2> polygon)
+        {
+            if (polygon == null || polygon.Count < 3)
+                return 0f;
+            var sum = 0f;
+            for (var i = 0; i < polygon.Count; i++)
+            {
+                var a = polygon[i];
+                var b = polygon[(i + 1) % polygon.Count];
+                var ax = LayoutCm(a.x) / 100f;
+                var az = LayoutCm(a.y) / 100f;
+                var bx = LayoutCm(b.x) / 100f;
+                var bz = LayoutCm(b.y) / 100f;
+                sum += ax * bz - bx * az;
+            }
+
+            return Mathf.Abs(sum) * 0.5f;
+        }
+
         private static void AddRoofCut(
             LayoutPlan plan, LayoutRoof roof, int plane, RoofLocalFrame frame, int ls, int lt,
             List<Vector2> polygon, List<LayoutKitPlacement> placements)
@@ -179,31 +199,25 @@ namespace Zombera.Editor
             foreach (var point in polygon)
                 local.Add(new Vector2(PlanDot(point, frame.Eave) - s0,
                     PlanDot(point, frame.Up) - t0));
-            if (!RoofCanonicalClip(local, out var clip))
+            if (!RoofCanonicalClip(local, frame.Slope < 1e-6f, out var clip, out var quarter,
+                    out var offset, out var origin))
                 return;
 
-            var minX = local[0].x;
-            var minZ = local[0].y;
-            var maxX = minX;
-            var maxZ = minZ;
-            foreach (var point in local)
-            {
-                minX = Mathf.Min(minX, point.x);
-                minZ = Mathf.Min(minZ, point.y);
-                maxX = Mathf.Max(maxX, point.x);
-                maxZ = Mathf.Max(maxZ, point.y);
-            }
+            var factor = Mathf.Sqrt(1f + frame.Slope * frame.Slope);
+            var slabClip = new List<Vector2>(clip.Count);
+            foreach (var point in clip)
+                slabClip.Add(new Vector2(point.x, point.y * factor));
 
-            // The slab's own frame starts at its low-edge box corner; the id keeps the cell key.
-            var slabClip = new List<Vector2>(local.Count);
-            foreach (var point in local)
-                slabClip.Add(new Vector2(point.x - minX, (point.y - minZ) *
-                    Mathf.Sqrt(1f + frame.Slope * frame.Slope)));
-
-            var planOrigin = frame.Eave * (s0 + minX) + frame.Up * (t0 + minZ);
+            var planOrigin = frame.Eave * (s0 + origin.x + offset.x) +
+                             frame.Up * (t0 + origin.y + offset.y);
             var height = roof.Planes[plane].Height(planOrigin) + plan.FoundationTop;
             var position = new Vector3(planOrigin.x, height, planOrigin.y);
-            var width = maxX - minX;
+            var extent = RoofClipMax(clip);
+            var width = extent.x;
+            var depth = extent.y;
+            var rotation = RoofSlabRotation(frame.Yaw, frame.Slope);
+            if (quarter != 0)
+                rotation *= Quaternion.Euler(0f, -90f * quarter, 0f);
             var key = RoofClipKey(roof, clip);
             placements.Add(new LayoutKitPlacement
             {
@@ -211,17 +225,17 @@ namespace Zombera.Editor
                 Key = key,
                 Name = "RoofCut_" + key + "_" + F(position.x) + "_" + F(position.z),
                 Position = position,
-                Rotation = RoofSlabRotation(frame.Yaw, frame.Slope),
+                Rotation = rotation,
                 Clip = slabClip,
                 HasBox = true,
                 BoxSize = new Vector3(width, plan.RoofThickness,
-                    RoofSlopeLength(maxZ - minZ, frame.Slope)),
+                    RoofSlopeLength(depth, frame.Slope)),
                 BoxPivot = new Vector3(0f, plan.RoofThickness, 0f),
                 HasRoof = true,
                 PitchRise = roof.PitchRise,
                 PitchRun = roof.PitchRun,
                 LowEdgeA = position,
-                LowEdgeB = position + RoofEaveDirection(frame) * width
+                LowEdgeB = position + rotation * Vector3.right * width
             });
         }
 
@@ -290,7 +304,19 @@ namespace Zombera.Editor
             var origin = frame.Eave * (ls * plan.Grid) + frame.Up * (lt * plan.Grid);
             var height = roof.Planes[plane].Height(origin) + plan.FoundationTop;
             var position = new Vector3(origin.x, height, origin.y);
-            var key = "roof_panel_w" + LayoutCm(size.W) + "_d" + LayoutCm(size.D) + "_p" +
+            var rotation = RoofSlabRotation(frame.Yaw, frame.Slope);
+            var width = size.W;
+            var depth = size.D;
+            if (frame.Slope < 1e-6f && width < depth)
+            {
+                // A flat panel is named long side first; the turn keeps the same footprint.
+                rotation *= Quaternion.Euler(0f, -90f, 0f);
+                position += new Vector3(frame.Eave.x * width, 0f, frame.Eave.y * width);
+                width = size.D;
+                depth = size.W;
+            }
+
+            var key = "roof_panel_w" + LayoutCm(width) + "_d" + LayoutCm(depth) + "_p" +
                       RoofPitchKey(roof);
             placements.Add(new LayoutKitPlacement
             {
@@ -298,16 +324,16 @@ namespace Zombera.Editor
                 Key = key,
                 Name = "RoofPanel_" + key + "_" + F(origin.x) + "_" + F(origin.y),
                 Position = position,
-                Rotation = RoofSlabRotation(frame.Yaw, frame.Slope),
+                Rotation = rotation,
                 HasBox = true,
-                BoxSize = new Vector3(size.W, plan.RoofThickness,
-                    RoofSlopeLength(size.D, frame.Slope)),
+                BoxSize = new Vector3(width, plan.RoofThickness,
+                    RoofSlopeLength(depth, frame.Slope)),
                 BoxPivot = new Vector3(0f, plan.RoofThickness, 0f),
                 HasRoof = true,
                 PitchRise = roof.PitchRise,
                 PitchRun = roof.PitchRun,
                 LowEdgeA = position,
-                LowEdgeB = position + RoofEaveDirection(frame) * size.W
+                LowEdgeB = position + rotation * Vector3.right * width
             });
         }
 

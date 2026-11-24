@@ -168,11 +168,81 @@ namespace Zombera.Editor
                 return;
             var sectionCm = LayoutCm(plan.PostSize);
             var heightCm = LayoutCm(porch.PostHeight);
+            var roof = PitchingPorchRoof(plan, porch);
             foreach (var post in porch.PostPositions)
+            {
+                var postHeightCm = heightCm;
+                var underside = roof == null ? float.MaxValue : PorchPostUnderside(plan, roof, post);
+                if (underside < float.MaxValue && deckTop + porch.PostHeight > underside)
+                    postHeightCm = Mathf.FloorToInt((underside - deckTop) * 100f + 1e-4f);
                 AddLayoutPlacement(plan, "Porch/Posts",
-                    "post_w" + sectionCm + "_h" + heightCm,
+                    "post_w" + sectionCm + "_h" + postHeightCm,
                     "Post_" + F(post.X) + "_" + F(post.Z),
                     new Vector3(post.X, deckTop, post.Z), Quaternion.identity);
+            }
+        }
+
+        /// <summary>
+        ///     The porch's own roof, rebuilt from the layout because porches precede roofs.
+        ///     Flat or missing roofs return null so the post stays unchanged.
+        /// </summary>
+        private static LayoutRoof PitchingPorchRoof(LayoutPlan plan, LayoutPorch porch)
+        {
+            for (var i = 0; i < plan.Document.Roofs.Count; i++)
+            {
+                var map = plan.Document.Roofs[i];
+                var field = "roofs[" + i + "]";
+                var overPorch = LayoutOptionalString(map, "overPorch", field);
+                var id = LayoutOptionalString(map, "id", field);
+                var linked = overPorch != null && overPorch == porch.Id ||
+                             porch.RoofId != null && id == porch.RoofId;
+                if (!linked)
+                    continue;
+                try
+                {
+                    var roof = ReadLayoutRoof(map, i, plan.Grid);
+                    if (!TryBuildRoofPlanes(roof, out _) || !TryBuildExpandedRoof(roof, out _))
+                        return null;
+                    foreach (var plane in roof.Planes)
+                        if (plane.Gradient.magnitude > 1e-6f)
+                            return roof;
+                }
+                catch (LayoutException)
+                {
+                    return null;
+                }
+
+                return null;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        ///     The lowest slab underside over the post's footprint corners; the low eave
+        ///     corner governs because the underside falls across the post.
+        /// </summary>
+        private static float PorchPostUnderside(LayoutPlan plan, LayoutRoof roof, LayoutPost post)
+        {
+            var half = plan.PostSize * 0.5f;
+            var underside = float.MaxValue;
+            for (var i = 0; i < 4; i++)
+            {
+                var corner = new Vector2(
+                    post.X + ((i & 1) == 0 ? -half : half),
+                    post.Z + ((i & 2) == 0 ? -half : half));
+                if (!PlanPointInPolygon(roof.Expanded, corner))
+                    continue;
+                foreach (var plane in roof.Planes)
+                {
+                    var slope = plane.Gradient.magnitude;
+                    var bottom = plane.Height(corner) + plan.FoundationTop -
+                                 plan.RoofThickness * Mathf.Sqrt(1f + slope * slope);
+                    underside = Mathf.Min(underside, bottom);
+                }
+            }
+
+            return underside;
         }
 
         private static void AddPorchRails(
@@ -202,15 +272,66 @@ namespace Zombera.Editor
                     var lengthCm = LayoutCm(span.B - span.A);
                     if (lengthCm <= 0)
                         continue;
-                    var middle = (span.A + span.B) * 0.5f;
-                    var position = edge.Axis == "x"
-                        ? new Vector3(middle, deckTop, edge.Line)
-                        : new Vector3(edge.Line, deckTop, middle);
-                    AddLayoutPlacement(plan, "Porch/Rails", "rail_w" + lengthCm + "_h" + heightCm,
-                        "Rail_Porch_" + edge.Axis + "_" + F(edge.Line) + "_" + F(span.A),
-                        position, LayoutAxisRotation(edge.Axis));
+                    AddLayoutRailRun(plan, "Porch/Rails",
+                        "Rail_Porch_" + edge.Axis + "_" + F(edge.Line), edge.Axis, edge.Line,
+                        span.A, span.B, deckTop, heightCm);
                 }
             }
+        }
+
+        /// <summary>
+        ///     A rail run from the shared trim lengths. The open span is exact, so an off-module
+        ///     remainder is one piece of its own rather than the trims' overlapping end snap.
+        /// </summary>
+        private static void AddLayoutRailRun(
+            LayoutPlan plan, string group, string namePrefix, string axis, float line, float start,
+            float end, float bottomY, int heightCm, bool allowOverhang = false)
+        {
+            var length = end - start;
+            if (length <= 0.005f)
+                return;
+            if (allowOverhang)
+            {
+                var module = 0f;
+                foreach (var size in plan.TrimLengths)
+                    if (size >= length - 0.005f && (module <= 0f || size < module))
+                        module = size;
+                if (module > 0f && (module - length) * 0.5f <= plan.TrimMinPiece)
+                {
+                    AddLayoutRailPiece(plan, group, namePrefix, axis, line,
+                        start - (module - length) * 0.5f, module, bottomY, heightCm);
+                    return;
+                }
+            }
+
+            var remaining = length;
+            var cursor = start;
+            foreach (var size in plan.TrimLengths)
+            {
+                while (remaining >= size - 0.005f)
+                {
+                    AddLayoutRailPiece(plan, group, namePrefix, axis, line, cursor, size, bottomY,
+                        heightCm);
+                    cursor += size;
+                    remaining -= size;
+                }
+            }
+
+            if (remaining > 0.005f)
+                AddLayoutRailPiece(plan, group, namePrefix, axis, line, cursor, remaining, bottomY,
+                    heightCm);
+        }
+
+        private static void AddLayoutRailPiece(
+            LayoutPlan plan, string group, string namePrefix, string axis, float line, float start,
+            float length, float bottomY, int heightCm)
+        {
+            var middle = start + length * 0.5f;
+            var position = axis == "x"
+                ? new Vector3(middle, bottomY, line)
+                : new Vector3(line, bottomY, middle);
+            AddLayoutPlacement(plan, group, "rail_w" + LayoutCm(length) + "_h" + heightCm,
+                namePrefix + "_" + F(start), position, LayoutAxisRotation(axis));
         }
 
         private static void AddPorchSteps(

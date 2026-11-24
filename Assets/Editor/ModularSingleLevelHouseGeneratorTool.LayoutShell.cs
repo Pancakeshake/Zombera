@@ -18,6 +18,7 @@ namespace Zombera.Editor
             internal bool HasBox;
             internal Vector3 BoxSize;
             internal Vector3 BoxPivot;
+            internal Vector3 Scale = Vector3.one;
             internal List<Vector2> Profile;
             internal bool HasRoof;
             internal float PitchRise;

@@ -128,15 +128,9 @@ namespace Zombera.Editor
                     IsLayoutEdgeAgainstRun(top, edge.Axis, edge.Line, edge.Start, edge.End))
                     continue;
                 var clear = LayoutClearStairEdge(edge, stair.Rect, alongX, low, high);
-                var lengthCm = LayoutCm(clear.End - clear.Start);
-                var middle = (clear.Start + clear.End) * 0.5f;
-                var position = clear.Axis == "x"
-                    ? new Vector3(middle, top.SurfaceY, clear.Line)
-                    : new Vector3(clear.Line, top.SurfaceY, middle);
-                AddLayoutPlacement(plan, "Stairs/GuardRails",
-                    "rail_w" + lengthCm + "_h" + heightCm,
-                    "Rail_L" + stair.ToLevel + "_" + clear.Axis + "_" + F(clear.Line) + "_" + F(clear.Start),
-                    position, LayoutAxisRotation(clear.Axis));
+                AddLayoutRailRun(plan, "Stairs/GuardRails",
+                    "Rail_L" + stair.ToLevel + "_" + clear.Axis + "_" + F(clear.Line), clear.Axis,
+                    clear.Line, clear.Start, clear.End, top.SurfaceY, heightCm, true);
             }
         }
 

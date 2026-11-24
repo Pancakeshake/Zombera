@@ -15,6 +15,9 @@ namespace Zombera.Editor
             internal readonly List<LayoutRectEdge> Edges = new();
         }
 
+        // The kit has no 0.5 m parapet cap, so caps keep the authored 3 m and 1 m lengths.
+        private static readonly float[] ParapetCapLengths = { 3f, 1f };
+
         private static LayoutParapet ReadRoofParapet(object node, string field)
         {
             var map = LayoutObject(node, field);
@@ -434,7 +437,7 @@ namespace Zombera.Editor
             var length = edge.End - edge.Start;
             if (length < 0.005f)
                 return;
-            var smallest = plan.TrimLengths[plan.TrimLengths.Length - 1];
+            var smallest = ParapetCapLengths[ParapetCapLengths.Length - 1];
             if (length < smallest)
             {
                 var overhang = (smallest - length) * 0.5f;
@@ -445,7 +448,7 @@ namespace Zombera.Editor
             }
 
             var cursor = 0f;
-            foreach (var size in plan.TrimLengths)
+            foreach (var size in ParapetCapLengths)
             {
                 while (length - cursor >= size - 0.005f)
                 {

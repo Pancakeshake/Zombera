@@ -49,6 +49,7 @@ namespace Zombera.Editor
                 }
 
                 PlaceLayoutShell(plan, kit, root.transform);
+                ApplyRoofCorrections(root, plan);
                 if (plan.SkippedWallGaps.Count > 0)
                     Debug.LogWarning("[ModularSingleLevelHouseGeneratorTool] wall gaps under 1 cm " +
                                      "not filled (" + plan.SkippedWallGaps.Count + "):\n- " +
@@ -75,6 +76,7 @@ namespace Zombera.Editor
                 go.name = placement.Name;
                 go.transform.localPosition = placement.Position;
                 go.transform.localRotation = placement.Rotation;
+                go.transform.localScale = placement.Scale;
             }
         }
 
@@ -130,7 +132,8 @@ namespace Zombera.Editor
                 piece.Prefix == "storefront_transom" ? "StorefrontTransom" : "Door";
             var suffix = string.IsNullOrEmpty(piece.Suffix) ? string.Empty : "_" + piece.Suffix;
             return prefix + "_" + run.Axis + "_" +
-                   F(run.Line) + "_" + F(piece.Start) + "_" + F(piece.Width) + suffix;
+                   F(run.Line) + "_" + F(piece.Start) + "_" + F(piece.Width) + "_y" +
+                   F(piece.Bottom) + suffix;
         }
 
         private static string F(float value)
