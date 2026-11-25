@@ -33,6 +33,12 @@ LIGHTS = (("StreetEquipment/Lighting", "street_light", ("CurvedArmStreetLamp", "
           ("Furniture/Planters", "planter", ("OvalPlanter",)),
           ("Decor/Planters", "planter", ("CallaBlackBowlPlanter", "StonePlanterStand", "PlasticFlowers",
                                          "SunflowerRoundVase", "FlowerWallPictures")))
+# Game_Ready sources are under real size: placers and Unity apply place_scale = real_height_m / size_m[1] (P3 11-25)
+REAL_HEIGHT = {"SM_CurvedArmStreetLamp": 9.0, "SM_TwinArmStreetLamp": 10.0, "SM_GlobeStreetLamp": 4.5,
+               "SM_OrnateLampPost": 4.5, "SM_SolarLampPost": 6.0, "SM_PoleMountedTrafficLight": 4.5,
+               "SM_FrontFacingTrafficLight": 3.5, "SM_AngledHeadTrafficLight": 3.5, "SM_CylinderBollardLight": 1.0,
+               "SM_GlassTopBollardLight": 1.0, "SM_OvalPlanter": 0.6, "SM_StonePlanterStand": 0.9}
+INDOOR = {"SM_PlasticFlowers", "SM_SunflowerRoundVase", "SM_CallaBlackBowlPlanter", "SM_FlowerWallPictures"}
 TEX_ROLES = (("basecolor", "BaseColor"), ("albedo", "BaseColor"), ("diffuse", "BaseColor"),
              ("normal", "Normal"), ("rough", "Roughness"))
 
@@ -135,7 +141,10 @@ def size_of(obj):
 
 def entry(obj, role, glb, source, **extra):
     e = {"name": obj.name, "kind": obj.name, "role": role, "glb": glb, "size_m": size_of(obj),
-         "tris": tri_count(obj), "source": source}
+         "tris": tri_count(obj), "source": source, "outdoor": obj.name not in INDOOR}
+    h = e["size_m"][1]
+    e["real_height_m"] = REAL_HEIGHT.get(obj.name, h)
+    e["place_scale"] = round(e["real_height_m"] / h, 4)
     e.update(extra)
     return e
 
@@ -161,6 +170,8 @@ def self_test(pieces):
     for p in pieces:
         if not os.path.isfile(p["glb_path"]) or os.path.getsize(p["glb_path"]) < 1000:
             errs.append("%s: glb missing/empty" % p["name"])
+        if not p["place_scale"] > 0:
+            errs.append("%s: place_scale %s" % (p["name"], p["place_scale"]))
         if p["tris"] <= 0 or min(p["size_m"]) <= 0:
             errs.append("%s: empty mesh" % p["name"])
         if p["role"] == "power_pole" and len(p.get("wire_attach", [])) < 4:
@@ -234,7 +245,9 @@ def main():
     with open(os.path.join(out_dir, "kit-manifest.json"), "w") as fh:
         json.dump({"kit": "street-furniture", "status": "built",
                    "frame": "glTF Y-up; pivot at ground centre of the footprint; power-pole crossarm along local X, "
-                            "wire line along local Z (spans run +Z/-Z); wire_attach in local metres; hedge snaps end to end on snap_end_a/b",
+                            "wire line along local Z (spans run +Z/-Z); wire_attach in local metres; hedge snaps end to end on snap_end_a/b; "
+                            "place at uniform place_scale (GLBs stay source size; attach/snap points scale with it); "
+                            "outdoor=false pieces are indoor decor",
                    "pieces": pieces}, fh, indent=1)
     print("SELF_TEST %s %s" % ("PASS" if not errs else "FAIL", "; ".join(errs)))
     print("KIT_PIECES=%d KIT_OUT=%s" % (len(pieces), out_dir))
