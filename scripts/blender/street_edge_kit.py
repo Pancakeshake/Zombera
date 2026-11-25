@@ -48,6 +48,7 @@ COLLIDER_STEP = 1.0
 CORNER_RADII = (6.0, 12.0)  # kerb face radius
 WALL_HEIGHTS = (1, 2, 3)
 WALL_T, WALL_TOE, WALL_HEEL, FOOT = 0.30, 0.30, 0.60, 0.30
+WALL_HEAVY = {4: (0.40, 0.40, 1.20, 0.40)}  # H4 (straight only): base 2.0 m = 0.5 H vs 1.2 m = 0.4 H on H3
 WALL_R = 2.0  # wall face radius at corners; > heel depth so the inside never folds
 RAMP_LEN, RAMP_LANDING, RAMP_FLARE, RAMP_REACH = 4.0, 1.2, 1.0, 1.2  # kerb ramp, ~1:12 across
 APRON_LEN, APRON_HALF = 10.0, 4.5  # kerb_showcase.build_run: half_cross = 4.5
@@ -77,10 +78,11 @@ def footpath_loops():
 
 
 def wall_loops(h):
-    base, heel = -FOOT, WALL_T + WALL_HEEL
-    lod1 = [(0.0, base), (0.0, h - 0.03), (0.03, h), (WALL_T, h), (WALL_T, base)]
-    footing = [(heel, base), (heel, base - FOOT), (-WALL_TOE, base - FOOT), (-WALL_TOE, base)]
-    stem = [(0.0, base), (0.0, h), (WALL_T, h), (WALL_T, base)]
+    t, toe, heel_w, foot = WALL_HEAVY.get(h, (WALL_T, WALL_TOE, WALL_HEEL, FOOT))
+    base, heel = -foot, t + heel_w
+    lod1 = [(0.0, base), (0.0, h - 0.03), (0.03, h), (t, h), (t, base)]
+    footing = [(heel, base), (heel, base - foot), (-toe, base - foot), (-toe, base)]
+    stem = [(0.0, base), (0.0, h), (t, h), (t, base)]
     return [lod1 + footing, lod1, stem, stem]
 
 
@@ -246,6 +248,8 @@ def piece_table():
         add(f"SM_RetWall_Straight_H{h}", "straight", path_straight(MODULE), [wall])
         add(f"SM_RetWall_CornerOut_H{h}", "corner_out", path_arc(WALL_R, 1), [wall])
         add(f"SM_RetWall_CornerIn_H{h}", "corner_in", path_arc(WALL_R, -1), [wall])
+    for h in WALL_HEAVY:
+        add(f"SM_RetWall_Straight_H{h}", "straight", path_straight(MODULE), [("wall", wall_loops(h))])
     return t
 
 
