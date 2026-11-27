@@ -102,6 +102,7 @@ namespace Zombera.Characters
             var bestSlope = float.PositiveInfinity;
             var bestSpawn = default(Vector3);
             var evaluated = 0;
+            var resolveAny = WithInactiveTerrainFallback(resolveTerrain, ownerScene);
 
             for (var ix = 0; ix < side; ix++)
             {
@@ -118,7 +119,7 @@ namespace Zombera.Characters
                             candidate,
                             ownerScene,
                             terrainHeightOffset,
-                            resolveTerrain,
+                            resolveAny,
                             out var evaluatedSpawn,
                             out var slope))
                         continue;
@@ -151,6 +152,30 @@ namespace Zombera.Characters
             }
 
             return CitySpawnStatus.Selected;
+        }
+
+        /// <summary>
+        ///     A freshly built world is saved with most tiles inactive and no player to stream them in, so the city's
+        ///     tile can exist but be inactive. Sample it anyway; streaming activates it around the spawned player.
+        /// </summary>
+        private static Func<Vector3, Terrain> WithInactiveTerrainFallback(Func<Vector3, Terrain> resolveTerrain, Scene ownerScene)
+        {
+            Terrain[] sceneTerrains = null;
+            return position =>
+            {
+                var resolved = resolveTerrain?.Invoke(position);
+                if (Zombera.World.TerrainResolver.TerrainContainsXZ(resolved, position)) return resolved;
+
+                sceneTerrains ??= UnityEngine.Object.FindObjectsByType<Terrain>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                for (var i = 0; i < sceneTerrains.Length; i++)
+                {
+                    var terrain = sceneTerrains[i];
+                    if (terrain != null && terrain.gameObject.scene == ownerScene && Zombera.World.TerrainResolver.TerrainContainsXZ(terrain, position))
+                        return terrain;
+                }
+
+                return resolved;
+            };
         }
 
         /// <summary>

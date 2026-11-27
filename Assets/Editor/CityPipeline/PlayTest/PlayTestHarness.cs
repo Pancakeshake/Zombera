@@ -211,9 +211,10 @@ namespace Zombera.Editor.PlayTest
             var refusal = ArmRefusalReason(out var manager);
             if (refusal != null)
                 return "REFUSED: " + refusal;
+            ClearGameSimRunFlags(); // a stopped game-sim run must not turn the next arm into one; ArmGameSim sets its flags after this returns
 
             var runLabel = string.IsNullOrWhiteSpace(label) ? "run" : label.Trim();
-            var clampedSettle = Mathf.Clamp(settleSeconds, 1, 120);
+            var clampedSettle = Mathf.Clamp(settleSeconds, 1, 900);
             var capturedManager = manager;
 
             if (!EditorJobQueue.TryBegin(

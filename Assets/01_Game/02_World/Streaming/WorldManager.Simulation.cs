@@ -16,7 +16,11 @@ namespace Zombera.World
         {
             if (!TryResolvePlayerTransform()) return;
 
-            chunkLoader?.UpdateStreaming(playerTransform.position, regionSystem, chunkGenerator, tileStreamBridge);
+            var secondaryFocus = SecondaryStreamingFocus != null
+                ? SecondaryStreamingFocus.position
+                : (Vector3?)null;
+            chunkLoader?.UpdateStreaming(playerTransform.position, regionSystem, chunkGenerator, tileStreamBridge,
+                secondaryFocus);
             chunkCache?.Clear();
         }
 
@@ -48,7 +52,11 @@ namespace Zombera.World
 
             using (PerfTrace.Measure("World: ChunkLoader.UpdateStreaming", chunkLoader))
             {
-                chunkLoader?.UpdateStreaming(playerTransform.position, regionSystem, chunkGenerator, tileStreamBridge);
+                var secondaryFocus = SecondaryStreamingFocus != null
+                    ? SecondaryStreamingFocus.position
+                    : (Vector3?)null;
+                chunkLoader?.UpdateStreaming(playerTransform.position, regionSystem, chunkGenerator, tileStreamBridge,
+                    secondaryFocus);
             }
 
             // Split attribution for the remaining calls in this tick. A profile showed WorldManager.Update at

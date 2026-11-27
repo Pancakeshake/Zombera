@@ -221,6 +221,7 @@ namespace Zombera.World
         public bool IsSimulationActive { get; private set; }
         public bool UseProceduralStreamingWorld => useProceduralStreamingWorld;
         public WorldTileStreamSource TileStreamBridge => tileStreamBridge;
+        public Transform SecondaryStreamingFocus { get; set; }
 
         public IWorldGenerationBackend WorldGenerationBackend =>
             _worldGenerationBackendSource as IWorldGenerationBackend;

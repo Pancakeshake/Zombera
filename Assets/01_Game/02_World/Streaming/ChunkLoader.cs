@@ -21,7 +21,7 @@ namespace Zombera.World
     /// <summary>
     ///     Loads and unloads chunks around the player based on configured radius.
     /// </summary>
-    public sealed class ChunkLoader : MonoBehaviour
+    public sealed partial class ChunkLoader : MonoBehaviour
     {
         private static readonly ProfilerMarker UpdateStreamingMarker = new("Zombera.ChunkLoader.UpdateStreaming");
 
@@ -139,7 +139,8 @@ namespace Zombera.World
             Vector3 playerPosition,
             RegionSystem regionSystem,
             ChunkGenerator chunkGenerator,
-            WorldTileStreamSource tileBridgeOverride)
+            WorldTileStreamSource tileBridgeOverride,
+            Vector3? secondaryFocus = null)
         {
             var startedAt = Time.realtimeSinceStartup;
             var totalLoadedBefore = _loadedChunks.Count;
@@ -153,21 +154,17 @@ namespace Zombera.World
             using (UpdateStreamingMarker.Auto())
             {
                 var playerChunk = WorldToChunk(playerPosition);
-                FillRequiredChunkCoordinates(requiredChunks, playerChunk);
-
-                var bridge = tileBridgeOverride ?? mapMagicTileStreamBridge;
-                if (bridge != null)
-                    bridge.AppendChunksCoveringTilesAtOrAbove(
-                        WorldTileState.TerrainReady,
-                        requiredChunks,
-                        chunkSize,
-                        mapMagicGameplayChunkMargin,
-                        playerChunk,
-                        Mathf.Max(0, maxMapMagicChunkDistanceFromPlayer));
+                var secondaryChunk = ResolveSecondaryChunk(secondaryFocus, playerChunk);
+                FillAndAppendRequiredChunks(
+                    requiredChunks,
+                    playerChunk,
+                    secondaryChunk,
+                    tileBridgeOverride ?? mapMagicTileStreamBridge);
 
                 ApplyRequiredChunkGuards(
                     requiredChunks,
                     playerChunk,
+                    secondaryChunk,
                     out removedByDistanceClamp,
                     out removedBySetCap);
 
@@ -242,6 +239,7 @@ namespace Zombera.World
         private void ApplyRequiredChunkGuards(
             HashSet<Vector2Int> required,
             Vector2Int playerChunk,
+            Vector2Int? secondaryChunk,
             out int removedByDistanceClamp,
             out int removedBySetCap)
         {
@@ -251,11 +249,24 @@ namespace Zombera.World
 
             var distanceClamp = Mathf.Max(0, maxMapMagicChunkDistanceFromPlayer);
             if (distanceClamp > 0)
-                removedByDistanceClamp = TrimRequiredChunksByDistance(required, playerChunk, distanceClamp);
+                removedByDistanceClamp = secondaryChunk.HasValue
+                    ? TrimRequiredChunksByDistanceToEither(required, playerChunk, secondaryChunk.Value, distanceClamp)
+                    : TrimRequiredChunksByDistance(required, playerChunk, distanceClamp);
 
             var requiredSetCap = Mathf.Max(0, maxRequiredChunksPerTick);
-            if (requiredSetCap > 0 && required.Count > requiredSetCap)
-                removedBySetCap = TrimRequiredChunksByCap(required, playerChunk, requiredSetCap);
+            if (requiredSetCap <= 0) return;
+
+            if (!secondaryChunk.HasValue)
+            {
+                if (required.Count > requiredSetCap)
+                    removedBySetCap = TrimRequiredChunksByCap(required, playerChunk, requiredSetCap);
+                return;
+            }
+
+            var doubledCap = requiredSetCap * 2;
+            if (required.Count > doubledCap)
+                removedBySetCap =
+                    TrimRequiredChunksByCapToNearest(required, playerChunk, secondaryChunk.Value, doubledCap);
         }
 
         private int TrimRequiredChunksByDistance(HashSet<Vector2Int> required, Vector2Int playerChunk,

@@ -414,6 +414,7 @@ namespace Zombera.Editor.PlayTest
             _overrideField = SessionState.GetString(PlayTestHarness.OverrideFieldKey, string.Empty);
             _overrideValue = SessionState.GetBool(PlayTestHarness.OverrideValueKey, false);
             LoadSettleGateOptions();
+            LoadGameSimOptions();
 
             _playStart = EditorApplication.timeSinceStartup;
             _deadline = _playStart + EffectiveMaxPlaySeconds;
@@ -609,7 +610,7 @@ namespace Zombera.Editor.PlayTest
                 return false;
             }
 
-            if (_phase == Phase.Settling && PlayTestFrameSampler.SettleExpired)
+            if (_phase == Phase.Settling && (PlayTestFrameSampler.SettleExpired || GameSimRouteComplete()))
             {
                 if (string.IsNullOrEmpty(_settleEndUtc))
                     _settleEndUtc = UtcNow();
@@ -691,7 +692,8 @@ namespace Zombera.Editor.PlayTest
 
             // The camera is snapped to its settled pose FIRST, so the census below and the settle window after it
             // both describe a framing that does not depend on how the load's frame deltas happened to fall.
-            PinMeasurementCamera();
+            BeginGameSimIfArmed();
+            if (!_gameSim) PinMeasurementCamera();
 
             // Census and confounds run BEFORE the settle window opens. They are whole-scene finds, and their
             // cost must not land inside the window they would then be reported as part of the game's frame time.
@@ -1008,6 +1010,7 @@ namespace Zombera.Editor.PlayTest
             SessionState.SetString(PlayTestHarness.WriteErrorKey, PlayTestReportWriter.LastError ?? string.Empty);
             SessionState.SetBool(PlayTestHarness.FlagRestoreKey, true);
             SessionState.SetBool(PlayTestHarness.ArmedKey, false);
+            ClearGameSimRunFlags();
 
             Debug.Log("[PlayTestRecorder] run " + _runId + " finished outcome='" + outcome + "' joinedMs=" +
                       _joinedMs + "; exiting play mode.");
@@ -1141,6 +1144,7 @@ namespace Zombera.Editor.PlayTest
                 .Append(" warnings=").Append(report.console.warning)
                 .Append(" errors=").Append(report.console.error)
                 .Append(" exceptions=").Append(report.console.exception);
+            AppendGameSimSummary(builder);
             return builder.ToString();
         }
 
