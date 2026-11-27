@@ -208,7 +208,7 @@ namespace Zombera.World
         ///     <c>afterBake</c> figure this project has compared across c2's builds (335,179 / 384,839).
         /// </remarks>
         private PipelinePassDiagnostics CapturePipelinePassDiagnostics(
-            bool bypassed, bool timedOut, int failures, int requested, int catalogCount, int baked)
+            bool bypassed, bool timedOut, int failures, int requested, int catalogCount, int freshBaked)
         {
             var trianglesBeforePrune = AggregateNavMeshTriangles();
             var pruned = PruneAfterPipelineBake(
@@ -218,7 +218,7 @@ namespace Zombera.World
             // A cache-only pass cannot suffer the build-1 loss (nothing was freshly registered), and measuring
             // every tile would add a full-map triangulation per registered tile to a 5 s cached pass. -1 means
             // "not measured", printed as n/a; a fresh or pruning pass is exactly the diagnostic case.
-            var sumPerTileLiveTris = baked > 0 || pruned > 0 ? MeasureSumPerTileLiveTriangles() : -1;
+            var sumPerTileLiveTris = freshBaked > 0 || pruned > 0 ? MeasureSumPerTileLiveTriangles() : -1;
 
             return new PipelinePassDiagnostics(
                 trianglesBeforePrune, trianglesAfterBake, sumPerTileLiveTris, pruned, pruneSkipReason);

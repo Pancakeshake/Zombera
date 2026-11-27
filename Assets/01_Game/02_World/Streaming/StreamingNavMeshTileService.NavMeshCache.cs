@@ -213,21 +213,21 @@ namespace Zombera.World
         }
 
         /// <summary>
-        ///     True when a cached bake covers the same extent as the current tile.
+        ///     True when a cached bake lies inside the current tile's bake bounds.
         /// </summary>
         /// <remarks>
         ///     Compared with a tolerance rather than exactly: the extent is float data that has round-tripped through
         ///     serialisation, so bit-equality would reject sound caches. A real geometry change - a resized terrain,
         ///     a different tile size - moves these figures by metres, so the tolerance cannot hide one.
         /// </remarks>
+        // Containment, not equality: bakes since 11-27 store sourceBounds clipped to the baked geometry (extent
+        // 508 x 108 x 502 for a 516 x 804 x 516 request), so equality rejected every new bake on the next run
+        // (104 of 133 tiles rebuilt each pipeline pass). A moved or resized tile still falls outside.
         private static bool CachedBoundsMatch(Bounds cached, Bounds expected)
         {
             const float toleranceMeters = 1f;
-            return Mathf.Abs(cached.center.x - expected.center.x) <= toleranceMeters
-                   && Mathf.Abs(cached.center.y - expected.center.y) <= toleranceMeters
-                   && Mathf.Abs(cached.center.z - expected.center.z) <= toleranceMeters
-                   && Mathf.Abs(cached.size.x - expected.size.x) <= toleranceMeters
-                   && Mathf.Abs(cached.size.z - expected.size.z) <= toleranceMeters;
+            expected.Expand(toleranceMeters * 2f);
+            return expected.Contains(cached.min) && expected.Contains(cached.max);
         }
 
         /// <summary>Resource path (no extension) of the cached bake for one tile and agent type.</summary>

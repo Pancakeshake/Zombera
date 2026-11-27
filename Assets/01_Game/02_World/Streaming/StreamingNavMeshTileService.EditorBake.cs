@@ -458,9 +458,10 @@ namespace Zombera.World
                 // so the finally below only writes when the loop threw. The save moved BELOW the prune (and below the
                 // report) so it is one write per pass, and so the manifest can carry the report text itself.
                 var failures = missingTerrain + noSources + noInstances + notContentReady;
-                var diagnostics = CapturePipelinePassDiagnostics(
-                    bypassed, timedOut, failures, requested, catalogCount, baked);
                 var fingerprints = TileFingerprintReport.Capture(fingerprintPass);
+                // A fingerprint hit counts as baked but registered a cached asset: only Recast builds are fresh.
+                var diagnostics = CapturePipelinePassDiagnostics(
+                    bypassed, timedOut, failures, requested, catalogCount, baked - fingerprints.Hits);
 
                 var report = new EditorBakeReport(
                     requested, alreadyReady, baked, submergedSkipped, missingTerrain,

@@ -1,0 +1,27 @@
+{
+    "name":  "Zombera.World.City.Editor.StageLedger",
+    "rootNamespace":  "Zombera.World.CityPipeline.WorldBuilder.StageLedger",
+    "references":  [
+                       "Zombera.World.City",
+                       "Zombera.World.City.Editor"
+                   ],
+    "includePlatforms":  [
+                             "Editor"
+                         ],
+    "excludePlatforms":  [
+
+                         ],
+    "allowUnsafeCode":  false,
+    "overrideReferences":  true,
+    "precompiledReferences":  [
+                                  "Mono.Cecil.dll"
+                              ],
+    "autoReferenced":  false,
+    "defineConstraints":  [
+
+                          ],
+    "versionDefines":  [
+
+                       ],
+    "noEngineReferences":  false
+}
