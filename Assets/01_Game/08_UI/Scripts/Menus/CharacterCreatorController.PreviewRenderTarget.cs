@@ -223,7 +223,7 @@ namespace Zombera.UI.Menus
 
         private static bool TryResolveLocalPreviewRenderTarget(
             Camera[] cameras,
-            int localSceneHandle,
+            UnityEngine.SceneManagement.SceneHandle localSceneHandle,
             RenderTexture requestedTexture,
             out Camera previewCamera,
             out RenderTexture resolvedTexture)
@@ -245,7 +245,7 @@ namespace Zombera.UI.Menus
 
         private static bool TryFindTextureMatchInScene(
             Camera[] cameras,
-            int sceneHandle,
+            UnityEngine.SceneManagement.SceneHandle sceneHandle,
             RenderTexture texture,
             out Camera matchingCamera)
         {
@@ -266,7 +266,7 @@ namespace Zombera.UI.Menus
         }
 
 
-        private static bool TryFindNamedOrFallbackCameraInScene(Camera[] cameras, int sceneHandle,
+        private static bool TryFindNamedOrFallbackCameraInScene(Camera[] cameras, UnityEngine.SceneManagement.SceneHandle sceneHandle,
             out Camera resolvedCamera)
         {
             resolvedCamera = null;
@@ -293,7 +293,7 @@ namespace Zombera.UI.Menus
 
         private static bool TryFindTextureMatchInOtherScenes(
             Camera[] cameras,
-            int localSceneHandle,
+            UnityEngine.SceneManagement.SceneHandle localSceneHandle,
             RenderTexture texture,
             out Camera matchingCamera)
         {
@@ -314,7 +314,7 @@ namespace Zombera.UI.Menus
         }
 
 
-        private static bool TryResolveGlobalPreviewFallback(Camera[] cameras, int localSceneHandle,
+        private static bool TryResolveGlobalPreviewFallback(Camera[] cameras, UnityEngine.SceneManagement.SceneHandle localSceneHandle,
             out Camera previewCamera, out RenderTexture texture)
         {
             previewCamera = null;

@@ -84,7 +84,7 @@ namespace Zombera.Combat
             CleanupExpiredSelections();
 
             var safeTtl = Mathf.Max(0.05f, ttlSeconds);
-            var key = new AttackExchangeKey(encounterId, attacker.GetInstanceID(), defender.GetInstanceID());
+            var key = new AttackExchangeKey(encounterId, attacker.GetHashCode(), defender.GetHashCode());
 
             PendingSelections[key] = new PendingSelection
             {
@@ -108,7 +108,7 @@ namespace Zombera.Combat
 
             CleanupExpiredSelections();
 
-            var key = new AttackExchangeKey(encounterId, attacker.GetInstanceID(), defender.GetInstanceID());
+            var key = new AttackExchangeKey(encounterId, attacker.GetHashCode(), defender.GetHashCode());
             if (!PendingSelections.Remove(key, out var pending)) return false;
 
             attackStyle = pending.AttackStyle;
@@ -124,7 +124,7 @@ namespace Zombera.Combat
             CleanupExpiredReactionHints();
 
             var safeTtl = Mathf.Max(0.05f, ttlSeconds);
-            PendingReactionHints[defender.GetInstanceID()] = new PendingReactionHint
+            PendingReactionHints[defender.GetHashCode()] = new PendingReactionHint
             {
                 PreferredReactionArea = NormalizeReactionArea(preferredReactionArea),
                 ExpiresAt = Time.time + safeTtl
@@ -139,7 +139,7 @@ namespace Zombera.Combat
 
             CleanupExpiredReactionHints();
 
-            var defenderId = defender.GetInstanceID();
+            var defenderId = defender.GetHashCode();
             if (!PendingReactionHints.Remove(defenderId, out var pending)) return false;
             preferredReactionArea = NormalizeReactionArea(pending.PreferredReactionArea);
             return true;

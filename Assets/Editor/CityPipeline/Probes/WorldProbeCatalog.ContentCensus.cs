@@ -95,7 +95,7 @@ namespace Zombera.Editor
                     {
                         var filter = meshRenderer.GetComponent<MeshFilter>();
                         if (filter != null && filter.sharedMesh != null)
-                            Meshes.Add(filter.sharedMesh.GetInstanceID());
+                            Meshes.Add(filter.sharedMesh.GetHashCode());
                     }
 
                     var materials = renderer.sharedMaterials;
@@ -104,7 +104,7 @@ namespace Zombera.Editor
 
                     for (var m = 0; m < materials.Length; m++)
                         if (materials[m] != null)
-                            Materials.Add(materials[m].GetInstanceID());
+                            Materials.Add(materials[m].GetHashCode());
                 }
             }
         }

@@ -74,7 +74,7 @@ namespace Zombera.AI.Perception
                 return;
 
             ReportWitnessableAct(
-                attacker, WitnessKind.Assault, point, PerceptionKeys.Unit(victim.gameObject.GetInstanceID()));
+                attacker, WitnessKind.Assault, point, PerceptionKeys.Unit(victim.gameObject.GetHashCode()));
         }
 
         private void OnCombatTickResolved(CombatTickResolvedEvent tick)
@@ -109,7 +109,7 @@ namespace Zombera.AI.Perception
 
             var victimKey = WitnessKeyMath.VictimKey(
                 death.PersonId,
-                victim != null ? victim.gameObject.GetInstanceID() : 0);
+                victim != null ? victim.gameObject.GetHashCode() : 0);
             ReportWitnessableAct(killer, WitnessKind.Murder, death.Position, victimKey);
             RememberMurderReported(victim, killer);
         }

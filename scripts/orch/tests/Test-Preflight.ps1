@@ -343,7 +343,7 @@ function New-CompileProject([string] $Dir, [string] $Source) {
     <LangVersion>9</LangVersion>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <AssemblyName>EditorPreflightBuild</AssemblyName>
-    <UnityManagedDir>C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Data\Managed</UnityManagedDir>
+    <UnityManagedDir>C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed</UnityManagedDir>
     <UnityEngineDir>$(UnityManagedDir)\UnityEngine</UnityEngineDir>
   </PropertyGroup>
   <ItemGroup>

@@ -74,7 +74,7 @@ namespace Zombera.Inventory
                 return false;
             }
 
-            if (!BeginSearch(actor.GetInstanceID(), containerId, actor))
+            if (!BeginSearch(actor.GetHashCode(), containerId, actor))
             {
                 return false;
             }

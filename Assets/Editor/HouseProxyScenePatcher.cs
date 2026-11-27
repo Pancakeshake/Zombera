@@ -192,7 +192,7 @@ namespace Zombera.Editor
                 return;
             }
 
-            var instanceId = mesh.GetInstanceID();
+            var instanceId = mesh.GetHashCode();
             var boxesBefore = mesh.vertexCount / VerticesPerBlockerBox;
             if (!helper.TryRebuildPlanBlockerInPlace(root, out var reason))
             {
@@ -202,7 +202,7 @@ namespace Zombera.Editor
             }
 
             // The helper mutates the mesh object; prove the prefab still points at that same object.
-            if (mesh.GetInstanceID() != instanceId
+            if (mesh.GetHashCode() != instanceId
                 || !TryGetPlanBlockerMesh(root, out var meshAfter)
                 || !ReferenceEquals(mesh, meshAfter))
             {

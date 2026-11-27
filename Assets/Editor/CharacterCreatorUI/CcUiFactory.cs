@@ -270,7 +270,7 @@ namespace Zombera.Editor.CharacterCreatorUI
             tmp.text = text;
             tmp.alignment = align;
             tmp.raycastTarget = false;
-            tmp.enableWordWrapping = false;
+            tmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             tmp.overflowMode = TMPro.TextOverflowModes.Overflow;
             return tmp;
         }

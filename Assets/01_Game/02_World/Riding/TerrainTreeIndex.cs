@@ -69,7 +69,7 @@ namespace Zombera.World.Riding
             grid = null;
             if (terrain == null || terrain.terrainData == null || !terrain.isActiveAndEnabled) return false;
 
-            var id = terrain.GetInstanceID();
+            var id = terrain.GetHashCode();
             if (_entries.TryGetValue(id, out var entry))
             {
                 if (ReferenceEquals(entry.Terrain, terrain))

@@ -94,7 +94,7 @@ namespace Zombera.Systems
                 {
                     if (z == null) return false;
                     var unit = z.Unit;
-                    var id = unit != null ? unit.UnitId : z.GetInstanceID().ToString();
+                    var id = unit != null ? unit.UnitId : z.GetHashCode().ToString();
                     return string.Equals(id, zombieData.zombieId, System.StringComparison.Ordinal);
                 });
 
@@ -183,7 +183,7 @@ namespace Zombera.Systems
 
             saveData.zombies.Add(new ZombieSaveData
             {
-                zombieId = zombieUnit != null ? zombieUnit.UnitId : zombie.GetInstanceID().ToString(),
+                zombieId = zombieUnit != null ? zombieUnit.UnitId : zombie.GetHashCode().ToString(),
                 position = zombie.transform.position,
                 health = zombieHealth != null ? zombieHealth.CurrentHealth : 0f,
                 state = state,

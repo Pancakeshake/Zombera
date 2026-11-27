@@ -31,7 +31,6 @@ Shader "Zombera/Water/Underwater"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
 
             TEXTURE2D_X(_BlitTexture);
-            SAMPLER(sampler_LinearClamp);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _FogColor;

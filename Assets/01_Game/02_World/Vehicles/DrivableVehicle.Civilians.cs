@@ -62,7 +62,7 @@ namespace Zombera.World.Vehicles
                     continue;
                 }
 
-                var key = body.GetInstanceID();
+                var key = body.GetHashCode();
                 if (_victimCooldown.IsCooling(key, now)) continue;
 
                 _victimCooldown.Mark(key, now, _drivingTuning.VictimRehitSeconds);

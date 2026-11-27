@@ -80,7 +80,7 @@ namespace Zombera.Tests.Fire
 
             _director.TickNow(0.1f, startHour, 0f);
 
-            var id = fire.gameObject.GetInstanceID();
+            var id = fire.gameObject.GetHashCode();
             Assert.IsTrue(_director.IsStealthRegistered(id));
 
             FireEditModeLifecycle.Deactivate(fire.gameObject);

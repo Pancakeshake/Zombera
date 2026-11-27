@@ -130,9 +130,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return true;
             }
 
-            var instanceId = GetInstanceID();
+            var instanceId = GetHashCode();
             var elected = WeatherDirectorOwnership.Claim(
-                owner.GetInstanceID(),
+                owner.GetHashCode(),
                 owner.IsConfigured,
                 owner.OwnershipDepth,
                 instanceId,
@@ -153,7 +153,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             var owner = _owner;
             if (owner == null) return;
-            if (WeatherDirectorOwnership.Release(owner.GetInstanceID(), GetInstanceID()) ==
+            if (WeatherDirectorOwnership.Release(owner.GetHashCode(), GetHashCode()) ==
                 WeatherDirectorOwnership.NoOwner)
                 _owner = null;
         }

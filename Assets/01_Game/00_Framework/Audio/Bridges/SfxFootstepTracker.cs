@@ -113,7 +113,7 @@ namespace Zombera.Audio
                 if (unit == null || unit.Role == UnitRole.Zombie || unit.Controller == null) continue;
                 var position = unit.transform.position;
                 if ((position - listenerPosition).sqrMagnitude > radiusSqr) continue;
-                _candidates[count++] = new SfxCandidate(unit.GetInstanceID(), position, i, CandidateUnit);
+                _candidates[count++] = new SfxCandidate(unit.GetHashCode(), position, i, CandidateUnit);
             }
 
             return count;
@@ -129,7 +129,7 @@ namespace Zombera.Audio
                 if (zombie == null || zombie.Controller == null) continue;
                 var position = zombie.transform.position;
                 if ((position - listenerPosition).sqrMagnitude > radiusSqr) continue;
-                _candidates[count++] = new SfxCandidate(zombie.GetInstanceID(), position, i, CandidateZombie);
+                _candidates[count++] = new SfxCandidate(zombie.GetHashCode(), position, i, CandidateZombie);
             }
 
             return count;

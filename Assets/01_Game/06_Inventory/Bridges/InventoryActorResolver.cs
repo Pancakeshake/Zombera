@@ -75,7 +75,7 @@ namespace Zombera.Inventory.Bridges
                     continue;
                 }
 
-                if (candidate.GetInstanceID() == id || PopulationPersonId.Of(candidate) == id)
+                if (candidate.GetHashCode() == id || PopulationPersonId.Of(candidate) == id)
                 {
                     unit = candidate;
                     return true;

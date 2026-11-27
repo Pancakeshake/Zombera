@@ -80,7 +80,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             var scene = SceneManager.GetActiveScene();
             if (!TunnelFloorFillRules.ShouldFill(
-                    _filledRegistryVersion, _registryVersion, _filledSceneHandle, scene.handle))
+                    _filledRegistryVersion, _registryVersion, _filledSceneHandle, scene.handle.GetHashCode()))
             {
                 return 0;
             }
@@ -95,9 +95,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 added = RegisterSceneFloorColliders(out markerCount);
 
             _filledRegistryVersion = _registryVersion;
-            if (_filledSceneHandle != scene.handle)
+            if (_filledSceneHandle != scene.handle.GetHashCode())
                 _fillLogged = false;
-            _filledSceneHandle = scene.handle;
+            _filledSceneHandle = scene.handle.GetHashCode(); // only compared for "scene changed"; 6.6 has no int handle
 
             if (_fillLogged)
                 return added;

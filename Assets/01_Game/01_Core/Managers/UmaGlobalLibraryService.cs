@@ -12,8 +12,8 @@ namespace Zombera.Core
     /// </summary>
     public static class UmaGlobalLibraryService
     {
-        private static readonly Dictionary<int, UMAContextBase> ContextBySceneHandle = new();
-        private static readonly Dictionary<int, UMAGeneratorBase> GeneratorBySceneHandle = new();
+        private static readonly Dictionary<SceneHandle, UMAContextBase> ContextBySceneHandle = new();
+        private static readonly Dictionary<SceneHandle, UMAGeneratorBase> GeneratorBySceneHandle = new();
 
         private static UMAContextBase _globalContext;
         private static UMAGeneratorBase _globalGenerator;

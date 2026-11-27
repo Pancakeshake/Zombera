@@ -307,7 +307,7 @@ namespace Zombera.Editor
                     var mesh = renderer.GetComponent<MeshFilter>() != null
                         ? renderer.GetComponent<MeshFilter>().sharedMesh
                         : null;
-                    if (mesh != null) distinctMeshes.Add(mesh.GetInstanceID());
+                    if (mesh != null) distinctMeshes.Add(mesh.GetHashCode());
 
                     if (describeThis)
                     {

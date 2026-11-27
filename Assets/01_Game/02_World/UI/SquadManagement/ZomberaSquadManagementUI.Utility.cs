@@ -117,7 +117,7 @@ namespace Zombera.UI.SquadManagement
         private static string ResolvePortraitUnitKey(Unit unit)
         {
             if (unit == null) return string.Empty;
-            return string.IsNullOrWhiteSpace(unit.UnitId) ? unit.GetInstanceID().ToString() : unit.UnitId;
+            return string.IsNullOrWhiteSpace(unit.UnitId) ? unit.GetHashCode().ToString() : unit.UnitId;
         }
 
         private void ApplySelectedPortraitDisplay(bool portraitReady)

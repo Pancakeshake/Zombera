@@ -201,7 +201,7 @@ namespace Zombera.UI
                 return;
             }
 
-            _timerText.SetText("Police {0}:{1:00}", frame.PlateMinutes, frame.PlateSeconds);
+            _timerText.SetText("Police {0}:{1:00}", (float)frame.PlateMinutes, (float)frame.PlateSeconds);
         }
 
         private void HideAll()

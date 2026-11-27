@@ -139,7 +139,7 @@ namespace Zombera.Environment
         {
             if (source == null) return _fallbackMaterial;
 
-            var sourceId = source.GetInstanceID();
+            var sourceId = source.GetHashCode();
             if (FallbackBySourceMaterialId.TryGetValue(sourceId, out var cached)
                 && cached != null
                 && cached.shader == shader)

@@ -62,7 +62,7 @@ namespace Zombera.Systems
 
             ResetSquadCaptureIfNewSave(saveData);
 
-            var instanceKey = unit.GetInstanceID();
+            var instanceKey = unit.GetHashCode();
             var unitId = unit.UnitId;
             var decision = _squadCaptureLedger.Decide(instanceKey, unitId);
             if (decision == SquadCaptureDecision.Skip) return;

@@ -127,7 +127,7 @@ namespace Zombera.UI
             label.fontSize = 12f;
             label.fontStyle = FontStyles.Bold;
             label.alignment = TextAlignmentOptions.Bottom;
-            label.enableWordWrapping = false;
+            label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             label.overflowMode = TextOverflowModes.Ellipsis;
             label.color = Color.black;
             label.raycastTarget = false;

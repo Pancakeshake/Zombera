@@ -25,13 +25,13 @@ namespace Zombera.Combat
         public static void Grant(Unit attacker, Unit target, float seconds = DefaultDurationSeconds)
         {
             if (attacker == null || target == null) return;
-            Table.Grant(attacker.GetInstanceID(), target.GetInstanceID(), Time.time, seconds);
+            Table.Grant(attacker.GetHashCode(), target.GetHashCode(), Time.time, seconds);
         }
 
         public static bool Has(Unit attacker, Unit target)
         {
             if (attacker == null || target == null) return false;
-            return Table.Has(attacker.GetInstanceID(), target.GetInstanceID(), Time.time);
+            return Table.Has(attacker.GetHashCode(), target.GetHashCode(), Time.time);
         }
 
         /// <summary>
@@ -41,20 +41,20 @@ namespace Zombera.Combat
         public static bool TryRefresh(Unit attacker, Unit target, float seconds = DefaultDurationSeconds)
         {
             if (attacker == null || target == null) return false;
-            return Table.Refresh(attacker.GetInstanceID(), target.GetInstanceID(), Time.time, seconds);
+            return Table.Refresh(attacker.GetHashCode(), target.GetHashCode(), Time.time, seconds);
         }
 
         public static void Clear(Unit attacker)
         {
             if (attacker == null) return;
-            Table.Clear(attacker.GetInstanceID());
+            Table.Clear(attacker.GetHashCode());
         }
 
         /// <summary>Drops every intent aimed at a target that died or despawned.</summary>
         public static void ClearTarget(Unit target)
         {
             if (target == null) return;
-            Table.ClearTarget(target.GetInstanceID());
+            Table.ClearTarget(target.GetHashCode());
         }
 
         /// <summary>Drops every intent. Only an explicit order change or a probe reset calls this.</summary>

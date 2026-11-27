@@ -291,7 +291,7 @@ namespace Zombera.World.Riding
             {
                 Rider = actor,
                 Horse = horse.gameObject,
-                HorseKey = horse.gameObject.GetInstanceID(),
+                HorseKey = horse.gameObject.GetHashCode(),
                 Position = horse.transform.position
             });
         }
@@ -304,7 +304,7 @@ namespace Zombera.World.Riding
             {
                 Rider = actor,
                 Horse = horse.gameObject,
-                HorseKey = horse.gameObject.GetInstanceID(),
+                HorseKey = horse.gameObject.GetHashCode(),
                 Position = horse.transform.position
             });
         }

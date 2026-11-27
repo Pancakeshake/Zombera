@@ -58,7 +58,7 @@ namespace Zombera.Wanted.Host
             tag.Bind(ticket.StationHouseId);
             unit.Health?.ResetHealthToMax();
 
-            _world.RegisterOfficerObserver(unit.gameObject.GetInstanceID());
+            _world.RegisterOfficerObserver(unit.gameObject.GetHashCode());
             brain.Bind(this, unit, ticket.Perpetrator, ticket.TargetKey, ticket.Stars, ticket.StationHouseId, now);
             brain.NextTickAt = now + index * 0.03f;
             _active.Add(brain);
@@ -98,7 +98,7 @@ namespace Zombera.Wanted.Host
             if (brain == null) return;
             _active.Remove(brain);
             Unit unit = brain.GetComponent<Unit>();
-            if (unit != null) _world.UnregisterOfficerObserver(unit.gameObject.GetInstanceID());
+            if (unit != null) _world.UnregisterOfficerObserver(unit.gameObject.GetHashCode());
             brain.ResetBrain();
             EnsureRoots();
             brain.transform.SetParent(_poolRoot.transform, false);

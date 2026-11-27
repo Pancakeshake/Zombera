@@ -55,7 +55,7 @@ namespace Zombera.World.Vehicles
                 var unit = _runOverUnits[i];
                 if (!IsRunOverCandidate(unit, driver, in centre, padding)) continue;
 
-                var key = unit.GetInstanceID();
+                var key = unit.GetHashCode();
                 if (_victimCooldown.IsCooling(key, now)) continue;
 
                 _victimCooldown.Mark(key, now, _drivingTuning.VictimRehitSeconds);
@@ -132,7 +132,7 @@ namespace Zombera.World.Vehicles
             {
                 Driver = driver,
                 Victim = victim,
-                VehicleKey = gameObject.GetInstanceID(),
+                VehicleKey = gameObject.GetHashCode(),
                 Point = point,
                 ImpactSpeed = impactSpeed,
                 Killed = killed,

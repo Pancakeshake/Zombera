@@ -89,7 +89,7 @@ namespace Zombera.Economy.Host
             {
                 Provider = this,
                 Target = unit,
-                TargetIndex = unit.GetInstanceID(),
+                TargetIndex = unit.GetHashCode(),
                 StableKey = personId >= 0 ? personId : 0L,
                 Position = position,
                 ApproachPoint = position,

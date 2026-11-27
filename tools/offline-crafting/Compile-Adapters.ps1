@@ -22,7 +22,7 @@
 param(
     [string]$Worktree,
     [string]$LiveRoot = 'A:\Zombera',
-    [string]$UnityManaged = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\Managed\UnityEngine'
+    [string]$UnityManaged = 'C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine'
 )
 
 $ErrorActionPreference = 'Stop'

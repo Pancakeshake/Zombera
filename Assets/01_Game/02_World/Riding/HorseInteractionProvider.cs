@@ -53,7 +53,7 @@ namespace Zombera.World.Riding
                 Provider = this,
                 Target = horse,
                 TargetIndex = 0,
-                StableKey = horse.gameObject.GetInstanceID(),
+                StableKey = horse.gameObject.GetHashCode(),
                 Position = horse.transform.position,
                 ApproachPoint = horse.transform.position,
                 Distance = distance,

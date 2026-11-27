@@ -349,7 +349,7 @@ namespace Zombera.World.Population
 
         private static string RegisteredId(HouseIdentity identity, HouseInstance instance, bool registered)
         {
-            if (!registered) return "unregistered-" + identity.GetInstanceID().ToString(CultureInfo.InvariantCulture);
+            if (!registered) return "unregistered-" + identity.GetHashCode().ToString(CultureInfo.InvariantCulture);
             var id = instance != null ? instance.Id : identity.HouseId;
             return "house-" + id.ToString(CultureInfo.InvariantCulture);
         }

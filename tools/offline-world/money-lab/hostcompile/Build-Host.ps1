@@ -15,7 +15,7 @@
 [CmdletBinding()]
 param(
     [string]$LiveRoot = 'A:\Zombera',
-    [string]$UnityRoot = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data',
+    [string]$UnityRoot = 'C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data',
     [switch]$SkipSnapshot
 )
 

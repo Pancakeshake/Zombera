@@ -133,7 +133,7 @@ namespace Zombera.World.Traffic
                 return;
             }
 
-            var seed = System.Environment.TickCount ^ GetInstanceID();
+            var seed = System.Environment.TickCount ^ GetHashCode();
             using (PerfTrace.Measure("Traffic: adopt simulation", this, log: false))
             {
                 _simulation = TrafficAdoption.CreateSimulation(built, _polylines, BuildSimulationSettings(), seed);

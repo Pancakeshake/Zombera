@@ -194,7 +194,7 @@ namespace Zombera.Core
                     continue;
                 }
 
-                var key = shader.GetInstanceID();
+                var key = shader.GetHashCode();
                 if (!tally.TryGetValue(key, out var entry))
                 {
                     entry = new ShaderTally { Shader = shader };

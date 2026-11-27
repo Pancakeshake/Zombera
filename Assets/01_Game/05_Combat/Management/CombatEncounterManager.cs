@@ -319,8 +319,8 @@ namespace Zombera.Combat
 
         private static long PairKey(Unit a, Unit b)
         {
-            var first = a.GetInstanceID();
-            var second = b.GetInstanceID();
+            var first = a.GetHashCode();
+            var second = b.GetHashCode();
             if (first > second)
             {
                 var swap = first;

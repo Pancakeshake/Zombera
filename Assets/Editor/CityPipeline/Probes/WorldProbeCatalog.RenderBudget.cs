@@ -83,7 +83,7 @@ namespace Zombera.Editor
             report.AppendLine("cars=" + cars.childCount + " renderers=" + renderers.Length);
 
             var byMesh = new Dictionary<int, int>();
-            var byMaterial = new Dictionary<int, int>();
+            var byMaterial = new Dictionary<EntityId, int>();
             var meshNames = new Dictionary<int, string>();
             var lods = 0;
             var skinnedRenderers = 0;
@@ -113,7 +113,7 @@ namespace Zombera.Editor
 
                 if (mesh != null)
                 {
-                    var id = mesh.GetInstanceID();
+                    var id = mesh.GetHashCode();
                     byMesh[id] = byMesh.TryGetValue(id, out var c) ? c + 1 : 1;
                     meshNames[id] = mesh.name;
                 }
@@ -126,7 +126,7 @@ namespace Zombera.Editor
                 {
                     if (materials[m] == null)
                         continue;
-                    var id = materials[m].GetInstanceID();
+                    var id = materials[m].GetEntityId();
                     byMaterial[id] = byMaterial.TryGetValue(id, out var c) ? c + 1 : 1;
                 }
             }
@@ -270,8 +270,8 @@ namespace Zombera.Editor
             return list;
         }
 
-        private static Material ResolveMaterial(int instanceId) =>
-            UnityEditor.EditorUtility.InstanceIDToObject(instanceId) as Material;
+        private static Material ResolveMaterial(EntityId entityId) =>
+            UnityEditor.EditorUtility.EntityIdToObject(entityId) as Material;
 
         /// <summary>Shallow, bounded search for a named container.</summary>
         private static Transform FindFirstNamed(Transform root, string name)

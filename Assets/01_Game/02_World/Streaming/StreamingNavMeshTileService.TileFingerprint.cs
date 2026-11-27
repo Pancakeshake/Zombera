@@ -92,7 +92,7 @@ namespace Zombera.World
             // The bake only emits TerrainData and Mesh sources. Anything else is folded by its runtime identity, so it
             // can never be served from a previous session's manifest, and reported as weak rather than silently trusted.
             var hash = NavMeshTileFingerprintRules.FoldInt(
-                NavMeshTileFingerprintRules.Seed, sourceObject != null ? sourceObject.GetInstanceID() : 0);
+                NavMeshTileFingerprintRules.Seed, sourceObject != null ? sourceObject.GetHashCode() : 0);
             var typeName = sourceObject != null ? sourceObject.GetType().Name : "null";
             for (var i = 0; i < typeName.Length; i++)
                 hash = NavMeshTileFingerprintRules.FoldInt(hash, typeName[i]);

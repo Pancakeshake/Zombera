@@ -82,7 +82,7 @@ namespace Zombera.UI
             if (_headshotCacheByUnitId.Count == 0 && _portraitReadbackBlockedUnitIds.Count == 0) return;
 
             _rosterUnitIds.Clear();
-            foreach (var unitId in _rosterUnits.Where(unit => unit != null).Select(unit => unit.GetInstanceID()))
+            foreach (var unitId in _rosterUnits.Where(unit => unit != null).Select(unit => unit.GetHashCode()))
                 _rosterUnitIds.Add(unitId);
 
             if (_headshotCacheByUnitId.Count > 0)

@@ -364,7 +364,7 @@ namespace Zombera.Editor.Build
                 {
                     CellX = Mathf.FloorToInt(position.x / settings.CellMetres),
                     CellZ = Mathf.FloorToInt(position.z / settings.CellMetres),
-                    MaterialId = materials[0].GetInstanceID()
+                    MaterialId = materials[0].GetHashCode()
                 }
             };
 
@@ -423,7 +423,7 @@ namespace Zombera.Editor.Build
                     var mesh = pair.Value[i].Mesh;
                     analysis.MergedVertices += mesh.vertexCount;
 
-                    var id = mesh.GetInstanceID();
+                    var id = mesh.GetHashCode();
                     if (seenMeshes.Add(id))
                     {
                         analysis.DistinctSourceVertices += mesh.vertexCount;

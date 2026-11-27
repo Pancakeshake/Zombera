@@ -95,7 +95,7 @@ namespace Zombera.UI
             if (studio == null) return false;
 
             var unitKey = string.IsNullOrWhiteSpace(unit.UnitId)
-                ? unit.GetInstanceID().ToString()
+                ? unit.GetHashCode().ToString()
                 : unit.UnitId;
 
             if (!studio.TryGetCachedPortrait(unitKey, out var cachedSprite) || cachedSprite == null)
@@ -158,7 +158,7 @@ namespace Zombera.UI
             slot.portraitImage.sprite = null;
             slot.portraitImage.color = new Color(0.20f, 0.20f, 0.25f, 1f);
 
-            var unitInstanceId = unit.GetInstanceID();
+            var unitInstanceId = unit.GetHashCode();
             if (_portraitReadbackBlockedUnitIds.Contains(unitInstanceId)) return;
 
             if (TryGetCachedHeadshot(unitInstanceId, out var cachedHeadshot))

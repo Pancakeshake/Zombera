@@ -20,7 +20,7 @@
 param(
     [string]$Project = 'Zombera.World.City.csproj',
     [string[]]$ExtraSource = @(),
-    [string]$UnityEditorRoot = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data',
+    [string]$UnityEditorRoot = 'C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data',
 
     # Replace a referenced assembly with one built from CURRENT source, as 'AssemblyName=path'. Unity's
     # Library/ScriptAssemblies holds the last DLL the EDITOR built, so without this a dependent assembly is checked
@@ -34,7 +34,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $projPath = Join-Path $root $Project
 if (-not (Test-Path $projPath)) { throw "no such project: $projPath" }
 
-$csc = Join-Path $UnityEditorRoot 'DotNetSdkRoslyn\csc.dll'
+$csc = Join-Path $UnityEditorRoot 'DotNetSdk\sdk\8.0.318\Roslyn\bincore\csc.dll'
 if (-not (Test-Path $csc)) { throw "no bundled Roslyn at $csc" }
 
 [xml]$xml = Get-Content $projPath -Raw

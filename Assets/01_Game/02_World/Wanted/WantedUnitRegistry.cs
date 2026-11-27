@@ -36,10 +36,10 @@ namespace Zombera.Wanted.Host
                 if (unit == null) continue;
                 if (unit.Role == UnitRole.Zombie)
                 {
-                    _zombieInstanceIds.Add(unit.gameObject.GetInstanceID());
+                    _zombieInstanceIds.Add(unit.gameObject.GetHashCode());
                     continue;
                 }
-                _byInstanceId[unit.gameObject.GetInstanceID()] = unit;
+                _byInstanceId[unit.gameObject.GetHashCode()] = unit;
                 long key = KeyOf(unit);
                 if (key != 0L && !_byKey.ContainsKey(key)) _byKey[key] = unit;
             }
@@ -78,7 +78,7 @@ namespace Zombera.Wanted.Host
             if (unit.Role == UnitRole.Player) return WantedKeys.PlayerUnit;
 
             string id = unit.UnitId;
-            if (string.IsNullOrEmpty(id)) return WantedKeys.UnitKeyFromInstance(unit.gameObject.GetInstanceID());
+            if (string.IsNullOrEmpty(id)) return WantedKeys.UnitKeyFromInstance(unit.gameObject.GetHashCode());
             return WantedKeys.UnitKey(id);
         }
     }

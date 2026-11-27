@@ -56,9 +56,9 @@ namespace Zombera.Combat
             // A directly controlled unit never swings on the encounter's clock — the player swings by clicking.
             // It counts as busy, so the turn is handed to its opponent in this same tick and the opponent's
             // cadence is unchanged; the manual side can never be the one BeginEncounterSwing is called for.
-            if (IsManualAttacker(attacker) || _swingClock.IsSwinging(attacker.GetInstanceID(), now))
+            if (IsManualAttacker(attacker) || _swingClock.IsSwinging(attacker.GetHashCode(), now))
             {
-                if (IsManualAttacker(defender) || _swingClock.IsSwinging(defender.GetInstanceID(), now))
+                if (IsManualAttacker(defender) || _swingClock.IsSwinging(defender.GetHashCode(), now))
                 {
                     tickScheduler?.Defer(state.EncounterId);
                     return;
@@ -106,7 +106,7 @@ namespace Zombera.Combat
             }
 
             var now = Time.time;
-            if (!_swingClock.TryBeginSwing(attacker.GetInstanceID(), now, profile.SwingSeconds,
+            if (!_swingClock.TryBeginSwing(attacker.GetHashCode(), now, profile.SwingSeconds,
                     profile.HitAtSeconds, out var ticket))
             {
                 tickScheduler?.Defer(state.EncounterId);

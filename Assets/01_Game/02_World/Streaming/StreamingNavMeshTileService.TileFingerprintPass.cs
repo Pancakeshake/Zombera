@@ -192,7 +192,7 @@ namespace Zombera.World
             {
                 if (sourceObject == null) return _owner.ComputeSourceContentHash(null);
 
-                var instanceId = sourceObject.GetInstanceID();
+                var instanceId = sourceObject.GetHashCode();
                 if (_contentHashes.TryGetValue(instanceId, out var cached)) return cached;
 
                 var computed = _owner.ComputeSourceContentHash(sourceObject);

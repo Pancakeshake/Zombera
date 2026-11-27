@@ -40,7 +40,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     list.Add(proto);
                     if (proto?.prefab == null)
                         continue;
-                    var id = proto.prefab.GetInstanceID();
+                    var id = proto.prefab.GetHashCode();
                     if (!byInstanceId.ContainsKey(id))
                         byInstanceId[id] = i;
                 }
@@ -55,7 +55,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     entry.Prefab == null)
                     continue;
 
-                var id = entry.Prefab.GetInstanceID();
+                var id = entry.Prefab.GetHashCode();
                 if (byInstanceId.ContainsKey(id))
                     continue;
 
@@ -78,7 +78,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (!TryResolveTerrainAtCached(sample.WorldXZ, out var terrain))
                 return false;
             if (!_prototypeIndexByPrefabId.TryGetValue(terrain, out var byPrefab) ||
-                !byPrefab.TryGetValue(entry.Prefab.GetInstanceID(), out var protoIndex))
+                !byPrefab.TryGetValue(entry.Prefab.GetHashCode(), out var protoIndex))
                 return false;
             if (!TryWorldToTreeNormalized(terrain, sample, out var normalized))
                 return false;

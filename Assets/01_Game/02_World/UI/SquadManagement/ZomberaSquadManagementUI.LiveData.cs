@@ -211,7 +211,7 @@ namespace Zombera.UI.SquadManagement
             else if (!string.IsNullOrWhiteSpace(memberId))
                 id = memberId;
             else
-                id = unit.gameObject.GetInstanceID().ToString();
+                id = unit.gameObject.GetHashCode().ToString();
 
             if (!seenIds.Add(id)) return;
 

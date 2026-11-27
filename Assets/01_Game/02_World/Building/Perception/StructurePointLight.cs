@@ -106,7 +106,7 @@ namespace Zombera.World.Building
             var service = PerceptionService.Instance;
             if (service == null) return;
 
-            if (_lightId == 0) _lightId = GetInstanceID();
+            if (_lightId == 0) _lightId = GetHashCode() & int.MaxValue; // positive: station light ids are negative
             service.RegisterPointLight(
                 _lightId,
                 transform.position + Vector3.up * _heightOffsetMeters,

@@ -89,7 +89,7 @@ namespace Zombera.Systems
         {
             unchecked
             {
-                var key = texture.GetInstanceID();
+                var key = texture.GetHashCode();
                 key = (key * 397) ^ (int)anchor;
                 key = (key * 397) ^ thresholdByte;
                 return key;

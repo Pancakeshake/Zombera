@@ -253,7 +253,7 @@ namespace Zombera.World.Vehicles
             {
                 Driver = actor,
                 Vehicle = vehicle.gameObject,
-                VehicleKey = vehicle.gameObject.GetInstanceID(),
+                VehicleKey = vehicle.gameObject.GetHashCode(),
                 EntryKind = kind,
                 Position = vehicle.transform.position,
                 PreviousOccupant = null,
@@ -267,7 +267,7 @@ namespace Zombera.World.Vehicles
             {
                 Driver = actor,
                 Vehicle = vehicle.gameObject,
-                VehicleKey = vehicle.gameObject.GetInstanceID(),
+                VehicleKey = vehicle.gameObject.GetHashCode(),
                 Position = vehicle.transform.position
             });
         }

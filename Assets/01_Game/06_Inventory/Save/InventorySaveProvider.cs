@@ -93,7 +93,7 @@ namespace Zombera.Systems
                 var unit = inventory.GetComponent<Unit>();
                 var saveId = unit != null && !string.IsNullOrEmpty(unit.UnitId)
                     ? unit.UnitId
-                    : "instance:" + inventory.GetInstanceID();
+                    : "instance:" + inventory.GetHashCode();
                 sources.Add(new InventorySaveSource(saveId, inventory.Bag, inventory.Equipment));
             }
 
@@ -188,7 +188,7 @@ namespace Zombera.Systems
                 var unit = inventory.GetComponent<Unit>();
                 var saveId = unit != null && !string.IsNullOrEmpty(unit.UnitId)
                     ? unit.UnitId
-                    : "instance:" + inventory.GetInstanceID();
+                    : "instance:" + inventory.GetHashCode();
                 if (_unitsById.ContainsKey(saveId)) continue;
                 _unitsById.Add(saveId, inventory);
             }

@@ -10,8 +10,6 @@
     "Zombera.Core",
     "Zombera.Gameplay",
     "Zombera.UI",
-    "MapMagic",
-    "Den.Tools",
     "JBooth.MicroSplat.Core",
     "JBooth.MicroSplat.Core.Editor",
     "Unity.AI.Navigation",

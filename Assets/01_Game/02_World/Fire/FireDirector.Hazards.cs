@@ -44,7 +44,7 @@ namespace Zombera.World.Fire
                 if (tuning == null || tuning.ZoneRadius <= 0f) continue;
 
                 var position = source.transform.position;
-                var id = source.gameObject.GetInstanceID();
+                var id = source.gameObject.GetHashCode();
                 if (!_hazards.Set(id, position.x, position.z, tuning.ZoneRadius)) continue;
 
                 _hazardIds.Add(id);
@@ -67,7 +67,7 @@ namespace Zombera.World.Fire
             if (unit == null) return;
             if (DirectControlRegistry.IsDirectlyControlled(unit)) return;
 
-            var unitId = root.gameObject.GetInstanceID();
+            var unitId = root.gameObject.GetHashCode();
             if (_stepOutReadyAt.TryGetValue(unitId, out var readyAt) && _elapsedRealSeconds < readyAt) return;
 
             _stepOutReadyAt[unitId] = _elapsedRealSeconds + StepOutCooldownSeconds;

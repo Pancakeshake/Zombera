@@ -136,7 +136,7 @@ $ErrorActionPreference = 'Stop'
 $labRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = (Resolve-Path (Join-Path $labRoot '..\..')).Path
 $compileRoot = Join-Path $labRoot 'compile'
-$unityDataRoot = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Data'
+$unityDataRoot = 'C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data'
 . (Join-Path $labRoot 'Asmdef-Strict.ps1')
 
 # Reference mode per stage. Strict = only the references the assembly's own .asmdef lists.

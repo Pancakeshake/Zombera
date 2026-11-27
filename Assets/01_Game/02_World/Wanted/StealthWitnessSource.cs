@@ -34,7 +34,7 @@ namespace Zombera.Wanted.Host
             get
             {
                 PerceptionService perception = PerceptionService.Instance;
-                return perception != null ? perception.gameObject.GetInstanceID() : 0;
+                return perception != null ? perception.gameObject.GetHashCode() : 0;
             }
         }
 
@@ -141,7 +141,7 @@ namespace Zombera.Wanted.Host
                 return false;
             }
 
-            int host = perception.gameObject.GetInstanceID();
+            int host = perception.gameObject.GetHashCode();
             if (_ledger != null && host == _hostInstanceId) return true;
 
             _ledger = perception.Witnesses;

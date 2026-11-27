@@ -10,7 +10,7 @@
     <RootNamespace>HandPose.CompileCheck</RootNamespace>
     <NoWarn>$(NoWarn);CS0618;CS0169;CS0649</NoWarn>
     <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..'))</RepoRoot>
-    <UnityManaged>C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\Managed</UnityManaged>
+    <UnityManaged>C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed</UnityManaged>
     <GameplayRefDir Condition="Exists('$(MSBuildProjectDirectory)\refs\Zombera.Gameplay.dll')">refs</GameplayRefDir>
     <GameplayRefDir Condition="'$(GameplayRefDir)' == ''">A:\Zombera\Library\ScriptAssemblies</GameplayRefDir>
     <ScriptAssembliesDir>A:\Zombera\Library\ScriptAssemblies</ScriptAssembliesDir>

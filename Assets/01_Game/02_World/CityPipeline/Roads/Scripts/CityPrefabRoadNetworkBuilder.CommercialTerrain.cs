@@ -114,7 +114,7 @@ namespace Zombera.World.Roads
                 return;
 
             var plan = CityCommercialBlockLayoutPlanner.TryBuild(
-                localBlock, marker.CityCenterXZ, marker.GetInstanceID());
+                localBlock, marker.CityCenterXZ, marker.GetHashCode());
             if (plan == null)
                 return;
 

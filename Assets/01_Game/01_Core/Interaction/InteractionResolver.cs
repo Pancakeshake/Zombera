@@ -66,7 +66,7 @@ namespace Zombera.Interaction
             {
                 var hit = HitBuffer[i];
                 var collider = hit.collider;
-                var instanceId = collider == null ? 0 : collider.GetInstanceID();
+                var instanceId = collider == null ? 0 : collider.GetHashCode();
                 HitInfos[i] = new InteractionHitInfo(i, instanceId, hit.distance, collider != null && collider.isTrigger,
                     HouseCutawayRaycastFilter.Contains(instanceId));
             }

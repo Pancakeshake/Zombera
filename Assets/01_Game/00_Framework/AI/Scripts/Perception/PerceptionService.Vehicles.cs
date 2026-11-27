@@ -104,7 +104,7 @@ namespace Zombera.AI.Perception
         {
             var driver = hit.Driver;
             var victim = hit.Victim;
-            var victimId = victim.gameObject.GetInstanceID();
+            var victimId = victim.gameObject.GetHashCode();
             // OnUnitDeath already reported this death as Murder; one death is one record.
             if (_murderReportedVictims.TryGet(victimId, GameTime, out _, out _)) return;
 
@@ -148,7 +148,7 @@ namespace Zombera.AI.Perception
         private bool IsRecentVehicleKill(Unit victim)
         {
             if (victim == null) return false;
-            return _vehicleKillVictims.TryGet(victim.gameObject.GetInstanceID(), GameTime, out _, out _);
+            return _vehicleKillVictims.TryGet(victim.gameObject.GetHashCode(), GameTime, out _, out _);
         }
 
         /// <summary>Remembers that OnUnitDeath reported this victim, so a following VehicleHitEvent is skipped.</summary>
@@ -156,7 +156,7 @@ namespace Zombera.AI.Perception
         {
             if (victim == null) return;
             _murderReportedVictims.Record(
-                victim.gameObject.GetInstanceID(), TargetIdOf(killer), killer, GameTime);
+                victim.gameObject.GetHashCode(), TargetIdOf(killer), killer, GameTime);
         }
     }
 }

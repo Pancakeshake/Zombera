@@ -42,7 +42,7 @@ namespace Zombera.World.Enviro
             if (manager == null)
                 return false;
 
-            var instanceId = manager.GetInstanceID();
+            var instanceId = manager.GetHashCode();
             var sameManager = ReferenceEquals(manager, _fogManager) &&
                               _runtimeFogGate.IsCurrent(instanceId);
             if (sameManager && IsAliveObject(_fogModule) && IsAliveObject(_weatherModule))

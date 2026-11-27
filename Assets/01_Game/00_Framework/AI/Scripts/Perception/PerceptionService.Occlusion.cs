@@ -93,7 +93,7 @@ namespace Zombera.AI.Perception
                 var collider = hit.collider;
                 if (collider == null) continue;
 
-                var instanceId = collider.GetInstanceID();
+                var instanceId = collider.GetHashCode();
                 var unit = ResolveUnit(instanceId, collider);
                 var door = ResolveDoor(instanceId, collider);
                 var occluder = ResolveOccluder(instanceId, collider);
@@ -119,7 +119,7 @@ namespace Zombera.AI.Perception
 
         private void CollectPortalCrossing(Collider collider, float factor)
         {
-            _sightPortalIds.Add(collider.GetInstanceID());
+            _sightPortalIds.Add(collider.GetHashCode());
             _sightPortalCrossings++;
             _sightPortalFactor = SightPortalCombine.Combine(_sightPortalFactor, factor);
         }
@@ -150,7 +150,7 @@ namespace Zombera.AI.Perception
                 var hit = _portalHits[i];
                 var collider = hit.collider;
                 if (collider == null) continue;
-                if (!_sightPortalIds.Contains(collider.GetInstanceID())) continue;
+                if (!_sightPortalIds.Contains(collider.GetHashCode())) continue;
                 if (IsSameCrossing(hit, distance)) continue;
 
                 var kind = ClassifyBlocker(hit, true, out var factor, out _);
@@ -181,11 +181,11 @@ namespace Zombera.AI.Perception
             int forwardCount,
             float distance)
         {
-            var colliderId = reverseHit.collider.GetInstanceID();
+            var colliderId = reverseHit.collider.GetHashCode();
             for (var i = 0; i < forwardCount; i++)
             {
                 var forwardHit = forwardHits[i];
-                if (forwardHit.collider == null || forwardHit.collider.GetInstanceID() != colliderId) continue;
+                if (forwardHit.collider == null || forwardHit.collider.GetHashCode() != colliderId) continue;
                 if (SightPortalCombine.IsSameCrossing(forwardHit.distance, reverseHit.distance, distance)) return true;
             }
 
@@ -199,7 +199,7 @@ namespace Zombera.AI.Perception
             out bool portalSet)
         {
             var collider = hit.collider;
-            var instanceId = collider.GetInstanceID();
+            var instanceId = collider.GetHashCode();
             var unit = ResolveUnit(instanceId, collider);
             var door = ResolveDoor(instanceId, collider);
             var occluder = ResolveOccluder(instanceId, collider);

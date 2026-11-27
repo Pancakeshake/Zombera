@@ -232,7 +232,7 @@ namespace Zombera.Inventory.Crafting
             {
                 Provider = this,
                 Target = tag,
-                TargetIndex = tag.GetInstanceID(),
+                TargetIndex = tag.GetHashCode(),
                 StableKey = StableKeyFor(houseKey, propIndex),
                 Position = position,
                 ApproachPoint = position + (towardActor * ApproachOffsetMeters),

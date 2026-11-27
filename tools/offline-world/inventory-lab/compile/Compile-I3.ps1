@@ -31,7 +31,7 @@ $ArtifactRoot = [System.IO.Path]::GetFullPath($ArtifactRoot)
 $GenDir = Join-Path $ArtifactRoot 'gen'
 $OutRoot = Join-Path $ArtifactRoot 'out'
 
-$UnityManaged = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\Managed\UnityEngine'
+$UnityManaged = 'C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine'
 $ScriptAssemblies = Join-Path $LiveRoot 'Library\ScriptAssemblies'
 
 $NetFrameworkRoot = $null

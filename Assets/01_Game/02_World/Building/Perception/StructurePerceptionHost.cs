@@ -76,7 +76,7 @@ namespace Zombera.World.Building
         {
             if (radiusMeters <= 0f || !BuildingHostState.IsWorldLive()) return;
 
-            var builderKey = builder != null ? builder.GetInstanceID() : 0;
+            var builderKey = builder != null ? builder.GetHashCode() : 0;
             var now = Time.time;
             if (_lastWorkPulseByBuilder.TryGetValue(builderKey, out var last) &&
                 now - last < _workNoiseIntervalSeconds) return;

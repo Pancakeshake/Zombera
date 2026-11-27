@@ -15,7 +15,7 @@ internal static class Program
 {
     private const string RefsRoot = @"A:\Zombera\tools\offline-world\compile\refs";
     // Unity's own managed assemblies are referenced by the generated csproj, not copied into refs.
-    private const string UnityManaged = @"C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\Managed\UnityEngine";
+    private const string UnityManaged = @"C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine";
     private static string _genRoot = string.Empty;
 
     private static int Main(string[] args)

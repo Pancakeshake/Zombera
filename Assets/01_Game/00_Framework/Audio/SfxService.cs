@@ -184,7 +184,7 @@ namespace Zombera.Audio
             if (clip == null) return false;
 
             var now = Time.time;
-            var cueKey = cue.GetInstanceID();
+            var cueKey = cue.GetHashCode();
             if (!TryAdmit(_gate, _states, cue.Priority, cueKey, now, cue.MaxInstances, cue.MinIntervalSeconds,
                     out var voice))
             {

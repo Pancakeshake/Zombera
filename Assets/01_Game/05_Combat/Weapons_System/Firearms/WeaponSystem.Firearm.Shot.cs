@@ -101,7 +101,7 @@ namespace Zombera.Combat
                 }
 
                 var falloff = ResolveFalloff(data, hitDistance);
-                var victimId = victimRoot.GetInstanceID();
+                var victimId = victimRoot.GetHashCode();
                 var before = _victimAggregator.Count;
                 if (!_victimAggregator.AddHit(victimId, damagePerPellet * falloff, 1))
                 {

@@ -153,7 +153,7 @@ namespace Zombera.World.Roads
                         streetPoint,
                         building.Value.DoorXZ,
                         driveWidth,
-                        lot.GetInstanceID()));
+                        lot.GetHashCode()));
                 }
             }
 

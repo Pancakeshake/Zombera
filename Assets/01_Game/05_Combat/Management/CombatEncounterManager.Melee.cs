@@ -377,7 +377,7 @@ namespace Zombera.Combat
             if (stats == null || defender == null || !eligible) return;
 
             var weightKg = ResolveMeleeWeaponData(attacker)?.weightKg ?? 0f;
-            var targetId = defender.GetInstanceID();
+            var targetId = defender.GetHashCode();
             var killed = defender.Health != null && defender.Health.IsDead;
 
             stats.RecordConfirmedHit(MeleeSkillKey(attacker), targetId, true,

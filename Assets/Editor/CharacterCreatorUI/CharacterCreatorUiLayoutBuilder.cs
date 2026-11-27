@@ -565,7 +565,7 @@ namespace Zombera.Editor.CharacterCreatorUI
             CcUiFactory.Stretch((RectTransform)glyph, 0f, 0f, 0f, 0f);
             var tmp = CcUiFactory.Text((RectTransform)glyph, string.Empty, "Regular",
                 M.Px(M.GenderGlyphFontSize), M.LabelColor, TMPro.TextAlignmentOptions.Center);
-            tmp.enableWordWrapping = false;
+            tmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         }
 
         // ------------------------------------------------------------------ left rail

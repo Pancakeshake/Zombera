@@ -55,7 +55,7 @@ namespace Zombera.Systems
             {
                 SelectedCount = squadManager != null ? squadManager.SelectedMembers.Count : 0,
                 SelectedIsEligible = selectedIsEligible,
-                SelectedId = selectedUnit != null ? selectedUnit.GetInstanceID() : -1,
+                SelectedId = selectedUnit != null ? selectedUnit.GetHashCode() : -1,
                 Suspended = IsDirectControlSuspended(),
                 MovePressed = movePressed,
                 EscPressed = !escOwnedElsewhere

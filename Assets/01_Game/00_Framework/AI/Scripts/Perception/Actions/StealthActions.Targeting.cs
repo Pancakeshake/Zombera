@@ -61,7 +61,7 @@ namespace Zombera.AI.Perception.Actions
             if (attacker == null) return false;
 
             var cache = _takedownPicks ??= new StealthTargetPickCache<Unit>();
-            var attackerId = attacker.GetInstanceID();
+            var attackerId = attacker.GetHashCode();
             var frame = Time.frameCount;
             if (cache.TryGet(attackerId, frame, PickKindTakedown, out var cached))
             {
@@ -86,7 +86,7 @@ namespace Zombera.AI.Perception.Actions
             if (thief == null) return false;
 
             var cache = _pickpocketPicks ??= new StealthTargetPickCache<PickpocketTarget>();
-            var thiefId = thief.GetInstanceID();
+            var thiefId = thief.GetHashCode();
             var frame = Time.frameCount;
             if (!cache.TryGet(thiefId, frame, PickKindPickpocket, out var cached))
             {

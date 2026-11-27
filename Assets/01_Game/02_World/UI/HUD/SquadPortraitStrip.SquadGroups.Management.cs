@@ -418,7 +418,7 @@ namespace Zombera.UI
             if (unit == null) return string.Empty;
 
             return string.IsNullOrWhiteSpace(unit.UnitId)
-                ? unit.GetInstanceID().ToString()
+                ? unit.GetHashCode().ToString()
                 : unit.UnitId;
         }
 

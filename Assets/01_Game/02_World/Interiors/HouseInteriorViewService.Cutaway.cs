@@ -64,7 +64,7 @@ namespace Zombera.World.Interiors
             for (var i = 0; i < _colliderBuffer.Count; i++)
             {
                 var collider = _colliderBuffer[i];
-                if (collider != null) HouseCutawayRaycastFilter.Add(collider.GetInstanceID());
+                if (collider != null) HouseCutawayRaycastFilter.Add(collider.GetHashCode());
             }
         }
 

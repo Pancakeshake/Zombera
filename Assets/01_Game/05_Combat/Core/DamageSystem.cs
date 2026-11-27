@@ -191,7 +191,7 @@ namespace Zombera.Combat
                 ? targetUnit.gameObject
                 : target is Component component ? component.gameObject : null;
             var attackerUnit = sourceObject != null ? sourceObject.GetComponentInParent<Unit>() : null;
-            var targetId = targetObject != null ? targetObject.GetInstanceID() : 0;
+            var targetId = targetObject != null ? targetObject.GetHashCode() : 0;
             var eligible = FirearmXpEligibility.IsEligible(attackerUnit, targetObject, wasAliveBeforeHit, damage);
             var skillKey = eligible ? ResolveRangedSkillKey(attackerUnit) : UnitStatKey.Shooting;
             sourceStats.RecordConfirmedHit(skillKey, targetId, eligible, 3f, Time.time);

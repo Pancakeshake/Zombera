@@ -521,7 +521,7 @@ namespace Zombera.Editor
 
                 if (t.Kind == TargetKind.SceneObject && t.SceneRoot != null)
                 {
-                    var id = t.SceneRoot.GetInstanceID();
+                    var id = t.SceneRoot.GetHashCode();
                     if (seenGo.Add(id))
                         dedup.Add(t);
                 }

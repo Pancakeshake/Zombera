@@ -156,13 +156,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return;
             if (MicroSplatTerrainBinder.IsBound(terrain, _palette))
             {
-                _microSplatBoundTerrains.Add(terrain.GetInstanceID());
-                _terrainLayersReady.Add(terrain.GetInstanceID());
+                _microSplatBoundTerrains.Add(terrain.GetHashCode());
+                _terrainLayersReady.Add(terrain.GetHashCode());
                 return;
             }
             MicroSplatTerrainBinder.Bind(terrain, _palette, syncMicroSplat: true);
-            _microSplatBoundTerrains.Add(terrain.GetInstanceID());
-            _terrainLayersReady.Add(terrain.GetInstanceID());
+            _microSplatBoundTerrains.Add(terrain.GetHashCode());
+            _terrainLayersReady.Add(terrain.GetHashCode());
         }
 
         /// <summary>Marks a terrain dirty for the end-of-stage MicroSplat control flush.</summary>
@@ -244,7 +244,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (landforms == null || biomes == null) return;
             if (_palette == null) return;
             EnsureMicroSplatTemplate(terrain);
-            if (!_terrainLayersReady.Contains(terrain.GetInstanceID()) ||
+            if (!_terrainLayersReady.Contains(terrain.GetHashCode()) ||
                 !MicroSplatTerrainBinder.IsBound(terrain, _palette))
             {
                 if (!MicroSplatTerrainBinder.EnsureTerrainLayers(terrain, _palette))
@@ -256,7 +256,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     return;
                 }
                 // Controls sync once at stage flush (SyncControlTexturesOnly) — not per tile.
-                _terrainLayersReady.Add(terrain.GetInstanceID());
+                _terrainLayersReady.Add(terrain.GetHashCode());
             }
             var data = terrain.terrainData;
             var w = data.alphamapWidth;

@@ -138,12 +138,12 @@ namespace Zombera.Combat
             }
 
             var root = component.gameObject;
-            if (ExplosiveBlast.Contains(_blastVictimIds, _blastVictimCount, root.GetInstanceID()))
+            if (ExplosiveBlast.Contains(_blastVictimIds, _blastVictimCount, root.GetHashCode()))
             {
                 return;
             }
 
-            if (!ExplosiveBlast.TryAppend(_blastVictimIds, ref _blastVictimCount, root.GetInstanceID()))
+            if (!ExplosiveBlast.TryAppend(_blastVictimIds, ref _blastVictimCount, root.GetHashCode()))
             {
                 return;
             }
@@ -276,7 +276,7 @@ namespace Zombera.Combat
                 return;
             }
 
-            var victimId = root.GetInstanceID();
+            var victimId = root.GetHashCode();
             var key = EquippedRangedSkillKey;
             OwnerStats.RecordConfirmedHit(key, victimId, true, 3f, Time.time);
             if (victim.IsDead)

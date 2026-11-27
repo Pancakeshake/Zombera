@@ -48,7 +48,7 @@ namespace Zombera.Characters.Work
         {
             if (_host.TryGetWorkerUnit(workerId, out var unit) && unit != null)
             {
-                return unit.GetInstanceID();
+                return unit.GetHashCode();
             }
 
             return unchecked((int)workerId);

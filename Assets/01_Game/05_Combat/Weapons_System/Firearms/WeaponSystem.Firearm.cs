@@ -296,7 +296,7 @@ namespace Zombera.Combat
 
             if (_firearmRandom == null)
             {
-                var seed = OwnerUnit != null ? OwnerUnit.GetInstanceID() : GetInstanceID();
+                var seed = OwnerUnit != null ? OwnerUnit.GetHashCode() : GetHashCode();
                 _firearmRandom = new SystemRandomSource(seed);
             }
 

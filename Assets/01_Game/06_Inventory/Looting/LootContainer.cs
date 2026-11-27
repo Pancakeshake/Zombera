@@ -292,7 +292,7 @@ namespace Zombera.Inventory
 
             _registryIndex = ActiveList.Count;
             ActiveList.Add(this);
-            ActiveById[GetInstanceID()] = this;
+            ActiveById[GetHashCode()] = this;
         }
 
         private void RemoveActive()
@@ -309,7 +309,7 @@ namespace Zombera.Inventory
             }
 
             ActiveList.RemoveAt(lastIndex);
-            ActiveById.Remove(GetInstanceID());
+            ActiveById.Remove(GetHashCode());
             _registryIndex = -1;
         }
 

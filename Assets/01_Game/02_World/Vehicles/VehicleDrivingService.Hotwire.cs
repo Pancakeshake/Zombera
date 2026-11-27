@@ -121,7 +121,7 @@ namespace Zombera.World.Vehicles
             CoreEventBus.PublishGlobal(new VehicleAlarmEvent
             {
                 Vehicle = car.gameObject,
-                VehicleKey = car.gameObject.GetInstanceID(),
+                VehicleKey = car.gameObject.GetHashCode(),
                 Position = car.position
             });
 

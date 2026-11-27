@@ -86,7 +86,7 @@ namespace Zombera.Interiors
         public static void RegisterOccupant(Transform occupant, HouseOccupantKind kind)
         {
             if (occupant == null) return;
-            var id = occupant.GetInstanceID();
+            var id = occupant.GetHashCode();
             _occupants[id] = occupant;
             _core.RegisterOccupant(id, kind);
         }
@@ -94,14 +94,14 @@ namespace Zombera.Interiors
         public static void UnregisterOccupant(Transform occupant)
         {
             if (occupant == null) return;
-            var id = occupant.GetInstanceID();
+            var id = occupant.GetHashCode();
             _occupants.Remove(id);
             _core.UnregisterOccupant(id);
         }
 
         public static bool TryGetOccupiedHouse(Transform occupant, out HouseHandle house)
         {
-            if (occupant != null && _core.TryGetOccupiedHouse(occupant.GetInstanceID(), out house)) return true;
+            if (occupant != null && _core.TryGetOccupiedHouse(occupant.GetHashCode(), out house)) return true;
             house = default;
             return false;
         }
