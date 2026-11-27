@@ -266,6 +266,7 @@ function Update-OrchUsageUnityBestState {
 . (Join-Path $PSScriptRoot 'OrchUsageBenchmarkDisplay.ps1')
 . (Join-Path $PSScriptRoot 'OrchUsageRecipeBench.ps1')
 . (Join-Path $PSScriptRoot 'OrchUsageQualityTrend.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageModelBench.ps1')
 
 function Get-OrchUsageBenchmarkResultMap {
     param($Results, [bool] $Available)
@@ -364,5 +365,5 @@ function Get-OrchUsageUnityChecksHtml {
     param($Evidence)
     $stateRoot = [string]$script:OrchUsageLastStateRoot
     if ([string]::IsNullOrWhiteSpace($stateRoot)) { $stateRoot = [string]$script:OrchUsageRecipeBenchStateRoot }
-    return (Get-OrchUsageUnityChecksCardHtml $Evidence) + (Get-OrchUsageRecipeBenchCardHtml $stateRoot) + (Get-OrchUsageQualityTrendHtml $stateRoot)
+    return (Get-OrchUsageUnityChecksCardHtml $Evidence) + (Get-OrchUsageRecipeBenchCardHtml $stateRoot) + (Get-OrchUsageQualityTrendHtml $stateRoot) + (Get-OrchUsageModelBenchCardHtml)
 }
