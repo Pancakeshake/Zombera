@@ -48,7 +48,7 @@ namespace Zombera.Vfx.Runtime.Dev
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
-            if (!VfxAbOptions.TryParse(Environment.GetCommandLineArgs(), out var options))
+            if (!VfxAbOptions.TryParse(System.Environment.GetCommandLineArgs(), out var options))
             {
                 if (!string.IsNullOrEmpty(options.Error)) Debug.LogWarning("[VfxAb] " + options.Error);
                 return;
