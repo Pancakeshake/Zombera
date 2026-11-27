@@ -95,7 +95,7 @@ namespace Zombera.Editor
                     root = root.parent;
 
                 if (IsBridgeRoot(root))
-                    roots.Add(root.GetInstanceID());
+                    roots.Add(root.GetHashCode());
             }
 
             builder.Append("SCENE bridge roots=").Append(roots.Count).AppendLine();

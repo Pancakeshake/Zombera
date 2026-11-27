@@ -53,7 +53,7 @@ namespace Zombera.Audio
         {
             if (!GameplayActive() || gameEvent.Unit == null) return;
 
-            _blockCues.OnBroken(this, gameEvent.Unit.GetInstanceID(), Time.frameCount, gameEvent.Position,
+            _blockCues.OnBroken(this, gameEvent.Unit.GetHashCode(), Time.frameCount, gameEvent.Position,
                 gameEvent.OutOfStamina);
         }
 
@@ -61,7 +61,7 @@ namespace Zombera.Audio
         {
             if (!GameplayActive() || gameEvent.Defender == null) return;
 
-            _blockCues.OnBlockedHit(this, _hitSuppression, gameEvent.Defender.GetInstanceID(), Time.frameCount,
+            _blockCues.OnBlockedHit(this, _hitSuppression, gameEvent.Defender.GetHashCode(), Time.frameCount,
                 gameEvent.Position, gameEvent.Parried);
         }
 

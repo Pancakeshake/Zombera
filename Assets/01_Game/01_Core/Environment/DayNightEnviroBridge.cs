@@ -39,7 +39,7 @@ namespace Zombera.Environment
 
             managerChanged = !ReferenceEquals(manager, _detectedManager);
             _detectedManager = manager;
-            ManagerInstanceId = manager.GetInstanceID();
+            ManagerInstanceId = manager.GetHashCode();
             return true;
         }
 

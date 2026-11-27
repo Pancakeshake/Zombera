@@ -156,8 +156,8 @@ public class MicroSplatMesh : MicroSplatObject
       long h = 3;
       unchecked
       {
-         h = h + templateMaterial.GetInstanceID ();
-         h = h + templateMaterial.shader.GetInstanceID ();
+         h = h + templateMaterial.GetHashCode ();
+         h = h + templateMaterial.shader.GetHashCode ();
          if (subMesh < subMeshEntries.Count)
          {
             h = h + subMeshEntries [subMesh].GetHash ();

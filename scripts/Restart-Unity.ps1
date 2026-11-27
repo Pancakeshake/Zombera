@@ -86,7 +86,10 @@ $ProjectPath = (Resolve-Path -LiteralPath $ProjectPath).Path
 
 $lockFile = Join-Path $ProjectPath 'Temp\UnityLockfile'
 $editorLog = Join-Path $env:LOCALAPPDATA 'Unity\Editor\Editor.log'
-$unityExe = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1\Editor\Unity.exe'
+# Launch the editor the project asks for, so a version upgrade needs no edit here.
+$editorVersion = ((Get-Content -LiteralPath (Join-Path $ProjectPath 'ProjectSettings\ProjectVersion.txt')) -match '^m_EditorVersion:' -replace '^m_EditorVersion:\s*', '').Trim()
+$unityExe = "C:\Program Files\Unity\Hub\Editor\$editorVersion\Editor\Unity.exe"
+if (-not (Test-Path -LiteralPath $unityExe)) { $unityExe = "C:\Program Files\Unity\Hub\Editor\$editorVersion-x86_64\Editor\Unity.exe" }
 $bridgeScript = Join-Path $PSScriptRoot 'Repair-UnityMcpBridge.ps1'
 
 # Keep the MCP bridge: the new editor reattaches to it, and nothing relaunches it.

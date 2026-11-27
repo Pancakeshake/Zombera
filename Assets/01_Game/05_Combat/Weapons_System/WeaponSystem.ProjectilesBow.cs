@@ -95,7 +95,7 @@ namespace Zombera.Combat
 
         private Projectile CreateRuntimeBowProjectileFallback(Vector3 spawnPosition, Quaternion spawnRotation)
         {
-            var poolKey = $"RuntimeBowProjectile:{GetInstanceID()}";
+            var poolKey = $"RuntimeBowProjectile:{GetHashCode()}";
             return ProjectilePoolRegistry.SpawnFromFactory(
                 poolKey,
                 CreateRuntimeBowProjectileFallbackInstance,

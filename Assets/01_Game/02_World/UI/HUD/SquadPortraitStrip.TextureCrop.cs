@@ -240,7 +240,7 @@ namespace Zombera.UI
             pixels = null;
             if (texture == null) return false;
 
-            var cacheKey = texture.GetInstanceID();
+            var cacheKey = texture.GetHashCode();
             if (_readablePixelCacheByTextureId.TryGetValue(cacheKey, out pixels) && pixels is { Length: > 0 })
                 return true;
 

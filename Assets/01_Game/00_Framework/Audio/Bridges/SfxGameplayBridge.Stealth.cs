@@ -47,7 +47,7 @@ namespace Zombera.Audio
             var actor = gameEvent.Actor;
             var hasActor = actor != null;
             var result = _stealthCues.Select(gameEvent.Kind, gameEvent.Phase, gameEvent.Success, hasActor,
-                hasActor ? actor.GetInstanceID() : 0, Time.time);
+                hasActor ? actor.GetHashCode() : 0, Time.time);
             if (result.Count == 0) return;
 
             Play(result.First, gameEvent.Position, StealthTag(result.First));

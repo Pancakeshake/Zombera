@@ -84,7 +84,7 @@ namespace Zombera.Editor
                         if (!meshCollider.convex) nonConvex++;
                         if (meshCollider.sharedMesh != null)
                         {
-                            distinctMeshes.Add(meshCollider.sharedMesh.GetInstanceID());
+                            distinctMeshes.Add(meshCollider.sharedMesh.GetHashCode());
                             if (!meshCollider.sharedMesh.isReadable) unreadable++;
                         }
                     }

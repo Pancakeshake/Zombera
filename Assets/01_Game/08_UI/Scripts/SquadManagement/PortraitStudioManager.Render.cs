@@ -268,7 +268,7 @@ namespace Zombera.UI.SquadManagement
             if (unit != null && !string.IsNullOrWhiteSpace(unit.UnitId))
                 return unit.UnitId;
 
-            return unitRoot.GetInstanceID().ToString();
+            return unitRoot.GetHashCode().ToString();
         }
 
         private void ConfigureStudioCameraCullingMask()

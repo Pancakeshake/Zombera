@@ -244,7 +244,7 @@ namespace Zombera.World.Crowd
             if (_graph == null || _graph.PathCount == 0) return false;
             if (_catalog == null || _catalog.Count == 0) return false;
 
-            var seed = System.Environment.TickCount ^ GetInstanceID();
+            var seed = System.Environment.TickCount ^ GetHashCode();
             using (PerfTrace.Measure("Crowd: adopt simulation", this, log: false))
             {
                 _simulation = CrowdAdoption.CreateSimulation(_graph, BuildSimulationSettings(), seed,

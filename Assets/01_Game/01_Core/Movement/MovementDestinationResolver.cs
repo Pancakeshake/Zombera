@@ -103,7 +103,7 @@ namespace Zombera.Systems
             for (var i = 0; i < limit; i++)
             {
                 var collider = _pointerHits[i].collider;
-                _pointerHitIds[i] = collider != null ? collider.GetInstanceID() : 0;
+                _pointerHitIds[i] = collider != null ? collider.GetHashCode() : 0;
                 _pointerHitDistances[i] = _pointerHits[i].distance;
             }
 

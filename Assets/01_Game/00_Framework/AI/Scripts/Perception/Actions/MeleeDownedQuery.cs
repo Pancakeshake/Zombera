@@ -42,7 +42,7 @@ namespace Zombera.AI.Perception.Actions
 
         private UnitKnockout Resolve(Unit target)
         {
-            var id = target.GetInstanceID();
+            var id = target.GetHashCode();
             if (_knockouts.TryGetValue(id, out var cached))
             {
                 if (cached != null) return cached;

@@ -66,7 +66,7 @@ namespace Zombera.Vfx.Runtime
 
         private SurfaceKind ResolveCollider(Collider collider, Vector3 point)
         {
-            var id = collider.GetInstanceID();
+            var id = collider.GetHashCode();
             if (_colliders.TryGet(id, out var cached)) return cached;
 
             var kind = SurfaceKind.Unknown;

@@ -16,7 +16,7 @@ namespace Zombera.AI.Perception.Actions
             if (victim == null || attacker == null) return;
 
             var memory = _knockoutAttackers ??= new KnockoutAttackerMemory<Unit>();
-            memory.Record(victim.GetInstanceID(), attacker.GetInstanceID(), attacker, GameNow);
+            memory.Record(victim.GetHashCode(), attacker.GetHashCode(), attacker, GameNow);
         }
 
         /// <summary>
@@ -31,7 +31,7 @@ namespace Zombera.AI.Perception.Actions
             var memory = _knockoutAttackers;
             if (memory == null) return false;
 
-            return memory.TryGet(victim.GetInstanceID(), GameNow, out _, out attacker) && attacker != null;
+            return memory.TryGet(victim.GetHashCode(), GameNow, out _, out attacker) && attacker != null;
         }
     }
 }

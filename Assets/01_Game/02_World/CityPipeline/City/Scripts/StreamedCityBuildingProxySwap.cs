@@ -273,7 +273,7 @@ namespace Zombera.World.City
         {
             if (sourcePrefab == null) return true;
 
-            var prefabId = sourcePrefab.GetInstanceID();
+            var prefabId = sourcePrefab.GetHashCode();
             if (presenceByPrefabId.TryGetValue(prefabId, out var cachedPresence))
                 return cachedPresence;
 

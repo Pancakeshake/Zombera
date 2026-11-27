@@ -31,7 +31,7 @@ namespace Zombera.Combat
         {
             if (prefab == null) return null;
 
-            var key = prefab.GetInstanceID();
+            var key = prefab.GetHashCode();
             var poolHandle = ResolveOrCreatePool(
                 ProjectilePrefabPools,
                 key,
@@ -53,7 +53,7 @@ namespace Zombera.Combat
         {
             if (prefab == null) return null;
 
-            var key = prefab.GetInstanceID();
+            var key = prefab.GetHashCode();
             var poolHandle = ResolveOrCreatePool(
                 GameObjectPrefabPools,
                 key,

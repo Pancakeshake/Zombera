@@ -310,7 +310,7 @@ namespace Zombera.AI.Perception
         /// <summary>Observer id is the host GameObject's instance id, so a pooled zombie keeps one identity.</summary>
         public int ObserverIdOf(Component observer)
         {
-            return observer == null ? 0 : observer.gameObject.GetInstanceID();
+            return observer == null ? 0 : observer.gameObject.GetHashCode();
         }
 
         public void RemoveObserver(int observerId)
@@ -403,7 +403,7 @@ namespace Zombera.AI.Perception
 
         private static int TargetIdOf(Unit target)
         {
-            return target == null ? 0 : target.gameObject.GetInstanceID();
+            return target == null ? 0 : target.gameObject.GetHashCode();
         }
 
         private static PVec2 ToPVec2(Vector3 position)

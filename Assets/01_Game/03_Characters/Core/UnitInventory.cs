@@ -242,7 +242,7 @@ namespace Zombera.Characters
             if (_bag != null) return;
 
             _bag = new ItemContainer(
-                "unit:" + GetInstanceID(),
+                "unit:" + GetHashCode(),
                 ResolveOwner(),
                 new WeightCapacity(ComputeBagCapacityKg),
                 InventoryRuntime.Ids,

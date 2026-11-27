@@ -305,7 +305,7 @@ namespace Zombera.Systems
 
 
 
-            return member.GetInstanceID().ToString();
+            return member.GetHashCode().ToString();
 
         }
 

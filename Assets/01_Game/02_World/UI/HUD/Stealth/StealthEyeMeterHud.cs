@@ -162,19 +162,19 @@ namespace Zombera.UI
 
             if (_promptAssassinate && _promptKnockout)
             {
-                prompt.SetText("F Assassinate {0}%\nHold F Knockout {1}%", assassinate, knockout);
+                prompt.SetText("F Assassinate {0}%\nHold F Knockout {1}%", (float)assassinate, (float)knockout);
                 return;
             }
 
             if (_promptAssassinate && _promptPickpocket)
             {
-                prompt.SetText("F Assassinate {0}%\nG Pickpocket {1}%", assassinate, pickpocket);
+                prompt.SetText("F Assassinate {0}%\nG Pickpocket {1}%", (float)assassinate, (float)pickpocket);
                 return;
             }
 
             if (_promptKnockout && _promptPickpocket)
             {
-                prompt.SetText("Hold F Knockout {0}%\nG Pickpocket {1}%", knockout, pickpocket);
+                prompt.SetText("Hold F Knockout {0}%\nG Pickpocket {1}%", (float)knockout, (float)pickpocket);
                 return;
             }
 

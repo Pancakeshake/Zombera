@@ -94,7 +94,7 @@ namespace Zombera.UI
             _npcPanelLine.rectTransform.pivot = new Vector2(0.5f, 1f);
             _npcPanelLine.rectTransform.offsetMin = new Vector2(14f, -122f);
             _npcPanelLine.rectTransform.offsetMax = new Vector2(-14f, -74f);
-            _npcPanelLine.enableWordWrapping = true;
+            _npcPanelLine.textWrappingMode = TMPro.TextWrappingModes.Normal;
 
             BuildNpcOptionButtons(root);
             BuildNpcBars(root);

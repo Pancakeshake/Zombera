@@ -45,7 +45,7 @@ namespace Zombera.World.Riding
                 var unit = _trampleBuffer[i];
                 if (unit == null) continue;
 
-                var key = unit.GetInstanceID();
+                var key = unit.GetHashCode();
                 var cooling = _trampleCooldown.IsCooling(key, now);
                 if (!TrampleRules.IsValidHit(unit.IsAlive, ReferenceEquals(unit, _rider),
                         IsFriendlyTrampleTarget(unit), cooling)) continue;

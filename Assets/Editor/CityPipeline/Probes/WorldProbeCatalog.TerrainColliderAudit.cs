@@ -151,7 +151,7 @@ namespace Zombera.Editor
                 {
                     var prefab = prototypes[p]?.prefab;
                     if (prefab == null) continue;
-                    if (!seenPrefabIds.Add(prefab.GetInstanceID())) continue;
+                    if (!seenPrefabIds.Add(prefab.GetHashCode())) continue;
 
                     distinct++;
                     if (DescribePrototypeColliders(builder, prefab)) withMeshCollider++;

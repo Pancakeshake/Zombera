@@ -164,7 +164,7 @@ namespace Zombera.Inventory
             {
                 Provider = this,
                 Target = behaviour,
-                TargetIndex = behaviour.GetInstanceID(),
+                TargetIndex = behaviour.GetHashCode(),
                 StableKey = StableKeyFor(behaviour.ContainerId),
                 Position = position,
                 ApproachPoint = position + towardActor * ApproachOffsetMeters,

@@ -32,7 +32,7 @@ namespace Zombera.UI.SquadManagement
                 return;
             }
 
-            var unitKey = string.IsNullOrWhiteSpace(unit.UnitId) ? unit.GetInstanceID().ToString() : unit.UnitId;
+            var unitKey = string.IsNullOrWhiteSpace(unit.UnitId) ? unit.GetHashCode().ToString() : unit.UnitId;
             if (studio.TryGetCachedPortrait(unitKey, out var cachedSprite) && cachedSprite != null)
             {
                 portraitImage.sprite = cachedSprite;

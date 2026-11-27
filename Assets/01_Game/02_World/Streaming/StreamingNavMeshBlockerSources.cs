@@ -171,7 +171,7 @@ namespace Zombera.World
 
                 // Recorded even when the source build below rejects it: the registry would reject the same
                 // collider for the same reason, so counting it as "live" changes nothing but avoids a mismatch.
-                if (tileCoord.HasValue) _blockerLiveIds.Add(collider.GetInstanceID());
+                if (tileCoord.HasValue) _blockerLiveIds.Add(collider.GetHashCode());
 
                 if (!TryBuildBlockerSource(collider, out var source)) continue;
 

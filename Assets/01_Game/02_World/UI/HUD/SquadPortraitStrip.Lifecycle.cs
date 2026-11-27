@@ -180,7 +180,7 @@ namespace Zombera.UI
                 if (unit == null || slot.portraitImage == null) continue;
 
                 var unitKey = string.IsNullOrWhiteSpace(unit.UnitId)
-                    ? unit.GetInstanceID().ToString()
+                    ? unit.GetHashCode().ToString()
                     : unit.UnitId;
                 if (!string.Equals(unitKey, result.UnitKey, StringComparison.Ordinal)) continue;
 

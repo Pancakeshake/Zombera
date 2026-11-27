@@ -157,7 +157,7 @@ namespace Zombera.Wanted.Host
             }
             if (_awareness == null) return true;
 
-            int targetId = target.gameObject.GetInstanceID();
+            int targetId = target.gameObject.GetHashCode();
             for (int i = 0; i < _officerObserverIds.Count; i++)
             {
                 int observerId = _officerObserverIds[i];

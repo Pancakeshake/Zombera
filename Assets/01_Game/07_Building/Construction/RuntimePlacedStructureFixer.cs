@@ -86,7 +86,7 @@ namespace Zombera.BuildingSystem
         {
             if (placedRoot == null) return;
 
-            var rootId = placedRoot.GetInstanceID();
+            var rootId = placedRoot.GetHashCode();
             if (trackAsProcessed && !_processedRootIds.Add(rootId)) return;
 
             if (!TryComputeWorldBounds(placedRoot, out var worldBounds))

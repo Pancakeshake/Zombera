@@ -62,7 +62,7 @@ namespace Zombera.Editor
 
                         var tris = TriangleCount(mesh);
                         instanceTris += tris;
-                        if (meshes.Add(mesh.GetInstanceID()))
+                        if (meshes.Add(mesh.GetHashCode()))
                             distinctTris += tris;
                     }
 
@@ -129,7 +129,7 @@ namespace Zombera.Editor
         /// <summary>Distinct materials shared by the props, and whether each is set up for GPU instancing.</summary>
         private static List<string> CensusMaterials(List<PropRow> rows)
         {
-            var materials = new HashSet<int>();
+            var materials = new HashSet<EntityId>();
             for (var i = 0; i < rows.Count; i++)
             {
                 var path = rows[i].Path;
@@ -145,7 +145,7 @@ namespace Zombera.Editor
                         var shared = renderers[r].sharedMaterials;
                         for (var m = 0; m < shared.Length; m++)
                             if (shared[m] != null)
-                                materials.Add(shared[m].GetInstanceID());
+                                materials.Add(shared[m].GetEntityId());
                     }
                 }
                 catch (Exception)
@@ -383,7 +383,7 @@ namespace Zombera.Editor
             var shared = renderer.sharedMaterials;
             for (var m = 0; m < shared.Length; m++)
                 if (shared[m] != null)
-                    materials.Add(shared[m].GetInstanceID());
+                    materials.Add(shared[m].GetHashCode());
 
             if (renderer is MeshRenderer meshRenderer)
             {
@@ -398,7 +398,7 @@ namespace Zombera.Editor
 
         private static void AccumulateMesh(PropRow row, Mesh mesh, HashSet<int> meshes)
         {
-            if (!meshes.Add(mesh.GetInstanceID()))
+            if (!meshes.Add(mesh.GetHashCode()))
                 return;
 
             var tris = TriangleCount(mesh);

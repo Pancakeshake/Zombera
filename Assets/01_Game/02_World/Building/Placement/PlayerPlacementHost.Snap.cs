@@ -348,7 +348,7 @@ namespace Zombera.World.Placement
 
         private bool TryGetPlacedSockets(Transform root, out SocketModel sockets, out PiecePose rootPose)
         {
-            var id = root.GetInstanceID();
+            var id = root.GetHashCode();
             if (_placedSocketCache.TryGetValue(id, out var cached) && cached.Root == root)
             {
                 sockets = cached.Sockets;

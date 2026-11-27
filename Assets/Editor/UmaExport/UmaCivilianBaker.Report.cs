@@ -105,7 +105,7 @@ namespace Zombera.Editor
             Dictionary<int, UmaMaterialSource> sources, Material material, UmaMaterialSource source)
         {
             if (material == null) return;
-            sources[material.GetInstanceID()] = source;
+            sources[material.GetHashCode()] = source;
         }
 
         private static string DescribeSlots(List<UMAData.MaterialFragment> fragments)
@@ -201,7 +201,7 @@ namespace Zombera.Editor
             var sourceMaterial = sourceMaterials[index];
             if (sourceMaterial == null) return null;
 
-            return request.UmaMaterialSources.TryGetValue(sourceMaterial.GetInstanceID(), out var source)
+            return request.UmaMaterialSources.TryGetValue(sourceMaterial.GetHashCode(), out var source)
                 ? source
                 : null;
         }

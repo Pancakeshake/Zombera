@@ -105,7 +105,7 @@ namespace Zombera.Tests.Fire
         {
             var ids = new HashSet<int>();
             var fires = UnityEngine.Object.FindObjectsByType<FireSource>(FindObjectsSortMode.None);
-            for (var i = 0; i < fires.Length; i++) ids.Add(fires[i].GetInstanceID());
+            for (var i = 0; i < fires.Length; i++) ids.Add(fires[i].GetHashCode());
             return ids;
         }
 
@@ -115,7 +115,7 @@ namespace Zombera.Tests.Fire
             var fires = UnityEngine.Object.FindObjectsByType<FireSource>(FindObjectsSortMode.None);
             for (var i = 0; i < fires.Length; i++)
             {
-                if (before.Contains(fires[i].GetInstanceID())) continue;
+                if (before.Contains(fires[i].GetHashCode())) continue;
 
                 found.Add(fires[i]);
                 _objects.Add(fires[i].gameObject);

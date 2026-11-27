@@ -28,7 +28,7 @@ namespace Zombera.Vfx.Bridges
         private void OnUnitDeath(UnitDeathEvent gameEvent)
         {
             if (!GameplayActive()) return;
-            var id = gameEvent.UnitObject != null ? gameEvent.UnitObject.GetInstanceID() : --_corpseCounter;
+            var id = gameEvent.UnitObject != null ? gameEvent.UnitObject.GetHashCode() : --_corpseCounter;
             if (_flies == null) return;
             _flies.Add(id, gameEvent.Position, Time.time);
             TrackCorpse(id, gameEvent.UnitObject, gameEvent.UnitId);

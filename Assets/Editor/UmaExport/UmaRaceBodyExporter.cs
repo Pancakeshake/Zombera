@@ -774,7 +774,7 @@ namespace Zombera.Editor
                 for (var m = 0; m < materials.Length; m++)
                 {
                     var texture = ResolveMainTexture(materials[m]);
-                    if (texture == null || !seen.Add(texture.GetInstanceID()))
+                    if (texture == null || !seen.Add(texture.GetHashCode()))
                         continue;
 
                     var fileName = race + "_atlas_" + saved + ".png";

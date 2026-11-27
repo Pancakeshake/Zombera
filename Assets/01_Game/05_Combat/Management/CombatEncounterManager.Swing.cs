@@ -20,7 +20,7 @@ namespace Zombera.Combat
         /// <summary>True while <paramref name="unit" /> still owns an unfinished swing.</summary>
         public bool IsUnitSwinging(Unit unit)
         {
-            return unit != null && _swingClock.IsSwinging(unit.GetInstanceID(), Time.time);
+            return unit != null && _swingClock.IsSwinging(unit.GetHashCode(), Time.time);
         }
 
         /// <summary>
@@ -33,7 +33,7 @@ namespace Zombera.Combat
             if (!attacker.IsAlive || !defender.IsAlive) return false;
             if (!CombatPermission.CanAttack(attacker, defender)) return false;
 
-            var unitKey = attacker.GetInstanceID();
+            var unitKey = attacker.GetHashCode();
             var profile = ResolveScaledSwingProfile(attacker);
             var meleeProfile = ResolveMeleeProfile(attacker);
             var staminaCost = ResolveSwingStaminaCost(attacker, meleeProfile, IsHeavyMeleeStyle(profile.Style));
@@ -72,7 +72,7 @@ namespace Zombera.Combat
             if (attacker == null || target == null || applyHit == null) return false;
             if (!attacker.IsAlive || target.IsDead) return false;
 
-            var unitKey = attacker.GetInstanceID();
+            var unitKey = attacker.GetHashCode();
             var profile = ResolveScaledSwingProfile(attacker);
             var meleeProfile = ResolveMeleeProfile(attacker);
             var staminaCost = ResolveSwingStaminaCost(attacker, meleeProfile, IsHeavyMeleeStyle(profile.Style));

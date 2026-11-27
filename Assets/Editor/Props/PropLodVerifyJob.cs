@@ -230,7 +230,7 @@ namespace Zombera.Editor
                     var shared = renderers[r].sharedMaterials;
                     for (var m = 0; m < shared.Length; m++)
                         if (shared[m] != null)
-                            materials.Add(shared[m].GetInstanceID());
+                            materials.Add(shared[m].GetHashCode());
                 }
 
                 var mergeable = materials.Count == 1;

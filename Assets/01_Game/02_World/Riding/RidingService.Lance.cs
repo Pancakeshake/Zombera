@@ -121,7 +121,7 @@ namespace Zombera.World.Riding
                 var unit = _lanceCandidates[i];
                 if (unit == null) continue;
 
-                var key = unit.GetInstanceID();
+                var key = unit.GetHashCode();
                 var cooling = _lanceVictimCooldown.IsCooling(key, now);
                 var permitted = CombatPermission.CanAttack(rider, unit);
                 if (!LanceRules.IsValidHit(unit.IsAlive, ReferenceEquals(unit, rider), permitted, cooling))
@@ -161,7 +161,7 @@ namespace Zombera.World.Riding
             if (wasAlive && dealtDamage && rider.Stats != null)
             {
                 rider.Stats.RecordConfirmedHit(
-                    UnitStatKey.Riding, victim.GetInstanceID(), true, tuning.LanceHitXp, Time.time);
+                    UnitStatKey.Riding, victim.GetHashCode(), true, tuning.LanceHitXp, Time.time);
             }
 
             ApplyLanceKnockback(horse, victim, speed);

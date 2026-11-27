@@ -105,7 +105,7 @@ namespace Zombera.Editor
             if (window == null)
                 return;
 
-            s_setExpanded.Invoke(window, new object[] { root.GetInstanceID(), false });
+            s_setExpanded.Invoke(window, new object[] { root.GetEntityId(), false });
             window.Repaint();
         }
 

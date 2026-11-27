@@ -146,7 +146,7 @@ namespace Zombera.Audio
             // DidHit=false/IsGraze=true), and the block event's order relative to this one is a publisher
             // detail. Holding the cue for the rest of the frame makes the suppression hold whichever arrives
             // first (see SfxGameplayBridge.DirectControl.cs).
-            _hitSuppression.TryDeferHit(gameEvent.Defender.GetInstanceID(), Time.frameCount,
+            _hitSuppression.TryDeferHit(gameEvent.Defender.GetHashCode(), Time.frameCount,
                 gameEvent.Defender.transform.position, decision.VolumeScale);
         }
 

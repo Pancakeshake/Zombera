@@ -73,7 +73,7 @@ namespace Zombera.World.Fire
 
                 var offset = source.transform.position - cameraPosition;
                 _stealthCandidates[count] = new FireLightCandidate(
-                    source.gameObject.GetInstanceID(),
+                    source.gameObject.GetHashCode(),
                     false,
                     offset.sqrMagnitude);
                 count++;
@@ -130,7 +130,7 @@ namespace Zombera.World.Fire
         /// <summary>Drops a disabled source's light immediately instead of waiting for the next tick.</summary>
         private void RemoveStealthLight(FireSource source)
         {
-            var id = source.gameObject.GetInstanceID();
+            var id = source.gameObject.GetHashCode();
             for (var i = _stealthRegisteredCount - 1; i >= 0; i--)
             {
                 if (_stealthIds[i] != id) continue;
@@ -181,7 +181,7 @@ namespace Zombera.World.Fire
             {
                 var source = _sources[i];
                 if (source == null) continue;
-                if (source.gameObject.GetInstanceID() != id) continue;
+                if (source.gameObject.GetHashCode() != id) continue;
 
                 return source;
             }

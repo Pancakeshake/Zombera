@@ -83,7 +83,7 @@ namespace Zombera.World.Vehicles
 
             if (!traffic.TryDetachCar(carId, out var instance) || instance == null) return false;
 
-            _trafficFootprints.Remove(instance.GetInstanceID());
+            _trafficFootprints.Remove(instance.GetHashCode());
             // Carjack is instant: no hotwire hold, no alarm, and DrivingTuning has no carjack XP field to award.
             var entered = Enter(actor, instance.transform, VehicleEntryKind.Carjack);
             if (!entered)
@@ -148,7 +148,7 @@ namespace Zombera.World.Vehicles
 
         private VehicleFootprint ResolveTrafficFootprint(Transform car)
         {
-            var instanceId = car.GetInstanceID();
+            var instanceId = car.GetHashCode();
             if (_trafficFootprints.TryGetValue(instanceId, out var cached)) return cached;
 
             if (_trafficFootprints.Count >= TrafficFootprintCacheLimit) _trafficFootprints.Clear();

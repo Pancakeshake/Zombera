@@ -425,7 +425,7 @@ namespace Zombera.AI.Perception.Actions
         private static long ResolveVictimKey(Unit victim)
         {
             var personId = PopulationPersonIdOf(victim);
-            return WitnessKeyMath.VictimKey(personId, victim.gameObject.GetInstanceID());
+            return WitnessKeyMath.VictimKey(personId, victim.gameObject.GetHashCode());
         }
 
         private static int PopulationPersonIdOf(Unit unit)

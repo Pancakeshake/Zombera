@@ -111,7 +111,7 @@ namespace Zombera.Audio
                 if (zombie == null) continue;
                 var position = zombie.transform.position;
                 if ((position - listenerPosition).sqrMagnitude > radiusSqr) continue;
-                _candidates[count++] = new SfxCandidate(zombie.GetInstanceID(), position, i, 0);
+                _candidates[count++] = new SfxCandidate(zombie.GetHashCode(), position, i, 0);
             }
 
             return count;

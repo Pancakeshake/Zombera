@@ -45,7 +45,7 @@ namespace Zombera.Audio
 
             if (!released) return false;
 
-            var releasedId = button != null ? button.GetInstanceID() : 0;
+            var releasedId = button != null ? button.GetHashCode() : 0;
             var play = SfxUiClickRules.ShouldPlayOnRelease(
                 _hasPress, _pressedButtonId, releasedId,
                 button != null && button.isActiveAndEnabled,
@@ -60,7 +60,7 @@ namespace Zombera.Audio
         {
             _hasPress = button != null && SfxUiClickRules.ShouldRecordPress(
                 gameplayActive, button.isActiveAndEnabled, button.IsInteractable());
-            _pressedButtonId = _hasPress ? button.GetInstanceID() : 0;
+            _pressedButtonId = _hasPress ? button.GetHashCode() : 0;
         }
 
         private Button FindButtonUnderPointer(Mouse mouse)

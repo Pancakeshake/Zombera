@@ -70,7 +70,7 @@ namespace Zombera.AI.Perception
             var victim = hit.Victim.GetComponentInParent<Unit>();
             if (victim == null) return;
 
-            var victimId = victim.gameObject.GetInstanceID();
+            var victimId = victim.gameObject.GetHashCode();
             var shooterId = TargetIdOf(hit.Shooter);
             var repeat = _weaponHitVictims.TryGet(victimId, GameTime, out var lastShooterId, out _)
                          && lastShooterId == shooterId;
@@ -86,7 +86,7 @@ namespace Zombera.AI.Perception
             var shooter = fired.Shooter;
             if (!IsStealthMover(shooter) || !IsWorldState(CurrentGameState())) return;
 
-            var shooterKey = shooter.gameObject.GetInstanceID();
+            var shooterKey = shooter.gameObject.GetHashCode();
             var repeat = _dischargeShooters.TryGet(shooterKey, GameTime, out _, out _);
             if (!WeaponWitnessRules.ShouldConsiderDischarge(true, fired.Kind == WeaponKind.Bow, repeat)) return;
 

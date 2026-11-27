@@ -215,7 +215,7 @@ namespace Zombera.Inventory
         private void EnsureCoreBridge()
         {
             if (_coreEquipment != null) return;
-            _coreEquipment = new UnitEquipment(GetInstanceID(), InventoryRuntime.Catalog);
+            _coreEquipment = new UnitEquipment(GetHashCode(), InventoryRuntime.Catalog);
         }
 
         private UnitInventory ResolveInventory()
@@ -312,7 +312,7 @@ namespace Zombera.Inventory
         {
             instance = InventoryRuntime.Factory.Create(def.Id);
             var temp = new ItemContainer(
-                "equip-orphan:" + GetInstanceID() + ":" + instance.InstanceId,
+                "equip-orphan:" + GetHashCode() + ":" + instance.InstanceId,
                 ItemOwner.None,
                 new VolumeCapacity(float.PositiveInfinity, Array.Empty<string>()),
                 InventoryRuntime.Ids,
@@ -360,7 +360,7 @@ namespace Zombera.Inventory
 
             var catalog = InventoryRuntime.Catalog;
             var seedBag = new ItemContainer(
-                "equip-seed:" + GetInstanceID(),
+                "equip-seed:" + GetHashCode(),
                 ItemOwner.None,
                 new VolumeCapacity(float.PositiveInfinity, Array.Empty<string>()),
                 InventoryRuntime.Ids,

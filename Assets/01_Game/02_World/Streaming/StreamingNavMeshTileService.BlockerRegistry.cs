@@ -221,7 +221,7 @@ namespace Zombera.World
             _blockerRegistry.Add(new BlockerRegistryEntry
             {
                 Collider = collider,
-                InstanceId = collider.GetInstanceID(),
+                InstanceId = collider.GetHashCode(),
                 MinX = minX,
                 MinY = minY,
                 MinZ = minZ,

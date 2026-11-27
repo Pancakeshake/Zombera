@@ -388,7 +388,7 @@ namespace Zombera.Characters
 
         private static void SchedulePlacementWhenRuntimeNavMeshReady(GameObject unit, float sampleRadius)
         {
-            var instanceId = unit.GetInstanceID();
+            var instanceId = unit.GetHashCode();
             if (!s_heldForRuntimeNavMesh.Add(instanceId)) return;
 
             RunWhenRuntimeNavMeshReady(() =>

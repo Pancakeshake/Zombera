@@ -250,7 +250,7 @@ namespace Zombera.Editor
                             continue;
 
                         var texture = material.GetTexture(shader.GetPropertyName(p));
-                        if (texture == null || !seen.Add(texture.GetInstanceID())) continue;
+                        if (texture == null || !seen.Add(texture.GetHashCode())) continue;
                         bytes += (long)(texture.width * (long)texture.height * 4d * (4d / 3d));
                     }
                 }

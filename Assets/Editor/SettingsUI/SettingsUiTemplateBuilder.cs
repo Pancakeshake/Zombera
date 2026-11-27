@@ -469,7 +469,7 @@ namespace Zombera.Editor.SettingsUI
             tmp.fontSize = size;
             tmp.color = color;
             tmp.alignment = align;
-            tmp.enableWordWrapping = false;
+            tmp.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             tmp.overflowMode = TextOverflowModes.Overflow;
             return tmp;
         }

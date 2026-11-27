@@ -134,7 +134,7 @@ namespace Zombera.AI.Perception
         {
             var observerKey = WitnessKeyMath.ObserverKey(
                 PopulationPersonId.Of(observerUnit),
-                observerUnit.gameObject.GetInstanceID());
+                observerUnit.gameObject.GetHashCode());
             if (CivilianWitnessRules.IsUnawareVictim(observerKey, act.VictimKey, act.VictimAwareness))
                 return false;
             if (act.DedupeSince > 0f && Witnesses.HasWitnessed(observerKey, act.ActorKey, act.DedupeSince))

@@ -39,7 +39,7 @@ namespace Zombera.World.Fire
         private void ApplyZoneDamage(FireSource source, FireTuning tuning, float realDeltaSeconds)
         {
             var fireObject = source.gameObject;
-            var fireId = fireObject.GetInstanceID();
+            var fireId = fireObject.GetHashCode();
             var hits = Physics.OverlapSphereNonAlloc(
                 source.transform.position,
                 tuning.ZoneRadius,
@@ -57,7 +57,7 @@ namespace Zombera.World.Fire
                 if (victim is not Component component) continue;
 
                 var root = component.transform;
-                var rootId = component.gameObject.GetInstanceID();
+                var rootId = component.gameObject.GetHashCode();
                 if (ContainsVictim(rootId)) continue;
 
                 if (_victimCount < _victimIds.Length)
@@ -136,7 +136,7 @@ namespace Zombera.World.Fire
             {
                 var source = _sources[i];
                 if (source == null) continue;
-                if (source.gameObject.GetInstanceID() != fireId) continue;
+                if (source.gameObject.GetHashCode() != fireId) continue;
 
                 return source.gameObject;
             }

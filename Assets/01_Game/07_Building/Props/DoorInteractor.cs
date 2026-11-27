@@ -138,7 +138,7 @@ namespace Zombera.BuildingSystem
         {
             if (start == null) return null;
 
-            var cacheKey = start.GetInstanceID();
+            var cacheKey = start.GetHashCode();
             if (_doorLookupCache.TryGetValue(cacheKey, out var cached))
             {
                 if (!cached.hasDoor) return null;

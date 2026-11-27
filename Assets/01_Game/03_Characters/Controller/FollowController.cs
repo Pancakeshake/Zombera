@@ -66,7 +66,7 @@ namespace Zombera.Characters
                 _ => 1.2f
             };
 
-            var side = gameObject.GetInstanceID() % 2 == 0 ? 1f : -1f;
+            var side = gameObject.GetHashCode() % 2 == 0 ? 1f : -1f;
             var right = new Vector3(fwd.z, 0f, -fwd.x);
             var neighborCount = CountNearbyFollowers(neighborRepulsionRadius);
             lateralOffset *= 1f + neighborCount * overlapLateralWidenPerNeighbor;

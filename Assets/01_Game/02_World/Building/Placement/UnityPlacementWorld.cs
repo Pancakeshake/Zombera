@@ -313,7 +313,7 @@ namespace Zombera.World.Placement
             var current = start;
             while (current != null)
             {
-                if (current.gameObject.GetInstanceID() == instanceId)
+                if (current.gameObject.GetHashCode() == instanceId)
                 {
                     return true;
                 }
