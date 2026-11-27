@@ -28,7 +28,7 @@ $probePath = Join-Path $root $Probe
 if (-not (Test-Path $projPath)) { throw "no such project: $projPath" }
 if (-not (Test-Path $probePath)) { throw "no such probe: $probePath" }
 
-$csc = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\DotNetSdkRoslyn\csc.dll'
+$csc = 'C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\DotNetSdk\sdk\8.0.318\Roslyn\bincore\csc.dll'
 if (-not (Test-Path $csc)) { throw "no bundled Roslyn at $csc" }
 
 [xml]$xml = Get-Content $projPath -Raw

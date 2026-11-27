@@ -16,7 +16,7 @@ param(
     # Pre-patch 08_UI sources. Defaults to the live folder; pass a `git archive HEAD` export once the patch is applied live.
     # (Not named BaselineUi: PowerShell names are case-insensitive and $baselineUi is the tree-copy path below.)
     [string]$PrePatchUi,
-    [string]$UnityManaged = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data\Managed\UnityEngine'
+    [string]$UnityManaged = 'C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine'
 )
 
 $ErrorActionPreference = 'Stop'

@@ -20,8 +20,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (-not (Test-Path (Join-Path $root 'Assets'))) { $root = 'A:\Zombera' }
 
-$unity = 'C:\Program Files\Unity\Hub\Editor\6000.3.10f1-x86_64\Editor\Data'
-$csc = Join-Path $unity 'DotNetSdkRoslyn\csc.dll'
+$unity = 'C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data'
+$csc = Join-Path $unity 'DotNetSdk\sdk\8.0.318\Roslyn\bincore\csc.dll'
 $framework = Join-Path $unity 'MonoBleedingEdge\lib\mono\4.7.1-api'
 $csproj = Join-Path $root "$Project.csproj"
 
