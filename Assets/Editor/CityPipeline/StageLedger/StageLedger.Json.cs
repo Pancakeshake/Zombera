@@ -24,7 +24,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
                     .Append("\", \"fingerprint\": \"").Append(UInt(stage.Fingerprint))
                     .Append("\", \"codeHash\": \"")
                     .Append(stage.Unmapped ? string.Empty : UInt(stage.CodeHash))
-                    .Append("\", \"closureMethods\": ").Append(Int(stage.ClosureMethods)).Append('}');
+                    .Append("\", \"closureMethods\": ").Append(Int(stage.ClosureMethods))
+                    .Append(", \"profileHash\": \"").Append(UInt(stage.ProfileHash))
+                    .Append("\", \"assetHash\": \"").Append(UInt(stage.AssetHash))
+                    .Append("\", \"assetCount\": ").Append(Int(stage.Assets.Count))
+                    .Append(", \"profileFields\": ").Append(WriteStringArray(stage.ProfileFields))
+                    .Append(", \"profileFieldHashes\": ").Append(WriteStringMap(stage.ProfileFieldHashes))
+                    .Append(", \"assets\": ").Append(WriteStringMap(stage.Assets))
+                    .Append('}');
                 builder.Append(i + 1 < ledger.Stages.Count ? ",\n" : "\n");
             }
 
@@ -90,8 +97,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
                 Fingerprint = ParseUInt(ReadStringField(line, "fingerprint")),
                 CodeHash = ParseUInt(ReadStringField(line, "codeHash")),
                 ClosureMethods = (int)ReadNumberField(line, "closureMethods"),
+                ProfileHash = ParseUInt(ReadStringField(line, "profileHash")),
+                AssetHash = ParseUInt(ReadStringField(line, "assetHash")),
+                ProfileFields = ReadStringArray(line, "profileFields"),
+                ProfileFieldHashes = ReadStringMap(line, "profileFieldHashes"),
+                Assets = ReadStringMap(line, "assets"),
                 Methods = new Dictionary<string, ulong>(StringComparer.Ordinal)
             };
+            stage.ProfileFields.Sort(StringComparer.Ordinal);
             ledger.Stages.Add(stage);
             ledger.StageById[stage.Id] = stage;
         }
@@ -108,6 +121,94 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
             if (valueEnd < 0)
                 return;
             ledger.Methods[key] = ParseUInt(line.Substring(valueStart, valueEnd - valueStart));
+        }
+
+        private static string WriteStringArray(List<string> values)
+        {
+            var builder = new StringBuilder("[");
+            for (var i = 0; i < values.Count; i++)
+            {
+                if (i > 0)
+                    builder.Append(", ");
+                builder.Append('"').Append(Escape(values[i])).Append('"');
+            }
+
+            return builder.Append(']').ToString();
+        }
+
+        private static string WriteStringMap(Dictionary<string, ulong> map)
+        {
+            var names = new List<string>(map.Keys);
+            names.Sort(StringComparer.Ordinal);
+            var builder = new StringBuilder("{");
+            for (var i = 0; i < names.Count; i++)
+            {
+                if (i > 0)
+                    builder.Append(", ");
+                builder.Append('"').Append(Escape(names[i])).Append("\": \"")
+                    .Append(UInt(map[names[i]])).Append('"');
+            }
+
+            return builder.Append('}').ToString();
+        }
+
+        private static List<string> ReadStringArray(string line, string key)
+        {
+            var values = new List<string>();
+            var marker = "\"" + key + "\": [";
+            var index = line.IndexOf(marker, StringComparison.Ordinal);
+            if (index < 0)
+                return values;
+            index += marker.Length;
+            while (index < line.Length && line[index] != ']')
+            {
+                if (line[index] != '"')
+                {
+                    index++;
+                    continue;
+                }
+
+                var end = FindClosingQuote(line, index + 1);
+                if (end < 0)
+                    break;
+                values.Add(Unescape(line.Substring(index + 1, end - index - 1)));
+                index = end + 1;
+            }
+
+            return values;
+        }
+
+        private static Dictionary<string, ulong> ReadStringMap(string line, string key)
+        {
+            var map = new Dictionary<string, ulong>(StringComparer.Ordinal);
+            var marker = "\"" + key + "\": {";
+            var index = line.IndexOf(marker, StringComparison.Ordinal);
+            if (index < 0)
+                return map;
+            index += marker.Length;
+            while (index < line.Length && line[index] != '}')
+            {
+                if (line[index] != '"')
+                {
+                    index++;
+                    continue;
+                }
+
+                var keyEnd = FindClosingQuote(line, index + 1);
+                if (keyEnd < 0)
+                    break;
+                var valueStart = line.IndexOf('"', keyEnd + 1);
+                if (valueStart < 0)
+                    break;
+                var valueEnd = FindClosingQuote(line, valueStart + 1);
+                if (valueEnd < 0)
+                    break;
+                var name = Unescape(line.Substring(index + 1, keyEnd - index - 1));
+                map[name] = ParseUInt(Unescape(line.Substring(valueStart + 1, valueEnd - valueStart - 1)));
+                index = valueEnd + 1;
+            }
+
+            return map;
         }
 
         private static string ReadStringField(string line, string key)

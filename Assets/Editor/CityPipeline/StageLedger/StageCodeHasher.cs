@@ -16,11 +16,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
         public ulong Hash { get; }
         public int ClosureMethods { get; }
         public Dictionary<string, ulong> Methods { get; }
+        public IReadOnlyList<string> Fields { get; }
 
-        public StageCodeFingerprint(ulong hash, Dictionary<string, ulong> methods)        {
+        public StageCodeFingerprint(
+            ulong hash,
+            Dictionary<string, ulong> methods,
+            IReadOnlyList<string> fields)
+        {
             Hash = hash;
             ClosureMethods = methods.Count;
             Methods = methods;
+            Fields = fields;
         }
     }
 
@@ -45,23 +51,35 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
                     "No compiled type for " + stageType.FullName + " in Library/ScriptAssemblies.");
 
             var methods = new Dictionary<string, ulong>(StringComparer.Ordinal);
+            Walk(definition, methods, null);
+            var fields = new HashSet<string>(StringComparer.Ordinal);
+            Walk(definition, new Dictionary<string, ulong>(StringComparer.Ordinal), fields);
+            return new StageCodeFingerprint(HashClosure(methods), methods, SortedFields(fields));
+        }
+
+        private void Walk(TypeDefinition definition, Dictionary<string, ulong> methods, HashSet<string> fields)
+        {
             var pending = new Queue<MethodDefinition>();
             _index.EnqueueTypeMethods(definition, pending);
             while (pending.Count > 0)
-                Visit(pending.Dequeue(), methods, pending);
-
-            return new StageCodeFingerprint(HashClosure(methods), methods);
+                Visit(pending.Dequeue(), methods, fields, pending);
         }
+
+        /// <summary>The StageAssemblyIndex is shared so profile and asset inputs resolve the same fields.</summary>
+        internal StageAssemblyIndex Index => _index;
 
         private void Visit(
             MethodDefinition method,
             Dictionary<string, ulong> methods,
+            HashSet<string> fields,
             Queue<MethodDefinition> pending)
         {
             if (methods.ContainsKey(method.FullName))
                 return;
-            methods.Add(method.FullName, HashMethod(method));
-            if (!method.HasBody)
+            var collectFields = fields != null;
+            methods.Add(method.FullName, collectFields ? 0UL : HashMethod(method));
+            // The whole-profile fingerprint only stamps the plan; its reads and callees are not stage inputs.
+            if (!method.HasBody || (collectFields && method.DeclaringType.Name == "WorldProfileFingerprints"))
                 return;
 
             var instructions = method.Body.Instructions;
@@ -72,9 +90,22 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
                 if (IsFollowedCall(code))
                     EnqueueMethod(instruction.Operand, pending);
                 EnqueueFieldOwner(instruction.Operand, pending);
+                if (collectFields && IsFieldRead(code) && instruction.Operand is FieldReference read)
+                    fields.Add(read.FullName);
                 if (code == Code.Ldsfld && instruction.Operand is FieldReference field)
                     _index.EnqueueDelegateWriters(field, pending);
             }
+        }
+
+        private static bool IsFieldRead(Code code) =>
+            code == Code.Ldfld || code == Code.Ldflda ||
+            code == Code.Ldsfld || code == Code.Ldsflda;
+
+        private static List<string> SortedFields(HashSet<string> fields)
+        {
+            var names = new List<string>(fields);
+            names.Sort(StringComparer.Ordinal);
+            return names;
         }
 
         private static bool IsFollowedCall(Code code) =>

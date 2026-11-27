@@ -17,6 +17,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
             new Dictionary<string, TypeDefinition>(StringComparer.Ordinal);
         private readonly Dictionary<string, MethodDefinition> _methods =
             new Dictionary<string, MethodDefinition>(StringComparer.Ordinal);
+        private readonly Dictionary<string, FieldDefinition> _fields =
+            new Dictionary<string, FieldDefinition>(StringComparer.Ordinal);
         private readonly Dictionary<string, List<MethodDefinition>> _overrides =
             new Dictionary<string, List<MethodDefinition>>(StringComparer.Ordinal);
         private Dictionary<string, List<MethodDefinition>> _delegateWriters;
@@ -93,9 +95,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
                 _types[Normalize(type.FullName)] = type;
                 for (var i = 0; i < type.Methods.Count; i++)
                     _methods[type.Methods[i].FullName] = type.Methods[i];
+                for (var i = 0; i < type.Fields.Count; i++)
+                    _fields[type.Fields[i].FullName] = type.Fields[i];
                 AddTypes(type.NestedTypes);
             }
         }
+
+        public FieldDefinition ResolveField(string fullName) =>
+            fullName != null && _fields.TryGetValue(fullName, out var field) ? field : null;
 
         public TypeDefinition FindType(Type type)
         {

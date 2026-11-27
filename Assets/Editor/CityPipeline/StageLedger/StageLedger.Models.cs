@@ -13,9 +13,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
         public ulong CodeHash;
         public int ClosureMethods;
         public bool Unmapped;
-        public Dictionary<string, ulong> Methods;
+        public Dictionary<string, ulong> Methods = new Dictionary<string, ulong>(StringComparer.Ordinal);
         public ulong ProfileHash;
+        public ulong AssetHash;
+        public ulong ChainProfileHash;
+        public ulong ChainFingerprint;
         public int Seed;
+        public List<string> ProfileFields = new List<string>();
+        public Dictionary<string, ulong> ProfileFieldHashes = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        public Dictionary<string, ulong> Assets = new Dictionary<string, ulong>(StringComparer.Ordinal);
     }
 
     internal sealed class LedgerSnapshot

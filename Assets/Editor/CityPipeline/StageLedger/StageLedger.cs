@@ -100,6 +100,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
                 if (!ContainsType(first, "JunctionPropPlanner"))
                     return "selfcheck failed: GenerateTrafficLightsStage closure misses JunctionPropPlanner";
 
+                var inputs = new StageInputHasher(Hasher, ResolveProfile()).Compute(first);
+                if (inputs.ProfileFields.Count == 0 && inputs.Assets.Count == 0 && !ReadsSceneField(first))
+                    return "selfcheck failed: GenerateTrafficLightsStage has no profile, asset or scene input";
+
                 var reset = FindStageType(WorldBuildStageId.ResetGeneratedWorld);
                 if (reset == null)
                     return "selfcheck failed: ResetGeneratedWorldStage not found";
@@ -108,6 +112,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
                 var unexpected = ContainsType(resetHash, "JunctionPropPlanner");
                 return "selfcheck ok trafficHash=" + first.Hash +
                        " trafficMethods=" + first.ClosureMethods +
+                       " trafficProfileFields=" + inputs.ProfileFields.Count +
+                       " trafficAssets=" + inputs.Assets.Count +
                        " resetMethods=" + resetHash.ClosureMethods +
                        (unexpected ? " unexpected=ResetGeneratedWorld reaches JunctionPropPlanner" : string.Empty);
             }
@@ -117,19 +123,33 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
             }
         }
 
+        // Traffic settings live on scene components, so a scene-field read counts as an input even with no world loaded.
+        private static bool ReadsSceneField(StageCodeFingerprint code)
+        {
+            for (var i = 0; i < code.Fields.Count; i++)
+            {
+                if (StageFieldClassifier.IsSceneField(Hasher.Index, Hasher.Index.ResolveField(code.Fields[i])))
+                    return true;
+            }
+
+            return false;
+        }
+
         private static LedgerSnapshot Compute()
         {
             var registry = WorldBuildStageRegistry.Default;
+            var profile = ResolveProfile();
             var ledger = new LedgerSnapshot
             {
                 Utc = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture),
                 Seed = WorldPipelineFullRun.RunSeed,
-                ProfileHash = WorldProfileFingerprints.Compute(ResolveProfile())
+                ProfileHash = WorldProfileFingerprints.Compute(profile)
             };
+            var inputs = new StageInputHasher(Hasher, profile);
 
             for (var i = 0; i < registry.Stages.Count; i++)
             {
-                var stage = ComputeStage(registry.Stages[i], ledger);
+                var stage = ComputeStage(registry.Stages[i], ledger, inputs);
                 ledger.Stages.Add(stage);
                 ledger.StageById[stage.Id] = stage;
                 MergeMethods(ledger.Methods, stage.Methods);
@@ -140,12 +160,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
 
         private static StageSnapshot ComputeStage(
             WorldBuildStageDescriptor descriptor,
-            LedgerSnapshot ledger)
+            LedgerSnapshot ledger,
+            StageInputHasher inputs)
         {
             var stage = new StageSnapshot
             {
                 Id = descriptor.Id,
-                ProfileHash = ledger.ProfileHash,
                 Seed = ledger.Seed
             };
             var type = FindStageType(descriptor.Id);
@@ -153,7 +173,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
             {
                 stage.Unmapped = true;
                 stage.Methods = new Dictionary<string, ulong>(StringComparer.Ordinal);
-                stage.Fingerprint = Fingerprint(stage, descriptor, ledger.StageById);
+                SetFingerprints(stage, descriptor, ledger.StageById);
                 return stage;
             }
 
@@ -161,25 +181,44 @@ namespace Zombera.World.CityPipeline.WorldBuilder.StageLedger
             stage.CodeHash = code.Hash;
             stage.ClosureMethods = code.ClosureMethods;
             stage.Methods = new Dictionary<string, ulong>(code.Methods, StringComparer.Ordinal);
-            stage.Fingerprint = Fingerprint(stage, descriptor, ledger.StageById);
+            var result = inputs.Compute(code);
+            stage.ProfileHash = result.ProfileHash;
+            stage.AssetHash = result.AssetHash;
+            stage.ProfileFields = result.ProfileFields;
+            stage.ProfileFieldHashes = result.ProfileFieldHashes;
+            stage.Assets = result.Assets;
+            stage.ChainProfileHash = result.ChainProfileHash;
+            SetFingerprints(stage, descriptor, ledger.StageById);
             return stage;
+        }
+
+        private static void SetFingerprints(
+            StageSnapshot stage,
+            WorldBuildStageDescriptor descriptor,
+            Dictionary<WorldBuildStageId, StageSnapshot> computed)
+        {
+            stage.Fingerprint = Fingerprint(stage, descriptor, computed, stage.ProfileHash);
+            // Dependents chain on the stage's real field reads, so the plan's whole-profile stamp does not dirty them.
+            stage.ChainFingerprint = Fingerprint(stage, descriptor, computed, stage.ChainProfileHash);
         }
 
         private static ulong Fingerprint(
             StageSnapshot stage,
             WorldBuildStageDescriptor descriptor,
-            Dictionary<WorldBuildStageId, StageSnapshot> computed)
+            Dictionary<WorldBuildStageId, StageSnapshot> computed,
+            ulong profileHash)
         {
             var hasher = new StableHash64();
             hasher.Append(stage.CodeHash);
-            hasher.Append(stage.ProfileHash);
+            hasher.Append(profileHash);
+            hasher.Append(stage.AssetHash);
             hasher.Append(stage.Seed);
             var prerequisites = descriptor.HardPrerequisites;
             for (var i = 0; i < prerequisites.Count; i++)
             {
                 var id = prerequisites[i];
                 hasher.Append(computed.TryGetValue(id, out var prerequisite)
-                    ? prerequisite.Fingerprint
+                    ? prerequisite.ChainFingerprint
                     : 0UL);
             }
 
