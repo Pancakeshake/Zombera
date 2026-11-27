@@ -422,7 +422,7 @@ namespace Zombera.Editor
         }
 
         /// <summary>
-        /// Editor-only terrain/MapMagic wait before the registered reset stage.
+        /// Editor-only terrain clear before the registered reset stage.
         /// Does not clear city content — that remains owned by <see cref="ResetGeneratedWorldStage"/>.
         /// </summary>
         private static IEnumerator EditorPreResetRoutine(CityPrefabRoadNetworkBuilder target)
@@ -436,34 +436,8 @@ namespace Zombera.Editor
             target.ResetCityTerrainFootprint();
             var paintMs = terrainWatch.ElapsedMilliseconds;
 
-            var mapMagic = UnityEngine.Object.FindFirstObjectByType<MapMagic.Core.MapMagicObject>();
-            var waitMs = 0L;
-            if (mapMagic != null)
-            {
-                var waitWatch = Stopwatch.StartNew();
-                var deadline = Time.realtimeSinceStartup + 180f;
-                var sawGenerating = false;
-                while (Time.realtimeSinceStartup < deadline)
-                {
-                    if (mapMagic.IsGenerating())
-                    {
-                        sawGenerating = true;
-                        yield return null;
-                        continue;
-                    }
-
-                    if (sawGenerating || waitWatch.ElapsedMilliseconds > 250)
-                        break;
-
-                    yield return null;
-                }
-
-                waitMs = waitWatch.ElapsedMilliseconds;
-            }
-
             Debug.Log(
                 "[CityPipelineRunnerWindow] Reset pre-step: paintClear=" + paintMs +
-                "ms mapMagicWait=" + waitMs +
                 "ms, wall=" + stepWatch.ElapsedMilliseconds + "ms");
         }
 
