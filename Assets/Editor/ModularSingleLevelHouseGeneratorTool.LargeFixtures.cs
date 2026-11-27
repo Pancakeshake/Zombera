@@ -100,7 +100,13 @@ namespace Zombera.Editor
         {
             var plan = context?.Plan;
             var config = context?.Settings?.RoomSettings?.PropConfig;
-            if (plan?.LargeFixtures == null || plan.LargeFixtures.Count == 0 || config == null)
+            if (plan?.LargeFixtures == null || plan.LargeFixtures.Count == 0 || config == null ||
+                UsesSupermarketProgram(context.ActiveTemplate) || UsesRestaurantProgram(context.ActiveTemplate) ||
+                UsesBankProgram(context.ActiveTemplate) || UsesPostOfficeProgram(context.ActiveTemplate) ||
+                UsesWarehouseProgram(context.ActiveTemplate) || UsesFactoryProgram(context.ActiveTemplate) ||
+                UsesLibraryProgram(context.ActiveTemplate) || UsesGymProgram(context.ActiveTemplate) ||
+                UsesChurchProgram(context.ActiveTemplate) || UsesOfficeProgram(context.ActiveTemplate) ||
+                UsesGunStoreProgram(context.ActiveTemplate))
                 return;
 
             GameObject fixturesRoot = null;

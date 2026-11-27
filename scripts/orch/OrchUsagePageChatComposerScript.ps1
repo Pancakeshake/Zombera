@@ -1,13 +1,16 @@
-﻿# Chat composer preferences, worker selection and image upload/send behavior.
+# Chat composer preferences, worker selection and image upload/send behavior.
 function Get-OrchUsageChatComposerScript {
 @'
 var COMPOSER_PROFILES=[
   {id:"gpt62-astra-medium",label:"GPT-6.2 Astra Medium",provider:"luna"},
   {id:"deepseek-flash",label:"DeepSeek Flash",provider:"deepseek"},
   {id:"claude55-opus-high",label:"Claude 5.5 Opus High",provider:"claude"},
-  {id:"gpt62-astra-high",label:"GPT-6.2 Astra High",provider:"gpt"}
+  {id:"gpt62-astra-high",label:"GPT-6.2 Astra High",provider:"gpt"},
+  {id:"antigravity-neon-xhigh",label:"Antigravity Neon XHigh",provider:"antigravity"},
+  {id:"antigravity-hydrogen-high",label:"Antigravity Hydrogen High",provider:"antigravity"},
+  {id:"antigravity-flash-medium",label:"Antigravity Flash Medium",provider:"antigravity"}
 ];
-var COMPOSER_WORKERS=[{id:"local",label:"Local"},{id:"luna",label:"Luna (Astra medium)"},{id:"sol",label:"Sol (Astra high)"},{id:"deepseek",label:"DeepSeek"}];
+var COMPOSER_WORKERS=[{id:"local",label:"Local"},{id:"luna",label:"Luna (Astra medium)"},{id:"sol",label:"Sol (Astra high)"},{id:"deepseek",label:"DeepSeek"},{id:"antigravity",label:"Antigravity"}];
 var COMPOSER_MAX_FILES=4,COMPOSER_MAX_BYTES=4*1024*1024;
 var COMPOSER_MIMES={"image/png":true,"image/jpeg":true,"image/webp":true,"image/gif":true};
 var composerItems=[],composerSending=false,composerInitialized=false,composerRouteResult=null,optimisticMessages=Object.create(null);

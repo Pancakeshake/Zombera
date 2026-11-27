@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.World.CityPipeline.WorldBuilder;
 using Zombera.World.Roads;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -50,6 +51,7 @@ namespace Zombera.World.City
             public bool IsCurved;
             /// <summary>False for CityCore and Commercial — lot fills only, no fences.</summary>
             public bool PlaceFences;
+            internal System.Func<Rect, bool> IntersectsBusReservation;
             /// <summary>Fence every lot edge, road-facing sides included (industrial full enclosure).</summary>
             public bool FenceAllEdges;
             /// <summary>District color for lot fill visuals (set per area).</summary>
@@ -64,6 +66,18 @@ namespace Zombera.World.City
             /// </summary>
             public IReadOnlyList<Transform> AreaFilter;
             public RoadNetworkSettings RoadSettings;
+            /// <summary>Ground and water around the town, so the lot pass trims and re-homes like the lab.</summary>
+            public LandformField Field;
+            public LandformField Natural;
+            public InlandWaterFootprintPlan Water;
+            public byte[] WaterMask;
+            public float SeaLevel;
+            public (byte[] Sites, byte[] Tiers)? Terrace;
+            public int SiteIndex;
+            public IReadOnlyList<RoadPolyline> Roads;
+            public List<(Vector2 A, Vector2 B)> Rail;
+            public Vector2 Center;
+            public List<Rect> EdgePlacement;
 
             /// <summary>Chance (0–1) that an eligible commercial lot becomes a gas station.</summary>
             public float GasStationChance;
@@ -128,9 +142,12 @@ namespace Zombera.World.City
         internal struct LotPlacement
         {
             public Rect Bounds;
+            public BlockFace? FrontFace;
             public bool IsCornerLot;
             /// <summary>Clipped polygon verts for corner/curved lots (world-space XZ).</summary>
             public List<Vector2> ClippedOutline;
+            public bool IsResidentialFrontage;
+            public (Vector2 Start, Vector2 End)? FrontageEdge;
             public bool IsCurvedLot;
             /// <summary>
             ///     Sub-divided terrain zones within this lot (driveway, front yard, backyard, etc.).
@@ -158,57 +175,99 @@ namespace Zombera.World.City
         {
             if (areasRoot == null) return 0;
 
-            var rng = new System.Random(config.Seed);
-            var lotsCreated = 0;
-            var placedEdges = new HashSet<string>();
-            var timings = new LotPhaseTimings();
-
-            // Full builds have no city roads at stage 21 (Reset destroys them and stage 28
-            // rebuilds them), so reading them in a partial rebuild made the lot layout
-            // depend on scene state.
-            HashSet<Transform> areaFilter = null;
-            if (config.AreaFilter != null)
-                areaFilter = new HashSet<Transform>(config.AreaFilter);
-
-            for (var a = 0; a < areasRoot.childCount; a++)
+            // The pass plans first, then builds the scene from that plan: the same
+            // CityLotFlow sequence the lab build runs, trim and edge blocks included.
+            var markers = CollectMarkers(areasRoot, config.AreaFilter);
+            var plan = CityLotFlow.PlanTownFromMarkers(markers, new CityLotFlow.TownInput
             {
-                var child = areasRoot.GetChild(a);
-                if (areaFilter != null && !areaFilter.Contains(child))
-                    continue;
+                Field = config.Field, Natural = config.Natural, Water = config.Water,
+                WaterMask = config.WaterMask, SeaLevel = config.SeaLevel, Terrace = config.Terrace,
+                SiteIndex = config.SiteIndex, Roads = config.Roads, Rail = config.Rail,
+                Center = config.Center, Seed = config.Seed, EdgePlacement = config.EdgePlacement
+            });
 
-                // Resolved PER AREA, not once for the pass. This path used to take a single
-                // prefab for every area, so it ignored the district style rules entirely and
-                // would have placed one fleet-wide fence while the fence-only stage placed
-                // the district set - the two paths have to agree.
-                var marker = child.GetComponent<CityNamedAreaMarker>();
-                var areaFence = marker != null ? ResolveAreaFence(marker, config) : default;
-
-                ProcessResidentialArea(child, areaFence, config, roadMeshes: null, rng, placedEdges, timings, ref lotsCreated);
-            }
-
-            // Terrain paint belongs to the Lot Terrain step — District Lots only
-            // subdivides lots / editor floor visuals.
-
-            Debug.Log(
-                "[CityPrefabResidentialLotBuilder] Residential lots: " + lotsCreated +
-                " — subdivide=" + timings.SubdivideMs +
-                "ms populate=" + timings.PopulateMs + "ms (visual=" + timings.VisualMs +
-                "ms facing=" + timings.FacingMs + "ms).");
+            var lotsCreated = PopulatePlan(areasRoot, markers, plan, config);
+            Debug.Log("[CityPrefabResidentialLotBuilder] Residential lots: " + lotsCreated + ".");
             return lotsCreated;
         }
 
-        private static void ProcessResidentialArea(
-            Transform areaTransform, FenceChoice resolvedFence, Config config,
-            IReadOnlyList<CityRoadMeshQuery.RoadMeshInfo> roadMeshes,
-            System.Random rng, HashSet<string> placedEdges,
-            LotPhaseTimings timings, ref int lotsCreated)
+        private static List<CityNamedAreaMarker> CollectMarkers(Transform areasRoot,
+            IReadOnlyList<Transform> areaFilter)
         {
-            var subdivideWatch = System.Diagnostics.Stopwatch.StartNew();
+            HashSet<Transform> filter = null;
+            if (areaFilter != null)
+                filter = new HashSet<Transform>(areaFilter);
+            var markers = new List<CityNamedAreaMarker>();
+            for (var a = 0; a < areasRoot.childCount; a++)
+            {
+                var child = areasRoot.GetChild(a);
+                if (filter != null && !filter.Contains(child))
+                    continue;
+                var marker = child.GetComponent<CityNamedAreaMarker>();
+                if (marker != null)
+                    markers.Add(marker);
+            }
+            return markers;
+        }
 
-            var marker = areaTransform.GetComponent<CityNamedAreaMarker>();
-            if (marker == null || !SupportsDistrictLots(marker.DistrictType))
-                return;
+        private static int PopulatePlan(Transform areasRoot, IReadOnlyList<CityNamedAreaMarker> markers,
+            CityLotFlow.TownLotPlan plan, Config config)
+        {
+            var byId = new Dictionary<int, CityNamedAreaMarker>();
+            for (var i = 0; i < markers.Count; i++)
+                byId[markers[i].AreaId] = markers[i];
+            var kept = new HashSet<int>();
+            var rng = new System.Random(config.Seed);
+            var placedEdges = new HashSet<string>();
+            var timings = new LotPhaseTimings();
+            var lotsCreated = 0;
+            for (var i = 0; i < plan.Planned.Count; i++)
+            {
+                var block = plan.Planned[i].Block;
+                var marker = EnsureMarker(areasRoot, byId, block, config);
+                marker.Apply(block);
+                kept.Add(block.id);
+                lotsCreated += PopulateBlock(marker, block, plan.Planned[i].Lots, config, rng,
+                    placedEdges, timings);
+            }
 
+            // A block the trim or the pad filter removed has no lots left to build.
+            for (var i = 0; i < markers.Count; i++)
+                if (!kept.Contains(markers[i].AreaId))
+                    UnityEngine.Object.DestroyImmediate(markers[i].gameObject);
+            return lotsCreated;
+        }
+
+        private static CityNamedAreaMarker EnsureMarker(Transform areasRoot,
+            IDictionary<int, CityNamedAreaMarker> byId, CityNamedArea block, Config config)
+        {
+            if (byId.TryGetValue(block.id, out var marker))
+                return marker;
+            var go = new GameObject("Area_" + block.displayName + "_" + block.id);
+            go.transform.SetParent(areasRoot, false);
+            go.transform.position = block.WorldCenter(GroundY(config.Field, block.centerXZ,
+                areasRoot.position.y));
+            marker = go.AddComponent<CityNamedAreaMarker>();
+            marker.Apply(block);
+            byId[block.id] = marker;
+            return marker;
+        }
+
+        /// <summary>Graded height under a new edge block, so its lot meshes sit on the ground.</summary>
+        private static float GroundY(LandformField field, Vector2 xz, float fallback)
+        {
+            if (field?.WorldHeights == null)
+                return fallback;
+            var x = Mathf.Clamp(Mathf.FloorToInt((xz.x - field.OriginXZ.x) / field.CellSize), 0, field.Width - 1);
+            var z = Mathf.Clamp(Mathf.FloorToInt((xz.y - field.OriginXZ.y) / field.CellSize), 0, field.Height - 1);
+            return field.WorldHeights[field.Index(x, z)];
+        }
+
+        private static int PopulateBlock(CityNamedAreaMarker marker, CityNamedArea block,
+            IReadOnlyList<CityGroundLot> planned, Config config, System.Random rng,
+            HashSet<string> placedEdges, LotPhaseTimings timings)
+        {
+            var areaTransform = marker.transform;
             // Clear old and legacy containers (no Undo — District Lots is a bulk
             // regenerate step; per-object Undo dominated populate time).
             var existingLots = areaTransform.Find(DistrictLotsContainerName);
@@ -218,103 +277,72 @@ namespace Zombera.World.City
 
             var lotsRoot = new GameObject(DistrictLotsContainerName);
             lotsRoot.transform.SetParent(areaTransform, false);
-
             DisableDistrictFillRenderer(areaTransform);
 
-            // CityCore and Commercial get lot fills only, never fences. Keep the caller's
-            // fence choice, and turn fences off for those districts even when enabled.
+            // CityCore and Commercial get lot fills only, never fences; industrial encloses
+            // the whole district.
             config.PlaceFences = config.PlaceFences
-                && marker.DistrictType != CityDistrictType.CityCore
-                && marker.DistrictType != CityDistrictType.Commercial;
-            // Industrial encloses the whole district: every edge fenced, road-facing
-            // sides included (outer lots form the perimeter, interior edges the
-            // between-lot fences).
-            config.FenceAllEdges = marker.DistrictType == CityDistrictType.Industrial;
-            config.DistrictColor = CityNamedAreaMarker.DistrictColor(marker.DistrictType);
-            config.MaxAspectRatio = marker.DistrictType == CityDistrictType.Industrial ? 3f : 2.5f;
-            var size = ResolveLotSizeForDistrict(config, marker.DistrictType);
-            config.LotWidthMinMeters = size.min;
-            config.LotWidthMaxMeters = size.max;
-            config.LotDepthMinMeters = size.min;
-            config.LotDepthMaxMeters = size.max;
+                && block.districtType != CityDistrictType.CityCore
+                && block.districtType != CityDistrictType.Commercial;
+            config.FenceAllEdges = block.districtType == CityDistrictType.Industrial;
+            config.DistrictColor = CityNamedAreaMarker.DistrictColor(block.districtType);
+            config.MaxAspectRatio = block.districtType == CityDistrictType.Industrial ? 3f : 2.5f;
+            config.Outline = block.outlineXZ;
+            config.IsCurved = block.outlineXZ.Length > 4;
 
-            // Named area bounds already account for road + sidewalk via
-            // ResolveDistrictBlockInsetMeters — no additional corridor inset needed.
-            var block = marker.BoundsXZ;
-            if (block.width < 20f || block.height < 20f)
-                return;
-
-            // Resolve curved outline — fillet detected by arc vertices (>4), not corner mask.
-            var outline = CityNamedAreaPolygonUtility.ResolveOutlineXZ(marker);
-            var isCurved = outline.Count > 4;
-            config.Outline = outline;
-            config.IsCurved = isCurved;
-
-            // Fillet radius derived from outline (arterial radius not stored on marker).
-            var filletR = isCurved ? EstimateFilletRadiusFromOutline(outline, block) : 0f;
-
-            var streetFrontX = block.width >= block.height;
-
-            // Commercial blocks use block-level store layouts (U / L / strip) with
-            // parking in front of the stores. Curved (filleted) blocks keep the
-            // legacy per-lot path so lots can clip to the outline.
-            var lots = new List<LotPlacement>();
-            CityCommercialBlockLayout blockLayout = null;
-            if (marker.DistrictType == CityDistrictType.Commercial && !isCurved)
-                blockLayout = TryBuildCommercialBlockLayout(marker, block, rng, lotsRoot, lots);
-
-            if (blockLayout == null)
-            {
-                lots = SubdivideBlockIntoLots(new SubdivideArgs
-                {
-                    Block = block, StreetFrontX = streetFrontX,
-                    LotWidthMin = config.LotWidthMinMeters, LotWidthMax = config.LotWidthMaxMeters,
-                    LotDepthMin = config.LotDepthMinMeters, LotDepthMax = config.LotDepthMaxMeters,
-                    Rng = rng, Outline = outline, IsCurved = isCurved,
-                    Corners = marker.RoundedCorners, FilletRadius = filletR
-                });
-
-                // Layer 1 — row-wise fold: spread interior into same-row neighbours first.
-                FoldInteriorCellsIntoColumns(lots, block);
-
-                // Layer 2 — absorb landlocked without max cap; road access always wins.
-                AbsorbLandlockedLots(lots, block);
-
-                // Split elongated strips before sliver/oversized processing.
-                var aspectLimit = config.MaxAspectRatio > 1f ? config.MaxAspectRatio : 2.5f;
-                SplitElongatedLots(lots, block,
-                    config.LotWidthMinMeters, config.LotDepthMinMeters, aspectLimit);
-                AbsorbLandlockedLots(lots, block);
-
-                // Sliver merge with district max cap.
-                MergeSliverLotsIntoNeighbors(lots, block, config.LotWidthMinMeters, config.LotDepthMinMeters,
-                    config.LotWidthMaxMeters, config.LotDepthMaxMeters);
-
-                // Split any mega-lots back to district max (then re-absorb if split created interior).
-                SplitOversizedLots(lots, block,
-                    config.LotWidthMinMeters, config.LotDepthMinMeters,
-                    config.LotWidthMaxMeters, config.LotDepthMaxMeters, rng);
-                AbsorbLandlockedLots(lots, block);
-
-                // Layer 3 — final gate: no landlocked lots may reach Populate.
-                EnsureAllLotsRoadAccessible(lots, block);
-
-                // Assign clipped outlines for any lot intersecting the fillet.
-                if (isCurved)
-                    AssignClippedOutlines(lots, outline, block);
-            }
-
-            timings.SubdivideMs += subdivideWatch.ElapsedMilliseconds;
-
+            var lotsCreated = 0;
             var populateWatch = System.Diagnostics.Stopwatch.StartNew();
             PopulateResidentialLots(new PopulateArgs
             {
-                Lots = lots, LotsRoot = lotsRoot.transform, Block = block,
-                StreetFrontX = streetFrontX, ResolvedFence = resolvedFence,
-                Config = config, PlacedEdges = placedEdges, RoadMeshes = roadMeshes,
-                DistrictType = marker.DistrictType, Rng = rng
+                Lots = ToPlacements(planned), LotsRoot = lotsRoot.transform, Block = block.boundsXZ,
+                StreetFrontX = block.boundsXZ.width >= block.boundsXZ.height,
+                ResolvedFence = ResolveAreaFence(marker, config), Config = config,
+                PlacedEdges = placedEdges, RoadMeshes = null,
+                DistrictType = block.districtType, Rng = rng
             }, timings, ref lotsCreated);
             timings.PopulateMs += populateWatch.ElapsedMilliseconds;
+            return lotsCreated;
+        }
+
+        private static List<LotPlacement> ToPlacements(IReadOnlyList<CityGroundLot> planned)
+        {
+            var result = new List<LotPlacement>(planned.Count);
+            for (var i = 0; i < planned.Count; i++)
+            {
+                var lot = planned[i];
+                var b = lot.Bounds;
+                BlockFace? face = null;
+                if (!string.IsNullOrEmpty(lot.Face) &&
+                    System.Enum.TryParse<BlockFace>(lot.Face, true, out var parsed))
+                    face = parsed;
+                result.Add(new LotPlacement
+                {
+                    Bounds = Rect.MinMaxRect(b[0], b[1], b[2], b[3]),
+                    FrontFace = face,
+                    ClippedOutline = ToVectors(lot.Outline),
+                    FrontageEdge = ToEdge(lot.Street),
+                    IsResidentialFrontage = lot.Street != null && lot.Street.Length >= 2,
+                    OverrideKind = CommercialLotKind.Auto
+                });
+            }
+            return result;
+        }
+
+        private static List<Vector2> ToVectors(float[][] points)
+        {
+            if (points == null || points.Length == 0)
+                return null;
+            var result = new List<Vector2>(points.Length);
+            for (var i = 0; i < points.Length; i++)
+                result.Add(new Vector2(points[i][0], points[i][1]));
+            return result;
+        }
+
+        private static (Vector2 Start, Vector2 End)? ToEdge(float[][] span)
+        {
+            if (span == null || span.Length < 2 || span[0] == null || span[1] == null)
+                return null;
+            return (new Vector2(span[0][0], span[0][1]), new Vector2(span[1][0], span[1][1]));
         }
 
         private static LotSizeRange ResolveLotSizeForDistrict(Config config, CityDistrictType t)
@@ -338,6 +366,17 @@ namespace Zombera.World.City
                 CityDistrictType.CityCore   => new LotSizeRange(48, 96),
                 _                           => new LotSizeRange(16, 32),
             };
+        }
+
+        private static LotSizeRange ResolveNeighborhoodLotSize(Config config, CityDistrictType type, float scale)
+        {
+            var size = ResolveLotSizeForDistrict(config, type);
+            if (scale <= 0f || Mathf.Approximately(scale, 1f))
+                return size;
+
+            var min = size.min * Mathf.Max(1f, 1f + (scale - 1f) * 0.5f);
+            var max = Mathf.Max(20f, min, size.max * scale);
+            return new LotSizeRange(min, max);
         }
 
         private static bool SupportsDistrictLots(CityDistrictType t) =>

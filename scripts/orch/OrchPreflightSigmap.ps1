@@ -1,3 +1,4 @@
+if (-not (Test-Path function:Get-OrchLiveRepoRoot) -and (Test-Path (Join-Path $PSScriptRoot 'OrchLabPaths.ps1'))) { . (Join-Path $PSScriptRoot 'OrchLabPaths.ps1') }
 # OrchPreflightSigmap.ps1 - three advisory SIGMAP INFO lines for `orch preflight`.
 # These lines never FAIL and never become a blocking WARN: the index is a hint, not
 # a gate. Test overrides are honoured only below the lab test-state.
@@ -81,7 +82,7 @@ function Add-OrchPreflightSigmapHealthCheck {
 
 function Add-OrchPreflightSigmapChecks {
     param($Checks, [string] $Repo)
-    if ([string]::IsNullOrWhiteSpace($Repo)) { $Repo = 'A:\Zombera' }
+    if ([string]::IsNullOrWhiteSpace($Repo)) { $Repo = Get-OrchLiveRepoRoot }
     Add-OrchPreflightSigmapIndexCheck $Checks $Repo
     Add-OrchPreflightSigmapPatchCheck $Checks
     Add-OrchPreflightSigmapHealthCheck $Checks $Repo

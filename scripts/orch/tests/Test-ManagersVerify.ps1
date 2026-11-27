@@ -1,5 +1,9 @@
 # Test-ManagersVerify.ps1 - tests 6-7: every verifier gate, then reviewer pass/fail/needs-user.
 
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 function Get-VerifyResult([pscustomobject] $Case, [string[]] $Paths, [string] $Id = 'job-0001') {
     $run = Set-ReviewJob $Case.State $Case.Lab '' $Paths $Id
     $cli = Invoke-Orch $Case.State @('review', 'verify', '-Job', $Id)

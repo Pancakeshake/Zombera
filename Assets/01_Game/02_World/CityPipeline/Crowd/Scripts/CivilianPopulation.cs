@@ -48,7 +48,7 @@ namespace Zombera.World.Crowd
             float rampDays)
         {
             if (!hasClock) return 0f;
-            return OutbreakGate.ResolveOutbreakProgress(day, dayFraction01, outbreakStartDay, rampDays);
+            return OutbreakGateRules.ResolveOutbreakProgress(day, dayFraction01, outbreakStartDay, rampDays);
         }
 
         /// <summary>

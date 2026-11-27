@@ -21,6 +21,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Simulation
         }
 
         public WorldStateManager StateManager => _stateManager;
+        public IReadOnlyList<RegionalWorldSimulation.Group> RegionalGroups { private get; set; }
 
         public bool AdvanceHours(int hours) => AdvanceHours(hours, out _, out _);
 
@@ -165,6 +166,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Simulation
                 state.clock.currentHour = hour;
 
             ApplyDueEvents(state, changes, state.clock.currentHour);
+            if (updateClock)
+                RegionalWorldSimulation.Advance(state, changes, hour, RegionalGroups);
             TickActiveFires(state, changes, state.clock.currentHour);
             SortEvents(state);
         }

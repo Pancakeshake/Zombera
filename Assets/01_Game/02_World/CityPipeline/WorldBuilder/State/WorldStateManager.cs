@@ -44,7 +44,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
 
         public bool TryLoad(WorldState candidate, out WorldValidationReport report)
         {
-            var copy = WorldStateCloner.Clone(candidate);
+            var copy = WorldStateCloner.Clone(candidate, copyRegionalLayout: false);
             report = WorldStateValidator.Validate(copy);
             if (!report.IsValid)
             {
@@ -52,6 +52,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
                 return false;
             }
 
+            copy.regionalLayout = copy.regionalLayout?.Copy();
             ReplaceState(copy, WorldStateAvailability.Loaded);
             RaiseLifecycle(WorldStateLifecycleReason.Loaded, "Loaded world state.", null);
             return true;

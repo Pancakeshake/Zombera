@@ -255,6 +255,24 @@ namespace Zombera.World.City
             }
         }
 
+        // Clip against offset half-planes so a narrow wedge can collapse without leaving a folded outline.
+        internal static List<Vector2> InsetConvexClockwise(IReadOnlyList<Vector2> outline, float inset)
+        {
+            var points = new List<Vector2>(outline);
+            var clipped = new List<Vector2>(outline.Count);
+            for (var i = 0; i < outline.Count && points.Count >= 3; i++)
+            {
+                var start = outline[i];
+                var edge = (outline[(i + 1) % outline.Count] - start).normalized;
+                if (edge.sqrMagnitude < 0.5f)
+                    continue;
+                var inward = new Vector2(edge.y, -edge.x);
+                ClipPolygonAgainstLine(points, clipped, inward.x, inward.y, Vector2.Dot(inward, start) + inset);
+                (points, clipped) = (clipped, points);
+            }
+            return points;
+        }
+
         /// <summary>
         ///     Wraps <see cref="TryClipRectToConvexPolygon"/> with a minimum-area check.
         ///     Returns the clipped polygon and whether its area exceeds <paramref name="minArea"/>.
@@ -433,21 +451,23 @@ namespace Zombera.World.City
         /// </summary>
         public static bool IsRectPolygon(IReadOnlyList<Vector2> polygon, Rect rect)
         {
-            if (polygon == null || polygon.Count < 4 || polygon.Count > 4)
-                return polygon != null && polygon.Count == 4; // quick fail/succeed
+            if (polygon == null || polygon.Count != 4)
+                return false;
 
             const float snap = 0.05f;
-            var hasMinX = false; var hasMaxX = false; var hasMinY = false; var hasMaxY = false;
-            for (var i = 0; i < polygon.Count; i++)
+            var corners = 0;
+            foreach (var point in polygon)
             {
-                var p = polygon[i];
-                if (Mathf.Abs(p.x - rect.xMin) < snap) hasMinX = true;
-                if (Mathf.Abs(p.x - rect.xMax) < snap) hasMaxX = true;
-                if (Mathf.Abs(p.y - rect.yMin) < snap) hasMinY = true;
-                if (Mathf.Abs(p.y - rect.yMax) < snap) hasMaxY = true;
+                var atMinX = Mathf.Abs(point.x - rect.xMin) < snap;
+                var atMinY = Mathf.Abs(point.y - rect.yMin) < snap;
+                if (!atMinX && Mathf.Abs(point.x - rect.xMax) >= snap)
+                    return false;
+                if (!atMinY && Mathf.Abs(point.y - rect.yMax) >= snap)
+                    return false;
+                corners |= 1 << ((atMinX ? 0 : 1) + (atMinY ? 0 : 2));
             }
 
-            return hasMinX && hasMaxX && hasMinY && hasMaxY;
+            return corners == 15;
         }
 
         private static bool Has(CityBlockCornerMask mask, CityBlockCornerMask flag) => (mask & flag) != 0;

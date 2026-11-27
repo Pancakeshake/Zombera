@@ -17,7 +17,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// <see cref="HydrologyInlandCarver.ApplyWithProbe"/> is called.
     /// </para>
     /// </summary>
-    public sealed class InlandWaterCarveProbe
+    public sealed partial class InlandWaterCarveProbe
     {
         /// <summary>One primitive's verdict for one probed cell.</summary>
         public readonly struct Verdict

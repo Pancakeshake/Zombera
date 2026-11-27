@@ -20,10 +20,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public WorldSitePlan CitySites;
             public DeterministicRng Rng;
             public int SpawnedGameObjects;
+            public int Rocks;
             public int TerrainTrees;
             public int RejectedAttempts;
             public int AttemptBudget;
         }
+
+        private ForestDensityField _forestDensity;
 
         public IEnumerator Place(WorldBuildContext context)
         {
@@ -36,9 +39,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             EnsureRoot();
             RebuildTerrainCache();
+            // One path: this is the same plan the offline harness exports and the gate checks.
+            var settings = new ForestDensitySettings();
+            var forestPlan = BuildForestPlan(context.Artifacts, context.Session.Seed, settings);
+            _forestDensity = forestPlan?.Field;
             var entries = context.Profile.Nature.Entries;
             if (entries == null || entries.Count == 0)
+            {
+                if (forestPlan != null)
+                    ForestDensityFieldMapExport.Write(forestPlan.Field, forestPlan.Scatter, forestPlan.Scatter);
                 yield break;
+            }
 
             BeginTerrainTreePass(entries);
 
@@ -62,16 +73,30 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             var areaKm2 = Mathf.Max(0.01f, bounds.width * bounds.height * 1e-6f);
             BuildRoadExclusionMask(bounds, context.Artifacts);
+            var forestEntry = FindForestEntry(entries);
+            if (forestPlan != null && forestEntry != null)
+            {
+                var placeForest = PlaceForestTrees(forestPlan.Scatter, forestEntry, state);
+                while (placeForest.MoveNext())
+                    yield return placeForest.Current;
+            }
+
             var placeEntries = PlaceEntries(entries, areaKm2, state);
             while (placeEntries.MoveNext())
                 yield return placeEntries.Current;
 
+            var placeRocks = PlaceRocks(context, forestPlan?.Field, state);
+            while (placeRocks.MoveNext())
+                yield return placeRocks.Current;
+
             FlushTerrainTrees(bounds);
+            if (forestPlan != null)
+                ForestDensityFieldMapExport.Write(forestPlan.Field, forestPlan.Scatter, forestPlan.Scatter);
 
             Debug.Log(
                 $"[WorldNaturePlacer] scope={bounds.width:F0}x{bounds.height:F0}m " +
                 $"areaKm2={areaKm2:F2} terrainTrees={state.TerrainTrees} " +
-                $"gameObjects={state.SpawnedGameObjects} rejected={state.RejectedAttempts} " +
+                $"gameObjects={state.SpawnedGameObjects} rocks={state.Rocks} rejected={state.RejectedAttempts} " +
                 $"terrainsCached={_terrainCache.Count} roadMaskCells={RoadMaskCells} " +
                 $"roadSegments={RoadMaskSegments}");
         }
@@ -86,6 +111,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 var entry = entries[e];
                 if (entry?.Prefab == null)
                     continue;
+                // Terrain trees come from the single forest scatter; only rocks/props use this loop.
+                if (entry.PlacementMode == WorldNaturePlacementMode.TerrainTree)
+                    continue;
 
                 // Tile count comes from the cached terrain list, so MaxInstancesPerTile is applied per real
                 // tile rather than against the fixed 64 an 8x8 grid would have.
@@ -93,6 +121,36 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 var placeEntry = PlaceEntryInstances(entry, targetCount, state);
                 while (placeEntry.MoveNext())
                     yield return placeEntry.Current;
+            }
+        }
+
+        private static WorldNatureEntry FindForestEntry(IReadOnlyList<WorldNatureEntry> entries)
+        {
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                if (entry?.Prefab != null && entry.PlacementMode == WorldNaturePlacementMode.TerrainTree)
+                    return entry;
+            }
+
+            return null;
+        }
+
+        private IEnumerator PlaceForestTrees(
+            ForestScatterResult scatter,
+            WorldNatureEntry entry,
+            PlacementPassState state)
+        {
+            for (var i = 0; i < scatter.Trees.Length; i++)
+            {
+                var tree = scatter.Trees[i];
+                var sample = new WorldTerrainSample(
+                    new Vector2(tree.X, tree.Z), tree.HeightWorldY, Vector3.up, 0f,
+                    default, default, 1f, 0f);
+                if (TryBufferTerrainTree(entry, sample, state.Rng))
+                    state.TerrainTrees++;
+                if ((i & 255) == 255)
+                    yield return null;
             }
         }
 
@@ -180,6 +238,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 if (IsRoadExcluded(pos))
                     continue;
+                if (_forestDensity != null)
+                {
+                    var canopy = _forestDensity.SampleWorld(pos);
+                    if (canopy <= 0f || state.Rng.NextFloat01() > canopy)
+                        continue;
+                }
 
                 return true;
             }

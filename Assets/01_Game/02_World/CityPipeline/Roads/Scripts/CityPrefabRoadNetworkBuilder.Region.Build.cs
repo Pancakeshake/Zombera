@@ -99,6 +99,7 @@ namespace Zombera.World.Roads
 
             var network = new RoadNetworkRuntime(regionSeed);
             var sites = new List<CityHubSite>(region.SiteCount);
+            var siteIndices = new List<int>(region.SiteCount);
             var boundsUnion = default(Rect);
             var innerUnion = default(Rect);
             var outerUnion = default(Rect);
@@ -118,7 +119,7 @@ namespace Zombera.World.Roads
                 siteLayout.guaranteedHighwayExitCount = 0;
                 var siteSeed = ResolveSiteSeed(site, regionSeed, i);
 
-                var siteNetwork = CityMathRoadLayoutGenerator.Generate(siteLayout, settings, siteSeed);
+                var siteNetwork = CityMathRoadLayoutGenerator.GenerateRepaired(siteLayout, settings, siteSeed, InlandWaterFootprintPlan);
                 if (siteNetwork.Roads.Count == 0)
                 {
                     Debug.LogWarning("[CityPrefabRoadNetworkBuilder] Region site '" + site.displayName + "' produced zero roads — skipped.", this);
@@ -128,6 +129,7 @@ namespace Zombera.World.Roads
                 RenumberRoads(siteNetwork, i * 100000);
                 AppendRoads(network, siteNetwork);
                 sites.Add(site);
+                siteIndices.Add(i);
 
                 var resolved = siteLayout.Resolve(siteSeed);
                 var siteBounds = ExpandBoundsForArterialRing(siteLayout, resolved, siteLayout.ComputeBoundsRect(resolved));
@@ -137,7 +139,7 @@ namespace Zombera.World.Roads
                 innerUnion = UnionRect(innerUnion, inner);
                 outerUnion = UnionRect(outerUnion, outer);
                 hasInnerFlattenRect = true;
-                totalSegments += siteLayout.EstimateSplitSegmentCount();
+                totalSegments += ResolveCityJunctionBudget(siteLayout, siteNetwork);
 
                 Debug.Log(
                     "[CityPrefabRoadNetworkBuilder] Region site '" + site.displayName + "' (" + site.siteType +
@@ -176,27 +178,19 @@ namespace Zombera.World.Roads
                         sites,
                         settings,
                         regionSeed,
-                        region.highwayMinLinkDistanceMeters);
+                        region.highwayMinLinkDistanceMeters,
+                        layoutTemplate: template,
+                        siteIndices: siteIndices);
                     Debug.Log(
                         "[CityPrefabRoadNetworkBuilder] Region inter-city highways added: " + highwayCount,
                         this);
                 }
             }
 
-            // Artifact highways are anchored by the world builder at the site's HighwayEntryXZ (the
-            // 0.55*half+margin arterial-core plateau), while the city ring is generated from the region hub
-            // at 0.72*max(halfW, halfD). The two do not meet, so terminate every highway dead end on the
-            // city network before it is published. See HighwayCityJoinBuilder for the measurement.
-            var highwayJoin = HighwayCityJoinBuilder.Apply(network);
-            if (highwayJoin.Joins > 0 || highwayJoin.Unjoined > 0)
-            {
-                Debug.Log(
-                    "[CityPrefabRoadNetworkBuilder] Highway-city joins: " + highwayJoin.Joins +
-                    " dead end(s) terminated on the city network (max " + highwayJoin.MaxMeters.ToString("F2") +
-                    " m, total " + highwayJoin.TotalMeters.ToString("F2") + " m), " + highwayJoin.Welded +
-                    " highway-highway end(s) left alone, " + highwayJoin.Unjoined + " unjoined.",
-                    this);
-            }
+            if (!template.UseOrganicStreetLayout)
+                JoinLegacyHighways(network);
+
+            ImportCampTracks(network);
 
             if (!ValidateRegionJunctionBudget(totalSegments))
                 return false;
@@ -218,6 +212,21 @@ namespace Zombera.World.Roads
 
             lastBuiltRegionSeed = regionSeed;
             return true;
+        }
+
+        private void JoinLegacyHighways(RoadNetworkRuntime network)
+        {
+            var highwayJoin = HighwayCityJoinBuilder.Apply(network);
+            if (highwayJoin.Joins > 0 || highwayJoin.Unjoined > 0)
+            {
+                Debug.Log(
+                    "[CityPrefabRoadNetworkBuilder] Highway-city joins: " + highwayJoin.Joins +
+                    " dead end(s) terminated on the city network (max " + highwayJoin.MaxMeters.ToString("F2") +
+                    " m, total " + highwayJoin.TotalMeters.ToString("F2") + " m), " + highwayJoin.Welded +
+                    " highway-highway end(s) left alone, " + highwayJoin.Unjoined + " unjoined.",
+                    this);
+            }
+
         }
 
         private bool ValidateRegionJunctionBudget(int totalSegments)
@@ -308,6 +317,19 @@ namespace Zombera.World.Roads
             return imported > 0;
         }
 
+        private void ImportCampTracks(RoadNetworkRuntime network)
+        {
+            var plannedRoads = _infrastructureArtifacts?.Roads?.Roads;
+            if (plannedRoads == null)
+                return;
+
+            foreach (var road in plannedRoads)
+            {
+                if (road?.isDirtTrack == true)
+                    network.AddRoad(road);
+            }
+        }
+
         private static RoadPolyline CloneHighway(RoadPolyline source)
         {
             var clone = new RoadPolyline
@@ -317,6 +339,7 @@ namespace Zombera.World.Roads
                 widthMeters = source.widthMeters,
                 preserveWorldPath = true,
                 curvedMarkers = source.curvedMarkers,
+                isRegionalConnector = source.isRegionalConnector,
                 pointsXZ = new List<Vector2>(source.pointsXZ.Count)
             };
             for (var i = 0; i < source.pointsXZ.Count; i++)

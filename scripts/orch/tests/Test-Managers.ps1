@@ -5,6 +5,11 @@
 param([string] $Only)
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
+. (Join-Path $PSScriptRoot '..\OrchProcessTree.ps1')
 $labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 $testBase = [IO.Path]::GetFullPath((Join-Path $labRoot 'test-state')).TrimEnd('\')
 $script:root = Join-Path $testBase ('managers-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
@@ -87,21 +92,21 @@ function Invoke-Host([string[]] $HostArgs, [hashtable] $Vars = @{}, [int] $Limit
     foreach ($k in $Vars.Keys) { $psi.EnvironmentVariables[[string]$k] = [string]$Vars[$k] }
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
+    $startedAfter = Get-Date
     $null = $p.Start()
     $p.StandardInput.Close()
     $out = $p.StandardOutput.ReadToEndAsync()
     $err = $p.StandardError.ReadToEndAsync()
     $exited = $p.WaitForExit($LimitSec * 1000)
-    if (-not $exited) { Stop-OwnTree $p.Id }
+    if (-not $exited) { Stop-OwnTree $p.Id -StartedAfter $startedAfter }
     $stdout = ''; $stderr = ''
     try { if ($out.Wait(5000)) { $stdout = $out.Result } } catch { }
     try { if ($err.Wait(5000)) { $stderr = $err.Result } } catch { }
     $code = -999; if ($p.HasExited) { $code = $p.ExitCode }
     return [pscustomobject]@{ exit = $code; out = $stdout; err = $stderr; exited = $exited }
 }
-function Stop-OwnTree([int] $RootId) {
-    foreach ($c in @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$RootId" -ErrorAction SilentlyContinue)) { Stop-OwnTree ([int]$c.ProcessId) }
-    Stop-Process -Id $RootId -Force -ErrorAction SilentlyContinue
+function Stop-OwnTree([int] $RootId, [datetime] $StartedAfter = [datetime]::MinValue) {
+    return @(Stop-OrchProcessTree -RootId $RootId -StartedAfter $StartedAfter)
 }
 function Invoke-Orch([string] $State, [string[]] $CliArgs, [hashtable] $Vars = @{}) {
     return Invoke-Host (@($script:orch) + $CliArgs + @('-StateRoot', $State)) $Vars
@@ -193,23 +198,34 @@ function Wait-Until([scriptblock] $Test, [int] $Tries = 40) {
 }
 
 . (Join-Path $PSScriptRoot 'Test-ManagersRouter.ps1')
+. (Join-Path $PSScriptRoot 'Test-ManagersChats.ps1')
 . (Join-Path $PSScriptRoot 'Test-ManagersVerify.ps1')
 . (Join-Path $PSScriptRoot 'Test-ManagersServe.ps1')
+. (Join-Path $PSScriptRoot 'Test-GoliveGaps.ps1')
 
 $tests = [ordered]@{
     'mode' = 'Test-ManagerMode'
     'packet' = 'Test-ManagerPacket'
+    'chats' = 'Test-ManagerPacketChats'
     'events' = 'Test-ManagerPacketEvents'
     'queue' = 'Test-ManagerPacketQueue'
     'seed' = 'Test-ManagerSeed'
     'whitelist' = 'Test-ManagerWhitelist'
+    'carry' = 'Test-ManagerChatCarry'
+    'carry-shadow' = 'Test-ManagerChatCarryShadow'
+    'carry-claude' = 'Test-ManagerChatCarryClaude'
     'malformed' = 'Test-ManagerMalformed'
+    'session-safety' = 'Test-ManagerSessionSafety'
     'shadow' = 'Test-ManagerShadow'
     'verifier' = 'Test-ManagerVerifier'
     'reviewer' = 'Test-ManagerReviewer'
     'decisions' = 'Test-ManagerDecisions'
     'handback' = 'Test-ManagerHandback'
     'budget' = 'Test-ManagerBudget'
+    'gap8-queue-go' = 'Test-Gap8QueueGo'
+    'gap10-start-recovery' = 'Test-Gap10StartRecovery'
+    'gap12-router-fleet' = 'Test-Gap12RouterFleet'
+    'gap13-ownership-default' = 'Test-Gap13OwnershipDefault'
 }
 foreach ($name in $tests.Keys) {
     if (-not [string]::IsNullOrWhiteSpace($Only) -and $Only -ne $name) { continue }

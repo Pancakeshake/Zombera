@@ -79,5 +79,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
         public Vector2 footprintMeters;
         public bool discovered;
         public bool depleted;
+        public string regionalOwner;
+        public int regionalStock;
+        public int regionalCondition;
+        public long regionalLastTransitionHour;
+        public string regionalHazard;
+        public int regionalAccessRoadId;
+        public int regionalUtilityOutages;
     }
 }

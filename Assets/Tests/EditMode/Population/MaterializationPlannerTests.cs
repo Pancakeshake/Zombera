@@ -23,6 +23,23 @@ namespace Zombera.Tests.Population
             Assert.That(planner.MaxSpawnsT2PerStep, Is.LessThanOrEqualTo(MaterializationZones.T2SpawnsPerUpdate));
         }
 
+        [TestCase(1, MaterializationCommandKind.AddProxy)]
+        [TestCase(2, MaterializationCommandKind.SpawnCrowd)]
+        public void ShelteringResidentIsSkippedByOutdoorPlanner(byte tier, MaterializationCommandKind kind)
+        {
+            var store = new PopulationStore();
+            var sheltered = store.AddPerson(0, -1, -1, 0, (int)PersonState.Sheltering, 0, 0f, 0f, 0f, 0);
+            var outside = store.AddPerson(1, -1, -1, 0, (int)PersonState.Alive, 0, 1f, 0f, 0f, 0);
+            store.BuildPeopleByCell(1);
+            var planner = Planner(store);
+
+            planner.Plan(0.0, new[] { tier }, 0f, 0f, false, false);
+
+            AssertNoKindFor(planner, sheltered, kind);
+            Assert.That(FirstOf(planner, kind), Is.EqualTo(outside));
+            Assert.That(PopulationStates.IsExposed(store.State[sheltered]), Is.True);
+        }
+
         [Test]
         public void SpawnedPersonIsNeverRequestedTwice()
         {

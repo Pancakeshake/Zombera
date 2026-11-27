@@ -1,5 +1,6 @@
 # OrchServeDecisions.ps1 - the local decisions page. A typed answer, not a button, is the consent.
 # Windows PowerShell 5.1 only. The page carries the same token and loopback checks as the dashboard.
+. (Join-Path $PSScriptRoot 'OrchUsagePageLogo.ps1')
 
 function ConvertTo-OrchHtmlText {
     param([string] $Text)
@@ -23,17 +24,21 @@ function Get-OrchServeDecisionsHtml {
     }
     if ($open.Count -eq 0) { [void]$rows.AppendLine('<li class="empty">(no open decisions)</li>') }
     $cfg = 'window.__ORCH_CTRL__={"token":"' + $Token + '","port":' + $Port + '};'
+    $icon = Get-OrchUsageLogoDataUri 'orch-icon-64'
+    $iconLink = ''
+    if ($icon) { $iconLink = '<link rel="icon" type="image/png" href="' + $icon + '">' }
     $html = @"
 <!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>ORCH decisions</title>
+$iconLink
 <style>
 body{font-family:Segoe UI,Arial,sans-serif;background:#10151f;color:#e8eef7;margin:0;padding:24px}
 h1{font-size:20px;margin:0 0 4px}p.note{color:#9fb0c6;margin:0 0 18px}
-ul{list-style:none;padding:0;max-width:920px}li.decision{display:flex;gap:12px;background:#172030;border:1px solid #2b3a52;border-radius:8px;padding:12px;margin:0 0 10px}
+ul{list-style:none;padding:0}li.decision{display:flex;gap:12px;background:#172030;border:1px solid #2b3a52;border-radius:8px;padding:12px;margin:0 0 10px}
 li.empty{color:#9fb0c6}.pick{background:#2b6cb0;color:#fff;border:0;border-radius:6px;padding:8px 10px;height:36px;cursor:pointer}
 .chosen{color:#7fd18b;font-size:12px}.opts{color:#9fb0c6;font-size:13px;margin-top:4px}
-textarea{width:100%;max-width:920px;height:110px;background:#0b1018;color:#e8eef7;border:1px solid #2b3a52;border-radius:8px;padding:10px;font:14px Consolas,monospace}
-.row{margin:12px 0;max-width:920px;display:flex;gap:10px;align-items:center}
+textarea{width:100%;height:110px;background:#0b1018;color:#e8eef7;border:1px solid #2b3a52;border-radius:8px;padding:10px;font:14px Consolas,monospace}
+.row{margin:12px 0;display:flex;gap:10px;align-items:center}
 .send{background:#2f855a;color:#fff;border:0;border-radius:6px;padding:10px 16px;cursor:pointer}
 #status{color:#f6ad55;min-height:20px}
 </style></head><body>

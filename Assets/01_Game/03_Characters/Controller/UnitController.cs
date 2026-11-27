@@ -427,17 +427,4 @@ namespace Zombera.Characters
             DropRuntimeNavMeshAgentHold();
         }
     }
-
-    /// <summary>
-    ///     Supported unit archetypes for shared character systems.
-    /// </summary>
-    public enum UnitRole
-    {
-        Player,
-        SquadMember,
-        Survivor,
-        Enemy,
-        Zombie,
-        Bandit
-    }
 }

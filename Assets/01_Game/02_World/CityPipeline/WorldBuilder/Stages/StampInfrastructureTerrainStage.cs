@@ -100,9 +100,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                         alphamapOnlyForHighways: true, embankmentGuard: rampGuard))
                     _changedTerrains.Add(info.Terrain);
 
-                if (t % 2 != 0)
-                    continue;
-
                 context.Progress?.Report(
                     Descriptor.Id,
                     0.1f + 0.7f * ((t + 1f) / _tiles.Count),

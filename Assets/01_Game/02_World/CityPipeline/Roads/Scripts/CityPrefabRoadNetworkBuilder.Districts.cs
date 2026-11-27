@@ -41,13 +41,15 @@ namespace Zombera.World.Roads
 
         // ── Public API ──
 
-        public void GenerateNamedAreas()
+        public void GenerateNamedAreas() => GenerateNamedAreas(InlandWaterFootprintPlan);
+
+        internal void GenerateNamedAreas(InlandWaterFootprintPlan water)
         {
             // Region mode builds every site in one pass so all cities get their
             // blocks simultaneously; single-city mode keeps the legacy template flow.
             var areas = RegionModeActive
-                ? BuildNamedAreasForAllSites()
-                : BuildNamedAreasForSingleCity();
+                ? BuildNamedAreasForAllSites(water)
+                : BuildNamedAreasForSingleCity(water);
 
             if (areas == null || areas.Count == 0)
                 return;
@@ -59,7 +61,7 @@ namespace Zombera.World.Roads
             Debug.Log("[CityPrefabRoadNetworkBuilder] " + summary, this);
         }
 
-        private IReadOnlyList<CityNamedArea> BuildNamedAreasForSingleCity()
+        private IReadOnlyList<CityNamedArea> BuildNamedAreasForSingleCity(InlandWaterFootprintPlan water)
         {
             var resolvedLayout = Layout;
             if (resolvedLayout == null || !resolvedLayout.generateStreetGrid)
@@ -76,10 +78,10 @@ namespace Zombera.World.Roads
             workingLayout.centerXZ = ResolveLayoutCenterXZ();
             var seed = workingLayout.layoutSeed != 0 ? workingLayout.layoutSeed : 12345;
             return CityMathBlockLayoutGenerator.Generate(
-                workingLayout, ResolveDistrictRoadNetworkSettings(), seed, districtMix: null);
+                workingLayout, ResolveDistrictRoadNetworkSettings(), seed, districtMix: null, water: water);
         }
 
-        private IReadOnlyList<CityNamedArea> BuildNamedAreasForAllSites()
+        private IReadOnlyList<CityNamedArea> BuildNamedAreasForAllSites(InlandWaterFootprintPlan water)
         {
             var settings = ResolveDistrictRoadNetworkSettings();
             var combined = new List<CityNamedArea>();
@@ -88,6 +90,7 @@ namespace Zombera.World.Roads
             if (region == null)
                 return combined;
 
+            var regionSeed = _hasPipelineWorldBounds ? ResolveRegionSeed() : ResolveBuiltRegionSeed();
             for (var i = 0; i < region.SiteCount; i++)
             {
                 var site = region.GetSite(i);
@@ -107,13 +110,13 @@ namespace Zombera.World.Roads
                     siteLayout.clipLocalStreetsToArterialRing = true;
 
                 siteLayout.centerXZ = site.centerXZ;
-                var seed = ResolveSiteSeed(site, ResolveBuiltRegionSeed(), i);
+                var seed = ResolveSiteSeed(site, regionSeed, i);
 
                 // Zone each site by its weighted district mix.
                 IReadOnlyList<CityDistrictWeight> districtMix =
                     site.districtMix is { Count: > 0 } ? site.districtMix : null;
 
-                var areas = CityMathBlockLayoutGenerator.Generate(siteLayout, settings, seed, districtMix);
+                var areas = CityMathBlockLayoutGenerator.Generate(siteLayout, settings, seed, districtMix, water);
                 if (areas != null)
                     combined.AddRange(areas);
             }
@@ -144,17 +147,21 @@ namespace Zombera.World.Roads
             // region-derived seed; single-city mode keeps the template-seeded flow.
             var lotWatch = System.Diagnostics.Stopwatch.StartNew();
             var lotsCreated = 0;
+            var edgePlacement = new List<Rect>();
             if (RegionModeActive)
             {
                 var jobs = CollectSiteLotsJobs(ActiveRegionAsset, ResolveBuiltRegionSeed(), container);
                 for (var i = 0; i < jobs.Count; i++)
-                    lotsCreated += BuildLots(container, roadObjectsRoot, settings, jobs[i].Seed, jobs[i].Areas);
+                    lotsCreated += BuildLots(container, roadObjectsRoot, settings, jobs[i].Seed, jobs[i].Areas,
+                        jobs[i].SiteIndex, jobs[i].Center, edgePlacement);
             }
             else
             {
                 var resolvedLayout = Layout;
                 var seed = resolvedLayout != null && resolvedLayout.layoutSeed != 0 ? resolvedLayout.layoutSeed : 12345;
-                lotsCreated = BuildLots(container, roadObjectsRoot, settings, seed, areaFilter: null);
+                var center = resolvedLayout != null ? resolvedLayout.centerXZ : ResolveLayoutCenterXZ();
+                lotsCreated = BuildLots(container, roadObjectsRoot, settings, seed, areaFilter: null,
+                    siteIndex: 0, center: center, edgePlacement: edgePlacement);
             }
 
             Debug.Log(
@@ -167,11 +174,15 @@ namespace Zombera.World.Roads
         {
             public readonly int Seed;
             public readonly List<Transform> Areas;
+            public readonly int SiteIndex;
+            public readonly Vector2 Center;
 
-            public SiteLotsJob(int seed, List<Transform> areas)
+            public SiteLotsJob(int seed, List<Transform> areas, int siteIndex, Vector2 center)
             {
                 Seed = seed;
                 Areas = areas;
+                SiteIndex = siteIndex;
+                Center = center;
             }
         }
 
@@ -192,7 +203,7 @@ namespace Zombera.World.Roads
                 if (site == null || buckets[i].Count == 0)
                     continue;
 
-                jobs.Add(new SiteLotsJob(ResolveSiteSeed(site, regionSeed, i), buckets[i]));
+                jobs.Add(new SiteLotsJob(ResolveSiteSeed(site, regionSeed, i), buckets[i], i, site.centerXZ));
             }
 
             return jobs;
@@ -250,7 +261,10 @@ namespace Zombera.World.Roads
             Transform roadObjectsRoot,
             RoadNetworkSettings settings,
             int seed,
-            IReadOnlyList<Transform> areaFilter)
+            IReadOnlyList<Transform> areaFilter,
+            int siteIndex,
+            Vector2 center,
+            List<Rect> edgePlacement)
         {
             return CityPrefabResidentialLotBuilder.GenerateResidentialLots(
                 container,
@@ -268,7 +282,18 @@ namespace Zombera.World.Roads
                     RoadObjectsRoot = roadObjectsRoot,
                     PlaceFences = false,
                     AreaFilter = areaFilter,
-                    RoadSettings = settings
+                    RoadSettings = settings,
+                    Field = LotField,
+                    Natural = LotNatural,
+                    Water = LotWater,
+                    WaterMask = LotWaterMask,
+                    SeaLevel = LotSeaLevel,
+                    Terrace = LotTerrace,
+                    SiteIndex = siteIndex,
+                    Roads = LotRoads,
+                    Rail = LotRail,
+                    Center = center,
+                    EdgePlacement = edgePlacement
                 });
         }
 #endif
@@ -306,6 +331,7 @@ namespace Zombera.World.Roads
                 Seed = seed,
                 RoadObjectsRoot = roadObjectsRoot,
                 PlaceFences = false,
+                IntersectsBusReservation = BusReservations == null ? null : BusReservations.Intersects,
                 AllAreas = allAreas,
                 RoadSettings = settings
             };

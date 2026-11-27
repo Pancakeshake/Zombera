@@ -1,21 +1,32 @@
 {
-  "name": "Zombera.Gameplay",
-  "rootNamespace": "Zombera",
-  "references": [
-    "Zombera.Core",
-    "UMA_Core",
-    "Unity.InputSystem",
-    "Unity.TextMeshPro",
-    "Unity.AI.Navigation",
-    "Unity.Animation.Rigging"
-  ],
-  "includePlatforms": [],
-  "excludePlatforms": [],
-  "allowUnsafeCode": false,
-  "overrideReferences": false,
-  "precompiledReferences": [],
-  "autoReferenced": true,
-  "defineConstraints": [],
-  "versionDefines": [],
-  "noEngineReferences": false
+    "name":  "Zombera.Gameplay",
+    "rootNamespace":  "Zombera",
+    "references":  [
+                       "Zombera.Sim",
+                       "Zombera.Core",
+                       "UMA_Core",
+                       "Unity.InputSystem",
+                       "Unity.TextMeshPro",
+                       "Unity.AI.Navigation",
+                       "Unity.Animation.Rigging"
+                   ],
+    "includePlatforms":  [
+
+                         ],
+    "excludePlatforms":  [
+
+                         ],
+    "allowUnsafeCode":  false,
+    "overrideReferences":  false,
+    "precompiledReferences":  [
+
+                              ],
+    "autoReferenced":  true,
+    "defineConstraints":  [
+
+                          ],
+    "versionDefines":  [
+
+                       ],
+    "noEngineReferences":  false
 }

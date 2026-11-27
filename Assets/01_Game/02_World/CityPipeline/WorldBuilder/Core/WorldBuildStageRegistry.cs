@@ -254,18 +254,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         WorldBuildStageId.PlaceWildernessPois,
                         WorldBuildStageId.PlaceWildernessNature
                     })),
-                // Contiguous Layout block — pre-paint plan masks for Surfaces (Run Section must stay unbroken).
-                D(WorldBuildStageId.GenerateNamedAreas, "Layout", "Generate Named Areas",
-                    new[] { WorldBuildStageId.ApplyCityPads }, new StageDescriptorOptions(false, true, new[] { "namedAreas" }, none)),
-                D(WorldBuildStageId.GenerateDistrictLots, "Layout", "Generate District Lots",
-                    new[] { WorldBuildStageId.GenerateNamedAreas }, new StageDescriptorOptions(false, true, new[] { "lots" }, none)),
-                D(WorldBuildStageId.PaintNaturalSurfaces, "Surfaces", "Paint Natural Surfaces",
-                    new[]
-                    {
-                        WorldBuildStageId.ApplyCityPads,
-                        WorldBuildStageId.ClassifyBiomesAndBuildability,
-                        WorldBuildStageId.GenerateDistrictLots
-                    }, new StageDescriptorOptions(false, true, new[] { "surfaces" }, none)),
                 D(WorldBuildStageId.PlanRoadsAndHighways, "Roads", "Plan Roads And Highways",
                     new[] { WorldBuildStageId.SelectCitySitesAndLandmarks, WorldBuildStageId.PlanInterCityHighways }, new StageDescriptorOptions(true, true, new[] { "roads" }, none)),
                 D(WorldBuildStageId.RefineRoadsAgainstTerrain, "Roads", "Refine Roads Against Terrain",
@@ -274,13 +262,32 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     new[] { WorldBuildStageId.RefineRoadsAgainstTerrain, WorldBuildStageId.SolveHydrology }, new StageDescriptorOptions(false, true, new[] { "crossings" }, none)),
                 D(WorldBuildStageId.ResolveMountainTunnels, "Roads", "Resolve Mountain Tunnels",
                     new[] { WorldBuildStageId.ResolveWaterCrossings, WorldBuildStageId.ApplyCityPads }, new StageDescriptorOptions(false, true, new[] { "tunnels", "landforms" }, none)),
-                D(WorldBuildStageId.StampInfrastructureTerrain, "Roads", "Stamp Infrastructure Terrain",
+                // W12: landmarks read the settled roads/hydrology, so they are planned after the tunnels.
+                // Kept in the Roads block: every dependency band must stay one contiguous span.
+                D(WorldBuildStageId.PlanLandmarks, "Roads", "Plan Landmarks",
+                    new[] { WorldBuildStageId.ResolveMountainTunnels }, new StageDescriptorOptions(false, true, new[] { "landmarks" }, none)),
+                D(WorldBuildStageId.PlanRailway, "Roads", "Plan Railway And Stations",
+                    new[] { WorldBuildStageId.ResolveMountainTunnels }, new StageDescriptorOptions(true, true, new[] { "railway" }, none)),
+            // P14: rail is planned before the lots so GenerateDistrictLots keeps lots off the track (LotRail); the plan reads only landforms, hydrology, sites and road polylines.
+                // Contiguous Layout block — pre-paint plan masks for Surfaces (Run Section must stay unbroken).
+                D(WorldBuildStageId.GenerateNamedAreas, "Layout", "Generate Named Areas",
+                    new[] { WorldBuildStageId.ApplyCityPads }, new StageDescriptorOptions(false, true, new[] { "namedAreas" }, none)),
+                D(WorldBuildStageId.GenerateDistrictLots, "Layout", "Generate District Lots",
+                    new[] { WorldBuildStageId.GenerateNamedAreas, WorldBuildStageId.PlanRailway }, new StageDescriptorOptions(false, true, new[] { "lots" }, none)),
+                D(WorldBuildStageId.PaintNaturalSurfaces, "Surfaces", "Paint Natural Surfaces",
+                    new[]
+                    {
+                        WorldBuildStageId.ApplyCityPads,
+                        WorldBuildStageId.ClassifyBiomesAndBuildability,
+                        WorldBuildStageId.GenerateDistrictLots
+                    }, new StageDescriptorOptions(false, true, new[] { "surfaces" }, none)),
+                D(WorldBuildStageId.StampInfrastructureTerrain, "Infrastructure", "Stamp Infrastructure Terrain",
                     new[] { WorldBuildStageId.ResolveMountainTunnels, WorldBuildStageId.PaintNaturalSurfaces }, new StageDescriptorOptions(false, true, new[] { "landforms", "surfaces" }, none)),
-                D(WorldBuildStageId.BuildEasyRoadsMeshes, "Roads", "Build Procedural Road Meshes",
+                D(WorldBuildStageId.BuildEasyRoadsMeshes, "Infrastructure", "Build Procedural Road Meshes",
                     new[] { WorldBuildStageId.StampInfrastructureTerrain }, new StageDescriptorOptions(
                         false, true, new[] { "roadMeshes" }, none, null, BuildEasyRoadsMeshesStage.CheckReadiness)),
-                D(WorldBuildStageId.SyncInfrastructureSurfaces, "Roads", "Sync Infrastructure Surfaces",
-                    new[] { WorldBuildStageId.BuildEasyRoadsMeshes }, new StageDescriptorOptions(false, true, new[] { "surfaces" }, none)),
+                D(WorldBuildStageId.SyncInfrastructureSurfaces, "Infrastructure", "Sync Infrastructure Surfaces",
+                    new[] { WorldBuildStageId.PlanRailway, WorldBuildStageId.BuildEasyRoadsMeshes }, new StageDescriptorOptions(false, true, new[] { "surfaces" }, none)),
                 // Contiguous Wilderness block — after roads so nature/POIs see stamped corridors.
                 D(WorldBuildStageId.PlaceWildernessPois, "Wilderness", "Place Wilderness POIs",
                     new[]
@@ -289,7 +296,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         WorldBuildStageId.ClassifyBiomesAndBuildability,
                         WorldBuildStageId.SelectCitySitesAndLandmarks,
                         WorldBuildStageId.SyncInfrastructureSurfaces
-                    }, new StageDescriptorOptions(false, true, new[] { "wildernessPois" }, none)),
+                    }, new StageDescriptorOptions(false, true, new[] { "wildernessPois", "regionalSites" }, none)),
+                D(WorldBuildStageId.PlanSeaLanes, "Wilderness", "Plan Sea Lanes",
+                    new[] { WorldBuildStageId.PlaceWildernessPois }, new StageDescriptorOptions(false, true, new[] { "seaLanes" }, none)),
                 D(WorldBuildStageId.PlaceWildernessNature, "Wilderness", "Place Wilderness Nature",
                     new[] { WorldBuildStageId.PlaceWildernessPois }, new StageDescriptorOptions(false, true, new[] { "wildernessNature" }, none)),
                 // Repairs only stale house plans + chunks; a fully fresh set writes nothing.
@@ -300,7 +309,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     new[] { WorldBuildStageId.EnsureHouseInteriorChunks }, new StageDescriptorOptions(false, false, new[] { "buildingProxies" }, none)),
                 // Contiguous City block — volume content before StreetDressing (Run Section must stay unbroken).
                 D(WorldBuildStageId.PlaceBuildings, "City", "Place Buildings",
-                    new[] { WorldBuildStageId.GenerateDistrictLots, WorldBuildStageId.BuildEasyRoadsMeshes, WorldBuildStageId.EnsureHouseInteriorChunks, WorldBuildStageId.EnsureBuildingProxies }, new StageDescriptorOptions(false, true, new[] { "buildings" }, none)),
+                    new[] { WorldBuildStageId.GenerateDistrictLots, WorldBuildStageId.BuildEasyRoadsMeshes, WorldBuildStageId.PlaceWildernessPois, WorldBuildStageId.EnsureHouseInteriorChunks, WorldBuildStageId.EnsureBuildingProxies }, new StageDescriptorOptions(false, true, new[] { "buildings" }, none)),
                 D(WorldBuildStageId.GenerateLotTerrain, "City", "Generate Lot Terrain",
                     new[] { WorldBuildStageId.PaintNaturalSurfaces, WorldBuildStageId.PlaceBuildings }, new StageDescriptorOptions(false, true, new[] { "lotTerrain" }, none)),
                 // One rasterise for every street-item placer; must see lots, buildings and driveways
@@ -332,7 +341,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 D(WorldBuildStageId.FinalizeTerrainTiles, "Finalize", "Finalize Terrain Tiles",
                     new[] { WorldBuildStageId.BindWeatherConsumers, WorldBuildStageId.SyncInfrastructureSurfaces }, new StageDescriptorOptions(false, true, new[] { "terrainTiles" }, none)),
                 D(WorldBuildStageId.QueueNavMesh, "Finalize", "Queue NavMesh",
-                    new[] { WorldBuildStageId.FinalizeTerrainTiles }, new StageDescriptorOptions(false, true, new[] { "navMesh" }, none)),
+                    new[] { WorldBuildStageId.FinalizeTerrainTiles, WorldBuildStageId.PlaceWildernessPois }, new StageDescriptorOptions(false, true, new[] { "navMesh" }, none)),
                 // WHY AN ID ABOVE THE FULL RUN'S LAST STAGE STILL RUNS. RunRange filters stages by BYTE VALUE, so
                 // an id of 49 is never reached by a loop that stops at ValidateAndPublish (41). It runs because
                 // ValidateAndPublish lists it as a hard prerequisite: RunStage pulls in missing hard
@@ -381,6 +390,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 { WorldBuildStageId.RefineRoadsAgainstTerrain, () => new RefineRoadsAgainstTerrainStage() },
                 { WorldBuildStageId.ResolveWaterCrossings, () => new ResolveWaterCrossingsStage() },
                 { WorldBuildStageId.ResolveMountainTunnels, () => new ResolveMountainTunnelsStage() },
+                { WorldBuildStageId.PlanLandmarks, () => new LandmarkPlanningStage() },
+                { WorldBuildStageId.PlanRailway, () => new PlanRailwayStage() },
                 { WorldBuildStageId.StampInfrastructureTerrain, () => new StampInfrastructureTerrainStage() },
                 { WorldBuildStageId.BuildEasyRoadsMeshes, () => new BuildEasyRoadsMeshesStage() },
                 { WorldBuildStageId.SyncInfrastructureSurfaces, () => new SyncInfrastructureSurfacesStage() },
@@ -400,6 +411,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 { WorldBuildStageId.GeneratePowerLines, () => new GeneratePowerLinesStage() },
                 { WorldBuildStageId.BuildWaterSurfaces, () => new BuildWaterSurfacesStage() },
                 { WorldBuildStageId.PlaceWildernessPois, () => new PlaceWildernessPoisStage() },
+                { WorldBuildStageId.PlanSeaLanes, () => new PlanSeaLanesStage() },
                 { WorldBuildStageId.PlaceWildernessNature, () => new PlaceWildernessNatureStage() },
                 { WorldBuildStageId.PlaceCityTrees, () => new PlaceCityTreesStage() },
                 { WorldBuildStageId.GenerateStreetFurniture, () => new GenerateStreetFurnitureStage() },

@@ -67,70 +67,21 @@ namespace Zombera.World.Roads
             Clear(networkRoot);
             var container = GetOrCreateContainer(networkRoot);
 
-            var sidewalk = roadSettings != null
-                ? roadSettings.proceduralSidewalkWidthMeters
-                : 1.5f;
-            var kerb = roadSettings != null ? Mathf.Max(0f, roadSettings.kerbWidthMeters) : 0f;
             var placed = 0;
-            var index = 0;
-            for (var j = 0; j < junctions.Count; j++)
+            foreach (var plan in JunctionPropPlanner.Plan(
+                         junctions, roads, roadSettings, placementGrid, isSignal: true))
             {
-                if (!JunctionApproachUtility.TryGetArms(
-                        junctions[j], roads, roadSettings, out var approaches, out var arms))
-                    continue;
-
-                for (var i = 0; i < approaches.Length; i++)
-                {
-                    // Highway mouths are not city approaches: skip the highway arm always, and the city arms
-                    // of a joined junction unless HighwayMouthCityArmProps opts back in.
-                    if (!JunctionApproachUtility.ShouldPlaceProps(approaches[i]))
-                        continue;
-
-                    var crossHalf = JunctionPropPose.ResolveCrossHalfWidth(
-                        arms, i, roads, approaches[i].RoadHalfWidth);
-                    placed += TryPlaceProceduralSignal(
-                        container, approaches[i], crossHalf, kerb, sidewalk, resolveHeight, index++,
-                        placementGrid);
-                }
+                var pos = new Vector3(plan.Position.x, 0f, plan.Position.y);
+                pos.y = resolveHeight(new Vector2(pos.x, pos.z));
+                var instance = UnityEngine.Object.Instantiate(
+                    CityPlacerPrefabResolver.TrafficSignal, pos,
+                    Quaternion.Euler(0f, plan.YawDeg, 0f), container);
+                instance.name = "TrafficSignal_" + plan.AttemptIndex;
+                CityGeneratedUndo.RegisterChild(instance, "Place Traffic Signal");
+                placed++;
             }
 
             return placed;
-        }
-
-        private static int TryPlaceProceduralSignal(
-            Transform parent,
-            JunctionApproach approach,
-            float crossHalfWidth,
-            float kerbWidth,
-            float sidewalkWidth,
-            Func<Vector2, float> resolveHeight,
-            int index,
-            StreetPlacementGrid placementGrid = null)
-        {
-            var pose = JunctionPropPose.Compute(
-                approach, crossHalfWidth, kerbWidth, sidewalkWidth, isSignal: true);
-
-            // Cell query: the signal's FOOT is tested on the single centre cell, like a lamp.
-            // A 0.5 m disc reads the lot cell behind the footpath and rejected three of four
-            // valid P4 corner poses; the footpath band itself is 2 m wide, so the foot is what
-            // the layer test should describe. JUNCTION is deliberately not blocked: a signal
-            // belongs to the junction, and blocking the mouth would delete every one of them.
-            if (!StreetPlacementRules.AllowsCellExact(placementGrid, pose.Position,
-                    StreetLayer.Sidewalk, StreetPlacementRules.SignalBlockedFlags))
-                return 0;
-            if (!StreetPlacementRules.Reserve(placementGrid, pose.Position,
-                    StreetPlacementRules.SignalRadiusMeters))
-                return 0;
-
-            var pos = new Vector3(pose.Position.x, 0f, pose.Position.y);
-            pos.y = resolveHeight(new Vector2(pos.x, pos.z));
-
-            var rotation = Quaternion.Euler(0f, pose.YawDeg, 0f);
-            var instance = UnityEngine.Object.Instantiate(
-                CityPlacerPrefabResolver.TrafficSignal, pos, rotation, parent);
-            instance.name = "TrafficSignal_" + index;
-            CityGeneratedUndo.RegisterChild(instance, "Place Traffic Signal");
-            return 1;
         }
 
         public static void Clear(Transform networkRoot)

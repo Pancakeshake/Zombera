@@ -54,16 +54,16 @@ namespace Zombera.World.Traffic
 
         /// <summary>
         ///     Extra metres searched beyond the braking distance, so a stop is seen before it is needed.
-        ///     The people scan never uses less than the stop offset (2.5 m + 2.25 m body half length)
+        ///     The people scan never uses less than the stop offset (3.0 m + 2.25 m body half length)
         ///     plus 0.25 m, even if an older serialized value is still 4 m.
         /// </summary>
         public float PeopleAheadMarginMeters = 5f;
 
         /// <summary>Gap kept between the stop point and the person (their body is about 0.5 m wide).</summary>
-        public float PeopleStopMarginMeters = 2.5f;
+        public float PeopleStopMarginMeters = 3f;
 
         /// <summary>How far ahead a moving person's velocity is extrapolated for the corridor test.</summary>
-        public float PeoplePredictionSeconds = 1f;
+        public float PeoplePredictionSeconds = 1.5f;
 
         /// <summary>Seconds the car stays stopped after the last person clears, so a block cannot flicker.</summary>
         public float PeopleResumeDelaySeconds = 0.5f;

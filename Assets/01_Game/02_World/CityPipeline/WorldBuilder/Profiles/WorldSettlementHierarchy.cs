@@ -10,11 +10,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public readonly int Metropolis;
         public readonly int City;
         public readonly int Settlements;
+        public readonly int AdditionalCities;
 
-        public WorldSettlementHierarchyQuota(int metropolis, int city, int settlements)
+        public WorldSettlementHierarchyQuota(int metropolis, int city, int settlements, int additionalCities = 0)
         {
             Metropolis = Mathf.Max(0, metropolis);
-            City = Mathf.Max(0, city);
+            AdditionalCities = Mathf.Max(0, additionalCities);
+            City = Mathf.Max(0, city) + AdditionalCities;
             Settlements = Mathf.Max(0, settlements);
         }
 
@@ -22,8 +24,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     }
 
     /// <summary>
-    ///     Expands hierarchy quotas into an ordered site-type list (largest first)
-    ///     so placement reserves the best pads for metropolises and cities.
+    ///     Reserves primary metropolitan pads first and fits additional cities after rural sites.
     /// </summary>
     public static class WorldSettlementHierarchy
     {
@@ -33,11 +34,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             var types = new List<CitySiteType>(quota.Total);
             Append(types, CitySiteType.Metropolis, quota.Metropolis);
-            Append(types, CitySiteType.City, quota.City);
+            Append(types, CitySiteType.City, quota.City - quota.AdditionalCities);
 
             for (var i = 0; i < quota.Settlements; i++)
                 types.Add(RollSettlementType(rng));
 
+            Append(types, CitySiteType.City, quota.AdditionalCities);
             return types;
         }
 

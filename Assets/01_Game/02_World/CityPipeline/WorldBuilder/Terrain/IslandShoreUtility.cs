@@ -27,6 +27,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float shelfReefCoverage = 0.32f,
             DeterministicNoise2D reefNoise = null)
         {
+            CoastalTerrainUtility.CaptureSeaLevel(seaLevel);
             // Mainland owns the cell — map-edge coast handles beaches there.
             if (islandMask < 0.05f || mainlandMask > 0.55f)
                 return height;

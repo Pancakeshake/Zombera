@@ -65,13 +65,24 @@ namespace Zombera.World.Crowd
         /// </summary>
         public bool TryHold(int civilianId, Vector3 faceTowards)
         {
-            return _simulation != null && _simulation.TryHold(civilianId, faceTowards);
+            if (_simulation == null || !_simulation.TryHold(civilianId, faceTowards)) return false;
+
+            // Publish the accepted hold now: a snapshot reader may run before the next bind tick.
+            if (_bindings.TryGetValue(civilianId, out var bound)) bound.IsHeld = true;
+            return true;
         }
 
         /// <summary>Arms or clears one civilian's run gait; false while the simulation does not exist or for an unknown id.</summary>
         public bool SetFleeing(int civilianId, bool fleeing)
         {
             return _simulation != null && _simulation.SetFleeing(civilianId, fleeing);
+        }
+
+        /// <summary>Reads the current walker's threat-owned flee flag for the bound conversation.</summary>
+        internal bool IsThreatFleeing(int civilianId)
+        {
+            return _simulation != null && _simulation.TryGetCivilian(civilianId, out var civilian)
+                && civilian.Walker != null && civilian.Walker.IsThreatFleeing;
         }
 
         /// <summary>Points a held civilian at a moving speaker; ignored when the id is not held.</summary>
@@ -96,6 +107,7 @@ namespace Zombera.World.Crowd
             if (instance != null && TryGetSnapshot(instance, out var snapshot)) personId = snapshot.PersonId;
 
             if (!_simulation.Release(civilianId, mode)) return false;
+            if (bound != null) bound.IsHeld = false;
             if (mode != CivilianReleaseMode.Detach) return true;
 
             DetachCivilianBinding(civilianId, personId, bound);

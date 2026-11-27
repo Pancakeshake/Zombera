@@ -25,6 +25,7 @@ namespace Zombera.Core
         public List<LootContainerSaveData> lootContainers = new();
 
         public List<LoosePickupSaveData> loosePickups = new();
+        public List<string> collectedClutter = new();
 
         [FormerlySerializedAs("ProceduralWorld")]
         public ProceduralWorldSaveData proceduralWorld = new();

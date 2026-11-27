@@ -153,6 +153,7 @@ namespace Zombera.World.Roads
             Func<RoadPolyline, bool> roadFilter = null)
         {
             var roadsToRemove = new List<RoadPolyline>();
+            Func<Vector2, float> sampleHeight = pointXZ => SampleHeightOrNaN(terrains, pointXZ);
 
             foreach (var road in network.Roads)
             {
@@ -163,7 +164,7 @@ namespace Zombera.World.Roads
                     continue;
 
                 if (settings.filterSteepRoadPointsAfterRefinement && terrains != null && terrains.Length > 0)
-                    FilterSteepRoadPoints(road, terrains, settings);
+                    FilterSteepRoadPoints(road, sampleHeight, settings);
 
                 if (road.pointsXZ == null || road.pointsXZ.Count < 2)
                     roadsToRemove.Add(road);
@@ -182,7 +183,7 @@ namespace Zombera.World.Roads
                 if (road.preserveWorldPath)
                     continue;
 
-                TrimPolylineEndsForSlope(road, terrains, settings);
+                TrimPolylineEndsForSlope(road, sampleHeight, settings);
             }
         }
 

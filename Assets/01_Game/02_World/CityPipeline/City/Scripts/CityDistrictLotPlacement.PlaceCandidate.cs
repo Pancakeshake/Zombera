@@ -186,6 +186,15 @@ namespace Zombera.World.City
             float footprintW,
             float footprintD)
         {
+            var grading = request.Lot.PartialGrading;
+            var foundation = default(CityPartialLotGrading.Foundation);
+            if (grading != null && !TryFitPartialLot(request, instance, streetFace, placedBounds,
+                    ref placeResult, out foundation))
+            {
+                Object.DestroyImmediate(instance);
+                return false;
+            }
+
             CityGeneratedUndo.RegisterChild(instance, "Place District Building");
             var facing = instance.AddComponent<CityBuildingStreetFacingMarker>();
             facing.streetFace = streetFace;
@@ -194,6 +203,8 @@ namespace Zombera.World.City
             if (!TryPublishWorldStateBuilding(request, instance, facing, placeResult, placedBounds))
                 return false;
 
+            if (foundation.IsValid)
+                grading.Add(foundation);
             request.PlacedFootprints?.Add(placedBounds);
             return true;
         }

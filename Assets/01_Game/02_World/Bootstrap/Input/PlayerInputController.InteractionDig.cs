@@ -9,6 +9,7 @@ using Zombera.BuildingSystem;
 using Zombera.Characters;
 using Zombera.Characters.DirectControl;
 using Zombera.Combat;
+using Zombera.Economy.Host;
 using Zombera.Inventory;
 using Zombera.Systems.Digging;
 using Zombera.UI;
@@ -35,6 +36,8 @@ namespace Zombera.Systems
 
             // A seat (vehicle) or other claimant takes E first, e.g. to exit the car.
             if (DirectControlInteractRouter.TryRoute(ResolveInteractRouteActor())) return;
+            var actor = ResolveInteractionActor();
+            if (TryInteractRegionalFerry(actor)) return;
 
             // A hovered door consumes E: toggle in reach, otherwise walk to its approach point and toggle on arrival.
             if (HandleHoveredDoorInteract()) return;
@@ -45,7 +48,8 @@ namespace Zombera.Systems
             // Door takes priority when nearby; fall through to container if no door found.
             if (doorInteractor != null && doorInteractor.Interact()) return;
             if (TryInteractNearestItemPickup()) return;
-            containerInteractor?.Interact();
+            if (containerInteractor?.Interact() == true) return;
+            EconomyService.Instance?.OpenNearbyRegionalTrade(actor);
         }
 
 

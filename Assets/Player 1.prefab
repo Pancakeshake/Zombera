@@ -128,6 +128,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 3b9826caf535cd545b89f04862bb9db4, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8446428402205026245}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 3b9826caf535cd545b89f04862bb9db4, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3196786121757481143}
   m_SourcePrefab: {fileID: 100100000, guid: 3b9826caf535cd545b89f04862bb9db4, type: 3}
 --- !u!1 &2251377041606543259 stripped
 GameObject:
@@ -627,33 +630,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 80ee58f4ab510084183aa5f03b49aa21, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Zombera.Systems.CursorManager
-  defaultCursor: {fileID: 2800000, guid: 39e70fbb039fcb74e9f18a5927d11552, type: 3}
-  attackCursor: {fileID: 2800000, guid: cce8b720bacde2a43a185d7f9b6f3aef, type: 3}
-  defaultHotspot: {x: 0, y: 0}
-  attackHotspot: {x: 0, y: 0}
-  autoCenterDefaultHotspotWhenUnset: 0
-  autoCenterAttackHotspotWhenUnset: 0
-  defaultHotspotOffset: {x: 0, y: 0}
-  attackHotspotOffset: {x: 0, y: 0}
-  forceTopLeftDefaultHotspotWhenUnset: 1
-  autoDetectDefaultHotspotWhenUnset: 1
-  defaultAutoHotspotAnchor: 0
-  autoDetectAttackHotspotWhenUnset: 1
-  attackAutoHotspotAnchor: 1
-  autoDetectAlphaThreshold: 0.2
-  disableAutoHotspotDetectionInPlayMode: 1
-  worldCamera: {fileID: 0}
-  enableRuntimeHotspotCalibration: 1
-  runtimeCalibrationStepPixels: 1
-  runtimeCalibrationFastStepPixels: 5
-  calibrationNudgeLeftKey: 276
-  calibrationNudgeRightKey: 275
-  calibrationNudgeUpKey: 273
-  calibrationNudgeDownKey: 274
-  calibrationToggleCursorTargetKey: 96
-  calibrationResetOffsetKey: 8
-  calibrationLogValuesKey: 13
-  logCalibrationChanges: 1
+  cursorProfile: {fileID: 0}
+  logCursorSwapDiagnostics: 0
 --- !u!114 &5653015167062943022
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -686,9 +664,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Zombera.Runtime::Zombera.Inventory.EquipmentSystem
   equippedItems: []
-  unitStats: {fileID: 0}
-  unitHealth: {fileID: 0}
-  weaponSystem: {fileID: 0}
+  unitStats: {fileID: 5195684907110859463}
+  unitHealth: {fileID: 1544373655612768297}
+  weaponSystem: {fileID: 2404281432779762516}
   syncEquipmentAppearanceFromEquipment: 1
   headItem: {fileID: 0}
   chestItem: {fileID: 0}
@@ -713,6 +691,9 @@ MonoBehaviour:
   moveSpeed: 4
   rotationSpeed: 10
   stoppingDistance: 0.15
+  groupMoveStoppingDistance: 0.75
+  groupMoveAcceleration: 12
+  groupMoveSettleStallSeconds: 0.5
   animDampTime: 0.1
   useRigidbodyMovement: 1
   movementBody: {fileID: 0}
@@ -721,12 +702,18 @@ MonoBehaviour:
   unitStats: {fileID: 0}
   sprintSpeedMultiplier: 1.65
   sprintBuildUpSeconds: 0.35
+  navMeshRadius: 0.35
+  navMeshHeight: 2
+  navMeshBaseOffset: 0
   logMoveToCalls: 0
+  logGroundingDiagnostics: 0
   logMoveToCallsForPlayerOnly: 1
   moveToLogCooldownSeconds: 0.1
   includeMoveToStackTrace: 0
   nonPlayerAgentEnableRetrySeconds: 1.5
   agentRebindRetrySeconds: 0.5
+  visualsResolveRetrySeconds: 0.25
+  inventoryEncumbranceRefreshThreshold: 0.01
 --- !u!114 &1544373655612768297
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -768,7 +755,13 @@ MonoBehaviour:
   unitStats: {fileID: 0}
   unitInventory: {fileID: 0}
   enableFriendlyFireGuard: 1
+  requireLineOfSight: 1
+  sightBlockerMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  sightCheckEyeHeight: 1.4
   attackCooldownSeconds: 0.5
+  gateAttacksOnAnimation: 1
 --- !u!114 &5195684907110859463
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -782,16 +775,22 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Zombera.Characters.UnitStats
   strength: 5
+  agility: 1
+  constitution: 1
+  endurance: 1
+  perception: 1
   shooting: 5
   melee: 5
   medical: 5
   engineering: 5
-  toughness: 1
-  constitution: 1
-  agility: 1
-  endurance: 1
   scavenging: 1
   stealth: 1
+  crafting: 1
+  cooking: 1
+  vigilance: 1
+  negotiation: 1
+  mechanics: 1
+  leadership: 1
   stamina: 100
   baseMaxStamina: 100
   staminaDrainPerSecondSprint: 15
@@ -799,6 +798,7 @@ MonoBehaviour:
   staminaRegenPerSecondWalk: 4
   staminaRegenDelaySeconds: 1.5
   unitHealth: {fileID: 1544373655612768297}
+  attributeConfiguration: {fileID: 0}
   strengthXpBaseRequirement: 20
   strengthXpRequirementGrowthPerLevel: 4
   strengthDamageMultiplierAtLevel100: 3
@@ -809,11 +809,7 @@ MonoBehaviour:
   strengthXpPerWeightedCombatHit: 2.5
   weightedUnarmedXpMultiplier: 1.15
   strengthXpPerWeightTrainingRep: 8
-  toughnessXpBaseRequirement: 25
-  toughnessXpRequirementGrowthPerLevel: 5
   toughnessDamageReductionAtLevel100: 0.5
-  toughnessHealthBonusPerLevelPercent: 0.1
-  toughnessXpPerDamagePoint: 0.05
   constitutionXpBaseRequirement: 30
   constitutionXpRequirementGrowthPerLevel: 6
   constitutionHealthBonusPerLevelPercent: 0.5
@@ -859,6 +855,19 @@ MonoBehaviour:
   stealthXpRequirementGrowthPerLevel: 4
   stealthDetectionRadiusReductionAtLevel100: 0.6
   stealthXpPerSecondUndetected: 0.04
+  perceptionDetectionBonusAtLevel100: 0.75
+  perceptionAimBonusAtLevel100: 0.25
+  craftingSpeedBonusAtLevel100: 0.6
+  craftingQualityBonusAtLevel100: 0.35
+  cookingNutritionBonusAtLevel100: 0.5
+  cookingPoisonResistAtLevel100: 0.8
+  vigilanceSpotRangeBonusAtLevel100: 0.7
+  vigilanceReactionBonusAtLevel100: 0.5
+  negotiationStandingGainBonusAtLevel100: 0.75
+  negotiationPriceBonusAtLevel100: 0.3
+  mechanicsRepairSpeedBonusAtLevel100: 0.75
+  mechanicsRepairCostReductionAtLevel100: 0.4
+  leadershipAuraRadiusBonusAtLevel100: 0.5
   crouchSpeedAtLevel1: 0.275
   crouchSpeedAtLevel100: 1.1
   crawlSpeedAtLevel1: 0.14
@@ -868,16 +877,22 @@ MonoBehaviour:
   crouchStealthXpMultiplier: 2
   crawlStealthXpMultiplier: 4
   strengthExperience: 0
-  toughnessExperience: 0
+  agilityExperience: 0
   constitutionExperience: 0
+  enduranceExperience: 0
+  perceptionExperience: 0
   shootingExperience: 0
   meleeExperience: 0
-  agilityExperience: 0
-  enduranceExperience: 0
   medicalExperience: 0
   engineeringExperience: 0
   scavengingExperience: 0
   stealthExperience: 0
+  craftingExperience: 0
+  cookingExperience: 0
+  vigilanceExperience: 0
+  negotiationExperience: 0
+  mechanicsExperience: 0
+  leadershipExperience: 0
   enableLiveXpDebug: 0
   logOnlyPlayerXp: 0
   liveXpDebugCombatSkillsOnly: 0
@@ -938,6 +953,7 @@ MonoBehaviour:
   allowMoveCommandToCancelAttack: 1
   allowMoveWhileHoldingLeftMouse: 0
   attackScanRadius: 20
+  nearbyEnemyScansPerSecond: 8
   autoEngageEnemyDistanceMeters: 2
   autoEngageSuppressAfterPlayerMoveSeconds: 1
   bowAimInitiationMaxSpeedMetersPerSecond: 0.08
@@ -990,8 +1006,17 @@ MonoBehaviour:
   groundMask:
     serializedVersion: 2
     m_Bits: 4294967295
+  logMovementGroundingDiagnostics: 0
   interactKey: 19
-  issueSquadMoveOnRightClick: 1
+  issueSquadMoveOnLeftClick: 1
+  crouchToggleAction: {fileID: 0}
+  crawlToggleAction: {fileID: 0}
+  interactAction: {fileID: 0}
+  squadMoveCommandAction: {fileID: 0}
+  squadAttackCommandAction: {fileID: 0}
+  squadHoldCommandAction: {fileID: 0}
+  squadFollowCommandAction: {fileID: 0}
+  squadDefendCommandAction: {fileID: 0}
   itemPickupInteractor: {fileID: 0}
   lockMovementDuringPostureTransitions: 1
   maintainBowPreferredStandoffDistance: 0
@@ -1009,6 +1034,8 @@ MonoBehaviour:
   rightClickDigEnabled: 1
   sprintToggleStartsEnabled: 0
   squadManager: {fileID: 0}
+  selectionBoxUi: {fileID: 0}
+  controlModeCoordinator: {fileID: 0}
   standUpDurationSeconds: 0.5
   standUpFromCrawlLockSeconds: 0.55
   standUpFromCrouchLockSeconds: 0.45
@@ -1025,6 +1052,12 @@ MonoBehaviour:
   worldCamera: {fileID: 0}
   zombieHoverAssistRadius: 0.35
   externalMouseInputOverride: 0
+  gameplayInputActionAsset: {fileID: 0}
+  gameplayInputActionMapName: Gameplay
+  autoCreateDefaultGameplayInputActions: 1
+  loadSavedInputBindingOverridesOnEnable: 1
+  saveInputBindingOverridesOnDisable: 1
+  logInputBindingDiagnostics: 0
 --- !u!114 &660224130347150544
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1051,81 +1084,6 @@ MonoBehaviour:
   suppressDefensiveReactionsWhileAttacking: 1
   defensiveReactionSuppressAfterAttackTriggerSeconds: 0.18
   combatStateHoldSeconds: 1.1
-  weightedAttackOptions:
-  - attackStyle: 1
-    weight: 3
-    triggerParameter: AttackJabTrigger
-    fallbackStateName: Attack_Jab
-    preferredReactionArea: 1
-    clipNameKeywords:
-    - jab
-  - attackStyle: 2
-    weight: 2.25
-    triggerParameter: AttackCrossTrigger
-    fallbackStateName: Attack_Cross
-    preferredReactionArea: 2
-    clipNameKeywords:
-    - cross
-  - attackStyle: 3
-    weight: 1.75
-    triggerParameter: AttackHookTrigger
-    fallbackStateName: Attack_Hook
-    preferredReactionArea: 4
-    clipNameKeywords:
-    - hook
-  - attackStyle: 4
-    weight: 1.35
-    triggerParameter: AttackUppercutTrigger
-    fallbackStateName: Attack_Uppercut
-    preferredReactionArea: 2
-    clipNameKeywords:
-    - uppercut
-  - attackStyle: 5
-    weight: 1.1
-    triggerParameter: AttackKneeTrigger
-    fallbackStateName: Attack_Knee
-    preferredReactionArea: 5
-    clipNameKeywords:
-    - knee
-  - attackStyle: 7
-    weight: 0.95
-    triggerParameter: AttackComboTrigger
-    fallbackStateName: Attack_Combo
-    preferredReactionArea: 1
-    clipNameKeywords:
-    - combo
-  - attackStyle: 6
-    weight: 0.8
-    triggerParameter: AttackLowKickTrigger
-    fallbackStateName: Attack_LowKick
-    preferredReactionArea: 2
-    clipNameKeywords:
-    - kick
-  attackReactionTimelines:
-  - attackStyle: 7
-    fallbackReactionArea: 1
-    timedReactions:
-    - hitTimeSeconds: 0.14
-      reactionArea: 1
-    - hitTimeSeconds: 1.04
-      reactionArea: 1
-    - hitTimeSeconds: 1.17
-      reactionArea: 2
-  - attackStyle: 3
-    fallbackReactionArea: 1
-    timedReactions:
-    - hitTimeSeconds: 0.08
-      reactionArea: 1
-  - attackStyle: 4
-    fallbackReactionArea: 2
-    timedReactions:
-    - hitTimeSeconds: 0.1
-      reactionArea: 2
-  - attackStyle: 6
-    fallbackReactionArea: 2
-    timedReactions:
-    - hitTimeSeconds: 0.11
-      reactionArea: 2
   combatEntryTriggerParameter: CombatEntryTrigger
   combatEntryStateName: CombatEntry
   combatEntryTriggerCooldownSeconds: 0.4
@@ -1141,11 +1099,11 @@ MonoBehaviour:
   idleStateName: Idle
   turnAroundAngleDegrees: 100
   forceStateFallbackWhenTriggerSet: 0
-  attackStateName: Attack
   dodgeLeftStateName: DodgeLeft
   dodgeRightStateName: DodgeRight
   dodgeStepDistance: 0.24
   dodgeStepDurationSeconds: 0.18
+  dodgeSideways: 1
   dodgeFaceLockTurnSpeedDegreesPerSecond: 1080
   dodgeFaceLockExtraSeconds: 0.08
   hitStateName: Hit
@@ -1215,7 +1173,6 @@ MonoBehaviour:
   bowVisualReleasePlaybackSpeed: 2.2
   baseIdleClip: {fileID: 7400020, guid: ce448a8080b4e934b8473badd27be402, type: 3}
   baseLocomotionClip: {fileID: 7400024, guid: b35bea543177b624b8e504a16956614d, type: 3}
-  baseAttackClip: {fileID: -203655887218126122, guid: b28ed1316004c8e48ba1a08896e938c9, type: 3}
   baseDodgeClip: {fileID: 7400024, guid: b35bea543177b624b8e504a16956614d, type: 3}
   baseHitClip: {fileID: -203655887218126122, guid: 6d45f60e5fe02304788503cecaeccca6, type: 3}
   baseDeadClip: {fileID: -203655887218126122, guid: e7117e2d1b2c92e4e8016be71fe0e9ed, type: 3}
@@ -1260,34 +1217,16 @@ MonoBehaviour:
   secondaryWeapon: {fileID: 0}
   muzzlePoint: {fileID: 0}
   projectilePrefab: {fileID: 0}
-  slotHandR: {fileID: 0}
-  slotHandL: {fileID: 0}
-  slotBack: {fileID: 0}
-  slotHipR: {fileID: 0}
-  slotHipL: {fileID: 0}
-  slotChest: {fileID: 0}
   requireFacingForCloseRangeHits: 1
   closeRangeFacingAngleDegrees: 65
   unarmedRange: 2.25
   meleeRange: 1.5
   knockbackForce: 6
-  bowProjectileArcHeight: 1.2
-  bowProjectileGravityScale: 1.35
-  bowProjectileEmbeddedLifetimeSeconds: 18
-  bowProjectilesStickToTargets: 1
-  bowProjectilesEmbedInEnvironment: 1
-  bowMaximumRangeMeters: 100
-  bowHitChanceAtMaxRange: 0.35
-  bowArrowVisualPrefab: {fileID: 1959729250425484, guid: 5187dfa4d8f19524e8bbf7c6894b7de7, type: 3}
-  preferBowArrowVisualPrefab: 1
-  enableRuntimeBowProjectileFallback: 1
-  runtimeBowProjectileThickness: 0.025
-  runtimeBowProjectileLength: 0.35
-  runtimeBowProjectileColor: {r: 0.58, g: 0.42, b: 0.24, a: 1}
-  bowReleaseArrowClip: {fileID: 8300000, guid: 16021114b5e455449ad4606efedc25e1, type: 3}
-  bowReleaseArrowVolume: 0.9
-  arrowHitBodyClip: {fileID: 8300000, guid: 15eae020bd24ec64caaa44908156c7a7, type: 3}
-  arrowHitBodyVolume: 0.9
+  fallbackBowWeaponData: {fileID: 0}
+  combatIntentHoldSeconds: 12
+  sheathDwellSeconds: 4
+  logSheathTransitions: 1
+  sheathCheckIntervalSeconds: 0.25
 --- !u!114 &8446428402205026245
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1409,3 +1348,20 @@ MonoBehaviour:
   _buildCharacterEnabled: 1
   nextBuildSlotsOnly: 0
   debugVertexes: 1
+--- !u!114 &3196786121757481143
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2251377041606543259}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c0f461c720db7440ba8bcafb542f7fb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Combat.CombatSwingAnimator
+  unit: {fileID: 0}
+  animator: {fileID: 0}
+  crossFadeSeconds: 0.04
+  maxWindupDistance: 1.6
+  subscribeToWindupEvents: 1

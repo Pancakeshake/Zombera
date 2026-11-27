@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using Zombera.Data;
+using Zombera.Interiors;
+using Zombera.World.City;
 
 namespace Zombera.Editor
 {
@@ -129,6 +131,15 @@ namespace Zombera.Editor
                 if (dressedRooms.Contains(key))
                     continue;
 
+                if (TryPlaceCommercialRoom(context, session, candidate, key, out var commercial))
+                {
+                    made += commercial.Placed;
+                    dressedRooms.Add(key);
+                    if (!commercial.Ok)
+                        Debug.LogWarning($"[RoomProps] {candidate.Label} left EMPTY: {commercial.Reason}.");
+                    continue;
+                }
+
                 if (UsesWarehouseProgram(context.ActiveTemplate) &&
                     WarehouseRoomLeftEmpty(candidate.RoomName)) // warehouse dispatch
                 {
@@ -136,13 +147,21 @@ namespace Zombera.Editor
                     continue;
                 }
 
-                if (!TryGetPalette(candidate.RoomName, out var palette))
+                if (context.BuildingCategory == CityDistrictType.Residential &&
+                    string.Equals(candidate.RoomName, nameof(RoomType.Stairwell), System.StringComparison.OrdinalIgnoreCase))
+                {
+                    dressedRooms.Add(key);
+                    continue;
+                }
+
+                var furnishingType = ResidentialFurnishingType(context, candidate.RoomName);
+                if (!TryGetPalette(furnishingType, out var palette))
+                    continue;
+                if (context.BuildingCategory != CityDistrictType.Residential &&
+                    IsNewResidentialPalette(palette.roomTypeName))
                     continue;
 
-                var seed = context.Random.RangeExclusive(0, PaletteSeedRange);
-                var result = RoomPropPlacementTool.Place(session, candidate, palette, false, seed, // fire-station dispatch
-                    isFireStation: UsesFireStationProgram(context.ActiveTemplate), // fire-station dispatch
-                    reserveAllDoorWalls: SchoolReservesDoorWalls(context.ActiveTemplate, candidate.RoomName)); // high-school dispatch
+                var result = PlacePaletteRoom(context, session, candidate, palette, key);
                 made += result.Placed;
 
                 if (!result.Ok)
@@ -158,6 +177,79 @@ namespace Zombera.Editor
                 Debug.Log($"[RoomProps] Palette placer dressed {made} prop(s) across the building.");
 
             return made;
+        }
+
+        private static RoomPropPlacementTool.PlacementResult PlacePaletteRoom(
+            GenerationContext context, RoomPropPlacementTool.Session session, RoomScan.RoomCandidate room,
+            RoomPropPalette palette, string key)
+        {
+            var isFireStation = UsesFireStationProgram(context.ActiveTemplate);
+            if (TryPlaceResidentialFloorClutter(context, session, room, palette, key, out var result))
+                return result;
+
+            if (RoomPropPlacementTool.UsesFurnitureAccess(room.RoomName) &&
+                !(isFireStation && string.Equals(room.RoomName, nameof(RoomType.Workshop),
+                    System.StringComparison.OrdinalIgnoreCase)))
+            {
+                // Dining and Workshop already consumed a palette draw before access checks were added.
+                var existingPalette = string.Equals(room.RoomName, nameof(RoomType.Dining),
+                                          System.StringComparison.OrdinalIgnoreCase) ||
+                                      string.Equals(room.RoomName, nameof(RoomType.Workshop),
+                                          System.StringComparison.OrdinalIgnoreCase);
+                var seed = existingPalette
+                    ? context.Random.RangeExclusive(0, PaletteSeedRange)
+                    : HouseRegenerationPolicy.SeedFor(key) ^ context.RandomSeed;
+                return RoomPropPlacementTool.PlaceFurniture(session, room, palette, seed,
+                    reserveAllDoorWalls: SchoolReservesDoorWalls(context.ActiveTemplate, room.RoomName));
+            }
+
+            var legacySeed = context.Random.RangeExclusive(0, PaletteSeedRange);
+            return RoomPropPlacementTool.PlaceWithResidentialClutter(session, room, palette, false, legacySeed,
+                isFireStation: isFireStation,
+                reserveAllDoorWalls: SchoolReservesDoorWalls(context.ActiveTemplate, room.RoomName));
+        }
+
+        private static bool IsNewResidentialPalette(string roomType) =>
+            roomType == nameof(RoomType.Entry) ||
+            roomType is nameof(RoomType.Garage) or nameof(RoomType.Storage);
+
+        private static string ResidentialFurnishingType(GenerationContext context, string roomType)
+        {
+            if (context.BuildingCategory != CityDistrictType.Residential)
+                return roomType;
+
+            // The residential shell already supplies utility and storage volumes. Select a use
+            // without changing the room's identity, dimensions, or adjacency.
+            return roomType switch
+            {
+                nameof(RoomType.Utility) when RoomPropPlacer.PickIndex(context.RandomSeed, 2317, 2) == 0 =>
+                    RoomPropPlacer.LaundryRoom,
+                nameof(RoomType.Storage) when RoomPropPlacer.PickIndex(context.RandomSeed, 2318, 2) == 0 =>
+                    RoomPropPlacer.PantryRoom,
+                _ => roomType,
+            };
+        }
+
+        private static bool TryPlaceResidentialFloorClutter(
+            GenerationContext context, RoomPropPlacementTool.Session session, RoomScan.RoomCandidate room,
+            RoomPropPalette palette, string key, out RoomPropPlacementTool.PlacementResult result)
+        {
+            result = default;
+            if (context.BuildingCategory != CityDistrictType.Residential)
+                return false;
+
+            var tidiness = RoomPropPlacer.TidinessFor(context.RandomSeed);
+            var furnishingType = palette.roomTypeName is RoomPropPlacer.LaundryRoom or RoomPropPlacer.PantryRoom
+                ? palette.roomTypeName : room.RoomName;
+            if (!RoomPropPlacer.AddsResidentialFloorClutter(furnishingType, tidiness))
+                return false;
+
+            var seed = IsNewResidentialPalette(room.RoomName) || furnishingType == RoomPropPlacer.LaundryRoom
+                ? HouseRegenerationPolicy.SeedFor(key) ^ context.RandomSeed
+                : context.Random.RangeExclusive(0, PaletteSeedRange);
+            result = RoomPropPlacementTool.PlaceWithFloorClutter(session, room, palette, false, seed,
+                tidiness, SchoolReservesDoorWalls(context.ActiveTemplate, room.RoomName));
+            return true;
         }
 
         /// <summary>
@@ -188,9 +280,12 @@ namespace Zombera.Editor
                 var index = RoomIndexAtCell(plan.RoomAt, plan.FloorPlanWidth, plan.FloorPlanDepth,
                     centreOfVolume - origin);
 
-                if (index >= 0)
-                    return RoomKey(candidate.RoomName, level,
+                if (index >= 0 && index < plan.Rooms.Count)
+                {
+                    var name = CommercialTypeName(context, plan.Rooms[index].RoomType) ?? candidate.RoomName;
+                    return RoomKey(name, level,
                         RoomCentreOfCells(plan.RoomAt, plan.FloorPlanWidth, plan.FloorPlanDepth, index) + origin);
+                }
             }
 
             return RoomKey(candidate.RoomName, level, RoomCentreOf(volume));
@@ -208,8 +303,20 @@ namespace Zombera.Editor
             if (_paletteByRoomType.TryGetValue(roomName, out palette))
                 return true;
 
-            return s_RoomTypeByName.TryGetValue(roomName, out var type)
-                   && _paletteByRoomType.TryGetValue(HospitalPropFallback(type).ToString(), out palette);
+            if (!s_RoomTypeByName.TryGetValue(roomName, out var type))
+                return false;
+
+            var fallback = HospitalPropFallback(type).ToString();
+            return (!RoomPropPlacementTool.UsesFurnitureAccess(fallback) ||
+                    fallback == nameof(RoomType.Dining) || fallback == nameof(RoomType.Workshop))
+                   && _paletteByRoomType.TryGetValue(fallback, out palette);
+        }
+
+        private static bool HasCheckedResidentialPalette(RoomType roomType)
+        {
+            if (_paletteByRoomType.Count == 0)
+                LoadPalettes();
+            return TryGetPalette(roomType.ToString(), out _);
         }
 
         /// <summary>Loads every palette once and indexes it by the room type it names.</summary>

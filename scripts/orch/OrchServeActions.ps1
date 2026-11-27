@@ -13,7 +13,7 @@ function Get-OrchServeChatSendOptions {
     param($Body, [string] $Root)
     $profileId = ''
     if ($null -ne $Body.PSObject.Properties['profileId']) { $profileId = [string]$Body.profileId }
-    $profiles = @('gpt62-astra-medium', 'deepseek-flash', 'claude55-opus-high', 'gpt62-astra-high')
+    $profiles = @('gpt62-astra-medium', 'deepseek-flash', 'claude55-opus-high', 'gpt62-astra-high', 'antigravity-neon-xhigh', 'antigravity-hydrogen-high', 'antigravity-flash-medium')
     if (-not [string]::IsNullOrWhiteSpace($profileId) -and $profileId -cnotin $profiles) {
         Throw-Orch 3 'chat-send: unsupported orchestrator profile'
     }
@@ -28,10 +28,10 @@ function Get-OrchServeChatSendOptions {
         if ($rawWorkers -isnot [System.Array]) { Throw-Orch 3 'chat-send: workers must be an array' }
         foreach ($worker in @($rawWorkers)) {
             $value = ([string]$worker).ToLowerInvariant()
-            if ($value -notin @('local', 'luna', 'sol', 'deepseek')) { Throw-Orch 3 'chat-send: unsupported worker choice' }
+            if ($value -notin @('local', 'luna', 'sol', 'deepseek', 'antigravity')) { Throw-Orch 3 'chat-send: unsupported worker choice' }
             if ($workers -notcontains $value) { $workers += $value }
         }
-        if ($workers.Count -gt 4) { Throw-Orch 3 'chat-send: at most four workers may be selected' }
+        if ($workers.Count -gt 5) { Throw-Orch 3 'chat-send: at most five workers may be selected' }
     }
     $ids = @()
     if ($null -ne $Body.PSObject.Properties['attachmentIds']) {
@@ -74,10 +74,10 @@ function Invoke-OrchServePause {
     param([string] $Root)
     $actor = 'user-dashboard'
     $click = Invoke-OrchServeClick 'Pause all' 'pause' $Root
+    $state = (Get-OrchReadState $Root).State
     $set = @()
     $already = @()
     foreach ($name in @('bridge-launch', 'blender', 'commits')) {
-        $state = (Get-OrchReadState $Root).State
         if (Test-OrchHoldSet $state $name) { $already += $name; continue }
         try {
             $parsed = New-OrchServeParsed @($name) @{ reason = 'paused from dashboard' }
@@ -202,17 +202,52 @@ function Invoke-OrchServeDecideAnswer {
     }
 }
 
+function Start-OrchServeSingleRefreshProcess {
+    param([string] $Root)
+    $worker = $script:OrchServeRefreshWorker
+    if ($null -ne $worker -and $null -ne $worker.Process) {
+        try { if (-not $worker.Process.HasExited) { return $false } } catch { }
+        try { $worker.Process.Dispose() } catch { }
+        $script:OrchServeRefreshWorker = $null
+    }
+    $exe = Join-Path $PSHOME 'powershell.exe'
+    $orch = Join-Path $PSScriptRoot 'orch.ps1'
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $exe
+    $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $orch + '" serve -RefreshOnly true -StateRoot "' + $Root + '"'
+    $psi.WorkingDirectory = $PSScriptRoot
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    foreach ($key in [Environment]::GetEnvironmentVariables().Keys) {
+        $psi.EnvironmentVariables[[string]$key] = [string][Environment]::GetEnvironmentVariable([string]$key)
+    }
+    $psTemp = 'A:\ZomberaTemp\ps-temp'
+    if (Test-Path $psTemp) { $psi.EnvironmentVariables['TEMP'] = $psTemp; $psi.EnvironmentVariables['TMP'] = $psTemp }
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    try {
+        $null = $proc.Start()
+        $script:OrchServeRefreshWorker = @{ Process = $proc; StartedAt = (Get-Date) }
+        return $true
+    } catch {
+        try { $proc.Dispose() } catch { }
+        return $false
+    }
+}
+
 function Invoke-OrchServeRefresh {
     param([string] $Root)
     $now = Get-Date
-    if ($script:OrchServeLastRefresh -ne [DateTime]::MinValue -and
+    if ($script:OrchServeLastRefresh -is [DateTime] -and
+        $script:OrchServeLastRefresh -ne [DateTime]::MinValue -and
         ($now - $script:OrchServeLastRefresh).TotalSeconds -lt 5) {
         return [ordered]@{ ok = $true; action = 'refresh'; result = 'throttled' }
     }
-    if (-not (Test-Path function:Start-OrchServeRefreshWorker)) {
-        return [ordered]@{ ok = $false; action = 'refresh'; result = 'failed'; message = 'refresh worker is unavailable' }
+    $started = if (Test-Path function:Start-OrchServeRefreshWorker) {
+        Start-OrchServeRefreshWorker $Root
+    } else {
+        Start-OrchServeSingleRefreshProcess $Root
     }
-    $started = Start-OrchServeRefreshWorker $Root
     if ($started) {
         $script:OrchServeLastRefresh = Get-Date
         return [ordered]@{ ok = $true; action = 'refresh'; result = 'queued' }
@@ -257,7 +292,7 @@ function Invoke-OrchServeChatSendCore {
     $route = [string]$Body.route
     if ([string]::IsNullOrWhiteSpace($route)) { $route = 'auto' }
     $route = $route.ToLowerInvariant()
-    if ($route -notin @('auto', 'deepseek', 'claude', 'codex')) { Throw-Orch 3 'chat-send: route must be auto|deepseek|claude|codex' }
+    if ($route -notin @('auto', 'deepseek', 'claude', 'codex', 'antigravity')) { Throw-Orch 3 'chat-send: route must be auto|deepseek|claude|codex|antigravity' }
     # Grand Orchestrator keeps the existing thread-turn behaviour. Every other chat is
     # addressed through its mailbox, with one user.say by actor=user-dashboard.
     if ($name -ne 'grandplan') {
@@ -354,10 +389,38 @@ function Invoke-OrchServeAction {
             return (Invoke-OrchServeChatAskClose $Body $Root)
         }
         'refresh' { return (Invoke-OrchServeRefresh $Root) }
+        'queue-cancel' {
+            if (-not (Test-Path function:Invoke-OrchServeQueueCancel)) { . (Join-Path $PSScriptRoot 'OrchServeQueueActions.ps1') }
+            return (Invoke-OrchServeQueueCancel $Body $Root)
+        }
+        'queue-clear-old' {
+            if (-not (Test-Path function:Invoke-OrchServeQueueClearOld)) { . (Join-Path $PSScriptRoot 'OrchServeQueueActions.ps1') }
+            return (Invoke-OrchServeQueueClearOld $Body $Root)
+        }
         'chat-send' { return (Invoke-OrchServeChatSend $Body $Root) }
         'chat-handoff' { return (Invoke-OrchServeChatHandoff $Body $Root) }
         'chat-pause' { return (Invoke-OrchServeChatPause $Body $Root) }
         'chat-resume' { return (Invoke-OrchServeChatResume $Body $Root) }
+        'control-run-city-layout' {
+            if (-not (Test-Path function:Invoke-OrchServeControlCityLayout)) { . (Join-Path $PSScriptRoot 'OrchServeControlActions.ps1') }
+            return (Invoke-OrchServeControlCityLayout $Body $Root)
+        }
+        'control-queue-world' {
+            if (-not (Test-Path function:Invoke-OrchServeControlQueueWorld)) { . (Join-Path $PSScriptRoot 'OrchServeControlActions.ps1') }
+            return (Invoke-OrchServeControlQueueWorld $Body $Root)
+        }
+        'control-send-seed-digest' {
+            if (-not (Test-Path function:Invoke-OrchServeControlSendDigest)) { . (Join-Path $PSScriptRoot 'OrchServeControlActions.ps1') }
+            return (Invoke-OrchServeControlSendDigest $Body $Root)
+        }
+        'control-run-sim' {
+            if (-not (Test-Path function:Invoke-OrchServeControlRunSim)) { . (Join-Path $PSScriptRoot 'OrchControlSims.ps1') }
+            return (Invoke-OrchServeControlRunSim $Body $Root)
+        }
+        'control-send-digest' {
+            if (-not (Test-Path function:Invoke-OrchServeControlSendDigestUnified)) { . (Join-Path $PSScriptRoot 'OrchControlDigest.ps1') }
+            return (Invoke-OrchServeControlSendDigestUnified $Body $Root)
+        }
         default { Throw-Orch 3 "unknown action '$Action'" }
     }
 }

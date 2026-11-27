@@ -25,6 +25,9 @@ namespace Zombera.World.City
         [SerializeField] private CityBlockCornerMask roundedCorners = CityBlockCornerMask.None;
         [SerializeField] private float arterialCornerRadiusMeters;
         [SerializeField] private Vector2[] outlineXZ = System.Array.Empty<Vector2>();
+        [SerializeField, HideInInspector] private Vector2[] _openFrontage;
+        [SerializeField, HideInInspector] private float _lotSizeScale;
+        [SerializeField, HideInInspector] private bool _isResidentialFrontage;
         [SerializeField] private Vector2 gizmoPivotWorldXZ;
         [SerializeField] private bool hasGizmoPivot;
 
@@ -42,6 +45,44 @@ namespace Zombera.World.City
         public CityBlockCornerMask RoundedCorners => roundedCorners;
         public float ArterialCornerRadiusMeters => arterialCornerRadiusMeters;
         public Vector2[] OutlineXZ => outlineXZ;
+        internal bool NeedsPolygonLotLayout => HasOpenFrontage ||
+            (roundedCorners == CityBlockCornerMask.None &&
+            outlineXZ != null && outlineXZ.Length >= 3 &&
+            !CityNamedAreaPolygonUtility.IsRectPolygon(outlineXZ, boundsXZ));
+        internal IReadOnlyList<Vector2> OpenFrontage => _openFrontage;
+        internal float LotSizeScale => _lotSizeScale;
+        internal bool IsResidentialFrontage => _isResidentialFrontage;
+        private bool HasOpenFrontage => _openFrontage != null && _openFrontage.Length > 0;
+
+        /// <summary>
+        ///     A marker carrying the area's lot-plan inputs without a scene object, for callers that only
+        ///     subdivide lots (the offline review has no GameObjects).
+        /// </summary>
+        public static CityNamedAreaMarker CreateDetached(CityNamedArea area) =>
+            CreateDetached(area, area.districtType);
+
+        /// <summary>Same, with a fallback district so the commercial plan is not tried a second time.</summary>
+        internal static CityNamedAreaMarker CreateDetached(CityNamedArea area, CityDistrictType districtType)
+        {
+            var marker = (CityNamedAreaMarker)System.Runtime.CompilerServices.RuntimeHelpers
+                .GetUninitializedObject(typeof(CityNamedAreaMarker));
+            marker.areaId = area.id;
+            marker.displayName = area.displayName;
+            marker.clusterName = area.clusterName;
+            marker.gridX = area.gridX;
+            marker.gridZ = area.gridZ;
+            marker.districtType = districtType;
+            marker.boundsXZ = area.boundsXZ;
+            marker.areaSquareMeters = area.areaSquareMeters;
+            marker.cityCenterXZ = area.cityCenterXZ;
+            marker.roundedCorners = area.roundedCorners;
+            marker.arterialCornerRadiusMeters = area.arterialCornerRadiusMeters;
+            marker.outlineXZ = area.outlineXZ ?? System.Array.Empty<Vector2>();
+            marker._openFrontage = area.OpenFrontage;
+            marker._lotSizeScale = area.LotSizeScale;
+            marker._isResidentialFrontage = area.IsResidentialFrontage;
+            return marker;
+        }
 
         public void Apply(CityNamedArea area)
         {
@@ -59,9 +100,33 @@ namespace Zombera.World.City
             roundedCorners = area.roundedCorners;
             arterialCornerRadiusMeters = area.arterialCornerRadiusMeters;
             outlineXZ = area.outlineXZ ?? System.Array.Empty<Vector2>();
+            _openFrontage = area.OpenFrontage;
+            _lotSizeScale = area.LotSizeScale;
+            _isResidentialFrontage = area.IsResidentialFrontage;
             name = "Area_" + displayName + "_" + areaId;
             RefreshGizmoPivot();
         }
+
+        /// <summary>The block this marker records, for the scene-free lot pass.</summary>
+        public CityNamedArea ToArea() => new()
+        {
+            id = areaId,
+            displayName = displayName,
+            clusterName = clusterName,
+            gridX = gridX,
+            gridZ = gridZ,
+            districtType = districtType,
+            boundsXZ = boundsXZ,
+            centerXZ = boundsXZ.center,
+            areaSquareMeters = areaSquareMeters,
+            roundedCorners = roundedCorners,
+            arterialCornerRadiusMeters = arterialCornerRadiusMeters,
+            cityCenterXZ = cityCenterXZ,
+            outlineXZ = outlineXZ ?? System.Array.Empty<Vector2>(),
+            OpenFrontage = _openFrontage,
+            LotSizeScale = _lotSizeScale,
+            IsResidentialFrontage = _isResidentialFrontage
+        };
 
         /// <summary>
         ///     Call after <see cref="Apply"/> once the transform world position is final.

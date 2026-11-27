@@ -113,6 +113,9 @@ MonoBehaviour:
   highwayMaterial: {fileID: 2100000, guid: df51183c5336d60489e76204af0f5c4c, type: 2}
   arterialMaterial: {fileID: 2100000, guid: 1027f2e98e242e4489264480e7a485dc, type: 2}
   localMaterial: {fileID: 2100000, guid: 541cd64345dffa5468e833c76f19bbee, type: 2}
+  _dirtTrackWidthMeters: 4.5
+  _dirtTrackMaxGradeDegrees: 16
+  _dirtTrackMaterial: {fileID: 2100000, guid: b56ca686e9fd45c0bb79a2eb862b2f53, type: 2}
   curveMaterial: {fileID: 2100000, guid: a2b47bf5d2ca12d4899517392351e749, type: 2}
   junctionMaterial: {fileID: 0}
   spawnJunctionFills: 1
@@ -146,6 +149,7 @@ MonoBehaviour:
   roadLayoutSource: 0
   editorPreviewWorldSeed: 0
   highwayWidth: 12
+  enablePartialCityGrading: 1
   arterialWidth: 10
   localWidth: 10
   mapMagicSplineWidthMeters: 8

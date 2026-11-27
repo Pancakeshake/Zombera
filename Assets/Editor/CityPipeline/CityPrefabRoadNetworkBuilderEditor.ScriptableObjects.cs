@@ -41,8 +41,8 @@ namespace Zombera.Editor
         private static readonly Dictionary<string, string> SoDescriptions = new()
         {
             ["layoutAsset"] =
-                "Defines the procedurally generated street grid — city size, block dimensions, "
-                + "street spacing, arterial ring placement, and highway exit count.",
+                "Defines city size, block spacing, highway exits, and the choice between "
+                + "ring-free neighborhoods and the legacy arterial-ring grid.",
             ["roadNetworkSettings"] =
                 "Road infrastructure — lane widths, surface materials, junction connectors, terrain "
                 + "flattening, footpaths, street lamps, pathfinding, and junction markings.",

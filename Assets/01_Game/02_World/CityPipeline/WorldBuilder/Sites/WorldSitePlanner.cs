@@ -67,6 +67,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             {
                 Sites = cities,
                 OrderedTypes = orderedTypes,
+                AdditionalCityCount = quota.AdditionalCities,
+                PrimaryCityCount = quota.Metropolis + quota.City - quota.AdditionalCities,
+                CoastDistanceAt = settings.PreferCoastalCitySites && args.TerrainQuery is WorldTerrainQueryService terrain
+                    ? terrain.BuildSiteCoastDistance(args.Session, seaLevel)
+                    : null,
                 Bounds = bounds,
                 RoadPadMeters = roadPad,
                 FalloffGuardMeters = falloffGuard,
@@ -86,6 +91,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             });
 
             var landmarkTarget = Mathf.Max(1, cityTarget / 3);
+            if (settings.PreferCoastalCitySites)
+                landmarkTarget = Mathf.Min(4, landmarkTarget);
             var landmarks = new List<WorldCitySite>(landmarkTarget);
             var landmarkFootprint = settings.LargestCityFootprintRadiusMeters * 0.5f;
             PlaceSites(new PlaceSitesArgs
@@ -153,6 +160,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 : 120f;
 
             var links = InterCityHighwayPlanner.BuildLinks(args.Cities, roadSettings, args.Session.Seed);
+            var anchors = new InterCityHighwayAnchorSource(
+                args.CityLayout, args.RegionSeed, roadSettings, args.CityRoadSettings, args.WaterFootprint);
             var costField = InterCityHighwayPlanner.BuildCostFieldForLinks(
                 args.Session,
                 args.Profile,
@@ -160,7 +169,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 roadSettings,
                 args.Orogen,
                 args.Cities,
-                links);
+                links,
+                anchors);
             if (costField == null || !costField.IsValid)
                 return false;
 
@@ -168,6 +178,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             ctx = new HighwayImproveContext
             {
                 RoadSettings = roadSettings,
+                Anchors = anchors,
                 CostField = costField,
                 RoadPad = mapSettings.RoadExitClearanceMeters,
                 FalloffGuard = args.Profile.Landforms != null
@@ -311,7 +322,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 ctx.RoadSettings,
                 args.Orogen,
                 args.Cities,
-                links);
+                links,
+                ctx.Anchors);
 
             _diagnostics.Add(new WorldSiteDiagnostic(
                 "highway_reroll_ok",

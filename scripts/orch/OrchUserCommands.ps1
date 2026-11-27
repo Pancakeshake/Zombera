@@ -13,6 +13,7 @@ function Read-OrchWordsFile {
 function Invoke-UserSay {
     param($Parsed, [string] $Root, [string] $Actor)
     Require-OrchActor $Actor
+    Assert-OrchNotAgentActor $Root $Actor 'write user.say'
     $hasWords = $Parsed.Options.ContainsKey('words')
     $hasFile = $Parsed.Options.ContainsKey('wordsfile')
     if ($hasWords -eq $hasFile) { Throw-Orch 3 'usage: exactly one of -Words or -WordsFile is required' }
@@ -161,6 +162,7 @@ function Invoke-UserRecord {
 function Invoke-UserClick {
     param($Parsed, [string] $Root, [string] $Actor)
     Require-OrchActor $Actor
+    Assert-OrchNotAgentActor $Root $Actor 'write user.click'
     if (-not $Parsed.Options.ContainsKey('words')) { Throw-Orch 3 'usage: -Words is required' }
     $words = [string]$Parsed.Options['words']
     $action = Get-OrchOpt $Parsed 'action'

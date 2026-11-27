@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
+using Zombera.World.CityPipeline.WorldBuilder;
 using Zombera.World.CityPipeline.WorldBuilder.Tiles;
 
 namespace Zombera.World
@@ -188,6 +189,10 @@ namespace Zombera.World
             }
 
             if (!useBakedNavMeshCache) return null;
+
+            if (Application.isPlaying && _worldGenerationBackend is WorldBuilderService world &&
+                world.HasRailWalkSurface(expectedBounds))
+                return null;
 
             var path = BuildNavMeshCacheResourcePath(coord, agentTypeId);
             var cached = Resources.Load<NavMeshData>(path);

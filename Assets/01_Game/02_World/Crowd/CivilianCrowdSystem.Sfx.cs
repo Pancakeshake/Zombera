@@ -36,7 +36,7 @@ namespace Zombera.World.Crowd
             }
 
             civilian = new CivilianSnapshot(bound.Id, bound.PersonId, bound.Transform,
-                bound.SpeedMetersPerSecond, bound.Gait, bound.IsFleeing);
+                bound.SpeedMetersPerSecond, bound.Gait, bound.IsFleeing, bound.IsHeld);
             return true;
         }
 
@@ -86,11 +86,13 @@ namespace Zombera.World.Crowd
         private void OnEnable()
         {
             Active = this;
+            TryHookThreatEvents();
         }
 
         private void OnDisable()
         {
             if (Active == this) Active = null;
+            UnhookThreatEvents();
         }
 
         /// <summary>Appends a newly bound body, so its snapshot index follows the simulation's order.</summary>
@@ -112,6 +114,7 @@ namespace Zombera.World.Crowd
             bound.SpeedMetersPerSecond = civilian.SpeedMetersPerSecond;
             bound.Gait = civilian.Gait;
             bound.IsFleeing = civilian.IsFleeing;
+            bound.IsHeld = civilian.IsHeld;
         }
     }
 }

@@ -168,18 +168,30 @@ def gate_row(row, out):
     fails = []
     status = r.get("status")
     lo, hi = int(row["target_tris_min"]), int(row["target_tris_max"])
-    tris = r.get("tris", {}).get("final") if isinstance(r.get("tris"), dict) else None
+    _td = r.get("tris") if isinstance(r.get("tris"), dict) else {}
+    tris = _td.get("exported") or _td.get("final")
     if tris is None:
         tris = r.get("final_tris")
     if status in ("ERROR", "REFUSED") or r.get("failed_stage"):
         stage = r.get("failed_stage")
         fails.append(("stage:%s %s" % (stage, r.get("stage_error", ""))) if stage
                      else "bake %s: %s" % (status, (r.get("error") or r.get("reason") or "")[:120]))
+        if stage == "07_export":
+            try:
+                _st = json.load(open(os.path.join(out, "stages", "07_export.json"),
+                                     encoding="utf-8"))
+                _rt = _st.get("roundtrip") or {}
+                if _rt.get("tris"):
+                    tris = int(_rt["tris"])
+            except Exception:
+                pass
+        tri = r.get("triage") or {}
         return {"pass": False, "fails": fails, "quality_fails": fails,
                 "warn": [], "tris": tris, "over_budget_1_3": False,
                 "failed_stage": stage,
                 "no_hit": (r.get("bake") or {}).get("no_hit", {}).get("share"),
                 "strategy": r.get("strategy"), "status": status,
+                "triage_status": tri.get("budget_status"), "triage": tri,
                 "gates": {"visible": (g.get("visible") or {})}}
     warn = []
     over_1_3 = False
@@ -192,10 +204,14 @@ def gate_row(row, out):
         warn.append("over_budget_%d" % int(round(100.0 * (tris / float(hi) - 1.0))))
     elif tris < lo:
         warn.append("tris=%s < %d (warning)" % (tris, lo))
+    # For the triage reduce the triage's own whole-prop depth/silhouette gate is
+    # the geometry/budget check; the flow-5 quality gates (visible/tile,
+    # luminance, black, no_hit, cutout) and the export/pivot checks still apply.
+    is_tri = bool((r.get("triage") or {}).get("budget_status"))
     if r.get("strategy") in ("proxy", "decimate_joined"):
         if not g.get("proxy_distance", {}).get("pass", False):
             fails.append("proxy_distance")
-    else:
+    elif not is_tri:
         if not g.get("max_distance", {}).get("pass", False):
             fails.append("max_distance")
         if "budget_spike" in g and not g["budget_spike"].get("pass", False):
@@ -217,9 +233,9 @@ def gate_row(row, out):
     # new final gate: the accepted v16 bakery already has a known silhouette
     # outside failure (BAKERY-FINAL), so they only steer decimate vs proxy.
     quality_extra = []
-    if "silhouette" in g and not g["silhouette"].get("pass", False):
+    if not is_tri and "silhouette" in g and not g["silhouette"].get("pass", False):
         quality_extra.append("silhouette")
-    if "silhouette_iou" in g and not g["silhouette_iou"].get("pass", False):
+    if not is_tri and "silhouette_iou" in g and not g["silhouette_iou"].get("pass", False):
         quality_extra.append("silhouette_iou")
     gate_error = ""
     for _name, _gg in g.items():
@@ -250,12 +266,14 @@ def gate_row(row, out):
     nhs = no_hit.get("share", 1.0)
     if nhs is None or float(nhs) > 0.10:
         fails.append("no_hit=%.3f" % (nhs if nhs is not None else -1))
-    # bbox max(2%, 2 mm) per axis and pivot z, from the exported round-trip
+    # bbox max(2%, 2 mm) per axis and pivot z, from the exported round-trip.
+    # The triage low's shape is judged by the triage whole-prop gate; the bbox is
+    # not one of the flow-5 quality gates listed for this strategy.
     try:
         real = json.loads(row["real_bbox_m"])
         bbox = r.get("bbox_m") or {}
         got = bbox.get("size") or (r.get("imported_bbox_m") or {}).get("size")
-        if got:
+        if got and not (r.get("triage") or {}).get("budget_status"):
             for a, b in zip(got, real):
                 if abs(a - b) > max(0.02 * max(1e-6, b), 0.002):
                     fails.append("bbox")
@@ -268,11 +286,20 @@ def gate_row(row, out):
     lum_views = (g.get("luminance") or {}).get("views") or {}
     dls = [v.get("delta_L") for v in lum_views.values() if v.get("delta_L") is not None]
     budget = r.get("budget") or {}
+    tri = r.get("triage") or {}
+    tri_status = tri.get("budget_status")
+    if tri_status:
+        # The triage budget rule replaces the generic 1.3x label; quality gates
+        # still fail the prop whatever the budget says.
+        fails = [f for f in fails
+                 if not (f.startswith("over_budget") or f == "budget_unreachable")]
+        quality_fails = [f for f in fails if _is_quality(f)] + quality_extra
     quality_fails = [f for f in fails if _is_quality(f)] + quality_extra
     tex = r.get("texture") or {}
     return {"pass": not fails and not gate_error, "fails": fails,
             "gate_error": gate_error,
             "quality_fails": quality_fails,
+            "triage_status": tri_status, "triage": tri,
             "texture_upsized": bool(tex.get("upsized")),
             "texture_sizes": [a.get("size") for a in (tex.get("attempts") or [])],
             "warn": warn, "tris": tris, "no_hit": nhs, "status": status,
@@ -418,6 +445,9 @@ def main():
     ap.add_argument("--progress", default=os.path.join(PILOT, "convert-progress.json"))
     ap.add_argument("--accepted", default=None,
                     help="JSON mapping stem -> architect acceptance reason")
+    ap.add_argument("--reduce", choices=("decimate", "triage"), default="decimate",
+                    help="reduce strategy: the existing decimate/proxy order "
+                         "(default) or the triage inspect/action reduce")
     ap.add_argument("--no-fallback", action="store_true",
                     help="smoke mode: do not try proxy after a failed decimate")
     args = ap.parse_args()
@@ -500,7 +530,14 @@ def main():
                       round(secs, 1), v.get("fails"), v.get("warn"), flush=True)
                 return v
 
-            if first == "proxy":
+            if args.reduce == "triage":
+                tri = run_one("triage")
+                # Only a triage result that cannot meet the budget may fall
+                # back to the flow-5 proxy route (the bakery case).
+                if (tri.get("triage_status") == "budget_unreachable"
+                        and not args.no_fallback):
+                    run_one("proxy")
+            elif first == "proxy":
                 run_one("proxy")
             elif first == "decimate_joined":
                 run_one("decimate_joined")
@@ -516,19 +553,38 @@ def main():
                     if dec.get("over_budget_1_3"):
                         run_one("decimate_joined")
                     run_one("proxy")
-            candidates = [k for k in ("decimate", "decimate_joined", "proxy")
-                          if k in runs]
-            def _choice_key(k):
-                v = runs[k]
-                return (len(v.get("quality_fails") or []),
-                        1 if v.get("over_budget_1_3") else 0,
-                        {"decimate": 0, "decimate_joined": 1, "proxy": 2}[k])
-            chosen = min(candidates, key=_choice_key) if candidates else first
+            if args.reduce == "triage":
+                chosen = "proxy" if "proxy" in runs else "triage"
+            else:
+                candidates = [k for k in ("decimate", "decimate_joined", "proxy")
+                              if k in runs]
+                def _choice_key(k):
+                    v = runs[k]
+                    return (len(v.get("quality_fails") or []),
+                            1 if v.get("over_budget_1_3") else 0,
+                            {"decimate": 0, "decimate_joined": 1, "proxy": 2}[k])
+                chosen = min(candidates, key=_choice_key) if candidates else first
             work = os.path.join(args.work_root, stem, chosen)
             verdict = runs[chosen]
+            tri_status = verdict.get("triage_status") if chosen == "triage" else None
+            if tri_status == "PASS":
+                verdict["pass"] = not verdict.get("quality_fails")
+            elif tri_status == "PASS_stretch":
+                verdict["pass"] = not verdict.get("quality_fails")
+            elif tri_status == "REVIEW":
+                verdict["pass"] = False
+                verdict["quarantine_reason"] = "REVIEW: budget gate fail, <=1.3x mesh kept"
+                if "REVIEW" not in verdict["fails"]:
+                    verdict["fails"].append("REVIEW")
+            elif tri_status == "budget_unreachable":
+                verdict["pass"] = False
+                verdict["budget_unreachable"] = True
+                verdict["quarantine_reason"] = "budget_unreachable"
+                if "budget_unreachable" not in verdict["fails"]:
+                    verdict["fails"].append("budget_unreachable")
             # Far over 1.3x and still the better result: a budget question for
             # the user, not a bake bug.  Keep the decimate and quarantine it.
-            if chosen in ("decimate", "decimate_joined") and verdict.get("over_budget_1_3"):
+            elif chosen in ("decimate", "decimate_joined") and verdict.get("over_budget_1_3"):
                 verdict["budget_unreachable"] = True
                 verdict["quarantine_reason"] = "budget_unreachable"
                 if "budget_unreachable" not in verdict["fails"]:
@@ -536,7 +592,8 @@ def main():
                 verdict["pass"] = False
             accept_reason = accepted.get(stem)
             gate_error = verdict.get("gate_error") or ""
-            if accept_reason and not verdict.get("pass") and not gate_error:
+            if (accept_reason and not verdict.get("pass") and not gate_error
+                    and tri_status not in ("REVIEW", "budget_unreachable")):
                 verdict["accepted"] = True
                 verdict["accept_reason"] = accept_reason
                 verdict["pass"] = True
@@ -547,13 +604,27 @@ def main():
                 verdict["quarantine_reason"] = "gate_error: %s" % gate_error
                 if "gate_error" not in verdict["fails"]:
                     verdict["fails"].append("gate_error: %s" % gate_error)
-            decision = ("ERROR" if gate_error
-                        else "PASS_accepted" if verdict.get("accepted")
-                        else "BUDGET_UNREACHABLE" if verdict.get("budget_unreachable")
-                        else "PASS" if verdict.get("pass") else "FAIL")
+            if gate_error:
+                decision = "ERROR"
+            elif tri_status in ("PASS", "PASS_stretch", "REVIEW"):
+                decision = "FAIL" if verdict.get("quality_fails") else tri_status
+            elif tri_status == "budget_unreachable":
+                decision = ("FAIL" if verdict.get("quality_fails")
+                            else "budget_unreachable")
+            elif verdict.get("accepted"):
+                decision = "PASS_accepted"
+            elif verdict.get("budget_unreachable"):
+                decision = "BUDGET_UNREACHABLE"
+            elif verdict.get("quality_fails"):
+                decision = "FAIL"
+            else:
+                decision = "PASS" if verdict.get("pass") else "FAIL"
             write_stage(work, "09_decision", {
                 "stage": "09_decision", "status": decision,
-                "strategy": chosen, "tris": verdict.get("tris"),
+                "strategy": chosen, "reduce": args.reduce,
+                "triage": verdict.get("triage"),
+                "triage_status": tri_status,
+                "tris": verdict.get("tris"),
                 "budget_max": int(row["target_tris_max"]),
                 "texture_upsized": bool(verdict.get("texture_upsized")),
                 "texture_sizes": verdict.get("texture_sizes") or [],
@@ -565,10 +636,21 @@ def main():
                 "accept_reason": verdict.get("accept_reason"),
                 "runs": {k: {"pass": v.get("pass"), "fails": v.get("fails"),
                              "quality_fails": v.get("quality_fails"),
+                             "triage_status": v.get("triage_status"),
                              "tris": v.get("tris"), "seconds": v.get("seconds"),
                              "failed_stage": v.get("failed_stage")}
                          for k, v in runs.items()},
             })
+            # The sheet's header must show the 09 verdict, not the bake's raw
+            # gate list; the 09 exists only now, so regenerate the sheet.
+            try:
+                subprocess.run(
+                    [sys.executable,
+                     os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                  "make_sheet.py"), "--dir", work],
+                    capture_output=True, text=True, timeout=180)
+            except Exception as exc:
+                verdict.setdefault("warn", []).append("sheet: %s" % exc)
             # Preview after the decision is written; it can never block it.
             try:
                 prev = run_preview(work, stem)
@@ -582,11 +664,13 @@ def main():
             dst = stage_prop(row, work, chosen, verdict, args.stage, args.source_root)
             write_stage(work, "10_stage", {
                 "stage": "10_stage", "status": decision, "dest": dst,
+                "reduce": args.reduce, "triage_status": tri_status,
                 "texture_upsized": bool(verdict.get("texture_upsized")),
                 "texture_sizes": verdict.get("texture_sizes") or [],
                 "quarantine_reason": verdict.get("quarantine_reason")})
             summary = {k: {"pass": v["pass"], "fails": v["fails"],
                            "quality_fails": v.get("quality_fails"),
+                           "triage_status": v.get("triage_status"),
                            "warn": v.get("warn"),
                            "tris": v.get("tris"), "seconds": v.get("seconds"),
                            "rc": v.get("rc"),
@@ -599,6 +683,9 @@ def main():
                 progress[stem].update({"state": "done", "pass": verdict["pass"],
                                        "strategy": chosen, "seconds": round(seconds, 1),
                                        "finished": time.time(),
+                                       "status": decision, "reduce": args.reduce,
+                                       "triage": verdict.get("triage"),
+                                       "triage_status": tri_status,
                                        "fails": verdict.get("fails", []), "dest": dst,
                                        "work": work, "tris": verdict.get("tris"),
                                        "warn": verdict.get("warn"),

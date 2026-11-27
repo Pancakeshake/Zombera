@@ -4,6 +4,30 @@ using UnityEngine;
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
     /// <summary>
+    ///     Field-only routing data that does not depend on a request's pad core, goal or guide. The relief field is
+    ///     a 5x5 local height spread over the whole map and is the dominant cost of building a route context, so a
+    ///     batch of routes over one unchanged field shares it instead of rebuilding it per route. Both arrays are
+    ///     read-only to the router.
+    ///     <para>
+    ///     The holder starts empty and is built by the first route context that needs it, so a profile that never
+    ///     attempts a route pays nothing. A holder is scoped to one solve: every request that receives it must use
+    ///     the same field, water ceiling, map boundary and relief limit.
+    ///     </para>
+    /// </summary>
+    public sealed class RiverRouteShared
+    {
+        public float[] ReliefMeters { get; private set; }
+        public bool[] Barrier { get; private set; }
+        public bool IsBuilt => ReliefMeters != null;
+
+        internal void Set(float[] reliefMeters, bool[] barrier)
+        {
+            ReliefMeters = reliefMeters;
+            Barrier = barrier;
+        }
+    }
+
+    /// <summary>
     ///     Everything the whole-course river router needs: the ground it routes over, the two hard exclusions, the
     ///     authored course it should preserve where it can, and the widths whose swept trench must clear them.
     /// </summary>
@@ -52,6 +76,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// <summary>Per-edge ocean/mountain kinds, so a mountain map edge is a hard wall rather than a coast.</summary>
         public readonly WorldMapBoundaryLayout Boundary;
 
+        public readonly Rect? MouthBounds;
+        public readonly Rect? RequiredTransitBounds;
+        public readonly float? LateralPenaltyOverride;
+        public readonly float? UphillPenaltyOverride;
+
+        /// <summary>
+        ///     Optional precomputed field-only routing data. A batch of routes over the same field, ceiling and
+        ///     boundary can share these instead of rebuilding the 5x5 relief field and the barrier mask per route.
+        /// </summary>
+        public readonly RiverRouteShared Shared;
+
         public RiverRouteRequest(
             LandformField field,
             HydrologyProfile profile,
@@ -64,7 +99,54 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float seaLevelWorldY,
             float waterCeilingWorldY,
             WorldMapBoundaryLayout boundary,
-            float minMouthDepthMeters = 0f)
+            float minMouthDepthMeters = 0f,
+            RiverRouteShared shared = null)
+            : this(field, profile, oceanMask, padCore, padApron, authoredCourse, wetHalfWidthMeters,
+                bankShoulderMeters, seaLevelWorldY, waterCeilingWorldY, boundary, minMouthDepthMeters,
+                null, null, null, null, shared)
+        {
+        }
+
+        public RiverRouteRequest(
+            LandformField field,
+            HydrologyProfile profile,
+            bool[] oceanMask,
+            bool[] padCore,
+            bool[] padApron,
+            Vector2[] authoredCourse,
+            float wetHalfWidthMeters,
+            float bankShoulderMeters,
+            float seaLevelWorldY,
+            float waterCeilingWorldY,
+            WorldMapBoundaryLayout boundary,
+            float minMouthDepthMeters,
+            Rect? mouthBounds,
+            Rect? requiredTransitBounds = null,
+            float? lateralPenaltyOverride = null)
+            : this(field, profile, oceanMask, padCore, padApron, authoredCourse, wetHalfWidthMeters,
+                bankShoulderMeters, seaLevelWorldY, waterCeilingWorldY, boundary, minMouthDepthMeters,
+                mouthBounds, requiredTransitBounds, lateralPenaltyOverride, null)
+        {
+        }
+
+        public RiverRouteRequest(
+            LandformField field,
+            HydrologyProfile profile,
+            bool[] oceanMask,
+            bool[] padCore,
+            bool[] padApron,
+            Vector2[] authoredCourse,
+            float wetHalfWidthMeters,
+            float bankShoulderMeters,
+            float seaLevelWorldY,
+            float waterCeilingWorldY,
+            WorldMapBoundaryLayout boundary,
+            float minMouthDepthMeters,
+            Rect? mouthBounds,
+            Rect? requiredTransitBounds,
+            float? lateralPenaltyOverride,
+            float? uphillPenaltyOverride,
+            RiverRouteShared shared = null)
         {
             Field = field;
             Profile = profile;
@@ -78,6 +160,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             WaterCeilingWorldY = waterCeilingWorldY;
             Boundary = boundary;
             MinMouthDepthMeters = Mathf.Max(0f, minMouthDepthMeters);
+            MouthBounds = mouthBounds;
+            RequiredTransitBounds = requiredTransitBounds;
+            LateralPenaltyOverride = lateralPenaltyOverride.HasValue
+                ? Mathf.Max(0f, lateralPenaltyOverride.Value)
+                : null;
+            UphillPenaltyOverride = uphillPenaltyOverride.HasValue
+                ? Mathf.Max(0f, uphillPenaltyOverride.Value)
+                : null;
+            Shared = shared;
         }
 
         /// <summary>Radius the swept trench occupies around any control, in metres.</summary>

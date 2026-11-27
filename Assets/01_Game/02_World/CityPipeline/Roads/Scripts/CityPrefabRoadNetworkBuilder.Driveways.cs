@@ -146,7 +146,7 @@ namespace Zombera.World.Roads
                     if (!building.HasValue || !building.Value.HasDoor)
                         continue;
 
-                    if (!TryResolveStreetPointForLot(lotRect, building.Value.DoorXZ, out var streetPoint))
+                    if (!TryResolveStreetPointForLot(lot, lotRect, building.Value.DoorXZ, out var streetPoint))
                         continue;
 
                     requests.Add(new LotDrivewayRequest(
@@ -160,7 +160,21 @@ namespace Zombera.World.Roads
             return requests;
         }
 
-        private static bool TryResolveStreetPointForLot(Rect lotRect, Vector2 doorXZ, out Vector2 streetPoint)
+        private static bool TryResolveStreetPointForLot(Transform lot, Rect lotRect, Vector2 doorXZ, out Vector2 streetPoint)
+        {
+            var facing = lot.GetComponent<CityLotFacingMarker>();
+            if (facing != null && facing.TryGetResidentialFrontage(out var frontage))
+            {
+                var span = frontage.End - frontage.Start;
+                var station = Mathf.Clamp01(Vector2.Dot(doorXZ - frontage.Start, span) / span.sqrMagnitude);
+                streetPoint = frontage.Start + span * station;
+                return true;
+            }
+
+            return TryResolveRectStreetPoint(lotRect, doorXZ, out streetPoint);
+        }
+
+        private static bool TryResolveRectStreetPoint(Rect lotRect, Vector2 doorXZ, out Vector2 streetPoint)
         {
             streetPoint = default;
             var center = lotRect.center;

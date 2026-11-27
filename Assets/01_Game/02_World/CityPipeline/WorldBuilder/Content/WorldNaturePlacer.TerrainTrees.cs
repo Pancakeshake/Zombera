@@ -70,6 +70,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             _prototypeIndexByPrefabId[terrain] = byInstanceId;
         }
 
+        /// <summary>A Terrain tree's scale then yaw (radians); shared with the offline PlaceWildernessNature replay.</summary>
+        public static void DrawTerrainTreeTransform(Vector2 scaleRange, DeterministicRng rng, out float scale, out float yawRad)
+        {
+            var scaleMin = scaleRange.x > 0f ? scaleRange.x : 0.85f;
+            var scaleMax = scaleRange.y > scaleMin ? scaleRange.y : scaleMin + 0.3f;
+            scale = Mathf.Lerp(scaleMin, scaleMax, rng.NextFloat01());
+            yawRad = rng.NextFloat01() * Mathf.PI * 2f;
+        }
+
         private bool TryBufferTerrainTree(
             WorldNatureEntry entry,
             WorldTerrainSample sample,
@@ -83,10 +92,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (!TryWorldToTreeNormalized(terrain, sample, out var normalized))
                 return false;
 
-            var scaleMin = entry.ScaleRange.x > 0f ? entry.ScaleRange.x : 0.85f;
-            var scaleMax = entry.ScaleRange.y > scaleMin ? entry.ScaleRange.y : scaleMin + 0.3f;
-            var scale = Mathf.Lerp(scaleMin, scaleMax, rng.NextFloat01());
-            var yawRad = rng.NextFloat01() * Mathf.PI * 2f;
+            DrawTerrainTreeTransform(entry.ScaleRange, rng, out var scale, out var yawRad);
 
             if (!_pendingTrees.TryGetValue(terrain, out var list))
             {

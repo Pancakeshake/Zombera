@@ -37,6 +37,8 @@ namespace Zombera.World.City
             public float MinDistanceToWaterMeters;
             public float MaxReclaimDepthMeters;
             public bool RequireWaterGate;
+            public CityPartialLotGrading PartialGrading;
+            public RegionalBusReservations BusReservations;
         }
 
         internal struct SingleLotArgs
@@ -55,6 +57,7 @@ namespace Zombera.World.City
             public IGeneratedBuildingStateSink StateSink;
             /// <summary>Carries <c>sizeChoiceCount</c> - see TryPlaceSingleLot.</summary>
             public CityNamedAreaBuildingLayoutSettings Settings;
+            public CityPartialLotGrading PartialGrading;
         }
 
         private readonly struct DistrictLotPlacementContext
@@ -70,6 +73,7 @@ namespace Zombera.World.City
             ///     lot AABB — buildings must fit the polygon, not just its bounds.
             /// </summary>
             public readonly IReadOnlyList<Vector2> Polygon;
+            public readonly CityPartialLotGrading PartialGrading;
 
             public DistrictLotPlacementContext(
                 Rect lotRect,
@@ -77,7 +81,8 @@ namespace Zombera.World.City
                 float groundY,
                 float setback,
                 BlockFace streetFace,
-                IReadOnlyList<Vector2> polygon)
+                IReadOnlyList<Vector2> polygon,
+                CityPartialLotGrading partialGrading = null)
             {
                 LotRect = lotRect;
                 BlockBounds = blockBounds;
@@ -85,6 +90,7 @@ namespace Zombera.World.City
                 Setback = setback;
                 StreetFace = streetFace;
                 Polygon = polygon;
+                PartialGrading = partialGrading;
             }
         }
 
@@ -145,6 +151,10 @@ namespace Zombera.World.City
         {
             if (lotTransform == null) return new Rect(0, 0, 0, 0);
 
+            var facing = lotTransform.GetComponent<CityLotFacingMarker>();
+            if (facing != null && facing.TryGetFrontageBuildableBounds(out var buildable))
+                return buildable;
+
             var mf = lotTransform.GetComponent<MeshFilter>();
             if (mf == null || mf.sharedMesh == null) return new Rect(0, 0, 0, 0);
 
@@ -171,7 +181,7 @@ namespace Zombera.World.City
         ///     The clipped (corner/curved) lot mesh stores its polygon verts directly
         ///     in world coordinates, so this returns the exact fenced lot shape.
         /// </summary>
-        private static List<Vector2> ExtractLotPolygonWorld(Transform lotTransform)
+        internal static List<Vector2> ExtractLotPolygonWorld(Transform lotTransform)
         {
             if (lotTransform == null) return null;
 
@@ -179,7 +189,7 @@ namespace Zombera.World.City
             if (mf == null || mf.sharedMesh == null) return null;
 
             var verts = mf.sharedMesh.vertices;
-            if (verts == null || verts.Length < 4) return null;
+            if (verts == null || verts.Length < 3) return null;
 
             var pos = lotTransform.position;
             var polygon = new List<Vector2>(verts.Length);
@@ -316,7 +326,7 @@ namespace Zombera.World.City
 
             var lotContext = new DistrictLotPlacementContext(
                 lotRect, a.BlockBounds, a.GroundY, a.Setback, streetFace,
-                ExtractLotPolygonWorld(a.LotTransform));
+                ExtractLotPolygonWorld(a.LotTransform), a.PartialGrading);
 
             var order = BuildCandidateOrder(a);
             for (var step = 0; step < order.Length; step++)

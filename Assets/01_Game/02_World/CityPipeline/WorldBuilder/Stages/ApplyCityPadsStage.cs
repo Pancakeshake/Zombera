@@ -11,7 +11,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
     ///     Reasserts city-footprint+margin flat cores after highways without mutating hydrology, then bakes terrains.
     ///     Blend aprons come from ReserveCityPads + erosion; this stage only re-flats cores.
     /// </summary>
-    public sealed class ApplyCityPadsStage : WorldBuildStageBase
+    public sealed partial class ApplyCityPadsStage : WorldBuildStageBase
     {
         private readonly List<WorldTileCoord> _tiles = new(64);
         private readonly List<CityFlattenPad> _pads = new(16);
@@ -41,6 +41,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // Select City Sites stopped rerolling them, so a pad can still be sitting at a pre-relocation
             // centre that is not under its city any more.
             ReconcilePadsWithSites(context, landforms);
+            PartialCityGrading.ConfigureAndBlend(landforms, context.Artifacts.Sites.CitySites, _pads,
+                context.Profile?.RoadNetworkSettings, context.Artifacts.Hydrology,
+                context.Profile?.Landforms?.CityPadHeightCut ?? false);
 
             var wallSw = Stopwatch.StartNew();
             long padApplyMs = 0, highwayCarveMs = 0, bakeMs = 0;
@@ -54,6 +57,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
             // Hydrology is authoritative. Pad terrain writes already skip water cells;
             // this stage must never clear a selected river or lake to make a pad fit.
+            var terrainBounds = new List<Rect>();
+            ShelteredBeachGrading.Apply(landforms, context.Artifacts.Hydrology, context.Profile?.Landforms,
+                context.Profile?.Hydrology?.SeaLevelWorldY ?? 0f, _pads, context.Artifacts.Roads?.Roads, terrainBounds);
+            MountainPassFlankSmoothing.Apply(landforms, context.Artifacts.Orogen, context.Artifacts.Hydrology,
+                context.Profile?.Landforms, _pads, context.Artifacts.Roads?.Roads, terrainBounds);
 
             PatchBuildabilityUnderPads(
                 context.Artifacts.Biomes,
@@ -64,7 +72,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var catalog = context.WorldBuilder?.TileCatalog;
             if (catalog != null && landforms != null && context.Profile?.TerrainGrid != null)
             {
-                bakeMs = BakePadTiles(context, catalog, landforms);
+                bakeMs = BakePadTiles(context, catalog, landforms, terrainBounds);
                 yield return null;
             }
 
@@ -132,12 +140,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             out long highwayCarveMs,
             out CityPadSiteSync.Result padSync)
         {
-            var seaLevel = context.Profile?.Hydrology != null
-                ? context.Profile.Hydrology.SeaLevelWorldY
-                : 0f;
-            var clearance = context.Profile?.Hydrology != null
-                ? context.Profile.Hydrology.CityPadWaterClearanceMeters
-                : 0f;
             var maxReclaimDepth = CityPadReclaimPolicy.MaxReclaimDepthMeters(context.Profile?.Landforms);
 
             context.Cancellation.ThrowIfRequested();
@@ -145,22 +147,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             highwayCarveMs = CarveHighwayApproaches(context, landforms, maxReclaimDepth);
 
             context.Progress?.Report(Descriptor.Id, 0.55f, "Reasserting flat cores");
-            var phaseSw = Stopwatch.StartNew();
-            // Repair only. This stage re-flattens pads that the carve, the highway carve and the waterfront
-            // raise have already been shaped around, so it must NOT redefine their apron: going through the
-            // full blend here re-noised the escarpment and re-ran talus relaxation on pads whose shape was
-            // decided at ReserveCityPads, which compounds rather than converges (measured: a second full
-            // stamp moved 151 341 cells by up to 32.1 m on an unchanged field).
-            CityPadCoreUtility.StampCoresWithBlendRepaired(
-                landforms,
-                _pads,
-                context.Profile?.Landforms,
-                context.Artifacts.Hydrology,
-                seaLevel,
-                clearance);
+            // Repair only: nothing is stamped here. The lots' own footprints are levelled downstream;
+            // the street beds follow the natural ground within their grade limit.
             padSync = CityPadSiteSync.SyncSitePadHeights(context.Artifacts.Sites, _pads);
             context.Artifacts.SetCityPads(new List<CityFlattenPad>(_pads));
-            padApplyMs = phaseSw.ElapsedMilliseconds;
+            padApplyMs = 0;
             LogPadDiagnostics(
                 _pads,
                 context.Artifacts?.Sites,
@@ -294,11 +285,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
         private long BakePadTiles(
             WorldBuildContext context,
             WorldTileCatalog catalog,
-            LandformField landforms)
+            LandformField landforms,
+            List<Rect> terrainBounds)
         {
             if (_pads.Count > 0)
             {
                 CollectPadOuterBounds(_pads, _padOuterBounds, relaxReachMeters: 0f);
+                _padOuterBounds.AddRange(terrainBounds);
                 WorldBuildScopeUtility.CollectTilesOverlappingRects(
                     _padOuterBounds, context.Session, _tiles);
             }
@@ -412,82 +405,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     $"capExceeded={pad.DiagnosticsExceedsContinuityCap} " +
                     $"padY={pad.TargetHeightWorldY:F1} plateau={pad.PlateauBoundsXZ}");
             }
-        }
-
-        private static void PatchBuildabilityUnderPads(
-            BiomeField biomes,
-            LandformField landforms,
-            HydrologyPlan hydrology,
-            IReadOnlyList<CityFlattenPad> pads)
-        {
-            if (biomes == null || landforms == null || pads == null || pads.Count == 0)
-                return;
-            if (biomes.Width != landforms.Width || biomes.Height != landforms.Height)
-                return;
-
-            for (var p = 0; p < pads.Count; p++)
-            {
-                if (pads[p] == null)
-                    continue;
-                PatchSinglePadBuildability(biomes, landforms, hydrology, pads[p]);
-            }
-        }
-
-        private static void PatchSinglePadBuildability(
-            BiomeField biomes,
-            LandformField landforms,
-            HydrologyPlan hydrology,
-            CityFlattenPad pad)
-        {
-            if (!TryResolvePadCellRange(landforms, pad.PlateauBoundsXZ, out var x0, out var x1, out var z0, out var z1))
-                return;
-
-            var plateau = pad.PlateauBoundsXZ;
-            for (var z = z0; z <= z1; z++)
-            {
-                for (var x = x0; x <= x1; x++)
-                {
-                    if (!IsCellInsidePlateau(landforms, plateau, x, z))
-                        continue;
-                    if (IsHydrologyBlocked(hydrology, x, z))
-                        continue;
-
-                    var i = landforms.Index(x, z);
-                    biomes.NoBuild[i] = false;
-                    biomes.Buildability[i] = Mathf.Max(
-                        biomes.Buildability[i],
-                        CityPadReclaimPolicy.ReclaimedBuildabilityFloor);
-                }
-            }
-        }
-
-        private static bool TryResolvePadCellRange(
-            LandformField landforms,
-            Rect plateau,
-            out int x0,
-            out int x1,
-            out int z0,
-            out int z1)
-        {
-            x0 = Mathf.Max(0, Mathf.FloorToInt((plateau.xMin - landforms.OriginXZ.x) / landforms.CellSize));
-            x1 = Mathf.Min(landforms.Width - 1, Mathf.CeilToInt((plateau.xMax - landforms.OriginXZ.x) / landforms.CellSize));
-            z0 = Mathf.Max(0, Mathf.FloorToInt((plateau.yMin - landforms.OriginXZ.y) / landforms.CellSize));
-            z1 = Mathf.Min(landforms.Height - 1, Mathf.CeilToInt((plateau.yMax - landforms.OriginXZ.y) / landforms.CellSize));
-            return x0 <= x1 && z0 <= z1;
-        }
-
-        private static bool IsCellInsidePlateau(LandformField landforms, Rect plateau, int x, int z)
-        {
-            var center = landforms.CellCenterXZ(x, z);
-            return center.x >= plateau.xMin && center.x <= plateau.xMax &&
-                   center.y >= plateau.yMin && center.y <= plateau.yMax;
-        }
-
-        private static bool IsHydrologyBlocked(HydrologyPlan hydrology, int x, int z)
-        {
-            if (hydrology == null || x >= hydrology.Width || z >= hydrology.Height)
-                return false;
-            return hydrology.WaterClass[hydrology.Index(x, z)] != WorldWaterClass.None;
         }
 
         private static void CollectPadOuterBounds(

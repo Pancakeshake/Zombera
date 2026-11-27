@@ -176,6 +176,32 @@ namespace Zombera.Crafting
             return false;
         }
 
+        internal bool TrySalvageInstance(long instanceId, SalvageYield[] yields, int lineCount)
+        {
+            var journal = new ItemTransactionJournal();
+            foreach (var store in _stores.Stores)
+                journal.Snapshot(store);
+
+            var committed = false;
+            try
+            {
+                if (!TryTakeInstance(instanceId, 1, out _))
+                    return false;
+
+                for (var i = 0; i < lineCount; i++)
+                    if (yields[i].Qty > 0 && !TryAdd(yields[i].DefId, yields[i].Qty, 1))
+                        return false;
+
+                committed = true;
+                return true;
+            }
+            finally
+            {
+                if (!committed)
+                    journal.Rewind();
+            }
+        }
+
         public bool TrySetCondition(long instanceId, float condition, float maxCondition)
         {
             if (instanceId <= 0L)

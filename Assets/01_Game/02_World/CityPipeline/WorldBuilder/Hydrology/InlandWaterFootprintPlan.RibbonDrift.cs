@@ -43,7 +43,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (!feature.IsRiver)
                     continue;
 
-                if (!TrySampleRenderedRibbon(feature, crest, sampler))
+                if (!TrySampleRenderedRibbon(feature, crest, sampler, buildEdges: false))
                     continue;
 
                 inserted += InsertDriftedControls(field, feature, sampler, options);
@@ -81,8 +81,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                 var normal = ResolveRibbonNormal(sampler, i);
                 var clearance = ResolveRibbonClearance(feature, sampler, i, options);
-                var surfaceY = ResolveControlSurfaceY(feature, sampler, i, center.y);
-                var crossingTarget = surfaceY - clearance + options.BankHeightToleranceMeters;
+                var surfaceY = center.y;
+                var crossingTarget = surfaceY;
                 var halfWidth = sampler.HalfWidthMeters(i);
                 var reach = Mathf.Max(halfWidth * 2f, halfWidth + options.MaximumBankExtensionMeters);
                 var step = Mathf.Max(0.25f, reach / EdgeValidationSamplesPerSide);
@@ -105,7 +105,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     softLeft = (false, 0f);
                 if (softRight.found && !IsOwnedRibbonCrossing(origin, normal, -1f, softRight))
                     softRight = (false, 0f);
-                PreferNearerSoftBanks(softLeft, softRight, ref left, ref right, options.LateralToleranceMeters);
+                if (InteriorBedMask == null)
+                    PreferNearerSoftBanks(softLeft, softRight, ref left, ref right, options.LateralToleranceMeters);
                 if (!left.found)
                     left = softLeft;
                 if (!right.found)
@@ -120,6 +121,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                 var measuredHalf = (left.distance + right.distance) * 0.5f;
                 if (measuredHalf < MinCredibleBankMeters)
+                    continue;
+
+                // An intentionally concealed edge does not call for new controls. Inserting one also
+                // changes the bed datum after excavation, even when the width floor prevents any repair.
+                if (InteriorBedMask != null &&
+                    measuredHalf + options.LateralToleranceMeters >= ResolveRibbonOpening(feature, sampler, i))
                     continue;
 
                 var bedLevel = surfaceY - clearance;

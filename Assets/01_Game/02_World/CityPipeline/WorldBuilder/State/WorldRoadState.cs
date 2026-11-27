@@ -18,6 +18,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
         public float widthMeters;
         public bool preserveWorldPath;
         public bool curvedMarkers;
+        public bool isRegionalConnector;
+        public bool isDirtTrack;
         public List<Vector2> pointsXZ = new();
     }
 }

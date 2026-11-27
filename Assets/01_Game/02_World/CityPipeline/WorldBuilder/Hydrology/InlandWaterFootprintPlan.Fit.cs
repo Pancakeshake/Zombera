@@ -428,7 +428,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (options.MaximumBankExtensionMeters <= 0f)
                 return;
-            point.TargetWetHalfWidthMeters += options.MaximumBankExtensionMeters;
+            // One step past the rendered ribbon: five passes carved 340 m flat trenches beside 20 m rivers.
+            var limit = point.ResolveRenderedHalfWidth() + options.MaximumBankExtensionMeters;
+            if (point.TargetWetHalfWidthMeters >= limit)
+                return;
+            point.TargetWetHalfWidthMeters = Mathf.Min(point.TargetWetHalfWidthMeters + options.MaximumBankExtensionMeters, limit);
             Report.ExtendedBanks++;
         }
 

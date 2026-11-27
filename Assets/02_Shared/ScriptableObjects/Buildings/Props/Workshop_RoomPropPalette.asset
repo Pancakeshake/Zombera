@@ -220,8 +220,59 @@ MonoBehaviour:
     mountHeight: 0
     frontIsNegativeZ: 0
     enabled: 1
-  requiredRoles: 
-  optionalRoles: Accessory
+  - prefabName: WorkbenchTable_URP Variant
+    sourceFolder: Assets/02_Shared/Prefabs/Props Library/WorkBenches
+    guid: 5141369e6219a61478156ffe94f54427
+    role: 5
+    run: 2.0000000
+    minAlongRun: -1.0168658
+    maxAlongRun: 0.9831342
+    minDepth: -0.3750624
+    maxDepth: 0.3749376
+    protrusion: 0.7500000
+    behindPivot: 0.3750624
+    belowPivot: 0.0011945
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Table02_URP Variant
+    sourceFolder: Assets/02_Shared/Prefabs/Props Library/Tables_0
+    guid: 93b83cce5e9c63542955749069469ac5
+    role: 5
+    run: 1.2420486
+    minAlongRun: -0.6185235
+    maxAlongRun: 0.6235251
+    minDepth: -0.3500001
+    maxDepth: 0.3500001
+    protrusion: 0.7000002
+    behindPivot: 0.3500001
+    belowPivot: 0
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 0
+    enabled: 1
+  - prefabName: Bookcase_112x46x235_Cream
+    sourceFolder: Assets/02_Shared/Prefabs/Props_Per_Room/Hallway
+    guid: 255489ea31fad524baeccb7ba9452172
+    role: 4
+    run: 1.1220051
+    minAlongRun: -0.5610026
+    maxAlongRun: 0.5610025
+    minDepth: -0.23714432
+    maxDepth: 0.22231767
+    protrusion: 0.459462
+    behindPivot: 0.23714432
+    belowPivot: 0.00000011920929
+    wallBacked: 1
+    freestanding: 0
+    mountHeight: 0
+    frontIsNegativeZ: 1
+    enabled: 1
+  requiredRoles: Counter
+  optionalRoles: Storage
   seatRole: 
   seatAnchorRole: 
   children: []

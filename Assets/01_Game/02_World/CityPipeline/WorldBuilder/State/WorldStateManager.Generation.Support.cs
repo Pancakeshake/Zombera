@@ -16,6 +16,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
              HasItems(batch.Lots) ||
              HasItems(batch.Buildings) ||
              HasItems(batch.Pois) ||
+             batch.RegionalLayout != null ||
              HasItems(batch.TerrainModifications) ||
              HasItems(batch.Events));
 

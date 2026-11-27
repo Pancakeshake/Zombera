@@ -18,15 +18,23 @@ namespace Zombera.World.Roads
     ///     generated prefabs onto +Z (commit <c>98354cba1</c>). That is an exact multiple of 90°, so
     ///     the plan extents are unchanged and the fit only needs the physical length along the pitch.
     /// </remarks>
-    internal readonly struct ParkedCarFootprint
+    public readonly struct ParkedCarFootprint
     {
-        internal readonly float LengthMeters;
-        internal readonly float WidthMeters;
+        public readonly float LengthMeters;
+        public readonly float WidthMeters;
+        /// <summary>False only for a null catalog entry; keeps the live drawn-prefab null check in the seam.</summary>
+        public readonly bool Present;
 
-        internal ParkedCarFootprint(float lengthMeters, float widthMeters)
+        public ParkedCarFootprint(float lengthMeters, float widthMeters)
+            : this(lengthMeters, widthMeters, true)
+        {
+        }
+
+        internal ParkedCarFootprint(float lengthMeters, float widthMeters, bool present)
         {
             LengthMeters = lengthMeters;
             WidthMeters = widthMeters;
+            Present = present;
         }
 
         internal bool IsValid => LengthMeters > 0.01f && WidthMeters > 0.01f;
@@ -88,7 +96,9 @@ namespace Zombera.World.Roads
         {
             var footprints = new ParkedCarFootprint[prefabs.Length];
             for (var i = 0; i < prefabs.Length; i++)
-                footprints[i] = ResolveFootprint(prefabs[i]);
+                footprints[i] = prefabs[i] == null
+                    ? new ParkedCarFootprint(DefaultCarFootprint.LengthMeters, DefaultCarFootprint.WidthMeters, false)
+                    : ResolveFootprint(prefabs[i]);
             return footprints;
         }
 

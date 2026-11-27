@@ -21,7 +21,68 @@ namespace Zombera.World.City
 
         // ── Block subdivision ────────────────────────────────────────────
 
+        private static List<LotPlacement> BuildDistrictLots(
+            CityNamedAreaMarker marker, GameObject lotsRoot, Config config, SubdivideArgs args)
+        {
+            if (marker.IsResidentialFrontage)
+                return BuildResidentialFrontageLot(args, marker.OpenFrontage);
+
+            if (marker.NeedsPolygonLotLayout)
+                return SubdividePolygonBlock(BuildSubdivisionCells(args), args.Outline, marker.OpenFrontage);
+
+            var block = args.Block;
+            var lots = new List<LotPlacement>();
+            if (marker.DistrictType == CityDistrictType.Commercial && !args.IsCurved &&
+                TryBuildCommercialBlockLayout(marker, block, args.Rng, lotsRoot, lots) != null)
+                return lots;
+
+            lots = SubdivideBlockIntoLots(args);
+            FoldInteriorCellsIntoColumns(lots, block);
+            AbsorbLandlockedLots(lots, block);
+
+            var aspectLimit = config.MaxAspectRatio > 1f ? config.MaxAspectRatio : 2.5f;
+            SplitElongatedLots(lots, block, args.LotWidthMin, args.LotDepthMin, aspectLimit);
+            AbsorbLandlockedLots(lots, block);
+
+            MergeSliverLotsIntoNeighbors(lots, block, args.LotWidthMin, args.LotDepthMin,
+                args.LotWidthMax, args.LotDepthMax);
+            SplitOversizedLots(lots, block, args.LotWidthMin, args.LotDepthMin,
+                args.LotWidthMax, args.LotDepthMax, args.Rng);
+            AbsorbLandlockedLots(lots, block);
+            EnsureAllLotsRoadAccessible(lots, block);
+
+            if (args.IsCurved)
+                AssignClippedOutlines(lots, args.Outline, block);
+            return lots;
+        }
+
+        private static List<LotPlacement> BuildResidentialFrontageLot(
+            SubdivideArgs args, IReadOnlyList<Vector2> openFrontage)
+        {
+            var lots = new List<LotPlacement>(1);
+            if (!TryResolveLotFrontage(args.Outline, args.Outline, openFrontage, out var face, out var edge))
+                return lots;
+
+            var lot = InscribeLotInOutline(args.Block, args.Outline);
+            if (lot.width >= 10f && lot.height >= 10f)
+                lots.Add(new LotPlacement
+                {
+                    Bounds = lot, FrontFace = face, ClippedOutline = new List<Vector2>(args.Outline),
+                    IsCurvedLot = true, IsResidentialFrontage = true, FrontageEdge = edge
+                });
+            return lots;
+        }
+
         private static List<LotPlacement> SubdivideBlockIntoLots(SubdivideArgs a)
+        {
+            var cells = BuildSubdivisionCells(a);
+            if (!a.IsCurved || a.Outline == null || a.Outline.Count < 4)
+                return WrapStraightBlockLots(cells);
+
+            return SubdivideCurvedBlock(cells, a);
+        }
+
+        private static List<Rect> BuildSubdivisionCells(SubdivideArgs a)
         {
             var frontMin = a.StreetFrontX ? a.Block.xMin : a.Block.yMin;
             var frontMax = a.StreetFrontX ? a.Block.xMax : a.Block.yMax;
@@ -33,13 +94,114 @@ namespace Zombera.World.City
 
             var frontDivisions = BuildLotFrontDivisions(frontMin, frontMax, effectiveMinWidth, a.LotWidthMax, a.Rng);
 
-            var allCells = BuildAllSubdivisionCells(a.StreetFrontX, depthStrips, frontDivisions);
-
-            if (!a.IsCurved || a.Outline == null || a.Outline.Count < 4)
-                return WrapStraightBlockLots(allCells);
-
-            return SubdivideCurvedBlock(allCells, a);
+            return BuildAllSubdivisionCells(a.StreetFrontX, depthStrips, frontDivisions);
         }
+
+        private static List<LotPlacement> SubdividePolygonBlock(
+            List<Rect> cells, IReadOnlyList<Vector2> outline, IReadOnlyList<Vector2> openFrontage)
+        {
+            var lots = new List<LotPlacement>(cells.Count);
+            var clip = new List<Vector2>(outline.Count + 4);
+            foreach (var cell in cells)
+            {
+                if (!CityNamedAreaPolygonUtility.TryComputeLotClipPolygon(outline, cell, clip, 100f))
+                    continue;
+                if (!TryResolveLotFrontage(clip, outline, openFrontage, out var face, out var frontage))
+                    continue;
+
+                var bounds = CityNamedAreaPolygonUtility.ComputeBounds(clip);
+                var lot = InscribeLotInOutline(bounds, clip);
+                if (lot.width < 10f || lot.height < 10f)
+                    continue;
+
+                lots.Add(CreatePolygonLot(lot, bounds, clip, face, frontage));
+            }
+            return lots;
+        }
+
+        private static LotPlacement CreatePolygonLot(Rect buildable, Rect bounds, List<Vector2> outline,
+            BlockFace face, (Vector2 Start, Vector2 End) frontage)
+        {
+            if (CityNamedAreaPolygonUtility.IsRectPolygon(outline, bounds))
+                return new LotPlacement { Bounds = buildable, FrontFace = face };
+
+            // The angled land is still part of the parcel even when the house fits a smaller rectangle.
+            return new LotPlacement
+            {
+                Bounds = buildable, FrontFace = face, ClippedOutline = new List<Vector2>(outline),
+                IsCurvedLot = true, IsResidentialFrontage = true, FrontageEdge = frontage
+            };
+        }
+
+        private static Rect InscribeLotInOutline(Rect bounds, IReadOnlyList<Vector2> outline)
+        {
+            if (CityNamedAreaPolygonUtility.IsRectPolygon(outline, bounds))
+                return bounds;
+
+            var center = CityPolygonMath.ComputePolygonCentroid(outline);
+            var halfSize = bounds.size * 0.5f;
+            var scale = 1f;
+            for (var i = 0; i < outline.Count; i++)
+            {
+                var start = outline[i];
+                var edge = (outline[(i + 1) % outline.Count] - start).normalized;
+                var inward = new Vector2(edge.y, -edge.x);
+                var support = Mathf.Abs(inward.x) * halfSize.x + Mathf.Abs(inward.y) * halfSize.y;
+                if (support > 0.001f)
+                    scale = Mathf.Min(scale, Mathf.Max(0f, Vector2.Dot(center - start, inward)) / support);
+            }
+
+            halfSize *= scale;
+            return Rect.MinMaxRect(center.x - halfSize.x, center.y - halfSize.y,
+                center.x + halfSize.x, center.y + halfSize.y);
+        }
+
+        private static bool TryResolveLotFrontage(
+            IReadOnlyList<Vector2> lotOutline, IReadOnlyList<Vector2> blockOutline,
+            IReadOnlyList<Vector2> openFrontage, out BlockFace face, out (Vector2 Start, Vector2 End) frontage)
+        {
+            face = default;
+            frontage = default;
+            var bestSpan = 3f;
+            for (var i = 0; i < lotOutline.Count; i++)
+            {
+                var start = lotOutline[i];
+                var end = lotOutline[(i + 1) % lotOutline.Count];
+                var edge = end - start;
+                var length = edge.magnitude;
+                if (length <= bestSpan ||
+                    !CityNamedAreaPolygonUtility.IsEdgeOnOuterOutline(
+                        start.x, start.y, end.x, end.y, blockOutline, 0.05f))
+                    continue;
+
+                var streetLength = length * (1f - GetOpenFrontageFraction(start, end, openFrontage));
+                if (streetLength <= bestSpan)
+                    continue;
+
+                bestSpan = streetLength;
+                frontage = (start, end);
+                face = ResolveCardinalLotFace(new Vector2(-edge.y, edge.x));
+            }
+            return bestSpan > 3f;
+        }
+
+        private static float GetOpenFrontageFraction(Vector2 start, Vector2 end, IReadOnlyList<Vector2> openFrontage)
+        {
+            if (openFrontage == null)
+                return 0f;
+
+            var openFraction = 0f;
+            for (var i = 0; i < openFrontage.Count; i += 2)
+                if (CityPolygonMath.TryGetCollinearOverlap(start, end,
+                        openFrontage[i], openFrontage[i + 1], out var enter, out var exit))
+                    openFraction += exit - enter;
+            return Mathf.Clamp01(openFraction);
+        }
+
+        private static BlockFace ResolveCardinalLotFace(Vector2 outward) =>
+            Mathf.Abs(outward.x) > Mathf.Abs(outward.y)
+                ? (outward.x > 0f ? BlockFace.East : BlockFace.West)
+                : (outward.y > 0f ? BlockFace.North : BlockFace.South);
 
         private static List<Rect> BuildAllSubdivisionCells(
             bool streetFrontX, List<float> depthStrips, List<float> frontDivisions)

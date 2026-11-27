@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: TerrainPaintProfile
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.CityPipeline.WorldBuilder.TerrainPaintProfile
   surfacePalette: {fileID: 11400000, guid: ec19fb56a5b5f0f44b87815e70b01293, type: 2}
-  paintAlgorithmVersion: 8
-  biomeBorderFeatherCells: 3
+  paintAlgorithmVersion: 10
+  biomeBorderFeatherCells: 4
   biomeDominantThreshold: 0.62
   interiorMountainPaintMinMask: 0.62
   sameFamilyLayerCap: 0

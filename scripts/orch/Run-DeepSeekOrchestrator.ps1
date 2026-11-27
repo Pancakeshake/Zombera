@@ -7,7 +7,8 @@ param(
     [switch] $Once,
     [int] $IntervalSec = 600,
     [string] $StateRoot,
-    [string] $DshEntry = ''
+    [string] $DshEntry = '',
+    [string] $HandoffRoot = ''
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
@@ -15,11 +16,13 @@ $here = $PSScriptRoot
 . (Join-Path $here 'OrchCommands.ps1')
 . (Join-Path $here 'OrchUserCommands.ps1')
 . (Join-Path $here 'OrchFleetCommon.ps1')
+. (Join-Path $here 'OrchRouter.ps1')
 . (Join-Path $here 'OrchOwners.ps1')
 . (Join-Path $here 'OrchLab.ps1')
 . (Join-Path $here 'OrchFleetStore.ps1')
 . (Join-Path $here 'OrchDigest.ps1')
 . (Join-Path $here 'OrchFleetStart.ps1')
+. (Join-Path $here 'OrchFleetFallback.ps1')
 . (Join-Path $here 'OrchFleetFinish.ps1')
 . (Join-Path $here 'OrchFleet.ps1')
 . (Join-Path $here 'OrchMailbox.ps1')
@@ -28,6 +31,7 @@ $here = $PSScriptRoot
 . (Join-Path $here 'OrchPreflight.ps1')
 . (Join-Path $here 'OrchMode.ps1')
 . (Join-Path $here 'OrchManagerBudget.ps1')
+. (Join-Path $here 'OrchManagerPacketChats.ps1')
 . (Join-Path $here 'OrchManagerPacket.ps1')
 . (Join-Path $here 'OrchManagerActions.ps1')
 . (Join-Path $here 'OrchManager.ps1')
@@ -36,4 +40,4 @@ $root = $info.Root
 if (-not [IO.Directory]::Exists($root)) { $null = [IO.Directory]::CreateDirectory($root) }
 $rules = Join-Path $PSScriptRoot 'ORCHESTRATOR-RULES.md'
 if (-not [IO.File]::Exists($rules)) { throw "rules file missing: $rules" }
-Invoke-OrchManagerLoop -Root $root -RulesPath $rules -IntervalSec $IntervalSec -Once:$Once -DshEntry $DshEntry
+Invoke-OrchManagerLoop -Root $root -RulesPath $rules -IntervalSec $IntervalSec -Once:$Once -DshEntry $DshEntry -HandoffRoot $HandoffRoot

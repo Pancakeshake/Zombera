@@ -5,6 +5,7 @@ using Zombera.Core.Simulation;
 using Zombera.Debugging;
 using Zombera.Environment;
 using Zombera.Systems;
+using Zombera.World.City;
 using Zombera.World.Roads;
 using Zombera.World.Traffic;
 
@@ -79,6 +80,7 @@ namespace Zombera.World.Crowd
         private readonly Dictionary<GameObject, Queue<GameObject>> _pools = new();
         private readonly CityRoadSource _roadSource = new();
         private readonly AdoptionBudget _adoption = new();
+        private readonly Zombera.Sim.FixedTickAccumulator _fixedTick = new(0.05f, 4);
 
         private Func<Vector2, float> _sampleGroundHeight;
         private SidewalkGraph _graph;
@@ -184,7 +186,10 @@ namespace Zombera.World.Crowd
             var focusXZ = new Vector2(focus.x, focus.z);
             using (PerfTrace.Measure("Crowd: simulation tick", this, log: false))
             {
-                _simulation.Step(Time.deltaTime, focusXZ, SimulationLod.HasFocus, progress);
+                var steps = _fixedTick.ConsumeSteps(Time.deltaTime);
+                for (var s = 0; s < steps; s++)
+                    _simulation.Step(_fixedTick.StepSeconds, focusXZ, SimulationLod.HasFocus, progress);
+                StepThreats();
             }
 
             using (PerfTrace.Measure("Crowd: bind instances", this, log: false))
@@ -329,7 +334,9 @@ namespace Zombera.World.Crowd
             // worker: the task must not touch the builder, its settings asset or SampleGroundHeight.
             var builder = _roadSource.Builder;
             var settings = builder != null ? builder.HubRoadNetworkSettings : null;
-            var sidewalkWidth = settings != null ? settings.ResolveSidewalkWidthMeters() : DefaultSidewalkWidthMeters;
+            var sidewalkWidth = settings != null
+                ? CityMathBlockLayoutGenerator.ResolveCrowdSidewalkWidthMeters(settings)
+                : DefaultSidewalkWidthMeters;
             _surfaceLiftMeters = settings != null ? settings.proceduralSidewalkLiftMeters : DefaultSidewalkLiftMeters;
             _sampleGroundHeight = builder != null ? builder.SampleGroundHeight : null;
             var cornerLinkRadius = _cornerLinkRadiusMeters;

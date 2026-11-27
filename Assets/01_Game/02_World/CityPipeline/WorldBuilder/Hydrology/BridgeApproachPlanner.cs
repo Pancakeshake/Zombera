@@ -249,7 +249,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 for (var i = 0; i < cityPads.Count; i++)
                 {
                     var pad = cityPads[i];
-                    if (pad != null && pad.PlateauBoundsXZ.Contains(point))
+                    if (pad != null && pad.PlateauBoundsXZ.Contains(point) &&
+                        !IsOrganicBridgeOwnPad(ownRoad, pad))
                         return "city pad site " + pad.SiteIndex;
                 }
             }
@@ -278,6 +279,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             return null;
         }
+
+        internal static bool IsOrganicBridgeOwnPad(RoadPolyline road, CityFlattenPad pad) =>
+            road?.isOrganicRiverBridge == true && road.pointsXZ is { Count: >= 2 } &&
+            pad.PlateauBoundsXZ.Contains(road.pointsXZ[0]) &&
+            pad.PlateauBoundsXZ.Contains(road.pointsXZ[^1]);
 
         /// <summary>The portal this point has reached, named by tunnel id, or null.</summary>
         private static string PortalAt(IReadOnlyList<MountainTunnel> tunnels, Vector2 point)

@@ -12,20 +12,26 @@ namespace Zombera.World.City
     {
 
 #if UNITY_EDITOR
+        private static bool FenceOverlapsBusReservation(System.Func<Rect, bool> reserved, Vector2 from, Vector2 to)
+        {
+            if (reserved == null)
+                return false;
+            const float clearance = 0.45f;
+            var low = Vector2.Min(from, to) - Vector2.one * clearance;
+            var high = Vector2.Max(from, to) + Vector2.one * clearance;
+            return reserved(Rect.MinMaxRect(low.x, low.y, high.x, high.y));
+        }
+
         private static bool TryGetLotRectForFences(Transform lotTransform, out Rect lotRect)
         {
             lotRect = default;
             if (lotTransform == null) return false;
 
-            // Primary: parent MeshFilter (legacy single-quad lots).
+            // Primary: parent MeshFilter, with an explicit buildable rect for street-frontage parcels.
             var mf = lotTransform.GetComponent<MeshFilter>();
             if (mf != null && mf.sharedMesh != null)
             {
-                var localBounds = mf.sharedMesh.bounds;
-                var pos = lotTransform.position;
-                lotRect = Rect.MinMaxRect(
-                    pos.x + localBounds.min.x, pos.z + localBounds.min.z,
-                    pos.x + localBounds.max.x, pos.z + localBounds.max.z);
+                lotRect = CityDistrictLotPlacement.ExtractLotRect(lotTransform);
                 return lotRect.width > 0.1f && lotRect.height > 0.1f;
             }
 
@@ -167,12 +173,14 @@ namespace Zombera.World.City
             // look non-open and fences every side of every lot (full enclosures with
             // buildings sitting on the fence lines).
             var block = marker.GetHubShiftedBoundsXZ();
+            // One sampler per area pass: its constructor scans every terrain.
+            var fenceGround = new ActiveTerrainHeightSampler();
             var placed = 0;
             for (var l = 0; l < lotsContainer.childCount; l++)
             {
                 var pieces = PlaceFenceForLotChild(
                     lotsContainer.GetChild(l), choice, fenceRoot, block, config,
-                    placedEdges, fenceAllEdges, placementGrid);
+                    placedEdges, fenceAllEdges, placementGrid, fenceGround);
                 piecesPlaced += pieces;
                 if (pieces > 0) placed++;
             }
@@ -206,24 +214,37 @@ namespace Zombera.World.City
             Config config,
             HashSet<string> placedEdges,
             bool fenceAllEdges,
-            StreetPlacementGrid placementGrid = null)
+            StreetPlacementGrid placementGrid = null,
+            ActiveTerrainHeightSampler ground = null)
         {
             // Reconstruct lot rect: try parent mesh first, then fall back
             // to sub-zone children (set by the lot terrain sub-zone pipeline).
             if (!TryGetLotRectForFences(lotGo, out var lotRect))
                 return 0;
+            if (config.IntersectsBusReservation?.Invoke(lotRect) == true)
+                return 0;
 
             var isCurved = lotRect.width < 0.5f || lotRect.height < 0.5f;
+            var facing = lotGo.GetComponent<CityLotFacingMarker>();
             var lot = new LotPlacement
             {
                 Bounds = lotRect,
+                FrontFace = facing != null && facing.HasResolvedFrontage ? facing.streetFace : null,
                 IsCornerLot = false,
                 IsCurvedLot = isCurved,
                 ClippedOutline = null
             };
 
+            if (facing != null && facing.TryGetResidentialFrontage(out var edge))
+            {
+                lot.IsResidentialFrontage = true;
+                lot.IsCurvedLot = true;
+                lot.FrontageEdge = edge;
+                lot.ClippedOutline = CityDistrictLotPlacement.ExtractLotPolygonWorld(lotGo);
+            }
+
             return PlaceFencesForLot(lot, choice, fenceRoot, block,
-                config.FloorVisualHeight, placedEdges, config.Outline, fenceAllEdges, placementGrid);
+                config.FloorVisualHeight, placedEdges, config.Outline, fenceAllEdges, placementGrid, ground);
         }
 #endif
     }

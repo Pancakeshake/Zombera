@@ -85,6 +85,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public float InvMoistScale;
             public int NoiseOctaves;
 
+            /// <summary>Biome subsystem seed; the exported snow edge noise derives from it.</summary>
+            public int BiomeSeed;
+
             /// <summary>Cells owned by coastal hydrology (Ocean, Shore); the allocator never retakes them.</summary>
             public bool[] LockedCells;
 

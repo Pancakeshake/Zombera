@@ -114,36 +114,71 @@ namespace Zombera.World.Crowd
 
         private void BuildLinks(float radius)
         {
-            if (radius <= 0f) return;
+            if (radius <= 0f || _paths.Length == 0) return;
 
             var endpoints = new Endpoint[_paths.Length * 2];
+            var cellSize = Mathf.Max(1f, radius);
+            var grid = new Dictionary<long, List<int>>(endpoints.Length);
             for (var i = 0; i < _paths.Length; i++)
             {
-                endpoints[i * 2] = new Endpoint(i, false, _paths[i].EndpointAt(false));
-                endpoints[i * 2 + 1] = new Endpoint(i, true, _paths[i].EndpointAt(true));
+                var startIdx = i * 2;
+                var endIdx = startIdx + 1;
+                endpoints[startIdx] = new Endpoint(i, false, _paths[i].EndpointAt(false));
+                endpoints[endIdx] = new Endpoint(i, true, _paths[i].EndpointAt(true));
+                InsertEndpointCell(grid, endpoints[startIdx].Position, cellSize, startIdx);
+                InsertEndpointCell(grid, endpoints[endIdx].Position, cellSize, endIdx);
             }
 
             var scratch = new SidewalkLink[MaxLinksPerEnd];
             for (var i = 0; i < endpoints.Length; i++)
-                AttachLinks(endpoints[i], endpoints, radius, scratch);
+                AttachLinksSpatial(endpoints[i], endpoints, grid, cellSize, radius, scratch);
         }
 
-        private void AttachLinks(Endpoint endpoint, Endpoint[] endpoints, float radius, SidewalkLink[] scratch)
+        private static long CellKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
+
+        private static void InsertEndpointCell(Dictionary<long, List<int>> grid, Vector2 pos, float cellSize, int idx)
+        {
+            var key = CellKey(Mathf.FloorToInt(pos.x / cellSize), Mathf.FloorToInt(pos.y / cellSize));
+            if (!grid.TryGetValue(key, out var bucket))
+            {
+                bucket = new List<int>(8);
+                grid[key] = bucket;
+            }
+            bucket.Add(idx);
+        }
+
+        private void AttachLinksSpatial(
+            Endpoint endpoint,
+            Endpoint[] endpoints,
+            Dictionary<long, List<int>> grid,
+            float cellSize,
+            float radius,
+            SidewalkLink[] scratch)
         {
             var count = 0;
-            for (var i = 0; i < endpoints.Length; i++)
+            var cx = Mathf.FloorToInt(endpoint.Position.x / cellSize);
+            var cz = Mathf.FloorToInt(endpoint.Position.y / cellSize);
+            var radiusSq = radius * radius;
+            var selfRoadId = _paths[endpoint.PathIndex].RoadId;
+
+            for (var dx = -1; dx <= 1; dx++)
+            for (var dz = -1; dz <= 1; dz++)
             {
-                var other = endpoints[i];
-                if (other.PathIndex == endpoint.PathIndex) continue;
+                if (!grid.TryGetValue(CellKey(cx + dx, cz + dz), out var bucket)) continue;
+                for (var b = 0; b < bucket.Count; b++)
+                {
+                    var other = endpoints[bucket[b]];
+                    if (other.PathIndex == endpoint.PathIndex) continue;
 
-                // Two sides of the same road never link: that would be a mid-road U-turn rather
-                // than a corner continuation, and it would also strand dead ends with a link.
-                if (_paths[other.PathIndex].RoadId == _paths[endpoint.PathIndex].RoadId) continue;
+                    // Two sides of the same road never link: that would be a mid-road U-turn rather
+                    // than a corner continuation, and it would also strand dead ends with a link.
+                    if (_paths[other.PathIndex].RoadId == selfRoadId) continue;
 
-                var distance = Vector2.Distance(endpoint.Position, other.Position);
-                if (distance > radius) continue;
+                    var diff = endpoint.Position - other.Position;
+                    if (diff.sqrMagnitude > radiusSq) continue;
 
-                InsertNearest(scratch, ref count, new SidewalkLink(other.PathIndex, other.IsEnd, distance));
+                    InsertNearest(scratch, ref count, new SidewalkLink(other.PathIndex, other.IsEnd, diff.magnitude));
+                }
             }
 
             if (count == 0) return;

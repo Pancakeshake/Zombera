@@ -2,6 +2,24 @@
   "version": 1,
   "note": "PLAN.md section 11 salvage tables. C0's SalvageTable has no JSON loader, so tools/offline-crafting/lab/SalvageCatalog.cs loads this file into it. Lookup order is defId, then item tag, then house-prop role. Yields are base ranges; SalvageRules applies condition * (0.6 + 0.4*Eased(level)) and the recipe-input cap. Every crafted defId has a line set whose max roll is <= what its recipe consumes (golden check). mat_nails yields 0 scrap because 1 scrap forges 5 nails; a positive per-nail yield would break that invariant (5 x max <= 1 consumed).",
   "byDefId": [
+    { "defId": "clutter_empty_jar", "lines": [
+      { "defId": "mat_glass", "min": 1, "max": 1 } ] },
+    { "defId": "tool_mug_scoop", "lines": [
+      { "defId": "clutter_mug", "min": 0, "max": 0 } ] },
+    { "defId": "mat_campfire_kindling", "lines": [
+      { "defId": "mat_paper", "min": 0, "max": 0 } ] },
+    { "defId": "tool_plastic_scoop", "lines": [
+      { "defId": "mat_plastic", "min": 0, "max": 0 } ] },
+    { "defId": "clutter_notebook", "lines": [
+      { "defId": "mat_paper", "min": 1, "max": 1 } ] },
+    { "defId": "clutter_detergent_jug", "lines": [
+      { "defId": "mat_plastic", "min": 1, "max": 1 } ] },
+    { "defId": "clutter_coiled_hose", "lines": [
+      { "defId": "mat_plastic", "min": 1, "max": 1 } ] },
+    { "defId": "clutter_document_trays", "lines": [
+      { "defId": "mat_plastic", "min": 1, "max": 1 } ] },
+    { "defId": "clutter_rolled_newspaper", "lines": [
+      { "defId": "mat_paper", "min": 1, "max": 1 } ] },
     { "defId": "weapon_spiked_bat", "lines": [
       { "defId": "mat_wood", "min": 1, "max": 1 },
       { "defId": "mat_nails", "min": 2, "max": 2 },

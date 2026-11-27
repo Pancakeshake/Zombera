@@ -1,5 +1,9 @@
 # Test-ManagersRouter.ps1 - tests 1-5: mode, packet, whitelist, malformed JSON, shadow.
 
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 function Test-ManagerMode {
     $case = New-Case 'mode'
     $noWords = Invoke-Orch $case.State @('mode', 'deepseek')
@@ -240,7 +244,9 @@ function Test-ManagerWhitelist {
         @{ action = 'decide-add'; question = $goal; options = @('yes', 'no') }
     )
     Set-Final (Get-FinalActions $actions)
-    $tick = Invoke-Router $case.State
+    # The router's own fleet tick may start this job now; keep it alive for the explicit
+    # fleet tick and fleet-cancel checks below.
+    $tick = Invoke-Router $case.State @{ FAKE_DSH_MODE = 'quiet-long'; FAKE_DSH_QUIET_MS = '120000' }
     $events = @(Get-Events $case.State)
     Check 'five valid actions execute once each in one tick' ($tick.exit -eq 0 -and
         @($events | Where-Object { [string]$_.cmd -eq 'log' -and [string]$_.text -eq 'router line' }).Count -eq 1 -and
@@ -334,6 +340,35 @@ function Test-ManagerMalformed {
     $next = Invoke-Router $case.State
     $log = @(Get-Events $case.State | Where-Object { [string]$_.cmd -eq 'log' -and [string]$_.text -eq 'after malformed' })
     Check 'the next tick still runs after a malformed reply' ($next.exit -eq 0 -and $log.Count -eq 1) "exit=$($next.exit) $($next.err)"
+}
+
+function Test-ManagerSessionSafety {
+    $case = New-Case 'session-safety'
+    $null = Enable-DeepSeek $case.State
+    $sessionPath = Join-Path $case.State 'mail\orchestrator\session.json'
+    $session = Read-Json $sessionPath
+    $session.PSObject.Properties.Remove('labRoot')
+    $session.PSObject.Properties.Remove('workDir')
+    Write-Json $sessionPath $session
+    Set-Final '{"actions":[{"action":"log","text":"must not run with -Live"}]}'
+    $tick = Invoke-Router $case.State
+    $refused = @(Get-Events $case.State | Where-Object { [string]$_.cmd -eq 'manager.refused' -and [string]$_.reason -match 'labRoot' })
+    $ran = @(Get-Events $case.State | Where-Object { [string]$_.cmd -eq 'log' -and [string]$_.text -eq 'must not run with -Live' })
+    Check 'a manager session without labRoot is refused, not run -Live' ($tick.exit -eq 0 -and $refused.Count -eq 1 -and $ran.Count -eq 0) "exit=$($tick.exit) refused=$($refused.Count) ran=$($ran.Count) $($tick.err)"
+    MustDetect 'the -Live fallback is gone: no labRoot means no manager run' ($refused.Count -eq 1 -and $ran.Count -eq 0)
+
+    $session = Read-Json $sessionPath
+    if ($null -eq $session) { $session = [pscustomobject]@{} }
+    $session | Add-Member -NotePropertyName labRoot -NotePropertyValue $case.Lab -Force
+    $session | Add-Member -NotePropertyName workDir -NotePropertyValue $case.Lab -Force
+    $session | Add-Member -NotePropertyName sessionId -NotePropertyValue 'session-stale' -Force
+    Write-Json $sessionPath $session
+    Set-Final '{"actions":[]}'
+    $null = Invoke-Router $case.State
+    $after = Read-Json $sessionPath
+    Check 'the tick refreshes mail\orchestrator\session.json' ($null -ne $after -and
+        [string]$after.sessionId -eq 'manager-fake' -and -not [string]::IsNullOrWhiteSpace([string]$after.lastRunDir)) ($after | ConvertTo-Json -Compress)
+    MustDetect 'the resumed manager session id is recorded, not left stale' ($null -ne $after -and [string]$after.sessionId -eq 'manager-fake')
 }
 
 function Test-ManagerHandback {

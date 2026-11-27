@@ -144,6 +144,11 @@ function Invoke-OrchDispatchCommand {
     param([string] $Verb, [string[]] $Tokens, [string] $Root, [string] $Actor)
     $parsed = ConvertTo-OrchArgs $Tokens
     switch ([string]$Verb) {
+        # T18: the chat-reuse dispatcher. The old inbox verbs stay below.
+        'suggest' { return (Invoke-OrchDispatchSuggest $parsed $Root) }
+        'send' { return (Invoke-OrchDispatchSend $parsed $Root $Actor) }
+        'compare' { return (Invoke-OrchDispatchCompare $parsed $Root) }
+        'history' { return (Invoke-OrchDispatchHistory $parsed $Root) }
         'list' { return (Invoke-OrchDispatchList $Root) }
         'take' { return (Invoke-OrchDispatchTake $parsed $Root $Actor) }
         default { Throw-Orch 3 "usage: unknown dispatch command '$Verb'" }

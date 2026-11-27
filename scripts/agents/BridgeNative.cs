@@ -17,6 +17,7 @@ namespace ZomberaBridge
         const int ExtendedLimitInformation = 9;
         const int BasicProcessIdList = 3;
         const uint KillOnJobClose = 0x2000;
+        const uint ProcessQueryLimitedInformation = 0x1000;
 
         [StructLayout(LayoutKind.Sequential)]
         struct BasicLimit
@@ -62,6 +63,10 @@ namespace ZomberaBridge
         static extern bool QueryInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint length, out uint returned);
         [DllImport("kernel32.dll", SetLastError = true)]
         static extern bool CloseHandle(IntPtr handle);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr OpenProcess(uint access, bool inheritHandle, int processId);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder name, ref int size);
 
         IntPtr _handle;
 
@@ -105,6 +110,24 @@ namespace ZomberaBridge
                 return ids;
             }
             finally { Marshal.FreeHGlobal(buffer); }
+        }
+
+        // Windows PowerShell's ProcessName enumerates system processes for each PID.
+        public static string GetProcessName(int processId)
+        {
+            IntPtr process = OpenProcess(ProcessQueryLimitedInformation, false, processId);
+            if (process == IntPtr.Zero) return null;
+            try
+            {
+                var image = new StringBuilder(32768);
+                int length = image.Capacity;
+                if (!QueryFullProcessImageName(process, 0, image, ref length)) return null;
+                string name = Path.GetFileName(image.ToString());
+                if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    name = name.Substring(0, name.Length - 4);
+                return name.ToLowerInvariant();
+            }
+            finally { CloseHandle(process); }
         }
 
         public bool Terminate()

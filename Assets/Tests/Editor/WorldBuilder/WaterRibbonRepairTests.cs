@@ -14,6 +14,13 @@ namespace Zombera.Tests.Editor.WorldBuilder
         {
             var profile = WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile();
             var field = WorldBuilderTestFixtures.CreateFlatLandforms(16, 16, 16f, 0f);
+            // THE REPAIR LOOP RUNS WITH THE DRAW-TIME CLAMP OFF: CarveWaterFeaturesStage brackets its passes
+            // with ClampRiverDownhill = false, because repair works on the CONTROL curve the bed is cut from
+            // and the clamp is a render / final-gate concern. With it on, this 0 -> 10 -> 0 river is already
+            // drawn as a level pool, so there is no overshoot left for repair to flatten. Run the fixture in
+            // the loop's own state (and restore it) so the defect the repair exists for is still exercised.
+            var previousClamp = WaterRibbonSampler.ClampRiverDownhill;
+            WaterRibbonSampler.ClampRiverDownhill = false;
             try
             {
                 var river = WorldBuilderTestFixtures.CreateRiver(
@@ -50,6 +57,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
             }
             finally
             {
+                WaterRibbonSampler.ClampRiverDownhill = previousClamp;
                 Object.DestroyImmediate(profile);
             }
         }

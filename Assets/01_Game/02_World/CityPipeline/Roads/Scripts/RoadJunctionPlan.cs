@@ -33,16 +33,21 @@ namespace Zombera.World.Roads
     {
         /// <summary>How far a road endpoint may sit from a junction centre and still belong to it.</summary>
         private const float EndpointMatchMeters = 6f;
+        private const float ObliqueArmSeamOverlapMeters = 0.2f;
 
         private readonly Dictionary<long, float> _trimByRoadEnd = new();
         private readonly List<RoadJunctionFill> _fills = new();
         private readonly List<RoadJunctionFill> _joinFills = new();
+        private readonly List<RoadJunctionFill> _obliqueFills = new();
 
         /// <summary>The paved polygons, one per junction that had enough arms to be one.</summary>
         public IReadOnlyList<RoadJunctionFill> Fills => _fills;
 
         /// <summary>Fills that pave a highway join, for the sidewalk clipper.</summary>
         public IReadOnlyList<RoadJunctionFill> JoinFills => _joinFills;
+
+        /// <summary>Fills where an oblique terminal meets an existing city crossing.</summary>
+        public IReadOnlyList<RoadJunctionFill> ObliqueFills => _obliqueFills;
 
         /// <summary>Junctions that produced a polygon, for logging.</summary>
         public int SolvedJunctions => _fills.Count;
@@ -64,12 +69,14 @@ namespace Zombera.World.Roads
         public static RoadJunctionPlan Build(IReadOnlyList<RoadPolyline> roads, RoadNetworkSettings settings)
         {
             var plan = new RoadJunctionPlan();
-            if (roads == null || roads.Count < 2)
+            if (roads == null || roads.Count == 0)
                 return plan;
 
             var junctions = JunctionRegistry.Detect(roads);
             for (var j = 0; j < junctions.Count; j++)
                 plan.SolveOne(junctions[j], roads, settings);
+
+            plan.AppendTurnaroundFills(roads);
 
             // The crossing cutter must know which terminal touches are joins: a joined highway terminal
             // is trimmed by this plan, not cut by the crossing test, and a join already inside an existing
@@ -77,6 +84,45 @@ namespace Zombera.World.Roads
             // cutter reads; ordinary junction fills are ignored because they are not highway-dominant.
             RoadCrossingCutter.SetActiveJoinFills(plan._fills);
             return plan;
+        }
+
+        private void AppendTurnaroundFills(IReadOnlyList<RoadPolyline> roads)
+        {
+            for (var i = 0; i < roads.Count; i++)
+            {
+                var road = roads[i];
+                if (road == null || road.turnaroundRadiusMeters <= road.widthMeters * 0.5f ||
+                    road.pointsXZ == null || road.pointsXZ.Count < 2)
+                    continue;
+
+                var centre = road.pointsXZ[^1];
+                var towardStem = road.pointsXZ[^2] - centre;
+                var halfWidth = road.widthMeters * 0.5f;
+                var radius = road.turnaroundRadiusMeters;
+                var cut = Mathf.Sqrt(radius * radius - halfWidth * halfWidth);
+                if (towardStem.sqrMagnitude <= (cut + 0.1f) * (cut + 0.1f))
+                    continue;
+
+                _trimByRoadEnd[Key(i, atEnd: true)] = cut;
+                var outline = BuildTurnaroundOutline(centre, towardStem.normalized, radius, halfWidth);
+                _fills.Add(new RoadJunctionFill(centre, outline, JunctionKind.Corner,
+                    road.roadClass, halfWidth, towardStem.normalized));
+            }
+        }
+
+        private static List<Vector2> BuildTurnaroundOutline(
+            Vector2 centre, Vector2 towardStem, float radius, float halfWidth)
+        {
+            const int segments = 20;
+            var angle = Mathf.Asin(halfWidth / radius);
+            var side = new Vector2(-towardStem.y, towardStem.x);
+            var outline = new List<Vector2>(segments + 1);
+            for (var i = 0; i <= segments; i++)
+            {
+                var t = Mathf.Lerp(angle, 2f * Mathf.PI - angle, i / (float)segments);
+                outline.Add(centre + radius * (towardStem * Mathf.Cos(t) + side * Mathf.Sin(t)));
+            }
+            return outline;
         }
 
         private void SolveOne(
@@ -103,6 +149,8 @@ namespace Zombera.World.Roads
             // is therefore 32% brighter and twice as shiny as the local streets it meets, which is the grey
             // patch. So the dominant arm is resolved HERE, where the arms are known, and carried on the fill.
             var dominant = ResolveDominantArm(approaches, arms, roads, junction.RoadWidthMeters * 0.5f);
+            if (HasCampTrackTerminal(arms, roads))
+                dominant.RoadClass = RoadClass.Highway;
             var fill = new RoadJunctionFill(
                 junction.PositionXZ,
                 polygon,
@@ -114,6 +162,8 @@ namespace Zombera.World.Roads
             _fills.Add(fill);
             if (fill.IsHighwayJoin)
                 _joinFills.Add(fill);
+            if (junction.ReachAlongOutward && !fill.IsHighwayJoin)
+                AppendObliqueSidewalkCuts(junction, approaches, arms);
 
             for (var i = 0; i < approaches.Length && i < arms.Length; i++)
             {
@@ -128,13 +178,15 @@ namespace Zombera.World.Roads
                 }
 
                 float trim;
-                if (arm.TerminalJoin)
+                if (arm.TerminalJoin || junction.ReachAlongOutward)
                 {
                     // A joined terminal can sit inside the mouth; measure from the terminal itself.
                     var points = roads[arm.RoadIndex].pointsXZ;
                     var endpoint = arm.AtEnd ? points[^1] : points[0];
                     trim = RoadJunctionGeometry.ResolveTerminalTrimDistance(
                         endpoint, -approaches[i].ApproachDir, polygon);
+                    if (!arm.TerminalJoin)
+                        trim = Mathf.Max(0f, trim - ObliqueArmSeamOverlapMeters);
                 }
                 else
                 {
@@ -152,6 +204,23 @@ namespace Zombera.World.Roads
                 var key = Key(arm.RoadIndex, arm.AtEnd);
                 _trimByRoadEnd.TryGetValue(key, out var existing);
                 _trimByRoadEnd[key] = Mathf.Max(existing, trim);
+            }
+        }
+
+        private void AppendObliqueSidewalkCuts(JunctionRecord junction, JunctionApproach[] approaches, JunctionArm[] arms)
+        {
+            for (var i = 0; i < arms.Length; i++)
+            {
+                if (!arms[i].IsValid)
+                    continue;
+
+                var approach = approaches[i];
+                var outward = -approach.ApproachDir;
+                var side = new Vector2(-outward.y, outward.x) * approach.RoadHalfWidth;
+                var origin = junction.PositionXZ;
+                var end = origin + outward * (approach.RoadHalfWidth * 2f);
+                var outline = new[] { origin - side, end - side, end + side, origin + side };
+                _obliqueFills.Add(new RoadJunctionFill(origin, outline, junction.Kind));
             }
         }
 
@@ -220,6 +289,16 @@ namespace Zombera.World.Roads
                 return RoadClass.Local;
 
             return roads[arm.RoadIndex]?.roadClass ?? RoadClass.Local;
+        }
+
+        private static bool HasCampTrackTerminal(IReadOnlyList<JunctionArm> arms, IReadOnlyList<RoadPolyline> roads)
+        {
+            foreach (var arm in arms)
+            {
+                if (arm.IsValid && arm.TerminalJoin && roads[arm.RoadIndex]?.isDirtTrack == true)
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>

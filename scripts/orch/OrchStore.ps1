@@ -1,6 +1,10 @@
 # OrchStore.ps1 - lock, durable append, validation/replay and derived files for orch.
 # Windows PowerShell 5.1 only.
 
+if (-not (Test-Path function:Write-OrchTextAtomic)) { . (Join-Path $PSScriptRoot 'OrchStoreWrite.ps1') }
+if (-not (Test-Path function:Get-OrchLiveRepoRoot)) { . (Join-Path $PSScriptRoot 'OrchLabPaths.ps1') }
+if (-not (Test-Path function:Test-OrchChatHoldName)) { . (Join-Path $PSScriptRoot 'OrchChatStore.ps1') }
+
 function Get-OrchUtc {
     return [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture)
 }
@@ -44,6 +48,10 @@ function Resolve-OrchRootInfo {
         $root = $env:ORCH_ROOT
         $explicit = -not [string]::IsNullOrWhiteSpace($root)
     }
+    if (-not $explicit) {
+        $root = $env:ORCH_STATE_ROOT
+        $explicit = -not [string]::IsNullOrWhiteSpace($root)
+    }
     if (-not $explicit) { $root = Get-OrchDefaultRoot }
     return [pscustomobject]@{ Root = [IO.Path]::GetFullPath($root); Explicit = $explicit }
 }
@@ -76,16 +84,12 @@ function Test-OrchProp {
     if ($Object -is [System.Collections.IDictionary]) { return $Object.Contains($Name) }
     return ($null -ne $Object.PSObject.Properties[$Name])
 }
-
 # A line with the wrong command shape is corrupt just like a broken JSON line.
 function Test-OrchEventShape {
     param($Evt)
-    if (-not (Test-OrchProp $Evt 'seq')) { return $false }
-    if (-not (Test-OrchProp $Evt 'utc')) { return $false }
-    if (-not (Test-OrchProp $Evt 'actor')) { return $false }
-    if (-not (Test-OrchProp $Evt 'cmd')) { return $false }
-    if ([string]::IsNullOrWhiteSpace([string]$Evt.actor)) { return $false }
-    if ([string]::IsNullOrWhiteSpace([string]$Evt.cmd)) { return $false }
+    if (-not (Test-OrchProp $Evt 'seq') -or -not (Test-OrchProp $Evt 'utc') -or
+        -not (Test-OrchProp $Evt 'actor') -or -not (Test-OrchProp $Evt 'cmd')) { return $false }
+    if ([string]::IsNullOrWhiteSpace([string]$Evt.actor) -or [string]::IsNullOrWhiteSpace([string]$Evt.cmd)) { return $false }
     try {
         $null = [DateTime]::Parse([string]$Evt.utc, [Globalization.CultureInfo]::InvariantCulture,
             [Globalization.DateTimeStyles]::RoundtripKind)
@@ -100,6 +104,12 @@ function Test-OrchEventShape {
         'hold.set' { $nonEmpty = @('name', 'reason') }
         'hold.clear' { $nonEmpty = @('name') }
         'user.say' { $nonEmpty = @('chat'); if (-not (Test-OrchProp $Evt 'words')) { return $false } }
+        'user.chat' { $nonEmpty = @('name', 'text'); if (-not (Test-OrchProp $Evt 'route')) { return $false } }
+        'msg-send' { $nonEmpty = @('to', 'text') }
+        'thread.send' { $nonEmpty = @('name', 'text') }
+        'thread-send' { $nonEmpty = @('name', 'text') }
+        'chat-carry' { $nonEmpty = @('to', 'text') }
+        'fleet-enqueue' { $nonEmpty = @('area') }
         # The dashboard records the user's own button press. It is a consent event only
         # for holds this dashboard set; see Invoke-HoldClear.
         'user.click' { $nonEmpty = @('words') }
@@ -109,12 +119,33 @@ function Test-OrchEventShape {
         'mail.delivered' { $nonEmpty = @('id', 'to') }
         'mail.failed' { $nonEmpty = @('id', 'to', 'reason') }
         'mail.urgent-stop' { $nonEmpty = @('address', 'pid') }
+        # T23a: a per-conversation thread cap closed the thread and asked the user.
+        'thread.closed' { $nonEmpty = @('thread', 'reason', 'decision') }
+        # T23a: the stop flag or a hold ended every agent run in one tick.
+        'agents.stopped' { $nonEmpty = @('reason') }
         'fleet.enqueued' { $nonEmpty = @('id', 'area') }
         'fleet.started' { $nonEmpty = @('id', 'area') }
         'fleet.refused' { $nonEmpty = @('area', 'reason') }
         'fleet.finished' { $nonEmpty = @('id', 'area', 'result') }
+        # T22e: one job failed to finish; the tick logs it and keeps going.
+        'fleet.finish-error' { $nonEmpty = @('id', 'area', 'message') }
+        # T22e-r2: a fleet tree stop refused an unverified or reused pid.
+        'fleet.stop-unverified' { $nonEmpty = @('id', 'area', 'pid', 'reason') }
+        'fleet.fallback' { $nonEmpty = @('id', 'fallbackId', 'area') }
+        'fleet.land' { $nonEmpty = @('job', 'backup'); if (-not (Test-OrchProp $Evt 'files')) { return $false } }
+        # T19b: a stale starting reservation resolved from bridge records (gap 10) and a
+        # fleet tick that threw after the manager tick (gap 12).
+        'fleet.adopted' { $nonEmpty = @('id', 'area', 'pid', 'runDir') }
+        'fleet.start-lost' { $nonEmpty = @('id', 'area', 'reason') }
+        'fleet.tick-failed' { $nonEmpty = @('reason') }
+        'fleet.queue-unaddressed' { $nonEmpty = @('id', 'area', 'bookingId') }
+        'fleet.queue-notified' { $nonEmpty = @('id', 'area', 'bookingId', 'chat', 'mailId') }
+        'fleet.queue-notify-failed' { $nonEmpty = @('id', 'area', 'bookingId', 'reason') }
+        'fleet.cancelled' { $nonEmpty = @('id', 'area') }
+        'ownership.default' { $nonEmpty = @('area', 'job') }
         'decide.add' { $nonEmpty = @('id', 'question') }
         'decide.answer' { $nonEmpty = @('id', 'userSeq') }
+        'decide.withdraw' { $nonEmpty = @('id', 'reason') }
         'mode.switch' { $nonEmpty = @('mode', 'by') }
         'manager.tick' { $nonEmpty = @('mode') }
         'manager.action' { $nonEmpty = @('kind', 'status') }
@@ -150,8 +181,8 @@ function Test-OrchEventShape {
         $hasNote = (Test-OrchProp $Evt 'note') -and -not [string]::IsNullOrWhiteSpace([string]$Evt.note)
         if (-not $hasBooking -and -not $hasNote) { return $false }
     }
-    if ([string]$Evt.cmd -eq 'hold.set' -and ([string]$Evt.name -notin @('bridge-launch', 'editor', 'commits', 'blender'))) { return $false }
-    if ([string]$Evt.cmd -eq 'hold.clear' -and ([string]$Evt.name -notin @('bridge-launch', 'editor', 'commits', 'blender'))) { return $false }
+    if ([string]$Evt.cmd -eq 'hold.set' -and ([string]$Evt.name -notin @('bridge-launch', 'editor', 'commits', 'blender')) -and -not (Test-OrchChatHoldName ([string]$Evt.name))) { return $false }
+    if ([string]$Evt.cmd -eq 'hold.clear' -and ([string]$Evt.name -notin @('bridge-launch', 'editor', 'commits', 'blender')) -and -not (Test-OrchChatHoldName ([string]$Evt.name))) { return $false }
     if ([string]$Evt.cmd -eq 'dispatch.request' -and ([string]$Evt.agent -notin @('deepseek', 'claude'))) { return $false }
     return $true
 }
@@ -185,26 +216,36 @@ function Get-OrchStoreMark {
     return "$Length $Count $hash $([IO.File]::GetLastWriteTimeUtc($PSCommandPath).Ticks)"
 }
 
+# A mark names a validated prefix: "<bytes> <count> <sha256> <validator ticks>".
+# Returns the length and count it names, or $null. Any mismatch is a cold read.
+function Read-OrchStoreMarkInfo {
+    param([string] $Mark, [byte[]] $Bytes)
+    try {
+        $fields = $Mark.Split(' ')
+        if ($fields.Count -lt 2) { return $null }
+        $length = 0
+        $count = 0
+        if (-not [int]::TryParse($fields[0], [ref]$length)) { return $null }
+        if (-not [int]::TryParse($fields[1], [ref]$count)) { return $null }
+        if ($length -lt 1 -or $length -gt $Bytes.Length) { return $null }
+        if ($Mark -cne (Get-OrchStoreMark $Bytes $length $count)) { return $null }
+        return [pscustomobject]@{ Length = $length; Count = $count }
+    } catch { return $null }
+}
+
 # Returns the byte length of the validated prefix, or 0. Any mismatch is a cold read.
 function Read-OrchStorePrefix {
     param([string] $Root, [byte[]] $Bytes, $Events)
     try {
         $path = Join-Path $Root 'events.checked'
         if (-not [IO.File]::Exists($path)) { return 0 }
-        $text = [IO.File]::ReadAllText($path)
-        $fields = $text.Split(' ')
-        if ($fields.Count -lt 2) { return 0 }
-        $length = 0
-        $count = 0
-        if (-not [int]::TryParse($fields[0], [ref]$length)) { return 0 }
-        if (-not [int]::TryParse($fields[1], [ref]$count)) { return 0 }
-        if ($length -lt 1 -or $length -gt $Bytes.Length) { return 0 }
-        if ($text -cne (Get-OrchStoreMark $Bytes $length $count)) { return 0 }
+        $info = Read-OrchStoreMarkInfo -Mark ([IO.File]::ReadAllText($path)) -Bytes $Bytes
+        if ($null -eq $info) { return 0 }
         $strict = New-Object System.Text.UTF8Encoding($false, $true)
-        $prefix = $strict.GetString($Bytes, 0, $length - 1)
+        $prefix = $strict.GetString($Bytes, 0, $info.Length - 1)
         $parsed = [object[]](ConvertFrom-Json -InputObject ('[' + $prefix.Replace("`n", ',') + ']') -ErrorAction Stop)
         if ($null -ne $parsed) { $Events.AddRange($parsed) }
-        if ($Events.Count -eq $count) { return $length }
+        if ($Events.Count -eq $info.Count) { return $info.Length }
     } catch { }
     $Events.Clear()
     return 0
@@ -234,23 +275,30 @@ function Read-OrchEventLine {
 function Read-OrchStore {
     param([string] $Root)
     $path = Join-Path $Root 'events.jsonl'
+    if (-not [IO.File]::Exists($path)) { return (Read-OrchStoreBytes -Root $Root -Bytes $null) }
+    return (Read-OrchStoreBytes -Root $Root -Bytes ([IO.File]::ReadAllBytes($path)))
+}
+
+# The same read over bytes the caller already holds, so a bootstrapped snapshot is never
+# paired with a state read from a newer append.
+function Read-OrchStoreBytes {
+    param([string] $Root, [byte[]] $Bytes)
     $store = [pscustomobject]@{
         Health = 'ok'; Events = @(); BadLine = 0; BadStart = 0; Error = ''; Length = 0
     }
-    if (-not [IO.File]::Exists($path)) { return $store }
-    $bytes = [IO.File]::ReadAllBytes($path)
-    $store.Length = $bytes.Length
+    if ($null -eq $Bytes) { return $store }
+    $store.Length = $Bytes.Length
     $events = New-Object System.Collections.Generic.List[object]
-    $from = Read-OrchStorePrefix -Root $Root -Bytes $bytes -Events $events
+    $from = Read-OrchStorePrefix -Root $Root -Bytes $Bytes -Events $events
     $base = $events.Count
-    $lines = @(Get-OrchStoreLines $bytes $from)
+    $lines = @(Get-OrchStoreLines $Bytes $from)
     $store.Events = $events.ToArray()
     if ($lines.Count -eq 0) { return $store }
     $strict = New-Object System.Text.UTF8Encoding($false, $true)
     for ($n = 0; $n -lt $lines.Count; $n++) {
         $line = $lines[$n]
         $index = $base + $n + 1
-        $parsed = Read-OrchEventLine -Bytes $bytes -Line $line -Strict $strict -ExpectedSeq $index
+        $parsed = Read-OrchEventLine -Bytes $Bytes -Line $line -Strict $strict -ExpectedSeq $index
         if (-not $parsed.Ok) {
             $store.BadLine = $index
             $store.BadStart = $line.Start
@@ -263,10 +311,134 @@ function Read-OrchStore {
         $events.Add($parsed.Event)
     }
     $store.Events = $events.ToArray()
-    if ($lines.Count -gt 0 -and $bytes[$bytes.Length - 1] -eq 10) {
-        try { [IO.File]::WriteAllText((Join-Path $Root 'events.checked'), (Get-OrchStoreMark $bytes $bytes.Length $events.Count)) } catch { }
+    if ($lines.Count -gt 0 -and $Bytes[$Bytes.Length - 1] -eq 10) {
+        try { [IO.File]::WriteAllText((Join-Path $Root 'events.checked'), (Get-OrchStoreMark $Bytes $Bytes.Length $events.Count)) } catch { }
     }
     return $store
+}
+
+# events.state.json caches the state folded through a validated prefix mark, so a state-only
+# read (the gate) replays only the lines appended after it.
+function Read-OrchStateSnapshot {
+    param([string] $Root, [byte[]] $Bytes)
+    try {
+        $path = Join-Path $Root 'events.state.json'
+        if (-not [IO.File]::Exists($path)) { return $null }
+        $snap = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path)) -ErrorAction Stop
+        if (-not (Test-OrchProp $snap 'mark') -or -not (Test-OrchProp $snap 'lastSeq') -or
+            -not (Test-OrchProp $snap 'bookings') -or -not (Test-OrchProp $snap 'holds') -or
+            -not (Test-OrchProp $snap 'decisions')) { return $null }
+        $seq = 0
+        if (-not [int]::TryParse([string]$snap.lastSeq, [ref]$seq)) { return $null }
+        $info = Read-OrchStoreMarkInfo -Mark ([string]$snap.mark) -Bytes $Bytes
+        if ($null -eq $info -or $info.Count -ne $seq) { return $null }
+        return [pscustomobject]@{ Length = $info.Length; State = $snap }
+    } catch { return $null }
+}
+
+function Write-OrchStateSnapshot {
+    param([string] $Root, [byte[]] $Bytes, $State)
+    $count = [int]$State.lastSeq
+    $snap = [ordered]@{
+        mark = (Get-OrchStoreMark $Bytes $Bytes.Length $count)
+        lastSeq = $count; bookings = @($State.bookings); holds = @($State.holds); decisions = @($State.decisions)
+    }
+    Write-OrchTextAtomic -Path (Join-Path $Root 'events.state.json') `
+        -Text (ConvertTo-Json -InputObject $snap -Depth 8 -Compress)
+}
+
+# State-only read: the folded snapshot through its mark, then only the lines appended after
+# it. With no trusted snapshot the full validator runs and bootstraps one.
+function Read-OrchState {
+    param([string] $Root)
+    $path = Join-Path $Root 'events.jsonl'
+    $bytes = $null
+    $snap = $null
+    if ([IO.File]::Exists($path)) {
+        $bytes = [IO.File]::ReadAllBytes($path)
+        $snap = Read-OrchStateSnapshot -Root $Root -Bytes $bytes
+    }
+    if ($null -eq $snap) {
+        $store = Read-OrchStoreBytes -Root $Root -Bytes $bytes
+        $state = ConvertTo-OrchState -Events $store.Events -Health $store.Health
+        if ($store.Health -eq 'ok' -and $null -ne $bytes -and $bytes.Length -gt 0 -and $bytes[$bytes.Length - 1] -eq 10) {
+            try { Write-OrchStateSnapshot -Root $Root -Bytes $bytes -State $state } catch { }
+        }
+        return [pscustomobject]@{
+            Health = $store.Health; State = $state; BadLine = $store.BadLine; BadStart = $store.BadStart; Error = $store.Error
+        }
+    }
+    $builder = New-OrchStateBuilder -Snapshot $snap.State
+    $base = [int]$builder.LastSeq
+    $lines = @(Get-OrchStoreLines $bytes $snap.Length)
+    $strict = New-Object System.Text.UTF8Encoding($false, $true)
+    for ($n = 0; $n -lt $lines.Count; $n++) {
+        $seq = $base + $n + 1
+        $parsed = Read-OrchEventLine -Bytes $bytes -Line $lines[$n] -Strict $strict -ExpectedSeq $seq
+        if (-not $parsed.Ok) {
+            $health = 'corrupt'
+            if ($n -eq ($lines.Count - 1)) { $health = 'tail-corrupt' }
+            return [pscustomobject]@{
+                Health = $health; State = (ConvertTo-OrchStateFinal -Builder $builder -Health $health)
+                BadLine = $seq; BadStart = [int]$lines[$n].Start; Error = "line $seq is invalid"
+            }
+        }
+        Update-OrchState $builder $parsed.Event
+    }
+    $state = ConvertTo-OrchStateFinal -Builder $builder -Health 'ok'
+    if ($lines.Count -gt 0 -and $bytes.Length -gt 0 -and $bytes[$bytes.Length - 1] -eq 10) {
+        try { Write-OrchStateSnapshot -Root $Root -Bytes $bytes -State $state } catch { }
+    }
+    return [pscustomobject]@{ Health = 'ok'; State = $state; BadLine = 0; BadStart = 0; Error = '' }
+}
+
+# The last events for the status text, read from the tail of the log: the state snapshot
+# holds only folded state. Counts back over at most a 64 KB chunk, growing it if needed.
+function Read-OrchEventTail {
+    param([string] $Root, [int] $LastSeq = 0, [long] $End = -1, [int] $Count = 10)
+    $path = Join-Path $Root 'events.jsonl'
+    if ($LastSeq -le 0 -or $Count -le 0 -or -not [IO.File]::Exists($path)) { return @() }
+    $take = [Math]::Min($Count, $LastSeq)
+    if ($End -lt 0) { $End = ([IO.FileInfo]$path).Length }
+    if ($End -le 0) { return @() }
+    $chunk = 65536
+    while ($true) {
+        $start = [Math]::Max(0, $End - $chunk)
+        $len = [int]($End - $start)
+        $buf = New-Object byte[] $len
+        $got = 0
+        $fs = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        try {
+            $null = $fs.Seek($start, [IO.SeekOrigin]::Begin)
+            while ($got -lt $len) {
+                $n = $fs.Read($buf, $got, $len - $got)
+                if ($n -le 0) { break }
+                $got += $n
+            }
+        } finally { $fs.Dispose() }
+        if ($got -ne $len) { return @() }
+        $i = $len - 1
+        if ($i -ge 0 -and $buf[$i] -eq 10) { $i-- }
+        $seen = 0; $first = 0; $found = $false
+        for (; $i -ge 0; $i--) {
+            if ($buf[$i] -eq 10) { $seen++; if ($seen -eq $take) { $first = $i + 1; $found = $true; break } }
+        }
+        if ($found -or $start -eq 0) { break }
+        $chunk *= 4
+    }
+    $slice = New-Object byte[] ($len - $first)
+    [Array]::Copy($buf, $first, $slice, 0, $slice.Length)
+    $strict = New-Object System.Text.UTF8Encoding($false, $true)
+    $seq = $LastSeq - $take + 1
+    $out = @()
+    foreach ($line in @(Get-OrchStoreLines $slice)) {
+        $at = [pscustomobject]@{ Start = ($line.Start + $first); Length = $line.Length }
+        $parsed = Read-OrchEventLine -Bytes $buf -Line $at -Strict $strict -ExpectedSeq $seq
+        if (-not $parsed.Ok) { return @() }
+        $out += $parsed.Event
+        $seq++
+    }
+    return @($out)
 }
 
 function New-OrchBookingState {
@@ -339,11 +511,18 @@ function Update-OrchDecisionState {
         }
         return
     }
+    $withdraw = [string]$Evt.cmd -eq 'decide.withdraw'
     foreach ($d in $Builder.Decisions) {
         if ([string]$d.id -eq [string]$Evt.id -and [string]$d.state -eq 'open') {
-            $d.state = 'answered'; $d.answerSeq = [int]$Evt.seq
-            $d.answerUserSeq = [int]$Evt.userSeq; $d.answeredBy = [string]$Evt.actor
+            $d.answerSeq = [int]$Evt.seq; $d.answeredBy = [string]$Evt.actor
             $d.answeredAt = [string]$Evt.utc
+            if ($withdraw) {
+                # A closed card is not an approval: no userSeq, and the reason is kept.
+                $d.state = 'withdrawn'; $d.answerUserSeq = $null
+                $d.withdrawReason = [string]$Evt.reason
+            } else {
+                $d.state = 'answered'; $d.answerUserSeq = [int]$Evt.userSeq
+            }
         }
     }
 }
@@ -361,27 +540,53 @@ function Update-OrchState {
         'hold.clear' { Update-OrchHoldState $Builder $Evt }
         'decide.add' { Update-OrchDecisionState $Builder $Evt }
         'decide.answer' { Update-OrchDecisionState $Builder $Evt }
+        'decide.withdraw' { Update-OrchDecisionState $Builder $Evt }
+    }
+}
+
+function ConvertTo-OrchOrderedItem {
+    param($Item)
+    $out = [ordered]@{}
+    foreach ($p in $Item.PSObject.Properties) { $out[$p.Name] = $p.Value }
+    return $out
+}
+
+function New-OrchStateBuilder {
+    param($Snapshot = $null)
+    $builder = [pscustomobject]@{
+        Bookings = @(); ById = @{}; Holds = @(); Decisions = @(); LastSeq = 0
+    }
+    if ($null -eq $Snapshot) { return $builder }
+    # The fold adds keys later (withdrawReason, note, ...), so restore ordered dicts, not fixed-shape JSON objects.
+    $builder.Bookings = @($Snapshot.bookings | ForEach-Object { ConvertTo-OrchOrderedItem $_ })
+    foreach ($b in $builder.Bookings) { $builder.ById[[string]$b.id] = $b }
+    $builder.Holds = @($Snapshot.holds | ForEach-Object { ConvertTo-OrchOrderedItem $_ })
+    $builder.Decisions = @($Snapshot.decisions | ForEach-Object { ConvertTo-OrchOrderedItem $_ })
+    $builder.LastSeq = [int]$Snapshot.lastSeq
+    return $builder
+}
+
+function ConvertTo-OrchStateFinal {
+    param($Builder, [string] $Health = 'ok')
+    $holding = $null
+    foreach ($b in $Builder.Bookings) { if ([string]$b.state -eq 'holding') { $holding = $b; break } }
+    $holder = $null; $holderBooking = $null
+    if ($null -ne $holding) { $holder = [string]$holding.holder; $holderBooking = [string]$holding.id }
+    return [ordered]@{
+        store = $Health; lastSeq = $Builder.LastSeq; holder = $holder; holderBooking = $holderBooking
+        bookings = @($Builder.Bookings); holds = @($Builder.Holds); decisions = @($Builder.Decisions)
     }
 }
 
 function ConvertTo-OrchState {
     param([object[]] $Events, [string] $Health = 'ok')
-    $builder = [pscustomobject]@{
-        Bookings = @(); ById = @{}; Holds = @(); Decisions = @(); LastSeq = 0
-    }
+    $builder = New-OrchStateBuilder
     if ($null -ne $Events) {
         foreach ($e in @($Events)) {
             if ($null -ne $e) { Update-OrchState $builder $e }
         }
     }
-    $holding = $null
-    foreach ($b in $builder.Bookings) { if ([string]$b.state -eq 'holding') { $holding = $b; break } }
-    $holder = $null; $holderBooking = $null
-    if ($null -ne $holding) { $holder = [string]$holding.holder; $holderBooking = [string]$holding.id }
-    return [ordered]@{
-        store = $Health; lastSeq = $builder.LastSeq; holder = $holder; holderBooking = $holderBooking
-        bookings = @($builder.Bookings); holds = @($builder.Holds); decisions = @($builder.Decisions)
-    }
+    return ConvertTo-OrchStateFinal -Builder $builder -Health $Health
 }
 
 # Read-only replay for gated actions: never takes the writer lock. A reader can catch a writer
@@ -398,12 +603,12 @@ function Get-OrchGate {
     if ($env:ORCH_TEST_GATE_ALLOW -eq '1' -and (Test-OrchUnderTestState $root)) {
         return [pscustomobject]@{ present = $false; health = 'ok'; holds = @{}; holder = $null; root = $root }
     }
-    $store = Read-OrchStore $root
-    for ($i = 0; $i -lt 3 -and $store.Health -eq 'tail-corrupt'; $i++) {
+    $read = Read-OrchState $root
+    for ($i = 0; $i -lt 3 -and $read.Health -eq 'tail-corrupt'; $i++) {
         Start-Sleep -Milliseconds 200
-        $store = Read-OrchStore $root
+        $read = Read-OrchState $root
     }
-    $state = ConvertTo-OrchState -Events $store.Events -Health $store.Health
+    $state = $read.State
     $holds = @{}
     foreach ($h in @($state.holds)) { $holds[[string]$h.name] = [string]$h.reason }
     $holder = $null
@@ -413,7 +618,7 @@ function Get-OrchGate {
         }
     }
     return [pscustomobject]@{
-        present = $true; health = [string]$store.Health; holds = $holds; holder = $holder; root = $root
+        present = $true; health = [string]$read.Health; holds = $holds; holder = $holder; root = $root
     }
 }
 
@@ -437,32 +642,6 @@ function Add-OrchEvent {
         $fs.Flush($true)
     }
     finally { $fs.Dispose() }
-}
-
-# tmp + Flush(true) + Replace (or Move when the target does not exist yet).
-function Write-OrchBytesAtomic {
-    param([string] $Path, [byte[]] $Bytes)
-    $tmp = "$Path.tmp"
-    $fs = New-Object IO.FileStream($tmp, [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None)
-    try {
-        if ($null -ne $Bytes -and $Bytes.Length -gt 0) { $fs.Write($Bytes, 0, $Bytes.Length) }
-        $fs.Flush($true)
-    }
-    finally { $fs.Dispose() }
-    if ([IO.File]::Exists($Path)) {
-        # .NET Framework here rejects a null backup path; Replace needs a real one.
-        $bak = "$Path.bak"
-        try { if ([IO.File]::Exists($bak)) { [IO.File]::Delete($bak) } } catch { }
-        [IO.File]::Replace($tmp, $Path, $bak)
-        try { if ([IO.File]::Exists($bak)) { [IO.File]::Delete($bak) } } catch { }
-    }
-    else { [IO.File]::Move($tmp, $Path) }
-}
-
-function Write-OrchTextAtomic {
-    param([string] $Path, [string] $Text)
-    $enc = New-Object System.Text.UTF8Encoding($false)
-    Write-OrchBytesAtomic -Path $Path -Bytes $enc.GetBytes($Text)
 }
 
 function Get-OrchStatusText {

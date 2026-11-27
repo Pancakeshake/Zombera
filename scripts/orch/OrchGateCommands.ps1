@@ -1,3 +1,4 @@
+if (-not (Test-Path function:Get-OrchLiveRepoRoot) -and (Test-Path (Join-Path $PSScriptRoot 'OrchLabPaths.ps1'))) { . (Join-Path $PSScriptRoot 'OrchLabPaths.ps1') }
 # OrchGateCommands.ps1 - the gated orch commands: unity and commit.
 # Extracted from OrchCommands.ps1 so every file stays under the 500-line limit.
 
@@ -25,7 +26,9 @@ function Get-OrchUnityGateDecision {
     $gate = Get-OrchGateOrNull $Root $Explicit
     $rule = ''
     $reason = ''
-    $isReadOnly = ($UnityArgs.Count -gt 0 -and ([string]$UnityArgs[0] -in @('status', 'list')))
+    # editor_status ('command editor_status') is the ~1 s readiness read; status takes ~4.5 s.
+    $isEditorStatus = ($UnityArgs.Count -ge 2 -and [string]$UnityArgs[0] -eq 'command' -and [string]$UnityArgs[1] -eq 'editor_status')
+    $isReadOnly = $isEditorStatus -or ($UnityArgs.Count -gt 0 -and ([string]$UnityArgs[0] -in @('status', 'list')))
     if ($null -ne $gate) {
         if ($gate.health -ne 'ok') {
             $rule = 'store'; $reason = "store=$($gate.health)"
@@ -219,7 +222,7 @@ function Invoke-CommitCommand {
     $rawPaths = Require-OrchValue (Require-OrchOpt $Parsed 'paths') '-Paths'
     $messageFile = Require-OrchValue (Require-OrchOpt $Parsed 'messagefile') '-MessageFile'
     $repo = Get-OrchOpt $Parsed 'repo'
-    if (-not $repo) { $repo = 'A:\Zombera' }
+    if (-not $repo) { $repo = Get-OrchLiveRepoRoot }
     if (-not $Actor) { $Actor = 'orch' }
     if (-not (Test-Path -LiteralPath $messageFile)) { Throw-Orch 3 "message file does not exist: $messageFile" }
     $paths = @()

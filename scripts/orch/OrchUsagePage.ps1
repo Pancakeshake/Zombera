@@ -1,9 +1,18 @@
-# OrchUsagePage.ps1 - builds the real data for the ORCH / LAB page and writes it.
+﻿# OrchUsagePage.ps1 - builds the real data for the ORCH / LAB page and writes it.
 # The CSS and JS live in OrchUsagePageStyle.ps1 / OrchUsagePageScript.ps1; the system
 # sample lives in OrchUsageResources.ps1. No value on the page is simulated.
-. (Join-Path $PSScriptRoot 'OrchUsageBlenderRows.ps1')
-. (Join-Path $PSScriptRoot 'OrchUsageMail.ps1')
-. (Join-Path $PSScriptRoot 'OrchUsageFleet.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageLive.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageBlenderRows.ps1'); . (Join-Path $PSScriptRoot 'OrchFx.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageStale.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageMail.ps1'); . (Join-Path $PSScriptRoot 'OrchBalance.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageFleet.ps1'); . (Join-Path $PSScriptRoot 'OrchUsagePageChats.ps1')
+. (Join-Path $PSScriptRoot 'OrchComputeTile.ps1')
+. (Join-Path $PSScriptRoot 'OrchChatView.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsagePageSlots.ps1'); . (Join-Path $PSScriptRoot 'OrchUsageProcessRow.ps1')
+. (Join-Path $PSScriptRoot 'OrchUsageCodexRows.ps1'); . (Join-Path $PSScriptRoot 'OrchUsagePageAgents.ps1'); if (-not (Test-Path function:Get-OrchUsagePlanSectionHtml)) { . (Join-Path $PSScriptRoot 'OrchUsagePagePlan.ps1') }
+if (-not (Test-Path function:Get-OrchUsageChatTabHtml)) { . (Join-Path $PSScriptRoot 'OrchUsagePageChatHtml.ps1') }
+if (-not (Test-Path function:Write-OrchUsagePage)) { . (Join-Path $PSScriptRoot 'OrchUsagePageWrite.ps1') }
+if (-not (Test-Path function:Get-OrchControlCentreData)) { . (Join-Path $PSScriptRoot 'OrchControlCentre.ps1') }
 function Format-OrchUsageNumber {
     param($Value)
     $n = 0.0
@@ -16,12 +25,12 @@ function Format-OrchUsageNumber {
     return $n.ToString('0', [Globalization.CultureInfo]::InvariantCulture)
 }
 function Format-OrchUsageMoney {
-    param([double] $Value)
-    return '$' + $Value.ToString('0.0000', [Globalization.CultureInfo]::InvariantCulture)
+    param([double] $Value, $Fx = $null)
+    if ($null -ne $Fx -and (Test-Path function:Format-OrchFxMoney)) { return (Format-OrchFxMoney $Value $Fx '0.0000') }; return '$' + $Value.ToString('0.0000', [Globalization.CultureInfo]::InvariantCulture)
 }
 function Format-OrchUsageSpend {
-    param([double] $Value)
-    return '$' + $Value.ToString('0.00', [Globalization.CultureInfo]::InvariantCulture)
+    param([double] $Value, $Fx = $null)
+    if ($null -ne $Fx -and (Test-Path function:Format-OrchFxMoney)) { return (Format-OrchFxMoney $Value $Fx '0.00') }; return '$' + $Value.ToString('0.00', [Globalization.CultureInfo]::InvariantCulture)
 }
 function Format-OrchUsageClock {
     param($Value)
@@ -80,12 +89,12 @@ function Get-OrchUsageDayOf {
 }
 
 function New-OrchUsageTotalsZero {
-    return [ordered]@{ input = [long]0; cacheWrite = [long]0; cacheRead = [long]0; output = [long]0; total = [long]0; messages = [long]0 }
+    return [ordered]@{ input = [long]0; cacheWrite = [long]0; cacheRead = [long]0; output = [long]0; thinking = [long]0; total = [long]0; messages = [long]0 }
 }
 
 function Add-OrchUsageDayTotals {
     param($Sum, $Row)
-    foreach ($n in @('input', 'cacheWrite', 'cacheRead', 'output', 'messages')) {
+    foreach ($n in @('input', 'cacheWrite', 'cacheRead', 'output', 'thinking', 'messages')) {
         $Sum[$n] = [long]$Sum[$n] + [long]$Row.$n
     }
     $Sum.total = [long]$Sum.input + [long]$Sum.cacheWrite + [long]$Sum.cacheRead + [long]$Sum.output
@@ -154,24 +163,6 @@ function Get-OrchUsageTestHealth {
     return $result
 }
 
-function New-OrchUsageProcessRow {
-    param([string] $Title, [string] $Label, [string] $Sub, [string] $Id, [string] $Kind,
-        [string] $Status, [bool] $Running, $StartEpochMs, $ElapsedSeconds, [string] $Note,
-        [string] $Owner, [string] $Path, [string] $LastEvent, [string] $Summary,
-        [string] $Branch = '', [string] $Folder = '', $Icons = @(), [bool] $Over = $false,
-        [double] $OverRatio = 0, [bool] $OverRed = $false, $SuggestionSeconds = $null,
-        [string] $Tool = '', [string] $Source = '', [string] $MailAddress = '', [int] $MailWaiting = 0, [int] $MailUrgent = 0)
-    return [ordered]@{
-        title = $Title; label = $Label; sub = $Sub; id = $Id; kind = $Kind
-        status = $Status; running = $Running; startEpochMs = $StartEpochMs
-        elapsedSeconds = $ElapsedSeconds; note = $Note; owner = $Owner; path = $Path
-        lastEvent = $LastEvent; summary = $Summary; branch = $Branch; folder = $Folder
-        icons = @($Icons); over = $Over; overRatio = $OverRatio; overRed = $OverRed
-        suggestionSeconds = $SuggestionSeconds; tool = $Tool; source = $Source
-        mailAddress = $MailAddress; mailWaiting = $MailWaiting; mailUrgent = $MailUrgent
-    }
-}
-
 function Get-OrchUsageProcessView {
     param($Totals, $Now, [string] $Root, $Cli = $null)
     $running = New-Object System.Collections.Generic.List[object]
@@ -202,12 +193,15 @@ function Get-OrchUsageProcessView {
         if ([string]::IsNullOrWhiteSpace($title)) { $title = [string]$d.folder }
         $start = ConvertTo-OrchUsageEpochMs ([string]$d.start)
         $note = 'events.ndjson ' + [string]$d.eventsLines + ' lines · last write ' + (Format-OrchUsageAge ([double]$d.lastWriteAgeSeconds)) + ' ago'
+        $provider = [string]$d.provider
+        if ($provider -notin @('deepseek', 'codex', 'antigravity')) { $provider = 'deepseek' }
+        $providerLabel = $(if ($provider -eq 'codex') { 'Codex' } elseif ($provider -eq 'antigravity') { 'Antigravity' } else { 'DeepSeek' })
         $hasBlender = $false
-        if ($null -ne $Cli) { $hasBlender = Test-OrchUsageCliBlenderSource $Cli 'deepseek' ([string]$d.folder) }
+        if ($null -ne $Cli) { $hasBlender = Test-OrchUsageCliBlenderSource $Cli $provider ([string]$d.folder) }
         $icons = @()
-        if ($null -ne $Cli) { $icons = @(Get-OrchRowIcons 'deepseek' '' $hasBlender $available) }
+        if ($null -ne $Cli) { $icons = @(Get-OrchRowIcons $provider '' $hasBlender $available) }
         $mi = Get-OrchUsageMailForAddress $mailSummary (Get-OrchUsageMailRunAddress ([string]$d.path))
-        $row = New-OrchUsageProcessRow $title '' ([string]$d.folder + ' · deepseek (' + [string]$d.kind + ')') ([string]$d.folder) 'deepseek' 'Running' $true $start $d.elapsedSeconds $note 'DeepSeek run' ([string]$d.path) (ConvertTo-OrchUsageIsoUtc ([string]$d.recentTime)) ([string]$d.brief) '' '' $icons -MailAddress $mi.address -MailWaiting $mi.waiting -MailUrgent $mi.urgent
+        $row = New-OrchUsageProcessRow $title '' ([string]$d.folder + ' · ' + $provider + ' (' + [string]$d.kind + ')') ([string]$d.folder) $provider 'Running' $true $start $d.elapsedSeconds $note ($providerLabel + ' run') ([string]$d.path) (ConvertTo-OrchUsageIsoUtc ([string]$d.recentTime)) ([string]$d.brief) '' '' $icons -MailAddress $mi.address -MailWaiting $mi.waiting -MailUrgent $mi.urgent
         if ($fleetRuns.ContainsKey([int]$d.pid)) { $fr = $fleetRuns[[int]$d.pid]; $row.area = [string]$fr.area; $row.lab = [string]$fr.lab; $row.ownedGlobs = [int]$fr.ownedGlobs; $row.fleetId = [string]$fr.id }
         $running.Add($row)
     }
@@ -217,17 +211,20 @@ function Get-OrchUsageProcessView {
             $running.Add((New-OrchUsageProcessRow ([string]$c.command) $label ('cli · ' + [string]$c.source + ' · ' + [string]$c.sourceLabel) ([string]$c.startUtc) 'cli' 'Running' $true $c.startEpochMs $c.elapsedSeconds ([string]$c.overText) ([string]$c.source) '' ([string]$c.startUtc) ([string]$c.command) '' '' $c.icons $c.over $c.overRatio $c.overRed $c.suggestionSeconds $c.tool $c.source))
         }
     }
-    foreach ($row in @(Get-OrchUsageBlenderRows $available $Cli)) { $running.Add($row) }
+    foreach ($row in @(Get-OrchUsageBlenderRows $available $Cli $Root)) { $running.Add($row) }
     foreach ($d in @($Now.stopped.recent)) {
         $title = [string]$d.title
         if ([string]::IsNullOrWhiteSpace($title)) { $title = [string]$d.brief }
         if ([string]::IsNullOrWhiteSpace($title)) { $title = [string]$d.folder }
         $note = 'last write ' + (Format-OrchUsageAge ([double]$d.lastWriteAgeSeconds)) + ' ago'
+        $provider = [string]$d.provider
+        if ($provider -notin @('deepseek', 'codex', 'antigravity')) { $provider = 'deepseek' }
+        $providerLabel = $(if ($provider -eq 'codex') { 'Codex' } elseif ($provider -eq 'antigravity') { 'Antigravity' } else { 'DeepSeek' })
         $hasBlender = $false
-        if ($null -ne $Cli) { $hasBlender = Test-OrchUsageCliBlenderSource $Cli 'deepseek' ([string]$d.folder) }
+        if ($null -ne $Cli) { $hasBlender = Test-OrchUsageCliBlenderSource $Cli $provider ([string]$d.folder) }
         $icons = @()
-        if ($null -ne $Cli) { $icons = @(Get-OrchRowIcons 'deepseek' '' $hasBlender $available) }
-        $ended.Add((New-OrchUsageProcessRow $title '' ([string]$d.folder + ' · deepseek (' + [string]$d.kind + ')') ([string]$d.folder) 'deepseek' 'Stopped / no report' $false $null $null $note 'DeepSeek run' ([string]$d.path) (ConvertTo-OrchUsageIsoUtc ([string]$d.recentTime)) ([string]$d.brief) '' '' $icons))
+        if ($null -ne $Cli) { $icons = @(Get-OrchRowIcons $provider '' $hasBlender $available) }
+        $ended.Add((New-OrchUsageProcessRow $title '' ([string]$d.folder + ' · ' + $provider + ' (' + [string]$d.kind + ')') ([string]$d.folder) $provider 'Stopped / no report' $false $null $null $note ($providerLabel + ' run') ([string]$d.path) (ConvertTo-OrchUsageIsoUtc ([string]$d.recentTime)) ([string]$d.brief) '' '' $icons))
     }
     $cutoff = (Get-Date).AddHours(-12)
     foreach ($r in @($Totals.runs)) {
@@ -239,11 +236,14 @@ function Get-OrchUsageProcessView {
         if ([string]::IsNullOrWhiteSpace($title)) { $title = [string]$r.folder }
         $status = $(if ([int]$r.exit -eq 0) { 'Completed' } else { 'Failed' })
         $note = [string]$r.steps + ' steps · exit ' + [string]$r.exit
+        $provider = [string]$r.provider
+        if ($provider -notin @('deepseek', 'codex', 'antigravity')) { $provider = 'deepseek' }
+        $providerLabel = $(if ($provider -eq 'codex') { 'Codex' } elseif ($provider -eq 'antigravity') { 'Antigravity' } else { 'DeepSeek' })
         $hasBlender = $false
-        if ($null -ne $Cli) { $hasBlender = Test-OrchUsageCliBlenderSource $Cli 'deepseek' ([string]$r.folder) }
+        if ($null -ne $Cli) { $hasBlender = Test-OrchUsageCliBlenderSource $Cli $provider ([string]$r.folder) }
         $icons = @()
-        if ($null -ne $Cli) { $icons = @(Get-OrchRowIcons 'deepseek' '' $hasBlender $available) }
-        $ended.Add((New-OrchUsageProcessRow $title '' ([string]$r.folder + ' · deepseek (' + [string]$r.kind + ')') ([string]$r.folder) 'deepseek' $status $false $null $r.elapsed $note 'DeepSeek run' ([string]$r.path) (ConvertTo-OrchUsageIsoUtc $started) ([string]$r.brief) '' '' $icons))
+        if ($null -ne $Cli) { $icons = @(Get-OrchRowIcons $provider '' $hasBlender $available) }
+        $ended.Add((New-OrchUsageProcessRow $title '' ([string]$r.folder + ' · ' + $provider + ' (' + [string]$r.kind + ')') ([string]$r.folder) $provider $status $false $null $r.elapsed $note ($providerLabel + ' run') ([string]$r.path) (ConvertTo-OrchUsageIsoUtc $started) ([string]$r.brief) '' '' $icons))
     }
     $job = $Now.editor.job
     if ($job.available -and -not [string]::IsNullOrWhiteSpace([string]$job.job)) {
@@ -311,31 +311,11 @@ function Get-OrchUsageViewData {
         if (-not [string]::IsNullOrWhiteSpace($fromDay) -and [string]$d.date -lt $fromDay) { continue }
         $days += $d
     }
-    $sessions = @()
-    foreach ($s in @($Totals.sessions)) {
-        $lastDay = Get-OrchUsageLocalDay ([string]$s.last)
-        if (-not [string]::IsNullOrWhiteSpace($fromDay) -and -not [string]::IsNullOrWhiteSpace($lastDay) -and $lastDay -lt $fromDay) { continue }
-        $sessions += [pscustomobject]@{
-            id = [string]$s.id; name = (Get-OrchUsageSessionName $s $names); project = [string]$s.project; branch = [string]$s.branch
-            last = [string]$s.last; messages = [long]$s.messages; input = [long]$s.input
-            cacheWrite = [long]$s.cacheWrite; cacheRead = [long]$s.cacheRead; output = [long]$s.output
-            thinking = [long]$s.thinking; total = [long]$s.total; cacheReadShare = [double]$s.cacheReadShare
-        }
-    }
-    $sessions = @($sessions | Sort-Object total -Descending)
-    if ($sessions.Count -gt 100) { $sessions = @($sessions[0..99]) }
-    $runs = @()
-    foreach ($r in @($Totals.runs)) {
-        if (-not [string]::IsNullOrWhiteSpace($fromDay) -and [string]$r.start.Substring(0, [Math]::Min(10, [string]$r.start.Length)) -lt $fromDay) { continue }
-        $runs += [pscustomobject]@{
-            folder = [string]$r.folder; path = [string]$r.path; brief = [string]$r.brief; kind = [string]$r.kind
-            start = [string]$r.start; elapsed = $r.elapsed; exit = $r.exit; status = [string]$r.status
-            input = [long]$r.input; cacheWrite = [long]$r.cacheWrite; cacheRead = [long]$r.cacheRead
-            output = [long]$r.output; total = [long]$r.total; steps = [long]$r.steps
-        }
-    }
-    $runs = @($runs | Sort-Object start -Descending)
-    if ($runs.Count -gt 200) { $runs = @($runs[0..199]) }
+    $sessions = @(Get-OrchUsageAgentsSessions -Totals $Totals -Names $names -FromDay $fromDay)
+    $agentsRuns = Get-OrchUsageAgentsRuns -Totals $Totals -FromDay $fromDay
+    $runs = @($agentsRuns.Runs)
+    $runStats = $agentsRuns.RunStats
+    $runLabel = [string]$agentsRuns.RunLabel
     $sessionNames = @{}
     foreach ($s in @($sessions)) { $sessionNames[[string]$s.id] = [string]$s.name }
     $runLabels = @{}
@@ -346,16 +326,7 @@ function Get-OrchUsageViewData {
     }
     $suggestions = Get-OrchUsageTimeSuggestions -Root $Root
     $cli = Get-OrchUsageCliView -Records $Totals.cli -Running $Totals.cliRunning -Suggestions $suggestions `
-        -SessionNames $sessionNames -RunLabels $runLabels -NowUtc ([DateTime]::UtcNow)
-    $finished = @($runs | Where-Object { $null -ne $_.exit })
-    $passed = @($finished | Where-Object { [int]$_.exit -eq 0 })
-    $runSeconds = 0.0
-    foreach ($r in $finished) { if ($null -ne $r.elapsed) { $runSeconds += [double]$r.elapsed } }
-    $runTokens = [long]0
-    foreach ($r in $runs) { $runTokens += [long]$r.total }
-    $rate = 0.0
-    if ($finished.Count -gt 0) { $rate = [math]::Round(100.0 * $passed.Count / $finished.Count, 1) }
-    $runStats = [ordered]@{ count = $runs.Count; finished = $finished.Count; passed = $passed.Count; passRate = $rate; tokens = $runTokens; seconds = [math]::Round($runSeconds, 1) }
+        -SessionNames $sessionNames -RunLabels $runLabels -NowUtc ([DateTime]::UtcNow) -Ended $Totals.cliEnded
     $checks = $Totals.checks
     $checkView = [ordered]@{ available = $false; todayRuns = 0; todayPassRuns = 0; todayFailRuns = 0; totalRecords = 0 }
     if ($null -ne $checks) {
@@ -411,7 +382,7 @@ function Get-OrchUsageViewData {
     $editorWhat = ''
     if ($editorHeld) { $editorWhat = [string]$holder.booking; if ([string]::IsNullOrWhiteSpace($editorWhat)) { $editorWhat = [string]$holder.owner } }
     $agents = [ordered]@{
-        working = $working; knownToday = ($knownSessions + $knownRuns); waiting = $waiting
+        working = ($working + $waiting); activeWorking = $working; knownToday = ($knownSessions + $knownRuns); waiting = $waiting
         editorHeld = $editorHeld; editorWhat = $editorWhat
         editorText = $(if ($editorHeld) { 'held by ' + $editorWhat } else { 'free' })
         editorSlots = $(if ($editorHeld) { '1 / 1' } else { '0 / 1' })
@@ -431,20 +402,65 @@ function Get-OrchUsageViewData {
     if (Test-Path function:Get-OrchDispatchSummary) { $dispatch = Get-OrchDispatchSummary $Root }
     foreach ($s in @($sessions)) {
         $hasBlender = Test-OrchUsageCliBlenderSource $cli 'claude' ([string]$s.id)
-        $s | Add-Member -NotePropertyName icons -NotePropertyValue @(Get-OrchRowIcons 'claude' '' $hasBlender $cli.availableIcons) -Force
+        $s | Add-Member -NotePropertyName icons -NotePropertyValue @(Get-OrchUsageAgentsIcons 'claude' $hasBlender $cli.availableIcons) -Force
     }
     foreach ($r in @($runs)) {
-        $hasBlender = Test-OrchUsageCliBlenderSource $cli 'deepseek' ([string]$r.folder)
-        $r | Add-Member -NotePropertyName icons -NotePropertyValue @(Get-OrchRowIcons 'deepseek' '' $hasBlender $cli.availableIcons) -Force
+        $hasBlender = Test-OrchUsageCliBlenderSource $cli ([string]$r.provider) ([string]$r.folder)
+        $r | Add-Member -NotePropertyName icons -NotePropertyValue @(Get-OrchUsageAgentsIcons ([string]$r.provider) $hasBlender $cli.availableIcons) -Force
     }
+    # Keep the raw totals untouched; the page gets a new compact run projection.
+    $runs = @(ConvertTo-OrchUsageAgentsRunWire -Runs $runs)
+    $agySplit = if (Test-Path function:Get-OrchAntigravityUsage) { try { Get-OrchAntigravityUsage -Root $Root } catch { $null } } else { $null }
     $split = [ordered]@{
         claudeTotal = [long]$tc.total; deepseekTotal = [long]$td.total
+        antigravityTotal = $(if ($null -ne $agySplit -and [bool]$agySplit.available -and $null -ne $agySplit.today) { [long]$agySplit.today.total } else { [long]0 })
         claudeCacheReadShare = [double]$tc.cacheReadShare
         claudeIcons = @(Get-OrchRowIcons 'claude' '' $false $cli.availableIcons)
         deepseekIcons = @(Get-OrchRowIcons 'deepseek' '' $false $cli.availableIcons)
     }
-    return [ordered]@{
-        generatedUtc = (Get-OrchUtc); staleAfterSeconds = 60; testData = (Test-OrchUsageUnderTest $Root)
+    $chatRead = Get-OrchUsageChatViewResult -Root $Root
+    $chatRows = @($chatRead.rows)
+    $codexRows = @(Get-OrchUsageCodexRows -Rows $chatRows)
+    $codexChats = @(Get-OrchUsageAgentsCodexChats -Rows $chatRows)
+    # One store read and one replay for the whole page: the chat tree and the Orch panel
+    # used to read and replay the same events.jsonl three times.
+    $orchStore = $null
+    $orchState = $null
+    try {
+        $orchStore = Read-OrchStore $Root
+        $orchState = ConvertTo-OrchState -Events $orchStore.Events -Health $orchStore.Health
+    } catch { $orchStore = $null; $orchState = $null }
+    # A broken chat build is a page-build failure, not an empty chat. Record only the
+    # cause type locally (never prompts, paths or raw exception text) and stop before
+    # anything can be published as a fresh empty chat.
+    if (-not (Test-Path function:Get-OrchChatState)) {
+        Throw-Orch 4 'usage page: chat state builder is unavailable'
+    }
+    try { $chat = Get-OrchChatState -Root $Root -Rows $chatRows -ServerMode:$false -Store $orchStore -State $orchState }
+    catch {
+        $cause = $_.Exception.GetType().Name
+        if (Test-Path function:Add-OrchUsageLog) {
+            try { Add-OrchUsageLog $Root ('usage page chat build failed: ' + $cause) } catch { }
+        }
+        Throw-Orch 4 ('usage page: chat build failed (' + $cause + ')')
+    }
+    if ($null -eq $chat) { Throw-Orch 4 'usage page: chat build returned no chat' }
+    if ($null -ne $chat -and $chat -is [System.Collections.IDictionary]) {
+        $chat['chatsError'] = [string]$chatRead.error
+        $chat['codexError'] = [string](Get-OrchUsagePageValue $chatRead 'codexError' '')
+    }
+    elseif ($null -ne $chat) {
+        $chat | Add-Member -NotePropertyName chatsError -NotePropertyValue ([string]$chatRead.error) -Force
+        $chat | Add-Member -NotePropertyName codexError -NotePropertyValue ([string](Get-OrchUsagePageValue $chatRead 'codexError' '')) -Force
+    }
+    $orchPanel = Get-OrchUsageOrchPanel -Root $Root -Store $orchStore -State $orchState
+    $activeIds = @{}; foreach ($qa in @($orchPanel.queueActive)) { if ($null -ne $qa -and $qa.id) { $activeIds[[string]$qa.id] = $true } }
+    foreach ($bk in @($bookings)) { if ($null -ne $bk -and -not $activeIds.ContainsKey([string]$bk.id)) { $bk.open = $false; if ([string]$bk.state -eq 'booked') { $bk.state = 'cancelled' } } }
+    $slots = Get-OrchUsageSlots -Root $Root -Chats $chatRows -Queue $orchPanel -Holds $orchPanel.holds -EditorHolder $Now.editor.holder
+    $view = [ordered]@{
+        generatedUtc = (Get-OrchUtc); staleAfterSeconds = (Get-OrchUsageStaleAfterSeconds $Root); testData = (Test-OrchUsageUnderTest $Root)
+        unityChecks = (Get-OrchUsageUnityChecks $Root)
+        controlCentre = $(if (Test-Path function:Get-OrchControlCentreData) { Get-OrchControlCentreData -Root $Root } else { $null })
         localNow = (Get-Date).ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
         since = $Since; by = $By; today = $today
         spend = $spend; tokens = [ordered]@{
@@ -453,47 +469,30 @@ function Get-OrchUsageViewData {
             input = [long]$tc.input + [long]$td.input; output = [long]$tc.output + [long]$td.output
             cacheWrite = [long]$tc.cacheWrite + [long]$td.cacheWrite; cacheRead = [long]$tc.cacheRead + [long]$td.cacheRead
         }
-        agents = $agents; testHealth = $health; split = $split; cli = $cli
-        fleet = (Get-OrchUsageFleet $Root)
-        mail = (Get-OrchUsageMail $Root)
+        agents = $agents; runLabel = $runLabel; codexChats = [int]$codexChats.Count
+        testHealth = $health; split = $split; cli = $cli
+        cliUnfinished = $cli.unfinished
+        fleet = (Get-OrchUsageFleet $Root); chats = $chatRows; chat = $chat; orch = $orchPanel; slots = $slots
+        compute = (Get-OrchComputeTileData $Root)
+        ollama = $(if (Test-Path function:Get-OrchOllamaPageData) { Get-OrchOllamaPageData $Root } else { $null })
+        mail = (Get-OrchUsageMail $Root); balance = (Get-OrchBalanceView $Root); fx = (Get-OrchFxView $Root)
         resources = (Get-OrchUsageResources $Root $Now)
-        processes = @(Get-OrchUsageProcessView $Totals $Now $Root $cli)
+        processes = @(Merge-OrchUsageCodexRows -Processes (Get-OrchUsageProcessView $Totals $Now $Root $cli) -CodexRows $codexRows)
         activity = [ordered]@{ hours = @(Get-OrchUsageActivityHours $Totals) }
         sessions = @($sessions); runs = @($runs); runStats = $runStats; days = @($days)
         bookings = @($bookings); checks = $checkView; calls = @($calls); results = @($health.records)
         decisions = @($Now.decisions); holds = @($Now.editor.holds); prices = $prices
         dispatch = $dispatch
     }
+    $null = Add-OrchUsagePlanData -View $view -Root $Root -Days $days -Today $today -WeekFrom $weekFrom -Since $Since
+    # The serve state pass runs in the same process and needs the same chat tree. Keep a
+    # shallow copy so Write-OrchUsagePage's thread snapshot cannot change the state output.
+    $chatForState = $chat
+    if ($chat -is [System.Collections.IDictionary]) {
+        $chatForState = [ordered]@{}
+        foreach ($key in @($chat.Keys)) { $chatForState[$key] = $chat[$key] }
+    }
+    $script:OrchUsageLastChat = [pscustomobject]@{ Root = [IO.Path]::GetFullPath($Root); At = [DateTime]::UtcNow; Chat = $chatForState }
+    return $view
 }
 
-function Write-OrchUsagePage {
-    param([string] $Root, $Totals, $Now, [string] $Since, [string] $By)
-    $clock = [Diagnostics.Stopwatch]::StartNew()
-    $view = Get-OrchUsageViewData -Root $Root -Totals $Totals -Now $Now -Since $Since -By $By
-    $html = Get-OrchUsagePageBody $view
-    $clock.Stop()
-    $html = $html.Replace('__BUILD_MS__', [string][math]::Round($clock.Elapsed.TotalMilliseconds, 0))
-    $json = ConvertTo-Json -InputObject $view -Depth 18 -Compress
-    $json = $json.Replace('&', '\u0026').Replace('<', '\u003c').Replace('>', '\u003e')
-    $json = $json.Replace(([string][char]0x2028), '\u2028').Replace(([string][char]0x2029), '\u2029')
-    $html = $html.Replace('__DATA__', $json)
-    $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes($html)
-    if ($bytes.Length -ge 2 * 1024 * 1024) {
-        # A very long history must not make the page unreadable or exceed the 2 MB cap.
-        $view.sessions = @($view.sessions | Select-Object -First 20)
-        $view.runs = @($view.runs | Select-Object -First 50)
-        $view.bookings = @($view.bookings | Select-Object -First 20)
-        $view.results = @($view.results | Select-Object -First 50)
-        $view.processes = @($view.processes | Select-Object -First 20)
-        $json = ConvertTo-Json -InputObject $view -Depth 18 -Compress
-        $json = $json.Replace('&', '\u0026').Replace('<', '\u003c').Replace('>', '\u003e')
-        $html = $html.Replace('__DATA__', $json)
-        $bytes = (New-Object Text.UTF8Encoding($false)).GetBytes($html)
-    }
-    if ($bytes.Length -ge 2 * 1024 * 1024) { Throw-Orch 4 'usage page would exceed 2 MB' }
-    $usageDir = Join-Path $Root 'usage'
-    if (-not [IO.Directory]::Exists($usageDir)) { $null = [IO.Directory]::CreateDirectory($usageDir) }
-    $path = Join-Path $usageDir 'index.html'
-    Write-OrchTextAtomic -Path $path -Text $html
-    return [pscustomobject]@{ Path = $path; Bytes = $bytes.Length; BuildMs = [math]::Round($clock.Elapsed.TotalMilliseconds, 0) }
-}

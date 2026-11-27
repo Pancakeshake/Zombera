@@ -186,6 +186,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var bounds = filter.sharedMesh.bounds;
             var minB = bounds.min;
             var maxB = bounds.max;
+            // Local transforms only: a world round trip at ~10 km loses ~1 mm, which a stretched deck multiplies by L/10.
+            var toRoot = Matrix4x4.identity;
+            for (var t = filter.transform; t != null && t != root; t = t.parent)
+                toRoot = Matrix4x4.TRS(t.localPosition, t.localRotation, t.localScale) * toRoot;
             for (var ix = 0; ix < 2; ix++)
             for (var iy = 0; iy < 2; iy++)
             for (var iz = 0; iz < 2; iz++)
@@ -194,7 +198,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     ix == 0 ? minB.x : maxB.x,
                     iy == 0 ? minB.y : maxB.y,
                     iz == 0 ? minB.z : maxB.z);
-                var local = root.InverseTransformPoint(filter.transform.TransformPoint(corner));
+                var local = toRoot.MultiplyPoint3x4(corner);
                 min = Vector3.Min(min, local);
                 max = Vector3.Max(max, local);
             }

@@ -21,6 +21,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             private readonly int[] _assigned;
             private readonly int _seed;
             private readonly float _compactnessBias;
+            private readonly BorderNoise _borderNoise;
 
             private readonly List<Region> _regions = new();
             private readonly int[] _seeds;
@@ -40,7 +41,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 int[] targets,
                 int[] floors,
                 int seed,
-                float compactnessBias)
+                float compactnessBias,
+                BorderNoise borderNoise)
             {
                 _field = field;
                 _biomes = biomes;
@@ -50,6 +52,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 _floors = floors;
                 _seed = seed;
                 _compactnessBias = compactnessBias;
+                _borderNoise = borderNoise;
 
                 var slots = biomes.Count;
                 _assigned = new int[slots];

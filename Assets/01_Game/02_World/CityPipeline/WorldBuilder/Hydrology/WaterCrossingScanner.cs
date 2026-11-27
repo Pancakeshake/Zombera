@@ -68,6 +68,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     results);
             }
 
+            Export(results);
             return results;
         }
 
@@ -143,7 +144,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             List<WaterCrossing> results,
             ref CrossingScanState state)
         {
-            var wet = TrySampleCrossableWet(point, terrainQuery, hydrologyQuery, out var depth, out var waterClass);
+            var wet = TrySampleCrossableWet(point, terrainQuery, hydrologyQuery, profile.SeaLevelWorldY,
+                out var depth, out var waterClass);
             if (!state.HasPrevious)
             {
                 state.HasPrevious = true;
@@ -165,7 +167,32 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
             else if (wet)
             {
-                state.MaximumDepth = Mathf.Max(state.MaximumDepth, depth);
+                // A river mouth runs into unclassed or ocean water and out again. One long bridge
+                // record across both bodies leaves the river runs uncovered by the gate (the record's
+                // chord cuts the corner), so cut the record where the water body changes.
+                if (waterClass != state.Class)
+                {
+                    AddCrossing(
+                        results,
+                        state.Entry,
+                        point,
+                        state.MaximumDepth,
+                        state.BankSlope,
+                        state.Class,
+                        road,
+                        roads,
+                        cityPads,
+                        profile,
+                        terrainQuery,
+                        hydrologyQuery,
+                        bankExtensionMeters,
+                        deckUndersideOffsetMeters);
+                    BeginCrossing(point, depth, waterClass, terrainQuery, ref state);
+                }
+                else
+                {
+                    state.MaximumDepth = Mathf.Max(state.MaximumDepth, depth);
+                }
             }
             else if (state.InWater)
             {
@@ -235,21 +262,38 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Vector2 worldXZ,
             IWorldTerrainQuery terrainQuery,
             IWorldHydrologyQuery hydrologyQuery,
+            float seaLevelWorldY,
             out float depth,
             out WorldWaterClass waterClass)
         {
             depth = SampleDepth(worldXZ, terrainQuery, hydrologyQuery);
             waterClass = WorldWaterClass.None;
             if (depth <= WetDepthMeters)
-                return false;
-
-            if (!TryResolveWaterClass(worldXZ, terrainQuery, hydrologyQuery, out waterClass))
             {
-                // Depth without class: not a confirmed water body.
+                // The rendered coast treats terrain below sea as water; a drained basin classified as
+                // "None" still needs a deck, or the road draws across open water with no crossing.
+                if (terrainQuery != null && terrainQuery.TrySampleHeight(worldXZ, out var ground) &&
+                    ground < seaLevelWorldY)
+                {
+                    depth = seaLevelWorldY - ground;
+                    waterClass = WorldWaterClass.Ocean;
+                    return true;
+                }
+
                 return false;
             }
 
-            return IsCrossable(waterClass);
+            if (!TryResolveWaterClass(worldXZ, terrainQuery, hydrologyQuery, out waterClass))
+            {
+                // The renderer draws every depth>0 cell as water; a lake fringe or outlet the carve did not
+                // claim keeps its depth but loses its class, so an unclassed wet cell still needs a crossing.
+                // Keep the class unset so a river run beside it is recorded as its own bridge, not merged
+                // into one chord that misses both waterlines.
+                waterClass = WorldWaterClass.None;
+                return true;
+            }
+
+            return waterClass == WorldWaterClass.None || IsCrossable(waterClass);
         }
 
         private static bool IsCrossable(WorldWaterClass waterClass) =>
@@ -317,11 +361,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (width < 1f && maxDepth < WetDepthMeters) return;
 
             var policy = WaterCrossingPolicyResolver.Resolve(
-                profile,
-                road.roadClass,
-                maxDepth,
-                width,
-                bankSlope);
+                profile, road.roadClass, waterClass, maxDepth, width, bankSlope);
 
             if (policy == WaterCrossingPolicy.Avoid)
                 return;
@@ -348,6 +388,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 deckUndersideOffsetMeters,
                 out var entryRampMeters,
                 out var exitRampMeters);
+            var surface = ResolveSpanWaterSurface(entry, exit, width, terrainQuery, hydrologyQuery);
+            var minimumClearance = ResolveMinimumDeckClearance(
+                entry,
+                exit,
+                width,
+                deck.EntryWorldY,
+                deck.ExitWorldY,
+                deckUndersideOffsetMeters,
+                terrainQuery,
+                hydrologyQuery);
+            var freeboard = waterClass == WorldWaterClass.River || waterClass == WorldWaterClass.Lake
+                ? profile.InlandWaterBankFreeboardMeters
+                : 0f;
             results.Add(new WaterCrossing(
                 hasher.Finalize(),
                 road.id,
@@ -360,7 +413,82 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 road.roadClass,
                 policy,
                 entryRampMeters,
-                exitRampMeters));
+                exitRampMeters,
+                null,
+                null,
+                waterClass,
+                float.IsNaN(surface) ? 0f : surface,
+                freeboard,
+                minimumClearance));
+            // A long drained-basin crossing is one straight chord, but the road under it can bow more than
+            // 30 m off that chord. Record short causeway cover spans that follow the road so the map draws
+            // the whole crossing as structure. Causeway policy keeps W10's Bridge coverage unchanged.
+            if (waterClass == WorldWaterClass.Ocean && width > 200f)
+                AddCoverChords(results, road, entry, exit, maxDepth, deck);
+        }
+
+        private static void AddCoverChords(
+            List<WaterCrossing> results,
+            RoadPolyline road,
+            Vector2 entry,
+            Vector2 exit,
+            float maxDepth,
+            BridgeDeckSpan deck)
+        {
+            var first = NearestRoadIndex(road, entry);
+            var last = NearestRoadIndex(road, exit);
+            if (first < 0 || last < 0)
+                return;
+            if (first > last)
+                (first, last) = (last, first);
+            for (var i = first; i < last; i++)
+            {
+                var a = road.pointsXZ[i];
+                var b = road.pointsXZ[i + 1];
+                var span = Vector2.Distance(a, b);
+                if (span < 1f)
+                    continue;
+                var hasher = new StableHash64();
+                hasher.Append(road.id);
+                hasher.Append(a.x);
+                hasher.Append(a.y);
+                hasher.Append(b.x);
+                hasher.Append(b.y);
+                results.Add(new WaterCrossing(
+                    hasher.Finalize(),
+                    road.id,
+                    a,
+                    b,
+                    span,
+                    maxDepth,
+                    deck.EntryWorldY,
+                    deck.ExitWorldY,
+                    road.roadClass,
+                    WaterCrossingPolicy.Causeway,
+                    0f,
+                    0f,
+                    null,
+                    null,
+                    WorldWaterClass.Ocean,
+                    0f,
+                    0f,
+                    0f));
+            }
+        }
+
+        private static int NearestRoadIndex(RoadPolyline road, Vector2 point)
+        {
+            var best = -1;
+            var bestDistance = float.PositiveInfinity;
+            for (var i = 0; i < road.pointsXZ.Count; i++)
+            {
+                var distance = (road.pointsXZ[i] - point).sqrMagnitude;
+                if (distance >= bestDistance)
+                    continue;
+                bestDistance = distance;
+                best = i;
+            }
+            return best;
         }
     }
 }

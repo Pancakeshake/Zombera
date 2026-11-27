@@ -30,6 +30,12 @@ namespace Zombera.World.Roads
         public float PortalGapMeters { get; }
         public float ForeignRoadClearanceMeters { get; }
         public float CapStepMeters { get; }
+        private readonly Dictionary<int, RoadPolyline> _organicBridges = new();
+        // RoadPolyline.BoundsXZ walks every point on each call; IsProtected runs per cap step and per ramp cell.
+        private readonly Dictionary<RoadPolyline, Rect> _roadBounds = new();
+
+        /// <summary>Caps per ramp end, kept for the stage: the stamper asks again for every tile the end overlaps.</summary>
+        public readonly Dictionary<(ulong, int, bool), (float[], float[], string[], string[])> CapMemo = new();
 
         public RampEmbankmentGuard(
             IReadOnlyList<CityFlattenPad> pads,
@@ -47,6 +53,10 @@ namespace Zombera.World.Roads
             PortalGapMeters = Mathf.Max(1f, portalGapMeters);
             ForeignRoadClearanceMeters = Mathf.Max(0f, foreignRoadClearanceMeters);
             CapStepMeters = Mathf.Max(1f, capStepMeters);
+            if (roads != null)
+                foreach (var road in roads.Roads)
+                    if (road?.isOrganicRiverBridge == true)
+                        _organicBridges[road.id] = road;
         }
 
         /// <summary>
@@ -103,10 +113,12 @@ namespace Zombera.World.Roads
 
             if (Pads != null)
             {
+                _organicBridges.TryGetValue(ownRoadId, out var bridge);
                 for (var i = 0; i < Pads.Count; i++)
                 {
                     var pad = Pads[i];
-                    if (pad != null && pad.PlateauBoundsXZ.Contains(worldXZ))
+                    if (pad != null && pad.PlateauBoundsXZ.Contains(worldXZ) &&
+                        !BridgeApproachPlanner.IsOrganicBridgeOwnPad(bridge, pad))
                     {
                         what = "city pad site " + pad.SiteIndex;
                         return true;
@@ -173,7 +185,9 @@ namespace Zombera.World.Roads
                     continue;
 
                 var clearance = Mathf.Max(1f, road.widthMeters * 0.5f) + ForeignRoadClearanceMeters;
-                if (!BoundsNear(road.BoundsXZ, worldXZ, clearance))
+                if (!_roadBounds.TryGetValue(road, out var bounds))
+                    _roadBounds[road] = bounds = road.BoundsXZ;
+                if (!BoundsNear(bounds, worldXZ, clearance))
                     continue;
                 if (DistanceToPolyline(worldXZ, road.pointsXZ) > clearance)
                     continue;

@@ -3,3 +3,11 @@ enabled = true
 startup_timeout_sec = 30
 tool_timeout_sec = 300
 url = "http://localhost:24566/p/4d2e853b"
+
+[mcp_servers.orch-tools]
+command = "C:\\Program Files\\nodejs\\node.exe"
+args = ["A:\\Zombera\\scripts\\orch\\tools\\server.mjs"]
+cwd = "A:\\ZomberaTemp\\orch-tools-runtime"
+startup_timeout_sec = 30
+tool_timeout_sec = 150
+env = { ORCH_TOOLS_RUNTIME_ROOT = "A:\\ZomberaTemp\\orch-tools-runtime", ORCH_TOOLS_STATE_ROOT = "A:\\Zombera\\artifacts\\orch", ORCH_TOOLS_SLOT = "codex-orchestrator-tools", ORCH_TOOLS_UNITY_CLI_NODE = "C:\\Program Files\\nodejs\\node.exe", ORCH_TOOLS_UNITY_CLI_SCRIPT = "C:\\Users\\codyc\\AppData\\Roaming\\npm\\node_modules\\unity-mcp-cli\\bin\\unity-mcp-cli.js" }

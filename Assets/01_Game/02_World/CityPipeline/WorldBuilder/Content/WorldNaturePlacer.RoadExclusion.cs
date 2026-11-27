@@ -60,8 +60,81 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var interCity = artifacts?.Roads?.Roads;
             StampRoadList(mask, interCity);
             StampRoadList(mask, artifacts?.CityGeneratedRoads);
+            StampRegionalSites(mask, artifacts?.RegionalSites);
+            StampRailAccess(mask, artifacts?.RegionalRailServices);
 
             _roadExclusionMask = mask;
+        }
+
+        private void StampRailAccess(bool[] mask, IReadOnlyList<RegionalRailService> services)
+        {
+            if (services == null)
+                return;
+            foreach (var line in services)
+            {
+                if (!line.HasPhysicalVehicle)
+                    continue;
+                StampSiteAccess(mask, line.TrackPath);
+                StampSiteOutline(mask, RegionalTrainLayout.PlatformOutline(line.FromAccess));
+                StampSiteOutline(mask, RegionalTrainLayout.PlatformOutline(line.ToAccess));
+                StampSiteAccess(mask, line.FromAccess.PointsXZ);
+                StampSiteAccess(mask, line.ToAccess.PointsXZ);
+            }
+        }
+
+        private void StampRegionalSites(bool[] mask, IReadOnlyList<RegionalSite> sites)
+        {
+            if (sites == null)
+                return;
+            foreach (var site in sites)
+            {
+                StampSiteOutline(mask, site.Outline);
+                if (site.Kind == RegionalSiteKind.FerryLanding)
+                    foreach (var part in site.Parts)
+                        if (part.Kind is "FerryParking" or "FerryShelter")
+                            StampSiteOutline(mask, part.Outline);
+
+                foreach (var access in site.Access)
+                    StampSiteAccess(mask, access.PointsXZ);
+            }
+        }
+
+        private void StampSiteOutline(bool[] mask, IReadOnlyList<Vector2> outline)
+        {
+            var min = outline[0];
+            var max = min;
+            foreach (var point in outline)
+            {
+                min = Vector2.Min(min, point);
+                max = Vector2.Max(max, point);
+            }
+            StampSiteBounds(mask, min, max);
+        }
+        private void StampSiteBounds(bool[] mask, Vector2 min, Vector2 max)
+        {
+            var x0 = WorldToMaskX(min.x - RoadClearanceMeters);
+            var x1 = WorldToMaskX(max.x + RoadClearanceMeters);
+            var z0 = WorldToMaskZ(min.y - RoadClearanceMeters);
+            var z1 = WorldToMaskZ(max.y + RoadClearanceMeters);
+            if (max.x < _roadMaskRect.xMin || min.x > _roadMaskRect.xMax ||
+                max.y < _roadMaskRect.yMin || min.y > _roadMaskRect.yMax)
+                return;
+            for (var z = z0; z <= z1; z++)
+                for (var x = x0; x <= x1; x++)
+                {
+                    var index = z * _roadMaskWidth + x;
+                    if (mask[index])
+                        continue;
+                    mask[index] = true;
+                    _roadMaskCells++;
+                }
+        }
+
+        private void StampSiteAccess(bool[] mask, IReadOnlyList<Vector2> points)
+        {
+            var clearance = RoadExclusionCellSize * 0.71f + 3f;
+            for (var i = 1; i < points.Count; i++)
+                StampSegment(mask, points[i - 1], points[i], clearance);
         }
 
         private void StampRoadList(bool[] mask, IReadOnlyList<RoadPolyline> roads)

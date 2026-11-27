@@ -1,6 +1,9 @@
 # OrchCommands.ps1 - command parsing, rules and handlers for orch phase 1.
 
 . (Join-Path $PSScriptRoot 'OrchUserCommands.ps1')
+if (-not (Test-Path function:Assert-OrchNotAgentActor)) { . (Join-Path $PSScriptRoot 'OrchAgents.ps1') }
+if (-not (Test-Path function:Get-OrchQueueGoValidation)) { . (Join-Path $PSScriptRoot 'OrchQueueGo.ps1') }
+if (-not (Test-Path function:Test-OrchChatHoldName)) { . (Join-Path $PSScriptRoot 'OrchChatStore.ps1') }
 
 function ConvertTo-OrchArgs {
     param([string[]] $Tokens)
@@ -12,7 +15,7 @@ function ConvertTo-OrchArgs {
             if ($t -match '^-([A-Za-z][A-Za-z0-9]*)$') {
                 $name = $matches[1].ToLowerInvariant()
                 # Value-less flags. preflight -Offline must not swallow the next option.
-                if ($name -in @('offline', 'nodirtyassets', 'allowunproven', 'all', 'html', 'stop', 'urgent')) { $opt[$name] = 'true'; continue }
+                if ($name -in @('offline', 'nodirtyassets', 'allowunproven', 'all', 'html', 'stop', 'urgent', 'refresh', 'disable', 'enable', 'json', 'once', 'rebuild', 'apply')) { $opt[$name] = 'true'; continue }
                 if ($i + 1 -ge $Tokens.Count) { Throw-Orch 3 "usage: -$name needs a value" }
                 $i++
                 $opt[$name] = [string]$Tokens[$i]
@@ -153,12 +156,8 @@ function Invoke-QueueGo {
     $id = Require-OrchValue (Get-OrchPositional $Parsed 0 '<id>') '<id>'
     $r = Invoke-OrchMutation -Root $Root -Actor $Actor -Build {
         param($state, $events)
-        $b = Get-OrchBooking $state $id
-        if ($null -eq $b -or [string]$b.state -ne 'booked') { Throw-Orch 2 "refused: booking '$id' is not in state booked" }
-        if (Test-OrchHoldSet $state 'editor') { Throw-Orch 2 'refused: hold editor is set' }
-        foreach ($x in @($state.bookings)) {
-            if ([string]$x.state -eq 'holding') { Throw-Orch 2 "refused: slot is held by booking '$($x.id)'" }
-        }
+        $check = Get-OrchQueueGoValidation $Root $state $id
+        if (-not $check.ok) { Throw-Orch 2 "refused: $($check.reason)" }
         return [ordered]@{ cmd = 'queue.go'; id = $id }
     }
     return (New-OrchOutput "go $id holder=$($r.State.holder)" $r.Event)
@@ -232,8 +231,8 @@ function Invoke-HoldSet {
     Require-OrchActor $Actor
     $name = Require-OrchValue (Get-OrchPositional $Parsed 0 '<name>') '<name>'
     $reason = Require-OrchValue (Require-OrchOpt $Parsed 'reason') '-Reason'
-    if ($name -notin @('bridge-launch', 'editor', 'commits', 'blender')) {
-        Throw-Orch 3 'usage: hold name must be bridge-launch|editor|commits|blender'
+    if ($name -notin @('bridge-launch', 'editor', 'commits', 'blender') -and -not (Test-OrchChatHoldName $name)) {
+        Throw-Orch 3 'usage: hold name must be bridge-launch|editor|commits|blender|chat:<slug>'
     }
     $r = Invoke-OrchMutation -Root $Root -Actor $Actor -Build {
         param($state, $events)
@@ -246,9 +245,10 @@ function Invoke-HoldSet {
 function Invoke-HoldClear {
     param($Parsed, [string] $Root, [string] $Actor)
     Require-OrchActor $Actor
+    Assert-OrchNotAgentActor $Root $Actor 'clear a hold'
     $name = Require-OrchValue (Get-OrchPositional $Parsed 0 '<name>') '<name>'
-    if ($name -notin @('bridge-launch', 'editor', 'commits', 'blender')) {
-        Throw-Orch 3 'usage: hold name must be bridge-launch|editor|commits|blender'
+    if ($name -notin @('bridge-launch', 'editor', 'commits', 'blender') -and -not (Test-OrchChatHoldName $name)) {
+        Throw-Orch 3 'usage: hold name must be bridge-launch|editor|commits|blender|chat:<slug>'
     }
     $rawSeq = Get-OrchOpt $Parsed 'userseq'
     $userSeq = 0
@@ -304,6 +304,7 @@ function Invoke-DecideAdd {
 function Invoke-DecideAnswer {
     param($Parsed, [string] $Root, [string] $Actor)
     Require-OrchActor $Actor
+    Assert-OrchNotAgentActor $Root $Actor 'answer a decision'
     $id = Require-OrchValue (Get-OrchPositional $Parsed 0 '<id>') '<id>'
     $rawSeq = Require-OrchOpt $Parsed 'userseq'
     $userSeq = 0
@@ -318,6 +319,35 @@ function Invoke-DecideAnswer {
         }
         if (-not $found) { Throw-Orch 2 "refused: decision '$id' is not open" }
         if (-not (Test-OrchUserSay $events $userSeq)) { Throw-Orch 2 "refused: seq $userSeq is not a user.say event" }
+        # D1: the words must be newer than this decision and name it (or one of its options),
+        # and they must have been recorded by the user, not by a manager or another actor.
+        $addedSeq = 0
+        $options = @()
+        foreach ($e in @($events)) {
+            if ([string]$e.cmd -ceq 'decide.add' -and [string]$e.id -ceq $id) {
+                $addedSeq = [int]$e.seq
+                $options = @($e.options)
+            }
+        }
+        if ($addedSeq -le 0) { Throw-Orch 2 "refused: decision '$id' has no decide.add event" }
+        $say = $null
+        foreach ($e in @($events)) {
+            if ([int]$e.seq -eq $userSeq -and [string]$e.cmd -ceq 'user.say') { $say = $e }
+        }
+        if ([int]$userSeq -le $addedSeq) { Throw-Orch 2 "refused: seq $userSeq is older than decision '$id' (seq $addedSeq)" }
+        $sayActor = [string]$say.actor
+        if ($sayActor -notin @('user', 'user-dashboard')) {
+            Throw-Orch 2 "refused: user.say seq $userSeq was recorded by '$sayActor', not the user"
+        }
+        $words = [string]$say.words
+        $names = ($words -match [regex]::Escape($id)) -or ([string]$say.chat -ceq ('decision:' + $id))
+        if (-not $names) {
+            foreach ($option in @($options)) {
+                if ([string]::IsNullOrWhiteSpace([string]$option)) { continue }
+                if ($words -match ('(?i)(^|[^a-z0-9])' + [regex]::Escape([string]$option) + '([^a-z0-9]|$)')) { $names = $true; break }
+            }
+        }
+        if (-not $names) { Throw-Orch 2 "refused: user.say seq $userSeq does not name decision '$id' or an option" }
         return [ordered]@{ cmd = 'decide.answer'; id = $id; userSeq = $userSeq }
     }
     return (New-OrchOutput "decision answered $id with user.say seq=$userSeq" $r.Event)
@@ -344,15 +374,16 @@ function Get-OrchReadState {
 
 function Invoke-QueueList {
     param([string] $Root)
-    $r = Get-OrchReadState $Root
-    $lines = @("store=$($r.Store.Health)", 'order id state holder owner kind booking')
+    $read = Read-OrchState $Root
+    $state = $read.State
+    $lines = @("store=$($read.Health)", 'order id state holder owner kind booking')
     $order = 0
-    foreach ($b in @($r.State.bookings)) {
+    foreach ($b in @($state.bookings)) {
         $order++
         $h = 'none'; if ($null -ne $b.holder) { $h = [string]$b.holder }
         $lines += "$order $($b.id) $($b.state) $h $($b.owner) $($b.kind) $($b.booking)"
     }
-    $data = [ordered]@{ store = $r.Store.Health; holder = $r.State.holder; queue = @($r.State.bookings) }
+    $data = [ordered]@{ store = $read.Health; holder = $state.holder; queue = @($state.bookings) }
     return (New-OrchOutput $lines $data)
 }
 
@@ -382,9 +413,18 @@ function Invoke-OrchStatus {
     $machine = Get-OrchMachineLine
     $lock = Enter-OrchLock $Root
     try {
-        $store = Read-OrchStore $Root
-        $events = @($store.Events)
-        if ($store.Health -eq 'ok' -and $lock.TakeoverPid -gt 0) {
+        $read = Read-OrchState $Root
+        $health = [string]$read.Health
+        $storeError = [string]$read.Error
+        $state = $read.State
+        $events = @(Read-OrchEventTail -Root $Root -LastSeq ([int]$state.lastSeq) -End $(if ($health -eq 'ok') { -1 } else { [int]$read.BadStart }))
+        # The tail is only display; if it cannot be trusted, pay for the full read rather than print less.
+        if ($events.Count -lt [Math]::Min(10, [int]$state.lastSeq)) { $events = @((Read-OrchStore $Root).Events) }
+        if ($health -eq 'ok' -and $lock.TakeoverPid -gt 0) {
+            # The takeover appends an event the snapshot does not fold, so replay the log.
+            $store = Read-OrchStore $Root
+            $events = @($store.Events)
+            $health = [string]$store.Health; $storeError = [string]$store.Error
             $seq = 1
             if ($events.Count -gt 0) { $seq = [int]$events[$events.Count - 1].seq + 1 }
             $takeover = [ordered]@{
@@ -393,9 +433,9 @@ function Invoke-OrchStatus {
             }
             Add-OrchEvent -Root $Root -Event $takeover
             $events += $takeover
+            $state = ConvertTo-OrchState -Events $events -Health 'ok'
         }
-        $state = ConvertTo-OrchState -Events $events -Health $store.Health
-        Write-OrchDerived -Root $Root -State $state -Events $events -Health $store.Health -HealthDetail $store.Error
+        Write-OrchDerived -Root $Root -State $state -Events $events -Health $health -HealthDetail $storeError
         $open = @($state.decisions | Where-Object { [string]$_.state -eq 'open' })
         $dispatch = @()
         if (Test-Path function:Get-OrchDispatchInbox) {
@@ -404,10 +444,10 @@ function Invoke-OrchStatus {
         $newDispatch = @($dispatch | Where-Object { [string]$_.state -eq 'new' })
         $last = @($events)
         if ($last.Count -gt 10) { $last = @($last[($last.Count - 10)..($last.Count - 1)]) }
-        $text = Get-OrchStatusText -State $state -Events $events -Health $store.Health -HealthDetail $store.Error -Dispatch $dispatch
+        $text = Get-OrchStatusText -State $state -Events $events -Health $health -HealthDetail $storeError -Dispatch $dispatch
         $text += "`r`n" + $machine
         $data = [ordered]@{
-            store = $store.Health; holder = $state.holder; queue = @($state.bookings)
+            store = $health; holder = $state.holder; queue = @($state.bookings)
             holds = @($state.holds); decisions = $open; lastEvents = $last
             dispatch = $newDispatch; machine = $machine
         }

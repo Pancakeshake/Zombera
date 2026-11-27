@@ -63,6 +63,26 @@ namespace Zombera.World.City
             return new Vector2((float)(cx * inv), (float)(cz * inv));
         }
 
+        /// <summary>True when the point lies inside the polygon and more than inset metres from every edge.</summary>
+        public static bool InsideInset(IReadOnlyList<Vector2> polygon, Vector2 point, float inset)
+        {
+            if (polygon == null || polygon.Count < 3)
+                return false;
+            var inside = false;
+            for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+            {
+                Vector2 a = polygon[j], b = polygon[i];
+                var edge = b - a;
+                var t = edge.sqrMagnitude < 1e-6f ? 0f : Mathf.Clamp01(Vector2.Dot(point - a, edge) / edge.sqrMagnitude);
+                if (Vector2.Distance(point, a + edge * t) <= inset)
+                    return false;
+                if ((b.y > point.y) != (a.y > point.y) && point.x < (a.x - b.x) * (point.y - b.y) / (a.y - b.y) + b.x)
+                    inside = !inside;
+            }
+
+            return inside;
+        }
+
         internal static bool LineIntersection2D(
             Vector2 originA,
             Vector2 directionA,
@@ -80,6 +100,26 @@ namespace Zombera.World.City
             var t = (delta.x * directionB.y - delta.y * directionB.x) / cross;
             intersection = originA + directionA * t;
             return true;
+        }
+
+        internal static bool TryGetCollinearOverlap(Vector2 start, Vector2 end, Vector2 otherStart,
+            Vector2 otherEnd, out float enter, out float exit)
+        {
+            enter = exit = 0f;
+            var length = Vector2.Distance(start, end);
+            if (length < 0.001f)
+                return false;
+            var direction = (end - start) / length;
+            var normal = new Vector2(direction.y, -direction.x);
+            if (Mathf.Abs(Vector2.Dot(otherStart - start, normal)) > 0.05f ||
+                Mathf.Abs(Vector2.Dot(otherEnd - start, normal)) > 0.05f)
+                return false;
+
+            var t0 = Vector2.Dot(otherStart - start, direction) / length;
+            var t1 = Vector2.Dot(otherEnd - start, direction) / length;
+            enter = Mathf.Clamp01(Mathf.Min(t0, t1));
+            exit = Mathf.Clamp01(Mathf.Max(t0, t1));
+            return (exit - enter) * length > 0.01f;
         }
     }
 }

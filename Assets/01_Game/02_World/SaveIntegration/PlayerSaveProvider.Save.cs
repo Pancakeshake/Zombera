@@ -95,9 +95,18 @@ namespace Zombera.Systems
             }
         }
 
+        private static Vector3 CaptureSafeUnitPosition(Unit unit)
+        {
+            var world = GameManager.Instance?.ActiveWorldManager;
+            return world != null && (world.TryGetTrainSafeSavePosition(unit, out var stop) ||
+                world.TryGetBusSafeSavePosition(unit, out stop) ||
+                world.TryGetFerrySafeSavePosition(unit, out stop))
+                ? stop
+                : unit.transform.position;
+        }
         private void CaptureUnitState(Unit unit, PlayerSaveData data)
         {
-            data.position = unit.transform.position;
+            data.position = CaptureSafeUnitPosition(unit);
             data.rotation = unit.transform.rotation;
             data.health = unit.Health.CurrentHealth;
 
@@ -138,7 +147,7 @@ namespace Zombera.Systems
 
         private void CaptureUnitState(Unit unit, SquadMemberSaveData data)
         {
-            data.position = unit.transform.position;
+            data.position = CaptureSafeUnitPosition(unit);
             data.rotation = unit.transform.rotation;
             data.squadRole = (int)unit.Role;
             data.health = unit.Health.CurrentHealth;

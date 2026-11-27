@@ -1,25 +1,31 @@
 {
-  "name": "Zombera.Tests.Crowd",
-  "rootNamespace": "Zombera.Tests.Crowd",
-  "references": [
-    "Zombera.World",
-    "Zombera.World.City",
-    "UnityEngine.TestRunner",
-    "UnityEditor.TestRunner"
-  ],
-  "includePlatforms": [
-    "Editor"
-  ],
-  "excludePlatforms": [],
-  "allowUnsafeCode": false,
-  "overrideReferences": true,
-  "precompiledReferences": [
-    "nunit.framework.dll"
-  ],
-  "autoReferenced": false,
-  "defineConstraints": [
-    "UNITY_INCLUDE_TESTS"
-  ],
-  "versionDefines": [],
-  "noEngineReferences": false
+    "name":  "Zombera.Tests.Crowd",
+    "rootNamespace":  "Zombera.Tests.Crowd",
+    "references":  [
+                       "Zombera.Sim",
+                       "Zombera.Core",
+                       "Zombera.World",
+                       "Zombera.World.City",
+                       "UnityEngine.TestRunner",
+                       "UnityEditor.TestRunner"
+                   ],
+    "includePlatforms":  [
+                             "Editor"
+                         ],
+    "excludePlatforms":  [
+
+                         ],
+    "allowUnsafeCode":  false,
+    "overrideReferences":  true,
+    "precompiledReferences":  [
+                                  "nunit.framework.dll"
+                              ],
+    "autoReferenced":  false,
+    "defineConstraints":  [
+                              "UNITY_INCLUDE_TESTS"
+                          ],
+    "versionDefines":  [
+
+                       ],
+    "noEngineReferences":  false
 }

@@ -99,6 +99,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [FieldNote("City pads within this distance of water are DROPPED, not relocated. Read by ApplyCityPads.")]
         [SerializeField, Min(0f)] private float cityWaterSetbackMeters = 64f;
 
+        [Tooltip("Seeded chance for a reserved organic city to permit the river router through its pad.")]
+        [SerializeField, Range(0f, 1f)] private float organicCityRiverChance = 0.75f;
+
+        [Tooltip("Maximum supplemental rivers targeting inland organic settlements. Coastal outlets are planned separately.")]
+        [SerializeField, Min(0)] private int additionalTownRivers = 3;
+
         [Header("Road crossings (belongs to the water-crossing stage, not to water placement)")]
         [Tooltip("A water crossing counts as a ford when the water is no deeper than this.")]
         [SerializeField] private float fordMaxDepthMeters = 0.3f;
@@ -139,7 +145,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     A const rather than a field: it is a code-side revision, not a tuning value, and exposing it in
         ///     the inspector only invited it to be edited by accident. Bump it in code when the carve changes.
         /// </remarks>
-        private const int HydrologyAlgorithmVersionValue = 18;
+        private const int HydrologyAlgorithmVersionValue = 19;
 
         /// <summary>
         ///     Bumped in code when the water-crossing scan or policy changes.
@@ -248,6 +254,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float MinLakeBedDepthBelowSea => minLakeBedDepthBelowSea;
         public float CityPadWaterClearanceMeters => cityPadWaterClearanceMeters;
         public float CityWaterSetbackMeters => cityWaterSetbackMeters;
+        public float OrganicCityRiverChance => Mathf.Clamp01(organicCityRiverChance);
+        public int AdditionalTownRivers => Mathf.Max(0, additionalTownRivers);
 
         public float FordMaxDepthMeters => fordMaxDepthMeters;
         public float FordMaxWidthMeters => fordMaxWidthMeters;

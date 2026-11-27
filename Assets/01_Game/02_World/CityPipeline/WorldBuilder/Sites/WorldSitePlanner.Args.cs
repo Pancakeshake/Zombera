@@ -35,6 +35,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     Null keeps the legacy 0.55 x half-extent heuristic.
         /// </summary>
         public CityMathRoadLayout CityLayout { get; init; }
+        public RoadNetworkSettings CityRoadSettings { get; init; }
+        public InlandWaterFootprintPlan WaterFootprint { get; init; }
 
         /// <summary>Region seed paired with <see cref="CityLayout"/> for the anchor site seed.</summary>
         public int RegionSeed { get; init; }
@@ -54,6 +56,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             public List<WorldCitySite> Sites { get; init; }
             public IReadOnlyList<CitySiteType> OrderedTypes { get; init; }
+            public int AdditionalCityCount { get; init; }
+            public int PrimaryCityCount { get; init; }
+            public System.Func<Vector2, float> CoastDistanceAt { get; init; }
             public Rect Bounds { get; init; }
             public float RoadPadMeters { get; init; }
             public float FalloffGuardMeters { get; init; }
@@ -79,6 +84,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public Rect Bounds { get; init; }
             public float Clearance { get; init; }
             public float FootprintRadius { get; init; }
+            public float FootprintScale { get; init; }
             public IWorldTerrainQuery TerrainQuery { get; init; }
             public DeterministicRng LocalRng { get; init; }
             public int Seed { get; init; }
@@ -149,6 +155,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private sealed class HighwayImproveContext
         {
             public RoadNetworkSettings RoadSettings { get; init; }
+            public InterCityHighwayAnchorSource Anchors { get; init; }
             public TerrainRoadCostField CostField { get; set; }
             public float RoadPad { get; init; }
             public float FalloffGuard { get; init; }

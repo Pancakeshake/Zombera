@@ -23,7 +23,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
                 return false;
             }
 
-            var candidate = WorldStateCloner.Clone(_state);
+            var candidate = WorldStateCloner.Clone(_state, copyRegionalLayout: false);
             candidate.header ??= new WorldStateHeader();
             mutation(candidate.header);
             return TryCommitCandidate(
@@ -51,7 +51,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
                 return false;
             }
 
-            var candidate = WorldStateCloner.Clone(_state);
+            var candidate = WorldStateCloner.Clone(_state, copyRegionalLayout: false);
             if (!TryMoveMutatedBuilding(candidate, id, mutation, out report))
                 return false;
 
@@ -74,7 +74,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
             if (!CanMutate(expectedRevision, out report))
                 return false;
 
-            var candidate = WorldStateCloner.Clone(_state);
+            var candidate = WorldStateCloner.Clone(_state, copyRegionalLayout: false);
             if (!TryAddTerrainModification(candidate, modification, out var added, out report))
                 return false;
 
@@ -106,7 +106,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
                 return false;
             }
 
-            var candidate = WorldStateCloner.Clone(_state);
+            var candidate = WorldStateCloner.Clone(_state, copyRegionalLayout: false);
             candidate.clock ??= new WorldSimulationClockState();
             candidate.pendingEvents ??= new();
             var queued = WorldStateCloner.Clone(worldEvent);
@@ -286,7 +286,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
             out WorldValidationReport report)
         {
             candidate.revision = _state.revision + 1L;
-            report = WorldStateValidator.Validate(candidate);
+            report = WorldStateValidator.Validate(candidate, WorldValidationMode.Basic, null,
+                validateRegionalLayout: !ReferenceEquals(candidate.regionalLayout, _state?.regionalLayout));
             if (!report.IsValid)
             {
                 RaiseValidationFailed(changes?.Reason ?? "WorldState mutation validation failed.");

@@ -99,6 +99,8 @@ namespace Zombera.World.Traffic
         /// <summary>Distance from a stop line at which a waiting car is snapped onto it.</summary>
         private const float StopLineSnapMeters = 0.2f;
 
+        private const float JunctionStopSetbackMeters = 2.5f;
+
         /// <summary>Half of the 4.5 m car body: the stop margin is measured from its front, not its centre.</summary>
         public const float PersonBodyHalfLengthMeters = 2.25f;
 
@@ -189,7 +191,7 @@ namespace Zombera.World.Traffic
                 TrafficTurnAhead.ResolveSpeedLimit(graph, kinematics, settings));
             var allowedTravel = float.MaxValue;
             var state = TrafficMotionState.Running;
-            var snapToStopLine = false;
+            var junctionStopDistance = float.PositiveInfinity;
             var peopleLimited = false;
 
             if (!canJoin)
@@ -206,14 +208,11 @@ namespace Zombera.World.Traffic
 
             if (obstacles.JunctionBlocked && canJoin)
             {
+                junctionStopDistance = Mathf.Max(0f, remainingLane - JunctionStopSetbackMeters);
                 targetSpeed = Mathf.Min(targetSpeed,
-                    SpeedToStop(remainingLane, settings.BrakingMetersPerSecondSquared));
-                allowedTravel = remainingLane;
-                if (remainingLane <= 1.5f) state = TrafficMotionState.WaitingAtJunction;
-
-                // A car that has crept to within a hand's width of the stop line is placed ON it: letting
-                // the braking curve asymptote leaves it visibly short of the junction forever.
-                if (remainingLane <= StopLineSnapMeters) snapToStopLine = true;
+                    SpeedToStop(junctionStopDistance, settings.BrakingMetersPerSecondSquared));
+                allowedTravel = junctionStopDistance;
+                if (junctionStopDistance <= 1.5f) state = TrafficMotionState.WaitingAtJunction;
             }
 
             var hasPlayerGap = IsFinite(obstacles.PlayerGapMeters);
@@ -272,7 +271,8 @@ namespace Zombera.World.Traffic
             var travel = Mathf.Max(0f, kinematics.Speed * dt);
             var capped = travel > allowedTravel;
             if (capped) travel = Mathf.Max(0f, allowedTravel);
-            if (snapToStopLine) travel = Mathf.Max(0f, remainingLane);
+            if (junctionStopDistance <= StopLineSnapMeters && allowedTravel >= junctionStopDistance)
+                travel = junctionStopDistance;
 
             // A directed car braking to its park point keeps the speed the braking curve just produced
             // instead of dropping straight to travel/dt: the last fraction of a metre is covered while

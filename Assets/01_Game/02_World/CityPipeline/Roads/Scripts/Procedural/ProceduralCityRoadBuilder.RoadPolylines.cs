@@ -41,6 +41,10 @@ namespace Zombera.World.Roads
             // the junction edge. Trimming first would leave the extension poking back into the junction.
             if (trimStartMeters > 0f || trimEndMeters > 0f)
             {
+                // The turnaround chord is measured from the source endpoint, before overlap padding.
+                if (roads[roadIndex].turnaroundRadiusMeters > 0f && !options.ClipRect.HasValue)
+                    trimEndMeters += options.JunctionOverlapMeters;
+
                 for (var i = 0; i < built.Count; i++)
                 {
                     var trimmed = TrimPolylineEndsBy(built[i], trimStartMeters, trimEndMeters);

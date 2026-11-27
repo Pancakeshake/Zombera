@@ -57,7 +57,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
                 mapMarkerId = record.MapMarkerId ?? string.Empty,
                 positionXZ = record.PositionXZ,
                 yawDegrees = record.YawDegrees,
-                footprintMeters = record.FootprintMeters
+                footprintMeters = record.FootprintMeters,
+                regionalAccessRoadId = record.RegionalAccessRoadId
             };
             return true;
         }

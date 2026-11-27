@@ -14,6 +14,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
         public List<WorldTilePartitionState> tiles = new();
         public List<WorldEventState> pendingEvents = new();
         public List<WorldEventState> eventHistory = new();
+        public RegionalLayoutState regionalLayout;
     }
 
     [Serializable]

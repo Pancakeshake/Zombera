@@ -37,6 +37,9 @@ namespace Zombera.World.Traffic
             // carries a rider is a bike and cannot be carjacked.
             if (agent.RiderAttachment != null) return false;
             if (agent.SpeedMetersPerSecond > _detachMaxSpeedMetersPerSecond) return false;
+            // A slow U-turn or its presentation blend can be at/under the speed gate; never hand out
+            // an instance whose transform is still being smoothed away from the gameplay pose.
+            if (agent.IsUTurning) return false;
             if (!_simulation.TryRemoveCar(carId)) return false;
 
             _carsById.Remove(carId);

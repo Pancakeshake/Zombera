@@ -10,6 +10,7 @@ function Get-OrchUsageProviderName {
         'deepseek' { return 'DeepSeek' }
         'qwen' { return 'Qwen (local)' }
         'codex' { return 'Codex' }
+        'antigravity' { return 'Antigravity' }
         'ollama' { return 'Ollama' }
         default { return 'Claude' }
     }
@@ -43,6 +44,10 @@ function Get-OrchUsageProviderSvg {
             '<path d="M9.6 8.4h2.2c.4 0 .7.3.7.7v.3c0 .4-.3.7-.7.7H9.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>' +
             '<circle cx="7.1" cy="6.7" r=".65" fill="currentColor"/></svg>'
     }
+    if ($d -eq 'antigravity') {
+        return '<svg viewBox="0 0 16 16" role="img" aria-label="Antigravity" focusable="false"><title>Antigravity</title>' +
+            '<path d="M8 1.2 10 6l4.8 2L10 10l-2 4.8L6 10 1.2 8 6 6z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>'
+    }
     return '<svg viewBox="0 0 16 16" role="img" aria-label="Claude" focusable="false"><title>Claude</title>' +
         '<path d="M8 1.2v4.2M8 10.6v4.2M1.2 8h4.2M10.6 8h4.2M3.2 3.2l3 3M9.8 9.8l3 3M12.8 3.2l-3 3M6.2 9.8l-3 3" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>'
 }
@@ -50,7 +55,7 @@ function Get-OrchUsageProviderSvg {
 function Get-OrchUsageProviderMark {
     param([string] $Driver, [string] $ExtraClass = '', [switch] $Root)
     $d = ([string]$Driver).ToLowerInvariant()
-    if ($d -notin @('claude', 'deepseek', 'qwen', 'codex', 'ollama')) { $d = 'claude' }
+    if ($d -notin @('claude', 'deepseek', 'qwen', 'codex', 'ollama', 'antigravity')) { $d = 'claude' }
     $name = if ($Root) { 'Grand Orchestrator' } else { Get-OrchUsageProviderName $d }
     $title = if ($Root) { $name + ' - orch icon' } elseif ($d -eq 'ollama') { $name + ' - local model' } else { $name + ' - current driver' }
     $cls = 'provider-mark driver-' + $d

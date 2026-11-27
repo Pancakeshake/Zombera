@@ -88,7 +88,8 @@ namespace Zombera.Social
                 driftSquared = drift.sqrMagnitude;
             }
 
-            var hostile = talkerThere && HasHostileNearby(Talker);
+            var hostile = talkerThere && (HasHostileNearby(Talker)
+                || (bodyBound && crowd.IsThreatFleeing(_crowdCivilianId)));
             var presence = new CrowdTalkPresence(
                 talkableThere,
                 talkableEnabled,

@@ -105,6 +105,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             ApplyElevationOverlays(in args, in decision);
             EnterWritePath(PaintWritePath.EdgeCoastal);
             TryApplyEdgeCoastalOverlay(in args, in decision);
+            ApplyShelteredBeachSand(in args, in decision);
             EnterWritePath(PaintWritePath.Unknown);
         }
 

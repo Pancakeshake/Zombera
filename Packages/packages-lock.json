@@ -8,7 +8,7 @@
       "url": "https://packages.unity.com"
     },
     "com.ivanmurzak.unity.mcp": {
-      "version": "1.9.0",
+      "version": "1.14.3",
       "depth": 0,
       "source": "registry",
       "dependencies": {
@@ -19,82 +19,82 @@
       "url": "https://package.openupm.com"
     },
     "com.ivanmurzak.unity.mcp.animation": {
-      "version": "1.2.32",
+      "version": "2.1.7",
       "depth": 0,
       "source": "registry",
       "dependencies": {
-        "com.ivanmurzak.unity.mcp": "0.88.0",
+        "com.ivanmurzak.unity.mcp": "1.14.3",
         "com.unity.modules.animation": "1.0.0"
       },
       "url": "https://package.openupm.com"
     },
     "com.ivanmurzak.unity.mcp.inputsystem": {
-      "version": "1.0.17",
+      "version": "2.1.7",
       "depth": 0,
       "source": "registry",
       "dependencies": {
-        "com.ivanmurzak.unity.mcp": "0.88.0",
-        "com.unity.inputsystem": "1.7.0"
+        "com.ivanmurzak.unity.mcp": "1.14.3",
+        "com.unity.inputsystem": "1.8.2"
       },
       "url": "https://package.openupm.com"
     },
     "com.ivanmurzak.unity.mcp.navigation": {
-      "version": "2.0.0",
+      "version": "2.1.7",
       "depth": 0,
       "source": "registry",
       "dependencies": {
-        "com.ivanmurzak.unity.mcp": "1.0.0",
+        "com.ivanmurzak.unity.mcp": "1.14.3",
         "com.unity.ai.navigation": "1.1.7"
       },
       "url": "https://package.openupm.com"
     },
     "com.ivanmurzak.unity.mcp.particlesystem": {
-      "version": "2.0.0",
+      "version": "2.1.7",
       "depth": 0,
       "source": "registry",
       "dependencies": {
-        "com.ivanmurzak.unity.mcp": "1.0.0",
+        "com.ivanmurzak.unity.mcp": "1.14.3",
         "com.unity.modules.particlesystem": "1.0.0"
       },
       "url": "https://package.openupm.com"
     },
     "com.ivanmurzak.unity.mcp.probuilder": {
-      "version": "1.2.31",
+      "version": "2.1.7",
       "depth": 0,
       "source": "registry",
       "dependencies": {
-        "com.ivanmurzak.unity.mcp": "0.88.0",
+        "com.ivanmurzak.unity.mcp": "1.14.3",
         "com.unity.probuilder": "5.2.4"
       },
       "url": "https://package.openupm.com"
     },
     "com.ivanmurzak.unity.mcp.splines": {
-      "version": "2.0.0",
+      "version": "2.1.7",
       "depth": 0,
       "source": "registry",
       "dependencies": {
-        "com.ivanmurzak.unity.mcp": "1.0.0",
+        "com.ivanmurzak.unity.mcp": "1.14.3",
         "com.unity.splines": "2.8.4"
       },
       "url": "https://package.openupm.com"
     },
     "com.ivanmurzak.unity.mcp.terrain": {
-      "version": "2.0.0",
+      "version": "2.1.7",
       "depth": 0,
       "source": "registry",
       "dependencies": {
-        "com.ivanmurzak.unity.mcp": "1.0.0",
+        "com.ivanmurzak.unity.mcp": "1.14.3",
         "com.unity.modules.terrain": "1.0.0",
         "com.unity.modules.terrainphysics": "1.0.0"
       },
       "url": "https://package.openupm.com"
     },
     "com.ivanmurzak.unity.mcp.timeline": {
-      "version": "1.0.17",
+      "version": "2.1.7",
       "depth": 0,
       "source": "registry",
       "dependencies": {
-        "com.ivanmurzak.unity.mcp": "0.88.0",
+        "com.ivanmurzak.unity.mcp": "1.14.3",
         "com.unity.timeline": "1.8.12"
       },
       "url": "https://package.openupm.com"

@@ -89,8 +89,8 @@ function Test-OrchThreadRetrySafePath {
 
 function New-OrchThreadRetryFailureEvidence {
     param([string] $Root, $Pending, [string] $RunDir, [string] $Provider, $Record)
-    if ([string]$Pending.role -cne 'worker' -or [string]$Provider -notin @('codex','deepseek') -or
-        [string]$Pending.workerId -notin @('local','luna','sol','deepseek') -or
+    if ([string]$Pending.role -cne 'worker' -or [string]$Provider -notin @('codex','deepseek','antigravity') -or
+        [string]$Pending.workerId -notin @('local','luna','sol','deepseek','antigravity') -or
         [string]::IsNullOrWhiteSpace([string]$Pending.parentMessageId) -or
         [string]::IsNullOrWhiteSpace([string]$Pending.parentClientSendId)) { return $null }
     $lab = [string]$Pending.lab; $taskFile = [string]$Pending.taskFile
@@ -150,12 +150,12 @@ function Test-OrchThreadBridgeResult {
         return $null
     }
     if ($null -ne (& $get 'ok') -and -not [bool](& $get 'ok')) { return [pscustomobject]@{ ok = $false; reason = 'bridge reported ok=false' } }
-    if ($Provider -eq 'codex') {
-        # Codex must assert success explicitly: missing ok/exitCode is not success.
-        if ($null -eq (& $get 'ok') -or -not [bool](& $get 'ok')) { return [pscustomobject]@{ ok = $false; reason = 'codex result has no ok=true' } }
-        $codexExit = 0
-        if ($null -eq (& $get 'exitCode') -or -not [int]::TryParse([string](& $get 'exitCode'), [ref]$codexExit) -or $codexExit -ne 0) {
-            return [pscustomobject]@{ ok = $false; reason = 'codex result has no valid exitCode=0' }
+    if ($Provider -in @('codex', 'antigravity')) {
+        # Codex and Antigravity must assert success explicitly: missing ok/exitCode is not success.
+        if ($null -eq (& $get 'ok') -or -not [bool](& $get 'ok')) { return [pscustomobject]@{ ok = $false; reason = ($Provider + ' result has no ok=true') } }
+        $strictExit = 0
+        if ($null -eq (& $get 'exitCode') -or -not [int]::TryParse([string](& $get 'exitCode'), [ref]$strictExit) -or $strictExit -ne 0) {
+            return [pscustomobject]@{ ok = $false; reason = ($Provider + ' result has no valid exitCode=0') }
         }
     }
     if ($null -ne (& $get 'exitCode')) {
@@ -286,7 +286,7 @@ function Collect-OrchThreadRuns {
         if ($null -ne $record -and $null -ne $record.PSObject.Properties['provider']) { $provider = ([string]$record.provider).ToLowerInvariant() }
         if ([string]::IsNullOrWhiteSpace($provider) -and $null -ne $pending.PSObject.Properties['provider']) { $provider = ([string]$pending.provider).ToLowerInvariant() }
         if ([string]::IsNullOrWhiteSpace($provider) -and $null -ne $pending.PSObject.Properties['route']) { $provider = ([string]$pending.route).ToLowerInvariant() }
-        if ($provider -notin @('deepseek', 'claude', 'codex')) { $provider = 'deepseek' }
+        if ($provider -notin @('deepseek', 'claude', 'codex', 'antigravity')) { $provider = 'deepseek' }
         # Terminal evidence only: native run.json or a completed summary with exit 0.
         # A nonempty final.txt alone is never fabricated into success.
         if ($null -eq $record -and -not [string]::IsNullOrWhiteSpace($runDir)) {
@@ -294,7 +294,7 @@ function Collect-OrchThreadRuns {
             if ([IO.File]::Exists($runJson)) {
                 try { $record = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($runJson, [Text.Encoding]::UTF8)) -ErrorAction Stop } catch { $record = $null }
             }
-            if ($null -eq $record -and $provider -ne 'codex') {
+            if ($null -eq $record -and $provider -notin @('codex', 'antigravity')) {
                 $summaryPath = Join-Path $runDir 'summary.txt'
                 if ([IO.File]::Exists($summaryPath)) {
                     try {

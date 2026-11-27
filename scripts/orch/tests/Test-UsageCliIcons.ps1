@@ -1,5 +1,9 @@
 # Test-UsageCliIcons.ps1 - icon order and missing-asset cases, dot-sourced by Test-UsageCli.ps1.
 
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 function Test-Icons {
     Write-Host 'icons: provider first then blender; each data URI once; missing asset drops only that icon'
     $d = New-Case 'icons'
@@ -41,7 +45,7 @@ function Test-Icons {
     Check 'Claude chat without Blender has only claude' ($null -ne $e -and ((@($e.icons) -join ',')) -eq 'claude') ($e | ConvertTo-Json -Depth 4)
     $slow = @($p.data.cli.slowest24 | Where-Object { [string]$_.source -eq 'deepseek' -and [string]$_.tool -eq 'blender' })[0]
     Check 'the slowest DeepSeek Blender call carries deepseek,blender' ($null -ne $slow -and ((@($slow.icons) -join ',')) -eq 'deepseek,blender') ($slow | ConvertTo-Json -Depth 4)
-    Check 'each data URI appears exactly once' (([regex]::Matches($p.text, 'data:image/png;base64,')).Count -eq 4)
+    Check 'each provider data URI appears exactly once' (([regex]::Matches($p.text, '\.ico-[a-z]+\{background-image:url\(data:image/png;base64,')).Count -eq 4)
     foreach ($n in @('claude', 'deepseek', 'blender', 'unity')) {
         Check ('.ico-' + $n + ' is defined exactly once') (([regex]::Matches($p.text, [regex]::Escape('.ico-' + $n + '{background-image'))).Count -eq 1)
     }
@@ -74,7 +78,7 @@ function Test-IconsMissingAsset {
     $data = $null
     try { $data = ConvertFrom-Json -InputObject $m.Groups[1].Value -ErrorAction Stop } catch { }
     Check 'the Blender icon class is gone from the copied page' (-not $text.Contains('.ico-blender{background-image'))
-    Check 'the other three data URIs are still embedded' (([regex]::Matches($text, 'data:image/png;base64,')).Count -eq 3)
+    Check 'the other three provider data URIs are still embedded' (([regex]::Matches($text, '\.ico-[a-z]+\{background-image:url\(data:image/png;base64,')).Count -eq 3)
     $runA = @($data.processes | Where-Object { [string]$_.kind -eq 'deepseek' -and ([string]$_.title).Contains('DeepSeek blender run') })[0]
     if ($null -eq $runA) { $runA = @($data.processes | Where-Object { [string]$_.kind -eq 'deepseek' } | Select-Object -First 1)[0] }
     Check 'a DeepSeek Blender run keeps deepseek and drops blender' ($null -ne $runA -and ((@($runA.icons) -join ',')) -eq 'deepseek') ($runA | ConvertTo-Json -Depth 4)

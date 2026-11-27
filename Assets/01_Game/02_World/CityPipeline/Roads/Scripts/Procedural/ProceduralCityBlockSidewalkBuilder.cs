@@ -263,23 +263,22 @@ namespace Zombera.World.Roads
             ProceduralSiteKey siteKey,
             RoadJunctionPlan junctionPlan)
         {
+            // Driveways can dip the existing street bands but must not add a band along a field edge.
+            var blockCrossings = FilterCrossingsToBlock(crossings, block.boundsXZ);
+            if (block.OpenFrontage is { Length: > 0 })
+                return PlaceOpenFrontageBands(parent, block, material, resolveHeight, accumulator,
+                    in band, blockCrossings, siteKey, junctionPlan);
+
             if (!TryBuildBandRings(block, band.BandWidth, out var outerRing, out var innerRing))
                 return 0;
 
             MeasureBand(block, band.DistrictInset, band.BandWidth, outerRing, innerRing);
-
-            // Filter the crossings down to this block ONCE, rather than testing every crossing of the
-            // city against every station. The block rect is grown by the crossing's own outward reach
-            // so a crossing that straddles the block edge is not rejected before the band sees it.
-            var blockCrossings = FilterCrossingsToBlock(crossings, block.boundsXZ);
 
             // Each ring produces its own run, and this is NOT a tidiness choice. The outward offset
             // inserts miter vertices at the joins, so the two rings do NOT come back with matching
             // counts. Pairing them index by index threw ArgumentOutOfRangeException; the mesher resamples
             // both to a common station count anyway (TryPrepareMatchedBandPolylines), so the runs only
             // need to describe the same closed loop, which they do.
-            var outerRun = BuildRingRun(outerRing);
-            var innerRun = BuildRingRun(innerRing);
 
             // Clip the band wherever it runs across a carriageway.
             //
@@ -297,15 +296,33 @@ namespace Zombera.World.Roads
             {
                 var clipped = 0;
                 for (var i = 0; i < outerSpans.Count; i++)
-                    clipped += FlushRun(
-                        parent, block.id, BuildRingRun(outerSpans[i]), BuildRingRun(innerSpans[i]), material,
-                        resolveHeight, accumulator, in band, blockCrossings, siteKey);
+                    clipped += FlushClippedObliqueRun(
+                        parent, block.id, outerSpans[i], innerSpans[i], material, resolveHeight, accumulator,
+                        in band, blockCrossings, siteKey, junctionPlan, closed: false);
                 return clipped;
             }
 
-            return FlushRun(
-                parent, block.id, outerRun, innerRun, material, resolveHeight, accumulator, in band,
-                blockCrossings, siteKey);
+            return FlushClippedObliqueRun(
+                parent, block.id, outerRing, innerRing, material, resolveHeight, accumulator, in band,
+                blockCrossings, siteKey, junctionPlan, closed: true);
+        }
+
+        private static int FlushClippedObliqueRun(
+            Transform parent, int blockId, List<Vector2> outer, List<Vector2> inner, Material material,
+            Func<Vector2, float> resolveHeight, ProceduralLayerMeshAccumulator accumulator, in BandBuildParams band,
+            IReadOnlyList<SidewalkDrivewayCrossing> crossings, ProceduralSiteKey siteKey,
+            RoadJunctionPlan junctionPlan, bool closed)
+        {
+            var fills = junctionPlan?.ObliqueFills;
+            if (!ObliqueJunctionBandClipper.TryClip(outer, inner, closed, fills, out var runs))
+                return FlushRun(parent, blockId, BuildRingRun(outer), BuildRingRun(inner), material,
+                    resolveHeight, accumulator, in band, crossings, siteKey);
+
+            var count = 0;
+            foreach (var (outerRun, innerRun) in runs)
+                count += FlushRun(parent, blockId, outerRun, innerRun, material,
+                    resolveHeight, accumulator, in band, crossings, siteKey);
+            return count;
         }
 
         private static int FlushRun(
@@ -387,7 +404,8 @@ namespace Zombera.World.Roads
             outerRing = null;
             innerRing = null;
 
-            var baseOutline = block.HasRoundedOutline
+            var baseOutline = (block.HasRoundedOutline || block.ExteriorStreetEdges != null) &&
+                              block.outlineXZ != null && block.outlineXZ.Length >= 3
                 ? new List<Vector2>(block.outlineXZ)
                 : CityNamedAreaOutlineBuilder.BuildMeshOutline(
                     block.boundsXZ, CityBlockCornerMask.None, 0f, 0f);

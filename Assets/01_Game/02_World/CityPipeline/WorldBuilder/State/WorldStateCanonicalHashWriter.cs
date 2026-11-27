@@ -30,6 +30,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
             WriteList(state.tiles, WriteTile);
             WriteList(state.pendingEvents, WriteEvent);
             WriteList(state.eventHistory, WriteEvent);
+            if (state.regionalLayout != null)
+                WriteRegionalLayout(state.regionalLayout);
         }
 
         private void WriteHeader(WorldStateHeader header)

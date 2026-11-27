@@ -120,11 +120,15 @@ namespace Zombera.Editor
                 return $"palette '{palette.name}' is not placeable";
 
             var request = BuildRequest(room, palette, true, seed);
+            if (UsesResidentialClutter(room.RoomName))
+            {
+                ApplyBedroomArchetype(session, room, palette, ref request, seed);
+                ApplyLivingRoomArchetype(room, ref request);
+            }
             var modules = palette.BuildModules();
             var placements = new List<RoomPropPlacement>(8);
 
-            if (!RoomPropPlacer.TryPack(request, modules, palette.RequiredRoles, palette.OptionalRoles,
-                    placements, out var reason))
+            if (!TryPlanLayoutForSave(room, palette, request, modules, placements, out var reason))
                 return "the placer declined this room: " + reason;
 
             var root = new GameObject(string.IsNullOrEmpty(fileName) ? "Layout" : fileName);
@@ -134,6 +138,13 @@ namespace Zombera.Editor
                 for (var i = 0; i < placements.Count; i++)
                 {
                     var p = placements[i];
+                    if (p.Prefab == RoomPropPlacer.WasherPlaceholder)
+                    {
+                        CreateWasher(root.transform, p.Pivot, Quaternion.Euler(0f, p.Yaw, 0f));
+                        made++;
+                        continue;
+                    }
+
                     var prefab = ResolveProp(palette, p.Prefab, p.Guid);
                     if (prefab == null)
                         continue;
@@ -145,7 +156,21 @@ namespace Zombera.Editor
                     made++;
 
                     made += InstantiateLocalChildren(root.transform, palette, p);
+                    PlaceSurfaceClutter(room.RoomName, IsLivingRoom(room.RoomName) ? seed : seed + i,
+                        modules, p, instance);
                 }
+
+                if (TryPlanResidentialCoffeeTable(room.RoomName, request, modules, placements, out var coffeeTable) &&
+                    CreateCoffeeTable(root.transform, coffeeTable.Pivot, Quaternion.Euler(0f, coffeeTable.Yaw, 0f), seed))
+                {
+                    made++;
+                    placements.Add(coffeeTable);
+                    modules.Add(RoomPropPlacer.CoffeeTable);
+                }
+
+                var floorPlan = RoomPropPlacer.PlanFloorClutter(request, FloorFurnishingType(room, palette), seed,
+                    RoomPropPlacer.TidinessFor(seed), modules, placements);
+                made += CreateFloorClutter(root.transform, root.transform, Vector3.zero, floorPlan, false);
 
                 if (made == 0)
                     return "the placer produced no instantiable props";
@@ -156,6 +181,30 @@ namespace Zombera.Editor
             {
                 Object.DestroyImmediate(root);
             }
+        }
+
+        private static bool TryPlanLayoutForSave(
+            RoomScan.RoomCandidate room, RoomPropPalette palette, RoomPlacementRequest request,
+            List<RoomPropModule> modules, List<RoomPropPlacement> placements, out string reason)
+        {
+            var furnishingType = FloorFurnishingType(room, palette);
+            if (RoomPropPlacer.UsesCheckedFloorFurniture(furnishingType))
+            {
+                RoomPropPlacer.PlanCirculationFurniture(request, palette, modules, placements, furnishingType);
+                reason = null;
+                return true;
+            }
+
+            reason = "no furniture layout with clear access";
+            if (RoomPropPlacer.IsAccessPlannedResidentialRoom(room.RoomName))
+                return RoomPropPlacer.TryPlanResidentialFurniture(request, palette, modules, placements, room.RoomName);
+
+            if (!UsesFurnitureAccess(room.RoomName))
+                return RoomPropPlacer.TryPack(request, modules, palette.RequiredRoles, palette.OptionalRoles,
+                    placements, out reason);
+
+            return TryPlanFurniture(request, modules, palette.RequiredRoles, palette.OptionalRoles,
+                MinimumFurnitureSeats(room.RoomName), placements);
         }
 
         private static int InstantiateLocalChildren(

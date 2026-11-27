@@ -85,7 +85,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var rockFull = args.Layers.RockBandFull(_rockMinElevationMeters, _rockFullElevationMeters);
             var elevRock = Mathf.InverseLerp(rockStart - 10f, rockFull, args.ElevAbove);
             var slopeRock = Mathf.Max(Mathf.InverseLerp(24f, 48f, args.Slope), elevRock * 0.2f);
-            var interiorRock = elevRock * slopeRock * interiorGate;
+            var interiorRock = Mathf.Max(elevRock * slopeRock * interiorGate,
+                SteepRockWeight(args.Slope, args.InteriorMask, InteriorMountainPaintMinMask));
             var tierSum = ApplyInteriorRockLayers(in args, interiorRock, patch);
             tierSum += ApplyInteriorPinkBand(in args, interiorGate, interiorRock);
             tierSum += ApplyInteriorSnowRockCap(in args, interiorRock, patch);

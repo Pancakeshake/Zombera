@@ -14,10 +14,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             RoadNetworkSettings settings,
             OrogenPlan orogen,
             IReadOnlyList<WorldCitySite> cities,
-            IReadOnlyList<(int IndexA, int IndexB)> links)
+            IReadOnlyList<(int IndexA, int IndexB)> links,
+            InterCityHighwayAnchorSource anchors = default)
         {
             if (settings == null || cities == null || links == null || links.Count == 0)
                 return BuildCostField(session, profile, terrainQuery, settings, orogen);
+            anchors = anchors.WithSettings(settings);
 
             var margin = Mathf.Max(64f, settings.pathfindingMarginMeters);
             var min = new Vector2(float.MaxValue, float.MaxValue);
@@ -32,6 +34,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 ExpandBounds(ref min, ref max, a.CenterXZ);
                 ExpandBounds(ref min, ref max, b.CenterXZ);
+                if (anchors.Template?.UseOrganicStreetLayout == true)
+                {
+                    ExpandBoundsForOrganicApproaches(anchors, links[i].IndexA, a, b.CenterXZ, profile?.Landforms,
+                        ref min, ref max);
+                    ExpandBoundsForOrganicApproaches(anchors, links[i].IndexB, b, a.CenterXZ, profile?.Landforms,
+                        ref min, ref max);
+                }
                 found = true;
             }
 
@@ -45,6 +54,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 bounds = session.WorldBoundsXZ;
 
             return BuildCostFieldOnBounds(bounds, profile, terrainQuery, settings, orogen);
+        }
+
+        private static void ExpandBoundsForOrganicApproaches(
+            InterCityHighwayAnchorSource anchors, int siteIndex, WorldCitySite site, Vector2 toward,
+            LandformProfile landforms, ref Vector2 min, ref Vector2 max)
+        {
+            for (var faceRank = 0; faceRank < MaxFaceRetries; faceRank++)
+                if (TryResolveOrganicSiteApproach(anchors, siteIndex, site, toward, landforms, faceRank,
+                        out var approach, out _))
+                    ExpandBounds(ref min, ref max, approach);
         }
 
         public static TerrainRoadCostField BuildCostFieldOnBounds(

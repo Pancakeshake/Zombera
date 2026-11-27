@@ -214,6 +214,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 yield break;
             }
 
+            record.BudgetSeconds = WorldBuildStageBudgetGate.Resolve(context.Profile, id, out var baselineSeconds);
+            enumerator = WorldBuildStageBudgetGate.Wrap(enumerator, id, record.BudgetSeconds, baselineSeconds, sw);
+
             while (true)
             {
                 object current = null;

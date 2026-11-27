@@ -41,7 +41,7 @@ namespace Zombera.World.Traffic
         /// <summary>True when the player holds the car, directly or through the queue ahead.</summary>
         public bool IsBlockedByPlayer { get; }
 
-        /// <summary>True while the car is executing a give-up U-turn.</summary>
+        /// <summary>True while the car is executing a give-up U-turn or its short presentation blend.</summary>
         public bool IsUTurning { get; }
 
         /// <summary>True when a squad member or civilian holds the car (directly or through the queue).</summary>

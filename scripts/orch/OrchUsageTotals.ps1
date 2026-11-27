@@ -94,6 +94,7 @@ function Add-OrchUsageHourBucket {
     if (-not $Map.ContainsKey($Hour)) {
         $Map[$Hour] = [ordered]@{ hour = $Hour; claude = [long]0; deepseek = [long]0 }
     }
+    if (-not $Map[$Hour].Contains($Provider)) { $Map[$Hour][$Provider] = [long]0 }
     $Map[$Hour][$Provider] = [long]$Map[$Hour][$Provider] + [long]$Row.messages
 }
 
@@ -156,27 +157,34 @@ function Build-OrchUsageTotals {
     }
     $runs = @()
     foreach ($folder in @(Get-OrchUsageRunFolders $Root)) {
-        $meta = Get-OrchUsageRunMeta $folder
         $eventsPath = Join-Path $folder 'events.ndjson'
         $rec = $null
         if ($Cursor.files.ContainsKey($eventsPath)) { $rec = $Cursor.files[$eventsPath] }
+        if ($null -ne $rec -and [bool]$rec.sealed -and $null -ne $rec.sealedMeta) {
+            $meta = $rec.sealedMeta
+        } else {
+            $meta = Get-OrchUsageRunMetaPersisted -Folder $folder -Root $Root
+        }
         $r = New-OrchUsageRunAgg
         if ($null -ne $rec -and $null -ne $rec.run) { $r = $rec.run }
+        $runProvider = [string]$meta.Provider
+        if ($runProvider -notin @('deepseek', 'codex', 'antigravity')) { $runProvider = 'deepseek' }
         $run = [ordered]@{
             folder = $meta.Name; path = $meta.Folder; brief = $meta.Brief
             kind = $(if ($meta.Lab) { 'lab' } else { 'live' }); start = ''
+            provider = $runProvider
             elapsed = $meta.Elapsed; exit = $meta.Exit; status = $meta.Status
             input = [long]$r.input; cacheRead = [long]$r.cacheRead; cacheWrite = [long]$r.cacheWrite
             output = [long]$r.output; total = [long]$r.total; steps = [long]$r.steps
         }
-        foreach ($hour in @($r.hours.Keys)) { Add-OrchUsageHourBucket $hourMap ([string]$hour) 'deepseek' $r.hours[$hour] }
+        foreach ($hour in @($r.hours.Keys)) { Add-OrchUsageHourBucket $hourMap ([string]$hour) $runProvider $r.hours[$hour] }
         if ($meta.Start -ne [DateTime]::MinValue) {
             $run.start = $meta.Start.ToString('yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
             $day = $meta.Start.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
             if ([long]$r.input + [long]$r.output + [long]$r.cacheRead + [long]$r.cacheWrite -gt 0) {
-                $key = $day + '|deepseek'
+                $key = $day + '|' + $runProvider
                 if (-not $dayMap.ContainsKey($key)) {
-                    $dayMap[$key] = [ordered]@{ date = $day; provider = 'deepseek'; messages = [long]0
+                    $dayMap[$key] = [ordered]@{ date = $day; provider = $runProvider; messages = [long]0
                         input = [long]0; cacheWrite = [long]0; cacheRead = [long]0; output = [long]0; thinking = [long]0 }
                 }
                 $d = $dayMap[$key]

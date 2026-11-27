@@ -109,6 +109,7 @@ namespace Zombera.World.Population
             planner.Plan(context.Time, view.Zones.Tier, context.FocusX, context.FocusZ,
                 _zombies != null && _zombies.IsAvailable, true);
             ProcessCommands(planner, view);
+            RunGreetingTick(view);
             if (_crowd != null) _crowd.DesiredCount = Math.Min(RuntimeMaxCivilians, planner.T2Civilians);
             if (_proxy != null) _proxy.SetSource(planner, view.Store);
         }
@@ -415,9 +416,8 @@ namespace Zombera.World.Population
             // walk of the city's flags, run on the zone step (twice a second), not per frame.
             var residents = store.CountFlag((int)PersonFlags.Resident);
             var progress = _activeCity >= 0 && _activeCity < _progress.Length ? _progress[_activeCity] : 0f;
-            // TODO(population): pass _traffic.MaxActiveCars once Traffic's property lands
             _traffic.DesiredCount = TrafficTargetPolicy.Resolve(living, _hour, progress,
-                TrafficTargetPolicy.DefaultMaxCars, true, insideCity, residents);
+                _traffic.MaxActiveCars, true, insideCity, residents);
         }
 
         private void EnsureCityCapacity(int cityCount)

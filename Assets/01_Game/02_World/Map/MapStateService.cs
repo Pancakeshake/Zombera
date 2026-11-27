@@ -82,6 +82,7 @@ namespace Zombera.World
                 : null;
 
             RevealChunksNearPlayer();
+            UpdateRegionalPois(playerWorldPosition);
         }
 
         private void OnDestroy()

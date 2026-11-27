@@ -65,8 +65,8 @@ namespace Zombera.World.Roads
             }
 
             var blocks = RegionModeActive
-                ? BuildNamedAreasForAllSites()
-                : BuildNamedAreasForSingleCity();
+                ? BuildNamedAreasForAllSites(InlandWaterFootprintPlan)
+                : BuildNamedAreasForSingleCity(InlandWaterFootprintPlan);
             if (blocks == null || blocks.Count == 0)
             {
                 Debug.LogWarning("[SidewalkCrossings] No city blocks — skipped.", this);

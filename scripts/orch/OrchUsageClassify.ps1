@@ -74,6 +74,7 @@ function Get-OrchUsagePowerShellFileTool {
     $base = Get-OrchUsageProgramName $path
     if ($base -eq 'orch.ps1') { return 'orch' }
     if ($base -like 'invoke-deepseek*.ps1') { return 'deepseek' }
+    if ($base -like 'invoke-agy*.ps1') { return 'antigravity' }
     return 'powershell'
 }
 
@@ -96,6 +97,7 @@ function Get-OrchUsageCommandTool {
         if ($base.EndsWith('.ps1')) {
             if ($base -eq 'orch.ps1') { return 'orch' }
             if ($base -like 'invoke-deepseek*.ps1') { return 'deepseek' }
+            if ($base -like 'invoke-agy*.ps1') { return 'antigravity' }
             return 'powershell'
         }
         if ($base -match '^(powershell|pwsh)(\.exe)?$') {
@@ -103,6 +105,7 @@ function Get-OrchUsageCommandTool {
             if ($null -ne $fileTool) { return $fileTool }
             return 'powershell'
         }
+        if ($base -match '^agy(\.exe)?$') { return 'antigravity' }
         if ($base -match '^blender(\.exe)?$') { return 'blender' }
         if ($base -match '^unity(\.exe)?$') { return 'unity' }
         if ($base -match '^git(\.exe)?$') { return 'git' }

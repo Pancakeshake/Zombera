@@ -133,6 +133,10 @@ namespace Zombera.World.Roads
             ProceduralLayerMeshAccumulator accumulator,
             ref int rampedRuns)
         {
+            if (block.ExteriorStreetEdges != null)
+                return BuildExteriorStreetBands(
+                    block, siteKey, roads, in band, resolveHeight, accumulator, ref rampedRuns);
+
             var blockCityCenter = ResolveBlockCityCenter(block);
             var cellRect = ExpandRect(block.boundsXZ, band.DistrictInset);
             var cellOutline = BuildCellOutline(block, band.DistrictInset);
@@ -155,6 +159,71 @@ namespace Zombera.World.Roads
                 resolveHeight, tailEnds, accumulator, siteKey);
             return placed;
         }
+
+        private static int BuildExteriorStreetBands(
+            CityNamedArea block, ProceduralSiteKey siteKey, IReadOnlyList<RoadPolyline> roads,
+            in PerimeterBandParams band, Func<Vector2, float> resolveHeight,
+            ProceduralLayerMeshAccumulator accumulator, ref int rampedRuns)
+        {
+            var placed = 0;
+            foreach (var (start, end) in block.ExteriorStreetEdges)
+            {
+                if (!TryTrimExteriorStreet(start, end, block.centerXZ, roads, out var run))
+                    continue;
+
+                var ends = ResolveRunRampEnds(run, block.centerXZ, roads, band.RoadHalf, band.BandWidth);
+                if (ends != RoadMeshBuilder.BandRampEnds.None)
+                    rampedRuns++;
+
+                placed += FlushRun(band.SidewalkRoot, block.id, placed, run, block.centerXZ,
+                    roads, in band, resolveHeight, ends, accumulator, siteKey);
+            }
+            return placed;
+        }
+
+        private static bool TryTrimExteriorStreet(
+            Vector2 start, Vector2 end, Vector2 blockCenter, IReadOnlyList<RoadPolyline> roads,
+            out List<Vector2> run)
+        {
+            run = null;
+            var length = Vector2.Distance(start, end);
+            if (length < MinEdgeSpanMeters)
+                return false;
+
+            var direction = (end - start) / length;
+            var outward = ResolveOutwardNormal(start, end, blockCenter);
+            var trimStart = ResolveLocalApproachTrim(start, outward, roads);
+            var trimEnd = ResolveLocalApproachTrim(end, outward, roads);
+            if (length - trimStart - trimEnd < MinEdgeSpanMeters)
+                return false;
+
+            run = new List<Vector2> { start + direction * trimStart, end - direction * trimEnd };
+            return true;
+        }
+
+        private static float ResolveLocalApproachTrim(
+            Vector2 point, Vector2 outward, IReadOnlyList<RoadPolyline> roads)
+        {
+            if (roads == null)
+                return 0f;
+
+            var trim = 0f;
+            foreach (var road in roads)
+            {
+                if (!CityMathRoadLayoutGenerator.IsOrganicStreet(road) || road.pointsXZ.Count < 2)
+                    continue;
+
+                var points = road.pointsXZ;
+                var exitDot = Mathf.Max(GetApproachOutwardDot(point, points[0], points[1], outward),
+                    GetApproachOutwardDot(point, points[^1], points[^2], outward));
+                if (exitDot > 0.5f)
+                    trim = Mathf.Max(trim, road.widthMeters * 0.5f / exitDot);
+            }
+            return trim;
+        }
+
+        private static float GetApproachOutwardDot(Vector2 point, Vector2 end, Vector2 next, Vector2 outward) =>
+            (point - end).sqrMagnitude < 0.05f * 0.05f ? Vector2.Dot((next - end).normalized, outward) : 0f;
 
         /// <summary>
         ///     Walks the cell outline: collects the runs that ARE exterior pavement, and flushes the run

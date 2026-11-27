@@ -8,17 +8,51 @@ function Read-OrchUsageHourMap {
     foreach ($p in @($Node.PSObject.Properties)) {
         $h = $p.Value
         $map[[string]$p.Name] = @{
-            messages = Get-OrchUsageLong $h.messages; input = Get-OrchUsageLong $h.input
-            cacheWrite = Get-OrchUsageLong $h.cacheWrite; cacheRead = Get-OrchUsageLong $h.cacheRead
-            output = Get-OrchUsageLong $h.output
+            messages = [long]$h.messages; input = [long]$h.input
+            cacheWrite = [long]$h.cacheWrite; cacheRead = [long]$h.cacheRead
+            output = [long]$h.output
         }
     }
     return $map
 }
 
+# A persistent serve worker rebuilds ~6.5k records from a ~15 MB cursor every pass.
+# The cursor object this process wrote already is that state, so reuse it while the file
+# identity still matches. Clear before a pass and re-arm after the write, so a pass that
+# throws can never leave a half-mutated object behind for the next pass.
+if ($null -eq $script:OrchUsageCursorMemory) {
+    $script:OrchUsageCursorMemory = @{ Valid = $false; Path = ''; Length = [long]-1; Ticks = [long]-1; Cursor = $null }
+}
+
+function Clear-OrchUsageCursorMemory {
+    $script:OrchUsageCursorMemory.Valid = $false
+}
+
+function Set-OrchUsageCursorMemory {
+    param([string] $Root, $Cursor)
+    $path = Join-Path (Join-Path $Root 'usage') 'cursor.json'
+    try {
+        if (-not [IO.File]::Exists($path)) { $script:OrchUsageCursorMemory.Valid = $false; return }
+        $info = [IO.FileInfo]$path
+        $script:OrchUsageCursorMemory = @{
+            Valid = $true; Path = $path; Length = [long]$info.Length
+            Ticks = [long]$info.LastWriteTimeUtc.Ticks; Cursor = $Cursor
+        }
+    } catch { $script:OrchUsageCursorMemory.Valid = $false }
+}
+
 function Read-OrchUsageCursor {
     param([string] $Root)
     $path = Join-Path (Join-Path $Root 'usage') 'cursor.json'
+    $memory = $script:OrchUsageCursorMemory
+    try {
+        if ($memory.Valid -and [string]$memory.Path -eq $path -and [IO.File]::Exists($path)) {
+            $info = [IO.FileInfo]$path
+            if ([long]$info.Length -eq [long]$memory.Length -and [long]$info.LastWriteTimeUtc.Ticks -eq [long]$memory.Ticks) {
+                return $memory.Cursor
+            }
+        }
+    } catch { }
     $cursor = @{ version = 4; seen = @(); files = @{} }
     if (-not [IO.File]::Exists($path)) { return $cursor }
     try {
@@ -37,18 +71,21 @@ function Read-OrchUsageCursor {
             if ([string]::IsNullOrWhiteSpace($kind)) { $kind = 'transcript' }
             $project = [string]$src.project
             $rec = New-OrchUsageFileRecord $kind $project
-            $rec.size = Get-OrchUsageLong $src.size
-            $rec.offset = Get-OrchUsageLong $src.offset
+            $rec.size = [long]$src.size
+            $rec.offset = [long]$src.offset
+            $rec.mtime = [long]$src.mtime
+            $rec.tail = [string]$src.tail
             # rec.ids is only the ids this file contributed; the skip test is the global
             # set. Keeping the contribution list lets a shrunk file return its ids first.
-            $rec.ids = @()
+            $ids = New-Object 'System.Collections.Generic.List[string]'
             if ($null -ne $src.ids) {
                 foreach ($id in @($src.ids)) {
                     $stored = [string]$id
                     if ($legacy) { $stored = Get-OrchUsageIdHash $stored }
-                    if (-not [string]::IsNullOrWhiteSpace($stored)) { $rec.ids += $stored }
+                    if (-not [string]::IsNullOrWhiteSpace($stored)) { $ids.Add($stored) }
                 }
             }
+            $rec.ids = $ids.ToArray()
             if ($null -ne $src.agg) {
                 $a = $src.agg
                 $rec.agg.id = [string]$a.id
@@ -58,35 +95,35 @@ function Read-OrchUsageCursor {
                 $rec.agg.first = [string]$a.first
                 $rec.agg.last = [string]$a.last
                 foreach ($n in @('messages', 'input', 'cacheWrite', 'cacheRead', 'output', 'thinking')) {
-                    $rec.agg[$n] = Get-OrchUsageLong $a.$n
+                    $rec.agg[$n] = [long]$a.$n
                 }
                 if ($null -ne $a.days) {
                     foreach ($dp in @($a.days.PSObject.Properties)) {
                         $d = $dp.Value
                         $rec.agg.days[$dp.Name] = @{
-                            messages = Get-OrchUsageLong $d.messages; input = Get-OrchUsageLong $d.input
-                            cacheWrite = Get-OrchUsageLong $d.cacheWrite; cacheRead = Get-OrchUsageLong $d.cacheRead
-                            output = Get-OrchUsageLong $d.output; thinking = Get-OrchUsageLong $d.thinking
+                            messages = [long]$d.messages; input = [long]$d.input
+                            cacheWrite = [long]$d.cacheWrite; cacheRead = [long]$d.cacheRead
+                            output = [long]$d.output; thinking = [long]$d.thinking
                         }
                     }
                 }
-                $rec.agg.hours = Read-OrchUsageHourMap $a.hours
+                if ($null -ne $a.hours -and @($a.hours.PSObject.Properties).Count -gt 0) { $rec.agg.hours = Read-OrchUsageHourMap $a.hours }
                 if ($null -ne $a.dayModels) {
                     foreach ($dp in @($a.dayModels.PSObject.Properties)) {
                         $dm = $dp.Value
                         $rec.agg.dayModels[[string]$dp.Name] = @{
-                            messages = Get-OrchUsageLong $dm.messages; input = Get-OrchUsageLong $dm.input
-                            cacheWrite = Get-OrchUsageLong $dm.cacheWrite; cacheRead = Get-OrchUsageLong $dm.cacheRead
-                            output = Get-OrchUsageLong $dm.output
+                            messages = [long]$dm.messages; input = [long]$dm.input
+                            cacheWrite = [long]$dm.cacheWrite; cacheRead = [long]$dm.cacheRead
+                            output = [long]$dm.output
                         }
                     }
                 }
             }
             if ($null -ne $src.run) {
                 foreach ($n in @('input', 'output', 'cacheRead', 'cacheWrite', 'total', 'steps')) {
-                    $rec.run[$n] = Get-OrchUsageLong $src.run.$n
+                    $rec.run[$n] = [long]$src.run.$n
                 }
-                $rec.run.hours = Read-OrchUsageHourMap $src.run.hours
+                if ($null -ne $src.run.hours -and @($src.run.hours.PSObject.Properties).Count -gt 0) { $rec.run.hours = Read-OrchUsageHourMap $src.run.hours }
             }
             $rec.pending = @{}
             if ($null -ne $src.pending) {
@@ -95,6 +132,9 @@ function Read-OrchUsageCursor {
                     if ($null -ne $pending) { $rec.pending[$pp.Name] = $pending }
                 }
             }
+            $rec.sealed = [bool]$src.sealed
+            if ($rec.sealed -and $null -ne $src.sealedMeta) { $rec.sealedMeta = Read-OrchUsageSealedMeta $src.sealedMeta }
+            if ($rec.sealed -and $null -eq $rec.sealedMeta) { $rec.sealed = $false }
             $cursor.files[$p.Name] = $rec
         }
         if ($legacy) {
@@ -104,10 +144,11 @@ function Read-OrchUsageCursor {
             foreach ($path in @($cursor.files.Keys)) {
                 $rec = $cursor.files[$path]
                 if ([string]$rec.kind -ne 'transcript') { continue }
-                $rec.offset = [long]0; $rec.size = [long]0; $rec.ids = @()
+                $rec.offset = [long]0; $rec.size = [long]0; $rec.ids = @(); $rec.tail = ''
                 $rec.agg = New-OrchUsageAgg ([string]$rec.agg.id) ([string]$rec.agg.project)
             }
             $cursor.seen = @()
+            Set-OrchUsageCursorMemory -Root $Root -Cursor $cursor
             return $cursor
         }
         # A cursor written by a per-file run still seeds the global set from its per-file
@@ -118,6 +159,7 @@ function Read-OrchUsageCursor {
             foreach ($h in @($cursor.files[$path].ids)) { if (-not [string]::IsNullOrWhiteSpace([string]$h)) { $null = $seen.Add([string]$h) } }
         }
         $cursor.seen = @($seen)
+        Set-OrchUsageCursorMemory -Root $Root -Cursor $cursor
     } catch { }
     return $cursor
 }

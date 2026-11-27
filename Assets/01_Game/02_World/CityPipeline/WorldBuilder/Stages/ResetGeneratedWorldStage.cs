@@ -58,6 +58,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             context.Cancellation.ThrowIfRequested();
 
             ClearBoundContent(context, mode, _boundTiming);
+            RegionalSiteScene.Clear(context);
 
             // These two are ALSO inside the boundContent window but were not timed, which would make a slow
             // sample unreadable: boundContent could read 20 s while all four ClearBoundContent calls read ~0 ms.

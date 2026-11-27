@@ -8,6 +8,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// <summary>Site acceptance gates, placement attempts, and footprint probes.</summary>
     public sealed partial class WorldSitePlanner
     {
+        private static readonly float[] AdditionalCityScales = { 0.75f, 0.6f, 0.5f, 0.425f, 750f / 2080f, 0.3125f };
+
         private void PlaceSitesByHierarchy(in PlaceSitesByHierarchyArgs args)
         {
             if (args.OrderedTypes == null || args.OrderedTypes.Count == 0)
@@ -16,53 +18,80 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var typeCounts = new int[5];
             for (var i = 0; i < args.OrderedTypes.Count; i++)
             {
-                var siteType = args.OrderedTypes[i];
-                var footprintRadius = WorldSettlementHierarchy.FootprintRadiusMeters(siteType);
-                var apronGuard = WorldSiteSpacing.ApronGuardMeters(siteType, args.FalloffGuardMeters);
-                var typeClearance = footprintRadius + apronGuard + Mathf.Max(0f, args.RoadPadMeters);
+                var slot = OrderCoastalCitySlot(args, i);
+                var siteType = args.OrderedTypes[slot];
                 var typeIndex = (int)siteType;
                 if (typeIndex < 0 || typeIndex >= typeCounts.Length)
                     typeIndex = 0;
                 typeCounts[typeIndex]++;
 
-                var namePrefix = WorldSettlementHierarchy.DisplayNamePrefix(siteType);
                 var before = args.Sites.Count;
-                PlaceSites(new PlaceSitesArgs
-                {
-                    Sites = args.Sites,
-                    Target = before + 1,
-                    Bounds = args.Bounds,
-                    Clearance = typeClearance,
-                    FootprintRadius = footprintRadius,
-                    TerrainQuery = args.TerrainQuery,
-                    LocalRng = args.LocalRng.CreateStream(unchecked((int)(0xC17E2000 + i))),
-                    Seed = args.Seed ^ (i * 9973),
-                    NamePrefix = namePrefix,
-                    MinBuildability = args.MinBuildability,
-                    MaxSlopeDegrees = args.MaxSlopeDegrees,
-                    DeepWaterDepth = args.DeepWaterDepth,
-                    MaxReclaimDepth = args.MaxReclaimDepth,
-                    MinPadY = args.MinPadY,
-                    RequireFootprint = args.RequireFootprint,
-                    Existing = args.Existing,
-                    TileCatalog = args.TileCatalog,
-                    SiteType = siteType,
-                    DisplayIndex = typeCounts[typeIndex],
-                    EnforceFootprintBuildability = args.EnforceFootprintBuildability,
-                    EnforceContinuityGate = args.EnforceContinuityGate,
-                    RoadPadMeters = args.RoadPadMeters,
-                    FalloffGuardMeters = args.FalloffGuardMeters
-                });
+                PlaceHierarchyType(args, siteType, typeCounts[typeIndex], slot);
 
                 if (args.Sites.Count == before)
                 {
                     _diagnostics.Add(new WorldSiteDiagnostic(
                         "hierarchy_place_fail",
-                        $"Failed to place {namePrefix} slot {typeCounts[typeIndex]}.",
+                        $"Failed to place {WorldSettlementHierarchy.DisplayNamePrefix(siteType)} slot {typeCounts[typeIndex]}.",
                         args.Bounds.center,
                         true));
                 }
             }
+        }
+
+        private void FitAdditionalCity(in PlaceSitesByHierarchyArgs args, int displayIndex, int slot)
+        {
+            var before = args.Sites.Count;
+            PlaceHierarchySlot(args, CitySiteType.City, displayIndex, slot, 1f);
+            foreach (var scale in AdditionalCityScales)
+            {
+                if (args.Sites.Count > before)
+                    return;
+                PlaceHierarchySlot(args, CitySiteType.City, displayIndex, slot, scale);
+            }
+        }
+
+        private void PlaceHierarchySlot(in PlaceSitesByHierarchyArgs args, CitySiteType type,
+            int displayIndex, int slot, float scale)
+        {
+            var placement = CreateHierarchyPlacement(args, type, displayIndex, slot, scale);
+            PlaceSites(placement);
+            if (scale < 1f && placement.Sites.Count < placement.Target)
+                ScanCityInfill(placement, args.Seed);
+        }
+
+        private static PlaceSitesArgs CreateHierarchyPlacement(in PlaceSitesByHierarchyArgs args, CitySiteType type,
+            int displayIndex, int slot, float scale)
+        {
+            var footprint = WorldSettlementHierarchy.FootprintRadiusMeters(type) * scale;
+            var apron = WorldSiteSpacing.ApronGuardMeters(type, args.FalloffGuardMeters);
+            return new PlaceSitesArgs
+            {
+                Sites = args.Sites,
+                Target = args.Sites.Count + 1,
+                Bounds = args.Bounds,
+                Clearance = footprint + apron + Mathf.Max(0f, args.RoadPadMeters),
+                FootprintRadius = footprint,
+                FootprintScale = scale,
+                TerrainQuery = args.TerrainQuery,
+                LocalRng = args.LocalRng.CreateStream(unchecked((int)(0xC17E2000 + slot))),
+                Seed = args.Seed ^ (slot * 9973),
+                NamePrefix = WorldSettlementHierarchy.DisplayNamePrefix(type),
+                MinBuildability = args.MinBuildability,
+                MaxSlopeDegrees = args.MaxSlopeDegrees,
+                DeepWaterDepth = args.DeepWaterDepth,
+                MaxReclaimDepth = args.MaxReclaimDepth,
+                MinPadY = args.MinPadY,
+                RequireFootprint = args.RequireFootprint,
+                Existing = args.Existing,
+                TileCatalog = args.TileCatalog,
+                SiteType = type,
+                DisplayIndex = displayIndex,
+                EnforceFootprintBuildability = args.EnforceFootprintBuildability,
+                EnforceContinuityGate = args.EnforceContinuityGate,
+                RoadPadMeters = args.RoadPadMeters,
+                FalloffGuardMeters = args.FalloffGuardMeters
+            };
         }
 
         private void PlaceSites(in PlaceSitesArgs args)
@@ -71,6 +100,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var remaining = Mathf.Max(1, args.Target - args.Sites.Count);
             var attemptMul = args.EnforceContinuityGate ? 120 : 220;
             var maxAttempts = Mathf.Max(96, remaining * attemptMul);
+            if (UsesSiteScoring(args)) { PlaceBestScoredSite(args, maxAttempts); return; }
             while (args.Sites.Count < args.Target && attempts < maxAttempts)
             {
                 attempts++;
@@ -84,56 +114,92 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     args.LocalRng.NextFloat01());
                 var center = new Vector2(x, z);
 
-                if (!TryAcceptSite(
-                        new TryAcceptSiteArgs
-                        {
-                            Center = center,
-                            TerrainQuery = args.TerrainQuery,
-                            MinBuildability = args.MinBuildability,
-                            MaxSlopeDegrees = args.MaxSlopeDegrees,
-                            DeepWaterDepth = args.DeepWaterDepth,
-                            MaxReclaimDepth = args.MaxReclaimDepth,
-                            RequireFootprint = args.RequireFootprint,
-                            TileCatalog = args.TileCatalog,
-                            FootprintRadius = args.FootprintRadius,
-                            EnforceFootprintBuildability = args.EnforceFootprintBuildability,
-                            EnforceContinuityGate = args.EnforceContinuityGate
-                        },
-                        out var sample,
-                        out var rejectCode))
-                {
-                    _diagnostics.Add(new WorldSiteDiagnostic(rejectCode, rejectCode, center));
-                    continue;
-                }
-
-                if (TooClose(
-                        args.Sites,
-                        center,
-                        args.SiteType,
-                        args.FootprintRadius,
-                        args.RoadPadMeters,
-                        args.FalloffGuardMeters) ||
-                    (args.Existing != null &&
-                     TooClose(
-                         args.Existing,
-                         center,
-                         args.SiteType,
-                         args.FootprintRadius,
-                         args.RoadPadMeters,
-                         args.FalloffGuardMeters)))
-                {
-                    _diagnostics.Add(new WorldSiteDiagnostic("reject_spacing", "Too close to another site.", center));
-                    continue;
-                }
-
-                if (!FootprintInsideBounds(center, args.FootprintRadius, args.Bounds))
-                {
-                    _diagnostics.Add(new WorldSiteDiagnostic("reject_bounds", "Footprint outside map bounds.", center));
-                    continue;
-                }
-
-                AddAcceptedSite(args, center, sample);
+                TryPlaceSite(args, center, recordRejection: true);
             }
+        }
+
+        private void ScanCityInfill(in PlaceSitesArgs args, int worldSeed)
+        {
+            var min = args.Bounds.min + Vector2.one * args.Clearance;
+            var span = args.Bounds.size - Vector2.one * (2f * args.Clearance);
+            if (span.x <= 0f || span.y <= 0f)
+                return;
+
+            if (TryScanSiteGrid(args, min, span, 96))
+                return;
+
+            const int alternateStreams = 16;
+            for (var retry = 0; retry < alternateStreams; retry++)
+                if (TryCompactCityStream(args, min, span, CompactCityStream(worldSeed, retry)))
+                    return;
+        }
+
+        private bool TryScanSiteGrid(in PlaceSitesArgs args, Vector2 min, Vector2 span, int grid)
+        {
+            var offset = new Vector2(args.LocalRng.NextFloat01(), args.LocalRng.NextFloat01());
+            for (var i = 0; i < grid * grid; i++)
+            {
+                // A coprime stride visits every cell once without privileging any corner of the map.
+                var index = i * 367 % (grid * grid);
+                var uv = (new Vector2(index % grid, index / grid) + offset) / grid;
+                var center = min + Vector2.Scale(span, uv);
+                if (!SiteSpacingBlocked(args, center) && TryPlaceSite(args, center, recordRejection: false))
+                    return true;
+            }
+            return false;
+        }
+
+        private bool TryCompactCityStream(in PlaceSitesArgs args, Vector2 min, Vector2 span, DeterministicRng stream)
+        {
+            for (var attempt = 0; attempt < 220; attempt++)
+            {
+                var center = min + Vector2.Scale(span, new Vector2(stream.NextFloat01(), stream.NextFloat01()));
+                if (!SiteSpacingBlocked(args, center) && TryPlaceSite(args, center, recordRejection: false))
+                    return true;
+            }
+            return false;
+        }
+
+        private bool PassesSiteGates(in PlaceSitesArgs args, Vector2 center, bool recordRejection, out WorldTerrainSample sample)
+        {
+            if (!TryAcceptSite(new TryAcceptSiteArgs
+                {
+                    Center = center, TerrainQuery = args.TerrainQuery,
+                    MinBuildability = args.MinBuildability, MaxSlopeDegrees = args.MaxSlopeDegrees,
+                    DeepWaterDepth = args.DeepWaterDepth, MaxReclaimDepth = args.MaxReclaimDepth,
+                    RequireFootprint = args.RequireFootprint, TileCatalog = args.TileCatalog,
+                    FootprintRadius = args.FootprintRadius,
+                    EnforceFootprintBuildability = args.EnforceFootprintBuildability,
+                    EnforceContinuityGate = args.EnforceContinuityGate
+                }, out sample, out var rejectCode))
+                return RejectSite(center, rejectCode, rejectCode, recordRejection);
+            if (SiteSpacingBlocked(args, center))
+                return RejectSite(center, "reject_spacing", "Too close to another site.", recordRejection);
+            if (!FootprintInsideBounds(center, args.FootprintRadius, args.Bounds))
+                return RejectSite(center, "reject_bounds", "Footprint outside map bounds.", recordRejection);
+            if (args.FootprintScale is > 0f and < 1f && !CompactCityHasUsableTerrain(args, center, sample.HeightWorldY))
+                return RejectSite(center, "reject_compact_city_relief", "Compact city terrain is too steep or wet around its center.", recordRejection);
+
+            return true;
+        }
+
+        private bool TryPlaceSite(in PlaceSitesArgs args, Vector2 center, bool recordRejection)
+        {
+            if (!PassesSiteGates(args, center, recordRejection, out var sample)) return false;
+            AddAcceptedSite(args, center, sample);
+            return true;
+        }
+
+        private static bool SiteSpacingBlocked(in PlaceSitesArgs args, Vector2 center) =>
+            TooClose(args.Sites, center, args.SiteType, args.FootprintRadius, args.RoadPadMeters, args.FalloffGuardMeters) ||
+            (args.Existing != null && TooClose(args.Existing, center, args.SiteType, args.FootprintRadius,
+                args.RoadPadMeters, args.FalloffGuardMeters));
+
+        private bool RejectSite(Vector2 center, string code, string message, bool record)
+        {
+            if (record)
+                _diagnostics.Add(new WorldSiteDiagnostic(code, message, center));
+            return false;
         }
 
         private void AddAcceptedSite(in PlaceSitesArgs args, Vector2 center, WorldTerrainSample sample)
@@ -147,14 +213,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             var indexLabel = args.DisplayIndex > 0 ? args.DisplayIndex : args.Sites.Count + 1;
             var coastal = ConsumeLastAcceptCoastal(out var seaward);
+            var scale = args.FootprintScale > 0f ? args.FootprintScale : 1f;
             args.Sites.Add(new WorldCitySite
             {
                 StableId = hasher.Finalize(),
                 DisplayName = $"{args.NamePrefix}_{indexLabel}",
                 SiteType = args.SiteType,
                 CenterXZ = center,
-                HalfWidthMeters = CitySiteTypePresets.HalfWidth(args.SiteType),
-                HalfDepthMeters = CitySiteTypePresets.HalfDepth(args.SiteType),
+                HalfWidthMeters = CitySiteTypePresets.HalfWidth(args.SiteType) * scale,
+                HalfDepthMeters = CitySiteTypePresets.HalfDepth(args.SiteType) * scale,
                 PadHeightWorldY = Mathf.Max(sample.HeightWorldY, args.MinPadY),
                 BuildabilityScore = sample.Buildability,
                 LayoutSeed = args.LocalRng.NextInt(),

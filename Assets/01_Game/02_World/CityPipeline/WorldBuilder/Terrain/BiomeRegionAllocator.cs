@@ -46,24 +46,27 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             for (var i = 0; i < cellCount; i++)
                 assignment[i] = -1;
 
+            var borderNoise = new BorderNoise(field, biomes.Count, args.Seed, args.CellSizeMeters);
             var growth = new RegionGrowth(
-                field, biomes, eligible, assignment, targets, floors, args.Seed, args.CompactnessBias);
+                field, biomes, eligible, assignment, targets, floors, args.Seed, args.CompactnessBias,
+                borderNoise);
             growth.Run();
 
             var minPatchCells = ResolveMinPatchCells(args.CellSizeMeters, args.MinPatchKm2);
+            var singlePatch = args.SinglePatchPerBiome && !BiomeOrganicSettings.PreserveQuotaAreas;
             ConsolidatePatches(
                 field,
                 eligible,
                 assignment,
                 field.BiomeCount,
                 minPatchCells,
-                args.SinglePatchPerBiome);
+                singlePatch);
 
             // Border distances describe the consolidated shape, so the painter feathers the real
             // seam. The majority filter then melts single-cell jaggies, consolidation runs again to
             // keep the "one solid region per biome" invariant, and the distances are recomputed so
-            // the painted gradient follows the smoothed field.
-            ComputeBorderFields(field, eligible, assignment);
+            // the painted gradient follows the smoothed field. Roughening runs last so the majority
+            // filter cannot melt the one-cell notches that keep a border off a single grid line.
             var floorsByBiome = BuildFloorLookup(field.BiomeCount, biomes, floors, minPatchCells);
             SmoothBiomeBorders(field, eligible, assignment, floorsByBiome);
             ConsolidatePatches(
@@ -72,10 +75,62 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 assignment,
                 field.BiomeCount,
                 minPatchCells,
-                args.SinglePatchPerBiome);
+                singlePatch);
+            RepairQuotas(field, eligible, assignment, targets, biomes);
+            ComputeBorderFields(field, eligible, assignment);
+            RoughenBorders(field, eligible, assignment, args.Seed);
             ComputeBorderFields(field, eligible, assignment);
 
-            WriteAllocation(field, eligible, assignment, biomes);
+            WriteAllocation(
+                field, eligible, assignment, biomes, ResolveEcotoneHalfWidthCells(args.CellSizeMeters));
+            ExportAllocation(field, eligible, assignment, targets, biomes, args);
+        }
+
+        /// <summary>
+        /// Publishes the quota the allocator was given and the cells each biome actually kept, so a
+        /// gate can prove the new border shaping did not steal area from any biome. The target path
+        /// is untouched by the organic-border work, so these targets are the baseline allocation.
+        /// </summary>
+        private static void ExportAllocation(
+            BiomeField field,
+            bool[] eligible,
+            int[] assignment,
+            int[] targets,
+            List<int> biomes,
+            in BiomeRegionAllocationArgs args)
+        {
+            if (!WorldFeatureExport.Enabled)
+                return;
+
+            var finalCells = new int[field.BiomeCount];
+            for (var cell = 0; cell < assignment.Length; cell++)
+            {
+                if (!eligible[cell])
+                    continue;
+                var index = assignment[cell] >= 0 ? assignment[cell] : biomes[0];
+                finalCells[index]++;
+            }
+
+            var json = new System.Text.StringBuilder(512);
+            json.Append("{\"seed\":").Append(args.Seed)
+                .Append(",\"cellSizeMeters\":")
+                .Append(args.CellSizeMeters.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))
+                .Append(",\"ecotoneHalfWidthCells\":")
+                .Append(ResolveEcotoneHalfWidthCells(args.CellSizeMeters))
+                .Append(",\"biomes\":[");
+            for (var slot = 0; slot < biomes.Count; slot++)
+            {
+                if (slot > 0)
+                    json.Append(',');
+                var index = biomes[slot];
+                json.Append("{\"id\":\"").Append(field.BiomeStableIds[index])
+                    .Append("\",\"targetCells\":").Append(targets[slot])
+                    .Append(",\"finalCells\":").Append(finalCells[index])
+                    .Append('}');
+            }
+
+            json.Append("]}");
+            WorldFeatureExport.Write("w4_biomes", json.ToString());
         }
 
         /// <summary>
@@ -403,10 +458,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         // ---------------------------------------------------------------- write-out
 
         /// <summary>
-        /// Publishes one dominant biome weight per allocated cell, so gameplay sampling, buildability,
-        /// road costs, and terrain painting all read the same winning record.
+        /// Publishes one dominant biome per allocated cell plus a soft ecotone band: within
+        /// <paramref name="ecotoneHalfWidth"/> cells of a seam the cell carries a complementary
+        /// share of the biome across that seam, so every consumer that samples the weights paints a
+        /// gradient instead of a cut. The dominant index still names the same winner.
         /// </summary>
-        private static void WriteAllocation(BiomeField field, bool[] eligible, int[] assignment, List<int> biomes)
+        private static void WriteAllocation(
+            BiomeField field,
+            bool[] eligible,
+            int[] assignment,
+            List<int> biomes,
+            int ecotoneHalfWidth)
         {
             var fallback = biomes[0];
             for (var cell = 0; cell < assignment.Length; cell++)
@@ -421,7 +483,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 for (var b = 0; b < field.BiomeCount; b++)
                     field.Weights[field.WeightIndex(cell, b)] = 0f;
 
-                field.Weights[field.WeightIndex(cell, recordIndex)] = 1f;
+                var neighbor = field.BiomeBorderNeighbor[cell];
+                var distance = field.BiomeBorderDistance[cell];
+                if (neighbor >= 0 && neighbor != recordIndex && neighbor < field.BiomeCount &&
+                    distance <= ecotoneHalfWidth)
+                {
+                    var t = Mathf.Clamp01((distance + 0.5f) / ecotoneHalfWidth);
+                    var foreign = 0.5f * (1f - t * t * (3f - 2f * t));
+                    field.Weights[field.WeightIndex(cell, recordIndex)] = 1f - foreign;
+                    field.Weights[field.WeightIndex(cell, neighbor)] = foreign;
+                }
+                else
+                {
+                    field.Weights[field.WeightIndex(cell, recordIndex)] = 1f;
+                }
+
                 field.DominantBiomeIndex[cell] = recordIndex;
             }
         }

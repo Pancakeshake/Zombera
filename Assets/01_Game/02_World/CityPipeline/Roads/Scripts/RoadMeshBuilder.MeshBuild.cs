@@ -216,14 +216,22 @@ namespace Zombera.World.Roads
             System.Func<Vector2, float> sampleHeight,
             float uvWorldUnitsPerTile = 0f,
             System.Func<Vector2, float> sampleGround = null,
-            float groundClearanceMeters = 0f)
+            float groundClearanceMeters = 0f) =>
+            BuildStripMeshWithHeightSampler(polylineXZ, widthMeters, sampleHeight, uvWorldUnitsPerTile,
+                sampleGround, groundClearanceMeters, false);
+
+        internal static Mesh BuildStripMeshWithHeightSampler(
+            List<Vector2> polylineXZ, float widthMeters, System.Func<Vector2, float> sampleHeight,
+            float uvWorldUnitsPerTile, System.Func<Vector2, float> sampleGround,
+            float groundClearanceMeters, bool levelCrossSections)
         {
             if (polylineXZ == null || polylineXZ.Count < 2 || sampleHeight == null)
                 return null;
 
             var half = Mathf.Max(0.5f, widthMeters) * 0.5f;
             return BuildStripMeshWithHeightSampler(
-                polylineXZ, half, half, sampleHeight, uvWorldUnitsPerTile, 0, sampleGround, groundClearanceMeters);
+                polylineXZ, half, half, sampleHeight, uvWorldUnitsPerTile, 0, sampleGround, groundClearanceMeters,
+                levelCrossSections);
         }
 
         private static Mesh BuildStripMeshWithHeightSampler(
@@ -234,7 +242,8 @@ namespace Zombera.World.Roads
             float uvWorldUnitsPerTile,
             int sideSign = 0,
             System.Func<Vector2, float> sampleGround = null,
-            float groundClearanceMeters = 0f)
+            float groundClearanceMeters = 0f,
+            bool levelCrossSections = false)
         {
             if (polylineXZ == null || polylineXZ.Count < 2 || sampleHeight == null)
                 return null;
@@ -328,8 +337,8 @@ namespace Zombera.World.Roads
                 // flat, and where the bed is not level the surface meets it instead of hanging over it.
                 var innerXZ = p + innerOffset;
                 var outerXZ = p + outerOffset;
-                var innerV = new Vector3(innerXZ.x, sampleHeight(innerXZ), innerXZ.y);
-                var outerV = new Vector3(outerXZ.x, sampleHeight(outerXZ), outerXZ.y);
+                var innerV = new Vector3(innerXZ.x, sampleHeight(levelCrossSections ? p : innerXZ), innerXZ.y);
+                var outerV = new Vector3(outerXZ.x, sampleHeight(levelCrossSections ? p : outerXZ), outerXZ.y);
 
                 // PER-CORNER GROUND CLAMP. Kept as a final raise-only guard: the corner sample above is the
                 // caller's design surface (profile + lift, or a graded approach), and this guarantees it can

@@ -124,7 +124,7 @@ namespace Zombera.Editor
                 // anchor has its local X mirrored onto the run axis, so WHICH measured extent is the low edge
                 // flips with the side — the same trap that once seated a shower tray 0.126 m through a wall.
                 // Packing against the wrong extent overlaps neighbours by the chair's own pivot offset.
-                var mirrored = onPositiveSide == chair.FrontIsNegativeZ;
+                var mirrored = onPositiveSide != chair.FrontIsNegativeZ;
                 var lowExtent = mirrored ? -chair.MaxAlongRun : chair.MinAlongRun;
                 var highExtent = mirrored ? -chair.MinAlongRun : chair.MaxAlongRun;
                 var chairRun = highExtent - lowExtent;
@@ -182,7 +182,7 @@ namespace Zombera.Editor
             // Across the table: the table's own extent on this side, the clearance, then the chair's own extent
             // on the side that faces the table.
             var tableSide = onPositiveSide ? anchorModule.MaxDepth : -anchorModule.MinDepth;
-            var chairNear = onPositiveSide ? -chair.MinDepth : chair.MaxDepth;
+            var chairNear = chair.FrontIsNegativeZ ? -chair.MinDepth : chair.MaxDepth;
             var across = tableSide + request.ModuleGap + chairNear;
 
             var rad = anchor.Yaw * Mathf.Deg2Rad;
@@ -192,15 +192,15 @@ namespace Zombera.Editor
 
             var pivot = new Vector3(
                 anchor.Pivot.x + along * cos + lz * sin,
-                0f,
+                chair.BelowPivot,
                 anchor.Pivot.z - along * sin + lz * cos);
 
             // Facing the table. A chair whose front is its local -Z already points that way at the anchor's yaw;
             // every other chair is turned to match.
-            var yaw = anchor.Yaw + (onPositiveSide == chair.FrontIsNegativeZ ? 180f : 0f);
+            var yaw = anchor.Yaw + (onPositiveSide != chair.FrontIsNegativeZ ? 180f : 0f);
 
             return new RoomPropPlacement(chair.Prefab, pivot, Mathf.Repeat(yaw, 360f), request.SeatRole,
-                IndexOfModule(catalog, chair.Prefab));
+                IndexOfModule(catalog, chair.Prefab), chair.Guid);
         }
 
         /// <summary>The catalog index of a prefab, so a seat carries the same bookkeeping a fixture does.</summary>

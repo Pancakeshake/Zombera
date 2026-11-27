@@ -8,64 +8,6 @@ using Zombera.Environment;
 
 namespace Zombera.Systems
 {
-    /// <summary>Outbreak progression, derived from the in-game day number.</summary>
-    public enum OutbreakPhase
-    {
-        Dormant = 0,
-        Incipient = 1,
-        Escalating = 2,
-        Saturated = 3
-    }
-
-    /// <summary>
-    ///     Result of <see cref="OutbreakGate.ParseCommandLine" />: the overrides a process command line supplied,
-    ///     already sanitised, plus at most one warning describing the first malformed value.
-    /// </summary>
-    /// <remarks>
-    ///     PURE DATA. Parsing never touches the process, Unity, or the gate's state, so an EditMode test can feed
-    ///     it any array and assert the result without a player build.
-    /// </remarks>
-    public readonly struct OutbreakCommandLineOverride
-    {
-        /// <summary>True when <c>-outbreakStartDay</c> supplied a usable value.</summary>
-        public bool HasStartDay { get; }
-
-        /// <summary>Start day clamped to a minimum of 1. Only meaningful when <see cref="HasStartDay" />.</summary>
-        public int StartDay { get; }
-
-        /// <summary>True when <c>-outbreakRampDays</c> supplied a usable value.</summary>
-        public bool HasRampDays { get; }
-
-        /// <summary>
-        ///     Parsed ramp length, untouched by the parser. <see cref="OutbreakGate.RampDays" /> sanitises it
-        ///     (NaN maps to the default, values below 1 clamp to 1). Only meaningful when <see cref="HasRampDays" />.
-        /// </summary>
-        public float RampDays { get; }
-
-        /// <summary>
-        ///     Description of the first malformed override value, or <c>null</c> when every recognised flag was
-        ///     well-formed. At most one is kept per read, so a command line with several typos logs one warning.
-        /// </summary>
-        public string Warning { get; }
-
-        /// <summary>True when at least one of the two flags was applied.</summary>
-        public bool HasAnyOverride => HasStartDay || HasRampDays;
-
-        public OutbreakCommandLineOverride(
-            bool hasStartDay,
-            int startDay,
-            bool hasRampDays,
-            float rampDays,
-            string warning)
-        {
-            HasStartDay = hasStartDay;
-            StartDay = startDay;
-            HasRampDays = hasRampDays;
-            RampDays = rampDays;
-            Warning = warning;
-        }
-    }
-
     /// <summary>
     ///     Day-gated outbreak switch for zombie spawning. Day 1 is dormant; spawning opens on
     ///     <see cref="OutbreakStartDay" /> (default 2) and ramps to full rate across <see cref="RampDays" />
@@ -102,9 +44,6 @@ namespace Zombera.Systems
         /// <summary>Command-line flag for <see cref="RampDays" />; matched case-insensitively.</summary>
         public const string RampDaysFlag = "-outbreakRampDays";
 
-        private static int _outbreakStartDay = DefaultOutbreakStartDay;
-        private static float _rampDays = DefaultRampDays;
-
         private static bool _commandLineApplied;
 
         private const int NoLoggedState = -1;
@@ -125,9 +64,9 @@ namespace Zombera.Systems
             get
             {
                 EnsureCommandLineAppliedOnce();
-                return _outbreakStartDay;
+                return OutbreakGateRules.OutbreakStartDay;
             }
-            set => _outbreakStartDay = Mathf.Max(1, value);
+            set => OutbreakGateRules.OutbreakStartDay = value;
         }
 
         /// <summary>Days the spawn rate takes to reach full, counted from the start day. Minimum 1.</summary>
@@ -141,9 +80,9 @@ namespace Zombera.Systems
             get
             {
                 EnsureCommandLineAppliedOnce();
-                return _rampDays;
+                return OutbreakGateRules.RampDays;
             }
-            set => _rampDays = float.IsNaN(value) ? DefaultRampDays : Mathf.Max(1f, value);
+            set => OutbreakGateRules.RampDays = value;
         }
 
         /// <summary>Current in-game day, or 1 while no clock is available.</summary>

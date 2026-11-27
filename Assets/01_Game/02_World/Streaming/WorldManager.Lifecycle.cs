@@ -49,6 +49,9 @@ namespace Zombera.World
         private void OnDisable()
         {
             SceneManager.sceneLoaded -= HandleSceneLoadedForBuildSuppression;
+            ClearRegionalBoats();
+            ClearRegionalBuses();
+            ClearRegionalTrains();
         }
 
         private void Update()
@@ -56,7 +59,19 @@ namespace Zombera.World
             if (IsSimulationActive && !IsWorldSessionStateActive())
                 SetSimulationActive(false);
 
-            if (!IsSimulationActive) return;
+            if (!IsSimulationActive)
+            {
+                if (_regionalBoatServices != null)
+                    ClearRegionalBoats();
+                if (_regionalBusServices != null)
+                    ClearRegionalBuses();
+                if (_regionalTrainServices != null)
+                    ClearRegionalTrains();
+                return;
+            }
+            TickRegionalBoats();
+            TickRegionalBuses();
+            TickRegionalTrains();
 
             if (runValidationZombieSpawnFromWorldManager)
                 TrySpawnValidationZombieNearPlayer();

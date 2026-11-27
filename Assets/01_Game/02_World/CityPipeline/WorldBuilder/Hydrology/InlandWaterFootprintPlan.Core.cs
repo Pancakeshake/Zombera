@@ -433,9 +433,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 var feature = BuildRiverFeature(plan, river, profile, field);
                 if (feature != null)
-                    AddRiverRuns(result, plan, feature);
+                    AddRiverRuns(result, plan, field, feature);
             }
         }
+
+        /// <summary>R119: a ground step this tall between two controls is a waterfall; no control may span it.</summary>
+        private const float WaterfallDropMeters = 8f;
 
         /// <summary>
         /// Adds a river feature, split wherever its course enters city-pad protection.
@@ -455,13 +458,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private static void AddRiverRuns(
             InlandWaterFootprintPlan result,
             HydrologyPlan plan,
+            LandformField field,
             Feature source)
         {
-            var mask = plan.PadProtectionMask;
-            if (mask == null || mask.Length == 0)
+            // R141: a drainage river carries its water through a town, so it is not cut into runs at the pad.
+            var mask = plan.PreserveRiverCellsOnPadWrites ? null : plan.PadProtectionMask;
+            if ((mask == null || mask.Length == 0) && field == null)
             {
-                // No protection in play, so the river is a single run - but it is still registered as run 0 of
-                // itself, so the source-to-runs index is populated on every path.
+                // No protection and no ground to measure a fall on, so the river is a single run - but it is
+                // still registered as run 0 of itself, so the source-to-runs index is populated on every path.
                 AddRiverRun(result, source, source.Points, 0, 1);
                 return;
             }
@@ -470,18 +475,40 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // is complete.
             var runs = new List<List<Point>>();
             var run = new List<Point>();
-            for (var i = 0; i <= source.Points.Count; i++)
+            var previousGround = 0f;
+            var hasGround = false;
+            void Flush()
             {
-                var keep = i < source.Points.Count && !IsProtectedPoint(plan, mask, source.Points[i]);
-                if (keep)
-                {
-                    run.Add(source.Points[i]);
-                    continue;
-                }
-
                 if (run.Count >= 2)
                     runs.Add(new List<Point>(run));
                 run.Clear();
+                hasGround = false;
+            }
+
+            for (var i = 0; i <= source.Points.Count; i++)
+            {
+                var keep = i < source.Points.Count;
+                if (keep && mask != null && mask.Length != 0 && IsProtectedPoint(plan, mask, source.Points[i]))
+                    keep = false;
+                if (!keep)
+                {
+                    Flush();
+                    continue;
+                }
+
+                var point = source.Points[i];
+                // Raw ground, not the disc minimum: on a one-cell cliff the disc reaches down to the foot
+                // and hides the very step the waterfall rule is about.
+                var ground = field != null
+                    ? LandformFieldSampling.SampleBilinear(field, point.CenterXZ.x, point.CenterXZ.y)
+                    : point.SurfaceWorldY;
+                // A waterfall is a break in the run: the upper run ends at the cliff top and the lower one
+                // starts at the foot, so no carved segment interpolates a level across the drop.
+                if (hasGround && ground < previousGround - WaterfallDropMeters)
+                    Flush();
+                run.Add(point);
+                previousGround = ground;
+                hasGround = true;
             }
 
             for (var r = 0; r < runs.Count; r++)
@@ -570,10 +597,24 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             {
                 var width = HydrologyPolylineSampler.ResolveWidthMeters(river.WidthMeters, i);
                 var depth = HydrologyPolylineSampler.ResolveWidthMeters(river.DepthMeters, i);
+                var pointXZ = river.PointsXZ[i];
+                var insideLake = IsInsideAnyLakeOutline(plan, pointXZ);
+                var isLakeCell = IsLakeAt(plan, pointXZ);
+                var surface = ResolveRiverSurface(plan, pointXZ, fallback);
+                if (isLakeCell || insideLake)
+                {
+                    // A control the carve skips because it lies in a lake takes that lake's level, not a stale
+                    // terrain level sampled from a nearby river cell the lake does not actually hold.
+                    var lake = FindNearestLake(plan, pointXZ, out var lakeDistance);
+                    // An end lake keeps its Lake cells but leaves plan.Lakes, so the nearest listed lake can be far off (s1: 1.5 km, 102 m over 70 m ground).
+                    if (lake != null && (insideLake || lakeDistance <= RiverLakeAnchorSearchMeters))
+                        surface = lake.SurfaceWorldY;
+                }
+
                 feature.Points.Add(new Point
                 {
-                    CenterXZ = river.PointsXZ[i],
-                    SurfaceWorldY = ResolveRiverSurface(plan, river.PointsXZ[i], fallback),
+                    CenterXZ = pointXZ,
+                    SurfaceWorldY = surface,
                     TargetWetHalfWidthMeters = Mathf.Max(0.5f, width * 0.5f),
                     AuthoredWetHalfWidthMeters = Mathf.Max(0.5f, width * 0.5f),
                     // The rendered width, recorded once and never narrowed by the fit.
@@ -596,7 +637,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     // seed-1 inlet after the spine fix, 438 EdgeMismatch issues, all of them in the first few controls
                     // at the confluence. This is the same "the lake wins where they meet" rule stated once more, at the
                     // point the control is built rather than at the point the ground is written.
-                    CarveSkipped = IsCarveSkippedAt(plan, river.PointsXZ[i]) || IsInsideAnyLakeOutline(plan, river.PointsXZ[i])
+                    CarveSkipped = IsCarveSkippedAt(plan, pointXZ) || insideLake
                 });
             }
 
@@ -985,7 +1026,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     if (float.IsNaN(ground))
                         continue;
 
-                    var level = ground - ditch;
+                    // ONLY LOWER. After the dig the cell under the centre can be the high bank while the
+                    // channel's bed lies one cell to the side; re-fitting to that bank is what lifted the
+                    // surface back over its own bed. A refit must never stand the free surface up again.
+                    var level = Mathf.Min(point.SurfaceWorldY, ground - ditch);
+                    Debug.Assert(level <= point.SurfaceWorldY + 0.001f, "A terrain refit must never raise a river surface.");
                     if (Mathf.Abs(point.SurfaceWorldY - level) <= 0.01f)
                         continue;
 
@@ -1046,6 +1091,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (cell <= 0.001f)
                 return 0;
 
+            // A late bank or coast pass may have raised a lake cell above its own surface. Such a cell is
+            // land; unclaim it after every writer so the classification cannot paint dry ground as water.
+            ClearDryLakeClaims(plan, field);
+
             // Every river control, flattened once, so the per-cell search does not walk feature lists.
             var centers = new List<Vector2>(256);
             var levels = new List<float>(256);
@@ -1056,42 +1105,71 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 for (var i = 0; i < feature.Points.Count; i++)
                 {
-                    centers.Add(feature.Points[i].CenterXZ);
-                    levels.Add(feature.Points[i].SurfaceWorldY);
+                    var point = feature.Points[i];
+                    if (float.IsNaN(point.SurfaceWorldY))
+                        continue;
+                    centers.Add(point.CenterXZ);
+                    levels.Add(point.SurfaceWorldY);
                 }
             }
 
             if (centers.Count == 0)
                 return 0;
 
+            RecordRiverFalls(field);
             var published = 0;
             var cellCount = plan.WaterClass.Length;
             for (var index = 0; index < cellCount; index++)
             {
+                if (plan.WaterClass[index] == WorldWaterClass.None)
+                {
+                    // The class reconcile makes a carved cell dry but leaves the water depth it used to
+                    // have; zeroing it keeps the deepest-bed measure from reading water on dry ground.
+                    plan.DepthMeters[index] = 0f;
+                    continue;
+                }
+
                 if (plan.WaterClass[index] != WorldWaterClass.River)
                     continue;
 
-                var x = index % plan.Width;
-                var z = index / plan.Width;
                 var xz = new Vector2(
-                    plan.OriginXZ.x + (x + 0.5f) * cell,
-                    plan.OriginXZ.y + (z + 0.5f) * cell);
+                    plan.OriginXZ.x + (index % plan.Width + 0.5f) * cell,
+                    plan.OriginXZ.y + (index / plan.Width + 0.5f) * cell);
 
                 var bestDistSq = float.MaxValue;
                 var bestLevel = 0f;
+                var nearSq = cell * cell * 16f;
+                var lowestNear = float.PositiveInfinity;
                 for (var c = 0; c < centers.Count; c++)
                 {
                     var dx = centers[c].x - xz.x;
                     var dz = centers[c].y - xz.y;
                     var distSq = dx * dx + dz * dz;
-                    if (distSq >= bestDistSq)
-                        continue;
-                    bestDistSq = distSq;
-                    bestLevel = levels[c];
+                    if (distSq < bestDistSq)
+                    {
+                        bestDistSq = distSq;
+                        bestLevel = levels[c];
+                    }
+
+                    // A river's surface at a cell is the LOWEST level its own reach carries within four cells:
+                    // where an upstream control is nearer than the downstream one at a mouth, a step or a
+                    // waterfall, using the nearest alone lifts the water over the lower reach it is falling into.
+                    if (distSq <= nearSq && levels[c] < lowestNear)
+                        lowestNear = levels[c];
                 }
 
-                plan.SurfaceWorldY[index] = bestLevel;
-                plan.DepthMeters[index] = Mathf.Max(0f, bestLevel - field.WorldHeights[index]);
+                var publishedLevel = float.IsPositiveInfinity(lowestNear) ? bestLevel : lowestNear;
+                Debug.Assert(publishedLevel <= bestLevel + 0.001f, "A reach level must not exceed the nearest control.");
+                // ONLY LOWER, like the control refit. Before this pass the raster holds the carver's per-cell
+                // section level, so a control that is nearest but further upstream must not raise the cell over
+                // the level the water was actually dug to.
+                var level = CappedLevel(
+                    Mathf.Min(plan.SurfaceWorldY[index], publishedLevel), field.WorldHeights[index]);
+                plan.SurfaceWorldY[index] = level;
+                // Depth follows the surface the plan now publishes. The carve's own stamp takes the MAX of
+                // every repair pass, so a level that came down kept the depth of the pass before it - the
+                // 366 m "bed" on seed 2 was one of those stale numbers on a cell whose ground is at 18 m.
+                plan.DepthMeters[index] = Mathf.Max(0f, plan.SurfaceWorldY[index] - field.WorldHeights[index]);
                 published++;
             }
 
@@ -1518,6 +1596,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return false;
             var waterClass = plan.WaterClass[plan.Index(x, z)];
             return waterClass == WorldWaterClass.Ocean || waterClass == WorldWaterClass.Lake;
+        }
+
+        private static bool IsLakeAt(HydrologyPlan plan, Vector2 worldXZ)
+        {
+            if (plan?.WaterClass == null)
+                return false;
+            var x = Mathf.FloorToInt((worldXZ.x - plan.OriginXZ.x) / plan.CellSizeMeters);
+            var z = Mathf.FloorToInt((worldXZ.y - plan.OriginXZ.y) / plan.CellSizeMeters);
+            if (x < 0 || z < 0 || x >= plan.Width || z >= plan.Height)
+                return false;
+            return plan.WaterClass[plan.Index(x, z)] == WorldWaterClass.Lake;
         }
 
         private static float ResolveInitialSurface(

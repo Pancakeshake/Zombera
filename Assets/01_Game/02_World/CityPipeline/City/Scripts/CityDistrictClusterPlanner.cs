@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.World.Roads;
 
 namespace Zombera.World.City
 {
@@ -26,7 +27,9 @@ namespace Zombera.World.City
             IReadOnlyList<CityNamedArea> blocks,
             Vector2 cityCenter,
             int seed,
-            IReadOnlyList<CityDistrictWeight> districtMix = null)
+            IReadOnlyList<CityDistrictWeight> districtMix = null,
+            IReadOnlyList<RoadPolyline> streets = null,
+            bool shopStrip = false)
         {
             if (blocks == null || blocks.Count == 0)
                 return;
@@ -48,12 +51,42 @@ namespace Zombera.World.City
                 AssignHospitalSingletons(nodes, rng, seed);
             AssignMilitaryOutposts(nodes, seed, CapFor(targets, CityDistrictType.Military));
             AssignIndustrialClusters(nodes, rng, seed, CapFor(targets, CityDistrictType.Industrial));
-            AssignCommercialSingletons(nodes, cityCenter, rng, seed, CapFor(targets, CityDistrictType.Commercial));
+            AssignCommercialSingletons(nodes, cityCenter, rng, seed, CapFor(targets, CityDistrictType.Commercial), streets);
             AssignResidentialClusters(nodes, rng, seed, CapFor(targets, CityDistrictType.Residential));
             AssignParkBlocks(nodes, rng, seed, CapFor(targets, CityDistrictType.Park));
 
             for (var i = 0; i < nodes.Count; i++)
                 ApplyNodeToBlock(nodes[i]);
+            if (shopStrip)
+                MarkShopStrips(blocks, cityCenter, streets);
+        }
+
+        /// <summary>
+        ///     District mix for a site below a city: shops and a small works yard, no office tower core
+        ///     or military base. Null for a city, whose zone plan decides its districts.
+        /// </summary>
+        public static List<CityDistrictWeight> SmallSiteMix(CitySiteType siteType)
+        {
+            // R1: a village's cluster blocks are its whole street plan; changing them reshapes the village.
+            if (siteType >= CitySiteType.City || siteType == CitySiteType.Village)
+                return null;
+            if (siteType == CitySiteType.Town)
+            {
+                // A town has 0-6 cluster blocks and its shops come from templates: weights must survive rounding.
+                return new List<CityDistrictWeight>
+                {
+                    new() { district = CityDistrictType.Residential, weight = 55f },
+                    new() { district = CityDistrictType.Industrial, weight = 25f },
+                    new() { district = CityDistrictType.CityCore, weight = 20f },
+                };
+            }
+            return new List<CityDistrictWeight>
+            {
+                new() { district = CityDistrictType.Residential, weight = 78f },
+                new() { district = CityDistrictType.Commercial, weight = 12f },
+                new() { district = CityDistrictType.Industrial, weight = 6f },
+                new() { district = CityDistrictType.Park, weight = 4f },
+            };
         }
 
         /// <summary>
@@ -114,7 +147,9 @@ namespace Zombera.World.City
                     gridX = block.gridX,
                     gridZ = block.gridZ,
                     centrality = 1f - Mathf.Clamp01(delta.magnitude / maxDist),
-                    perimeter = EstimatePerimeterScore(block.boundsXZ, blocks)
+                    perimeter = EstimatePerimeterScore(block.boundsXZ, blocks),
+                    district = block.IsResidentialFrontage ? CityDistrictType.Residential : CityDistrictType.Mixed,
+                    clusterName = block.IsResidentialFrontage ? "Residential_Frontage" : string.Empty
                 });
             }
 

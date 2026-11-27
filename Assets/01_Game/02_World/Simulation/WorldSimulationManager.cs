@@ -241,7 +241,10 @@ namespace Zombera.World.Simulation
         private void SynchronizeWorldStateSimulation()
         {
             EnsureWorldStateSimulationBridge();
-            _ = worldStateSimulationBridge != null && worldStateSimulationBridge.SynchronizeToDayNight();
+            if (worldStateSimulationBridge == null)
+                return;
+            worldStateSimulationBridge.SetRegionalSurvivors(survivorManager);
+            _ = worldStateSimulationBridge.SynchronizeToDayNight();
         }
 
         private void EnsureWorldStateSimulationBridge()

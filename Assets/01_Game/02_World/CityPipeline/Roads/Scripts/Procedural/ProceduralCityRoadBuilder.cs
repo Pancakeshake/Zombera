@@ -67,7 +67,7 @@ namespace Zombera.World.Roads
             {
                 var asphaltStats = BuildAsphaltStrips(root, roads, settings, resolveHeight, options);
                 stripCount = asphaltStats.StripCount;
-                EmitJunctionFills(root, roads, options, settings, resolveHeight);
+                EmitJunctionFills(root, roads, options, settings, options.JunctionHeight ?? resolveHeight);
             }
 
             if (stripCount == 0 && options.PlaceAsphalt)
@@ -162,7 +162,7 @@ namespace Zombera.World.Roads
                 ClearFolderChildren(root.Find(ProceduralRoadNetworkNames.Junctions));
 
             var stats = BuildAsphaltStrips(root, roads, settings, resolveHeight, options);
-            EmitJunctionFills(root, roads, options, settings, resolveHeight);
+            EmitJunctionFills(root, roads, options, settings, options.JunctionHeight ?? resolveHeight);
 
             Debug.Log(
                 "[ProceduralCityRoadBuilder] RebuildAsphalt strips=" + stats.StripCount +
@@ -284,6 +284,8 @@ namespace Zombera.World.Roads
         ///     junctions were cut, so a caller that does not build a plan is unaffected.
         /// </summary>
         public RoadJunctionPlan JunctionPlan;
+        public IReadOnlyDictionary<int, PolylineHeightProfile> CityHeightProfiles;
+        public Func<Vector2, float> JunctionHeight;
 
         /// <summary>
         ///     RAW terrain height under an XZ, with no centreline profile, no lift and no tunnel/bridge approach

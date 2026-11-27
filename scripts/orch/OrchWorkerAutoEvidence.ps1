@@ -62,10 +62,8 @@ function Get-OrchWorkerAutoIdentityMap {
         switch ($id) {
             'luna' { $map[$id] = [pscustomobject]@{ agent = 'codex'; model = 'gpt-6.2-astra' } }; 'sol' { $map[$id] = [pscustomobject]@{ agent = 'codex'; model = 'gpt-6.2-astra' } }
             'local' { $map[$id] = [pscustomobject]@{ agent = 'local'; model = 'qwen2.5-coder:7b' } }
-            'deepseek' {
-                $model = [string]$candidate.model
-                if (-not [string]::IsNullOrWhiteSpace($model)) { $map[$id] = [pscustomobject]@{ agent = 'deepseek'; model = $model } }
-            }
+            'deepseek' { $model = [string]$candidate.model; if (-not [string]::IsNullOrWhiteSpace($model)) { $map[$id] = [pscustomobject]@{ agent = 'deepseek'; model = $model } } }
+            'antigravity' { $model = [string]$candidate.model; if ([string]::IsNullOrWhiteSpace($model)) { $model = 'gemini-4-hydrogen-high' }; $map[$id] = [pscustomobject]@{ agent = 'antigravity'; model = $model } }
         }
     }
     return $map

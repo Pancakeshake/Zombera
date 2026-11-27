@@ -38,6 +38,7 @@ Return one JSON block only, with at most five actions:
   {"action":"fleet-cancel","area":"area-name"},
   {"action":"msg-send","to":"area-name","text":"short message"},
   {"action":"brief-write","area":"area-name","name":"task","text":"brief text"},
+  {"action":"chat-carry","area":"area-name","next":"one line"},
   {"action":"queue-book","area":"area-name","bookingFile":"A:\\ZomberaTemp\\fleet\\area-name\\bookings\\one.json"},
   {"action":"queue-go","bookingId":"booking-id"},
   {"action":"queue-release","bookingId":"booking-id"},
@@ -49,3 +50,11 @@ Return one JSON block only, with at most five actions:
 - In shadow mode the actions are validated and written to `shadow\` but not run.
 - In Claude mode no manager tick does anything; the user switches modes.
 - If unsure, return `decide-add`, not an improvised action.
+
+## Carrying a Claude chat
+
+- One `chat-carry` per area at a time; never while that area has a job queued or running.
+- Pick areas whose `.status.md` is not `waiting-on` the user, the editor or Blender.
+- Anything needing the editor, Blender, a commit, a hold change or the user becomes `queue-book` or `decide-add`.
+- Read the area's `.status.md` before carrying it again; the carry brief names its handoff and status files.
+

@@ -166,7 +166,7 @@ namespace Zombera.Editor
                 // A FRESH SEED PER ROOM AND PER PRESS, so a place is a re-roll: the room that comes out is
                 // reported, and typing its seed back into the Seed field reproduces it.
                 var seed = _seed != 0 ? _seed : RoomPropPlacementTool.NewSeed();
-                var result = RoomPropPlacementTool.Place(_session, room, palette, _avoidDoorWall, seed);
+                var result = RoomPropPlacementTool.PlaceFromPanel(_session, room, palette, _avoidDoorWall, seed);
                 if (!result.Ok)
                 {
                     problems.Add($"{room.Label}: {result.Reason}");

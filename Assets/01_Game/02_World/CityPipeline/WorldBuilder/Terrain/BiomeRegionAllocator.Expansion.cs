@@ -255,9 +255,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             /// Cells are pushed again whenever another neighbour joins the region, which raises the
             /// term and lets the heap replace the weaker entry on its own.
             /// </summary>
+            /// <remarks>
+            /// The per-slot border noise is added here and nowhere else: seeds and island back-fill
+            /// keep following real habitat, while the seam itself bends instead of running along the
+            /// square 4-connected growth front.
+            /// </remarks>
             private float FrontierScore(Region region, int cell)
             {
-                var score = Suitability(cell, region.Slot);
+                var score = Suitability(cell, region.Slot) + _borderNoise.Sample(cell, region.Slot);
                 if (_compactnessBias <= 0f)
                     return score;
 

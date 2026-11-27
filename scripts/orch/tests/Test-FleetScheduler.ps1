@@ -1,7 +1,23 @@
 # Test-FleetScheduler.ps1 - scheduler, concurrency, digest, header and hub cases.
 # Dot-sourced by Test-Fleet.ps1, which owns the helper functions and the failure count.
 
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
+# T20a: the editor-booking cases compare the refusal reason with the shared validation.
+if (-not (Test-Path function:Test-OrchBookingGates)) { . (Join-Path $PSScriptRoot '..\OrchQueueGo.ps1') }
 $script:quietVars = @{ FAKE_DSH_MODE = 'quiet-long'; FAKE_DSH_QUIET_MS = '120000' }
+
+# The shared Set-Config in Test-Fleet.ps1 writes only scheduler limits. This extension adds the
+# optional queue chat without changing the four existing values or any existing caller.
+function Set-Config([string] $State, [int] $MaxWorkers = 10, [int] $MaxHeavy = 3, [int] $MinFreeGB = 0, [int] $MaxCpuPct = 100, [string] $QueueChat = '') {
+    $config = [ordered]@{
+        maxWorkers = $MaxWorkers; maxHeavy = $MaxHeavy; minFreeGB = $MinFreeGB; maxCpuPct = $MaxCpuPct
+    }
+    if (-not [string]::IsNullOrWhiteSpace($QueueChat)) { $config.queueChat = $QueueChat }
+    Write-Json (Join-Path $State 'fleet\config.json') $config
+}
 
 function Get-JobForArea([string] $State, [string] $Area) {
     $found = @(Get-Jobs $State | Where-Object { [string]$_.area -eq $Area })
@@ -23,6 +39,22 @@ function Cancel-Running([string] $State) {
 
 function New-Bookings([string] $State) {
     return @(Get-EventLines $State | Where-Object { [string]$_.cmd -eq 'queue.book' })
+}
+
+function New-GatedBrief([string] $CaseRoot, [string] $Name = 'gated-brief.md') {
+    $text = "# gated editor brief`n`nrunner: run.ps1`n`ngates:`n- exit-code-0`n"
+    return New-Brief $CaseRoot $Name $text
+}
+
+function Get-QueueMail([string] $State, [string] $Chat = 'unity-queue') {
+    $dir = Join-Path (Join-Path (Join-Path $State 'mail') $Chat) 'inbox'
+    if (-not [IO.Directory]::Exists($dir)) { return @() }
+    return @(Get-ChildItem -LiteralPath $dir -File -Filter '*.json' -ErrorAction SilentlyContinue | Sort-Object Name)
+}
+
+function Read-QueueNote([string] $Path) {
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not [IO.File]::Exists($Path)) { return $null }
+    try { return (ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($Path)) -ErrorAction Stop) } catch { return $null }
 }
 
 function Test-Scheduler {
@@ -68,8 +100,9 @@ function Test-Scheduler {
     Set-Config $o.State 10 3 0 100
     Add-AreaLab $o.State $o.Fleet 'solo' $src 'src' | Out-Null
     Set-Owners $o.State 'solo' 'src/solo/**' | Out-Null
+    $brief2 = New-Brief $o.Root 'sched-second.md' '# second'
     $null = Enqueue $o.State 'solo' $brief 10
-    $null = Enqueue $o.State 'solo' $brief 5
+    $null = Enqueue $o.State 'solo' $brief2 5
     $null = Invoke-Orch $o.State @('fleet', 'tick') $script:quietVars
     $or = @(Get-RunningJobs $o.State)
     $oq = @(Get-Jobs $o.State | Where-Object { [string]$_.state -eq 'queued' })
@@ -121,7 +154,7 @@ function Test-Scheduler {
     Set-Config $ed.State 10 3 0 100
     Add-AreaLab $ed.State $ed.Fleet 'editor-area' $src 'src' | Out-Null
     Set-Owners $ed.State 'editor-area' 'src/editor-area/**' | Out-Null
-    $null = Enqueue $ed.State 'editor-area' $brief 0 'editor'
+    $null = Enqueue $ed.State 'editor-area' (New-GatedBrief $ed.Root 'sched-editor-brief.md') 0 'editor'
     $null = Invoke-Orch $ed.State @('fleet', 'tick') $script:quietVars
     $edr = @(Get-RunningJobs $ed.State)
     $edj = @(Get-Jobs $ed.State)
@@ -129,6 +162,163 @@ function Test-Scheduler {
     $q = Invoke-Orch $ed.State @('queue', 'list')
     Check 'an editor job never starts' ($edr.Count -eq 0 -and $edj.Count -eq 1 -and [string]$edj[0].state -eq 'booking') "running=$($edr.Count) $(($edj | ConvertTo-Json -Compress))"
     Check 'an editor job becomes an editor-queue booking request' ($books.Count -eq 1 -and [string]$books[0].kind -eq 'editor' -and $q.out -match 'fleet-') ($books | ConvertTo-Json -Compress)
+}
+
+function Test-FleetRootConfig {
+    $src = New-FakeSource 'source-fleet-config'
+    $c = New-Case 'fleet-root-config'
+    $brief = New-Brief $c.Root 'fleet-config-brief.md' '# fleet config brief'
+    foreach ($area in @('cfg-a', 'cfg-b')) {
+        Add-AreaLab $c.State $c.Fleet $area $src 'src' | Out-Null
+    }
+    Set-Owners $c.State 'cfg-a' 'src/a.txt' | Out-Null
+    Set-Owners $c.State 'cfg-b' 'src/b.txt' | Out-Null
+    # The natural place for the scheduler config, beside the labs.
+    Write-Json (Join-Path $c.Fleet 'config.json') ([ordered]@{
+        maxWorkers = 1; maxHeavy = 3; minFreeGB = 0; maxCpuPct = 100
+    })
+    $null = Enqueue $c.State 'cfg-a' $brief 10
+    $null = Enqueue $c.State 'cfg-b' $brief 5
+    $vars = @{ ORCH_FLEET_ROOT = $c.Fleet; FAKE_DSH_MODE = 'quiet-long'; FAKE_DSH_QUIET_MS = '120000' }
+    $null = Invoke-Orch $c.State @('fleet', 'tick') $vars
+    $running = @(Get-RunningJobs $c.State)
+    Check 'a fleet-root config.json sets maxWorkers' ($running.Count -eq 1) "running=$($running.Count) $(($running | ConvertTo-Json -Compress))"
+    MustDetect 'maxWorkers=1 in the fleet root stops the second start' ($running.Count -eq 1)
+    Cancel-Running $c.State
+}
+
+function Test-EditorBookingUnderHold {
+    $src = New-FakeSource 'source-editor-hold'
+    $c = New-Case 'editor-under-hold'
+    Set-Config $c.State 10 3 0 100
+    Add-AreaLab $c.State $c.Fleet 'held-editor' $src 'src' | Out-Null
+    Set-Owners $c.State 'held-editor' 'src/**' | Out-Null
+    $brief = New-GatedBrief $c.Root 'editor-hold-brief.md'
+    $null = Invoke-Orch $c.State @('hold', 'set', 'bridge-launch', '-Reason', 'test hold', '-Actor', 'user')
+    $null = Enqueue $c.State 'held-editor' $brief 0 'editor'
+    $null = Invoke-Orch $c.State @('fleet', 'tick') $script:quietVars
+    $job = Get-JobForArea $c.State 'held-editor'
+    $books = @(New-Bookings $c.State)
+    Check 'an editor job is booked even while bridge-launch is held' ($null -ne $job -and [string]$job.state -eq 'booking' -and $books.Count -eq 1) "job=$(($job | ConvertTo-Json -Compress)) books=$($books.Count)"
+    MustDetect 'the hold stops launches, not an editor booking request' ($null -ne $job -and [string]$job.state -eq 'booking' -and $books.Count -eq 1)
+    $null = Invoke-Orch $c.State @('hold', 'clear', 'bridge-launch', '-Actor', 'user')
+}
+
+function Test-EditorBookingRefused {
+    $src = New-FakeSource 'source-editor-refused'
+    $c = New-Case 'editor-booking-refused'
+    Set-Config $c.State 10 3 0 100 'unity-queue'
+    Add-AreaLab $c.State $c.Fleet 'refused-editor' $src 'src' | Out-Null
+    Set-Owners $c.State 'refused-editor' 'src/**' | Out-Null
+    $brief = New-Brief $c.Root 'editor-refused-brief.md' "# bare editor brief`n`nNo runner or gates are defined here."
+    $null = Enqueue $c.State 'refused-editor' $brief 0 'editor'
+    $tick = Invoke-Orch $c.State @('fleet', 'tick') $script:quietVars
+    $job = Get-JobForArea $c.State 'refused-editor'
+    $books = @(New-Bookings $c.State)
+    $refused = @(Get-EventLines $c.State | Where-Object { [string]$_.cmd -eq 'fleet.refused' -and [string]$_.id -eq [string]$job.id })
+    $reason = [string](Test-OrchBookingGates $brief).reason
+    MustDetect 'a bare editor task is booking-refused with the shared reason' ($null -ne $job -and [string]$job.state -eq 'booking-refused' -and $books.Count -eq 0 -and $refused.Count -eq 1 -and [string]$refused[0].reason -eq $reason) "job=$(($job | ConvertTo-Json -Compress)) books=$($books.Count) refused=$($refused.Count) reason=$reason"
+    MustDetect 'the refusal is printed with the runner/gates hint' ($tick.out -match 'refused: fleet job' -and $tick.out -match "add 'runner:' and 'gates:' lines") "out=$($tick.out)"
+    $mail = @(Get-QueueMail $c.State)
+    $sent = @(Get-EventLines $c.State | Where-Object { [string]$_.cmd -eq 'mail.sent' })
+    MustDetect 'a refused booking mails nothing' ($mail.Count -eq 0 -and $sent.Count -eq 0) "mail=$($mail.Count) sent=$($sent.Count)"
+    $null = Invoke-Orch $c.State @('fleet', 'tick') $script:quietVars
+    $job2 = Get-JobForArea $c.State 'refused-editor'
+    $books2 = @(New-Bookings $c.State)
+    $refused2 = @(Get-EventLines $c.State | Where-Object { [string]$_.cmd -eq 'fleet.refused' -and [string]$_.id -eq [string]$job.id })
+    MustDetect 'a booking-refused job never retries on a later tick' ($null -ne $job2 -and [string]$job2.state -eq 'booking-refused' -and $books2.Count -eq 0 -and $refused2.Count -eq $refused.Count) "job=$(($job2 | ConvertTo-Json -Compress)) books=$($books2.Count) refused=$($refused2.Count) was=$($refused.Count)"
+    $cancel = Invoke-Orch $c.State @('fleet', 'cancel', '-Area', 'refused-editor')
+    $job3 = Get-JobForArea $c.State 'refused-editor'
+    MustDetect 'fleet cancel still succeeds for a booking-refused job' ($cancel.exit -eq 0 -and $null -ne $job3 -and ([bool]$job3.cancelled -or [string]$job3.state -eq 'cancelled')) "exit=$($cancel.exit) job=$(($job3 | ConvertTo-Json -Compress)) err=$($cancel.err)"
+}
+
+function Test-EditorBookingNotified {
+    $src = New-FakeSource 'source-editor-notified'
+    $c = New-Case 'editor-booking-notified'
+    Set-Config $c.State 10 3 0 100 'unity-queue'
+    Add-AreaLab $c.State $c.Fleet 'notified-editor' $src 'src' | Out-Null
+    Set-Owners $c.State 'notified-editor' 'src/**' | Out-Null
+    $brief = New-GatedBrief $c.Root 'editor-notified-brief.md'
+    $null = Enqueue $c.State 'notified-editor' $brief 0 'editor'
+    $null = Invoke-Orch $c.State @('fleet', 'tick') $script:quietVars
+    $job = Get-JobForArea $c.State 'notified-editor'
+    $books = @(New-Bookings $c.State)
+    $book = $null
+    if ($books.Count -eq 1) { $book = $books[0] }
+    MustDetect 'a gated editor task books with runner and gates' ($null -ne $job -and [string]$job.state -eq 'booking' -and $books.Count -eq 1 -and [string]$book.runner -eq 'run.ps1' -and @($book.gates) -contains 'exit-code-0') "job=$(($job | ConvertTo-Json -Compress)) books=$($books.Count) book=$($book | ConvertTo-Json -Compress)"
+    $first = @(Get-QueueMail $c.State)
+    $null = Invoke-Orch $c.State @('fleet', 'tick') $script:quietVars
+    $second = @(Get-QueueMail $c.State)
+    MustDetect 'a second tick sends no second Queue note' ($first.Count -eq 1 -and $second.Count -eq 1) "first=$($first.Count) second=$($second.Count)"
+    $note = $null
+    if ($second.Count -eq 1) { $note = Read-QueueNote $second[0].FullName }
+    $text = ''
+    if ($null -ne $note) { $text = [string]$note.text }
+    $pathOk = ($text.IndexOf($brief, [StringComparison]::OrdinalIgnoreCase) -ge 0) -or ($text.IndexOf(($brief -replace '\\', '/'), [StringComparison]::OrdinalIgnoreCase) -ge 0)
+    MustDetect 'the Queue note names booking, area, runner, gate and task file' ($null -ne $note -and $text -match [regex]::Escape([string]$book.id) -and $text -match [regex]::Escape('notified-editor') -and $text -match [regex]::Escape('run.ps1') -and $text -match [regex]::Escape('exit-code-0') -and $pathOk) "note=$text book=$($book.id) brief=$brief"
+    $go = Invoke-Orch $c.State @('queue', 'go', [string]$book.id, '-Actor', 'queue')
+    $goEvents = @(Get-EventLines $c.State | Where-Object { [string]$_.cmd -eq 'queue.go' -and [string]$_.id -eq [string]$book.id })
+    MustDetect 'queue go accepts the fleet booking' ($go.exit -eq 0 -and $goEvents.Count -eq 1) "exit=$($go.exit) go=$($goEvents.Count) out=$($go.out) err=$($go.err)"
+}
+
+function Test-EditorBookingUnaddressed {
+    $src = New-FakeSource 'source-editor-unaddressed'
+    $c = New-Case 'editor-booking-unaddressed'
+    Set-Config $c.State 10 3 0 100
+    Add-AreaLab $c.State $c.Fleet 'unaddressed-editor' $src 'src' | Out-Null
+    Set-Owners $c.State 'unaddressed-editor' 'src/**' | Out-Null
+    $brief = New-GatedBrief $c.Root 'editor-unaddressed-brief.md'
+    $null = Enqueue $c.State 'unaddressed-editor' $brief 0 'editor'
+    $null = Invoke-Orch $c.State @('fleet', 'tick') $script:quietVars
+    $job = Get-JobForArea $c.State 'unaddressed-editor'
+    $books = @(New-Bookings $c.State)
+    $book = $null
+    if ($books.Count -eq 1) { $book = $books[0] }
+    $unaddressed = @(Get-EventLines $c.State | Where-Object { [string]$_.cmd -eq 'fleet.queue-unaddressed' })
+    $named = @($unaddressed | Where-Object { [string]$_.bookingId -eq [string]$book.id -or [string]$_.id -eq [string]$book.id -or [string]$_.booking -eq [string]$book.id })
+    $sent = @(Get-EventLines $c.State | Where-Object { [string]$_.cmd -eq 'mail.sent' })
+    $mail = @()
+    $mailDir = Join-Path $c.State 'mail'
+    if ([IO.Directory]::Exists($mailDir)) { $mail = @(Get-ChildItem -LiteralPath $mailDir -Recurse -File -Filter '*.json' -ErrorAction SilentlyContinue) }
+    MustDetect 'no queue chat configured records queue-unaddressed and sends nothing' ($null -ne $job -and [string]$job.state -eq 'booking' -and $books.Count -eq 1 -and $unaddressed.Count -eq 1 -and $named.Count -eq 1 -and $sent.Count -eq 0 -and $mail.Count -eq 0) "job=$(($job | ConvertTo-Json -Compress)) books=$($books.Count) unaddressed=$($unaddressed.Count) named=$($named.Count) sent=$($sent.Count) mail=$($mail.Count)"
+}
+
+function Test-JobTimeout {
+    $src = New-FakeSource 'source-job-timeout'
+    $c = New-Case 'job-timeout'
+    Add-AreaLab $c.State $c.Fleet 'slow-area' $src 'src' | Out-Null
+    Set-Owners $c.State 'slow-area' 'src/**' | Out-Null
+    Write-Json (Join-Path $c.State 'fleet\config.json') ([ordered]@{
+        maxWorkers = 10; maxHeavy = 3; minFreeGB = 0; maxCpuPct = 100; jobTimeoutSec = 2
+    })
+    $brief = New-Brief $c.Root 'timeout-brief.md' '# timeout brief'
+    $null = Enqueue $c.State 'slow-area' $brief
+    $vars = @{ FAKE_DSH_MODE = 'overrun'; FAKE_DSH_QUIET_MS = '60000' }
+    $null = Invoke-Orch $c.State @('fleet', 'tick') $vars
+    # With jobTimeoutSec=2 the bridge is done well before this; without it the run is still alive.
+    Start-Sleep -Seconds 6
+    $null = Invoke-Orch $c.State @('fleet', 'tick') $vars
+    $job = @(Get-Jobs $c.State | Where-Object { [string]$_.area -eq 'slow-area' })[0]
+    if ($null -ne $job -and [string]$job.state -eq 'running') { $null = Invoke-Orch $c.State @('fleet', 'cancel', '-Area', 'slow-area') }
+    Check 'jobTimeoutSec stops a run that overruns it' ($null -ne $job -and [string]$job.state -eq 'finished' -and [bool]$job.timedOut -and [int]$job.exitCode -eq 2) "job=$(($job | ConvertTo-Json -Compress))"
+    MustDetect 'the timed-out job says timedOut, not just fail' ($null -ne $job -and [bool]$job.timedOut -and [int]$job.exitCode -eq 2)
+}
+
+function Test-BridgeRecordShare {
+    $c = New-Case 'bridge-record-share'
+    $path = Join-Path $c.Root 'job.out.txt'
+    Write-Text $path ('{"exitCode":0,"final":"ok"}' + "`n")
+    # Mimic Start-Process: a writer holds the file with FileShare.Read.
+    $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Write, [IO.FileShare]::Read)
+    $r = $null
+    try {
+        $probe = Join-Path $c.Root 'probe.ps1'
+        $starter = Join-Path $labRoot 'scripts\orch\OrchFleetStart.ps1'
+        Write-Text $probe ("`. '" + $starter + "'; if ((Get-OrchFleetBridgeRecord '" + $path + "').exitCode -eq 0) { exit 0 } else { exit 9 }")
+        $r = Invoke-Host @($probe) @{} 60
+    } finally { $stream.Dispose() }
+    Check 'a bridge record is readable while the bridge still holds stdout' ($null -ne $r -and $r.exit -eq 0) "exit=$($r.exit) out=$($r.out) err=$($r.err)"
+    MustDetect 'cancel/finish can read a live bridge stdout' ($null -ne $r -and $r.exit -eq 0)
 }
 
 function Test-ConcurrentTick {

@@ -11,6 +11,25 @@ namespace Zombera.Tests.Editor.WorldBuilder
     public sealed class LandformGeneratorOrogenTests
     {
         [Test]
+        public void FoothillMask_BlendsAcrossMountainFlankWithoutAStep()
+        {
+            var range = new InteriorLandformRelief.MountainRange(new InteriorLandformRelief.MountainRangeArgs(
+                new InteriorLandformRelief.MountainRangeSpine(
+                    new Vector2(0f, 0f), new Vector2(1000f, 0f), new Vector2(2000f, 0f)),
+                new InteriorLandformRelief.MountainRangeMetrics(1000f, 1000f, 0.9f, 0.5f, 0.1f, 250f)));
+
+            InteriorLandformRelief.SampleRangeMasks(500f, 479.9f, range, out _, out var innerFlank);
+            InteriorLandformRelief.SampleRangeMasks(500f, 480.1f, range, out _, out var outerFlank);
+            InteriorLandformRelief.SampleRangeMasks(500f, 0f, range, out _, out var crest);
+            InteriorLandformRelief.SampleRangeMasks(500f, 731f, range, out _, out var beyondFoothills);
+
+            Assert.That(innerFlank, Is.EqualTo(0.5f).Within(0.001f));
+            Assert.That(innerFlank, Is.EqualTo(outerFlank).Within(0.002f));
+            Assert.That(crest, Is.Zero);
+            Assert.That(beyondFoothills, Is.Zero);
+        }
+
+        [Test]
         public void Generate_SameSeed_IsDeterministic()
         {
             var landforms = CreateOrogenProfile();

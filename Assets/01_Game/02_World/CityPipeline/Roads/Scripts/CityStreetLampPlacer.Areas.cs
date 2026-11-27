@@ -27,8 +27,11 @@ namespace Zombera.World.Roads
             internal readonly bool PassedGuard;
             internal readonly int EdgeIndex;
 
-            internal LampSlot(Vector2 position, float yawDeg, bool passedGuard, int edgeIndex)
+            internal readonly RoadClass Road;
+
+            internal LampSlot(Vector2 position, float yawDeg, bool passedGuard, int edgeIndex, RoadClass road = RoadClass.Local)
             {
+                Road = road;
                 Position = position;
                 YawDeg = yawDeg;
                 PassedGuard = passedGuard;
@@ -57,11 +60,7 @@ namespace Zombera.World.Roads
             if (!settings.spawnStreetLamps || lampPrefab == null)
                 return 0;
 
-            var spacing = Mathf.Max(1f, settings.streetLampSpacingMeters);
-            var offsetMeters = Mathf.Max(0.1f, settings.streetLampNamedAreaOffsetMeters);
-            var cornerSetback = Mathf.Max(0f, settings.markerSnapDistanceMeters);
-            var kerbWidth = Mathf.Max(0f, settings.kerbWidthMeters);
-            var roadIndex = RoadSegmentGridIndex.Build(roads, kerbWidth);
+            var roadIndex = RoadSegmentGridIndex.Build(roads, Mathf.Max(0f, settings.kerbWidthMeters));
             var lampIndex = 0;
             var placed = 0;
 
@@ -75,22 +74,10 @@ namespace Zombera.World.Roads
                 if (outline == null || outline.Count < 4)
                     continue;
 
-                // Pure pose maths so the offline checks can call the shipped body instead of
-                // transcribing the edge walk.
-                var slots = ComputeAreaLampSlots(
-                    outline, roads, offsetMeters, cornerSetback, spacing, kerbWidth, roadIndex,
-                    placementGrid);
+                var slots = PlanAreaLamps(outline, roads, settings, roadIndex, placementGrid);
                 for (var s = 0; s < slots.Count; s++)
                 {
-                    if (!slots[s].PassedGuard)
-                        continue;
-
                     var pos = slots[s].Position;
-                    if (placementGrid != null &&
-                        !StreetPlacementRules.Reserve(placementGrid, pos,
-                            StreetPlacementRules.LampRadiusMeters))
-                        continue;
-
                     var world = new Vector3(pos.x, resolveHeight(pos), pos.y);
                     var rotation = Quaternion.Euler(0f, slots[s].YawDeg, 0f);
                     var instance = UnityEngine.Object.Instantiate(lampPrefab, world, rotation, parent);
@@ -101,6 +88,41 @@ namespace Zombera.World.Roads
             }
 
             return placed;
+        }
+
+        /// <summary>
+        ///     The pure per-area decision: every candidate slot that passes the road guard and, when a
+        ///     placement grid is supplied, reserves its lamp footprint on the sidewalk layer.
+        /// </summary>
+        internal static List<LampSlot> PlanAreaLamps(
+            IReadOnlyList<Vector2> outline,
+            IReadOnlyList<RoadPolyline> roads,
+            RoadNetworkSettings settings,
+            RoadSegmentGridIndex roadIndex,
+            StreetPlacementGrid placementGrid)
+        {
+            var accepted = new List<LampSlot>();
+            if (outline == null || outline.Count < 4 || settings == null)
+                return accepted;
+
+            var spacing = Mathf.Max(1f, settings.streetLampSpacingMeters);
+            var offsetMeters = Mathf.Max(0.1f, settings.streetLampNamedAreaOffsetMeters);
+            var cornerSetback = Mathf.Max(0f, settings.markerSnapDistanceMeters);
+            var kerbWidth = Mathf.Max(0f, settings.kerbWidthMeters);
+            var slots = ComputeAreaLampSlots(outline, roads, offsetMeters, cornerSetback, spacing,
+                kerbWidth, roadIndex, placementGrid);
+            for (var s = 0; s < slots.Count; s++)
+            {
+                if (!slots[s].PassedGuard)
+                    continue;
+                if (placementGrid != null &&
+                    !StreetPlacementRules.Reserve(placementGrid, slots[s].Position,
+                        StreetPlacementRules.LampRadiusMeters))
+                    continue;
+                accepted.Add(slots[s]);
+            }
+
+            return accepted;
         }
 
         /// <summary>
@@ -211,8 +233,10 @@ namespace Zombera.World.Roads
 
             // Grid-aligned slots (multiples of the spacing along the world axis) so
             // lamps on neighbouring blocks line up into one uniform street run.
-            var first = Mathf.Ceil(alongMin / spacing) * spacing;
-            for (var t = first; t <= alongMax + 0.01f; t += spacing)
+            var road = FacingRoadClass((edgeStart + edgeEnd) * 0.5f + outward * (offsetMeters + 4f), roads);
+            var step = road == RoadClass.Local ? spacing * LocalSpacingFactor : spacing;
+            var first = Mathf.Ceil(alongMin / step) * step;
+            for (var t = first; t <= alongMax + 0.01f; t += step)
             {
                 var pos = isHorizontal
                     ? new Vector2(t, deepCoord)
@@ -227,7 +251,7 @@ namespace Zombera.World.Roads
                     ? StreetPlacementRules.AllowsCell(placementGrid, pos,
                         StreetLayer.Sidewalk, StreetLayer.None, StreetPlacementRules.BlockedStreetFlags)
                     : !TooCloseToRoadEdge(pos, roads, roadIndex, kerbWidth);
-                slots.Add(new LampSlot(pos, yaw, passed, edgeIndex));
+                slots.Add(new LampSlot(pos, yaw, passed, edgeIndex, road));
             }
         }
 

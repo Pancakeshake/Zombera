@@ -1,10 +1,21 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.World.CityPipeline.WorldBuilder;
 
 namespace Zombera.World.Roads
 {
     public static partial class CityMathRoadLayoutGenerator
     {
+        private sealed class RegionHighwayAnchors
+        {
+            public CityMathRoadLayout Template { get; init; }
+            public RoadNetworkSettings Settings { get; init; }
+            public int Seed { get; init; }
+            public IReadOnlyList<int> SiteIndices { get; init; }
+            public Dictionary<int, List<(Vector2 Terminal, Vector2 Outward)>> Organic { get; } = new();
+            public HashSet<Vector2Int> UsedRingCells { get; } = new();
+        }
+
         // ──────────────────────────────────────────────
         //  Inter-city highways for region mode. Links sites with a minimum
         //  spanning tree over their centers; each edge becomes a gently-bowed
@@ -19,7 +30,9 @@ namespace Zombera.World.Roads
             RoadNetworkSettings settings,
             int regionSeed,
             float minLinkDistanceMeters = 600f,
-            int idBase = 8000)
+            int idBase = 8000,
+            CityMathRoadLayout layoutTemplate = null,
+            IReadOnlyList<int> siteIndices = null)
         {
             if (sites == null || sites.Count < 2)
                 return 0;
@@ -44,9 +57,13 @@ namespace Zombera.World.Roads
             var width = settings != null ? settings.ResolveWidthMeters(RoadClass.Highway) : 12f;
             var rng = new System.Random(ResolveEffectiveLayoutSeed(regionSeed, 0) * 7919 + 13);
 
-            // Track which ring midpoints already host a highway so two links to the
-            // same city never share an anchor (that would force a 4-way X crossing).
-            var usedAnchorCells = new HashSet<Vector2Int>();
+            var anchors = new RegionHighwayAnchors
+            {
+                Template = layoutTemplate, Settings = settings, Seed = regionSeed, SiteIndices = siteIndices
+            };
+            var organicApproaches = new Dictionary<Vector2, Vector2>();
+            var useOrganicApproaches = layoutTemplate?.UseOrganicStreetLayout == true;
+            var footprints = useOrganicApproaches ? CollectOrganicRegionFootprints(sites, width) : null;
 
             var added = 0;
             for (var l = 0; l < links.Count; l++)
@@ -56,31 +73,131 @@ namespace Zombera.World.Roads
                 var siteA = sites[indexA];
                 var siteB = sites[indexB];
 
-                // Anchor on the ACTUAL generated ring segment midpoints (straight
-                // edges only, never corner arcs) so the highway lands between street
-                // knots. The splitter cuts the ring there and the junction is a pure
-                // T — ring north, ring south, highway.
-                if (!TryResolveRingAnchorFromNetwork(network, indexA, siteA.centerXZ, siteB.centerXZ, usedAnchorCells, out var start, out var startOutward))
-                    start = ResolveSiteEdgePoint(siteA, siteB.centerXZ, out startOutward);
-                if (!TryResolveRingAnchorFromNetwork(network, indexB, siteB.centerXZ, siteA.centerXZ, usedAnchorCells, out var end, out var endOutward))
-                    end = ResolveSiteEdgePoint(siteB, siteA.centerXZ, out endOutward);
+                if (!TryResolveRegionHighwayAnchor(network, anchors, siteA, indexA, siteB.centerXZ,
+                        out var start, out var startOutward) ||
+                    !TryResolveRegionHighwayAnchor(network, anchors, siteB, indexB, siteA.centerXZ,
+                        out var end, out var endOutward))
+                    continue;
 
                 if ((start - end).sqrMagnitude < 1f)
                     continue;
 
+                var leadA = useOrganicApproaches ? ResolveOrganicRegionApproach(width, start, startOutward, siteA) : start;
+                var leadB = useOrganicApproaches ? ResolveOrganicRegionApproach(width, end, endOutward, siteB) : end;
+                if (useOrganicApproaches && !OrganicRegionLeadsClear(sites, width, siteA, siteB, start, leadA, end, leadB))
+                    continue;
+
+                var road = BuildHighwayLink(idBase + l, leadA, startOutward, leadB, endOutward, width, rng,
+                    addLeadOut: !useOrganicApproaches);
+                if (road == null || !TryKeepRegionHighwayOutsideCities(road, footprints))
+                    continue;
+
                 Debug.Log(
                     "[CityMathRoadLayoutGenerator] Region highway " + siteA.displayName + " → " + siteB.displayName +
-                    ": " + start.ToString("F0") + " → " + end.ToString("F0"));
+                    ": " + leadA.ToString("F0") + " → " + leadB.ToString("F0"));
 
-                var road = BuildHighwayLink(idBase + l, start, startOutward, end, endOutward, width, rng);
-                if (road != null)
+                if (useOrganicApproaches)
                 {
-                    network.AddRoad(road);
-                    added++;
+                    AddOrganicApproach(network, organicApproaches, idBase + links.Count, width, start, leadA);
+                    AddOrganicApproach(network, organicApproaches, idBase + links.Count, width, end, leadB);
                 }
+                network.AddRoad(road);
+                added++;
             }
 
             return added;
+        }
+
+        private static List<Rect> CollectOrganicRegionFootprints(IReadOnlyList<CityHubSite> sites, float width)
+        {
+            var footprints = new List<Rect>(sites.Count);
+            foreach (var site in sites)
+            {
+                if (site != null)
+                    footprints.Add(OrganicRegionFootprint(site, width * 0.5f));
+            }
+            return footprints;
+        }
+
+        private static bool OrganicRegionLeadsClear(IReadOnlyList<CityHubSite> sites, float width,
+            CityHubSite siteA, CityHubSite siteB, Vector2 start, Vector2 leadA, Vector2 end, Vector2 leadB)
+        {
+            foreach (var site in sites)
+            {
+                if (site == null)
+                    continue;
+
+                var footprint = new[] { OrganicRegionFootprint(site, width * 0.5f) };
+                if ((site != siteA && InterCityHighwayPlanner.SegmentCrossesAnyRect(start, leadA, footprint)) ||
+                    (site != siteB && InterCityHighwayPlanner.SegmentCrossesAnyRect(end, leadB, footprint)))
+                    return false;
+            }
+            return true;
+        }
+
+        private static Rect OrganicRegionFootprint(CityHubSite site, float margin)
+        {
+            var half = new Vector2(Mathf.Max(50f, site.halfWidthMeters) + margin,
+                Mathf.Max(50f, site.halfDepthMeters) + margin);
+            return new Rect(site.centerXZ - half, half * 2f);
+        }
+
+        private static bool TryKeepRegionHighwayOutsideCities(RoadPolyline road, List<Rect> footprints)
+        {
+            if (!InterCityHighwayPlanner.PathCrossesAnyRect(road.pointsXZ, footprints))
+                return true;
+
+            return InterCityHighwayPlanner.TryBuildRingAvoidingChord(
+                road.pointsXZ[0], road.pointsXZ[^1], footprints, out road.pointsXZ);
+        }
+
+        private static Vector2 ResolveOrganicRegionApproach(float width, Vector2 terminal, Vector2 outward, CityHubSite site)
+        {
+            var bounds = OrganicRegionFootprint(site, width * 0.5f);
+            var lead = Mathf.Max(HighwayCityJoinBuilder.WeldGroupJoinMeters + 6f,
+                ResolveOrganicRayExitDistance(bounds, terminal, outward) + 6f);
+            return terminal + outward * lead;
+        }
+
+        private static void AddOrganicApproach(
+            RoadNetworkRuntime network, Dictionary<Vector2, Vector2> approaches, int idBase,
+            float width, Vector2 terminal, Vector2 approach)
+        {
+            if (!approaches.TryAdd(terminal, approach))
+                return;
+
+            network.AddRoad(new RoadPolyline
+            {
+                id = idBase + approaches.Count - 1,
+                roadClass = RoadClass.Highway,
+                widthMeters = width,
+                preserveWorldPath = true,
+                pointsXZ = new List<Vector2> { terminal, approach }
+            });
+        }
+
+        private static bool TryResolveRegionHighwayAnchor(
+            RoadNetworkRuntime network, RegionHighwayAnchors anchors, CityHubSite site, int index,
+            Vector2 toward, out Vector2 terminal, out Vector2 outward)
+        {
+            var siteIndex = anchors.SiteIndices != null ? anchors.SiteIndices[index] : index;
+            if (anchors.Template?.UseOrganicStreetLayout == true)
+            {
+                if (!anchors.Organic.TryGetValue(siteIndex, out var candidates))
+                {
+                    var layout = CityRegionSiteLayoutUtility.ApplySiteToLayout(anchors.Template, site);
+                    var seed = CityRegionSiteLayoutUtility.ResolveSiteSeed(site, anchors.Seed, siteIndex);
+                    candidates = CollectOrganicHighwayAnchors(layout, layout.Resolve(seed), anchors.Settings);
+                    anchors.Organic.Add(siteIndex, candidates);
+                }
+
+                return TryPickOrganicHighwayAnchor(candidates, site.centerXZ, toward, 0, out terminal, out outward);
+            }
+
+            if (!TryResolveRingAnchorFromNetwork(network, siteIndex, site.centerXZ, toward, anchors.UsedRingCells,
+                    out terminal, out outward))
+                terminal = ResolveSiteEdgePoint(site, toward, out outward);
+            return true;
         }
 
         /// <summary>
@@ -181,20 +298,21 @@ namespace Zombera.World.Roads
         ///     follows the exact polyline — no spline overshoot into the cities' grids.
         /// </summary>
         private static RoadPolyline BuildHighwayLink(
-            int id, Vector2 start, Vector2 startOutward, Vector2 end, Vector2 endOutward, float width, System.Random rng)
+            int id, Vector2 start, Vector2 startOutward, Vector2 end, Vector2 endOutward, float width,
+            System.Random rng, bool addLeadOut)
         {
             var delta = end - start;
             var length = delta.magnitude;
             if (length < 1f)
                 return null;
 
-            var leadOut = Mathf.Clamp(length * 0.15f, 40f, 160f);
-            var waypoints = new List<Vector2>(32)
+            var leadOut = addLeadOut ? Mathf.Clamp(length * 0.15f, 40f, 160f) : 0f;
+            var waypoints = new List<Vector2>(32) { start };
+            if (addLeadOut)
             {
-                start,
-                start + startOutward * leadOut * 0.5f,
-                start + startOutward * leadOut
-            };
+                waypoints.Add(start + startOutward * leadOut * 0.5f);
+                waypoints.Add(start + startOutward * leadOut);
+            }
 
             // Wind between the two lead-out ends. The offset DECAYS toward zero at both
             // ends (fade = sin(pi*t)) so the polyline rejoins the straight centerline
@@ -202,7 +320,7 @@ namespace Zombera.World.Roads
             // endOutward points AWAY from the far city, so `end + endOutward * leadOut`
             // sits OUTSIDE its ring: the approach tail never crosses or overlaps the
             // far city's street grid.
-            var p1 = waypoints[2];
+            var p1 = waypoints[^1];
             var p2 = end + endOutward * leadOut;
             var windDelta = p2 - p1;
             var windLength = windDelta.magnitude;
@@ -222,7 +340,8 @@ namespace Zombera.World.Roads
             }
 
             // Straight approach into the far city (collinear tail, outside the ring).
-            waypoints.Add(end + endOutward * leadOut * 0.5f);
+            if (addLeadOut)
+                waypoints.Add(end + endOutward * leadOut * 0.5f);
             waypoints.Add(end);
 
             return new RoadPolyline

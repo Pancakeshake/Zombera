@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.World.Roads;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
@@ -107,6 +108,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             pad.SiteIndex = siteIndex;
             pad.SiteStableId = site?.StableId ?? 0UL;
+            pad.SiteType = site?.SiteType;
+            // A city keeps the natural relief; only each building's footprint is levelled downstream.
+            pad.PartialGrading = site != null &&
+                                 (site.SiteType == CitySiteType.City ||
+                                  site.SiteType == CitySiteType.Metropolis);
         }
 
         /// <summary>

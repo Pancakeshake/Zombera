@@ -88,6 +88,37 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// <summary>True when this station has no shape at all, so a caller can skip it cheaply.</summary>
         public bool IsDegenerate => BankRadius <= 0.01f;
 
+        /// <summary>
+        ///     Per-endpoint scalars the pre-resolved <see cref="Interpolate(float, in EndpointShape, in EndpointShape, float)" />
+        ///     needs, resolved ONCE per segment instead of once per rasterised cell. Every field is the exact
+        ///     value the per-cell path used to recompute from the point and profile; nothing here depends on
+        ///     the station parameter.
+        /// </summary>
+        public readonly struct EndpointShape
+        {
+            public readonly float Surface;
+            public readonly float Clearance;
+            public readonly float Shoreline;
+            public readonly float TargetWet;
+            public readonly float Bank;
+            public readonly float Freeboard;
+            public readonly float TunedBed;
+            public readonly float InteriorBed;
+
+            public EndpointShape(
+                InlandWaterFootprintPlan.Point point, HydrologyProfile profile, bool isRiver)
+            {
+                Surface = point.SurfaceWorldY;
+                Clearance = point.RequestedBedClearanceMeters;
+                Shoreline = InlandWaterFootprintPlan.ResolveShorelineHalfWidth(point, profile);
+                TargetWet = point.TargetWetHalfWidthMeters;
+                Bank = InlandWaterFootprintPlan.ResolveBankRadius(point, profile);
+                Freeboard = InlandWaterFootprintPlan.ResolveBankFreeboard(point, profile);
+                TunedBed = InlandWaterFootprintPlan.ResolveTunedBedHalfWidth(point, profile, isRiver);
+                InteriorBed = InlandWaterFootprintPlan.ResolveInteriorBedHalfWidth(point, profile);
+            }
+        }
+
         /// <summary>True when a sample at this distance is inside the waterline opening.</summary>
         public bool IsWet(float distance) => distance <= ShorelineRadius;
 
@@ -119,6 +150,42 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 concealed,
                 bank,
                 InlandWaterFootprintPlan.ResolveBankFreeboard(point, profile));
+        }
+
+        /// <summary>
+        ///     The same interpolation with the endpoint scalars already resolved. Arithmetic and operation
+        ///     order are identical to the point-based overload; only the repeated profile/point lookups are
+        ///     hoisted, so the result is bit-identical at every <paramref name="t" />.
+        /// </summary>
+        public static RiverCrossSection Interpolate(
+            float t, in EndpointShape a, in EndpointShape b, float bedFloor)
+        {
+            t = Mathf.Clamp01(t);
+            var surface = Mathf.Lerp(a.Surface, b.Surface, t);
+            var clearance = Mathf.Max(0.25f, Mathf.Lerp(a.Clearance, b.Clearance, t));
+            var shoreline = Mathf.Lerp(a.Shoreline, b.Shoreline, t);
+            var concealed = Mathf.Max(Mathf.Lerp(a.TargetWet, b.TargetWet, t), shoreline);
+            var bank = Mathf.Max(Mathf.Lerp(a.Bank, b.Bank, t), concealed);
+            var bed = ResolveBedRadius(t <= 0.5f ? a : b, shoreline, bedFloor);
+            var freeboard = Mathf.Lerp(a.Freeboard, b.Freeboard, t);
+
+            return new RiverCrossSection(
+                surface, surface - clearance, bed, shoreline, concealed, bank, Mathf.Max(0f, freeboard));
+        }
+
+        /// <summary>
+        ///     The bed radius from the endpoint's resolved tuning values. Same three steps as the
+        ///     point-based overload: pick the tuned or interior width, apply the rasterisation floor,
+        ///     then clamp inside the opening and to zero.
+        /// </summary>
+        private static float ResolveBedRadius(in EndpointShape shape, float shoreline, float bedFloor)
+        {
+            var bed = shape.TunedBed >= 0f
+                ? Mathf.Min(shape.TunedBed, shoreline)
+                : Mathf.Min(shape.InteriorBed, shoreline);
+            if (bedFloor > 0f)
+                bed = Mathf.Max(bed, bedFloor);
+            return Mathf.Min(Mathf.Max(0f, bed), shoreline);
         }
 
         /// <summary>
@@ -277,6 +344,38 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             t = Mathf.Clamp01(t);
             return t * t * (3f - 2f * t);
+        }
+    }
+
+    /// <summary>
+    /// Per-segment constants the inland-carve rasterisation loop used to recompute for every cell.
+    /// Every value is the exact value the cell-local expression produced; they are hoisted, not
+    /// re-derived. Kept beside the cross-section so the 1,200+ line carver gains only the call site.
+    /// </summary>
+    internal readonly struct InlandCarveSegmentShape
+    {
+        public readonly float SpanLength;
+        public readonly bool Degenerate;
+        public readonly Vector2 Unit;
+        public readonly RiverCrossSection.EndpointShape A;
+        public readonly RiverCrossSection.EndpointShape B;
+        public readonly float BedFloor;
+
+        public InlandCarveSegmentShape(
+            InlandWaterFootprintPlan.Point a,
+            InlandWaterFootprintPlan.Point b,
+            Vector2 segment,
+            HydrologyProfile profile,
+            float cellSize,
+            bool isRiver)
+        {
+            SpanLength = Mathf.Sqrt(segment.sqrMagnitude);
+            Degenerate = SpanLength <= 0.0001f;
+            Unit = Degenerate ? Vector2.zero : segment / SpanLength;
+            A = new RiverCrossSection.EndpointShape(a, profile, isRiver);
+            B = new RiverCrossSection.EndpointShape(b, profile, isRiver);
+            var tuning = profile != null ? profile.RiverCarveTuning : null;
+            BedFloor = tuning != null ? cellSize * tuning.BedFloorCells : cellSize;
         }
     }
 }

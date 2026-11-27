@@ -184,13 +184,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public readonly float AlongMeters;
             public readonly float Dist;
             public readonly float RidgeScale;
+            public readonly float HalfWidth;
 
-            public CoreHeightPosition(float along01, float alongMeters, float dist, float ridgeScale)
+            public CoreHeightPosition(float along01, float alongMeters, float dist, float ridgeScale, float halfWidth)
             {
                 Along01 = along01;
                 AlongMeters = alongMeters;
                 Dist = dist;
                 RidgeScale = ridgeScale;
+                HalfWidth = halfWidth;
             }
         }
 

@@ -50,10 +50,14 @@ namespace Zombera.World.Roads
         public static Material ResolveMaterial(RoadPolyline road, RoadNetworkSettings settings)
         {
             if (settings == null) return null;
+            if (road?.isDirtTrack == true)
+                return settings.DirtTrackMaterial ?? settings.localMaterial ?? settings.roadMaterial;
 
             var baseMat = road?.roadClass switch
             {
-                RoadClass.Highway => settings.highwayMaterial,
+                RoadClass.Highway => road.isRegionalConnector
+                    ? settings.arterialMaterial ?? settings.highwayMaterial
+                    : settings.highwayMaterial,
                 RoadClass.Arterial => settings.arterialMaterial,
                 RoadClass.Local => settings.localMaterial,
                 _ => null

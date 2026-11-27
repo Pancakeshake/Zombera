@@ -10,15 +10,29 @@ function Read-OrchUsageAppend {
         Lines = (New-Object 'System.Collections.Generic.List[string]')
         Bytes = [long]0; Reset = $false; More = $false
     }
+    # Cursors written before this field existed still load: add the partial-line carry.
+    $hasTail = $false
+    if ($FileRec -is [System.Collections.IDictionary]) { $hasTail = $FileRec.Contains('tail') }
+    else { $hasTail = ($null -ne $FileRec.PSObject.Properties['tail']) }
+    if (-not $hasTail) {
+        if ($FileRec -is [System.Collections.IDictionary]) { $FileRec['tail'] = '' }
+        else { $FileRec | Add-Member -NotePropertyName tail -NotePropertyValue '' -Force }
+    }
     if (-not [IO.File]::Exists($Path)) { return $result }
-    $length = ([IO.FileInfo]$Path).Length
+    $info = New-Object IO.FileInfo($Path)
+    $length = [long]$info.Length
+    # Last-write ticks are the second half of the unchanged-file key; Update-OrchUsage
+    # compares path + length + this before any per-file PowerShell work.
+    $FileRec.mtime = [long]$info.LastWriteTimeUtc.Ticks
     if ($length -lt [long]$FileRec.size) {
         $result.Reset = $true
         $FileRec.offset = [long]0
         $FileRec.ids = @()
+        $FileRec.tail = ''
     }
     if ($length -le [long]$FileRec.offset) {
         $FileRec.size = $length
+        if (-not [string]::IsNullOrWhiteSpace([string]$FileRec.tail)) { $result.More = $true }
         return $result
     }
     $available = $length - [long]$FileRec.offset
@@ -28,25 +42,37 @@ function Read-OrchUsageAppend {
     }
     $take = $available
     if ($take -gt [long]$Budget.Remaining) { $take = [long]$Budget.Remaining }
-    $bytes = New-Object byte[] ([int]$take)
+    # Bytes after the last newline are carried in the cursor, so the next refresh resumes at
+    # this exact byte offset instead of re-reading the tail and losing the unused budget.
+    $carry = New-Object byte[] 0
+    if (-not [string]::IsNullOrWhiteSpace([string]$FileRec.tail)) {
+        try { $carry = [Convert]::FromBase64String([string]$FileRec.tail) } catch { $carry = New-Object byte[] 0 }
+    }
+    $bytes = New-Object byte[] ([int]($carry.Length + $take))
+    if ($carry.Length -gt 0) { [Array]::Copy($carry, 0, $bytes, 0, $carry.Length) }
     $read = 0
+    $script:OrchUsageFileOpens++
     $fs = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
     try {
         $null = $fs.Seek([long]$FileRec.offset, [IO.SeekOrigin]::Begin)
         while ($read -lt $take) {
-            $n = $fs.Read($bytes, $read, [int]($take - $read))
+            $n = $fs.Read($bytes, ($carry.Length + $read), [int]($take - $read))
             if ($n -le 0) { break }
             $read += $n
         }
     } finally { $fs.Dispose() }
     $Budget.Remaining = [long]$Budget.Remaining - $read
     $result.Bytes = $read
+    $FileRec.offset = [long]$FileRec.offset + $read
+    $total = $carry.Length + $read
     $lastLf = -1
-    if ($read -gt 0) { $lastLf = [Array]::LastIndexOf($bytes, [byte]10) }
+    for ($i = $total - 1; $i -ge 0; $i--) { if ($bytes[$i] -eq 10) { $lastLf = $i; break } }
     if ($lastLf -lt 0) {
-        # A single line larger than the budget: make no progress rather than parse half a line.
+        # A line larger than the budget: keep the partial bytes, parse nothing yet.
+        $FileRec.tail = ''
+        if ($total -gt 0) { $FileRec.tail = [Convert]::ToBase64String($bytes, 0, $total) }
         $FileRec.size = $length
-        $result.More = ($read -lt $available)
+        $result.More = (($read -lt $available) -or ($total -gt 0))
         return $result
     }
     $enc = New-Object Text.UTF8Encoding($false)
@@ -63,9 +89,12 @@ function Read-OrchUsageAppend {
         if ($len -gt 0) { $result.Lines.Add($text.Substring($start, $len)) } else { $result.Lines.Add('') }
         $start = $idx + 1
     }
-    $FileRec.offset = [long]$FileRec.offset + $lastLf + 1
+    $FileRec.tail = ''
+    if (($lastLf + 1) -lt $total) {
+        $FileRec.tail = [Convert]::ToBase64String($bytes, ($lastLf + 1), ($total - $lastLf - 1))
+    }
     $FileRec.size = $length
-    $result.More = (($lastLf + 1) -lt $available)
+    $result.More = (($read -lt $available) -or (-not [string]::IsNullOrWhiteSpace([string]$FileRec.tail)))
     return $result
 }
 
@@ -338,13 +367,27 @@ function Add-OrchUsageTranscriptLine {
 
 function Add-OrchUsageRunLine {
     param($Rec, $Obj, [string] $Hour = '')
-    if ($null -eq $Obj -or -not (Test-OrchProp $Obj 'usage')) { return }
-    $u = $Obj.usage
-    $inTok = Get-OrchUsageLong $u.inputTokens
-    $outTok = Get-OrchUsageLong $u.outputTokens
-    $crTok = Get-OrchUsageLong $u.cacheReadTokens
-    $cwTok = Get-OrchUsageLong $u.cacheWriteTokens
-    $totTok = Get-OrchUsageLong $u.totalTokens
+    if ($null -eq $Obj) { return }
+    $inTok = [long]0; $outTok = [long]0; $crTok = [long]0; $cwTok = [long]0; $totTok = [long]0
+    if (Test-OrchProp $Obj 'usage') {
+        $u = $Obj.usage
+        $inTok = Get-OrchUsageLong $u.inputTokens
+        $outTok = Get-OrchUsageLong $u.outputTokens
+        $crTok = Get-OrchUsageLong $u.cacheReadTokens
+        $cwTok = Get-OrchUsageLong $u.cacheWriteTokens
+        $totTok = Get-OrchUsageLong $u.totalTokens
+    } elseif ((Test-OrchProp $Obj 'event') -and [string]$Obj.event -eq 'result' -and
+        (Test-OrchProp $Obj 'result') -and $null -ne $Obj.result -and (Test-OrchProp $Obj.result 'usage')) {
+        # Antigravity emits cumulative usage on event=="result" (ignore per-step step_update usage to avoid double-counting).
+        $u = $Obj.result.usage
+        $inTok = Get-OrchUsageLong $u.input_tokens
+        $outTok = Get-OrchUsageLong $u.output_tokens
+        $crTok = Get-OrchUsageLong $u.cache_read_tokens
+        $totTok = Get-OrchUsageLong $u.total_tokens
+        if ($totTok -le 0) { $totTok = $inTok + $outTok + $crTok }
+    } else {
+        return
+    }
     # Observed on real runs: each event is a per-step report, not a running total.
     # 25826+5760+69=31655, 989+31616+135=32740, 142+32640+157=32939. Sum the steps.
     $Rec.run.input = [long]$Rec.run.input + $inTok

@@ -15,26 +15,86 @@ def _when(v):
 
 def _stamp(d): return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-def scan(projects):
+LAST_BYTES_READ = 0
+
+def _load_items(path, offset, size):
+    # Only bytes appended since the cached offset are read. A partial final line stays
+    # unread until its newline arrives, so a rewrite can never shift the next offset.
+    global LAST_BYTES_READ
+    if size <= offset: return [], offset
+    try:
+        with open(path, "rb") as f:
+            f.seek(offset); data = f.read(size - offset)
+    except OSError: return [], offset
+    LAST_BYTES_READ += len(data)
+    cut = data.rfind(b"\n")
+    if cut < 0: return [], offset
+    items = []
+    for raw in data[:cut].split(b"\n"):
+        if b'"usage"' not in raw: continue
+        try: rec = json.loads(raw.decode("utf-8", "replace"))
+        except ValueError: continue
+        msg = rec.get("message"); usage = msg.get("usage") if isinstance(msg, dict) else None
+        if rec.get("type") != "assistant" or not isinstance(usage, dict): continue
+        mid = msg.get("id")
+        model = str(msg.get("model") or "").lower(); fam = next((x for x in ("fable", "opus", "sonnet", "haiku") if x in model), None)
+        units = ((usage.get("input_tokens") or 0) + 1.25 * (usage.get("cache_creation_input_tokens") or 0) + 5 * (usage.get("output_tokens") or 0)) / 1e6
+        items.append([(rec.get("timestamp") or "")[:19], fam, units, mid])
+    return items, offset + cut + 1
+
+def _load_cache(path):
+    try:
+        data = json.load(open(path, encoding="utf-8"))
+        if isinstance(data, dict) and data.get("version") == 1 and isinstance(data.get("files"), dict): return data["files"]
+    except (OSError, ValueError): pass
+    return {}
+
+def _save_cache(path, files):
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = str(path) + ".new"
+        with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps({"version": 1, "files": files}, ensure_ascii=False, separators=(",", ":")) + "\n")
+        os.replace(tmp, path)
+    except OSError: pass
+
+def scan(projects, cache_path=None):
+    global LAST_BYTES_READ
+    LAST_BYTES_READ = 0
     rows, seen, cutoff = [], set(), time.time() - 8 * 86400
-    for path in Path(projects).rglob("*.jsonl"):
-        try:
-            if path.stat().st_mtime < cutoff: continue
-            with open(path, encoding="utf-8", errors="replace") as f:
-                for line in f:
-                    if '"usage"' not in line: continue
-                    try: rec = json.loads(line)
-                    except ValueError: continue
-                    msg = rec.get("message"); usage = msg.get("usage") if isinstance(msg, dict) else None
-                    if rec.get("type") != "assistant" or not isinstance(usage, dict): continue
-                    mid = msg.get("id")
-                    if mid in seen: continue
-                    seen.add(mid)
-                    model = str(msg.get("model") or "").lower(); fam = next((x for x in ("fable", "opus", "sonnet", "haiku") if x in model), None)
-                    if fam is None: continue
-                    units = ((usage.get("input_tokens") or 0) + 1.25 * (usage.get("cache_creation_input_tokens") or 0) + 5 * (usage.get("output_tokens") or 0)) / 1e6
-                    rows.append(((rec.get("timestamp") or "")[:19], fam, units))
+    old = _load_cache(cache_path) if cache_path else {}
+    files = {}
+    root = Path(projects)
+    if not root.exists():
+        if cache_path: _save_cache(cache_path, {})
+        return rows
+    for path in root.rglob("*.jsonl"):
+        try: st = path.stat()
         except OSError: continue
+        if st.st_mtime < cutoff: continue
+        key = str(path)
+        ent = old.get(key) if isinstance(old.get(key), dict) else None
+        if ent and ent.get("size") == st.st_size and ent.get("mtime_ns") == st.st_mtime_ns:
+            items, offset = list(ent.get("items") or []), int(ent.get("offset") or 0)
+        else:
+            offset, items = 0, []
+            # shortcut: transcripts are append-only; an in-place rewrite of the same prefix
+            # is only caught when the file shrinks, upgrade if a producer rewrites history.
+            if ent and isinstance(ent.get("items"), list) and isinstance(ent.get("offset"), int):
+                # Same length with a different mtime is an in-place rewrite: reread it all.
+                if ent.get("size") == st.st_size and ent["offset"] >= st.st_size:
+                    offset = 0
+                elif ent.get("size", -1) <= st.st_size:
+                    offset, items = ent["offset"], list(ent["items"])
+            new, offset = _load_items(path, offset, st.st_size)
+            items.extend(new)
+        files[key] = {"size": st.st_size, "mtime_ns": st.st_mtime_ns, "offset": offset, "items": items}
+        for t, fam, units, mid in items:
+            if mid in seen: continue
+            seen.add(mid)
+            if fam is None: continue
+            rows.append((t, fam, units))
+    if cache_path: _save_cache(cache_path, files)
     return rows
 
 def estimate(anchor, now, rows):
@@ -59,7 +119,7 @@ def run(root, projects, now):
     if isinstance(data, dict) and data.get("source") == "local estimate":
         seen = _when(data.get("asOfUtc"))
         if seen and 0 <= (now - seen).total_seconds() < 600: return "skipped fresh"
-    rows, reading = scan(projects), _load(plan)
+    rows, reading = scan(projects, plan.with_name("claude-estimate-cache.json")), _load(plan)
     paid = isinstance(reading, dict) and "windows" in reading and reading.get("source") != "local estimate"
     old = _load(anchor_path) if paid else None
     if paid:
@@ -92,6 +152,16 @@ def _self_check():
         early = {"type": "assistant", "timestamp": "2026-11-18T06:00:00Z", "message": {"id": "m0", "model": "claude-opus-4", "usage": {"input_tokens": 1000000}}}
         (proj / "a.jsonl").write_text("\n".join(json.dumps(x) for x in (early, req, req)) + "\n", encoding="utf-8")
         assert len(scan(proj)) == 2
+        cache_path, transcript = root / "usage" / "scan-cache.json", proj / "a.jsonl"
+        first = scan(proj, cache_path)
+        assert len(first) == 2 and cache_path.exists()
+        assert scan(proj, cache_path) == first and LAST_BYTES_READ == 0
+        with open(transcript, "a", encoding="utf-8") as f: f.write(json.dumps(dict(req, message=dict(req["message"], id="m2"))) + "\n")
+        assert len(scan(proj, cache_path)) == 3 and 0 < LAST_BYTES_READ < transcript.stat().st_size
+        with open(transcript, "a", encoding="utf-8") as f: f.write(json.dumps(req) + "\n")
+        assert len(scan(proj, cache_path)) == 3 and LAST_BYTES_READ > 0
+        transcript.write_text("\n".join(json.dumps(x) for x in (early, req)) + "\n", encoding="utf-8")
+        assert len(scan(proj, cache_path)) == 2
         run(root, proj, now)
         assert (root / "usage" / "claude-plan-anchor.json").read_bytes() == original
         written = json.loads(plan.read_text(encoding="utf-8")); wins = {w["label"]: w for w in written["windows"]}

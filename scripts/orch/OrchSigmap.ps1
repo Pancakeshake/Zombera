@@ -1,11 +1,12 @@
 # OrchSigmap.ps1 - `orch sigmap`: compact read-only SigMap results for a question.
 # No store event and no lock: this command writes nothing.
 . (Join-Path $PSScriptRoot '..\agents\SigmapContext.ps1')
+if (-not (Test-Path function:Get-OrchLiveRepoRoot)) { . (Join-Path $PSScriptRoot 'OrchLabPaths.ps1') }
 
 function Get-OrchSigmapRepo {
     $override = Get-SigmapTestOverride 'ORCH_TEST_SIGMAP_REPO'
     if ($override) { return $override }
-    return 'A:\Zombera'
+    return (Get-OrchLiveRepoRoot)
 }
 
 function Format-OrchSigmapScore {
@@ -30,15 +31,27 @@ function Invoke-OrchSigmapCommand {
         return (New-OrchOutput "sigmap: ok=false $($result.error)" $result)
     }
     $tied = @($result.tied | ForEach-Object { [int]$_ })
-    $lines = @()
+    $lines = @('SigMap retrieval hints only; verify AGENTS.md and source.')
     foreach ($r in @($result.results)) {
         $sigs = @($r.sigs | Select-Object -First 2 | ForEach-Object { [string]$_ }) -join '; '
-        $line = '{0,2}  {1,-5}  {2}' -f [int]$r.rank, (Format-OrchSigmapScore $r.score), $r.file
+        $line = 'rank {0}  {1,-5}  {2} sigs  {3}' -f [int]$r.rank, (Format-OrchSigmapScore $r.score), [int]$r.sigCount, $r.file
+        if ([int]$r.nameMatch -eq 2) { $line += '  exact basename' }
+        elseif ([int]$r.nameMatch -eq 1) { $line += '  name prefix/class' }
         if ($sigs) { $line += '  ' + $sigs }
         if ($tied -contains [int]$r.rank) { $line += '  tied' }
         $lines += $line
     }
-    return (New-OrchOutput $lines $result)
+    $text = ''
+    foreach ($line in $lines) {
+        $candidate = if ($text) { $text + "`n" + $line } else { $line }
+        if ($candidate.Length -gt 2500) {
+            $remaining = 2500 - $text.Length - 1
+            if ($remaining -gt 3) { $text += "`n" + $line.Substring(0, $remaining - 3) + '...' }
+            break
+        }
+        $text = $candidate
+    }
+    return (New-OrchOutput $text $result)
 }
 
 function Get-OrchSigmapHints {

@@ -53,7 +53,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     water I can SEE sit in the ground?
         /// </remarks>
         public static bool TrySampleRenderedRibbon(
-            Feature feature, WaterRibbonValidationSettings crest, WaterRibbonSampler sampler)
+            Feature feature, WaterRibbonValidationSettings crest, WaterRibbonSampler sampler) =>
+            TrySampleRenderedRibbon(feature, crest, sampler, buildEdges: true);
+
+        /// <summary>Same sample; <paramref name="buildEdges"/> false when the caller reads only centres.</summary>
+        public static bool TrySampleRenderedRibbon(
+            Feature feature, WaterRibbonValidationSettings crest, WaterRibbonSampler sampler,
+            bool buildEdges)
         {
             if (feature?.Points == null || feature.Points.Count < 2 || sampler == null)
                 return false;
@@ -64,14 +70,21 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 BuildControlMultipliers(feature, radius),
                 radius,
                 crest.SubdivisionsFor(feature.Kind),
-                feature.Closed);
+                feature.Closed, constrainVerticalTangents: feature.IsRiver, buildEdges: buildEdges);
         }
 
         public InlandWaterFootprintReport ValidateRenderedRibbon(
             LandformField field,
             InlandWaterFootprintOptions options,
             WaterRibbonValidationSettings crest,
-            InlandWaterFootprintReport report = null)
+            InlandWaterFootprintReport report = null) => ValidateRenderedRibbon(field, options, crest, report, null);
+
+        internal InlandWaterFootprintReport ValidateRenderedRibbon(
+            LandformField field,
+            InlandWaterFootprintOptions options,
+            WaterRibbonValidationSettings crest,
+            InlandWaterFootprintReport report,
+            InlandWaterHeightmapOverlay overlay)
         {
             report ??= new InlandWaterFootprintReport();
             report.Clear();
@@ -96,7 +109,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 }
 
-                ValidateRibbonSamples(field, feature, sampler, resolved);
+                ValidateRibbonSamples(field, feature, sampler, resolved, overlay);
             }
 
             return report;
@@ -106,7 +119,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             LandformField field,
             Feature feature,
             WaterRibbonSampler sampler,
-            in InlandWaterFootprintOptions options)
+            in InlandWaterFootprintOptions options,
+            InlandWaterHeightmapOverlay overlay)
         {
             for (var i = 0; i < sampler.Count; i++)
             {
@@ -132,7 +146,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 }
 
-                ValidateRibbonSampleEdges(field, feature, sampler, i, options);
+                ValidateRibbonSampleEdges(field, feature, sampler, i, options, overlay);
             }
         }
 
@@ -141,7 +155,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Feature feature,
             WaterRibbonSampler sampler,
             int index,
-            in InlandWaterFootprintOptions options)
+            in InlandWaterFootprintOptions options,
+            InlandWaterHeightmapOverlay overlay)
         {
             // LAKES ARE NOT FITTED TO A MEASURED CHANNEL, so this gate does not apply to them. A lake's width is
             // the profile's ideal carve radius and its shore is shaped to meet a LEVEL surface (the raise
@@ -160,8 +175,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return;
 
             var normal = ResolveRibbonNormal(sampler, index);
-            var clearance = ResolveRibbonClearance(feature, sampler, index, options);
-            var surfaceY = ResolveControlSurfaceY(feature, sampler, index, center.y);
+            var surfaceY = center.y;
             var centerHeight = LandformFieldSampling.SampleBilinear(field, originXZ.x, originXZ.y);
 
             // CONCEALED WATER HAS NO WATERLINE, and a lake sample can be concealed in two ways:
@@ -184,7 +198,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (!feature.IsRiver && center.y < feature.SurfaceWorldY - 0.01f)
                 return;
 
-            var crossingTarget = surfaceY - clearance + options.BankHeightToleranceMeters;
+            var crossingTarget = surfaceY;
             var halfWidth = sampler.HalfWidthMeters(index);
             var reach = Mathf.Max(halfWidth * 2f, halfWidth + options.MaximumBankExtensionMeters);
             var step = Mathf.Max(0.25f, reach / EdgeValidationSamplesPerSide);
@@ -206,7 +220,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 softLeft = (false, 0f);
             if (softRight.found && !IsOwnedRibbonCrossing(originXZ, normal, -1f, softRight))
                 softRight = (false, 0f);
-            PreferNearerSoftBanks(softLeft, softRight, ref left, ref right, options.LateralToleranceMeters);
+            if (InteriorBedMask == null)
+                PreferNearerSoftBanks(softLeft, softRight, ref left, ref right, options.LateralToleranceMeters);
             if (!left.found)
                 left = softLeft;
             if (!right.found)
@@ -234,20 +249,44 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // spans carved bed, not dry land. The narrow direction is both the real defect and the
             // repairable one.
             //
-            // The rendered ribbon is the only span this check may fail on. Comparing against a
-            // modelled bank-shoulder offset instead let a bed dug a few tenths too shallow inflate
-            // the limit to tens of metres (51.7 m / 99.95 m against a three-metre ribbon), which no
-            // shrink-only repair can ever satisfy and which says nothing about water hanging over
-            // dry land.
-            if (measuredHalf + options.LateralToleranceMeters >= halfWidth)
+            var opening = ResolveRibbonOpening(feature, sampler, index);
+            if (measuredHalf + options.LateralToleranceMeters >= opening)
+                return;
+            var wetRadius = Mathf.Max(0f, opening - options.LateralToleranceMeters);
+            if (overlay != null && RibbonOpeningIsWet(field, overlay, originXZ, normal * wetRadius,
+                    surfaceY + options.BankHeightToleranceMeters))
                 return;
 
-            CapFeatureHalfWidth(feature, measuredHalf);
-            SyncSourceRiverWidths(feature);
+            // Apply measured changes in RepairRenderedRibbon, after all samples have seen the same geometry.
 
             Report.Add(
                 feature.StableId, feature.Kind, index, originXZ,
-                InlandWaterFootprintFailure.EdgeMismatch, measuredHalf, halfWidth);
+                InlandWaterFootprintFailure.EdgeMismatch, measuredHalf, opening);
+        }
+
+        private static bool RibbonOpeningIsWet(LandformField field, InlandWaterHeightmapOverlay overlay,
+            Vector2 center, Vector2 offset, float limit)
+        {
+            for (var step = -2; step <= 2; step++)
+            {
+                var sample = center + offset * (step * 0.5f);
+                var coarseY = LandformFieldSampling.SampleBilinear(field, sample.x, sample.y);
+                if (overlay.Resolve(sample.x, sample.y, coarseY, out var inChannel) > limit || !inChannel)
+                    return false;
+            }
+
+            return true;
+        }
+
+        private static float ResolveRibbonOpening(Feature feature, WaterRibbonSampler sampler, int sampleIndex)
+        {
+            var width = sampler.HalfWidthMeters(sampleIndex);
+            var control = ResolveControlIndex(sampleIndex, sampler);
+            if (control < 0 || control >= feature.Points.Count)
+                return width;
+
+            // The rendered edge is intentionally concealed in the bank beyond the visible waterline.
+            return Mathf.Min(width, ResolveShorelineHalfWidth(feature.Points[control], null));
         }
 
         private static float ResolveControlSurfaceY(

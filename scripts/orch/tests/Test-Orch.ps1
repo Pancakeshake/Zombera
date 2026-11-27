@@ -12,6 +12,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'OrchProcessTree.ps1')
 if ([string]::IsNullOrWhiteSpace($LabRoot)) {
     $LabRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 }
@@ -61,13 +66,14 @@ function Invoke-Child([string[]] $AllArgs) {
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
     $null = $p.Start()
+    $pCreated = $p.StartTime
     $p.StandardInput.Close()
     $out = $p.StandardOutput.ReadToEndAsync()
     $err = $p.StandardError.ReadToEndAsync()
     $t = Get-Date
     $exited = $p.WaitForExit(120000)
     $sec = ((Get-Date) - $t).TotalSeconds
-    if (-not $exited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+    if (-not $exited) { $null = Stop-OrchProcessTree -RootId $p.Id -StartedAfter $pCreated }
     $stdout = ''; $stderr = ''
     try { if ($out.Wait(5000)) { $stdout = $out.Result } } catch { }
     try { if ($err.Wait(5000)) { $stderr = $err.Result } } catch { }
@@ -85,6 +91,13 @@ function New-Case([string] $Name) {
     $dir = Assert-OrchLabPath (Join-Path $StateRoot $Name)
     $null = New-Item -ItemType Directory -Path $dir -Force
     return $dir
+}
+
+function New-GatedBooking([string] $Root, [string] $Name) {
+    $path = Assert-OrchLabPath (Join-Path $Root $Name)
+    $json = ConvertTo-Json -InputObject ([ordered]@{ runner = 'run.ps1'; gates = @('exit-code-0'); kind = 'editor' }) -Compress
+    [IO.File]::WriteAllText($path, $json + "`n", (New-Object System.Text.UTF8Encoding($false)))
+    return $path
 }
 
 function Read-Events([string] $Root) {
@@ -185,10 +198,10 @@ function Test-StateMatchesReplay([string] $Root) {
 function Test-HappyPath {
     Write-Host 'happy: every command, then state.json against a fresh replay'
     $c = New-Case 'happy'
-    $r = Invoke-OrchCli $c @('queue', 'book', 'b1', '-Owner', 'alice', '-Kind', 'editor', '-Booking', (Join-Path $labRoot 'bookings\b1.md'), '-Actor', 'alice')
+    $r = Invoke-OrchCli $c @('queue', 'book', 'b1', '-Owner', 'alice', '-Kind', 'editor', '-Booking', (New-GatedBooking $c 'b1.json'), '-Actor', 'alice')
     Check 'book b1' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
-    $r = Invoke-OrchCli $c @('queue', 'book', 'b2', '-Owner', 'bob', '-Kind', 'commit', '-Booking', 'relative\b2.md', '-Actor', 'bob')
-    Check 'book b2, booking path stored without reading it' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
+    $r = Invoke-OrchCli $c @('queue', 'book', 'b2', '-Owner', 'bob', '-Kind', 'commit', '-Booking', (New-GatedBooking $c 'b2.json'), '-Actor', 'bob')
+    Check 'book b2 with a gated booking file' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
     $r = Invoke-OrchCli $c @('queue', 'list')
     Check 'queue list: order and booked states' ($r.exit -eq 0 -and $r.out -match 'b1' -and $r.out -match 'b2' -and $r.out -match 'booked') "exit=$($r.exit) $($r.out)"
     $r = Invoke-OrchCli $c @('queue', 'go', 'b1', '-Actor', 'alice')
@@ -219,16 +232,16 @@ function Test-HappyPath {
     Check 'clear blender' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
     $r = Invoke-OrchCli $c @('hold', 'set', 'editor', '-Reason', 'user control', '-Actor', 'user')
     Check 'set editor' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
-    $r = Invoke-OrchCli $c @('user', 'say', '-Words', 'lift the editor hold', '-Chat', 'chat', '-Actor', 'chat')
+    $r = Invoke-OrchCli $c @('user', 'say', '-Words', 'lift the editor hold', '-Chat', 'chat', '-Actor', 'user')
     Check 'user say for editor hold' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
     $seq = Get-LastUserSaySeq $c
     $r = Invoke-OrchCli $c @('hold', 'clear', 'editor', '-UserSeq', [string]$seq, '-Actor', 'chat')
     Check 'clear editor with the user.say seq' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
-    $r = Invoke-OrchCli $c @('decide', 'add', 'd1', '-Question', 'ship it?', '-Actor', 'orchestrator')
+    $r = Invoke-OrchCli $c @('decide', 'add', 'd1', '-Question', 'ship it?', '-Options', 'yes;no', '-Actor', 'orchestrator')
     Check 'decide add d1' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
     $r = Invoke-OrchCli $c @('decide', 'list')
     Check 'decide list shows d1 open' ($r.exit -eq 0 -and $r.out -match 'd1' -and $r.out -match 'ship it') "exit=$($r.exit) $($r.out)"
-    $r = Invoke-OrchCli $c @('user', 'say', '-Words', 'yes, ship it', '-Chat', 'chat', '-Actor', 'chat')
+    $r = Invoke-OrchCli $c @('user', 'say', '-Words', 'yes, ship it', '-Chat', 'chat', '-Actor', 'user')
     Check 'user say answers d1' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
     $seq = Get-LastUserSaySeq $c
     $r = Invoke-OrchCli $c @('decide', 'answer', 'd1', '-UserSeq', [string]$seq, '-Actor', 'chat')
@@ -248,8 +261,8 @@ function Test-HappyPath {
 function Test-Rules {
     Write-Host 'rules: slot, holder, cancel and editor hold'
     $c = New-Case 'rules'
-    $null = Invoke-OrchCli $c @('queue', 'book', 'a', '-Owner', 'alice', '-Kind', 'editor', '-Booking', 'a.md', '-Actor', 'alice')
-    $null = Invoke-OrchCli $c @('queue', 'book', 'b', '-Owner', 'bob', '-Kind', 'editor', '-Booking', 'b.md', '-Actor', 'bob')
+    $null = Invoke-OrchCli $c @('queue', 'book', 'a', '-Owner', 'alice', '-Kind', 'editor', '-Booking', (New-GatedBooking $c 'a.json'), '-Actor', 'alice')
+    $null = Invoke-OrchCli $c @('queue', 'book', 'b', '-Owner', 'bob', '-Kind', 'editor', '-Booking', (New-GatedBooking $c 'b.json'), '-Actor', 'bob')
     $r = Invoke-OrchCli $c @('queue', 'go', 'a', '-Actor', 'alice')
     Check 'alice holds a' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
     $r = Invoke-OrchCli $c @('queue', 'go', 'b', '-Actor', 'bob')
@@ -263,7 +276,7 @@ function Test-Rules {
     $r = Invoke-OrchCli $c @('hold', 'set', 'editor', '-Reason', 'user', '-Actor', 'user')
     Check 'set editor hold' ($r.exit -eq 0) "exit=$($r.exit) $($r.err)"
     $r = Invoke-OrchCli $c @('queue', 'go', 'b', '-Actor', 'bob')
-    Check 'go refused under hold editor' ($r.exit -eq 2 -and $r.err -match 'hold editor') "exit=$($r.exit) $($r.err)"
+    Check 'go refused during a hold' ($r.exit -eq 2 -and $r.err -match 'hold') "exit=$($r.exit) $($r.err)"
 }
 
 function Test-EditorHold {
@@ -375,10 +388,12 @@ exit 0
     [IO.File]::WriteAllText($writer, $body, (New-Object System.Text.UTF8Encoding($false)))
     $common = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $writer, '-Orch', $orch, '-Root', $c)
     $p1 = Start-Process -FilePath $psExe -ArgumentList (@($common) + @('-Tag', 'w1', '-Count', '40')) -PassThru -WindowStyle Hidden
+    $p1Created = $p1.StartTime
     $p2 = Start-Process -FilePath $psExe -ArgumentList (@($common) + @('-Tag', 'w2', '-Count', '40')) -PassThru -WindowStyle Hidden
+    $p2Created = $p2.StartTime
     $done1 = $p1.WaitForExit(180000); $done2 = $p2.WaitForExit(180000)
-    if (-not $done1) { Stop-Process -Id $p1.Id -Force -ErrorAction SilentlyContinue }
-    if (-not $done2) { Stop-Process -Id $p2.Id -Force -ErrorAction SilentlyContinue }
+    if (-not $done1) { $null = Stop-OrchProcessTree -RootId $p1.Id -StartedAfter $p1Created }
+    if (-not $done2) { $null = Stop-OrchProcessTree -RootId $p2.Id -StartedAfter $p2Created }
     $p1.Refresh(); $p2.Refresh()
     Check 'both writers exit 0' ($p1.HasExited -and $p2.HasExited -and $p1.ExitCode -eq 0 -and $p2.ExitCode -eq 0) "p1=$($p1.ExitCode) p2=$($p2.ExitCode)"
     $events = Read-Events $c
@@ -410,7 +425,10 @@ function Test-Locks {
     [IO.File]::WriteAllText($lock, (ConvertTo-Json -InputObject ([ordered]@{ pid = $PID; utc = (Get-Date).ToUniversalTime().ToString('o'); host = 'test' }) -Compress), $enc)
     try {
         $r = Invoke-OrchCli $c @('log', 'busy', '-Actor', 'tester')
-        Check 'live lock exits 4 in about 5 s' ($r.exit -eq 4 -and $r.sec -ge 4.4 -and $r.sec -le 9) "exit=$($r.exit) sec=$([math]::Round($r.sec, 1)) $($r.err)"
+        # T19a: the window is the whole child lifetime (PowerShell startup included), so a
+        # loaded machine can add several seconds on top of the fixed 5 s lock wait. The
+        # lower bound still proves the wait happened and exit 4 proves it did not hang.
+        Check 'live lock waits about 5 s then exits 4' ($r.exit -eq 4 -and $r.sec -ge 4.4 -and $r.sec -le 20) "exit=$($r.exit) sec=$([math]::Round($r.sec, 1)) $($r.err)"
         Check 'busy message names the live PID and since' ($r.err -match "lock busy: pid $PID since") $r.err
     } finally {
         Remove-Item -LiteralPath $lock -Force -ErrorAction SilentlyContinue

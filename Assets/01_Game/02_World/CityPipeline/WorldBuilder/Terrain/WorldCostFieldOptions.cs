@@ -9,6 +9,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float MaxTraversableWaterDepthMeters = 0.3f;
         /// <summary>Highway/arterial may enter water up to this depth (bridge/causeway corridors).</summary>
         public float MaxBridgeableWaterDepthMeters = 4f;
+        /// <summary>World Y of the sea surface; bridge decks clear it instead of the seabed.</summary>
+        public float SeaLevelWorldY;
         /// <summary>Soft cost = waterDepth * this value.</summary>
         public float WaterSoftCostPerMeterDepth = 28f;
         public RoadNetworkSettings RoadSettings;

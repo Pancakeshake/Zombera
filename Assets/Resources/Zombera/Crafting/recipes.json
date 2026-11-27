@@ -232,7 +232,7 @@
       "skillKey": "cooking",
       "inputs": [
         { "tag": "meat", "qty": 1 },
-        { "tag": "fuel", "qty": 1 }
+        { "tag": "campfire_fuel", "qty": 1 }
       ],
       "tools": [],
       "station": { "typeId": "campfire", "minTier": 1 },
@@ -271,7 +271,7 @@
       "skillKey": "cooking",
       "inputs": [
         { "tag": "dirty_water", "qty": 1 },
-        { "tag": "fuel", "qty": 1 }
+        { "tag": "campfire_fuel", "qty": 1 }
       ],
       "tools": [],
       "station": { "typeId": "campfire", "minTier": 1 },
@@ -279,6 +279,63 @@
       "minLevel": 0,
       "outputs": [
         { "defId": "food_purified_water", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "mat_campfire_kindling",
+      "displayName": "Bundle Paper and Wood Kindling",
+      "category": "Supplies",
+      "inputs": [
+        { "defId": "mat_paper", "qty": 2 },
+        { "defId": "mat_wood", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "none", "minTier": 1 },
+      "workMinutes": 5,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "mat_campfire_kindling", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "tool_scoop_from_plastic",
+      "displayName": "Make a Reclaimed Plastic Scoop",
+      "category": "Tools",
+      "inputs": [
+        { "defId": "mat_plastic", "qty": 2 },
+        { "defId": "mat_cloth", "qty": 1 }
+      ],
+      "tools": [
+        { "tag": "tool_knife", "minTier": 0 }
+      ],
+      "station": { "typeId": "none", "minTier": 1 },
+      "workMinutes": 10,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "tool_plastic_scoop", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "tool_scoop_from_jug",
+      "displayName": "Repurpose Jug as a Scoop",
+      "category": "Tools",
+      "inputs": [
+        { "defId": "clutter_detergent_jug", "qty": 1 }
+      ],
+      "tools": [
+        { "tag": "tool_knife", "minTier": 0 }
+      ],
+      "station": { "typeId": "none", "minTier": 1 },
+      "workMinutes": 5,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "tool_plastic_scoop", "qty": 1 }
       ],
       "qualityMode": "None",
       "discovery": "Starter"
@@ -526,6 +583,23 @@
       "minLevel": 0,
       "outputs": [
         { "defId": "tool_scoop_improvised", "qty": 1 }
+      ],
+      "qualityMode": "None",
+      "discovery": "Starter"
+    },
+    {
+      "id": "tool_scoop_from_mug",
+      "displayName": "Repurpose Mug as a Scoop",
+      "category": "Tools",
+      "inputs": [
+        { "defId": "clutter_mug", "qty": 1 }
+      ],
+      "tools": [],
+      "station": { "typeId": "none", "minTier": 1 },
+      "workMinutes": 5,
+      "minLevel": 0,
+      "outputs": [
+        { "defId": "tool_mug_scoop", "qty": 1 }
       ],
       "qualityMode": "None",
       "discovery": "Starter"

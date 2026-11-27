@@ -25,6 +25,8 @@ MonoBehaviour:
   minLakeBedDepthBelowSea: 20
   cityPadWaterClearanceMeters: 5
   cityWaterSetbackMeters: 64
+  organicCityRiverChance: 0.75
+  additionalTownRivers: 3
   fordMaxDepthMeters: 0.3
   fordMaxWidthMeters: 12
   fordMaxBankSlopeDegrees: 5

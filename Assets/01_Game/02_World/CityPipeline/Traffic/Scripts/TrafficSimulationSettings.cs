@@ -165,6 +165,18 @@ namespace Zombera.World.Traffic
         /// <summary>Tangent reported on the tick the timed U-turn started.</summary>
         public Vector3 UTurnStartTangent;
 
+        /// <summary>
+        ///     Simulation time the presentation-only post-turn blend started; -1 inactive, -2 waiting for the
+        ///     first stopped successor. Never read by gameplay.
+        /// </summary>
+        public float PostTurnPoseStartSeconds = -1f;
+
+        /// <summary>Gameplay pose at the end of the U-turn; the presentation accessor blends from it.</summary>
+        public Vector3 PostTurnPoseFromPosition;
+
+        /// <summary>Gameplay tangent at the end of the U-turn.</summary>
+        public Vector3 PostTurnPoseFromTangent;
+
         /// <summary>The planned manoeuvre; only meaningful while <see cref="IsTurningAround" />.</summary>
         public TrafficUTurnPlan UTurnPlan;
 

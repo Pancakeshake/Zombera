@@ -1,24 +1,29 @@
 {
-  "name": "Zombera.Tests.HubTestActions",
-  "rootNamespace": "Zombera.Tests.HubTestActions",
-  "references": [
-    "Zombera.World.City.Editor",
-    "UnityEngine.TestRunner",
-    "UnityEditor.TestRunner"
-  ],
-  "includePlatforms": [
-    "Editor"
-  ],
-  "excludePlatforms": [],
-  "allowUnsafeCode": false,
-  "overrideReferences": true,
-  "precompiledReferences": [
-    "nunit.framework.dll"
-  ],
-  "autoReferenced": false,
-  "defineConstraints": [
-    "UNITY_INCLUDE_TESTS"
-  ],
-  "versionDefines": [],
-  "noEngineReferences": false
+    "name":  "Zombera.Tests.HubTestActions",
+    "rootNamespace":  "Zombera.Tests.HubTestActions",
+    "references":  [
+                       "Zombera.Sim",
+                       "Zombera.World.City.Editor",
+                       "UnityEngine.TestRunner",
+                       "UnityEditor.TestRunner"
+                   ],
+    "includePlatforms":  [
+                             "Editor"
+                         ],
+    "excludePlatforms":  [
+
+                         ],
+    "allowUnsafeCode":  false,
+    "overrideReferences":  true,
+    "precompiledReferences":  [
+                                  "nunit.framework.dll"
+                              ],
+    "autoReferenced":  false,
+    "defineConstraints":  [
+                              "UNITY_INCLUDE_TESTS"
+                          ],
+    "versionDefines":  [
+
+                       ],
+    "noEngineReferences":  false
 }

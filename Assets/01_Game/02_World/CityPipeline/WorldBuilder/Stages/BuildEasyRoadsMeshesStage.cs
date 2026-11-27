@@ -304,12 +304,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             RoadNetworkSettings settings)
         {
             var sampler = new ActiveTerrainHeightSampler();
+            var options = RebuildGroundClampOptions(settings, sampler);
+            options.CityHeightProfiles = cityBuilder.PartialRoadHeightProfiles;
+            if (options.CityHeightProfiles != null)
+                options.JunctionHeight = point => cityBuilder.SamplePartialRoadHeight(
+                    point, sampler.Sample(point), Mathf.Max(0f, settings.roadSurfaceLiftMeters));
             return ProceduralCityRoadBuilder.RebuildAsphalt(
                 cityBuilder.transform,
                 completeRoads,
                 settings,
                 sampler.Sample,
-                RebuildGroundClampOptions(settings, sampler));
+                options);
         }
 
         /// <summary>
@@ -419,6 +424,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
         private static bool ResolveWriteRoadTerrainHeightmaps(WorldBuildContext context)
         {
+            if (PartialCityGrading.HasPartialPad(context?.Artifacts?.CityPads))
+                return true;
+
             var options = context?.Options;
             if (options == null || options.RoadBuildQuality != RoadBuildQualityMode.FastIteration)
                 return true;

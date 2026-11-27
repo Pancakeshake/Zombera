@@ -40,6 +40,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// <summary>Same, for the exit end.</summary>
         public readonly BridgeRampProfile ExitRampProfile;
 
+        /// <summary>Water body the span crosses; River and Lake always get a bridge.</summary>
+        public readonly WorldWaterClass WaterClass;
+
+        /// <summary>Highest water surface the deck solver cleared along the span, or 0 when none resolved.</summary>
+        public readonly float WaterSurfaceWorldY;
+
+        /// <summary>River/lake freeboard the deck must clear above the water surface.</summary>
+        public readonly float FreeboardMeters;
+
+        /// <summary>Worst gap between the deck underside and the water surface along the span.</summary>
+        public readonly float MinimumDeckClearanceMeters;
+
         /// <summary>
         ///     Source-compatible single-height overload. Some offline harnesses still construct a crossing from the
         ///     old <c>deckWorldY</c> field; a LEVEL deck is exactly what that one height meant, so both ends take it.
@@ -74,12 +86,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float entryRampMeters = 0f,
             float exitRampMeters = 0f,
             BridgeRampProfile entryRampProfile = null,
-            BridgeRampProfile exitRampProfile = null)
+            BridgeRampProfile exitRampProfile = null,
+            WorldWaterClass waterClass = WorldWaterClass.None,
+            float waterSurfaceWorldY = 0f,
+            float freeboardMeters = 0f,
+            float minimumDeckClearanceMeters = 0f)
         {
             EntryRampMeters = entryRampMeters;
             ExitRampMeters = exitRampMeters;
             EntryRampProfile = entryRampProfile;
             ExitRampProfile = exitRampProfile;
+            WaterClass = waterClass;
+            WaterSurfaceWorldY = waterSurfaceWorldY;
+            FreeboardMeters = freeboardMeters;
+            MinimumDeckClearanceMeters = minimumDeckClearanceMeters;
             StableId = stableId;
             RoadId = roadId;
             EntryXZ = entryXZ;

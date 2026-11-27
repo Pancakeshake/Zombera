@@ -42,11 +42,12 @@ namespace Zombera.World.Roads
                     id = $"road_{road.id}",
                     startNodeId = startId,
                     endNodeId = endId,
-                    roadType = MapRoadType(road.roadClass),
+                    roadType = MapRoadType(road.isRegionalConnector ? RoadClass.Arterial : road.roadClass),
                     widthMeters = width,
                     laneCount = laneCount,
                     laneWidthMeters = width / laneCount,
-                    supportsSidewalks = settings == null || settings.spawnProceduralSidewalkMeshes,
+                    supportsSidewalks = !road.isDirtTrack && !road.isRegionalConnector &&
+                                        (settings == null || settings.spawnProceduralSidewalkMeshes),
                     sidewalkWidthMeters = settings != null
                         ? settings.proceduralSidewalkWidthMeters
                         : 1.5f,

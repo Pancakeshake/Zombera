@@ -66,12 +66,13 @@ function Test-OrchReviewSuites {
         $psi.RedirectStandardError = $true
         $p = New-Object System.Diagnostics.Process
         $p.StartInfo = $psi
+        $startedAfter = Get-Date
         $null = $p.Start()
         $p.StandardInput.Close()
         $outTask = $p.StandardOutput.ReadToEndAsync()
         $errTask = $p.StandardError.ReadToEndAsync()
         $exited = $p.WaitForExit(180000)
-        if (-not $exited) { Stop-OrchManagerProcessTree $p.Id }
+        if (-not $exited) { Stop-OrchManagerProcessTree $p.Id -StartedAfter $startedAfter }
         $out = ''; $err = ''
         try { if ($outTask.Wait(3000)) { $out = $outTask.Result } } catch { }
         try { if ($errTask.Wait(3000)) { $err = $errTask.Result } } catch { }

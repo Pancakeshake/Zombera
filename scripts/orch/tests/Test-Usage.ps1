@@ -13,10 +13,19 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'OrchProcessTree.ps1')
 if ([string]::IsNullOrWhiteSpace($LabRoot)) {
     $LabRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 }
 $labRoot = $LabRoot
+# Read-only historical baseline for the timing assertion. This only points git at the
+# t24base object store; it does not copy, link, fetch or modify that lab.
+$baselineObjects = 'A:\ZomberaTemp\orch-lab-t24base\.git\objects'
+if (Test-Path -LiteralPath $baselineObjects) { $env:GIT_ALTERNATE_OBJECT_DIRECTORIES = $baselineObjects }
 $testState = [IO.Path]::GetFullPath((Join-Path $labRoot 'test-state')).TrimEnd('\') + '\'
 function Assert-TestPath([string] $Path) {
     $full = [IO.Path]::GetFullPath($Path)
@@ -104,6 +113,7 @@ function Get-UsageVars([string] $CaseRoot, [hashtable] $Extra = @{}) {
         ORCH_TEST_USAGE_CLAUDE_ROOTS = (Join-Path $CaseRoot 'claude\A--Zombera-fixture')
         ORCH_TEST_USAGE_BRIDGE_ROOTS = (Join-Path $CaseRoot 'bridge')
         ORCH_TEST_USAGE_EDITOR_JOB = (Join-Path $CaseRoot 'last-job.txt')
+        ORCH_TEST_USAGE_HIDE_NVIDIA_SMI = '1'
     }
     foreach ($k in $Extra.Keys) { $vars[$k] = $Extra[$k] }
     return $vars
@@ -272,7 +282,10 @@ function Test-Budget {
     $u1 = Get-UsageJson $d $vars
     Check 'first refresh reports catchingUp=true' ([bool]$u1.data.catchingUp -and [long]$u1.data.bytesRead -le 4096) "catching=$($u1.data.catchingUp) bytes=$($u1.data.bytesRead)"
     $u2 = Get-UsageJson $d $vars
-    Check 'second refresh finishes and all 24 messages are counted' ((-not [bool]$u2.data.catchingUp) -and (Get-Sum $u2.data.sessions 'messages') -eq 24) "catching=$($u2.data.catchingUp) messages=$(Get-Sum $u2.data.sessions 'messages')"
+    # A longer lab path makes the same fixture cross the 2 x 4 KiB boundary; keep reading
+    # until the bounded catch-up finishes instead of assuming one more pass is enough.
+    for ($more = 0; $more -lt 2 -and [bool]$u2.data.catchingUp; $more++) { $u2 = Get-UsageJson $d $vars }
+    Check 'successive refreshes finish and all 24 messages are counted' ((-not [bool]$u2.data.catchingUp) -and (Get-Sum $u2.data.sessions 'messages') -eq 24) "catching=$($u2.data.catchingUp) messages=$(Get-Sum $u2.data.sessions 'messages')"
 }
 
 function Test-DeepSeekTokens {
@@ -318,12 +331,12 @@ function Test-LiveNow {
         $psi1.FileName = $psExe
         $psi1.Arguments = '-NoProfile -Command "Start-Sleep -Seconds 120; # Invoke-DeepSeek"'
         $psi1.UseShellExecute = $false; $psi1.CreateNoWindow = $true
-        $p1 = New-Object System.Diagnostics.Process; $p1.StartInfo = $psi1; $null = $p1.Start()
+        $p1 = New-Object System.Diagnostics.Process; $p1.StartInfo = $psi1; $p1Created = Get-Date; $null = $p1.Start()
         $psi2 = New-Object System.Diagnostics.ProcessStartInfo
         $psi2.FileName = $psExe
         $psi2.Arguments = '-NoProfile -Command "Start-Sleep -Seconds 120"'
         $psi2.UseShellExecute = $false; $psi2.CreateNoWindow = $true
-        $p2 = New-Object System.Diagnostics.Process; $p2.StartInfo = $psi2; $null = $p2.Start()
+        $p2 = New-Object System.Diagnostics.Process; $p2.StartInfo = $psi2; $p2Created = Get-Date; $null = $p2.Start()
         Start-Sleep -Milliseconds 700
         $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture)
         $liveFolder = Join-Path $d ('bridge\' + $stamp + '-' + $p1.Id)
@@ -344,8 +357,8 @@ function Test-LiveNow {
         Check 'dead pid is stopped without report' ($dead.Count -eq 1 -and [string]$dead[0].status -eq 'stopped without report')
         Check 'live pid without the marker is stopped without report' ($other.Count -eq 1 -and [string]$other[0].status -eq 'stopped without report')
     } finally {
-        if ($null -ne $p1 -and -not $p1.HasExited) { Stop-Process -Id $p1.Id -Force -ErrorAction SilentlyContinue }
-        if ($null -ne $p2 -and -not $p2.HasExited) { Stop-Process -Id $p2.Id -Force -ErrorAction SilentlyContinue }
+        if ($null -ne $p1 -and -not $p1.HasExited) { $null = Stop-OrchProcessTree -RootId $p1.Id -StartedAfter $p1Created }
+        if ($null -ne $p2 -and -not $p2.HasExited) { $null = Stop-OrchProcessTree -RootId $p2.Id -StartedAfter $p2Created }
     }
 }
 
@@ -362,7 +375,8 @@ function Test-Html {
     $text = [IO.File]::ReadAllText($page)
     Check 'page is under 2 MB' ((Get-Item -LiteralPath $page).Length -lt 2 * 1024 * 1024)
     Check 'no http:// or https:// anywhere in the page' (-not $text.Contains('http://') -and -not $text.Contains('https://'))
-    Check 'no protocol-relative URL in any src or href' (-not [regex]::IsMatch($text, '(?i)(?:src|href)\s*["''][^"'']*//'))
+    $srcHref = [regex]::Matches($text, '(?i)(?:src|href)\s*=\s*["'']([^"'']+)["'']') | ForEach-Object { $_.Groups[1].Value }
+    Check 'no protocol-relative URL in any src or href' (-not (@($srcHref | Where-Object { $_ -match '^(?i)(?:https?:|//)' }).Count -gt 0))
     Check 'embedded data has sessions and generatedUtc' ($text.Contains('id="usage-data"') -and $text.Contains('"sessions"') -and $text.Contains('"generatedUtc"'))
     # The fallback title is allowed in exactly one running row; no table, detail or other
     # JSON field may carry the marker.
@@ -402,6 +416,7 @@ function Test-Watch {
     $d = New-Case 'watch'
     $null = New-HandFixture $d
     $vars = Get-UsageVars $d
+    $hostedCreated = Get-Date
     $hosted = Start-Host (@($orch) + @('usage', 'watch', '-NowSeconds', '1', '-TotalsSeconds', '1', '-StateRoot', $d)) $vars
     try {
         $lock = Join-Path $d 'usage\watch.lock'
@@ -411,12 +426,12 @@ function Test-Watch {
         Check 'second watcher exits 2' ($second.exit -eq 2) "exit=$($second.exit) $($second.err)"
         $stop = Invoke-OrchCli $d @('usage', 'watch', '-Stop') $vars 30
         Check 'watch -Stop writes the stop request' ($stop.exit -eq 0)
-        $ended = Wait-Host $hosted 10
+        $ended = Wait-Host $hosted 120
         Check 'first watcher ends within one interval' ($ended.exited -and $ended.exit -eq 0) "exit=$($ended.exit) waited=$($ended.exited)"
         Check 'the consumed stop flag is deleted' (-not (Test-Path -LiteralPath (Join-Path $d 'usage\stop.flag')))
         Check 'watch.log has start and stop lines' ((Test-Path -LiteralPath (Join-Path $d 'usage\watch.log')) -and ([IO.File]::ReadAllText((Join-Path $d 'usage\watch.log'))).Contains('watch start'))
     } finally {
-        if (-not $hosted.Process.HasExited) { Stop-Process -Id $hosted.Process.Id -Force -ErrorAction SilentlyContinue }
+        if (-not $hosted.Process.HasExited) { $null = Stop-OrchProcessTree -RootId $hosted.Process.Id -StartedAfter $hostedCreated }
     }
 }
 

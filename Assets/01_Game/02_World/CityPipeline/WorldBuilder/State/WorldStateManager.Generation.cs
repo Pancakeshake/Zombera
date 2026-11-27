@@ -24,7 +24,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
                 return true;
             }
 
-            var candidate = WorldStateCloner.Clone(_state);
+            var candidate = WorldStateCloner.Clone(_state, copyRegionalLayout: false);
             var scope = BuildBatchScope(candidate, batch);
             ApplyTerrainRecords(candidate, batch.TerrainRecords, changes);
             ReplaceGeneratedDomains(candidate, batch, scope, changes);
@@ -48,6 +48,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
             ReplaceLots(candidate, batch.Lots, scope, changes);
             ReplaceBuildings(candidate, batch.Buildings, scope, changes);
             ReplacePois(candidate, batch.Pois, scope, changes);
+            if (batch.RegionalLayout != null)
+                candidate.regionalLayout = batch.RegionalLayout;
             ReplaceTerrainModifications(candidate, batch.TerrainModifications, scope, changes);
             AppendEvents(candidate, batch.Events, changes);
         }

@@ -66,7 +66,7 @@ namespace Zombera.Inventory
                 var pickup = overlapCollider.GetComponent<ItemPickup>();
                 if (pickup == null) pickup = overlapCollider.GetComponentInParent<ItemPickup>();
 
-                if (pickup == null || !pickup.isActiveAndEnabled) continue;
+                if (pickup == null || !pickup.CanPickup) continue;
 
                 var sqDist = (pickup.transform.position - transform.position).sqrMagnitude;
                 if (sqDist >= nearestSqDist) continue;

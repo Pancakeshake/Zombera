@@ -256,7 +256,7 @@ namespace Zombera.Editor
                 if (pad == null)
                     continue;
 
-                var water = CityPadCoreUtility.MaxWaterSurfaceWorldY(artifacts.Landforms, artifacts.Hydrology, pad);
+                var water = HighestWaterOverPlateau(artifacts, pad); // R23 removed CityPadCoreUtility.MaxWaterSurfaceWorldY
                 if (float.IsNegativeInfinity(water))
                     continue;
 
@@ -568,13 +568,9 @@ namespace Zombera.Editor
             }
 
             var before = (float[])field.WorldHeights.Clone();
-            CityPadCoreUtility.StampCoresWithBlendRepaired(
-                field,
-                pads,
-                profile.Landforms,
-                artifacts.Hydrology,
-                profile.Hydrology.SeaLevelWorldY,
-                clearance);
+            // R42 replaced the core stamp + repair with ApplyCityPadsStage's partial-grading blend; re-run that.
+            PartialCityGrading.ConfigureAndBlend(field, artifacts.Sites.CitySites, pads,
+                profile.RoadNetworkSettings, artifacts.Hydrology, profile.Landforms?.CityPadHeightCut ?? false);
 
             var changed = 0;
             var worst = 0f;

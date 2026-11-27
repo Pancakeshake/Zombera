@@ -12,4 +12,30 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0271b17f58e8c4941aa7ba492a6d84c7, type: 3}
   m_Name: TrafficVehicleCatalog
   m_EditorClassIdentifier: Zombera.World::Zombera.World.Traffic.TrafficVehicleCatalog
-  _policeCarPrefab: {fileID: 7800364092365959322, guid: 19a74e6c61f89a14e8e127cfae41bc5f, type: 3}
+  _policeCarPrefab: {fileID: 8831248660990418975, guid: 511ccaf03cc116645b9cd1314f53feb6, type: 3}
+  _militaryVehiclePrefabs:
+  - {fileID: 3669529756559170383, guid: e6cbb8e4b49e2a1439ab79fb277d31ae, type: 3}
+  - {fileID: 5260429572526708359, guid: d0042f32e3a17ac41afcbc6d397ffc05, type: 3}
+  - {fileID: 5461669715257264331, guid: 19678a21c7ac0aa43a38a8bdc5a033bb, type: 3}
+  - {fileID: 1061682345504462763, guid: f2b9aafb48e04d64bb7c1d5aac1aab01, type: 3}
+  - {fileID: 3179700145152558082, guid: 5823763f422a64041907fdf5e42911b8, type: 3}
+  - {fileID: 5536235686463436569, guid: 0113bbe2f40fc45479f36ffcd0d8703b, type: 3}
+  - {fileID: 704038207501495236, guid: 794dba0fc76e2634b87ba3083e14eb46, type: 3}
+  - {fileID: 7353074937490878659, guid: d336a5b645f6ef7448a2803ddfab8537, type: 3}
+  - {fileID: 4067284874011132708, guid: 02488b66ef182ae49a58d6ade39404ff, type: 3}
+  - {fileID: 2059669225778308530, guid: 9ae843a33d71c4c41b819a9672353f71, type: 3}
+  - {fileID: 5601738363629718184, guid: 2d85ab234097e5444900ac147968a189, type: 3}
+  - {fileID: 6778632426839910988, guid: fe064bbf0fe01a34186c60d7eae77b46, type: 3}
+  - {fileID: 5530330956242971264, guid: e6e7db020df23db4e96d136fa827c258, type: 3}
+  - {fileID: 7689018967026436118, guid: 8dff527930773f142bb5e24a5f1cd347, type: 3}
+  - {fileID: 4921165699077281226, guid: 921762759d8d14f47a545fb11c7c00eb, type: 3}
+  - {fileID: 2708955150226960570, guid: f943ba23298d09b42907c6bc317cd6c7, type: 3}
+  - {fileID: 600055834021034593, guid: 7cb3778d8511f644dad1645f1b813ede, type: 3}
+  - {fileID: 8313734274379814814, guid: 5b2e2c551609778498e9e5d23b4ba563, type: 3}
+  - {fileID: 3708708544076361953, guid: 61e9de69683e0b0469d1d7955986918a, type: 3}
+  - {fileID: 5424391098576200971, guid: cbb3fe88e5cdb934a93bf8941c47c417, type: 3}
+  - {fileID: 3765062751917828095, guid: a6593dd17b0d5cb4083832acbe4fc67e, type: 3}
+  - {fileID: 465481595606817441, guid: 1447d7399289b1f4596d3913e84fcd84, type: 3}
+  - {fileID: 2489302870846964731, guid: 119d807e839c82c42bdeeca2821b1cef, type: 3}
+  - {fileID: 1287474643333802221, guid: bb815dfc2703e1440b4a781477dc8174, type: 3}
+  - {fileID: 6161275895160285784, guid: 3334de864fcfdb04a86ee36b0d476429, type: 3}

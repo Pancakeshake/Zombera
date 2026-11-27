@@ -54,7 +54,8 @@ namespace Zombera.World.City
         private static List<PieceInfo> ResolvePieces(
             IReadOnlyList<CityAssembledBuildingCatalogEntry> candidates,
             float? requiredCross = null,
-            bool ignoreCrossCap = false)
+            bool ignoreCrossCap = false,
+            bool measurePrefabs = true)
         {
             var pieces = new List<PieceInfo>(candidates?.Count ?? 0);
             if (candidates == null)
@@ -63,23 +64,14 @@ namespace Zombera.World.City
             for (var i = 0; i < candidates.Count; i++)
             {
                 var entry = candidates[i];
-                if (entry?.prefab == null)
+                if (entry == null || (measurePrefabs && entry.prefab == null))
                     continue;
 
-                var w = entry.ResolvePlacementWidth(false);
-                var d = entry.ResolvePlacementDepth(false);
-                if (CityBuildingPrefabFootprintUtility.TryMeasureFootprint(entry.prefab, out var measured) &&
-                    measured.IsValid)
-                {
-                    w = measured.WidthMeters;
-                    d = measured.DepthMeters;
-                }
-
+                PieceFootprint(entry, measurePrefabs, out var w, out var d);
                 if (w < 0.5f || d < 0.5f)
                     continue;
 
-                var doorYaw = entry.doorYawResolved ? entry.doorYawOffsetDegrees : entry.yawOffsetDegrees;
-                var door = CityBuildingRoadFacingUtility.GetDoorYawOffset(entry.prefab, doorYaw);
+                var door = PieceDoorYaw(entry, measurePrefabs);
                 var normalized = ((door % 360f) + 360f) % 360f;
                 var swapped = Mathf.Abs(normalized - 90f) < 0.1f || Mathf.Abs(normalized - 270f) < 0.1f;
 
@@ -102,6 +94,26 @@ namespace Zombera.World.City
             }
 
             return pieces;
+        }
+
+        private static void PieceFootprint(CityAssembledBuildingCatalogEntry entry, bool measurePrefabs,
+            out float w, out float d)
+        {
+            w = entry.ResolvePlacementWidth(false);
+            d = entry.ResolvePlacementDepth(false);
+            if (measurePrefabs &&
+                CityBuildingPrefabFootprintUtility.TryMeasureFootprint(entry.prefab, out var measured) &&
+                measured.IsValid)
+            {
+                w = measured.WidthMeters;
+                d = measured.DepthMeters;
+            }
+        }
+
+        private static float PieceDoorYaw(CityAssembledBuildingCatalogEntry entry, bool measurePrefabs)
+        {
+            var doorYaw = entry.doorYawResolved ? entry.doorYawOffsetDegrees : entry.yawOffsetDegrees;
+            return measurePrefabs ? CityBuildingRoadFacingUtility.GetDoorYawOffset(entry.prefab, doorYaw) : doorYaw;
         }
 
         /// <summary>

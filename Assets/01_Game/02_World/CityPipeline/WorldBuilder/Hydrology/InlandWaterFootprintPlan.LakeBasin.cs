@@ -93,7 +93,47 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 lowered += CarveOneLakeBowl(plan, field, lake, depth, profile);
             }
 
+            // The raster can publish lake cells a ring never covered; those keep the old, much
+            // deeper ground and read as water perched over a dry drop. Only a ring's own interior
+            // is a lake once rings are the authority.
+            ClearLakeCellsOutsideRings(plan, field);
             return lowered;
+        }
+
+        private static void ClearLakeCellsOutsideRings(HydrologyPlan plan, LandformField field)
+        {
+            if (plan?.WaterClass == null || plan.Lakes == null || field == null)
+                return;
+            var anyRing = false;
+            for (var l = 0; l < plan.Lakes.Length; l++)
+                if (plan.Lakes[l]?.OutlineXZ != null && plan.Lakes[l].OutlineXZ.Length >= 3)
+                    anyRing = true;
+            if (!anyRing)
+                return;
+
+            var width = Mathf.Min(plan.Width, field.Width);
+            var height = Mathf.Min(plan.Height, field.Height);
+            for (var z = 0; z < height; z++)
+            for (var x = 0; x < width; x++)
+            {
+                var index = z * plan.Width + x;
+                if (index < 0 || index >= plan.WaterClass.Length ||
+                    plan.WaterClass[index] != WorldWaterClass.Lake)
+                    continue;
+                var centre = field.CellCenterXZ(x, z);
+                var inside = false;
+                for (var l = 0; l < plan.Lakes.Length && !inside; l++)
+                {
+                    var ring = plan.Lakes[l]?.OutlineXZ;
+                    if (ring != null && ring.Length >= 3)
+                        inside = IsInsideRing(ring, centre);
+                }
+
+                if (inside)
+                    continue;
+                plan.WaterClass[index] = WorldWaterClass.None;
+                plan.DepthMeters[index] = 0f;
+            }
         }
 
         /// <summary>
@@ -194,8 +234,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
 
                 var d = edgeDistance[c];
+                // A centre exactly ON the ring straddles the outline: read it as half a cell INSIDE the bowl.
+                // Left at d = 0 it fell in the concealed band and was raised into a dry strip inside the drawn
+                // waterline; as half a cell it is dug just below the surface the author drew.
+                var bowlDistance = d <= LakeRingBoundaryEpsilonMeters ? field.CellSize * 0.5f : d;
                 float target;
-                if (d <= inset)
+                if (bowlDistance <= inset)
                 {
                     // Dry band. Raised, so this is a `max` below rather than the `min` the bowl uses.
                     //
@@ -211,19 +255,54 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 }
 
-                var t = Mathf.Clamp01((d - inset) / bowlSpan);
+                var t = Mathf.Clamp01((bowlDistance - inset) / bowlSpan);
                 var bowl = 1f - (1f - t) * (1f - t);
                 target = surface - depth * bowl;
-                if (field.WorldHeights[index] <= target)
+                // The ring is the lake, so the bed follows the bowl profile even when the natural
+                // ground is a much deeper valley. Leaving that valley floor in place makes the water
+                // a perched sheet with a hundred-metre dry drop at its edge.
+                if (Mathf.Abs(field.WorldHeights[index] - target) < 0.01f)
                     continue;
-
+                if (field.WorldHeights[index] > target)
+                    lowered++;
                 field.WorldHeights[index] = target;
-                lowered++;
             }
 
-            RaiseLakeRim(field, lake, profile, ring, x0, x1, z0, z1);
-            GuardLakeRing(field, lake, profile, ring);
+            RaiseLakeRim(field, lake, profile, ring, x0, x1, z0, z1, plan);
+            GuardLakeRing(field, lake, profile, ring, plan);
+            // The rim guard raises cells the outline crosses. A cell left above its own water is dry land.
+            ClearDryLakeClaims(plan, field);
             return lowered;
+        }
+
+        /// <summary>
+        ///     Unclaims every lake cell whose ground now stands above its own water surface. The concealed shore
+        ///     band and any later bank/coast write raise cells on purpose; a raised cell is dry, so it must not be
+        ///     classified or painted as water.
+        /// </summary>
+        /// <returns>The number of cells unclaimed.</returns>
+        public static int ClearDryLakeClaims(HydrologyPlan plan, LandformField field)
+        {
+            if (plan?.WaterClass == null || plan.SurfaceWorldY == null || field?.WorldHeights == null)
+                return 0;
+
+            var count = Mathf.Min(plan.WaterClass.Length, field.WorldHeights.Length);
+            var cleared = 0;
+            for (var i = 0; i < count; i++)
+            {
+                if (plan.WaterClass[i] != WorldWaterClass.Lake)
+                    continue;
+                // A claimed lake cell must be dug below its own surface; the concealed shore band
+                // sits at the surface and is dry ground, not water.
+                if (field.WorldHeights[i] < plan.SurfaceWorldY[i] - 0.01f)
+                    continue;
+
+                plan.WaterClass[i] = WorldWaterClass.None;
+                plan.DepthMeters[i] = 0f;
+                cleared++;
+            }
+
+            return cleared;
         }
 
         /// <summary>
@@ -252,7 +331,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     </para>
         /// </remarks>
         private static void GuardLakeRing(
-            LandformField field, LakeRecord lake, HydrologyProfile profile, Vector2[] ring)
+            LandformField field, LakeRecord lake, HydrologyProfile profile, Vector2[] ring, HydrologyPlan plan)
         {
             if (ring == null || ring.Length < 3)
                 return;
@@ -283,6 +362,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         var index = field.Index(x, z);
                         if (index < 0 || index >= field.WorldHeights.Length)
                             continue;
+                        // A cell inside the ring is the basin, not its shore. Raising it stands a dry
+                        // plateau at surface + freeboard across roughly a cell of every shoreline, which
+                        // after ClearDryLakeClaims is water the lake's own basin no longer has. The
+                        // outer half of the 3x3 still seals the bilinear kernel the rim reads.
+                        if (IsInsideRing(ring, field.CellCenterXZ(x, z)))
+                            continue;
                         if (field.WorldHeights[index] >= raiseTo)
                             continue;
 
@@ -310,7 +395,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// </remarks>
         private static void RaiseLakeRim(
             LandformField field, LakeRecord lake, HydrologyProfile profile,
-            Vector2[] ring, int x0, int x1, int z0, int z1)
+            Vector2[] ring, int x0, int x1, int z0, int z1, HydrologyPlan plan)
         {
             // AT LEAST TWO CELLS, even when the tuning's reach is narrower. The rim is what stops the lake reading as
             // a sheet floating over the terrain, and a band narrower than one cell cannot be relied on: the cell a
@@ -346,6 +431,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     var index = field.Index(x, z);
                     if (index < 0 || index >= field.WorldHeights.Length)
                         continue;
+                    // A cell the water solve classified as this lake is water, not a rim. The rim exists
+                    // to contain the drawn edge, and lifting the bed to it is a dry plateau in the lake.
+                    if (IsLakeBed(plan, x, z))
+                        continue;
                     if (field.WorldHeights[index] >= raiseTo)
                         continue;
 
@@ -354,9 +443,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
         }
 
-        /// <summary>Even-odd containment against the closed ring. The single definition of "inside this lake".</summary>
+        private static bool IsLakeBed(HydrologyPlan plan, int x, int z)
+        {
+            if (plan?.WaterClass == null || x < 0 || z < 0 || x >= plan.Width || z >= plan.Height)
+                return false;
+            return plan.WaterClass[plan.Index(x, z)] == WorldWaterClass.Lake;
+        }
+
+        /// <summary>
+        ///     Even-odd containment against the closed ring, BOUNDARY INCLUDED. The single definition of
+        ///     "inside this lake".
+        /// </summary>
         private static bool IsInsideRing(Vector2[] ring, Vector2 point)
         {
+            // The even-odd test below reads the upper and right edges as outside, so a cell centre exactly on
+            // the drawn outline lost the boundary shell of the carve. The outline is the waterline the author
+            // drew, so a point on it is inside.
+            if (DistanceToRing(ring, point) <= LakeRingBoundaryEpsilonMeters)
+                return true;
+
             var inside = false;
             for (int i = 0, j = ring.Length - 1; i < ring.Length; j = i++)
             {
@@ -369,6 +474,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             return inside;
         }
+
+        /// <summary>Distance under which a point counts as ON the ring, in metres.</summary>
+        private const float LakeRingBoundaryEpsilonMeters = 1e-3f;
 
         /// <summary>Shortest distance from a point to the closed ring, in the XZ plane.</summary>
         private static float DistanceToRing(Vector2[] ring, Vector2 point)

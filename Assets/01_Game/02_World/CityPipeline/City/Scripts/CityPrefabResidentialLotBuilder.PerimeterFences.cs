@@ -102,7 +102,7 @@ namespace Zombera.World.City
             var pieceLength = ResolveFencePieceLength(choice.Prefab);
 
             var pieces = PlacePathFence(path, streetscape.districtEntranceWidthMeters,
-                                        pieceLength, choice, fenceRoot, groundY, placedEdges, placementGrid);
+                                        pieceLength, choice, fenceRoot, groundY, placedEdges, placementGrid, config.IntersectsBusReservation);
 
             piecesPlaced += pieces;
             return pieces > 0 ? 1 : 0;
@@ -243,7 +243,7 @@ namespace Zombera.World.City
         private static int PlacePathFence(
             List<Vector2> path, float entranceWidth, float pieceLength,
             FenceChoice choice, Transform parent, float groundY, HashSet<string> placedEdges,
-            StreetPlacementGrid placementGrid = null)
+            StreetPlacementGrid placementGrid, System.Func<Rect, bool> reserved)
         {
             var lengths = PerimeterEdgeLengthScratch;
             var total = MeasureEdges(path, lengths);
@@ -288,6 +288,7 @@ namespace Zombera.World.City
                 if (IsSkippedModule(skips, i)) continue;
                 if (!TrySamplePath(path, lengths, arcs[i], out var from, out _)) continue;
                 if (!TrySamplePath(path, lengths, arcs[i + 1], out var to, out _)) continue;
+                if (FenceOverlapsBusReservation(reserved, from, to)) continue;
 
                 var chord = to - from;
                 var chordLength = chord.magnitude;
@@ -317,12 +318,12 @@ namespace Zombera.World.City
             for (var s = 0; s < skips.Count; s += 2)
             {
                 var stopIndex = Mathf.Min(skips[s + 1] + 1, arcs.Count - 1);
-                pieces += PlaceOpeningColumn(path, lengths, arcs[skips[s]], groundY, choice, parent);
-                pieces += PlaceOpeningColumn(path, lengths, arcs[stopIndex], groundY, choice, parent);
+                pieces += PlaceOpeningColumn(path, lengths, arcs[skips[s]], groundY, choice, parent, reserved);
+                pieces += PlaceOpeningColumn(path, lengths, arcs[stopIndex], groundY, choice, parent, reserved);
             }
 
             // A column at every genuine corner, the way a rectangular block has always had one.
-            pieces += PlaceCornerColumns(path, lengths, groundY, choice, parent);
+            pieces += PlaceCornerColumns(path, lengths, groundY, choice, parent, reserved);
 
             // The de-dupe set is keyed on the shape, so re-running the pass does not stack a
             // second fence on the first. One key for the whole ring is enough here: a district
@@ -455,10 +456,11 @@ namespace Zombera.World.City
 
         private static int PlaceOpeningColumn(
             List<Vector2> path, List<float> lengths, float arc, float groundY,
-            FenceChoice choice, Transform parent)
+            FenceChoice choice, Transform parent, System.Func<Rect, bool> reserved)
         {
             if (choice.EndPost == null) return 0;
             if (!TrySamplePath(path, lengths, arc, out var point, out var tangent)) return 0;
+            if (FenceOverlapsBusReservation(reserved, point, point)) return 0;
 
             return PlaceRunEndPost(choice, parent, new Vector3(point.x, groundY, point.y),
                                    TangentRotation(tangent));
@@ -470,7 +472,7 @@ namespace Zombera.World.City
         /// </summary>
         private static int PlaceCornerColumns(
             List<Vector2> path, List<float> lengths, float groundY,
-            FenceChoice choice, Transform parent)
+            FenceChoice choice, Transform parent, System.Func<Rect, bool> reserved)
         {
             if (choice.EndPost == null || path.Count < 4) return 0;
 
@@ -480,6 +482,7 @@ namespace Zombera.World.City
             // path is closed (last == first), so vertex i sits between edge i-1 and edge i.
             for (var i = 1; i < path.Count - 1; i++)
             {
+                if (FenceOverlapsBusReservation(reserved, path[i], path[i])) continue;
                 var incoming = (path[i] - path[i - 1]).normalized;
                 var outgoing = (path[i + 1] - path[i]).normalized;
                 if (Vector2.Dot(incoming, outgoing) > cosLimit) continue;

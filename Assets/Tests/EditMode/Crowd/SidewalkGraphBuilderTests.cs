@@ -1,6 +1,8 @@
 using NUnit.Framework;
 using UnityEngine;
+using Zombera.World.City;
 using Zombera.World.Crowd;
+using Zombera.World.Roads;
 
 namespace Zombera.Tests.Crowd
 {
@@ -81,6 +83,44 @@ namespace Zombera.Tests.Crowd
             Assert.AreEqual(8, graph.PathCount);
             Assert.AreEqual(8, CountLinkedJunctionEnds(graph));
             Assert.AreEqual(8, CountReachablePaths(graph));
+        }
+
+        [Test]
+        public void CrowdWidthFollowsProceduralBandCentreNotNativeSidewalk()
+        {
+            var settings = ScriptableObject.CreateInstance<RoadNetworkSettings>();
+            try
+            {
+                settings.spawnProceduralSidewalkMeshes = true;
+                settings.sidewalkWidthMeters = 5f;
+                settings.kerbWidthMeters = 0.4f;
+                settings.proceduralSidewalkWidthMeters = 2f;
+                settings.proceduralSidewalkExtraWidthMeters = 0.1f;
+
+                // Band margin = 2.4 m, grown 0.1 m toward the road: the exact centre is
+                // (2.4 - 0.1) / 2 = 1.15 m, so the graph width is 2.3 m.
+                Assert.AreEqual(2.3f, CityMathBlockLayoutGenerator.ResolveCrowdSidewalkWidthMeters(settings),
+                    Epsilon);
+                Assert.AreEqual(
+                    CityMathBlockLayoutGenerator.ResolveDistrictBlockInsetMeters(settings)
+                    - settings.ResolveCarriagewayHalfWidthMeters()
+                    - settings.proceduralSidewalkExtraWidthMeters,
+                    CityMathBlockLayoutGenerator.ResolveCrowdSidewalkWidthMeters(settings), Epsilon);
+
+                var graph = SidewalkGraphBuilder.Build(
+                    new[] { CrowdTestData.StraightRoad(1, 8f, 20f) },
+                    CityMathBlockLayoutGenerator.ResolveCrowdSidewalkWidthMeters(settings), 10f);
+                var positive = RequirePath(graph, 1, 1);
+                Assert.AreEqual(5.15f, positive.Points[0].y, Epsilon);
+
+                settings.spawnProceduralSidewalkMeshes = false;
+                Assert.AreEqual(5f, CityMathBlockLayoutGenerator.ResolveCrowdSidewalkWidthMeters(settings),
+                    Epsilon);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(settings);
+            }
         }
 
         private static int CountLinkedJunctionEnds(SidewalkGraph graph)

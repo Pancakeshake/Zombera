@@ -139,7 +139,11 @@ namespace Zombera.World.Roads
                 ? new AsphaltInfrastructureSkipSampler(ctx.Road.id, roadBounds, lateralSlop)
                 : null;
             var parts = SplitExcludingInfrastructureSpans(polyline, infrastructure, lateralSlop);
+            var surfaceLift = Mathf.Max(0f, ctx.Settings.roadSurfaceLiftMeters);
             var terrainHeight = ctx.ResolveHeight;
+            if (ctx.Options.CityHeightProfiles != null &&
+                ctx.Options.CityHeightProfiles.TryGetValue(ctx.Road.id, out var profile))
+                terrainHeight = point => profile.SampleHeightAlongPath(point) - surfaceLift;
             Func<Vector2, float> roadBedHeight = terrainHeight;
             if (infrastructure != null && infrastructure.HasTunnels)
             {
@@ -150,7 +154,6 @@ namespace Zombera.World.Roads
                     approach);
             }
 
-            var surfaceLift = Mathf.Max(0f, ctx.Settings.roadSurfaceLiftMeters);
             var sampledRoadBed = roadBedHeight;
             Func<Vector2, float> liftedSurface = surfaceLift > 0f
                 ? p => sampledRoadBed(p) + surfaceLift
@@ -263,11 +266,12 @@ namespace Zombera.World.Roads
             var uvTile = Mathf.Max(0.25f, ctx.Settings.roadUvWorldUnitsPerTile);
             var ground = ctx.Options.GroundHeight;
             var clearance = ctx.Options.GroundClearanceMeters;
+            var designed = ctx.Options.CityHeightProfiles?.ContainsKey(ctx.Road.id) == true;
             return resolveWidth != null
                 ? RoadMeshBuilder.BuildVariableWidthStripMeshWithHeightSampler(
                     points, resolveWidth, resolveHeight, uvTile)
                 : RoadMeshBuilder.BuildStripMeshWithHeightSampler(
-                    points, ctx.Width, resolveHeight, uvTile, ground, clearance);
+                    points, ctx.Width, resolveHeight, uvTile, ground, clearance, levelCrossSections: designed);
         }
 
         private static void EmitAsphaltStrip(in AsphaltStripContext ctx, string objectName, Mesh mesh)

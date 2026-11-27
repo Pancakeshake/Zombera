@@ -1,5 +1,9 @@
+if (-not (Test-Path function:Get-OrchJobsRootPath) -and (Test-Path (Join-Path $PSScriptRoot 'OrchLabPaths.ps1'))) { . (Join-Path $PSScriptRoot 'OrchLabPaths.ps1') }
 # OrchManager.ps1 - the router tick: packet, resumed session, parsed whitelist, shadow.
 # Windows PowerShell 5.1 only. This file never trusts model text as a command.
+
+if (-not (Test-Path function:Invoke-OrchRouterFleetTick)) { . (Join-Path $PSScriptRoot 'OrchRouterFleet.ps1') }
+if (-not (Test-Path function:Stop-OrchProcessTree)) { . (Join-Path $PSScriptRoot 'OrchProcessTree.ps1') }
 
 function Add-OrchManagerEvent {
     param([string] $Root, [string] $Command, [hashtable] $Fields, [string] $Actor = 'orchestrator')
@@ -13,19 +17,8 @@ function Add-OrchManagerEvent {
 }
 
 function Stop-OrchManagerProcessTree {
-    param([int] $RootId)
-    if ($RootId -le 0 -or $RootId -eq $PID) { return }
-    $all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
-    $chain = New-Object System.Collections.ArrayList
-    $queue = New-Object System.Collections.Queue
-    $queue.Enqueue($RootId)
-    while ($queue.Count -gt 0) {
-        $id = [int]$queue.Dequeue()
-        [void]$chain.Add($id)
-        foreach ($p in $all) { if ([int]$p.ParentProcessId -eq $id) { $queue.Enqueue([int]$p.ProcessId) } }
-    }
-    $chain.Reverse()
-    foreach ($id in $chain) { try { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } catch { } }
+    param([int] $RootId, [datetime] $StartedAfter = [datetime]::MinValue)
+    return @(Stop-OrchProcessTree -RootId $RootId -StartedAfter $StartedAfter)
 }
 
 function Invoke-OrchManagerSession {
@@ -34,14 +27,20 @@ function Invoke-OrchManagerSession {
     if ($null -eq $session -or [string]::IsNullOrWhiteSpace([string]$session.sessionId)) {
         return [pscustomobject]@{ ok = $false; error = "no $Address session.json"; record = $null; exit = -1 }
     }
+    $lab = [string]$session.labRoot
+    # Never fall back to -Live: an unguarded manager writes into the state root (inside the
+    # protected A:\Zombera repo) and resumes the dsh session from the wrong workspace.
+    if ([string]::IsNullOrWhiteSpace($lab)) {
+        return [pscustomobject]@{ ok = $false; error = "no labRoot in $Address session.json; run orch manager seed"; record = $null; exit = -1 }
+    }
+    if (-not [IO.Directory]::Exists($lab)) {
+        return [pscustomobject]@{ ok = $false; error = "session labRoot does not exist: $lab"; record = $null; exit = -1 }
+    }
     $bridge = Join-Path (Split-Path $PSScriptRoot -Parent) 'agents\Invoke-DeepSeek.ps1'
     $args = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $bridge, '-TaskFile', $TaskFile,
-        '-SessionId', [string]$session.sessionId, '-StateRoot', $Root, '-ResultJson', '-MaxFinalChars', '20000')
-    $lab = [string]$session.labRoot
-    if (-not [string]::IsNullOrWhiteSpace($lab) -and [IO.Directory]::Exists($lab)) {
-        $args += @('-LabRoot', $lab)
-        if (-not [string]::IsNullOrWhiteSpace([string]$session.workDir)) { $args += @('-WorkDir', [string]$session.workDir) }
-    } else { $args += '-Live' }
+        '-SessionId', [string]$session.sessionId, '-Address', $Address, '-StateRoot', $Root,
+        '-ResultJson', '-MaxFinalChars', '20000', '-LabRoot', $lab)
+    if (-not [string]::IsNullOrWhiteSpace([string]$session.workDir)) { $args += @('-WorkDir', [string]$session.workDir) }
     if ([string]::IsNullOrWhiteSpace($DshEntry)) { $DshEntry = $env:ORCH_MANAGER_DSH_ENTRY }
     if ([string]::IsNullOrWhiteSpace($DshEntry)) { $DshEntry = $env:ORCH_MAIL_DSH_ENTRY }
     if (-not [string]::IsNullOrWhiteSpace($DshEntry)) { $args += @('-DshEntry', $DshEntry) }
@@ -56,13 +55,14 @@ function Invoke-OrchManagerSession {
     $psi.RedirectStandardError = $true
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
+    $startedAfter = Get-Date
     $null = $p.Start()
     $p.StandardInput.Close()
     $outTask = $p.StandardOutput.ReadToEndAsync()
     $errTask = $p.StandardError.ReadToEndAsync()
     $exited = $p.WaitForExit(1800000)
     if (-not $exited) {
-        Stop-OrchManagerProcessTree $p.Id
+        Stop-OrchManagerProcessTree $p.Id -StartedAfter $startedAfter
         try { $null = $p.WaitForExit(5000) } catch { }
     }
     $out = ''; $err = ''
@@ -123,7 +123,7 @@ function Write-OrchManagerShadow {
 }
 
 function Invoke-OrchManagerTick {
-    param([string] $Root, [string] $RulesPath, [string] $DshEntry = '')
+    param([string] $Root, [string] $RulesPath, [string] $DshEntry = '', [string] $HandoffRoot = '')
     $mode = Read-OrchModeFile $Root
     if ($mode.mode -eq 'claude') {
         return (New-OrchOutput 'mode=claude tick=noop' ([ordered]@{ mode = 'claude'; tick = 'noop'; actions = 0 }))
@@ -134,7 +134,7 @@ function Invoke-OrchManagerTick {
         $null = Add-OrchManagerBudgetDecision $Root 'ticks' $budget.reason
         return (New-OrchOutput "refused: $($budget.reason)" ([ordered]@{ mode = $mode.mode; refused = $budget.reason; actions = 0 }))
     }
-    $packet = New-OrchManagerPacket $Root $RulesPath
+    $packet = New-OrchManagerPacket $Root $RulesPath $HandoffRoot
     $packetPath = Save-OrchManagerPacket $Root $packet.Text
     $null = Add-OrchManagerEvent $Root 'manager.tick' @{ mode = $mode.mode; packetBytes = [int]$packet.Bytes; packet = $packetPath }
     if ($packet.Bytes -ge $script:OrchPacketMaxBytes) {
@@ -165,9 +165,9 @@ function Invoke-OrchManagerTick {
         if ($index -gt 5) {
             $r = New-OrchManagerActionResult ([string]$action.action) 'refused' 'at most 5 actions per tick'
         } elseif ($mode.mode -eq 'shadow') {
-            $r = Invoke-OrchManagerAction -Root $Root -Action $action -Shadow
+            $r = Invoke-OrchManagerAction -Root $Root -Action $action -Shadow -HandoffRoot $HandoffRoot
         } else {
-            $r = Invoke-OrchManagerAction -Root $Root -Action $action
+            $r = Invoke-OrchManagerAction -Root $Root -Action $action -HandoffRoot $HandoffRoot
         }
         $results += [ordered]@{ index = $index; kind = $r.Kind; status = $r.Status; reason = $r.Reason; detail = $r.Detail }
         if ($r.Status -eq 'refused') {
@@ -200,7 +200,7 @@ function Get-OrchManagerFinishedMarker {
     $seq = 0
     if ($finished.Count -gt 0) { $seq = [int]$finished[$finished.Count - 1].seq }
     $editor = $env:ORCH_TEST_EDITOR_JOB
-    if ([string]::IsNullOrWhiteSpace($editor)) { $editor = 'A:\Zombera\artifacts\jobs\last-job.txt' }
+    if ([string]::IsNullOrWhiteSpace($editor)) { $editor = (Join-Path (Get-OrchJobsRootPath) 'last-job.txt') }
     $editorTime = [DateTime]::MinValue
     try { if ([IO.File]::Exists($editor)) { $editorTime = [IO.File]::GetLastWriteTimeUtc($editor) } } catch { }
     return [pscustomobject]@{ seq = $seq; editorTime = $editorTime }
@@ -213,7 +213,7 @@ function Invoke-OrchManagerSeed {
     $rules = Join-Path $PSScriptRoot 'ORCHESTRATOR-RULES.md'
     if (-not [IO.File]::Exists($rules)) { Throw-Orch 3 "rules file missing: $rules" }
     # Never under A:\Zombera\artifacts (the default state root lives inside a protected root).
-    if ([string]::IsNullOrWhiteSpace($LabRoot)) { $LabRoot = 'A:\ZomberaTemp\orch-manager-seed' }
+    if ([string]::IsNullOrWhiteSpace($LabRoot)) { $LabRoot = Get-OrchManagerSeedRoot }
     $LabRoot = [IO.Path]::GetFullPath($LabRoot).TrimEnd('\')
     if (-not [IO.Directory]::Exists($LabRoot)) { $null = [IO.Directory]::CreateDirectory($LabRoot) }
     $managerDir = Join-Path $Root 'manager'
@@ -250,12 +250,13 @@ function Invoke-OrchManagerSeed {
     $psi.RedirectStandardError = $true
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
+    $startedAfter = Get-Date
     $null = $p.Start()
     $p.StandardInput.Close()
     $outTask = $p.StandardOutput.ReadToEndAsync()
     $errTask = $p.StandardError.ReadToEndAsync()
     $exited = $p.WaitForExit(600000)
-    if (-not $exited) { Stop-OrchManagerProcessTree $p.Id; try { $null = $p.WaitForExit(5000) } catch { } }
+    if (-not $exited) { Stop-OrchManagerProcessTree $p.Id -StartedAfter $startedAfter; try { $null = $p.WaitForExit(5000) } catch { } }
     $out = ''; $err = ''
     try { if ($outTask.Wait(5000)) { $out = $outTask.Result } } catch { }
     try { if ($errTask.Wait(5000)) { $err = $errTask.Result } } catch { }
@@ -280,17 +281,18 @@ function Invoke-OrchManagerSeed {
 function Invoke-OrchManagerCommand {
     param([string] $Verb, [string[]] $Tokens, [string] $Root)
     $parsed = ConvertTo-OrchArgs $Tokens
+    $handoff = Get-OrchOpt $parsed 'handoffroot'
     switch ([string]$Verb) {
         'seed' {
             return (Invoke-OrchManagerSeed $Root (Get-OrchOpt $parsed 'labroot') (Get-OrchOpt $parsed 'dshentry'))
         }
         'tick' {
             $rules = Join-Path $PSScriptRoot 'ORCHESTRATOR-RULES.md'
-            return (Invoke-OrchManagerTick $Root $rules (Get-OrchOpt $parsed 'dshentry'))
+            return (Invoke-OrchManagerTick $Root $rules (Get-OrchOpt $parsed 'dshentry') $handoff)
         }
         'packet' {
             $rules = Join-Path $PSScriptRoot 'ORCHESTRATOR-RULES.md'
-            $packet = New-OrchManagerPacket $Root $rules
+            $packet = New-OrchManagerPacket $Root $rules $handoff
             $path = Save-OrchManagerPacket $Root $packet.Text
             return (New-OrchOutput "packet=$path bytes=$($packet.Bytes)" ([ordered]@{ path = $path; bytes = [int]$packet.Bytes }))
         }
@@ -299,12 +301,18 @@ function Invoke-OrchManagerCommand {
 }
 
 function Invoke-OrchManagerLoop {
-    param([string] $Root, [string] $RulesPath, [int] $IntervalSec = 600, [switch] $Once, [string] $DshEntry = '')
+    param([string] $Root, [string] $RulesPath, [int] $IntervalSec = 600, [switch] $Once, [string] $DshEntry = '', [string] $HandoffRoot = '')
     if ($IntervalSec -lt 1) { $IntervalSec = 1 }
     $first = $true
     while ($true) {
-        $tick = Invoke-OrchManagerTick $Root $RulesPath $DshEntry
+        $tick = Invoke-OrchManagerTick $Root $RulesPath $DshEntry $HandoffRoot
         if ($tick.Text) { foreach ($line in @($tick.Text)) { Write-Output ([string]$line) } }
+        $mode = ''
+        if ($null -ne $tick -and $null -ne $tick.Data -and $null -ne $tick.Data.PSObject.Properties['mode']) { $mode = [string]$tick.Data.mode }
+        if ($mode -ne 'claude') {
+            $fleetTick = Invoke-OrchRouterFleetTick $Root
+            if ($fleetTick.Text) { foreach ($line in @($fleetTick.Text)) { Write-Output ([string]$line) } }
+        }
         if ($Once) { return }
         $marker = Get-OrchManagerFinishedMarker $Root
         $deadline = [DateTime]::UtcNow.AddSeconds($IntervalSec)

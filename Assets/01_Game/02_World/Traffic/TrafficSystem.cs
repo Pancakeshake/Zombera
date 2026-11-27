@@ -83,10 +83,10 @@ namespace Zombera.World.Traffic
         [SerializeField, Min(0f)] private float _peopleAheadMarginMeters = 5f;
 
         [Tooltip("Gap kept between the stop point and a person.")]
-        [SerializeField, Min(0f)] private float _peopleStopMarginMeters = 2.5f;
+        [SerializeField, Min(0f)] private float _peopleStopMarginMeters = 3f;
 
         [Tooltip("How far ahead a moving person's velocity is extrapolated for the corridor test.")]
-        [SerializeField, Min(0f)] private float _peoplePredictionSeconds = 1f;
+        [SerializeField, Min(0f)] private float _peoplePredictionSeconds = 1.5f;
 
         [Tooltip("Seconds the car stays stopped after the last person clears, so a block cannot flicker.")]
         [SerializeField, Min(0f)] private float _peopleResumeDelaySeconds = 0.5f;
@@ -140,6 +140,7 @@ namespace Zombera.World.Traffic
         private readonly List<TrafficSpawnEvent> _pendingSpawns = new(4);
         private readonly CityRoadSource _roadSource = new();
         private readonly AdoptionBudget _adoption = new();
+        private readonly Zombera.Sim.FixedTickAccumulator _fixedTick = new(0.05f, 4);
 
         private TrafficCarPool _pool;
         private TrafficSimulation _simulation;
@@ -261,7 +262,10 @@ namespace Zombera.World.Traffic
 
             using (PerfTrace.Measure("Traffic: simulation tick", this, log: false))
             {
-                _simulation.Step(deltaTime, _focus, hasPlayer, playerPosition, OutbreakGate.OutbreakProgress);
+                var steps = _fixedTick.ConsumeSteps(deltaTime);
+                var outbreakProgress = OutbreakGate.OutbreakProgress;
+                for (var s = 0; s < steps; s++)
+                    _simulation.Step(_fixedTick.StepSeconds, _focus, hasPlayer, playerPosition, outbreakProgress);
             }
 
             RaiseDirectedEvents();

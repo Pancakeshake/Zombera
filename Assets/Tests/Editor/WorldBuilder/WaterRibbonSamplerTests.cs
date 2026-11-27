@@ -14,6 +14,20 @@ namespace Zombera.Tests.Editor.WorldBuilder
     public sealed class WaterRibbonSamplerTests
     {
         [Test]
+        public void RiverVerticalTangents_DoNotOvershootControlHeights()
+        {
+            var controls = new[]
+            {
+                new Vector3(0f, 64f, 0f), new Vector3(10f, 12f, 0f),
+                new Vector3(70f, 12f, 12f), new Vector3(80f, 0f, 24f)
+            };
+            var sampler = new WaterRibbonSampler();
+            Assert.IsTrue(sampler.TrySample(controls, null, 40f, 3, false, constrainVerticalTangents: true));
+            for (var i = 1; i < sampler.Count; i++)
+                Assert.LessOrEqual(sampler.Center(i).y, sampler.Center(i - 1).y + 0.001f);
+        }
+
+        [Test]
         public void ResolveSpacingMeters_MatchesCrestSubdivisionTable()
         {
             Assert.AreEqual(8f, WaterRibbonSampler.ResolveSpacingMeters(-1), 1e-4f);

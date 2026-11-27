@@ -9,6 +9,19 @@ namespace Zombera.World.Roads
         public IReadOnlyList<RoadPolyline> Roads => _roads;
         public IReadOnlyList<TownNode> TownNodes => _townNodes;
 
+        // WB-FIX 46: what the street-grade pass took out of the layout, and the frontage cases it
+        // refaced or lost. Kept so the offline report can still name roads that are no longer here.
+        public IReadOnlyList<int> GradeDroppedRoads { get; internal set; } = System.Array.Empty<int>();
+        public IReadOnlyList<int> GradeKeptForAccessRoads { get; internal set; } = System.Array.Empty<int>();
+        public IReadOnlyList<int> GradeLaneRoads { get; internal set; } = System.Array.Empty<int>();
+        public int GradeLaneCandidates { get; internal set; }
+        public int GradeLaneOverCap { get; internal set; }
+        public float GradeLaneRejectedMaxPercent { get; internal set; }
+        public IReadOnlyList<(Vector2 A, Vector2 B)> GradeDroppedSegments { get; internal set; } =
+            System.Array.Empty<(Vector2, Vector2)>();
+        public int LostFrontageCases { get; internal set; }
+        public int RefacedCases { get; internal set; }
+
         private readonly List<RoadPolyline> _roads = new();
         private readonly List<TownNode> _townNodes = new();
 

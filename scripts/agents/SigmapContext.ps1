@@ -17,6 +17,8 @@ function Test-SigmapUnderTestState {
     return $full.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)
 }
 
+$script:SigmapProcessIdentityReader = $null
+
 function Get-SigmapTestOverride {
     param([string] $Name)
     $raw = [Environment]::GetEnvironmentVariable($Name, 'Process')
@@ -35,32 +37,55 @@ function Test-SigmapTestSwitch {
 
 function Resolve-SigmapCommand {
     if (Test-SigmapTestSwitch 'ORCH_TEST_SIGMAP_MISSING') {
-        return [pscustomobject]@{ Path = $null; Error = 'sigmap command not found' }
+        return [pscustomobject]@{ Path = $null; PrefixArguments = @(); NativeArguments = $false; Error = 'sigmap command not found' }
     }
     $fake = Get-SigmapTestOverride 'ORCH_TEST_SIGMAP'
     if ($fake) {
         if (-not [IO.File]::Exists($fake)) {
-            return [pscustomobject]@{ Path = $null; Error = "sigmap not found: $fake" }
+            return [pscustomobject]@{ Path = $null; PrefixArguments = @(); NativeArguments = $false; Error = "sigmap not found: $fake" }
         }
-        return [pscustomobject]@{ Path = $fake; Error = $null }
+        $fakeCmd = [IO.Path]::GetExtension($fake) -match '^\.(cmd|bat)$'
+        if ($fakeCmd) { return (Resolve-SigmapNpmShim $fake) }
+        return [pscustomobject]@{ Path = $fake; PrefixArguments = @(); NativeArguments = $false; Error = $null }
     }
-    # Get-Command sigmap prefers sigmap.ps1, which ProcessStartInfo cannot launch.
-    # The npm .cmd shim is the executable entry point this bridge wants.
+    # Get-Command sigmap may prefer its PowerShell script; prefer the .cmd sibling,
+    # whose package entry point is launched directly through node.exe below.
     $cmd = Get-Command sigmap.cmd -ErrorAction SilentlyContinue
     if ($null -eq $cmd) { $cmd = Get-Command sigmap -ErrorAction SilentlyContinue }
     if ($null -eq $cmd) {
-        return [pscustomobject]@{ Path = $null; Error = 'sigmap command not found' }
+        return [pscustomobject]@{ Path = $null; PrefixArguments = @(); NativeArguments = $false; Error = 'sigmap command not found' }
     }
     $path = [string]$cmd.Source
     if ([string]::IsNullOrWhiteSpace($path)) { $path = [string]$cmd.Path }
     if ([string]::IsNullOrWhiteSpace($path)) {
-        return [pscustomobject]@{ Path = $null; Error = 'sigmap command has no path' }
+        return [pscustomobject]@{ Path = $null; PrefixArguments = @(); NativeArguments = $false; Error = 'sigmap command has no path' }
     }
     if ($path.EndsWith('.ps1', [StringComparison]::OrdinalIgnoreCase)) {
         $sibling = [IO.Path]::ChangeExtension($path, '.cmd')
         if ([IO.File]::Exists($sibling)) { $path = $sibling }
     }
-    return [pscustomobject]@{ Path = [IO.Path]::GetFullPath($path); Error = $null }
+    if ($path.EndsWith('.cmd', [StringComparison]::OrdinalIgnoreCase) -or $path.EndsWith('.bat', [StringComparison]::OrdinalIgnoreCase)) {
+        return (Resolve-SigmapNpmShim $path)
+    }
+    return [pscustomobject]@{ Path = [IO.Path]::GetFullPath($path); PrefixArguments = @(); NativeArguments = $true; Error = $null }
+}
+
+function Resolve-SigmapNpmShim {
+    param([string] $ShimPath)
+    $directory = [IO.Path]::GetDirectoryName($ShimPath)
+    $entry = Join-Path (Join-Path $directory 'node_modules\sigmap') 'gen-context.js'
+    if (-not [IO.File]::Exists($entry)) {
+        return [pscustomobject]@{ Path = $null; PrefixArguments = @(); NativeArguments = $true; Error = "sigmap npm entry point not found: $entry" }
+    }
+    $node = Join-Path $directory 'node.exe'
+    if (-not [IO.File]::Exists($node)) {
+        $found = Get-Command node.exe -ErrorAction SilentlyContinue
+        if ($null -ne $found) { $node = [string]$found.Source } else { $node = '' }
+    }
+    if ([string]::IsNullOrWhiteSpace($node) -or -not [IO.File]::Exists($node)) {
+        return [pscustomobject]@{ Path = $null; PrefixArguments = @(); NativeArguments = $true; Error = 'node.exe not found for sigmap npm shim' }
+    }
+    return [pscustomobject]@{ Path = [IO.Path]::GetFullPath($node); PrefixArguments = @([IO.Path]::GetFullPath($entry)); NativeArguments = $true; Error = $null }
 }
 
 function Quote-SigmapArg {
@@ -68,6 +93,34 @@ function Quote-SigmapArg {
     if ($null -eq $Value) { return '""' }
     if ($Value.Length -gt 0 -and $Value -notmatch '[\s"]') { return $Value }
     return '"' + ($Value -replace '"', '\"') + '"'
+}
+
+function Quote-SigmapNativeArg {
+    param([string] $Value)
+    $builder = New-Object Text.StringBuilder
+    [void]$builder.Append('"')
+    $slashes = 0
+    foreach ($ch in ([string]$Value).ToCharArray()) {
+        if ($ch -eq '\') { $slashes++; continue }
+        if ($ch -eq '"') {
+            [void]$builder.Append(('\' * (2 * $slashes + 1))).Append('"')
+        } else {
+            if ($slashes -gt 0) { [void]$builder.Append(('\' * $slashes)) }
+            [void]$builder.Append($ch)
+        }
+        $slashes = 0
+    }
+    if ($slashes -gt 0) { [void]$builder.Append(('\' * (2 * $slashes))) }
+    [void]$builder.Append('"')
+    return $builder.ToString()
+}
+
+function Get-SigmapProcessIdentity {
+    param([int] $ProcessId)
+    if ($script:SigmapProcessIdentityReader -is [scriptblock]) {
+        return @(& $script:SigmapProcessIdentityReader $ProcessId)
+    }
+    return @(Get-CimInstance Win32_Process -Filter "ProcessId = $ProcessId" -ErrorAction Stop | Select-Object -First 1)
 }
 
 function Invoke-SigmapProcess {
@@ -86,14 +139,13 @@ function Invoke-SigmapProcess {
     $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
-    $argText = (@($Arguments | ForEach-Object { Quote-SigmapArg ([string]$_) }) -join ' ')
+    $allArguments = @($resolved.PrefixArguments) + @($Arguments)
+    $quote = if ($resolved.NativeArguments) { 'Quote-SigmapNativeArg' } else { 'Quote-SigmapArg' }
+    $argText = (@($allArguments | ForEach-Object { & $quote ([string]$_) }) -join ' ')
     if ($extension -eq '.ps1') {
         $hostExe = Join-Path $PSHOME 'powershell.exe'
         $psi.FileName = $hostExe
         $psi.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ' + (Quote-SigmapArg $source) + ' ' + $argText
-    } elseif ($extension -eq '.cmd' -or $extension -eq '.bat') {
-        $psi.FileName = $env:ComSpec
-        $psi.Arguments = '/d /s /c "' + (Quote-SigmapArg $source) + ' ' + $argText + '"'
     } else {
         $psi.FileName = $source
         $psi.Arguments = $argText
@@ -102,6 +154,8 @@ function Invoke-SigmapProcess {
     $proc.StartInfo = $psi
     try {
         $null = $proc.Start()
+        $null = $proc.Handle
+        $startedAt = $proc.StartTime.ToUniversalTime()
         # An inherited console stdin can leave a child waiting forever. Closing it is
         # the only signal a read-loop child needs to finish.
         try { $proc.StandardInput.Close() } catch { }
@@ -113,11 +167,23 @@ function Invoke-SigmapProcess {
     $errTask = $proc.StandardError.ReadToEndAsync()
     $exited = $proc.WaitForExit([math]::Max(1, $TimeoutSec) * 1000)
     if (-not $exited) {
-        # Kill the whole tree of THIS process id: a .cmd shim's node child otherwise survives.
-        $procId = [int]$proc.Id
-        try { $null = & taskkill.exe /T /F /PID $procId 2>&1 } catch { }
+        # Use the shared tree helper only while the held handle and CIM identity agree.
+        if (-not $proc.HasExited) {
+            try {
+                if (-not (Get-Command Stop-OrchProcessTree -ErrorAction SilentlyContinue)) {
+                    . (Join-Path (Split-Path $PSScriptRoot -Parent) 'orch\\OrchProcessTree.ps1')
+                }
+                $identity = @(Get-SigmapProcessIdentity -ProcessId $proc.Id)
+                if ($identity.Count -gt 0) {
+                    $created = ConvertTo-OrchProcessTreeTime $identity[0].CreationDate
+                    $heldStart = [datetime]::SpecifyKind($startedAt, [DateTimeKind]::Utc)
+                    if ($null -ne $created -and [math]::Abs(($created - $heldStart).Ticks) -le 10 -and -not $proc.HasExited) {
+                        $null = Stop-OrchProcessTree -RootId $proc.Id -StartedAfter $created
+                    }
+                }
+            } catch { }
+        }
         try { $null = $proc.WaitForExit(3000) } catch { }
-        if (-not $proc.HasExited) { try { $proc.Kill() } catch { } }
         try { $null = $errTask.Wait(1000) } catch { }
         $clock.Stop()
         return [pscustomobject]@{ Ok = $false; Stdout = ''; Error = "timeout after ${TimeoutSec}s"; Secs = [math]::Round($clock.Elapsed.TotalSeconds, 2); TimedOut = $true; ExitCode = $null }
@@ -151,10 +217,42 @@ function Get-SigmapTiedRanks {
     return @($tied | Sort-Object)
 }
 
+function Get-SigmapQueryIdentifier {
+    param([string] $Question)
+    if ($Question -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*$') { return $Matches[1] }
+    return ''
+}
+
+function Get-SigmapNameMatch {
+    param($Item, [string] $Identifier)
+    if (-not $Identifier) { return 0 }
+    $base = [IO.Path]::GetFileNameWithoutExtension([string]$Item.file)
+    if ($base -ieq $Identifier) { return 2 }
+    if ($base.StartsWith($Identifier + '.', [StringComparison]::OrdinalIgnoreCase)) { return 1 }
+    foreach ($sig in @($Item.sigs)) {
+        if ([string]$sig -match ('(?i)^class\s+' + [regex]::Escape($Identifier) + '$')) { return 1 }
+    }
+    return 0
+}
+
+function Sort-SigmapScoreRunsByNameMatch {
+    param([object[]] $Results)
+    $sorted = New-Object System.Collections.ArrayList
+    $start = 0
+    while ($start -lt $Results.Count) {
+        $end = $start + 1
+        while ($end -lt $Results.Count -and [double]$Results[$end].score -eq [double]$Results[$start].score) { $end++ }
+        $run = @($Results[$start..($end - 1)])
+        foreach ($item in @($run | Sort-Object @{ Expression = 'nameMatch'; Descending = $true }, @{ Expression = 'sigCount'; Descending = $true }, @{ Expression = 'rank'; Ascending = $true })) { [void]$sorted.Add($item) }
+        $start = $end
+    }
+    return @($sorted.ToArray())
+}
+
 function Get-SigmapQuery {
     param(
         [Parameter(Mandatory = $true)][string] $Question,
-        [string] $Repo = 'A:\Zombera',
+        [string] $Repo = $(if ($env:ORCH_REPO_ROOT) { $env:ORCH_REPO_ROOT } else { 'A:\Zombera' }),
         [int] $Top = 8,
         [int] $TimeoutSec = 20
     )
@@ -196,10 +294,10 @@ function Get-SigmapQuery {
             $result.error = 'sigmap returned zero results'
             return [pscustomobject]$result
         }
+        $identifier = Get-SigmapQueryIdentifier $Question
         $mapped = @()
         $index = 0
         foreach ($item in $items) {
-            if ($index -ge $Top) { break }
             $index++
             $rank = $index
             if ($null -ne $item.rank) { $rank = [int]$item.rank }
@@ -208,10 +306,16 @@ function Get-SigmapQuery {
             $sigs = @()
             foreach ($sig in @($item.sigs)) { $sigs += [string]$sig }
             $file = ([string]$item.file).Replace('\', '/')
-            $mapped += [pscustomobject]@{ rank = $rank; file = $file; score = $score; sigs = @($sigs) }
+            $mapped += [pscustomobject]@{ rank = $rank; file = $file; score = $score; sigs = @($sigs); sigCount = $sigs.Count; nameMatch = (Get-SigmapNameMatch $item $identifier) }
         }
+        # Reorder only within equal-score runs; preserve the index's score tiers and upstream rank.
+        if ($identifier) {
+            $mapped = @(Sort-SigmapScoreRunsByNameMatch $mapped)
+        }
+        $allTiedRanks = @(Get-SigmapTiedRanks $mapped)
+        if ($mapped.Count -gt $Top) { $mapped = @($mapped | Select-Object -First $Top) }
         $result.results = @($mapped)
-        $result.tied = @(Get-SigmapTiedRanks $mapped)
+        $result.tied = $allTiedRanks
         $result.ok = $true
     } catch {
         $result.ok = $false
@@ -221,7 +325,7 @@ function Get-SigmapQuery {
 }
 
 function Get-SigmapHealth {
-    param([string] $Repo = 'A:\Zombera', [int] $TimeoutSec = 20)
+    param([string] $Repo = $(if ($env:ORCH_REPO_ROOT) { $env:ORCH_REPO_ROOT } else { 'A:\Zombera' }), [int] $TimeoutSec = 20)
     try {
         $run = Invoke-SigmapProcess @('--health', '--json') $Repo $TimeoutSec
         if (-not $run.Ok) {
@@ -240,13 +344,15 @@ function Get-SigmapHealth {
 function Format-SigmapContext {
     param($Query)
     if ($null -eq $Query -or -not $Query.ok) { return '' }
-    $header = '## Start here (SigMap, may be stale)'
+    $header = '## Start here (SigMap retrieval hints only; verify AGENTS.md and source)'
     $footer = 'The index rebuilds only on commit and live carries uncommitted work: read the real files before editing.'
     $tied = @($Query.tied | ForEach-Object { [int]$_ })
     $lines = @()
     foreach ($r in @($Query.results)) {
         $sigs = @($r.sigs | Select-Object -First 4)
-        $line = '- ' + [string]$r.file
+        $line = '- rank ' + [string]$r.rank + ' (score ' + [string]$r.score + ', ' + [string]$r.sigCount + ' sigs) ' + [string]$r.file
+        if ([int]$r.nameMatch -eq 2) { $line += ' [exact basename]' }
+        elseif ([int]$r.nameMatch -eq 1) { $line += ' [name prefix/class]' }
         if ($sigs.Count -gt 0) { $line += ': ' + (@($sigs | ForEach-Object { [string]$_ }) -join '; ') }
         if ($tied -contains [int]$r.rank) { $line += ' (same score: order is arbitrary)' }
         $lines += ($line -replace "`r?`n", ' ')
@@ -270,8 +376,21 @@ function Format-SigmapContext {
 
 function Get-DeepSeekBriefText {
     param([string[]] $Task, [string] $TaskFile)
-    if ($TaskFile) { return (Get-Content -LiteralPath $TaskFile -Raw).Trim() }
-    return ($Task -join ' ').Trim()
+    if ($TaskFile) {
+        $text = [IO.File]::ReadAllText($TaskFile)
+        if ([string]::IsNullOrWhiteSpace($text)) { return '' }
+    } else { $text = ($Task -join ' ').Trim() }
+    if ([string]::IsNullOrWhiteSpace($text)) { return '' }
+    $helper = Join-Path $PSScriptRoot 'ctx\CtxPrompt.ps1'
+    if ([IO.File]::Exists($helper)) {
+        . $helper
+        if (Get-Command Add-CtxPromptGuidance -ErrorAction SilentlyContinue) {
+            $guided = [string](Add-CtxPromptGuidance -Text $text -AgentsRoot $PSScriptRoot)
+            if (-not $guided.StartsWith($text, [StringComparison]::Ordinal)) { throw 'ctx guidance must preserve the original task text' }
+            return $guided
+        }
+    }
+    return $text
 }
 
 function Add-SigmapContextToBrief {
@@ -279,7 +398,7 @@ function Add-SigmapContextToBrief {
         [string] $BriefText,
         [string] $Question,
         [string] $RunDir,
-        [string] $Repo = 'A:\Zombera'
+        [string] $Repo = $(if ($env:ORCH_REPO_ROOT) { $env:ORCH_REPO_ROOT } else { 'A:\Zombera' })
     )
     $query = Get-SigmapQuery -Question $Question -Repo $Repo
     $block = Format-SigmapContext $query
@@ -289,7 +408,7 @@ function Add-SigmapContextToBrief {
         try {
             $utf8 = New-Object System.Text.UTF8Encoding($false)
             [IO.File]::WriteAllText((Join-Path $RunDir 'sigmap-context.md'), $block + "`n", $utf8)
-            $BriefText = $BriefText.TrimEnd() + "`n`n" + $block
+            $BriefText += "`n`n" + $block
         } catch {
             $trace += " write-error=$($_.Exception.Message)"
         }

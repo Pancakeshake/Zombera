@@ -188,22 +188,8 @@ namespace Zombera.World.Roads
         }
 
         /// <summary>Deterministic index into a list; <paramref name="salt"/> separates the draws.</summary>
-        private static int PickIndex(int seed, string areaName, int ruleIndex, int salt, int count)
-        {
-            if (count <= 1) return 0;
-
-            unchecked
-            {
-                var h = seed * 397 ^ (ruleIndex * 31 + salt);
-                if (!string.IsNullOrEmpty(areaName))
-                    for (var i = 0; i < areaName.Length; i++) h = h * 31 + areaName[i];
-
-                // Positive modulo: int.MinValue has no positive counterpart, and a bare Abs of it
-                // stays negative and would index backwards off the array.
-                if (h == int.MinValue) return 0;
-                return Mathf.Abs(h) % count;
-            }
-        }
+        private static int PickIndex(int seed, string areaName, int ruleIndex, int salt, int count) =>
+            CityLotFencePlanner.PickVariantIndex(seed, areaName, ruleIndex, salt, count);
 
         // ── Buildings ────────────────────────────────────────────────
 

@@ -264,6 +264,48 @@ namespace Zombera.Tests.Editor.WorldBuilder
             Assert.AreEqual(40f, untouched, 0.001f, "outside the envelope the coarse field is authoritative");
         }
 
+        [Test]
+        public void Overlay_CutsTheBedUnderTheRenderedCubic()
+        {
+            var profile = BuildProfile();
+            var field = BuildFlat(85f);
+            var footprint = BuildFootprint(profile, field, out var river);
+            var plan = WorldBuilderTestFixtures.CreateWaterPlan(Side, Side, Cell, new[] { river });
+            Assert.IsTrue(footprint.TryGetRiverRuns(river.StableId, out var runs));
+            var feature = runs[0];
+            feature.Points.Clear();
+            feature.Points.Add(BuildOverlayControl(new Vector2(80f, 100f), 80f));
+            feature.Points.Add(BuildOverlayControl(new Vector2(150f, 180f), 72f));
+            feature.Points.Add(BuildOverlayControl(new Vector2(250f, 180f), 40f));
+            feature.Points.Add(BuildOverlayControl(new Vector2(320f, 100f), 38f));
+
+            var settings = WaterRibbonValidationSettings.Default;
+            var sampler = new WaterRibbonSampler();
+            Assert.IsTrue(InlandWaterFootprintPlan.TrySampleRenderedRibbon(feature, settings, sampler));
+            var overlay = InlandWaterHeightmapOverlay.Build(
+                field, field.WorldHeights, footprint, profile, plan, null, 300f, Vector2.zero, 1.953125f, settings);
+            Assert.IsNotNull(overlay);
+            Assert.AreEqual(4, feature.Points.Count);
+
+            for (var i = 0; i < sampler.Count; i++)
+            {
+                var station = sampler.Center(i);
+                var bed = overlay.Resolve(station.x, station.z, 85f);
+                Assert.LessOrEqual(bed, station.y - 5f + 0.25f, $"Sample {i} at {station}");
+            }
+        }
+
+        private static InlandWaterFootprintPlan.Point BuildOverlayControl(Vector2 center, float surface) => new()
+        {
+            CenterXZ = center,
+            SurfaceWorldY = surface,
+            TargetWetHalfWidthMeters = 19.5f,
+            RenderedWetHalfWidthMeters = 20f,
+            CarveOpeningHalfWidthMeters = 19.5f,
+            BedHalfWidthMeters = 9.75f,
+            RequestedBedClearanceMeters = 5f
+        };
+
         /// <summary>
         ///     The overlay is indexed per terrain tile. A sample resolved on either side of a tile boundary inside the
         ///     envelope must agree, or the river would show a seam exactly where the heightmaps join.

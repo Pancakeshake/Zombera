@@ -87,21 +87,50 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         private float ValueNoise(float x, float z)
         {
-            var x0 = Mathf.FloorToInt(x);
-            var z0 = Mathf.FloorToInt(z);
+            // Fast floor only for finite coordinates that fit the int range. The comparison uses
+            // the exactly representable float bounds; int.MaxValue would round up to 2147483648f
+            // and admit a value whose cast is unspecified. Everything else keeps Unity's helper,
+            // so its saturation behavior is preserved and no cast is evaluated out of range.
+            int x0;
+            if (x >= -2147483648f && x < 2147483648f)
+            {
+                x0 = (int)x;
+                if (x < x0) x0--;
+            }
+            else
+            {
+                x0 = Mathf.FloorToInt(x);
+            }
+
+            int z0;
+            if (z >= -2147483648f && z < 2147483648f)
+            {
+                z0 = (int)z;
+                if (z < z0) z0--;
+            }
+            else
+            {
+                z0 = Mathf.FloorToInt(z);
+            }
+
             var tx = x - x0;
             var tz = z - z0;
             tx = tx * tx * (3f - 2f * tx);
             tz = tz * tz * (3f - 2f * tz);
+            // Check the smoothed value that Mathf.Lerp actually receives: rounding must not move
+            // an in-range interpolation parameter outside [0,1], and unusual inputs keep the
+            // original clamp semantics.
+            var lerpX = tx >= 0f && tx <= 1f;
+            var lerpZ = tz >= 0f && tz <= 1f;
 
             var n00 = Hash01(x0, z0);
             var n10 = Hash01(x0 + 1, z0);
             var n01 = Hash01(x0, z0 + 1);
             var n11 = Hash01(x0 + 1, z0 + 1);
 
-            var nx0 = Mathf.Lerp(n00, n10, tx);
-            var nx1 = Mathf.Lerp(n01, n11, tx);
-            return Mathf.Lerp(nx0, nx1, tz);
+            var nx0 = lerpX ? n00 + (n10 - n00) * tx : Mathf.Lerp(n00, n10, tx);
+            var nx1 = lerpX ? n01 + (n11 - n01) * tx : Mathf.Lerp(n01, n11, tx);
+            return lerpZ ? nx0 + (nx1 - nx0) * tz : Mathf.Lerp(nx0, nx1, tz);
         }
 
         private float Hash01(int x, int z)

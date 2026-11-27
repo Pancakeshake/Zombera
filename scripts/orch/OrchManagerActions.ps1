@@ -1,8 +1,15 @@
 # OrchManagerActions.ps1 - validate and run the router's fixed action whitelist.
 # Windows PowerShell 5.1 only. Paths, areas, briefs and gates are checked here, never by the model.
 
+if (-not (Test-Path function:Get-OrchBookingData)) {
+    . (Join-Path $PSScriptRoot 'OrchQueueGo.ps1')
+}
+if (-not (Test-Path function:Get-OrchManagerHandoffRoot)) {
+    . (Join-Path $PSScriptRoot 'OrchManagerPacketChats.ps1')
+}
+
 $script:OrchManagerActionKinds = @(
-    'fleet-enqueue', 'fleet-cancel', 'msg-send', 'brief-write', 'queue-book',
+    'fleet-enqueue', 'fleet-cancel', 'msg-send', 'brief-write', 'chat-carry', 'queue-book',
     'queue-go', 'queue-release', 'decide-add', 'log'
 )
 $script:OrchForbiddenShellPattern = '(?i)(\bRun-UnityJob(?:\.ps1)?\b|\borch\s+unity\b|\bunity(?:\.exe)?\s+(?:command|recompile|test)\b|\$\{?[A-Za-z_:]*unity[A-Za-z_]*\}?\s+(?:command|recompile|test)\b|\bgit\s+push\b|\bRemove-Item\b|\bStop-Process\b|\bSaveScene\b|\brm\s+-rf\b)'
@@ -54,48 +61,6 @@ function Resolve-OrchManagerInputPath {
     return $full
 }
 
-function Get-OrchManagerBookingData {
-    param([string] $Path)
-    if ([string]::IsNullOrWhiteSpace($Path) -or -not [IO.File]::Exists($Path)) {
-        return [pscustomobject]@{ runner = ''; gates = @(); kind = 'commit'; text = '' }
-    }
-    $text = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
-    $runner = ''
-    $gates = @()
-    $kind = 'commit'
-    $json = $null
-    try { $json = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { $json = $null }
-    if ($null -ne $json) {
-        if (Test-OrchProp $json 'runner') { $runner = [string]$json.runner }
-        if (Test-OrchProp $json 'gates') { $gates = @($json.gates | ForEach-Object { [string]$_ }) }
-        if (Test-OrchProp $json 'kind') { $kind = [string]$json.kind }
-    } else {
-        $m = [regex]::Match($text, '(?im)^\s*runner\s*:\s*(.+?)\s*$')
-        if ($m.Success) { $runner = $m.Groups[1].Value.Trim() }
-        $inGates = $false
-        foreach ($line in @($text -split "`r?`n")) {
-            if ($line -match '(?im)^\s*gates?\s*:\s*$') { $inGates = $true; continue }
-            if ($inGates -and $line -match '^\s*[-*]\s+(.+?)\s*$') { $gates += $Matches[1].Trim() }
-            elseif ($inGates -and $line -match '^\s*\d+[.)]\s+(.+?)\s*$') { $gates += $Matches[1].Trim() }
-            elseif ($inGates -and $line -match '^\S') { $inGates = $false }
-        }
-        $m = [regex]::Match($text, '(?im)^\s*kind\s*:\s*(editor|commit|blender)\s*$')
-        if ($m.Success) { $kind = $m.Groups[1].Value.ToLowerInvariant() }
-    }
-    $gates = @($gates | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
-    if ($kind -notin @('editor', 'commit', 'blender')) { $kind = 'commit' }
-    if ($runner -and $kind -eq 'commit') { $kind = 'editor' }
-    return [pscustomobject]@{ runner = $runner; gates = $gates; kind = $kind; text = $text }
-}
-
-function Test-OrchManagerBookingGates {
-    param([string] $Path)
-    $data = Get-OrchManagerBookingData $Path
-    if ([string]::IsNullOrWhiteSpace($data.runner)) { return [pscustomobject]@{ ok = $false; reason = 'booking has no runner' } }
-    if (@($data.gates).Count -eq 0) { return [pscustomobject]@{ ok = $false; reason = 'booking has no machine-checkable gates' } }
-    return [pscustomobject]@{ ok = $true; reason = ''; data = $data }
-}
-
 function Invoke-OrchManagerPreflightCheck {
     param([string] $Root, [string] $Area, [string] $Lab)
     if ((Test-OrchUnderTestState $Root) -and $env:ORCH_TEST_MANAGER_PREFLIGHT -eq 'pass') {
@@ -136,7 +101,7 @@ function New-OrchManagerActionResult {
 }
 
 function Invoke-OrchManagerAction {
-    param([string] $Root, $Action, [switch] $Shadow)
+    param([string] $Root, $Action, [switch] $Shadow, [string] $HandoffRoot = '')
     $kind = ''
     if ($null -ne $Action -and (Test-OrchProp $Action 'action')) { $kind = [string]$Action.action }
     if ($kind -notin $script:OrchManagerActionKinds) {
@@ -181,6 +146,62 @@ function Invoke-OrchManagerAction {
                     $detail = $path
                 } else { $detail = "would write $path" }
             }
+            'chat-carry' {
+                $area = [string]$Action.area
+                if (-not (Test-OrchFleetArea $area)) {
+                    Throw-Orch 2 "refused: chat name must be [a-z0-9-]{1,40}: '$area'"
+                }
+                $handoffRoot = Get-OrchManagerHandoffRoot -Root $Root -HandoffRoot $HandoffRoot
+                $handoff = Join-Path $handoffRoot ($area + '.md')
+                if (-not [IO.Directory]::Exists($handoffRoot) -or -not [IO.File]::Exists($handoff)) {
+                    Throw-Orch 2 "refused: no handoff file for $area under $handoffRoot"
+                }
+                $gate = Get-OrchGate -StateRoot $Root
+                if ($gate.holds.ContainsKey('bridge-launch')) {
+                    Throw-Orch 2 "refused: hold bridge-launch $([string]$gate.holds['bridge-launch'])"
+                }
+                $fleet = Read-OrchFleetState $Root
+                $busy = @(Get-OrchFleetJobs $fleet | Where-Object {
+                    [string]$_.area -ceq $area -and [string]$_.state -in @('queued', 'starting', 'running')
+                })
+                if ($busy.Count -gt 0) {
+                    Throw-Orch 2 "refused: area already has fleet job $($busy[0].id) $($busy[0].state): $area"
+                }
+                $lab = Get-OrchManagerAreaLab $Root $area
+                if ([string]::IsNullOrWhiteSpace($lab)) { Throw-Orch 2 "refused: area does not exist: $area" }
+                $statusPath = Join-Path $handoffRoot ($area + '.status.md')
+                $next = ([string]$Action.next).Trim()
+                $template = ''
+                $carrierPath = Join-Path $handoffRoot 'CHAT-CARRIER.md'
+                if ([IO.File]::Exists($carrierPath)) {
+                    $template = [IO.File]::ReadAllText($carrierPath, [Text.Encoding]::UTF8)
+                }
+                if ([string]::IsNullOrWhiteSpace($template)) {
+                    $template = @(
+                        '# Carry chat {{NAME}}', '',
+                        'You are carrying the Claude chat {{NAME}} in fleet area {{NAME}}.', '',
+                        '- Handoff: {{HANDOFF}}',
+                        '- Status file to update when done: {{STATUS_FILE}}',
+                        '- Next step: {{NEXT}}', '',
+                        "Read the handoff first. Work only in this area's lab and its ownership globs.",
+                        'Finish by reporting what changed and what is still waiting.'
+                    ) -join "`r`n"
+                }
+                $text = $template.Replace('{{NAME}}', $area).Replace('{{HANDOFF}}', $handoff).Replace('{{STATUS_FILE}}', $statusPath).Replace('{{NEXT}}', $next)
+                if ([Text.Encoding]::UTF8.GetByteCount($text) -gt 12000) { Throw-Orch 2 'refused: chat brief exceeds 12000 bytes' }
+                $hit = Get-OrchForbiddenShellMatch $text
+                if ($hit) { Throw-Orch 2 "refused: chat brief contains a forbidden shell word: $hit" }
+                $dir = Join-Path $lab 'briefs'
+                $path = [IO.Path]::GetFullPath((Join-Path $dir ($area + '-carry.md')))
+                if (-not (Test-OrchPathWithin $dir $path)) { Throw-Orch 2 'refused: chat brief escapes its briefs folder' }
+                if (-not (Test-OrchPathWithin (Get-OrchManagerFleetRoot $Root) $path)) { Throw-Orch 2 'refused: chat brief is outside the fleet root' }
+                if (-not $Shadow) {
+                    if (-not [IO.Directory]::Exists($dir)) { $null = [IO.Directory]::CreateDirectory($dir) }
+                    Write-OrchTextAtomic -Path $path -Text $text
+                    $enqueued = Invoke-OrchFleetEnqueue (ConvertTo-OrchArgs @('-Area', $area, '-TaskFile', $path)) $Root
+                    $detail = "$path; $([string]$enqueued.Text)"
+                } else { $detail = "would carry $area to $path" }
+            }
             'fleet-enqueue' {
                 $area = [string]$Action.area
                 if ([string]::IsNullOrWhiteSpace((Get-OrchManagerAreaLab $Root $area))) { Throw-Orch 2 "refused: area does not exist: $area" }
@@ -217,7 +238,7 @@ function Invoke-OrchManagerAction {
                 $area = [string]$Action.area
                 if ([string]::IsNullOrWhiteSpace((Get-OrchManagerAreaLab $Root $area))) { Throw-Orch 2 "refused: area does not exist: $area" }
                 $file = Resolve-OrchManagerInputPath $Root $area ([string]$Action.bookingFile) -MustExist
-                $data = Get-OrchManagerBookingData $file
+                $data = Get-OrchBookingData $file
                 if (-not $Shadow) {
                     $id = 'mgr-' + $area + '-' + [guid]::NewGuid().ToString('N').Substring(0, 10)
                     $parsed = ConvertTo-OrchArgs @($id, '-Owner', $area, '-Kind', $data.kind, '-Booking', $file, '-Note', 'manager booking')
@@ -229,20 +250,11 @@ function Invoke-OrchManagerAction {
                 $id = [string]$Action.bookingId
                 if ([string]::IsNullOrWhiteSpace($id)) { Throw-Orch 2 'refused: queue-go needs a bookingId' }
                 $state = ConvertTo-OrchState -Events (Read-OrchStore $Root).Events -Health 'ok'
-                $booking = $null
-                foreach ($b in @($state.bookings)) { if ([string]$b.id -ceq $id) { $booking = $b } }
-                if ($null -eq $booking) { Throw-Orch 2 "refused: unknown booking '$id'" }
-                if ([string]$booking.state -ne 'booked') { Throw-Orch 2 "refused: booking '$id' is not booked" }
-                if (@($state.holds).Count -gt 0) { Throw-Orch 2 'refused: queue-go during a hold' }
-                $bookingPath = [string]$booking.booking
-                if (-not [IO.Path]::IsPathRooted($bookingPath)) {
-                    $ownerLab = Get-OrchManagerAreaLab $Root ([string]$booking.owner)
-                    if (-not [string]::IsNullOrWhiteSpace($ownerLab)) { $bookingPath = Join-Path $ownerLab $bookingPath }
-                }
-                $gate = Test-OrchManagerBookingGates $bookingPath
-                if (-not $gate.ok) { Throw-Orch 2 "refused: $($gate.reason)" }
+                $check = Get-OrchQueueGoValidation $Root $state $id
+                if (-not $check.ok) { Throw-Orch 2 "refused: $($check.reason)" }
                 if (-not $Shadow) {
-                    $pf = Invoke-OrchManagerPreflightCheck $Root ([string]$booking.owner) (Get-OrchManagerAreaLab $Root ([string]$booking.owner))
+                    $owner = [string]$check.booking.owner
+                    $pf = Invoke-OrchManagerPreflightCheck $Root $owner (Get-OrchManagerAreaLab $Root $owner)
                     if (-not $pf.ok) { Throw-Orch 2 "refused: $($pf.detail)" }
                     $r = Invoke-QueueGo (ConvertTo-OrchArgs @($id)) $Root 'orchestrator'
                     $detail = [string]$r.Text

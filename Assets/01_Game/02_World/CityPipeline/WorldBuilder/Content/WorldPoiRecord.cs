@@ -12,5 +12,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float YawDegrees;
         public Vector2 FootprintMeters;
         public string MapMarkerId;
+        public int RegionalAccessRoadId;
     }
 }

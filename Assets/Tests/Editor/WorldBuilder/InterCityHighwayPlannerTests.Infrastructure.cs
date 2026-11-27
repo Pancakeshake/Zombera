@@ -114,6 +114,34 @@ namespace Zombera.Tests.Editor.WorldBuilder
         }
 
         [Test]
+        public void InfrastructurePolyline_InsertsBoundariesForOrganicLocalBridge()
+        {
+            var bridge = new RoadPolyline
+            {
+                id = 94001, roadClass = RoadClass.Local, isOrganicRiverBridge = true,
+                pointsXZ = new List<Vector2> { Vector2.zero, new(100f, 0f) }
+            };
+            var network = new RoadNetworkRuntime(1);
+            network.AddRoad(bridge);
+            var entry = new Vector2(40f, 0f);
+            var exit = new Vector2(60f, 0f);
+            WaterCrossingBuildCache.Set(new List<WaterCrossing>
+            {
+                new(1UL, bridge.id, entry, exit, 20f, 2f, 0f, RoadClass.Local)
+            });
+
+            try
+            {
+                Assert.That(HighwayInfrastructurePolylineUtility.InsertBoundaryPoints(network), Is.EqualTo(2));
+                Assert.That(bridge.pointsXZ, Is.EqualTo(new[] { Vector2.zero, entry, exit, new Vector2(100f, 0f) }));
+            }
+            finally
+            {
+                WaterCrossingBuildCache.Set(null);
+            }
+        }
+
+        [Test]
         public void InfrastructurePolyline_InsertsTunnelAndBridgeBoundaries()
         {
             var network = new RoadNetworkRuntime(1);

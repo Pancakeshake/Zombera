@@ -12,6 +12,7 @@ using UnityEngine;
 using Zombera.Characters;
 using Zombera.Core;
 using Zombera.Data;
+using Zombera.Sim;
 using Zombera.Systems;
 
 
@@ -129,7 +130,7 @@ namespace Zombera.AI.Turning
             var turn = new PendingTurn(
                 unitId,
                 Time.timeAsDouble + delay,
-                corpse.transform.position,
+                corpse.transform.position.ToSim(),
                 corpse.transform.eulerAngles.y,
                 ResolveBodyHint(corpse),
                 gameEvent.PersonId);

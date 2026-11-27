@@ -29,8 +29,8 @@ namespace Zombera.World.Roads
             CitySiteType.Village => 140f,
             CitySiteType.SmallTown => 200f,
             CitySiteType.Town => 280f,
-            CitySiteType.City => 760f,
-            CitySiteType.Metropolis => 960f,
+            CitySiteType.City => 2080f,
+            CitySiteType.Metropolis => 2560f,
             _ => 280f
         };
 
@@ -39,8 +39,8 @@ namespace Zombera.World.Roads
             CitySiteType.Village => 120f,
             CitySiteType.SmallTown => 180f,
             CitySiteType.Town => 240f,
-            CitySiteType.City => 660f,
-            CitySiteType.Metropolis => 860f,
+            CitySiteType.City => 1840f,
+            CitySiteType.Metropolis => 2320f,
             _ => 240f
         };
 

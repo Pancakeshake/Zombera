@@ -33,6 +33,12 @@ MonoBehaviour:
   weight: 1
   stackable: 0
   maxStack: 1
+  maxDurability: 0
+  volumeL: 0
+  toolTier: 0
+  carryBonusKg: 0
+  recipeBaseName: 
+  equipSlotHint: 0
   healAmount: 0
   mealQuality: 1
   economyValue: 1200

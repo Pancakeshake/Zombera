@@ -58,6 +58,8 @@ namespace Zombera.Editor
             "f67dcd098116f564e9254a36dabc3092", 0.2f, 0.2f, 0f);
 
         internal static string RetailKindFor(ResidentialHouseTemplate template) =>
+            !UsesPharmacyProgram(template) && !UsesGasStationProgram(template) && !UsesHardwareStoreProgram(template) &&
+            !UsesHotelProgram(template) &&
             TryRetailKindFor(template, out var kind) ? kind.Kind : null;
 
         internal static string RetailKindForDisplayName(string displayName) =>

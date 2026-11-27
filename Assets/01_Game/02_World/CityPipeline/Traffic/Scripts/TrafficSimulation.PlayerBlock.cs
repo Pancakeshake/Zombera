@@ -22,6 +22,7 @@ namespace Zombera.World.Traffic
             float playerGap, float personGap, Vector3 personPosition, bool personHold, bool playerChainBlocked,
             bool personChainBlocked, int leaderIndex)
         {
+            TickPostTurnPresentationPose(car);
             var directlyPlayer = IsFinitePlayerGap(playerGap);
             var directlyPerson = IsFinitePlayerGap(personGap) || personHold;
             var playerBlocked = directlyPlayer || playerChainBlocked;
@@ -315,6 +316,7 @@ namespace Zombera.World.Traffic
 
             car.Position = position;
             car.Tangent = tangent;
+            ArmPostTurnPresentationPose(car);
             car.Kinematics = kinematics;
             car.IsTurningAround = false;
             car.UTurnElapsed = 0f;
@@ -377,13 +379,24 @@ namespace Zombera.World.Traffic
             for (var i = 0; i < _cars.Count; i++)
             {
                 var other = _cars[i];
-                if (other.Id == ignoredCarId) continue;
-                if (other.Kinematics.LaneId != twinLaneId) continue;
-                var distance = Mathf.Abs(other.Kinematics.DistanceAlong - twinDistanceAlong);
-                if (distance >= requiredGap || distance >= nearest) continue;
-                nearest = distance;
+                if (other.Id != ignoredCarId && other.Kinematics.LaneId == twinLaneId)
+                {
+                    var physical = Mathf.Abs(other.Kinematics.DistanceAlong - twinDistanceAlong);
+                    if (physical < requiredGap && physical < nearest)
+                    {
+                        nearest = physical;
+                        blockingCarId = other.Id;
+                        blockingDistance = physical;
+                    }
+                }
+
+                // A live plan is a claim even while the car's physical lane is the one it is leaving.
+                if (!other.IsTurningAround || other.UTurnPlan.TwinLaneId != twinLaneId) continue;
+                var planned = Mathf.Abs(other.UTurnPlan.TwinDistanceAlong - twinDistanceAlong);
+                if (planned >= requiredGap || planned >= nearest) continue;
+                nearest = planned;
                 blockingCarId = other.Id;
-                blockingDistance = distance;
+                blockingDistance = planned;
             }
 
             return blockingCarId < 0;

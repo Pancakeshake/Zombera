@@ -1,5 +1,8 @@
+if (-not (Test-Path function:Get-OrchUsageBridgeRootsOverride) -and (Test-Path (Join-Path $PSScriptRoot 'OrchLabPaths.ps1'))) { . (Join-Path $PSScriptRoot 'OrchLabPaths.ps1') }
 # OrchUsageRead.ps1 - incremental, read-only usage aggregation for cron-free dashboards.
 # Windows PowerShell 5.1 only. Nothing here calls an AI service or rewrites a source file.
+if (-not (Test-Path function:Update-OrchCodexUsage)) { . (Join-Path $PSScriptRoot 'OrchCodexUsage.ps1') }
+if (-not (Test-Path function:Get-OrchUsageNestedBridgeRoots)) { . (Join-Path $PSScriptRoot 'OrchUsageNestedRoots.ps1') }
 
 function Get-OrchUsageLong {
     param($Value)
@@ -63,8 +66,16 @@ function Get-OrchUsageClaudeRoots {
     param([string] $Root)
     $override = Get-OrchUsageListOverride $Root 'ORCH_TEST_USAGE_CLAUDE_ROOTS'
     if ($null -ne $override) { return @($override) }
+    # A test-state run never falls back to the live transcript tree: suites are fixture-only
+    # unless they pass an explicit ORCH_TEST_USAGE_CLAUDE_ROOTS. The explicit test seam is
+    # for the isolation must-detect, which proves the fallback would otherwise be read.
+    if (Test-OrchUsageUnderTest $Root) {
+        if ((Get-OrchUsageOverride $Root 'ORCH_TEST_USAGE_ALLOW_REAL_ROOTS') -ne '1') { return @() }
+    }
     $list = @()
-    $projects = 'C:\Users\codyc\.claude\projects'
+    $profileHome = $env:USERPROFILE
+    if ([string]::IsNullOrWhiteSpace($profileHome)) { $profileHome = 'C:\Users\codyc' }
+    $projects = Join-Path $profileHome '.claude\projects'
     if ([IO.Directory]::Exists($projects)) {
         foreach ($d in @(Get-ChildItem -LiteralPath $projects -Directory -Filter 'A--Zombera*' -ErrorAction SilentlyContinue)) {
             $list += [IO.Path]::GetFullPath($d.FullName)
@@ -77,10 +88,16 @@ function Get-OrchUsageBridgeRoots {
     param([string] $Root)
     $override = Get-OrchUsageListOverride $Root 'ORCH_TEST_USAGE_BRIDGE_ROOTS'
     if ($null -ne $override) { return @($override) }
+    $explicit = @(Get-OrchUsageBridgeRootsOverride)
+    if ($explicit.Count -gt 0) { return @($explicit) }
+    if (Test-OrchUsageUnderTest $Root) {
+        if ($null -eq (Get-OrchUsageOverride $Root 'ORCH_TEST_USAGE_NESTED_TEMP_ROOT')) { return @() }
+        return @(Get-OrchUsageNestedBridgeRoots -Root $Root)
+    }
     $list = @()
-    $main = 'A:\Zombera\artifacts\agent-bridge'
+    $main = Get-OrchBridgeRootPath $Root
     if ([IO.Directory]::Exists($main)) { $list += $main }
-    $worktrees = 'A:\Zombera\.claude\worktrees'
+    $worktrees = Get-OrchWorktreesRootPath
     if ([IO.Directory]::Exists($worktrees)) {
         foreach ($wt in @(Get-ChildItem -LiteralPath $worktrees -Directory -ErrorAction SilentlyContinue)) {
             $p = Join-Path $wt.FullName 'artifacts\agent-bridge'
@@ -94,6 +111,7 @@ function Get-OrchUsageBridgeRoots {
             if ([IO.Directory]::Exists($p)) { $list += $p }
         }
     }
+    $list += @(Get-OrchUsageNestedBridgeRoots -Root $Root)
     return @($list | Select-Object -Unique)
 }
 
@@ -101,7 +119,8 @@ function Get-OrchUsageEditorJobPath {
     param([string] $Root)
     $override = Get-OrchUsageOverride $Root 'ORCH_TEST_USAGE_EDITOR_JOB'
     if ($null -ne $override) { return [IO.Path]::GetFullPath($override) }
-    return 'A:\Zombera\artifacts\jobs\last-job.txt'
+    if (Test-OrchUsageUnderTest $Root) { return '' }
+    return (Join-Path (Get-OrchJobsRootPath) 'last-job.txt')
 }
 
 function Get-OrchUsageNamesPath {
@@ -134,25 +153,210 @@ function Get-OrchUsageClaudeFiles {
     return @($files | Sort-Object Path)
 }
 
+# A file is unchanged only when path, length and last-write ticks all match the record.
+# This is checked before Read-OrchUsageAppend and before any per-file PowerShell work.
+function Test-OrchUsageRecordUnchanged {
+    param([string] $Path, $FileRec)
+    if (-not [IO.File]::Exists($Path)) { return $false }
+    try {
+        $info = New-Object IO.FileInfo($Path)
+        return ([long]$info.Length -eq [long]$FileRec.size -and [long]$info.LastWriteTimeUtc.Ticks -eq [long]$FileRec.mtime)
+    } catch { return $false }
+}
+
+# A run folder's metadata changes only when one of its sidecar files changes. The key is
+# the folder path plus each input's length and last-write ticks, so a warm refresh can
+# trust the cache without reading summary.json/task.txt/provider.txt/run.json again.
+function Get-OrchUsageRunMetaKey {
+    param([string] $Folder)
+    $parts = New-Object 'System.Collections.Generic.List[string]'
+    $parts.Add(([IO.Path]::GetFullPath($Folder)).TrimEnd('\'))
+    foreach ($name in @('summary.txt', 'task.txt', 'provider.txt', 'run.json')) {
+        $path = Join-Path $Folder $name
+        try {
+            if ([IO.File]::Exists($path)) {
+                $info = New-Object IO.FileInfo($path)
+                $parts.Add($name + ':' + [string]$info.Length + ':' + [string]$info.LastWriteTimeUtc.Ticks)
+            } else { $parts.Add($name + ':-') }
+        } catch { $parts.Add($name + ':?') }
+    }
+    return ($parts -join '|')
+}
+
+$script:OrchUsageRunMetaCacheRoot = ''
+$script:OrchUsageRunMetaCacheLoaded = $false
+$script:OrchUsageRunMetaCache = @{}
+$script:OrchUsageRunMetaSeen = @{}
+$script:OrchUsageFileOpens = 0
+
+function Read-OrchUsageRunMetaCache {
+    param([string] $Root)
+    if ($script:OrchUsageRunMetaCacheLoaded -and $script:OrchUsageRunMetaCacheRoot -eq $Root) { return }
+    $script:OrchUsageRunMetaCacheRoot = $Root
+    $script:OrchUsageRunMetaCacheLoaded = $true
+    $script:OrchUsageRunMetaCache = @{}
+    $script:OrchUsageRunMetaSeen = @{}
+    $path = Join-Path (Join-Path $Root 'usage') 'run-meta-cache.json'
+    if (-not [IO.File]::Exists($path)) { return }
+    try {
+        $doc = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)) -ErrorAction Stop
+        if ($null -eq $doc -or $null -eq $doc.folders) { return }
+        foreach ($p in @($doc.folders.PSObject.Properties)) {
+            $entry = $p.Value
+            if ($null -eq $entry -or $null -eq $entry.meta) { continue }
+            $m = $entry.meta
+            $start = [DateTime]::MinValue
+            if (-not [string]::IsNullOrWhiteSpace([string]$m.start)) {
+                try {
+                    $start = [DateTime]::Parse([string]$m.start, [Globalization.CultureInfo]::InvariantCulture,
+                        [Globalization.DateTimeStyles]::RoundtripKind)
+                } catch { }
+            }
+            $meta = [pscustomobject]@{
+                Folder = [string]$m.folder; Name = [string]$m.name; Pid = [int]$m.pid; Start = $start
+                HasSummary = [bool]$m.hasSummary; Elapsed = $m.elapsed; Exit = $m.exit
+                Status = [string]$m.status; Brief = [string]$m.brief; Lab = [bool]$m.lab; Provider = [string]$m.provider
+            }
+            $script:OrchUsageRunMetaCache[$p.Name] = [pscustomobject]@{ Key = [string]$entry.key; Meta = $meta }
+        }
+    } catch { }
+}
+
+function Save-OrchUsageRunMetaCache {
+    param([string] $Root)
+    if (-not $script:OrchUsageRunMetaCacheLoaded -or $script:OrchUsageRunMetaCacheRoot -ne $Root) { return }
+    $folders = [ordered]@{}
+    foreach ($path in @($script:OrchUsageRunMetaSeen.Keys)) {
+        $hit = $script:OrchUsageRunMetaCache[$path]
+        if ($null -eq $hit) { continue }
+        $m = $hit.Meta
+        $folders[[string]$path] = [ordered]@{
+            key = [string]$hit.Key
+            meta = [ordered]@{
+                folder = [string]$m.Folder; name = [string]$m.Name; pid = [int]$m.Pid
+                start = $(if ($m.Start -eq [DateTime]::MinValue) { '' } else { $m.Start.ToString('o', [Globalization.CultureInfo]::InvariantCulture) })
+                hasSummary = [bool]$m.HasSummary; elapsed = $m.Elapsed; exit = $m.Exit
+                status = [string]$m.Status; brief = [string]$m.Brief; lab = [bool]$m.Lab; provider = [string]$m.Provider
+            }
+        }
+    }
+    Write-OrchUsageJson -Path (Join-Path (Join-Path $Root 'usage') 'run-meta-cache.json') -Value ([ordered]@{ version = 1; folders = $folders })
+}
+
+function Get-OrchUsageRunMetaPersisted {
+    param([string] $Folder, [string] $Root)
+    if (-not [string]::IsNullOrWhiteSpace($Root)) { Read-OrchUsageRunMetaCache $Root }
+    $key = Get-OrchUsageRunMetaKey $Folder
+    if (-not [string]::IsNullOrWhiteSpace($Root)) { $script:OrchUsageRunMetaSeen[$Folder] = $true }
+    $hit = $script:OrchUsageRunMetaCache[$Folder]
+    if ($null -ne $hit -and [string]$hit.Key -eq $key) { return $hit.Meta }
+    $meta = Get-OrchUsageRunMeta $Folder
+    $script:OrchUsageRunMetaCache[$Folder] = [pscustomobject]@{ Key = $key; Meta = $meta }
+    return $meta
+}
+
+# The bridge tree holds thousands of run folders; enumerating it on every refresh is pure
+# waste when neither a bridge root nor one of its batch-* children changed. The folder list
+# is cached with those directory stamps, so a new run folder always invalidates its root.
+$script:OrchUsageRunFolderCacheRoot = ''
+$script:OrchUsageRunFolderCacheLoaded = $false
+$script:OrchUsageRunFolderValues = @{}
+$script:OrchUsageRunFolderSeen = @{}
+
+function Read-OrchUsageRunFolderCache {
+    param([string] $Root)
+    if ($script:OrchUsageRunFolderCacheLoaded -and $script:OrchUsageRunFolderCacheRoot -eq $Root) { return }
+    $script:OrchUsageRunFolderCacheRoot = $Root
+    $script:OrchUsageRunFolderCacheLoaded = $true
+    $script:OrchUsageRunFolderValues = @{}
+    $script:OrchUsageRunFolderSeen = @{}
+    $path = Join-Path (Join-Path $Root 'usage') 'run-folders-cache.json'
+    if (-not [IO.File]::Exists($path)) { return }
+    try {
+        $doc = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)) -ErrorAction Stop
+        if ($null -eq $doc -or $null -eq $doc.roots) { return }
+        foreach ($p in @($doc.roots.PSObject.Properties)) {
+            $batches = @()
+            foreach ($b in @($p.Value.batches)) { $batches += [pscustomobject]@{ Path = [string]$b.path; Ticks = [long]$b.ticks } }
+            $script:OrchUsageRunFolderValues[[string]$p.Name] = [pscustomobject]@{
+                RootTicks = [long]$p.Value.rootTicks; Batches = @($batches); Runs = @($p.Value.runs | ForEach-Object { [string]$_ })
+            }
+        }
+    } catch { }
+}
+
+function Save-OrchUsageRunFolderCache {
+    param([string] $Root)
+    if (-not $script:OrchUsageRunFolderCacheLoaded -or $script:OrchUsageRunFolderCacheRoot -ne $Root) { return }
+    $roots = [ordered]@{}
+    foreach ($path in @($script:OrchUsageRunFolderSeen.Keys)) {
+        $hit = $script:OrchUsageRunFolderValues[$path]
+        if ($null -eq $hit) { continue }
+        $batches = @()
+        foreach ($b in @($hit.Batches)) { $batches += [ordered]@{ path = [string]$b.Path; ticks = [long]$b.Ticks } }
+        $roots[[string]$path] = [ordered]@{ rootTicks = [long]$hit.RootTicks; batches = @($batches); runs = @($hit.Runs) }
+    }
+    Write-OrchUsageJson -Path (Join-Path (Join-Path $Root 'usage') 'run-folders-cache.json') -Value ([ordered]@{ version = 1; roots = $roots })
+}
+
 # A run folder is timestamp-pid under a bridge root. A batch-* folder may hold a
 # handful of runs; we look one level inside it, never deeper.
 function Get-OrchUsageRunFolders {
     param([string] $Root)
-    $runs = @()
-    foreach ($bridgeRoot in @(Get-OrchUsageBridgeRoots $Root)) {
+    $runs = New-Object 'System.Collections.Generic.List[string]'
+    $roots = @()
+    if (Test-Path function:Get-OrchUsageBridgeRootsFast) { $roots = @(Get-OrchUsageBridgeRootsFast $Root) }
+    else { $roots = @(Get-OrchUsageBridgeRoots $Root) }
+    Read-OrchUsageRunFolderCache $Root
+    foreach ($bridgeRoot in $roots) {
         if (-not [IO.Directory]::Exists($bridgeRoot)) { continue }
-        if ([IO.Path]::GetFileName($bridgeRoot.TrimEnd('\')) -match '^\d{8}-\d{6}-\d+$') { $runs += $bridgeRoot; continue }
+        if ([IO.Path]::GetFileName($bridgeRoot.TrimEnd('\')) -match '^\d{8}-\d{6}-\d+$') { $runs.Add($bridgeRoot); continue }
+        $rootTicks = [long]0
+        try { $rootTicks = ([IO.Directory]::GetLastWriteTimeUtc($bridgeRoot)).Ticks } catch { }
+        $hit = $script:OrchUsageRunFolderValues[$bridgeRoot]
+        $ok = ($null -ne $hit -and [long]$hit.RootTicks -eq $rootTicks)
+        if ($ok) {
+            foreach ($b in @($hit.Batches)) {
+                try {
+                    if (-not [IO.Directory]::Exists([string]$b.Path) -or
+                        ([IO.Directory]::GetLastWriteTimeUtc([string]$b.Path)).Ticks -ne [long]$b.Ticks) { $ok = $false; break }
+                } catch { $ok = $false; break }
+            }
+        }
+        # A root that still holds an open run is rescanned even when its directory stamp
+        # did not move: that is how a just-written summary/final is noticed. If no sealed
+        # set was loaded for this Root, scan rather than trust a stale set.
+        if ($ok -and $null -ne $script:OrchUsageSealedRunPaths -and [string]$script:OrchUsageSealedRoot -eq $Root) {
+            foreach ($r in @($hit.Runs)) {
+                if (-not $script:OrchUsageSealedRunPaths.ContainsKey([string]$r)) { $ok = $false; break }
+            }
+        } elseif ($ok) { $ok = $false }
+        if ($ok) {
+            $script:OrchUsageRunFolderSeen[$bridgeRoot] = $true
+            foreach ($r in @($hit.Runs)) { $runs.Add([string]$r) }
+            continue
+        }
+        $list = New-Object 'System.Collections.Generic.List[string]'
+        $batches = @()
         try {
-            foreach ($d in @(Get-ChildItem -LiteralPath $bridgeRoot -Directory -ErrorAction SilentlyContinue)) {
-                if ($d.Name -match '^\d{8}-\d{6}-\d+$') { $runs += [IO.Path]::GetFullPath($d.FullName); continue }
-                if ($d.Name.StartsWith('batch-', [StringComparison]::OrdinalIgnoreCase)) {
-                    foreach ($c in @(Get-ChildItem -LiteralPath $d.FullName -Directory -ErrorAction SilentlyContinue)) {
-                        if ($c.Name -match '^\d{8}-\d{6}-\d+$') { $runs += [IO.Path]::GetFullPath($c.FullName) }
+            foreach ($d in [IO.Directory]::EnumerateDirectories($bridgeRoot)) {
+                $name = [IO.Path]::GetFileName($d)
+                if ($name -match '^\d{8}-\d{6}-\d+$') { $list.Add([IO.Path]::GetFullPath($d)); continue }
+                if ($name.StartsWith('batch-', [StringComparison]::OrdinalIgnoreCase)) {
+                    $bt = [long]0
+                    try { $bt = ([IO.Directory]::GetLastWriteTimeUtc($d)).Ticks } catch { }
+                    $batches += [pscustomobject]@{ Path = [IO.Path]::GetFullPath($d); Ticks = $bt }
+                    foreach ($c in [IO.Directory]::EnumerateDirectories($d)) {
+                        if ([IO.Path]::GetFileName($c) -match '^\d{8}-\d{6}-\d+$') { $list.Add([IO.Path]::GetFullPath($c)) }
                     }
                 }
             }
         } catch { }
+        $script:OrchUsageRunFolderValues[$bridgeRoot] = [pscustomobject]@{ RootTicks = $rootTicks; Batches = @($batches); Runs = @($list) }
+        $script:OrchUsageRunFolderSeen[$bridgeRoot] = $true
+        foreach ($r in $list) { $runs.Add([string]$r) }
     }
+    Save-OrchUsageRunFolderCache $Root
     return @($runs | Select-Object -Unique)
 }
 
@@ -161,6 +365,7 @@ function Read-OrchUsageFirstLine {
     if (-not [IO.File]::Exists($Path)) { return '' }
     $reader = $null
     try {
+        $script:OrchUsageFileOpens++
         $reader = New-Object IO.StreamReader($Path, [Text.Encoding]::UTF8, $false)
         $line = $reader.ReadLine()
         if ($null -eq $line) { return '' }
@@ -190,6 +395,7 @@ function Get-OrchUsageRunMeta {
     $elapsed = $null
     $exitCode = $null
     if ($hasSummary) {
+        $script:OrchUsageFileOpens++
         foreach ($line in @([IO.File]::ReadLines($summaryPath))) {
             $sm = [regex]::Match([string]$line, '^elapsed:\s*([0-9]+(?:\.[0-9]+)?)s\s*$')
             if ($sm.Success -and $null -eq $elapsed) {
@@ -205,13 +411,54 @@ function Get-OrchUsageRunMeta {
     $brief = Get-OrchUsageRunTitle $Folder
     if ([string]::IsNullOrWhiteSpace($brief)) { $brief = Read-OrchUsageFirstLine (Join-Path $Folder 'task.txt') 120 }
     $lab = $Folder.StartsWith('A:\ZomberaTemp\', [StringComparison]::OrdinalIgnoreCase)
+    $provider = 'deepseek'
+    $providerPath = Join-Path $Folder 'provider.txt'
+    if ([IO.File]::Exists($providerPath)) {
+        try { $script:OrchUsageFileOpens++; $provider = ([IO.File]::ReadAllText($providerPath, [Text.Encoding]::UTF8)).Trim().ToLowerInvariant() } catch { $provider = 'deepseek' }
+    }
+    if ($provider -notin @('deepseek', 'codex', 'antigravity')) {
+        $runJson = Join-Path $Folder 'run.json'
+        if ([IO.File]::Exists($runJson)) {
+            try { $script:OrchUsageFileOpens++; $provider = ([string]((ConvertFrom-Json ([IO.File]::ReadAllText($runJson, [Text.Encoding]::UTF8))).provider)).Trim().ToLowerInvariant() } catch { }
+        }
+    }
+    if ($provider -notin @('deepseek', 'codex', 'antigravity')) { $provider = 'deepseek' }
     $status = 'no-report'
     if ($hasSummary) { if ($exitCode -eq 0) { $status = 'pass' } else { $status = 'fail' } }
     return [pscustomobject]@{
         Folder = $Folder; Name = $name; Pid = $procId; Start = $start
         HasSummary = $hasSummary; Elapsed = $elapsed; Exit = $exitCode
-        Status = $status; Brief = $brief; Lab = $lab
+        Status = $status; Brief = $brief; Lab = $lab; Provider = $provider
     }
+}
+
+# A sealed run keeps its parsed metadata in the cursor, read back as the same object shape.
+function Read-OrchUsageSealedMeta {
+    param($Node)
+    if ($null -eq $Node) { return $null }
+    $start = [DateTime]::MinValue
+    if (-not [string]::IsNullOrWhiteSpace([string]$Node.start)) {
+        try {
+            $start = [DateTime]::Parse([string]$Node.start, [Globalization.CultureInfo]::InvariantCulture,
+                [Globalization.DateTimeStyles]::RoundtripKind)
+        } catch { }
+    }
+    return [pscustomobject]@{
+        Folder = [string]$Node.folder; Name = [string]$Node.name; Pid = [int]$Node.pid; Start = $start
+        HasSummary = [bool]$Node.hasSummary; Elapsed = $Node.elapsed; Exit = $Node.exit
+        Status = [string]$Node.status; Brief = [string]$Node.brief; Lab = [bool]$Node.lab; Provider = [string]$Node.provider
+    }
+}
+
+# Summary, final or a Codex record is written only when the bridge has finished. The
+# check is metadata-only: no run file is opened, and a sealed record never checks again.
+function Test-OrchUsageRunSealed {
+    param([string] $Folder, $Meta = $null)
+    if ($null -ne $Meta -and [bool]$Meta.HasSummary) { return $true }
+    foreach ($name in @('final.txt', 'run.json')) {
+        try { if ([IO.File]::Exists((Join-Path $Folder $name))) { return $true } } catch { }
+    }
+    return $false
 }
 
 function New-OrchUsageAgg {
@@ -237,20 +484,31 @@ function New-OrchUsageRunAgg {
 function New-OrchUsageFileRecord {
     param([string] $Kind, [string] $Project)
     return @{
-        kind = $Kind; project = $Project; size = [long]0; offset = [long]0
-        ids = @(); pending = @{}; agg = (New-OrchUsageAgg ([IO.Path]::GetFileNameWithoutExtension($Project)) $Project)
-        run = (New-OrchUsageRunAgg)
+        kind = $Kind; project = $Project; size = [long]0; offset = [long]0; mtime = [long]0
+        ids = @(); pending = @{}; tail = ''; agg = (New-OrchUsageAgg ([IO.Path]::GetFileNameWithoutExtension($Project)) $Project)
+        run = (New-OrchUsageRunAgg); sealed = $false; sealedMeta = $null
     }
 }
 
 function Write-OrchUsageJson {
     param([string] $Path, $Value)
-    $json = ConvertTo-Json -InputObject $Value -Depth 12
-    Write-OrchTextAtomic -Path $Path -Text ($json + "`n")
+    # Compact: the cursor holds every per-file ledger and every seen id, so indentation
+    # would multiply a ~13 MB file to ~69 MB and the next read would pay for all of it.
+    $json = ConvertTo-Json -InputObject $Value -Depth 12 -Compress
+    $text = $json + "`n"
+    # Identical bytes are not a change. Keeping the mtime stable lets cache keys (cli.json
+    # for the CLI history snapshot) and the whole-pass digest stay valid on a no-op run.
+    try {
+        if ([IO.File]::Exists($Path) -and ([IO.FileInfo]$Path).Length -eq [Text.Encoding]::UTF8.GetByteCount($text)) {
+            if ([IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8) -ceq $text) { return }
+        }
+    } catch { }
+    Write-OrchTextAtomic -Path $Path -Text $text
 }
 
 function Update-OrchUsage {
     param([string] $Root)
+    $script:OrchUsageFileOpens = 0
     $usageDir = Join-Path $Root 'usage'
     if (-not [IO.Directory]::Exists($usageDir)) { $null = [IO.Directory]::CreateDirectory($usageDir) }
     $budgetBytes = [long](200 * 1024 * 1024)
@@ -272,6 +530,23 @@ function Update-OrchUsage {
     if ((Get-OrchUsageOverride $Root 'ORCH_TEST_USAGE_PER_FILE_DEDUPE') -eq '1') { $perFileDedupe = $true }
     $globalMode = (-not $perFileDedupe -and -not $noDedupe)
     $cursor = Read-OrchUsageCursor $Root
+    if (Test-Path function:Clear-OrchUsageCursorMemory) { Clear-OrchUsageCursorMemory }
+    # Sealed folders are skipped by the run scan and by the now pass; the sets are also
+    # what lets the folder cache skip a whole bridge root that has no open run left.
+    $script:OrchUsageSealedRoot = $Root
+    $script:OrchUsageSealedRunPaths = @{}
+    $script:OrchUsageSealedSummaryPaths = @{}
+    foreach ($sealedPath in @($cursor.files.Keys)) {
+        $sealedRec = $cursor.files[$sealedPath]
+        if ([string]$sealedRec.kind -ne 'run' -or -not [bool]$sealedRec.sealed) { continue }
+        $sealedFolder = ''
+        try { $sealedFolder = [IO.Path]::GetDirectoryName([string]$sealedPath) } catch { }
+        if ([string]::IsNullOrWhiteSpace($sealedFolder)) { continue }
+        $script:OrchUsageSealedRunPaths[$sealedFolder] = $true
+        if ($null -ne $sealedRec.sealedMeta -and [bool]$sealedRec.sealedMeta.HasSummary) {
+            $script:OrchUsageSealedSummaryPaths[$sealedFolder] = $true
+        }
+    }
     $globalSeen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
     foreach ($h in @($cursor.seen)) { if (-not [string]::IsNullOrWhiteSpace([string]$h)) { $null = $globalSeen.Add([string]$h) } }
     $budget = @{ Remaining = $budgetBytes }
@@ -294,6 +569,12 @@ function Update-OrchUsage {
         $rec = $cursor.files[$path]
         $rec.kind = 'transcript'; $rec.project = [string]$file.Project
         if ([string]::IsNullOrWhiteSpace([string]$rec.agg.id)) { $rec.agg.id = [IO.Path]::GetFileNameWithoutExtension($path) }
+        # Unchanged means the same path, length and last-write ticks the cursor recorded.
+        # Skip before building the per-file hash set or touching the file at all.
+        $info = $null
+        try { $info = New-Object IO.FileInfo($path) } catch { $info = $null }
+        if ($null -ne $info -and $info.Exists -and [long]$info.Length -eq [long]$rec.size -and
+            [long]$info.LastWriteTimeUtc.Ticks -eq [long]$rec.mtime) { continue }
         $fileSeen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
         foreach ($id in @($rec.ids)) { if (-not [string]::IsNullOrWhiteSpace([string]$id)) { $null = $fileSeen.Add([string]$id) } }
         $seen = $fileSeen
@@ -317,13 +598,9 @@ function Update-OrchUsage {
             $wantCli = ($text.IndexOf('"tool_use"', [StringComparison]::Ordinal) -ge 0 -and
                 $text.IndexOf('"command"', [StringComparison]::Ordinal) -ge 0)
             if (-not $wantCli -and $text.IndexOf('"tool_result"', [StringComparison]::Ordinal) -ge 0) {
-                $wantCli = $true
-                $tid = [regex]::Match($text, '"tool_use_id"\s*:\s*"((?:[^"\\]|\\.)*)"')
-                if ($tid.Success) {
-                    $tidText = $tid.Groups[1].Value
-                    if ($tidText.IndexOf('\') -ge 0) { $tidText = ConvertFrom-OrchUsageJsonString $tidText }
-                    if (-not $rec.pending.ContainsKey($tidText)) { $wantCli = $false }
-                }
+                # A later result for a different call still means the chat moved on, so
+                # every tool_result line is offered while this transcript has pending calls.
+                $wantCli = ([int]$rec.pending.Count -gt 0)
             }
             if ($wantCli) {
                 $cliObj = $null
@@ -359,9 +636,26 @@ function Update-OrchUsage {
         }
         $rec = $cursor.files[$eventsPath]
         $rec.kind = 'run'; $rec.project = ''
+        if ([bool]$rec.sealed -and $null -ne $rec.sealedMeta) {
+            # Sealed: never open this folder's files again. Totals already live in $rec.run.
+            $script:OrchUsageSealedRunPaths[$folder] = $true
+            if ([bool]$rec.sealedMeta.HasSummary) { $script:OrchUsageSealedSummaryPaths[$folder] = $true }
+            continue
+        }
+        # Metadata is resolved once; its summary flag is the cheapest seal test. A final.txt
+        # or Codex run.json without summary still seals, and is checked metadata-only.
+        $meta = Get-OrchUsageRunMetaPersisted -Folder $folder -Root $Root
+        $sealedNow = Test-OrchUsageRunSealed -Folder $folder -Meta $meta
+        if (Test-OrchUsageRecordUnchanged $eventsPath $rec) {
+            if ($sealedNow) {
+                $rec.sealed = $true; $rec.sealedMeta = $meta
+                $script:OrchUsageSealedRunPaths[$folder] = $true
+                if ([bool]$meta.HasSummary) { $script:OrchUsageSealedSummaryPaths[$folder] = $true }
+            }
+            continue
+        }
         # Step events carry no timestamp. Bucket them under the run's start hour (the only
         # time on disk); older runs read at startup therefore do not land in "now".
-        $meta = Get-OrchUsageRunMeta $folder
         $runHour = ''
         if ($meta.Start -ne [DateTime]::MinValue) {
             $runHour = $meta.Start.ToString('yyyy-MM-ddTHH', [Globalization.CultureInfo]::InvariantCulture)
@@ -388,6 +682,11 @@ function Update-OrchUsage {
                 try { $obj = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { $obj = $null }
                 if ($null -ne $obj) { Add-OrchUsageRunLine $rec $obj $runHour }
             }
+        }
+        if ($sealedNow) {
+            $rec.sealed = $true; $rec.sealedMeta = $meta
+            $script:OrchUsageSealedRunPaths[$folder] = $true
+            if ([bool]$meta.HasSummary) { $script:OrchUsageSealedSummaryPaths[$folder] = $true }
         }
         if ($chunk.More) { $catchingUp = $true }
     }
@@ -417,7 +716,9 @@ function Update-OrchUsage {
     if ([long]$budget.Remaining -le 0) { $catchingUp = $true }
     $cliRecords = Remove-OrchUsageCliOld $cliRecords $nowUtc
     Write-OrchUsageCliRecords $Root $cliRecords
-    $cliRunning = @(Get-OrchUsageCliRunning $cursor $nowUtc)
+    $cliSplit = Get-OrchUsageCliSplit -Cursor $cursor -NowUtc $nowUtc -Root $Root
+    $cliRunning = @($cliSplit.running)
+    $cliEnded = @($cliSplit.ended)
     $clock.Stop()
     $secsRead = [math]::Round($clock.Elapsed.TotalSeconds, 3)
     $mbRead = [math]::Round(([double]$bytesRead / (1024.0 * 1024.0)), 3)
@@ -436,7 +737,11 @@ function Update-OrchUsage {
     $totals.budgetBytes = $budgetBytes
     $totals['cli'] = $cliRecords.ToArray()
     $totals['cliRunning'] = $cliRunning
+    $totals['cliEnded'] = $cliEnded
+    try { $totals['codexUsage'] = Update-OrchCodexUsage -Root $Root } catch { $totals['codexUsage'] = Get-OrchCodexUsage -Root $Root }
+    try { Save-OrchUsageRunMetaCache -Root $Root } catch { }
     Write-OrchUsageJson -Path (Join-Path $usageDir 'cursor.json') -Value $cursor
+    if (Test-Path function:Set-OrchUsageCursorMemory) { Set-OrchUsageCursorMemory -Root $Root -Cursor $cursor }
     Write-OrchUsageJson -Path (Join-Path $usageDir 'totals.json') -Value $totals
     return $totals
 }

@@ -98,7 +98,7 @@ namespace Zombera.World.Vehicles
 
         private static bool IsStoppedTrafficCar(in TrafficCarSnapshot snapshot)
         {
-            if (snapshot.IsBike || snapshot.HasRider) return false;
+            if (snapshot.IsBike || snapshot.HasRider || snapshot.IsUTurning) return false;
             if (snapshot.Transform == null) return false;
 
             return snapshot.SpeedMetersPerSecond <= TrafficDetachMaxSpeedMetersPerSecond;

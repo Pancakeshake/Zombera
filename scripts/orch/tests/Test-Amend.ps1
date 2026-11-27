@@ -9,6 +9,10 @@
 param([string] $StateRoot = '')
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 $labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 if ([string]::IsNullOrWhiteSpace($StateRoot)) {
     $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('amend-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
@@ -72,6 +76,13 @@ function New-Case([string] $Name) {
     return $dir
 }
 
+function New-GatedBooking([string] $Root, [string] $Name) {
+    $path = Assert-OrchLabPath (Join-Path $Root $Name)
+    $json = ConvertTo-Json -InputObject ([ordered]@{ runner = 'run.ps1'; gates = @('exit-code-0'); kind = 'editor' }) -Compress
+    [IO.File]::WriteAllText($path, $json + "`n", (New-Object System.Text.UTF8Encoding($false)))
+    return $path
+}
+
 function Read-Events([string] $Root) {
     $path = Join-Path $Root 'events.jsonl'
     if (-not (Test-Path -LiteralPath $path)) { return @() }
@@ -119,14 +130,14 @@ function Test-AmendBooked {
 function Test-AmendRefused {
     Write-Host 'refused: holding, released and cancelled bookings exit 2 with no event'
     $c = New-Case 'holding'
-    $null = Invoke-OrchCli $c @('queue', 'book', 'h1', '-Owner', 'alice', '-Kind', 'editor', '-Booking', '?', '-Actor', 'alice')
+    $null = Invoke-OrchCli $c @('queue', 'book', 'h1', '-Owner', 'alice', '-Kind', 'editor', '-Booking', (New-GatedBooking $c 'h1.json'), '-Actor', 'alice')
     $null = Invoke-OrchCli $c @('queue', 'go', 'h1', '-Actor', 'alice')
     $r = Invoke-OrchCli $c @('queue', 'amend', 'h1', '-Booking', 'x', '-Actor', 'alice')
     Check 'holding amend exits 2 refused' ($r.exit -eq 2 -and $r.err -match 'refused') "exit=$($r.exit) $($r.err)"
     Check 'holding amend wrote no event' (@(Read-Events $c | Where-Object { [string]$_.cmd -ceq 'queue.amend' }).Count -eq 0)
 
     $c = New-Case 'released'
-    $null = Invoke-OrchCli $c @('queue', 'book', 'r1', '-Owner', 'alice', '-Kind', 'editor', '-Booking', '?', '-Actor', 'alice')
+    $null = Invoke-OrchCli $c @('queue', 'book', 'r1', '-Owner', 'alice', '-Kind', 'editor', '-Booking', (New-GatedBooking $c 'r1.json'), '-Actor', 'alice')
     $null = Invoke-OrchCli $c @('queue', 'go', 'r1', '-Actor', 'alice')
     $null = Invoke-OrchCli $c @('queue', 'release', 'r1', '-Result', 'pass', '-Actor', 'alice')
     $r = Invoke-OrchCli $c @('queue', 'amend', 'r1', '-Booking', 'x', '-Actor', 'alice')

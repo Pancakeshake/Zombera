@@ -272,6 +272,9 @@ namespace Zombera.World
             // so this is the one place that reliably clears them.
             if (!active)
             {
+                ClearRegionalBoats();
+                ClearRegionalBuses();
+                ClearRegionalTrains();
                 _cachedPlayerSpawner = null;
                 _characterSimulationReady = false;
             }

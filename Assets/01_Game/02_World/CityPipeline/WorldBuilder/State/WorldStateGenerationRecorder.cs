@@ -148,6 +148,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
             _batch.Lots = CloneList(records, WorldStateCloner.Clone);
         }
 
+        public void SetRegionalLayout(RegionalLayoutState layout)
+        {
+            ThrowIfInactive();
+            _batch.RegionalLayout = layout;
+        }
         public void ReplacePois(IReadOnlyList<PoiState> records)
         {
             ThrowIfInactive();
@@ -320,6 +325,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
                    || HasItems(_batch.Districts)
                    || HasItems(_batch.Lots)
                    || HasItems(_batch.Buildings)
+                   || _batch.RegionalLayout != null
                    || HasItems(_batch.Pois)
                    || HasItems(_batch.TerrainModifications)
                    || HasItems(_batch.Events);

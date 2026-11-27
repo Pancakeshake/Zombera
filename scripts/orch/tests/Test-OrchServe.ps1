@@ -12,6 +12,10 @@
 param([string] $StateRoot = '')
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 $labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 if ([string]::IsNullOrWhiteSpace($StateRoot)) {
     $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('serve-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
@@ -31,6 +35,7 @@ $psExe = Join-Path $PSHOME 'powershell.exe'
 $script:passes = 0
 $script:failures = 0
 . (Join-Path $labRoot 'scripts\orch\OrchStore.ps1')
+. (Join-Path $labRoot 'scripts\orch\OrchProcessTree.ps1')
 . (Join-Path $labRoot 'scripts\orch\OrchServe.ps1')
 . (Join-Path $labRoot 'scripts\orch\OrchServeHttp.ps1')
 
@@ -105,6 +110,9 @@ function New-ServerVars([string] $Root, [hashtable] $Extra = @{}) {
         ORCH_TEST_USAGE_EDITOR_JOB = (Join-Path $Root 'no-job.txt')
         ORCH_TEST_USAGE_HIDE_NVIDIA_SMI = '1'
         ORCH_TEST_SERVE_SKIP_HOST = ''
+        # /api/state includes T13a's chat; keep that build on the fixture, not the real roots.
+        ORCH_TEST_CHATS_SESSIONS_ROOT = (Join-Path $Root 'chats-sessions')
+        ORCH_TEST_CHATS_PROJECTS_ROOT = (Join-Path $Root 'chats-projects')
     }
     foreach ($k in $Extra.Keys) { $vars[$k] = $Extra[$k] }
     return $vars
@@ -124,6 +132,7 @@ function Start-Server([string] $Root, [int] $Port, [hashtable] $Vars = @{}) {
     foreach ($k in $Vars.Keys) { $psi.EnvironmentVariables[[string]$k] = [string]$Vars[$k] }
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
+    $pStarted = Get-Date
     $null = $p.Start()
     $p.StandardInput.Close()
     $out = $p.StandardOutput.ReadToEndAsync()
@@ -138,16 +147,16 @@ function Start-Server([string] $Root, [int] $Port, [hashtable] $Vars = @{}) {
     }
     if (-not $ready) {
         $errText = ''
-        if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+        if (-not $p.HasExited) { $null = Stop-OrchProcessTree -RootId $p.Id -StartedAfter $pStarted }
         try { if ($err.Wait(3000)) { $errText = $err.Result } } catch { }
         throw "server did not start on $Port`: $errText"
     }
-    return [pscustomobject]@{ Process = $p; Out = $out; Err = $err; Port = $Port }
+    return [pscustomobject]@{ Process = $p; StartedAt = $pStarted; Out = $out; Err = $err; Port = $Port }
 }
 
 function Stop-Server($Server) {
     if ($null -eq $Server) { return }
-    try { if (-not $Server.Process.HasExited) { Stop-Process -Id $Server.Process.Id -Force -ErrorAction SilentlyContinue } } catch { }
+    try { if (-not $Server.Process.HasExited) { $null = Stop-OrchProcessTree -RootId $Server.Process.Id -StartedAfter $Server.StartedAt } } catch { }
     try { $null = $Server.Process.WaitForExit(5000) } catch { }
 }
 
@@ -232,6 +241,8 @@ $controlDetected = $false
 try {
     $setEditor = Invoke-OrchCli $main @('hold', 'set', 'editor', '-Reason', 'grandplan holds the editor', '-Actor', 'grandplan')
     Check 'grandplan sets the editor hold before the dashboard runs' ($setEditor.exit -eq 0) "exit=$($setEditor.exit) $($setEditor.err)"
+    $prePage = Invoke-OrchCli $main @('usage', '-Html') $baseVars
+    Check 'fixture page is built before the non-blocking server starts' ($prePage.exit -eq 0 -and (Test-Path (Join-Path $main 'usage\index.html'))) "exit=$($prePage.exit) $($prePage.err)"
 
     $probePort = Get-FreePort
     $probe = New-OrchServeListener -Port $probePort
@@ -263,7 +274,8 @@ try {
     $okLocalhost = Invoke-Http -Port $port -Method 'POST' -Path '/api/action' -Body '{"action":"refresh"}' -Headers @{ 'X-Orch-Token' = $token } -HostHeader "localhost:$port"
     Check 'right token and Host localhost:<port> is 200' ($okLocalhost.Status -eq 200) "status=$($okLocalhost.Status) $($okLocalhost.Body)"
     $sameOrigin = Invoke-Http -Port $port -Method 'POST' -Path '/api/action' -Body '{"action":"refresh"}' -Headers @{ 'X-Orch-Token' = $token; 'Origin' = "http://127.0.0.1:$port" }
-    Check 'same-origin POST is 200; a second refresh within 5 s is throttled' ($sameOrigin.Status -eq 200 -and $sameOrigin.Body -match 'throttled') "status=$($sameOrigin.Status) $($sameOrigin.Body)"
+    $refreshBody = $null; try { $refreshBody = ConvertFrom-Json -InputObject $sameOrigin.Body } catch { }
+    Check 'same-origin refresh reports queued, already-running or throttled without blocking' ($sameOrigin.Status -eq 200 -and $sameOrigin.Ms -lt 2000 -and $refreshBody.result -in @('queued','already-running','throttled')) "status=$($sameOrigin.Status) ms=$($sameOrigin.Ms) $($sameOrigin.Body)"
     $getFile = Invoke-Http -Port $port -Method 'GET' -Path '/events.jsonl'
     $getUsageFile = Invoke-Http -Port $port -Method 'GET' -Path '/usage/index.html'
     Check 'GET never serves a file by path' ($getFile.Status -eq 404 -and $getUsageFile.Status -eq 404) "events=$($getFile.Status) usage=$($getUsageFile.Status)"

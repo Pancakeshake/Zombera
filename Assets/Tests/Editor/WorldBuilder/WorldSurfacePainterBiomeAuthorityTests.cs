@@ -14,6 +14,35 @@ using Zombera.World.CityPipeline.WorldBuilder;
 
 namespace Zombera.Tests.Editor.WorldBuilder
 {
+    public sealed class BiomePaintTransitionTests
+    {
+        [Test]
+        public void BorderPaint_IsContinuous_AndKeepsDominantClassification()
+        {
+            var field = new BiomeField(5, 1,
+                new[] { "Plains", "Forest" });
+            var blend = new[] { 1f, 0.7f, 0.3f, 0f, 0f };
+            for (var cell = 0; cell < field.Width; cell++)
+            {
+                var own = cell < 2 ? 0 : 1;
+                field.DominantBiomeIndex[cell] = own;
+                field.Weights[field.WeightIndex(cell, 0)] = blend[cell];
+                field.Weights[field.WeightIndex(cell, 1)] = 1f - blend[cell];
+                field.BiomeBorderNeighbor[cell] = 1 - own;
+                field.BiomeBorderDistance[cell] = (byte)(cell < 2 ? 1 - cell : cell - 2);
+            }
+
+            float Sample(float x, int index) => BiomePaintTransition.Sample(
+                field, Vector2.zero, 10f, new Vector2(x, 5f), index, 2);
+
+            Assert.That(Sample(20f, 0), Is.EqualTo(0.5f).Within(0.0001f));
+            Assert.That(Sample(19.99f, 0) - Sample(20.01f, 0), Is.InRange(0f, 0.001f));
+            Assert.That(Sample(25f, 0) + Sample(25f, 1), Is.EqualTo(1f).Within(0.0001f));
+            Assert.That(Sample(45f, 0), Is.Zero);
+            Assert.That(field.DominantBiomeIndex, Is.EqualTo(new[] { 0, 0, 1, 1, 1 }));
+        }
+    }
+
     public sealed class WorldSurfacePainterBiomeAuthorityTests
     {
         private const int Layers = 32;

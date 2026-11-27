@@ -25,7 +25,9 @@ MonoBehaviour:
   HideTags: []
   suppressWardrobeSlots: []
   activeWardrobeSet: []
-  MeshHideAssets: []
+  MeshHideAssets:
+  - {fileID: 11400000, guid: 2d28ec9266d40574c991ea702bd578ac, type: 2}
+  - {fileID: 11400000, guid: 55f6402ce7ee5694192c7028ecfbbf03, type: 2}
   MeshModifiers: []
   OverrideDNA:
     PreloadValues: []

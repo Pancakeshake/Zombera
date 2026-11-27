@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using Zombera.World.CityPipeline.WorldBuilder;
 using Zombera.World.CityPipeline.WorldBuilder.State;
@@ -20,15 +21,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             if (context.Profile?.Pois == null)
                 throw new WorldBuildStageException(Descriptor.Id, "WorldPoiProfile is required.");
 
-            var terrain = context.WorldBuilder?.TerrainQuery;
-            if (terrain == null)
-            {
-                Debug.LogWarning(
-                    "[PlaceWildernessPoisStage] Terrain query unavailable; skipping POIs.",
-                    context.WorldBuilder);
-                context.Progress?.Report(Descriptor.Id, 1f, "Skipped (no terrain query)");
-                yield break;
-            }
+            var artifacts = context.Artifacts;
+            var regional = PlanRegionalSites(context);
+            var construction = RegionalSiteScene.Install(context, regional);
+            while (construction.MoveNext())
+                yield return construction.Current;
 
             var poiSeed = WorldSubsystemSeeds.Derive(
                 context.Session.Seed, context.Session.ProfileVersion, WorldSubsystemSeeds.Pois);
@@ -36,36 +33,59 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var records = planner.Plan(
                 context.Session,
                 context.Profile,
-                terrain,
+                context.WorldBuilder?.TerrainQuery,
                 new DeterministicRng(poiSeed),
                 context.Artifacts?.Sites);
             yield return null;
 
-            PublishPois(context, records);
+            var all = new List<WorldPoiRecord>(records);
+            all.AddRange(WorldRegionalSitePlanner.CreatePoiRecords(regional));
+            PublishPois(context, all);
             var sink = context.WorldBuilder?.PoiSink;
             if (sink == null)
             {
                 Debug.LogWarning(
-                    "[PlaceWildernessPoisStage] IWorldPoiSink not bound; planned " + records.Count + " POIs.",
+                    "[PlaceWildernessPoisStage] IWorldPoiSink not bound; planned " + all.Count + " POIs.",
                     context.WorldBuilder);
             }
             else
             {
                 sink.Clear(context.Scope);
-                sink.Publish(records);
+                sink.Publish(all);
             }
 
-            context.Progress?.Report(Descriptor.Id, 1f, $"POIs: {records.Count}");
+            context.Progress?.Report(Descriptor.Id, 1f, $"POIs: {records.Count}, regional sites: {regional.Count}");
         }
 
-        private void PublishPois(
-            WorldBuildContext context,
-            System.Collections.Generic.IReadOnlyList<WorldPoiRecord> records)
+        private static IReadOnlyList<RegionalSite> PlanRegionalSites(WorldBuildContext context)
+        {
+            var artifacts = context.Artifacts;
+            var railway = artifacts.Railway;
+            var conventional = railway?.IsInterchangePlan == true ? null : railway;
+            var sites = WorldRegionalSitePlanner.Plan(context.Session.Seed, artifacts.Landforms,
+                artifacts.Hydrology, artifacts.Sites, artifacts.Roads?.Roads, conventional, artifacts.Biomes,
+                artifacts.RegionalJourneyCityStreets, artifacts.Tunnels, artifacts.Crossings);
+            if (railway != null && (conventional == null || conventional.Links.Count == 0))
+            {
+                railway = WorldRailPlanner.PlanInterchange(artifacts.Sites, artifacts.Landforms,
+                    artifacts.Hydrology, artifacts.Roads?.Roads, context.Profile.RoadNetworkSettings, sites,
+                    artifacts.CityGeneratedRoads);
+                artifacts.SetRailway(railway);
+            }
+            artifacts.SetRegionalSites(sites, context.Profile.Hydrology.SeaLevelWorldY);
+            artifacts.SetPowerGrid(WorldRegionalSitePlanner.PlanPowerGrid(context.Session.Seed, artifacts.Landforms,
+                artifacts.Hydrology, artifacts.Sites, artifacts.Roads?.Roads, railway, artifacts.RegionalSites));
+            return artifacts.RegionalSites;
+        }
+
+        private void PublishPois(WorldBuildContext context, IReadOnlyList<WorldPoiRecord> records)
         {
             if (!WorldStateStageCaptureUtility.TryGetActiveStage(context, Descriptor.Id, out var stage))
                 return;
 
             stage.ReplacePois(PoiStateGenerationProjection.CreatePois(context.Session, records));
+            stage.SetRegionalLayout(RegionalLayoutState.Capture(context.Artifacts));
         }
+
     }
 }

@@ -73,6 +73,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             CarveOcean(field, plan, profile.SeaLevelWorldY, oceanMask);
             CarveInland(field, plan, profile, footprint, exclusionMask, markWater: true, preCarveHeights);
+            // The authored ring is the lake. The ribbon above is only its profile, so the basin itself
+            // is dug and classified from the polygon the renderer also draws.
+            footprint.CarveLakeBasins(field, profile);
             PublishOceanForbiddenCells(footprint, exclusionMask, plan);
             ApplyInlandBathymetry(field, plan, profile, updatePlanDepths: true, footprint.InteriorBedMask);
             footprint.FitToCarvedField(field, resolved);
@@ -196,7 +199,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// still classified and is still caught by the bed-clearance gate.
         /// </para>
         /// </summary>
-        private static void ReconcileInlandWaterClasses(HydrologyPlan plan, bool[] stamped)
+        public static void ReconcileInlandWaterClasses(HydrologyPlan plan, bool[] stamped)
         {
             var count = Mathf.Min(plan.WaterClass.Length, stamped.Length);
             for (var i = 0; i < count; i++)
@@ -208,6 +211,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
 
                 plan.WaterClass[i] = WorldWaterClass.None;
+                // A dry cell has no bed: the depth was stamped while the water class was still set, so it
+                // outlived the water and a river point on it measured a bed tens of metres deep (round 118).
+                if (i < plan.DepthMeters.Length)
+                    plan.DepthMeters[i] = 0f;
             }
         }
 

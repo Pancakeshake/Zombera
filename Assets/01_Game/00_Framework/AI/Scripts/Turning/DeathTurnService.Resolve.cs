@@ -41,7 +41,7 @@ namespace Zombera.AI.Turning
             // An auto-added service has no serialized type. Null is the spawner's default: when the
             // prefab is null it takes the spawner's default-prefab chain, and otherwise it simply skips
             // per-type tuning, so no ZombieType has to be wired for turns to work.
-            var zombie = _spawner.SpawnZombieFromPrefab(prefab, _turnedZombieType, turn.Position, turn.Yaw);
+            var zombie = _spawner.SpawnZombieFromPrefab(prefab, _turnedZombieType, turn.Position.ToUnity(), turn.Yaw);
             if (zombie == null) return;
 
             ApplyPersonId(zombie, turn.PersonId);
@@ -108,7 +108,7 @@ namespace Zombera.AI.Turning
                 ZombieUnitId = zombieUnitId,
                 BodyId = bodyId,
                 PersonId = turn.PersonId,
-                Position = turn.Position
+                Position = turn.Position.ToUnity()
             });
 
             if (_logTurns)

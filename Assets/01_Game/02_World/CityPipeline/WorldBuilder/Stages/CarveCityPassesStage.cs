@@ -33,6 +33,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var profile = context.Profile;
             if (!profile.Landforms.EnableCityPasses)
             {
+                MountainPassFlankSmoothing.ProtectCarvedFloors(context.Artifacts.Landforms, null);
                 Debug.Log("[CarveCityPasses] disabled by profile");
                 context.Progress?.Report(Descriptor.Id, 1f, "City passes disabled");
                 yield break;
@@ -50,6 +51,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 context.Artifacts.Orogen,
                 seaLevel);
 
+            MountainPassFlankSmoothing.ProtectCarvedFloors(context.Artifacts.Landforms, report);
             var carved = report != null ? report.CarvedCells : 0;
             if (report != null)
             {

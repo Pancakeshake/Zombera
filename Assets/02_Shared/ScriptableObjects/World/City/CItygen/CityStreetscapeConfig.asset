@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: CityStreetscapeConfig
   m_EditorClassIdentifier: Zombera.World::Zombera.World.Roads.CityStreetscapeConfig
   fenceStyles:
-  - districts: 00000000
+  - districts: 00000000i
     variants:
     - prefab: {fileID: 1165648107604005523, guid: 6538ce1281b37d14aad4127fa48a472c, type: 3}
       shades:
@@ -41,7 +41,7 @@ MonoBehaviour:
       endPostPrefab: {fileID: 5320310848404994895, guid: 0b5163e0a05cf5c4887a22784dbb016f, type: 3}
       stretchRunToFit: 0
       edgeOpenings: 0
-  - districts: 02000000
+  - districts: 02000000i
     variants:
     - prefab: {fileID: 2544649934297146880, guid: b77199e2d7d291d488f2ff64d069ed72, type: 3}
       shades:
@@ -54,21 +54,21 @@ MonoBehaviour:
       endPostPrefab: {fileID: 5320310848404994895, guid: 0b5163e0a05cf5c4887a22784dbb016f, type: 3}
       stretchRunToFit: 0
       edgeOpenings: 1
-  - districts: 06000000
+  - districts: 06000000i
     variants:
     - prefab: {fileID: 6785070473911971682, guid: a9c6494a88ace0a4589a0f6ff4339ab2, type: 3}
       shades: []
       endPostPrefab: {fileID: 1833925621289333031, guid: 83c1ea512929699429abe5c0a0645314, type: 3}
       stretchRunToFit: 1
       edgeOpenings: 0
-  - districts: 03000000
+  - districts: 03000000i
     variants:
     - prefab: {fileID: 6785070473911971682, guid: a9c6494a88ace0a4589a0f6ff4339ab2, type: 3}
       shades: []
       endPostPrefab: {fileID: 1833925621289333031, guid: 83c1ea512929699429abe5c0a0645314, type: 3}
       stretchRunToFit: 1
       edgeOpenings: 0
-  - districts: 04000000
+  - districts: 04000000i
     variants:
     - prefab: {fileID: 2544649934297146880, guid: b77199e2d7d291d488f2ff64d069ed72, type: 3}
       shades: []
@@ -100,11 +100,32 @@ MonoBehaviour:
   alternatePowerLineSides: 1
   powerLineWireWidthMeters: 0.05
   parkedCarPrefabs:
-  - {fileID: 5859971204442060451, guid: a266a6afa40daac4fb0d1abc547f29e1, type: 3}
-  - {fileID: 2034957457776823729, guid: 7099eb391165d8049908bf405c944cf8, type: 3}
-  - {fileID: 1189458354840884799, guid: 57c5faf7a65944d41bb2e753766c83ca, type: 3}
-  - {fileID: 1217668276763555139, guid: 5cde34c66b857544c802378e9d2a556a, type: 3}
-  - {fileID: 2494229698633446063, guid: 435ac0e3682893b44b5dc12032ba0d38, type: 3}
+  - {fileID: 5827848523219514836, guid: 40d12d3495887464691cca5adbfd3281, type: 3}
+  - {fileID: 2173523966309545163, guid: 9ff17bf03e157384ead27caf214e4e7d, type: 3}
+  - {fileID: 1256390289157631844, guid: a6c36c446521e22478ef2d664f3b7ae4, type: 3}
+  - {fileID: 4618342470158567623, guid: 9f43a483842db2140a1f2fce30e09a39, type: 3}
+  - {fileID: 6573927161966775976, guid: dd911c9cc6ed9454db9fa3286766b1dc, type: 3}
+  - {fileID: 5965993983135501720, guid: 401340600bd5d0c47afa56053ca8c23c, type: 3}
+  - {fileID: 6974856594986273913, guid: c2c6773dd0649fa42ab3043da69c7b76, type: 3}
+  - {fileID: 751949008874419443, guid: 0dbb42b9c0b0aa64899e58aacf78df5e, type: 3}
+  - {fileID: 7715675144476997189, guid: b9c361a5963ce964b837581f1d5b011d, type: 3}
+  - {fileID: 4708339054012424512, guid: 6f1c041ca17af33499b35665f57292fc, type: 3}
+  - {fileID: 8581440482262066387, guid: 28036c21bc921c24ba2715cab7b3af95, type: 3}
+  - {fileID: 4112624462690098376, guid: 431f07bcc5c8f5042955c6f67b8f7cea, type: 3}
+  - {fileID: 7922194490414252725, guid: 960fa76a086b3764eaa2a6a95b86727f, type: 3}
+  - {fileID: 6945938995404025357, guid: 50de7af2031b92146b094ca827a731e9, type: 3}
+  - {fileID: 5153155407963412727, guid: f33292869644a2d4da6b5b67a752bd0b, type: 3}
+  - {fileID: 5567433569195481470, guid: a8d6c72f45ad6e642a787a9a4db93971, type: 3}
+  - {fileID: 8474745371570653135, guid: c4e091744af868b4098d412b8003efd1, type: 3}
+  - {fileID: 7055836381718065885, guid: 65fa552975f9b0e4baba1978863cbe41, type: 3}
+  - {fileID: 1040697174139781622, guid: 005385f51c8eafd4396a1ba1faa65114, type: 3}
+  - {fileID: 7102990136632371402, guid: 285b8283a879eb645a192bd0c4a88a49, type: 3}
+  - {fileID: 6074716654971970512, guid: 85f1c336d32fa8646812a3c30b5961bf, type: 3}
+  - {fileID: 3585282039295502197, guid: 6bd6fff80f57b0d4592a8546f8374a48, type: 3}
+  - {fileID: 3690108561472714912, guid: d3a51207b9d2f924ebc67714913f98e5, type: 3}
+  - {fileID: 8876312139115571769, guid: d7f2f8c7cfe12b546a84ff44c596c16a, type: 3}
+  - {fileID: 2702574394108863215, guid: 527f55b4e18b8bd4c88674a387b8f0d1, type: 3}
+  - {fileID: 3862280049247497562, guid: 452de5ce4046558428122eb3ce580d76, type: 3}
   spawnParkedCars: 1
   parkedCarLotChance: 0.2
   parkedCarStallChance: 0.55

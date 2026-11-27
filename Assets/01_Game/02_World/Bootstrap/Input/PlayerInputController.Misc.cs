@@ -14,6 +14,7 @@ namespace Zombera.Systems
     {
         private void OnGUI()
         {
+            DrawRegionalFerryStatus();
             if (!enableDragBoxSquadSelection || !_isDragSelecting) return;
 
             var screenRect = GetNormalizedScreenRect(_dragSelectStartScreen, _dragSelectCurrentScreen);

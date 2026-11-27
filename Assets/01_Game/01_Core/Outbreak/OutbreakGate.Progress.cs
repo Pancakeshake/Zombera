@@ -39,13 +39,7 @@ namespace Zombera.Systems
         public static float ResolveOutbreakProgress(int day, float dayFraction01, int outbreakStartDay,
             float rampDays)
         {
-            var startDay = Mathf.Max(1, outbreakStartDay);
-            if (day < startDay) return 0f;
-
-            var fraction = float.IsNaN(dayFraction01) ? 0f : Mathf.Clamp01(dayFraction01);
-            var ramp = float.IsNaN(rampDays) ? DefaultRampDays : Mathf.Max(1f, rampDays);
-
-            return Mathf.Clamp01((day - startDay + fraction) / ramp);
+            return OutbreakGateRules.ResolveOutbreakProgress(day, dayFraction01, outbreakStartDay, rampDays);
         }
     }
 }

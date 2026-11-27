@@ -84,6 +84,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var minClearance = profile == null
                 ? BridgeDeckSpanSolver.DefaultMinWaterClearanceMeters
                 : profile.BridgeDeckMinWaterClearanceMeters;
+            // An inland deck clears the same freeboard the banks do, so the span never sits below the carved rim.
+            if (profile != null &&
+                (waterClass == WorldWaterClass.River || waterClass == WorldWaterClass.Lake))
+            {
+                minClearance = Mathf.Max(minClearance, profile.InlandWaterBankFreeboardMeters);
+            }
             var maxGrade = profile == null
                 ? BridgeDeckSpanSolver.DefaultMaxGrade
                 : profile.BridgeDeckMaxGrade;

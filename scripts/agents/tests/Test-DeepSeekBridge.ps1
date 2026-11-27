@@ -14,6 +14,11 @@
 param([string] $Only)
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot '..\..\orch\tests\TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
+. (Join-Path $PSScriptRoot '..\..\orch\OrchProcessTree.ps1')
 $agents = Split-Path $PSScriptRoot
 $bridge = Join-Path $agents 'Invoke-DeepSeek.ps1'
 $batch = Join-Path $agents 'Invoke-DeepSeekBatch.ps1'
@@ -21,11 +26,13 @@ $fakeDsh = Join-Path $PSScriptRoot 'fake-dsh.js'
 $stubBridge = Join-Path $PSScriptRoot 'stub-bridge.ps1'
 $psExe = Join-Path $PSHOME 'powershell.exe'
 
-$root = Join-Path ([System.IO.Path]::GetTempPath()) ('deepseek-bridge-test-' + $PID)
-# Child bridges must resolve the default orch root to a fresh, empty folder under the lab's
-# test-state, never the live store.
 $labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 $labTestState = Join-Path $labRoot 'test-state'
+$ledgerPath = Join-Path $labRoot 'artifacts\agent-bridge\prompt-budget.ndjson'
+$ledgerLinesBefore = if (Test-Path -LiteralPath $ledgerPath) { @(Get-Content -LiteralPath $ledgerPath).Count } else { 0 }
+$root = Join-Path $labTestState ('deepseek-bridge-test-' + $PID)
+# Child bridges must resolve the default orch root to a fresh, empty folder under the lab's
+# test-state, never the live store.
 $script:testDefaultRoot = Join-Path $labTestState ('deepseek-bridge-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
 $null = New-Item -ItemType Directory -Path $script:testDefaultRoot -Force
 $script:previousDefaultRoot = $env:ORCH_TEST_DEFAULT_ROOT
@@ -33,6 +40,9 @@ $env:ORCH_TEST_DEFAULT_ROOT = $script:testDefaultRoot
 # A default SigMap now runs per brief; point the hook at a missing fixture so no test reaches the real one.
 $script:previousTestSigmap = $env:ORCH_TEST_SIGMAP
 $env:ORCH_TEST_SIGMAP = Join-Path $labTestState ('deepseek-bridge-no-sigmap-' + $PID + '.ps1')
+# Fake runs must not append to the lab's shared prompt-budget ledger.
+$script:previousPromptLedger = $env:ORCH_BRIDGE_PROMPT_LEDGER
+$env:ORCH_BRIDGE_PROMPT_LEDGER = Join-Path $labTestState ('deepseek-bridge-prompt-budget-' + $PID + '.ndjson')
 # Every run must declare itself now; an older bridge without -Live gets nothing extra.
 $live = @(if ((Get-Command $bridge).Parameters.ContainsKey('Live')) { '-Live' })
 $batchLive = @(if ((Get-Command $batch).Parameters.ContainsKey('Live')) { '-Live' })
@@ -64,6 +74,7 @@ function Invoke-Host([string[]] $HostArgs, [hashtable] $Env = @{}, [switch] $Ope
     foreach ($k in $Env.Keys) { $psi.EnvironmentVariables[$k] = $Env[$k] }
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
+    $startedAfter = Get-Date
     $null = $p.Start()
     if (-not $OpenStdin) { $p.StandardInput.Close() }
     $out = $p.StandardOutput.ReadToEndAsync()
@@ -71,7 +82,7 @@ function Invoke-Host([string[]] $HostArgs, [hashtable] $Env = @{}, [switch] $Ope
     $t = Get-Date
     $exited = $p.WaitForExit($LimitSec * 1000)
     $sec = ((Get-Date) - $t).TotalSeconds
-    if (-not $exited) { Stop-TestChain $p.Id }
+    if (-not $exited) { Stop-TestChain $p.Id -StartedAfter $startedAfter }
     $stdout = ''; $stderr = ''
     try { if ($out.Wait(5000)) { $stdout = $out.Result } } catch { }
     try { if ($err.Wait(5000)) { $stderr = $err.Result } } catch { }
@@ -86,9 +97,8 @@ function Get-Record([string] $Text) {
     return $line | ConvertFrom-Json
 }
 
-function Stop-TestChain([int] $Id) {
-    foreach ($c in @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$Id")) { Stop-TestChain $c.ProcessId }
-    Stop-Process -Id $Id -Force -ErrorAction SilentlyContinue
+function Stop-TestChain([int] $Id, [datetime] $StartedAfter = [datetime]::MinValue) {
+    return @(Stop-OrchProcessTree -RootId $Id -StartedAfter $StartedAfter)
 }
 
 function New-Case([string] $Name) {
@@ -109,6 +119,34 @@ function Invoke-Bridge([string] $Name, [string] $Mode, [string[]] $Extra = @(), 
 }
 
 function Get-Launches([string] $Dir) { return [int](Get-Content (Join-Path $Dir 'launches.txt') -Raw) }
+
+# A lab run: evidence lands in the lab, the protected root is scratch, and the fake dsh writes there.
+function Invoke-LabBridge([string] $Name, [string] $Mode, [string[]] $Extra = @(), [hashtable] $Env = @{}, [switch] $ResultJson) {
+    $dir = New-Case $Name
+    $lab = Join-Path $dir 'lab'
+    $protected = Join-Path $dir 'protected'
+    foreach ($d in $lab, $protected) { $null = New-Item -ItemType Directory -Path $d -Force }
+    # Two files already in the lab, so -LabDigestMaxFiles 1 is over the limit before the run.
+    Set-Content (Join-Path $lab 'keep.txt') 'same'
+    Set-Content (Join-Path $lab 'keep2.txt') 'same'
+    $vars = @{ FAKE_DSH_MODE = $Mode; FAKE_DSH_COUNTER = (Join-Path $dir 'launches.txt')
+               FAKE_PLANT = (Join-Path $lab 'changed.txt'); FAKE_DSH_QUIET_MS = '300' }
+    foreach ($k in $Env.Keys) { $vars[$k] = $Env[$k] }
+    $hostArgs = @($bridge, '-TaskFile', (Join-Path $dir 'brief.md'), '-LabRoot', $lab, '-ProtectedRoot', $protected,
+                  '-DshEntry', $fakeDsh) + $Extra
+    if ($ResultJson) { $hostArgs += '-ResultJson' }
+    $r = Invoke-Host $hostArgs -Env $vars
+    $r | Add-Member -NotePropertyName dir -NotePropertyValue $dir
+    $r | Add-Member -NotePropertyName lab -NotePropertyValue $lab
+    return $r
+}
+
+# Every run writes its summary, and so the run dir, to stderr.
+function Get-RunDirFromStderr([string] $Stderr) {
+    $m = [regex]::Match($Stderr, '(?m)^run: (.+)$')
+    if ($m.Success) { return $m.Groups[1].Value.Trim() }
+    return ''
+}
 
 function Test-ChildGone([string] $PidFile) {
     if (-not (Test-Path $PidFile)) { return $false }
@@ -215,6 +253,33 @@ function Test-ExitCodes {
     Check '3: bridge/config error' ($c.exit -eq 3) "exit=$($c.exit)"
 }
 
+function Test-DshPatchSwitch {
+    Write-Host 'dsh overlay switch'
+    $dir = New-Case 'no-dsh-patch'
+    $record = Join-Path $dir 'args.json'
+    $r = Invoke-Bridge 'no-dsh-patch' 'record' -Env @{ FAKE_DSH_RECORD = $record }
+    $recordedArgs = @((Get-Content $record -Raw | ConvertFrom-Json).args)
+    Check 'no -DshPatch keeps the old argument list' ($r.exit -eq 0 -and (($recordedArgs -join '|') -eq '--profile|headless|--json')) ($recordedArgs -join ' ')
+
+    $dir = New-Case 'dsh-patch'
+    $patch = Join-Path $dir 'compact-early.yml'
+    Set-Content $patch "- id: compaction-basic`n  config:`n    thresholdRatio: 0.11`n    retainTokens: 24000"
+    $record = Join-Path $dir 'args.json'
+    $r = Invoke-Bridge 'dsh-patch' 'record' @('-DshPatch', $patch) -Env @{ FAKE_DSH_RECORD = $record }
+    $recordedArgs = @((Get-Content $record -Raw | ConvertFrom-Json).args)
+    $absPatch = (Resolve-Path $patch).Path
+    Check 'one -DshPatch gives --patch with an absolute path' ($r.exit -eq 0 -and (($recordedArgs -join '|') -eq ("--profile|headless|--patch|" + $absPatch + "|--json"))) ($recordedArgs -join ' ')
+    Check 'summary records the overlay path' ((Get-Content (Join-Path $r.record.runDir 'summary.txt') -Raw) -match [regex]::Escape($absPatch))
+
+    $dir = New-Case 'missing-dsh-patch'
+    $missing = Join-Path $dir 'missing.yml'
+    $record = Join-Path $dir 'args.json'
+    $r = Invoke-Bridge 'missing-dsh-patch' 'record' @('-DshPatch', $missing) -Env @{ FAKE_DSH_RECORD = $record }
+    Check '3: a missing -DshPatch is refused' ($r.exit -eq 3) "exit=$($r.exit)"
+    Check 'the message names the path' ($r.stderr -match [regex]::Escape($missing)) $r.stderr
+    Check 'refused before any launch' (-not (Test-Path (Join-Path $r.dir 'launches.txt')))
+}
+
 function Test-PipeHolder {
     Write-Host 'dsh exits, a child keeps its pipes open'
     $r = Invoke-Bridge 'pipe-holder' 'pipe-holder'
@@ -230,6 +295,124 @@ function Test-LargeBriefNoRead {
     $vars = @{ FAKE_DSH_MODE = 'no-stdin-read'; FAKE_DSH_COUNTER = (Join-Path $dir 'launches.txt') }
     $r = Invoke-Host (@($bridge, '-TaskFile', $brief, '-WorkDir', $dir, '-DshEntry', $fakeDsh, '-ResultJson') + $live) -Env $vars -LimitSec 40
     Check 'the stdin write does not stall the bridge' ($r.exited -and $r.exit -eq 0) "exit=$($r.exit)"
+}
+
+function Test-LabDigest {
+    Write-Host 'lab run: digest after the answer, by default'
+    $r = Invoke-LabBridge 'lab-digest' 'write-file'
+    $run = Get-RunDirFromStderr $r.stderr
+    $answerAt = $r.stdout.IndexOf('fake answer')
+    $digestAt = $r.stdout.IndexOf('--- bridge digest')
+    Check 'exit 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.stderr)"
+    Check 'the answer comes first, then the digest' ($answerAt -ge 0 -and $digestAt -gt $answerAt) $r.stdout
+    Check 'the digest counts the changed file' ($r.stdout -match '(?m)^lab changes: 1, diff .+\\lab\.diff \(\d+ bytes\)\r?$') $r.stdout
+    Check 'the digest lists the change, two-space indent' ($r.stdout -match '(?m)^  added changed\.txt\r?$') $r.stdout
+    Check 'lab.diff exists in the run dir and names the file' ($run -and (Test-Path (Join-Path $run 'lab.diff')) -and ((Get-Content (Join-Path $run 'lab.diff') -Raw) -match 'changed\.txt')) "run=$run"
+
+    Write-Host 'lab run -NoLabDigest: no digest block, no baseline'
+    $r = Invoke-LabBridge 'lab-no-digest' 'write-file' @('-NoLabDigest')
+    $run = Get-RunDirFromStderr $r.stderr
+    Check 'exit 0, answer only' ($r.exit -eq 0 -and $r.stdout -notmatch '--- bridge digest') "exit=$($r.exit)"
+    Check 'the run dir has no lab-baseline.git' ($run -and -not (Test-Path (Join-Path $run 'lab-baseline.git'))) "run=$run"
+
+    Write-Host 'lab run over the size limit: the baseline is skipped, and said so'
+    $r = Invoke-LabBridge 'lab-digest-max' 'write-file' @('-LabDigestMaxFiles', '1')
+    $run = Get-RunDirFromStderr $r.stderr
+    Check 'exit 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.stderr)"
+    Check 'the skip is traced' ($r.stderr -match [regex]::Escape('[lab-baseline] skipped: lab has more than 1 files; pass -LabBaseline to force')) $r.stderr
+    Check 'the digest says not recorded' ($r.stdout -match '(?m)^lab changes: not recorded \(skipped: lab over 1 files\)\r?$') $r.stdout
+    Check 'the run dir has no lab-baseline.git' ($run -and -not (Test-Path (Join-Path $run 'lab-baseline.git'))) "run=$run"
+
+    Write-Host '-LabDigestMaxFiles 1 with -LabBaseline: the baseline is taken anyway'
+    $r = Invoke-LabBridge 'lab-digest-force' 'write-file' @('-LabDigestMaxFiles', '1', '-LabBaseline')
+    $run = Get-RunDirFromStderr $r.stderr
+    Check 'baseline taken, the changed file counted' ($r.exit -eq 0 -and (Test-Path (Join-Path $run 'lab-baseline.git')) -and ($r.stdout -match '(?m)^lab changes: 1,')) "exit=$($r.exit) run=$run $($r.stdout)"
+}
+
+function Test-LabDigestRecord {
+    Write-Host 'lab run -ResultJson: labChanges in the record, stdout one JSON line'
+    $r = Invoke-LabBridge 'lab-digest-json' 'write-file' -ResultJson
+    $lc = $r.record.labChanges
+    Check 'exit 0' ($r.exit -eq 0) "exit=$($r.exit) $($r.stderr)"
+    Check 'record has labChanges with the changed file' ($r.record.ok -and $lc.count -ge 1 -and @($lc.changes)[0] -eq 'added changed.txt') "labChanges=$($lc | ConvertTo-Json -Depth 3)"
+    Check 'stdout is exactly one JSON line' (@($r.stdout -split "`r?`n" | Where-Object { $_.Trim() }).Count -eq 1) $r.stdout
+    Check 'no digest block' ($r.stdout -notmatch '--- bridge digest')
+}
+
+function Test-LabBaselineGitignore {
+    Write-Host 'lab .gitignore ignores artifacts/: the baseline commits anyway, evidence stays out'
+    . (Join-Path $agents 'TreeDelta.ps1')
+    $dir = New-Case 'lab-baseline-gitignore'
+    $lab = Join-Path $dir 'lab'
+    $evidence = Join-Path $lab 'artifacts\agent-bridge'
+    $run = Join-Path $evidence '20260101-000000-1'
+    $null = New-Item -ItemType Directory -Path $run -Force
+    Set-Content (Join-Path $lab '.gitignore') 'artifacts/'
+    Set-Content (Join-Path $lab 'keep.txt') 'same'
+    Set-Content (Join-Path $run 'evidence.txt') 'before'
+    $b = New-LabBaseline $lab $run $evidence
+    Check 'the baseline is ok' ($b.ok) "$($b.error)"
+    Set-Content (Join-Path $lab 'changed.txt') 'by dsh'
+    Set-Content (Join-Path $run 'evidence.txt') 'after'
+    $lc = Get-LabChanges $b $run
+    $diff = if ($lc.diff -and (Test-Path $lc.diff)) { Get-Content $lc.diff -Raw } else { '' }
+    Check 'the changed lab file is listed' ($lc.ok -and @($lc.changes) -contains 'added changed.txt') "$($lc | ConvertTo-Json -Depth 3)"
+    Check 'lab.diff names it' ($diff -match 'changed\.txt')
+    Check 'nothing under artifacts is in the diff' ($diff -notmatch 'artifacts')
+}
+
+function Test-LabBaselineWithoutGitignore {
+    Write-Host 'lab with no .gitignore: a file written into the evidence folder is not a change'
+    . (Join-Path $agents 'TreeDelta.ps1')
+    $dir = New-Case 'lab-baseline-no-gitignore'
+    $lab = Join-Path $dir 'lab'
+    $evidence = Join-Path $lab 'artifacts\agent-bridge'
+    $run = Join-Path $evidence '20260101-000000-1'
+    $null = New-Item -ItemType Directory -Path $run -Force
+    Set-Content (Join-Path $lab 'keep.txt') 'same'
+    Set-Content (Join-Path $run 'evidence.txt') 'before'
+    $b = New-LabBaseline $lab $run $evidence
+    Check 'the baseline is ok' ($b.ok) "$($b.error)"
+    Set-Content (Join-Path $lab 'changed.txt') 'by dsh'
+    Set-Content (Join-Path $run 'written-during-run.txt') 'by dsh'
+    $lc = Get-LabChanges $b $run
+    $diff = if ($lc.diff -and (Test-Path $lc.diff)) { Get-Content $lc.diff -Raw } else { '' }
+    Check 'the changed lab file is listed' ($lc.ok -and @($lc.changes) -contains 'added changed.txt') "$($lc | ConvertTo-Json -Depth 3)"
+    Check 'the evidence file is not listed' (@($lc.changes | Where-Object { $_ -match 'artifacts' }).Count -eq 0) "$($lc.changes -join ', ')"
+    Check 'lab.diff holds no evidence path' ($diff -notmatch 'artifacts' -and $diff -notmatch 'written-during-run')
+}
+
+function Test-LabDigestReason {
+    Write-Host 'digest not recorded: a three-line error is one bounded reason line'
+    # Parse the bridge, never dot-source it: load only the two functions the digest needs.
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($bridge, [ref]$null, [ref]$null)
+    foreach ($n in $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
+        if ($n.Name -in @('Get-LabNotRecordedReason', 'Get-LabDigestLines')) { . ([scriptblock]::Create([string]$n.Extent.Text)) }
+    }
+    $lc = [ordered]@{ ok = $false; error = "git add failed: fatal: one`n`npaths ignored: artifacts`nhint: use -f" }
+    $lines = @(Get-LabDigestLines $lc 0 0 1 0 0 0 'C:\run')
+    $notRecorded = @($lines | Where-Object { $_ -like 'lab changes: not recorded*' })
+    Check 'exactly one not recorded line' ($notRecorded.Count -eq 1) ($lines -join ' | ')
+    Check 'the reason is the first non-empty line, trimmed' ($notRecorded[0] -eq 'lab changes: not recorded (git add failed: fatal: one)') $notRecorded[0]
+    $long = [ordered]@{ ok = $false; error = (('x' * 200) + "`nsecond") }
+    $line = @(Get-LabDigestLines $long 0 0 1 0 0 0 'C:\run' | Where-Object { $_ -like 'lab changes: not recorded*' })[0]
+    Check 'a long reason is cut at 160 characters' ($line -eq ('lab changes: not recorded (' + ('x' * 160) + ')')) $line
+}
+
+function Test-BatchLabDigest {
+    Write-Host 'batch lab task without -LabBaseline: the child gets -NoLabDigest'
+    $dir = New-Case 'batch-lab-digest'
+    $lab = Join-Path $dir 'lab'
+    $null = New-Item -ItemType Directory -Path $lab -Force
+    Set-Content (Join-Path $dir 'tasks.json') '[{"id":"one","brief":"fake brief"}]'
+    $argsFile = Join-Path $dir 'child-args.txt'
+    $hostArgs = @($batch, '-TasksFile', (Join-Path $dir 'tasks.json'), '-LabRoot', $lab, '-OutDir', (Join-Path $dir 'out'),
+                  '-BridgeScript', $stubBridge, '-MaxParallel', '1') + $batchLive
+    $r = Invoke-Host $hostArgs -Env @{ STUB_BRIDGE_MODE = 'healthy'; STUB_BRIDGE_ARGS = $argsFile }
+    $childArgs = if (Test-Path $argsFile) { Get-Content $argsFile -Raw } else { '' }
+    Check 'the batch record is ok' ($r.record.ok) "$($r.stdout) $($r.stderr)"
+    Check 'the child was told -NoLabDigest' ($childArgs -match '-NoLabDigest') $childArgs
+    Check 'the child was not told -LabBaseline' ($childArgs -notmatch '-LabBaseline') $childArgs
 }
 
 function Invoke-BatchCase([string] $Name, [string] $Mode, [string[]] $Extra, [switch] $OpenStdin) {
@@ -282,9 +465,12 @@ function Test-BatchRealBridge {
 }
 
 # --- run ------------------------------------------------------------------------
+$decoyCreated = Get-Date
 $decoy = Start-Process -FilePath node -ArgumentList '-e', '"setInterval(() => {}, 1000)"' -PassThru -WindowStyle Hidden
 $cases = 'Test-NoInputVariable', 'Test-OpenStdinRegression', 'Test-Healthy', 'Test-QuietLongRun', 'Test-SlowStart', 'Test-DeadThenRetried',
-         'Test-DeadForGood', 'Test-ExitCodes', 'Test-PipeHolder', 'Test-LargeBriefNoRead', 'Test-BatchHostCheck', 'Test-BatchRealBridge'
+         'Test-DeadForGood', 'Test-ExitCodes', 'Test-DshPatchSwitch', 'Test-PipeHolder', 'Test-LargeBriefNoRead',
+         'Test-LabDigest', 'Test-LabDigestRecord', 'Test-LabBaselineGitignore', 'Test-LabBaselineWithoutGitignore',
+         'Test-LabDigestReason', 'Test-BatchLabDigest', 'Test-BatchHostCheck', 'Test-BatchRealBridge'
 try {
     foreach ($c in $cases) {
         if ($Only -and $c -notlike "*$Only*") { continue }
@@ -294,10 +480,19 @@ try {
     Check 'decoy node is still alive' (Test-Alive $decoy.Id)
 }
 finally {
-    Stop-Process -Id $decoy.Id -Force -ErrorAction SilentlyContinue
+    $null = Stop-OrchProcessTree -RootId $decoy.Id -StartedAfter $decoyCreated
     if ($null -eq $script:previousDefaultRoot) { Remove-Item -Path Env:\ORCH_TEST_DEFAULT_ROOT -ErrorAction SilentlyContinue }
     else { $env:ORCH_TEST_DEFAULT_ROOT = $script:previousDefaultRoot }
+    if ($null -eq $script:previousTestSigmap) { Remove-Item -Path Env:\ORCH_TEST_SIGMAP -ErrorAction SilentlyContinue }
+    else { $env:ORCH_TEST_SIGMAP = $script:previousTestSigmap }
+    if ($null -eq $script:previousPromptLedger) { Remove-Item -Path Env:\ORCH_BRIDGE_PROMPT_LEDGER -ErrorAction SilentlyContinue }
+    else { $env:ORCH_BRIDGE_PROMPT_LEDGER = $script:previousPromptLedger }
 }
+
+for ($i = 0; $i -lt 20 -and (Test-Alive $decoy.Id); $i++) { Start-Sleep -Milliseconds 100 }
+Check 'the decoy is stopped when the suite ends' (-not (Test-Alive $decoy.Id))
+$ledgerLinesAfter = if (Test-Path -LiteralPath $ledgerPath) { @(Get-Content -LiteralPath $ledgerPath).Count } else { 0 }
+Check 'the lab prompt-budget ledger gained no line' ($ledgerLinesAfter -eq $ledgerLinesBefore) "before=$ledgerLinesBefore after=$ledgerLinesAfter"
 
 Write-Host ''
 Write-Host "$script:passes passed, $script:failures failed. Evidence: $root"

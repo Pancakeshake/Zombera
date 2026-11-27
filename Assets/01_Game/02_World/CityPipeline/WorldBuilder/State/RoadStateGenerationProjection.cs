@@ -78,6 +78,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
                 widthMeters = polyline.widthMeters,
                 preserveWorldPath = polyline.preserveWorldPath,
                 curvedMarkers = polyline.curvedMarkers,
+                isRegionalConnector = polyline.isRegionalConnector,
+                isDirtTrack = polyline.isDirtTrack,
                 pointsXZ = new List<Vector2>(polyline.pointsXZ)
             };
             return true;

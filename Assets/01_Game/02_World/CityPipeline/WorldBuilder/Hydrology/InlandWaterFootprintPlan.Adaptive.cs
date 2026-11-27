@@ -299,7 +299,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // A fitted lake spine is already bounded by MaxLakeSpinePoints (48), so it needs no merge budget to stay
             // small; the "few and far apart" reasoning above describes the STRAIGHT spine this fit replaced.
             if (feature.IsRiver)
+            {
                 MergeShortSegments(points, options.MinPointSpacingMeters);
+                RefineSteepSegments(points);
+            }
+        }
+
+        // R22: a river cell takes its nearest control's level, lowered only to controls within four cells, so a
+        // long steep segment leaves a pool lip standing over its falling bank (s3 cell 388,269: 32 m spill).
+        // shortcut: constants, not profile options; promote them if they get tuned.
+        private const float MaxRiverSegmentDropMeters = 25f;
+        private const float MinSteepSplitMeters = 15f;
+
+        private static void RefineSteepSegments(List<Point> points)
+        {
+            for (var i = 0; i < points.Count - 1; i++)
+            {
+                if (Mathf.Abs(points[i].SurfaceWorldY - points[i + 1].SurfaceWorldY) <= MaxRiverSegmentDropMeters)
+                    continue;
+                if (Vector2.Distance(points[i].CenterXZ, points[i + 1].CenterXZ) < 2f * MinSteepSplitMeters)
+                    continue;
+                points.Insert(i + 1, InterpolatePoint(points[i], points[i + 1], 0.5f));
+                i--;
+            }
         }
 
         private static void RefineLongSegments(List<Point> points, float maxSpacingMeters)
@@ -330,14 +352,43 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (minSpacingMeters <= 0f)
                 return;
 
+            // R21: every control between the new neighbours must stay in the wet ribbon, not only the one removed.
+            // Checking only it let a run of removals cut whole bends off (35-47% of centreline outside the ribbon).
+            var before = new List<Point>(points);
+            var origin = new List<int>(points.Count);
+            for (var k = 0; k < points.Count; k++)
+                origin.Add(k);
             for (var i = points.Count - 2; i >= 1 && points.Count > 2; i--)
             {
                 if (points[i].IsPinned)
                     continue;
                 if (Vector2.Distance(points[i - 1].CenterXZ, points[i].CenterXZ) >= minSpacingMeters)
                     continue;
+                // R17: never merge a meander apex away. The chord would leave the course outside the wet ribbon
+                // (seed 1: a 600 m chord across a sidehill carved a 43 m fill and left 49% of centreline cells dry).
+                if (CutsRibbon(before, origin[i - 1], origin[i + 1]))
+                    continue;
                 points.RemoveAt(i);
+                origin.RemoveAt(i);
             }
+        }
+
+        private static bool CutsRibbon(List<Point> before, int from, int to)
+        {
+            for (var k = from + 1; k < to; k++)
+            {
+                if (ChordOffset(before[from], before[to], before[k]) > before[k].TargetWetHalfWidthMeters)
+                    return true;
+            }
+            return false;
+        }
+
+        private static float ChordOffset(Point a, Point b, Point p)
+        {
+            var span = b.CenterXZ - a.CenterXZ;
+            var lengthSq = span.sqrMagnitude;
+            var t = lengthSq > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p.CenterXZ - a.CenterXZ, span) / lengthSq) : 0f;
+            return Vector2.Distance(p.CenterXZ, a.CenterXZ + span * t);
         }
 
         private static Point InterpolatePoint(Point from, Point to, float t) => new()

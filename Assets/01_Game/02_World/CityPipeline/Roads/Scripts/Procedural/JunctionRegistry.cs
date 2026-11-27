@@ -3,108 +3,6 @@ using UnityEngine;
 
 namespace Zombera.World.Roads
 {
-    public enum JunctionKind : byte
-    {
-        Corner = 0,
-        T = 1,
-        X = 2
-    }
-
-    public readonly struct JunctionRecord
-    {
-        public Vector2 PositionXZ { get; }
-        public JunctionKind Kind { get; }
-        public Vector2[] OutwardDirs { get; }
-        public float RoadWidthMeters { get; }
-
-        /// <summary>
-        ///     Index-aligned with <see cref="OutwardDirs"/> when the record came from explicit joins. A
-        ///     detected record leaves this null and its arms are attributed by endpoint proximity.
-        /// </summary>
-        public JunctionArm[] Arms { get; }
-
-        /// <summary>
-        ///     Per-arm half-widths, index-aligned with <see cref="OutwardDirs"/>. A join T is as wide as
-        ///     the highway mouth and as wide as the city carriageway, and those differ; null keeps the
-        ///     historical single width for every arm.
-        /// </summary>
-        public float[] ArmHalfWidths { get; }
-
-        /// <summary>
-        ///     Per-arm corridor reach for the fill polygon. Zero keeps the polygon's own reach. A join T's
-        ///     city arms use a longer reach so the fill covers the city cut, which the crossing cutter
-        ///     measures along the city and can merge with a nearby true crossing.
-        /// </summary>
-        public float[] ArmReaches { get; }
-
-        /// <summary>
-        ///     True only for a junction the join path CREATED as a highway-mouth T. It is false for a
-        ///     pre-existing junction that merely received a highway arm (the A2 merge), so gating the city
-        ///     arms cannot change an existing junction's props.
-        /// </summary>
-        public bool IsHighwayMouth { get; }
-
-        /// <summary>
-        ///     True when each arm's fill corridor must reach along its OUTWARD direction. The polygon
-        ///     places a corridor by <see cref="JunctionApproach.ApproachDir" />, which is the negated
-        ///     outward, so by default a corridor sits on the far side of the junction from its arm. The
-        ///     weld-bend record sets this because its single non-carrier arm would otherwise leave that
-        ///     arm's own mouth out of the hull; every other record keeps the default, unchanged outline.
-        /// </summary>
-        public bool ReachAlongOutward { get; }
-
-        public JunctionRecord(
-            Vector2 positionXZ,
-            JunctionKind kind,
-            Vector2[] outwardDirs,
-            float roadWidthMeters = 0f,
-            JunctionArm[] arms = null,
-            float[] armHalfWidths = null,
-            float[] armReaches = null,
-            bool isHighwayMouth = false,
-            bool reachAlongOutward = false)
-        {
-            PositionXZ = positionXZ;
-            Kind = kind;
-            OutwardDirs = outwardDirs;
-            RoadWidthMeters = roadWidthMeters;
-            Arms = arms;
-            ArmHalfWidths = armHalfWidths;
-            ArmReaches = armReaches;
-            IsHighwayMouth = isHighwayMouth;
-            ReachAlongOutward = reachAlongOutward;
-        }
-
-        /// <summary>True when at least one arm is a highway terminal joined onto this junction.</summary>
-        public bool HasTerminalJoin
-        {
-            get
-            {
-                if (Arms == null)
-                    return false;
-                for (var i = 0; i < Arms.Length; i++)
-                {
-                    if (Arms[i].TerminalJoin)
-                        return true;
-                }
-
-                return false;
-            }
-        }
-
-        /// <summary>
-        ///     The per-arm highway-mouth flag: true when index is the arm of a highway terminal joined onto
-        ///     this junction. Set only by the join path (<see cref="AppendJoins" />), false for every arm of
-        ///     a junction detected from city geometry alone.
-        /// </summary>
-        public bool IsHighwayArm(int index) =>
-            Arms != null && index >= 0 && index < Arms.Length && Arms[index].TerminalJoin;
-
-        public JunctionRecord WithRoadWidth(float roadWidthMeters) =>
-            new(PositionXZ, Kind, OutwardDirs, roadWidthMeters, Arms, ArmHalfWidths, ArmReaches,
-                IsHighwayMouth);
-    }
-
     /// <summary>
     ///     Polyline-derived junction detection (endpoint clusters + axis-aligned crossings).
     ///     Data-only — no prefab placement.
@@ -117,7 +15,9 @@ namespace Zombera.World.Roads
 
         private sealed class EndpointCluster
         {
+            public bool HasOrganicStreet;
             public readonly List<Vector2> Dirs = new(4);
+            public readonly List<JunctionArm> Arms = new(4);
             public Vector2 SumPos;
             public int Count;
         }
@@ -146,7 +46,7 @@ namespace Zombera.World.Roads
             foreach (var kv in clusters)
             {
                 var cluster = kv.Value;
-                var dirs = DeduplicateDirections(cluster.Dirs);
+                var dirs = DeduplicateDirections(cluster, out var arms);
                 if (dirs.Count < 2)
                     continue;
 
@@ -155,11 +55,14 @@ namespace Zombera.World.Roads
                     continue;
 
                 var pos = cluster.SumPos / Mathf.Max(1, cluster.Count);
-                results.Add(new JunctionRecord(pos, kind.Value, dirs.ToArray()));
+                results.Add(new JunctionRecord(pos, kind.Value, dirs.ToArray(), arms: arms,
+                    reachAlongOutward: cluster.HasOrganicStreet && dirs.Exists(IsObliqueDirection)));
             }
 
+            var firstAxisCrossing = results.Count;
             AppendAxisAlignedCrossings(roads, results);
             EnrichRoadWidths(results, roads);
+            AppendObliqueCityTerminals(results, roads, firstAxisCrossing);
 
             var detected = results.ToArray();
             var pipelineJoins = HighwayCityJoinBuilder.CollectJoins(roads);
@@ -168,6 +71,7 @@ namespace Zombera.World.Roads
                 AppendJoins(results, detected, pipelineJoins, roads, out joins);
                 AppendWeldBendJunctions(results, joins, roads);
             }
+            AppendCampTrackJunctions(results, roads);
             return results;
         }
 
@@ -243,19 +147,21 @@ namespace Zombera.World.Roads
                 if (road?.pointsXZ == null || road.pointsXZ.Count < 2)
                     continue;
 
-                AddEndpoint(clusters, road.pointsXZ[0], road.pointsXZ[1] - road.pointsXZ[0]);
+                var isOrganic = CityMathRoadLayoutGenerator.IsOrganicStreet(road);
+                AddEndpoint(clusters, road.pointsXZ[0], road.pointsXZ[1] - road.pointsXZ[0],
+                    new JunctionArm(i, atEnd: false), isOrganic);
                 var last = road.pointsXZ.Count - 1;
                 AddEndpoint(
                     clusters,
                     road.pointsXZ[last],
-                    road.pointsXZ[last - 1] - road.pointsXZ[last]);
+                    road.pointsXZ[last - 1] - road.pointsXZ[last], new JunctionArm(i, atEnd: true), isOrganic);
             }
         }
 
         private static void AddEndpoint(
             Dictionary<Vector2Int, EndpointCluster> clusters,
             Vector2 point,
-            Vector2 towardRoad)
+            Vector2 towardRoad, JunctionArm arm, bool isOrganic)
         {
             if (towardRoad.sqrMagnitude < 0.0001f)
                 return;
@@ -268,6 +174,8 @@ namespace Zombera.World.Roads
             }
 
             cluster.Dirs.Add(towardRoad.normalized);
+            cluster.Arms.Add(arm);
+            cluster.HasOrganicStreet |= isOrganic;
             cluster.SumPos += point;
             cluster.Count++;
         }
@@ -275,26 +183,36 @@ namespace Zombera.World.Roads
         private static Vector2Int Quantize(Vector2 point) =>
             new(Mathf.RoundToInt(point.x * 2f), Mathf.RoundToInt(point.y * 2f));
 
-        private static List<Vector2> DeduplicateDirections(List<Vector2> raw)
+        private static bool IsObliqueDirection(Vector2 direction) =>
+            Mathf.Abs(direction.x) > 0.05f && Mathf.Abs(direction.y) > 0.05f;
+
+        private static List<Vector2> DeduplicateDirections(EndpointCluster cluster, out JunctionArm[] arms)
         {
             var result = new List<Vector2>(4);
+            var organicArms = cluster.HasOrganicStreet ? new List<JunctionArm>(4) : null;
+            var raw = cluster.Dirs;
+            var dotThreshold = cluster.HasOrganicStreet ? 0.97f : 0.85f;
             for (var i = 0; i < raw.Count; i++)
             {
                 var dir = raw[i];
                 var duplicate = false;
                 for (var j = 0; j < result.Count; j++)
                 {
-                    if (Vector2.Dot(result[j], dir) > 0.85f)
+                    if (Vector2.Dot(result[j], dir) > dotThreshold)
                     {
                         duplicate = true;
                         break;
                     }
                 }
 
-                if (!duplicate)
-                    result.Add(dir);
+                if (duplicate)
+                    continue;
+
+                result.Add(dir);
+                organicArms?.Add(cluster.Arms[i]);
             }
 
+            arms = organicArms?.ToArray();
             return result;
         }
 
@@ -363,7 +281,11 @@ namespace Zombera.World.Roads
 
             for (var i = 0; i < roads.Count; i++)
             {
-                var pts = roads[i]?.pointsXZ;
+                var road = roads[i];
+                if (CityMathRoadLayoutGenerator.IsOrganicStreet(road))
+                    continue; // All organic intersections already share endpoints.
+
+                var pts = road?.pointsXZ;
                 if (pts == null || pts.Count < 2)
                     continue;
 

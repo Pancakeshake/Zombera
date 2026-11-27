@@ -15,18 +15,19 @@ MonoBehaviour:
   data:
     randomizeCityExtents: 1
     randomizeBlockSpacing: 1
+    _useOrganicStreetLayout: 1
     generateStreetGrid: 1
-    generateArterialRing: 1
-    clipLocalStreetsToArterialRing: 1
+    generateArterialRing: 0
+    clipLocalStreetsToArterialRing: 0
     generateHighwayExits: 1
     centerXZ: {x: 205, y: 531}
     footprintShape: 0
     cityRadiusMeters: 140
     streetSpacingMeters: 80
-    cityHalfWidthMinMeters: 300
-    cityHalfWidthMaxMeters: 300
-    cityHalfDepthMinMeters: 300
-    cityHalfDepthMaxMeters: 300
+    cityHalfWidthMinMeters: 820
+    cityHalfWidthMaxMeters: 820
+    cityHalfDepthMinMeters: 820
+    cityHalfDepthMaxMeters: 820
     blockSpacingMinMeters: 100
     blockSpacingMaxMeters: 150
     blockSpacingJitter: 0.22

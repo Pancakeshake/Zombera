@@ -462,11 +462,8 @@ namespace Zombera.Editor
             var typeName = room.RoomType >= RoomType.Reception
                 ? room.RoomType.ToString()
                 : Zombera.Data.RoomFloorSkinConfig.RoomTypeNameFromIndex((int)room.RoomType);
-            if (string.IsNullOrEmpty(typeName))
-                return false;
-
             var centre = RoomCentreOfCells(roomAt, gridW, gridD, roomIndex) + originOffset;
-            return dressedRooms.Contains(RoomKey(typeName, levelIdx, centre));
+            return dressedRooms.Contains(RoomKey(typeName ?? room.RoomType.ToString(), levelIdx, centre));
         }
 
         /// <summary>

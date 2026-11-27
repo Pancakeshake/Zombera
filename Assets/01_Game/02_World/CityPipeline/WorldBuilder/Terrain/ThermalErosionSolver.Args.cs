@@ -13,8 +13,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public readonly int Z1;
             public readonly bool[] Freeze;
             public readonly bool[] Active;
+            public readonly float[] MountainFlowWeights;
 
-            public ThermalRegionScope(int x0, int x1, int z0, int z1, bool[] freeze, bool[] active)
+            public ThermalRegionScope(int x0, int x1, int z0, int z1, bool[] freeze, bool[] active,
+                float[] mountainFlowWeights = null)
             {
                 X0 = x0;
                 X1 = x1;
@@ -22,6 +24,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 Z1 = z1;
                 Freeze = freeze;
                 Active = active;
+                MountainFlowWeights = mountainFlowWeights;
             }
 
             public bool Contains(int x, int z) =>
@@ -35,19 +38,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public readonly float Talus;
             public readonly float Transfer;
             public readonly ThermalRegionScope Region;
+            public readonly int[] NeighborOffsets;
+            public readonly bool FullField;
 
             public ThermalPassArgs(
                 LandformField field,
                 float[] heights,
                 float talus,
                 float transfer,
-                in ThermalRegionScope region)
+                in ThermalRegionScope region,
+                int[] neighborOffsets,
+                bool fullField)
             {
                 Field = field;
                 Heights = heights;
                 Talus = talus;
                 Transfer = transfer;
                 Region = region;
+                NeighborOffsets = neighborOffsets;
+                FullField = fullField;
             }
         }
     }

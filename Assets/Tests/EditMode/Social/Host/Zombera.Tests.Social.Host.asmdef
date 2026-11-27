@@ -1,28 +1,33 @@
 {
-  "name": "Zombera.Tests.Social.Host",
-  "rootNamespace": "Zombera.Tests.Social.Host",
-  "references": [
-    "Zombera.Core",
-    "Zombera.Gameplay",
-    "Zombera.World",
-    "Zombera.Save",
-    "Zombera.UI",
-    "UnityEngine.TestRunner",
-    "UnityEditor.TestRunner"
-  ],
-  "includePlatforms": [
-    "Editor"
-  ],
-  "excludePlatforms": [],
-  "allowUnsafeCode": false,
-  "overrideReferences": true,
-  "precompiledReferences": [
-    "nunit.framework.dll"
-  ],
-  "autoReferenced": false,
-  "defineConstraints": [
-    "UNITY_INCLUDE_TESTS"
-  ],
-  "versionDefines": [],
-  "noEngineReferences": false
+    "name":  "Zombera.Tests.Social.Host",
+    "rootNamespace":  "Zombera.Tests.Social.Host",
+    "references":  [
+                       "Zombera.Sim",
+                       "Zombera.Core",
+                       "Zombera.Gameplay",
+                       "Zombera.World",
+                       "Zombera.Save",
+                       "Zombera.UI",
+                       "UnityEngine.TestRunner",
+                       "UnityEditor.TestRunner"
+                   ],
+    "includePlatforms":  [
+                             "Editor"
+                         ],
+    "excludePlatforms":  [
+
+                         ],
+    "allowUnsafeCode":  false,
+    "overrideReferences":  true,
+    "precompiledReferences":  [
+                                  "nunit.framework.dll"
+                              ],
+    "autoReferenced":  false,
+    "defineConstraints":  [
+                              "UNITY_INCLUDE_TESTS"
+                          ],
+    "versionDefines":  [
+
+                       ],
+    "noEngineReferences":  false
 }

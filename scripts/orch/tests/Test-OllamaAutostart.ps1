@@ -1,4 +1,4 @@
-﻿# Test-OllamaAutostart.ps1 - local Ollama autostart, back-off and the Info rail row.
+# Test-OllamaAutostart.ps1 - local Ollama autostart, back-off and the Info rail row.
 # Offline only: probe and launcher seams are scriptblocks; no request, no real launch.
 # Windows PowerShell 5.1 only.
 [CmdletBinding()]
@@ -33,6 +33,7 @@ $null = New-Item -ItemType Directory -Path $root -Force
 . (Join-Path $labRoot 'scripts\orch\OrchStore.ps1')
 . (Join-Path $labRoot 'scripts\orch\OrchOllamaStart.ps1')
 . (Join-Path $labRoot 'scripts\orch\OrchChatOps.ps1')
+. (Join-Path $labRoot 'scripts\orch\OrchUsagePageChatOps.ps1')
 . (Join-Path $labRoot 'scripts\orch\OrchUsagePageChatHtml.ps1')
 . (Join-Path $labRoot 'scripts\orch\OrchUsagePageChatScript.ps1')
 
@@ -218,12 +219,12 @@ $unknownCase = New-Case 'ops-unknown'
 $unknownOps = Get-OrchChatOps -Root $unknownCase -Mode 'claude' -State $null -Rows @() -NowUtc $now
 Check 'no cache and no autostart record stays unknown' ([string]$unknownOps.ollama.state -eq 'unknown' -and [string]$unknownOps.ollama.value -eq 'unknown') "state=$($unknownOps.ollama.state)"
 
-# 7. The live rail script has the same Ollama mark and the same Blender-relative order.
+# 7. The live top-chip updater keeps the same Ollama order and values.
 $js = Get-OrchUsageChatScript
-$jsBlender = $js.IndexOf('railOpsRow(sec,"blender","Blender","blender"')
-$jsOllama = $js.IndexOf('railOpsRow(sec,"ollama","Ollama","ollama"')
-Check 'the live rail script renders the Ollama row directly after Blender' ($jsBlender -ge 0 -and $jsOllama -gt $jsBlender) "blender=$jsBlender ollama=$jsOllama"
-Check 'the live rail script draws the Ollama llama SVG with currentColor' ($js.Contains('railOllamaSvg') -and $js.Contains('currentColor') -and $js.Contains('railOpsMark')) ''
+$jsBlender = $js.IndexOf('topChipSet(host,"blender"')
+$jsOllama = $js.IndexOf('topChipSet(host,"ollama"')
+Check 'the live chip updater renders the Ollama value directly after Blender' ($jsBlender -ge 0 -and $jsOllama -gt $jsBlender) "blender=$jsBlender ollama=$jsOllama"
+Check 'the live chip updater uses the shared text-only topChipSet path' ($js.Contains('function renderTopChips') -and $js.Contains('function topChipSet') -and $js.Contains('textContent=value')) ''
 
 Write-Host "`nollama autostart: $script:passes passed, $script:failures failed. Evidence: $root"
 if ($script:failures -gt 0) { exit 1 }

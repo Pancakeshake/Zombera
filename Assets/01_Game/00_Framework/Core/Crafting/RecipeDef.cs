@@ -17,7 +17,9 @@ namespace Zombera.Crafting
     public enum QualityMode
     {
         None,
-        Rolled
+        Rolled,
+        InheritLowest,
+        RollCappedByLowest
     }
 
     public enum DiscoveryKind

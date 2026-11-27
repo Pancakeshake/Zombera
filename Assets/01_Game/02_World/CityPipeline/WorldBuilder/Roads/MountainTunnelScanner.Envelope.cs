@@ -34,8 +34,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             LastReport.Clear();
             if (roads?.Roads == null || landforms == null || settings == null ||
                 !settings.enableMountainTunnels)
+            {
+                ExportTunnelAudit(roads, landforms, pads, crossings, orogen, seaLevelWorldY, settings, tunnels);
                 return tunnels;
+            }
 
+            AddGradeTunnels(roads, landforms, settings, pads, crossings, seaLevelWorldY, orogen, tunnels);
             var merged = new List<MountainTunnel>(tunnels);
             for (var i = 0; i < roads.Roads.Count; i++)
             {
@@ -45,7 +49,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 ConvertRoad(road, landforms, settings, pads, crossings, tunnels, merged);
             }
 
-            return merged;
+            var ruled = ApplyBoreRules(roads, landforms, merged);
+            ExportTunnelAudit(roads, landforms, pads, crossings, orogen, seaLevelWorldY, settings, ruled);
+            return ruled;
         }
 
         private static void ConvertRoad(

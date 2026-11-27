@@ -54,7 +54,10 @@ def fit(path, box_w, box_h, bg=PANEL):
     return box
 
 
-def failed_text(report):
+def failed_text(report, dec=None):
+    if dec:
+        failed = dec.get("quality_fails") or dec.get("fails") or []
+        return ", ".join(str(x) for x in failed) if failed else "none"
     failed = report.get("failed_gates")
     if failed is None:
         failed = [k for k, v in report.get("gates", {}).items()
@@ -85,15 +88,30 @@ def build(out_dir):
     sheet_h = TITLE + PAD + HEADER + rows * (H + LABEL) + GAP * (rows - 1) + PAD
     sheet = Image.new("RGB", (sheet_w, sheet_h), DARK)
     draw = ImageDraw.Draw(sheet)
-    status = report.get("status", "?")
-    colour = (120, 220, 150) if status == "PASS" else (240, 120, 120)
+    # The driver's 09_decision is the verdict; the raw report's gate list is the
+    # bake's provisional view and disagreed with it.  Read the 09 when present.
+    dec = {}
+    dp = os.path.join(out_dir, "stages", "09_decision.json")
+    if os.path.isfile(dp):
+        try:
+            dec = json.load(open(dp, encoding="utf-8"))
+        except Exception:
+            dec = {}
+    status = dec.get("status") or report.get("status", "?")
+    status_col = {"PASS": (120, 220, 150), "PASS_stretch": (110, 215, 225),
+                  "PASS_accepted": (120, 220, 150), "REVIEW": (240, 195, 90),
+                  "budget_unreachable": (215, 120, 215),
+                  "BUDGET_UNREACHABLE": (215, 120, 215),
+                  "FAIL": (240, 120, 120), "ERROR": (255, 90, 90)}
+    colour = status_col.get(status, (240, 120, 120))
     tris = report.get("tris", {})
+    final_tris = dec.get("tris") if dec.get("tris") is not None else tris.get("final", 0)
     draw.text((PAD, 18), "%s - PROP BAKE" % stem.upper(), font=bold, fill=(240, 240, 242))
-    draw.text((PAD, 56), "STATUS %s  |  failed: %s" % (status, failed_text(report)),
+    draw.text((PAD, 56), "STATUS %s  |  failed: %s" % (status, failed_text(report, dec)),
               font=small, fill=colour)
     draw.text((PAD, 80),
               "%s tris (low %s + glass %s)  |  %s materials  |  UV %.1f%%  |  %s" % (
-                  format(tris.get("final", 0), ","), format(tris.get("low", 0), ","),
+                  format(final_tris, ","), format(tris.get("low", 0), ","),
                   format(tris.get("glass", 0), ","),
                   report.get("materials", {}).get("shipped_count", 0),
                   100.0 * report.get("uv", {}).get("coverage", 0.0),

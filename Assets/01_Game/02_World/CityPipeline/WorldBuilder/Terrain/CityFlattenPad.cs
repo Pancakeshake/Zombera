@@ -1,4 +1,5 @@
 using UnityEngine;
+using Zombera.World.Roads;
 
 namespace Zombera.World.CityPipeline.WorldBuilder
 {
@@ -22,10 +23,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         /// <summary><see cref="WorldCitySite.StableId"/> when known, else 0.</summary>
         public ulong SiteStableId;
+        internal CitySiteType? SiteType;
 
         public Rect PlateauBoundsXZ;
         public Vector2 CenterXZ;
         public float TargetHeightWorldY;
+        public bool PartialGrading;
         public float FalloffMeters = 150f;
         /// <summary>Seaward apron length when <see cref="IsCoastal"/> (quay band).</summary>
         public float FalloffMetersSeaward = 48f;
@@ -37,6 +40,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public bool HasHighwayEntry;
         public Vector2 HighwayEntryXZ;
         public float HighwayEntryHeightWorldY;
+        /// <summary>
+        ///     Set when the pad list is reconciled with the final site plan (ApplyCityPads, after hydrology is
+        ///     solved and validated). Only a reconciled pad may be graded, so the water solve always sees the
+        ///     ground it was validated on.
+        /// </summary>
+        public bool Reconciled;
+
+        /// <summary>Ground before the pre-hydrology pad blend, so the final pass can cut only from it.</summary>
+        internal float[] BlendSourceHeights;
+        internal int BlendSourceX0;
+        internal int BlendSourceZ0;
+        internal int BlendSourceWidth;
+        internal int BlendSourceHeight;
 
         /// <summary>Session coastal tag derived from hydrology adjacency.</summary>
         public bool IsCoastal;
@@ -62,6 +78,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         /// <summary>True when this pad was derived from a real city site.</summary>
         public bool HasSite => SiteIndex >= 0;
+
+        /// <summary>Half the plateau extent projected onto <paramref name="direction"/>.</summary>
+        public float PlateauHalfExtentAlong(Vector2 direction)
+        {
+            if (direction.sqrMagnitude < 0.000001f)
+                return 0f;
+            var d = direction.normalized;
+            return (Mathf.Abs(d.x) * PlateauBoundsXZ.width +
+                    Mathf.Abs(d.y) * PlateauBoundsXZ.height) * 0.5f;
+        }
 
         /// <summary>Plateau expanded by max of inland/seaward falloff.</summary>
         public Rect OuterBoundsXZ

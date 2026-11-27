@@ -46,11 +46,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// Structural edge mountains. The region allocator treats this as a bounded Mountains
         /// suitability preference; it never overrides an allocated quota.
         /// </summary>
-        private static bool IsMountainBarrierCell(ClassifyLoopContext ctx, Vector2 center) =>
-            WorldMapBoundaryUtility.TryGetEdgeBarrier(
-                center.x, center.y, ctx.Bounds, ctx.EdgeDepth, ctx.BoundaryLayout,
-                out var boundaryKind) &&
-            boundaryKind == WorldMapBoundaryKind.Mountains;
+        private static bool IsMountainBarrierCell(ClassifyLoopContext ctx, Vector2 center, float edgeDist)
+        {
+            // TryGetEdgeBarrier rejects any cell at or beyond EdgeDepth. Reusing the distance the
+            // caller already sampled skips the nearest-side lookup for the inland majority.
+            if (edgeDist >= ctx.EdgeDepth)
+                return false;
+            return WorldMapBoundaryUtility.TryGetEdgeBarrier(
+                       center.x, center.y, ctx.Bounds, ctx.EdgeDepth, ctx.BoundaryLayout,
+                       out var boundaryKind) &&
+                   boundaryKind == WorldMapBoundaryKind.Mountains;
+        }
 
         private static bool TryClassifyOceanShore(
             ClassifyLoopContext ctx,

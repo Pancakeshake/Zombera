@@ -18,7 +18,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [Header("Scales (world meters)")]
         [SerializeField] private float continentalnessScale = 13000f;
         [SerializeField] private float domainWarpScale = 1800f;
-        [SerializeField] private float hillsScale = 640f;
+        [SerializeField] private float hillsScale = 560f;
         [SerializeField] private float mountainScale = 1100f;
 
         [Header("Amplitudes (meters)")]
@@ -29,6 +29,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         [Header("Shape")]
         [SerializeField] private float plainsBias = 0.15f;
+        [Tooltip("Share of the hill lowland that becomes plain. 0 (the unauthored default) switches plains off.")]
+        [SerializeField, Range(0f, 1f)] private float plainsShare;
+        [Tooltip("World width of the plains mask pattern (meters).")]
+        [SerializeField] private float plainsScaleMeters = 3000f;
+        [Tooltip("Share of the hill relief kept inside a plain; the rest flattens onto the hills' mean height.")]
+        [SerializeField, Range(0f, 1f)] private float plainsRelief = 0.15f;
         [Tooltip("Continentalness SmoothStep low gate for mainland mask (lower = more land).")]
         [SerializeField, Range(0.05f, 0.55f)] private float mainlandMaskLo = 0.28f;
         [Tooltip("Continentalness SmoothStep high gate for mainland mask.")]
@@ -207,7 +213,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private float interiorReliefInsetMeters = 80f;
         [SerializeField] private float interiorHillsMultiplier = 1.65f;
         [Tooltip("Bump when compose/orogen algebra changes so saves/rebuilds detect algorithm drift.")]
-        [SerializeField] private int landformAlgorithmVersion = 8;
+        [SerializeField] private int landformAlgorithmVersion = 11;
         [Tooltip("Residual ridged detail outside orogen cores (meters). Orogen SDF owns primary mountain height.")]
         [SerializeField] private float residualMountainAmplitudeMeters = 45f;
         [Tooltip("Piedmont skirt width beyond range core half-width (meters).")]
@@ -253,7 +259,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [Tooltip("When enabled, runs scoped thermal relax on pad aprons after flatten + highway re-carve.")]
         [SerializeField] private bool cityPadEdgeRelaxEnabled = true;
         [Tooltip("Bump when pad apron/cone algebra changes so fingerprints detect algorithm drift.")]
-        [SerializeField] private int cityPadAlgorithmVersion = 10;
+        [SerializeField] private int cityPadAlgorithmVersion = 11;
         [Tooltip("Meters beyond the arterial ring kept perfectly flat (planning-field freeze core).")]
         [SerializeField, Min(0f)] private float cityPadFlatMarginMeters = 30f;
         [Tooltip("Noisy eroded plateau escarpment width outside the flat core (meters).")]
@@ -272,6 +278,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField, Min(0f)] private float cityPadMinClearanceAboveSeaMeters = 2f;
         [Tooltip("Max water depth (m) that pads/sites may reclaim from Ocean/Lake/River.")]
         [SerializeField, Min(0f)] private float cityPadMaxReclaimDepthMeters = 8f;
+        [Tooltip("When false, no stage changes ground height for a city pad: pads keep the natural ground.")]
+        [SerializeField] private bool cityPadHeightCut = false;
+        [Tooltip("Steepest a stamped town street segment may be, in percent.")]
+        [SerializeField, Min(0f)] private float cityStampMaxStreetGradePercent = 10f;
+        [Tooltip("Blend width (m) from a stamped town's outermost street or lot back to natural ground.")]
+        [SerializeField, Min(0f)] private float cityStampApronMeters = 30f;
+        [Tooltip("Steepest ground before the town a stamped block may be planned on, in degrees.")]
+        [SerializeField, Min(0f)] private float cityStampMaxNaturalSlopeDegrees = 22f;
+        [Tooltip("Steepest a stamped footprint's bank may rise or fall, in metres per metre.")]
+        [SerializeField, Range(0.05f, 2f)] private float cityFootprintBankSlopeMetersPerMeter = 0.5f;
+        [Tooltip("Furthest a stamped footprint's bank may reach from the footprint, in metres.")]
+        [SerializeField, Min(1f)] private float cityFootprintBankMaxMeters = 12f;
 
         public int ContinentalnessSeedOffset => continentalnessSeedOffset;
         public int DomainWarpSeedOffset => domainWarpSeedOffset;
@@ -292,6 +310,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public float MountainAmplitude => mountainAmplitude;
 
         public float PlainsBias => plainsBias;
+        public float PlainsShare => Mathf.Clamp01(plainsShare);
+        public float PlainsScaleMeters => plainsScaleMeters > 0f ? plainsScaleMeters : 3000f;
+        public float PlainsRelief => Mathf.Clamp01(plainsRelief);
         public float CoastFalloffWidthMeters => coastFalloffWidthMeters;
         public AnimationCurve MountainMaskCurve => mountainMaskCurve;
 
@@ -414,5 +435,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public int CityPadEdgeRelaxMaxIterations => cityPadEdgeRelaxMaxIterations;
         public float CityPadMinClearanceAboveSeaMeters => cityPadMinClearanceAboveSeaMeters;
         public float CityPadMaxReclaimDepthMeters => cityPadMaxReclaimDepthMeters;
+        public bool CityPadHeightCut => cityPadHeightCut;
+        public float CityStampMaxStreetGradePercent => cityStampMaxStreetGradePercent;
+        public float CityStampApronMeters => cityStampApronMeters;
+        public float CityStampMaxNaturalSlopeDegrees => cityStampMaxNaturalSlopeDegrees;
+        // The offline loader skips field initializers, so 0 means an unauthored asset: read the defaults.
+        public float CityFootprintBankSlopeMetersPerMeter =>
+            cityFootprintBankSlopeMetersPerMeter > 0f ? cityFootprintBankSlopeMetersPerMeter : 0.5f;
+        public float CityFootprintBankMaxMeters =>
+            cityFootprintBankMaxMeters > 0f ? cityFootprintBankMaxMeters : 12f;
     }
 }

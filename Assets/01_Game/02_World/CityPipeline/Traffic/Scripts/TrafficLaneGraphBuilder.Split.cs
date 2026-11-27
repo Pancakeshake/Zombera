@@ -362,6 +362,8 @@ namespace Zombera.World.Traffic
                     widthMeters = source.Road.widthMeters,
                     preserveWorldPath = source.Road.preserveWorldPath,
                     curvedMarkers = source.Road.curvedMarkers,
+                    isRegionalConnector = source.Road.isRegionalConnector,
+                    isDirtTrack = source.Road.isDirtTrack,
                     pointsXZ = points
                 },
                 SourceIndex = source.SourceIndex,

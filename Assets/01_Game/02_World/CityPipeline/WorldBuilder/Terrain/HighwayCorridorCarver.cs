@@ -18,8 +18,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             public bool[] StructureStations;
             /// <summary>Per design-bed station: inside an infeasible envelope span, so the ground is kept.</summary>
             public bool[] NoCarveStations;
-            public float HalfWidth;
-            public float Blend;
+            /// <summary>Flat formation half-width; beyond it the ground meets the road on cut/fill batters.</summary>
+            public float BenchHalfWidth;
             public float Radius;
             public float MaxReclaimDepthMeters;
             public float MaxCutMeters;
@@ -57,6 +57,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             IReadOnlyList<RoadPolyline> roads,
             RoadNetworkSettings settings,
             HighwayCarveOptions options = default)
+        {
+            if (field?.WorldHeights == null)
+                return CarveUntracked(field, roads, settings, options);
+            var before = (float[])field.WorldHeights.Clone();
+            var carved = CarveUntracked(field, roads, settings, options);
+            field.AddHighwayCarveDelta(before);
+            return carved;
+        }
+
+        private static int CarveUntracked(
+            LandformField field,
+            IReadOnlyList<RoadPolyline> roads,
+            RoadNetworkSettings settings,
+            HighwayCarveOptions options)
         {
             if (field == null || roads == null || roads.Count == 0 || settings == null ||
                 field.WorldHeights == null)
@@ -207,8 +221,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 PadAnchors = inputs.PadAnchors,
                 StructureStations = structureStations,
                 NoCarveStations = envelope.NoCarve,
-                HalfWidth = halfWidth,
-                Blend = blend,
+                // At least one grid cell of flat beyond the carriageway so the road mesh edge sits on the bench.
+                BenchHalfWidth = Mathf.Min(halfWidth, width * 0.5f + Mathf.Max(settings.terrainShoulderMeters, field.CellSize)),
                 Radius = radius,
                 MaxReclaimDepthMeters = inputs.MaxReclaimDepthMeters,
                 MaxCutMeters = maxCut,
@@ -256,14 +270,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // wherever the cell sits laterally, it must not be carved if that station belongs to a tunnel,
             // a bridge or an infeasible envelope span. (A radius around the span chord would also eat the
             // approach beyond each portal and leave uncarved tails outside every reported span.)
-            var dist = ctx.Profile.DistanceToPath(center, out _, out var station);
+            var dist = ctx.Profile.DistanceToPathBounded(center, ctx.Radius, out _, out var station);
             if (dist > ctx.Radius)
                 return;
             if (station >= 0 && station < ctx.NoCarveStations.Length &&
                 (ctx.NoCarveStations[station] || ctx.StructureStations[station]))
                 return;
 
-            var weight = CorridorWeight(dist, ctx.HalfWidth, ctx.Blend);
+            var weight = EdgeFade(dist, ctx.Radius);
             if (weight <= 0f)
                 return;
 
@@ -276,7 +290,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             // The cap is applied per CELL against the pre-carve ground, so the combined earthwork of two
             // overlapping corridors can never sum past it.
-            var offset = Mathf.Clamp(target - current, -ctx.MaxCutMeters, ctx.MaxFillMeters);
+            var offset = Mathf.Clamp(
+                BatterOffset(target - current, dist - ctx.BenchHalfWidth), -ctx.MaxCutMeters, ctx.MaxFillMeters);
             if (offset > 0f)
                 fillOffset[i] = Mathf.Max(fillOffset[i], offset);
             else if (offset < 0f)
@@ -332,7 +347,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             for (var i = 0; i < pads.Count; i++)
             {
                 var pad = pads[i];
-                if (pad == null)
+                if (pad == null || pad.PartialGrading)
                     continue;
                 if (worldXZ.x < pad.PlateauBoundsXZ.xMin || worldXZ.x > pad.PlateauBoundsXZ.xMax ||
                     worldXZ.y < pad.PlateauBoundsXZ.yMin || worldXZ.y > pad.PlateauBoundsXZ.yMax)
@@ -345,14 +360,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return false;
         }
 
-        private static float CorridorWeight(float distance, float halfWidth, float blend)
-        {
-            if (distance <= halfWidth)
-                return 1f;
-            if (blend <= 0.01f)
-                return 0f;
+        // Batter slopes as run per metre of height: 1:1.5 in cut, 1:2 in fill.
+        public const float CutBatterRun = 1.5f;
+        public const float FillBatterRun = 2f;
+        private const float EdgeFadeMeters = 15f;
 
-            var t = 1f - Mathf.Clamp01((distance - halfWidth) / blend);
+        /// <summary>Height change for a cell <paramref name="beyondBench"/> metres outside the flat bench: the
+        /// full <paramref name="rise"/> on the bench, else only what the cut/fill batter needs (0 once it daylights).</summary>
+        public static float BatterOffset(float rise, float beyondBench)
+        {
+            if (beyondBench <= 0f)
+                return rise;
+            return rise < 0f
+                ? Mathf.Min(0f, rise + beyondBench / CutBatterRun)
+                : Mathf.Max(0f, rise - beyondBench / FillBatterRun);
+        }
+
+        private static float EdgeFade(float distance, float radius)
+        {
+            var t = Mathf.Clamp01((radius - distance) / EdgeFadeMeters);
             return t * t * (3f - 2f * t);
         }
     }

@@ -12,6 +12,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
     public static class WaterCrossingPolicyResolver
     {
+        /// <summary>
+        ///     Inland water is always bridged. A ford or causeway over a river or lake is a dam: it blocks the
+        ///     channel and gets washed out, so the crossing type is not a choice the depth and width can make.
+        /// </summary>
+        public static WaterCrossingPolicy Resolve(
+            HydrologyProfile profile,
+            RoadClass roadClass,
+            WorldWaterClass waterClass,
+            float depthMeters,
+            float widthMeters,
+            float bankSlopeDegrees)
+        {
+            if (waterClass == WorldWaterClass.River || waterClass == WorldWaterClass.Lake)
+                return WaterCrossingPolicy.Bridge;
+            return Resolve(profile, roadClass, depthMeters, widthMeters, bankSlopeDegrees);
+        }
+
         public static WaterCrossingPolicy Resolve(
             HydrologyProfile profile,
             RoadClass roadClass,

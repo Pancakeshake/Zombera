@@ -9,6 +9,10 @@
 param([string] $StateRoot = '')
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 $labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 if ([string]::IsNullOrWhiteSpace($StateRoot)) {
     $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('lint-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)

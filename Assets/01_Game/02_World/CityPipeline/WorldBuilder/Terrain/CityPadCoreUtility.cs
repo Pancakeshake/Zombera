@@ -119,7 +119,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     var reservedPad = reservedPads[reservedOffset];
                     if (reservedPad != null && !IsPlateauDegenerate(reservedPad.PlateauBoundsXZ))
                     {
-                        CarryReservedPadForward(reservedPad, site, i, pruneMargin, pads);
+                        CarryReservedPadForward(reservedPad, site, i, pruneMargin, landforms, pads);
                         continue;
                     }
                 }
@@ -183,13 +183,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             WorldCitySite site,
             int siteIndex,
             float pruneMargin,
+            LandformField landforms,
             List<CityFlattenPad> pads)
         {
             reservedPad.HydrologyPruneMarginMeters = pruneMargin;
-            reservedPad.TargetHeightWorldY = Mathf.Max(reservedPad.TargetHeightWorldY, site.PadHeightWorldY);
+            // Pads keep the natural relief now, so the pad/site height is the ground at its centre,
+            // not the height an earlier flatten pass left behind.
+            reservedPad.TargetHeightWorldY = landforms != null
+                ? LandformFieldSampling.SampleBilinear(landforms, site.CenterXZ.x, site.CenterXZ.y)
+                : Mathf.Max(reservedPad.TargetHeightWorldY, site.PadHeightWorldY);
             reservedPad.IsCoastal = site.IsCoastal;
             reservedPad.SeawardNormalXZ = site.SeawardNormalXZ;
             reservedPad.CoastExposure01 = site.CoastExposure01;
+            reservedPad.Reconciled = true;
             CityPadLookup.BindSite(reservedPad, site, siteIndex);
 
             if (site.HasHighwayEntry)
@@ -470,233 +476,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float flatMarginMeters,
             out Rect plateau) =>
             TryResolveArterialCorePlateau(null, site, 0, 0, flatMarginMeters, out plateau);
-
-        public static void StampCores(
-            LandformField field,
-            IReadOnlyList<CityFlattenPad> pads,
-            LandformProfile landforms,
-            HydrologyPlan hydrology,
-            float seaLevelWorldY,
-            float padWaterClearanceMeters = 0f)
-        {
-            if (field?.WorldHeights == null || pads == null || pads.Count == 0 || landforms == null)
-                return;
-
-            var maxReclaimDepth = CityPadReclaimPolicy.MaxReclaimDepthMeters(landforms);
-            var minPadY = CityPadReclaimPolicy.MinPadHeightWorldY(seaLevelWorldY, landforms);
-
-            for (var p = 0; p < pads.Count; p++)
-            {
-                var pad = pads[p];
-                if (pad == null) continue;
-                // A pad beside water is floored at the water's own level plus its clearance, so the plateau can
-                // never be levelled back down INTO the water it stands next to. Without this the median below
-                // simply discarded the raise CarveWaterFeatures had just applied (measured on seed 1: five
-                // water-adjacent pads were raised to water + 5 m and every one was written back to its old
-                // height, one of them 36 m under the lake beside it).
-                var floor = Mathf.Max(
-                    minPadY,
-                    MaxWaterSurfaceWorldY(field, hydrology, pad) + Mathf.Max(0f, padWaterClearanceMeters));
-                ResolveCoreHeight(field, pad, hydrology, maxReclaimDepth, floor);
-                WritePlateau(field, pad, hydrology, maxReclaimDepth);
-            }
-        }
-
-        /// <summary>
-        ///     Highest water surface within the pad's prune bounds plus two cells of margin, or negative
-        ///     infinity when no water is there. Sampled with a margin so a pad whose own core cells were already
-        ///     cleared still sees the water lapping at its edge - which is the case this has to catch, since a
-        ///     pad's plateau is what the water is measured against.
-        /// </summary>
-        public static float MaxWaterSurfaceWorldY(
-            LandformField field,
-            HydrologyPlan plan,
-            CityFlattenPad pad)
-        {
-            var surface = float.NegativeInfinity;
-            if (field == null || plan?.WaterClass == null || pad == null)
-                return surface;
-
-            var bounds = pad.HydrologyPruneBoundsXZ;
-            var margin = field.CellSize * 2f;
-            var x0 = Mathf.Max(0, Mathf.FloorToInt((bounds.xMin - margin - field.OriginXZ.x) / field.CellSize));
-            var x1 = Mathf.Min(field.Width - 1, Mathf.CeilToInt((bounds.xMax + margin - field.OriginXZ.x) / field.CellSize));
-            var z0 = Mathf.Max(0, Mathf.FloorToInt((bounds.yMin - margin - field.OriginXZ.y) / field.CellSize));
-            var z1 = Mathf.Min(field.Height - 1, Mathf.CeilToInt((bounds.yMax + margin - field.OriginXZ.y) / field.CellSize));
-
-            for (var z = z0; z <= z1 && z < plan.Height; z++)
-            {
-                for (var x = x0; x <= x1 && x < plan.Width; x++)
-                {
-                    var index = plan.Index(x, z);
-                    var waterClass = plan.WaterClass[index];
-                    if (waterClass != WorldWaterClass.Lake && waterClass != WorldWaterClass.River &&
-                        waterClass != WorldWaterClass.Ocean)
-                        continue;
-                    surface = Mathf.Max(surface, plan.SurfaceWorldY[index]);
-                }
-            }
-
-            return surface;
-        }
-
-        /// <summary>
-        ///     Flat arterial plateau + noisy escarpment + talus. Not a smooth mega-apron.
-        /// </summary>
-        /// <remarks>
-        ///     Use this to <b>define</b> a pad — i.e. at reservation, before erosion and hydrology freeze
-        ///     around it. It is deliberately <b>not idempotent</b>: <see cref="WriteNoisyPlateauSlopes"/>
-        ///     re-seeds its escarpment noise on every call and <see cref="RelaxPadEdges"/> re-runs thermal
-        ///     relaxation, so calling it twice on an already-stamped field keeps perturbing the apron
-        ///     (measured: a second immediate call moved 151 341 cells by up to 32.1 m). Anything that is
-        ///     re-flattening an <i>existing</i> pad after the world moved — see
-        ///     <see cref="StampCoresWithBlendRepaired"/> — must not come through here.
-        /// </remarks>
-        public static void StampCoresWithBlend(
-            LandformField field,
-            IReadOnlyList<CityFlattenPad> pads,
-            LandformProfile landforms,
-            RoadNetworkSettings roads,
-            HydrologyPlan hydrology,
-            float seaLevelWorldY,
-            float padWaterClearanceMeters = 0f)
-        {
-            _ = roads;
-            StampCores(field, pads, landforms, hydrology, seaLevelWorldY, padWaterClearanceMeters);
-            WriteNoisyPlateauSlopes(field, pads, landforms, hydrology);
-            RelaxPadEdges(field, landforms, pads);
-        }
-
-        /// <summary>
-        ///     Restores the flat core of <b>already-defined</b> pads after the world has moved under them,
-        ///     without re-defining their apron.
-        /// </summary>
-        /// <remarks>
-        ///     This is the idempotent half of <see cref="StampCoresWithBlend"/>: it re-asserts the plateau at
-        ///     its current target height (including the water clearance floor) over whatever cells the water
-        ///     carve, the highway carve or a raised waterfront pad mangled, and it deliberately does
-        ///     <b>not</b> re-noise the escarpment or re-run edge relaxation.
-        ///     <para>
-        ///         Why it exists: the pipeline stamped pads twice — once at `ReserveCityPads` and again at
-        ///         `ApplyCityPads` — both times through the full blend. The second call therefore re-noised
-        ///         and re-relaxed the apron of pads whose shape was already decided, which compounds instead
-        ///         of converging. Measured on the built world: the second stamp moved 151 341 cells by up to
-        ///         32.1 m on an unchanged field. Call this instead whenever the pad's <i>definition</i> has
-        ///         not changed and only the terrain has.
-        ///     </para>
-        /// </remarks>
-        public static void StampCoresWithBlendRepaired(
-            LandformField field,
-            IReadOnlyList<CityFlattenPad> pads,
-            LandformProfile landforms,
-            HydrologyPlan hydrology,
-            float seaLevelWorldY,
-            float padWaterClearanceMeters = 0f) =>
-            StampCores(field, pads, landforms, hydrology, seaLevelWorldY, padWaterClearanceMeters);
-
-        public static void RelaxPadEdges(
-            LandformField field,
-            LandformProfile landforms,
-            IReadOnlyList<CityFlattenPad> pads)
-        {
-            if (field == null || landforms == null || pads == null || pads.Count == 0)
-                return;
-            if (!landforms.CityPadEdgeRelaxEnabled)
-                return;
-
-            ThermalErosionSolver.ApplyMaskedForPads(
-                field,
-                landforms,
-                pads,
-                landforms.CityPadApproachSlopeDegrees);
-        }
-
-        public static void MergeIntoExclusionMask(
-            LandformField field,
-            bool[] exclusionMask,
-            IReadOnlyList<CityFlattenPad> pads)
-        {
-            if (field == null || exclusionMask == null || pads == null || pads.Count == 0)
-                return;
-            if (exclusionMask.Length != field.WorldHeights.Length)
-                return;
-
-            for (var p = 0; p < pads.Count; p++)
-            {
-                var pad = pads[p];
-                if (pad == null) continue;
-                var plateau = pad.PlateauBoundsXZ;
-                WorldToCellRect(field, plateau, out var x0, out var x1, out var z0, out var z1);
-                for (var z = z0; z <= z1; z++)
-                {
-                    for (var x = x0; x <= x1; x++)
-                    {
-                        var center = field.CellCenterXZ(x, z);
-                        if (center.x < plateau.xMin || center.x > plateau.xMax ||
-                            center.y < plateau.yMin || center.y > plateau.yMax)
-                            continue;
-                        exclusionMask[field.Index(x, z)] = true;
-                    }
-                }
-            }
-        }
-
-        private static void ResolveCoreHeight(
-            LandformField field,
-            CityFlattenPad pad,
-            HydrologyPlan hydrology,
-            float maxReclaimDepth,
-            float minPadY)
-        {
-            var samples = new List<float>(128);
-            var plateau = pad.PlateauBoundsXZ;
-            WorldToCellRect(field, plateau, out var x0, out var x1, out var z0, out var z1);
-            for (var z = z0; z <= z1; z++)
-            {
-                for (var x = x0; x <= x1; x++)
-                {
-                    var center = field.CellCenterXZ(x, z);
-                    if (center.x < plateau.xMin || center.x > plateau.xMax ||
-                        center.y < plateau.yMin || center.y > plateau.yMax)
-                        continue;
-                    if (CityPadReclaimPolicy.ShouldSkipWaterForTerrainWrite(hydrology, x, z, maxReclaimDepth))
-                        continue;
-                    samples.Add(field.WorldHeights[field.Index(x, z)]);
-                }
-            }
-
-            if (samples.Count == 0)
-            {
-                pad.TargetHeightWorldY = Mathf.Max(pad.TargetHeightWorldY, minPadY);
-                return;
-            }
-
-            samples.Sort();
-            pad.TargetHeightWorldY = Mathf.Max(samples[samples.Count / 2], minPadY);
-        }
-
-        private static void WritePlateau(
-            LandformField field,
-            CityFlattenPad pad,
-            HydrologyPlan hydrology,
-            float maxReclaimDepth)
-        {
-            var plateau = pad.PlateauBoundsXZ;
-            WorldToCellRect(field, plateau, out var x0, out var x1, out var z0, out var z1);
-            for (var z = z0; z <= z1; z++)
-            {
-                for (var x = x0; x <= x1; x++)
-                {
-                    var center = field.CellCenterXZ(x, z);
-                    if (center.x < plateau.xMin || center.x > plateau.xMax ||
-                        center.y < plateau.yMin || center.y > plateau.yMax)
-                        continue;
-                    if (CityPadReclaimPolicy.ShouldSkipWaterForTerrainWrite(hydrology, x, z, maxReclaimDepth))
-                        continue;
-                    field.WorldHeights[field.Index(x, z)] = pad.TargetHeightWorldY;
-                }
-            }
-        }
 
         internal static void WorldToCellRect(
             LandformField field,

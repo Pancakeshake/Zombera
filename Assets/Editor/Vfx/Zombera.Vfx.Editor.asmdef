@@ -1,21 +1,30 @@
 {
-  "name": "Zombera.Vfx.Editor",
-  "rootNamespace": "Zombera.Vfx.Editor",
-  "references": [
-    "Zombera.Core",
-    "Zombera.Vfx",
-    "Unity.RenderPipelines.Universal.Runtime",
-    "Unity.RenderPipelines.Core.Runtime"
-  ],
-  "includePlatforms": [
-    "Editor"
-  ],
-  "excludePlatforms": [],
-  "allowUnsafeCode": false,
-  "overrideReferences": false,
-  "precompiledReferences": [],
-  "autoReferenced": false,
-  "defineConstraints": [],
-  "versionDefines": [],
-  "noEngineReferences": false
+    "name":  "Zombera.Vfx.Editor",
+    "rootNamespace":  "Zombera.Vfx.Editor",
+    "references":  [
+                       "Zombera.Sim",
+                       "Zombera.Core",
+                       "Zombera.Vfx",
+                       "Unity.RenderPipelines.Universal.Runtime",
+                       "Unity.RenderPipelines.Core.Runtime"
+                   ],
+    "includePlatforms":  [
+                             "Editor"
+                         ],
+    "excludePlatforms":  [
+
+                         ],
+    "allowUnsafeCode":  false,
+    "overrideReferences":  false,
+    "precompiledReferences":  [
+
+                              ],
+    "autoReferenced":  false,
+    "defineConstraints":  [
+
+                          ],
+    "versionDefines":  [
+
+                       ],
+    "noEngineReferences":  false
 }

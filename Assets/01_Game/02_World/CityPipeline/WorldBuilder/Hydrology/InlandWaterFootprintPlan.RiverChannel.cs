@@ -263,21 +263,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>The authored lake outlines, so the river corridor can yield to them.</summary>
-        private static System.Collections.Generic.List<Vector2[]> CollectLakeRings(HydrologyPlan plan)
-        {
-            var rings = new System.Collections.Generic.List<Vector2[]>(4);
-            if (plan?.Lakes == null)
-                return rings;
-
-            for (var i = 0; i < plan.Lakes.Length; i++)
-            {
-                var outline = plan.Lakes[i]?.OutlineXZ;
-                if (outline != null && outline.Length >= 3)
-                    rings.Add(outline);
-            }
-
-            return rings;
-        }
+        private static System.Collections.Generic.List<LakeRing> CollectLakeRings(HydrologyPlan plan) =>
+            CollectLakeRingsWithBounds(plan);
 
         /// <summary>
         ///     One river: classify every cell in its corridor, then write the three regions in one pass so overlaps
@@ -285,7 +272,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// </summary>
         private static int CutOneRiver(
             LandformField field, Feature feature, float[] naturalHeights,
-            System.Collections.Generic.List<Vector2[]> lakeRings, bool[] carvedChannelCells)
+            System.Collections.Generic.List<LakeRing> lakeRings, bool[] carvedChannelCells)
         {
             var spine = feature.Points;
             var cell = field.CellSize;
@@ -452,7 +439,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private static int CommitCorridor(
             LandformField field, float[] naturalHeights, int x0, int z0, int width, int depth,
             bool[] inside, bool[] lip, bool[] suppressed, float[] target, float[] surface,
-            System.Collections.Generic.List<Vector2[]> lakeRings, bool[] carvedChannelCells)
+            System.Collections.Generic.List<LakeRing> lakeRings, bool[] carvedChannelCells)
         {
             var changed = 0;
             for (var z = z0; z < z0 + depth; z++)
@@ -487,6 +474,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     // shore is left exactly as the lake made it.
                     if (suppressed[buffer] && !inside[buffer] && !lip[buffer])
                         continue;
+
+                    // An earlier river's channel from this pass: this corridor may lower it but never refill or raise it.
+                    var earlier = carvedChannelCells[index];
 
                     var natural = naturalHeights[index];
                     float desired;
@@ -526,6 +516,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         desired = natural;
                     }
 
+                    if (earlier)
+                        desired = Mathf.Min(field.WorldHeights[index], desired);
                     if (Mathf.Abs(field.WorldHeights[index] - desired) < 0.0001f)
                         continue;
 
@@ -550,45 +542,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public const float LakeJoinGuardMeters = 16f;
 
         /// <summary>True when a point lies inside the band around any lake ring that the lake itself owns.</summary>
-        private static bool IsWithinLakeGuard(System.Collections.Generic.List<Vector2[]> rings, Vector2 point)
-        {
-            if (rings == null)
-                return false;
-
-            for (var r = 0; r < rings.Count; r++)
-            {
-                var ring = rings[r];
-                if (ring != null && ring.Length >= 3 && DistanceToRing(ring, point) <= LakeJoinGuardMeters)
-                    return true;
-            }
-
-            return false;
-        }
+        private static bool IsWithinLakeGuard(System.Collections.Generic.List<LakeRing> rings, Vector2 point) =>
+            IsWithinLakeGuardWithBounds(rings, point);
 
         /// <summary>Even-odd containment against every lake outline. The same test the lake bowl uses.</summary>
-        private static bool IsInsideAnyLake(System.Collections.Generic.List<Vector2[]> rings, Vector2 point)
-        {
-            if (rings == null)
-                return false;
-
-            for (var r = 0; r < rings.Count; r++)
-            {
-                var ring = rings[r];
-                var inside = false;
-                for (int i = 0, j = ring.Length - 1; i < ring.Length; j = i++)
-                {
-                    if ((ring[i].y > point.y) == (ring[j].y > point.y))
-                        continue;
-                    var x = (ring[j].x - ring[i].x) * (point.y - ring[i].y) / (ring[j].y - ring[i].y) + ring[i].x;
-                    if (point.x < x)
-                        inside = !inside;
-                }
-
-                if (inside)
-                    return true;
-            }
-
-            return false;
-        }
+        private static bool IsInsideAnyLake(System.Collections.Generic.List<LakeRing> rings, Vector2 point) =>
+            IsInsideAnyLakeWithBounds(rings, point);
     }
 }

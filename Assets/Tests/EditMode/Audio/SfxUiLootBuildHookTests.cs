@@ -45,12 +45,19 @@ namespace Zombera.Audio.Tests
             Assert.That(File.Exists(path), Is.True, "staged ItemPickup.cs not found at " + path);
             var text = File.ReadAllText(path);
 
-            var add = text.IndexOf("if (!inventory.AddItem(", StringComparison.Ordinal);
-            var publish = text.IndexOf("PublishGlobal(new ItemPickedUpEvent", StringComparison.Ordinal);
-            var destroy = text.IndexOf("if (destroyOnPickup)", StringComparison.Ordinal);
-            Assert.That(add, Is.GreaterThanOrEqualTo(0), "AddItem guard missing");
-            Assert.That(publish, Is.GreaterThan(add), "the pickup event must be published only after AddItem succeeds");
-            Assert.That(destroy, Is.GreaterThan(publish), "the pickup event must be published before the object is destroyed");
+            var transferGuard = "if (!added) return false;";
+            var publishCall = "PublishPickup(inventory);";
+            Assert.That(CountOccurrences(text, transferGuard), Is.EqualTo(2),
+                "both generated and loose transfers must reject failed inventory adds");
+            var loose = text.IndexOf("public bool TryPickup(", StringComparison.Ordinal);
+            var generated = text.IndexOf("private bool TryPickupGeneratedClutter(", StringComparison.Ordinal);
+            Assert.That(loose, Is.GreaterThanOrEqualTo(0));
+            Assert.That(generated, Is.GreaterThan(loose));
+            var loosePublish = text.IndexOf(publishCall, loose, StringComparison.Ordinal);
+            var generatedPublish = text.IndexOf(publishCall, generated, StringComparison.Ordinal);
+            Assert.That(loosePublish, Is.GreaterThan(text.IndexOf(transferGuard, loose, StringComparison.Ordinal)));
+            Assert.That(generatedPublish, Is.GreaterThan(text.IndexOf(transferGuard, generated, StringComparison.Ordinal)));
+            Assert.That(text.IndexOf("if (destroyOnPickup)", loose, StringComparison.Ordinal), Is.GreaterThan(loosePublish));
             Assert.That(CountOccurrences(text, "PublishGlobal(new ItemPickedUpEvent"), Is.EqualTo(1),
                 "one world pickup must publish exactly one ItemPickedUpEvent");
             Assert.That(CountOccurrences(text, "PublishGlobal(new ContainerLootedEvent"), Is.EqualTo(0),

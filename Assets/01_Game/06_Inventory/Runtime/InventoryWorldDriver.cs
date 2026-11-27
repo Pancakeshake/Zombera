@@ -1,5 +1,6 @@
 using UnityEngine;
 using Zombera.Core;
+using Zombera.Interaction;
 
 namespace Zombera.Inventory
 {
@@ -54,11 +55,13 @@ namespace Zombera.Inventory
         {
             ContainerSearchCompletion.EnsureHooked();
             ContainerInteractionProvider.EnsureRegistered();
+            InteractionTargetRegistry.Register(ClutterInteractionProvider.Instance);
         }
 
         private void OnDestroy()
         {
             ContainerInteractionProvider.Unregister();
+            InteractionTargetRegistry.Unregister(ClutterInteractionProvider.Instance);
             if (_instance == this)
             {
                 _instance = null;

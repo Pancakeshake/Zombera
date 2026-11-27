@@ -7,7 +7,7 @@ if (-not (Test-Path function:Resolve-OrchWorkerAutoDecision)) {
 if (-not (Test-Path function:Invoke-OrchThreadClaimedDispatch)) { . (Join-Path $PSScriptRoot 'OrchDispatchJournal.ps1') }
 
 function Get-OrchWorkerIds {
-    return @('local', 'luna', 'sol', 'deepseek')
+    return @('local', 'luna', 'sol', 'deepseek', 'antigravity')
 }
 
 function Get-OrchCodexWorkerLaunch {
@@ -15,6 +15,8 @@ function Get-OrchCodexWorkerLaunch {
     if ($Id -ceq 'sol') { return [pscustomobject]@{ model='gpt-6.2-astra'; effort='high'; profileId='gpt62-astra-high' } }
     return [pscustomobject]@{ model='gpt-6.2-astra'; effort='medium'; profileId='gpt62-astra-medium' }
 }
+
+function Get-OrchAgyWorkerLaunch { return [pscustomobject]@{ model='gemini-4-hydrogen-high'; effort='high'; profileId='antigravity-hydrogen-high' } }
 
 function Get-OrchWorkerPool {
     param([string] $Root, $Config = $null, [DateTime] $NowUtc = [DateTime]::UtcNow)
@@ -64,6 +66,12 @@ function Get-OrchWorkerAvailability {
             return [pscustomobject]@{ available=$false; reason='headless profile does not verify provider deepseek-official with model deepseek-flash'; provider='deepseek'; model='' }
         }
         'local' { return (Get-OrchLocalWorkerAvailability $Root $NowUtc) }
+        'antigravity' {
+            if (-not (Test-Path function:Get-OrchThreadAgyExe)) { . (Join-Path $PSScriptRoot 'OrchThreadsAgy.ps1') }
+            $exe = Get-OrchThreadAgyExe -Root $Root
+            if (-not [string]::IsNullOrWhiteSpace($exe) -and [IO.File]::Exists($exe)) { return [pscustomobject]@{ available=$true; reason=''; provider='antigravity'; model='gemini-4-hydrogen-high' } }
+            return [pscustomobject]@{ available=$false; reason='Antigravity CLI (agy.exe) is not installed'; provider='antigravity'; model='gemini-4-hydrogen-high' }
+        }
         default { return [pscustomobject]@{ available=$false; reason='unknown worker ID'; provider=''; model='' } }
     }
 }
@@ -93,7 +101,7 @@ function Get-OrchLocalWorkerAvailability {
 }
 
 function Resolve-OrchWorkerRoutingPolicy {
-    param([string] $Root, [string] $Task, [bool] $WorkerAuto = $true, [string[]] $Workers = @('local','luna','sol','deepseek'),
+    param([string] $Root, [string] $Task, [bool] $WorkerAuto = $true, [string[]] $Workers = @('local','luna','sol','deepseek','antigravity'),
         [string] $SelectedWorker = '', [bool] $HasImages = $false, [DateTime] $NowUtc = [DateTime]::UtcNow)
     $pool = @()
     foreach ($id in @($Workers)) {
@@ -110,9 +118,9 @@ function Resolve-OrchWorkerRoutingPolicy {
     elseif ([string]$Task -match '(?i)\b(summar(y|ize|ise)|classif(y|ication)|extract fields|triage|label)\b') { $type = 'small-classification-summary' }
     $order = @()
     switch ($type) {
-        'small-classification-summary' { $order = @('local','luna','deepseek','sol') }
-        'fully-specified-implementation' { $order = @('deepseek','luna','local','sol') }
-        default { $order = @('sol','luna','deepseek','local') }
+        'small-classification-summary' { $order = @('local','luna','deepseek','antigravity','sol') }
+        'fully-specified-implementation' { $order = @('deepseek','luna','antigravity','local','sol') }
+        default { $order = @('sol','antigravity','luna','deepseek','local') }
     }
     $available = @()
     $excluded = @()
@@ -236,7 +244,7 @@ function Get-OrchWorkerFrozenAssignment {
     $autoMember = $Pending.PSObject.Properties['assignmentAuto']
     $known = @{
         luna = @('codex','gpt-6.2-astra'); sol = @('codex','gpt-6.2-astra'); deepseek = @('deepseek','deepseek-flash')
-        local = @('local','qwen2.5-coder:7b')
+        local = @('local','qwen2.5-coder:7b'); antigravity = @('antigravity','gemini-4-hydrogen-high')
     }
     if (-not $known.ContainsKey($id) -or [string]$Pending.provider -cne $known[$id][0] -or
         [string]$Pending.model -cne $known[$id][1] -or [string]$Journal.record.provider -cne [string]$Pending.provider -or
@@ -290,7 +298,7 @@ function Get-OrchWorkerOrphanAssignment {
 
 function Start-OrchThreadWorkerTurn {
     param([string] $Root, [string] $Name, [string] $Text, [string] $MessageId, [string] $WorkerId = '',
-        [bool] $WorkerAuto = $true, [string[]] $Workers = @('local','luna','sol','deepseek'), $Attachments = @(),
+        [bool] $WorkerAuto = $true, [string[]] $Workers = @('local','luna','sol','deepseek','antigravity'), $Attachments = @(),
         [string] $RequestedProfile = '', [string] $RoutingReason = '', [string] $ParentMessageId = '',
         [string] $ParentClientSendId = '', [string] $RetryOf = '', [string] $RetryClientSendId = '')
     if ($Name -eq 'grandplan') { return [pscustomobject]@{ ok=$false; id=$MessageId; status='refused'; note='worker role cannot own the Grand Orchestrator thread' } }
@@ -379,7 +387,7 @@ function Start-OrchThreadWorkerTurn {
         $note = Format-OrchWorkerAutoReasonText ('refused before launch: ' + $worker + ' availability identity changed')
         return [pscustomobject]@{ ok=$false; id=$MessageId; status='refused'; note=$note; reason=$note; routingReason=$note; worker=$worker; taskType=[string]$policy.taskType; basis='availability-recheck'; candidates=@($policy.candidates) }
     }
-    if ($hasImages -and $worker -notin @('luna', 'sol')) {
+    if ($hasImages -and $worker -notin @('luna', 'sol', 'antigravity')) {
         return [pscustomobject]@{ ok=$false; id=$MessageId; status='refused'; note=($worker + ' worker does not have verified image input support') }
     }
     $state = $null
@@ -410,7 +418,7 @@ function Start-OrchThreadWorkerTurn {
         stdoutPath=''; stderrPath=''; startedUtc=(New-OrchThreadUtc)
         route=[string]$availability.provider; provider=[string]$availability.provider; role='worker'; workerId=$worker
         profileId=$worker; requestedProfile=$RequestedProfile; effectiveProfile=$worker; routingReason=$policyReason; routingBasis=[string]$policy.basis; taskType=[string]$policy.taskType
-        model=[string]$availability.model; effort=$(if($worker -in @('luna','sol')){(Get-OrchCodexWorkerLaunch $worker).effort}else{''}); sessionId=$session
+        model=[string]$availability.model; effort=$(if($worker -in @('luna','sol')){(Get-OrchCodexWorkerLaunch $worker).effort}elseif($worker -eq 'antigravity'){(Get-OrchAgyWorkerLaunch).effort}else{''}); sessionId=$session
         attachmentIds=@($attachmentIds); state='prepared'; assignmentAuto=[bool]$WorkerAuto
         assignmentPool=@($policy.candidates | ForEach-Object { [string]$_.id })
         assignmentCandidates=@($policy.candidates | ForEach-Object { [ordered]@{ id=[string]$_.id; provider=[string]$_.provider; model=[string]$_.model; taskType=[string]$_.taskType } })
@@ -463,6 +471,12 @@ function Start-OrchThreadWorkerTurn {
             $codexTier = if ($worker -eq 'sol') { 'design' } else { 'mechanical' }
             return (Invoke-OrchThreadCodex -Root $Root -Name $Name -TaskFile $task.Path -Lab $task.Lab -TimeoutSec 3600 -MessageId $MessageId `
                 -SessionId $session -Model $codexLaunch.model -Effort $codexLaunch.effort -ProfileId $codexLaunch.profileId -Tier $codexTier -Role 'worker' -Address $Name -Attachments $paths)
+        }
+        if ($worker -eq 'antigravity') {
+            if (-not (Test-Path function:Invoke-OrchThreadAgy)) { . (Join-Path $PSScriptRoot 'OrchThreadsAgy.ps1') }
+            $agyLaunch = Get-OrchAgyWorkerLaunch
+            return (Invoke-OrchThreadAgy -Root $Root -Name $Name -TaskFile $task.Path -Lab $task.Lab -TimeoutSec 3600 -MessageId $MessageId `
+                -SessionId $session -Model $agyLaunch.model -Effort $agyLaunch.effort -ProfileId $agyLaunch.profileId -Tier 'mechanical' -Role 'worker' -Address $Name -Attachments $paths)
         }
         return (Invoke-OrchThreadDeepSeek -Root $Root -Name $Name -TaskFile $task.Path -Lab $task.Lab -TimeoutSec 3600 -MessageId $MessageId -SessionId $session)
     }.GetNewClosure()

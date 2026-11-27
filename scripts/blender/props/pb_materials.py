@@ -1,6 +1,7 @@
 """Per-face material classification, source splitting and shipped materials."""
 import bmesh
 import bpy
+import numpy as np
 
 from pb_common import base_color, log, principled
 
@@ -82,6 +83,20 @@ def _set_scalar(node, name, value):
     return True
 
 
+def _alpha_image_zero(img):
+    """True when the image's alpha channel is 0 everywhere (an FBX import
+    artifact when wired to Principled Alpha)."""
+    try:
+        w, h = img.size
+        if w == 0 or h == 0:
+            return False
+        px = np.empty(w * h * 4, dtype=np.float32)
+        img.pixels.foreach_get(px)
+        return float(px[3::4].max()) < 0.01
+    except Exception:
+        return False
+
+
 def apply_corrections(meshes, records, rough_floor):
     """Metallic 0, specular 0.5, roughness floor; in memory only.
 
@@ -93,6 +108,7 @@ def apply_corrections(meshes, records, rough_floor):
     like.
     """
     clamped_linked = clamped_const = specular = 0
+    alpha_fixed = []
     for mat in unique_materials(meshes):
         p = principled(mat)
         if p is None:
@@ -103,6 +119,23 @@ def apply_corrections(meshes, records, rough_floor):
             spec.default_value = 0.5
             specular += 1
         kind = records.get(mat.name, {}).get("kind")
+        # FBX often stores Alpha = 0 with no alpha texture on an opaque
+        # material; the reference then renders the whole prop transparent
+        # (the ceiling fan's blank 1,888-byte renders).  Alpha 0 + no linked
+        # alpha is an import artifact: render it opaque and record it.
+        alpha = p.inputs.get("Alpha")
+        if alpha is not None and not alpha.links \
+                and abs(float(alpha.default_value)) < 1e-6:
+            alpha.default_value = 1.0
+            alpha_fixed.append(mat.name)
+        elif alpha is not None and alpha.links:
+            src = alpha.links[0].from_node
+            img = getattr(src, "image", None)
+            if img is not None and _alpha_image_zero(img):
+                for l in list(alpha.links):
+                    mat.node_tree.links.remove(l)
+                alpha.default_value = 1.0
+                alpha_fixed.append("%s (linked image alpha=0)" % mat.name)
         if kind == GLASS:
             _set_scalar(p, "Roughness", 0.05)
             if hasattr(mat, "surface_render_method"):
@@ -131,8 +164,10 @@ def apply_corrections(meshes, records, rough_floor):
                 clamped_const += 1
     log("ROUGH_FLOOR %.3f linked=%d constant=%d" % (rough_floor, clamped_linked, clamped_const))
     log("SPECULAR raised_to_0.5=%d" % specular)
+    if alpha_fixed:
+        log("ALPHA_ZERO fixed=%d %s" % (len(alpha_fixed), alpha_fixed))
     return {"linked": clamped_linked, "constant": clamped_const,
-            "specular": specular}
+            "specular": specular, "alpha_zero_fixed": alpha_fixed}
 
 
 def _copy_faces(ob, records, want_glass, collection, suffix):

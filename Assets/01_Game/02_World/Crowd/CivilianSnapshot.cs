@@ -8,9 +8,19 @@ namespace Zombera.World.Crowd
     /// </summary>
     public readonly struct CivilianSnapshot
     {
-        /// <summary>Builds a snapshot; <paramref name="transform" /> is the pooled body's root transform.</summary>
+        /// <summary>
+        ///     Builds a snapshot; <paramref name="transform" /> is the pooled body's root transform. This
+        ///     overload keeps the original signature and reports a non-held body.
+        /// </summary>
         public CivilianSnapshot(int id, int personId, Transform transform, float speedMetersPerSecond,
             CivilianGait gait, bool isFleeing)
+            : this(id, personId, transform, speedMetersPerSecond, gait, isFleeing, false)
+        {
+        }
+
+        /// <summary>Builds a snapshot including the authoritative interaction-hold flag.</summary>
+        public CivilianSnapshot(int id, int personId, Transform transform, float speedMetersPerSecond,
+            CivilianGait gait, bool isFleeing, bool isHeld)
         {
             Id = id;
             PersonId = personId;
@@ -18,6 +28,7 @@ namespace Zombera.World.Crowd
             SpeedMetersPerSecond = speedMetersPerSecond;
             Gait = gait;
             IsFleeing = isFleeing;
+            IsHeld = isHeld;
         }
 
         /// <summary>Stable simulation id of the civilian; the same id the population seam reports.</summary>
@@ -37,5 +48,8 @@ namespace Zombera.World.Crowd
 
         /// <summary>True while the run gait is armed for this civilian.</summary>
         public bool IsFleeing { get; }
+
+        /// <summary>True while an NPC interaction holds this civilian; an ordinary idle pause is false.</summary>
+        public bool IsHeld { get; }
     }
 }

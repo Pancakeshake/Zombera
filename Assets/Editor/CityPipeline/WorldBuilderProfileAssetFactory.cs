@@ -103,10 +103,12 @@ namespace Zombera.Editor
             so.FindProperty("mediumCityCount").intValue = 3;
             so.FindProperty("mediumSettlementMinCount").intValue = 6;
             so.FindProperty("mediumSettlementMaxCount").intValue = 6;
-            so.FindProperty("largeMetropolisCount").intValue = 2;
-            so.FindProperty("largeCityCount").intValue = 5;
-            so.FindProperty("largeSettlementMinCount").intValue = 13;
-            so.FindProperty("largeSettlementMaxCount").intValue = 18;
+            so.FindProperty("largeMetropolisCount").intValue = 1;
+            so.FindProperty("largeCityCount").intValue = 3;
+            so.FindProperty("additionalCityCount").intValue = 3;
+            so.FindProperty("preferCoastalCitySites").boolValue = true;
+            so.FindProperty("largeSettlementMinCount").intValue = 38;
+            so.FindProperty("largeSettlementMaxCount").intValue = 42;
             so.FindProperty("initialPlayAreaRadiusTiles").intValue = 1;
             so.FindProperty("largestCityFootprintRadiusMeters").floatValue = 960f;
             so.FindProperty("roadExitClearanceMeters").floatValue = 100f;

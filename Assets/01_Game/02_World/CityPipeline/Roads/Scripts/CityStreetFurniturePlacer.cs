@@ -59,6 +59,25 @@ namespace Zombera.World.Roads
             }
         }
 
+        /// <summary>One decided furniture instance: the live label, per-call index and pose.</summary>
+        internal readonly struct FurniturePlan
+        {
+            internal readonly string Label;
+            internal readonly int Index;
+            internal readonly Vector2 Position;
+            internal readonly float YawDeg;
+            internal readonly int RoadIndex; // index into the roads passed to PlanForHub
+
+            internal FurniturePlan(string label, int index, Vector2 position, float yawDeg, int roadIndex)
+            {
+                Label = label;
+                Index = index;
+                Position = position;
+                YawDeg = yawDeg;
+                RoadIndex = roadIndex;
+            }
+        }
+
         public static int PlaceForHub(
             Transform networkRoot,
             IReadOnlyList<RoadPolyline> roads,
@@ -76,22 +95,67 @@ namespace Zombera.World.Roads
 
             Clear(networkRoot);
             var container = GetOrCreateContainer(networkRoot);
+            var plans = PlanForHub(roads, boundRect, roadSettings, streetscape, layoutSeed, placementGrid,
+                label => PrefabFor(label) != null);
+            for (var i = 0; i < plans.Count; i++)
+            {
+                var prefab = PrefabFor(plans[i].Label);
+                var point = plans[i].Position;
+                var pos = new Vector3(point.x, resolveHeight(point), point.y);
+                var instance = UnityEngine.Object.Instantiate(prefab, pos,
+                    Quaternion.Euler(0f, plans[i].YawDeg, 0f), container);
+                instance.name = plans[i].Label + "_" + plans[i].Index;
+                CityGeneratedUndo.RegisterChild(instance, "Place Street Furniture");
+            }
+
+            return plans.Count;
+        }
+
+        /// <summary>
+        ///     The pure decision pass for a hub: consumes the same rng draws and separation records in the
+        ///     same order the live instantiation used to, so callers can turn plans into instances (or JSON).
+        /// </summary>
+        internal static List<FurniturePlan> PlanForHub(
+            IReadOnlyList<RoadPolyline> roads,
+            Rect boundRect,
+            RoadNetworkSettings roadSettings,
+            CityStreetscapeConfig streetscape,
+            int layoutSeed,
+            StreetPlacementGrid placementGrid,
+            Func<string, bool> hasPrefab)
+        {
+            var plans = new List<FurniturePlan>();
+            if (roads == null || streetscape == null || hasPrefab == null || !streetscape.spawnStreetFurniture)
+                return plans;
+
             var furnitureSettings = CityStreetFurnitureSettings.FromStreetscape(streetscape);
             var rng = new System.Random(layoutSeed + 55123);
             var records = new List<PlacementRecord>(256);
-            var placed = 0;
-
             for (var r = 0; r < roads.Count; r++)
             {
                 var road = roads[r];
                 if (road?.pointsXZ == null || road.pointsXZ.Count < 2)
                     continue;
 
-                placed += ScatterAlongSidewalk(container, road, roads, r, boundRect, roadSettings, streetscape, furnitureSettings, resolveHeight, rng, records, -1, placementGrid);
-                placed += ScatterAlongSidewalk(container, road, roads, r, boundRect, roadSettings, streetscape, furnitureSettings, resolveHeight, rng, records, 1, placementGrid);
+                PlanAlongSidewalk(plans, road, roads, r, boundRect, roadSettings, furnitureSettings, rng,
+                    records, -1, placementGrid, hasPrefab);
+                PlanAlongSidewalk(plans, road, roads, r, boundRect, roadSettings, furnitureSettings, rng,
+                    records, 1, placementGrid, hasPrefab);
             }
 
-            return placed;
+            return plans;
+        }
+
+        private static GameObject PrefabFor(string label)
+        {
+            switch (label)
+            {
+                case "Bench": return CityPlacerPrefabResolver.Bench;
+                case "Mailbox": return CityPlacerPrefabResolver.Mailbox;
+                case "Hydrant": return CityPlacerPrefabResolver.FireHydrant;
+                case "TrashCan": return CityPlacerPrefabResolver.TrashCan;
+                default: return null;
+            }
         }
 
         public static void Clear(Transform networkRoot)
@@ -109,20 +173,19 @@ namespace Zombera.World.Roads
                 UnityEngine.Object.DestroyImmediate(container.gameObject);
         }
 
-        private static int ScatterAlongSidewalk(
-            Transform parent,
+        private static void PlanAlongSidewalk(
+            List<FurniturePlan> plans,
             RoadPolyline road,
             IReadOnlyList<RoadPolyline> roads,
             int roadIndex,
             Rect boundRect,
             RoadNetworkSettings roadSettings,
-            CityStreetscapeConfig streetscape,
             CityStreetFurnitureSettings settings,
-            Func<Vector2, float> resolveHeight,
             System.Random rng,
             List<PlacementRecord> records,
             int sideSign,
-            StreetPlacementGrid placementGrid = null)
+            StreetPlacementGrid placementGrid,
+            Func<string, bool> hasPrefab)
         {
             var halfRoad = Mathf.Max(0.5f, road.widthMeters) * 0.5f;
 
@@ -146,52 +209,41 @@ namespace Zombera.World.Roads
             var centerOffset = (hasSidewalk ? Mathf.Lerp(inner, outer, 0.5f) : inner + 0.35f) * sideSign;
             var offsetPolyline = RoadMeshBuilder.OffsetPolyline(road.pointsXZ, centerOffset);
 
-            var placed = 0;
             // Benches are modeled with the seat along local X and the facing along local +Z,
             // so rotate them 90° per side to sit alongside the road facing it.
             var benchFacingOffsetDegrees = 90f * sideSign;
-            placed += TryScatterType(parent, roads, roadIndex, offsetPolyline, boundRect, kerbWidth, CityPlacerPrefabResolver.Bench, settings.benchDensityPer100Meters, settings, resolveHeight, rng, records, "Bench", benchFacingOffsetDegrees, placementGrid);
-            placed += TryScatterType(parent, roads, roadIndex, offsetPolyline, boundRect, kerbWidth, CityPlacerPrefabResolver.Mailbox, settings.mailboxDensityPer100Meters, settings, resolveHeight, rng, records, "Mailbox", 0f, placementGrid);
-            placed += TryScatterType(parent, roads, roadIndex, offsetPolyline, boundRect, kerbWidth, CityPlacerPrefabResolver.FireHydrant, settings.hydrantDensityPer100Meters, settings, resolveHeight, rng, records, "Hydrant", 0f, placementGrid);
-            placed += TryScatterType(parent, roads, roadIndex, offsetPolyline, boundRect, kerbWidth, CityPlacerPrefabResolver.TrashCan, settings.trashCanDensityPer100Meters, settings, resolveHeight, rng, records, "TrashCan", 0f, placementGrid);
-            return placed;
+            PlanScatterType(plans, roads, roadIndex, offsetPolyline, boundRect, kerbWidth, settings.benchDensityPer100Meters, settings, rng, records, "Bench", benchFacingOffsetDegrees, placementGrid, hasPrefab);
+            PlanScatterType(plans, roads, roadIndex, offsetPolyline, boundRect, kerbWidth, settings.mailboxDensityPer100Meters, settings, rng, records, "Mailbox", 0f, placementGrid, hasPrefab);
+            PlanScatterType(plans, roads, roadIndex, offsetPolyline, boundRect, kerbWidth, settings.hydrantDensityPer100Meters, settings, rng, records, "Hydrant", 0f, placementGrid, hasPrefab);
+            PlanScatterType(plans, roads, roadIndex, offsetPolyline, boundRect, kerbWidth, settings.trashCanDensityPer100Meters, settings, rng, records, "TrashCan", 0f, placementGrid, hasPrefab);
         }
 
-        private static int TryScatterType(
-            Transform parent,
+        private static void PlanScatterType(
+            List<FurniturePlan> plans,
             IReadOnlyList<RoadPolyline> roads,
             int roadIndex,
             List<Vector2> polyline,
             Rect boundRect,
             float kerbWidth,
-            GameObject prefab,
             float densityPer100Meters,
             CityStreetFurnitureSettings settings,
-            Func<Vector2, float> resolveHeight,
             System.Random rng,
             List<PlacementRecord> records,
             string label,
             float facingOffsetDegrees,
-            StreetPlacementGrid placementGrid = null)
+            StreetPlacementGrid placementGrid,
+            Func<string, bool> hasPrefab)
         {
-            if (prefab == null || densityPer100Meters <= 0f)
-                return 0;
+            // A missing prefab or a zero density skips the type before any draw, as the live early return did.
+            if (!hasPrefab(label) || densityPer100Meters <= 0f)
+                return;
 
             // Pure placement maths so the offline checks call the shipped loop instead of transcribing it.
             var placements = PlanSidewalkFurniture(polyline, roads, roadIndex, boundRect, kerbWidth,
                 densityPer100Meters, settings.minSeparationMeters, facingOffsetDegrees, records, rng,
                 placementGrid);
             for (var i = 0; i < placements.Count; i++)
-            {
-                var point = placements[i].Position;
-                var pos = new Vector3(point.x, resolveHeight(point), point.y);
-                var instance = UnityEngine.Object.Instantiate(prefab, pos,
-                    Quaternion.Euler(0f, placements[i].YawDeg, 0f), parent);
-                instance.name = label + "_" + i;
-                CityGeneratedUndo.RegisterChild(instance, "Place Street Furniture");
-            }
-
-            return placements.Count;
+                plans.Add(new FurniturePlan(label, i, placements[i].Position, placements[i].YawDeg, roadIndex));
         }
 
         /// <summary>

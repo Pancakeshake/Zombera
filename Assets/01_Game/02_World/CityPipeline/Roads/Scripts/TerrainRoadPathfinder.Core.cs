@@ -10,9 +10,10 @@ namespace Zombera.World.Roads
     public static partial class TerrainRoadPathfinder
     {
         private static float[] _reuseGScore;
-        private static float[] _reuseFScore;
         private static int[] _reuseCameFrom;
         private static bool[] _reuseClosed;
+        private static int[] _reuseStamp;
+        private static int _reuseGeneration;
         private static int _reuseCapacity;
 
         /// <summary>
@@ -104,6 +105,25 @@ namespace Zombera.World.Roads
             RoadNetworkSettings settings,
             bool pinEndpoints)
         {
+            return FindPath(field, startXZ, endXZ, roadClass, settings, pinEndpoints,
+                skipSplitWhenExhausted: false);
+        }
+
+        /// <summary>
+        ///     <paramref name="skipSplitWhenExhausted"/> lets a caller whose direct A* exhausted
+        ///     every reachable cell skip the midpoint re-search: a concatenated path through a
+        ///     midpoint cannot exist when no path exists from start to end. Callers that do not
+        ///     opt in keep the historical recursive-split behaviour.
+        /// </summary>
+        internal static List<Vector2> FindPath(
+            TerrainRoadCostField field,
+            Vector2 startXZ,
+            Vector2 endXZ,
+            RoadClass roadClass,
+            RoadNetworkSettings settings,
+            bool pinEndpoints,
+            bool skipSplitWhenExhausted)
+        {
             if (field == null || !field.IsValid || settings == null) return null;
 
             var maxSlopeDegrees = ResolveMaxSlopeDegrees(settings, roadClass);
@@ -112,31 +132,54 @@ namespace Zombera.World.Roads
             var pinnedStart = startXZ;
             var pinnedEnd = endXZ;
 
-            if (!pinEndpoints)
-            {
-                if (!TrySnapEndpointToTraversable(field, ref startXZ, maxSlopeRatio) ||
-                    !TrySnapEndpointToTraversable(field, ref endXZ, maxSlopeRatio))
-                    return null;
-            }
-
-            if (!field.TryWorldToCell(startXZ, out var startX, out var startZ) ||
-                !field.TryWorldToCell(endXZ, out var endX, out var endZ))
+            if (!TrySnapEndpoints(field, maxSlopeRatio, roadClass, pinEndpoints, ref startXZ, ref endXZ))
                 return null;
 
-            if (!field.IsTraversable(startX, startZ) || !field.IsTraversable(endX, endZ))
+            if (!TryResolveEndpoints(field, startXZ, endXZ, roadClass,
+                    out var startX, out var startZ, out var endX, out var endZ))
                 return null;
 
             if (startX == endX && startZ == endZ)
                 return new List<Vector2> { pinEndpoints ? pinnedStart : startXZ, pinEndpoints ? pinnedEnd : endXZ };
 
             var path = FindPathWithRecursiveSplit(
-                field, startXZ, endXZ, roadClass, settings, 0, pinEndpoints);
+                field, startXZ, endXZ, roadClass, settings, 0, pinEndpoints, skipSplitWhenExhausted);
             if (path == null || path.Count < 2)
                 return null;
 
             if (pinEndpoints)
                 EnforcePinnedEnds(path, pinnedStart, pinnedEnd);
             return path;
+        }
+
+        private static bool TrySnapEndpoints(TerrainRoadCostField field, float maxSlopeRatio,
+            RoadClass roadClass, bool pinEndpoints, ref Vector2 startXZ, ref Vector2 endXZ)
+        {
+            if (pinEndpoints) return true;
+            return TrySnapEndpointToTraversable(field, ref startXZ, maxSlopeRatio, roadClass) &&
+                   TrySnapEndpointToTraversable(field, ref endXZ, maxSlopeRatio, roadClass);
+        }
+
+        private static bool TryResolveEndpoints(
+            TerrainRoadCostField field,
+            Vector2 startXZ,
+            Vector2 endXZ,
+            RoadClass roadClass,
+            out int startX,
+            out int startZ,
+            out int endX,
+            out int endZ)
+        {
+            endX = 0;
+            endZ = 0;
+            if (!field.TryWorldToCell(startXZ, out startX, out startZ))
+                return false;
+            if (!field.TryWorldToCell(endXZ, out endX, out endZ))
+                return false;
+            if (!field.IsTraversable(startX, startZ) || !field.IsTraversable(endX, endZ))
+                return false;
+            return roadClass == RoadClass.Highway ||
+                   (!field.IsBridgeOnly(startX, startZ) && !field.IsBridgeOnly(endX, endZ));
         }
 
         private static List<Vector2> SkipUnreachable()
@@ -160,7 +203,8 @@ namespace Zombera.World.Roads
             RoadClass roadClass,
             RoadNetworkSettings settings,
             int depth,
-            bool pinEndpoints)
+            bool pinEndpoints,
+            bool skipSplitWhenExhausted)
         {
             var maxSlopeDegrees = ResolveMaxSlopeDegrees(settings, roadClass);
             var maxSlopeRatio = maxSlopeDegrees > 0f ? Mathf.Tan(maxSlopeDegrees * Mathf.Deg2Rad) : float.MaxValue;
@@ -169,20 +213,32 @@ namespace Zombera.World.Roads
             // cannot connect; the label answers that in O(1) and returns the same null the direct A*
             // would, without touching the search buffers. Pinned-endpoint relaxations are modelled by
             // the pre-check itself, so this only skips a provably unreachable pair.
-            var direct = ComponentPrecheck.ProvablyUnreachable(field, maxSlopeRatio, startXZ, endXZ)
-                ? SkipUnreachable()
-                : FindPathInternal(field, startXZ, endXZ, roadClass, settings);
-            if (direct != null || depth >= 2)
+            bool directExhausted;
+            List<Vector2> direct;
+            if (ComponentPrecheck.ProvablyUnreachable(field, maxSlopeRatio, startXZ, endXZ))
+            {
+                direct = SkipUnreachable();
+                directExhausted = true;
+            }
+            else
+            {
+                direct = FindPathInternal(field, startXZ, endXZ, roadClass, settings, out directExhausted);
+            }
+            if (direct != null)
+                return direct;
+            if (depth >= 2)
+                return direct;
+            if (skipSplitWhenExhausted && directExhausted)
                 return direct;
 
             var mid = Vector2.Lerp(startXZ, endXZ, 0.5f);
-            if (!TrySnapEndpointToTraversable(field, ref mid, maxSlopeRatio))
+            if (!TrySnapEndpointToTraversable(field, ref mid, maxSlopeRatio, roadClass))
                 return null;
 
             var first = FindPathWithRecursiveSplit(
-                field, startXZ, mid, roadClass, settings, depth + 1, pinEndpoints);
+                field, startXZ, mid, roadClass, settings, depth + 1, pinEndpoints, skipSplitWhenExhausted);
             var second = FindPathWithRecursiveSplit(
-                field, mid, endXZ, roadClass, settings, depth + 1, pinEndpoints);
+                field, mid, endXZ, roadClass, settings, depth + 1, pinEndpoints, skipSplitWhenExhausted);
             if (first == null || second == null)
                 return null;
 
@@ -195,9 +251,11 @@ namespace Zombera.World.Roads
         private static bool TrySnapEndpointToTraversable(
             TerrainRoadCostField field,
             ref Vector2 worldXZ,
-            float maxSlopeRatio)
+            float maxSlopeRatio,
+            RoadClass roadClass)
         {
-            if (field.TryWorldToCell(worldXZ, out var x, out var z) && field.IsTraversable(x, z))
+            if (field.TryWorldToCell(worldXZ, out var x, out var z) && field.IsTraversable(x, z) &&
+                (roadClass == RoadClass.Highway || !field.IsBridgeOnly(x, z)))
             {
                 if (field.GetSlopeRatio(x, z) <= maxSlopeRatio)
                     return true;
@@ -218,6 +276,7 @@ namespace Zombera.World.Roads
                     var cx = centerX + dx;
                     var cz = centerZ + dz;
                     if (!field.IsTraversable(cx, cz)) continue;
+                    if (roadClass != RoadClass.Highway && field.IsBridgeOnly(cx, cz)) continue;
 
                     var slope = field.GetSlopeRatio(cx, cz);
                     if (slope > maxSlopeRatio) continue;
@@ -244,13 +303,12 @@ namespace Zombera.World.Roads
             Vector2 startXZ,
             Vector2 endXZ,
             RoadClass roadClass,
-            RoadNetworkSettings settings)
+            RoadNetworkSettings settings,
+            out bool exhausted)
         {
-            if (!field.TryWorldToCell(startXZ, out var startX, out var startZ) ||
-                !field.TryWorldToCell(endXZ, out var endX, out var endZ))
-                return null;
-
-            if (!field.IsTraversable(startX, startZ) || !field.IsTraversable(endX, endZ))
+            exhausted = false;
+            if (!TryResolveEndpoints(field, startXZ, endXZ, roadClass,
+                    out var startX, out var startZ, out var endX, out var endZ))
                 return null;
 
             if (startX == endX && startZ == endZ)
@@ -264,28 +322,64 @@ namespace Zombera.World.Roads
             var cellCount = field.Width * field.Height;
             EnsurePathBuffers(cellCount);
             var gScore = _reuseGScore;
-            var fScore = _reuseFScore;
             var cameFrom = _reuseCameFrom;
             var closed = _reuseClosed;
-
-            for (var i = 0; i < cellCount; i++)
-            {
-                gScore[i] = float.PositiveInfinity;
-                fScore[i] = float.PositiveInfinity;
-                cameFrom[i] = -1;
-                closed[i] = false;
-            }
+            var stamp = _reuseStamp;
+            var generation = ++_reuseGeneration;
 
             var startIndex = field.ToIndex(startX, startZ);
             var goalIndex = field.ToIndex(endX, endZ);
+            stamp[startIndex] = generation;
             gScore[startIndex] = 0f;
-            fScore[startIndex] = Heuristic(field, startX, startZ, endX, endZ);
+            cameFrom[startIndex] = -1;
+            closed[startIndex] = false;
 
             var open = new MinHeap(cellCount / 8 + 8);
-            open.Push(startIndex, fScore[startIndex]);
+            open.Push(startIndex, Heuristic(field, startX, startZ, endX, endZ));
 
             var expanded = 0;
             var maxExpanded = Mathf.Max(256, settings.pathfindingMaxExpandedNodes);
+            var hitLimit = false;
+
+            void RelaxNeighbors(int current, int cx, int cz)
+            {
+                for (var n = 0; n < Neighbors.Length; n++)
+                {
+                    var nx = cx + Neighbors[n].dx;
+                    var nz = cz + Neighbors[n].dz;
+                    if (!field.IsTraversable(nx, nz)) continue;
+                    if (roadClass != RoadClass.Highway && field.IsBridgeOnly(nx, nz)) continue;
+
+                    var neighbor = field.ToIndex(nx, nz);
+                    if (stamp[neighbor] == generation && closed[neighbor]) continue;
+
+                    var moveCost = field.GetTraversalCost(
+                        cx, cz, nx, nz,
+                        maxSlopeRatio,
+                        settings.slopeCostWeight,
+                        settings.elevationCostWeight,
+                        settings.mountainProximityCostWeight,
+                        minHeight,
+                        heightRange,
+                        roadClass);
+
+                    if (float.IsPositiveInfinity(moveCost)) continue;
+
+                    moveCost += HighwayGradePenalty(field, cx, cz, nx, nz, roadClass);
+                    var tentativeG = gScore[current] + moveCost;
+                    if (stamp[neighbor] == generation && tentativeG >= gScore[neighbor]) continue;
+
+                    if (stamp[neighbor] != generation)
+                    {
+                        stamp[neighbor] = generation;
+                        closed[neighbor] = false;
+                    }
+
+                    cameFrom[neighbor] = current;
+                    gScore[neighbor] = tentativeG;
+                    open.Push(neighbor, tentativeG + Heuristic(field, nx, nz, endX, endZ));
+                }
+            }
 
             while (open.Count > 0)
             {
@@ -297,41 +391,18 @@ namespace Zombera.World.Roads
 
                 closed[current] = true;
                 expanded++;
-                if (expanded > maxExpanded) break;
+                if (expanded > maxExpanded)
+                {
+                    hitLimit = true;
+                    break;
+                }
 
                 var cx = current % field.Width;
                 var cz = current / field.Width;
-
-                for (var n = 0; n < Neighbors.Length; n++)
-                {
-                    var nx = cx + Neighbors[n].dx;
-                    var nz = cz + Neighbors[n].dz;
-                    if (!field.IsTraversable(nx, nz)) continue;
-
-                    var neighbor = field.ToIndex(nx, nz);
-                    if (closed[neighbor]) continue;
-
-                    var moveCost = field.GetTraversalCost(
-                        cx, cz, nx, nz,
-                        maxSlopeRatio,
-                        settings.slopeCostWeight,
-                        settings.elevationCostWeight,
-                        settings.mountainProximityCostWeight,
-                        minHeight,
-                        heightRange);
-
-                    if (float.IsPositiveInfinity(moveCost)) continue;
-
-                    var tentativeG = gScore[current] + moveCost;
-                    if (tentativeG >= gScore[neighbor]) continue;
-
-                    cameFrom[neighbor] = current;
-                    gScore[neighbor] = tentativeG;
-                    fScore[neighbor] = tentativeG + Heuristic(field, nx, nz, endX, endZ);
-                    open.Push(neighbor, fScore[neighbor]);
-                }
+                RelaxNeighbors(current, cx, cz);
             }
 
+            exhausted = !hitLimit;
             return null;
         }
 
@@ -361,31 +432,21 @@ namespace Zombera.World.Roads
             return simplified;
         }
 
-
         private static void EnsurePathBuffers(int cellCount)
         {
             if (_reuseCapacity >= cellCount &&
                 _reuseGScore != null &&
-                _reuseFScore != null &&
                 _reuseCameFrom != null &&
-                _reuseClosed != null)
+                _reuseClosed != null &&
+                _reuseStamp != null)
                 return;
 
             _reuseCapacity = cellCount;
             _reuseGScore = new float[cellCount];
-            _reuseFScore = new float[cellCount];
             _reuseCameFrom = new int[cellCount];
             _reuseClosed = new bool[cellCount];
+            _reuseStamp = new int[cellCount];
         }
-        private static float Heuristic(TerrainRoadCostField field, int x, int z, int goalX, int goalZ)
-        {
-            var dx = Mathf.Abs(goalX - x);
-            var dz = Mathf.Abs(goalZ - z);
-            var steps = dx + dz + (1.4142135f - 2f) * Mathf.Min(dx, dz);
-            // Scale by soft preference floor so pass-attract cells do not make h inadmissible.
-            return steps * field.CellSize * field.HeuristicStepScale;
-        }
-
         private static List<Vector2> ReconstructPath(
             TerrainRoadCostField field,
             int[] cameFrom,

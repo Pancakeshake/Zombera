@@ -74,7 +74,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var seedState = new OceanSeedState(field, seaLevel, queue, visited, ocean, distMeters);
             SeedEdgeBelowSea(seedState, layout);
             FloodOceanInland(seedState, new OceanFloodParams(cellSize, maxInland));
-            ApplyGeometricOceanStrip(field, seaLevel, layout, stripDepth, landformProfile, ocean);
+            ApplyGeometricOceanStrip(field, seaLevel, layout, stripDepth, ocean);
             return ocean;
         }
 
@@ -128,7 +128,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             float seaLevel,
             WorldMapBoundaryLayout layout,
             float stripDepthMeters,
-            LandformProfile landformProfile,
             bool[] ocean)
         {
             if (field == null || ocean == null || stripDepthMeters <= 1f)
@@ -139,10 +138,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 field.OriginXZ.y,
                 field.Width * field.CellSize,
                 field.Height * field.CellSize);
-            var beachMax = landformProfile != null
-                ? landformProfile.OceanBeachMaxElevationMeters
-                : 4f;
-
             for (var z = 0; z < field.Height; z++)
             {
                 for (var x = 0; x < field.Width; x++)
@@ -158,7 +153,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         continue;
 
                     var i = field.Index(x, z);
-                    if (field.WorldHeights[i] <= seaLevel + beachMax + 1f)
+                    // The authored dry beach rises above sea level inside the geometric strip.
+                    if (field.WorldHeights[i] <= seaLevel)
                         ocean[i] = true;
                 }
             }

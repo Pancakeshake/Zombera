@@ -14,6 +14,11 @@
 param([string] $Only, [string] $ScratchParent = 'A:\ZomberaTemp')
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot '..\..\orch\tests\TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
+. (Join-Path $PSScriptRoot '..\..\orch\OrchProcessTree.ps1')
 $agents = Split-Path $PSScriptRoot
 $bridge = Join-Path $agents 'Invoke-DeepSeek.ps1'
 $batch = Join-Path $agents 'Invoke-DeepSeekBatch.ps1'
@@ -64,6 +69,7 @@ function Invoke-Host([string[]] $HostArgs, [hashtable] $Vars = @{}, [int] $Limit
     foreach ($k in $Vars.Keys) { $psi.EnvironmentVariables[$k] = $Vars[$k] }
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
+    $startedAfter = Get-Date
     $null = $p.Start()
     $p.StandardInput.Close()
     $out = $p.StandardOutput.ReadToEndAsync()
@@ -71,7 +77,7 @@ function Invoke-Host([string[]] $HostArgs, [hashtable] $Vars = @{}, [int] $Limit
     $t = Get-Date
     $exited = $p.WaitForExit($LimitSec * 1000)
     $sec = ((Get-Date) - $t).TotalSeconds
-    if (-not $exited) { Stop-TestChain $p.Id }
+    if (-not $exited) { Stop-TestChain $p.Id -StartedAfter $startedAfter }
     $stdout = ''; $stderr = ''
     try { if ($out.Wait(5000)) { $stdout = $out.Result } } catch { }
     try { if ($err.Wait(5000)) { $stderr = $err.Result } } catch { }
@@ -80,9 +86,8 @@ function Invoke-Host([string[]] $HostArgs, [hashtable] $Vars = @{}, [int] $Limit
     return [pscustomobject]@{ exited = $exited; exit = $(if ($p.HasExited) { $p.ExitCode } else { -999 }); sec = $sec; stderr = $stderr; record = $record }
 }
 
-function Stop-TestChain([int] $Id) {
-    foreach ($c in @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$Id")) { Stop-TestChain $c.ProcessId }
-    Stop-Process -Id $Id -Force -ErrorAction SilentlyContinue
+function Stop-TestChain([int] $Id, [datetime] $StartedAfter = [datetime]::MinValue) {
+    return @(Stop-OrchProcessTree -RootId $Id -StartedAfter $StartedAfter)
 }
 
 # One scratch tree: a work dir for evidence, a lab, and a fake live repo holding the protected folder.

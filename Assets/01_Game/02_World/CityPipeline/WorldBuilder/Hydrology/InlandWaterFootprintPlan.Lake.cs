@@ -59,6 +59,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 var lake = plan.Lakes[i];
                 if (lake == null)
                     continue;
+                // A drawn ring is the lake. The feature keeps the ring's own profile so the footprint,
+                // the renderer and the tests agree, and its controls are CarveSkipped: the bowl in
+                // CarveLakeBasins owns the ground, so no ribbon spills past the outline.
                 AddFeature(result, BuildLakeFeature(lake, profile));
             }
         }
@@ -77,18 +80,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var uniformHalfWidth = ResolveUniformHalfWidth(lake, spine);
             var idealHalfWidth = Mathf.Max(0f, profile.LakeWidthMeters * 0.5f);
             var shoulder = Mathf.Max(0f, profile.CarveShoulderWidthMeters);
+            var outlined = lake.OutlineXZ != null && lake.OutlineXZ.Length >= 3;
             // Lake beds are flooded cell-by-cell, so the requested clearance has to match the
             // clearance the bathymetry pass is able to guarantee.
             var clearance = Mathf.Max(0.5f, profile.MinLakeBedDepthBelowSea);
             for (var i = 0; i < spine.Count; i++)
             {
+                var target = ResolveTargetHalfWidth(spine[i], idealHalfWidth, uniformHalfWidth);
+                // Dig the rendered water to its edge. A concealed band made the validation resolve a wider
+                // bed than the carve did, so its kernel judged undug shore on every pass.
                 feature.Points.Add(new Point
                 {
                     CenterXZ = spine[i].Center,
                     SurfaceWorldY = lake.SurfaceWorldY,
-                    TargetWetHalfWidthMeters = ResolveTargetHalfWidth(spine[i], idealHalfWidth, uniformHalfWidth),
+                    TargetWetHalfWidthMeters = target,
+                    BedHalfWidthMeters = target,
+                    ConcealedEdgeMeters = 0f,
                     BankShoulderMeters = shoulder,
                     RequestedBedClearanceMeters = clearance,
+                    CarveSkipped = outlined,
                     Role = ResolveLakeEndpointRole(i, spine.Count)
                 });
             }
@@ -190,10 +200,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // above the lake's level at the centre AND at both edge offsets, or the end cap hangs over low
                 // ground and the water plane shows proud of the terrain at the ends.
                 var endHalfWidth = points[0].TargetWetHalfWidthMeters;
+                // A lake may fit its ends to its own shore, never reach out to high ground in a
+                // neighbouring basin: on a perched lake that walked the ribbon kilometres past the
+                // drawn basin and the bank raise filled the low ground it crossed.
+                var spineLength = (points[last].CenterXZ - points[0].CenterXZ).magnitude;
+                var maxExtension = Mathf.Max(field.CellSize * 2f, spineLength * 0.3f);
                 if (!TryResolveBasinEnd(field, feature.SurfaceWorldY, points[0].CenterXZ, -axis, endHalfWidth,
-                        overshootMeters, out var endA) ||
+                        overshootMeters, maxExtension, out var endA) ||
                     !TryResolveBasinEnd(field, feature.SurfaceWorldY, points[last].CenterXZ, axis, endHalfWidth,
-                        overshootMeters, out var endB))
+                        overshootMeters, maxExtension, out var endB))
                     continue;
 
                 for (var i = 0; i <= last; i++)
@@ -309,11 +324,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Vector2 outward,
             float halfWidthMeters,
             float overshootMeters,
+            float maxOutwardMeters,
             out Vector2 endXZ)
         {
             endXZ = fromXZ;
             var step = Mathf.Max(2f, field.CellSize * 0.5f);
             var reach = Mathf.Max(512f, field.CellSize * 200f);
+            // Outward is limited to the lake's own extent; inward (shortening a spine that started on
+            // dry ground) is always safe, so it keeps the full search.
+            var outwardReach = Mathf.Min(reach, Mathf.Max(0f, maxOutwardMeters));
             var overshoot = Mathf.Max(0f, overshootMeters);
             var level = spillWorldY - WaterlineToleranceMeters;
             var perpendicular = new Vector2(-outward.y, outward.x);
@@ -321,7 +340,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (!IsEndSealed(field, fromXZ, outward, perpendicular, halfWidthMeters, level))
             {
                 var run = 0;
-                for (var distance = step; distance <= reach; distance += step)
+                for (var distance = step; distance <= outwardReach; distance += step)
                 {
                     var probe = fromXZ + outward * distance;
                     if (!IsEndSealed(field, probe, outward, perpendicular, halfWidthMeters, level))

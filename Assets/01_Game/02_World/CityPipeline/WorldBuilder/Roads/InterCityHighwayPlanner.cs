@@ -12,10 +12,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public int SiteIndexB;
         public bool PathfindingSucceeded;
         public bool IsMstEdge;
+        public bool IsRegionalConnector;
         public float EdgeLengthMeters;
         public float EndAToPlateauMeters;
         public float EndBToPlateauMeters;
         public string FailReason;
+        internal Vector2 EntryA;
+        internal Vector2 EntryB;
+        internal int FirstRoadId;
+        internal int EndRoadId;
     }
 
     public sealed class InterCityHighwayPlanResult
@@ -76,20 +81,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (settings == null || cities == null || cities.Count < 2 ||
                 !settings.connectCitiesWithHighways)
                 return result;
+            cityAnchors = cityAnchors.WithSettings(settings);
 
-            var positions = BuildPositions(cities);
-            var connected = InterCityHighwayTopology.CollectConnectedIndices(cities.Count, _ => true);
-            if (connected.Count < 2)
-                return result;
-
-            var minLink = Mathf.Max(50f, settings.highwayMinLinkDistanceMeters);
-            var links = InterCityHighwayTopology.BuildMinimumSpanningTreeWithExtraLinks(
-                positions,
-                connected,
-                minLink,
-                settings.highwayExtraLoopChance,
-                session.Seed,
-                out var mstEdgeCount);
+            var links = BuildSettlementLinks(cities, settings, session.Seed, out var mstEdgeCount);
             result.MstEdgeCount = mstEdgeCount;
             var forceChordKeys = new HashSet<ulong>();
             AppendSnowOrogenTunnelLinks(
@@ -97,90 +91,53 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (links.Count == 0)
                 return result;
 
+            var landforms = profile?.Landforms;
             var fieldSw = Stopwatch.StartNew();
             var costField = BuildCostFieldForLinks(
-                session, profile, terrainQuery, settings, orogen, cities, links);
+                session, profile, terrainQuery, settings, orogen, cities, links, cityAnchors);
             result.CostFieldMs = fieldSw.ElapsedMilliseconds;
-            var roadId = HighwayIdBase;
-            var landforms = profile?.Landforms;
             var astarSw = Stopwatch.StartNew();
-
-            for (var l = 0; l < links.Count; l++)
+            var routing = new SettlementRouting
             {
-                var indexA = links[l].IndexA;
-                var indexB = links[l].IndexB;
-                var isMst = l < mstEdgeCount;
-                var siteA = cities[indexA];
-                var siteB = cities[indexB];
-                if (siteA == null || siteB == null)
-                    continue;
-
-                Vector2 start = default;
-                Vector2 end = default;
-                List<Vector2> routed = null;
-                string failReason = null;
-                RouteLinkWithForeignRings(
-                    siteA, siteB, cities, indexA, indexB, profile, settings, costField,
-                    terrainQuery, landforms, landformField, orogen, hydrologyQuery, cityAnchors,
-                    forceChordKeys, out start, out end, out routed, out failReason);
-
-                if (routed == null || routed.Count < 2)
-                {
-                    result.FailedEdgeCount++;
-                    if (isMst)
-                        result.FailedMstEdgeCount++;
-                    else
-                        result.FailedExtraEdgeCount++;
-                    result.Edges.Add(new InterCityHighwayEdgeDiagnostic
-                    {
-                        SiteIndexA = indexA,
-                        SiteIndexB = indexB,
-                        PathfindingSucceeded = false,
-                        IsMstEdge = isMst,
-                        EdgeLengthMeters = Vector2.Distance(
-                            ResolveSiteAnchor(cityAnchors, indexA, siteA, siteB.CenterXZ, landforms, terrainQuery, 0),
-                            ResolveSiteAnchor(cityAnchors, indexB, siteB, siteA.CenterXZ, landforms, terrainQuery, 0)),
-                        FailReason = failReason
-                    });
-                    continue;
-                }
-
-                var edgeLength = PolylineLength(routed);
-                result.Network.AddRoad(new RoadPolyline
-                {
-                    id = roadId++,
-                    roadClass = RoadClass.Highway,
-                    widthMeters = settings.highwayWidth,
-                    preserveWorldPath = true,
-                    pointsXZ = routed
-                });
-                result.RoutedEdgeCount++;
-                if (isMst)
-                    result.RoutedMstEdgeCount++;
-
-                ResolvePlateauRect(cityAnchors, indexA, siteA, landforms, out var plateauA);
-                ResolvePlateauRect(cityAnchors, indexB, siteB, landforms, out var plateauB);
-                result.Edges.Add(new InterCityHighwayEdgeDiagnostic
-                {
-                    SiteIndexA = indexA,
-                    SiteIndexB = indexB,
-                    PathfindingSucceeded = true,
-                    IsMstEdge = isMst,
-                    EdgeLengthMeters = edgeLength,
-                    EndAToPlateauMeters = InterCitySiteFootprintUtility.DistanceToRectEdge(start, plateauA),
-                    EndBToPlateauMeters = InterCitySiteFootprintUtility.DistanceToRectEdge(end, plateauB)
-                });
-
-                if (!assignSiteEntries)
-                    continue;
-
-                AssignHighwayEntry(siteA, start, SampleLandformHeight(terrainQuery, start), edgeLength);
-                AssignHighwayEntry(siteB, end, SampleLandformHeight(terrainQuery, end), edgeLength);
-            }
+                Cities = cities,
+                Session = session,
+                Profile = profile,
+                Settings = settings,
+                CostField = costField,
+                Terrain = terrainQuery,
+                Landforms = landforms,
+                Field = landformField,
+                Orogen = orogen,
+                Hydrology = hydrologyQuery,
+                Anchors = cityAnchors,
+                ForceChordKeys = forceChordKeys
+            };
+            RouteSettlementLinks(result, routing, links, assignSiteEntries);
 
             result.AstarMs = astarSw.ElapsedMilliseconds;
             LogPlanDiagnostics(result, costField);
             return result;
+        }
+
+        private static void RecordFailedEdge(
+            InterCityHighwayPlanResult result, int indexA, int indexB, bool isMst, bool regional,
+            float chordLength, string reason)
+        {
+            result.FailedEdgeCount++;
+            if (isMst)
+                result.FailedMstEdgeCount++;
+            else
+                result.FailedExtraEdgeCount++;
+
+            result.Edges.Add(new InterCityHighwayEdgeDiagnostic
+            {
+                SiteIndexA = indexA,
+                SiteIndexB = indexB,
+                IsMstEdge = isMst,
+                IsRegionalConnector = regional,
+                EdgeLengthMeters = chordLength,
+                FailReason = reason
+            });
         }
 
         public static bool TryValidateEdge(
@@ -221,16 +178,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (cities == null || cities.Count < 2 || settings == null)
                 return new List<(int, int)>();
 
-            var positions = BuildPositions(cities);
-            var connected = InterCityHighwayTopology.CollectConnectedIndices(cities.Count, _ => true);
-            var minLink = Mathf.Max(50f, settings.highwayMinLinkDistanceMeters);
-            return InterCityHighwayTopology.BuildMinimumSpanningTreeWithExtraLinks(
-                positions,
-                connected,
-                minLink,
-                settings.highwayExtraLoopChance,
-                seed,
-                out _);
+            return BuildSettlementLinks(cities, settings, seed, out _);
         }
 
         private static Vector2[] BuildPositions(IReadOnlyList<WorldCitySite> cities)

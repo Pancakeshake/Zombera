@@ -1,6 +1,10 @@
 # Test-FleetLabs.ps1 - lab/ownership/ownership-fail cases for Test-Fleet.ps1.
 # Dot-sourced by Test-Fleet.ps1, which owns the helper functions and the failure count.
 
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 function Test-LabNew {
     $src = New-FakeSource
     $c = New-Case 'lab-new'

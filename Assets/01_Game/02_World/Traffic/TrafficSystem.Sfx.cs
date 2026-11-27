@@ -72,12 +72,12 @@ namespace Zombera.World.Traffic
         }
 
         /// <summary>Copies the pure car's per-step state onto its bound agent; runs once per car per frame.</summary>
-        private static void CacheCarSnapshotState(TrafficSimCar car, TrafficCarAgent agent)
+        private void CacheCarSnapshotState(TrafficSimCar car, TrafficCarAgent agent)
         {
             agent.SpeedMetersPerSecond = car.Kinematics.Speed;
             agent.IsBlockedByPlayer = car.PlayerBlockedLastTick;
             agent.IsBlockedByPerson = car.PersonBlockedLastTick;
-            agent.IsUTurning = car.IsTurningAround;
+            agent.IsUTurning = car.IsTurningAround || _simulation.IsPostTurnPresentationBlending(car);
         }
 
         /// <summary>Forwards this step's honks; the pure list is cleared by the next Step, so read it same-frame.</summary>

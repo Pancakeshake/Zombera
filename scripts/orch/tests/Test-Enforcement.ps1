@@ -17,6 +17,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($LabRoot)) {
     $LabRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 }
@@ -123,7 +127,9 @@ function Clear-Hold([string] $Root, [string] $Name) {
 }
 
 function Book-And-Go([string] $Root, [string] $Id, [string] $Kind, [string] $Owner) {
-    $r = Invoke-OrchCli $Root @('queue', 'book', $Id, '-Owner', $Owner, '-Kind', $Kind, '-Booking', 'b.md', '-Actor', $Owner)
+    $booking = Join-Path $Root 'booking.json'
+    [IO.File]::WriteAllText($booking, '{"runner":"run.ps1","gates":["exit-code-0"],"kind":"editor"}', (New-Object Text.UTF8Encoding($false)))
+    $r = Invoke-OrchCli $Root @('queue', 'book', $Id, '-Owner', $Owner, '-Kind', $Kind, '-Booking', $booking, '-Actor', $Owner)
     if ($r.exit -ne 0) { throw "book $Id failed: $($r.err)" }
     $r = Invoke-OrchCli $Root @('queue', 'go', $Id, '-Actor', $Owner)
     if ($r.exit -ne 0) { throw "go $Id failed: $($r.err)" }

@@ -181,6 +181,11 @@ namespace Zombera.World.Roads
             if (_lastGeneratedRoadNetwork == null || _cachedRoadPolylines.Count == 0)
                 return false;
 
+            if (Layout.UseOrganicStreetLayout
+                ? !_cachedRoadPolylines.Exists(CityMathRoadLayoutGenerator.IsCurrentOrganicStreet)
+                : _cachedRoadPolylines.Exists(CityMathRoadLayoutGenerator.IsOrganicStreet))
+                return false;
+
             return !RegionModeActive ||
                    (lastBuiltRegionSeed != 0 && lastBuiltRegionSeed == ResolveRegionSeed());
         }

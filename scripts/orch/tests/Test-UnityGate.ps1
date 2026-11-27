@@ -15,6 +15,10 @@
 param([string] $StateRoot = '')
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 $labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 if ([string]::IsNullOrWhiteSpace($StateRoot)) {
     $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('unity-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
@@ -103,7 +107,9 @@ function Set-Hold([string] $Root, [string] $Name) {
 }
 
 function Book-And-Go([string] $Root, [string] $Id, [string] $Kind, [string] $Owner) {
-    $r = Invoke-OrchCli $Root @('queue', 'book', $Id, '-Owner', $Owner, '-Kind', $Kind, '-Booking', 'b.md', '-Actor', $Owner)
+    $booking = Join-Path $Root 'booking.json'
+    [IO.File]::WriteAllText($booking, '{"runner":"run.ps1","gates":["exit-code-0"],"kind":"editor"}', (New-Object Text.UTF8Encoding($false)))
+    $r = Invoke-OrchCli $Root @('queue', 'book', $Id, '-Owner', $Owner, '-Kind', $Kind, '-Booking', $booking, '-Actor', $Owner)
     if ($r.exit -ne 0) { throw "book $Id failed: $($r.err)" }
     $r = Invoke-OrchCli $Root @('queue', 'go', $Id, '-Actor', $Owner)
     if ($r.exit -ne 0) { throw "go $Id failed: $($r.err)" }
@@ -250,6 +256,24 @@ function Test-OrchUnity {
     $refused = @(Read-Events $d | Where-Object { [string]$_.cmd -eq 'unity.refused' })
     Check 'status under hold editor: exit 6' ($r.exit -eq 6 -and $r.err -match 'held: editor') "exit=$($r.exit) $($r.err)"
     Check 'status under hold editor: no stub run, unity.refused logged' ((-not (Test-Path -LiteralPath $s.marker)) -and $refused.Count -eq 1) "refused=$($refused | ConvertTo-Json -Depth 4)"
+
+    $d = New-Store 'unity-editor-status'
+    $s = New-Stub $d
+    $r = Invoke-OrchUnity $d @('command', 'editor_status') $s.exe
+    Check 'command editor_status with no booking: the stub runs and its exit 7 is returned' ($r.exit -eq 7 -and (Test-Path -LiteralPath $s.marker)) "exit=$($r.exit) $($r.err)"
+
+    $d = New-Store 'unity-editor-status-hold'
+    $s = New-Stub $d
+    Set-Hold $d 'editor'
+    $r = Invoke-OrchUnity $d @('command', 'editor_status') $s.exe
+    Check 'command editor_status under hold editor: exit 6' ($r.exit -eq 6 -and $r.err -match 'held: editor') "exit=$($r.exit) $($r.err)"
+    Check 'command editor_status under hold editor: the stub was never run' (-not (Test-Path -LiteralPath $s.marker)) "exit=$($r.exit) marker=$(Test-Path -LiteralPath $s.marker) $($r.err)"
+
+    $d = New-Store 'unity-editor-state'
+    $s = New-Stub $d
+    Book-And-Go $d 'e1' 'editor' 'alice'
+    $r = Invoke-OrchUnity $d @('command', 'editor_state') $s.exe
+    Check 'command editor_state with no slot: exit 6, no stub' ($r.exit -eq 6 -and -not (Test-Path -LiteralPath $s.marker)) "exit=$($r.exit) $($r.err)"
 
     $d = New-Store 'unity-noslot'
     $s = New-Stub $d

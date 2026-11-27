@@ -28,6 +28,15 @@ namespace Zombera.World.Roads
         [Tooltip("Vary spacing between street lines so blocks are mixed rectangles/squares.")]
         public bool randomizeBlockSpacing = true;
 
+        [SerializeField, Tooltip("Generate staggered neighborhoods and regional approaches without an arterial ring.")]
+        private bool _useOrganicStreetLayout;
+
+        public bool UseOrganicStreetLayout
+        {
+            get => _useOrganicStreetLayout;
+            set => _useOrganicStreetLayout = value;
+        }
+
         public bool generateStreetGrid = true;
 
         public bool generateArterialRing = true;
@@ -219,7 +228,7 @@ namespace Zombera.World.Roads
             Normalize();
             outerRect = GetFootprintRect(center, seed);
 
-            if (!generateArterialRing)
+            if (!generateArterialRing && !UseOrganicStreetLayout)
             {
                 innerRect = outerRect;
                 return;

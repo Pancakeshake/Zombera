@@ -99,6 +99,37 @@ namespace Zombera.Tests.Editor.WorldBuilder
             }
         }
 
+        [Test]
+        public void CarveProbe_LeavesTerrainAndWaterRasterUnchanged()
+        {
+            var profile = WorldBuilderTestFixtures.CreateInlandWaterHydrologyProfile(followTerrain: false);
+            try
+            {
+                var field = WorldBuilderTestFixtures.CreateFlatLandforms(Size, Size, Cell, LandY);
+                var river = CreateCorridorRiver(54, new Vector2(24f, CorridorZ), new Vector2(72f, CorridorZ), 7);
+                var plan = WorldBuilderTestFixtures.CreateWaterPlan(Size, Size, Cell, new[] { river });
+                MarkCorridorCells(plan);
+                var footprint = plan.EnsureFootprintPlan(profile, InlandWaterFootprintOptions.Default, field);
+                var probe = new InlandWaterCarveProbe(field);
+                probe.Probe(2, 4, "bed");
+                var heights = (float[])field.WorldHeights.Clone();
+                var classes = (WorldWaterClass[])plan.WaterClass.Clone();
+                var surfaces = (float[])plan.SurfaceWorldY.Clone();
+                var depths = (float[])plan.DepthMeters.Clone();
+
+                HydrologyInlandCarver.ApplyWithProbe(field, plan, profile, footprint, null, probe);
+
+                CollectionAssert.AreEqual(heights, field.WorldHeights);
+                CollectionAssert.AreEqual(classes, plan.WaterClass);
+                CollectionAssert.AreEqual(surfaces, plan.SurfaceWorldY);
+                CollectionAssert.AreEqual(depths, plan.DepthMeters);
+            }
+            finally
+            {
+                Object.DestroyImmediate(profile);
+            }
+        }
+
         private static RiverPolyline CreateCorridorRiver(
             ulong stableId,
             Vector2 from,

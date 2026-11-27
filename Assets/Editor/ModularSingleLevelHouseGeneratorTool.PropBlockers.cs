@@ -262,7 +262,9 @@ namespace Zombera.Editor
         // ── Existing c46b collider helpers ─────────────────────────────────
 
         private static bool HasAnyCollider(GameObject prop) =>
-            prop.GetComponentsInChildren<Collider>(true).Length > 0;
+            System.Array.Exists(prop.GetComponentsInChildren<Collider>(true), collider =>
+                !collider.isTrigger || !collider.TryGetComponent<ItemPickup>(out var pickup) ||
+                !pickup.IsGeneratedClutter);
 
         private static void AddBoxCollider(GameObject prop, Bounds localBounds)
         {

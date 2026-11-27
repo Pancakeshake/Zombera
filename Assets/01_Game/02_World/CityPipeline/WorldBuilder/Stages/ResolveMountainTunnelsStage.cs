@@ -50,6 +50,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     hydrology.SeaLevelWorldY,
                     orogen: context.Artifacts.Orogen);
                 context.Artifacts.SetTunnels(tunnels);
+                Debug.Log($"Mountain tunnel stage: {tunnels.Count} tunnel(s) from scan.");
+                if (WorldFeatureExport.Enabled)
+                    System.Console.WriteLine($"[W9] ResolveMountainTunnelsStage: {tunnels.Count} tunnel(s)");
             }
 
             context.Cancellation.ThrowIfRequested();

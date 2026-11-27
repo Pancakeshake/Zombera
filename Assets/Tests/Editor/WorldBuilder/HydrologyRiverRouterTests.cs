@@ -66,7 +66,9 @@ namespace Zombera.Tests.Editor.WorldBuilder
             bool[] padCore = null,
             bool[] padApron = null,
             Vector2[] authoredCourse = null,
-            WorldMapBoundaryLayout? boundary = null)
+            WorldMapBoundaryLayout? boundary = null,
+            Rect? mouthBounds = null,
+            Rect? requiredTransitBounds = null)
         {
             var padMask = padCore ?? new bool[Side * Side];
             return new RiverRouteRequest(
@@ -80,7 +82,10 @@ namespace Zombera.Tests.Editor.WorldBuilder
                 profile.CarveShoulderWidthMeters,
                 profile.SeaLevelWorldY,
                 profile.SeaLevelWorldY + profile.MaxWaterSurfaceElevationAboveSeaMeters,
-                boundary ?? WorldMapBoundaryLayout.AllOcean);
+                boundary ?? WorldMapBoundaryLayout.AllOcean,
+                0f,
+                mouthBounds,
+                requiredTransitBounds);
         }
 
         [Test]
@@ -123,6 +128,29 @@ namespace Zombera.Tests.Editor.WorldBuilder
             // route would show up as a rebuild that never converges.
             CollectionAssert.AreEqual(first.Points, second.Points, "same world, different route");
             Assert.AreEqual(first.MouthXZ, second.MouthXZ, "same world, different mouth");
+        }
+
+        [Test]
+        public void Route_TargetedCoastUsesAPlannedSourceAndReachesTheRequestedCorridor()
+        {
+            var field = BuildSlope(out var oceanMask);
+            var profile = BuildProfile();
+            var source = new Vector2(435f, 670f);
+            var mouth = new Rect(790f, 600f, 50f, 145f);
+            var transit = new Rect(535f, 610f, 160f, 100f);
+            var course = new[] { source, transit.center, mouth.center };
+            var request = BuildRequest(field, profile, oceanMask, authoredCourse: course,
+                mouthBounds: mouth, requiredTransitBounds: transit);
+
+            Assert.IsTrue(HydrologyRiverRouter.TryRoute(request, out var route, out var error), error);
+            Assert.AreEqual(source, route.Points[0]);
+            Assert.IsTrue(mouth.Contains(route.MouthXZ));
+            Assert.IsTrue(System.Array.Exists(route.Points, transit.Contains));
+
+            var unavailableMouth = new Rect(70f, 600f, 70f, 150f);
+            var unavailable = BuildRequest(field, profile, oceanMask, authoredCourse: course,
+                mouthBounds: unavailableMouth, requiredTransitBounds: transit);
+            Assert.IsFalse(HydrologyRiverRouter.TryRoute(unavailable, out _, out _));
         }
 
         /// <summary>

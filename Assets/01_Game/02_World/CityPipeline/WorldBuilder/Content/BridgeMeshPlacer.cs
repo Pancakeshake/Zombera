@@ -345,7 +345,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             InfrastructureKitSockets.MoveSocketToWorld(instance.transform, start, entry);
             if (chain.ResidualMeters > BridgeDeckSocketChain.SocketToleranceMeters ||
                 Vector3.Distance(end.position, exit) > BridgeDeckSocketChain.SocketToleranceMeters)
-                throw new InvalidOperationException("bridge_mid_socket_alignment_failed: End did not meet abutment.");
+                throw new InvalidOperationException("bridge_mid_socket_alignment_failed: End did not meet abutment. " + root.name
+                    + $" deck={length:F2}m socketSpan={end.localPosition.z - start.localPosition.z:F5} residual={chain.ResidualMeters:F4}"
+                    + $" endMiss={Vector3.Distance(end.position, exit):F4} entry={entry} exit={exit}");
             return instance;
         }
 

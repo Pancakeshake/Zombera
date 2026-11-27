@@ -92,12 +92,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (pad.HasHighwayEntry)
             {
                 site.HighwayEntryXZ = pad.HighwayEntryXZ;
-                site.HighwayEntryHeightWorldY = pad.TargetHeightWorldY;
-                pad.HighwayEntryHeightWorldY = pad.TargetHeightWorldY;
+                site.HighwayEntryHeightWorldY = pad.PartialGrading ? pad.HighwayEntryHeightWorldY : pad.TargetHeightWorldY;
+                pad.HighwayEntryHeightWorldY = site.HighwayEntryHeightWorldY;
                 if (site.HighwayEntryEdgeLengthMeters < 0.01f)
                     site.HighwayEntryEdgeLengthMeters = 1f;
             }
-            else if (site.HasHighwayEntry)
+            else if (site.HasHighwayEntry && !pad.PartialGrading)
             {
                 site.HighwayEntryHeightWorldY = pad.TargetHeightWorldY;
             }

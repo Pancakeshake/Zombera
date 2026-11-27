@@ -86,6 +86,24 @@ namespace Zombera.World.Roads
             return Mathf.Max(widest, fallback);
         }
 
+        internal static bool IsOnObliqueCarriageway(Vector2 position, JunctionApproach[] approaches)
+        {
+            foreach (var approach in approaches)
+            {
+                if (!approach.ReachAlongOutward || approach.HighwayMouthJunction)
+                    continue;
+                var outward = -approach.ApproachDir;
+                if (Mathf.Abs(outward.x) < 0.05f || Mathf.Abs(outward.y) < 0.05f)
+                    continue;
+                var offset = position - approach.JunctionCenterXZ;
+                var along = Vector2.Dot(offset, outward);
+                var across = Mathf.Abs(offset.x * outward.y - offset.y * outward.x);
+                if (along >= 0f && along <= approach.RoadHalfWidth * 2f && across < approach.RoadHalfWidth)
+                    return true;
+            }
+            return false;
+        }
+
         private static float SnapToCardinal(float yawDeg)
         {
             var eulerY = yawDeg % 360f;

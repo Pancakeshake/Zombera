@@ -1,16 +1,16 @@
 # Zombera — AI Agent Instructions
 
-Shared standards for AI coding agents in this repo. **This file is the single source of truth** for repo-wide standards — architecture, complexity limits, C# style, guardrails. DSH, Claude Code (v2.1.277+) and VS Code Copilot all read this file directly; `.cursor/rules/*.mdc` are the only client-specific copies and they defer to it — **if one disagrees with this file, this file wins.**
+**This file governs repo-wide architecture, complexity, C# style, and guardrails.** DSH, Claude Code (v2.1.277+), and VS Code Copilot read it directly. The only client-specific copies are `.cursor/rules/*.mdc`, and this file takes precedence.
 
 ## 1. Project Context
 
-Unity project (URP, C#) — zombie survival game with RTS squad mechanics, procedural world generation on **Unity Terrain**, streaming NavMesh, base building, faction systems, and crafting.
+Unity (URP, C#) zombie survival game with RTS squads, procedural worlds on **Unity Terrain**, streaming NavMesh, base building, factions, and crafting.
 
-**Terrain note:** The active surface is Unity Terrain. MapMagic is not the current terrain system (Legacy/third-party MapMagic code may still exist — do not assume it for new work).
+**Terrain:** Use Unity Terrain for new work. Legacy or third-party MapMagic code may still exist.
 
 ### Tooling — CLI first, MCP as fallback
 
-**Reach for the command line before the MCP tools.** Unity and Blender both have a CLI that returns machine-readable JSON, runs outside the MCP client's re-queue/timeout behaviour (§9), and leaves a reproducible command in the transcript. **MCP stays available as the backup** and is the right answer when the CLI genuinely cannot do the job — it is not the default reach.
+**Prefer the Unity and Blender CLIs.** They return machine-readable JSON, avoid MCP client re-queueing and timeouts (§9), and leave reproducible commands in the transcript. Use MCP when the CLI cannot do the job.
 
 | Task | Prefer | Fall back to |
 |---|---|---|
@@ -388,6 +388,13 @@ Both are avoided the same way: **queue a job and read the files it writes.**
    `scripts\orch\orch.ps1`; the switch-on record is [`docs/orch-switch-on.md`](docs/orch-switch-on.md).
    **Self-serve GO** (seq 6204): GO your own booking when `holder=none`, preflight's editor checks pass and
    `heavy=ok`; a free editor goes to whoever is ready; release when the steps end.
+
+### Orch lab handoffs
+
+Every Zombera chat feeds its review images and major summaries to the orch lab. Use
+`orch chat post -Thread orch-lab -Image <paths> -Caption <summary>` for review images.
+Keep the full summary and images together under `A:/ZomberaTemp/orch-lab/artifacts/`
+in a task-specific folder so the orch lab can reopen the evidence.
 
 ### Machinery
 

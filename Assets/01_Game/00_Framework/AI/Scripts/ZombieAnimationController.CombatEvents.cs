@@ -70,9 +70,38 @@ namespace Zombera.AI
         private void HandleCombatAttackWindup(CombatAttackWindupEvent gameEvent)
         {
             if (unit == null) return;
+            if (!triggerAttackFromCombatTicks || gameEvent.Attacker != unit) return;
 
-            if (triggerAttackFromCombatTicks && gameEvent.Attacker == unit &&
-                IsWithinAttackAnimationDistance(gameEvent.Defender)) TriggerAttack();
+            // The distance gate stays on the zombie path (the player/survivor component has none by default).
+            // A skipped windup is still counted and the first one is logged, so a silent no-animation is visible.
+            if (!IsWithinAttackAnimationDistance(gameEvent.Defender))
+            {
+                _attackWindupsSkipped++;
+                if (_attackWindupsSkipped == 1)
+                    Debug.Log($"[ZombieAnimationController] {name}: windup outside the animation distance gate; " +
+                              $"skipped={_attackWindupsSkipped}");
+                return;
+            }
+
+            var swing = ResolveCombatSwingAnimator();
+
+            // Zombie prefabs turn the component's own subscription off (ApplyF7Prefabs), so this call is the one
+            // playback path: the announced Bite/Scratch row, behind the gate above. No altAttackChance roll.
+            swing.PlayAnnouncedSwing(gameEvent);
+        }
+
+
+        /// <summary>
+        ///     Resolves the swing presenter, adding and configuring it on the spot when the prefab never got it
+        ///     (step 13 was not re-run). Without this the old null-conditional call played nothing, silently.
+        /// </summary>
+        private CombatSwingAnimator ResolveCombatSwingAnimator()
+        {
+            if (_combatSwingAnimator == null) _combatSwingAnimator = GetComponentInChildren<CombatSwingAnimator>();
+            if (_combatSwingAnimator != null) return _combatSwingAnimator;
+
+            return _combatSwingAnimator = CombatSwingAnimator.EnsureAttached(
+                this, false, ref _loggedRuntimeSwingWiring, out _);
         }
 
 
@@ -150,12 +179,17 @@ namespace Zombera.AI
         {
             if (animator == null) return;
 
-            // 80% chance: fire AltAttackTrigger (Scratch state)
-            // 20% chance: fire AttackTrigger (Bite state)
-            var useAlt = _hasAltAttackTrigger && Random.value < altAttackChance;
-            if (useAlt)
-                animator.SetTrigger(_altAttackTriggerHash);
-            else if (_hasAttackTrigger) animator.SetTrigger(_attackTriggerHash);
+            var swing = ResolveCombatSwingAnimator();
+            if (swing != null)
+            {
+                // Non-combat callers (TriggerAttackAnim, e.g. breaking a door) have no announced style; they play
+                // the base bite row. Every encounter windup goes through PlayAnnouncedSwing above.
+                _ = swing.PlaySwing(CombatAttackStyle.ZombieBite);
+                return;
+            }
+
+            // Legacy rig without the component and with no Animator to resolve one from: one trigger, no roll.
+            if (_hasAttackTrigger) animator.SetTrigger(_attackTriggerHash);
         }
 
 

@@ -318,14 +318,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                 var rise = _context.GroundY(to) - _context.GroundY(from);
                 if (rise > 0f)
-                    cost += profile.RouteUphillPenaltyPerMeter * rise * step;
+                    cost += (_request.UphillPenaltyOverride ?? profile.RouteUphillPenaltyPerMeter) * rise * step;
 
                 // Local relief, so a route prefers gentle ground. Without it a cliff costs nothing at all: the route
                 // simply follows the top of the wall downhill.
                 cost += profile.RouteReliefPenaltyPerMeter * _context.Relief(to) * step;
 
                 if (_lateralMeters != null)
-                    cost += profile.RouteLateralPenaltyPerMeter * _lateralMeters[to] * step;
+                    cost += (_request.LateralPenaltyOverride ?? profile.RouteLateralPenaltyPerMeter) *
+                        _lateralMeters[to] * step;
 
                 var incoming = _dirIn[from];
                 if (incoming >= 0)

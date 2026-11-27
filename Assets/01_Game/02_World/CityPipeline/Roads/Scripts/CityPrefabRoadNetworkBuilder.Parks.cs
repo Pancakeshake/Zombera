@@ -112,6 +112,8 @@ namespace Zombera.World.Roads
             for (var i = 0; i < poses.Count; i++)
             {
                 var pose = poses[i];
+                if (BusReservations?.Contains(pose.Position, Mathf.Max(1f, pose.Scale)) == true)
+                    continue;
                 var prefab = catalog.Trees[pose.PrefabIndex];
                 if (prefab == null) continue;
 
@@ -138,16 +140,20 @@ namespace Zombera.World.Roads
             var poses = CityParkScatterPlanner.PlanBenches(
                 marker.GetHubShiftedBoundsXZ(), settings, treeTrunks, rng,
                 EnsurePlacementGrid());
+            var placed = 0;
             for (var i = 0; i < poses.Count; i++)
             {
                 var pose = poses[i];
+                if (BusReservations?.Contains(pose.Position, 1.5f) == true)
+                    continue;
                 var pos = new Vector3(pose.Position.x, ResolveGroundHeight(pose.Position), pose.Position.y);
                 var instance = Instantiate(benchPrefab, pos, Quaternion.Euler(0f, pose.YawDeg, 0f), parent);
                 instance.name = "ParkBench_" + i;
                 CityGeneratedUndo.RegisterChild(instance, "Place Park Bench");
+                placed++;
             }
 
-            return poses.Count > 0 ? 1 : 0;
+            return placed > 0 ? 1 : 0;
         }
     }
 }

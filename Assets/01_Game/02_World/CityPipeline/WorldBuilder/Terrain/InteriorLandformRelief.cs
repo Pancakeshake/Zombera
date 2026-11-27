@@ -360,14 +360,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             out float coreMask,
             out float foothillMask)
         {
-            ClosestOnRange(worldX, worldZ, range, out _, out var dist, out _);
+            ClosestOnRange(worldX, worldZ, range, out _, out var dist, out _, out _);
             var halfWidth = Mathf.Max(60f, range.WidthMeters * 0.48f);
             var skirt = Mathf.Max(40f, range.FoothillSkirtMeters);
             var outer = halfWidth + skirt;
             var crossCore = 1f - Mathf.Clamp01(dist / halfWidth);
             coreMask = Smooth01(crossCore);
-            var skirtT = 1f - Mathf.Clamp01((dist - halfWidth) / Mathf.Max(1f, skirt));
-            foothillMask = dist <= halfWidth ? 0f : Smooth01(skirtT);
+            foothillMask = EvaluateFoothillMask(dist, halfWidth, skirt);
             if (dist > outer)
             {
                 coreMask = 0f;

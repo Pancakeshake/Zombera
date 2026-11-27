@@ -1,25 +1,30 @@
 {
-  "name": "Zombera.Tests.Environment.Weather",
-  "rootNamespace": "Zombera.Tests.EditMode.Environment.Weather",
-  "references": [
-    "Zombera.World.City",
-    "Zombera.Core",
-    "UnityEngine.TestRunner",
-    "UnityEditor.TestRunner"
-  ],
-  "includePlatforms": [
-    "Editor"
-  ],
-  "excludePlatforms": [],
-  "allowUnsafeCode": false,
-  "overrideReferences": true,
-  "precompiledReferences": [
-    "nunit.framework.dll"
-  ],
-  "autoReferenced": false,
-  "defineConstraints": [
-    "UNITY_INCLUDE_TESTS"
-  ],
-  "versionDefines": [],
-  "noEngineReferences": false
+    "name":  "Zombera.Tests.Environment.Weather",
+    "rootNamespace":  "Zombera.Tests.EditMode.Environment.Weather",
+    "references":  [
+                       "Zombera.Sim",
+                       "Zombera.World.City",
+                       "Zombera.Core",
+                       "UnityEngine.TestRunner",
+                       "UnityEditor.TestRunner"
+                   ],
+    "includePlatforms":  [
+                             "Editor"
+                         ],
+    "excludePlatforms":  [
+
+                         ],
+    "allowUnsafeCode":  false,
+    "overrideReferences":  true,
+    "precompiledReferences":  [
+                                  "nunit.framework.dll"
+                              ],
+    "autoReferenced":  false,
+    "defineConstraints":  [
+                              "UNITY_INCLUDE_TESTS"
+                          ],
+    "versionDefines":  [
+
+                       ],
+    "noEngineReferences":  false
 }

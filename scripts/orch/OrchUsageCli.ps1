@@ -198,7 +198,7 @@ function ConvertTo-OrchUsageCliPending {
     return [ordered]@{
         source = [string]$P.source; sourceId = [string]$P.sourceId; file = [string]$P.file
         tool = [string]$P.tool; command = [string]$P.command; startUtc = [string]$P.startUtc
-        untimed = [bool]$P.untimed
+        untimed = [bool]$P.untimed; endedBy = [string]$P.endedBy
     }
 }
 
@@ -261,7 +261,7 @@ function Update-OrchUsageClaudeCli {
             $timed = -not [string]::IsNullOrWhiteSpace($stamp)
             $Rec.pending[$id] = [ordered]@{
                 source = 'claude'; sourceId = $SourceId; file = $File; tool = $tool
-                command = $command; startUtc = $stamp; untimed = (-not $timed)
+                command = $command; startUtc = $stamp; untimed = (-not $timed); endedBy = ''
             }
             if (-not $timed) {
                 Add-OrchUsageCliFinished $Records 'claude' $SourceId $File $tool $command '' $null $null $false
@@ -273,6 +273,13 @@ function Update-OrchUsageClaudeCli {
     foreach ($part in @($Obj.message.content)) {
         if ($null -eq $part -or [string]$part.type -ne 'tool_result') { continue }
         $id = [string]$part.tool_use_id
+        # A result for one call means the chat moved on from every other pending call.
+        # Keep those pending: a late result for them can still time the call.
+        if (-not [string]::IsNullOrWhiteSpace($id)) {
+            foreach ($key in @($Rec.pending.Keys)) {
+                if ([string]$key -ne $id) { $Rec.pending[$key].endedBy = 'later-result' }
+            }
+        }
         if ([string]::IsNullOrWhiteSpace($id) -or -not $Rec.pending.ContainsKey($id)) { continue }
         $p = $Rec.pending[$id]
         $Rec.pending.Remove($id)
@@ -307,7 +314,7 @@ function Update-OrchUsageRunCli {
         $timed = -not [string]::IsNullOrWhiteSpace($stamp)
         $Rec.pending[$id] = [ordered]@{
             source = 'deepseek'; sourceId = $RunName; file = $File; tool = $tool
-            command = $command; startUtc = $stamp; untimed = (-not $timed)
+            command = $command; startUtc = $stamp; untimed = (-not $timed); endedBy = ''
         }
         if (-not $timed) {
             Add-OrchUsageCliFinished $Records 'deepseek' $RunName $File $tool $command '' $null $null $false
@@ -355,24 +362,9 @@ function Update-OrchUsageOrchCli {
 }
 
 function Get-OrchUsageCliRunning {
-    param($Cursor, [DateTime] $NowUtc)
-    $list = New-Object 'System.Collections.Generic.List[object]'
-    foreach ($path in @($Cursor.files.Keys)) {
-        $rec = $Cursor.files[$path]
-        if ($null -eq $rec.pending -or $rec.pending.Count -eq 0) { continue }
-        foreach ($key in @($rec.pending.Keys)) {
-            $p = $rec.pending[$key]
-            if ($null -eq $p) { continue }
-            $start = ConvertTo-OrchUsageCliDate ([string]$p.startUtc)
-            if ($start -eq [DateTime]::MinValue) { continue }
-            if (($NowUtc - $start).TotalHours -gt 48) { continue }
-            $list.Add([ordered]@{
-                source = [string]$p.source; sourceId = [string]$p.sourceId; file = $path
-                tool = [string]$p.tool; command = [string]$p.command; startUtc = [string]$p.startUtc
-            })
-        }
-    }
-    return $list.ToArray()
+    param($Cursor, [DateTime] $NowUtc, [string] $Root = '')
+    $split = Get-OrchUsageCliSplit -Cursor $Cursor -NowUtc $NowUtc -Root $Root
+    return ,@($split.running)
 }
 
 function Remove-OrchUsageCliOld {
@@ -391,4 +383,7 @@ function Remove-OrchUsageCliOld {
     }
     return ,$keep
 }
+
+# Ended-run classification lives in its own file; load it after the shared helpers exist.
+. (Join-Path $PSScriptRoot 'OrchUsageCliEnded.ps1')
 

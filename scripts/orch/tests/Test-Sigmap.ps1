@@ -10,6 +10,10 @@
 param([string] $StateRoot = '')
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 $labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 if ([string]::IsNullOrWhiteSpace($StateRoot)) {
     $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('sm-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
@@ -28,6 +32,7 @@ $orch = Join-Path $labRoot 'scripts\orch\orch.ps1'
 $agents = Join-Path $labRoot 'scripts\agents'
 $module = Join-Path $agents 'SigmapContext.ps1'
 $invokeDeepSeek = Join-Path $agents 'Invoke-DeepSeek.ps1'
+$invokeCodex = Join-Path $agents 'Invoke-Codex.ps1'
 $psExe = Join-Path $PSHOME 'powershell.exe'
 $script:passes = 0
 $script:failures = 0
@@ -139,6 +144,7 @@ Write-Output $json
 
 . $module
 . (Join-Path $labRoot 'scripts\orch\OrchSigmap.ps1')
+. (Join-Path $PSScriptRoot 'Test-SigmapSignatures.ps1')
 
 function Test-TiesAndBlock {
     Write-Host 'format: tied ranks are listed and marked; the block stays under 2,500 chars'
@@ -146,7 +152,7 @@ function Test-TiesAndBlock {
     $r = Get-SigmapQuery -Question 'tie' -Repo $StateRoot -Top 8
     Check 'three fixture results: ok=true and two tied ranks 2,3' ($r.ok -and @($r.results).Count -eq 3 -and (@($r.tied) -join ',') -eq '2,3') "ok=$($r.ok) tied=$($r.tied -join ',') err=$($r.error)"
     $block = Format-SigmapContext $r
-    Check 'block has the exact heading and marks the tied group' ($block.StartsWith('## Start here (SigMap, may be stale)') -and $block -match 'TieA\.cs.*same score: order is arbitrary' -and $block -match 'TieB\.cs.*same score: order is arbitrary') $block
+    Check 'block identifies itself as hints and marks the tied group' ($block.StartsWith('## Start here (SigMap retrieval hints only; verify AGENTS.md and source)') -and $block -match 'TieA\.cs.*same score: order is arbitrary' -and $block -match 'TieB\.cs.*same score: order is arbitrary') $block
 
     $results = @()
     for ($i = 1; $i -le 30; $i++) {
@@ -184,17 +190,21 @@ function Test-BriefAssembly {
     $task = @('implement', 'zombie damage')
     $baseline = ($task -join ' ').Trim()
     $plain = Get-DeepSeekBriefText -Task $task
-    Check 'brief assembly without SigMapQuestion is byte-identical to the old join+trim' ($plain -ceq $baseline) "got='$plain'"
+    Check 'brief assembly preserves inline task prefix and appends ctx guidance once' ($plain.StartsWith($baseline, [StringComparison]::Ordinal) -and ([regex]::Matches($plain, 'ctx-guidance:v1:begin')).Count -eq 1) "got='$plain'"
+    $taskPath = Join-Path $StateRoot 'whitespace-task.txt'
+    $exactTask = "`r`n  original task words  `r`n"
+    [IO.File]::WriteAllText($taskPath, $exactTask, (New-Object Text.UTF8Encoding($false)))
+    $fileBrief = Get-DeepSeekBriefText -TaskFile $taskPath
+    Check 'task file leading and trailing whitespace is preserved exactly and helper runs once' ($fileBrief.StartsWith($exactTask, [StringComparison]::Ordinal) -and ([regex]::Matches($fileBrief, 'ctx-guidance:v1:begin')).Count -eq 1) ''
     $invokeText = [IO.File]::ReadAllText($invokeDeepSeek, [Text.Encoding]::UTF8)
     Check 'Invoke-DeepSeek exposes -SigmapQuestion and dot-sources SigmapContext.ps1' ($invokeText -match '\$SigmapQuestion' -and $invokeText -match 'SigmapContext\.ps1')
 
     $dir = New-Case 'brief'
     $added = Add-SigmapContextToBrief -BriefText $plain -Question 'where is damage' -RunDir $dir
     $saved = Join-Path $dir 'sigmap-context.md'
-    Check 'with a question: brief contains the block' ($added.BriefText -match '## Start here \(SigMap, may be stale\)' -and $added.BriefText -match 'Assets/Game/where is damage\.cs') $added.BriefText
+    Check 'with a question: brief contains the block' ($added.BriefText -match '## Start here \(SigMap retrieval hints only; verify AGENTS\.md and source\)' -and $added.BriefText -match 'Assets/Game/where is damage\.cs') $added.BriefText
     Check 'with a question: sigmap-context.md holds the appended block' ((Test-Path -LiteralPath $saved) -and ([IO.File]::ReadAllText($saved, [Text.Encoding]::UTF8)).StartsWith('## Start here')) "saved=$saved"
     Check 'with a question: the trace names ok, files and secs' ($added.Trace -match '^sigmap: ok=true files=1 secs=[0-9.]+$') $added.Trace
-
     $env:ORCH_TEST_SIGMAP_MODE = 'nonjson'
     $failedDir = New-Case 'brief-fail'
     $failed = Add-SigmapContextToBrief -BriefText $plain -Question 'bad' -RunDir $failedDir
@@ -390,12 +400,19 @@ function Test-ProcessSafety {
 }
 
 function Test-LiveSmoke {
-    Write-Host 'live smoke: read-only query finds HealthRules.cs and leaves query-context.md untouched'
+    # T19a: suites never read a live checkout. This smoke is opt-in and its repo/context
+    # come from the environment; the default run is a lab-only skip.
+    $repo = [string]$env:ORCH_TEST_SIGMAP_LIVE_REPO
+    $context = [string]$env:ORCH_TEST_SIGMAP_LIVE_CONTEXT
+    if ([string]::IsNullOrWhiteSpace($repo) -or [string]::IsNullOrWhiteSpace($context)) {
+        Write-Host 'live smoke: skipped (T19a lab-only; set ORCH_TEST_SIGMAP_LIVE_REPO/CONTEXT to opt in)'
+        return
+    }
+    Write-Host 'live smoke (opt-in): read-only query leaves the named context untouched'
     $savedFake = $env:ORCH_TEST_SIGMAP
     $savedMode = $env:ORCH_TEST_SIGMAP_MODE
     Remove-Item Env:\ORCH_TEST_SIGMAP -ErrorAction SilentlyContinue
     Remove-Item Env:\ORCH_TEST_SIGMAP_MODE -ErrorAction SilentlyContinue
-    $context = 'A:\Zombera\.context\query-context.md'
     $beforeExists = Test-Path -LiteralPath $context
     $beforeLength = -1; $beforeTicks = -1
     if ($beforeExists) {
@@ -403,13 +420,13 @@ function Test-LiveSmoke {
         $beforeLength = [long]$info.Length
         $beforeTicks = [long]$info.LastWriteTimeUtc.Ticks
     }
-    try { $r = Get-SigmapQuery -Question 'where is zombie damage calculated' -Repo 'A:\Zombera' -Top 8 -TimeoutSec 20 }
+    try { $r = Get-SigmapQuery -Question 'where is zombie damage calculated' -Repo $repo -Top 8 -TimeoutSec 20 }
     finally {
         if ($savedFake) { $env:ORCH_TEST_SIGMAP = $savedFake }
         if ($savedMode) { $env:ORCH_TEST_SIGMAP_MODE = $savedMode }
     }
     $found = @($r.results | Where-Object { ([string]$_.file).EndsWith('HealthRules.cs') }).Count -ge 1
-    Check 'live query returns ok=true and a HealthRules.cs result' ($r.ok -and $found) "ok=$($r.ok) err=$($r.error) files=$(@($r.results).Count)"
+    Check 'opt-in query returns ok=true and a HealthRules.cs result' ($r.ok -and $found) "ok=$($r.ok) err=$($r.error) files=$(@($r.results).Count)"
     $afterExists = Test-Path -LiteralPath $context
     $afterLength = -1; $afterTicks = -1
     if ($afterExists) {
@@ -417,7 +434,7 @@ function Test-LiveSmoke {
         $afterLength = [long]$info.Length
         $afterTicks = [long]$info.LastWriteTimeUtc.Ticks
     }
-    Check 'live query leaves query-context.md size and last-write time unchanged' ($beforeExists -eq $afterExists -and $beforeLength -eq $afterLength -and $beforeTicks -eq $afterTicks) "before=$beforeLength/$beforeTicks after=$afterLength/$afterTicks"
+    Check 'opt-in query leaves the context file size and last-write time unchanged' ($beforeExists -eq $afterExists -and $beforeLength -eq $afterLength -and $beforeTicks -eq $afterTicks) "before=$beforeLength/$beforeTicks after=$afterLength/$afterTicks"
     Write-Host "  live smoke: secs=$($r.secs) files=$(@($r.results).Count) HealthRules=$found context-unchanged=$($beforeLength -eq $afterLength -and $beforeTicks -eq $afterTicks)"
 }
 
@@ -433,6 +450,10 @@ try {
     Test-PreflightLines
     Test-OrchSigmapCli
     Test-ProcessSafety
+    Test-SigmapSignatureCases
+    Test-SigmapBriefPreservation
+    Test-SigmapNativeShimArguments
+    Test-SigmapIdentityMismatch
     Test-LiveSmoke
 }
 finally {

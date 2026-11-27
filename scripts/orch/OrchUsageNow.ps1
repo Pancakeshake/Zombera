@@ -213,6 +213,50 @@ function Test-OrchUsagePendingTool {
     return $false
 }
 
+# Whether an older transcript still waits on a tool call changes only when the file does.
+# The 256 KB tail read is cached by path + length + last-write ticks so a warm refresh
+# does not re-read every transcript just to prove it is idle.
+$script:OrchUsageNowCacheRoot = ''
+$script:OrchUsageNowCacheLoaded = $false
+$script:OrchUsageNowCache = @{}
+$script:OrchUsageNowCacheSeen = @{}
+
+function Read-OrchUsageNowCache {
+    param([string] $Root)
+    if ($script:OrchUsageNowCacheLoaded -and $script:OrchUsageNowCacheRoot -eq $Root) { return }
+    $script:OrchUsageNowCacheRoot = $Root
+    $script:OrchUsageNowCacheLoaded = $true
+    $script:OrchUsageNowCache = @{}
+    $script:OrchUsageNowCacheSeen = @{}
+    $path = Join-Path (Join-Path $Root 'usage') 'claude-now-cache.json'
+    if (-not [IO.File]::Exists($path)) { return }
+    try {
+        $doc = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)) -ErrorAction Stop
+        if ($null -eq $doc -or $null -eq $doc.files) { return }
+        foreach ($p in @($doc.files.PSObject.Properties)) {
+            $script:OrchUsageNowCache[[string]$p.Name] = [pscustomobject]@{
+                Size = [long]$p.Value.size; Mtime = [long]$p.Value.mtime; Pending = [bool]$p.Value.pending
+            }
+        }
+    } catch { }
+}
+
+function Save-OrchUsageNowCache {
+    param([string] $Root)
+    if (-not $script:OrchUsageNowCacheLoaded -or $script:OrchUsageNowCacheRoot -ne $Root) { return }
+    if ($script:OrchUsageNowCacheSeen.Count -eq 0) { return }
+    $files = [ordered]@{}
+    foreach ($path in @($script:OrchUsageNowCacheSeen.Keys)) {
+        $hit = $script:OrchUsageNowCache[$path]
+        if ($null -eq $hit) { continue }
+        $files[[string]$path] = [ordered]@{ size = [long]$hit.Size; mtime = [long]$hit.Mtime; pending = [bool]$hit.Pending }
+    }
+    $text = (ConvertTo-Json -InputObject ([ordered]@{ version = 1; files = $files }) -Depth 5 -Compress) + "`n"
+    $target = Join-Path (Join-Path $Root 'usage') 'claude-now-cache.json'
+    if (Test-Path function:Write-OrchTextAtomic) { Write-OrchTextAtomic -Path $target -Text $text }
+    else { [IO.File]::WriteAllText($target, $text, (New-Object Text.UTF8Encoding($false))) }
+}
+
 function Get-OrchUsageClaudeNow {
     param([string] $Root, $Totals)
     $names = Read-OrchUsageNames $Root
@@ -220,18 +264,31 @@ function Get-OrchUsageClaudeNow {
     if ($null -ne $Totals -and $null -ne $Totals.sessions) {
         foreach ($s in @($Totals.sessions)) { $byId[[string]$s.id] = $s }
     }
+    Read-OrchUsageNowCache $Root
     $now = [DateTime]::UtcNow
     $rows = @()
     foreach ($file in @(Get-OrchUsageClaudeFiles $Root)) {
         $path = [string]$file.Path
         $lastWrite = [DateTime]::MinValue
-        try { $lastWrite = ([IO.FileInfo]$path).LastWriteTimeUtc } catch { continue }
+        $length = [long]0
+        try {
+            $info = New-Object IO.FileInfo($path)
+            $lastWrite = $info.LastWriteTimeUtc
+            $length = [long]$info.Length
+        } catch { continue }
         $age = ($now - $lastWrite).TotalSeconds
         $recent = ($age -le 120)
         $pending = $false
         if (-not $recent) {
-            $pending = Test-OrchUsagePendingTool (Get-OrchUsageLastTranscriptLine $path)
+            $hit = $script:OrchUsageNowCache[$path]
+            if ($null -ne $hit -and [long]$hit.Size -eq $length -and [long]$hit.Mtime -eq $lastWrite.Ticks) {
+                $pending = [bool]$hit.Pending
+            } else {
+                $pending = Test-OrchUsagePendingTool (Get-OrchUsageLastTranscriptLine $path)
+                $script:OrchUsageNowCache[$path] = [pscustomobject]@{ Size = $length; Mtime = $lastWrite.Ticks; Pending = $pending }
+            }
         }
+        $script:OrchUsageNowCacheSeen[$path] = $true
         if (-not $recent -and -not $pending) { continue }
         $id = [IO.Path]::GetFileNameWithoutExtension($path)
         $session = $null
@@ -254,6 +311,7 @@ function Get-OrchUsageClaudeNow {
             nameSet = $names.ContainsKey($id)
         }
     }
+    Save-OrchUsageNowCache $Root
     return @($rows | Sort-Object last -Descending)
 }
 
@@ -262,7 +320,7 @@ function Get-OrchUsageRunTitle {
     $path = Join-Path $Folder 'task.txt'
     if (-not [IO.File]::Exists($path)) { return '' }
     $lines = @()
-    try { $lines = @([IO.File]::ReadLines($path) | Select-Object -First 80) } catch { return '' }
+    try { $script:OrchUsageFileOpens++; $lines = @([IO.File]::ReadLines($path) | Select-Object -First 80) } catch { return '' }
     foreach ($line in $lines) {
         $text = ([string]$line).Trim()
         if ($text -match '^#\s+(.+)$') { return $Matches[1].Trim() }
@@ -284,10 +342,15 @@ function Get-OrchUsageDeepSeekNow {
     $now = [DateTime]::UtcNow
     $running = @()
     $stopped = @()
-    foreach ($folder in @(Get-OrchUsageRunFolders $Root)) {
-        $meta = Get-OrchUsageRunMeta $folder
+    $procSnapshot = Get-OrchUsageProcessSnapshot
+    foreach ($folder in @(Get-OrchUsageRunFoldersFast $Root)) {
+        if ($null -ne $script:OrchUsageSealedSummaryPaths -and $script:OrchUsageSealedSummaryPaths.ContainsKey($folder)) { continue }
+        $meta = Get-OrchUsageRunMetaCached -Folder $folder -Root $Root
         if ($meta.HasSummary) { continue }
-        $live = Test-OrchUsageRunLive $meta.Pid 'Invoke-DeepSeek' $folder $now 120
+        $runProvider = [string]$meta.Provider
+        if ([string]::IsNullOrWhiteSpace($runProvider)) { $runProvider = 'deepseek' }
+        $runMarker = $(if ($runProvider -eq 'codex') { 'Invoke-Codex' } else { 'Invoke-DeepSeek' })
+        $live = Test-OrchUsageRunLiveSnapshot $meta.Pid $runMarker $folder $now 120 $procSnapshot
         $elapsed = $null
         if ($meta.Start -ne [DateTime]::MinValue) { $elapsed = [math]::Round(($now - $meta.Start.ToUniversalTime()).TotalSeconds, 0) }
         # A run folder is only "in" a window when both its name (start) and its write
@@ -301,8 +364,9 @@ function Get-OrchUsageDeepSeekNow {
         $lastWriteAge = $null
         try { $lastWriteAge = [math]::Round(($now - ([IO.FileInfo]$eventsPath).LastWriteTimeUtc).TotalSeconds, 0) } catch { }
         $row = [pscustomobject]@{
-            folder = $meta.Name; path = $folder; brief = $meta.Brief; title = (Get-OrchUsageRunTitle $folder)
+            folder = $meta.Name; path = $folder; brief = $meta.Brief; title = [string]$meta.Brief
             kind = $(if ($meta.Lab) { 'lab' } else { 'live' }); status = 'running'; pid = $meta.Pid
+            provider = $runProvider
             elapsedSeconds = $elapsed; start = $(if ($meta.Start -eq [DateTime]::MinValue) { '' } else { $meta.Start.ToString('yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) })
             recentTime = $recentTime; eventsLines = 0; lastWriteAgeSeconds = $lastWriteAge
         }

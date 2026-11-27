@@ -118,20 +118,15 @@ namespace Zombera.World.Ocean
             List<WaterBodyRuntime> bodies,
             List<GeneratedBody> generated)
         {
-            var lakes = hydrology.Lakes;
-            if (lakes == null || lakes.Length == 0)
+            var planned = WaterSurfacePlanner.PlanLakes(hydrology, out var invalidSkips);
+            if (planned.Count == 0 && invalidSkips == 0)
                 return;
 
+            _lastMetrics.invalidBodySkips += invalidSkips;
             var folder = EnsureGeneratedFolder(_lakeFolderName);
-            for (var i = 0; i < lakes.Length; i++)
+            for (var i = 0; i < planned.Count; i++)
             {
-                var lake = lakes[i];
-                if (lake?.OutlineXZ == null || lake.OutlineXZ.Length < 3)
-                {
-                    _lastMetrics.invalidBodySkips++;
-                    continue;
-                }
-
+                var lake = planned[i];
                 var mesh = new WaterMeshData();
                 if (!WaterLakeMeshBuilder.TryBuild(lake.OutlineXZ, lake.SurfaceWorldY, lake.MaxDepthMeters, mesh))
                 {
@@ -182,86 +177,19 @@ namespace Zombera.World.Ocean
             List<WaterBodyRuntime> bodies,
             List<GeneratedBody> generated)
         {
-            var features = hydrology.FootprintPlan?.Features;
-            if (features != null && features.Count > 0)
-            {
-                BuildRiverBodiesFromFeatures(features, hydrology, settings, bodies, generated);
+            // Same early-out as before the planner: a footprint plan always gets the folder, even if every feature is skipped.
+            if ((hydrology.FootprintPlan?.Features?.Count ?? 0) == 0 && (hydrology.Rivers == null || hydrology.Rivers.Length == 0))
                 return;
-            }
+            var planned = WaterSurfacePlanner.PlanRivers(hydrology, settings.SeaLevelWorldY, out var invalidSkips);
 
-            BuildRiverBodiesFromPolylines(hydrology, settings, bodies, generated);
-        }
-
-        private void BuildRiverBodiesFromFeatures(
-            IReadOnlyList<InlandWaterFootprintPlan.Feature> features,
-            HydrologyPlan hydrology,
-            in WaterSettings settings,
-            List<WaterBodyRuntime> bodies,
-            List<GeneratedBody> generated)
-        {
+            _lastMetrics.invalidBodySkips += invalidSkips;
             var folder = EnsureGeneratedFolder(_riverFolderName);
-            for (var f = 0; f < features.Count; f++)
+            for (var i = 0; i < planned.Count; i++)
             {
-                var feature = features[f];
-                if (feature == null || !feature.IsRiver || feature.Points == null || feature.Points.Count < 2)
-                    continue;
-
-                var controls = new List<Vector3>(feature.Points.Count);
-                var depths = new List<float>(feature.Points.Count);
-                for (var p = 0; p < feature.Points.Count; p++)
-                {
-                    var point = feature.Points[p];
-                    if (point == null)
-                        continue;
-                    controls.Add(new Vector3(point.CenterXZ.x, point.SurfaceWorldY, point.CenterXZ.y));
-                    depths.Add(ResolvePointDepth(point));
-                }
-
-                var run = ResolveRiverRun(feature, hydrology);
+                var entry = planned[i];
                 AppendRiverCandidates(
-                    folder, feature.StableId, controls, depths,
-                    ResolveRiverFlowSpeeds(controls), settings, bodies, generated);
-            }
-        }
-
-        private void BuildRiverBodiesFromPolylines(
-            HydrologyPlan hydrology,
-            in WaterSettings settings,
-            List<WaterBodyRuntime> bodies,
-            List<GeneratedBody> generated)
-        {
-            var rivers = hydrology.Rivers;
-            if (rivers == null || rivers.Length == 0)
-                return;
-
-            var folder = EnsureGeneratedFolder(_riverFolderName);
-            for (var r = 0; r < rivers.Length; r++)
-            {
-                var river = rivers[r];
-                if (river?.PointsXZ == null || river.PointsXZ.Length < 2)
-                {
-                    _lastMetrics.invalidBodySkips++;
-                    continue;
-                }
-
-                var controls = new List<Vector3>(river.PointsXZ.Length);
-                var depths = new List<float>(river.PointsXZ.Length);
-                for (var p = 0; p < river.PointsXZ.Length; p++)
-                {
-                    var surfaceY = river.SurfaceWorldYMeters != null && p < river.SurfaceWorldYMeters.Length
-                        ? river.SurfaceWorldYMeters[p]
-                        : settings.SeaLevelWorldY;
-                    controls.Add(new Vector3(river.PointsXZ[p].x, surfaceY, river.PointsXZ[p].y));
-                    // The RAW polyline carries the river's own authored depth per point; the footprint's fitted clearance
-                    // is the equivalent value when a plan exists, and this branch is only reached without one.
-                    depths.Add(Mathf.Max(0.05f, river.DepthMeters != null && p < river.DepthMeters.Length
-                        ? river.DepthMeters[p]
-                        : 2f));
-                }
-
-                AppendRiverCandidates(
-                    folder, river.StableId, controls, depths,
-                    ResolveRiverFlowSpeeds(controls), settings, bodies, generated);
+                    folder, entry.StableId, entry.Controls, entry.Depths,
+                    ResolveRiverFlowSpeeds(entry.Controls), settings, bodies, generated);
             }
         }
 
@@ -321,31 +249,6 @@ namespace Zombera.World.Ocean
             generated.Add(new GeneratedBody(body, host, result.Mesh));
             _riverBodyIds.Add(stableId);
             AccumulateMeshMetrics(result.Mesh);
-        }
-
-        /// <summary>
-        ///     Water depth at a footprint control.
-        /// </summary>
-        /// <remarks>
-        ///     Uses the control's REQUESTED bed clearance, which is the depth the carve was asked to produce, rather than
-        ///     re-sampling terrain. Re-sampling would report a depth that disagrees with the mesh wherever the
-        ///     cross-section tapers toward the bank, and would cost a terrain lookup per control per rebuild.
-        /// </remarks>
-        private static float ResolvePointDepth(InlandWaterFootprintPlan.Point point) =>
-            Mathf.Max(0.05f, point.RequestedBedClearanceMeters);
-
-        private RiverPolyline ResolveRiverRun(InlandWaterFootprintPlan.Feature feature, HydrologyPlan hydrology)
-        {
-            var rivers = hydrology.Rivers;
-            if (rivers == null || feature.SourceRiverStableId == 0UL)
-                return null;
-            for (var i = 0; i < rivers.Length; i++)
-            {
-                if (rivers[i] != null && rivers[i].StableId == feature.SourceRiverStableId)
-                    return rivers[i];
-            }
-
-            return null;
         }
 
         /// <summary>

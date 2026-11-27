@@ -30,6 +30,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private RoadNetworkSettings roadNetworkSettings;
         [SerializeField] private CityRegionAsset cityRegion;
 
+        [Header("Runner")]
+        [SerializeField] private WorldBuildStageBudgetSettings stageBudgets = new();
+
         public int ProfileVersion => profileVersion;
 
         /// <summary>
@@ -61,6 +64,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public WorldEnvironmentProfile Environment => environment;
         public RoadNetworkSettings RoadNetworkSettings => roadNetworkSettings;
         public CityRegionAsset CityRegion => cityRegion;
+        public WorldBuildStageBudgetSettings StageBudgets => stageBudgets;
 
         /// <summary>Stable fingerprint of profile version + key sub-profile fields.</summary>
         public ulong ComputeFingerprint() => WorldProfileFingerprints.Compute(this);

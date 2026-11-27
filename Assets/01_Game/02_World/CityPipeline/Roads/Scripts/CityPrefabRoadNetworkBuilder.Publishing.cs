@@ -78,7 +78,7 @@ namespace Zombera.World.Roads
             var outer = CityRegionSiteLayoutUtility.ExpandRect(inner, outerMargin);
             var terrainFlattenSummary = string.Empty;
 
-            if (writeHeights)
+            if (writeHeights && !PartialCityGrading.Contains(_infrastructureArtifacts?.CityPads, inner.center))
             {
                 var padSw = Stopwatch.StartNew();
                 if (IsWaterProtected(outer))
@@ -154,6 +154,8 @@ namespace Zombera.World.Roads
             {
                 var site = region.GetSite(i);
                 if (site == null)
+                    continue;
+                if (PartialCityGrading.Contains(_infrastructureArtifacts?.CityPads, site.centerXZ))
                     continue;
 
                 var siteSeed = CityRegionSiteLayoutUtility.ResolveSiteSeed(site, regionSeed, i);

@@ -1,20 +1,31 @@
 {
-  "name": "Zombera.UI",
-  "rootNamespace": "Zombera.UI",
-  "references": [
-    "Zombera.Core",
-    "Zombera.Gameplay",
-    "Unity.TextMeshPro",
-    "Unity.InputSystem",
-    "UMA_Core"
-  ],
-  "includePlatforms": [],
-  "excludePlatforms": [],
-  "allowUnsafeCode": false,
-  "overrideReferences": false,
-  "precompiledReferences": [],
-  "autoReferenced": true,
-  "defineConstraints": [],
-  "versionDefines": [],
-  "noEngineReferences": false
+    "name":  "Zombera.UI",
+    "rootNamespace":  "Zombera.UI",
+    "references":  [
+                       "Zombera.Sim",
+                       "Zombera.Core",
+                       "Zombera.Gameplay",
+                       "Unity.TextMeshPro",
+                       "Unity.InputSystem",
+                       "UMA_Core"
+                   ],
+    "includePlatforms":  [
+
+                         ],
+    "excludePlatforms":  [
+
+                         ],
+    "allowUnsafeCode":  false,
+    "overrideReferences":  false,
+    "precompiledReferences":  [
+
+                              ],
+    "autoReferenced":  true,
+    "defineConstraints":  [
+
+                          ],
+    "versionDefines":  [
+
+                       ],
+    "noEngineReferences":  false
 }

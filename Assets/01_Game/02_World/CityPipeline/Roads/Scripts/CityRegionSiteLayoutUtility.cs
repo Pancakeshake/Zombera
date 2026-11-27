@@ -13,10 +13,10 @@ namespace Zombera.World.Roads
             clone.centerXZ = site.centerXZ;
             clone.layoutSeed = site.layoutSeed;
             clone.generateStreetGrid = site.generateStreetGrid;
-            clone.generateArterialRing = site.generateArterialRing;
+            clone.generateArterialRing = !clone.UseOrganicStreetLayout && site.generateArterialRing;
             clone.generateHighwayExits = site.generateHighwayExits;
             clone.guaranteedHighwayExitCount = Mathf.Max(2, site.guaranteedHighwayExitCount);
-            clone.randomizeCityExtents = false;
+            clone.randomizeCityExtents = clone.UseOrganicStreetLayout;
             clone.cityRadiusMeters = Mathf.Max(site.halfWidthMeters, site.halfDepthMeters);
             clone.cityHalfWidthMinMeters = site.halfWidthMeters;
             clone.cityHalfWidthMaxMeters = site.halfWidthMeters;
@@ -28,9 +28,8 @@ namespace Zombera.World.Roads
         /// <summary>
         ///     Field-for-field clone of the layout template. Replaces the
         ///     <c>JsonUtility.FromJson(JsonUtility.ToJson(template))</c> round-trip: that call is a native
-        ///     ECall, so the offline chain could not resolve an arterial ring at all. Every field of
-        ///     <see cref="CityMathRoadLayout"/> is a public serialized field, so a reflection copy covers the
-        ///     same set JsonUtility would — <c>[NonSerialized]</c> fields are skipped on both sides.
+        ///     ECall, so the offline chain could not resolve city bounds. Copy the public serialized
+        ///     fields by reflection and the private layout mode explicitly.
         /// </summary>
         public static CityMathRoadLayout CloneLayout(CityMathRoadLayout template)
         {
@@ -38,6 +37,7 @@ namespace Zombera.World.Roads
             if (template == null)
                 return clone;
 
+            clone.UseOrganicStreetLayout = template.UseOrganicStreetLayout;
             var fields = typeof(CityMathRoadLayout).GetFields(BindingFlags.Instance | BindingFlags.Public);
             for (var i = 0; i < fields.Length; i++)
             {

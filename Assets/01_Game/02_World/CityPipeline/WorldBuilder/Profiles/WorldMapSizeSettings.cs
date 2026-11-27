@@ -35,14 +35,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         [SerializeField] private int mediumSettlementMaxCount = 6;
 
         [Header("Large Hierarchy")]
-        [Tooltip("Guaranteed metropolises on Large maps.")]
+        [Tooltip("Target number of metropolises on Large maps.")]
         [SerializeField] private int largeMetropolisCount = 1;
-        [Tooltip("Guaranteed cities on Large maps.")]
-        [SerializeField] private int largeCityCount = 2;
+        [Tooltip("Primary cities placed before smaller settlements on Large maps.")]
+        [SerializeField] private int largeCityCount = 3;
+        [Tooltip("Additional cities beyond the primary hubs.")]
+        [SerializeField, Min(0)] private int additionalCityCount = 3;
+        [Tooltip("Spread primary hubs among the corners and prefer ocean frontage for the remaining cities.")]
+        [SerializeField] private bool preferCoastalCitySites = true;
         [Tooltip("Minimum villages / small towns / towns on Large maps.")]
-        [SerializeField] private int largeSettlementMinCount = 10;
+        [SerializeField] private int largeSettlementMinCount = 38;
         [Tooltip("Maximum villages / small towns / towns on Large maps.")]
-        [SerializeField] private int largeSettlementMaxCount = 10;
+        [SerializeField] private int largeSettlementMaxCount = 42;
 
         [SerializeField] private int initialPlayAreaRadiusTiles = 1;
 
@@ -69,6 +73,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         public int LargeMetropolisCount => largeMetropolisCount;
         public int LargeCityCount => largeCityCount;
+        public int AdditionalCityCount => additionalCityCount;
+        public bool PreferCoastalCitySites => preferCoastalCitySites;
         public int LargeSettlementMinCount => largeSettlementMinCount;
         public int LargeSettlementMaxCount => largeSettlementMaxCount;
 
@@ -178,7 +184,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var settlements = useMaxSettlements
                 ? maxSettlements
                 : RollSettlementCount(minSettlements, maxSettlements, seed, tier);
-            return new WorldSettlementHierarchyQuota(metro, city, settlements);
+            return new WorldSettlementHierarchyQuota(metro, city, settlements, additionalCityCount);
         }
 
         public Rect GetWorldBoundsXZ(Vector2 originXZ, WorldMapSizeTier tier)
@@ -239,6 +245,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             ClampHierarchy(ref smallMetropolisCount, ref smallCityCount, ref smallSettlementMinCount, ref smallSettlementMaxCount);
             ClampHierarchy(ref mediumMetropolisCount, ref mediumCityCount, ref mediumSettlementMinCount, ref mediumSettlementMaxCount);
             ClampHierarchy(ref largeMetropolisCount, ref largeCityCount, ref largeSettlementMinCount, ref largeSettlementMaxCount);
+            additionalCityCount = Mathf.Max(0, additionalCityCount);
 
             largestCityFootprintRadiusMeters = Mathf.Max(
                 100f,

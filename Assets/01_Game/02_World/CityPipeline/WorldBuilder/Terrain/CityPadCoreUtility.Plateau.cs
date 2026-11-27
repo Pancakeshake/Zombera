@@ -31,7 +31,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             for (var p = 0; p < pads.Count; p++)
             {
                 var pad = pads[p];
-                if (pad == null)
+                if (pad == null || pad.PartialGrading)
                     continue;
 
                 var reach = Mathf.Max(40f, pad.FalloffMeters > 1f ? pad.FalloffMeters : slopeReach);

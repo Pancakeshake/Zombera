@@ -8,6 +8,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public WorldBuildStageId StageId { get; set; }
         public WorldBuildStageStatus Status { get; set; }
         public float DurationSeconds { get; set; }
+        public float BudgetSeconds { get; set; }
         public float Progress01 { get; set; }
         public ulong Fingerprint { get; set; }
         public string InvalidationReason { get; set; }

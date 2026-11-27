@@ -46,7 +46,37 @@ namespace Zombera.World.Roads
         /// <summary>When true, EasyRoads uses rounded spline markers (arterial corner arcs).</summary>
         public bool curvedMarkers;
 
+        /// <summary>Local road selected to bridge a river during organic city planning.</summary>
+        public bool isOrganicRiverBridge;
+
+        /// <summary>Local road that serves the harbor district along the dry shoreline.</summary>
+        public bool isOrganicHarborAccess;
+
+        /// <summary>Short shore access spur kept as a footprint when the terrain bed is too steep.</summary>
+        public bool isShoreAccess;
+
+        /// <summary>Unpaved wilderness access with its own road surface.</summary>
+        public bool isDirtTrack;
+
+        /// <summary>Narrow paved regional link that shares highway construction and crossing infrastructure.</summary>
+        public bool isRegionalConnector;
+
+        /// <summary>WB-FIX 17: over the hard grade but kept because its lots have no other road.</summary>
+        public bool isGradeKeptForAccess;
+
+        /// <summary>WB-FIX 17 round 3: an over-cap street kept as a narrow lane for its lots.</summary>
+        public bool isStreetGradeLane;
+
+        /// <summary>Lane or service row serving lots, not a street: regional roads never weld to it.</summary>
+        public bool isServiceLane;
+
+        /// <summary>Radius of a paved turnaround at the final point, or zero for a normal street.</summary>
+        public float turnaroundRadiusMeters;
+
         public List<Vector2> pointsXZ = new();
+
+        /// <summary>Designed bed heights, aligned with <see cref="pointsXZ" /> when the ground model fills them.</summary>
+        public List<float> profileY;
 
         public Rect BoundsXZ
         {

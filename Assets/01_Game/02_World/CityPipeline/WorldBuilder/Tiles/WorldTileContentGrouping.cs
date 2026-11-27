@@ -289,6 +289,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Tiles
                 builderRoot.Find(MountainTunnelsContainerName), index, ref spanning);
             content += ClassifyContainer(
                 builderRoot.Find(WaterCrossingsContainerName), index, ref spanning);
+            content += ClassifyContainer(
+                builderRoot.Find(RegionalSiteConstruction.RootName), index, ref spanning);
             return content;
         }
 

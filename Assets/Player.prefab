@@ -131,6 +131,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 4b37ff190ac9b0448bee0475edbf7de0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8341988585705398197}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 4b37ff190ac9b0448bee0475edbf7de0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4023312913682284696}
   m_SourcePrefab: {fileID: 100100000, guid: 4b37ff190ac9b0448bee0475edbf7de0, type: 3}
 --- !u!1 &2600248673657339260 stripped
 GameObject:
@@ -755,7 +758,13 @@ MonoBehaviour:
   unitStats: {fileID: 0}
   unitInventory: {fileID: 0}
   enableFriendlyFireGuard: 1
+  requireLineOfSight: 1
+  sightBlockerMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  sightCheckEyeHeight: 1.4
   attackCooldownSeconds: 0.5
+  gateAttacksOnAnimation: 1
 --- !u!114 &2879905445810703387
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1078,95 +1087,6 @@ MonoBehaviour:
   suppressDefensiveReactionsWhileAttacking: 1
   defensiveReactionSuppressAfterAttackTriggerSeconds: 0.18
   combatStateHoldSeconds: 1.1
-  swordComboWindowSeconds: 0.65
-  swordComboStateNames:
-  - Attack_SwordSlash
-  - Attack_Sword_LightB
-  - Attack_Sword_LightC
-  - Attack_Sword_LightD
-  weightedAttackOptions:
-  - attackStyle: 1
-    weight: 3
-    triggerParameter: AttackJabTrigger
-    fallbackStateName: Attack_Jab
-    preferredReactionArea: 1
-    clipNameKeywords:
-    - jab
-  - attackStyle: 2
-    weight: 2.25
-    triggerParameter: AttackCrossTrigger
-    fallbackStateName: Attack_Cross
-    preferredReactionArea: 2
-    clipNameKeywords:
-    - cross
-  - attackStyle: 3
-    weight: 1.75
-    triggerParameter: AttackHookTrigger
-    fallbackStateName: Attack_Hook
-    preferredReactionArea: 4
-    clipNameKeywords:
-    - hook
-  - attackStyle: 4
-    weight: 1.35
-    triggerParameter: AttackUppercutTrigger
-    fallbackStateName: Attack_Uppercut
-    preferredReactionArea: 2
-    clipNameKeywords:
-    - uppercut
-  - attackStyle: 5
-    weight: 1.1
-    triggerParameter: AttackKneeTrigger
-    fallbackStateName: Attack_Knee
-    preferredReactionArea: 5
-    clipNameKeywords:
-    - knee
-  - attackStyle: 7
-    weight: 0.95
-    triggerParameter: AttackComboTrigger
-    fallbackStateName: Attack_Combo
-    preferredReactionArea: 1
-    clipNameKeywords:
-    - combo
-  - attackStyle: 6
-    weight: 0.8
-    triggerParameter: AttackLowKickTrigger
-    fallbackStateName: Attack_LowKick
-    preferredReactionArea: 2
-    clipNameKeywords:
-    - kick
-  - attackStyle: 8
-    weight: 1
-    triggerParameter: AttackSwordSlashTrigger
-    fallbackStateName: Attack_SwordSlash
-    preferredReactionArea: 1
-    clipNameKeywords:
-    - slash
-    - sword
-  attackReactionTimelines:
-  - attackStyle: 7
-    fallbackReactionArea: 1
-    timedReactions:
-    - hitTimeSeconds: 0.14
-      reactionArea: 1
-    - hitTimeSeconds: 1.04
-      reactionArea: 1
-    - hitTimeSeconds: 1.17
-      reactionArea: 2
-  - attackStyle: 3
-    fallbackReactionArea: 1
-    timedReactions:
-    - hitTimeSeconds: 0.08
-      reactionArea: 1
-  - attackStyle: 4
-    fallbackReactionArea: 2
-    timedReactions:
-    - hitTimeSeconds: 0.1
-      reactionArea: 2
-  - attackStyle: 6
-    fallbackReactionArea: 2
-    timedReactions:
-    - hitTimeSeconds: 0.11
-      reactionArea: 2
   combatEntryTriggerParameter: CombatEntryTrigger
   combatEntryStateName: CombatEntry
   combatEntryTriggerCooldownSeconds: 0.4
@@ -1182,7 +1102,6 @@ MonoBehaviour:
   idleStateName: Idle
   turnAroundAngleDegrees: 100
   forceStateFallbackWhenTriggerSet: 0
-  attackStateName: Attack
   dodgeLeftStateName: DodgeLeft
   dodgeRightStateName: DodgeRight
   dodgeStepDistance: 1.2
@@ -1257,7 +1176,6 @@ MonoBehaviour:
   bowVisualReleasePlaybackSpeed: 2.2
   baseIdleClip: {fileID: 7400020, guid: ce448a8080b4e934b8473badd27be402, type: 3}
   baseLocomotionClip: {fileID: 7400024, guid: b35bea543177b624b8e504a16956614d, type: 3}
-  baseAttackClip: {fileID: -203655887218126122, guid: b28ed1316004c8e48ba1a08896e938c9, type: 3}
   baseDodgeClip: {fileID: 7400024, guid: b35bea543177b624b8e504a16956614d, type: 3}
   baseHitClip: {fileID: -203655887218126122, guid: 6d45f60e5fe02304788503cecaeccca6, type: 3}
   baseDeadClip: {fileID: -203655887218126122, guid: e7117e2d1b2c92e4e8016be71fe0e9ed, type: 3}
@@ -1447,3 +1365,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Combat.KatanaOffhandSayaRig
   gripBlendSeconds: 0.2
   logRigSetup: 1
+--- !u!114 &4023312913682284696
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2600248673657339260}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c0f461c720db7440ba8bcafb542f7fb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Combat.CombatSwingAnimator
+  unit: {fileID: 0}
+  animator: {fileID: 0}
+  crossFadeSeconds: 0.04
+  maxWindupDistance: 1.6
+  subscribeToWindupEvents: 1

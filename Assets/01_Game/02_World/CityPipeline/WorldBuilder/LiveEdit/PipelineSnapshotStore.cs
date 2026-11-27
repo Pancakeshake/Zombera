@@ -19,10 +19,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder.LiveEdit
     ///     CarveWaterFeatures. Copied.
     /// </description></item>
     /// <item><description>
-    ///     <b>City pad target heights</b> - <c>CarveWaterFeatures</c> raises them via RaiseFloodedPads and never
-    ///     lowers them, so without a copy every re-run drifts the pads upward. The pad LIST needs no copy: it is
-    ///     produced deterministically by ReserveCityPads from the (immutable) orogen plan, so it is identical
-    ///     across runs and only the heights move. Copied as a float array.
+    ///     <b>City pad target heights</b> - stamped once at ApplyCityPads; nothing raises them later, so
+    ///     without a copy a re-run's pads would be re-derived rather than restored. The pad LIST needs no copy:
+    ///     it is produced deterministically by ReserveCityPads from the (immutable) orogen plan, so it is
+    ///     identical across runs and only the heights move. Copied as a float array.
     /// </description></item>
     /// <item><description>
     ///     <b>Hydrology footprint plan</b> - a cached, per-run derived object that ribbon repair mutates. It is

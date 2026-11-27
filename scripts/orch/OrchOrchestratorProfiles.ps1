@@ -16,19 +16,19 @@ function Read-OrchProfileConfig {
     param([string] $Root)
     $path = Get-OrchProfileConfigPath $Root
     if (-not [IO.File]::Exists($path)) {
-        return [pscustomobject]@{ selectedProfile = 'gpt62-astra-high'; lowUsageThresholdPercent = 15; workerAuto = $true; workers = @('local', 'luna', 'sol', 'deepseek') }
+        return [pscustomobject]@{ selectedProfile = 'gpt62-astra-high'; lowUsageThresholdPercent = 15; workerAuto = $true; workers = @('local', 'luna', 'sol', 'deepseek', 'antigravity') }
     }
     try {
         $config = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)) -ErrorAction Stop
         if ($null -eq $config.PSObject.Properties['selectedProfile']) { $config | Add-Member -NotePropertyName selectedProfile -NotePropertyValue 'gpt62-astra-high' }
         if ($null -eq $config.PSObject.Properties['lowUsageThresholdPercent']) { $config | Add-Member -NotePropertyName lowUsageThresholdPercent -NotePropertyValue 15 }
         if ($null -eq $config.PSObject.Properties['workerAuto']) { $config | Add-Member -NotePropertyName workerAuto -NotePropertyValue $true }
-        if ($null -eq $config.PSObject.Properties['workers']) { $config | Add-Member -NotePropertyName workers -NotePropertyValue @('local', 'luna', 'sol', 'deepseek') }
+        if ($null -eq $config.PSObject.Properties['workers']) { $config | Add-Member -NotePropertyName workers -NotePropertyValue @('local', 'luna', 'sol', 'deepseek', 'antigravity') }
         # A stored 0 is a real threshold ("exhausted only"), never a missing value.
         $config.lowUsageThresholdPercent = ConvertTo-OrchProfileThreshold $config.lowUsageThresholdPercent
         return $config
     }
-    catch { return [pscustomobject]@{ selectedProfile = 'gpt62-astra-high'; lowUsageThresholdPercent = 15; workerAuto = $true; workers = @('local', 'luna', 'sol', 'deepseek'); configError = 'profile config is invalid' } }
+    catch { return [pscustomobject]@{ selectedProfile = 'gpt62-astra-high'; lowUsageThresholdPercent = 15; workerAuto = $true; workers = @('local', 'luna', 'sol', 'deepseek', 'antigravity'); configError = 'profile config is invalid' } }
 }
 
 function ConvertTo-OrchProfileThreshold {
@@ -77,7 +77,10 @@ function Get-OrchProfileDefinitions {
         [pscustomobject][ordered]@{ id='gpt62-astra-medium'; label='GPT6.2AstraMedium'; provider='codex'; model='gpt-6.2-astra'; effort='medium'; imageSupport=$true; catalogModel='gpt-6.2-astra' },
         [pscustomobject][ordered]@{ id='deepseek-flash'; label='DeepSeekFlash'; provider='deepseek'; model=''; effort=''; imageSupport=$false; catalogModel='' },
         [pscustomobject][ordered]@{ id='claude55-opus-high'; label='Claude5.5OpusHigh'; provider='claude'; model='claude-opus-5-5'; effort='high'; imageSupport=$true; catalogModel='claude-opus-5-5' },
-        [pscustomobject][ordered]@{ id='gpt62-astra-high'; label='GPT6.2AstraHigh'; provider='codex'; model='gpt-6.2-astra'; effort='high'; imageSupport=$true; catalogModel='gpt-6.2-astra' }
+        [pscustomobject][ordered]@{ id='gpt62-astra-high'; label='GPT6.2AstraHigh'; provider='codex'; model='gpt-6.2-astra'; effort='high'; imageSupport=$true; catalogModel='gpt-6.2-astra' },
+        [pscustomobject][ordered]@{ id='antigravity-neon-xhigh'; label='AntigravityNeonXHigh'; provider='antigravity'; model='gemini-4-neon-xhigh'; effort='xhigh'; imageSupport=$true; catalogModel='gemini-4-neon-xhigh' },
+        [pscustomobject][ordered]@{ id='antigravity-hydrogen-high'; label='AntigravityHydrogenHigh'; provider='antigravity'; model='gemini-4-hydrogen-high'; effort='high'; imageSupport=$true; catalogModel='gemini-4-hydrogen-high' },
+        [pscustomobject][ordered]@{ id='antigravity-flash-medium'; label='AntigravityFlashMedium'; provider='antigravity'; model='gemini-3.8-flash-medium'; effort='medium'; imageSupport=$true; catalogModel='gemini-3.8-flash-medium' }
     )
 }
 
@@ -110,6 +113,14 @@ function Get-OrchProfileAvailability {
         $reason = [string]$status.reason
         $Definition.model = [string]$status.model
         $imageSupport = $false
+    } elseif ([string]$Definition.provider -eq 'antigravity') {
+        if (-not (Test-Path function:Get-OrchThreadAgyExe)) { . (Join-Path $PSScriptRoot 'OrchThreadsAgy.ps1') }
+        $exe = Get-OrchThreadAgyExe -Root $Root
+        if (-not [string]::IsNullOrWhiteSpace($exe) -and [IO.File]::Exists($exe)) {
+            $available = $true; $imageSupport = $true
+        } else {
+            $reason = 'Antigravity CLI (agy.exe) is not installed'
+        }
     }
     return [pscustomobject]@{ available = $available; reason = $reason; imageSupport = $imageSupport }
 }

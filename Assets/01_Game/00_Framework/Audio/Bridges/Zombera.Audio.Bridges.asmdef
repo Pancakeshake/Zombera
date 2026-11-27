@@ -1,23 +1,34 @@
 {
-  "name": "Zombera.Audio.Bridges",
-  "rootNamespace": "Zombera.Audio",
-  "references": [
-    "Zombera.Core",
-    "Zombera.Gameplay",
-    "Zombera.AI",
-    "Zombera.World",
-    "Zombera.World.City",
-    "Zombera.Audio",
-    "Unity.InputSystem",
-    "UnityEngine.UI"
-  ],
-  "includePlatforms": [],
-  "excludePlatforms": [],
-  "allowUnsafeCode": false,
-  "overrideReferences": false,
-  "precompiledReferences": [],
-  "autoReferenced": true,
-  "defineConstraints": [],
-  "versionDefines": [],
-  "noEngineReferences": false
+    "name":  "Zombera.Audio.Bridges",
+    "rootNamespace":  "Zombera.Audio",
+    "references":  [
+                       "Zombera.Sim",
+                       "Zombera.Core",
+                       "Zombera.Gameplay",
+                       "Zombera.AI",
+                       "Zombera.World",
+                       "Zombera.World.City",
+                       "Zombera.Audio",
+                       "Unity.InputSystem",
+                       "UnityEngine.UI"
+                   ],
+    "includePlatforms":  [
+
+                         ],
+    "excludePlatforms":  [
+
+                         ],
+    "allowUnsafeCode":  false,
+    "overrideReferences":  false,
+    "precompiledReferences":  [
+
+                              ],
+    "autoReferenced":  true,
+    "defineConstraints":  [
+
+                          ],
+    "versionDefines":  [
+
+                       ],
+    "noEngineReferences":  false
 }

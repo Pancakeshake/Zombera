@@ -52,6 +52,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return _landforms.TryGetHeight(x, z, out worldY);
         }
 
+        public bool TrySampleInterpolatedHeight(Vector2 worldXZ, out float worldY)
+        {
+            worldY = 0f;
+            if (_landforms == null || !TryGetCell(_landforms, worldXZ, out _, out _))
+                return false;
+            worldY = LandformFieldSampling.SampleBilinear(_landforms, worldXZ.x, worldXZ.y);
+            return true;
+        }
+
         public bool TrySampleNormal(Vector2 worldXZ, out Vector3 normal)
         {
             normal = Vector3.up;
@@ -120,6 +129,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return true;
         }
 
+        internal System.Func<Vector2, float> BuildSiteCoastDistance(WorldMapSession session, float seaLevel)
+        {
+            var field = _landforms;
+            if (field == null)
+                return null;
+
+            const float searchDistanceMeters = 2400f;
+            var landforms = _profile?.Landforms;
+            var distance = _hydrology != null
+                ? BiomeOceanDistance.Build(_hydrology, field.WorldHeights.Length, searchDistanceMeters)
+                : BiomeOceanDistance.BuildFromMask(
+                    HydrologySolver.BuildOceanMask(field, seaLevel,
+                        WorldMapBoundaryLayout.Resolve(session, landforms), landforms),
+                    field.Width, field.Height, field.CellSize, searchDistanceMeters);
+            return point => TryGetCell(field, point, out var x, out var z)
+                ? distance[field.Index(x, z)]
+                : float.PositiveInfinity;
+        }
+
         public float SampleBuildability(Vector2 worldXZ)
         {
             // Provisional site pick (pre-biomes): treat unknown as buildable.
@@ -145,7 +173,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             options ??= new WorldCostFieldOptions();
             if (_profile != null)
+            {
                 options.RoadSettings ??= _profile.RoadNetworkSettings;
+                if (_profile.Hydrology != null)
+                    options.SeaLevelWorldY = _profile.Hydrology.SeaLevelWorldY;
+            }
 
             var cell = Mathf.Max(1f, options.CellSizeMeters);
             var width = Mathf.Max(2, Mathf.CeilToInt(boundsXZ.width / cell));
@@ -157,6 +189,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var buildability = new float[count];
             var noBuild = new float[count];
             var waterDepth = new float[count];
+            var lake = new bool[count];
             var biomeMul = new float[count];
             var hasSample = new bool[count];
             var origin = new Vector2(boundsXZ.xMin, boundsXZ.yMin);
@@ -175,6 +208,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     buildability[i] = sample.Buildability;
                     noBuild[i] = sample.NoBuildMask;
                     waterDepth[i] = sample.Water.DepthMeters;
+                    lake[i] = sample.Water.Class == WorldWaterClass.Lake;
                     biomeMul[i] = ResolveBiomeRoadMultiplier(sample.Biome.DominantBiomeIndex);
                 }
             }
@@ -191,7 +225,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 waterDepth,
                 biomeMul,
                 hasSample,
-                options);
+                options,
+                lake);
             return true;
         }
 

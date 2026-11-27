@@ -20,6 +20,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
         public List<PoiState> Pois = new();
         public List<TerrainModificationState> TerrainModifications = new();
         public List<WorldEventState> Events = new();
+        public RegionalLayoutState RegionalLayout;
 
         public bool HasScopedTiles => ScopeTiles != null && ScopeTiles.Count > 0;
     }

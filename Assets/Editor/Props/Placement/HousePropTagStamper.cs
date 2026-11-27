@@ -217,6 +217,8 @@ namespace Zombera.Editor
             for (var i = 0; i < roomFolder.childCount; i++)
             {
                 var child = roomFolder.GetChild(i);
+                if (child.name == RoomPropPlacementTool.FloorClutterGroupName)
+                    continue;
                 if (child.GetComponent<RoomLayoutSet>() == null)
                 {
                     AddProp(child.gameObject, props, seen);

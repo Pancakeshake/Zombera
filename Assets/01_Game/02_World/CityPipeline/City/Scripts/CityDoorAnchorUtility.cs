@@ -30,9 +30,12 @@ namespace Zombera.World.City
             Vector3 buildingPos,
             CityBuildingStreetFacingMarker marker)
         {
-            if (marker == null || doors.Count == 0) return null;
+            return marker == null ? null : SelectStreetFacingDoor(doors, buildingPos, marker.streetFace);
+        }
 
-            var streetDir = CityBuildingRoadFacingUtility.GetRoadNormal(marker.streetFace);
+        internal static Vector3? SelectStreetFacingDoor(List<Vector3> doors, Vector3 buildingPos, BlockFace face)
+        {
+            var streetDir = CityBuildingRoadFacingUtility.GetRoadNormal(face);
             var bestScore = float.MinValue;
             Vector3? best = null;
             for (var d = 0; d < doors.Count; d++)

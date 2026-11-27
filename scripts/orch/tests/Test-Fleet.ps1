@@ -5,6 +5,11 @@
 param([string] $Only)
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
+. (Join-Path $PSScriptRoot '..\OrchProcessTree.ps1')
 $labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 $testBase = [IO.Path]::GetFullPath((Join-Path $labRoot 'test-state')).TrimEnd('\')
 $root = Join-Path $testBase ('fleet-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
@@ -14,11 +19,17 @@ $fakeDsh = Join-Path $labRoot 'scripts\agents\tests\fake-dsh.js'
 $psExe = Join-Path $PSHOME 'powershell.exe'
 $script:passes = 0
 $script:failures = 0
+$script:mustDetects = 0
 $script:baseVars = @{ ORCH_FLEET_DSH_ENTRY = $fakeDsh; ORCH_MAIL_DSH_ENTRY = $fakeDsh }
 
 function Check([string] $What, [bool] $Ok, [string] $Detail = '') {
     if ($Ok) { $script:passes++; Write-Host "  ok    $What" }
     else { $script:failures++; Write-Host "  FAIL  $What  $Detail" }
+}
+
+function MustDetect([string] $What, [bool] $Ok, [string] $Detail = '') {
+    if ($Ok) { $script:mustDetects++; Write-Host "  must-detect  $What" }
+    else { $script:failures++; Write-Host "  FAIL must-detect $What  $Detail" }
 }
 
 function Quote-Arg([string] $A) {
@@ -40,12 +51,13 @@ function Invoke-Host([string[]] $HostArgs, [hashtable] $Vars = @{}, [int] $Limit
     foreach ($k in $Vars.Keys) { $psi.EnvironmentVariables[$k] = [string]$Vars[$k] }
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
+    $startedAfter = Get-Date
     $null = $p.Start()
     $p.StandardInput.Close()
     $out = $p.StandardOutput.ReadToEndAsync()
     $err = $p.StandardError.ReadToEndAsync()
     $exited = $p.WaitForExit($LimitSec * 1000)
-    if (-not $exited) { Stop-OwnTree $p.Id }
+    if (-not $exited) { Stop-OwnTree $p.Id -StartedAfter $startedAfter }
     $stdout = ''; $stderr = ''
     try { if ($out.Wait(5000)) { $stdout = $out.Result } } catch { }
     try { if ($err.Wait(5000)) { $stderr = $err.Result } } catch { }
@@ -53,9 +65,8 @@ function Invoke-Host([string[]] $HostArgs, [hashtable] $Vars = @{}, [int] $Limit
     return [pscustomobject]@{ exit = $code; out = $stdout; err = $stderr; exited = $exited }
 }
 
-function Stop-OwnTree([int] $RootId) {
-    foreach ($c in @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$RootId" -ErrorAction SilentlyContinue)) { Stop-OwnTree ([int]$c.ProcessId) }
-    Stop-Process -Id $RootId -Force -ErrorAction SilentlyContinue
+function Stop-OwnTree([int] $RootId, [datetime] $StartedAfter = [datetime]::MinValue) {
+    return @(Stop-OrchProcessTree -RootId $RootId -StartedAfter $StartedAfter)
 }
 
 function Invoke-Orch([string] $State, [string[]] $CliArgs, [hashtable] $Vars = @{}) {
@@ -194,6 +205,13 @@ $tests = [ordered]@{
     'owners' = 'Test-Owners'
     'ownership-fail' = 'Test-OwnershipFail'
     'scheduler' = 'Test-Scheduler'
+    'fleet-root-config' = 'Test-FleetRootConfig'
+    'editor-under-hold' = 'Test-EditorBookingUnderHold'
+    'editor-booking-refused' = 'Test-EditorBookingRefused'
+    'editor-booking-notified' = 'Test-EditorBookingNotified'
+    'editor-booking-unaddressed' = 'Test-EditorBookingUnaddressed'
+    'job-timeout' = 'Test-JobTimeout'
+    'bridge-record-share' = 'Test-BridgeRecordShare'
     'concurrent-tick' = 'Test-ConcurrentTick'
     'digest' = 'Test-Digest'
     'header' = 'Test-Header'
@@ -204,6 +222,6 @@ foreach ($name in $tests.Keys) {
     Write-Host "`n[$name]"
     try { & $tests[$name] } catch { Check "$name completed without an exception" $false $_.Exception.Message }
 }
-Write-Host "`nfleet: $script:passes passed, $script:failures failed"
+Write-Host "`nfleet: $script:passes passed, $script:failures failed, $script:mustDetects must-detects"
 if ($script:failures -gt 0) { exit 1 }
 exit 0

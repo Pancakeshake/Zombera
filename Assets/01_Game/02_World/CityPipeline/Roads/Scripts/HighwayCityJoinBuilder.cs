@@ -248,6 +248,9 @@ namespace Zombera.World.Roads
                     continue;
 
                 var city = roads[hit.RoadIndex];
+                if (IsStraightContinuation(end, city.pointsXZ))
+                    continue;
+
                 var station = StationAt(city.pointsXZ, hit.SegmentIndex, hit.Point);
                 var halfWidth = Mathf.Max(1f, ResolveWidth(end.Road)) * 0.5f;
                 result.Add(new HighwayCityJoin(
@@ -261,6 +264,18 @@ namespace Zombera.World.Roads
             }
 
             return result;
+        }
+
+        private static bool IsStraightContinuation(HighwayEnd end, IReadOnlyList<Vector2> cityPoints)
+        {
+            var highway = end.Road.pointsXZ;
+            var highwayOutward = (highway[end.IsStart ? 1 : highway.Count - 2] - end.Point).normalized;
+            if ((cityPoints[0] - end.Point).sqrMagnitude <= 0.0001f)
+                return Vector2.Dot((cityPoints[1] - end.Point).normalized, highwayOutward) < -0.995f;
+            if ((cityPoints[^1] - end.Point).sqrMagnitude <= 0.0001f)
+                return Vector2.Dot((cityPoints[^2] - end.Point).normalized, highwayOutward) < -0.995f;
+
+            return false;
         }
 
         /// <summary>

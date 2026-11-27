@@ -1,16 +1,17 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.World.CityPipeline.WorldBuilder;
 using Zombera.World.Roads;
 
 namespace Zombera.World.City
 {
     /// <summary>
-    ///     Derives city block rectangles from the same math grid as <see cref="CityMathRoadLayoutGenerator"/>,
+    ///     Derives city blocks from the same street layout as <see cref="CityMathRoadLayoutGenerator"/>,
     ///     then assigns seed-stable districts (CityCore center, R/I neighborhoods, scattered commercial
     ///     storefront blocks, military outposts anywhere in the city, hospitals).
     /// </summary>
-    public static class CityMathBlockLayoutGenerator
+    public static partial class CityMathBlockLayoutGenerator
     {
         private const float MinBlockSpanMeters = 12f;
 
@@ -18,7 +19,12 @@ namespace Zombera.World.City
             CityMathRoadLayout layout,
             RoadNetworkSettings settings,
             int seed = 0,
-            IReadOnlyList<CityDistrictWeight> districtMix = null)
+            IReadOnlyList<CityDistrictWeight> districtMix = null) =>
+            Generate(layout, settings, seed, districtMix, null);
+
+        public static IReadOnlyList<CityNamedArea> Generate(
+            CityMathRoadLayout layout, RoadNetworkSettings settings, int seed,
+            IReadOnlyList<CityDistrictWeight> districtMix, InlandWaterFootprintPlan water)
         {
             if (layout == null || !layout.generateStreetGrid)
                 return Array.Empty<CityNamedArea>();
@@ -27,11 +33,17 @@ namespace Zombera.World.City
             var resolved = layout.Resolve(seed);
             var effectiveSeed = resolved.Seed;
             var center = layout.centerXZ;
-            var blocks = BuildBlockRects(layout, resolved, settings);
+            var streetLayout = CityMathRoadLayoutGenerator.BuildOrganicStreetLayout(layout, resolved, settings, water,
+                repairNetwork: false);
+            if (streetLayout != null)
+                CityMathRoadLayoutGenerator.SplitOrganicBlocksForBuild(streetLayout, settings);
+            var blocks = streetLayout != null
+                ? BuildOrganicBlocks(streetLayout, ResolveDistrictBlockInsetMeters(settings), center, effectiveSeed)
+                : BuildBlockRects(layout, resolved, settings);
             if (blocks.Count == 0)
                 return Array.Empty<CityNamedArea>();
 
-            CityDistrictClusterPlanner.AssignClusters(blocks, center, effectiveSeed, districtMix);
+            AssignDistricts(blocks, center, effectiveSeed, districtMix, streetLayout?.DetailStreets);
 
             // Published for diagnostics only. The sidewalk band's corner geometry depends entirely on these
             // outlines, so being able to read back what the layout produced - rather than re-deriving it -
@@ -42,6 +54,82 @@ namespace Zombera.World.City
 
         /// <summary>The block list from the most recent <see cref="Generate"/> call, for inspection.</summary>
         public static IReadOnlyList<CityNamedArea> LastGeneratedBlocks { get; private set; }
+
+        private static void AssignDistricts(List<CityNamedArea> blocks, Vector2 center, int seed,
+            IReadOnlyList<CityDistrictWeight> mix, IReadOnlyList<RoadPolyline> streets)
+        {
+            if (!blocks.Exists(block => block.clusterName == CityNamedArea.HarborClusterName))
+            {
+                CityDistrictClusterPlanner.AssignClusters(blocks, center, seed, mix, streets);
+                return;
+            }
+
+            CityDistrictClusterPlanner.AssignClusters(
+                blocks.FindAll(block => block.clusterName != CityNamedArea.HarborClusterName), center, seed, mix, streets);
+        }
+
+        private static List<CityNamedArea> BuildOrganicBlocks(
+            CityMathRoadLayoutGenerator.OrganicStreetLayout streetLayout, float inset, Vector2 center, int seed)
+        {
+            var blocks = new List<CityNamedArea>(streetLayout.Blocks.Count);
+            foreach (var streetBlock in streetLayout.Blocks)
+            {
+                var finishedOutline = streetBlock.IsResidentialFrontage || streetBlock.IsHarborFrontage;
+                var outline = finishedOutline
+                    ? streetBlock.Outline
+                    : CityNamedAreaPolygonUtility.InsetConvexClockwise(streetBlock.Outline, inset);
+                var bounds = CityNamedAreaPolygonUtility.ComputeBounds(outline);
+                if (outline.Count < 3 || bounds.width < MinBlockSpanMeters || bounds.height < MinBlockSpanMeters)
+                    continue;
+
+                var block = CreateBlockArea(5000 + blocks.Count, streetBlock.GridX, streetBlock.GridZ,
+                    bounds, CityBlockCornerMask.None, 0f, outline);
+                block.ExteriorStreetEdges = streetBlock.ExteriorEdges;
+                block.OpenFrontage = OffsetOpenEdges(streetBlock.OpenEdges, finishedOutline ? 0f : inset);
+                block.IsResidentialFrontage = streetBlock.IsResidentialFrontage;
+                block.LotSizeScale = streetBlock.IsResidentialFrontage ? 0.72f :
+                    ResolveNeighborhoodLotScale(block.centerXZ - center, seed);
+                if (streetBlock.IsHarborFrontage)
+                {
+                    block.displayName = "Docks";
+                    block.clusterName = CityNamedArea.HarborClusterName;
+                    block.districtType = CityDistrictType.Industrial;
+                    block.LotSizeScale = 0.72f;
+                    block.cityCenterXZ = center;
+                }
+                blocks.Add(block);
+            }
+
+            return blocks;
+        }
+
+        private static float ResolveNeighborhoodLotScale(Vector2 offset, int seed)
+        {
+            const float neighborhoodSpanMeters = 260f;
+            var x = Mathf.FloorToInt(offset.x / neighborhoodSpanMeters + 0.5f);
+            var z = Mathf.FloorToInt(offset.y / neighborhoodSpanMeters + 0.5f);
+            var mixed = unchecked((uint)(seed * 73856093 ^ x * 19349663 ^ z * 83492791));
+            return ((mixed ^ (mixed >> 16)) % 3u) switch
+            {
+                0 => 0.72f,
+                1 => 1f,
+                _ => 1.42f
+            };
+        }
+
+        private static Vector2[] OffsetOpenEdges(IReadOnlyList<(Vector2 Start, Vector2 End)> edges, float inset)
+        {
+            var frontage = new Vector2[edges.Count * 2];
+            for (var i = 0; i < edges.Count; i++)
+            {
+                var edge = edges[i];
+                var direction = (edge.End - edge.Start).normalized;
+                var offset = new Vector2(direction.y, -direction.x) * inset;
+                frontage[2 * i] = edge.Start + offset;
+                frontage[2 * i + 1] = edge.End + offset;
+            }
+            return frontage;
+        }
 
         private static List<CityNamedArea> BuildBlockRects(
             CityMathRoadLayout layout,
@@ -233,6 +321,21 @@ namespace Zombera.World.City
         private static float ResolveRoadHalfWidth(RoadNetworkSettings settings)
         {
             return settings != null ? settings.ResolveCarriagewayHalfWidthMeters() : 3f;
+        }
+
+        /// <summary>
+        ///     Width the crowd graph passes to its half-width offset: twice the centroid of the
+        ///     procedural band. The band grows toward the road by extraWidth, so its centre is
+        ///     (margin - extraWidth) / 2 from the road edge, and the equivalent width is
+        ///     margin - extraWidth, not the full band width.
+        /// </summary>
+        public static float ResolveCrowdSidewalkWidthMeters(RoadNetworkSettings settings)
+        {
+            if (settings == null || !settings.spawnProceduralSidewalkMeshes)
+                return settings != null ? settings.ResolveSidewalkWidthMeters() : 5f;
+
+            var margin = ResolveSidewalkOrCurbMarginMeters(settings);
+            return Mathf.Max(0.5f, margin - Mathf.Max(0f, settings.proceduralSidewalkExtraWidthMeters));
         }
 
         private static List<float> BuildKnotChain(float edgeMin, float edgeMax, List<float> interior)

@@ -1,22 +1,33 @@
 {
-  "name": "Zombera.Vfx.Bridges",
-  "rootNamespace": "Zombera.Vfx",
-  "references": [
-    "Zombera.Core",
-    "Zombera.Gameplay",
-    "Zombera.AI",
-    "Zombera.World",
-    "Zombera.World.City",
-    "Zombera.UI",
-    "Zombera.Vfx"
-  ],
-  "includePlatforms": [],
-  "excludePlatforms": [],
-  "allowUnsafeCode": false,
-  "overrideReferences": false,
-  "precompiledReferences": [],
-  "autoReferenced": true,
-  "defineConstraints": [],
-  "versionDefines": [],
-  "noEngineReferences": false
+    "name":  "Zombera.Vfx.Bridges",
+    "rootNamespace":  "Zombera.Vfx",
+    "references":  [
+                       "Zombera.Sim",
+                       "Zombera.Core",
+                       "Zombera.Gameplay",
+                       "Zombera.AI",
+                       "Zombera.World",
+                       "Zombera.World.City",
+                       "Zombera.UI",
+                       "Zombera.Vfx"
+                   ],
+    "includePlatforms":  [
+
+                         ],
+    "excludePlatforms":  [
+
+                         ],
+    "allowUnsafeCode":  false,
+    "overrideReferences":  false,
+    "precompiledReferences":  [
+
+                              ],
+    "autoReferenced":  true,
+    "defineConstraints":  [
+
+                          ],
+    "versionDefines":  [
+
+                       ],
+    "noEngineReferences":  false
 }

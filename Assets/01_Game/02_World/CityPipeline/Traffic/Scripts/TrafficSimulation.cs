@@ -164,7 +164,7 @@ namespace Zombera.World.Traffic
                 var car = _cars[i];
                 _despawned.Add(new TrafficDespawnEvent(car.Id, TrafficDespawnReason.Rebuilt));
                 _cars.RemoveAt(i);
-                _free.Push(car);
+                ReturnToFree(car);
             }
 
             _reservations.Clear();
@@ -428,7 +428,7 @@ namespace Zombera.World.Traffic
             }
 
             if (reportDespawn) _despawned.Add(new TrafficDespawnEvent(car.Id, reason));
-            _free.Push(car);
+            ReturnToFree(car);
         }
 
         private float ResolvePlayerBoxGap(TrafficSimCar car, bool hasPlayer, Vector3 playerPosition)

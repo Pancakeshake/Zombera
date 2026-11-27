@@ -20,7 +20,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
         public static IEnumerator RunSync(
             WorldBuildContext context,
             WorldBuildStageId stageId,
-            Action<CityPrefabRoadNetworkBuilder> action)
+            Action<CityPrefabRoadNetworkBuilder> action,
+            bool reserveBusStops = false)
         {
             context.Cancellation.ThrowIfRequested();
             context.Progress?.Report(stageId, 0.1f, "Starting");
@@ -35,7 +36,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // "Action caused undo stack overflow. Some undo information may have been lost."
             // (measured: PlaceTrees alone asks for 14,395 records on this world). Inspector runs keep undo.
             var previousRecordUndo = builder.RecordGeneratedContentUndo;
+            var previousReservations = builder.BusReservations;
             builder.RecordGeneratedContentUndo = context.Options != null && context.Options.RecordTerrainUndo;
+            if (reserveBusStops)
+                builder.BusReservations = RegionalBusReservations.Create(context.Artifacts.RegionalSites);
             try
             {
                 action(builder);
@@ -43,6 +47,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             finally
             {
                 builder.RecordGeneratedContentUndo = previousRecordUndo;
+                builder.BusReservations = previousReservations;
             }
 
             context.Progress?.Report(stageId, 1f, "Complete");

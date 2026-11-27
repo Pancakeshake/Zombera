@@ -262,7 +262,7 @@ function Invoke-OrchUsageWatch {
             # T13a: harvest finished thread runs and keep the GrandPlan thread current.
             # Each step is independent and logged; neither can stop the watch.
             try { $null = Collect-OrchThreadRuns $Root } catch { Add-OrchUsageLog $Root ('thread collect error ' + $_.Exception.Message) }
-            try { $null = Update-OrchGrandPlanThread $Root } catch { Add-OrchUsageLog $Root ('thread grandplan error ' + $_.Exception.Message) }
+            try { $null = Update-OrchGrandPlanThread $Root -SkipUnchanged } catch { Add-OrchUsageLog $Root ('thread grandplan error ' + $_.Exception.Message) }
             # T13k: refresh the DeepSeek balance tile (local state only; never blocks the page).
             $null = Update-OrchDeepSeekBalance -Root $Root
             # T22a: classify chats into topics in the watch, never during page render.

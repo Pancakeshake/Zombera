@@ -41,6 +41,8 @@ namespace Zombera.Crafting
             {
                 case "None": return QualityMode.None;
                 case "Rolled": return QualityMode.Rolled;
+                case "InheritLowest": return QualityMode.InheritLowest;
+                case "RollCappedByLowest": return QualityMode.RollCappedByLowest;
                 default:
                     errors.Add(prefix + "unknown qualityMode '" + text + "'");
                     return QualityMode.None;

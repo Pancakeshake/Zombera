@@ -126,9 +126,10 @@ namespace Zombera.World.City
             layout.blockSpacingMinMeters = AuthoringBlockSpacingMinMeters;
             layout.blockSpacingMaxMeters = AuthoringBlockSpacingMaxMeters;
             layout.blockSpacingJitter = AuthoringBlockSpacingJitter;
+            layout.UseOrganicStreetLayout = true;
             layout.generateStreetGrid = true;
-            layout.generateArterialRing = true;
-            layout.clipLocalStreetsToArterialRing = true;
+            layout.generateArterialRing = false;
+            layout.clipLocalStreetsToArterialRing = false;
             layout.generateHighwayExits = false;
         }
 

@@ -5,7 +5,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
 {
     public static class WorldStateCloner
     {
-        public static WorldState Clone(WorldState source)
+        public static WorldState Clone(WorldState source) => Clone(source, copyRegionalLayout: true);
+
+        internal static WorldState Clone(WorldState source, bool copyRegionalLayout)
         {
             if (source == null)
                 return null;
@@ -17,7 +19,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
                 clock = Clone(source.clock),
                 tiles = CloneList(source.tiles, record => Clone(record)),
                 pendingEvents = CloneList(source.pendingEvents, record => Clone(record)),
-                eventHistory = CloneList(source.eventHistory, record => Clone(record))
+                eventHistory = CloneList(source.eventHistory, record => Clone(record)),
+                regionalLayout = copyRegionalLayout ? source.regionalLayout?.Copy() : source.regionalLayout
             };
         }
 
@@ -127,6 +130,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
                 widthMeters = source.widthMeters,
                 preserveWorldPath = source.preserveWorldPath,
                 curvedMarkers = source.curvedMarkers,
+                isRegionalConnector = source.isRegionalConnector,
+                isDirtTrack = source.isDirtTrack,
                 pointsXZ = CopyList(source.pointsXZ)
             };
         }
@@ -230,7 +235,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
                 yawDegrees = source.yawDegrees,
                 footprintMeters = source.footprintMeters,
                 discovered = source.discovered,
-                depleted = source.depleted
+                depleted = source.depleted,
+                regionalOwner = source.regionalOwner,
+                regionalStock = source.regionalStock,
+                regionalCondition = source.regionalCondition,
+                regionalLastTransitionHour = source.regionalLastTransitionHour,
+                regionalHazard = source.regionalHazard,
+                regionalAccessRoadId = source.regionalAccessRoadId,
+                regionalUtilityOutages = source.regionalUtilityOutages
             };
         }
 

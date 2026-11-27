@@ -1,26 +1,31 @@
 {
-  "name": "Zombera.Tests.BiomeCoverage",
-  "rootNamespace": "Zombera.Tests.Editor.BiomeCoverage",
-  "references": [
-    "Zombera.World.City",
-    "Zombera.World.City.Editor",
-    "Zombera.Core",
-    "UnityEngine.TestRunner",
-    "UnityEditor.TestRunner"
-  ],
-  "includePlatforms": [
-    "Editor"
-  ],
-  "excludePlatforms": [],
-  "allowUnsafeCode": false,
-  "overrideReferences": true,
-  "precompiledReferences": [
-    "nunit.framework.dll"
-  ],
-  "autoReferenced": false,
-  "defineConstraints": [
-    "UNITY_INCLUDE_TESTS"
-  ],
-  "versionDefines": [],
-  "noEngineReferences": false
+    "name":  "Zombera.Tests.BiomeCoverage",
+    "rootNamespace":  "Zombera.Tests.Editor.BiomeCoverage",
+    "references":  [
+                       "Zombera.Sim",
+                       "Zombera.World.City",
+                       "Zombera.World.City.Editor",
+                       "Zombera.Core",
+                       "UnityEngine.TestRunner",
+                       "UnityEditor.TestRunner"
+                   ],
+    "includePlatforms":  [
+                             "Editor"
+                         ],
+    "excludePlatforms":  [
+
+                         ],
+    "allowUnsafeCode":  false,
+    "overrideReferences":  true,
+    "precompiledReferences":  [
+                                  "nunit.framework.dll"
+                              ],
+    "autoReferenced":  false,
+    "defineConstraints":  [
+                              "UNITY_INCLUDE_TESTS"
+                          ],
+    "versionDefines":  [
+
+                       ],
+    "noEngineReferences":  false
 }

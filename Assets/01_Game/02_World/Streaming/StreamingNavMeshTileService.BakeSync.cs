@@ -170,6 +170,8 @@ namespace Zombera.World
             var sources = _navMeshSourceBuffer;
             sources.Clear();
 
+            (_worldGenerationBackend as WorldBuilderService)?.AppendTransitWalkNavSources(planarBounds, sources);
+
             var included = _includedTerrainBuffer;
             included.Clear();
             var skipInvalid = 0;

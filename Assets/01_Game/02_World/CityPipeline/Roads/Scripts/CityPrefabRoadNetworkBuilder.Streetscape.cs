@@ -111,10 +111,9 @@ namespace Zombera.World.Roads
         }
 
         /// <summary>
-        ///     Step 12: Place utility poles on the sidewalk strip in front of district
-        ///     lots (offset onto the footpath), skipping each building's painted
-        ///     driveway and front-door path, and string power wires between them.
-        ///     Requires buildings to be placed first (Step 11).
+        ///     Step 12: Place utility poles along the street edge, one side per street run,
+        ///     clear of driveways and front-door paths, and string power wires between them.
+        ///     Requires buildings to be placed first (Step 11) so the ground grid knows the driveways.
         /// </summary>
         [ContextMenu("Generate Power Lines")]
         public void GeneratePowerLines()
@@ -147,8 +146,7 @@ namespace Zombera.World.Roads
             var roads = _lastGeneratedRoadNetwork != null ? _lastGeneratedRoadNetwork.Roads : null;
 
             var count = CityPowerLinePlacer.PlaceForHub(
-                roadNetwork, areasRoot, roads, settings,
-                DistrictLotTerrainLayout, ResolveGroundHeight, EnsurePlacementGrid());
+                roadNetwork, roads, settings, ResolveGroundHeight, EnsurePlacementGrid());
 
             Debug.Log("[CityPrefabRoadNetworkBuilder] Placed utility poles=" + count + ".", this);
         }

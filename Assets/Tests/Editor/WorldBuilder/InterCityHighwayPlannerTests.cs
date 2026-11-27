@@ -293,6 +293,97 @@ namespace Zombera.Tests.Editor.WorldBuilder
             Assert.Less(Mathf.Abs(anchor.x), site.HalfWidthMeters);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OrganicHighways_ReachGeneratedStreetEndpoints(bool oblique)
+        {
+            var settings = ScriptableObject.CreateInstance<RoadNetworkSettings>();
+            var profile = ScriptableObject.CreateInstance<WorldGenerationProfile>();
+            try
+            {
+                settings.connectCitiesWithHighways = true;
+                settings.fallbackToStraightPathWhenPathfindingFails = true;
+                var profileSo = new SerializedObject(profile);
+                profileSo.FindProperty("roadNetworkSettings").objectReferenceValue = settings;
+                profileSo.ApplyModifiedPropertiesWithoutUndo();
+
+                const int regionSeed = 42;
+                var session = WorldMapSession.Create(WorldMapSizeTier.Small, seed: regionSeed, profileVersion: 1,
+                    originXZ: Vector2.zero, tilesPerSide: 12, tileSizeMeters: 1000f);
+                var cities = oblique ? BuildObliqueCities() : BuildCities(new Vector2(600f, 900f), new Vector2(2400f, 900f));
+                var template = new CityMathRoadLayout
+                {
+                    UseOrganicStreetLayout = true, generateArterialRing = false,
+                    blockSpacingMinMeters = 100f, blockSpacingMaxMeters = 150f
+                };
+                if (oblique)
+                {
+                    settings.localWidth = 10f;
+                    settings.highwayWidth = 12f;
+                    settings.spawnProceduralSidewalkMeshes = true;
+                    settings.proceduralSidewalkWidthMeters = 2f;
+                    settings.kerbWidthMeters = 0.4f;
+                }
+                var result = new InterCityHighwayPlanner().Plan(session, cities, profile, null, true, null, null, null,
+                    new InterCityHighwayAnchorSource(template, regionSeed));
+
+                Assert.That(result.RoutedMstEdgeCount, Is.EqualTo(1));
+                Assert.That(result.Network.Roads, Has.Count.EqualTo(3));
+                AssertOrganicHighwayLead(result.Network.Roads[1], cities[0], template, settings, regionSeed, 0, oblique);
+                AssertOrganicHighwayLead(result.Network.Roads[2], cities[1], template, settings, regionSeed, 1, oblique);
+            }
+            finally
+            {
+                Object.DestroyImmediate(settings);
+                Object.DestroyImmediate(profile);
+            }
+        }
+
+        private static List<WorldCitySite> BuildObliqueCities()
+        {
+            var cities = BuildCities(new Vector2(2200f, 2500f), new Vector2(7829.165f, 5750f));
+            foreach (var city in cities)
+            {
+                city.LayoutSeed = 42;
+                city.HalfWidthMeters = 2080f;
+                city.HalfDepthMeters = 2080f;
+            }
+            return cities;
+        }
+
+        private static void AssertOrganicHighwayLead(
+            RoadPolyline lead, WorldCitySite site, CityMathRoadLayout template,
+            RoadNetworkSettings settings, int regionSeed, int index, bool expectNeighborhoodTerminal)
+        {
+            var hub = new CityHubSite
+            {
+                centerXZ = site.CenterXZ,
+                halfWidthMeters = site.HalfWidthMeters,
+                halfDepthMeters = site.HalfDepthMeters,
+                layoutSeed = site.LayoutSeed
+            };
+            var layout = CityRegionSiteLayoutUtility.ApplySiteToLayout(template, hub);
+            var seed = CityRegionSiteLayoutUtility.ResolveSiteSeed(hub, regionSeed, index);
+            var streets = CityMathRoadLayoutGenerator.Generate(layout, settings, seed);
+            var terminal = lead.pointsXZ[0];
+            Assert.That(terminal, Is.EqualTo(site.HighwayEntryXZ));
+            var allRoads = new List<RoadPolyline>(streets.Roads);
+            Assert.That(allRoads.Exists(road => road.pointsXZ[0] == terminal || road.pointsXZ[^1] == terminal),
+                Is.True);
+            allRoads.Add(lead);
+            Assert.That(HighwayCityJoinBuilder.CollectJoins(allRoads), Is.Empty);
+
+            if (!expectNeighborhoodTerminal)
+                return;
+
+            foreach (var direction in new[] { Vector2.left, Vector2.right, Vector2.down, Vector2.up })
+            {
+                CityMathRoadLayoutGenerator.TryResolveOrganicHighwayAnchor(layout, layout.Resolve(seed),
+                    site.CenterXZ + direction, out var fixedEnd, out _);
+                Assert.That(terminal, Is.Not.EqualTo(fixedEnd));
+            }
+        }
+
         private static List<WorldCitySite> BuildCities(params Vector2[] centers)
         {
             var cities = new List<WorldCitySite>(centers.Length);

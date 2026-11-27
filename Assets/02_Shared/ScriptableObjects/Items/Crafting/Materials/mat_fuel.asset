@@ -46,6 +46,7 @@ MonoBehaviour:
   tags:
   - material
   - fuel
+  - campfire_fuel
   statBonuses: []
   slotOffsets: []
   muzzleLocalPosition: {x: 0, y: 0, z: 0}

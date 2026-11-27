@@ -120,7 +120,7 @@ param(
 
     # Declares this run lab-only: dsh's working directory, and the guard on -ProtectedRoot.
     [string] $LabRoot,
-    [string[]] $ProtectedRoot = @('Assets', 'ProjectSettings', 'Packages', 'scripts', 'tools', 'artifacts' | ForEach-Object { "A:\Zombera\$_" }),
+    [string[]] $ProtectedRoot = @('Assets', 'ProjectSettings', 'Packages', 'scripts', 'tools', 'artifacts' | ForEach-Object { $(if ($env:ORCH_LIVE_REPO_ROOT) { $env:ORCH_LIVE_REPO_ROOT } else { 'A:\Zombera' }) + '\' + $_ }),
 
     # Declares this run unguarded: no lab, no watcher, writes land wherever the run points.
     [switch] $Live,
@@ -379,7 +379,7 @@ function Start-Dsh {
     $psi.RedirectStandardError = $true
     $psi.EnvironmentVariables['DSH_PERMISSION_MODE'] = $PermissionMode
     # Agent temp lives on A:. dsh snapshots and child compiles filled C: through %TEMP%.
-    $agentTemp = 'A:\ZomberaTemp'
+    $agentTemp = $(if ($env:ORCH_AGENT_TEMP) { $env:ORCH_AGENT_TEMP } else { 'A:\ZomberaTemp' })
     [void][System.IO.Directory]::CreateDirectory($agentTemp)
     $psi.EnvironmentVariables['TEMP'] = $agentTemp
     $psi.EnvironmentVariables['TMP'] = $agentTemp

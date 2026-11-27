@@ -40,6 +40,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
             WriteBool(record.preserveWorldPath);
             WriteBool(record.curvedMarkers);
             WriteList(record.pointsXZ, WriteVector2);
+            // Preserve canonical hashes of existing roads with no surface classification.
+            if (record.isRegionalConnector || record.isDirtTrack)
+            {
+                WriteString("road-surface");
+                WriteBool(record.isRegionalConnector);
+                WriteBool(record.isDirtTrack);
+            }
         }
 
         private void WriteDistrict(DistrictState record)
@@ -133,6 +140,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
             WriteVector2(record.footprintMeters);
             WriteBool(record.discovered);
             WriteBool(record.depleted);
+            if (record.regionalAccessRoadId != 0 || record.regionalCondition != 0 ||
+                record.regionalStock != 0 || record.regionalLastTransitionHour != 0 ||
+                record.regionalUtilityOutages != 0 || !string.IsNullOrEmpty(record.regionalOwner) ||
+                !string.IsNullOrEmpty(record.regionalHazard))
+            {
+                WriteString("regional-site-state");
+                WriteInt32(record.regionalAccessRoadId);
+                WriteString(record.regionalOwner);
+                WriteInt32(record.regionalStock);
+                WriteInt32(record.regionalCondition);
+                WriteInt64(record.regionalLastTransitionHour);
+                WriteString(record.regionalHazard);
+                WriteInt32(record.regionalUtilityOutages);
+            }
         }
 
         private void WriteTerrainModification(TerrainModificationState record)

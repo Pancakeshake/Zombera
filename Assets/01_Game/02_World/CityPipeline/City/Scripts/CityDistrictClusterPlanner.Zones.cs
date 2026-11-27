@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.World.Roads;
 
 namespace Zombera.World.City
 {
@@ -334,7 +335,7 @@ namespace Zombera.World.City
         ///     the rest maximize distance from each other with an interior bias.
         /// </summary>
         private static void AssignCommercialSingletons(
-            List<BlockNode> nodes, Vector2 cityCenter, System.Random rng, int seed, int maxBlocks = -1)
+            List<BlockNode> nodes, Vector2 cityCenter, System.Random rng, int seed, int maxBlocks = -1, IReadOnlyList<RoadPolyline> streets = null)
         {
             if (maxBlocks == 0)
                 return;
@@ -360,10 +361,18 @@ namespace Zombera.World.City
             CommitCommercialBlock(candidates[0], placed);
 
             // Spread the remaining stores: interior blocks score best (they end
-            // up surrounded by residential), far from already-placed stores.
+            // up surrounded by residential), far from already-placed stores. The first share go to arterial blocks.
+            var onMain = HighStreetBlocks(candidates, streets);
+            var mainTarget = Mathf.CeilToInt(targetBlocks * HighStreetStoreShare);
             while (placed.Count < targetBlocks)
             {
-                var pick = PickSpreadCommercialCandidate(candidates, placed, span, seed, rng);
+                var pool = placed.Count < mainTarget && onMain.Count > 0 ? onMain : candidates;
+                var pick = PickSpreadCommercialCandidate(pool, placed, span, seed, rng);
+                if (pick == null && pool == onMain)
+                {
+                    onMain.Clear();
+                    continue;
+                }
                 if (pick == null)
                     break;
 

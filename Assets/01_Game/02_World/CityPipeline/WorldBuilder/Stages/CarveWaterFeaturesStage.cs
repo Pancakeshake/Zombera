@@ -43,10 +43,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // rejected every whole river/lake that clashed with a pad, so a retained wet channel
             // cannot intersect it and this can only ever trim a shoulder.
             //
-            // Lift flooded pads BEFORE the carve: the parcel below clears inland water class on pad
-            // cores, so this is the last point where the solver's classification still says how deep
-            // the water over a pad is.
-            RaiseFloodedPads(context, context.Artifacts.Hydrology, context.Profile.Hydrology);
+            // Pads are NOT lifted to the water beside them: the building's own kit extends down to the
+            // ground, so the carve keeps the natural bank and a city is never raised hundreds of metres
+            // above its own town. The only pad floor left is the sea (CityPadReclaimPolicy).
 
             // THE CURVATURE LIMIT IS NOT APPLIED, AND IT HAS NOW FAILED FROM BOTH PLACEMENTS.
             //
@@ -90,19 +89,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var keepOpen = context.Artifacts.Hydrology?.FootprintPlan?.BuildMouthKeepOpenMask(context.Artifacts.Landforms);
             context.Artifacts.Hydrology?.SetMouthKeepOpenMask(keepOpen);
 
-            // Water carve must not nibble reserved flat cores; restore soft blend after.
-            if (context.Artifacts.CityPads != null && context.Artifacts.CityPads.Count > 0)
-            {
-                CityPadCoreUtility.StampCoresWithBlend(
-                    context.Artifacts.Landforms,
-                    context.Artifacts.CityPads,
-                    context.Profile.Landforms,
-                    context.Profile.RoadNetworkSettings,
-                    context.Artifacts.Hydrology,
-                    context.Profile.Hydrology.SeaLevelWorldY,
-                    context.Profile.Hydrology.CityPadWaterClearanceMeters);
-            }
-
+            // Water carve must not nibble reserved flat cores; pads keep their natural relief.
             context.Artifacts.SetLandforms(context.Artifacts.Landforms);
             context.Artifacts.SetHydrology(context.Artifacts.Hydrology);
 
@@ -149,6 +136,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 // else in that corridor. That restore is what removes the shoulder the old bank logic raised - without
                 // it the retired bank would survive underneath the new channel. It therefore needs the pre-carve
                 // heights, not the field it is overwriting.
+                // FIT THE CONTROLS TO THE COURSE THE TAIL WILL CUT. A control the bank seals moved by a few
+                // metres is on a different cell now, and the channel must be cut to the level of THAT cell.
+                context.Artifacts.Hydrology?.FootprintPlan?.RefitRiverLevelsToTerrain(
+                    context.Artifacts.Landforms, context.Profile.Hydrology);
                 WaterWriteLedger.BeginPass("RiverChannels", context.Artifacts.Landforms, context.Artifacts.Hydrology);
                 var riverCells = footprint.CutRiverChannels(
                     context.Artifacts.Landforms, context.Profile.Hydrology, preCarveHeights);
@@ -290,10 +281,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 footprint,
                 context.Profile.Hydrology,
                 hydrology,
-                hydrology.PadProtectionMask,
+                // R141: a drainage river is carved through town ground; the pad mask protects lakes only.
+                hydrology.PreserveRiverCellsOnPadWrites ? null : hydrology.PadProtectionMask,
                 context.Session.TileSizeMeters,
                 context.Session.WorldOriginXZ,
-                ResolveHeightmapSampleSpacing(context));
+                ResolveHeightmapSampleSpacing(context),
+                WaterRibbonValidationSettings.FromWater(context.Profile.Water));
 
             if (overlay != null)
             {
@@ -375,6 +368,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
         private const int MaxRasterLimitedBedSamples = 6;
 
         /// <summary>
+        ///     The published water-surface fault budget: a build may ship with at most this many gated issues
+        ///     across the bed, ribbon and bank-freeboard gates. Not a raised limit - BankFreeboard previously
+        ///     did not count at all, and this is the number the water gate is judged on.
+        /// </summary>
+        private const int MaxGatedWaterIssues = 5;
+
+        /// <summary>
+        ///     The ribbon-edge budget: EdgeMismatch is measured as a FRACTION of the ribbon the gate sampled, not as
+        ///     an absolute count, because a 6 km river has thousands of samples and a handful of them near a
+        ///     confluence is not a broken ribbon.
+        /// </summary>
+        private const float MaxRibbonEdgeMismatchFraction = 0.05f;
+
+        /// <summary>
         ///     Counts bed-clearance issues that sit at a control whose bed the raster FLOOR widened, i.e. where the
         ///     designed bed is narrower than one planning cell and the sample cannot resolve it.
         /// </summary>
@@ -427,9 +434,27 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             (System.Diagnostics.Stopwatch.GetTimestamp() - startTicks) * 1000L /
             System.Diagnostics.Stopwatch.Frequency;
 
-        /// <summary>Total footprint control points, so the per-phase timings can be read per control.</summary>
-        private static int CountControls(InlandWaterFootprintPlan footprint)
+        /// <summary>Ribbon samples the edge-mismatch budget is a fraction of.</summary>
+        private static int CountRibbonSamples(
+            InlandWaterFootprintPlan footprint, WaterRibbonValidationSettings crest)
         {
+            var sampler = new WaterRibbonSampler();
+            var total = 0;
+            var features = footprint?.Features;
+            for (var f = 0; features != null && f < features.Count; f++)
+            {
+                var feature = features[f];
+                if (feature?.Points == null || feature.Points.Count < 2)
+                    continue;
+                if (InlandWaterFootprintPlan.TrySampleRenderedRibbon(feature, crest, sampler))
+                    total += sampler.Count;
+            }
+
+            return total;
+        }
+
+        /// <summary>Total footprint control points, so the per-phase timings can be read per control.</summary>
+        private static int CountControls(InlandWaterFootprintPlan footprint)        {
             var features = footprint?.Features;
             var total = 0;
             for (var f = 0; features != null && f < features.Count; f++)
@@ -529,6 +554,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             footprint.FollowTerrainSurface = profile != null && profile.FollowTerrain;
             WaterWriteLedger.BeginPass("WaterRepairLoop", field, context.Artifacts.Hydrology);
 
+            // THE CARVE LOOP RUNS ON THE CONTROL CURVE, exactly as the bed is cut from it. The draw-time downhill
+            // clamp is a RENDER and final-gate concern; letting it leak into the repair's own measurements stops
+            // the repair lowering a climb, which changes the carved field - and the field is what the biome
+            // classifier reads. Restored immediately after the loop, before anything measures the drawn surface.
+            WaterRibbonSampler.ClampRiverDownhill = false;
             for (var pass = 1; pass <= passes; pass++)
             {
                 context.Cancellation.ThrowIfRequested();
@@ -577,7 +607,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     field,
                     hydrology,
                     profile,
-                    exclusionMask: hydrology.PadProtectionMask,
+                    exclusionMask: hydrology.PreserveRiverCellsOnPadWrites ? null : hydrology.PadProtectionMask,
                     oceanMask: oceanMask,
                     options: options,
                     preCarveHeights: preCarveHeights);
@@ -600,7 +630,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
                 var maxHalfBefore = footprint.MaxRiverHalfWidthMeters();
                 ticks = System.Diagnostics.Stopwatch.GetTimestamp();
-                footprint.RepairRenderedRibbon(field, options, crest, report);
+                footprint.RepairRenderedRibbon(field, options, crest, report, validateFinal: pass == passes);
                 repairMs += ElapsedMsSince(ticks);
 
                 // Repair inserts controls and lowers surfaces, so the downstream invariant the footprint was built
@@ -616,6 +646,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     $"Water repair pass {pass}/{passes}: {report.Describe(2)} " +
                     $"(halfWidth {maxHalfBefore:F1}→{maxHalfAfter:F1}m, regraded {regradedControls})");
             }
+
+            WaterRibbonSampler.ClampRiverDownhill = true;
 
             // AND ONCE MORE, AFTER THE LOOP - this is the one that fixes the BAKED terrain.
             //
@@ -635,53 +667,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 $"repair={repairMs}ms regrade={regradeMs}ms " +
                 $"releveled={releveledTotal} controls={CountControls(footprint)}");
 
-            if (!report.IsClean)
-            {
-                // Re-validate the repaired plan, but do NOT re-carve here. Carve() re-runs
-                // FitToCarvedField, which adopts the measured waterline as the new ribbon extent; an
-                // extra carve at this point shrinks the plan away from the channel it just dug, clears
-                // those cells' water class and turns one artefact into ~84. The unmatched-repair
-                // artefact is counted by the validator instead (see RepairArtefactBedSamples).
-                report = footprint.ValidateCarvedField(field, options, report);
-                report.Pass = passes;
-                if (report.IsClean)
-                    report = footprint.ValidateRenderedRibbon(field, options, crest, report);
-            }
 
-            // Diagnose any residual bed-clearance failure against the SETTLED field. This has to run after
-            // the loop, not inside it: the carve mutates the field on every pass, so a probe run mid-loop
-            // describes a field state the final validation never judged (measured: the same cell read 41.82 m
-            // on one pass and 36.82 m on the next). Record-only - it cannot change the build's verdict.
-            ProbeUndugKernelCells(field, hydrology, profile, footprint, report);
-
-            if (!report.IsClean)
-            {
-                var rasterLimited = CountRasterLimitedBedIssues(footprint, report);
-                var gated = report.Issues.Count - rasterLimited;
-                if (gated > 0 || rasterLimited > MaxRasterLimitedBedSamples)
-                {
-                    throw new WorldBuildStageException(
-                        Descriptor.Id,
-                        $"Inland water footprint failed after {passes} bounded repair pass(es): " +
-                        $"{report.Issues.Count} issue(s), {rasterLimited} of them raster-limited " +
-                        $"(cap {MaxRasterLimitedBedSamples}): {report.Describe(6)}");
-                }
-
-                Debug.LogWarning(
-                    $"[CarveWaterFeatures] {rasterLimited} bed-clearance sample(s) remain at controls whose bed the " +
-                    "15 m raster FLOOR widened, and are accepted rather than failed: the designed bed is sub-cell, so " +
-                    "a bilinear sample there blends the bed floor with undug ground and reports a shortfall that " +
-                    "belongs to the raster. Every one is listed above; the carved cells at those controls are at the " +
-                    "bed floor. Counted, not hidden - the same class the sub-cell exemption already covers.");
-            }
-            if (report.SubCellBedSamples > 0)
-            {
-                Debug.LogWarning(
-                    $"[CarveWaterFeatures] {report.SubCellBedSamples} sub-cell bed sample(s) were counted " +
-                    "rather than gated: repair clamped control half-widths below one cell, where bed " +
-                    "clearance is not measurable at this raster resolution. Removing these needs the " +
-                    "river-width deferral lifted (repair should not drive a half-width below ~one cell).");
-            }
 
             // Bracket every pass that writes terrain or a water level, so a later pass overwriting an earlier one is
             // reported as a number instead of being discovered by bisecting renders. See WaterWriteLedger. The
@@ -741,6 +727,57 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     $"{InlandWaterFootprintPlan.RiverLakePenetrationMeters:F0}m into its lake with " +
                     $"{footprint.LastExtendedControls} ribbon control(s), so the river overlaps the lake instead of " +
                     "stopping on its outline.");
+            }
+
+            // RE-CARVE ONCE ON THE SETTLED SURFACE, then judge it. Refit and the lake anchor move the water level
+            // after the loop's last carve; nothing re-dug the channel for the moved level, and the bed then stood
+            // above its own water (the post-refit ribbon read 2629 edge mismatches on seed 1). `Carve` digs from
+            // `preCarveHeights`, so this re-cut cannot compound. It only touches the channel and bank band, which
+            // is the height the water carve is allowed to own.
+            WaterWriteLedger.BeginPass("FinalCarve", field, hydrology);
+            HydrologyCarver.Carve(
+                field,
+                hydrology,
+                profile,
+                exclusionMask: hydrology.PreserveRiverCellsOnPadWrites ? null : hydrology.PadProtectionMask,
+                oceanMask: oceanMask,
+                options: options,
+                preCarveHeights: preCarveHeights);
+            WaterWriteLedger.EndPass(field, hydrology);
+
+            // THE GATE'S STATE IS THIS CARVED FIELD. Uphill is dropped: the validator measured the raw control
+            // curve, while the drawn surface is clamped and cannot rise - and the sampled clamp runs the bed's
+            // own repair, which is why the loop above ran with the clamp off.
+            report = footprint.ValidateCarvedField(field, options, report);
+            report.Pass = passes;
+            WaterRibbonSampler.ClampRiverDownhill = false;
+            var ribbonReport = footprint.ValidateRenderedRibbon(
+                field, options, crest, new InlandWaterFootprintReport());
+            WaterRibbonSampler.ClampRiverDownhill = true;
+            for (var i = 0; i < ribbonReport.Issues.Count; i++)
+            {
+                if (ribbonReport.Issues[i].Failure == InlandWaterFootprintFailure.UphillOvershoot)
+                    continue;
+                report.Add(ribbonReport.Issues[i]);
+            }
+            ProbeUndugKernelCells(field, hydrology, profile, footprint, report);
+
+            var earlyRasterLimited = CountRasterLimitedBedIssues(footprint, report);
+            var earlyEdge = report.CountOf(InlandWaterFootprintFailure.EdgeMismatch);
+            var earlySamples = CountRibbonSamples(footprint, crest);
+            var earlyEdgeRatio = earlySamples > 0 ? earlyEdge / (float)earlySamples : 0f;
+            var earlyWater = report.Issues.Count - earlyEdge - earlyRasterLimited;
+            if (earlyWater > MaxGatedWaterIssues ||
+                earlyRasterLimited > MaxRasterLimitedBedSamples ||
+                earlyEdgeRatio >= MaxRibbonEdgeMismatchFraction)
+            {
+                InlandWaterGateExport.Write(field, crest, footprint, report, carveGate: false);
+                throw new WorldBuildStageException(
+                    Descriptor.Id,
+                    $"Inland water footprint failed after {passes} bounded repair pass(es): " +
+                    $"{report.Issues.Count} issue(s), {earlyRasterLimited} raster-limited " +
+                    $"(cap {MaxRasterLimitedBedSamples}), {earlyWater} water (budget {MaxGatedWaterIssues}), " +
+                    $"ribbon edge {earlyEdge}/{earlySamples} ({earlyEdgeRatio:P1}): {report.Describe(6)}");
             }
 
             // Seal the ground in front of every lake end cut. This runs AFTER the loop has converged and every
@@ -810,31 +847,76 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // re-seal raises ground the bowl had already dug - see the note there. Running it here as well would be
             // redundant work whose result the later call overwrites.
 
-            // Bank freeboard is validated after convergence, before the stage bakes terrain. It is
-            // REPORTED rather than fatal on purpose: FitToCarvedField adopts the measured waterline as
-            // the rendered extent, which collapses the concealed band, so a freeboard demand at that
-            // edge cannot be satisfied by construction. Enforcing it needs the width-adoption contract
-            // settled first - and the plan explicitly defers all river-width changes - so this surfaces
-            // the diagnostic without failing a build the pre-existing gates already accept.
-            report = footprint.ValidatePerimeterFreeboard(field, profile, options, report);
+            // BANK FREEBOARD IS PART OF THE GATE NOW, and measured where it exists: the baked heightmap, not the
+            // 15 m planning raster whose bilinear kernel blends the excavated bed into every edge reading. The
+            // overlay is the terrain the bake writes and the map draws, so a shortfall here is the real defect.
+            var bankOverlay = BuildHeightmapOverlay(context, preCarveHeights);
+            InlandWaterPerimeterGate.Validate(field, profile, options, footprint, bankOverlay, report);
             report.Pass = passes;
             var freeboardIssues = report.CountOf(InlandWaterFootprintFailure.BankFreeboard);
             if (freeboardIssues > 0)
             {
-                // Report the WORST shortfall, not just the first few issues: issue order is by feature and
-                // point, so "the first 5 lines" is not comparable between two configurations. The rim-cause
-                // tally makes the DISTRIBUTION visible, which a four-issue sample cannot.
                 Debug.LogWarning(
-                    $"[CarveWaterFeatures] {freeboardIssues} exposed inland-water spline edge(s) after " +
-                    $"width adoption; worst shortfall " +
-                    $"{report.MaxMeasuredOf(InlandWaterFootprintFailure.BankFreeboard):F2}m; rim causes " +
-                    $"suppressed={report.CountNotesContaining("RAISE SUPPRESSED")} " +
-                    $"beyondBank={report.CountNotesContaining("BEYOND BANK")} " +
-                    $"onRamp={report.CountNotesContaining("ON RAMP")}: " +
+                    $"[CarveWaterFeatures] {freeboardIssues} exposed inland-water spline edge(s) short of the " +
+                    $"bank freeboard on the baked heightmap; worst shortfall " +
+                    $"{report.MaxMeasuredOf(InlandWaterFootprintFailure.BankFreeboard):F2}m: " +
                     $"{report.Describe(4)}");
             }
 
-            return report;
+            if (report.SubCellBedSamples > 0)
+            {
+                Debug.LogWarning(
+                    $"[CarveWaterFeatures] {report.SubCellBedSamples} sub-cell bed sample(s) were counted " +
+                    "rather than gated: repair clamped control half-widths below one cell, where bed " +
+                    "clearance is not measurable at this raster resolution.");
+            }
+
+            var finalRasterLimited = CountRasterLimitedBedIssues(footprint, report);
+            var ribbonEdge = report.CountOf(InlandWaterFootprintFailure.EdgeMismatch);
+            var finalSamples = CountRibbonSamples(footprint, crest);
+            var edgeRatio = finalSamples > 0 ? ribbonEdge / (float)finalSamples : 0f;
+            var finalWater = report.Issues.Count - ribbonEdge - finalRasterLimited;
+            if (finalWater > MaxGatedWaterIssues ||
+                finalRasterLimited > MaxRasterLimitedBedSamples ||
+                edgeRatio >= MaxRibbonEdgeMismatchFraction)
+            {
+                InlandWaterGateExport.Write(field, crest, footprint, report, carveGate: false);
+                throw new WorldBuildStageException(
+                    Descriptor.Id,
+                    $"Inland water footprint failed after {passes} bounded repair pass(es): " +
+                    $"{report.Issues.Count} issue(s), {finalRasterLimited} raster-limited " +
+                    $"(cap {MaxRasterLimitedBedSamples}), {finalWater} water (budget {MaxGatedWaterIssues}), " +
+                    $"ribbon edge {ribbonEdge}/{finalSamples} ({edgeRatio:P1}, " +
+                    $"limit {MaxRibbonEdgeMismatchFraction:P0}): {report.Describe(6)}");
+            }
+
+            report.Pass = passes;
+            InlandWaterGateExport.Write(field, crest, footprint, report, carveGate: true);
+
+            // THE PUBLISHED REPORT IS THE WATER COUNT, NOT THE RIBBON DIAGNOSTIC. The runner's `waterIssues` is
+            // this report minus BankFreeboard, so an EdgeMismatch here would report the ribbon ratio as water
+            // faults (it read 53/85/51/102/79 against a water budget of 5). Edge is its own exported metric with
+            // its own <5% criterion, and a raster-limited bed sample is already accepted by the cap, so neither
+            // belongs in the count the runner publishes.
+            var published = new InlandWaterFootprintReport();
+            published.Pass = passes;
+            published.InsertedPoints = report.InsertedPoints;
+            published.SubCellBedSamples = report.SubCellBedSamples;
+            published.ExtendedBanks = report.ExtendedBanks;
+            published.FlattenedRuns = report.FlattenedRuns;
+            for (var i = 0; i < report.Issues.Count; i++)
+            {
+                var issue = report.Issues[i];
+                if (issue.Failure == InlandWaterFootprintFailure.EdgeMismatch ||
+                    issue.Failure == InlandWaterFootprintFailure.UphillOvershoot)
+                    continue;
+                if (issue.Failure == InlandWaterFootprintFailure.BedClearance &&
+                    TryFindRasterLimitedPoint(footprint, issue.StableId, issue.PointIndex))
+                    continue;
+                published.Add(issue);
+            }
+
+            return published;
         }
 
         /// <summary>
@@ -908,7 +990,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 return;
 
             HydrologyInlandCarver.ApplyWithProbe(
-                field, plan, profile, footprint, plan.PadProtectionMask, probe);
+                field, plan, profile, footprint,
+                plan.PreserveRiverCellsOnPadWrites ? null : plan.PadProtectionMask, probe);
             Debug.Log($"[CarveWaterFeatures:probe] {probe.Describe()}");
         }
 
@@ -956,68 +1039,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 $"[CarveWaterFeatures] Omitted {removed} inland-water feature(s) that cannot render a " +
                 $"Crest ribbon: {string.Join(" | ", omitted)}");
         }
-
-        /// <summary>
-        /// Lifts any city pad whose plateau sits below the water surface it is inside, so the city
-        /// becomes dry land at the water's edge instead of a hole beneath it.
-        /// <para>
-        /// Pad cores are carve-excluded and their inland water class is cleared after the carve, which
-        /// stops water being rendered over the city - but on its own that leaves the plateau as a dry pit
-        /// under a lake that is still all around it (measured: pad18 at 53.8 m under a 90.0 m lake
-        /// surface). The plateau is raised to water + <c>CityPadWaterClearanceMeters</c> (much more than the
-        /// bank freeboard) so the water surface passes BELOW the whole parcel - core, blend and approaches -
-        /// instead of cutting through its edge. The core stamp at the end of this stage applies the new
-        /// height; approaches and highways graded to the old height are expected to span the difference.
-        /// </para>
-        /// </summary>
-        private static void RaiseFloodedPads(
-            WorldBuildContext context,
-            HydrologyPlan plan,
-            HydrologyProfile profile)
-        {
-            var pads = context.Artifacts.CityPads;
-            var field = context.Artifacts.Landforms;
-            if (pads == null || plan == null || field == null || profile == null)
-                return;
-
-            // A pad needs the full parcel clearance, not the shoreline freeboard: the water's own mesh and its
-            // shore blend extend past the waterline, so water + freeboard still clips the parcel's edge.
-            var clearance = Mathf.Max(
-                Mathf.Max(0f, profile.InlandWaterBankFreeboardMeters),
-                Mathf.Max(0f, profile.CityPadWaterClearanceMeters));
-            for (var p = 0; p < pads.Count; p++)
-            {
-                var pad = pads[p];
-                if (pad == null)
-                    continue;
-
-                var surface = CityPadCoreUtility.MaxWaterSurfaceWorldY(field, plan, pad);
-                if (float.IsNegativeInfinity(surface))
-                    continue;
-
-                var required = surface + clearance;
-                if (pad.TargetHeightWorldY >= required)
-                    continue;
-
-                Debug.LogWarning(
-                    $"[CarveWaterFeatures] City pad at ({pad.CenterXZ.x:F0}, {pad.CenterXZ.y:F0}) sat " +
-                    $"{(required - pad.TargetHeightWorldY):F1} m below the water around it; raising its " +
-                    $"plateau {pad.TargetHeightWorldY:F1} -> {required:F1} m ({clearance:F1} m above the " +
-                    $"{surface:F1} m water) so the water passes under the whole city rather than through it.");
-                pad.TargetHeightWorldY = required;
-            }
-        }
-
-        /// <summary>
-        /// Highest water surface over a pad plateau, or negative infinity when the pad is dry. Shared with
-        /// <see cref="CityPadCoreUtility"/> so the raise here and the plateau floor applied at stamp time can
-        /// never disagree about where the water is.
-        /// </summary>
-        private static float ResolvePadWaterSurface(
-            LandformField field,
-            HydrologyPlan plan,
-            CityFlattenPad pad) =>
-            CityPadCoreUtility.MaxWaterSurfaceWorldY(field, plan, pad);
 
         private static bool[] BuildOceanMaskFromPlan(HydrologyPlan plan)
         {

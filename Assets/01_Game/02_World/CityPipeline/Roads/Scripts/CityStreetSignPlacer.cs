@@ -78,75 +78,26 @@ namespace Zombera.World.Roads
             Clear(networkRoot);
             var container = GetOrCreateContainer(networkRoot);
 
-            var sidewalk = roadSettings != null
-                ? roadSettings.proceduralSidewalkWidthMeters
-                : 1.5f;
-            var kerb = roadSettings != null ? Mathf.Max(0f, roadSettings.kerbWidthMeters) : 0f;
             var placed = 0;
             var nameIndex = 0;
-            for (var j = 0; j < junctions.Count; j++)
+            foreach (var plan in JunctionPropPlanner.Plan(
+                         junctions, roads, roadSettings, placementGrid, isSignal: false))
             {
-                if (!JunctionApproachUtility.TryGetArms(
-                        junctions[j], roads, roadSettings, out var approaches, out var arms))
-                    continue;
+                var pos = new Vector3(plan.Position.x, 0f, plan.Position.y);
+                pos.y = resolveHeight(new Vector2(pos.x, pos.z));
+                // Cardinal snap is part of the pose helper, so the sign keeps its existing rotation.
+                var cardinal = Quaternion.Euler(0f, plan.YawDeg, 0f);
+                var label = CityStreetNameUtility.ResolveRoadDisplayNameAtPoint(pos, roads, layout);
 
-                for (var i = 0; i < approaches.Length; i++)
-                {
-                    // Same gate as the traffic signals: no prop on the highway arm, and none on the city
-                    // arms of a joined junction unless HighwayMouthCityArmProps opts back in.
-                    if (!JunctionApproachUtility.ShouldPlaceProps(approaches[i]))
-                        continue;
-
-                    var crossHalf = JunctionPropPose.ResolveCrossHalfWidth(
-                        arms, i, roads, approaches[i].RoadHalfWidth);
-                    placed += TryPlaceProceduralSign(
-                        container, approaches[i], crossHalf, kerb, sidewalk,
-                        resolveHeight, roads, layout, ref nameIndex, placementGrid);
-                }
+                var instance = UnityEngine.Object.Instantiate(
+                    CityPlacerPrefabResolver.StreetSign, pos, cardinal, container);
+                instance.name = "StreetSign_" + nameIndex++;
+                ApplyLabel(instance, label);
+                CityGeneratedUndo.RegisterChild(instance, "Place Street Sign");
+                placed++;
             }
 
             return placed;
-        }
-
-        private static int TryPlaceProceduralSign(
-            Transform parent,
-            JunctionApproach approach,
-            float crossHalfWidth,
-            float kerbWidth,
-            float sidewalkWidth,
-            Func<Vector2, float> resolveHeight,
-            IReadOnlyList<RoadPolyline> roads,
-            CityMathRoadLayout layout,
-            ref int nameIndex,
-            StreetPlacementGrid placementGrid = null)
-        {
-            var pose = JunctionPropPose.Compute(
-                approach, crossHalfWidth, kerbWidth, sidewalkWidth, isSignal: false);
-
-            // Cell query: the sign's FOOT is tested on the single centre cell, like a lamp.
-            // A 0.5 m disc also reads the lot cell behind the footpath; the sign stands on the
-            // 2 m footpath, and the junction flag is not a reason to delete a corner sign.
-            if (!StreetPlacementRules.AllowsCellExact(placementGrid, pose.Position,
-                    StreetLayer.Sidewalk, StreetPlacementRules.SignalBlockedFlags))
-                return 0;
-            if (!StreetPlacementRules.Reserve(placementGrid, pose.Position,
-                    StreetPlacementRules.SignalRadiusMeters))
-                return 0;
-
-            var pos = new Vector3(pose.Position.x, 0f, pose.Position.y);
-            pos.y = resolveHeight(new Vector2(pos.x, pos.z));
-
-            // Cardinal snap is part of the pose helper, so the sign keeps its existing rotation.
-            var cardinal = Quaternion.Euler(0f, pose.YawDeg, 0f);
-            var label = CityStreetNameUtility.ResolveRoadDisplayNameAtPoint(
-                pos, roads, layout);
-
-            var instance = UnityEngine.Object.Instantiate(
-                CityPlacerPrefabResolver.StreetSign, pos, cardinal, parent);
-            instance.name = "StreetSign_" + nameIndex++;
-            ApplyLabel(instance, label);
-            CityGeneratedUndo.RegisterChild(instance, "Place Street Sign");
-            return 1;
         }
 
         public static void Clear(Transform networkRoot)

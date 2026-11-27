@@ -108,6 +108,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: c5c7f5895c98d0c448a4e24dea64d376, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8898362664906342275}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: c5c7f5895c98d0c448a4e24dea64d376, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 4401643184617644801}
   m_SourcePrefab: {fileID: 100100000, guid: c5c7f5895c98d0c448a4e24dea64d376, type: 3}
 --- !u!1 &6426607258018560105 stripped
 GameObject:
@@ -246,7 +249,6 @@ MonoBehaviour:
   sightCheckEyeHeight: 1.4
   attackCooldownSeconds: 2
   gateAttacksOnAnimation: 1
-  attackStateNameFilter: Attack
 --- !u!114 &6051765247471458493
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -633,8 +635,24 @@ MonoBehaviour:
   baseLocomotionClip: {fileID: 7400000, guid: 67e8ba16bfa20454ab4ae4fa4ad366dd, type: 2}
   baseAttackClip: {fileID: 7400000, guid: 0a50912f68f506841857b25cc0f4c12f, type: 2}
   altAttackClip: {fileID: 7400000, guid: 254ed2fd337d1f043840934482a0b318, type: 2}
-  altAttackChance: 0.8
   baseDodgeClip: {fileID: -3840084151542393336, guid: c2728d5c3efed8242afc6bacd6d4f077, type: 3}
   baseHitClip: {fileID: 7400000, guid: 3963cb426f10a074f99964f593231a81, type: 2}
   baseDeathClip: {fileID: 7400000, guid: 8e8f1e2832882c346bd644363c163d73, type: 2}
   baseDeathClipSecondary: {fileID: 7400000, guid: 85ea3d9681a786f4cb5556523f43e6fb, type: 2}
+--- !u!114 &4401643184617644801
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6426607258018560105}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c0f461c720db7440ba8bcafb542f7fb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Combat.CombatSwingAnimator
+  unit: {fileID: 0}
+  animator: {fileID: 0}
+  crossFadeSeconds: 0.04
+  maxWindupDistance: 1.6
+  subscribeToWindupEvents: 0

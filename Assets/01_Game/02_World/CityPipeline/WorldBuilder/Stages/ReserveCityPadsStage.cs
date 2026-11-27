@@ -103,17 +103,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                     : 64f,
                 _pads);
 
-            var seaLevel = context.Profile.Hydrology != null
-                ? context.Profile.Hydrology.SeaLevelWorldY
-                : 0f;
-            CityPadCoreUtility.StampCoresWithBlend(
-                context.Artifacts.Landforms,
-                _pads,
-                context.Profile.Landforms,
-                context.Profile.RoadNetworkSettings,
-                hydrology: context.Artifacts.Hydrology,
-                seaLevel);
-
+            PartialCityGrading.ConfigureAndBlend(context.Artifacts.Landforms, plan.CitySites, _pads,
+                context.Profile.RoadNetworkSettings, context.Artifacts.Hydrology,
+                context.Profile.Landforms?.CityPadHeightCut ?? false);
             var padSync = CityPadSiteSync.SyncSitePadHeights(plan, _pads);
             context.Artifacts.SetCityPads(new List<CityFlattenPad>(_pads));
             context.Artifacts.SetLandforms(context.Artifacts.Landforms);

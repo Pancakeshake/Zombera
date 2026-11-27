@@ -30,6 +30,17 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 ApplyMouthOnlyHoles(snapped[i], settings);
         }
 
+        public static void ApplyRailMouthHoles(
+            IReadOnlyList<MountainTunnel> tunnels,
+            RoadNetworkSettings settings)
+        {
+            if (tunnels == null || tunnels.Count == 0 || settings == null || !settings.tunnelEnterable)
+                return;
+
+            for (var i = 0; i < tunnels.Count; i++)
+                ApplyMouthOnlyHoles(tunnels[i], settings);
+        }
+
         public static void ClearHolesOnScopedTerrains(IReadOnlyList<WorldTileCoord> tiles, WorldTileCatalog catalog)
         {
             if (tiles == null || catalog == null)

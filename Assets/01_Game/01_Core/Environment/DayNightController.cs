@@ -1,6 +1,7 @@
 #region
 
 using System;
+using System.Globalization;
 using System.Linq;
 using UnityEngine;
 using Zombera.Core;
@@ -74,6 +75,14 @@ namespace Zombera.Environment
 
         private float _giTimer;
         private int _lastWholeHour = -1;
+
+        // Double absolute hours; CurrentHour is only the float view published to gameplay.
+        private double _absoluteHours;
+
+        // A save restore (or the debug menu) calls SetDayNumber / SetHour. Once it has, the launch argument
+        // must not override that field, whether the restore ran before or after Start.
+        private bool _daySetExternally;
+        private bool _hourSetExternally;
         private DayNightRenderContext _renderContext;
         private TimeSystem _timeSystem;
         private readonly DayNightEnviroBridge _enviroBridge = new();
@@ -126,12 +135,56 @@ namespace Zombera.Environment
             _timeSystem = FindFirstObjectByType<TimeSystem>();
             if (sun == null) sun = FindDirectionalLightInScene();
 
-            CurrentHour = startingHour;
+            if (!_hourSetExternally) CurrentHour = startingHour;
+            ApplyCommandLineStart();
+            _absoluteHours = DayNightClockLogic.ToAbsoluteHours(CurrentHour, DayNumber);
             CurrentPhase = GetPhase(CurrentHour);
 
             if (TryStartEnviro()) return;
 
             ApplyAll(NormalizedTime, true);
+        }
+
+        /// <summary>
+        ///     Applies <c>-worldStartDay</c> / <c>-worldStartHour</c> to a fresh world session, once, before the
+        ///     first frame gameplay can read the clock from.
+        /// </summary>
+        /// <remarks>
+        ///     A LOADED SAVE WINS. The save provider restores the clock through <see cref="SetDayNumber" /> /
+        ///     <see cref="SetHour" />, which mark the field as externally set. In the normal order the restore
+        ///     runs after Start and simply overwrites the launch start; if a restore ever ran before Start, the
+        ///     launch value is skipped for that field instead of clobbering it.
+        /// </remarks>
+        private void ApplyCommandLineStart()
+        {
+            var parsed = DayNightStartCommandLine.Parse(System.Environment.GetCommandLineArgs());
+
+            if (parsed.Warning != null)
+                Debug.LogWarning("[DayNightController] command-line start ignored: " + parsed.Warning);
+
+            if (!parsed.HasAnyOverride) return;
+
+            var applied = false;
+
+            if (parsed.HasDay && !_daySetExternally)
+            {
+                DayNumber = parsed.Day;
+                applied = true;
+            }
+
+            if (parsed.HasHour && !_hourSetExternally)
+            {
+                CurrentHour = DayNightClockLogic.NormalizeHour(parsed.Hour);
+                applied = true;
+            }
+
+            if (!applied) return;
+
+            Debug.Log(
+                "[DayNightController] Command line start: day " + DayNumber + " hour " +
+                CurrentHour.ToString("0.###", CultureInfo.InvariantCulture));
+
+            GameEnvironment.PublishClockJump(CurrentHour, DayNumber);
         }
 
         private void Update()
@@ -150,7 +203,8 @@ namespace Zombera.Environment
             }
 
             var scale = IsPaused() ? 0f : (_timeSystem != null ? _timeSystem.CurrentTimeScale : 1f);
-            var next = DayNightClockLogic.Advance(CurrentHour, DayNumber, Time.unscaledDeltaTime, scale, realSecondsPerGameDay);
+            var next = DayNightClockLogic.Advance(_absoluteHours, Time.unscaledDeltaTime, scale, realSecondsPerGameDay);
+            _absoluteHours = next.AbsoluteHours;
             CurrentHour = next.Hour;
             DayNumber = next.DayNumber;
             GameEnvironment.PublishClock(CurrentHour, DayNumber, next.DeltaGameHours);
@@ -237,7 +291,9 @@ namespace Zombera.Environment
 
         public void SetHour(float hour)
         {
+            _hourSetExternally = true;
             CurrentHour = DayNightClockLogic.NormalizeHour(hour);
+            _absoluteHours = DayNightClockLogic.ToAbsoluteHours(CurrentHour, DayNumber);
             GameEnvironment.PublishClockJump(CurrentHour, DayNumber);
 
             if (TrySyncEnviroForced())
@@ -251,7 +307,9 @@ namespace Zombera.Environment
 
         public void SetDayNumber(int dayNumber)
         {
+            _daySetExternally = true;
             DayNumber = Mathf.Max(1, dayNumber);
+            _absoluteHours = DayNightClockLogic.ToAbsoluteHours(CurrentHour, DayNumber);
             GameEnvironment.PublishClockJump(CurrentHour, DayNumber);
             TrySyncEnviroForced();
         }

@@ -19,8 +19,9 @@ namespace Zombera.World.Traffic
                 if (!_carsById.TryGetValue(car.Id, out var agent)) continue;
 
                 CacheCarSnapshotState(car, agent);
-                agent.Position = car.Position;
-                agent.Tangent = car.Tangent;
+                _simulation.GetPresentationPose(car, out var position, out var tangent);
+                agent.Position = position;
+                agent.Tangent = tangent;
                 ApplyHeightAndTransform(agent, deltaTime);
                 if (agent.Visual != null) agent.Visual.ApplySpin(car.Kinematics.Speed, deltaTime);
                 if (!skipVisualGate) ApplyCarVisualGate(agent, gate);

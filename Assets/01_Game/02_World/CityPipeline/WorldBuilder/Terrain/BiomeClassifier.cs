@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -72,6 +74,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // Contour-keyed shore: distance from the real ocean, not from the map edge.
                 OceanDistance = oceanDistance,
                 UseRegionAllocation = landformProfile == null || landformProfile.UseBiomeRegionAllocation,
+                BiomeSeed = args.BiomeSeed,
                 InvTempScale = 1f / TempNoiseScale,
                 InvMoistScale = 1f / MoistNoiseScale,
                 NoiseOctaves = args.FastClassify ? 2 : 3
@@ -99,8 +102,106 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             ResolveShoreHosts(ctx);
+            ExportAlpineBands(ctx);
             return field;
         }
+
+        /// <summary>Sampling stride of the exported alpine bands, in classification cells.</summary>
+        private const int AlpineExportStride = 1;
+
+        /// <summary>
+        /// Publishes the height/slope rock and snow bands for the offline map and its gate. The
+        /// offline map has no snow surface layer of its own, so without this the alpine band was
+        /// invisible there; inside Unity the env var is absent and this is a no-op.
+        /// </summary>
+        private static void ExportAlpineBands(ClassifyLoopContext ctx)
+        {
+            if (!WorldFeatureExport.Enabled || ctx.Landforms == null)
+                return;
+
+            var field = ctx.Field;
+            var stride = AlpineExportStride;
+            var gridWidth = (field.Width + stride - 1) / stride;
+            var gridHeight = (field.Height + stride - 1) / stride;
+            var snow = new byte[gridWidth * gridHeight];
+            var rock = new byte[gridWidth * gridHeight];
+            var snowCells = 0;
+            var rockCells = 0;
+            var cellSize = ctx.Landforms.CellSize;
+            var noise = new DeterministicNoise2D(unchecked(ctx.BiomeSeed ^ 0x51F0A7));
+            var noiseScale = cellSize / BiomeOrganicSettings.SnowNoiseWavelengthMeters;
+
+            for (var z = 0; z < field.Height; z += stride)
+            {
+                for (var x = 0; x < field.Width; x += stride)
+                {
+                    ctx.Landforms.TryGetHeight(x, z, out var elevation);
+                    var slope = LandformFieldSampling.EstimateSlopeDegrees(ctx.Landforms, x, z);
+                    var northness = SlopeNorthness(ctx.Landforms, x, z, cellSize);
+                    var jitter = noise.Fbm(x * noiseScale, z * noiseScale, 3);
+                    BiomeAlpineBands.Evaluate(
+                        elevation - ctx.SeaLevel, slope, northness, jitter,
+                        out var snowWeight, out var rockWeight);
+                    if (IsWater(ctx.Hydrology, z * field.Width + x))
+                        snowWeight = 0f;
+
+                    var index = z / stride * gridWidth + x / stride;
+                    snow[index] = ToByte(snowWeight);
+                    rock[index] = ToByte(rockWeight);
+                    if (snow[index] > 0)
+                        snowCells++;
+                    if (rock[index] > 0)
+                        rockCells++;
+                }
+            }
+
+            var stepMeters = cellSize * stride;
+            var json = new StringBuilder(gridWidth * gridHeight * 3);
+            json.Append("{\"width\":").Append(field.Width)
+                .Append(",\"height\":").Append(field.Height)
+                .Append(",\"stride\":").Append(stride)
+                .Append(",\"gridWidth\":").Append(gridWidth)
+                .Append(",\"gridHeight\":").Append(gridHeight)
+                .Append(",\"originX\":").Append(Format(ctx.Bounds.xMin))
+                .Append(",\"originZ\":").Append(Format(ctx.Bounds.yMin))
+                .Append(",\"stepMeters\":").Append(Format(stepMeters))
+                .Append(",\"snowHeightMeters\":").Append(Format(BiomeOrganicSettings.SnowHeightMeters))
+                .Append(",\"snowFullMeters\":").Append(Format(BiomeOrganicSettings.SnowFullHeightMeters))
+                .Append(",\"snowFadeMeters\":").Append(Format(BiomeOrganicSettings.SnowFadeMeters))
+                .Append(",\"snowNoiseMeters\":").Append(Format(BiomeOrganicSettings.SnowLineNoiseMeters))
+                .Append(",\"rockHeightMeters\":").Append(Format(BiomeOrganicSettings.AlpineRockHeightMeters))
+                .Append(",\"snowCells\":").Append(snowCells)
+                .Append(",\"rockCells\":").Append(rockCells)
+                .Append(",\"snow\":\"").Append(System.Convert.ToBase64String(snow))
+                .Append("\",\"rock\":\"").Append(System.Convert.ToBase64String(rock))
+                .Append("\"}");
+            WorldFeatureExport.Write("w4_alpine", json.ToString());
+        }
+
+        /// <summary>
+        /// 1 for a slope whose surface normal points to world +Z, 0 for -Z, 0.5 when level.
+        /// This is the "north-facing" term used by the snow band; +Z is north for the map.
+        /// </summary>
+        private static float SlopeNorthness(LandformField field, int x, int z, float cellSize)
+        {
+            var step = Mathf.Max(0.01f, cellSize * 2f);
+            var dhdx = (LandformFieldSampling.SampleClamped(field, x + 1, z) -
+                LandformFieldSampling.SampleClamped(field, x - 1, z)) / step;
+            var dhdz = (LandformFieldSampling.SampleClamped(field, x, z + 1) -
+                LandformFieldSampling.SampleClamped(field, x, z - 1)) / step;
+            var normalZ = -dhdz / Mathf.Sqrt(dhdx * dhdx + dhdz * dhdz + 1f);
+            return Mathf.Clamp01(0.5f + 0.5f * normalZ);
+        }
+
+        private static bool IsWater(HydrologyPlan hydrology, int cell) =>
+            hydrology != null && cell < hydrology.WaterClass.Length &&
+            hydrology.WaterClass[cell] != WorldWaterClass.None;
+
+        private static byte ToByte(float weight) =>
+            (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Clamp01(weight) * 255f), 0, 255);
+
+        private static string Format(float value) =>
+            value.ToString("0.###", CultureInfo.InvariantCulture);
 
         /// <summary>
         ///     Signed shoreline displacement bundle for the classifier. Built from the same profile values
@@ -273,7 +374,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             var depth = SampleDepth(ctx.Hydrology, cell);
             var edgeDist = WorldMapBoundaryUtility.DistanceToRectEdge(center.x, center.y, ctx.Bounds);
-            var onMountainBarrier = IsMountainBarrierCell(ctx, center);
+            var onMountainBarrier = IsMountainBarrierCell(ctx, center, edgeDist);
 
             if (TryClassifyOceanShore(ctx, cell, center, elevNorm, slope))
                 return;

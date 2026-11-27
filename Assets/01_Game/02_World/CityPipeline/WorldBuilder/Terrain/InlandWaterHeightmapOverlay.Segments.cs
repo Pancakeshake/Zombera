@@ -111,64 +111,224 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             a.SurfaceWorldY <= 0f && b.SurfaceWorldY <= 0f &&
             Mathf.Abs(a.SurfaceWorldY - b.SurfaceWorldY) <= 1f;
 
-        private void CollectSegments(InlandWaterFootprintPlan footprint)
-        {
-            var features = footprint.Features;
-            for (var f = 0; features != null && f < features.Count; f++)
-            {
-                var feature = features[f];
-                if (feature == null || !feature.IsRiver || feature.Points.Count < 2)
-                    continue;
-                for (var i = 1; i < feature.Points.Count; i++)
-                {
-                    var a = feature.Points[i - 1];
-                    var b = feature.Points[i];
+        /// <summary>
+        ///     Builds an overlay for every river run in <paramref name="footprint" />, or null when there is no river
+        ///     to overlay.
+        /// </summary>
+        public static InlandWaterHeightmapOverlay Build(
+            LandformField field,
+            float[] preCarveHeights,
+            InlandWaterFootprintPlan footprint,
+            HydrologyProfile profile,
+            HydrologyPlan plan,
+            bool[] exclusionMask,
+            float tileSizeMeters,
+            Vector2 worldOriginXZ,
+            float evaluationCellSizeMeters) => Build(field, preCarveHeights, footprint, profile, plan,
+                exclusionMask, tileSizeMeters, worldOriginXZ, evaluationCellSizeMeters, null);
 
-                    // THE OCEAN SEGMENTS ARE THE ONES THAT MATTER MOST, AND THEY WERE THE ONES SKIPPED.
-                    //
-                    // This dropped a segment whose two endpoints are BOTH `InOceanOverlap` - reasonable on the face of
-                    // it, since that stretch is sea and the overlay has no business building a channel there. But the
-                    // COASTAL STEP lives on exactly such a segment: the mouth control is pinned to sea level while its
-                    // upstream neighbour follows terrain 52 m higher, and both can carry the ocean flag because the
-                    // mask's coastal strip reaches a long way inland.
-                    //
-                    // So the overlay had no candidate for that segment and fell back to the one BEFORE it, whose level
-                    // is 52.10 - writing 50.10 over a bed the carve had dug to 23.32 from the correct level of 27.30.
-                    //
-                    // Measured directly: `candidates=1 winningSegment=98 distance=0.1 levelOfWinner=52.10` while the
-                    // NEAREST segment was 99 at the same 0.1 m with a level of 27.30. Both segments touch p99, so both
-                    // are 0.1 m away; only one was in the list.
-                    //
-                    // The carve does not skip these segments, so the overlay must not either - two writers disagreeing
-                    // about which segments EXIST cannot be reconciled by making them agree about arithmetic.
-                    if (a.InOceanOverlap && b.InOceanOverlap && IsDeepOceanSegment(a, b))
-                        continue;
-                    _segments.Add(new Segment
-                    {
-                        A = a,
-                        B = b,
-                        // THE REACH MUST COVER WHAT THE CARVE STAMPED, and it did not.
-                        //
-                        // This took the reach from `RiverCrossSection` - the RETIRED bank logic - so a segment could
-                        // be indexed, and pass the reach test, over a radius SMALLER than the `halfWidth + lip` the
-                        // carve actually writes. The carve then stamped a cell from a segment the overlay had not
-                        // indexed for it, the overlay resolved a DIFFERENT - usually upstream - segment instead, and
-                        // wrote that segment's absolute level over the carved bed.
-                        //
-                        // Measured at (1079,7226): the field held 23.32 (the carve's bed for a level near 25) while
-                        // the overlay returned 50.10 (a profile for a level near 52, some 800 m upstream) - a 26.78 m
-                        // disagreement from geometry, not from arithmetic. Handing the overlay the same reach the
-                        // carve uses is what makes the two resolve the same segment.
-                        MaxBankRadius = Mathf.Max(
-                            Mathf.Max(
-                                RiverCrossSection.At(a, _profile, _evaluationCellSize, true).BankRadius,
-                                RiverCrossSection.At(b, _profile, _evaluationCellSize, true).BankRadius),
-                            Mathf.Max(
-                                a.TargetWetHalfWidthMeters, b.TargetWetHalfWidthMeters) +
-                            InlandWaterFootprintPlan.RiverLipWidthMeters)
-                    });
+        public static InlandWaterHeightmapOverlay Build(
+            LandformField field, float[] preCarveHeights, InlandWaterFootprintPlan footprint,
+            HydrologyProfile profile, HydrologyPlan plan, bool[] exclusionMask, float tileSizeMeters,
+            Vector2 worldOriginXZ, float evaluationCellSizeMeters, WaterRibbonValidationSettings? ribbon)
+        {
+            if (field == null || preCarveHeights == null || footprint == null || profile == null)
+                return null;
+            if (preCarveHeights.Length != field.Width * field.Height)
+                return null;
+
+            var overlay = new InlandWaterHeightmapOverlay(
+                preCarveHeights,
+                field,
+                profile,
+                plan,
+                exclusionMask,
+                profile.SeaLevelWorldY,
+                profile.SeaLevelWorldY + profile.MaxWaterSurfaceElevationAboveSeaMeters,
+                tileSizeMeters,
+                worldOriginXZ,
+                evaluationCellSizeMeters);
+            overlay.CollectSegments(footprint, ribbon);
+            overlay.PrepareSegmentGeometry();
+            overlay.IndexSegments();
+            overlay._carvePlan = footprint;
+            overlay._carvedFieldWidth = field.Width;
+            overlay._carvedFieldHeight = field.Height;
+            return overlay.SegmentCount == 0 ? null : overlay;
+        }
+
+        /// <summary>
+        ///     Pads, lakes and exclusions are never overlaid: the carve yields to them, so a heightmap pass that did
+        ///     not would re-dig a pad plateau or a lake bed the rest of the pipeline believes is settled.
+        /// </summary>
+        private static bool[] BuildExclusionMask(
+            LandformField field, HydrologyPlan plan, bool[] exclusionMask)
+        {
+            var count = field.Width * field.Height;
+            var excluded = new bool[count];
+            for (var i = 0; i < count; i++)
+            {
+                if (exclusionMask != null && i < exclusionMask.Length && exclusionMask[i])
+                {
+                    excluded[i] = true;
+                    continue;
                 }
+
+                if (plan?.WaterClass == null || i >= plan.WaterClass.Length)
+                    continue;
+                var waterClass = plan.WaterClass[i];
+                if (waterClass == WorldWaterClass.Ocean || waterClass == WorldWaterClass.Lake)
+                    excluded[i] = true;
             }
+
+            return excluded;
+        }
+
+        private void CollectSegments(InlandWaterFootprintPlan footprint, WaterRibbonValidationSettings? ribbon)
+        {
+            var sampler = ribbon.HasValue ? new WaterRibbonSampler() : null;
+            foreach (var feature in footprint.Features)
+            {
+                if (feature?.IsRiver != true || feature.Points.Count < 2)
+                    continue;
+
+                if (ribbon.HasValue && InlandWaterFootprintPlan.TrySampleRenderedRibbon(feature, ribbon.Value, sampler))
+                    CollectSampledSegments(feature.Points, sampler);
+                else
+                    CollectOriginalSegments(feature.Points);
+            }
+        }
+
+        private void CollectOriginalSegments(IReadOnlyList<InlandWaterFootprintPlan.Point> controls)
+        {
+            for (var i = 1; i < controls.Count; i++)
+                AddSegment(controls[i - 1], controls[i]);
+        }
+
+        private void CollectSampledSegments(IReadOnlyList<InlandWaterFootprintPlan.Point> controls, WaterRibbonSampler sampler)
+        {
+            // One sample makes no segment, and its 0/0 parameter is NaN: Mono casts it to int.MinValue (crash), .NET 10 to 0.
+            if (sampler.Count < 2)
+                return;
+            var samples = new InlandWaterFootprintPlan.Point[sampler.Count];
+            for (var i = 0; i < samples.Length; i++)
+                samples[i] = CopyRibbonStation(controls, sampler, i);
+
+            // Merge up to four adjacent spans when the terrain heightmap cannot resolve the deviation.
+            // Keep the short curve segments at steep grades and tight bends.
+            var a = 0;
+            while (a < samples.Length - 1)
+            {
+                var b = a + 1;
+                while (b + 1 < samples.Length && b - a < 4 && CanMergeStations(samples, a, b + 1))
+                    b++;
+
+                AddSegment(samples[a], samples[b]);
+                a = b;
+            }
+        }
+
+        private static InlandWaterFootprintPlan.Point CopyRibbonStation(
+            IReadOnlyList<InlandWaterFootprintPlan.Point> controls, WaterRibbonSampler sampler, int index)
+        {
+            var parameter = index / (float)(sampler.Count - 1) * (controls.Count - 1);
+            var from = Mathf.Min(Mathf.FloorToInt(parameter), controls.Count - 2);
+            var fraction = parameter - from;
+            var a = controls[from];
+            var b = controls[from + 1];
+            var station = (fraction < 0.5f ? a : b).Clone();
+            var center = sampler.Center(index);
+            station.CenterXZ = new Vector2(center.x, center.z);
+            station.SurfaceWorldY = center.y;
+            station.TargetWetHalfWidthMeters = Mathf.Lerp(a.TargetWetHalfWidthMeters, b.TargetWetHalfWidthMeters, fraction);
+            station.BedHalfWidthMeters = Mathf.Lerp(a.BedHalfWidthMeters, b.BedHalfWidthMeters, fraction);
+            station.RequestedBedClearanceMeters = Mathf.Lerp(a.RequestedBedClearanceMeters, b.RequestedBedClearanceMeters, fraction);
+            return station;
+        }
+
+        private static bool CanMergeStations(InlandWaterFootprintPlan.Point[] samples, int first, int last)
+        {
+            var a = samples[first];
+            var b = samples[last];
+            for (var i = first + 1; i < last; i++)
+            {
+                var station = samples[i];
+                if (a.InOceanOverlap != station.InOceanOverlap || b.InOceanOverlap != station.InOceanOverlap ||
+                    a.InLakeOverlap != station.InLakeOverlap || b.InLakeOverlap != station.InLakeOverlap ||
+                    a.CarveSkipped != station.CarveSkipped || b.CarveSkipped != station.CarveSkipped)
+                    return false;
+
+                if (!CanApproximateStation(a, b, station))
+                    return false;
+            }
+            return true;
+        }
+
+        private static bool HasMatchingOwnership(InlandWaterFootprintPlan.Point a, InlandWaterFootprintPlan.Point b) =>
+            a.InOceanOverlap == b.InOceanOverlap && a.InLakeOverlap == b.InLakeOverlap &&
+            a.CarveSkipped == b.CarveSkipped;
+
+        private static bool CanApproximateStation(InlandWaterFootprintPlan.Point a,
+            InlandWaterFootprintPlan.Point b, InlandWaterFootprintPlan.Point station)
+        {
+            const float shapeTolerance = 0.1f;
+            var t = InlandWaterFootprintPlan.ProjectOnto(a, b, station.CenterXZ);
+            var position = Vector2.Lerp(a.CenterXZ, b.CenterXZ, t);
+            return (station.CenterXZ - position).sqrMagnitude <= 0.0625f &&
+                   Mathf.Abs(station.SurfaceWorldY - Mathf.Lerp(a.SurfaceWorldY, b.SurfaceWorldY, t)) <= shapeTolerance &&
+                   Mathf.Abs(station.TargetWetHalfWidthMeters - Mathf.Lerp(a.TargetWetHalfWidthMeters, b.TargetWetHalfWidthMeters, t)) <= shapeTolerance &&
+                   Mathf.Abs(station.BedHalfWidthMeters - Mathf.Lerp(a.BedHalfWidthMeters, b.BedHalfWidthMeters, t)) <= shapeTolerance &&
+                   Mathf.Abs(station.RequestedBedClearanceMeters - Mathf.Lerp(a.RequestedBedClearanceMeters, b.RequestedBedClearanceMeters, t)) <= shapeTolerance;
+        }
+
+        private void AddSegment(InlandWaterFootprintPlan.Point a, InlandWaterFootprintPlan.Point b)
+        {
+            if (a.InOceanOverlap && b.InOceanOverlap && IsDeepOceanSegment(a, b))
+                return;
+
+            var channelReach = Mathf.Max(a.TargetWetHalfWidthMeters, b.TargetWetHalfWidthMeters) +
+                               InlandWaterFootprintPlan.RiverLipWidthMeters;
+            var bankReach = Mathf.Max(
+                RiverCrossSection.At(a, _profile, _evaluationCellSize, true).BankRadius,
+                RiverCrossSection.At(b, _profile, _evaluationCellSize, true).BankRadius);
+            _segments.Add(new Segment { A = a, B = b, MaxBankRadius = Mathf.Max(channelReach, bankReach) });
+        }
+
+        /// <summary>
+        ///     The pre-carve ground at a heightmap sample, interpolated the same way
+        ///     <c>LandformFieldSampling.SampleBilinear</c> interpolates the live field.
+        /// </summary>
+        /// <remarks>
+        ///     BILINEAR, AND THAT IS THE POINT. Reading the containing planning cell's value instead made the
+        ///     bank blend into a 15 m STAIRCASE: the outer leg is <c>Lerp(baseline, crest, fall)</c>, so a
+        ///     baseline that jumps by the full cell-to-cell height difference at every cell boundary drew the
+        ///     same jump into the finished terrain - the faceted ribs that run along a carved river. The live
+        ///     field is resampled bilinearly everywhere else in the pipeline, so a baseline read any other way
+        ///     is also a second definition of the same ground.
+        /// </remarks>
+        private float SamplePreCarveBilinear(float worldX, float worldZ)
+        {
+            if (_preCarveHeights == null || _preCarveHeights.Length == 0)
+                return 0f;
+
+            var invCell = 1f / _fieldCellSize;
+            var fx = (worldX - _originXZ.x) * invCell - 0.5f;
+            var fz = (worldZ - _originXZ.y) * invCell - 0.5f;
+            var x0 = Mathf.FloorToInt(fx);
+            var z0 = Mathf.FloorToInt(fz);
+            var tx = fx - x0;
+            var tz = fz - z0;
+
+            var hx0 = Mathf.Lerp(SamplePreCarveClamped(x0, z0), SamplePreCarveClamped(x0 + 1, z0), tx);
+            var hx1 = Mathf.Lerp(SamplePreCarveClamped(x0, z0 + 1), SamplePreCarveClamped(x0 + 1, z0 + 1), tx);
+            return Mathf.Lerp(hx0, hx1, tz);
+        }
+
+        private float SamplePreCarveClamped(int x, int z)
+        {
+            x = Mathf.Clamp(x, 0, _fieldWidth - 1);
+            z = Mathf.Clamp(z, 0, _fieldHeight - 1);
+            return _preCarveHeights[z * _fieldWidth + x];
         }
 
         /// <summary>Flattens every segment's endpoints, direction, squared length and reach into parallel arrays.</summary>

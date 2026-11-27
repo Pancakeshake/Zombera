@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
+using Zombera.Social;
 using Zombera.World.Crowd;
 using Zombera.World.Roads;
 
@@ -306,6 +307,31 @@ namespace Zombera.Tests.Crowd
             Assert.That(withHoldSettings.ReturnedTotal, Is.EqualTo(baseline.ReturnedTotal));
             Assert.That(withHoldSettings.Rejections.ToSummary(), Is.EqualTo(baseline.Rejections.ToSummary()));
             Assert.That(withHoldSettings.HeldCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void HeldWalkerRetainsThreatWhenDialogueEnds()
+        {
+            var simulation = NewSimulation(Settings(), 41);
+            Fill(simulation, 2);
+            var civilian = simulation.Civilians[0];
+            Assert.That(simulation.TryHold(civilian.Id, EastOf(civilian.Position)), Is.True);
+
+            var policy = new CrowdThreatPolicy();
+            var fight = new Vector2(civilian.Position.x + 20f, civilian.Position.z);
+            policy.Report(7, fight, 10f, CrowdThreatPolicy.DefaultRadiusMeters);
+            policy.Step(simulation, 10f);
+
+            Assert.That(civilian.IsHeld, Is.True);
+            Assert.That(civilian.Walker.IsThreatFleeing, Is.True);
+            var presence = new CrowdTalkPresence(true, true, true, true, true, true, true, false, false,
+                1f, 16f, 0f, 2.25f, civilian.Walker.IsThreatFleeing);
+            Assert.That(CrowdTalkPresenceRule.TryEnd(in presence, out var reason, out _), Is.True);
+            Assert.That(reason, Is.EqualTo(CrowdTalkEndReason.Danger));
+
+            Assert.That(simulation.Release(civilian.Id, CivilianReleaseMode.Resume), Is.True);
+            Assert.That(civilian.IsHeld, Is.False);
+            Assert.That(civilian.Walker.IsThreatFleeing, Is.True);
         }
     }
 }

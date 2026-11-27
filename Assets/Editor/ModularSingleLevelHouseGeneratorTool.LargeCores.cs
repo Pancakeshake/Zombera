@@ -87,6 +87,7 @@ namespace Zombera.Editor
             : UsesFireStationProgram(template) ? new List<LargeCoreRect>() // fire-station dispatch
             : UsesHardwareStoreProgram(template) ? HardwareStoreCoresFor(plan, template) // hardware-store dispatch
             : UsesHotelProgram(template) ? HotelCoresFor(plan, template) // hotel dispatch
+            : UsesMotelProgram(template) ? new List<LargeCoreRect>()
             : UsesOfficeProgram(template) ? OfficeCoresFor(plan) // office-building dispatch
             : UsesSchoolProgram(template) ? SchoolCoresFor(plan, template) // high-school dispatch
             : UsesLibraryProgram(template) ? LibraryCoresFor(plan, template) // library dispatch

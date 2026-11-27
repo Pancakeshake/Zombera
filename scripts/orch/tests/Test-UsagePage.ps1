@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Offline tests for the ORCH / LAB page: layout, prices, statuses, resources,
     hourly buckets, dispatch safety, readable rows and honest job labels.
@@ -10,6 +10,10 @@
 param([string] $StateRoot = '')
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 $labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 if ([string]::IsNullOrWhiteSpace($StateRoot)) {
     $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('usage-page-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
@@ -34,6 +38,8 @@ $script:failures = 0
 . (Join-Path $labRoot 'scripts\orch\OrchUsageCliView.ps1')
 . (Join-Path $labRoot 'scripts\orch\OrchUsageCliPage.ps1')
 . (Join-Path $labRoot 'scripts\orch\OrchUsagePage.ps1')
+. (Join-Path $labRoot 'scripts\orch\OrchUsageRunningTab.ps1')
+. (Join-Path $labRoot 'scripts\orch\OrchUsagePageStyle.ps1')
 
 function Check([string] $What, [bool] $Ok, [string] $Detail = '') {
     if ($Ok) { $script:passes++; Write-Host "  ok    $What" }
@@ -90,6 +96,7 @@ function Get-Vars([string] $CaseRoot, [hashtable] $Extra = @{}) {
         ORCH_TEST_USAGE_CLAUDE_ROOTS = (Join-Path $CaseRoot 'claude\A--Zombera-fixture')
         ORCH_TEST_USAGE_BRIDGE_ROOTS = (Join-Path $CaseRoot 'bridge')
         ORCH_TEST_USAGE_EDITOR_JOB = (Join-Path $CaseRoot 'last-job.txt')
+        ORCH_TEST_USAGE_HIDE_BLENDER = '1'
     }
     foreach ($k in $Extra.Keys) { $vars[$k] = $Extra[$k] }
     return $vars
@@ -136,7 +143,6 @@ function New-Assistant([string] $Id, [string] $Model, [long] $InputTokens, [long
         }
     }
 }
-
 function New-Run([string] $CaseRoot, [DateTime] $When, [int] $FakePid, [string] $Task, [string] $Summary, [int] $Steps = 1) {
     $name = $When.ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture) + '-' + $FakePid
     $folder = Assert-TestPath (Join-Path (Join-Path $CaseRoot 'bridge') $name)
@@ -151,7 +157,6 @@ function New-Run([string] $CaseRoot, [DateTime] $When, [int] $FakePid, [string] 
     if ($events.Count -gt 0) { Write-JsonLines (Join-Path $folder 'events.ndjson') $events }
     return [pscustomobject]@{ Name = $name; Folder = $folder }
 }
-
 function New-Page([string] $CaseRoot, [hashtable] $Extra = @{}) {
     $r = Invoke-OrchCli $CaseRoot @('usage', '-Html') (Get-Vars $CaseRoot $Extra)
     if ($r.exit -ne 0) { return [pscustomobject]@{ exit = $r.exit; text = ''; data = $null; err = $r.err } }
@@ -163,7 +168,6 @@ function New-Page([string] $CaseRoot, [hashtable] $Extra = @{}) {
     try { $data = ConvertFrom-Json -InputObject $m.Groups[1].Value -ErrorAction Stop } catch { }
     return [pscustomobject]@{ exit = $r.exit; text = $text; data = $data; err = $r.err; path = $path }
 }
-
 function Test-MarkupSpendTitles {
     Write-Host 'page: tabs, tiles, processes, resources, hand-counted spend, readable title'
     $d = New-Case 'main'
@@ -183,12 +187,37 @@ function Test-MarkupSpendTitles {
     Check 'usage -Html exits 0' ($p.exit -eq 0 -and $null -ne $p.data) "exit=$($p.exit) $($p.err)"
     if ($null -eq $p.data) { return $d }
     $t = $p.text
-    Check 'page has 6 role=tab buttons' (([regex]::Matches($t, 'data-tab="')).Count -eq 6 -and ([regex]::Matches($t, 'role="tab"')).Count -eq 6)
+    $expectedTabs = @('chat','overview','running','slots','world','sims','agents','jobs','usage','testing','tools')
+    $tabMatches = [regex]::Matches($t, '<button\b[^>]*\bdata-tab="([^\"]+)"[^>]*>')
+    $tabIds = @($tabMatches | ForEach-Object { $_.Groups[1].Value })
+    $tabWiring = ($tabIds -join ',') -ceq ($expectedTabs -join ',') -and $tabMatches.Count -eq $expectedTabs.Count
+    foreach ($tabId in $expectedTabs) {
+        $escaped = [regex]::Escape($tabId)
+        $buttonPattern = '<button\b(?=[^>]*\bid="tab-' + $escaped + '")(?=[^>]*\bdata-tab="' + $escaped + '")(?=[^>]*\baria-controls="panel-' + $escaped + '")(?=[^>]*\brole="tab")[^>]*>'
+        $panelPattern = '<(?:section|div)\b(?=[^>]*\bid="panel-' + $escaped + '")(?=[^>]*\brole="tabpanel")(?=[^>]*\baria-labelledby="tab-' + $escaped + '")[^>]*>'
+        if (-not [regex]::IsMatch($t, $buttonPattern) -or -not [regex]::IsMatch($t, $panelPattern)) { $tabWiring = $false }
+    }
+    Check 'page has the ten expected tabs with matching tab, panel and ARIA wiring' $tabWiring "tabs=$($tabIds -join ',')"
+    Check 'Chat is the selected default tab' ($t -match 'data-tab="chat"[^>]*aria-selected="true"' -and -not ($t -match 'data-tab="overview"[^>]*aria-selected="true"'))
+    # Full browser width (user seq 679): no page-level cap, auto-fit tiles/grids.
+    $css = [regex]::Match($t, '(?s)<style>(.*?)</style>').Groups[1].Value
+    $pageCap = [regex]::IsMatch($css, '(?s)(?:\.wrap|main|header\.top|\.chat-view)\{[^}]*max-width')
+    $autoFit = $css -match '(?s)\.kpis\{[^}]*repeat\(auto-fit' -and $css -match '(?s)\.quad\{[^}]*repeat\(auto-fit'
+    $narrow = $t.Contains('name="viewport" content="width=device-width, initial-scale=1"') -and
+        $css -match '(?s)@media \(max-width:760px\)\{[^}]*\.chat-view[^}]*grid-template-columns:minmax\(0,1fr\)'
+    Check 'full width: no page-level max-width and auto-fit tiles/grids' ((-not $pageCap) -and $autoFit -and $t.Contains('.wrap{width:100%')) "pageCap=$pageCap autoFit=$autoFit"
+    Check 'full width: 375 px has no fixed wide layout' ($narrow)
+    $brokenCss = $css.Replace('.wrap{width:100%', '.wrap{max-width:1240px;width:100%')
+    $brokenCap = [regex]::IsMatch($brokenCss, '(?s)(?:\.wrap|main|header\.top|\.chat-view)\{[^}]*max-width')
+    Check 'must-detect: restoring the 1240 px wrap is caught (detected)' $brokenCap
     Check 'page has the 4 KPI tiles' ($t.Contains('id="tile-spend"') -and $t.Contains('id="tile-tokens"') -and $t.Contains('id="tile-agents"') -and $t.Contains('id="tile-health"'))
     Check 'page has the process list and resources card' ($t.Contains('id="process-list"') -and $t.Contains('id="resources-card"'))
-    Check 'no http or protocol-relative URL in src/href' (-not [regex]::IsMatch($t, '(?i)(?:src|href)\s*=\s*["''][^"'']*(?:https?:|//)'))
+    $srcHref = [regex]::Matches($t, '(?i)(?:src|href)\s*=\s*["'']([^"'']+)["'']') | ForEach-Object { $_.Groups[1].Value }
+    Check 'no http or protocol-relative URL in src/href' (-not (@($srcHref | Where-Object { $_ -match '^(?i)(?:https?:|//)' }).Count -gt 0))
     $header = [regex]::Match($t, '<header class="top">(.*?)</header>').Groups[1].Value
-    Check 'header has Pause all, Resume and Refresh plus the hold state' (([regex]::Matches($header, '<button')).Count -eq 3 -and $header.Contains('id="pause-btn"') -and $header.Contains('id="resume-btn"') -and $header.Contains('id="refresh-btn"') -and $header.Contains('Pause all') -and $header.Contains('Resume') -and $header.Contains('hold-state') -and $header.Contains('LIVE') -and $header.Contains('TEST DATA'))
+    Check 'Overview header keeps Pause, Resume and holds without duplicate refresh' (([regex]::Matches($header, '<button')).Count -eq 2 -and $header.Contains('id="pause-btn"') -and $header.Contains('id="resume-btn"') -and -not $header.Contains('id="refresh-btn"') -and $header.Contains('hold-state') -and $header.Contains('TEST DATA'))
+    $tabsBar = [regex]::Match($t, '(?s)<div class="tabs-bar">(.*?)</div></div>').Value
+    Check 'one global refresh and freshness counter share the tabs bar' (([regex]::Matches($t, 'id="refresh-btn"')).Count -eq 1 -and $tabsBar.Contains('role="tablist"') -and $tabsBar.Contains('id="page-snapshot-age"') -and $tabsBar.Contains('id="live-pill"') -and $tabsBar.Contains('id="refresh-btn"') -and $tabsBar.Contains('id="refresh-status"'))
     Check 'spend hand count is $5.85' ([string]$p.data.spend.costText -eq '$5.85' -and @($p.data.spend.missing).Count -eq 0) ($p.data.spend | ConvertTo-Json -Depth 4)
     Check 'no budget means no spend bar' ((-not [bool]$p.data.spend.budgetSet) -and (-not $t.Contains('id="spend-bar"')))
     $row = @($p.data.processes | Where-Object { [string]$_.id -eq 'chat' })
@@ -207,7 +236,6 @@ function Test-MarkupSpendTitles {
     Check 'override is ignored outside test-state' ($null -eq (Get-OrchUsageOverride 'A:\Zombera' 'ORCH_TEST_USAGE_HIDE_NVIDIA_SMI'))
     return $d
 }
-
 function Test-PricesMissingBudget {
     Write-Host 'spend: an unpriced model says prices missing, never $0.00; a budget draws a bar'
     $d = New-Case 'missing'
@@ -223,7 +251,6 @@ function Test-PricesMissingBudget {
     Check 'missing price never renders $0.00' (-not $p.text.Contains('$0.00'))
     Check 'a daily budget renders the spend bar' ([bool]$p.data.spend.budgetSet -and $p.text.Contains('id="spend-bar"'))
 }
-
 function Test-StatusOrder {
     Write-Host 'status pills: running first, then stopped and completed from the last 12 h'
     $d = New-Case 'status'
@@ -255,6 +282,46 @@ function Test-StatusOrder {
     }
 }
 
+function Invoke-RunningTabCopy([string] $Path, $Processes, $Unfinished) {
+    . $Path
+    return (Get-OrchUsageRunningTab $Processes $Unfinished)
+}
+
+function Test-RunningTabEndedUnit {
+    Write-Host 'running tab unit: ended calls leave the count, collapse under the list and keep their rule'
+    $kept = [pscustomobject]@{ running = $true; label = 'Kept call'; title = 'echo kept'; sub = 'cli · deepseek'; kind = 'cli'; icons = @('deepseek'); area = ''; lab = ''; ownedGlobs = $null; note = ''; elapsedSeconds = 45; startEpochMs = 1700000000000; mailAddress = ''; over = $false; overRed = $false; overRatio = 0 }
+    $keptRun = [pscustomobject]@{ running = $true; label = 'Kept run'; title = 'Kept run'; sub = 'run · deepseek'; kind = 'deepseek'; icons = @('deepseek'); area = ''; lab = ''; ownedGlobs = $null; note = ''; elapsedSeconds = 60; startEpochMs = 1700000000000; mailAddress = ''; over = $false; overRed = $false; overRatio = 0 }
+    $procs = @($kept, $keptRun)
+    $ended = @(
+        [pscustomobject]@{ source = 'deepseek'; sourceId = 'run-1'; sourceLabel = 'Ended run & one'; tool = 'powershell'; command = 'echo ended-alpha'; startUtc = '2026-01-01T00:00:00Z'; local = '01-01 00:00:00'; rule = 'summary.txt present'; icons = @('deepseek') },
+        [pscustomobject]@{ source = 'claude'; sourceId = 'sess-2'; sourceLabel = 'Ended session two'; tool = 'git'; command = 'git status --short'; startUtc = '2026-01-01T00:00:01Z'; local = '01-01 00:00:01'; rule = 'no live process (pid 38584)'; icons = @('claude') }
+    )
+    $tab = Get-OrchUsageRunningTab -Processes $procs -Unfinished $ended
+    $html = [string]$tab.Html
+    $details = [regex]::Match($html, '(?s)<details class="unfinished" id="unfinished">(.*?)</details>')
+    $openTag = [regex]::Match($html, '<details class="unfinished" id="unfinished"[^>]*>').Value
+    Check 'unit: Count is the two running rows only' ([int]$tab.Count -eq 2) "count=$($tab.Count)"
+    Check 'unit: the block is a collapsed details after the running list' ($details.Success -and $openTag -notmatch '\sopen' -and $html.IndexOf('id="unfinished"') -gt $html.IndexOf('id="running-list"'))
+    Check 'unit: the summary names Unfinished (run ended) and its count' ($details.Groups[1].Value.Contains('Unfinished (run ended) (2)'))
+    $ok = $true
+    foreach ($u in $ended) {
+        foreach ($text in @([string]$u.command, (ConvertTo-OrchUsageHtmlText ([string]$u.sourceLabel)), [string]$u.local, [string]$u.rule)) {
+            if (-not $details.Groups[1].Value.Contains($text)) { $ok = $false }
+        }
+    }
+    Check 'unit: both ended rows list source, command, local start and rule' $ok
+    Check 'unit: the rule is in span.rule and data-rule and text is escaped' ($details.Groups[1].Value.Contains('class="rule"') -and $details.Groups[1].Value.Contains('data-rule="summary.txt present"') -and $details.Groups[1].Value.Contains('Ended run &amp; one') -and -not $details.Groups[1].Value.Contains('Ended run & one'))
+    Check 'unit: the stylesheet styles the collapsed block' ($script:OrchUsagePageCss -match '\.unfinished\{' -and $script:OrchUsagePageCss -match '\.unfinished-row\{' -and $script:OrchUsagePageCss -match '\.unfinished \.rule\{')
+    $none = Get-OrchUsageRunningTab $procs
+    Check 'unit: no block when none is unfinished and the one-argument call still works' ([int]$none.Count -eq 2 -and -not ([string]$none.Html).Contains('unfinished'))
+    $realText = [IO.File]::ReadAllText((Join-Path $labRoot 'scripts\orch\OrchUsageRunningTab.ps1'))
+    $brokenText = $realText.Replace('Count = $rows.Count', 'Count = $rows.Count + @($Unfinished).Count')
+    $brokenPath = Assert-TestPath (Join-Path $StateRoot 'broken-running-tab.ps1')
+    Write-Text $brokenPath $brokenText
+    $broken = Invoke-RunningTabCopy $brokenPath $procs $ended
+    Check 'must-detect: a Count that includes ended rows fails the unit assertion (detected)' ($brokenText -ne $realText -and [int]$broken.Count -eq 4 -and [int]$broken.Count -ne [int]$tab.Count) "brokenCount=$($broken.Count)"
+}
+
 function Test-RunningTab {
     Write-Host 'running tab: right after Overview, count matches rows, ended rows are absent, empty state'
     $d = New-Case 'running-tab'
@@ -283,6 +350,34 @@ function Test-RunningTab {
     if ($null -eq $empty.data) { return }
     $emptyList = [regex]::Match($empty.text, '(?s)id="running-list" class="process-list">(.*?)</section>').Groups[1].Value
     Check 'zero running rows shows Running (0) and Nothing running' ($empty.text.Contains('Running (0)') -and $emptyList.Contains('Nothing running') -and ([regex]::Matches($emptyList, 'class="prow running-row"')).Count -eq 0) $emptyList
+}
+
+function Test-RunningTabUnfinished {
+    Write-Host 'running tab integration: a pending call with summary.txt leaves Running and is listed collapsed'
+    $d = New-Case 'running-unfinished'
+    $endedCmd = 'echo ended-pending-call'
+    $keptCmd = 'echo kept-pending-call'
+    $endedRun = New-Run $d (Get-Date).AddMinutes(-5) 2600001 "# Ended pending run`nbody" "elapsed: 5s`nexit: 0`n" 0
+    $keptRun = New-Run $d (Get-Date) $PID "# Kept pending run`nbody" '' 0
+    Write-JsonLines (Join-Path $endedRun.Folder 'events.ndjson') @([ordered]@{ type = 'tool_call'; callId = 'ended-1'; utc = (New-Utc -90); input = [ordered]@{ command = $endedCmd } })
+    Write-JsonLines (Join-Path $keptRun.Folder 'events.ndjson') @([ordered]@{ type = 'tool_call'; callId = 'kept-1'; utc = (New-Utc -45); input = [ordered]@{ command = $keptCmd } })
+    $p = New-Page $d @{ ORCH_TEST_USAGE_HIDE_NVIDIA_SMI = '1' }
+    Check 'integration: usage -Html exits 0' ($p.exit -eq 0 -and $null -ne $p.data) "exit=$($p.exit) $($p.err)"
+    if ($null -eq $p.data) { return }
+    $runningRows = @($p.data.processes | Where-Object { [bool]$_.running })
+    $label = [regex]::Match($p.text, 'id="tab-running"[^>]*>([^<]*)</button>').Groups[1].Value
+    $endedInRunning = @($runningRows | Where-Object { [string]$_.title -eq $endedCmd }).Count
+    Check 'integration: Running (2) counts the live run and kept call, never the ended one' ($runningRows.Count -eq 2 -and $label -eq 'Running (2)' -and $endedInRunning -eq 0) "label=$label rows=$($runningRows.Count) ended=$endedInRunning"
+    $unfinished = @($p.data.cliUnfinished)
+    $u = $null
+    if ($unfinished.Count -gt 0) { $u = $unfinished[0] }
+    Check 'integration: cliUnfinished carries the ended call and its summary rule' ($unfinished.Count -eq 1 -and [string]$u.command -eq $endedCmd -and [string]$u.rule -match 'summary\.txt present') ($unfinished | ConvertTo-Json -Depth 4)
+    $details = [regex]::Match($p.text, '(?s)<details class="unfinished" id="unfinished">(.*?)</details>')
+    $openTag = [regex]::Match($p.text, '<details class="unfinished" id="unfinished"[^>]*>').Value
+    $block = $details.Groups[1].Value
+    $labelText = $(if ($null -ne $u) { [string]$u.sourceLabel } else { [string]$endedRun.Name })
+    $localText = $(if ($null -ne $u) { [string]$u.local } else { '' })
+    Check 'integration: the collapsed block lists command, source, start and summary rule' ($details.Success -and $openTag -notmatch '\sopen' -and $block.Contains('Unfinished (run ended) (1)') -and $block.Contains($endedCmd) -and $block.Contains($labelText) -and $block.Contains('summary.txt present') -and $localText.Length -gt 0 -and $block.Contains($localText))
 }
 
 function Test-HourlyBuckets {
@@ -391,6 +486,8 @@ try {
     Test-PricesMissingBudget
     Test-StatusOrder
     Test-RunningTab
+    Test-RunningTabEndedUnit
+    Test-RunningTabUnfinished
     Test-HourlyBuckets
     if ($null -ne $mainCase) { Test-SpendControl $mainCase }
     Test-EditorLabels

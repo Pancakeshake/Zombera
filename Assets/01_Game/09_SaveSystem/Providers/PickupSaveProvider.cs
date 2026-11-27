@@ -17,10 +17,11 @@ namespace Zombera.Systems
             EnsureReferences();
             var pickups = ItemPickup.ActivePickups;
 
+            GeneratedClutterLoot.Capture(saveData.collectedClutter ??= new List<string>());
             saveData.loosePickups.Clear();
             foreach (var pickup in pickups)
             {
-                if (pickup == null || pickup.ItemDefinition == null) continue;
+                if (pickup == null || pickup.IsGeneratedClutter || !pickup.CanPickup) continue;
 
                 saveData.loosePickups.Add(new LoosePickupSaveData
                 {
@@ -35,6 +36,10 @@ namespace Zombera.Systems
         public void OnLoad(GameSaveData saveData)
         {
             EnsureReferences();
+            GeneratedClutterLoot.Restore(saveData.collectedClutter);
+            foreach (var pickup in ItemPickup.ActivePickups)
+                if (pickup != null && pickup.IsGeneratedClutter)
+                    pickup.RefreshGeneratedClutter();
             if (saveData.loosePickups == null || saveData.loosePickups.Count == 0) return;
 
             ClearExistingPickups();
@@ -54,7 +59,7 @@ namespace Zombera.Systems
             var pickups = new List<ItemPickup>(ItemPickup.ActivePickups);
             foreach (var pickup in pickups)
             {
-                if (pickup == null) continue;
+                if (pickup == null || pickup.IsGeneratedClutter) continue;
 
                 if (Application.isPlaying) Destroy(pickup.gameObject);
                 else DestroyImmediate(pickup.gameObject);

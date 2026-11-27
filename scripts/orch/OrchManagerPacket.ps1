@@ -1,6 +1,10 @@
 # OrchManagerPacket.ps1 - the <12 KB packet a manager session wakes up with.
 # Windows PowerShell 5.1 only. The fixed rules are always included; other sections are trimmed.
 
+if (-not (Test-Path function:Get-OrchManagerHandoffRoot)) {
+    . (Join-Path $PSScriptRoot 'OrchManagerPacketChats.ps1')
+}
+
 $script:OrchPacketMaxBytes = 12288
 
 function Get-OrchPacketBytes {
@@ -209,7 +213,7 @@ function Add-OrchPacketSection {
 }
 
 function New-OrchManagerPacket {
-    param([string] $Root, [string] $RulesPath)
+    param([string] $Root, [string] $RulesPath, [string] $HandoffRoot = '')
     $mode = Read-OrchModeFile $Root
     $cursor = Read-OrchPacketCursor $Root
     $store = Read-OrchStore $Root
@@ -231,6 +235,7 @@ function New-OrchManagerPacket {
     $parts.Add($header + "`r`n`r`n## Rules`r`n" + $rules)
     $bytes = Get-OrchPacketBytes ($parts[0] + "`r`n`r`n")
     Add-OrchPacketSection $parts 'orch status' @($status -split "`r?`n") ([ref]$bytes) 1200
+    Add-OrchPacketSection $parts 'Chats' (Get-OrchPacketChatLines -Root $Root -HandoffRoot $HandoffRoot) ([ref]$bytes) $script:OrchChatsSectionMaxBytes
     Add-OrchPacketSection $parts 'Events since last tick' (Get-OrchPacketEventLines $Root $cursor.lastSeq) ([ref]$bytes) 2400 -DropOldest
     Add-OrchPacketSection $parts 'Fleet queue and running' (Get-OrchPacketFleetLines $Root) ([ref]$bytes) 800
     Add-OrchPacketSection $parts 'Finished run records' (Get-OrchPacketFinishedLines $Root) ([ref]$bytes) 700

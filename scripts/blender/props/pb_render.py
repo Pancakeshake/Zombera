@@ -118,9 +118,20 @@ def render_pair(scene, cam, originals, bake_sources, low, glass, box, out_dir):
     views = _views(box)
     originals = list(originals)
     duplicates = [ob for ob in bake_sources if ob not in originals]
+    log("RENDERPAIR originals=%d duplicates=%d low=%s glass=%s" % (
+        len(originals), len(duplicates),
+        low.name if low is not None else None,
+        glass.name if glass is not None else None))
+    log("RENDERPAIR orig=%s" % [(ob.name, bool(ob.hide_render), bool(ob.hide_get()))
+                                for ob in originals][:12])
+    log("RENDERPAIR dup=%s" % [ob.name for ob in duplicates][:12])
     _set_hidden(originals, False)
     _set_hidden(duplicates, True)
     _set_hidden([low, glass], True)
+    log("RENDERPAIR after-hide orig=%s low=%s" % (
+        [(ob.name, bool(ob.hide_render)) for ob in originals][:12],
+        [(ob.name, bool(ob.hide_render)) for ob in [low, glass] if ob is not None]))
+    log("RENDERPAIR visible=%s" % [ob.name for ob in originals if not ob.visible_get()][:12])
     ref = {}
     ref_cam = {}
     for name, (target, dist, yaw, pitch) in views.items():

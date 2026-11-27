@@ -60,11 +60,16 @@ namespace Zombera.World.Roads
             for (var i = 0; i < roads.Count; i++)
                 roadList.Add(roads[i]);
 
+            var profiles = GradePartialCityRoads(roadList, settings);
+            PartialRoadHeightProfiles = profiles;
+            var asphaltLift = Mathf.Max(0f, settings.roadSurfaceLiftMeters);
             var useAccumulator = settings.combineProceduralMeshesPerLayer;
             var accumulator = useAccumulator ? new ProceduralLayerMeshAccumulator() : null;
             var terrainSampler = new RoadBuildTerrainSampler();
-            var sampleHeight = (System.Func<Vector2, float>)(xz =>
+            var terrainHeight = (System.Func<Vector2, float>)(xz =>
                 terrainSampler.Sample(xz, ResolveGroundHeightWithoutHeightmap) + roadSurfaceLiftMeters);
+            System.Func<Vector2, float> sampleHeight = profiles == null ? terrainHeight :
+                xz => SamplePartialRoadHeight(xz, terrainHeight(xz), asphaltLift);
             // The ground clamp's reference, kept in step with the road stack.
             //
             // It is NOT raw terrain, and that is the whole point. roadGroundClearanceMeters is an ABSOLUTE
@@ -91,13 +96,15 @@ namespace Zombera.World.Roads
                 transform,
                 roadList,
                 settings,
-                sampleHeight,
+                    terrainHeight,
                 new ProceduralCityRoadBuildOptions
                 {
                     PlaceAsphalt = true,
                     Accumulator = accumulator,
                     GroundHeight = groundHeight,
                     JunctionPlan = junctionPlan,
+                    CityHeightProfiles = profiles,
+                    JunctionHeight = sampleHeight,
                     // Drives the PER-CORNER clamp: the centreline profile cannot see ground that rises under a
                     // corner, so the corner's own XZ has to be sampled at emit time.
                     GroundClearanceMeters = settings.roadGroundClearanceMeters
@@ -109,8 +116,8 @@ namespace Zombera.World.Roads
             if (settings.spawnProceduralSidewalkMeshes || settings.spawnFootpathMeshes)
             {
                 blocks = RegionModeActive
-                    ? BuildNamedAreasForAllSites()
-                    : BuildNamedAreasForSingleCity();
+                    ? BuildNamedAreasForAllSites(InlandWaterFootprintPlan)
+                    : BuildNamedAreasForSingleCity(InlandWaterFootprintPlan);
             }
 
             long sidewalkMs = 0;

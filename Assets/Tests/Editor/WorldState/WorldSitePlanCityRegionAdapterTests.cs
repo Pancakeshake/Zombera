@@ -266,8 +266,9 @@ namespace Zombera.Tests.Editor.WorldStateTests
             {
                 var quota = mapSize.ResolveQuota(WorldMapSizeTier.Large, seed: 12345);
                 Assert.AreEqual(1, quota.Metropolis);
-                Assert.AreEqual(2, quota.City);
-                Assert.AreEqual(10, quota.Settlements);
+                Assert.AreEqual(6, quota.City);
+                Assert.That(quota.Settlements, Is.InRange(38, 42));
+                Assert.IsTrue(mapSize.PreferCoastalCitySites);
                 Assert.AreEqual(quota.Metropolis + quota.City + quota.Settlements, quota.Total);
 
                 var types = WorldSettlementHierarchy.ExpandOrderedTypes(
@@ -277,8 +278,10 @@ namespace Zombera.Tests.Editor.WorldStateTests
                 Assert.AreEqual(CitySiteType.Metropolis, types[0]);
                 Assert.AreEqual(CitySiteType.City, types[1]);
                 Assert.AreEqual(CitySiteType.City, types[2]);
-                Assert.AreNotEqual(CitySiteType.City, types[3]);
-                Assert.AreNotEqual(CitySiteType.Metropolis, types[3]);
+                Assert.AreEqual(CitySiteType.City, types[3]);
+                Assert.AreNotEqual(CitySiteType.City, types[4]);
+                Assert.AreNotEqual(CitySiteType.Metropolis, types[4]);
+                Assert.AreEqual(CitySiteType.City, types[^1]);
             }
             finally
             {

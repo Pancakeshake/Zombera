@@ -33,7 +33,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// the end caps, where the lateral concealed band does not reach. It used to be 512 m, which moved
         /// terrain half a kilometre out and was disabled for it.
         /// </summary>
-        private const float RaiseClosureReachMeters = 64f;
+        /// <summary>
+        ///     The closure is off: a lake level above its own terrain is now fitted at the surface instead
+        ///     (<see cref="AuthoredWaterSourceConverter" />), so there is no perched plane to seal and no
+        ///     reason to lift the ground around a lake.
+        /// </summary>
+        private const float RaiseClosureReachMeters = 0f;
 
         /// <summary>Rasterises every feature at full strength.</summary>
         public static void Apply(
@@ -653,7 +658,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 outerRadius = Mathf.Max(outerRadius, RaiseClosureReachMeters);
 
             var segment = b.CenterXZ - a.CenterXZ;
-            var lengthSq = segment.sqrMagnitude;
             var isRiver = feature.Kind == InlandWaterFootprintPlan.FeatureKind.River;
             // Both kinds share the land-elevation ceiling. Bathymetry already refuses to maintain a bed
             // above it, so exempting lakes here only produced high-altitude "lakes" that were classified
@@ -665,7 +669,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var maxX = Mathf.CeilToInt((Mathf.Max(a.CenterXZ.x, b.CenterXZ.x) + outerRadius - field.OriginXZ.x) / field.CellSize);
             var minZ = Mathf.FloorToInt((Mathf.Min(a.CenterXZ.y, b.CenterXZ.y) - outerRadius - field.OriginXZ.y) / field.CellSize);
             var maxZ = Mathf.CeilToInt((Mathf.Max(a.CenterXZ.y, b.CenterXZ.y) + outerRadius - field.OriginXZ.y) / field.CellSize);
+            if (probe != null && !probe.MayReachCells(minX, maxX, minZ, maxZ)) return;
 
+            // Resolve every segment-local scalar once. The cell loop below only interpolates; the
+            // endpoint/profile lookups used to run for every rasterised cell and dominated the sweep.
+            var shape = new InlandCarveSegmentShape(a, b, segment, profile, field.CellSize, isRiver);
             for (var z = minZ; z <= maxZ; z++)
             {
                 for (var x = minX; x <= maxX; x++)
@@ -700,11 +708,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                         continue;
 
                     var center = field.CellCenterXZ(x, z);
-                    var spanLength = Mathf.Sqrt(lengthSq);
-                    var along = spanLength <= 0.0001f
+                    var spanLength = shape.SpanLength;
+                    var along = shape.Degenerate
                         ? 0f
-                        : Vector2.Dot(center - a.CenterXZ, segment / spanLength);
-                    var t = spanLength <= 0.0001f ? 0f : Mathf.Clamp01(along / spanLength);
+                        : Vector2.Dot(center - a.CenterXZ, shape.Unit);
+                    var t = shape.Degenerate ? 0f : Mathf.Clamp01(along / spanLength);
                     var distance = (center - (a.CenterXZ + segment * t)).magnitude;
 
                     // LAKES ONLY. `distance` is measured to the CLAMPED segment, so applying a lake's
@@ -735,7 +743,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     // interior-bed flagged and ApplyInlandBathymetry re-digs it to the lake clearance after the
                     // closure raise, which is what left a 4 m pit strip in front of every lake end.
                     var pastCut = false;
-                    var section = ResolveCrossSection(a, b, t, profile, field.CellSize, isRiver);
+                    var section = RiverCrossSection.Interpolate(t, shape.A, shape.B, shape.BedFloor);
                     if (!isRiver && spineLengthMeters > 0.0001f && (clipStart || clipEnd))
                     {
                         // The cut itself lives on the plan, so the clearance gate can apply the same rule when
@@ -866,6 +874,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 probeRaises = raisesOnly;
                 if (!raisesOnly)
                 {
+                    // The closure exists to seal ground OUTSIDE the ribbon. Ground inside the water's own
+                    // opening is bed or shore: lifting it to surface + freeboard stands a dry plateau where
+                    // the water is, and over a basin below the surface that is a 100 m fill, not a shore.
+                    if (outsideWaterMeters <= 0.001f)
+                    {
+                        if (probe != null)
+                            RecordProbeVerdict(
+                                in context, probe, cellIndex, featureId, primitive,
+                                distance, along, false, false, false, false,
+                                in section, false, false, false, false,
+                                outsideWaterMeters, "insideOwnWater");
+                        return;
+                    }
+
                     // RAISE CLOSURE, beyond the bank. The cross-section has no raise of its own out here, so
                     // ground sitting below the water surface just outside the ribbon is what lets a level water
                     // plane stand proud of the terrain as a wall - including past the end caps, where there is no
@@ -1034,6 +1056,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             }
 
             var target = ResolveDigTarget(distance, in section, out var digs, out var hardFloor);
+            if (probe != null)
+            {
+                RecordProbeVerdict(in context, probe, cellIndex, featureId, primitive, distance, along,
+                    false, false, false, ownedByOtherKind, in section, digs, hardFloor, false,
+                    context.MarkWater && !ownedByOtherKind && distance <= section.ShorelineRadius && insideSpan,
+                    outsideWaterMeters);
+                return;
+            }
             probeDigs = digs;
             probeHardFloor = hardFloor;
             if (digs)
@@ -1104,9 +1134,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var plan = context.Plan;
             plan.WaterClass[planIndex] = isRiver ? WorldWaterClass.River : WorldWaterClass.Lake;
             plan.SurfaceWorldY[planIndex] = section.SurfaceWorldY;
-            plan.DepthMeters[planIndex] = Mathf.Max(
-                plan.DepthMeters[planIndex],
-                section.SurfaceWorldY - field.WorldHeights[cellIndex]);
+            // Depth belongs to the pass that last set this cell's surface. Keeping the largest over all
+            // passes left a cell claimed by a lower reach still holding an upper reach's surface minus its
+            // bed, so a stale 40 m "bed" was measured on 2 m of water (seed 2, tributary at 8888,4178).
+            plan.DepthMeters[planIndex] =
+                Mathf.Max(0f, section.SurfaceWorldY - field.WorldHeights[cellIndex]);
             if (probe != null)
                 RecordProbeVerdict(
                     in context, probe, cellIndex, featureId, primitive,
@@ -1189,15 +1221,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return raises ? target : 0f;
         }
 
-        /// <summary>One interpolated cross-section between two footprint controls, from the shared evaluator.</summary>
-        private static RiverCrossSection ResolveCrossSection(
-            InlandWaterFootprintPlan.Point a,
-            InlandWaterFootprintPlan.Point b,
-            float t,
-            HydrologyProfile profile,
-            float cellSize,
-            bool isRiver) =>
-            RiverCrossSection.Interpolate(a, b, t, profile, cellSize, isRiver);
         /// <summary>
         /// Records one reconstructed primitive judgment for a probed cell, or does nothing when no probe is
         /// attached (every normal run). A primitive is recorded when it reached the cell - anything beyond its

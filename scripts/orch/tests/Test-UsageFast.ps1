@@ -1,6 +1,10 @@
 # Test-UsageFast.ps1 - fast-reader cases for Test-Usage.ps1. Dot-sourced into its scope so
 # Check/New-Case/Get-UsageJson and the state-root guard are shared. All writes stay in <LabRoot>\test-state.
 
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
+
 function New-FakeUsageTranscript([string] $Stamp) {
     return [ordered]@{
         type = 'assistant'; timestamp = $Stamp; cwd = $labRoot; gitBranch = 'main'
@@ -137,14 +141,33 @@ $totals = Update-OrchUsage -Root $StateRoot
 }
 
 function Test-RealReaderTiming {
-    Write-Host 'timing: old reader vs new reader on one real 50-150 MB transcript'
-    $sourceRoot = 'C:\Users\codyc\.claude\projects\A--Zombera'
-    $source = Get-ChildItem -LiteralPath $sourceRoot -File -Filter '*.jsonl' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Length -ge (50 * 1024 * 1024) -and $_.Length -le (150 * 1024 * 1024) } |
-        Sort-Object Length | Select-Object -First 1
-    Check 'a real 50-150 MB transcript is available' ($null -ne $source)
-    if ($null -eq $source) { return }
+    Write-Host 'timing: old reader vs new reader on one test-state transcript'
     $d = New-Case 'timing'
+    $real = ([string]$env:ORCH_TEST_USAGE_REAL_TIMING -eq '1')
+    $source = $null
+    if ($real) {
+        $sourceRoot = 'C:\Users\codyc\.claude\projects\A--Zombera'
+        $source = Get-ChildItem -LiteralPath $sourceRoot -File -Filter '*.jsonl' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Length -ge (50 * 1024 * 1024) -and $_.Length -le (150 * 1024 * 1024) } |
+            Sort-Object Length | Select-Object -First 1
+    }
+    if ($null -eq $source) {
+        # Default is fixture-only: a generated valid transcript under this suite's test-state.
+        # A real 50-150 MB transcript is read only when ORCH_TEST_USAGE_REAL_TIMING=1.
+        $sourceDir = Assert-TestPath (Join-Path $d 'timing-source')
+        $null = New-Item -ItemType Directory -Path $sourceDir -Force
+        $sourcePath = Join-Path $sourceDir 'synthetic.jsonl'
+        $sb = New-Object Text.StringBuilder
+        $stamp = '2026-11-04T10:00:00.000Z'
+        for ($i = 1; $i -le 20000; $i++) {
+            [void]$sb.Append('{"type":"assistant","timestamp":"' + $stamp + '","cwd":"A:\\ZomberaTemp\\orch-lab-merge","gitBranch":"main","message":{"id":"synth-' + $i + '","role":"assistant","content":[],"usage":{"input_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":1,"output_tokens_details":{"thinking_tokens":0}}}}')
+            [void]$sb.Append("`n")
+        }
+        [IO.File]::WriteAllText($sourcePath, $sb.ToString(), (New-Object Text.UTF8Encoding($false)))
+        $source = Get-Item -LiteralPath $sourcePath
+    }
+    Check 'timing transcript is under test-state unless ORCH_TEST_USAGE_REAL_TIMING=1' ($null -ne $source -and ($real -or ([IO.Path]::GetFullPath($source.FullName)).StartsWith($testState, [StringComparison]::OrdinalIgnoreCase))) "source=$($source.FullName)"
+    if ($null -eq $source) { return }
     $oldRoot = Assert-TestPath (Join-Path $d 'old')
     $newRoot = Assert-TestPath (Join-Path $d 'new')
     foreach ($root in @($oldRoot, $newRoot)) {

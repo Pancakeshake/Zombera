@@ -17,7 +17,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     public static partial class BiomeRegionAllocator
     {
         private const int BorderInterior = BiomeField.InteriorBorderDistance;
-        private const int BorderMaxDistance = BiomeField.MaxBorderDistance;
+
+        /// <summary>
+        /// Stored border-distance cap, also the widest ecotone the painter can feather. It is wider
+        /// than <see cref="BiomeField.MaxBorderDistance"/> because the painted ecotone is authored in
+        /// metres (about 150 m each side) and a 4-cell cap only reached 60 m on the Large tier.
+        /// </summary>
+        private const int BorderMaxDistance = BiomeOrganicSettings.EcotoneMaxHalfWidthCells;
 
         /// <summary>How many majority-filter passes run after consolidation.</summary>
         private const int BorderSmoothingPasses = 2;
@@ -25,9 +31,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// <summary>
         /// Recomputes <see cref="BiomeField.BiomeBorderDistance"/> /
         /// <see cref="BiomeField.BiomeBorderNeighbor"/> from the current assignment. Cells that are
-        /// not allocatable land, or that sit deeper than <see cref="BiomeField.MaxBorderDistance"/>
-        /// inside their region, are reset to the interior sentinel so the painter's fast path applies
-        /// to them.
+        /// not allocatable land, or that sit deeper than <see cref="BorderMaxDistance"/> inside their
+        /// region, are reset to the interior sentinel so the painter's fast path applies to them.
         /// </summary>
         internal static void ComputeBorderFields(BiomeField field, bool[] eligible, int[] assignment)
         {

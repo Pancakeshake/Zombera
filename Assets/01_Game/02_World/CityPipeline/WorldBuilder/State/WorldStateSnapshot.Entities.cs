@@ -55,6 +55,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
                 Add(item + ".widthMeters", record.widthMeters);
                 Add(item + ".preserveWorldPath", record.preserveWorldPath);
                 Add(item + ".curvedMarkers", record.curvedMarkers);
+                Add(item + ".isRegionalConnector", record.isRegionalConnector);
+                Add(item + ".isDirtTrack", record.isDirtTrack);
                 AddVectorList(item + ".pointsXZ", record.pointsXZ);
             }
         }
@@ -123,6 +125,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
                 Add(item + ".footprintMeters", record.footprintMeters);
                 Add(item + ".discovered", record.discovered);
                 Add(item + ".depleted", record.depleted);
+                Add(item + ".regionalOwner", record.regionalOwner ?? string.Empty);
+                Add(item + ".regionalStock", record.regionalStock);
+                Add(item + ".regionalCondition", record.regionalCondition);
+                Add(item + ".regionalLastTransitionHour", record.regionalLastTransitionHour);
+                Add(item + ".regionalHazard", record.regionalHazard ?? string.Empty);
+                Add(item + ".regionalAccessRoadId", record.regionalAccessRoadId);
+                Add(item + ".regionalUtilityOutages", record.regionalUtilityOutages);
             }
         }
     }

@@ -126,20 +126,22 @@ namespace Zombera.World.Roads
                 ", halfDepth=" + resolved.HalfDepthMeters.ToString("F0") +
                 " (range: " + workingLayout.cityHalfWidthMinMeters + "-" + workingLayout.cityHalfWidthMaxMeters +
                 " x " + workingLayout.cityHalfDepthMinMeters + "-" + workingLayout.cityHalfDepthMaxMeters + ")" +
-                ", topology=uniform",
+                ", topology=" + (workingLayout.UseOrganicStreetLayout ? "organic" : "uniform"),
                 this);
 
-            var network = CityMathRoadLayoutGenerator.Generate(workingLayout, settings, seed);
+            var network = CityMathRoadLayoutGenerator.GenerateRepaired(workingLayout, settings, seed,
+                InlandWaterFootprintPlan, SampleLayoutGround);
             if (network.Roads.Count == 0)
             {
                 Debug.LogWarning("[CityPrefabRoadNetworkBuilder] Math layout produced zero roads.", this);
                 return false;
             }
 
-            if (!ValidateJunctionBuildBudget(workingLayout))
+            var segmentCount = ResolveCityJunctionBudget(workingLayout, network);
+            if (!ValidateJunctionBuildBudget(segmentCount))
             {
                 Debug.LogError(
-                    "[CityPrefabRoadNetworkBuilder] Build blocked: estimated " + workingLayout.EstimateSplitSegmentCount() +
+                    "[CityPrefabRoadNetworkBuilder] Build blocked: " + segmentCount +
                     " split segments exceeds hard limit (" +
                     ProceduralRoadSystem.CityPrefabMaxSplitSegmentsHardBlock +
                     "). Increase block spacing (streetSpacingMeters / blockSpacingMinMeters ≥ 80) " +
@@ -163,25 +165,30 @@ namespace Zombera.World.Roads
             return ValidateBuiltNetwork(ref buildContext);
         }
 
-        /// <summary>
-        ///     Returns false when the estimated segment count exceeds the hard budget,
-        ///     blocking the build with an actionable error message.
-        ///     Warns at the soft limit (100) but only blocks at the hard limit (5000 by default).
-        /// </summary>
-        private bool ValidateJunctionBuildBudget(CityMathRoadLayout workingLayout)
+        private static int ResolveCityJunctionBudget(CityMathRoadLayout layout, RoadNetworkRuntime network)
+        {
+            if (!layout.UseOrganicStreetLayout)
+                return layout.EstimateSplitSegmentCount();
+
+            // Organic roads already split at their actual junctions.
+            var segments = 0;
+            foreach (var road in network.Roads)
+                segments += road.pointsXZ.Count - 1;
+            return segments;
+        }
+
+        private bool ValidateJunctionBuildBudget(int segments)
         {
             if (!CreateJunctionConnectors)
                 return true;
 
-            var estimated = workingLayout.EstimateSplitSegmentCount();
-
-            if (estimated <= ProceduralRoadSystem.CityPrefabMaxSplitSegmentsWithJunctions)
+            if (segments <= ProceduralRoadSystem.CityPrefabMaxSplitSegmentsWithJunctions)
                 return true;
 
-            if (estimated <= ProceduralRoadSystem.CityPrefabMaxSplitSegmentsHardBlock)
+            if (segments <= ProceduralRoadSystem.CityPrefabMaxSplitSegmentsHardBlock)
             {
                 Debug.LogWarning(
-                    "[CityPrefabRoadNetworkBuilder] Dense grid (~" + estimated +
+                    "[CityPrefabRoadNetworkBuilder] Dense layout (" + segments +
                     " split segments). X/T connector build may be slow — consider wider block spacing.",
                     this);
                 return true;

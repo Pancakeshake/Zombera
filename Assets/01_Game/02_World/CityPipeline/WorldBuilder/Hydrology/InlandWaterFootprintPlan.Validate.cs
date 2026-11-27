@@ -249,6 +249,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 var shortfall = terrain - bedLevel;
                 if (shortfall <= worstShortfall)
                     continue;
+                if (shortfall > options.BankHeightToleranceMeters && feature.IsRiver &&
+                    point.DugBedHalfWidthMeters > point.BedHalfWidthMeters + 0.01f &&
+                    RiverBedMatchesRaster(field, position, clearance, options.BankHeightToleranceMeters))
+                    continue;
                 worstShortfall = shortfall;
                 worstSampleXZ = position;
                 hasWorstSample = true;

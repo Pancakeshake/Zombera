@@ -180,6 +180,7 @@ namespace Zombera.World.Traffic
             if (!JunctionApproachUtility.TryGetArms(
                     records[recordIndex],
                     polylines,
+                    1.8f,
                     null,
                     out var approaches,
                     out var junctions))

@@ -1,3 +1,4 @@
+if (-not (Test-Path function:Get-OrchLiveRepoRoot) -and (Test-Path (Join-Path $PSScriptRoot 'OrchLabPaths.ps1'))) { . (Join-Path $PSScriptRoot 'OrchLabPaths.ps1') }
 # OrchCheck.ps1 - T1 `orch check`: run capabilities in tier order, stop at the first miss.
 # Requirements are data (scripts\orch\requirements.json); agents ask for capabilities, not scripts.
 
@@ -371,7 +372,7 @@ function Invoke-OrchCheck {
     }
     $ordered = @($selected | Sort-Object @{ Expression = { [int]$_.Entry.Tier } }, @{ Expression = { [int]$_.Order } })
     $repo = Get-OrchOpt $parsed 'repo'
-    if ([string]::IsNullOrWhiteSpace($repo)) { $repo = 'A:\Zombera' }
+    if ([string]::IsNullOrWhiteSpace($repo)) { $repo = Get-OrchLiveRepoRoot }
     $repo = [IO.Path]::GetFullPath($repo).TrimEnd('\')
     $slot = Get-OrchOpt $parsed 'slot'
     if ([string]::IsNullOrWhiteSpace($slot)) { $slot = '' }

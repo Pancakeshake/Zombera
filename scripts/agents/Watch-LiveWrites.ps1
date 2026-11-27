@@ -65,7 +65,9 @@ Write-Line ([ordered]@{ type = 'ready'; time = (Get-Date).ToString('o'); root = 
 # changes for us while starved; only a buffer overflow loses any, and that is reported.
 (Get-Process -Id $PID).PriorityClass = 'Idle'
 
-while ($true) {
+try { $parent = [Diagnostics.Process]::GetProcessById($ParentPid) }
+catch [ArgumentException] { exit 0 }
+while (-not $parent.HasExited) {
     $null = Wait-Event -Timeout 1
     foreach ($e in @(Get-Event)) {
         $id = [regex]::Match($e.SourceIdentifier, '^live-(\d+)-(\w+)$')
@@ -76,5 +78,4 @@ while ($true) {
         else { Write-Change ([int]$id.Groups[1].Value) $e.SourceEventArgs }
         Remove-Event -EventIdentifier $e.EventIdentifier
     }
-    if (-not (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { exit 0 }
 }

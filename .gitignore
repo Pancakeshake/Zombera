@@ -199,3 +199,5 @@ clothes-fit/
 
 # Offline street-dress lab build output (about 20,000 generated files)
 tools/offline-world/street-dress/build/
+/scripts/orch/tools/node_modules/
+.ctx/

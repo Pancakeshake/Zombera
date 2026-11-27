@@ -263,6 +263,34 @@ namespace Zombera.World.Roads
             return distance;
         }
 
+        /// <summary>
+        ///     Proves whether the path comes within <paramref name="maxUsefulDistanceMeters" /> before running
+        ///     the exact query. If the conservative grid probe finds no segment inside the radius, it returns a
+        ///     value above the radius and skips the full-polyline fallback; if it does find one, the original
+        ///     unbounded query runs and returns exactly what it always did. A caller that only branches on
+        ///     <c>distance &gt; radius</c> therefore takes the same branch and gets the same station when it
+        ///     proceeds.
+        /// </summary>
+        public float DistanceToPathBounded(
+            Vector2 worldPoint,
+            float maxUsefulDistanceMeters,
+            out Vector2 closestPoint,
+            out int nearestStationIndex)
+        {
+            nearestStationIndex = 0;
+            closestPoint = worldPoint;
+            if (!IsValid)
+                return float.MaxValue;
+
+            var probe = DistancePointToPolyline(
+                worldPoint, _points, _heights, _segmentGrid, _bounds, maxUsefulDistanceMeters,
+                out _, out _, out _, out _);
+            if (probe >= float.MaxValue)
+                return probe;
+
+            return DistanceToPath(worldPoint, out closestPoint, out nearestStationIndex);
+        }
+
         public float SampleHeightAlongPath(Vector2 worldPoint)
         {
             if (!IsValid)

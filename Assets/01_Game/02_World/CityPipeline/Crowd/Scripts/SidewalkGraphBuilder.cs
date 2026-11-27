@@ -14,8 +14,8 @@ namespace Zombera.World.Crowd
 
         /// <summary>
         ///     Builds the graph once from <paramref name="roads" />. The sidewalk width is resolved
-        ///     by the caller from <c>RoadNetworkSettings.ResolveSidewalkWidthMeters()</c>, because
-        ///     this assembly's pure logic must stay free of scene settings.
+        ///     by the caller from <c>CityMathBlockLayoutGenerator.ResolveCrowdSidewalkWidthMeters()</c>,
+        ///     because this assembly's pure logic must stay free of scene settings.
         /// </summary>
         public static SidewalkGraph Build(
             IReadOnlyList<RoadPolyline> roads,

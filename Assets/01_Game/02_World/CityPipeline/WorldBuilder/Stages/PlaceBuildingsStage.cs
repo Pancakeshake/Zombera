@@ -19,6 +19,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             var hasStateSink = WorldStateStageCaptureUtility.TryGetActiveStage(
                 context, Descriptor.Id, out var stage);
             var previousRecordUndo = builder.RecordGeneratedContentUndo;
+            var previousReservations = builder.BusReservations;
 
             try
             {
@@ -28,9 +29,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                 // owns restoration, so recording it only produces
                 // "Action caused undo stack overflow. Some undo information may have been lost."
                 builder.RecordGeneratedContentUndo = context.Options != null && context.Options.RecordTerrainUndo;
+                builder.BusReservations = RegionalBusReservations.Create(context.Artifacts.RegionalSites);
                 if (hasStateSink)
                     builder.BindGeneratedBuildingStateSink(stage);
                 builder.LotTerrainQuery = context.WorldBuilder?.TerrainQuery;
+                builder.PartialLotGrading = point => PartialCityGrading.Contains(context.Artifacts.CityPads, point);
                 builder.LotDeepWaterDepthMeters =
                     WorldWaterPlacementGate.ResolveDeepWaterDepth(context.Profile);
                 builder.LotMinDistanceToWaterMeters =
@@ -43,7 +46,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             finally
             {
                 builder.RecordGeneratedContentUndo = previousRecordUndo;
+                builder.BusReservations = previousReservations;
                 builder.LotTerrainQuery = null;
+                builder.PartialLotGrading = null;
                 builder.LotRequireWaterGate = false;
                 builder.LotMaxReclaimDepthMeters = 0f;
                 if (hasStateSink)

@@ -6,7 +6,7 @@ namespace Zombera.World.City
     /// <summary>
     ///     Shared fence-edge enumeration for lot placement and footpath corridor exclusion.
     /// </summary>
-    internal static class CityLotFenceEdgeUtility
+    public static class CityLotFenceEdgeUtility
     {
         internal const string DistrictLotsContainerName = "DistrictLots";
         private const string LegacyLotsContainerName = "ResidentialLots";
@@ -38,6 +38,7 @@ namespace Zombera.World.City
             public Rect Bounds;
             public List<Vector2> ClippedOutline;
             public bool IsCurvedLot;
+            public BlockFace? FrontFace;
         }
 
         public static List<Rect> CollectLotRectsFromArea(Transform areaTransform)
@@ -93,12 +94,16 @@ namespace Zombera.World.City
                 if (lot.IsCurvedLot && lot.ClippedOutline != null && lot.ClippedOutline.Count >= 3)
                     AppendCurvedLotFenceEdges(lot.ClippedOutline, outline, edges);
                 else
-                    AppendRectLotFenceEdges(lot.Bounds, blockBounds, edges);
+                    AppendRectLotFenceEdges(lot.Bounds, blockBounds, edges, false, lot.FrontFace);
             }
         }
 
         public static void AppendRectLotFenceEdges(
-            Rect lotRect, Rect blockBounds, List<FenceEdgeSegment> edges, bool fenceRoadEdges = false)
+            Rect lotRect, Rect blockBounds, List<FenceEdgeSegment> edges, bool fenceRoadEdges = false) =>
+            AppendRectLotFenceEdges(lotRect, blockBounds, edges, fenceRoadEdges, null);
+
+        public static void AppendRectLotFenceEdges(
+            Rect lotRect, Rect blockBounds, List<FenceEdgeSegment> edges, bool fenceRoadEdges, BlockFace? frontFace)
         {
             if (edges == null)
                 return;
@@ -115,10 +120,10 @@ namespace Zombera.World.City
                 return;
             }
 
-            var openBottom = Mathf.Abs(lotRect.yMin - blockBounds.yMin) < RectEdgeSnap;
-            var openTop = Mathf.Abs(lotRect.yMax - blockBounds.yMax) < RectEdgeSnap;
-            var openLeft = Mathf.Abs(lotRect.xMin - blockBounds.xMin) < RectEdgeSnap;
-            var openRight = Mathf.Abs(lotRect.xMax - blockBounds.xMax) < RectEdgeSnap;
+            var openBottom = IsOpenLotFace(BlockFace.South, frontFace, lotRect.yMin, blockBounds.yMin);
+            var openTop = IsOpenLotFace(BlockFace.North, frontFace, lotRect.yMax, blockBounds.yMax);
+            var openLeft = IsOpenLotFace(BlockFace.West, frontFace, lotRect.xMin, blockBounds.xMin);
+            var openRight = IsOpenLotFace(BlockFace.East, frontFace, lotRect.xMax, blockBounds.xMax);
 
             if (!openBottom)
             {
@@ -148,6 +153,9 @@ namespace Zombera.World.City
                     lotRect.xMin, openBottom ? lotRect.yMin + RoadSetback : lotRect.yMin));
             }
         }
+
+        private static bool IsOpenLotFace(BlockFace face, BlockFace? frontFace, float lotEdge, float blockEdge) =>
+            frontFace.HasValue ? frontFace.Value == face : Mathf.Abs(lotEdge - blockEdge) < RectEdgeSnap;
 
         public static void AppendCurvedLotFenceEdges(
             IReadOnlyList<Vector2> clip,
@@ -251,6 +259,8 @@ namespace Zombera.World.City
             source.Bounds = lotRect;
             source.ClippedOutline = null;
             source.IsCurvedLot = false;
+            var facing = lotTransform.GetComponent<CityLotFacingMarker>();
+            source.FrontFace = facing != null && facing.HasResolvedFrontage ? facing.streetFace : null;
 
             // Curved-lot detection: check the parent for a curved/clipped mesh.
             // Sub-zoned lots (no parent mesh) are treated as rect lots — the

@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Text.Json;
 using UnityEngine;
 using Zombera.OfflineCityLayout;
 using Zombera.World.Roads;
+using Zombera.World.Traffic;
 
 namespace RealNet
 {
@@ -105,32 +107,176 @@ namespace RealNet
             Console.WriteLine("seed=" + seed + " roads=" + network.Roads.Count + " join=" + joinInfo);
             if (args.Length > 3 && args[3] == "graph")
             {
-                var g = Zombera.World.Traffic.TrafficLaneGraphBuilder.Build(
-                    network.Roads, new Zombera.World.Traffic.TrafficLaneGraphSettings());
-                var n = g.LaneCount;
-                var parent = new int[n];
-                for (var i = 0; i < n; i++) parent[i] = i;
-                Func<int, int> find = null;
-                find = x => parent[x] == x ? x : (parent[x] = find(parent[x]));
-                for (var i = 0; i < n; i++)
-                    foreach (var s in g.Lanes[i].Successors)
-                    {
-                        var a = find(i); var b = find(s.LaneId);
-                        if (a != b) parent[b] = a;
-                    }
-                var roots = new Dictionary<int, int>();
-                for (var i = 0; i < n; i++)
-                {
-                    var r = find(i);
-                    roots.TryGetValue(r, out var c);
-                    roots[r] = c + 1;
-                }
+                var g = TrafficLaneGraphBuilder.Build(network.Roads, new TrafficLaneGraphSettings());
+                var comps = BuildComponents(g);
                 var largest = 0;
-                foreach (var kv in roots) if (kv.Value > largest) largest = kv.Value;
-                Console.WriteLine("graph lanes=" + n + " weak=" + roots.Count + " stranded=" + g.StrandedLaneCount +
-                                  " largest_lane_pct=" + (n == 0 ? 0.0 : 100.0 * largest / n));
+                for (var c = 0; c < comps.Count; c++)
+                    if (comps.LaneCounts[c] > largest) largest = comps.LaneCounts[c];
+                Console.WriteLine("graph lanes=" + g.LaneCount + " weak=" + comps.Count + " stranded=" + g.StrandedLaneCount +
+                                  " largest_lane_pct=" + (g.LaneCount == 0 ? 0.0 : 100.0 * largest / g.LaneCount));
+                if (args.Length > 4) WriteLaneGraph(args[4], seed, g, comps, network.Roads);
             }
             return 0;
+        }
+
+        private sealed class LaneComponents
+        {
+            public int[] LaneComponent;
+            public int[] LaneCounts;
+            public int Count;
+        }
+
+        /// <summary>
+        ///     Weak components of the lane graph. Mirrors the original Main union-find exactly: an edge
+        ///     is every successor relation, roots are lane ids, and components are numbered by lane count
+        ///     descending (id 0 = largest), ties by ascending root id.
+        /// </summary>
+        private static LaneComponents BuildComponents(TrafficLaneGraph g)
+        {
+            var n = g.LaneCount;
+            var parent = new int[n];
+            for (var i = 0; i < n; i++) parent[i] = i;
+            Func<int, int> find = null;
+            find = x => parent[x] == x ? x : (parent[x] = find(parent[x]));
+            for (var i = 0; i < n; i++)
+                foreach (var s in g.Lanes[i].Successors)
+                {
+                    var a = find(i); var b = find(s.LaneId);
+                    if (a != b) parent[b] = a;
+                }
+
+            var counts = new Dictionary<int, int>();
+            for (var i = 0; i < n; i++)
+            {
+                var r = find(i);
+                counts.TryGetValue(r, out var c);
+                counts[r] = c + 1;
+            }
+
+            var roots = new List<int>(counts.Keys);
+            roots.Sort((a, b) =>
+            {
+                var byCount = counts[b].CompareTo(counts[a]);
+                return byCount != 0 ? byCount : a.CompareTo(b);
+            });
+
+            var rootToComponent = new Dictionary<int, int>();
+            for (var c = 0; c < roots.Count; c++) rootToComponent[roots[c]] = c;
+
+            var result = new LaneComponents
+            {
+                Count = roots.Count,
+                LaneCounts = new int[roots.Count],
+                LaneComponent = new int[n]
+            };
+            for (var c = 0; c < roots.Count; c++) result.LaneCounts[c] = counts[roots[c]];
+            for (var i = 0; i < n; i++) result.LaneComponent[i] = rootToComponent[find(i)];
+            return result;
+        }
+
+        private static void WriteLaneGraph(
+            string path,
+            int seed,
+            TrafficLaneGraph g,
+            LaneComponents comps,
+            IReadOnlyList<RoadPolyline> roads)
+        {
+            var roadIds = new SortedSet<int>[comps.Count];
+            for (var c = 0; c < comps.Count; c++) roadIds[c] = new SortedSet<int>();
+            for (var i = 0; i < g.LaneCount; i++)
+            {
+                var roadIndex = g.Lanes[i].RoadIndex;
+                if (roadIndex < 0 || roadIndex >= roads.Count) continue;
+                roadIds[comps.LaneComponent[i]].Add(roads[roadIndex].id);
+            }
+
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+            using (var w = new StreamWriter(path))
+            {
+                w.Write("{\"seed\":" + seed.ToString(CultureInfo.InvariantCulture) +
+                        ",\"laneCount\":" + g.LaneCount.ToString(CultureInfo.InvariantCulture) +
+                        ",\"nodeCount\":" + g.NodeCount.ToString(CultureInfo.InvariantCulture) +
+                        ",\"strandedLaneCount\":" + g.StrandedLaneCount.ToString(CultureInfo.InvariantCulture) +
+                        ",\"components\":[");
+                for (var c = 0; c < comps.Count; c++)
+                {
+                    if (c > 0) w.Write(",");
+                    w.Write("{\"id\":" + c.ToString(CultureInfo.InvariantCulture) +
+                            ",\"laneCount\":" + comps.LaneCounts[c].ToString(CultureInfo.InvariantCulture) +
+                            ",\"roadIds\":[");
+                    var first = true;
+                    foreach (var roadId in roadIds[c])
+                    {
+                        if (!first) w.Write(",");
+                        first = false;
+                        w.Write(roadId.ToString(CultureInfo.InvariantCulture));
+                    }
+                    w.Write("]}");
+                }
+                w.Write("],\"lanes\":[");
+                for (var i = 0; i < g.LaneCount; i++)
+                {
+                    var lane = g.Lanes[i];
+                    var roadIndex = lane.RoadIndex;
+                    var roadId = -1;
+                    var roadClass = "Local";
+                    if (roadIndex >= 0 && roadIndex < roads.Count)
+                    {
+                        roadId = roads[roadIndex].id;
+                        roadClass = roads[roadIndex].roadClass.ToString();
+                    }
+                    var start = lane.Points.Length > 0 ? lane.Points[0] : Vector3.zero;
+                    var end = lane.Points.Length > 0 ? lane.Points[lane.Points.Length - 1] : Vector3.zero;
+                    if (i > 0) w.Write(",");
+                    w.Write("{\"id\":" + i.ToString(CultureInfo.InvariantCulture) +
+                            ",\"roadIndex\":" + roadIndex.ToString(CultureInfo.InvariantCulture) +
+                            ",\"roadId\":" + roadId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"roadClass\":\"" + roadClass + "\"" +
+                            ",\"direction\":" + lane.Direction.ToString(CultureInfo.InvariantCulture) +
+                            ",\"component\":" + comps.LaneComponent[i].ToString(CultureInfo.InvariantCulture) +
+                            ",\"lengthMeters\":" + Num(lane.Length) +
+                            ",\"startXZ\":[" + Num(start.x) + "," + Num(start.z) + "]" +
+                            ",\"endXZ\":[" + Num(end.x) + "," + Num(end.z) + "]" +
+                            ",\"startNodeId\":" + lane.StartNodeId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"endNodeId\":" + lane.EndNodeId.ToString(CultureInfo.InvariantCulture) +
+                            ",\"successorCount\":" + lane.Successors.Count.ToString(CultureInfo.InvariantCulture) + "}");
+                }
+                w.Write("],\"nodes\":[");
+                for (var i = 0; i < g.NodeCount; i++)
+                {
+                    var node = g.Nodes[i];
+                    if (i > 0) w.Write(",");
+                    w.Write("{\"id\":" + node.Id.ToString(CultureInfo.InvariantCulture) +
+                            ",\"x\":" + Num(node.Position.x) +
+                            ",\"z\":" + Num(node.Position.z) +
+                            ",\"degree\":" + node.Degree.ToString(CultureInfo.InvariantCulture) +
+                            ",\"laneStarts\":[");
+                    for (var k = 0; k < node.LaneStarts.Count; k++)
+                    {
+                        if (k > 0) w.Write(",");
+                        w.Write(node.LaneStarts[k].ToString(CultureInfo.InvariantCulture));
+                    }
+                    w.Write("],\"laneEnds\":[");
+                    for (var k = 0; k < node.LaneEnds.Count; k++)
+                    {
+                        if (k > 0) w.Write(",");
+                        w.Write(node.LaneEnds[k].ToString(CultureInfo.InvariantCulture));
+                    }
+                    w.Write("]}");
+                }
+                w.Write("]}\n");
+            }
+            Console.WriteLine("graph dump=" + path);
+        }
+
+        /// <summary>Invariant JSON number rounded to 0.01, without trailing zeros.</summary>
+        private static string Num(float value)
+        {
+            var rounded = Math.Round(value, 2, MidpointRounding.AwayFromZero);
+            if (rounded == 0f) rounded = 0f;
+            return rounded.ToString("0.##", CultureInfo.InvariantCulture);
         }
     }
 }

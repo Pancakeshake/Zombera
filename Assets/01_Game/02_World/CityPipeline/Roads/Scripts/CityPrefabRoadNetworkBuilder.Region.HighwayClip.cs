@@ -25,7 +25,7 @@ namespace Zombera.World.Roads
             for (var i = 0; i < region.SiteCount; i++)
             {
                 var site = region.GetSite(i);
-                if (site == null)
+                if (site == null || template.UseOrganicStreetLayout || !site.generateArterialRing)
                     continue;
 
                 var siteLayout = ApplySiteToLayout(template, site);

@@ -17,26 +17,26 @@ namespace Zombera.World.Roads
     ///     closer than 1.5 m to a tree trunk, and never invents a Y. A rejected sample is redrawn, so the
     ///     rng stream is not the pre-patch one for the accepted items; a seed still reproduces its park.
     /// </remarks>
-    internal static class CityParkScatterPlanner
+    public static class CityParkScatterPlanner
     {
         /// <summary>Minimum trunk-to-trunk distance between two park trees.</summary>
-        internal const float MinTreeSpacingMeters = 2f;
+        public const float MinTreeSpacingMeters = 2f;
 
         /// <summary>Minimum tree-trunk to bench-centre distance.</summary>
-        internal const float MinBenchTreeSpacingMeters = 1.5f;
+        public const float MinBenchTreeSpacingMeters = 1.5f;
 
         // Same attempt budget the pre-patch tree loop used; benches inherit it so a rejection retries
         // instead of silently reducing the bench count.
         private const int AttemptsPerProp = 8;
 
-        internal readonly struct TreePose
+        public readonly struct TreePose
         {
-            internal readonly Vector2 Position;
-            internal readonly float YawDeg;
-            internal readonly float Scale;
-            internal readonly int PrefabIndex;
+            public readonly Vector2 Position;
+            public readonly float YawDeg;
+            public readonly float Scale;
+            public readonly int PrefabIndex;
 
-            internal TreePose(Vector2 position, float yawDeg, float scale, int prefabIndex)
+            public TreePose(Vector2 position, float yawDeg, float scale, int prefabIndex)
             {
                 Position = position;
                 YawDeg = yawDeg;
@@ -45,12 +45,12 @@ namespace Zombera.World.Roads
             }
         }
 
-        internal readonly struct BenchPose
+        public readonly struct BenchPose
         {
-            internal readonly Vector2 Position;
-            internal readonly float YawDeg;
+            public readonly Vector2 Position;
+            public readonly float YawDeg;
 
-            internal BenchPose(Vector2 position, float yawDeg)
+            public BenchPose(Vector2 position, float yawDeg)
             {
                 Position = position;
                 YawDeg = yawDeg;
@@ -61,7 +61,7 @@ namespace Zombera.World.Roads
         ///     Plans up to <c>treeCountMax</c> trees inside <paramref name="hubShiftedBounds" />. The
         ///     returned positions are world XZ; the caller supplies the Y.
         /// </summary>
-        internal static List<TreePose> PlanTrees(
+        public static List<TreePose> PlanTrees(
             Rect hubShiftedBounds, CityParkScatterSettings settings, int treePrefabCount,
             System.Random rng, StreetPlacementGrid placementGrid = null)
         {
@@ -100,7 +100,7 @@ namespace Zombera.World.Roads
         ///     Plans benches inside <paramref name="hubShiftedBounds" />, keeping every bench at least
         ///     <see cref="MinBenchTreeSpacingMeters" /> from each accepted tree trunk.
         /// </summary>
-        internal static List<BenchPose> PlanBenches(
+        public static List<BenchPose> PlanBenches(
             Rect hubShiftedBounds, CityParkScatterSettings settings, IReadOnlyList<Vector2> treeTrunks,
             System.Random rng, StreetPlacementGrid placementGrid = null)
         {
@@ -132,7 +132,7 @@ namespace Zombera.World.Roads
             return poses;
         }
 
-        internal static Rect InsetRect(Rect rect, float inset)
+        public static Rect InsetRect(Rect rect, float inset)
         {
             return new Rect(
                 rect.xMin + inset, rect.yMin + inset,

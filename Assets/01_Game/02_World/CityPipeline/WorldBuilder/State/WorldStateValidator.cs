@@ -28,7 +28,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
         public static WorldValidationReport Validate(
             WorldState state,
             WorldValidationMode mode,
-            WorldValidationContext context = null)
+            WorldValidationContext context = null) => Validate(state, mode, context, validateRegionalLayout: true);
+
+        internal static WorldValidationReport Validate(WorldState state, WorldValidationMode mode,
+            WorldValidationContext context, bool validateRegionalLayout)
         {
             var report = new WorldValidationReport();
             if (state == null)
@@ -43,6 +46,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder.State
             ValidateTileContents(state, ids, mode, context, report);
             ValidateEvents(state.pendingEvents, "$.pendingEvents", ids, mode, report);
             ValidateEvents(state.eventHistory, "$.eventHistory", ids, mode, report);
+            if (validateRegionalLayout)
+                ValidateRegionalLayout(state.regionalLayout, report);
             report.IsValid = report.Errors.Count == 0;
             return report;
         }

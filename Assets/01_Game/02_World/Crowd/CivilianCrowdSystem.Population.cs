@@ -179,6 +179,7 @@ namespace Zombera.World.Crowd
             public float SpeedMetersPerSecond;
             public CivilianGait Gait;
             public bool IsFleeing;
+            public bool IsHeld;
         }
     }
 }

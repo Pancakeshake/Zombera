@@ -433,23 +433,8 @@ namespace Zombera.World.Ocean
         ///     The plan's own ocean cells are the fallback for a session with no hydrology profile, and only then does the
         ///     water profile's authored level apply.
         /// </remarks>
-        private static float ResolveSeaLevel(HydrologyPlan hydrology, float fallback)
-        {
-            if (hydrology?.SurfaceWorldY == null || hydrology.WaterClass == null)
-                return fallback;
-
-            var sum = 0f;
-            var count = 0;
-            for (var i = 0; i < hydrology.WaterClass.Length; i++)
-            {
-                if (hydrology.WaterClass[i] != WorldWaterClass.Ocean)
-                    continue;
-                sum += hydrology.SurfaceWorldY[i];
-                count++;
-            }
-
-            return count > 0 ? sum / count : fallback;
-        }
+        private static float ResolveSeaLevel(HydrologyPlan hydrology, float fallback) =>
+            hydrology != null ? hydrology.MeanOceanSurfaceWorldY(fallback) : fallback;
 
         private static long ElapsedMs() => _clock.ElapsedMilliseconds;
     }

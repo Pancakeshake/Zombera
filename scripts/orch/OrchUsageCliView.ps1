@@ -10,7 +10,7 @@ function Get-OrchUsagePercentile {
 }
 
 function Get-OrchUsageCliView {
-    param($Records, $Running, $Suggestions, $SessionNames, $RunLabels, [DateTime] $NowUtc)
+    param($Records, $Running, $Suggestions, $SessionNames, $RunLabels, [DateTime] $NowUtc, $Ended = @())
     $available = @(Get-OrchUsageAvailableIcons)
     $cutoff = $NowUtc.AddHours(-24)
     $all = New-Object 'System.Collections.Generic.List[object]'
@@ -119,6 +119,29 @@ function Get-OrchUsageCliView {
         $blender[([string]$x.source) + '|' + [string]$x.sourceId] = $true
         $blender[([string]$x.source) + '|' + [string]$x.sourceLabel] = $true
     }
+    # Ended pending calls are re-labelled only; they never enter the running or timed rows.
+    $unfinished = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($p in @($Ended)) {
+        if ($null -eq $p) { continue }
+        $source = [string]$p.source
+        $sourceId = [string]$p.sourceId
+        $map = $SessionNames
+        if ($source -eq 'deepseek') { $map = $RunLabels }
+        $label = ''
+        if ($null -ne $map -and $map.ContainsKey($sourceId)) { $label = [string]$map[$sourceId] }
+        if ([string]::IsNullOrWhiteSpace($label)) { $label = $sourceId }
+        if ([string]::IsNullOrWhiteSpace($label)) { $label = $source }
+        $start = ConvertTo-OrchUsageCliDate ([string]$p.startUtc)
+        $local = ''
+        if ($start -ne [DateTime]::MinValue) { $local = $start.ToLocalTime().ToString('MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) }
+        $tool = [string]$p.tool
+        $icons = @(Get-OrchRowIcons $source $tool ($tool -eq 'blender') $available)
+        $unfinished.Add([ordered]@{
+            source = $source; sourceId = $sourceId; sourceLabel = $label; tool = $tool
+            command = [string]$p.command; startUtc = [string]$p.startUtc; local = $local
+            rule = [string]$p.rule; icons = @($icons)
+        })
+    }
     $worst = 0.0
     if ($overList.Count -gt 0) { $worst = [double]$overList[0].overRatio }
     $notice = ''
@@ -127,6 +150,7 @@ function Get-OrchUsageCliView {
         slowest24 = @($slowest24); top50 = @($top50); stats = @($stats)
         over = [ordered]@{ count = $overList.Count; worstRatio = $worst; worst = @($overList | Select-Object -First 3) }
         untimed = @($all | Where-Object { -not $_.timed }).Count
+        unfinished = $unfinished.ToArray()
         blenderSources = $blender; availableIcons = @($available)
         suggestionsNotice = $notice; cutoffUtc = (Get-OrchUsageUtcStamp $cutoff)
     }

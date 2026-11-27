@@ -149,6 +149,80 @@ namespace Zombera.World.Roads
             TryPlaceHighwayExitOnEdge(network, ref exitId, rng, width, ringHalfWidth, edgeRequests[3]);
         }
 
+        private static void AddOrganicHighwayExits(
+            RoadNetworkRuntime network, CityMathRoadLayout layout, RoadNetworkSettings settings,
+            CityMathRoadLayoutResolved resolved, OrganicStreetLayout streets)
+        {
+            var count = Mathf.Min(4, layout.guaranteedHighwayExitCount > 0
+                ? layout.guaranteedHighwayExitCount : layout.highwayExitCount);
+            if (count <= 0)
+                return;
+
+            var width = ResolveUnifiedCityRoadWidthMeters(settings);
+            var anchors = CollectOrganicHighwayAnchors(layout, resolved, settings, streets, width);
+            var oldApproaches = ResolveOrganicApproachAnchors(layout, resolved);
+            var neighborhoodEnds = anchors.FindAll(candidate => !oldApproaches.Contains(candidate.Terminal));
+            var rng = CreateDerivedRng(resolved.Seed, 601);
+            var angle = (float)rng.NextDouble() * 2f * Mathf.PI;
+            for (var i = 0; i < count; i++)
+            {
+                var heading = angle + i * 2f * Mathf.PI / count;
+                var toward = layout.centerXZ + new Vector2(Mathf.Cos(heading), Mathf.Sin(heading));
+                var candidates = i == 0 && neighborhoodEnds.Count > 0 ? neighborhoodEnds : anchors;
+                if (!TryPickOrganicHighwayAnchor(candidates, layout.centerXZ, toward, 0, out var anchor, out var outward))
+                    break;
+
+                anchors.Remove((anchor, outward));
+                if (i == 0)
+                    angle = Mathf.Atan2(anchor.y - layout.centerXZ.y, anchor.x - layout.centerXZ.x);
+                var waypoints = BuildOrganicExitWaypoints(layout, resolved, anchor, outward, width, rng);
+                if (waypoints.Count < 2)
+                    continue;
+
+                network.AddRoad(new RoadPolyline
+                {
+                    id = 1000 + i,
+                    roadClass = RoadClass.Highway,
+                    widthMeters = width,
+                    curvedMarkers = true,
+                    pointsXZ = waypoints
+                });
+            }
+        }
+
+        private static List<Vector2> BuildOrganicExitWaypoints(
+            CityMathRoadLayout layout, CityMathRoadLayoutResolved resolved, Vector2 anchor, Vector2 outward,
+            float width, System.Random rng)
+        {
+            var halfExtent = Mathf.Abs(outward.x) * resolved.HalfWidthMeters
+                           + Mathf.Abs(outward.y) * resolved.HalfDepthMeters;
+            // Beyond this plane, winding perpendicular to the lead cannot turn back into the city.
+            var lead = Mathf.Max(width * 4f,
+                halfExtent - Vector2.Dot(anchor - layout.centerXZ, outward) + width);
+            var distance = lead + Mathf.Max(20f, halfExtent * 0.15f);
+            if (layout.worldTerrainXMax > layout.worldTerrainXMin &&
+                layout.worldTerrainZMax > layout.worldTerrainZMin)
+            {
+                var terrain = Rect.MinMaxRect(layout.worldTerrainXMin, layout.worldTerrainZMin,
+                    layout.worldTerrainXMax, layout.worldTerrainZMax);
+                distance = ResolveOrganicRayExitDistance(terrain, anchor, outward) + 5f;
+            }
+
+            if (distance < 10f)
+                return new List<Vector2>();
+            if (distance <= lead)
+                return new List<Vector2> { anchor, anchor + outward * distance };
+
+            var remaining = distance - lead;
+            var waypoints = GenerateHighwayExitWaypoints(anchor + outward * lead, outward,
+                new Vector2(-outward.y, outward.x), remaining, width,
+                Mathf.Clamp(distance * 0.18f, 20f, 120f), rng);
+            if (waypoints.Count < 2)
+                waypoints[0] = anchor + outward * distance;
+            waypoints.Insert(0, anchor);
+            return waypoints;
+        }
+
         /// <summary>
         ///     Places up to <paramref name="guaranteed"/> exits across the ring edges in a
         ///     deterministic shuffled order, bypassing the legacy 50% skip roll.

@@ -161,6 +161,43 @@ namespace Zombera.Tests.Population
         }
 
         [Test]
+        public void HouseholdWithNoLivingMembersDoesNotTakeTheOnlyFreeHome()
+        {
+            var houses = PopulationTestFixture.Houses().GetRange(0, 2);
+            var store = new PopulationStore();
+            store.AddPerson(0, 0, 0, 0, (int)PersonState.Turned, 0, 0f, 0f, 0f, 0);
+            store.AddHousehold(0, 0, 0, 1, false, (int)HouseholdState.Overrun);
+            store.AddPerson(1, 1, 0, 0, (int)PersonState.Alive, 0, 0f, 0f, 0f, 0);
+            store.AddHousehold(0, 0, 1, 1, false, (int)HouseholdState.Safe);
+
+            var change = store.OnHouseOwnershipChanged(houses, 0, true);
+
+            Assert.That(store.HouseholdHouseId[0], Is.EqualTo(HouseOwnership.NoHouse));
+            Assert.That(store.HomeHouseId[1], Is.EqualTo(1));
+            Assert.That(change.MembersRehomed, Is.EqualTo(1));
+            Assert.That(change.MembersFled, Is.Zero);
+            Assert.That(change.Conserved, Is.True);
+        }
+
+        [Test]
+        public void RehousedShelteringResidentBecomesExposed()
+        {
+            var houses = PopulationTestFixture.Houses().GetRange(0, 2);
+            var store = new PopulationStore();
+            var historicalFlag = (int)PersonFlags.Barricaded;
+            store.AddPerson(0, 0, 0, 0, (int)PersonState.Sheltering, 0, 0f, 0f, 0f, historicalFlag);
+            store.AddHousehold(0, 0, 0, 1, true, (int)HouseholdState.Barricaded);
+
+            var change = store.OnHouseOwnershipChanged(houses, 0, true);
+
+            Assert.That(change.MembersRehomed, Is.EqualTo(1));
+            Assert.That(store.HomeHouseId[0], Is.EqualTo(1));
+            Assert.That(PopulationStates.IsCellExposed(store.State[0]), Is.True);
+            Assert.That(store.Barricaded[0], Is.False);
+            Assert.That(store.Flags[0], Is.EqualTo(historicalFlag));
+        }
+
+        [Test]
         public void LateEvictionSurvivesDeltaSaveLoad()
         {
             var houses = PopulationTestFixture.Houses();

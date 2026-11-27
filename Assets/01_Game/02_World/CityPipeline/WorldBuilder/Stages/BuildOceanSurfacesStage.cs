@@ -33,27 +33,16 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
 
             BindOceanProfile(renderer, context.Profile);
 
-            var layout = WorldMapBoundaryLayout.Resolve(
-                context.Session,
-                context.Profile?.Landforms);
-            var stripDepth = context.Profile?.Landforms != null
-                ? context.Profile.Landforms.EdgeBarrierDepthMeters
-                : 1100f;
             // Prefer live allocated terrain footprint so Crest WaterBody matches terrain exactly.
-            var surfaceBounds = WorldTerrainBoundsResolver.Resolve(
+            var terrainBounds = WorldTerrainBoundsResolver.Resolve(
                 context.WorldBuilder?.TileCatalog,
                 context.Session);
-            if (surfaceBounds.width <= 0f || surfaceBounds.height <= 0f)
-                surfaceBounds = context.Session.WorldBoundsXZ;
-            var coreBounds = context.Session.CoreWorldBoundsXZ;
-            var request = new OceanSurfaceBuildRequest(
+            var request = PlanRequest(
                 hydrology,
                 context.Scope,
-                layout,
-                stripDepth,
-                surfaceBounds,
-                context.Session.OceanRingTiles,
-                coreBounds);
+                context.Session,
+                context.Profile?.Landforms,
+                terrainBounds);
 
             var build = renderer.BuildOceanSurfaces(request);
             while (build.MoveNext())
@@ -66,6 +55,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             ApplyWeatherToConsumers(context);
 
             context.Progress?.Report(Descriptor.Id, 1f, "Ocean surfaces ready");
+        }
+
+        // The decision without the renderer, so the offline chain writes the same sheet.
+        public static OceanSurfaceBuildRequest PlanRequest(
+            HydrologyPlan hydrology,
+            WorldBuildScope scope,
+            WorldMapSession session,
+            LandformProfile landforms,
+            Rect terrainBounds)
+        {
+            var layout = WorldMapBoundaryLayout.Resolve(session, landforms);
+            var stripDepth = landforms != null ? landforms.EdgeBarrierDepthMeters : 1100f;
+            var surfaceBounds = terrainBounds;
+            if (surfaceBounds.width <= 0f || surfaceBounds.height <= 0f)
+                surfaceBounds = session.WorldBoundsXZ;
+            return new OceanSurfaceBuildRequest(
+                hydrology,
+                scope,
+                layout,
+                stripDepth,
+                surfaceBounds,
+                session.OceanRingTiles,
+                session.CoreWorldBoundsXZ);
         }
 
         private static void ApplyWeatherToConsumers(WorldBuildContext context)

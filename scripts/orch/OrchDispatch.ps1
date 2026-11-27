@@ -12,12 +12,18 @@ function Invoke-OrchDispatch {
         if (-not (Test-Path function:Invoke-OrchChatAskCommand)) { . (Join-Path $PSScriptRoot 'OrchChatAsk.ps1') }
         return (Invoke-OrchChatAskCommand -Tokens $Tokens -Root $Root -Actor $Actor)
     }
+    if ($Noun -eq 'chat') { return (Invoke-OrchThreadCommand -Name $Verb -Tokens $Tokens -Root $Root -Actor $Actor) }
     if ($Noun -eq 'manager') { return (Invoke-OrchManagerCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'review') { return (Invoke-OrchReviewCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'lab') { return (Invoke-OrchLabCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'owners') { return (Invoke-OrchOwnersCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'asset') { return (Invoke-OrchAssetCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
-    if ($Noun -eq 'fleet') { return (Invoke-OrchFleetCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'fleet') { return (Invoke-OrchFleetCommand -Verb $Verb -Tokens $Tokens -Root $Root -Actor $Actor) }
+    if ($Noun -eq 'agents') { return (Invoke-OrchAgentsCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'thread') { return (Invoke-OrchMailThreadCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'route') { return (Invoke-OrchRouteCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'ollama') { return (Invoke-OrchOllamaCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'summary') { return (Invoke-OrchSummaryCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     # These take a raw argument tail (unity) or options only (commit), not the noun/verb shape.
     if ($Noun -eq 'unity') { return (Invoke-UnityCommand $Tokens $Root $Actor $Explicit) }
     if ($Noun -eq 'mcp') { return (Invoke-OrchMcpCommand -Verb $Verb -Tokens $Tokens -Root $Root -Actor $Actor -Explicit $Explicit) }
@@ -28,8 +34,12 @@ function Invoke-OrchDispatch {
     if ($Noun -eq 'check') { return (Invoke-CheckCommand -Tokens $Tokens -Root $Root -Actor $Actor) }
     if ($Noun -eq 'results') { return (Invoke-ResultsCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'usage') { return (Invoke-OrchUsageCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
-    if ($Noun -eq 'msg') { return (Invoke-OrchMailCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'cost') { return (Invoke-OrchCostCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'land') { return (Invoke-OrchLandCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
     if ($Noun -eq 'slot') { return (Invoke-OrchSlotCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'chats') { return (Invoke-OrchChatsCommand -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'handoff') { return (Invoke-OrchHandoffCommand -Verb $Verb -Tokens $Tokens -Root $Root) }
+    if ($Noun -eq 'msg') { return (Invoke-OrchMailCommand -Verb $Verb -Tokens $Tokens -Root $Root -Actor $Actor) }
     if ($Noun -eq 'sigmap') { return (Invoke-OrchSigmapCommand (ConvertTo-OrchArgs $Tokens)) }
     if ($Noun -eq 'dispatch') { return (Invoke-OrchDispatchCommand -Verb $Verb -Tokens $Tokens -Root $Root -Actor $Actor) }
     if ($Noun -eq 'serve') { return (Invoke-OrchServeCommand -Tokens $Tokens -Root $Root) }
@@ -46,6 +56,7 @@ function Invoke-OrchDispatch {
         'hold clear' { return (Invoke-HoldClear $parsed $Root $Actor) }
         'hold list' { return (Invoke-HoldList $Root) }
         'user say' { return (Invoke-UserSay $parsed $Root $Actor) }
+        'user record' { return (Invoke-UserRecord $parsed $Root $Actor) }
         'user click' { return (Invoke-UserClick $parsed $Root $Actor) }
         'decide add' { return (Invoke-DecideAdd $parsed $Root $Actor) }
         'decide list' { return (Invoke-DecideList $Root) }

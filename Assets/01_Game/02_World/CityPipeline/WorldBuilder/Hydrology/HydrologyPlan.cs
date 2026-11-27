@@ -117,9 +117,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// Empty when the map has no city pads.
         /// </summary>
         public bool[] PadProtectionMask { get; private set; } = Array.Empty<bool>();
+        internal bool PreserveRiverCellsOnPadWrites { get; set; }
 
         public void SetPadProtectionMask(bool[] mask) =>
             PadProtectionMask = mask ?? Array.Empty<bool>();
+
+        /// <summary>Mean surface height of the Ocean cells (the sea sheet's Y), or <paramref name="fallback"/> when none.</summary>
+        public float MeanOceanSurfaceWorldY(float fallback)
+        {
+            if (SurfaceWorldY == null || WaterClass == null)
+                return fallback;
+
+            var sum = 0f;
+            var count = 0;
+            for (var i = 0; i < WaterClass.Length; i++)
+            {
+                if (WaterClass[i] != WorldWaterClass.Ocean)
+                    continue;
+                sum += SurfaceWorldY[i];
+                count++;
+            }
+
+            return count > 0 ? sum / count : fallback;
+        }
 
         /// <summary>
         ///     Cells that carry the river's connection to the sea, which NO later terrain write may raise.

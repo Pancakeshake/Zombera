@@ -73,7 +73,7 @@ namespace Zombera.World.City
 
                 var lotRect = ExtractLotRect(lotTransform);
 
-                if (!LotFootprintIsDry(a, lotRect))
+                if (a.BusReservations?.Intersects(lotRect) == true || !LotFootprintIsDry(a, lotRect))
                     continue;
 
                 // Commercial districts lay out strip / corner L plans first and
@@ -92,7 +92,8 @@ namespace Zombera.World.City
                         GroundY = groundY, Setback = setback, Candidates = candidates,
                         Parent = lotContainer, Rng = a.Rng, UseProxy = a.UseProxy,
                         RoadMeshes = a.RoadMeshes, PlacedFootprints = placedFootprints,
-                        StateSink = a.StateSink, Settings = a.Settings
+                        StateSink = a.StateSink, Settings = a.Settings,
+                        PartialGrading = a.PartialGrading
                     }))
                 {
                     placed++;

@@ -39,7 +39,8 @@
                                           chat, or one of this batch's shell commands
     Both come from content hashes of every dirty or untracked path of -WorkDir's repo, before and
     after (TreeDelta.ps1), so a further edit to an already-dirty file is seen. For an exact diff of
-    a lab, pass -LabBaseline: each record then carries labChanges.
+    a lab, pass -LabBaseline: each record then carries labChanges. A lab task without it runs the
+    child with -NoLabDigest, so the batch keeps its old output and cost.
 
 .EXAMPLE
     .\Invoke-DeepSeekBatch.ps1 -TasksFile artifacts\agent-bridge\tasks.json -MaxParallel 4
@@ -71,6 +72,9 @@ param(
     # Passed to each bridge: its prompt-size budget (0 turns it off). -1 lets the bridge apply
     # ORCH_BRIDGE_MAX_PROMPT or its own 150000 default. A task's "maxPromptTokens" wins for that task.
     [int] $MaxPromptTokens = -1,
+
+    # Passed to each bridge: dsh overlay patch list(s). Each must be an existing file.
+    [string[]] $DshPatch,
 
     [string] $OutDir,
 
@@ -119,6 +123,14 @@ if (-not (Test-Path $WorkDir)) { throw "work directory does not exist: $WorkDir"
 $WorkDir = (Resolve-Path $WorkDir).Path
 if (-not (Test-Path $TasksFile)) { throw "tasks file does not exist: $TasksFile" }
 
+$resolvedDshPatches = @()
+if ($null -ne $DshPatch) {
+    foreach ($patchPath in $DshPatch) {
+        if (-not $patchPath -or -not (Test-Path -LiteralPath $patchPath -PathType Leaf)) { throw "dsh patch file not found: $patchPath" }
+        $resolvedDshPatches += (Resolve-Path -LiteralPath $patchPath).Path
+    }
+}
+
 if (-not $BridgeScript) { $BridgeScript = Join-Path $PSScriptRoot 'Invoke-DeepSeek.ps1' }
 if (-not (Test-Path $BridgeScript)) { throw "bridge script not found: $BridgeScript" }
 $BridgeScript = (Resolve-Path $BridgeScript).Path
@@ -161,9 +173,13 @@ foreach ($entry in $raw) {
     if ($own -and $entry.PSObject.Properties['maxPromptTokens'] -and $null -ne $entry.maxPromptTokens) {
         $taskMax = [int]$entry.maxPromptTokens
     }
+    # Per-task prompt style and SigMap opt-outs; the bridge's defaults apply when absent.
+    $taskStyle = if ($own -and $entry.style) { [string]$entry.style } else { '' }
+    $taskSigmap = if ($own -and $entry.sigmap) { [string]$entry.sigmap } else { '' }
     $tasks += [pscustomobject]@{
         id = $id; brief = $brief; scope = $scope; labRoot = $taskLab; slot = $taskSlot
         maxPromptTokens = $taskMax
+        style = $taskStyle; sigmap = $taskSigmap
         live = ($own -and $entry.live -eq $true) -or ($Live -and -not $taskLab)
         allowUnity = $AllowUnity -or ($own -and $entry.allowUnity -eq $true)
         allowBlender = $AllowBlender -or ($own -and $entry.allowBlender -eq $true)
@@ -213,12 +229,16 @@ function Start-Task($task, $exe, $bridge, $workdir, $timeout, $maxFinal, [int] $
     if ($workDirGiven -or -not $task.labRoot) { $args += @('-WorkDir', $workdir) }
     if ($task.slot) { $args += @('-Slot', $task.slot) }
     if ($task.maxPromptTokens -ge 0) { $args += @('-MaxPromptTokens', "$($task.maxPromptTokens)") }
+    if ($resolvedDshPatches.Count) { $args += @('-DshPatch') + $resolvedDshPatches }
     if ($StateRoot) { $args += @('-StateRoot', $StateRoot) }
     if ($OrchRoot) { $args += @('-OrchRoot', $OrchRoot) }
     if ($task.labRoot) { $args += @('-LabRoot', $task.labRoot) }
     if ($task.labRoot -and $ProtectedRoot) { $args += @('-ProtectedRoot', ($ProtectedRoot -join ';')) }
     if ($task.labRoot -and $LabBaseline) { $args += '-LabBaseline' }
+    elseif ($task.labRoot) { $args += '-NoLabDigest' }
     foreach ($flag in 'live', 'allowUnity', 'allowBlender', 'retryEmpty') { if ($task.$flag) { $args += ('-' + $flag) } }
+    if ($task.style -eq 'none') { $args += '-NoStyle' }
+    if ($task.sigmap -eq 'none') { $args += '-NoSigmap' }
     if ($KeepChildren) { $args += '-KeepChildren' }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $exe
@@ -262,7 +282,7 @@ function Read-StartMarker([string] $Path) {
 # True once the task host has been silent past its cap without launching dsh.
 function Test-HostDead($run) {
     if ($HostCapSec -le 0 -or $run.hostReady) { return $false }
-    if ((Read-StartMarker $run.marker) -match 'dsh-launched') { $run.hostReady = $true; return $false }
+    if ((Read-StartMarker $run.marker) -match '(dsh|codex)-launched') { $run.hostReady = $true; return $false }
     return ((Get-Date) - $run.started).TotalSeconds -gt $HostCapSec
 }
 
@@ -293,10 +313,15 @@ function Complete-Task($run) {
         }
     }
 
+    $provider = [string]$rec.provider
+    if ([string]::IsNullOrWhiteSpace($provider)) { $provider = 'deepseek' }
     return [ordered]@{
         id           = $run.id
         ok           = [bool]$rec.ok -and -not [bool]$rec.emptyRun
         exitCode     = $rec.exitCode
+        provider     = $provider
+        style        = $rec.style
+        sigmap       = $rec.sigmap
         elapsedSec   = $rec.elapsedSec
         toolCalls    = $rec.toolCalls
         filesWritten = @($rec.filesWritten)

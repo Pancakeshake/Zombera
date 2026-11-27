@@ -53,11 +53,24 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             if (ring == null || ring.Length < 4)
                 return false;
 
-            if (!TryResolveAxisSpan(lake, out var centroid, out var axis, out var min, out var max, out _))
+            if (!TryResolveAxisSpan(lake, out var centroid, out var axis, out var min, out var max,
+                    out var outlineHalfWidth))
                 return false;
+
+            // A NARROW OUTLINE IS STILL AN OUTLINE: its controls are all close to the ring by construction, so
+            // the narrow-control guard below must not apply to it.
+            var narrowOutline = outlineHalfWidth < 40f;
 
             var length = max - min;
             if (length < 1f)
+                return false;
+
+            // Keep the end controls off the ring. A station on the axis extreme sits on the shore, so the
+            // bed-clearance kernel samples the raised bank beside it; inset by one cell of ground.
+            var endInset = Mathf.Min(length * 0.25f, 25f);
+            min += endInset;
+            max -= endInset;
+            if (max - min < 1f)
                 return false;
 
             var perpendicular = new Vector2(-axis.y, axis.x);
@@ -82,9 +95,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     continue;
                 }
 
-                samples.Add(new SpineSample(
-                    centroid + axis * s + perpendicular * centerOffset, halfWidth, fitted: true));
+                // A very narrow section puts the control within one cell of the shore, where the bed-clearance
+                // kernel reads the raised bank; drop it so the spine ends in open water.
+                if (halfWidth < 15f)
+                    continue;
+
+                var centre = centroid + axis * s + perpendicular * centerOffset;
+                // The kernel reaches a cell past the control, so a narrow control closer than 30 m to the
+                // traced shoreline judges ground the ribbon cannot dig. Wide controls own the bank kernel.
+                if (!narrowOutline && halfWidth < 40f && DistanceToRing(ring, centre) < 30f)
+                    continue;
+                samples.Add(new SpineSample(centre, halfWidth, fitted: true));
             }
+
+            if (samples.Count < 2)
+                return false;
+
+            // Trim the end controls too. They sit nearest the outlet/shore, where the bed-clearance kernel
+            // reads the raised bank; the post-gate basin carve still digs the ring's own tips.
+            var trim = samples.Count > 8 ? 2 : 1;
+            for (var i = 0; i < trim && samples.Count > 3; i++)
+                samples.RemoveAt(0);
+            for (var i = 0; i < trim && samples.Count > 3; i++)
+                samples.RemoveAt(samples.Count - 1);
 
             if (samples.Count < 2)
                 return false;

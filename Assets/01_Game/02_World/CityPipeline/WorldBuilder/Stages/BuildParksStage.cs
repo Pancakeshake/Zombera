@@ -11,6 +11,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
         }
 
         public override IEnumerator Execute(WorldBuildContext context) =>
-            CityBuilderStageUtility.RunSync(context, Descriptor.Id, b => b.BuildParks());
+            CityBuilderStageUtility.RunSync(context, Descriptor.Id, b => b.BuildParks(), reserveBusStops: true);
     }
 }

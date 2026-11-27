@@ -20,6 +20,11 @@ namespace Zombera.World.Traffic
             "_Wheel_FL", "_Wheel_FR", "_Wheel_RL", "_Wheel_RR", "_Wheel_Front", "_Wheel_Rear"
         };
 
+        private static readonly string[] ShortWheelPrefixes =
+        {
+            "FL", "FR", "BL", "BR", "RL", "RR"
+        };
+
         private static readonly Vector3[] BoundsCorners = new Vector3[8];
 
         private readonly List<Transform> _wheels = new(6);
@@ -111,6 +116,15 @@ namespace Zombera.World.Traffic
             for (var i = 0; i < WheelSuffixes.Length; i++)
             {
                 if (name.EndsWith(WheelSuffixes[i], System.StringComparison.Ordinal)) return true;
+            }
+
+            // Support Stylized Vehicles Pack & Military Pack wheel names: FL, FR, BL, BR, FL1..FL4, etc.
+            for (var i = 0; i < ShortWheelPrefixes.Length; i++)
+            {
+                var pre = ShortWheelPrefixes[i];
+                if (name.Equals(pre, System.StringComparison.Ordinal)) return true;
+                if (name.Length == pre.Length + 1 && name.StartsWith(pre, System.StringComparison.Ordinal) &&
+                    char.IsDigit(name[pre.Length])) return true;
             }
 
             return false;

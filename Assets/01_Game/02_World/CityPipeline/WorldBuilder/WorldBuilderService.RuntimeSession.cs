@@ -54,6 +54,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (_tileCatalog != null)
                     AdoptStandingTerrains(session);
 
+                if (loadedWorldState)
+                {
+                    var restore = RestoreRegionalLayout(session);
+                    while (restore.MoveNext())
+                        yield return restore.Current;
+                }
+
                 _progress01 = 1f;
             }
 

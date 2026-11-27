@@ -14,9 +14,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     ///     5-degree one.
     ///     </para>
     ///     <para>
-    ///     This mirrors <c>CityPadCoreUtility.StampCoresWithBlend</c>, which already re-asserts pad cores
-    ///     after erosion in the same stage: erosion still shapes everything inland, but the coast core is
-    ///     authored data and erosion does not get to overwrite it. Only cells where the ocean blend gate is
+    ///     Erosion still shapes everything inland, but the coast core is authored data and erosion does
+    ///     not get to overwrite it. Only cells where the ocean blend gate is
     ///     fully open (warped distance inside the coast strip) are recorded, so the inland falloff grade
     ///     stays eroded.
     ///     </para>
@@ -67,6 +66,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// <summary>Cells captured by the most recent <see cref="Begin"/>/<see cref="Record"/> pair.</summary>
         public static int LastRecorded { get; private set; } = -1;
 
+        /// <summary>Stage passes that have re-asserted the coast, reset by <see cref="Begin"/>.</summary>
+        private static int _applyCount;
+
         /// <summary>Cells recorded for re-assertion in the current run.</summary>
         public static int RecordedCount
         {
@@ -82,6 +84,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             lock (Gate)
                 _samples.Clear();
+            CoastalTerrainUtility.BeginRun();
+            _applyCount = 0;
             LastRecorded = 0;
             LastApplied = -1;
             LastSkipped = -1;
@@ -134,8 +138,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 samples = new List<Sample>(_samples);
             }
 
-            if (field == null || samples.Count == 0)
+            if (field == null)
             {
+                LastApplied = 0;
+                return 0;
+            }
+
+            // First pass is the erosion re-assert, second is the carve re-assert after hydrology.
+            _applyCount++;
+            if (samples.Count == 0)
+            {
+                if (_applyCount >= 2)
+                    ApplyCoastRepair(field);
                 LastApplied = 0;
                 return 0;
             }
@@ -171,7 +185,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             LastApplied = applied;
             LastSkipped = skipped;
+            if (_applyCount >= 2)
+                ApplyCoastRepair(field);
             return applied;
+        }
+
+        /// <summary>
+        ///     Runs after the carve assertion, i.e. after hydrology has already seen the islets. Sinking
+        ///     them before the solve changed the ocean mask and broke a road edge on seed 5.
+        /// </summary>
+        private static void ApplyCoastRepair(LandformField field)
+        {
+            CoastalTerrainUtility.RemoveSpeckIslets(field);
+            WorldFeatureExport.Write("w6_islets", CoastalTerrainUtility.BuildJson());
         }
     }
 }

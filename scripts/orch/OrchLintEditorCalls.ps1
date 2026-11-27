@@ -1,3 +1,4 @@
+if (-not (Test-Path function:Get-OrchLiveRepoRoot) -and (Test-Path (Join-Path $PSScriptRoot 'OrchLabPaths.ps1'))) { . (Join-Path $PSScriptRoot 'OrchLabPaths.ps1') }
 # OrchLintEditorCalls.ps1 - T0 read-only scanner for direct editor-CLI calls.
 # Windows PowerShell 5.1 only. This file never writes anything.
 
@@ -304,7 +305,7 @@ function Invoke-OrchLintEditorCalls {
     param([string] $Repo, [string] $Roots, [string] $Booking, [switch] $All,
         [string] $ExtraPaths, [string] $StateRoot)
     $started = [Diagnostics.Stopwatch]::StartNew()
-    if ([string]::IsNullOrWhiteSpace($Repo)) { $Repo = 'A:\Zombera' }
+    if ([string]::IsNullOrWhiteSpace($Repo)) { $Repo = Get-OrchLiveRepoRoot }
     $Repo = [IO.Path]::GetFullPath($Repo).TrimEnd('\')
     if (-not [IO.Directory]::Exists($Repo)) { Throw-Orch 3 "usage: repo not found: $Repo" }
     $repoPrefix = $Repo + '\'

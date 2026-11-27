@@ -113,7 +113,7 @@ namespace Zombera.Tests.Traffic
         }
 
         [Test]
-        public void Step_BlockedJunction_StopsAtLaneEndAndNeverJoins()
+        public void Step_BlockedJunction_StopsBeforeLaneEndAndNeverJoins()
         {
             var roads = TwoConnectedRoads();
             var graph = TrafficLaneGraphBuilder.Build(roads, LaneSettings());
@@ -122,7 +122,7 @@ namespace Zombera.Tests.Traffic
             var successor = TrafficSuccessorPolicy.Choose(graph, 0, 0);
             Assert.GreaterOrEqual(successor, 0);
 
-            var kinematics = TrafficCarKinematics.OnLane(0, lane.Length - 1.5f, 4f);
+            var kinematics = TrafficCarKinematics.OnLane(0, lane.Length - 5f, 4f);
             kinematics.NextLaneId = successor;
             var blocked = new TrafficMotionObstacles(float.PositiveInfinity, float.PositiveInfinity, true);
 
@@ -130,7 +130,7 @@ namespace Zombera.Tests.Traffic
                 TrafficCarMotion.Step(graph, roads, ref kinematics, 0.05f, settings, blocked, step);
 
             Assert.AreEqual(0, kinematics.LaneId, "a car must not enter a junction that denied it");
-            Assert.AreEqual(lane.Length, kinematics.DistanceAlong, 0.05f);
+            Assert.AreEqual(lane.Length - 2.5f, kinematics.DistanceAlong, 0.05f);
             Assert.Less(kinematics.Speed, 0.01f);
         }
 

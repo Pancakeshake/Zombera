@@ -1,6 +1,123 @@
 # OrchFleetCommon.ps1 - path safety, git object reads, globs and fleet config.
 # Windows PowerShell 5.1 only. Git here is read-only except inside a lab we own.
 
+if (-not (Test-Path function:Stop-OrchProcessTree)) { . (Join-Path $PSScriptRoot 'OrchProcessTree.ps1') }
+
+# Every write to a job read from state.json goes through this. An old state file can
+# predate a field (timedOut was the one that killed every tick); Add-Member creates it
+# first, so a plain assignment can never throw "the property cannot be found" again.
+function Set-OrchFleetJobField {
+    param($Job, [string] $Name, $Value)
+    if ($null -eq $Job -or [string]::IsNullOrWhiteSpace($Name)) { return }
+    if ($Job -is [System.Collections.IDictionary]) { $Job[$Name] = $Value; return }
+    if ($null -eq $Job.PSObject.Properties[$Name]) {
+        $Job | Add-Member -NotePropertyName $Name -NotePropertyValue $Value -Force
+        return
+    }
+    $Job.$Name = $Value
+}
+
+function Test-OrchFleetProcessSeam {
+    param([string] $Root)
+    $path = [string]$env:ORCH_TEST_FLEET_PROCESS_TABLE
+    if ([string]::IsNullOrWhiteSpace($path)) { return $false }
+    if (-not (Test-Path function:Test-OrchUnderTestState)) { return $false }
+    return [bool](Test-OrchUnderTestState $Root)
+}
+
+# Win32_Process-shaped rows. A test-state seam can replace the live table, so the
+# fleet process tests never address a fake PID on the real machine.
+function Get-OrchFleetProcessTable {
+    param([string] $Root)
+    $path = [string]$env:ORCH_TEST_FLEET_PROCESS_TABLE
+    if (Test-OrchFleetProcessSeam $Root) {
+        try {
+            $parsed = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path)) -ErrorAction Stop
+            $rows = @()
+            foreach ($row in @($parsed)) {
+                if ($row -is [System.Array]) { foreach ($inner in $row) { $rows += $inner } }
+                else { $rows += $row }
+            }
+            return @($rows)
+        } catch { return @() }
+    }
+    return @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
+}
+
+function ConvertTo-OrchFleetProcessDate {
+    param($Value)
+    if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+    try {
+        return ([DateTime]::Parse([string]$Value, [Globalization.CultureInfo]::InvariantCulture,
+            [Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime()
+    } catch { return [DateTime]::MinValue }
+}
+
+function Get-OrchFleetProcessCreated {
+    param([string] $Root, [int] $ProcessId)
+    if ($ProcessId -le 0) { return '' }
+    # The fake table is only for the stop tests; normal starts use Get-Process, which
+    # is much faster than a full WMI query on a busy machine.
+    if (Test-OrchFleetProcessSeam $Root) {
+        foreach ($p in @(Get-OrchFleetProcessTable $Root)) {
+            if ([int]$p.ProcessId -ne $ProcessId) { continue }
+            $when = ConvertTo-OrchFleetProcessDate $p.CreationDate
+            if ($when -eq [DateTime]::MinValue) { return '' }
+            return $when.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture)
+        }
+        return ''
+    }
+    try {
+        $proc = Get-Process -Id $ProcessId -ErrorAction Stop
+        return $proc.StartTime.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [Globalization.CultureInfo]::InvariantCulture)
+    } catch { return '' }
+}
+
+# The one tree stop for the fleet. The root is verified against the job's recorded
+# pidCreated; a record without one stops nothing and logs fleet.stop-unverified. The
+# walk itself is the shared OrchProcessTree helper, which also protects $PID and its
+# ancestors. A fake process table seam only selects PIDs; it never stops a real process.
+function Stop-OrchFleetProcessTree {
+    param([string] $Root, $Job = $null, [int] $RootId = 0, [string] $PidCreated = '')
+    if ($RootId -le 0 -and $null -ne $Job) { $RootId = [int]$Job.pid }
+    if ($RootId -le 0 -or $RootId -eq $PID) { return @() }
+    if ([string]::IsNullOrWhiteSpace($PidCreated) -and $null -ne $Job -and
+        $null -ne $Job.PSObject.Properties['pidCreated']) { $PidCreated = [string]$Job.pidCreated }
+    $all = @(Get-OrchFleetProcessTable $Root)
+    $map = @{}
+    foreach ($p in $all) { $map[[int]$p.ProcessId] = $p }
+    $reason = ''
+    $rootCreated = [DateTime]::MinValue
+    if ([string]::IsNullOrWhiteSpace($PidCreated)) {
+        $reason = 'the job record has no pidCreated'
+    } elseif (-not $map.ContainsKey($RootId)) {
+        $reason = "pid $RootId is not alive"
+    } else {
+        $recorded = ConvertTo-OrchFleetProcessDate $PidCreated
+        $rootCreated = ConvertTo-OrchFleetProcessDate $map[$RootId].CreationDate
+        if ($recorded -eq [DateTime]::MinValue -or $rootCreated -eq [DateTime]::MinValue) {
+            $reason = "pid $RootId has an unreadable creation time"
+        } elseif ($rootCreated -gt $recorded) {
+            $reason = "pid $RootId was created after the job started (reused pid)"
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($reason)) {
+        $jobId = 'unknown'; $area = 'fleet'
+        if ($null -ne $Job) {
+            if (-not [string]::IsNullOrWhiteSpace([string]$Job.id)) { $jobId = [string]$Job.id }
+            if (-not [string]::IsNullOrWhiteSpace([string]$Job.area)) { $area = [string]$Job.area }
+        }
+        $null = Add-OrchFleetEventRaw $Root 'fleet.stop-unverified' ([ordered]@{
+            id = $jobId; area = $area; pid = $RootId; reason = $reason
+        })
+        return @()
+    }
+    if (Test-OrchFleetProcessSeam $Root) {
+        return @(Stop-OrchProcessTree -RootId $RootId -StartedAfter $rootCreated -ProcessTable $all)
+    }
+    return @(Stop-OrchProcessTree -RootId $RootId -StartedAfter $rootCreated)
+}
+
 function Test-OrchFleetArea {
     param([string] $Area)
     if ([string]::IsNullOrWhiteSpace($Area)) { return $false }
@@ -237,22 +354,28 @@ function Test-OrchGlobOverlap {
 function Read-OrchFleetConfig {
     param([string] $Root)
     $config = [ordered]@{
-        maxWorkers = 10; maxHeavy = 3; minFreeGB = 8; maxCpuPct = 85
+        maxWorkers = 10; maxHeavy = 3; minFreeGB = 8; maxCpuPct = 85; jobTimeoutSec = 0; queueChat = ''
     }
     $candidates = @((Join-Path $Root 'fleet\config.json'), (Join-Path $Root 'fleet.json'), (Join-Path $Root 'config.json'))
+    # The documented fleet root is the natural place to put the scheduler config beside
+    # the labs; a state-root file still wins so existing installs keep their values.
+    $fleetRoot = Get-OrchFleetRoot $null
+    if (-not [string]::IsNullOrWhiteSpace($fleetRoot)) { $candidates += (Join-Path $fleetRoot 'config.json') }
     $path = ''
     foreach ($c in $candidates) { if ([IO.File]::Exists($c)) { $path = $c; break } }
     if (-not [string]::IsNullOrWhiteSpace($path)) {
         try {
             $raw = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path)) -ErrorAction Stop
-            foreach ($name in @('maxWorkers', 'maxHeavy', 'minFreeGB', 'maxCpuPct')) {
+            foreach ($name in @('maxWorkers', 'maxHeavy', 'minFreeGB', 'maxCpuPct', 'jobTimeoutSec', 'queueChat')) {
                 if ($null -ne $raw.PSObject.Properties[$name]) { $config[$name] = $raw.$name }
             }
         } catch { Throw-Orch 5 "fleet: config is invalid: $($_.Exception.Message)" }
     }
     foreach ($pair in @(
         @('ORCH_FLEET_MAX_WORKERS', 'maxWorkers'), @('ORCH_FLEET_MAX_HEAVY', 'maxHeavy'),
-        @('ORCH_FLEET_MIN_FREE_GB', 'minFreeGB'), @('ORCH_FLEET_MAX_CPU_PCT', 'maxCpuPct')
+        @('ORCH_FLEET_MIN_FREE_GB', 'minFreeGB'), @('ORCH_FLEET_MAX_CPU_PCT', 'maxCpuPct'),
+        @('ORCH_FLEET_JOB_TIMEOUT_SEC', 'jobTimeoutSec'),
+        @('ORCH_FLEET_QUEUE_CHAT', 'queueChat')
     )) {
         $value = [Environment]::GetEnvironmentVariable($pair[0])
         if (-not [string]::IsNullOrWhiteSpace($value)) { $config[$pair[1]] = $value }

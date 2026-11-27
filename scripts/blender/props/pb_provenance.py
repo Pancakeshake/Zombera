@@ -529,7 +529,11 @@ def write_source_blend(prov, high_fbx, fbx_path, out_dir, stem, strategy,
     meaningless for every prop whose FBX is not already in metres.
     """
     t0 = time.time()
-    exported = [ob for ob in bpy.data.objects if ob.type == 'MESH']
+    # The round-trip scene holds the shipped low AND its glass proxy.  The source
+    # blend is the low's provenance only; including the glass object gave it the
+    # glass's second UV/material set and crashed Blender after the export.
+    exported = [ob for ob in bpy.data.objects
+                if ob.type == 'MESH' and 'glass' not in ob.name.lower()]
     if not exported:
         raise RuntimeError("source blend: exported FBX imported no meshes")
     before = set(ob.name for ob in bpy.data.objects)

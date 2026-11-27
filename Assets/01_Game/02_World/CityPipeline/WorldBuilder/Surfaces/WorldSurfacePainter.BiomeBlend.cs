@@ -74,6 +74,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             // regime threshold OUT as the cause of the seam. Two attempts to smooth this seam were inert and
             // both times the reason had to be guessed - this number is why the third guess was not made.
             RecordBiomeRegime(0);
+            var feather = BiomeBorderFeatherCells;
+            if (BiomePaintTransition.TouchesBorder(args.Biomes, args.Coords.X0, args.Coords.Z0, feather))
+            {
+                RecordBiomeRegime(1);
+                ApplySoftBiomeBlendLoop(in args, feather);
+                return;
+            }
             if (TryApplyFastOrStrongDominant(in args))
                 return;
             RecordBiomeRegime(1);
@@ -105,8 +112,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 RecordBiomeRegime(2);
                 return false;
             }
-            if (TryApplyFeatheredBorder(in args, dominantStableId, dominantSampleWeight))
-                return true;
             // REVERTED: applying this record at the SAMPLED field weight instead of a hard 1f was tried and moved
             // the measured seam the WRONG way (94 -> 96 rows over the 0.25 step bar). Restored to 1f. Before
             // re-applying anything here, read the branch census: the dominant path covers 98.5% of texels
@@ -153,63 +158,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return true;
         }
 
-        /// <summary>
-        /// Feathers an allocated region seam. Inside <see cref="BiomeBorderFeatherCells"/> cells of a
-        /// foreign biome the cell paints BOTH authored records, the dominant with weight
-        /// <c>w = 0.5 + 0.5 * distance / (feather + 1)</c> and the nearest foreign biome with
-        /// <c>1 - w</c>, so the seam becomes a gradient of the two ground stacks instead of a cut.
-        /// Returns false for interior cells so the fast path stays untouched.
-        /// </summary>
-        private bool TryApplyFeatheredBorder(
-            in BiomeBlendPaintArgs args, string dominantStableId, float dominantSampleWeight)
+        private void ApplySoftBiomeBlendLoop(in BiomeBlendPaintArgs args, int featherCells = 0)
         {
-            var feather = BiomeBorderFeatherCells;
-            if (feather <= 0 || args.Biomes == null)
-                return false;
-            var borderDistance = args.Biomes.BiomeBorderDistance;
-            var borderNeighbor = args.Biomes.BiomeBorderNeighbor;
-            var cell = args.Cell;
-            if (borderDistance == null || borderNeighbor == null ||
-                cell < 0 || cell >= borderDistance.Length || cell >= borderNeighbor.Length)
-                return false;
-            if (borderDistance[cell] > feather)
-                return false;
-            var neighbourIndex = borderNeighbor[cell];
-            if (neighbourIndex < 0 || neighbourIndex >= args.Biomes.BiomeStableIds.Length)
-                return false;
-            var neighbourId = args.Biomes.BiomeStableIds[neighbourIndex];
-            if (string.IsNullOrEmpty(neighbourId) || neighbourId == dominantStableId)
-                return false;
-
-            var weight = 0.5f + 0.5f * borderDistance[cell] / (feather + 1f);
-            // Tagged: this feather writes the dominant AND a neighbour in complementary shares, and both go
-            // through the same accumulation, so without the tags a feathered texel is indistinguishable from a
-            // plain one in the census. `borderDistance[cell]` is printed because it is the discrete field value
-            // that decides whether the feather engages at all - and it is per-CELL, so two tiles sampling the
-            // same world position can in principle disagree about it.
-            //
-            // MEASURED: this branch does NOT run at the X=1000 seam. Added specifically to test it, and no
-            // `borderDominant:` tag ever appeared in the census - the reason being that this path is only
-            // reached when the dominant is resolved, and BiomeBorderDistance/BiomeBorderNeighbor are populated
-            // on just 7.5% of cells (1294 of 17341 sampled), reading INTERIOR/255 everywhere at the reported
-            // camera. So a feather keyed off those arrays has no band to work with there.
-            ApplyBiomeRecordWithElevation(
-                BuildRecordElevationArgs(in args, "borderDominant:" + dominantStableId + ":bd" + borderDistance[cell],
-                    weight, dominantSampleWeight));
-            ApplyBiomeRecordWithElevation(
-                BuildRecordElevationArgs(in args, "borderNeighbour:" + neighbourId + ":bd" + borderDistance[cell],
-                    1f - weight, dominantSampleWeight));
-            return true;
-        }
-        private void ApplySoftBiomeBlendLoop(in BiomeBlendPaintArgs args)
-        {
-            // NOTE: an attempt to feather this loop toward the biome across a border band was MEASURED INERT
-            // and reverted. It keyed off BiomeBorderDistance/BiomeBorderNeighbor, and those are only populated
-            // on 7.5% of cells (sampled 17341: 1294 bordered). At the reported camera every cell reads
-            // borderDist=255 INTERIOR with borderNeighbor=-1 even where the neighbour is a different biome, so
-            // there was no band to feather and a full bake came back byte-identical. The seam it was meant to
-            // fix turned out to need a different fix entirely - see the coarse-grid note in
-            // ApplySoftBlendWeights/WorldSurfacePainter.CellResolutionPaint.cs.
             for (var i = 0; i < args.NaturalRecords.Count; i++)
             {
                 var record = args.NaturalRecords[i];
@@ -220,8 +170,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     : -1;
                 if (biomeIndex < 0)
                     continue;
-                var weight = args.Coords.SampleWeight(args.Biomes, biomeIndex);
-                if (weight < _biomeBlendMinWeight)
+                var weight = featherCells > 0
+                    ? BiomePaintTransition.Sample(args.Biomes, args.Coords.X0, args.Coords.Z0,
+                        args.Coords.Tx, args.Coords.Tz, biomeIndex, featherCells)
+                    : args.Coords.SampleWeight(args.Biomes, biomeIndex);
+                if (weight <= 0f || (featherCells == 0 && weight < _biomeBlendMinWeight))
                     continue;
                 // On the soft path the applied weight IS the sampled weight, so the ledger reports it as both -
                 // which is what lets a single ledger row name its regime without a second field.

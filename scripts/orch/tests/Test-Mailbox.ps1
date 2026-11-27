@@ -14,6 +14,10 @@
 param([string] $Only)
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 $labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 $testBase = [IO.Path]::GetFullPath((Join-Path $labRoot 'test-state')).TrimEnd('\')
 $root = Join-Path $testBase ('mailbox-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
@@ -23,6 +27,9 @@ $bridge = Join-Path $labRoot 'scripts\agents\Invoke-DeepSeek.ps1'
 $fakeDsh = Join-Path $labRoot 'scripts\agents\tests\fake-dsh.js'
 $liveScript = Join-Path $root 'fake-live-run.ps1'
 $psExe = Join-Path $PSHOME 'powershell.exe'
+if (-not (Test-Path function:Get-OrchMailProcessCreationIdentity)) {
+    . (Join-Path $labRoot 'scripts\orch\OrchMailIdentity.ps1')
+}
 $script:passes = 0
 $script:failures = 0
 $script:mustDetects = 0
@@ -110,6 +117,16 @@ function New-Session([string] $State, [string] $Address, [string] $SessionId, [s
     $record = [ordered]@{
         sessionId = $SessionId; labRoot = $Lab; workDir = $Work
         taskFile = (Join-Path $Work 'brief.md'); lastRunDir = $RunDir; lastExit = $LastExit; utc = (Get-Date).ToUniversalTime().ToString('o')
+    }
+    # A live run's session fallback must carry the bridge process's original identity.
+    if ($null -eq $LastExit -and -not [string]::IsNullOrWhiteSpace($RunDir)) {
+        $m = [regex]::Match([IO.Path]::GetFileName($RunDir.TrimEnd('\')), '^\d{8}-\d{6}-(\d+)$')
+        if ($m.Success) {
+            $lastPid = [int]$m.Groups[1].Value
+            $record.lastPid = $lastPid
+            $created = Get-OrchMailProcessCreationIdentity -Root $State -ProcessId $lastPid
+            if (-not [string]::IsNullOrWhiteSpace($created)) { $record.lastPidCreated = $created }
+        }
     }
     Write-Json (Join-Path $dir 'session.json') $record
 }
@@ -372,11 +389,11 @@ function Test-NoAddressUnchanged {
     $hasAddress = (Get-Command $bridge).Parameters.ContainsKey('Address')
     Check 'the bridge exposes -Address (this is the new seam)' $hasAddress
     $vars = @{ FAKE_DSH_MODE = 'healthy'; FAKE_DSH_COUNTER = (Join-Path $d 'launches.txt') }
-    $r = Invoke-Host @($bridge, '-TaskFile', (Join-Path $work 'brief.md'), '-WorkDir', $work, '-Live', '-ResultJson', '-DshEntry', $fakeDsh) $vars
+    $r = Invoke-Host @($bridge, '-TaskFile', (Join-Path $work 'brief.md'), '-WorkDir', $work, '-Live', '-StateRoot', (Join-Path $d 'orch-root'), '-ResultJson', '-DshEntry', $fakeDsh) $vars
     $rec = $null
     try { $rec = (($r.out -split "`r?`n" | Where-Object { $_.Trim().StartsWith('{') } | Select-Object -Last 1) | ConvertFrom-Json) } catch { }
     Check 'the old record fields are unchanged' ($r.exit -eq 0 -and $null -ne $rec -and $rec.final -eq 'fake answer' -and $rec.sessionId -eq 'session-fake' -and $rec.toolCalls -eq 1 -and $rec.exitCode -eq 0) "$($r.err)"
-    Check 'no mail directory was written' (-not (Test-Path (Join-Path $d 'mail')))
+    Check 'no mail directory was written' ((-not (Test-Path (Join-Path $d 'mail'))) -and (-not (Test-Path (Join-Path $d 'orch-root\mail'))))
 }
 
 function Test-Orchestrator {

@@ -37,6 +37,12 @@ namespace Zombera.Interiors
         /// <summary>Ordinal inside the area for the K2 grid rule; -1 when not written.</summary>
         public int AreaOrdinal = -1;
 
+        public HouseIdentityData ToIdentityData() =>
+            new HouseIdentityData(LotId, Slot, AreaId, AreaOrdinal, Position.x, Position.y, Position.z, ArchetypeKey);
+
+        public static implicit operator HouseIdentityData(HouseInstance house) =>
+            house == null ? default : house.ToIdentityData();
+
         /// <summary>Set by the host on proxy&lt;-&gt;real swaps; surfaced through <see cref="HouseHandle"/>.</summary>
         public bool IsInteractive;
 

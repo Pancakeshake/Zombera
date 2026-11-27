@@ -66,6 +66,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         GenerateCityFootpaths = 42,
         PlanInterCityHighways = 45,
+        PlanRailway = 59,
+        /// <summary>W12: landmark site records after the tunnels settle the roads and terrain.</summary>
+        PlanLandmarks = 72,
+        /// <summary>W13: regional sea-lane graph over the main >= 4 m water body.</summary>
+        PlanSeaLanes = 73,
         ValidateAndPublish = 41,
 
         // 48 is retired: it was the destructive Quickplay trim. Never reuse the number.

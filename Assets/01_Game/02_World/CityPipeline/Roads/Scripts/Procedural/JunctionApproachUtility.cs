@@ -91,7 +91,7 @@ namespace Zombera.World.Roads
     /// <summary>
     ///     Polyline-derived junction approaches for procedural streetscape placement.
     /// </summary>
-    public static class JunctionApproachUtility
+    public static partial class JunctionApproachUtility
     {
         /// <summary>How far a road endpoint may sit from a junction centre and still belong to it.</summary>
         private const float ArmAttributionMeters = 6f;
@@ -117,21 +117,12 @@ namespace Zombera.World.Roads
             return !approach.HighwayMouthJunction || HighwayMouthCityArmProps;
         }
 
-        public static bool TryGetApproaches(
-            JunctionRecord junction,
-            IReadOnlyList<RoadPolyline> roads,
-            RoadNetworkSettings settings,
-            out JunctionApproach[] approaches)
-            => TryGetArms(junction, roads, settings, out approaches, out _);
-
-        /// <summary>
-        ///     As <see cref="TryGetApproaches"/>, but also reports the road endpoint behind each arm so a
-        ///     caller can trim that polyline. The two arrays are index-aligned.
-        /// </summary>
+        /// <summary>Pure settings-free overload used by TrafficLaneGraphBuilder and offline hosts.</summary>
         public static bool TryGetArms(
             JunctionRecord junction,
             IReadOnlyList<RoadPolyline> roads,
-            RoadNetworkSettings settings,
+            float stopLineOffsetMeters,
+            System.Func<RoadClass, float> widthResolver,
             out JunctionApproach[] approaches,
             out JunctionArm[] arms)
         {
@@ -140,12 +131,10 @@ namespace Zombera.World.Roads
             if (junction.OutwardDirs == null || junction.OutwardDirs.Length < 2)
                 return false;
 
-            var stopOffset = settings != null
-                ? Mathf.Max(0.5f, settings.junctionStopLineOffsetMeters)
-                : 1.8f;
+            var stopOffset = Mathf.Max(0.5f, stopLineOffsetMeters);
             var halfWidth = junction.RoadWidthMeters > 0f
                 ? junction.RoadWidthMeters * 0.5f
-                : ResolveDefaultHalfWidth(roads, junction.PositionXZ, settings);
+                : ResolveDefaultHalfWidth(roads, junction.PositionXZ, widthResolver);
 
             // A record built from explicit join arms already states which road end each arm belongs to
             // (and, for the city's through arms, that there is deliberately none). Auto-attribution is
@@ -258,33 +247,13 @@ namespace Zombera.World.Roads
             }
         }
 
-        public static void CollectApproaches(
-            IReadOnlyList<JunctionRecord> junctions,
-            IReadOnlyList<RoadPolyline> roads,
-            RoadNetworkSettings settings,
-            List<JunctionApproach> buffer)
-        {
-            buffer?.Clear();
-            if (buffer == null || junctions == null || junctions.Count == 0)
-                return;
-
-            for (var i = 0; i < junctions.Count; i++)
-            {
-                if (!TryGetApproaches(junctions[i], roads, settings, out var approaches))
-                    continue;
-
-                for (var a = 0; a < approaches.Length; a++)
-                    buffer.Add(approaches[a]);
-            }
-        }
-
         private static float ResolveDefaultHalfWidth(
             IReadOnlyList<RoadPolyline> roads,
             Vector2 junctionPos,
-            RoadNetworkSettings settings)
+            System.Func<RoadClass, float> widthResolver)
         {
             var bestDistSq = float.MaxValue;
-            var width = settings != null ? settings.ResolveWidthMeters(RoadClass.Local) : 6f;
+            var width = widthResolver != null ? widthResolver(RoadClass.Local) : 6f;
 
             if (roads == null)
                 return width * 0.5f;
@@ -304,8 +273,8 @@ namespace Zombera.World.Roads
                     bestDistSq = distSq;
                     width = road.widthMeters > 0f
                         ? road.widthMeters
-                        : settings != null
-                            ? settings.ResolveWidthMeters(road.roadClass)
+                        : widthResolver != null
+                            ? widthResolver(road.roadClass)
                             : 6f;
                 }
             }

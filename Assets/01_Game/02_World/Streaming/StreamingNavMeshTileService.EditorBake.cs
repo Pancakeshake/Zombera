@@ -193,7 +193,7 @@ namespace Zombera.World
         }
 
         /// <summary>Seconds one editor bake pass may spend before reporting a timeout instead of hanging.</summary>
-        private const float EditorBakeBudgetSeconds = 900f;
+        private const float EditorBakeBudgetSeconds = 1800f; // 900 s ran out at 131 of 144 tiles on seed 1 (LANDING-3; ~6.5 s per tile)
 
         /// <summary>
         ///     Per-tile water-depth histogram: how far each terrain's HIGHEST point sits above the water line.

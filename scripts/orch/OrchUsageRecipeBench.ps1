@@ -1,4 +1,4 @@
-﻿# OrchUsageRecipeBench.ps1 - strict read-only view of <StateRoot>\usage\recipe-bench.json.
+# OrchUsageRecipeBench.ps1 - strict read-only view of <StateRoot>\usage\recipe-bench.json.
 # The card is server-rendered from bounded summary fields only. Ids must exist in the recipe
 # catalogue or the chain catalogue; timestamps must be UTC and not in the future; every string
 # is HTML-escaped and every width is clamped. The reader never writes anything.
@@ -172,6 +172,21 @@ function Get-OrchUsageRecipeBenchImprovement {
     return $value.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) + '%'
 }
 
+function Format-OrchUsageBenchDuration {
+    param([double] $Ms)
+    if ([double]::IsNaN($Ms) -or [double]::IsInfinity($Ms) -or $Ms -lt 0) { return '—' }
+    if ($Ms -ge 60000.0) {
+        $totSec = [long][math]::Round($Ms / 1000.0)
+        $mins = [long][math]::Floor($totSec / 60)
+        $secs = [long]($totSec % 60)
+        return ("$($mins)m $($secs)s")
+    }
+    if ($Ms -ge 1000.0) {
+        return (([math]::Round($Ms / 1000.0, 1)).ToString('0.0', [Globalization.CultureInfo]::InvariantCulture) + 's')
+    }
+    return (([math]::Round($Ms, 0)).ToString('0', [Globalization.CultureInfo]::InvariantCulture) + ' ms')
+}
+
 function Get-OrchUsageRecipeBenchCardHtml {
     param([string] $StateRoot = '')
     if ([string]::IsNullOrWhiteSpace($StateRoot)) {
@@ -190,7 +205,7 @@ function Get-OrchUsageRecipeBenchCardHtml {
     if (-not $data.available) { return $html + '<div class="empty">CLI toolkit bench data unavailable.</div></section>' }
     $rows = @($data.entries | Sort-Object kind, id)
     if ($rows.Count -eq 0) { return $html + '<div class="empty">No recipe or chain bench runs recorded yet.</div></section>' }
-    $html += '<p class="note">Wall-clock time around the CLI child, including process start and validation; one warm-up is excluded when -Repeat is used. Improvement uses p50 against earlier batches with at least three samples.</p><div class="table-scroll"><table class="benchmarks-table"><thead><tr><th>Recipe/Chain</th><th>Kind</th><th>Status</th><th>p50 ms</th><th>p95 ms</th><th>vs last run %</th><th>vs first run %</th><th>Runs</th><th>Age</th></tr></thead><tbody>'
+    $html += '<p class="note">Wall-clock time around the CLI child, including process start and validation; one warm-up is excluded when -Repeat is used. Improvement uses p50 against earlier batches with at least three samples.</p><div class="table-scroll"><table class="benchmarks-table"><thead><tr><th>Recipe/Chain</th><th>Kind</th><th>Status</th><th>p50</th><th>p95</th><th>vs last run %</th><th>vs first run %</th><th>Runs</th><th>Age</th></tr></thead><tbody>'
     foreach ($row in $rows) {
         $latest = $row.latest
         $age = Get-OrchUsageBenchmarkAgeInfo $latest.utc
@@ -201,8 +216,8 @@ function Get-OrchUsageRecipeBenchCardHtml {
         if ([string]::IsNullOrWhiteSpace($firstPct)) { $firstPct = '—' }
         $html += '<tr class="unity-check-row"><td><details class="benchmark-details"><summary><strong class="benchmark-title">' + (Get-OrchUsageRecipeBenchText $row.title 120) + '</strong></summary><code>' + (Get-OrchUsageRecipeBenchText $row.id 72) + '</code></details></td>'
         $html += '<td>' + $kindLabel + '</td><td>' + (Get-OrchUsageBenchmarkUnityStatusHtml $latest.status) + '</td>'
-        $html += '<td class="num">' + ([double]$latest.p50Ms).ToString('0.##', [Globalization.CultureInfo]::InvariantCulture) + '</td>'
-        $html += '<td class="num">' + ([double]$latest.p95Ms).ToString('0.##', [Globalization.CultureInfo]::InvariantCulture) + '</td>'
+        $html += '<td class="num" title="' + ([double]$latest.p50Ms).ToString('0.##', [Globalization.CultureInfo]::InvariantCulture) + ' ms">' + (Format-OrchUsageBenchDuration ([double]$latest.p50Ms)) + '</td>'
+        $html += '<td class="num" title="' + ([double]$latest.p95Ms).ToString('0.##', [Globalization.CultureInfo]::InvariantCulture) + ' ms">' + (Format-OrchUsageBenchDuration ([double]$latest.p95Ms)) + '</td>'
         $html += '<td class="num">' + (Get-OrchUsageRecipeBenchText $lastPct 16) + '</td><td class="num">' + (Get-OrchUsageRecipeBenchText $firstPct 16) + '</td>'
         $html += '<td class="num">' + [string]([int]$latest.samples) + '</td><td title="' + (Get-OrchUsageRecipeBenchText $age.title 120) + '">' + (Get-OrchUsageRecipeBenchText $age.label 32) + '</td></tr>'
     }

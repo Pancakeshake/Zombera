@@ -48,11 +48,12 @@ def parse_args():
                         "[min_tris, max_tris]")
     a.add_argument("--min-tris", type=int, default=None,
                    help="budget mode lower bound; default 0.85 * max_tris")
-    a.add_argument("--strategy", choices=("decimate", "proxy", "decimate_joined"),
+    a.add_argument("--strategy", choices=("decimate", "proxy", "decimate_joined", "triage"),
                    default="decimate",
                    help="low-poly build: collapse decimation (default), a fitted "
-                        "proxy rebuilt from simple shapes, or a global joined "
-                        "collapse for many-small-object props")
+                        "proxy rebuilt from simple shapes, a global joined "
+                        "collapse for many-small-object props, or the triage "
+                        "inspect/action reduce (requires --reduce triage in the driver)")
     a.add_argument("--no-source-blend", action="store_true",
                    help="skip source_materials JSON and the <stem>_source.blend")
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
@@ -286,7 +287,35 @@ def run(args, report):
     proxy = None
     glass = None
     collapse = []
-    if args.strategy == "proxy":
+    ratio0 = 0.0
+    triage = None
+    if args.strategy == "triage":
+        import pb_triage_reduce
+        tri_bvh, tri_mats = (pb_lowpoly.build_bvh(split["bake_sources"], with_mats=True)
+                             if split.get("bake_sources") else (bvh, bvh_mats))
+        opaque_box = (pb_import.bbox_of(split["bake_sources"])
+                      if split.get("bake_sources") else box)
+        low, triage_glass, triage = pb_triage_reduce.build(
+            args.out, stem, source_tris, tri_bvh, tri_mats, opaque_box, box,
+            glass_names)
+        for ob in low_sources + glass_objs:
+            if ob in high:      # never hide the reference high itself
+                continue
+            ob.hide_render = True
+            ob.hide_set(True)
+            ob.hide_viewport = True
+        for name in triage.get("card_cutouts") or []:
+            if name and name not in cutout:
+                cutout.append(name)
+        lows = [low]
+        report["triage"] = triage
+        report["triage_glass"] = (triage_glass.name if triage_glass is not None else None)
+        max_tris = int(args.max_tris or args.target)
+        min_tris = int(args.min_tris if args.min_tris is not None
+                       else round(0.85 * max_tris))
+        budget = {"mode": "triage", "max_tris": max_tris, "min_tris": min_tris,
+                  "triage": triage}
+    elif args.strategy == "proxy":
         import pb_proxy
         max_tris = args.max_tris or args.target
         min_tris = (args.min_tris if args.min_tris is not None
@@ -442,11 +471,15 @@ def run(args, report):
         low = lows[0]
         low.name = "%s_low" % stem
     pb_lowpoly.stage("join", [low], bvh, limit)
-    pb_lowpoly.activate(low)
-    bpy.ops.object.mode_set(mode='EDIT')
-    bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.mesh.remove_doubles(threshold=0.0005)
-    bpy.ops.object.mode_set(mode='OBJECT')
+    if args.strategy != "triage":
+        # The triage final is already a clean joined proxy; its cards are
+        # deliberately coincident flat quads and the generic pair/double cleanup
+        # would delete them.
+        pb_lowpoly.activate(low)
+        bpy.ops.object.mode_set(mode='EDIT')
+        bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.remove_doubles(threshold=0.0005)
+        bpy.ops.object.mode_set(mode='OBJECT')
     pb_lowpoly.stage("remove_doubles", [low], bvh, limit)
     enforce = None
     if budget is not None and budget.get("mode") == "decimate":
@@ -467,7 +500,36 @@ def run(args, report):
         budget["tries"] = enforce.get("tries", [])
     pb_lowpoly.clean_normals(low)
     pb_lowpoly.stage("normals", [low], bvh, limit)
-    pairs, remaining = pb_lowpoly.clean_pairs(low, bvh)
+    if args.strategy == "triage":
+        # The FBX exporter drops zero-area faces; drop them here so the scene
+        # count equals the shipped count (the round-trip gate).
+        import bmesh as _bmesh
+        _bm = _bmesh.new()
+        _bm.from_mesh(low.data)
+        _bm.verts.index_update()
+        _dead = [f for f in _bm.faces if f.calc_area() < 1e-10]
+        _seen = {}
+        _dup = []
+        for f in _bm.faces:
+            if f in _dead:
+                continue
+            k = tuple(sorted(v.index for v in f.verts))
+            if k in _seen:
+                _dup.append(f)
+            else:
+                _seen[k] = f
+        _bad = _dead + _dup
+        if _bad:
+            _bmesh.ops.delete(_bm, geom=_bad, context='FACES')
+            _bm.to_mesh(low.data)
+            low.data.update()
+            log("TRIAGE degenerate faces removed %d, duplicate faces removed %d" % (
+                len(_dead), len(_dup)))
+        _bm.free()
+    if args.strategy == "triage":
+        pairs, remaining = 0, 0
+    else:
+        pairs, remaining = pb_lowpoly.clean_pairs(low, bvh)
     pb_lowpoly.stage("coincident_removed", [low], bvh, limit)
     max_dist, _over = pb_lowpoly.stage("final_low", [low], bvh, limit)
     if budget is not None:
@@ -578,7 +640,40 @@ def run(args, report):
         log("PROXY PREBAKE groups=%d nohit=%s" % (
             len(pieces), proxy_bake.get("no_hit", {}).get("share")))
     gmat, ginfo = pb_materials.make_glass_material(stem, records)
-    if proxy is not None:
+    if args.strategy == "triage":
+        glass = triage_glass
+        glass_mode = None
+        if glass is not None and gmat is not None:
+            p = pb_materials.principled(gmat)
+            base = tuple(p.inputs["Base Color"].default_value) if p is not None else (0.35, 0.45, 0.5, 1.0)
+            if p is not None:
+                p.inputs["Base Color"].default_value = base
+                p.inputs["Alpha"].default_value = 1.0
+                if "Roughness" in p.inputs:
+                    p.inputs["Roughness"].default_value = 0.25
+            pb_materials.assign_material([glass], gmat)
+            names = []
+            for rec in (ginfo or {}).get("source_materials", []):
+                mat = bpy.data.materials.get(rec)
+                mp = pb_materials.principled(mat) if mat is not None else None
+                if mp is not None:
+                    mp.inputs["Base Color"].default_value = base
+                    mp.inputs["Alpha"].default_value = 1.0
+                    names.append(rec)
+            glass_mode = {"mode": "opaque_tinted",
+                          "why": "the reference high has no modelled interior (it "
+                                 "renders white through the source glass) while the "
+                                 "baked low shows its dark cavity; drawing the same "
+                                 "opaque tinted glass on BOTH keeps the comparison "
+                                 "like-for-like and hides the unmodelled cavity",
+                          "alpha": 1.0,
+                          "base_color": [round(float(v), 4) for v in base],
+                          "materials": names,
+                          "geometry": "triage glass (reduced), not the source glass"}
+            report["glass_mode"] = glass_mode
+            log("GLASS triage opaque tinted base=%s sources=%s" % (
+                tuple(round(float(v), 3) for v in base), names))
+    elif proxy is not None:
         if glass is not None and gmat is not None:
             pb_materials.assign_material([glass], gmat)
     else:
@@ -588,6 +683,30 @@ def run(args, report):
     # Ground the shipped mesh at z=0 and put the origin at the bottom centre,
     # matching the pass-through pivot.  Sources can sit above/below z=0.
     shipped = [low] + ([glass] if glass is not None else [])
+    if args.strategy == "triage":
+        sb = pb_import.bbox_of(shipped)
+        hb = box
+        diag = max(1e-9, hb["diagonal_m"])
+        c_low = [(sb["min"][i] + sb["max"][i]) / 2.0 for i in range(3)]
+        c_high = [(hb["min"][i] + hb["max"][i]) / 2.0 for i in range(3)]
+        cdist = math.sqrt(sum((c_low[i] - c_high[i]) ** 2 for i in range(3)))
+        sdiff = [abs(sb["size"][i] - hb["size"][i]) / max(1e-9, hb["size"][i])
+                 for i in range(3)]
+        c_limit = max(0.01 * diag, 0.004)
+        s_limit = [max(0.02 * hb["size"][i], 0.008) for i in range(3)]
+        ok = cdist <= c_limit and all(
+            abs(sb["size"][i] - hb["size"][i]) <= s_limit[i] for i in range(3))
+        stages.check("03_reduce_bbox", ok,
+                     "low not on the high: centre offset %.1f mm (limit %.1f), "
+                     "size diff %s" % (cdist * 1000.0, c_limit * 1000.0,
+                                       ", ".join("%.2f%%" % (100 * v) for v in sdiff)),
+                     {"centre_offset_mm": round(cdist * 1000.0, 3),
+                      "centre_limit_mm": round(c_limit * 1000.0, 3),
+                      "size_limit_mm": [round(1000.0 * v, 3) for v in s_limit],
+                      "high_size_m": [round(float(x), 5) for x in hb["size"]],
+                      "low_size_m": [round(float(x), 5) for x in sb["size"]],
+                      "size_diff_pct": [round(100.0 * v, 3) for v in sdiff],
+                      "shipped": [ob.name for ob in shipped]}, 0.0)
     # A parented low (hanging pendants come in under an empty with a parent
     # transform) moves in PARENT space when `location.z` is changed: the brass
     # pendant only moved 0.017 of the 0.262 m needed.  Drop the parent once,
@@ -690,7 +809,10 @@ def run(args, report):
             "diagonal_m": round(proxy_game_box["diagonal_m"], 6)}
 
     def attempt(size, grouped=True):
-        at = pb_bake.make_atlas(stem, size, bool(cutout)) if proxy is None else None
+        _triage_cards = (args.strategy == "triage"
+                         and int((report.get("triage") or {}).get("cards") or 0) > 0)
+        at = (pb_bake.make_atlas(stem, size, bool(cutout) or _triage_cards)
+              if proxy is None else None)
         t_att = time.time()
         try:
             # Snapshot before the bake: the gate only needs the geometry/IDs, and
@@ -758,6 +880,10 @@ def run(args, report):
                     args.out, args.rough_floor)
                 bi["material_groups"] = 0
                 report["bake_material_groups"] = []
+            if args.strategy == "triage" and int((report.get("triage") or {}).get("cards") or 0) > 0:
+                import pb_triage_reduce
+                n = pb_triage_reduce.paint_cards(low, at, size)
+                report.setdefault("triage", {})["card_paint_px"] = n
             try:
                 _ref_objs = list(high) + list(split["bake_sources"])
                 report["reference_image_load"] = pb_bake.load_used_images(_ref_objs)
@@ -926,6 +1052,12 @@ def run(args, report):
 
     fbx_path = os.path.join(args.out, "%s.fbx" % stem)
     roundtrip = pb_export.export_and_roundtrip(fbx_path, low, glass)
+    # The 09 must report the triangles that actually shipped, not the scene's
+    # count (the FBX drops degenerate/coincident faces).
+    if isinstance(report.get("tris"), dict):
+        _act = (roundtrip.get("actual") or {}).get("tris")
+        if _act is not None:
+            report["tris"]["exported"] = int(_act)
     if roundtrip.get("actual", {}).get("bbox_m"):
         report["bbox_m"] = roundtrip["actual"]["bbox_m"]
     if prov is not None:

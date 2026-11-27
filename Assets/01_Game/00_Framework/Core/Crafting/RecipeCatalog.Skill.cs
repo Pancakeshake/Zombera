@@ -84,7 +84,7 @@ namespace Zombera.Crafting
                 builder.Append("\",");
                 builder.Append(line.Qty.ToString(CultureInfo.InvariantCulture));
                 builder.Append(",\"");
-                builder.Append(recipe.QualityMode == QualityMode.Rolled ? "Rolled" : "None");
+                builder.Append(recipe.QualityMode.ToString());
                 builder.Append("\"]");
             }
 

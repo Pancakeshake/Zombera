@@ -2,6 +2,7 @@
   "git.openRepositoryInParentFolders": "never",
   "git.autoRepositoryDetection": true,
   "git.ignoreLimitWarning": true,
+  "git.untrackedChanges": "hidden",
   "sonarlint.connectedMode.project": {
     "connectionId": "pancakeshake",
     "projectKey": "Pancakeshake_Zombera"

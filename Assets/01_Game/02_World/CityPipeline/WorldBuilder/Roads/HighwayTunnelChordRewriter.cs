@@ -59,6 +59,36 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return rewritten;
         }
 
+        // Same chord the road will bore later; predicts the vertex span a shared cut must not fall inside.
+        internal static bool TryPredictChord(
+            IReadOnlyList<Vector2> points,
+            LandformField landforms,
+            RoadNetworkSettings settings,
+            float seaLevelWorldY,
+            out int entryIndex,
+            out int exitIndex)
+        {
+            entryIndex = -1;
+            exitIndex = -1;
+            if (landforms == null || settings == null || !settings.enableMountainTunnels || points == null ||
+                points.Count < 4)
+                return false;
+            BuildPrefixLengths(points, out var prefix);
+            if (!TryFindBestChord(
+                    points,
+                    prefix,
+                    landforms,
+                    settings,
+                    System.Array.Empty<CityFlattenPad>(),
+                    System.Array.Empty<WaterCrossing>(),
+                    seaLevelWorldY,
+                    out var best))
+                return false;
+            entryIndex = best.EntryIndex;
+            exitIndex = best.ExitIndex;
+            return true;
+        }
+
         private static bool TryRewriteHighway(
             RoadPolyline road,
             LandformField landforms,

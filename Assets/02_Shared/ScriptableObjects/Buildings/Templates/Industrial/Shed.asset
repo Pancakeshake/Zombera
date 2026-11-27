@@ -25,16 +25,13 @@ MonoBehaviour:
   - RoomType: 8
     MinCount: 1
     MaxCount: 1
-  - RoomType: 9
+  - RoomType: 17
     MinCount: 1
     MaxCount: 1
-  - RoomType: 8
+  - RoomType: 6
     MinCount: 1
     MaxCount: 1
-  OptionalRooms:
-  - RoomType: 5
-    MinCount: 0
-    MaxCount: 1
+  OptionalRooms: []
   AllowedRoofTypes:
   - {fileID: 11400000, guid: 73a577b2f204dca41ad6926408281fa7, type: 2}
   - {fileID: 11400000, guid: 231bf53b0a3af2c458d796dc8675f664, type: 2}

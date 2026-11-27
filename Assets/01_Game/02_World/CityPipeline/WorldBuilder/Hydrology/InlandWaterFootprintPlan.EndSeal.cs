@@ -45,13 +45,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (feature == null || feature.IsRiver || feature.Points.Count < 2)
                     continue;
 
-                sealedCells += SealFeatureEnds(field, profile, feature);
+                sealedCells += SealFeatureEnds(field, profile, feature, SourcePlan);
             }
 
             return sealedCells;
         }
 
-        private static int SealFeatureEnds(LandformField field, HydrologyProfile profile, Feature feature)
+        private static int SealFeatureEnds(
+            LandformField field, HydrologyProfile profile, Feature feature, HydrologyPlan plan)
         {
             var points = feature.Points;
             var first = points[0];
@@ -81,7 +82,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 var isLast = end == 1;
                 var anchor = isLast ? last.CenterXZ : first.CenterXZ;
                 var outward = isLast ? axis : -axis;
-                sealedCells += SealEndCut(field, anchor, outward, perpendicular, edge, raiseTo);
+                sealedCells += SealEndCut(field, anchor, outward, perpendicular, edge, raiseTo, plan);
             }
 
             return sealedCells;
@@ -102,7 +103,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             Vector2 outward,
             Vector2 perpendicular,
             float edge,
-            float raiseTo)
+            float raiseTo,
+            HydrologyPlan plan)
         {
             var reach = LakeEndSealReachMeters;
             var span = reach + edge + field.CellSize;
@@ -139,6 +141,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                     var index = field.Index(x, z);
                     if (index < 0 || index >= field.WorldHeights.Length)
+                        continue;
+                    // The end seal is for the cut face, not the water behind it. Filling a bed cell
+                    // classified as the lake would put dry ground inside the water plane.
+                    if (plan?.WaterClass != null && x >= 0 && z >= 0 && x < plan.Width && z < plan.Height &&
+                        plan.WaterClass[plan.Index(x, z)] == WorldWaterClass.Lake)
                         continue;
                     if (field.WorldHeights[index] >= raiseTo)
                         continue;

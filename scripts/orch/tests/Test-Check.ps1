@@ -13,6 +13,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($LabRoot)) {
     $LabRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 }
@@ -150,7 +154,9 @@ function Set-UpStore([string] $Root, [string] $Id, [bool] $Hold) {
         return
     }
     if ($Id) {
-        $r = Invoke-OrchCli $Root @('queue', 'book', $Id, '-Owner', 'alice', '-Kind', 'editor', '-Booking', 'b.md', '-Actor', 'alice')
+        $booking = Join-Path $Root 'booking.json'
+        [IO.File]::WriteAllText($booking, '{"runner":"run.ps1","gates":["exit-code-0"],"kind":"editor"}', (New-Object Text.UTF8Encoding($false)))
+        $r = Invoke-OrchCli $Root @('queue', 'book', $Id, '-Owner', 'alice', '-Kind', 'editor', '-Booking', $booking, '-Actor', 'alice')
         if ($r.exit -ne 0) { throw "could not book: $($r.err)" }
         $r = Invoke-OrchCli $Root @('queue', 'go', $Id, '-Actor', 'alice')
         if ($r.exit -ne 0) { throw "could not go: $($r.err)" }

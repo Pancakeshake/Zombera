@@ -31,7 +31,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     _landforms,
                     edgeCache,
                     args.Session.Seed,
-                    new InterCityHighwayAnchorSource(args.CityLayout, args.RegionSeed));
+                    ctx.Anchors);
                 if (failed.Count == 0)
                     return;
 

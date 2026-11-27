@@ -86,6 +86,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 1273589078970745673, guid: 3592e2fee0af1084399e6334999e7ddb, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8362548083452550619}
+    - targetCorrespondingSourceObject: {fileID: 1273589078970745673, guid: 3592e2fee0af1084399e6334999e7ddb, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3017096533519539106}
   m_SourcePrefab: {fileID: 100100000, guid: 3592e2fee0af1084399e6334999e7ddb, type: 3}
 --- !u!1 &4532147069197825806 stripped
 GameObject:
@@ -237,7 +240,6 @@ MonoBehaviour:
   sightCheckEyeHeight: 1.4
   attackCooldownSeconds: 0.5
   gateAttacksOnAnimation: 1
-  attackStateNameFilter: Attack
 --- !u!114 &4789540850649082244
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -430,3 +432,20 @@ MonoBehaviour:
   - {r: 0.76, g: 0.74, b: 0.7, a: 1}
   tintStrength: 0.12
   logRandomization: 0
+--- !u!114 &3017096533519539106
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4532147069197825806}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9c0f461c720db7440ba8bcafb542f7fb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Combat.CombatSwingAnimator
+  unit: {fileID: 0}
+  animator: {fileID: 0}
+  crossFadeSeconds: 0.04
+  maxWindupDistance: 1.6
+  subscribeToWindupEvents: 1

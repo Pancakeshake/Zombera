@@ -14,10 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Zombera.World.City::Zombera.World.City.StreamedCityCatalog
   entries:
   - id: CityCore_SkyScraper_6x4
-    prefab: {fileID: 7169100523405703863, guid: 261e152e66a1f9a48bb9f4d10de11d37, type: 3}
+    prefab: {fileID: 6465097683734941222, guid: 261e152e66a1f9a48bb9f4d10de11d37, type: 3}
     weight: 1
-    footprintWidthMeters: 18.24782
-    footprintDepthMeters: 13.0577755
+    footprintWidthMeters: 18.308832
+    footprintDepthMeters: 13.090108
     yawOffsetDegrees: 0
     allowedRoadCityZones: 07000000
     useProxySwap: 1
@@ -28,60 +28,45 @@ MonoBehaviour:
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: CityCore_SkyScraper_6x4_2
-    prefab: {fileID: 7287529145916751053, guid: b9c99265c4ec933499f6c13b93660786, type: 3}
+  - id: Commercial_3x5
+    prefab: {fileID: 7904389307328732969, guid: 68510331861f92f4ba02d79a22447750, type: 3}
     weight: 1
-    footprintWidthMeters: 18.21355
-    footprintDepthMeters: 13.0577755
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 07000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 6865653218752696869, guid: fa6132a5ef07677478441cb9439893a2, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: CityCore_SkyScraper_6x4_3
-    prefab: {fileID: 9041880251350484103, guid: 7cb712762d881b641bb0d332af2acda6, type: 3}
-    weight: 1
-    footprintWidthMeters: 19.057775
-    footprintDepthMeters: 12.2437315
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 07000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 1273943536273186913, guid: aa1b10a0b6dc74241b5469e6572f5a41, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: CityCore_SkyScraper_6x4_4
-    prefab: {fileID: 5720487999477176195, guid: ab82ecea4423c4b419c4cba9c4497f80, type: 3}
-    weight: 1
-    footprintWidthMeters: 19.057775
-    footprintDepthMeters: 12.247821
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 07000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 2943307640714522419, guid: 892457edcf0903e4e8479f4dce8b1c22, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Commercial_4x4
-    prefab: {fileID: 2373270607085581202, guid: 07be36479a9ee5c42b3d1714bb05a445, type: 3}
-    weight: 1
-    footprintWidthMeters: 13.092045
-    footprintDepthMeters: 12.2135515
+    footprintWidthMeters: 9.108276
+    footprintDepthMeters: 16.092045
     yawOffsetDegrees: 0
     allowedRoadCityZones: 03000000
     useProxySwap: 1
-    proxyPrefab: {fileID: 7907757408108628726, guid: c0d39066ae9fb8d4d97638d0bd8ddd8f, type: 3}
+    proxyPrefab: {fileID: 6316828404652507752, guid: 0a6c2bb9a6689f440a20f65b8a32a5de, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Commercial_3x6
+    prefab: {fileID: 5389255375187967026, guid: 8de52eb852708254494c3bc6fe1b5083, type: 3}
+    weight: 1
+    footprintWidthMeters: 10.092045
+    footprintDepthMeters: 18.108276
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 03000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 3540501565606904207, guid: a67c224113289a749b910d205c20804b, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Commercial_4x3
+    prefab: {fileID: 9123516753341141298, guid: c4f6c5c454e0e204aa57b86a4feabc9f, type: 3}
+    weight: 1
+    footprintWidthMeters: 13.087956
+    footprintDepthMeters: 9.108276
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 03000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 7130338360386760821, guid: 29b067e9d3cbda24f90fda31eef0e731, type: 3}
     proxySwapDistanceMeters: 10
     proxySwapOnFirstDamage: 1
     ensureStructureHealth: 1
@@ -89,10 +74,10 @@ MonoBehaviour:
     ensureBuildPiece: 1
     buildPieceCategory: 4
   - id: Commercial_4x6
-    prefab: {fileID: 4841736994248867649, guid: 51e6c8cffa4fe204aa623d578350e69d, type: 3}
+    prefab: {fileID: 6144717347141628521, guid: 51e6c8cffa4fe204aa623d578350e69d, type: 3}
     weight: 1
-    footprintWidthMeters: 12.108277
-    footprintDepthMeters: 19.092047
+    footprintWidthMeters: 12.2135515
+    footprintDepthMeters: 19.092045
     yawOffsetDegrees: 0
     allowedRoadCityZones: 03000000
     useProxySwap: 1
@@ -103,11 +88,41 @@ MonoBehaviour:
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
+  - id: Commercial_6x3
+    prefab: {fileID: 8511010585039883266, guid: 5c93c6576f250b9468059bd5e896829a, type: 3}
+    weight: 1
+    footprintWidthMeters: 19.092047
+    footprintDepthMeters: 9.213551
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 03000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 554597643929693330, guid: 4bdf42611a53feb4d80cc8433ebe3e73, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Commercial_6x3_2
+    prefab: {fileID: 4944035034492483849, guid: 6fff28158800d924f8ea51ce87b12c36, type: 3}
+    weight: 1
+    footprintWidthMeters: 18.108276
+    footprintDepthMeters: 10.092045
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 03000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 1257558479849075007, guid: 8b77e68cda1954b4e8eb3474c4170f4d, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
   - id: Commercial_Clothing_Store_4x4
-    prefab: {fileID: 7289293299191839529, guid: 724dea7bf67a95b4d8c7b92a76b274b8, type: 3}
+    prefab: {fileID: 8044258884610951578, guid: 724dea7bf67a95b4d8c7b92a76b274b8, type: 3}
     weight: 1
     footprintWidthMeters: 12.003002
-    footprintDepthMeters: 13.092045
+    footprintDepthMeters: 13.0896435
     yawOffsetDegrees: 0
     allowedRoadCityZones: 03000000
     useProxySwap: 1
@@ -118,26 +133,11 @@ MonoBehaviour:
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Commercial_Clothing_Store_4x4_2
-    prefab: {fileID: 2250716389824683069, guid: 579f88fa26d87c447b65de1a0e1ba62c, type: 3}
-    weight: 1
-    footprintWidthMeters: 12.003002
-    footprintDepthMeters: 13.092046
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 03000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 5513489090741458766, guid: 12e12d823ac13e54587888bf7e3015e1, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
   - id: Commercial_Corner_Shop_4x5
-    prefab: {fileID: 7633809259532147963, guid: e8d065eea6885694b8fdf716843b07bb, type: 3}
+    prefab: {fileID: 8879450069619643924, guid: e8d065eea6885694b8fdf716843b07bb, type: 3}
     weight: 1
     footprintWidthMeters: 12.0025015
-    footprintDepthMeters: 16.08998
+    footprintDepthMeters: 16.079212
     yawOffsetDegrees: 0
     allowedRoadCityZones: 03000000
     useProxySwap: 1
@@ -148,120 +148,60 @@ MonoBehaviour:
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Commercial_Corner_Shop_4x5_2
-    prefab: {fileID: 4455050028926787246, guid: c16207e1914408d45972c9025be66f70, type: 3}
+  - id: Commercial_Kitchen_5x4
+    prefab: {fileID: 6314232425791855752, guid: a7ffd0bc7cb6bef4097038a095af5144, type: 3}
     weight: 1
-    footprintWidthMeters: 12.0025015
-    footprintDepthMeters: 16.079212
+    footprintWidthMeters: 15.003002
+    footprintDepthMeters: 13.08998
     yawOffsetDegrees: 0
     allowedRoadCityZones: 03000000
     useProxySwap: 1
-    proxyPrefab: {fileID: 1725305556554668756, guid: f7184b5fcdd1b814dac5a16df5af609b, type: 3}
+    proxyPrefab: {fileID: 3926065155748450278, guid: b8d95c10cab1aa44d8e2df83f250d32d, type: 3}
     proxySwapDistanceMeters: 10
     proxySwapOnFirstDamage: 1
     ensureStructureHealth: 1
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Commercial_Kitchen_4x4
-    prefab: {fileID: 6627983971304908411, guid: e443edcd0298368419937a2a611b6cd3, type: 3}
+  - id: Commercial_Shop_5x4
+    prefab: {fileID: 3221089958820690590, guid: bed6ea6cc57dea746964f55ef43f8c1e, type: 3}
     weight: 1
-    footprintWidthMeters: 12.003002
-    footprintDepthMeters: 13.092045
+    footprintWidthMeters: 15.003002
+    footprintDepthMeters: 13.0896435
     yawOffsetDegrees: 0
     allowedRoadCityZones: 03000000
     useProxySwap: 1
-    proxyPrefab: {fileID: 9221145210297404220, guid: 370a9a5bb3a864548bb3cbb9cc28f8f1, type: 3}
+    proxyPrefab: {fileID: 1434617861371220424, guid: 2a022a51b9adbc940a5e4c4e7b0a58ab, type: 3}
     proxySwapDistanceMeters: 10
     proxySwapOnFirstDamage: 1
     ensureStructureHealth: 1
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Commercial_Kitchen_8x4
-    prefab: {fileID: 1627750498336594482, guid: c4b278d5d58d0e14faf7ca38b7d9524f, type: 3}
+  - id: Hospital_1_Bedroom_21x4
+    prefab: {fileID: 8105297947427216777, guid: 691aa020e1c09714d9e0cf399d5e0758, type: 3}
     weight: 1
-    footprintWidthMeters: 24.003002
-    footprintDepthMeters: 13.092046
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 03000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 664110334934090203, guid: 05a038cc33f879b42ac6480bce315152, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Commercial_Shop_4x4
-    prefab: {fileID: 2101011839592856553, guid: 0831b3f4edb37714bbad275eb85389ca, type: 3}
-    weight: 1
-    footprintWidthMeters: 12.003002
-    footprintDepthMeters: 13.092046
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 03000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 4559385490548837057, guid: 25abb7582ed54fd43932bae7f9d6928b, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Commercial_Shop_6x4
-    prefab: {fileID: 1709297058664327631, guid: 4a0dd041da96f10449e9e3162b0d793e, type: 3}
-    weight: 1
-    footprintWidthMeters: 18.003002
-    footprintDepthMeters: 13.092046
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 03000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 5090963022965043937, guid: 972140c89ff0a644583ea0be08e059d7, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Hospital_1_Bedroom_27x4
-    prefab: {fileID: 1943538093078254379, guid: 127aa52aa91f797429135aa7eaff4961, type: 3}
-    weight: 1
-    footprintWidthMeters: 81.21354
-    footprintDepthMeters: 13.079213
+    footprintWidthMeters: 64.05778
+    footprintDepthMeters: 12.245756
     yawOffsetDegrees: 0
     allowedRoadCityZones: 05000000
     useProxySwap: 1
-    proxyPrefab: {fileID: 2663921303665044749, guid: 4099ba769ae26f748bc12bee2536232b, type: 3}
+    proxyPrefab: {fileID: 7509154318150052764, guid: dc02e293eee06f84eaa9b769105506c1, type: 3}
     proxySwapDistanceMeters: 10
     proxySwapOnFirstDamage: 1
     ensureStructureHealth: 1
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Hospital_1_Bedroom_29x4
-    prefab: {fileID: 2105071077586431738, guid: 65a6ca0795380634da28daa0be0ebd41, type: 3}
+  - id: Industrial_Shed_10x7
+    prefab: {fileID: 8005584520214352401, guid: d4e9682b003d7fc4fb4c9ea69ff69481, type: 3}
     weight: 1
-    footprintWidthMeters: 87.21354
-    footprintDepthMeters: 13.092046
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 05000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 4516544897246648056, guid: a6c6fd4b45acd764897c4c6676ae340a, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Industrial_Shed_10x8
-    prefab: {fileID: 1572136535347060383, guid: e4e9e14d79118e242ba74178abde3997, type: 3}
-    weight: 1
-    footprintWidthMeters: 31.092045
-    footprintDepthMeters: 24.21355
+    footprintWidthMeters: 30.247822
+    footprintDepthMeters: 22.057775
     yawOffsetDegrees: 0
     allowedRoadCityZones: 04000000
     useProxySwap: 1
-    proxyPrefab: {fileID: 8764085550332952903, guid: 6f16c52469fc5f843a69bceb04fef3ea, type: 3}
+    proxyPrefab: {fileID: 1179830562391166793, guid: 31f2f8fe7399fe84385c73a0c6619024, type: 3}
     proxySwapDistanceMeters: 10
     proxySwapOnFirstDamage: 1
     ensureStructureHealth: 1
@@ -269,10 +209,10 @@ MonoBehaviour:
     ensureBuildPiece: 1
     buildPieceCategory: 4
   - id: Industrial_Shed_5x3
-    prefab: {fileID: 2323409831314795309, guid: b1e9e974ea6dffa4c936d709ca16fb02, type: 3}
+    prefab: {fileID: 5629787645029949103, guid: b1e9e974ea6dffa4c936d709ca16fb02, type: 3}
     weight: 1
-    footprintWidthMeters: 15.952501
-    footprintDepthMeters: 9.213551
+    footprintWidthMeters: 15.2135515
+    footprintDepthMeters: 10.0577755
     yawOffsetDegrees: 0
     allowedRoadCityZones: 04000000
     useProxySwap: 1
@@ -283,11 +223,86 @@ MonoBehaviour:
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Residential_1_Bedroom_3x4
-    prefab: {fileID: 8172647250466837193, guid: f1009b3a93b68734fa837533d1547b12, type: 3}
+  - id: Industrial_Shed_5x9
+    prefab: {fileID: 2601201756937265304, guid: 9ab79080be1da5c46a526ad06051aaca, type: 3}
     weight: 1
-    footprintWidthMeters: 10.089981
-    footprintDepthMeters: 12.108276
+    footprintWidthMeters: 16.105415
+    footprintDepthMeters: 27.329998
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 04000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 5420470166871003902, guid: eb16f8c4b09be1f4197f12413fd81992, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Industrial_Shed_6x3
+    prefab: {fileID: 5200620564612594286, guid: 5f86fd899b4174f42b1a8a2e95c7ec12, type: 3}
+    weight: 1
+    footprintWidthMeters: 19.057775
+    footprintDepthMeters: 9.142546
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 04000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 6153538973624700638, guid: b35e8b64165bbab469271a481618b50a, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Industrial_Shed_8x10
+    prefab: {fileID: 3683540355651596116, guid: 7b9648f8fb2bb5649bc425f0fd9ab082, type: 3}
+    weight: 1
+    footprintWidthMeters: 24.308832
+    footprintDepthMeters: 31.116
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 04000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 5507087073949842358, guid: b5a2e2952edbbf14ca08de123d5f6ef0, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Residential_1_Bedroom_2x4
+    prefab: {fileID: 8487154871487049975, guid: 1aaab9a3b28f8704598c1302cc4dd1ae, type: 3}
+    weight: 1
+    footprintWidthMeters: 7.1160007
+    footprintDepthMeters: 12.014669
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 02000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 6467949690922407321, guid: ce31162d7031eff418d68c47baff6ef5, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Residential_1_Bedroom_3x3
+    prefab: {fileID: 6266188066570215378, guid: 519ef25f1e217c64b855dbd727031555, type: 3}
+    weight: 1
+    footprintWidthMeters: 10.095416
+    footprintDepthMeters: 9.09
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 02000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 759106075114863051, guid: d442d6b869a1f3242bf94f300ad65707, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Residential_1_Bedroom_3x4
+    prefab: {fileID: 964323344962431168, guid: f1009b3a93b68734fa837533d1547b12, type: 3}
+    weight: 1
+    footprintWidthMeters: 10.105415
+    footprintDepthMeters: 12.33
     yawOffsetDegrees: 0
     allowedRoadCityZones: 02000000
     useProxySwap: 1
@@ -298,120 +313,30 @@ MonoBehaviour:
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Residential_1_Bedroom_4x3
-    prefab: {fileID: 7482914444741917354, guid: e7f035d58419f3e4abb7a3b7cc9d243f, type: 3}
+  - id: Residential_1_Bedroom_3x4_2
+    prefab: {fileID: 5659832509619822327, guid: ee6440d8e4110314fb7a15bccbd824ff, type: 3}
     weight: 1
-    footprintWidthMeters: 12.245755
-    footprintDepthMeters: 10.0577755
+    footprintWidthMeters: 10.116001
+    footprintDepthMeters: 12.24782
     yawOffsetDegrees: 0
     allowedRoadCityZones: 02000000
     useProxySwap: 1
-    proxyPrefab: {fileID: 8186987133247686345, guid: 74797105aeb21a842bfa7659f53898e3, type: 3}
+    proxyPrefab: {fileID: 3249723308764304730, guid: 0f2c35337d7bd7749b2a247f4404e22d, type: 3}
     proxySwapDistanceMeters: 10
     proxySwapOnFirstDamage: 1
     ensureStructureHealth: 1
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Residential_1_Bedroom_4x3_2
-    prefab: {fileID: 6216754690866633734, guid: 3cd668285c8c7ec4da7f3ce2bda58c77, type: 3}
+  - id: Residential_1_Bedroom_4x5
+    prefab: {fileID: 5227353000584024251, guid: f40d9370acd8b5945834c5fe6b1c8759, type: 3}
     weight: 1
-    footprintWidthMeters: 12.952501
-    footprintDepthMeters: 9.24782
+    footprintWidthMeters: 12.247821
+    footprintDepthMeters: 16.057775
     yawOffsetDegrees: 0
     allowedRoadCityZones: 02000000
     useProxySwap: 1
-    proxyPrefab: {fileID: 1637266779634869122, guid: 72e1330daec413e4b90252e4b418b8d6, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_4x3_3
-    prefab: {fileID: 8171555829903951445, guid: 84725836267635a44ab91a2e5e0aa6db, type: 3}
-    weight: 1
-    footprintWidthMeters: 13.092046
-    footprintDepthMeters: 9.213551
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 8893279417478286230, guid: c69d8c27f534f304b88053e282c8636c, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_4x4
-    prefab: {fileID: 3661132522661367686, guid: a888e8c6c4418e54ca8f615321822d19, type: 3}
-    weight: 1
-    footprintWidthMeters: 13.0896435
-    footprintDepthMeters: 12.2135515
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 3227804734881774115, guid: 01d6af5d30b14b54397e2684713749cc, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_4x4_2
-    prefab: {fileID: 1076414246294387839, guid: 6feeab6fff2eb34459406fb00adb432e, type: 3}
-    weight: 1
-    footprintWidthMeters: 13.057776
-    footprintDepthMeters: 12.247821
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 2726386651077628029, guid: fa1a1f3f8cc10b745a4703a59db64fff, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_4x4_3
-    prefab: {fileID: 8156313735833161701, guid: 1c219787647dabd4ea6daf8d769b5cf7, type: 3}
-    weight: 1
-    footprintWidthMeters: 13.057776
-    footprintDepthMeters: 12.245756
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 1083778935527220378, guid: fd4d160897999dc4686047bd5d20d35f, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_4x4_4
-    prefab: {fileID: 7467565522405701276, guid: 10d71d17c09a85941b421f8644b44282, type: 3}
-    weight: 1
-    footprintWidthMeters: 13.057776
-    footprintDepthMeters: 12.245755
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 7281775674863286372, guid: 9cd6ecb3515b7434d922d176b2b93b8e, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_4x4_5
-    prefab: {fileID: 9135363007139528041, guid: 212ece9ee9cf68f4f9b7d07cd30ea38a, type: 3}
-    weight: 1
-    footprintWidthMeters: 12.952501
-    footprintDepthMeters: 12.247821
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 5779542463918100073, guid: 15007881e3ad36347950f9c6fe41eef3, type: 3}
+    proxyPrefab: {fileID: 80265485236485107, guid: 3ecf7995ece843a4cad7ffe1492eea2d, type: 3}
     proxySwapDistanceMeters: 10
     proxySwapOnFirstDamage: 1
     ensureStructureHealth: 1
@@ -419,10 +344,10 @@ MonoBehaviour:
     ensureBuildPiece: 1
     buildPieceCategory: 4
   - id: Residential_1_Bedroom_4x6
-    prefab: {fileID: 9030310107677696432, guid: 53d18d8f3f050634bb75125dbe015a53, type: 3}
+    prefab: {fileID: 2309401286720195958, guid: 53d18d8f3f050634bb75125dbe015a53, type: 3}
     weight: 1
-    footprintWidthMeters: 12.245883
-    footprintDepthMeters: 19.057775
+    footprintWidthMeters: 13.057776
+    footprintDepthMeters: 18.245756
     yawOffsetDegrees: 0
     allowedRoadCityZones: 02000000
     useProxySwap: 1
@@ -433,176 +358,11 @@ MonoBehaviour:
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Residential_1_Bedroom_4x6_2
-    prefab: {fileID: 4178264433658604056, guid: 201cec60d75287f4f9a6476f1f311ac5, type: 3}
-    weight: 1
-    footprintWidthMeters: 12.138457
-    footprintDepthMeters: 18.952501
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 4367500873872004221, guid: 0dcffd9b551daa14890e6090457be835, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_4x6_3
-    prefab: {fileID: 924250300503980099, guid: 75841a248397e3a4092e807a76787542, type: 3}
-    weight: 1
-    footprintWidthMeters: 13.057776
-    footprintDepthMeters: 18.21355
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 2991676277910618257, guid: 0be38dd1b289acb499283e44ff314764, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_4x6_4
-    prefab: {fileID: 346870053940533500, guid: b50634fe3e892de42855295a0d9c8d15, type: 3}
-    weight: 1
-    footprintWidthMeters: 13.057776
-    footprintDepthMeters: 18.24782
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 2712992859779682288, guid: 1785c2250e237d24db5a7e2bb65931e8, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_5x4
-    prefab: {fileID: 6566500544101235570, guid: 9df9042376957254ea95d74bfbea8b69, type: 3}
-    weight: 1
-    footprintWidthMeters: 15.234988
-    footprintDepthMeters: 13.057776
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 2918026534257083470, guid: 7c5b23624a9b7b347bf6ed8df91c2eb0, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_5x4_2
-    prefab: {fileID: 156912809711024320, guid: 66fed4e400503794b847a5956b99dde5, type: 3}
-    weight: 1
-    footprintWidthMeters: 15.108276
-    footprintDepthMeters: 13.092045
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 3200809742573935841, guid: 8797fc2d862570c478b72939df7aeb67, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_5x5
-    prefab: {fileID: 4658837138901931867, guid: 50e467b5b27b3404da7fc1b225f3910a, type: 3}
-    weight: 1
-    footprintWidthMeters: 15.2135515
-    footprintDepthMeters: 16.092045
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 4479337095747069614, guid: 3e1ee18f7309b6c408878d578b4fe5af, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_5x5_2
-    prefab: {fileID: 4962872587423696500, guid: b58f66f425afafe43bac5a2bac5b935b, type: 3}
-    weight: 1
-    footprintWidthMeters: 15.123591
-    footprintDepthMeters: 16.057775
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 6925686087735317973, guid: 76dd6cfcebbc74444b979e56ebfa1c49, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_5x6
-    prefab: {fileID: 7707418627461230702, guid: c503823e097bf904fb32a4600741b1a0, type: 3}
-    weight: 1
-    footprintWidthMeters: 15.952501
-    footprintDepthMeters: 18.140482
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 5829204226039230162, guid: 59d9f8e647bf78648848d6177e92b63e, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_5x6_2
-    prefab: {fileID: 4205887429361373360, guid: 5653c93aead410c499bfbe30e6befdc6, type: 3}
-    weight: 1
-    footprintWidthMeters: 15.247821
-    footprintDepthMeters: 18.952501
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 5111101744118074818, guid: 9c0e63b77e602c441bf2155960a63e10, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_5x6_3
-    prefab: {fileID: 1895377431357616624, guid: 7b5a79042a2780642a8a9092b7267352, type: 3}
-    weight: 1
-    footprintWidthMeters: 15.142546
-    footprintDepthMeters: 19.057775
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 5385145134572602109, guid: 9c374e1743d2cd14bbf7c0c8cf98ee48, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_5x6_4
-    prefab: {fileID: 1416902243690939744, guid: f0662df068c655e42bfbb2e4f6b0d1a9, type: 3}
-    weight: 1
-    footprintWidthMeters: 15.952501
-    footprintDepthMeters: 18.245419
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 7730861238522492608, guid: 0573ffdfff5cc8b449fed4465cf05de7, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
   - id: Residential_1_Bedroom_6x3
-    prefab: {fileID: 5733327038698756792, guid: 933fe2dc2058b5c4a95fae75409530ab, type: 3}
+    prefab: {fileID: 889058973539654989, guid: 933fe2dc2058b5c4a95fae75409530ab, type: 3}
     weight: 1
-    footprintWidthMeters: 18.21355
-    footprintDepthMeters: 10.07309
+    footprintWidthMeters: 19.095417
+    footprintDepthMeters: 9.245755
     yawOffsetDegrees: 0
     allowedRoadCityZones: 02000000
     useProxySwap: 1
@@ -613,41 +373,11 @@ MonoBehaviour:
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Residential_1_Bedroom_6x3_2
-    prefab: {fileID: 6809285767507249623, guid: a4ffe8b79d4cac04b85e0668c1ae852f, type: 3}
-    weight: 1
-    footprintWidthMeters: 19.057775
-    footprintDepthMeters: 9.213551
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 1294343857067979578, guid: b2e102f5df3768b41aeec4416d8a93b8, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_6x3_3
-    prefab: {fileID: 8917593049486893090, guid: ab25b383a847a6d40a7b1a3cea47dfc0, type: 3}
-    weight: 1
-    footprintWidthMeters: 18.108276
-    footprintDepthMeters: 10.08998
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 3685082647231369842, guid: 73b06af3eb22b0e4c90e492516f656f0, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
   - id: Residential_1_Bedroom_6x4
-    prefab: {fileID: 7031701623917073490, guid: c4a61a63d4301b448bb7bb5e21d0803a, type: 3}
+    prefab: {fileID: 3947901293384041367, guid: c4a61a63d4301b448bb7bb5e21d0803a, type: 3}
     weight: 1
-    footprintWidthMeters: 18.952501
-    footprintDepthMeters: 12.2454195
+    footprintWidthMeters: 19.116001
+    footprintDepthMeters: 12.245755
     yawOffsetDegrees: 0
     allowedRoadCityZones: 02000000
     useProxySwap: 1
@@ -658,11 +388,26 @@ MonoBehaviour:
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Residential_1_Bedroom_6x5
-    prefab: {fileID: 5909493240072662560, guid: 4f372be88b35f7d4db98d25b0cfa4b88, type: 3}
+  - id: Residential_1_Bedroom_6x4_2
+    prefab: {fileID: 7732790152722758488, guid: fbaf32e16991d4c4eb21d70690de9b40, type: 3}
     weight: 1
-    footprintWidthMeters: 18.140144
-    footprintDepthMeters: 15.952501
+    footprintWidthMeters: 18.308832
+    footprintDepthMeters: 13.116
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 02000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 8159813110701646247, guid: 7da6203437482f54ba7f53ae7892102a, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Residential_1_Bedroom_6x5
+    prefab: {fileID: 8848436902109255249, guid: 4f372be88b35f7d4db98d25b0cfa4b88, type: 3}
+    weight: 1
+    footprintWidthMeters: 18.308832
+    footprintDepthMeters: 16.057775
     yawOffsetDegrees: 0
     allowedRoadCityZones: 02000000
     useProxySwap: 1
@@ -673,11 +418,26 @@ MonoBehaviour:
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Residential_1_Bedroom_6x6
-    prefab: {fileID: 2886528128366318578, guid: 05574b8fa57d777448fc75c57da46c7a, type: 3}
+  - id: Residential_1_Bedroom_6x5_2
+    prefab: {fileID: 2832948115867992465, guid: 3aa5ad071ce7bac438e415602183368c, type: 3}
     weight: 1
-    footprintWidthMeters: 18.21355
-    footprintDepthMeters: 19.057775
+    footprintWidthMeters: 18.308832
+    footprintDepthMeters: 16.116
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 02000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 2000478821371561604, guid: ad20d916526fbc648aec2e245b0ea89f, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Residential_1_Bedroom_6x6
+    prefab: {fileID: 2420359272974232487, guid: 05574b8fa57d777448fc75c57da46c7a, type: 3}
+    weight: 1
+    footprintWidthMeters: 18.308832
+    footprintDepthMeters: 19.116001
     yawOffsetDegrees: 0
     allowedRoadCityZones: 02000000
     useProxySwap: 1
@@ -688,45 +448,150 @@ MonoBehaviour:
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Residential_1_Bedroom_6x6_2
-    prefab: {fileID: 8389668749119824772, guid: 4983a60aa257fc845abb49eafecff8e2, type: 3}
+  - id: Residential_2_Floor_House_4x4
+    prefab: {fileID: 5227477922902679898, guid: 2798c6582909c4d4298754a99bde13ff, type: 3}
+    weight: 1
+    footprintWidthMeters: 13.095416
+    footprintDepthMeters: 12.14838
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 02000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 146736183636878625, guid: d68a79625bfb7fb44ace8968e0e04b69, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Residential_2_Floor_House_4x4_2
+    prefab: {fileID: 1773814675742428074, guid: 01aeb37b1c1550442a0b66ae7e89c235, type: 3}
+    weight: 1
+    footprintWidthMeters: 13.105416
+    footprintDepthMeters: 12.33
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 02000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 8045238277867355549, guid: da7384f5f67b3294c8bb329a87963fe9, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Residential_2_Floor_House_4x4_3
+    prefab: {fileID: 2028184240050426918, guid: 671ad71267bd0814ba1ffd88716f1f73, type: 3}
+    weight: 1
+    footprintWidthMeters: 12.308832
+    footprintDepthMeters: 13.057776
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 02000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 1524014316481089796, guid: c18b255abd1c2d14ba898e69d4900bdc, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Residential_2_Floor_House_4x4_4
+    prefab: {fileID: 2393018768895625806, guid: 23692ec5b039a4a4380a041125419428, type: 3}
+    weight: 1
+    footprintWidthMeters: 13.057776
+    footprintDepthMeters: 12.2135515
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 02000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 8268155714755306759, guid: b0487ece27a7cf241914b19b85ff24f6, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Residential_2_Floor_House_4x4_5
+    prefab: {fileID: 5749230050767835083, guid: 28c84a279d09422498873d9961731992, type: 3}
+    weight: 1
+    footprintWidthMeters: 13.105416
+    footprintDepthMeters: 12.33
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 02000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 696798711904285259, guid: 5f41b27e057eab84f9d9c0adbf6aa1a6, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Residential_2_Floor_House_4x4_6
+    prefab: {fileID: 1690845458403892951, guid: ccc57530f8bf1a44491f103fe3dae24f, type: 3}
+    weight: 1
+    footprintWidthMeters: 12.308832
+    footprintDepthMeters: 13.057776
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 02000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 7910626483705909721, guid: ef534909ca33ce744b8bc358434841c3, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Residential_2_Floor_House_5x4
+    prefab: {fileID: 3908883139531708674, guid: d46a5b86e5d836a43bcdfc14362efe41, type: 3}
+    weight: 1
+    footprintWidthMeters: 16.105415
+    footprintDepthMeters: 12.33
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 02000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 783775562351767595, guid: 352e4f7acc3aa4a488b4584a3d940b2e, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Residential_2_Floor_House_5x4_2
+    prefab: {fileID: 5965164005886268427, guid: 5b8cde1e3912094468e8dbed441cb8a0, type: 3}
+    weight: 1
+    footprintWidthMeters: 15.2135515
+    footprintDepthMeters: 13.057776
+    yawOffsetDegrees: 0
+    allowedRoadCityZones: 02000000
+    useProxySwap: 1
+    proxyPrefab: {fileID: 5611266231262463594, guid: f5868ede08ca1ee418ec2bd923a9e6e7, type: 3}
+    proxySwapDistanceMeters: 10
+    proxySwapOnFirstDamage: 1
+    ensureStructureHealth: 1
+    structureMaxHealth: 250
+    ensureBuildPiece: 1
+    buildPieceCategory: 4
+  - id: Residential_2_Floor_House_6x4
+    prefab: {fileID: 3953432566430684537, guid: badb3dff7a2aa504e8e8d1484d2206c7, type: 3}
     weight: 1
     footprintWidthMeters: 19.057775
-    footprintDepthMeters: 18.245756
+    footprintDepthMeters: 12.247821
     yawOffsetDegrees: 0
     allowedRoadCityZones: 02000000
     useProxySwap: 1
-    proxyPrefab: {fileID: 5751212175889960564, guid: f124e8e54f2a19741aa5ee7c18062f2d, type: 3}
+    proxyPrefab: {fileID: 622671499912659687, guid: 5dd733769c9b1a94fbef5cd90676a30e, type: 3}
     proxySwapDistanceMeters: 10
     proxySwapOnFirstDamage: 1
     ensureStructureHealth: 1
     structureMaxHealth: 250
     ensureBuildPiece: 1
     buildPieceCategory: 4
-  - id: Residential_1_Bedroom_6x6_3
-    prefab: {fileID: 9021383202505450430, guid: bb9fe062125f6264d97bbc6e5a80e894, type: 3}
+  - id: Residential_2_Floor_House_6x4_2
+    prefab: {fileID: 6766726317162467804, guid: a122c1295b2cb2e4b8cccd44fbcaee84, type: 3}
     weight: 1
-    footprintWidthMeters: 18.952501
-    footprintDepthMeters: 18.23499
+    footprintWidthMeters: 18.308832
+    footprintDepthMeters: 13.116
     yawOffsetDegrees: 0
     allowedRoadCityZones: 02000000
     useProxySwap: 1
-    proxyPrefab: {fileID: 312942325841279599, guid: 3c1fca898724eb54bb3d1e45df322999, type: 3}
-    proxySwapDistanceMeters: 10
-    proxySwapOnFirstDamage: 1
-    ensureStructureHealth: 1
-    structureMaxHealth: 250
-    ensureBuildPiece: 1
-    buildPieceCategory: 4
-  - id: Residential_1_Bedroom_6x6_4
-    prefab: {fileID: 2719480535248648978, guid: 8bb8bc21d0444c442bc07e5a54d7eaf4, type: 3}
-    weight: 1
-    footprintWidthMeters: 18.21355
-    footprintDepthMeters: 19.057775
-    yawOffsetDegrees: 0
-    allowedRoadCityZones: 02000000
-    useProxySwap: 1
-    proxyPrefab: {fileID: 4081636782461635900, guid: 335dc66f671a9484c9e1a21a0022989c, type: 3}
+    proxyPrefab: {fileID: 943759805864255237, guid: b465145e1bb2eb8468ebf1aa073d9207, type: 3}
     proxySwapDistanceMeters: 10
     proxySwapOnFirstDamage: 1
     ensureStructureHealth: 1

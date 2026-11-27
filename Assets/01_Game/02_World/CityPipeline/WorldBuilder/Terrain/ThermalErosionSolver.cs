@@ -8,29 +8,25 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     {
         private static readonly Vector2Int[] Neighbors =
         {
-            new(1, 0), new(-1, 0), new(0, 1), new(0, -1)
+            new(1, 0), new(-1, 0), new(0, 1), new(0, -1),
+            new(1, 1), new(-1, 1), new(1, -1), new(-1, -1)
         };
+        private const int CardinalNeighborCount = 4;
 
-        public static void Apply(LandformField field, LandformProfile profile)
-        {
-            if (field == null || profile == null) return;
-
-            var iterations = Mathf.Max(0, profile.ThermalErosionIterations);
-            if (iterations == 0) return;
-
-            ApplyRegion(
-                field,
-                profile.ThermalTalusAngleDegrees,
-                profile.ThermalTransferFraction,
-                iterations,
-                new ThermalRegionScope(1, field.Width - 2, 1, field.Height - 2, null, null));
-        }
+        public static void Apply(LandformField field, LandformProfile profile) => Apply(field, profile, null);
 
         /// <summary>Full-field thermal erosion with city pad cores frozen.</summary>
         public static void Apply(
             LandformField field,
             LandformProfile profile,
-            IReadOnlyList<CityFlattenPad> pads)
+            IReadOnlyList<CityFlattenPad> pads) => Apply(field, profile, pads, null);
+
+        /// <summary>Full-field thermal erosion with dispersed talus flow in mountain ranges.</summary>
+        public static void Apply(
+            LandformField field,
+            LandformProfile profile,
+            IReadOnlyList<CityFlattenPad> pads,
+            OrogenPlan orogen)
         {
             if (field == null || profile == null) return;
 
@@ -46,7 +42,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 profile.ThermalTalusAngleDegrees,
                 profile.ThermalTransferFraction,
                 iterations,
-                new ThermalRegionScope(1, field.Width - 2, 1, field.Height - 2, freeze, null));
+                new ThermalRegionScope(1, field.Width - 2, 1, field.Height - 2, freeze, null,
+                    BuildMountainFlowWeights(field, orogen)));
         }
 
         /// <summary>
@@ -157,7 +154,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var delta = new float[cellCount];
             var dirty = new List<int>(1024);
             var isDirty = new bool[cellCount];
-            var pass = new ThermalPassArgs(field, heights, talus, transfer, in region);
+            var neighborOffsets = new int[Neighbors.Length];
+            for (var n = 0; n < Neighbors.Length; n++)
+                neighborOffsets[n] = Neighbors[n].y * field.Width + Neighbors[n].x;
+            var fullField = region.Active == null && region.X0 == 1 && region.Z0 == 1 &&
+                            region.X1 == field.Width - 2 && region.Z1 == field.Height - 2;
+            var pass = new ThermalPassArgs(
+                field, heights, talus, transfer, in region, neighborOffsets, fullField);
 
             SeedSteepCells(in pass, current, queued);
             if (current.Count == 0)
@@ -176,7 +179,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     break;
 
                 ApplyDeltas(heights, dirty, delta, isDirty);
-                EnqueueDirtyNeighborhood(field, dirty, in region, next, queued);
+                EnqueueDirtyNeighborhood(in pass, dirty, next, queued);
                 dirty.Clear();
 
                 var swap = current;
@@ -199,7 +202,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     var index = field.Index(x, z);
                     if (!IsMovable(index, region.Freeze, region.Active))
                         continue;
-                    if (FindSteepestDownhill(in pass, x, z) < 0)
+                    if (FindSteepestDownhill(in pass, index, x, z) < 0)
                         continue;
                     Enqueue(index, current, queued);
                 }
@@ -216,43 +219,55 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var field = pass.Field;
             var heights = pass.Heights;
             var width = field.Width;
+            var downhill = pass.Region.MountainFlowWeights != null ? new float[Neighbors.Length] : null;
+            var downhillIndex = pass.Region.MountainFlowWeights != null ? new int[Neighbors.Length] : null;
             for (var i = 0; i < current.Count; i++)
             {
                 var index = current[i];
                 var z = index / width;
                 var x = index - z * width;
-                var maxNeighbor = FindSteepestDownhill(in pass, x, z);
+                var maxNeighbor = FindSteepestDownhill(in pass, index, x, z);
                 if (maxNeighbor < 0)
                     continue;
 
-                var nIndex = field.Index(x + Neighbors[maxNeighbor].x, z + Neighbors[maxNeighbor].y);
+                var nIndex = index + pass.NeighborOffsets[maxNeighbor];
                 var move = (heights[index] - heights[nIndex] - pass.Talus) * pass.Transfer * 0.5f;
-                if (move <= 0f)
-                    continue;
-
+                var dispersed = move * (pass.Region.MountainFlowWeights?[index] ?? 0f);
+                if (dispersed > 0f)
+                {
+                    var source = new Vector2Int(x, z);
+                    var weight = SampleDownhillWeights(
+                        in pass, source, index, downhill, downhillIndex, heights[index]);
+                    DisperseMountainFlow(
+                        in pass, downhillIndex, downhill, dispersed / weight, delta, dirty, isDirty);
+                }
                 AddDelta(index, -move, delta, dirty, isDirty);
-                AddDelta(nIndex, move, delta, dirty, isDirty);
+                AddDelta(nIndex, move - dispersed, delta, dirty, isDirty);
             }
         }
 
-        private static int FindSteepestDownhill(in ThermalPassArgs pass, int x, int z)
+        private static int FindSteepestDownhill(in ThermalPassArgs pass, int index, int x, int z)
         {
-            var field = pass.Field;
             var heights = pass.Heights;
             var region = pass.Region;
-            var index = field.Index(x, z);
+            var safeInterior = pass.FullField &&
+                               x > 1 && x < pass.Field.Width - 2 &&
+                               z > 1 && z < pass.Field.Height - 2;
             var cellHeight = heights[index];
             var maxDiff = 0f;
             var maxNeighbor = -1;
 
-            for (var n = 0; n < Neighbors.Length; n++)
+            for (var n = 0; n < CardinalNeighborCount; n++)
             {
-                var nx = x + Neighbors[n].x;
-                var nz = z + Neighbors[n].y;
-                if (!region.Contains(nx, nz))
-                    continue;
+                if (!safeInterior)
+                {
+                    var nx = x + Neighbors[n].x;
+                    var nz = z + Neighbors[n].y;
+                    if (!region.Contains(nx, nz))
+                        continue;
+                }
 
-                var nIndex = field.Index(nx, nz);
+                var nIndex = index + pass.NeighborOffsets[n];
                 if (!IsMovable(nIndex, region.Freeze, region.Active))
                     continue;
 
@@ -267,34 +282,50 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         private static void EnqueueDirtyNeighborhood(
-            LandformField field,
+            in ThermalPassArgs pass,
             List<int> dirty,
-            in ThermalRegionScope region,
             List<int> next,
             bool[] queued)
         {
+            var field = pass.Field;
+            var region = pass.Region;
             var width = field.Width;
+            var count = region.MountainFlowWeights == null ? CardinalNeighborCount : Neighbors.Length;
             for (var i = 0; i < dirty.Count; i++)
             {
                 var index = dirty[i];
                 var z = index / width;
                 var x = index - z * width;
-                TryEnqueueCell(field, x, z, in region, next, queued);
-                for (var n = 0; n < Neighbors.Length; n++)
+                TryEnqueueCell(index, x, z, in region, next, queued);
+                if (pass.FullField && x > 1 && x < width - 2 && z > 1 && z < field.Height - 2)
                 {
-                    TryEnqueueCell(
-                        field,
-                        x + Neighbors[n].x,
-                        z + Neighbors[n].y,
-                        in region,
-                        next,
-                        queued);
+                    for (var n = 0; n < count; n++)
+                    {
+                        var nIndex = index + pass.NeighborOffsets[n];
+                        if (!IsMovable(nIndex, region.Freeze, region.Active))
+                            continue;
+                        Enqueue(nIndex, next, queued);
+                    }
+                }
+                else
+                {
+                    for (var n = 0; n < count; n++)
+                    {
+                        var nx = x + Neighbors[n].x;
+                        var nz = z + Neighbors[n].y;
+                        if (!region.Contains(nx, nz))
+                            continue;
+                        var nIndex = index + pass.NeighborOffsets[n];
+                        if (!IsMovable(nIndex, region.Freeze, region.Active))
+                            continue;
+                        Enqueue(nIndex, next, queued);
+                    }
                 }
             }
         }
 
         private static void TryEnqueueCell(
-            LandformField field,
+            int index,
             int x,
             int z,
             in ThermalRegionScope region,
@@ -303,7 +334,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         {
             if (!region.Contains(x, z))
                 return;
-            var index = field.Index(x, z);
             if (!IsMovable(index, region.Freeze, region.Active))
                 return;
             Enqueue(index, next, queued);

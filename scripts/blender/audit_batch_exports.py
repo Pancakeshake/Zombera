@@ -140,4 +140,5 @@ def main():
     log("DONE_BATCHAUDIT")
 
 
-main()
+if __name__ == "__main__":
+    main()

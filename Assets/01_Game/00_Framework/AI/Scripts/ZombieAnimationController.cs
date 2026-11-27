@@ -157,13 +157,8 @@ namespace Zombera.AI
         [SerializeField] private AnimationClip baseLocomotionClip;
         [SerializeField] private AnimationClip baseAttackClip;
 
-        [Tooltip("Alternate attack clip (e.g. Scratch). Chosen at altAttackChance frequency.")] [SerializeField]
+        [Tooltip("Alternate attack clip (e.g. Scratch), used only by the folder override mapping.")] [SerializeField]
         private AnimationClip altAttackClip;
-
-        [Tooltip("Probability (0–1) that the alternate attack clip plays instead of the base.")]
-        [SerializeField]
-        [Range(0f, 1f)]
-        private float altAttackChance = 0.8f;
 
         [SerializeField] private AnimationClip baseDodgeClip;
         [SerializeField] private AnimationClip baseHitClip;
@@ -183,6 +178,9 @@ namespace Zombera.AI
         private int _altAttackTriggerHash;
 
         private int _attackTriggerHash;
+        private CombatSwingAnimator _combatSwingAnimator;
+        private bool _loggedRuntimeSwingWiring;
+        private int _attackWindupsSkipped;
         private float _cachedIncomingHitContextExpiresAt;
         private float _cachedIncomingHitDamage;
         private CombatReactionArea _cachedIncomingHitReactionArea = CombatReactionArea.Default;

@@ -298,14 +298,13 @@ namespace Zombera.Crafting
                 return TryCompleteRepair(bill, recipe, crafterLevel, items, out completion);
             }
 
-            var averageTier = AverageHeldTier(bill.BillId);
             var station = ResolveStation(bill, stations);
             var stationTier = station.Present &&
                               !string.Equals(station.TypeId, StationTypes.None, StringComparison.Ordinal)
                 ? station.Tier
                 : 1;
             var toolTier = HighestToolTier(recipe.Tools, tools);
-            var quality = CraftRules.RollQuality(recipe, crafterLevel, averageTier, stationTier, toolTier, random);
+            var quality = OutputQuality(bill.BillId, recipe, crafterLevel, stationTier, toolTier, random);
             var xp = CraftRules.XpForCraft(recipe, crafterLevel, _falloff.NextMultiplier(recipe.Id));
 
             _ledger.Release(bill.BillId);
@@ -381,9 +380,29 @@ namespace Zombera.Crafting
                    items.TryGetInstance(bill.TargetInstanceId, out target);
         }
 
-        private float AverageHeldTier(string billId)
+        private int OutputQuality(string billId, RecipeDef recipe, float level, int stationTier, int toolTier,
+            IRandomSource random)
+        {
+            var mode = recipe.QualityMode;
+            if (mode == QualityMode.None)
+            {
+                return 1;
+            }
+
+            var average = HeldTiers(billId, out var lowest);
+            if (mode == QualityMode.InheritLowest)
+            {
+                return lowest;
+            }
+
+            var tier = CraftRules.RollQuality(recipe, level, average, stationTier, toolTier, random);
+            return mode == QualityMode.RollCappedByLowest ? Math.Min(tier, lowest) : tier;
+        }
+
+        private float HeldTiers(string billId, out int lowest)
         {
             IReadOnlyList<TakenItem> held;
+            lowest = 1;
             if (!_ledger.TryGetHeld(billId, out held) || held.Count == 0)
             {
                 return 1f;
@@ -391,10 +410,12 @@ namespace Zombera.Crafting
 
             var weighted = 0f;
             var quantity = 0;
+            lowest = held[0].QualityTier;
             for (var i = 0; i < held.Count; i++)
             {
                 weighted += held[i].QualityTier * held[i].Qty;
                 quantity += held[i].Qty;
+                lowest = Math.Min(lowest, held[i].QualityTier);
             }
 
             return quantity > 0 ? weighted / quantity : 1f;

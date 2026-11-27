@@ -94,10 +94,24 @@ namespace Zombera.World.City
             Rect lotRect, Rect blockBounds, BlockFace streetFace, CommercialLotKind kind,
             IReadOnlyList<CityAssembledBuildingCatalogEntry> candidates, System.Random rng)
         {
+            return BuildPlan(lotRect, blockBounds, streetFace, kind, candidates, rng,
+                measurePrefabs: true);
+        }
+
+        /// <summary>
+        ///     Same plan; <paramref name="measurePrefabs" /> false reads catalog footprints and door
+        ///     yaw only, so prefabless entries (offline preview) still pack slots.
+        /// </summary>
+        public static CommercialLotPlan BuildPlan(
+            Rect lotRect, Rect blockBounds, BlockFace streetFace, CommercialLotKind kind,
+            IReadOnlyList<CityAssembledBuildingCatalogEntry> candidates, System.Random rng,
+            bool measurePrefabs)
+        {
             var plan = new CommercialLotPlan();
             if (kind is CommercialLotKind.StoreLot or CommercialLotKind.StoreLotCorner)
                 return BuildStoreLotPlan(lotRect, streetFace, candidates, rng,
-                    preferCorner: kind == CommercialLotKind.StoreLotCorner);
+                    preferCorner: kind == CommercialLotKind.StoreLotCorner,
+                    measurePrefabs: measurePrefabs);
 
             if (kind == CommercialLotKind.GasStationSite) // gas-station site
                 return BuildGasStationSitePlan(lotRect, streetFace, candidates); // gas-station site
@@ -109,7 +123,8 @@ namespace Zombera.World.City
 
             // Ignore ShopDepthMeters cap — placement scales pieces to each slot,
             // so roof-overhang footprints (~13.1 m on a 12 m kit) still pack.
-            var pieces = ResolvePieces(candidates, ignoreCrossCap: true);
+            var pieces = ResolvePieces(candidates, ignoreCrossCap: true,
+                measurePrefabs: measurePrefabs);
             var packs = new List<SlotPack>(8);
             switch (geometry.Type)
             {
@@ -220,17 +235,17 @@ namespace Zombera.World.City
         private static CommercialLotPlan BuildStoreLotPlan(
             Rect lotRect, BlockFace streetFace,
             IReadOnlyList<CityAssembledBuildingCatalogEntry> candidates, System.Random rng,
-            bool preferCorner)
+            bool preferCorner, bool measurePrefabs)
         {
             var plan = new CommercialLotPlan { Type = CommercialLayoutType.Strip };
 
             // Corner slots are 15 m deep — prefer pieces that fill them exactly
             // so less non-uniform scale is needed; fall back to any shop piece.
             var pieces = preferCorner
-                ? ResolvePieces(candidates, requiredCross: 15f)
-                : ResolvePieces(candidates, ignoreCrossCap: true);
+                ? ResolvePieces(candidates, requiredCross: 15f, measurePrefabs: measurePrefabs)
+                : ResolvePieces(candidates, ignoreCrossCap: true, measurePrefabs: measurePrefabs);
             if (pieces.Count == 0)
-                pieces = ResolvePieces(candidates, ignoreCrossCap: true);
+                pieces = ResolvePieces(candidates, ignoreCrossCap: true, measurePrefabs: measurePrefabs);
             if (pieces.Count == 0)
                 return plan;
 

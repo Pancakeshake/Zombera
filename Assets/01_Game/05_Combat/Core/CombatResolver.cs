@@ -45,22 +45,17 @@ namespace Zombera.Combat
             float minHitChance01 = DefaultMinHitChance01,
             float maxHitChance01 = DefaultMaxHitChance01)
         {
-            var clampedDamage = Mathf.Max(0f, baseDamage);
-            var chance = 0.50f + (accuracy - evasion) * 0.01f + hitBias01;
-            chance = Mathf.Clamp(chance, Mathf.Clamp01(minHitChance01), Mathf.Clamp01(maxHitChance01));
-
-            var safeHitRoll = Mathf.Clamp01(hitRoll01);
-            var safeCriticalRoll = Mathf.Clamp01(criticalRoll01);
-
-            var didHit = safeHitRoll <= chance;
-            if (!didHit)
-                return new CombatResult(false, false, 0f, chance, safeHitRoll, safeCriticalRoll);
-
-            var isCritical = safeCriticalRoll <= Mathf.Clamp01(criticalChance01);
-            var multiplier = isCritical ? Mathf.Max(1f, criticalMultiplier) : 1f;
-            var damage = clampedDamage * multiplier;
-
-            return new CombatResult(true, isCritical, damage, chance, safeHitRoll, safeCriticalRoll);
+            return CombatDecisionCore.EvaluateAttack(
+                accuracy,
+                evasion,
+                baseDamage,
+                hitRoll01,
+                criticalRoll01,
+                hitBias01,
+                criticalChance01,
+                criticalMultiplier,
+                minHitChance01,
+                maxHitChance01);
         }
     }
 }

@@ -8,7 +8,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         private static RangeEvalResult EvaluateRange(in EvaluateRangeArgs args)
         {
             ClosestOnRange(
-                args.WorldX, args.WorldZ, args.Range, out var along01, out var dist, out var alongMeters);
+                args.WorldX, args.WorldZ, args.Range, out var along01, out var dist, out var alongMeters,
+                out var ridgeFrame);
             var halfWidth = Mathf.Max(60f, args.Range.WidthMeters * 0.48f);
             var skirt = Mathf.Max(40f, args.Range.FoothillSkirtMeters);
             // Max width jitter is 0.82 + 0.36 = 1.18; cull before octave noise when clearly outside.
@@ -22,10 +23,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             var sharpness = Mathf.Max(1.2f, args.Profile.CrestSharpness);
             var crossT = 1f - Mathf.Clamp01(dist / halfWidth);
-            var crossPeak = Mathf.Pow(Mathf.Max(0f, crossT), sharpness);
+            var shape = ResolveCrestShape(in args, ridgeFrame, alongMeters, along01, dist, halfWidth);
+            // Round the ridge crest within a few planning cells and keep the outer mountain profile.
+            var crestRound = Mathf.Min(30f, halfWidth * 0.08f);
+            var crestDistance = shape.Distance < crestRound
+                ? shape.Distance * shape.Distance * (2f * crestRound - shape.Distance) / (crestRound * crestRound)
+                : shape.Distance;
+            var crossPeak = Mathf.Pow(1f - Mathf.Clamp01(crestDistance / halfWidth), sharpness);
 
-            var skirtT = 1f - Mathf.Clamp01((dist - halfWidth) / Mathf.Max(1f, skirt));
-            var foothillMask = dist <= halfWidth ? 0f : Smooth01(skirtT);
+            var foothillMask = EvaluateFoothillMask(dist, halfWidth, skirt);
             var coreMask = Smooth01(Mathf.Pow(
                 Mathf.Max(0f, crossT), Mathf.Lerp(1f, 1.65f, (sharpness - 1.2f) / 2.8f)));
 
@@ -39,7 +45,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var coreHeight = BuildCoreHeight(
                 in args,
                 new CoreHeightSample(
-                    new CoreHeightPosition(along01, alongMeters, dist, ridgeScale),
+                    new CoreHeightPosition(along01, shape.NoiseAlongMeters, dist, ridgeScale, halfWidth),
                     new CoreHeightShape(alongPeak, crossPeak, endFade, rugged)),
                 ref coreMask);
 
@@ -55,6 +61,26 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             };
         }
 
+        private static (float Distance, float NoiseAlongMeters) ResolveCrestShape(in EvaluateRangeArgs args,
+            (float CrossSide, float BlendedAlong) frame, float alongMeters, float along01, float distance, float halfWidth)
+        {
+            var end = Mathf.Min(along01, 1f - along01);
+            var passDistance = Mathf.Abs(along01 - args.Range.PassAlong01);
+            var crestWeight = 1f - Smooth01(distance / (halfWidth * 0.6f));
+            var awayFromPass = Smooth01((passDistance - args.Range.PassWidth01 * 0.75f) / 0.08f);
+            var weight = crestWeight * awayFromPass * Smooth01(end / 0.08f);
+            if (weight <= 0f)
+                return (distance, alongMeters);
+
+            // Offset only the crest and fade before the foothills. Map-space noise breaks axial creases
+            // without replacing the range's seeded macro relief or moving its pass corridor.
+            var warp = args.RidgeNoise.Fbm(args.WorldX / 560f + 17f, args.WorldZ / 560f - 11f, 2) - 0.5f;
+            var phase = args.RidgeNoise.Fbm(args.WorldX / 235f - 32f, args.WorldZ / 235f + 9f, 2) - 0.5f;
+            var across = Mathf.Abs(distance * frame.CrossSide - warp * 140f * weight);
+            var softenedAlong = Mathf.Lerp(alongMeters, frame.BlendedAlong, weight);
+            return (across, softenedAlong + phase * 45f * weight);
+        }
+
         private static float BuildCoreHeight(
             in EvaluateRangeArgs args,
             in CoreHeightSample sample,
@@ -64,29 +90,93 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var shape = sample.Shape;
             var ridgeOctaves = args.FastLandforms ? 3 : 5;
             var fineOctaves = args.FastLandforms ? 2 : 3;
+            var noisePosition = ResolveCrestNoisePosition(in args, in pos);
             var ridged = args.RidgeNoise.Ridged(
-                pos.AlongMeters / pos.RidgeScale, pos.Dist / (pos.RidgeScale * 0.38f), ridgeOctaves);
+                noisePosition.x / pos.RidgeScale, noisePosition.y / (pos.RidgeScale * 0.38f), ridgeOctaves);
             var ridgedFine = args.RidgeNoise.Ridged(
-                pos.AlongMeters / (pos.RidgeScale * 0.55f),
-                pos.Dist / (pos.RidgeScale * 0.28f),
-                fineOctaves);
+                noisePosition.x / (pos.RidgeScale * 0.55f), noisePosition.y / (pos.RidgeScale * 0.28f), fineOctaves);
             var macro = args.RidgeNoise.Fbm(
-                pos.AlongMeters / (pos.RidgeScale * 2.5f), pos.Dist / pos.RidgeScale, 2);
+                noisePosition.x / (pos.RidgeScale * 2.5f), noisePosition.y / pos.RidgeScale, 2);
 
+            var ridgeTexture = ridged * 0.5f + ridgedFine * 0.2f;
+            ridgeTexture = BlendFaceTexture(in args, in pos, ridgeTexture);
             var coreHeight = args.Range.PeakMeters * shape.Rugged * shape.AlongPeak * shape.CrossPeak;
-            coreHeight *= 0.3f + ridged * 0.5f + ridgedFine * 0.2f;
+            coreHeight *= 0.3f + ridgeTexture;
             coreHeight += (macro - 0.5f) * coreHeight * 0.18f;
 
             // Flatten a corridor through the saddle so highways can cross at playable grades.
             var passCorridor = EvaluatePassCorridor(
                 pos.Along01, pos.Dist, args.Range, args.Profile.PassCorridorHalfWidthMeters);
-            if (passCorridor <= 0.01f)
-                return coreHeight;
-
             var corridorFloor = args.Range.PeakMeters * shape.Rugged * 0.06f * shape.EndFade;
             coreHeight = Mathf.Lerp(coreHeight, corridorFloor, Mathf.Clamp01(passCorridor * 1.15f));
             coreMask = Mathf.Lerp(coreMask, 0.08f, passCorridor * 0.9f);
             return coreHeight;
+        }
+
+        private static float BlendFaceTexture(in EvaluateRangeArgs args, in CoreHeightPosition pos, float texture)
+        {
+            var cross = pos.Dist / pos.HalfWidth;
+            var face = Smooth01((cross - 0.08f) / 0.12f) * (1f - Smooth01((cross - 0.62f) / 0.20f));
+            var passDistance = Mathf.Abs(pos.Along01 - args.Range.PassAlong01);
+            var awayFromPass = Smooth01((passDistance - args.Range.PassWidth01) / 0.07f);
+            var weight = 0.25f * face * awayFromPass;
+            if (weight <= 0f)
+                return texture;
+
+            // Signed map coordinates keep the two faces independent and stop repeating horizontal ridges.
+            var x = args.WorldX / (pos.RidgeScale * 0.92f);
+            var z = args.WorldZ / (pos.RidgeScale * 0.92f);
+            var irregular = args.RidgeNoise.Ridged(x + z * 0.23f + 31f, z - x * 0.31f - 17f, 3);
+            return Mathf.Lerp(texture, irregular * 0.7f, weight);
+        }
+
+        private static Vector2 ResolveCrestNoisePosition(in EvaluateRangeArgs args, in CoreHeightPosition pos)
+        {
+            var rangePosition = new Vector2(pos.AlongMeters, pos.Dist);
+            var endDistance = Mathf.Min(pos.Along01, 1f - pos.Along01);
+            var endWeight = 1f - Smooth01(endDistance / 0.08f);
+            if (endWeight <= 0f)
+                return rangePosition;
+
+            // Projection clamps at a range endpoint. Let noise continue past it so the final radial contours do not repeat.
+            var fromStart = new Vector2(args.WorldX, args.WorldZ) - args.Range.Start;
+            var axis = (args.Range.End - args.Range.Start).normalized;
+            var across = new Vector2(-axis.y, axis.x);
+            var terrainPosition = new Vector2(Vector2.Dot(fromStart, axis), Mathf.Abs(Vector2.Dot(fromStart, across)) * 0.6f);
+            return Vector2.Lerp(rangePosition, terrainPosition, endWeight);
+        }
+
+        internal static float SampleMountainFlowWeight(float x, float z, MountainRange range)
+        {
+            ClosestOnRange(x, z, range, out var along, out var distance, out _, out _);
+            var cross = distance / Mathf.Max(60f, range.WidthMeters * 0.48f);
+            var passDistance = Mathf.Abs(along - range.PassAlong01);
+            // Keep saddle approaches stable so roads and headwaters can find the same corridors.
+            var passBuffer = Mathf.Max(0.18f, range.PassWidth01 * 1.35f);
+            return Smooth01((1.08f - cross) / 0.45f) * Smooth01((passDistance - passBuffer) / 0.055f);
+        }
+
+        internal static void SamplePassFlank(Vector2 point, MountainRange range, float floor,
+            out float strength, out float floorFade)
+        {
+            ClosestOnRange(point.x, point.y, range, out var along, out var across, out _, out _);
+            var length = Vector2.Distance(range.Start, range.Mid) + Vector2.Distance(range.Mid, range.End);
+            var station = Mathf.Abs(along - range.PassAlong01) * length;
+            strength = Smooth01((690f - station) / 270f) *
+                       Smooth01((0.80f - across / Mathf.Max(60f, range.WidthMeters)) / 0.42f);
+            var crossFade = Smooth01((across - floor) / 60f);
+            var alongFade = Smooth01((station - 180f) / 60f);
+            var centerFade = Smooth01((Vector2.Distance(point, range.EvaluatePassCenter()) - floor) / 60f);
+            floorFade = Mathf.Min(Mathf.Max(crossFade, alongFade), centerFade);
+        }
+
+        private static float EvaluateFoothillMask(float distance, float halfWidth, float skirt)
+        {
+            // Build the foothill toe inside the core's outer flank so the two height contributions meet continuously.
+            var blendWidth = Mathf.Min(140f, Mathf.Min(skirt, halfWidth * 0.25f));
+            var inner = Smooth01((distance - halfWidth + blendWidth) / (2f * blendWidth));
+            var outer = 1f - Smooth01((distance - halfWidth) / skirt);
+            return inner * outer;
         }
 
         private static float EvaluateFoothillHeight(
@@ -138,25 +228,28 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             MountainRange range,
             out float along01,
             out float dist,
-            out float alongMeters)
+            out float alongMeters,
+            out (float CrossSide, float BlendedAlong) frame)
         {
             var point = new Vector2(worldX, worldZ);
             ClosestOnSegment(point, range.Start, range.Mid, out var d0, out var t0, out var len0);
             ClosestOnSegment(point, range.Mid, range.End, out var d1, out var t1, out var len1);
 
             var total = Mathf.Max(1f, len0 + len1);
-            if (d0 <= d1)
-            {
-                dist = d0;
-                alongMeters = t0 * len0;
-                along01 = alongMeters / total;
-            }
-            else
-            {
-                dist = d1;
-                alongMeters = len0 + t1 * len1;
-                along01 = alongMeters / total;
-            }
+            var first = d0 <= d1;
+            var alongFirst = t0 * len0;
+            var alongSecond = len0 + t1 * len1;
+            dist = first ? d0 : d1;
+            alongMeters = first ? alongFirst : alongSecond;
+            along01 = alongMeters / total;
+
+            // Locally blend texture phase between the two projections. The road and terrain masks still
+            // use the original nearest distance and pass parameter.
+            var blend = Smooth01(0.5f + (d0 - d1) / 120f);
+            var tangent = first ? range.Mid - range.Start : range.End - range.Mid;
+            var offset = point - range.Mid;
+            var crossSide = Mathf.Sign(tangent.x * offset.y - tangent.y * offset.x);
+            frame = (crossSide, Mathf.Lerp(alongFirst, alongSecond, blend));
         }
 
         private static void ClosestOnSegment(

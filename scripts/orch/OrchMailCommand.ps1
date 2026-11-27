@@ -6,18 +6,54 @@
 . (Join-Path $PSScriptRoot 'OrchUsageLive.ps1')
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'agents\BridgeProcess.ps1')
 
-$script:OrchMailResumeLimit = 5
+# Modules owned by other units. Guarded so this file still loads while they land, and a
+# loading sentinel breaks the dot-source cycle when one of them loads this file too.
+if ($null -eq $script:OrchMailCommandLoading) {
+    $script:OrchMailCommandLoading = $true
+    try {
+        $threadsPath = Join-Path $PSScriptRoot 'OrchMailThreads.ps1'
+        if ((Test-Path -LiteralPath $threadsPath) -and
+            -not (Test-Path function:Test-OrchMailThreadId)) { . $threadsPath }
+        $agentsPath = Join-Path $PSScriptRoot 'OrchAgents.ps1'
+        if ((Test-Path -LiteralPath $agentsPath) -and
+            -not (Test-Path function:Test-OrchAgentActor)) { . $agentsPath }
+    } finally { $script:OrchMailCommandLoading = $false }
+}
+
 if (-not (Test-Path function:New-OrchOutput)) {
     function New-OrchOutput { param($Text, $Data) return [pscustomobject]@{ Text = $Text; Data = $Data } }
 }
 
-function Get-OrchMailRunPid {
-    param([string] $RunDir)
-    if ([string]::IsNullOrWhiteSpace($RunDir)) { return 0 }
-    $name = [IO.Path]::GetFileName($RunDir.TrimEnd('\'))
-    $m = [regex]::Match($name, '^\d{8}-\d{6}-(\d+)$')
-    if (-not $m.Success) { return 0 }
-    return [int]$m.Groups[1].Value
+# Thin adapters over the OrchAgents contract. They fall back only when the module is not
+# present at all; a roster or stop-flag error is not swallowed.
+function Test-OrchMailCommandAgentActor {
+    param([string] $Root, [string] $Actor)
+    if ([string]::IsNullOrWhiteSpace($Actor)) { return $false }
+    if (-not (Test-Path function:Test-OrchAgentActor)) { return $false }
+    return [bool](Test-OrchAgentActor -Root $Root -Actor $Actor)
+}
+
+function Get-OrchMailCommandAgentKind {
+    param([string] $Root, [string] $Address)
+    if ([string]::IsNullOrWhiteSpace($Address)) { return '' }
+    if (-not (Test-Path function:Get-OrchAgentEntry)) { return '' }
+    $entry = Get-OrchAgentEntry -Root $Root -Address $Address
+    if ($null -eq $entry) { return '' }
+    return [string]$entry.kind
+}
+
+function Get-OrchMailCommandStopInfo {
+    param([string] $Root)
+    if (-not (Test-Path function:Get-OrchAgentStopInfo)) { return $null }
+    return (Get-OrchAgentStopInfo -Root $Root)
+}
+
+function Get-OrchMailCommandResumeCap {
+    param([string] $Root)
+    if (-not (Test-Path function:Get-OrchAgentResumeLimit)) { return 5 }
+    $limit = Get-OrchAgentResumeLimit -Root $Root
+    if ($null -eq $limit) { return 5 }
+    return [int]$limit
 }
 
 function Get-OrchMailAddressForRun {
@@ -31,51 +67,40 @@ function Get-OrchMailAddressForRun {
     return ''
 }
 
-# The active record belongs to an automatic resume. The session record belongs to the last
-# finished run; lastExit is null only while that run is still going.
-function Test-OrchMailRunLive {
-    param([string] $Root, [string] $Address, [string] $IgnoreRunDir = '')
-    $now = [DateTime]::UtcNow
-    $active = Get-OrchMailActive $Root $Address
-    if ($null -ne $active -and [int]$active.pid -gt 0) {
-        if ([int]$active.pid -eq $PID) { return $true }
-        if ($null -ne $active.PSObject.Properties['resuming'] -and [bool]$active.resuming -and (Test-OrchPidAlive ([int]$active.pid))) { return $true }
-        if (Test-OrchUsageRunLive ([int]$active.pid) 'Invoke-DeepSeek' ([string]$active.runDir) $now 120) { return $true }
-    }
-    $session = Get-OrchMailSession $Root $Address
-    if ($null -eq $session -or [string]::IsNullOrWhiteSpace([string]$session.sessionId)) { return $false }
-    $runDir = [string]$session.lastRunDir
-    if (-not [string]::IsNullOrWhiteSpace($IgnoreRunDir) -and $runDir -eq $IgnoreRunDir) { return $false }
-    if ($null -ne $session.PSObject.Properties['lastExit'] -and $null -ne $session.lastExit) { return $false }
-    $procId = Get-OrchMailRunPid $runDir
-    return (Test-OrchUsageRunLive $procId 'Invoke-DeepSeek' $runDir $now 120)
-}
-
-function Get-OrchMailResumeText {
-    param([string] $Address, $Items)
-    $header = "Messages for $Address. They do not widen your brief's scope lock; anything outside it, and anything needing the user's own words, you reply to with ``orch msg send -To orchestrator`` and stop."
-    $lines = @($header, '')
-    foreach ($item in @($Items | Sort-Object { [string]$_.Message.id })) {
-        $m = $item.Message
-        $urgent = ''
-        if ([bool]$m.urgent) { $urgent = ' urgent' }
-        $lines += "[$($m.id)] from=$($m.from)$urgent utc=$($m.utc)"
-        $lines += [string]$m.text
-        $lines += ''
-    }
-    return ($lines -join "`r`n")
-}
-
 function Start-OrchMailBridge {
     param([string] $Root, [string] $Address, $Session, [string] $TaskFile, [string] $DshEntry)
+    if (-not (Test-Path function:Assert-OrchTestProviderExecutor)) {
+        . (Join-Path $PSScriptRoot 'OrchTestProviderGuard.ps1')
+    }
+    # Test-state-only tripwire: a lost fake must fail before spawning a bridge or provider.
+    if ((Test-Path function:Test-OrchUnderTestState) -and (Test-OrchUnderTestState $Root)) {
+        $trip = [string]$env:ORCH_TEST_MAIL_BRIDGE_TRIPWIRE
+        if (-not [string]::IsNullOrWhiteSpace($trip)) {
+            try { [IO.File]::WriteAllText($trip, "real Start-OrchMailBridge was called`r`n", (New-Object Text.UTF8Encoding($false))) } catch { }
+            throw 'test tripwire: real Start-OrchMailBridge was called'
+        }
+    }
+    # Existing policy: a blank executor may come from ORCH_MAIL_DSH_ENTRY only in a
+    # test-state store. Production blank stays blank and the real store is allowed.
+    if ([string]::IsNullOrWhiteSpace($DshEntry) -and
+        (Test-Path function:Test-OrchUnderTestState) -and
+        (Test-OrchUnderTestState $Root)) {
+        $DshEntry = [string]$env:ORCH_MAIL_DSH_ENTRY
+    }
     $bridge = Join-Path (Split-Path $PSScriptRoot -Parent) 'agents\Invoke-DeepSeek.ps1'
     $hostArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $bridge, '-TaskFile', $TaskFile,
-        '-Address', $Address, '-StateRoot', $Root, '-SessionId', [string]$Session.sessionId,
-        '-ResultJson', '-MaxFinalChars', '600')
+        '-Address', $Address, '-StateRoot', $Root, '-ResultJson', '-MaxFinalChars', '600')
+    $freshSession = [bool]$Session.fresh -or [string]::IsNullOrWhiteSpace([string]$Session.sessionId)
+    if (-not $freshSession) { $hostArgs += @('-SessionId', [string]$Session.sessionId) }
     if (-not [string]::IsNullOrWhiteSpace([string]$Session.labRoot)) { $hostArgs += @('-LabRoot', [string]$Session.labRoot) }
     else { $hostArgs += '-Live' }
     if (-not [string]::IsNullOrWhiteSpace([string]$Session.workDir)) { $hostArgs += @('-WorkDir', [string]$Session.workDir) }
     if (-not [string]::IsNullOrWhiteSpace($DshEntry)) { $hostArgs += @('-DshEntry', $DshEntry) }
+    $mailTimeout = 900
+    if ($env:ORCH_MAIL_TIMEOUT_SEC -match '^\d+$' -and [int]$env:ORCH_MAIL_TIMEOUT_SEC -gt 0) {
+        $mailTimeout = [int]$env:ORCH_MAIL_TIMEOUT_SEC
+    }
+    $hostArgs += @('-TimeoutSec', [string]$mailTimeout)
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = Join-Path $PSHOME 'powershell.exe'
     $psi.Arguments = ($hostArgs | ForEach-Object { Quote-Arg ([string]$_) }) -join ' '
@@ -87,17 +112,23 @@ function Start-OrchMailBridge {
     $psi.RedirectStandardError = $true
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
-    $null = $p.Start()
+    try {
+        $null = Assert-OrchTestProviderExecutor -Root $Root -Provider 'deepseek' -ExecutorPath $DshEntry
+        $null = $p.Start()
+    } catch {
+        try { $p.Dispose() } catch { }
+        throw
+    }
     $p.StandardInput.Close()
     $outTask = $p.StandardOutput.ReadToEndAsync()
     $errTask = $p.StandardError.ReadToEndAsync()
     $lock = Enter-OrchLock $Root
-    try { Set-OrchMailActive $Root $Address $p.Id }
+    try { Set-OrchMailActive $Root $Address $p.Id -Process $p }
     finally { Exit-OrchLock $lock }
     $null = $p.WaitForExit()
     $out = ''; $err = ''
-    try { if ($outTask.Wait(5000)) { $out = $outTask.Result } } catch { }
-    try { if ($errTask.Wait(5000)) { $err = $errTask.Result } } catch { }
+    try { if ($outTask.Wait(60000)) { $out = $outTask.Result } } catch { }
+    try { if ($errTask.Wait(60000)) { $err = $errTask.Result } } catch { }
     $lock = Enter-OrchLock $Root
     try { Clear-OrchMailActive $Root $Address $p.Id }
     finally { Exit-OrchLock $lock }
@@ -142,12 +173,26 @@ function Set-OrchMailDeliveredRun {
 }
 
 function Resume-OrchMailAddress {
-    param([string] $Root, [string] $Address, [string] $DshEntry = '')
+    param([string] $Root, [string] $Address, [string] $DshEntry = '', [string] $IgnoreRunDir = '')
+    # Test seam: Claude returns here, before the session read, lock, active/session writes and
+    # Start-OrchMailBridge, so a test can prove the DeepSeek launcher is never called.
+    if ((Get-OrchMailCommandAgentKind $Root $Address) -eq 'claude') { return 'claude queued' }
+    if ((Get-OrchMailConsumerProvider $Root $Address) -eq 'codex') { return 'codex queued' }
+    $stopInfo = Get-OrchMailCommandStopInfo $Root
+    if ($null -ne $stopInfo -and [bool]$stopInfo.Stopped) { return 'stopped' }
     $session = Get-OrchMailSession $Root $Address
-    if ($null -eq $session -or [string]::IsNullOrWhiteSpace([string]$session.sessionId)) { return 'no session' }
+    $freshSession = $null -ne $session -and ([bool]$session.fresh -or [string]::IsNullOrWhiteSpace([string]$session.sessionId))
+    if ($null -eq $session -or (-not $freshSession -and [string]::IsNullOrWhiteSpace([string]$session.sessionId))) { return 'no session' }
     $limit = 0
+    $resumeCap = Get-OrchMailCommandResumeCap $Root
     $lock = Enter-OrchLock $Root
     try {
+        # Re-check under the Root lock: a replacement can arrive after the caller's outer
+        # snapshot, and two delivery callers must not both claim. Live/uncertain never move
+        # mail, write the placeholder, or start a provider.
+        $claim = Get-OrchMailRunStatus $Root $Address $IgnoreRunDir
+        if ($claim.State -eq 'live') { return 'live' }
+        if ($claim.State -eq 'uncertain') { return 'uncertain' }
         Repair-OrchMailInbox $Root $Address
         $items = @(Get-OrchMailFolderItems $Root $Address 'inbox')
         if ($items.Count -eq 0) { return 'empty' }
@@ -158,7 +203,7 @@ function Resume-OrchMailAddress {
             return 'resume-budget'
         }
         $state = Get-OrchMailResumeState $Root $Address
-        if ([int]$state.consecutive -ge $script:OrchMailResumeLimit) {
+        if ([int]$state.consecutive -ge $resumeCap) {
             $limit = [int]$state.consecutive + 1
         } else {
             $paths = @()
@@ -166,6 +211,12 @@ function Resume-OrchMailAddress {
             Set-OrchMailResumeState $Root $Address ([int]$state.consecutive + 1)
             Set-OrchMailActive $Root $Address $PID -Resuming
             $text = Get-OrchMailResumeText $Address $items
+            if ($freshSession -and -not [string]::IsNullOrWhiteSpace([string]$session.taskFile) -and [IO.File]::Exists([string]$session.taskFile)) {
+                try {
+                    $brief = [IO.File]::ReadAllText([string]$session.taskFile, [Text.Encoding]::UTF8)
+                    $text = $brief.TrimEnd() + "`r`n`r`n# New messages`r`n" + $text
+                } catch { }
+            }
             $targetDir = Join-Path (Get-OrchMailAddressRoot $Root $Address) 'delivered'
             $taskFile = Join-Path $targetDir (([string]$items[0].Message.id) + '.task.md')
             [IO.File]::WriteAllText($taskFile, $text, (New-Object Text.UTF8Encoding($false)))
@@ -177,7 +228,7 @@ function Resume-OrchMailAddress {
     }
 
     $run = Start-OrchMailBridge $Root $Address $session $taskFile $DshEntry
-    if ($run.RunDir) {
+    if ($run.RunDir -and [int]$run.ExitCode -eq 0) {
         Set-OrchMailDeliveredRun $Root $Address $paths $run.RunDir
         foreach ($path in @($paths)) {
             $read = Read-OrchMailMessageFile $path
@@ -198,25 +249,8 @@ function Resume-OrchMailAddress {
     return "resume failed (exit $($run.ExitCode))"
 }
 
-function Stop-OrchMailLiveRun {
-    param([string] $Root, [string] $Address, $Session, [int] $ProcId)
-    if ($ProcId -le 0) { return @() }
-    $stopped = @(Stop-ProcessChain $ProcId)
-    for ($i = 0; $i -lt 50; $i++) {
-        if (-not (Get-Process -Id $ProcId -ErrorAction SilentlyContinue)) { break }
-        Start-Sleep -Milliseconds 200
-    }
-    $runDir = [string]$Session.lastRunDir
-    if (-not [string]::IsNullOrWhiteSpace($runDir) -and [IO.Directory]::Exists($runDir)) {
-        $text = "stopped-for-urgent`r`nutc=$(Get-OrchMailUtc)`r`naddress=$Address`r`npid=$ProcId`r`npids=$($stopped -join ',')`r`n"
-        [IO.File]::WriteAllText((Join-Path $runDir 'stopped-for-urgent.txt'), $text, (New-Object Text.UTF8Encoding($false)))
-    }
-    Add-OrchMailEvent $Root 'mail.urgent-stop' ([ordered]@{ address = $Address; pid = $ProcId; pids = @($stopped) })
-    return @($stopped)
-}
-
 function Invoke-OrchMailDeliver {
-    param([string] $Root, [string] $To = '', [string] $IgnoreRunDir = '', [string] $DshEntry = '')
+    param([string] $Root, [string] $To = '', [string] $IgnoreRunDir = '', [string] $DshEntry = '', [string] $Actor = '')
     if (-not [string]::IsNullOrWhiteSpace($To)) { Assert-OrchMailAddress $To -AllowOrchestrator | Out-Null }
     $addresses = if ([string]::IsNullOrWhiteSpace($To)) { @(Get-OrchMailAddresses $Root) } else { @($To) }
     $lines = @()
@@ -231,24 +265,50 @@ function Invoke-OrchMailDeliver {
             $lines += "orchestrator: never auto-delivered, pending=$($counts.pending)"
             continue
         }
+        if ((Get-OrchMailCommandAgentKind $Root $address) -eq 'claude') {
+            $lines += "${address}: claude queued, not woken pending=$($counts.pending)"
+            continue
+        }
+        if ((Get-OrchMailConsumerProvider $Root $address) -eq 'codex') {
+            $lines += "${address}: codex queued, not woken pending=$($counts.pending)"
+            continue
+        }
+        $stopInfo = Get-OrchMailCommandStopInfo $Root
+        if ($null -ne $stopInfo -and [bool]$stopInfo.Stopped) {
+            $lines += "${address}: stopped ($($stopInfo.Reason))"
+            continue
+        }
         $session = Get-OrchMailSession $Root $address
-        if ($null -eq $session -or [string]::IsNullOrWhiteSpace([string]$session.sessionId)) {
+        $freshSession = $null -ne $session -and ([bool]$session.fresh -or [string]::IsNullOrWhiteSpace([string]$session.sessionId))
+        if ($null -eq $session -or (-not $freshSession -and [string]::IsNullOrWhiteSpace([string]$session.sessionId))) {
             $lines += "${address}: no session, pending=$($counts.pending)"
             continue
         }
-        $live = Test-OrchMailRunLive $Root $address $IgnoreRunDir
-        if ($live -and $counts.urgent -eq 0) {
+        $status = Get-OrchMailRunStatus $Root $address $IgnoreRunDir
+        if ($status.State -eq 'uncertain') {
+            # A live PID with no provable identity is neither "live" nor safe to stop; an
+            # automatic resume here would duplicate a worker we cannot identify.
+            $lines += "${address}: uncertain recorded identity, pending=$($counts.pending); not resumed"
+            continue
+        }
+        if ($status.State -eq 'live' -and $counts.urgent -eq 0) {
             $lines += "${address}: live, pending=$($counts.pending)"
             continue
         }
-        if ($live) {
-            $procId = Get-OrchMailRunPid ([string]$session.lastRunDir)
-            $active = Get-OrchMailActive $Root $address
-            if ($null -ne $active -and [int]$active.pid -gt 0) { $procId = [int]$active.pid }
-            $stopped = @(Stop-OrchMailLiveRun $Root $address $session $procId)
+        if ($status.State -eq 'live') {
+            $procId = [int]$status.Pid
+            $stopped = @(Stop-OrchMailLiveRun $Root $address $session $procId $status.Record ([string]$status.Identity))
+            if ($stopped.Count -eq 0) {
+                $lines += "${address}: urgent-stop skipped (no verified tree stop), pending=$($counts.pending); not resumed"
+                continue
+            }
             $lines += "${address}: urgent-stop pid=$procId stopped=$($stopped.Count)"
+        } elseif ($status.State -in @('dead', 'reused') -and $status.Source -eq 'active') {
+            # The recorded worker is gone or its PID belongs to someone else now. Clear
+            # only that exact snapshot so normal dispatch can resume without a stop.
+            Clear-OrchMailActive $Root $address -ExpectedRecord $status.Record
         }
-        $result = Resume-OrchMailAddress $Root $address $DshEntry
+        $result = Resume-OrchMailAddress $Root $address $DshEntry $IgnoreRunDir
         $lines += "${address}: $result"
     }
     if ($lines.Count -eq 0) { $lines += 'mail: nothing to deliver' }
@@ -256,7 +316,7 @@ function Invoke-OrchMailDeliver {
 }
 
 function Invoke-OrchMailSend {
-    param($Parsed, [string] $Root)
+    param($Parsed, [string] $Root, [string] $Actor = '')
     $to = Require-OrchOpt $Parsed 'to'
     Assert-OrchMailAddress $to -AllowOrchestrator | Out-Null
     $words = Get-OrchOpt $Parsed 'words'
@@ -268,12 +328,48 @@ function Invoke-OrchMailSend {
         if (-not [IO.File]::Exists($wordsFile)) { Throw-Orch 3 "mail: words file does not exist: $wordsFile" }
         $words = [IO.File]::ReadAllText($wordsFile, [Text.Encoding]::UTF8)
     }
-    $from = Get-OrchOpt $Parsed 'from'
-    if ([string]::IsNullOrWhiteSpace($from)) { $from = 'user' }
+    $fromOpt = [string](Get-OrchOpt $Parsed 'from')
+    $actor = [string]$Actor
+    if (Test-OrchMailCommandAgentActor $Root $actor) {
+        if (-not [string]::IsNullOrWhiteSpace($fromOpt) -and $fromOpt -cne $actor) {
+            Throw-Orch 2 "refused: agent $actor cannot send as $fromOpt"
+        }
+        $from = $actor
+    } elseif (-not [string]::IsNullOrWhiteSpace($fromOpt)) {
+        $from = $fromOpt
+        if ((Test-OrchMailCommandAgentActor $Root $from) -and
+            ([string]::IsNullOrWhiteSpace($actor) -or $actor -cne $from)) {
+            $actor = $from
+        }
+        if (-not [string]::IsNullOrWhiteSpace($actor) -and $actor -cne $from) {
+            Throw-Orch 2 "refused: non-agent actor $actor cannot send as $from"
+        }
+    } else {
+        $from = if (-not [string]::IsNullOrWhiteSpace($actor)) { $actor } else { 'user' }
+    }
     $urgent = ((Get-OrchOpt $Parsed 'urgent') -eq 'true')
-    $replyTo = Get-OrchOpt $Parsed 'replyto'
-    $id = Send-OrchMailMessage $Root $from $to $words $urgent $replyTo
-    return (New-OrchOutput $id ([ordered]@{ id = $id; to = $to; from = $from }))
+    $replyTo = [string](Get-OrchOpt $Parsed 'replyto')
+    $thread = [string](Get-OrchOpt $Parsed 'thread')
+    $id = Send-OrchMailMessage -Root $Root -From $from -To $to -Text $words -Urgent $urgent `
+        -ReplyTo $replyTo -Thread $thread -Actor $actor
+    $data = [ordered]@{ id = $id; to = $to; from = $from; thread = $thread }
+    if ([string]::IsNullOrWhiteSpace([string]$data.thread)) { $data.thread = "dm-$from-to-$to" }
+    try {
+        $path = Join-Path (Join-Path (Get-OrchMailAddressRoot $Root $to) 'inbox') ($id + '.json')
+        if ([IO.File]::Exists($path)) {
+            $read = Read-OrchMailMessageFile $path
+            if ($read.Ok) {
+                $m = $read.Message
+                if ($null -ne $m.PSObject.Properties['thread'] -and -not [string]::IsNullOrWhiteSpace([string]$m.thread)) {
+                    $data.thread = [string]$m.thread
+                }
+                foreach ($name in 'turn', 'tokens', 'from', 'to') {
+                    if ($null -ne $m.PSObject.Properties[$name]) { $data[$name] = $m.$name }
+                }
+            }
+        }
+    } catch { }
+    return (New-OrchOutput $id $data)
 }
 
 function Invoke-OrchMailList {
@@ -304,14 +400,49 @@ function Invoke-OrchMailRead {
     return (New-OrchOutput $json $item.Message)
 }
 
+# `orch msg` accepts GNU-style double-dash options: --thread id, --reply-to=id, --urgent.
+# ConvertTo-OrchArgs only knows single-dash names, so normalize before parsing it.
+function ConvertTo-OrchMailCommandTokens {
+    param([string[]] $Tokens)
+    if ($null -eq $Tokens) { return @() }
+    $out = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($token in @($Tokens)) {
+        $t = [string]$token
+        if ($t -match '^--([A-Za-z][A-Za-z0-9-]*)=(.*)$') {
+            $out.Add('-' + ($matches[1].ToLowerInvariant() -replace '-', ''))
+            $out.Add([string]$matches[2])
+        } elseif ($t -match '^--([A-Za-z][A-Za-z0-9-]*)$') {
+            $out.Add('-' + ($matches[1].ToLowerInvariant() -replace '-', ''))
+        } else {
+            $out.Add($t)
+        }
+    }
+    return @($out.ToArray())
+}
+
+function Set-OrchMailCommandPositionalTo {
+    param($Parsed)
+    if ($null -eq $Parsed -or @($Parsed.Positionals).Count -eq 0) { return }
+    $first = [string]@($Parsed.Positionals)[0]
+    if ([string]::IsNullOrWhiteSpace($first)) { return }
+    if ($Parsed.Options.ContainsKey('to')) {
+        if ([string]$Parsed.Options['to'] -cne $first) {
+            Throw-Orch 3 "usage: -To $($Parsed.Options['to']) conflicts with positional address $first"
+        }
+        return
+    }
+    $Parsed.Options['to'] = $first
+}
+
 function Invoke-OrchMailCommand {
-    param([string] $Verb, [string[]] $Tokens, [string] $Root)
-    $parsed = ConvertTo-OrchArgs $Tokens
+    param([string] $Verb, [string[]] $Tokens, [string] $Root, [string] $Actor = '')
+    $parsed = ConvertTo-OrchArgs (ConvertTo-OrchMailCommandTokens $Tokens)
+    if ($Verb -eq 'send') { Set-OrchMailCommandPositionalTo $parsed }
     switch ($Verb) {
-        'send' { return (Invoke-OrchMailSend $parsed $Root) }
+        'send' { return (Invoke-OrchMailSend $parsed $Root $Actor) }
         'list' { return (Invoke-OrchMailList $parsed $Root) }
         'read' { return (Invoke-OrchMailRead $parsed $Root) }
-        'deliver' { return (Invoke-OrchMailDeliver $Root (Get-OrchOpt $parsed 'to') '' $env:ORCH_MAIL_DSH_ENTRY) }
+        'deliver' { return (Invoke-OrchMailDeliver $Root (Get-OrchOpt $parsed 'to') '' $env:ORCH_MAIL_DSH_ENTRY $Actor) }
         default { Throw-Orch 3 "usage: unknown msg verb '$Verb'" }
     }
 }

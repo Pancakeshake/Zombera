@@ -110,7 +110,8 @@ namespace Zombera.World.Ocean
             }
 
             var sampler = new WaterRibbonSampler();
-            if (!sampler.TrySample(controlsXZ, multipliers, radius, subdivisions, closed))
+            if (!sampler.TrySample(controlsXZ, multipliers, radius, subdivisions, closed,
+                    constrainVerticalTangents: true))
                 return null;
 
             var sampleCount = sampler.Count;

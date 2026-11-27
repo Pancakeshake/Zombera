@@ -65,6 +65,7 @@ namespace Zombera.World.Roads
             }
             finally
             {
+                _activeLotGrading = null;
                 CityGeneratedUndo.SuppressRecords = false;
                 SuppressEditorDestroyUndo = previousSuppressDestroy;
             }
@@ -99,6 +100,7 @@ namespace Zombera.World.Roads
             var allAreas = CityLotBoundsUtility.CollectFromAreasRoot(areasRoot);
             var roadSettings = ResolveBuildingRoadNetworkSettings();
             var roadMeshes = CollectRoadMeshesForPlacement();
+            _activeLotGrading = CreatePartialLotGrading(roadSettings);
 
             // Region mode places buildings for every site in one pass, each city
             // seeded from its own region-derived seed so every town gets a stable,
@@ -129,6 +131,7 @@ namespace Zombera.World.Roads
                 "[CityPrefabRoadNetworkBuilder] Placed buildings=" + placedCount +
                 " in " + placeWatch.ElapsedMilliseconds + "ms (seed=" + seedLabel + ", " +
                 CityGeneratedUndo.DescribeCounters() + ").", this);
+            _activeLotGrading?.ApplyFoundations();
         }
 
         private static List<Transform> CollectAreaTransforms(Transform areasRoot)
@@ -240,7 +243,9 @@ namespace Zombera.World.Roads
                         DeepWaterDepthMeters = LotDeepWaterDepthMeters,
                         MinDistanceToWaterMeters = LotMinDistanceToWaterMeters,
                         MaxReclaimDepthMeters = LotMaxReclaimDepthMeters,
-                        RequireWaterGate = LotRequireWaterGate
+                        RequireWaterGate = LotRequireWaterGate,
+                        PartialGrading = _activeLotGrading,
+                        BusReservations = BusReservations
                     });
             }
 
@@ -321,7 +326,7 @@ namespace Zombera.World.Roads
                 }
 
                 var placedBounds = default(Rect);
-                if (GeneratedBuildingStateSink != null &&
+                if ((GeneratedBuildingStateSink != null || _activeLotGrading != null || BusReservations != null) &&
                     !CityBuildingPrefabFootprintUtility.TryMeasurePlacedBoundsXZ(
                         instance, prefab, out placedBounds))
                 {
@@ -329,10 +334,23 @@ namespace Zombera.World.Roads
                     continue;
                 }
 
-                if (!TryPublishGridBuildingState(
-                        instance, marker, placement, placedBounds, p))
+                if (BusReservations?.Intersects(placedBounds) == true)
+                {
+                    CityGeneratedUndo.DestroyGenerated(instance);
+                    continue;
+                }
+
+                if (!TryFitGridFoundation(instance, marker, placedBounds, placement, out var fitted, out var foundation))
+                {
+                    CityGeneratedUndo.DestroyGenerated(instance);
+                    continue;
+                }
+
+                if (!TryPublishGridBuildingState(instance, marker, fitted, placedBounds, p))
                     continue;
 
+                if (foundation.IsValid)
+                    _activeLotGrading.Add(foundation);
                 WriteGridHouseIdentity(instance, marker, p);
                 placed++;
             }

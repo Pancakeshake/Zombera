@@ -10,6 +10,10 @@
 param([string] $StateRoot = '')
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 $labRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..')).TrimEnd('\')
 if ([string]::IsNullOrWhiteSpace($StateRoot)) {
     $StateRoot = Join-Path (Join-Path $labRoot 'test-state') ('usage-cli-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff') + '-' + $PID)
@@ -198,7 +202,7 @@ function Test-CommandToolClassification {
 function Test-DeepSeekDurations {
     Write-Host 'deepseek: utc timestamps give durations; a line without utc stays untimed'
     $d = New-Case 'deepseek-durations'
-    $folder = Join-Path $d ('bridge\' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-424243')
+    $folder = Join-Path $d ('bridge\' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-0')
     $null = New-Item -ItemType Directory -Path $folder -Force
     Write-Text (Join-Path $folder 'task.txt') "# DeepSeek calls`nbody`n"
     $b = [DateTime]::UtcNow.AddMinutes(-10)
@@ -441,6 +445,7 @@ function Test-SuggestionsFallback {
 }
 
 . (Join-Path $PSScriptRoot 'Test-UsageCliIcons.ps1')
+. (Join-Path $PSScriptRoot 'Test-UsageCliEnded.ps1')
 
 try {
     Test-ClaudeDurations
@@ -455,6 +460,13 @@ try {
     Test-ControlSwap
     Test-Suggestions
     Test-SuggestionsFallback
+    Test-DeepSeekFinalEnded
+    Test-DeepSeekNoLinkStaleEnded
+    Test-DeepSeekLiveStaysRunning
+    Test-ClaudeLaterResultEnded
+    Test-ClaudeTranscriptStaleEnded
+    Test-RunningCountExcludesEnded
+    Test-StaleMinutesConfig
     Test-Icons
     Test-IconsMissingAsset
     Test-UnityIcons

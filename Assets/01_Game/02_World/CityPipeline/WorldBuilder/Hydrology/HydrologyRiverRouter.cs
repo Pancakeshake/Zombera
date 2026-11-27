@@ -26,7 +26,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     ///     rather than shipping a course that stops in a field.
     ///     </para>
     /// </remarks>
-    public static class HydrologyRiverRouter
+    public static partial class HydrologyRiverRouter
     {
         /// <summary>
         ///     How many source candidates one solve may try. A high inland cell can be landlocked - behind a ridge,
@@ -34,21 +34,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         ///     so a single attempt would omit rivers that a bounded, still-deterministic retry recovers.
         /// </summary>
         private const int MaxSourceAttempts = 4;
-
-        private const int ShorelineBisectionSteps = 24;
-
-        /// <summary>
-        ///     Steps the straight seaward run may take past the shoreline crossing before it stops reaching.
-        /// </summary>
-        /// <remarks>
-        ///     A cap rather than a distance, because the step is the wet half-width and the run is a geometric
-        ///     append with no search behind it: 32 steps of a 20 m river is 640 m of shelf, which covers the
-        ///     measured worst case (301 m) with room, and cannot walk off the map.
-        /// </remarks>
-        private const int MaxSeawardRunSteps = 32;
-
-        /// <summary>Radius searched outward from the crossing for open sea, in metres.</summary>
-        private const float SeawardSearchRadiusMeters = 480f;
 
         /// <summary>
         ///     Finds one continuous downhill course from an inland source to the ocean, or reports why it could not.
@@ -66,15 +51,19 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var context = RiverRouteContext.Create(request);
             if (context.GoalCount == 0)
             {
-                error = "no ocean frontier exists, so no course can reach the sea";
+                error = request.MouthBounds.HasValue
+                    ? "no sea-connected coast cells match the requested mouth area"
+                    : "no ocean frontier exists, so no course can reach the sea";
                 return false;
             }
 
             var candidates = CollectSourceCandidates(request, context);
             if (candidates.Count == 0)
             {
-                error = "no inland source exists below the " +
-                        request.WaterCeilingWorldY.ToString("F0") + "m water ceiling";
+                error = request.MouthBounds.HasValue || request.RequiredTransitBounds.HasValue
+                    ? "requested river source cannot support a carved channel"
+                    : "no inland source exists below the " +
+                      request.WaterCeilingWorldY.ToString("F0") + "m water ceiling";
                 return false;
             }
 
@@ -113,16 +102,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var authored = TryTakeAuthoredSource(request, context);
             if (authored.HasValue)
                 candidates.Add(authored.Value);
+            if (request.MouthBounds.HasValue || request.RequiredTransitBounds.HasValue)
+                return candidates;
 
-            foreach (var cell in EnumerateHighInlandCells(request, context))
-            {
-                if (candidates.Count > MaxSourceAttempts)
-                    break;
-                var position = context.CellCenterXZ(cell.x, cell.y);
-                if (authored.HasValue && Vector2.Distance(position, authored.Value.PositionXZ) < 0.01f)
-                    continue;
-                candidates.Add(new SourceCandidate(position, "auto-selected high inland cell"));
-            }
+            var remaining = MaxSourceAttempts + 1 - candidates.Count;
+            foreach (var cell in FindHighInlandCells(request, context, authored?.PositionXZ, remaining))
+                candidates.Add(new SourceCandidate(context.CellCenterXZ(cell.Index % context.Width,
+                    cell.Index / context.Width), "auto-selected high inland cell"));
 
             return candidates;
         }
@@ -161,55 +147,64 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             return context.IsRibbonClear(worldXZ);
         }
 
-        /// <summary>
-        ///     Inland cells below the ceiling, highest first. "Inland" excludes any cell touching the ocean, so the
-        ///     source is not merely a coastal cell that makes the course degenerate.
-        /// </summary>
-        private static IEnumerable<Vector2Int> EnumerateHighInlandCells(
-            in RiverRouteRequest request, RiverRouteContext context)
+        private readonly struct InlandSource
         {
-            var field = request.Field;
-            var count = field.Width * field.Height;
-            var eligible = new List<int>();
-            for (var i = 0; i < count; i++)
+            public readonly int Index;
+            private readonly bool _headroom;
+            private readonly float _height;
+
+            public InlandSource(int index, bool headroom, float height)
             {
-                if (context.IsHard(i) || IsOcean(request, i))
-                    continue;
-                if (context.GroundY(i) <= request.SeaLevelWorldY)
-                    continue;
-                if (TouchesOcean(request, field, i))
-                    continue;
-                eligible.Add(i);
+                Index = index;
+                _headroom = headroom;
+                _height = height;
             }
 
-            // HEADROOM FIRST, THEN HEIGHT - A PREFERENCE, NOT A GATE.
-            //
-            // Filtering on the budget outright was tried and broke seven router tests: on a small map the coast is
-            // only a few cells away, so the affordable rise is a couple of metres, no cell qualifies, and the route
-            // fails entirely rather than simply being steeper. Ordering keeps both behaviours - the real 12 km map
-            // takes the highest cell that can still reach the sea inside its grade budget (measured: the source's
-            // local relief fell from 821 m to 52 m), while a small fixture where nothing qualifies falls through to
-            // exactly the order it had before.
-            // The comparer cannot capture `request` directly - it is an `in` parameter - so it takes a copy. The
-            // struct is readonly and cheap to copy, and this keeps the headroom test in one place.
-            var requestForSort = request;
-            eligible.Sort((left, right) =>
+            public bool Precedes(InlandSource other)
             {
-                var leftHeadroom = HasGradeHeadroomToSea(requestForSort, context, left);
-                var rightHeadroom = HasGradeHeadroomToSea(requestForSort, context, right);
-                if (leftHeadroom != rightHeadroom)
-                    return leftHeadroom ? -1 : 1;
+                if (_headroom != other._headroom)
+                    return _headroom;
+                var heightOrder = _height.CompareTo(other._height);
+                return heightOrder != 0 ? heightOrder > 0 : Index < other.Index;
+            }
+        }
 
-                // Height descending, index ascending. Sorting an int list with an explicit comparer keeps the order a
-                // total one: two cells at the same height always resolve by position, never by sort stability.
-                var heightOrder = field.WorldHeights[right].CompareTo(field.WorldHeights[left]);
-                return heightOrder != 0 ? heightOrder : left.CompareTo(right);
-            });
+        private static List<InlandSource> FindHighInlandCells(in RiverRouteRequest request,
+            RiverRouteContext context, Vector2? authored, int limit)
+        {
+            var best = new List<InlandSource>(Mathf.Max(0, limit));
+            if (limit <= 0)
+                return best;
+            var field = request.Field;
+            var count = field.Width * field.Height;
+            for (var i = 0; i < count; i++)
+            {
+                var height = field.WorldHeights[i];
+                if (context.IsHard(i) || IsOcean(request, i) || height <= request.SeaLevelWorldY)
+                    continue;
+                var source = new InlandSource(i, HasGradeHeadroomToSea(request, context, i), height);
+                if (best.Count == limit && !source.Precedes(best[^1]))
+                    continue;
+                if (TouchesOcean(request, field, i) || IsNearAuthoredSource(context, authored, i))
+                    continue;
+                InsertInlandSource(best, source, limit);
+            }
+            return best;
+        }
 
-            var cells = new List<Vector2Int>(eligible.Count);
-            for (var i = 0; i < eligible.Count; i++)
-                cells.Add(new Vector2Int(eligible[i] % field.Width, eligible[i] / field.Width));
-            return cells;
+        private static bool IsNearAuthoredSource(RiverRouteContext context, Vector2? authored, int index) =>
+            authored.HasValue && Vector2.Distance(context.CellCenterXZ(index % context.Width, index / context.Width),
+                authored.Value) < 0.01f;
+
+        private static void InsertInlandSource(List<InlandSource> best, InlandSource source, int limit)
+        {
+            // Headroom is a preference. Height and index keep a total order even when no cell has headroom.
+            var slot = best.Count;
+            while (slot > 0 && source.Precedes(best[slot - 1]))
+                slot--;
+            if (best.Count == limit)
+                best.RemoveAt(best.Count - 1);
+            best.Insert(slot, source);
         }
 
         /// <summary>
@@ -300,11 +295,13 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return false;
             }
 
-            if (!TryResolveMouth(request, context, controls, out var points, out var inOcean, out var mouth))
+            if (!TryResolveMouth(request, controls, out var points, out var inOcean, out var mouth))
             {
                 error = "routed course reached a goal cell but no sub-cell shoreline crossing was found";
                 return false;
             }
+            if (!MeetsTarget(request, points, inOcean, mouth, out error))
+                return false;
 
             route = new RiverRoute(
                 points,
@@ -349,7 +346,12 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 maxZ = Mathf.Max(maxZ, z);
             }
 
-            var margin = Mathf.CeilToInt(request.Profile.RouteDetourWindowMeters / field.CellSize);
+            // A three-point settlement guide is a V through a town, not a surveyed course: the valley around a
+            // ridge on either leg can lie well outside the authored-course margin.
+            var marginMeters = course.Length <= 3
+                ? Mathf.Max(request.Profile.RouteDetourWindowMeters, 2500f)
+                : request.Profile.RouteDetourWindowMeters;
+            var margin = Mathf.CeilToInt(marginMeters / field.CellSize);
             var window = new HydrologyRiverSearch.SearchWindow(
                 Mathf.Max(0, minX - margin),
                 Mathf.Max(0, minZ - margin),
@@ -413,174 +415,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
         private static Vector2Int ToCell(LandformField field, Vector2 worldXZ) => new(
             Mathf.FloorToInt((worldXZ.x - field.OriginXZ.x) / field.CellSize),
-            Mathf.FloorToInt((worldXZ.y - field.OriginXZ.y) / field.CellSize));        /// <summary>
-        ///     Resolves the mouth at the sub-cell land/ocean crossing and RUNS THE SHELF OUT to open sea, so the
-        ///     course ends in the sea rather than in the first gap between two shoals.
-        /// </summary>
-        /// <remarks>
-        ///     <para>
-        ///     WHY IT RUNS STRAIGHT. A river mouth cuts out through its own shallows; it does not meander around
-        ///     them. The search stops at the coastline frontier - it has to, because every non-goal ocean cell is
-        ///     blocked - so everything seaward of the crossing is appended here, on one bearing, out to the
-        ///     nearest sea cell deep enough to be open water.
-        ///     </para>
-        ///     <para>
-        ///     AND THE BEARING COMES FROM THE SEA, not from the last two controls. It used to be
-        ///     <c>controls[last] - controls[last-1]</c>, and on a course whose terminal run is a knot of
-        ///     repair-inserted controls those two are metres apart in an arbitrary direction - measured on seed 1,
-        ///     the 20 m mouth overlap pointed north-east while the sea lay east.
-        ///     </para>
-        /// </remarks>
-        private static bool TryResolveMouth(
-            in RiverRouteRequest request,
-            RiverRouteContext context,
-            List<Vector2> controls,
-            out Vector2[] points,
-            out bool[] inOcean,
-            out Vector2 mouthXZ)
-        {
-            points = null;
-            inOcean = null;
-            mouthXZ = default;
-
-            var last = controls.Count - 1;
-            var landControl = controls[Mathf.Max(0, last - 1)];
-            var seaward = controls[last];
-            var crossing = FindShorelineCrossing(request, landControl, seaward);
-
-            // Everything BEFORE the raw frontier cell is land; the frontier cell itself is replaced by the exact
-            // crossing, so the course does not overshoot into the sea before the ribbon even starts.
-            var landCount = Mathf.Max(1, last);
-            var run = BuildSeawardRun(request, crossing, landControl, seaward);
-            var total = landCount + 1 + run.Count;
-            points = new Vector2[total];
-            inOcean = new bool[total];
-            for (var i = 0; i < landCount; i++)
-                points[i] = controls[i];
-
-            points[landCount] = crossing;
-            for (var k = 0; k < run.Count; k++)
-            {
-                points[landCount + 1 + k] = run[k];
-                inOcean[landCount + 1 + k] = true;
-            }
-
-            mouthXZ = crossing;
-            return true;
-        }
-
-        /// <summary>
-        ///     The seaward controls appended past the crossing: a straight run, spaced one wet half-width apart, to
-        ///     the nearest sea cell at least <see cref="RiverRouteRequest.MinMouthDepthMeters" /> below sea level.
-        /// </summary>
-        /// <remarks>
-        ///     WHEN NO SUCH CELL EXISTS the run degrades to the single overlap control the mouth always had, on the
-        ///     old control-derived bearing - so a course that meets a sea this logic cannot find still renders a
-        ///     joined mouth rather than stopping dead at the shoreline.
-        /// </remarks>
-        private static List<Vector2> BuildSeawardRun(
-            in RiverRouteRequest request, Vector2 crossing, Vector2 landControl, Vector2 seaward)
-        {
-            var step = Mathf.Max(1f, request.WetHalfWidthMeters);
-            var run = new List<Vector2>(4);
-            if (TryResolveOpenSeaGoal(request, crossing, out var goal))
-            {
-                var span = Vector2.Distance(crossing, goal);
-                var steps = Mathf.Clamp(Mathf.CeilToInt(span / step), 1, MaxSeawardRunSteps);
-                for (var k = 1; k <= steps; k++)
-                    run.Add(Vector2.Lerp(crossing, goal, k / (float)steps));
-                return run;
-            }
-
-            run.Add(crossing + ResolveSeawardDirection(crossing, seaward, landControl) * step);
-            return run;
-        }
-
-        /// <summary>
-        ///     Nearest SEA cell whose ground is at least the configured depth below sea level, searched outward from
-        ///     the crossing within <see cref="SeawardSearchRadiusMeters" />.
-        /// </summary>
-        /// <remarks>
-        ///     The search is a bounded box, not a sweep: at the planning cell size a 480 m radius is a 65x65 window,
-        ///     so this costs nothing next to the route search that produced the crossing.
-        /// </remarks>
-        private static bool TryResolveOpenSeaGoal(
-            in RiverRouteRequest request, Vector2 crossing, out Vector2 goal)
-        {
-            goal = crossing;
-            var field = request.Field;
-            var sea = RiverRouteContext.BuildSeaMask(request);
-            var minGroundY = request.SeaLevelWorldY - Mathf.Max(0f, request.MinMouthDepthMeters);
-            var cell = field.CellSize;
-            var radiusCells = Mathf.CeilToInt(Mathf.Max(cell, SeawardSearchRadiusMeters) / cell);
-
-            var cx = Mathf.FloorToInt((crossing.x - field.OriginXZ.x) / cell);
-            var cz = Mathf.FloorToInt((crossing.y - field.OriginXZ.y) / cell);
-            var bestSq = Mathf.Max(cell, SeawardSearchRadiusMeters);
-            bestSq *= bestSq;
-            var found = false;
-            for (var dz = -radiusCells; dz <= radiusCells; dz++)
-            {
-                var z = cz + dz;
-                if (z < 0 || z >= field.Height)
-                    continue;
-                for (var dx = -radiusCells; dx <= radiusCells; dx++)
-                {
-                    var x = cx + dx;
-                    if (x < 0 || x >= field.Width)
-                        continue;
-                    var i = field.Index(x, z);
-                    if (!sea[i] || field.WorldHeights[i] > minGroundY)
-                        continue;
-                    var centre = field.CellCenterXZ(x, z);
-                    var sq = (centre - crossing).sqrMagnitude;
-                    if (sq >= bestSq)
-                        continue;
-                    bestSq = sq;
-                    goal = centre;
-                    found = true;
-                }
-            }
-
-            return found;
-        }
-
-        private static Vector2 ResolveSeawardDirection(Vector2 crossing, Vector2 seaward, Vector2 landward)
-        {
-            var direction = seaward - crossing;
-            if (direction.sqrMagnitude <= 0.0001f)
-                direction = seaward - landward;
-            return direction.sqrMagnitude <= 0.0001f ? Vector2.right : direction.normalized;
-        }
-
-        /// <summary>
-        ///     Bisects the segment for the point where the landform reaches sea level. The ocean mask is built from
-        ///     the same predicate, so the crossing found here is the coastline the mask itself believes in.
-        /// </summary>
-        private static Vector2 FindShorelineCrossing(
-            in RiverRouteRequest request, Vector2 landward, Vector2 seaward)
-        {
-            var field = request.Field;
-            var seaLevel = request.SeaLevelWorldY;
-            if (LandformFieldSampling.SampleBilinear(field, landward.x, landward.y) <= seaLevel)
-                return landward;
-            if (LandformFieldSampling.SampleBilinear(field, seaward.x, seaward.y) > seaLevel)
-                return seaward;
-
-            var low = 0f;
-            var high = 1f;
-            for (var i = 0; i < ShorelineBisectionSteps; i++)
-            {
-                var mid = (low + high) * 0.5f;
-                var probe = Vector2.Lerp(landward, seaward, mid);
-                if (LandformFieldSampling.SampleBilinear(field, probe.x, probe.y) <= seaLevel)
-                    high = mid;
-                else
-                    low = mid;
-            }
-
-            return Vector2.Lerp(landward, seaward, high);
-        }
+            Mathf.FloorToInt((worldXZ.y - field.OriginXZ.y) / field.CellSize));
 
         /// <summary>
         ///     Smallest distance from any control to an un-inflated obstacle cell, in metres, searched out to the

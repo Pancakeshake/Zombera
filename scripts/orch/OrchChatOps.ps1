@@ -7,6 +7,9 @@ if (-not (Test-Path function:Get-OrchBalanceView)) { . (Join-Path $PSScriptRoot 
 if (-not (Test-Path function:Get-OrchWeeklyLeftSummary)) { . (Join-Path $PSScriptRoot 'OrchWeeklyLeft.ps1') }
 if (-not (Test-Path function:Get-OrchProcessTree)) { . (Join-Path $PSScriptRoot 'OrchProcessTree.ps1') }
 if (-not (Test-Path function:Get-OrchChatValue)) { . (Join-Path $PSScriptRoot 'OrchChatTree.ps1') }
+if (-not (Test-Path function:Get-OrchAntigravityUsage) -and [IO.File]::Exists((Join-Path $PSScriptRoot 'OrchAntigravityUsage.ps1'))) {
+    . (Join-Path $PSScriptRoot 'OrchAntigravityUsage.ps1')
+}
 
 function Get-OrchChatOpsProcessTable {
     param([string] $Root)
@@ -306,8 +309,8 @@ function Get-OrchChatOpsAgents {
         if ($null -eq $row) { continue }
         $name = [string](Get-OrchChatValue $row 'name' '')
         $provider = [string](Get-OrchChatValue $row 'carrier' '')
-        if ($provider -notin @('codex', 'deepseek', 'claude')) { $provider = [string](Get-OrchChatValue $row 'driver' '') }
-        if ($provider -notin @('codex', 'deepseek', 'claude')) { continue }
+        if ($provider -notin @('codex', 'deepseek', 'claude', 'antigravity')) { $provider = [string](Get-OrchChatValue $row 'driver' '') }
+        if ($provider -notin @('codex', 'deepseek', 'claude', 'antigravity')) { continue }
         $verified = [bool](Get-OrchChatValue $row 'verifiedRunning' $false)
         $state = [string](Get-OrchChatValue $row 'state' '')
         if ($verified -and $state -eq 'running') {
@@ -345,12 +348,24 @@ function Get-OrchChatOps {
         $statusRows = @(Resolve-OrchChatRows -Root $Root -Rows $statusRows -Context (Get-OrchChatStatusContext -Root $Root -NowUtc $NowUtc))
     }
     $weekly = Get-OrchWeeklyLeftSummary -Root $Root -NowUtc $NowUtc
+    $agyOps = [ordered]@{ available = $false; value = 'unknown'; title = 'Antigravity local telemetry unavailable' }
+    if (Test-Path function:Get-OrchAntigravityUsage) {
+        try {
+            $au = Get-OrchAntigravityUsage -Root $Root
+            $valText = Format-OrchAntigravityChipValue $au
+            $mName = if (-not [string]::IsNullOrWhiteSpace([string]$au.cliModel)) { [string]$au.cliModel } else { 'default' }
+            $agyTitle = if (Test-Path function:Format-OrchAntigravityChipTitle) { Format-OrchAntigravityChipTitle $au } else { 'Antigravity local telemetry' }
+            $agyLevel = if (Test-Path function:Format-OrchAntigravityQuotaLevel) { Format-OrchAntigravityQuotaLevel $au } else { '' }
+            $agyOps = [ordered]@{ available = [bool]$au.available; value = $valText; title = $agyTitle; quotaLevel = $agyLevel; cliModel = $mName; useG1Credits = [bool]$au.useG1Credits }
+        } catch { }
+    }
     return [ordered]@{
         generatedUtc = (Format-OrchWeeklyUtc $NowUtc)
         unity = (Get-OrchChatOpsSlot $State)
         blender = [ordered]@{ count = (Get-OrchChatBlenderCount $Root); basis = 'desktop process activity' }
         ollama = (Get-OrchChatOpsOllama -Root $Root -NowUtc $NowUtc)
         balance = (Get-OrchChatOpsBalance $Root)
+        antigravity = $agyOps
         weekly = $weekly
         agents = @(Get-OrchChatOpsAgents -Root $Root -Rows $statusRows)
         mode = $Mode

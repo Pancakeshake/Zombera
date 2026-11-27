@@ -23,6 +23,10 @@
 param([string] $Only, [string] $ScratchParent = 'A:\ZomberaTemp')
 
 $ErrorActionPreference = 'Stop'
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot '..\..\orch\tests\TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 $agents = Split-Path $PSScriptRoot
 $bridge = Join-Path $agents 'Invoke-DeepSeek.ps1'
 $batch = Join-Path $agents 'Invoke-DeepSeekBatch.ps1'

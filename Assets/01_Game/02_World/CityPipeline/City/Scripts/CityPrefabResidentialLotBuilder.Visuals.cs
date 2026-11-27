@@ -13,6 +13,10 @@ namespace Zombera.World.City
         {
             var roadMeshes = p.RoadMeshes;
             var groundY = p.LotsRoot.position.y + p.Config.FloorVisualHeight;
+            // One sampler per pass: its constructor scans every terrain.
+            var fenceGround = p.ResolvedFence.IsValid && p.Config.PlaceFences
+                ? new ActiveTerrainHeightSampler()
+                : null;
 
             var visualWatch = System.Diagnostics.Stopwatch.StartNew();
             var facingWatch = new System.Diagnostics.Stopwatch();
@@ -28,6 +32,9 @@ namespace Zombera.World.City
                 var facing = lotVisual.gameObject.AddComponent<CityLotFacingMarker>();
                 facing.isCornerLot = lot.IsCornerLot;
                 facing.isCurvedLot = lot.IsCurvedLot;
+                facing.HasResolvedFrontage = lot.FrontFace.HasValue;
+                if (lot.IsResidentialFrontage && lot.FrontageEdge is { } edge)
+                    facing.SetResidentialFrontage(lot.Bounds, edge.Start, edge.End);
 
                 visualWatch.Stop();
                 timings.VisualMs += visualWatch.ElapsedMilliseconds;
@@ -42,7 +49,7 @@ namespace Zombera.World.City
                 }
                 else
                 {
-                    facing.streetFace = CityBuildingRoadFacingUtility.ResolveLotStreetFaceFromRoadMeshes(
+                    facing.streetFace = lot.FrontFace ?? CityBuildingRoadFacingUtility.ResolveLotStreetFaceFromRoadMeshes(
                         lot.Bounds, p.Block, p.StreetFrontX, groundY, roadMeshes, p.Config.Outline);
 
                     if (p.DistrictType == CityDistrictType.Commercial)
@@ -57,7 +64,7 @@ namespace Zombera.World.City
                 if (p.ResolvedFence.IsValid && p.Config.PlaceFences)
                     PlaceFencesForLot(lot, p.ResolvedFence, p.LotsRoot, p.Block,
                         p.Config.FloorVisualHeight, p.PlacedEdges, p.Config.Outline,
-                        p.Config.FenceAllEdges);
+                        p.Config.FenceAllEdges, null, fenceGround);
 
                 lotsCreated++;
             }
@@ -73,7 +80,11 @@ namespace Zombera.World.City
         ///     convert to gas stations; corner lots keep their L shape.
         /// </summary>
         private static CommercialLotKind ResolveCommercialLotKind(
-            Rect lotRect, Rect blockBounds, BlockFace streetFace, Config config, System.Random rng)
+            Rect lotRect, Rect blockBounds, BlockFace streetFace, Config config, System.Random rng) =>
+            ResolveCommercialLotKind(lotRect, blockBounds, streetFace, config.GasStationChance, rng);
+
+        public static CommercialLotKind ResolveCommercialLotKind(
+            Rect lotRect, Rect blockBounds, BlockFace streetFace, float gasStationChance, System.Random rng)
         {
             var kind = CityCommercialLotLayoutPlanner.ClassifyType(lotRect, blockBounds, streetFace) switch
             {
@@ -84,9 +95,9 @@ namespace Zombera.World.City
             };
 
             var gasEligible = kind is CommercialLotKind.Strip or CommercialLotKind.CourtU;
-            if (gasEligible && config.GasStationChance > 0f &&
+            if (gasEligible && gasStationChance > 0f &&
                 CityCommercialLotLayoutPlanner.SupportsGasStation(lotRect, streetFace) &&
-                rng.NextDouble() < config.GasStationChance)
+                rng.NextDouble() < gasStationChance)
                 return CommercialLotKind.GasStation;
 
             return kind;

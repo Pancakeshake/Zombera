@@ -16,6 +16,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
             AssertContiguous(stages, "Sites");
             AssertContiguous(stages, "Layout");
             AssertContiguous(stages, "Roads");
+            AssertContiguous(stages, "Infrastructure");
             AssertContiguous(stages, "Wilderness");
             AssertContiguous(stages, "City");
             AssertContiguous(stages, "StreetDressing");
@@ -56,12 +57,13 @@ namespace Zombera.Tests.Editor.WorldBuilder
         public void City_IsFiveVolumeStagesBeforeStreetDressing()
         {
             var city = CollectSection(WorldBuildStageRegistry.Default.Stages, "City");
-            Assert.AreEqual(5, city.Count);
-            Assert.AreEqual(WorldBuildStageId.PlaceBuildings, city[0]);
-            Assert.AreEqual(WorldBuildStageId.GenerateLotTerrain, city[1]);
-            Assert.AreEqual(WorldBuildStageId.GenerateFences, city[2]);
-            Assert.AreEqual(WorldBuildStageId.BuildParks, city[3]);
-            Assert.AreEqual(WorldBuildStageId.PlaceCityTrees, city[4]);
+            CollectionAssert.AreEqual(new[]
+            {
+                WorldBuildStageId.EnsureHouseInteriorChunks, WorldBuildStageId.EnsureBuildingProxies,
+                WorldBuildStageId.PlaceBuildings, WorldBuildStageId.GenerateLotTerrain,
+                WorldBuildStageId.BuildStreetPlacementGrid, WorldBuildStageId.GenerateFences,
+                WorldBuildStageId.BuildParks, WorldBuildStageId.PlaceCityTrees,
+            }, city);
         }
 
         [Test]
@@ -76,7 +78,9 @@ namespace Zombera.Tests.Editor.WorldBuilder
             var classify = planning.IndexOf(WorldBuildStageId.ClassifyBiomesAndBuildability);
             Assert.GreaterOrEqual(gen, 0);
             Assert.AreEqual(gen + 1, reserve);
-            Assert.AreEqual(reserve + 1, erode);
+            var passes = planning.IndexOf(WorldBuildStageId.CarveCityPasses);
+            Assert.AreEqual(reserve + 1, passes);
+            Assert.AreEqual(passes + 1, erode);
             Assert.AreEqual(erode + 1, solve);
             Assert.AreEqual(solve + 1, carve);
             Assert.AreEqual(carve + 1, classify);
@@ -107,7 +111,7 @@ namespace Zombera.Tests.Editor.WorldBuilder
         public void Wilderness_FollowsRoads_BeforeCity()
         {
             var stages = WorldBuildStageRegistry.Default.Stages;
-            var roadsLast = LastIndexOf(stages, "Roads");
+            var roadsLast = LastIndexOf(stages, "Infrastructure");
             var wildernessFirst = FirstIndexOf(stages, "Wilderness");
             var wildernessLast = LastIndexOf(stages, "Wilderness");
             var cityFirst = FirstIndexOf(stages, "City");
@@ -117,9 +121,10 @@ namespace Zombera.Tests.Editor.WorldBuilder
             Assert.AreEqual(wildernessLast + 1, cityFirst);
 
             var wilderness = CollectSection(stages, "Wilderness");
-            Assert.AreEqual(2, wilderness.Count);
+            Assert.AreEqual(3, wilderness.Count);
             Assert.AreEqual(WorldBuildStageId.PlaceWildernessPois, wilderness[0]);
-            Assert.AreEqual(WorldBuildStageId.PlaceWildernessNature, wilderness[1]);
+            Assert.AreEqual(WorldBuildStageId.PlanSeaLanes, wilderness[1]);
+            Assert.AreEqual(WorldBuildStageId.PlaceWildernessNature, wilderness[2]);
         }
 
         private static int FirstIndexOf(IReadOnlyList<WorldBuildStageDescriptor> stages, string section)

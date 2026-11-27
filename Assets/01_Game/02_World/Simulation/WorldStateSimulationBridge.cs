@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.Events;
@@ -35,6 +36,22 @@ namespace Zombera.World.Simulation
         private const BindingFlags InstanceFlags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private WorldStateSimulationService _service;
         private bool _subscribed;
+        private readonly List<RegionalWorldSimulation.Group> _regionalGroups = new();
+
+        public void SetRegionalSurvivors(SurvivorManager manager)
+        {
+            var service = Service;
+            if (service == null)
+                return;
+            _regionalGroups.Clear();
+            if (manager != null)
+                foreach (var group in manager.Groups)
+                    if (group is { memberCount: > 0 })
+                        _regionalGroups.Add(new RegionalWorldSimulation.Group(
+                            "survivor.neutral/" + group.groupId,
+                            new Vector2(group.worldPosition.x, group.worldPosition.z), group.supplies));
+            service.RegionalGroups = _regionalGroups;
+        }
 
         public WorldStateSimulationService Service
         {

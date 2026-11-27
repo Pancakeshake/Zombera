@@ -21,6 +21,9 @@ namespace Zombera.World.Roads
             var hasSample = new bool[count];
             var softAdditive = new float[count];
             var softMultiplier = new float[count];
+            var bridge = new bool[count];
+            var bridgeOnly = new bool[count];
+            var world = worldField as WorldCostField;
             for (var i = 0; i < count; i++)
                 softMultiplier[i] = 1f;
             var maxRelief = 0f;
@@ -34,7 +37,10 @@ namespace Zombera.World.Roads
 
                     // Keep cells with samples even when currently non-traversable so endpoints can snap nearby.
                     hasSample[index] = true;
-                    heights[index] = worldField.GetHeight(x, z);
+                    bridge[index] = world != null && world.IsBridgeCell(x, z);
+                    bridgeOnly[index] = world != null && world.IsBridgeOnly(x, z);
+                    heights[index] = world == null ? worldField.GetHeight(x, z)
+                        : bridgeOnly[index] ? world.GetHeight(x, z) : world.GetGroundHeight(x, z);
                     worldField.GetSoftCostFactors(
                         x, z, RoadClass.Highway, out var softAdd, out var softMul);
                     // Preference only: Ocean×99 / deep water must not break A* admissibility.
@@ -87,7 +93,9 @@ namespace Zombera.World.Roads
                 hasSample,
                 maxRelief,
                 softAdditive,
-                softMultiplier);
+                softMultiplier,
+                bridge,
+                bridgeOnly);
         }
     }
 }

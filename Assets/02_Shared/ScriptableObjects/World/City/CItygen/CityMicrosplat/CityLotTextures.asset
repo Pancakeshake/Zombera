@@ -20,7 +20,7 @@ MonoBehaviour:
   clusterMode: 0
   packingMode: 0
   pbrWorkflow: 0
-  hash: -1389690880
+  hash: -664469504
   splatArray: {fileID: 0}
   diffuseArray: {fileID: 18700000, guid: 6e261dcd97cda224ab2237591418107e, type: 2}
   normalSAOArray: {fileID: 18700000, guid: d3ac07c30dad96449a4ca69a2cb1531f, type: 2}

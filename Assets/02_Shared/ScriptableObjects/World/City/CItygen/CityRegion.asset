@@ -36,8 +36,8 @@ MonoBehaviour:
     - district: 4
       weight: 2
     layoutSeed: 0
-    halfWidthMeters: 760
-    halfDepthMeters: 660
+    halfWidthMeters: 2080
+    halfDepthMeters: 1840
     generateStreetGrid: 1
     generateArterialRing: 1
     generateHighwayExits: 1

@@ -39,7 +39,7 @@ namespace Zombera.World.Crowd
     ///     <see cref="CivilianWalkSettings.HeightSampleIntervalSeconds" /> so a crowd does not
     ///     raycast or scan terrains every frame.
     /// </remarks>
-    public sealed class CivilianWalker
+    public sealed partial class CivilianWalker
     {
         private const float MinimumHeightSampleIntervalSeconds = 0.05f;
         private const float MinimumSpeedMetersPerSecond = 0.05f;
@@ -183,15 +183,15 @@ namespace Zombera.World.Crowd
         /// <summary>Target speed of the current gait: 0 idle, the seeded walk or run speed otherwise.</summary>
         public float CruiseSpeedMetersPerSecond => Gait == CivilianGait.Idle
             ? 0f
-            : (_isFleeing ? _runSpeed : _walkSpeed);
+            : (IsFleeing ? _runSpeed : _walkSpeed);
 
-        /// <summary>Idle while paused or held, Run only while fleeing, Walk otherwise.</summary>
+        /// <summary>Idle while paused or held, Run while either flee source is active, Walk otherwise.</summary>
         public CivilianGait Gait => IsPaused || _held
             ? CivilianGait.Idle
-            : (_isFleeing ? CivilianGait.Run : CivilianGait.Walk);
+            : (IsFleeing ? CivilianGait.Run : CivilianGait.Walk);
 
-        /// <summary>Set by the phase-2 flee system; nothing sets it in the crowd itself yet.</summary>
-        public bool IsFleeing => _isFleeing;
+        /// <summary>Stealth/dialogue flee OR the threat-owned flee; see <see cref="IsThreatFleeing"/>.</summary>
+        public bool IsFleeing => _isFleeing || _threatFleeing;
 
         public void SetFleeing(bool fleeing) => _isFleeing = fleeing;
 
@@ -258,6 +258,7 @@ namespace Zombera.World.Crowd
             }
 
             var start = _position;
+            if (_threatFleeing) ReverseAwayFromThreat();
             AdvanceSpeed(deltaTime);
             var budget = _stepSpeed * deltaTime;
             for (var step = 0; step < MaxStepsPerTick && budget > 0f; step++)
@@ -299,7 +300,7 @@ namespace Zombera.World.Crowd
         /// </summary>
         private void AdvanceSpeed(float deltaTime)
         {
-            var target = _isFleeing ? _runSpeed : _walkSpeed;
+            var target = IsFleeing ? _runSpeed : _walkSpeed;
             var gaitSpan = Mathf.Max(_walkSpeed, Mathf.Max(MinimumSpeedMetersPerSecond, _runSpeed - _walkSpeed));
             var rate = gaitSpan / _accelerationSeconds;
 
@@ -323,7 +324,7 @@ namespace Zombera.World.Crowd
 
             if (links.Length > 0)
             {
-                var link = links[_rng.Next(links.Length)];
+                var link = _threatFleeing ? ChooseAwayLink(links) : links[_rng.Next(links.Length)];
                 _pendingPath = link.TargetPath;
                 _pendingEnd = link.TargetIsEnd;
                 _linkTarget = _graph.GetPath(_pendingPath).EndpointAt(_pendingEnd);

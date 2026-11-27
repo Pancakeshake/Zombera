@@ -8,6 +8,8 @@ namespace Zombera.Editor
         /// <summary>The v2 hospital's two 1-wide stair columns; any other footprint keeps the house cores.</summary>
         private static List<LargeCoreRect> HospitalCoresFor(GenerationPlan plan, ResidentialHouseTemplate template)
         {
+            if (UsesClinicProgram(template))
+                return new List<LargeCoreRect>();
             if (plan == null || !HospitalForms.TryGet(plan.Width, plan.Depth, out _))
                 return LargeCoresForWidth(plan?.Width ?? 0);
 

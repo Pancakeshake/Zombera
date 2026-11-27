@@ -5,7 +5,7 @@ using Zombera.World.CityPipeline.WorldBuilder;
 namespace Zombera.World.Roads
 {
     /// <summary>
-    ///     Inserts exact tunnel portal and bridge abutment coordinates into highway polylines
+    ///     Inserts exact tunnel portal and bridge abutment coordinates into road polylines
     ///     before asphalt splitting so sparse samples cannot leave road over spans.
     /// </summary>
     public static class HighwayInfrastructurePolylineUtility
@@ -24,10 +24,12 @@ namespace Zombera.World.Roads
             for (var i = 0; i < network.Roads.Count; i++)
             {
                 var road = network.Roads[i];
-                if (road?.roadClass != RoadClass.Highway || road.pointsXZ == null || road.pointsXZ.Count < 2)
+                if (road?.pointsXZ == null || road.pointsXZ.Count < 2)
+                    continue;
+                if (road.roadClass != RoadClass.Highway && !road.isOrganicRiverBridge)
                     continue;
 
-                if (tunnels != null)
+                if (road.roadClass == RoadClass.Highway && tunnels != null)
                 {
                     for (var t = 0; t < tunnels.Count; t++)
                     {
@@ -50,7 +52,7 @@ namespace Zombera.World.Roads
                     if (crossing.Policy != WaterCrossingPolicy.Bridge &&
                         crossing.Policy != WaterCrossingPolicy.Causeway)
                         continue;
-                    if (crossing.RoadClass != RoadClass.Highway)
+                    if (crossing.RoadClass != road.roadClass)
                         continue;
                     inserted += InsertPoint(road.pointsXZ, crossing.EntryXZ);
                     inserted += InsertPoint(road.pointsXZ, crossing.ExitXZ);

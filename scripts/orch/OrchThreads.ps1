@@ -1,4 +1,4 @@
-﻿# OrchThreads.ps1 - the append-only per-system thread store and the public send entry.
+# OrchThreads.ps1 - the append-only per-system thread store and the public send entry.
 # Windows PowerShell 5.1 only. Partials keep every file under 500 lines; the Turn,
 # Claude and collection helpers are dot-sourced at the bottom after the store exists.
 
@@ -12,6 +12,7 @@ $script:OrchThreadMaxText = 12000
 $script:OrchThreadReplyMax = 4000
 $script:OrchThreadClipped = 1500
 $script:OrchThreadTailCache = @{}
+$script:OrchThreadMessagesCache = @{}
 
 function Get-OrchThreadsRoot {
     param([string] $Root)
@@ -76,13 +77,24 @@ function Read-OrchThreadMessages {
     param([string] $Root, [string] $Name, [int] $Last = 0)
     $path = Get-OrchThreadPath $Root $Name
     if (-not [IO.File]::Exists($path)) { return @() }
-    $list = @()
-    foreach ($line in @([IO.File]::ReadLines($path, [Text.Encoding]::UTF8))) {
-        if ([string]::IsNullOrWhiteSpace($line)) { continue }
-        try {
-            $obj = ConvertFrom-Json -InputObject $line -ErrorAction Stop
-            if ($null -ne $obj) { $list += $obj }
-        } catch { }
+    # Grandplan's thread.jsonl is ~3 MB and one refresh reads it three times (message count,
+    # info row, page snapshot). Reuse the parse while path+length+ticks are unchanged.
+    $length = [long]([IO.FileInfo]$path).Length
+    $ticks = [long][IO.File]::GetLastWriteTimeUtc($path).Ticks
+    $hit = $script:OrchThreadMessagesCache[$path]
+    if ($null -ne $hit -and [long]$hit.Length -eq $length -and [long]$hit.Ticks -eq $ticks) {
+        $list = @($hit.Messages)
+    } else {
+        $list = @()
+        foreach ($line in @([IO.File]::ReadLines($path, [Text.Encoding]::UTF8))) {
+            if ([string]::IsNullOrWhiteSpace($line)) { continue }
+            try {
+                $obj = ConvertFrom-Json -InputObject $line -ErrorAction Stop
+                if ($null -ne $obj) { $list += $obj }
+            } catch { }
+        }
+        if ($script:OrchThreadMessagesCache.Count -gt 256) { $script:OrchThreadMessagesCache = @{} }
+        $script:OrchThreadMessagesCache[$path] = [pscustomobject]@{ Length = $length; Ticks = $ticks; Messages = @($list) }
     }
     if ($Last -gt 0 -and $list.Count -gt $Last) {
         $from = $list.Count - $Last
@@ -359,9 +371,10 @@ function Send-OrchThreadMessage {
         if ($Text -match '^(?i)\s*@claude\b') { $grandRoute = 'claude' }
         elseif ($Text -match '^(?i)\s*@deepseek\b') { $grandRoute = 'deepseek' }
         elseif ($Text -match '^(?i)\s*@codex\b') { $grandRoute = 'codex' }
+        elseif ($Text -match '^(?i)\s*@antigravity\b') { $grandRoute = 'antigravity' }
     }
-    if ($chosen -eq 'codex' -and $Name -ne 'grandplan') {
-        Throw-Orch 3 'chat: the codex route is available on the Grand Orchestrator, not a sub-chat'
+    if ($chosen -in @('codex', 'antigravity') -and $Name -ne 'grandplan') {
+        Throw-Orch 3 ('chat: the ' + $chosen + ' route is available on the Grand Orchestrator, not a sub-chat')
     }
     $profileResolution = $null
     $profileRoute = $chosen
@@ -466,6 +479,7 @@ function Send-OrchThreadMessage {
 if (-not (Test-Path function:New-OrchThreadTurnTask)) { . (Join-Path $PSScriptRoot 'OrchThreadsTurns.ps1') }
 if (-not (Test-Path function:Send-OrchThreadToClaude)) { . (Join-Path $PSScriptRoot 'OrchThreadsClaude.ps1') }
 if (-not (Test-Path function:Invoke-OrchThreadCodex)) { . (Join-Path $PSScriptRoot 'OrchThreadsCodex.ps1') }
+if (-not (Test-Path function:Invoke-OrchThreadAgy)) { . (Join-Path $PSScriptRoot 'OrchThreadsAgy.ps1') }
 if (-not (Test-Path function:Collect-OrchThreadRuns)) { . (Join-Path $PSScriptRoot 'OrchThreadsCollect.ps1') }
 if (-not (Test-Path function:Add-OrchThreadDelegations)) { . (Join-Path $PSScriptRoot 'OrchThreadsDelegations.ps1') }
 if (-not (Test-Path function:Get-OrchOrchestratorCatalog)) { . (Join-Path $PSScriptRoot 'OrchOrchestratorProfiles.ps1') }

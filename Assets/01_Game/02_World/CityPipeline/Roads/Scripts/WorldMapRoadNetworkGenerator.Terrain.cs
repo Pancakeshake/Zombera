@@ -151,7 +151,10 @@ namespace Zombera.World.Roads
             return points[points.Count - 1];
         }
 
-        private static void FilterSteepRoadPoints(RoadPolyline road, Terrain[] terrains, RoadNetworkSettings settings)
+        private static float SampleHeightOrNaN(Terrain[] terrains, Vector2 pointXZ) =>
+            TrySampleTerrainHeight(terrains, new Vector3(pointXZ.x, 0f, pointXZ.y), out var height) ? height : float.NaN;
+
+        private static void FilterSteepRoadPoints(RoadPolyline road, Func<Vector2, float> sampleHeight, RoadNetworkSettings settings)
         {
             if (road?.pointsXZ == null || road.pointsXZ.Count < 2) return;
 
@@ -160,10 +163,12 @@ namespace Zombera.World.Roads
             var probeStep = Mathf.Max(1f, settings.slopeProbeStepMeters);
             var filtered = new List<Vector2>(road.pointsXZ.Count);
 
+            var last = road.pointsXZ.Count - 1;
             for (var i = 0; i < road.pointsXZ.Count; i++)
             {
                 var point = road.pointsXZ[i];
-                if (!IsRoadPointTerrainAcceptable(point, terrains, maxSlopeRatio, probeStep))
+                // Endpoints are junction nodes: dropping one disconnects the road, or deletes a 2-point one.
+                if (i > 0 && i < last && !IsRoadPointTerrainAcceptable(point, sampleHeight, maxSlopeRatio, probeStep))
                     continue;
 
                 if (filtered.Count > 0 && (point - filtered[filtered.Count - 1]).sqrMagnitude < 1f)
@@ -177,11 +182,12 @@ namespace Zombera.World.Roads
 
         private static bool IsRoadPointTerrainAcceptable(
             Vector2 pointXZ,
-            Terrain[] terrains,
+            Func<Vector2, float> sampleHeight,
             float maxSlopeRatio,
             float probeStepMeters)
         {
-            if (!TrySampleTerrainHeight(terrains, new Vector3(pointXZ.x, 0f, pointXZ.y), out var centerHeight))
+            var centerHeight = sampleHeight(pointXZ);
+            if (float.IsNaN(centerHeight))
                 return true;
 
             var probes = new[]
@@ -194,8 +200,8 @@ namespace Zombera.World.Roads
 
             for (var i = 0; i < probes.Length; i++)
             {
-                var probe = pointXZ + probes[i];
-                if (!TrySampleTerrainHeight(terrains, new Vector3(probe.x, 0f, probe.y), out var probeHeight))
+                var probeHeight = sampleHeight(pointXZ + probes[i]);
+                if (float.IsNaN(probeHeight))
                     continue;
 
                 var slope = Mathf.Abs(probeHeight - centerHeight) / probeStepMeters;
@@ -236,7 +242,7 @@ namespace Zombera.World.Roads
             return Rect.MinMaxRect(xMin, yMin, xMax, yMax);
         }
 
-        private static void TrimPolylineEndsForSlope(RoadPolyline road, Terrain[] terrains, RoadNetworkSettings settings)
+        private static void TrimPolylineEndsForSlope(RoadPolyline road, Func<Vector2, float> sampleHeight, RoadNetworkSettings settings)
         {
             if (road?.pointsXZ == null || road.pointsXZ.Count < 2) return;
 
@@ -246,30 +252,31 @@ namespace Zombera.World.Roads
             var maxSlopeRatio = Mathf.Tan(maxSlopeDegrees * Mathf.Deg2Rad);
             var probeStep = Mathf.Max(1f, settings.slopeProbeStepMeters);
 
-            while (road.pointsXZ.Count >= 2 &&
-                   IsEndpointStepTooSteep(road.pointsXZ[0], road.pointsXZ[1], terrains, maxSlopeRatio, probeStep))
-                road.pointsXZ.RemoveAt(0);
+            // Trim inner points next to a steep end; the endpoints stay, so a road never drops below 2 points.
+            while (road.pointsXZ.Count >= 3 &&
+                   IsEndpointStepTooSteep(road.pointsXZ[0], road.pointsXZ[1], sampleHeight, maxSlopeRatio, probeStep))
+                road.pointsXZ.RemoveAt(1);
 
-            while (road.pointsXZ.Count >= 2)
+            while (road.pointsXZ.Count >= 3)
             {
                 var last = road.pointsXZ.Count - 1;
-                if (!IsEndpointStepTooSteep(road.pointsXZ[last], road.pointsXZ[last - 1], terrains, maxSlopeRatio, probeStep))
+                if (!IsEndpointStepTooSteep(road.pointsXZ[last], road.pointsXZ[last - 1], sampleHeight, maxSlopeRatio, probeStep))
                     break;
 
-                road.pointsXZ.RemoveAt(last);
+                road.pointsXZ.RemoveAt(last - 1);
             }
         }
 
         private static bool IsEndpointStepTooSteep(
             Vector2 endpoint,
             Vector2 neighbor,
-            Terrain[] terrains,
+            Func<Vector2, float> sampleHeight,
             float maxSlopeRatio,
             float probeStepMeters)
         {
-            if (!TrySampleTerrainHeight(terrains, new Vector3(endpoint.x, 0f, endpoint.y), out var endHeight))
-                return false;
-            if (!TrySampleTerrainHeight(terrains, new Vector3(neighbor.x, 0f, neighbor.y), out var neighborHeight))
+            var endHeight = sampleHeight(endpoint);
+            var neighborHeight = sampleHeight(neighbor);
+            if (float.IsNaN(endHeight) || float.IsNaN(neighborHeight))
                 return false;
 
             var distance = Vector2.Distance(endpoint, neighbor);
@@ -280,7 +287,8 @@ namespace Zombera.World.Roads
 
             var dir = (endpoint - neighbor).normalized;
             var ahead = endpoint + dir * probeStepMeters;
-            if (!TrySampleTerrainHeight(terrains, new Vector3(ahead.x, 0f, ahead.y), out var aheadHeight))
+            var aheadHeight = sampleHeight(ahead);
+            if (float.IsNaN(aheadHeight))
                 return false;
 
             var aheadSlope = Mathf.Abs(aheadHeight - endHeight) / probeStepMeters;

@@ -92,8 +92,13 @@ function Get-OrchUsageResources {
         $result.editorText = 'editor: held by ' + $what
     }
     try {
-        $blender = @(Get-Process -Name blender -ErrorAction SilentlyContinue)
-        $result.blenderCount = @($blender).Count
+        if ((Get-OrchUsageOverride $Root 'ORCH_TEST_USAGE_HIDE_BLENDER') -eq '1') {
+            # Deterministic offline tests: a user's real Blender must not change the fixture.
+            $result.blenderCount = 0
+        } else {
+            $blender = @(Get-Process -Name blender -ErrorAction SilentlyContinue)
+            $result.blenderCount = @($blender).Count
+        }
         $result.blenderText = ([string]$result.blenderCount) + ' running (limit 1)'
     } catch { $result.blenderText = 'n/a: Blender query failed' }
     try {

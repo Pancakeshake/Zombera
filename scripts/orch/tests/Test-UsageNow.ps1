@@ -2,6 +2,10 @@
 # and elapsed formatting. Dot-sourced by Test-Usage.ps1 so Check/New-Case/Get-UsageJson
 # and the state-root guard are shared. All writes stay in test-state.
 
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
 function New-StoppedRun([string] $CaseRoot, [double] $HoursAgo, [int] $FakePid) {
     $when = (Get-Date).AddHours(-$HoursAgo)
     $name = $when.ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture) + '-' + $FakePid

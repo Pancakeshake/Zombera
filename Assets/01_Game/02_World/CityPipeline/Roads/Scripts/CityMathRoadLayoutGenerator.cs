@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Zombera.World.CityPipeline.WorldBuilder;
 
 namespace Zombera.World.Roads
 {
@@ -26,56 +27,68 @@ namespace Zombera.World.Roads
             return 12345;
         }
 
-        public static RoadNetworkRuntime Generate(CityMathRoadLayout layout, RoadNetworkSettings settings, int seed = 0)
+        public static RoadNetworkRuntime Generate(CityMathRoadLayout layout, RoadNetworkSettings settings, int seed = 0) =>
+            Generate(layout, settings, seed, null, false);
+
+        /// <summary>The production network: joins the raw organic streets into one buildable town.</summary>
+        public static RoadNetworkRuntime GenerateRepaired(CityMathRoadLayout layout, RoadNetworkSettings settings,
+            int seed = 0) => Generate(layout, settings, seed, null, true);
+
+        public static RoadNetworkRuntime GenerateRepaired(CityMathRoadLayout layout, RoadNetworkSettings settings,
+            int seed, InlandWaterFootprintPlan water) => Generate(layout, settings, seed, water, true);
+
+        /// <summary>WB-FIX 17: the production build passes the terrain so the street cap can act.</summary>
+        public static RoadNetworkRuntime GenerateRepaired(CityMathRoadLayout layout, RoadNetworkSettings settings,
+            int seed, InlandWaterFootprintPlan water, Func<Vector2, float> sampleTerrain) =>
+            Generate(layout, settings, seed, water, true, sampleTerrain);
+
+        public static RoadNetworkRuntime Generate(CityMathRoadLayout layout, RoadNetworkSettings settings, int seed,
+            InlandWaterFootprintPlan water) => Generate(layout, settings, seed, water, false);
+
+        public static RoadNetworkRuntime Generate(CityMathRoadLayout layout, RoadNetworkSettings settings, int seed,
+            InlandWaterFootprintPlan water, bool repairNetwork, Func<Vector2, float> sampleTerrain = null)
         {
-            settings ??= ScriptableObject.CreateInstance<RoadNetworkSettings>();
+            if (!layout.UseOrganicStreetLayout)
+                settings ??= ScriptableObject.CreateInstance<RoadNetworkSettings>();
             layout.Normalize();
 
             var resolvedSeed = ResolveEffectiveLayoutSeed(seed, layout.layoutSeed);
             var resolved = layout.Resolve(resolvedSeed);
             var network = new RoadNetworkRuntime(resolvedSeed);
+            if (layout.UseOrganicStreetLayout)
+            {
+                var streets = BuildOrganicStreetLayout(layout, resolved, settings, water, repairNetwork: repairNetwork,
+                    sampleTerrain: sampleTerrain);
+                if (streets == null)
+                    return network;
+
+                EmitOrganicStreets(network, streets, settings);
+                network.GradeDroppedRoads = streets.GradeDroppedRoads;
+                network.GradeKeptForAccessRoads = streets.GradeKeptForAccessRoads;
+                network.GradeLaneRoads = streets.GradeLaneRoads;
+                network.GradeLaneCandidates = streets.GradeLaneCandidates;
+                network.GradeLaneOverCap = streets.GradeLaneOverCap;
+                network.GradeLaneRejectedMaxPercent = streets.GradeLaneRejectedMaxPercent;
+                network.GradeDroppedSegments = streets.GradeDroppedSegments;
+                network.LostFrontageCases = streets.LostFrontageCases;
+                network.RefacedCases = streets.RefacedCases;
+                if (layout.generateHighwayExits)
+                    AddOrganicHighwayExits(network, layout, settings, resolved, streets);
+                return network;
+            }
+
             var center = layout.centerXZ;
 
             if (layout.generateStreetGrid)
-                AddStreetGrid(network, layout, settings, center, resolved);
+                AddSquareStreetGrid(network, layout, settings, center, resolved);
 
             if (layout.generateArterialRing)
-                AddArterialRing(network, layout, settings, center, resolved);
+                AddSquareArterialRing(network, layout, settings, center, resolved);
 
             if (layout.generateHighwayExits)
-                AddHighwayExits(network, layout, settings, center, resolved);
+                AddSquareHighwayExits(network, layout, settings, center, resolved);
 
             return network;
-        }
-
-        private static void AddStreetGrid(
-            RoadNetworkRuntime network,
-            CityMathRoadLayout layout,
-            RoadNetworkSettings settings,
-            Vector2 center,
-            CityMathRoadLayoutResolved resolved)
-        {
-            AddSquareStreetGrid(network, layout, settings, center, resolved);
-        }
-
-        private static void AddArterialRing(
-            RoadNetworkRuntime network,
-            CityMathRoadLayout layout,
-            RoadNetworkSettings settings,
-            Vector2 center,
-            CityMathRoadLayoutResolved resolved)
-        {
-            AddSquareArterialRing(network, layout, settings, center, resolved);
-        }
-
-        private static void AddHighwayExits(
-            RoadNetworkRuntime network,
-            CityMathRoadLayout layout,
-            RoadNetworkSettings settings,
-            Vector2 center,
-            CityMathRoadLayoutResolved resolved)
-        {
-            AddSquareHighwayExits(network, layout, settings, center, resolved);
         }
 
         // -----------------------------------------------------------------------
@@ -213,7 +226,7 @@ namespace Zombera.World.Roads
             ResolveSquareArterialRingBounds(
                 center, resolved, layout.arterialRingRadiusNormalized, out x0, out x1, out z0, out z1);
 
-            if (!layout.generateStreetGrid || !layout.clipLocalStreetsToArterialRing)
+            if (!layout.generateStreetGrid || !layout.clipLocalStreetsToArterialRing || layout.UseOrganicStreetLayout)
                 return;
 
             var cornerRadius = ResolveArterialCornerRadius(layout, resolved, x0, x1, z0, z1);

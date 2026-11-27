@@ -2,6 +2,7 @@
 // EditMode coverage for the Unity-free clock arithmetic: multi-day rolls, the unwrapped published delta and the
 // midnight wrap. No scene and no MonoBehaviour is instantiated.
 
+using System;
 using NUnit.Framework;
 using Zombera.Environment;
 
@@ -10,6 +11,8 @@ namespace Zombera.Tests.EditMode.Environment
     public sealed class DayNightClockLogicTests
     {
         private const float Tolerance = 1e-5f;
+        private const float ThirtyHzDelta = 1f / 30f;
+        private const float RealSecondsPerGameDay = 1200f;
 
         [Test]
         public void Advance_MultiDayDelta_RollsEveryWholeDay()
@@ -87,6 +90,84 @@ namespace Zombera.Tests.EditMode.Environment
             Assert.AreEqual(0f, DayNightClockLogic.NormalizeHour(24f), Tolerance);
             Assert.AreEqual(1f, DayNightClockLogic.NormalizeHour(25f), Tolerance);
             Assert.AreEqual(23f, DayNightClockLogic.NormalizeHour(-1f), Tolerance);
+        }
+
+        [Test]
+        public void Advance_AbsoluteHours_ThirtyDaysAtThirtyHz_DoesNotDrift()
+        {
+            const int frames = 30 * 1200 * 30;
+            var absolute = DayNightClockLogic.ToAbsoluteHours(8f, 1);
+            var expected = absolute + frames * (double)ThirtyHzDelta * 24.0 / RealSecondsPerGameDay;
+
+            for (var i = 0; i < frames; i++)
+                absolute = DayNightClockLogic.Advance(absolute, ThirtyHzDelta, 1f, RealSecondsPerGameDay).AbsoluteHours;
+
+            // The float-hour path drifted ~1055 s here; double accumulation must stay in the millisecond range.
+            Assert.That(Math.Abs(absolute - expected) * 3600.0, Is.LessThan(0.01));
+        }
+
+        [Test]
+        public void Advance_AbsoluteHours_SevenGameHoursAcrossMidnight_RollsOnce()
+        {
+            const int frames = 7 * 1200 * 30 / 24;
+            var absolute = DayNightClockLogic.ToAbsoluteHours(20f, 5);
+            var expected = absolute + frames * (double)ThirtyHzDelta * 24.0 / RealSecondsPerGameDay;
+            DayNightAdvanceResult result = default;
+
+            for (var i = 0; i < frames; i++)
+            {
+                result = DayNightClockLogic.Advance(absolute, ThirtyHzDelta, 1f, RealSecondsPerGameDay);
+                absolute = result.AbsoluteHours;
+            }
+
+            Assert.AreEqual(6, result.DayNumber);
+            Assert.That(result.Hour, Is.EqualTo(3f).Within(1e-4f));
+            Assert.That(Math.Abs(result.AbsoluteHours - expected) * 3600.0, Is.LessThan(0.01));
+        }
+
+        [Test]
+        public void Advance_AbsoluteHours_NegativeScale_RollsBackwards()
+        {
+            const int frames = 2 * 1200 * 30 / 24;
+            var absolute = DayNightClockLogic.ToAbsoluteHours(1f, 5);
+            DayNightAdvanceResult result = default;
+
+            for (var i = 0; i < frames; i++)
+            {
+                result = DayNightClockLogic.Advance(absolute, ThirtyHzDelta, -1f, RealSecondsPerGameDay);
+                absolute = result.AbsoluteHours;
+            }
+
+            Assert.AreEqual(4, result.DayNumber);
+            Assert.That(result.Hour, Is.EqualTo(23f).Within(1e-4f));
+            Assert.That(result.DeltaGameHours, Is.LessThan(0f));
+        }
+
+        [Test]
+        public void Advance_AbsoluteHours_ZeroScale_HoldsTheFraction()
+        {
+            var absolute = DayNightClockLogic.ToAbsoluteHours(12.345678f, 3);
+            var result = DayNightClockLogic.Advance(absolute, 100f, 0f, RealSecondsPerGameDay);
+
+            Assert.AreEqual(absolute, result.AbsoluteHours);
+            Assert.AreEqual(0f, result.DeltaGameHours);
+        }
+
+        [Test]
+        public void ToAbsoluteHours_SaveRestore_KeepsTheClockContinuous()
+        {
+            var absolute = DayNightClockLogic.ToAbsoluteHours(23.5f, 3);
+            var advanced = DayNightClockLogic.Advance(absolute, 75f, 1f, RealSecondsPerGameDay); // 1.5 game hours
+            Assert.AreEqual(4, advanced.DayNumber);
+            Assert.That(advanced.Hour, Is.EqualTo(1f).Within(Tolerance));
+
+            // The save provider persists only the public (float hour, int day) pair.
+            var restored = DayNightClockLogic.ToAbsoluteHours(advanced.Hour, advanced.DayNumber);
+            Assert.That(restored, Is.EqualTo(advanced.AbsoluteHours).Within(2e-6));
+
+            var next = DayNightClockLogic.Advance(restored, 0f, 1f, RealSecondsPerGameDay);
+            Assert.AreEqual(advanced.Hour, next.Hour);
+            Assert.AreEqual(advanced.DayNumber, next.DayNumber);
         }
     }
 }

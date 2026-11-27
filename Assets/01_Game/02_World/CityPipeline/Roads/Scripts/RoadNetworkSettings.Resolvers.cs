@@ -62,7 +62,11 @@ namespace Zombera.World.Roads
             var planning = highwayPathfindingMaxSlopeDegrees;
             if (planning < 1f)
                 planning = 22f;
-            return Mathf.Max(maxHighwayRoadSlopeDegrees, planning);
+            // R208: highways cut through ridges, so A* only walls ground over the cut ceiling; the grade penalty steers.
+            return Mathf.Max(Mathf.Max(maxHighwayRoadSlopeDegrees, planning), HighwayCutCeilingDegrees);
         }
+
+        // shortcut: overrides the asset's 22° wall; move into the asset once the cut ceiling is tuned.
+        private const float HighwayCutCeilingDegrees = 45f;
     }
 }

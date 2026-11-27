@@ -50,6 +50,7 @@ namespace Zombera.Economy.Host
         private readonly double _collapse01;
         private readonly int _day;
         private readonly IItemStore _playerStore;
+        private readonly Func<bool> _validateTrade;
         private readonly List<TradeSessionLine> _playerLines = new List<TradeSessionLine>(8);
         private readonly List<TradeSessionLine> _npcLines = new List<TradeSessionLine>(16);
         private readonly TradeOffer _offer = new TradeOffer();
@@ -67,7 +68,8 @@ namespace Zombera.Economy.Host
             int day,
             IItemStore playerStore,
             Unit counterparty = null,
-            IItemStore lootStore = null)
+            IItemStore lootStore = null,
+            Func<bool> validateTrade = null)
         {
             _owner = owner ?? throw new ArgumentNullException(nameof(owner));
             _mode = mode;
@@ -90,6 +92,7 @@ namespace Zombera.Economy.Host
             _collapse01 = collapse01;
             _day = day;
             _playerStore = playerStore;
+            _validateTrade = validateTrade;
             Refresh();
         }
 
@@ -243,6 +246,8 @@ namespace Zombera.Economy.Host
 
         private TradeCommitResult AcceptTrade()
         {
+            if (_validateTrade != null && !_validateTrade())
+                return Failure(TradeRefusal.StaleHoldings);
             Refresh();
             if (_offer.IsEmpty || !_evaluation.IsValid)
             {

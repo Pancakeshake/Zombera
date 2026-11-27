@@ -51,7 +51,7 @@ WALL_T, WALL_TOE, WALL_HEEL, FOOT = 0.30, 0.30, 0.60, 0.30
 WALL_HEAVY = {4: (0.40, 0.40, 1.20, 0.40)}  # H4 (straight only): base 2.0 m = 0.5 H vs 1.2 m = 0.4 H on H3
 WALL_R = 2.0  # wall face radius at corners; > heel depth so the inside never folds
 RAMP_LEN, RAMP_LANDING, RAMP_FLARE, RAMP_REACH = 4.0, 1.2, 1.0, 1.2  # kerb ramp, ~1:12 across
-APRON_LEN, APRON_HALF = 10.0, 4.5  # kerb_showcase.build_run: half_cross = 4.5
+APRON_LEN, APRON_LIP = 10.0, 0.5  # kerb_showcase.build_run: half_cross = 4.5
 SEAM_TOL = 1e-5
 COLS = 7
 MATS = {"kerb": ("M_Pavement_Kerb", (0.62, 0.61, 0.58)),
@@ -99,8 +99,8 @@ def _top_weight(z):
     return min(1.0, max(0.0, (z - P[0][1]) / (TOP - P[0][1])))
 
 
-def apron_dip(s, y):
-    return ks.ROAD_EDGE_DROP_M * (1.0 - ks._dip_blend(y)) * ks._crossing_factor(s, APRON_LEN / 2, APRON_HALF)
+def apron_dip(s, y, length=APRON_LEN):
+    return ks.ROAD_EDGE_DROP_M * (1.0 - ks._dip_blend(y)) * ks._crossing_factor(s, length / 2, length / 2 - APRON_LIP)
 
 
 def ramp_dip(s, y):
@@ -217,7 +217,8 @@ def self_test():
     for r in CORNER_RADII:
         assert grid_error(path_arc(r, 1)[1](r * math.pi / 2)) < 1e-9
     assert grid_error((1.0, 0.0, 0.0, 1.0)) == 1.0
-    assert apron_dip(0.0, 0.0) == 0.0 and abs(apron_dip(APRON_LEN / 2, 0.0) - ks.ROAD_EDGE_DROP_M) < 1e-9
+    for n in (APRON_LEN, 6.0):
+        assert apron_dip(0.0, 0.0, n) == 0.0 and abs(apron_dip(n / 2, 0.0, n) - ks.ROAD_EDGE_DROP_M) < 1e-9
     assert ramp_dip(0.0, 0.0) == 0.0 and ramp_dip(RAMP_LEN / 2, KERB_W + RAMP_REACH) == 0.0
 
 
@@ -239,7 +240,8 @@ def piece_table():
             add(f"SM_{cap}_CornerOut_R{r:02.0f}", "corner_out", path_arc(r, 1), [fam])
             add(f"SM_{cap}_CornerIn_R{r:02.0f}", "corner_in", path_arc(r, -1), [fam])
     for name, role, length, dip in (("SM_KerbRamp_04", "ramp", RAMP_LEN, ramp_dip),
-                                    ("SM_DrivewayApron_10", "apron", APRON_LEN, apron_dip)):
+                                    ("SM_DrivewayApron_10", "apron", APRON_LEN, apron_dip),
+                                    ("SM_DrivewayApron_06", "apron", 6.0, lambda s, y: apron_dip(s, y, 6.0))):
         n = int(length / MODULE)
         add(name, role, path_straight(length), [kerb, path], dip,
             {"SM_Kerb_Straight_02": n, "SM_Footpath_Straight_02": n})

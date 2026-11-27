@@ -166,7 +166,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 // Numbered with the same pipeline position the editor's pickers show, so a stage in this log and a
                 // stage in the dropdown are the same number rather than a name the reader has to match by eye.
                 LastRunLog.Add(StageNumber(id) + ". " + id + "=" +
-                               stageWatch.ElapsedMilliseconds + "ms " + status);
+                               stageWatch.ElapsedMilliseconds + "ms " + status +
+                             WorldBuildStageBudgetGate.LogSuffix(runner, id));
 
                 if (status != "ok")
                     return ReplayResult.Failed("replay FAILED at " + id + " after " + watch.ElapsedMilliseconds + "ms: " +

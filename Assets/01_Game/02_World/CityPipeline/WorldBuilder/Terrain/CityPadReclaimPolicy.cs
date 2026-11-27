@@ -67,6 +67,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return true;
 
             var waterClass = hydrology.WaterClass[i];
+            if (waterClass == WorldWaterClass.River && hydrology.PreserveRiverCellsOnPadWrites)
+                return true;
             if (waterClass == WorldWaterClass.None)
                 return false;
 

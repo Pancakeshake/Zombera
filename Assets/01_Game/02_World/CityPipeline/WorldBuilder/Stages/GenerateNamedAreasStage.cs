@@ -22,7 +22,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
                         context.Session,
                         context.Artifacts?.Sites,
                         context.WorldBuilder?.TileCatalog);
-                    b.GenerateNamedAreas();
+                    b.GenerateNamedAreas(context.Artifacts?.Hydrology?.FootprintPlan);
                     DistrictStateGenerationProjection.ReplaceDistricts(context, b);
                 });
             while (routine.MoveNext())

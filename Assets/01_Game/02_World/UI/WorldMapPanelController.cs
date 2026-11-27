@@ -40,9 +40,9 @@ namespace Zombera.UI
       _regionLabel = CreateText(header, "Unknown Region", 18f, font, TextAlignmentOptions.MidlineLeft);
       Stretch(_regionLabel.rectTransform, new Vector2(0f, 0f), new Vector2(0.55f, 1f), new Vector2(12f, 0f), Vector2.zero);
 
-      var hint = CreateText(header, "Drag pan · Scroll zoom · Click waypoint", 13f, font, TextAlignmentOptions.MidlineRight);
-      Stretch(hint.rectTransform, new Vector2(0.55f, 0f), new Vector2(1f, 1f), Vector2.zero, new Vector2(-12f, 0f));
-      hint.color = new Color(0.72f, 0.75f, 0.78f, 0.9f);
+      _mapHint = CreateText(header, "Drag pan · Scroll zoom · Click waypoint", 13f, font, TextAlignmentOptions.MidlineRight);
+      Stretch(_mapHint.rectTransform, new Vector2(0.55f, 0f), new Vector2(1f, 1f), Vector2.zero, new Vector2(-12f, 0f));
+      _mapHint.color = new Color(0.72f, 0.75f, 0.78f, 0.9f);
 
       var mapFrame = CreateRect("MapFrame", host);
       Stretch(mapFrame, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(8f, 58f), new Vector2(-8f, -8f));
@@ -55,6 +55,7 @@ namespace Zombera.UI
       _fogImage = CreateStretchRawImage(mapViewport, "FogMap", Color.white);
       _fogImage.color = new Color(1f, 1f, 1f, 0.92f);
 
+      BuildRegionalRouteOverlay(mapViewport);
       _markerOverlayRoot = CreateRect("MarkerOverlay", mapViewport);
       Stretch(_markerOverlayRoot, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
@@ -96,6 +97,7 @@ namespace Zombera.UI
 
       RefreshFogTexture();
       RefreshRegionLabel();
+      RefreshRegionalRoute();
       RefreshMarkerOverlay();
     }
 

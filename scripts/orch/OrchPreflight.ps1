@@ -1,3 +1,4 @@
+if (-not (Test-Path function:Get-OrchJobsRootPath) -and (Test-Path (Join-Path $PSScriptRoot 'OrchLabPaths.ps1'))) { . (Join-Path $PSScriptRoot 'OrchLabPaths.ps1') }
 # OrchPreflight.ps1 - `orch preflight`: read-only GO checks for the editor slot.
 # Windows PowerShell 5.1 only. Read-only except baseline-saves, which writes only
 # under the state root. Every check is a small function so the file stays traceable.
@@ -34,11 +35,11 @@ function Get-OrchPreflightDefaultSaves {
 function New-OrchPreflightOptions {
     param($Parsed)
     $repo = Get-OrchOpt $Parsed 'repo'
-    if ([string]::IsNullOrWhiteSpace($repo)) { $repo = 'A:\Zombera' }
+    if ([string]::IsNullOrWhiteSpace($repo)) { $repo = Get-OrchLiveRepoRoot }
     $saves = Get-OrchOpt $Parsed 'savesdir'
     if ([string]::IsNullOrWhiteSpace($saves)) { $saves = Get-OrchPreflightDefaultSaves }
     $jobs = Get-OrchOpt $Parsed 'jobsdir'
-    if ([string]::IsNullOrWhiteSpace($jobs)) { $jobs = 'A:\Zombera\artifacts\jobs' }
+    if ([string]::IsNullOrWhiteSpace($jobs)) { $jobs = Get-OrchJobsRootPath }
     return [pscustomobject]@{
         Slot = Get-OrchOpt $Parsed 'slot'
         Repo = $repo

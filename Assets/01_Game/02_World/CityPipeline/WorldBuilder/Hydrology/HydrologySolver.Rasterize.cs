@@ -149,6 +149,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         private static void RasterizeLakes(
+            LandformField field,
             HydrologyPlan plan,
             LakeRecord[] lakes,
             bool[] lakeMask,
@@ -172,7 +173,14 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
                 var best = lakes[lakeIndex];
                 if (best == null) continue;
-                plan.SurfaceWorldY[i] = best.SurfaceWorldY;
+                var surface = best.SurfaceWorldY;
+                // A cell below the lake's authored bed depth is a LOWER POOL outside the rim that holds the
+                // lake, not part of its level plane. Publishing the lake's level over it stands the water
+                // up to 100 m above the dry ground beside it; its own bed is the only level it can hold.
+                if (field.WorldHeights[i] < surface - Mathf.Max(0.5f, best.MaxDepthMeters))
+                    surface = field.WorldHeights[i] + 1f;
+                Debug.Assert(surface <= best.SurfaceWorldY + 0.01f, "A lake cell may only take a lower pool level.");
+                plan.SurfaceWorldY[i] = surface;
                 plan.DepthMeters[i] = Mathf.Max(plan.DepthMeters[i], best.MaxDepthMeters * 0.5f);
             }
 

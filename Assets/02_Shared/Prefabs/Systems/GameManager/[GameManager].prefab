@@ -5324,6 +5324,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Zombera.Runtime::Zombera.Systems.CursorManager
   cursorProfile: {fileID: 0}
+  logCursorSwapDiagnostics: 0
 --- !u!1 &5091214978666746851
 GameObject:
   m_ObjectHideFlags: 0
@@ -5520,14 +5521,15 @@ MonoBehaviour:
   useIntermediateLoadingScene: 1
   loadingSceneName: Loading
   minimumLoadingScreenSeconds: 1
+  useAggressiveBackgroundLoadingPriority: 0
   worldSceneLoadTimeoutSeconds: 90
   worldSceneActivationTimeoutSeconds: 30
   enforceOrderedLoadingStages: 1
   loadingStagePollSeconds: 0.1
   terrainGenerationStageTimeoutSeconds: 45
   navMeshStageTimeoutSeconds: 45
-  roadsStageTimeoutSeconds: 35
   zombieStageTimeoutSeconds: 12
+  provisionalPlayerContinuationGraceSeconds: 8
   loadingStageBottleneckWarningSeconds: 8
   logLoadingStageDiagnostics: 1
   holdZombieSpawningUntilZombieStage: 1
@@ -5954,6 +5956,15 @@ MonoBehaviour:
   headshotFieldOfView: 22
   generationTimeoutSeconds: 4
   logGenerationWarnings: 1
+  fullBodyFieldOfView: 32
+  fullBodyVerticalCenterBias: 0
+  fullBodyVerticalPadding: 0.04
+  fullBodyHorizontalPadding: 0.08
+  fullBodyMinDistance: 1
+  fullBodyMaxDistance: 8
+  fullBodyDistanceOffset: 0.05
+  fullBodyTopPadding: 0.06
+  fullBodyBottomPadding: 0.02
 --- !u!1 &5592094497242858297
 GameObject:
   m_ObjectHideFlags: 0
@@ -6162,6 +6173,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Zombera.Systems.ZombieManager
   zombieSpawner: {fileID: 7984231391770538176}
   defaultZombiePrefab: {fileID: -7476503458472808582, guid: 159d3a1ccfbc58d4fa06369335a4efa7, type: 3}
+  _umaBodyCatalog: {fileID: 0}
   hordeManager: {fileID: 0}
   autoCreateSpawnerWhenMissing: 0
   keepDeadZombieCorpses: 1
@@ -6216,6 +6228,13 @@ MonoBehaviour:
   minHordePulseSize: 4
   maxHordePulseSize: 8
   hordePulseRadius: 22
+  spawnQueueBudgetMs: 2
+  spawnQueueMaxPerFrame: 2
+  outbreakTrickleZombiesPerSecond: 0.05
+  outbreakFullZombiesPerSecond: 1.5
+  outbreakSpawnBurstCapacity: 3
+  outbreakMinimumSpawnBatch: 3
+  outbreakRegionSpawnShare: 0.5
   prewarmRuntimeSpawnerPool: 1
   runtimeSpawnerPrewarmCount: 40
   runtimeSpawnerPrewarmPerFrame: 1
@@ -6271,6 +6290,7 @@ MonoBehaviour:
   zombiePrefabFallback: {fileID: -7476503458472808582, guid: 159d3a1ccfbc58d4fa06369335a4efa7, type: 3}
   runtimeParent: {fileID: 0}
   maxRuntimeZombiesPerRegion: 64
+  _playerHomeExclusionMargin: 3
   logSpawnActions: 0
 --- !u!114 &7984231391770538176
 MonoBehaviour:
@@ -6285,8 +6305,16 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Zombera.AI.ZombieSpawner
   zombiePrefab: {fileID: -7476503458472808582, guid: 159d3a1ccfbc58d4fa06369335a4efa7, type: 3}
+  zombieTypePrefabOverrides: []
   poolParent: {fileID: 0}
   autoInitializeOnSpawn: 1
+  applyZombieTypeTuning: 1
+  logTypeResolution: 1
+  _playerHomeExclusionMargin: 3
+  _bodySource: 1
+  _umaBodyCatalog: {fileID: 0}
+  _umaSessionBodyCap: 32
+  _umaSessionSeed: 0
 --- !u!1 &5720821502261608318
 GameObject:
   m_ObjectHideFlags: 0

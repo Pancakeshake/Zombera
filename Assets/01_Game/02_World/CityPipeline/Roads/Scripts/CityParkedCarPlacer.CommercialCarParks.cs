@@ -88,21 +88,16 @@ namespace Zombera.World.Roads
             var placed = 0;
             for (var s = 0; s < stalls.Count; s++)
             {
-                if (rng.NextDouble() >= streetscape.parkedCarStallChance)
+                if (!TryPickStallPrefab(rng, streetscape.parkedCarStallChance, prefabs.Length,
+                        out var prefabIndex))
                     continue;
 
-                var prefab = prefabs[rng.Next(prefabs.Length)];
+                var prefab = prefabs[prefabIndex];
                 if (prefab == null)
                     continue;
 
                 var stall = stalls[s];
-                var nose = stall.NoseXZ;
-
-                // Yaw so the prefab's +Z forward points along the nose direction — the same
-                // convention the driveway path uses — plus a couple of degrees so a full row does
-                // not read as a rank of clones.
-                var yaw = Mathf.Atan2(nose.x, nose.y) * Mathf.Rad2Deg;
-                yaw += (float)(rng.NextDouble() * 4.0 - 2.0);
+                var yaw = StallYaw(rng, stall.NoseXZ);
 
                 var position = new Vector3(
                     stall.CenterXZ.x, resolveHeight(stall.CenterXZ), stall.CenterXZ.y);
@@ -152,19 +147,55 @@ namespace Zombera.World.Roads
                     continue;
 
                 var lotRect = ResolveLotRectForGeneration(lot);
-                if (lotRect.width < 4f || lotRect.height < 4f)
-                    continue;
-
-                parkingRects.Clear();
-                CityCommercialLotLayoutPlanner.CollectParkingRects(
-                    lotRect, blockBounds, facing.streetFace, facing.commercialKind, parkingRects);
-
-                for (var r = 0; r < parkingRects.Count; r++)
-                {
-                    CityCommercialParkingStripes.AppendStallSlots(
-                        parkingRects[r], facing.streetFace, stalls);
-                }
+                CollectLotStalls(lotRect, blockBounds, facing.streetFace, facing.commercialKind,
+                    parkingRects, stalls);
             }
+        }
+
+        /// <summary>
+        ///     One commercial lot's stall bays: the 4 m guard, the lot's parking rects and their
+        ///     stall rows. Shared by the live area pass and the offline replay.
+        /// </summary>
+        public static void CollectLotStalls(
+            Rect lotRect,
+            Rect blockBounds,
+            BlockFace streetFace,
+            CommercialLotKind kind,
+            List<Rect> parkingRects,
+            List<ParkingStall> stalls)
+        {
+            if (lotRect.width < 4f || lotRect.height < 4f)
+                return;
+
+            parkingRects.Clear();
+            CityCommercialLotLayoutPlanner.CollectParkingRects(
+                lotRect, blockBounds, streetFace, kind, parkingRects);
+
+            for (var r = 0; r < parkingRects.Count; r++)
+                CityCommercialParkingStripes.AppendStallSlots(parkingRects[r], streetFace, stalls);
+        }
+
+        /// <summary>Chance roll, then the prefab pick: the stall's first two live draws.</summary>
+        public static bool TryPickStallPrefab(
+            System.Random rng, float stallChance, int prefabCount, out int prefabIndex)
+        {
+            prefabIndex = -1;
+            if (rng.NextDouble() >= stallChance)
+                return false;
+
+            prefabIndex = rng.Next(prefabCount);
+            return true;
+        }
+
+        /// <summary>
+        ///     Yaw so the prefab's +Z forward points along the nose direction — the same convention
+        ///     the driveway path uses — plus a couple of degrees so a full row does not read as a
+        ///     rank of clones.
+        /// </summary>
+        public static float StallYaw(System.Random rng, Vector2 nose)
+        {
+            var yaw = Mathf.Atan2(nose.x, nose.y) * Mathf.Rad2Deg;
+            return yaw + (float)(rng.NextDouble() * 4.0 - 2.0);
         }
     }
 }

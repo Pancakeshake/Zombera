@@ -3,6 +3,8 @@
 
 $script:OrchReviewMaxDiffBytes = 40960
 
+if (-not (Test-Path function:Get-OrchJobOwners)) { . (Join-Path $PSScriptRoot 'OrchOwners.ps1') }
+
 if (-not (Test-Path function:Get-OrchForbiddenShellMatch)) {
     function Get-OrchForbiddenShellMatch {
         param([string] $Text)
@@ -174,7 +176,8 @@ function Invoke-OrchReviewVerifier {
     if (Test-OrchProp $Job 'filesChanged') { $paths = @($Job.filesChanged | ForEach-Object { [string]$_ }) }
     if ($paths.Count -eq 0 -and [IO.Directory]::Exists($lab)) { $paths = @(Get-OrchLabChangedPaths $lab) }
     $paths = @($paths | Sort-Object -Unique)
-    $own = Test-OrchOwnership $Root $area $paths
+    $ownerMap = Get-OrchJobOwners $Root $Job
+    $own = Test-OrchOwnership -Root $Root -Area $area -Paths $paths -Owners $ownerMap.owners
     Add-OrchReviewCheck $checks 'ownership' ([bool]$own.ok) (($own.violations | ForEach-Object { "$($_.path):$($_.reason)" }) -join '; ')
     $suites = @(Test-OrchReviewSuites -Lab $lab -Root $Root)
     $suiteFail = @($suites | Where-Object { -not [bool]$_.ok })

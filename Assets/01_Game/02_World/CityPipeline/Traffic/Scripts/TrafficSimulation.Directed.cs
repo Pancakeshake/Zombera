@@ -102,6 +102,7 @@ namespace Zombera.World.Traffic
             car.CurbPoint = Vector3.zero;
             car.DoorSide = Vector3.zero;
             car.NextRerouteSeconds = 0f;
+            car.PostTurnPoseStartSeconds = -1f;
             car.State = TrafficMotionState.Running;
             car.Kinematics.Speed = 0f;
             // The car rejoins ambient traffic from a kerb stop. Forget the directed route's trail so the

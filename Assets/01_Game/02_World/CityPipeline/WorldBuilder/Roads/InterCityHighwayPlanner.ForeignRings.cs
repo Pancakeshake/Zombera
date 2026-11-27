@@ -152,7 +152,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             out Vector2 start,
             out Vector2 end,
             out List<Vector2> routed,
-            out string failReason)
+            out string failReason,
+            bool expandMajorAnchors = false)
         {
             start = default;
             end = default;
@@ -160,19 +161,20 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             failReason = null;
 
             var rings = CollectForeignRingRects(cities, anchors, landforms, settings, indexA, indexB);
-            if (rings.Count > 0 && costField != null && costField.IsValid)
-                costField.BlockCellsInRects(rings);
+            var blocked = IncludeOrganicCityFootprints(rings, anchors, landforms, indexA, siteA, indexB, siteB);
+            if (blocked.Count > 0 && costField != null && costField.IsValid)
+                costField.BlockCellsInRects(blocked);
 
             try
             {
                 RouteLinkCore(
                     siteA, siteB, cities, indexA, indexB, profile, settings, costField, terrainQuery,
                     landforms, landformField, orogen, hydrologyQuery, anchors, forceChordKeys, rings,
-                    out start, out end, out routed, out failReason);
+                    out start, out end, out routed, out failReason, expandMajorAnchors);
             }
             finally
             {
-                if (rings.Count > 0 && costField != null && costField.IsValid)
+                if (blocked.Count > 0 && costField != null && costField.IsValid)
                     costField.ClearBlockedCells();
             }
         }
@@ -197,7 +199,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             out Vector2 start,
             out Vector2 end,
             out List<Vector2> routed,
-            out string failReason)
+            out string failReason,
+            bool expandMajorAnchors)
         {
             start = default;
             end = default;
@@ -213,7 +216,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (!TryRoutePinnedHighway(
                         siteA, siteB, settings, costField, terrainQuery, landforms,
                         out start, out end, out routed, out failReason,
-                        anchors, indexA, indexB, rings))
+                        anchors, indexA, indexB, rings, expandMajorAnchors))
                 {
                     var astarFailReason = failReason;
                     if (!TryRouteTerrainValidatedInfrastructure(
@@ -405,14 +408,15 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 return false;
 
             var rings = CollectForeignRingRects(cities, anchors, landforms, settings, siteIndexA, siteIndexB);
-            if (rings.Count == 0 || costField == null || !costField.IsValid)
+            var blocked = IncludeOrganicCityFootprints(rings, anchors, landforms, siteIndexA, siteA, siteIndexB, siteB);
+            if (blocked.Count == 0 || costField == null || !costField.IsValid)
             {
                 return TryRoutePinnedHighway(
                     siteA, siteB, settings, costField, terrainQuery, landforms,
                     out _, out _, out _, out _, anchors, siteIndexA, siteIndexB);
             }
 
-            costField.BlockCellsInRects(rings);
+            costField.BlockCellsInRects(blocked);
             try
             {
                 return TryRoutePinnedHighway(

@@ -4,8 +4,8 @@
 
 .DESCRIPTION
     Each dsh goes in a Windows Job Object. Everything it starts lands in the same job, including a
-    process whose parent has already exited, which a walk of ParentProcessId cannot find. Closing
-    the job, or the bridge dying, ends them all. Nothing here suspends a process: a suspended
+    process whose parent has already exited, which a parent-id walk cannot find. Closing the job,
+    or the bridge dying, ends them all. Nothing here suspends a process: a suspended
     driver deadlocks its Blender on a full pipe, so pausing stays with each driver's PAUSE flag.
 
     Not held by the job: anything started outside it on the run's behalf (a scheduled task, WMI's
@@ -30,27 +30,13 @@ function Add-DeepSeekEventUtc([string] $Line) {
 }
 
 # Stops a process and everything it started, children first, by PID only: the
-# user may have their own node, dsh web or blender running. A child older than
-# its parent is a reused PID, not a child.
-function Stop-ProcessChain([int] $RootPid) {
-    $all = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)
-    $root = $all | Where-Object { $_.ProcessId -eq $RootPid } | Select-Object -First 1
-    if (-not $root) { return @() }
-    $chain = New-Object System.Collections.ArrayList
-    $queue = New-Object System.Collections.Queue
-    $queue.Enqueue($root)
-    while ($queue.Count -gt 0) {
-        $parent = $queue.Dequeue()
-        [void]$chain.Add([int]$parent.ProcessId)
-        foreach ($p in $all) {
-            if ($p.ParentProcessId -eq $parent.ProcessId -and $p.CreationDate -ge $parent.CreationDate) { $queue.Enqueue($p) }
-        }
+# user may have their own node, dsh web or blender running. Delegates to the one
+# helper, which also rejects a reused root and never touches this process's chain.
+function Stop-ProcessChain([int] $RootPid, [datetime] $StartedAfter = [datetime]::MinValue) {
+    if (-not (Get-Command Stop-OrchProcessTree -ErrorAction SilentlyContinue)) {
+        . (Join-Path (Split-Path $PSScriptRoot -Parent) 'orch\OrchProcessTree.ps1')
     }
-    $chain.Reverse()
-    foreach ($id in $chain) {
-        try { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue } catch { }
-    }
-    return @($chain)
+    return @(Stop-OrchProcessTree -RootId $RootPid -StartedAfter $StartedAfter)
 }
 
 # A job holding the process, or $null when the OS refused; stopping then falls back to the chain.
@@ -70,7 +56,11 @@ function Get-JobProcesses($Job) {
     if (-not $Job) { return @() }
     $list = @()
     foreach ($id in $Job.ProcessIds()) {
-        try { $list += ('{0}:{1}' -f [System.Diagnostics.Process]::GetProcessById($id).ProcessName.ToLowerInvariant(), $id) } catch { }
+        $name = [ZomberaBridge.ProcessJob]::GetProcessName($id)
+        if (-not $name) {
+            try { $name = [System.Diagnostics.Process]::GetProcessById($id).ProcessName.ToLowerInvariant() } catch { continue }
+        }
+        $list += ('{0}:{1}' -f $name, $id)
     }
     return $list
 }
@@ -87,9 +77,9 @@ function Complete-RunJob($Job, $Report, [bool] $Keep) {
 }
 
 # Ends the whole job, then any chain the job missed. Returns the PIDs it saw.
-function Stop-RunTree($Job, [int] $RootPid) {
+function Stop-RunTree($Job, [int] $RootPid, [datetime] $StartedAfter = [datetime]::MinValue) {
     $seen = @(Get-JobProcesses $Job | ForEach-Object { [int]($_ -split ':')[1] })
     if ($Job) { $null = $Job.Terminate() }
-    $chain = @(Stop-ProcessChain $RootPid)
+    $chain = @(Stop-ProcessChain $RootPid $StartedAfter)
     return @($seen + $chain | Select-Object -Unique)
 }

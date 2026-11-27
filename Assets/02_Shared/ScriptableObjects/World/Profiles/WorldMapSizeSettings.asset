@@ -27,9 +27,11 @@ MonoBehaviour:
   mediumSettlementMinCount: 6
   mediumSettlementMaxCount: 6
   largeMetropolisCount: 1
-  largeCityCount: 2
-  largeSettlementMinCount: 10
-  largeSettlementMaxCount: 10
+  largeCityCount: 3
+  additionalCityCount: 3
+  preferCoastalCitySites: 1
+  largeSettlementMinCount: 38
+  largeSettlementMaxCount: 42
   initialPlayAreaRadiusTiles: 1
   largestCityFootprintRadiusMeters: 960
   roadExitClearanceMeters: 100

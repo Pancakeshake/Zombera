@@ -48,7 +48,10 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var elevAbove = elev - seaLevel;
             if (!ShouldPaintMountainElevationBands(
                     elevAbove, dominantId, snowBiomeWeight, interiorMask, inOceanBarrierStrip))
+            {
+                ApplySteepRock(map, z, x, layers, worldX, worldZ, slope, interiorMask, biomeLayers);
                 return;
+            }
             ResolveSnowElevationBands(
                 worldX, worldZ, out var snowMin, out var snowFull, out var peakMin, out var peakFull);
             var exclusiveFull = Mathf.Max(peakMin + 1f, peakFull);

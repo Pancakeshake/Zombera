@@ -18,7 +18,7 @@ MonoBehaviour:
   mountainSeedOffset: 53
   continentalnessScale: 13000
   domainWarpScale: 1600
-  hillsScale: 280
+  hillsScale: 560
   mountainScale: 920
   continentalnessAmplitude: 210
   domainWarpAmplitude: 240
@@ -117,7 +117,7 @@ MonoBehaviour:
   interiorRollingAmplitudeMeters: 110
   interiorReliefInsetMeters: 80
   interiorHillsMultiplier: 1.85
-  landformAlgorithmVersion: 8
+  landformAlgorithmVersion: 11
   residualMountainAmplitudeMeters: 45
   foothillSkirtMeters: 850
   crestSharpness: 3.1
@@ -134,7 +134,7 @@ MonoBehaviour:
   thermalTalusAngleDegrees: 30
   thermalTransferFraction: 0.34
   cityPadEdgeRelaxEnabled: 1
-  cityPadAlgorithmVersion: 10
+  cityPadAlgorithmVersion: 11
   cityPadFlatMarginMeters: 30
   cityPadPlateauSlopeMeters: 180
   cityPadFalloffMinMeters: 160
@@ -146,3 +146,4 @@ MonoBehaviour:
   cityPadEdgeRelaxMaxIterations: 40
   cityPadMinClearanceAboveSeaMeters: 2
   cityPadMaxReclaimDepthMeters: 8
+  cityPadHeightCut: 0

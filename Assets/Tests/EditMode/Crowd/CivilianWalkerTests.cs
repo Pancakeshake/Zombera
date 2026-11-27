@@ -48,6 +48,24 @@ namespace Zombera.Tests.Crowd
             Assert.Less(walker.Position.x, xAfterTurn);
         }
 
+        [TestCase(0, 1, 0.5f)]
+        [TestCase(1, -1, 0f)]
+        public void WalkerFleesAfterUsingItsExactBudgetAtAnEndpoint(int pointIndex, int direction, float endpoint)
+        {
+            var graph = SidewalkGraphBuilder.Build(
+                new[] { CrowdTestData.StraightRoad(1, 4f, 0.5f) }, 2f, 0f);
+            var walker = new CivilianWalker(
+                graph, 0, pointIndex, direction, CrowdTestData.WalkSettings(1f), new System.Random(7), null);
+
+            walker.Tick(1f);
+            Assert.AreEqual(endpoint, walker.Position.x, Epsilon);
+
+            walker.SetThreatFleeing(true, new Vector3(endpoint + direction * 0.25f, 0f, walker.Position.z));
+            Assert.IsTrue(walker.IsThreatFleeing);
+            walker.Tick(0.1f);
+            Assert.Less(direction * (walker.Position.x - endpoint), 0f);
+        }
+
         [Test]
         public void WalkerTakesACornerLinkAtAJunctionEnd()
         {

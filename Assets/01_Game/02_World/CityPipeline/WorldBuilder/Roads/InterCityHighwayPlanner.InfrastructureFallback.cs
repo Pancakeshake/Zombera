@@ -41,9 +41,23 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 failReason = "infrastructure_fallback_unavailable";
                 return false;
             }
-
-            start = ResolveSiteAnchor(anchors, siteIndexA, siteA, siteB.CenterXZ, landforms, terrainQuery, 0);
-            end = ResolveSiteAnchor(anchors, siteIndexB, siteB, siteA.CenterXZ, landforms, terrainQuery, 0);
+            anchors = anchors.WithSettings(settings);
+            if (!HasOrganicSiteAnchors(anchors, siteIndexA, siteA) ||
+                !HasOrganicSiteAnchors(anchors, siteIndexB, siteB))
+            {
+                failReason = "no_city_highway_terminal";
+                return false;
+            }
+            if (!TryResolveSafeSiteAnchor(anchors, siteIndexA, siteA, siteB.CenterXZ,
+                    landforms, terrainQuery, 0, foreignRings, out start) ||
+                !TryResolveSafeSiteAnchor(anchors, siteIndexB, siteB, siteA.CenterXZ,
+                    landforms, terrainQuery, 0, foreignRings, out end))
+            {
+                failReason = "foreign_city_highway_lead";
+                return false;
+            }
+            var routeObstacles = IncludeOrganicCityFootprints(foreignRings, anchors, landforms,
+                siteIndexA, siteA, siteIndexB, siteB);
 
             var direct = CreateDirectHighway(start, end, settings);
             var crossings = WaterCrossingScanner.Scan(direct, terrainQuery, hydrologyQuery, hydrology);
@@ -60,13 +74,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             {
                 // A safe direct chord may still cut through a THIRD city. Route it around the foreign
                 // ring(s) and require every bypass leg to be terrain-supported on its own.
-                if (SegmentCrossesAnyRect(start, end, foreignRings))
+                if (SegmentCrossesAnyRect(start, end, routeObstacles))
                 {
-                    if (!TryBuildRingAvoidingChord(start, end, foreignRings, out var detour) ||
+                    if (!TryBuildRingAvoidingChord(start, end, routeObstacles, out var detour) ||
                         !AllLegsProtected(detour, terrainQuery, settings))
                     {
-                        failReason = "foreign_ring_infrastructure_blocked";
-                        return false;
+                        // The detour is not terrain-supported but the direct chord is (it carries its own
+                        // bridge/tunnel records). A foreign ring is a visual preference; leaving a whole
+                        // settlement group off the network is not. Keep the protected chord and let its
+                        // infrastructure carry it past the ring.
+                        routed = new List<Vector2>(2) { start, end };
+                        failReason = null;
+                        return true;
                     }
 
                     routed = detour;

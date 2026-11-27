@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Zombera.World.CityPipeline.WorldBuilder;
 
 namespace Zombera.World.Roads
@@ -45,6 +46,51 @@ namespace Zombera.World.Roads
         /// </summary>
         private bool HasPipelineRoadAuthority() =>
             _infrastructureArtifacts?.Roads != null;
+
+        // Match the mesh builder's site inputs and road IDs for the crossing scanner.
+        internal HashSet<int> CollectRiverfrontBridgeRoads(
+            InlandWaterFootprintPlan water,
+            List<RoadPolyline> bridges)
+        {
+            var riverfrontSites = new HashSet<int>();
+            var layout = Layout;
+            var region = ActiveRegionAsset;
+            if (water == null || layout?.UseOrganicStreetLayout != true || !RegionModeActive || region == null)
+                return riverfrontSites;
+
+            var regionSeed = ResolveRegionSeed();
+            var settings = ResolveDistrictRoadNetworkSettings();
+            for (var i = 0; i < region.SiteCount; i++)
+            {
+                var site = region.GetSite(i);
+                if (site?.generateStreetGrid != true)
+                    continue;
+
+                var siteLayout = ApplySiteToLayout(layout, site);
+                var seed = ResolveSiteSeed(site, regionSeed, i);
+                if (!CityMathRoadLayoutGenerator.HasNearbyOrganicRiver(water, siteLayout.ComputeBoundsRect(seed)))
+                    continue;
+
+                riverfrontSites.Add(i);
+                siteLayout.generateHighwayExits = false;
+                var network = CityMathRoadLayoutGenerator.GenerateRepaired(siteLayout, settings, seed, water);
+                RenumberRoads(network, i * 100000);
+                CollectBridgeRoads(network, bridges);
+            }
+
+            return riverfrontSites;
+        }
+
+        private static void CollectBridgeRoads(RoadNetworkRuntime network, List<RoadPolyline> bridges)
+        {
+            foreach (var road in network.Roads)
+            {
+                if (!road.isOrganicRiverBridge)
+                    continue;
+                road.preserveWorldPath = true;
+                bridges.Add(road);
+            }
+        }
 
         private void DestroyInfrastructureRoot(string rootName)
         {

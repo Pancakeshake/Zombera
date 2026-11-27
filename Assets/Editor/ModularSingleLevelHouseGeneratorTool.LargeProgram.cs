@@ -25,7 +25,7 @@ namespace Zombera.Editor
                                  UsesGunStoreProgram(template) || // gun-store dispatch
                                  UsesFireStationProgram(template) || // fire-station dispatch
                                  UsesHardwareStoreProgram(template) || // hardware-store dispatch
-                                 UsesHotelProgram(template) || // hotel dispatch
+                                 UsesHotelProgram(template) || UsesMotelProgram(template) ||
                                  UsesOfficeProgram(template) || // office-building dispatch
                                  UsesSchoolProgram(template) || // high-school dispatch
                                  UsesLibraryProgram(template) || // library dispatch
@@ -92,6 +92,8 @@ namespace Zombera.Editor
                 return WarehouseReachSeeds(context, rooms, roomAt, level, width, depth); // warehouse dispatch
             if (UsesHotelProgram(context?.ActiveTemplate))
                 return HotelReachSeeds(context, rooms, roomAt, level, width, depth); // hotel dispatch
+            if (UsesMotelProgram(context?.ActiveTemplate))
+                return MotelReachSeeds(roomAt, level);
 
             // Per-type seed lines land here as each type gains its own reach seeds.
             if (UsesPharmacyProgram(context?.ActiveTemplate))
@@ -191,13 +193,18 @@ namespace Zombera.Editor
             if (UsesFactoryProgram(context?.ActiveTemplate)) ApplyFactoryDoors(context, level, rooms, roomAt, planned, doorCells); // factory dispatch
             if (UsesPoliceProgram(context?.ActiveTemplate)) ApplyPoliceDoors(context, level, rooms, roomAt, planned, doorCells); // police-station dispatch
             if (UsesWarehouseProgram(context?.ActiveTemplate)) ApplyWarehouseDoors(context, level, rooms, roomAt, planned, doorCells); // warehouse dispatch
-            if (context.ActiveTemplate?.LotType == CityDistrictType.Hospital) ApplyHospitalDoors(context, level, rooms, roomAt, planned, doorCells); // hospital-layout dispatch
+            if (UsesClinicProgram(context?.ActiveTemplate))
+                ApplyClinicDoors(roomAt, planned, doorCells);
+            else if (context.ActiveTemplate?.LotType == CityDistrictType.Hospital)
+                ApplyHospitalDoors(context, level, rooms, roomAt, planned, doorCells);
             if (UsesPrisonProgram(context?.ActiveTemplate))
                 ApplyPrisonDoors(context, level, rooms, roomAt, planned, doorCells); // prison-campus dispatch
             if (UsesFireStationProgram(context?.ActiveTemplate))
                 ApplyFireStationDoors(context, level, rooms, roomAt, planned, doorCells); // fire-station dispatch
             if (UsesHotelProgram(context?.ActiveTemplate))
                 ApplyHotelDoors(context, level, rooms, roomAt, planned, doorCells); // hotel dispatch
+            if (UsesMotelProgram(context?.ActiveTemplate))
+                ApplyMotelDoors(planned, doorCells);
             if (UsesOfficeProgram(context?.ActiveTemplate))
                 ApplyOfficeDoors(context, level, rooms, roomAt, planned, doorCells); // office-building dispatch
             if (UsesSchoolProgram(context?.ActiveTemplate)) ApplySchoolDoors(context, level, rooms, roomAt, planned, doorCells); // high-school dispatch
@@ -267,6 +274,10 @@ namespace Zombera.Editor
                 return PlaceFireStationRooms(context, level, width, depth, blockedDoorwayCells); // fire-station dispatch
             if (UsesHardwareStoreProgram(context.ActiveTemplate))
                 return PlaceHardwareStoreRooms(context, level, width, depth, blockedDoorwayCells); // hardware-store dispatch
+            if (UsesClinicProgram(context.ActiveTemplate))
+                return PlaceClinicRooms(level, width, depth);
+            if (UsesMotelProgram(context.ActiveTemplate))
+                return PlaceMotelRooms(level, width, depth);
             var result = UsesPoliceProgram(context.ActiveTemplate)
                 ? PlacePoliceRooms(context, level, width, depth, blockedDoorwayCells) // police-station dispatch
                 : UsesHotelProgram(context.ActiveTemplate) ? PlaceHotelRooms(context, level, width, depth, blockedDoorwayCells) // hotel dispatch
@@ -286,6 +297,10 @@ namespace Zombera.Editor
         private static HashSet<int> PickLargeProgramDoorIndices(GenerationPlan plan, GeneratorSettings settings,
             int groundWidth, int groundDepth, ResidentialHouseTemplate template)
         {
+            if (UsesClinicProgram(template))
+                return PickClinicDoorIndices(plan, settings);
+            if (UsesMotelProgram(template))
+                return PickMotelDoorIndices(plan, settings);
             if (UsesFactoryProgram(template)) // factory dispatch
                 return PickFactoryDoorIndices(plan, settings, groundWidth, groundDepth);
             if (UsesBankProgram(template))

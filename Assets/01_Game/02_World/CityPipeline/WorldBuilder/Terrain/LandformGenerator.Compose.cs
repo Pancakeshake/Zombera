@@ -96,8 +96,7 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     warpedX * scales.InvHRidged,
                     warpedZ * scales.InvHRidged,
                     octaves.HillRidge);
-                hillsHeight = (hill01 - 0.5f) * 2f * profile.HillsAmplitude * hillsGate;
-                hillsHeight += hillRidge * profile.HillsAmplitude * 0.45f * hillsGate;
+                hillsHeight = PlainsHillHeight(hill01, hillRidge, hillsGate, worldX, worldZ, in args);
             }
 
             var residualAmp = args.UseOrogenAuthority

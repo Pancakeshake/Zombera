@@ -35,8 +35,9 @@ function Get-OrchAreaGlobs {
 }
 
 function Test-OrchOwnership {
-    param([string] $Root, [string] $Area, [string[]] $Paths)
-    $owners = Read-OrchOwners $Root
+    param([string] $Root, [string] $Area, [string[]] $Paths, $Owners = $null)
+    $owners = $Owners
+    if ($null -eq $owners) { $owners = Read-OrchOwners $Root }
     $globs = @()
     if ($owners.Contains($Area)) { $globs = @($owners[$Area]) }
     $violations = @()
@@ -55,6 +56,68 @@ function Test-OrchOwnership {
         if (-not $own) { $violations += [ordered]@{ path = $path; reason = "not owned by $Area" } }
     }
     return [pscustomobject]@{ ok = (@($violations).Count -eq 0); globs = @($globs); violations = @($violations) }
+}
+
+function Get-OrchDefaultOwnerGlobs {
+    param([string[]] $Paths)
+    $globs = @()
+    foreach ($raw in @($Paths)) {
+        $p = (ConvertTo-OrchPathKey $raw).TrimEnd('/')
+        if ([string]::IsNullOrWhiteSpace($p)) { continue }
+        if ($p -match '[*?]') { $globs += $p; continue }
+        $globs += $p
+        $globs += ($p + '/**')
+    }
+    return @($globs | Select-Object -Unique)
+}
+
+function Get-OrchJobOwners {
+    param([string] $Root, $Job)
+    $owners = Read-OrchOwners $Root
+    $area = ''
+    if ($null -ne $Job) { $area = [string]$Job.area }
+    $declared = @()
+    if ($owners.Contains($area)) {
+        $declared = @($owners[$area] | ForEach-Object { [string]$_ } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    }
+    if ($declared.Count -gt 0) {
+        return [pscustomobject]@{ owners = $owners; area = $area; defaulted = $false; paths = @(); globs = @($declared) }
+    }
+    # The lab's sparse paths are the area's only declared -Paths; they are not in owners.json.
+    if (-not (Test-Path function:Read-OrchLabInfo)) { . (Join-Path $PSScriptRoot 'OrchLab.ps1') }
+    if (-not (Test-Path function:Resolve-OrchFleetLabPath)) { . (Join-Path $PSScriptRoot 'OrchFleetStore.ps1') }
+    $lab = ''
+    if ($null -ne $Job) { $lab = [string]$Job.labRoot }
+    if ([string]::IsNullOrWhiteSpace($lab) -or -not [IO.Directory]::Exists($lab)) {
+        if (Test-Path function:Resolve-OrchFleetLabPath) { $lab = [string](Resolve-OrchFleetLabPath $Root $Job) }
+    }
+    $labPaths = @()
+    if (-not [string]::IsNullOrWhiteSpace($lab) -and [IO.Directory]::Exists($lab)) {
+        $info = Read-OrchLabInfo $lab
+        if ($null -ne $info) {
+            $labPaths = @($info.paths | ForEach-Object { [string]$_ } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        }
+    }
+    if ($labPaths.Count -eq 0) {
+        return [pscustomobject]@{ owners = $owners; area = $area; defaulted = $false; paths = @(); globs = @() }
+    }
+    $globs = @(Get-OrchDefaultOwnerGlobs $labPaths)
+    $map = [ordered]@{}
+    foreach ($name in @($owners.Keys)) { $map[[string]$name] = @($owners[$name]) }
+    $map[$area] = @($globs)
+    return [pscustomobject]@{ owners = $map; area = $area; defaulted = $true; paths = @($labPaths); globs = @($globs) }
+}
+
+function Get-OrchJobOwnership {
+    param([string] $Root, $Job, [string[]] $Paths)
+    $map = Get-OrchJobOwners $Root $Job
+    $check = Test-OrchOwnership -Root $Root -Area ([string]$map.area) -Paths $Paths -Owners $map.owners
+    if ([bool]$map.defaulted) {
+        $null = Add-OrchFleetEventRaw $Root 'ownership.default' ([ordered]@{
+            area = [string]$map.area; paths = @($map.paths); globs = @($map.globs); job = [string]$Job.id
+        })
+    }
+    return $check
 }
 
 function Invoke-OrchOwnersSet {

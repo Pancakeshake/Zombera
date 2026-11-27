@@ -14,6 +14,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         public readonly float DomainWarpAmplitude;
         public readonly float DomainWarpScale;
         public readonly float HillsAmplitude;
+        public readonly float PlainsShare;
+        public readonly float PlainsScaleMeters;
+        public readonly float PlainsRelief;
         public readonly float MountainAmplitude;
         public readonly float ResidualMountainAmplitudeMeters;
         public readonly float MicroDetailAmplitudeMeters;
@@ -88,6 +91,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             DomainWarpAmplitude = profile.DomainWarpAmplitude;
             DomainWarpScale = profile.DomainWarpScale;
             HillsAmplitude = profile.HillsAmplitude;
+            PlainsShare = profile.PlainsShare;
+            PlainsScaleMeters = profile.PlainsScaleMeters;
+            PlainsRelief = profile.PlainsRelief;
             MountainAmplitude = profile.MountainAmplitude;
             ResidualMountainAmplitudeMeters = profile.ResidualMountainAmplitudeMeters;
             MicroDetailAmplitudeMeters = profile.MicroDetailAmplitudeMeters;

@@ -145,6 +145,7 @@ namespace Zombera.Inventory
             _builtRegistry = null;
             _builtSeamVersion = -1;
             ContainerSessionCache.Clear();
+            GeneratedClutterLoot.Reset();
 
             var registry = InventoryRuntime.Registry;
             _resetIds.Clear();

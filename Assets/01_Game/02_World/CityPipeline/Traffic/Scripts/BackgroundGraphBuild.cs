@@ -123,6 +123,8 @@ namespace Zombera.World.Traffic
                     widthMeters = source.widthMeters,
                     preserveWorldPath = source.preserveWorldPath,
                     curvedMarkers = source.curvedMarkers,
+                    isRegionalConnector = source.isRegionalConnector,
+                    isDirtTrack = source.isDirtTrack,
                     pointsXZ = points == null ? new List<UnityEngine.Vector2>() : new List<UnityEngine.Vector2>(points)
                 };
             }

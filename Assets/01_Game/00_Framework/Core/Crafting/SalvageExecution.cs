@@ -18,8 +18,7 @@ namespace Zombera.Crafting
     public static class SalvageExecutor
     {
         /// <summary>
-        ///     Rolls, destroys and yields. The take happens before the adds so a failed add can never
-        ///     duplicate items; a destroyed instance is never restored by a partial add.
+        ///     Rolls one item's yield. Inventory-backed stores commit the take and the yields together.
         /// </summary>
         public static bool TryExecute(
             IItemInstances items,
@@ -49,27 +48,30 @@ namespace Zombera.Crafting
                 return false;
             }
 
-            ItemInstanceState taken;
-            if (!items.TryTakeInstance(instanceId, target.Quantity, out taken))
-            {
+            if (!TryApply(items, stores, instanceId, buffer, result.LineCount))
                 return false;
-            }
-
-            for (var i = 0; i < result.LineCount; i++)
-            {
-                if (buffer[i].Qty > 0)
-                {
-                    stores.TryAdd(buffer[i].DefId, buffer[i].Qty, 1);
-                }
-            }
 
             outcome = new SalvageOutcome
             {
                 InstanceId = instanceId,
-                DefId = taken.DefId,
+                DefId = target.DefId,
                 TotalQuantity = result.TotalQuantity,
                 LineCount = result.LineCount
             };
+            return true;
+        }
+
+        private static bool TryApply(
+            IItemInstances items, ICraftStores stores, long instanceId, SalvageYield[] yields, int lineCount)
+        {
+            if (stores is InventoryCraftStores inventory && ReferenceEquals(items, stores))
+                return inventory.TrySalvageInstance(instanceId, yields, lineCount);
+
+            if (!items.TryTakeInstance(instanceId, 1, out _))
+                return false;
+            for (var i = 0; i < lineCount; i++)
+                if (yields[i].Qty > 0)
+                    stores.TryAdd(yields[i].DefId, yields[i].Qty, 1);
             return true;
         }
     }

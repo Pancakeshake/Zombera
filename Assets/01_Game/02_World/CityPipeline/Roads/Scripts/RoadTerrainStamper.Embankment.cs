@@ -341,6 +341,13 @@ namespace Zombera.World.Roads
 
         private static void BuildCaps(RampEnd end, RampEmbankmentGuard guard)
         {
+            var key = (end.CrossingId, end.RoadId, end.Entry);
+            if (guard != null && guard.CapMemo.TryGetValue(key, out var memo))
+            {
+                (end.CapPositive, end.CapNegative, end.CapPositiveBy, end.CapNegativeBy) = memo;
+                return;
+            }
+
             var step = Mathf.Max(1f, guard?.CapStepMeters ?? 2f);
             var count = Mathf.Max(1, Mathf.CeilToInt(end.Profile.RampMeters / step) + 1);
             end.CapPositive = new float[count];
@@ -368,6 +375,9 @@ namespace Zombera.World.Roads
                 end.CapPositiveBy[i] = positiveBy;
                 end.CapNegativeBy[i] = negativeBy;
             }
+
+            if (guard != null)
+                guard.CapMemo[key] = (end.CapPositive, end.CapNegative, end.CapPositiveBy, end.CapNegativeBy);
         }
 
         private static bool TryCandidate(

@@ -102,73 +102,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         }
 
         /// <summary>
-        ///     Builds an overlay for every river run in <paramref name="footprint" />, or null when there is no river
-        ///     to overlay.
-        /// </summary>
-        public static InlandWaterHeightmapOverlay Build(
-            LandformField field,
-            float[] preCarveHeights,
-            InlandWaterFootprintPlan footprint,
-            HydrologyProfile profile,
-            HydrologyPlan plan,
-            bool[] exclusionMask,
-            float tileSizeMeters,
-            Vector2 worldOriginXZ,
-            float evaluationCellSizeMeters)
-        {
-            if (field == null || preCarveHeights == null || footprint == null || profile == null)
-                return null;
-            if (preCarveHeights.Length != field.Width * field.Height)
-                return null;
-
-            var overlay = new InlandWaterHeightmapOverlay(
-                preCarveHeights,
-                field,
-                profile,
-                plan,
-                exclusionMask,
-                profile.SeaLevelWorldY,
-                profile.SeaLevelWorldY + profile.MaxWaterSurfaceElevationAboveSeaMeters,
-                tileSizeMeters,
-                worldOriginXZ,
-                evaluationCellSizeMeters);
-            overlay.CollectSegments(footprint);
-            overlay.PrepareSegmentGeometry();
-            overlay.IndexSegments();
-            overlay._carvePlan = footprint;
-            overlay._carvedFieldWidth = field.Width;
-            overlay._carvedFieldHeight = field.Height;
-            return overlay.SegmentCount == 0 ? null : overlay;
-        }
-
-        /// <summary>
-        ///     Pads, lakes and exclusions are never overlaid: the carve yields to them, so a heightmap pass that did
-        ///     not would re-dig a pad plateau or a lake bed the rest of the pipeline believes is settled.
-        /// </summary>
-        private static bool[] BuildExclusionMask(
-            LandformField field, HydrologyPlan plan, bool[] exclusionMask)
-        {
-            var count = field.Width * field.Height;
-            var excluded = new bool[count];
-            for (var i = 0; i < count; i++)
-            {
-                if (exclusionMask != null && i < exclusionMask.Length && exclusionMask[i])
-                {
-                    excluded[i] = true;
-                    continue;
-                }
-
-                if (plan?.WaterClass == null || i >= plan.WaterClass.Length)
-                    continue;
-                var waterClass = plan.WaterClass[i];
-                if (waterClass == WorldWaterClass.Ocean || waterClass == WorldWaterClass.Lake)
-                    excluded[i] = true;
-            }
-
-            return excluded;
-        }
-
-        /// <summary>
         ///     Resolves the terrain height at one heightmap sample. Returns <paramref name="fieldWorldY" /> unchanged
         ///     when the sample is outside every river envelope or is owned by something the carve yields to.
         /// </summary>
@@ -211,43 +144,6 @@ namespace Zombera.World.CityPipeline.WorldBuilder
 
             var position = new Vector2(worldX, worldZ);
             return ResolveEnvelope(indices, position, baseline, fieldWorldY, ref inEnvelope);
-        }
-
-        /// <summary>
-        ///     The pre-carve ground at a heightmap sample, interpolated the same way
-        ///     <c>LandformFieldSampling.SampleBilinear</c> interpolates the live field.
-        /// </summary>
-        /// <remarks>
-        ///     BILINEAR, AND THAT IS THE POINT. Reading the containing planning cell's value instead made the
-        ///     bank blend into a 15 m STAIRCASE: the outer leg is <c>Lerp(baseline, crest, fall)</c>, so a
-        ///     baseline that jumps by the full cell-to-cell height difference at every cell boundary drew the
-        ///     same jump into the finished terrain - the faceted ribs that run along a carved river. The live
-        ///     field is resampled bilinearly everywhere else in the pipeline, so a baseline read any other way
-        ///     is also a second definition of the same ground.
-        /// </remarks>
-        private float SamplePreCarveBilinear(float worldX, float worldZ)
-        {
-            if (_preCarveHeights == null || _preCarveHeights.Length == 0)
-                return 0f;
-
-            var invCell = 1f / _fieldCellSize;
-            var fx = (worldX - _originXZ.x) * invCell - 0.5f;
-            var fz = (worldZ - _originXZ.y) * invCell - 0.5f;
-            var x0 = Mathf.FloorToInt(fx);
-            var z0 = Mathf.FloorToInt(fz);
-            var tx = fx - x0;
-            var tz = fz - z0;
-
-            var hx0 = Mathf.Lerp(SamplePreCarveClamped(x0, z0), SamplePreCarveClamped(x0 + 1, z0), tx);
-            var hx1 = Mathf.Lerp(SamplePreCarveClamped(x0, z0 + 1), SamplePreCarveClamped(x0 + 1, z0 + 1), tx);
-            return Mathf.Lerp(hx0, hx1, tz);
-        }
-
-        private float SamplePreCarveClamped(int x, int z)
-        {
-            x = Mathf.Clamp(x, 0, _fieldWidth - 1);
-            z = Mathf.Clamp(z, 0, _fieldHeight - 1);
-            return _preCarveHeights[z * _fieldWidth + x];
         }
 
         /// <summary>
@@ -386,6 +282,11 @@ namespace Zombera.World.CityPipeline.WorldBuilder
             var channelTarget = float.NaN;
             var lipTarget = float.NaN;
             var lipDistance = float.PositiveInfinity;
+            var channelSegment = -1;
+            var channelDistance = 0f;
+            var channelLevel = 0f;
+            var lipSegment = -1;
+            var lipLevel = 0f;
             for (var k = 0; k < count; k++)
             {
                 var segment = segments[_sampleIndices[k]];
@@ -422,10 +323,8 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                     {
                         lipDistance = _sampleDistances[k];
                         lipTarget = y;
-                        LastWinningSegmentIndex = _sampleIndices[k];
-                        LastWinningDistance = _sampleDistances[k];
-                        LastWinningLevel = Mathf.Lerp(segment.A.SurfaceWorldY, segment.B.SurfaceWorldY, t);
-                        LastWinningWasLip = true;
+                        lipSegment = _sampleIndices[k];
+                        lipLevel = Mathf.Lerp(segment.A.SurfaceWorldY, segment.B.SurfaceWorldY, t);
                     }
 
                     continue;
@@ -434,11 +333,28 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 if (float.IsNaN(channelTarget) || y < channelTarget)
                 {
                     channelTarget = y;
-                    LastWinningSegmentIndex = _sampleIndices[k];
-                    LastWinningDistance = _sampleDistances[k];
-                    LastWinningLevel = Mathf.Lerp(segment.A.SurfaceWorldY, segment.B.SurfaceWorldY, t);
-                    LastWinningWasLip = false;
+                    channelSegment = _sampleIndices[k];
+                    channelDistance = _sampleDistances[k];
+                    channelLevel = Mathf.Lerp(segment.A.SurfaceWorldY, segment.B.SurfaceWorldY, t);
                 }
+            }
+
+            // The freeboard shelf needs the candidate that actually SET the height, not whichever candidate was
+            // tested last: a channel from one segment and a lip from another are both common at a source, and
+            // reading the last writer's distance/level lifted the wrong bank by the wrong amount.
+            if (!float.IsNaN(channelTarget))
+            {
+                LastWinningSegmentIndex = channelSegment;
+                LastWinningDistance = channelDistance;
+                LastWinningLevel = channelLevel;
+                LastWinningWasLip = false;
+            }
+            else if (!float.IsNaN(lipTarget))
+            {
+                LastWinningSegmentIndex = lipSegment;
+                LastWinningDistance = lipDistance;
+                LastWinningLevel = lipLevel;
+                LastWinningWasLip = true;
             }
 
             // The channel is SET, not dug down to, for the same reason the coarse pass sets it: on ground already
@@ -458,9 +374,60 @@ namespace Zombera.World.CityPipeline.WorldBuilder
                 height = channelTarget;
             else if (!float.IsNaN(lipTarget))
                 height = lipTarget;
+            height += BankFreeboardLift(position, height);
 
             LastSegmentsTested += count;
             return height;
+        }
+
+        /// <summary>
+        ///     The bank freeboard the coarse bank seal builds and this overlay used to erase: the channel profile
+        ///     holds its edge a tenth of a metre above the water, which leaves the drawn plane standing proud of
+        ///     its own bank.
+        /// </summary>
+        /// <remarks>
+        ///     The band at and beyond the rendered edge is held AT the freeboard, exactly as
+        ///     <c>SealRiverBanks</c> raises the coarse band, and inside the edge nothing changes - so the visible
+        ///     water keeps the width the channel profile gives it. It only ever LIFTS, never digs, and never touches
+        ///     the interior bed.
+        ///     <para>
+        ///     shortcut: a flat freeboard shelf, not the profile's own rim function; fold it into
+        ///     <c>ResolveChannelHeight</c> once that method takes a freeboard argument.
+        ///     </para>
+        /// </remarks>
+        private float BankFreeboardLift(Vector2 position, float height)
+        {
+            if (_profile == null || LastWinningSegmentIndex < 0)
+                return 0f;
+
+            var segment = _segments[LastWinningSegmentIndex];
+            if (segment?.A == null || segment.B == null)
+                return 0f;
+
+            var freeboard = Mathf.Max(
+                InlandWaterFootprintPlan.ResolveBankFreeboard(segment.A, _profile),
+                InlandWaterFootprintPlan.ResolveBankFreeboard(segment.B, _profile));
+            if (freeboard <= 0f)
+                return 0f;
+
+            var t = InlandWaterFootprintPlan.ProjectOnto(segment.A, segment.B, position);
+            var half = Mathf.Lerp(
+                segment.A.TargetWetHalfWidthMeters, segment.B.TargetWetHalfWidthMeters, t);
+            var distance = LastWinningDistance;
+            // A short taper inside the edge covers the couple of metres a bend pulls the drawn edge in.
+            const float insideTaperMeters = 3f;
+            if (distance < half - insideTaperMeters ||
+                distance > half + InlandWaterFootprintPlan.RiverLipWidthMeters)
+                return 0f;
+
+            var required = LastWinningLevel + freeboard;
+            if (distance < half)
+            {
+                var weight = (distance - (half - insideTaperMeters)) / insideTaperMeters;
+                return required > height ? (required - height) * weight : 0f;
+            }
+
+            return required > height ? required - height : 0f;
         }
 
         /// <summary>

@@ -24,7 +24,7 @@ MonoBehaviour:
   textureList:
   - {fileID: 2800000, guid: eb2baf9432d9fb44dba58685ae56ddbb, type: 3}
   - {fileID: 2800000, guid: de8328d1e6d8a1e418a2f99dbb7e2b58, type: 3}
-  - {fileID: 2800000, guid: 8dbfb3bef6b1c764c8112a30313e5999, type: 3}
+  - {fileID: 2800000, guid: 79ea6cc13c1e62846b3f3be4ee352e45, type: 3}
   overlayBlend: 000000000000000000000000
   tags: []
   material: {fileID: 11400000, guid: bc94646b573bd0640bde8f8bbb625bca, type: 2}

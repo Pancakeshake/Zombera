@@ -13,6 +13,9 @@ if (-not (Test-Path function:Update-OrchCliHistorySnapshot)) {
 if (-not (Test-Path function:Start-OrchOllamaIfDown)) {
     . (Join-Path $PSScriptRoot 'OrchOllamaStart.ps1')
 }
+if (-not (Test-Path function:Update-OrchAntigravityUsage) -and [IO.File]::Exists((Join-Path $PSScriptRoot 'OrchAntigravityUsage.ps1'))) {
+    . (Join-Path $PSScriptRoot 'OrchAntigravityUsage.ps1')
+}
 
 function New-OrchServeToken {
     $bytes = New-Object byte[] 32
@@ -32,7 +35,16 @@ function New-OrchServeListener {
 
 function Update-OrchServePage {
     param([string] $Root)
-    $totals = Update-OrchUsage $Root
+    # Reuse fresh totals.json (<120s) outside test roots so 15s live passes stay fast.
+    $totals = $null
+    $isTest = (Test-Path function:Test-OrchUnderTestState) -and (Test-OrchUnderTestState $Root)
+    if (-not $isTest -and (Test-Path function:Read-OrchUsageTotals)) {
+        $totPath = Join-Path (Join-Path $Root 'usage') 'totals.json'
+        if ([IO.File]::Exists($totPath) -and ([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($totPath)).TotalSeconds -lt 120) {
+            try { $totals = Read-OrchUsageTotals $Root } catch { $totals = $null }
+        }
+    }
+    if ($null -eq $totals) { $totals = Update-OrchUsage $Root }
     $now = Get-OrchUsageNow $Root $totals 24
     $written = Write-OrchUsagePage $Root $totals $now '' 'session'
     Add-OrchUsageLog $Root ('serve page updated bytes=' + [string]$written.Bytes)
@@ -128,6 +140,10 @@ function Invoke-OrchServeRefreshOnce {
         catch { Add-OrchUsageLog $Root ('serve balance refresh error ' + $_.Exception.Message) }
     }
     Update-OrchServeClaudeEstimate -Root $Root
+    if (Test-Path function:Update-OrchAntigravityUsage) {
+        try { $null = Update-OrchAntigravityUsage -Root $Root }
+        catch { Add-OrchUsageLog $Root ('serve antigravity usage error ' + $_.Exception.Message) }
+    }
     # Tools card connection checks: bounded loopback probes, own 5-minute TTL and lock, never in GET / or the poll.
     if (Test-Path function:Update-OrchToolsHealth) {
         try { $null = Update-OrchToolsHealth -RepositoryRoot ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))) }
@@ -147,7 +163,7 @@ function Invoke-OrchServeRefreshOnce {
             }
         }
         try { $null = Collect-OrchThreadRuns $Root } catch { Add-OrchUsageLog $Root ('serve thread collect error ' + $_.Exception.Message) }
-        try { $null = Update-OrchGrandPlanThread $Root } catch { Add-OrchUsageLog $Root ('serve thread grandplan error ' + $_.Exception.Message) }
+        try { $null = Update-OrchGrandPlanThread $Root -SkipUnchanged } catch { Add-OrchUsageLog $Root ('serve thread grandplan error ' + $_.Exception.Message) }
     } finally { Exit-OrchServeActionLock $actionLock }
     try {
         $historySnapshot = Update-OrchCliHistorySnapshot -Root $Root
@@ -161,7 +177,7 @@ function Invoke-OrchServeRefreshOnce {
 }
 
 function Start-OrchServeRefreshWorker {
-    param([string] $Root)
+    param([string] $Root, [int] $IntervalSeconds = 15)
     $worker = $script:OrchServeRefreshWorker
     if ($null -ne $worker -and $null -ne $worker.Process) {
         try { if (-not $worker.Process.HasExited) { return $false } } catch { }
@@ -172,7 +188,7 @@ function Start-OrchServeRefreshWorker {
     $orch = Join-Path $PSScriptRoot 'orch.ps1'
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $exe
-    $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $orch + '" serve -RefreshOnly true -StateRoot "' + $Root + '"'
+    $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $orch + '" serve -RefreshOnly true -StateRoot "' + $Root + '" -ParentPid ' + [string]$PID + ' -LoopSeconds ' + [string]$IntervalSeconds
     $psi.WorkingDirectory = $PSScriptRoot
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
@@ -210,7 +226,7 @@ function Update-OrchServeRefreshWorker {
         }
     }
     if ($null -eq $script:OrchServeRefreshWorker -and [DateTime]::UtcNow -ge $script:OrchServeRefreshNext) {
-        $null = Start-OrchServeRefreshWorker $Root
+        $null = Start-OrchServeRefreshWorker $Root -IntervalSeconds $IntervalSeconds
         $script:OrchServeRefreshNext = [DateTime]::UtcNow.AddSeconds($IntervalSeconds)
     }
 }
@@ -224,10 +240,147 @@ function Stop-OrchServeRefreshWorker {
     try { $worker.Process.Dispose() } catch { }
 }
 
+function Start-OrchServeCodexWorker {
+    param([string] $Root)
+    $worker = $script:OrchServeCodexWorker
+    if ($null -ne $worker -and $null -ne $worker.Process) {
+        try { if (-not $worker.Process.HasExited) { return $false } } catch { }
+        try { $worker.Process.Dispose() } catch { }
+        $script:OrchServeCodexWorker = $null
+    }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = Join-Path $PSHOME 'powershell.exe'
+    $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'orch.ps1') + '" serve -CodexRefreshOnly true -StateRoot "' + $Root + '"'
+    $psi.WorkingDirectory = $PSScriptRoot; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    foreach ($key in [Environment]::GetEnvironmentVariables().Keys) { $psi.EnvironmentVariables[[string]$key] = [string][Environment]::GetEnvironmentVariable([string]$key) }
+    $proc = New-Object System.Diagnostics.Process; $proc.StartInfo = $psi; $started = Get-Date
+    try {
+        $null = $proc.Start()
+        $script:OrchServeCodexWorker = @{ Process = $proc; StartedAt = $started }
+        Add-OrchUsageLog $Root ('serve Codex worker start pid=' + [string]$proc.Id)
+        return $true
+    } catch {
+        try { $proc.Dispose() } catch { }
+        Add-OrchUsageLog $Root ('serve Codex worker start error ' + $_.Exception.Message)
+        return $false
+    }
+}
+
+function Update-OrchServeCodexWorker {
+    param([string] $Root, [int] $IntervalSeconds)
+    $worker = $script:OrchServeCodexWorker
+    if ($null -ne $worker -and $null -ne $worker.Process) {
+        $exited = $false; try { $exited = $worker.Process.HasExited } catch { $exited = $true }
+        if ($exited) {
+            $code = ''; try { $code = [string]$worker.Process.ExitCode } catch { }
+            Add-OrchUsageLog $Root ('serve Codex worker exit=' + $code)
+            try { $worker.Process.Dispose() } catch { }
+            $script:OrchServeCodexWorker = $null
+            $script:OrchServeCodexNext = [DateTime]::UtcNow.AddSeconds($IntervalSeconds)
+        }
+    }
+    if ($null -eq $script:OrchServeCodexWorker -and [DateTime]::UtcNow -ge $script:OrchServeCodexNext) {
+        $null = Start-OrchServeCodexWorker $Root
+        $script:OrchServeCodexNext = [DateTime]::UtcNow.AddSeconds($IntervalSeconds)
+    }
+}
+
+function Stop-OrchServeCodexWorker {
+    param([string] $Root)
+    $worker = $script:OrchServeCodexWorker; $script:OrchServeCodexWorker = $null
+    if ($null -eq $worker -or $null -eq $worker.Process) { return }
+    # The byte-bounded collector can finish safely after the listener closes; a later
+    # server start is gated by the collector's cross-process writer mutex.
+    try { $worker.Process.Dispose() } catch { }
+}
+
+function Start-OrchServeHighlightsWorker {
+    param([string] $Root)
+    # Test roots must stay offline; the suite calls Update-OrchHighlights directly.
+    if ((Test-Path function:Test-OrchUnderTestState) -and (Test-OrchUnderTestState $Root)) { return $false }
+    $worker = $script:OrchServeHighlightsWorker
+    if ($null -ne $worker -and $null -ne $worker.Process) {
+        try { if (-not $worker.Process.HasExited) { return $false } } catch { }
+        try { $worker.Process.Dispose() } catch { }
+        $script:OrchServeHighlightsWorker = $null
+    }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = Join-Path $PSHOME 'powershell.exe'
+    $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $PSScriptRoot 'orch.ps1') + '" serve -HighlightsRefreshOnly true -StateRoot "' + $Root + '"'
+    $psi.WorkingDirectory = $PSScriptRoot; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    foreach ($key in [Environment]::GetEnvironmentVariables().Keys) { $psi.EnvironmentVariables[[string]$key] = [string][Environment]::GetEnvironmentVariable([string]$key) }
+    $proc = New-Object System.Diagnostics.Process; $proc.StartInfo = $psi; $started = Get-Date
+    try {
+        $null = $proc.Start()
+        $script:OrchServeHighlightsWorker = @{ Process = $proc; StartedAt = $started }
+        Add-OrchUsageLog $Root ('serve highlights worker start pid=' + [string]$proc.Id)
+        return $true
+    } catch {
+        try { $proc.Dispose() } catch { }
+        Add-OrchUsageLog $Root ('serve highlights worker start error ' + $_.Exception.Message)
+        return $false
+    }
+}
+
+function Update-OrchServeHighlightsWorker {
+    param([string] $Root, [int] $IntervalSeconds)
+    $worker = $script:OrchServeHighlightsWorker
+    if ($null -ne $worker -and $null -ne $worker.Process) {
+        $exited = $false; try { $exited = $worker.Process.HasExited } catch { $exited = $true }
+        if ($exited) {
+            $code = ''; try { $code = [string]$worker.Process.ExitCode } catch { }
+            Add-OrchUsageLog $Root ('serve highlights worker exit=' + $code)
+            try { $worker.Process.Dispose() } catch { }
+            $script:OrchServeHighlightsWorker = $null
+            $script:OrchServeHighlightsNext = [DateTime]::UtcNow.AddSeconds($IntervalSeconds)
+        }
+    }
+    if ($null -eq $script:OrchServeHighlightsWorker -and [DateTime]::UtcNow -ge $script:OrchServeHighlightsNext) {
+        $null = Start-OrchServeHighlightsWorker $Root
+        $script:OrchServeHighlightsNext = [DateTime]::UtcNow.AddSeconds($IntervalSeconds)
+    }
+}
+
+function Stop-OrchServeHighlightsWorker {
+    param([string] $Root)
+    $worker = $script:OrchServeHighlightsWorker; $script:OrchServeHighlightsWorker = $null
+    if ($null -eq $worker -or $null -eq $worker.Process) { return }
+    # One bounded local call may finish after the listener closes; it only writes the
+    # same idempotent highlight record.
+    try { $worker.Process.Dispose() } catch { }
+}
+
+function Invoke-OrchServeRefreshLoop {
+    param([string] $Root, [int] $ParentPid, [int] $IntervalSeconds)
+    # Persistent worker: one dot-source per server, one pass per interval. The read caches
+    # are mtime/TTL keyed, so a pass sees the same input a fresh child would. A pass in
+    # flight finishes before the next parent check (bounded by one pass).
+    while ($null -ne (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) {
+        try { $null = Invoke-OrchServeRefreshOnce -Root $Root }
+        catch { Add-OrchUsageLog $Root ('serve refresh failed ' + $_.Exception.Message) }
+        if ($null -eq (Get-Process -Id $ParentPid -ErrorAction SilentlyContinue)) { break }
+        Start-Sleep -Seconds $IntervalSeconds
+    }
+}
+
 function Invoke-OrchServeCommand {
     param([string[]] $Tokens, [string] $Root)
     $parsed = ConvertTo-OrchArgs $Tokens
     if (@($parsed.Positionals).Count -gt 0) { Throw-Orch 3 'usage: orch serve [-Port 8790]' }
+    if ((Get-OrchOpt $parsed 'codexrefreshonly') -eq 'true') {
+        if (-not (Test-Path function:Update-OrchCodexUsage)) { . (Join-Path $PSScriptRoot 'OrchCodexUsage.ps1') }
+        $null = Update-OrchCodexUsage -Root $Root -Force
+        return (New-OrchOutput 'serve Codex refresh: complete' ([ordered]@{ refreshed = $true }))
+    }
+    if ((Get-OrchOpt $parsed 'highlightsrefreshonly') -eq 'true') {
+        if (-not (Test-Path function:Update-OrchHighlights)) { . (Join-Path $PSScriptRoot 'OrchHighlights.ps1') }
+        $highlights = Update-OrchHighlights -Root $Root
+        return (New-OrchOutput 'serve highlights refresh: complete' ([ordered]@{
+            refreshed = [bool]$highlights.ok; added = [int]$highlights.added
+            posted = [int]$highlights.posted; model = [string]$highlights.model
+            modelMs = [int]$highlights.modelMs; wallMs = [int]$highlights.wallMs
+        }))
+    }
     $port = 8790
     $raw = Get-OrchOpt $parsed 'port'
     if (-not [string]::IsNullOrWhiteSpace($raw)) {
@@ -250,6 +403,20 @@ function Invoke-OrchServeCommand {
         }
     }
     if ((Get-OrchOpt $parsed 'refreshonly') -eq 'true') {
+        $loopSeconds = 0
+        $raw = Get-OrchOpt $parsed 'loopseconds'
+        if (-not [string]::IsNullOrWhiteSpace($raw) -and (-not [int]::TryParse($raw, [ref]$loopSeconds) -or $loopSeconds -lt 1)) {
+            Throw-Orch 3 'usage: -LoopSeconds must be a positive integer'
+        }
+        $parentPid = 0
+        $raw = Get-OrchOpt $parsed 'parentpid'
+        if (-not [string]::IsNullOrWhiteSpace($raw) -and (-not [int]::TryParse($raw, [ref]$parentPid) -or $parentPid -lt 1)) {
+            Throw-Orch 3 'usage: -ParentPid must be a positive integer'
+        }
+        if ($loopSeconds -gt 0 -and $parentPid -gt 0) {
+            Invoke-OrchServeRefreshLoop -Root $Root -ParentPid $parentPid -IntervalSeconds $loopSeconds
+            return (New-OrchOutput 'serve refresh: worker stopped' ([ordered]@{ refreshed = $true; stopped = $true }))
+        }
         try {
             $written = Invoke-OrchServeRefreshOnce -Root $Root
             return (New-OrchOutput ('serve refresh: ' + [string]$written.Bytes + ' bytes') ([ordered]@{ refreshed = $true; bytes = [int]$written.Bytes; path = [string]$written.Path }))
@@ -265,6 +432,10 @@ function Invoke-OrchServeCommand {
     $script:OrchServeLastRefresh = [DateTime]::MinValue
     $script:OrchServeRefreshWorker = $null
     $script:OrchServeRefreshNext = [DateTime]::UtcNow
+    $script:OrchServeCodexWorker = $null
+    $script:OrchServeCodexNext = [DateTime]::UtcNow
+    $script:OrchServeHighlightsWorker = $null
+    $script:OrchServeHighlightsNext = [DateTime]::UtcNow
     $listener = New-OrchServeListener -Port $port
     try {
         try { $listener.Start() }
@@ -278,13 +449,24 @@ function Invoke-OrchServeCommand {
         }
         # Never build the page/snapshot before accepting requests. The last completed
         # page/snapshot is served immediately; one worker refreshes in the background.
-        $null = Start-OrchServeRefreshWorker $Root
+        $null = Start-OrchServeRefreshWorker $Root -IntervalSeconds $nowSeconds
+        $null = Start-OrchServeCodexWorker $Root
         $pending = $listener.GetContextAsync()
+        $lastView = [DateTime]::UtcNow
         while ($true) {
+            # A request completes the task, so the timeout never delays GET. After 5 idle minutes no
+            # worker may start, so sleep until a request instead of waking 10 times a second.
+            $waitMs = 1000
+            if (([DateTime]::UtcNow - $lastView).TotalMinutes -ge 5) {
+                $waitMs = [Threading.Timeout]::Infinite
+                # A persistent worker loops on its own; stop it when nobody is looking.
+                Stop-OrchServeRefreshWorker $Root
+            }
             $saw = $false
-            try { $saw = $pending.Wait(100) }
+            try { $saw = $pending.Wait($waitMs) }
             catch { break }
             if ($saw) {
+                $lastView = [DateTime]::UtcNow
                 $context = $null
                 try {
                     $context = $pending.Result
@@ -296,11 +478,18 @@ function Invoke-OrchServeCommand {
                 }
                 $pending = $listener.GetContextAsync()
             }
-            Update-OrchServeRefreshWorker -Root $Root -IntervalSeconds $nowSeconds
+            # Refreshes cost about two cores. The page polls only while its tab is visible, so no request for 5 minutes means nobody is looking.
+            if (([DateTime]::UtcNow - $lastView).TotalMinutes -lt 5) {
+                Update-OrchServeRefreshWorker -Root $Root -IntervalSeconds $nowSeconds
+                Update-OrchServeCodexWorker -Root $Root -IntervalSeconds 30
+                Update-OrchServeHighlightsWorker -Root $Root -IntervalSeconds 300
+            }
         }
     } finally {
         Add-OrchUsageLog $Root 'serve stop'
         Stop-OrchServeRefreshWorker $Root
+        Stop-OrchServeCodexWorker $Root
+        Stop-OrchServeHighlightsWorker $Root
         try { $listener.Stop() } catch { }
         try { $listener.Close() } catch { }
     }

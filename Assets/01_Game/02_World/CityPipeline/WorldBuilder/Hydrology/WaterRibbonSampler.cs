@@ -20,10 +20,18 @@ namespace Zombera.World.CityPipeline.WorldBuilder
     /// <c>multiplier = targetWetWidthMeters / radius</c> the only correct mapping.
     /// </para>
     /// </summary>
-    public sealed class WaterRibbonSampler
+    public sealed partial class WaterRibbonSampler
     {
         /// <summary>Crest's tangent handle scale (shape of the resulting curve).</summary>
         public const float TangentScale = 0.39f;
+
+        /// <summary>
+        ///     Whether a river's sampled surface is held to a non-rising profile. The CARVE's own fit and repair
+        ///     run with this off, so they measure the control polyline the bed is cut from; the render and the
+        ///     final gate run with it on, so the drawn water never climbs. Global on purpose: the repair path is
+        ///     owned by another partial and cannot take an argument.
+        /// </summary>
+        public static bool ClampRiverDownhill = true;
 
         /// <summary>Crest's base sampling spacing in metres before subdivision scaling.</summary>
         public const float BaseSpacingMeters = 16f;
@@ -93,60 +101,29 @@ namespace Zombera.World.CityPipeline.WorldBuilder
         /// Samples the ribbon Crest would render. Returns false when there are too few controls
         /// to form a ribbon.
         /// </summary>
+        /// <summary>
+        /// Samples the ribbon Crest would render. Returns false when there are too few controls
+        /// to form a ribbon.
+        /// </summary>
         public bool TrySample(
             IReadOnlyList<Vector3> controls,
             IReadOnlyList<float> controlRadiusMultipliers,
             float splineRadius,
             int subdivisions,
-            bool closed)
+            bool closed,
+            bool constrainVerticalTangents = false) =>
+            TrySampleCore(controls, controlRadiusMultipliers, splineRadius, subdivisions, closed,
+                constrainVerticalTangents, buildEdges: true);
+        private void ConstrainVerticalTangents(int hullLength)
         {
-            Count = 0;
-            ControlCount = 0;
-            SplineRadius = Mathf.Max(0.01f, splineRadius);
-            if (controls == null || controls.Count < 2)
-                return false;
-            if (closed && controls.Count < 3)
-                return false;
-
-            var controlCount = controls.Count;
-            _controlCount = controlCount;
-            EnsureControls(controlCount);
-            var lengthEstimate = CopyControls(controls, controlRadiusMultipliers, controlCount);
-
-            var pointCount = ResolveSampleCount(lengthEstimate, subdivisions);
-            EnsureSamples(pointCount);
-
-            var splinePointCount = closed ? controlCount + 1 : controlCount;
-            var hullLength = (splinePointCount - 1) * 3 + 1;
-            EnsureHull(hullLength);
-            BuildHull(controlCount, hullLength, closed);
-
-            _centers[0] = _hull[0];
-            _multipliers[0] = _controlMultipliers[0];
-            for (var i = 1; i < pointCount; i++)
+            for (var i = 0; i + 3 < hullLength; i += 3)
             {
-                var t = i / (float)(pointCount - 1);
-                _centers[i] = InterpolateCubicPosition(splinePointCount, t);
-                _multipliers[i] = InterpolateMultiplier(t, controlCount);
+                var start = _hull[i].y;
+                var end = _hull[i + 3].y;
+                _hull[i + 1].y = Mathf.Clamp(_hull[i + 1].y, Mathf.Min(start, end), Mathf.Max(start, end));
+                var tangent = _hull[i + 1].y;
+                _hull[i + 2].y = Mathf.Clamp(_hull[i + 2].y, Mathf.Min(tangent, end), Mathf.Max(tangent, end));
             }
-
-            BuildEdges(pointCount, closed);
-            // Crest fixes the closed-seam edge before resolving overlaps, then smooths both edges.
-            if (closed)
-            {
-                var midpoint = Vector3.Lerp(_right[0], _right[pointCount - 1], 0.5f);
-                _right[0] = midpoint;
-                _right[pointCount - 1] = midpoint;
-            }
-
-            ResolveOverlaps(_left, pointCount);
-            ResolveOverlaps(_right, pointCount);
-            SmoothEdges(_left, pointCount);
-            SmoothEdges(_right, pointCount);
-
-            ControlCount = controlCount;
-            Count = pointCount;
-            return true;
         }
 
         /// <summary>

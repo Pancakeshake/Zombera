@@ -1,5 +1,11 @@
 # Test-ManagersServe.ps1 - test 8: the decisions page records only typed words.
 
+
+# T19a: an orch suite refuses before any fixture write outside a lab.
+. (Join-Path $PSScriptRoot 'TestLabGuard.ps1')
+Assert-OrchLabSuite $PSScriptRoot
+. (Join-Path $PSScriptRoot '..\OrchProcessTree.ps1')
+$script:serveStateRoots = @()
 function Get-FreePort {
     $l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
     $l.Start()
@@ -61,12 +67,16 @@ function Start-DecisionsServer([pscustomobject] $Case, [int] $Port) {
         ORCH_TEST_USAGE_CLAUDE_ROOTS = (Join-Path $Case.Root 'claude')
         ORCH_TEST_USAGE_EDITOR_JOB = (Join-Path $Case.Root 'no-job.txt')
         ORCH_TEST_USAGE_HIDE_NVIDIA_SMI = '1'
+        ORCH_TEST_CHATS_SESSIONS_ROOT = (Join-Path $Case.Root 'chats-sessions')
+        ORCH_TEST_CHATS_PROJECTS_ROOT = (Join-Path $Case.Root 'chats-projects')
         ORCH_FLEET_ROOT = $Case.Fleet
     }
     foreach ($k in $vars.Keys) { $psi.EnvironmentVariables[[string]$k] = [string]$vars[$k] }
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
+    $pStarted = Get-Date
     $null = $p.Start()
+    $script:serveStateRoots = @($script:serveStateRoots) + [string]$Case.State
     $p.StandardInput.Close()
     $out = $p.StandardOutput.ReadToEndAsync()
     $err = $p.StandardError.ReadToEndAsync()
@@ -79,22 +89,42 @@ function Start-DecisionsServer([pscustomobject] $Case, [int] $Port) {
         Start-Sleep -Milliseconds 200
     }
     if (-not $ready) {
-        if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+        if (-not $p.HasExited) { $null = Stop-OrchProcessTree -RootId $p.Id -StartedAfter $pStarted }
         $errText = ''
         try { if ($err.Wait(3000)) { $errText = $err.Result } } catch { }
         throw "decisions server did not start: $errText"
     }
-    return [pscustomobject]@{ Process = $p; Port = $Port; Out = $out; Err = $err }
+    return [pscustomobject]@{ Process = $p; StartedAt = $pStarted; Port = $Port; Out = $out; Err = $err }
 }
 function Stop-DecisionsServer($Server) {
     if ($null -eq $Server) { return }
-    try { if (-not $Server.Process.HasExited) { Stop-Process -Id $Server.Process.Id -Force -ErrorAction SilentlyContinue } } catch { }
+    try { if (-not $Server.Process.HasExited) { $null = Stop-OrchProcessTree -RootId $Server.Process.Id -StartedAfter $Server.StartedAt } } catch { }
     try { $null = $Server.Process.WaitForExit(5000) } catch { }
+}
+
+function Assert-NoServeLeftover {
+    $roots = @($script:serveStateRoots)
+    $deadline = (Get-Date).AddSeconds(5)
+    $left = @()
+    do {
+        $left = @()
+        foreach ($row in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)) {
+            if ([int]$row.ProcessId -eq $PID) { continue }
+            foreach ($root in $roots) {
+                if ($root -and ([string]$row.CommandLine).IndexOf([string]$root, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                    $left += $row
+                    break
+                }
+            }
+        }
+        if ($left.Count -gt 0) { Start-Sleep -Milliseconds 200 }
+    } while ($left.Count -gt 0 -and (Get-Date) -lt $deadline)
+    Check 'no serve or refresh worker outlives the suite' ($left.Count -eq 0) (($left | ForEach-Object { [int]$_.ProcessId }) -join ',')
 }
 
 function Test-ManagerDecisions {
     $case = New-Case 'decisions'
-    $null = Invoke-Orch $case.State @('decide', 'add', 'd1', '-Question', 'May the manager answer this?', '-Actor', 'orchestrator')
+    $null = Invoke-Orch $case.State @('decide', 'add', 'd1', '-Question', 'May the manager answer this?', '-Options', 'yes;no', '-Actor', 'orchestrator')
     $port = Get-FreePort
     $server = $null
     try {
@@ -127,4 +157,5 @@ function Test-ManagerDecisions {
         $open = Invoke-Http -Port $port -Method 'GET' -Path '/api/decisions'
         Check 'the answered decision is no longer open' ($open.Status -eq 200 -and $open.Body -notmatch '"id":"d1"') $open.Body
     } finally { Stop-DecisionsServer $server }
+    Assert-NoServeLeftover
 }

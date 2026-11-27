@@ -200,6 +200,28 @@ namespace Zombera.Tests.Traffic
         }
 
         [Test]
+        public void PlayerBlock_ConcurrentTurnsKeepDistinctLandings()
+        {
+            var roads = Roads();
+            var graph = TrafficLaneGraphBuilder.Build(roads, LaneSettings(true));
+            var simulation = SpawnCars(graph, roads, 3);
+            var player = PlaceQueue(simulation, graph, 0, 100f, 2);
+            var front = simulation.Cars[0];
+            var rear = simulation.Cars[1];
+            var blocker = simulation.Cars[2];
+            var twin = graph.Lanes[graph.Lanes[0].TwinLaneId];
+            MoveToLane(blocker, twin, twin.Id, twin.Length - 90f + 0.2f);
+            blocker.IsParked = true;
+
+            Step(simulation, player, 8.2f);
+
+            Assert.That(front.IsTurningAround && rear.IsTurningAround, Is.True);
+            Assert.That(front.UTurnPlan.TwinLaneId, Is.EqualTo(rear.UTurnPlan.TwinLaneId));
+            Assert.That(Mathf.Abs(front.UTurnPlan.TwinDistanceAlong - rear.UTurnPlan.TwinDistanceAlong),
+                Is.GreaterThanOrEqualTo(7.99f));
+        }
+
+        [Test]
         public void PlayerBlock_TwinMergeHeld_IsNotNoTwinAndRetriesEachSecond()
         {
             var graph = TrafficLaneGraphBuilder.Build(Roads(), LaneSettings(true));

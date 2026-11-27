@@ -52,7 +52,9 @@ namespace Zombera.World.CityPipeline.WorldBuilder.Stages
             // both come from the stage's own builder input, so the planner never scans the scene for them.
             var cityAnchors = new InterCityHighwayAnchorSource(
                 context.CityBuilder != null ? context.CityBuilder.Layout : null,
-                context.CityBuilder != null ? context.CityBuilder.ResolveRegionSeed() : 0);
+                context.CityBuilder != null ? context.CityBuilder.ResolveRegionSeed() : 0,
+                settings, context.CityBuilder != null ? context.CityBuilder.HubRoadNetworkSettings : null,
+                context.Artifacts.Hydrology?.FootprintPlan);
             var planResult = planner.Plan(
                 context.Session,
                 cities,

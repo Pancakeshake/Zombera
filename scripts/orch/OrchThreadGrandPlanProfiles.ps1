@@ -14,6 +14,7 @@ function Get-OrchThreadProviderSessionId {
     }
     if ([string]::IsNullOrWhiteSpace($session) -and $Provider -eq 'claude') { $session = [string](Get-OrchThreadBrain $Root).claudeSession }
     if ([string]::IsNullOrWhiteSpace($session) -and $Provider -eq 'codex') { $session = [string](Get-OrchThreadBrain $Root).codexSession }
+    if ([string]::IsNullOrWhiteSpace($session) -and $Provider -eq 'antigravity') { $session = [string](Get-OrchThreadBrain $Root).antigravitySession }
     return $session
 }
 
@@ -39,7 +40,7 @@ function Add-OrchGrandPlanProfileTaskContext {
         ('checkedWorkers: ' + ($selected -join ', ')),
         ('currentlyAvailableCheckedWorkers: ' + ($availableWorkers -join ', '))
     )
-    if ([string]$Profile.id -in @('claude55-opus-high', 'gpt62-astra-high')) {
+    if ([string]$Profile.id -in @('claude55-opus-high', 'gpt62-astra-high', 'antigravity-neon-xhigh')) {
         $enabledText = if ($availableWorkers.Count -gt 0) { $availableWorkers -join ', ' } else { 'none currently available' }
         $policy += @(
             ('Coordinator mode: plan, route and review only; delegate implementation and file edits to the enabled workers: ' + $enabledText + '.'),
@@ -85,7 +86,7 @@ function Get-OrchGrandPlanAttachmentPaths {
 function Start-OrchThreadGrandPlanProfileTurn {
     param([string] $Root, [string] $Name, [string] $Text, [string] $MessageId, [string] $RequestedProfile,
         [string] $ProfileId, [string] $RoutingReason, [bool] $WorkerAuto = $true,
-        [string[]] $Workers = @('local','luna','sol','deepseek'), $Attachments = @(), [string] $PromptDraft = '')
+        [string[]] $Workers = @('local','luna','sol','deepseek','antigravity'), $Attachments = @(), [string] $PromptDraft = '')
     $profile = $null
     $profileIntent = [ordered]@{
         kind='thread-grandplan-profile'; name=$Name; messageId=$MessageId; textHash=(Get-OrchDispatchTextHash $Text)
@@ -153,8 +154,9 @@ function Start-OrchThreadGrandPlanProfileTurn {
         }
         return $sent
     }
-    if ($provider -notin @('codex', 'deepseek')) { return [pscustomobject]@{ ok=$false; id=$MessageId; status='failed'; note='chat: selected coordinator provider has no launcher'; task=$task.Path } }
+    if ($provider -notin @('codex', 'deepseek', 'antigravity')) { return [pscustomobject]@{ ok=$false; id=$MessageId; status='failed'; note='chat: selected coordinator provider has no launcher'; task=$task.Path } }
     if ($provider -eq 'codex' -and -not (Test-Path function:Invoke-OrchThreadCodex)) { . (Join-Path $PSScriptRoot 'OrchThreadsCodex.ps1') }
+    if ($provider -eq 'antigravity' -and -not (Test-Path function:Invoke-OrchThreadAgy)) { . (Join-Path $PSScriptRoot 'OrchThreadsAgy.ps1') }
     $pending = [ordered]@{
         messageId=$MessageId; name=$Name; text=$Text; taskFile=$task.Path; lab=$task.Lab; pid=0
         stdoutPath=''; stderrPath=''; startedUtc=(New-OrchThreadUtc)
@@ -165,6 +167,11 @@ function Start-OrchThreadGrandPlanProfileTurn {
     $launchAction = {
         if ($provider -eq 'codex') {
             return (Invoke-OrchThreadCodex -Root $Root -Name $Name -TaskFile $task.Path -Lab $task.Lab -MessageId $MessageId `
+                -SessionId $sessionId -Model ([string]$profile.model) -Effort ([string]$profile.effort) -ProfileId $ProfileId `
+                -Tier 'design' -Role 'orchestrator' -Attachments $paths)
+        }
+        if ($provider -eq 'antigravity') {
+            return (Invoke-OrchThreadAgy -Root $Root -Name $Name -TaskFile $task.Path -Lab $task.Lab -MessageId $MessageId `
                 -SessionId $sessionId -Model ([string]$profile.model) -Effort ([string]$profile.effort) -ProfileId $ProfileId `
                 -Tier 'design' -Role 'orchestrator' -Attachments $paths)
         }
