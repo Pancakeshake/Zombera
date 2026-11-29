@@ -20,10 +20,20 @@ namespace Zombera.World.Fire
         /// <summary>Increments on every load (or clear), so the director spawns free records once per load.</summary>
         public static int Generation => _generation;
 
+        /// <summary>Spread state decoded with the last load; default until a save with fires is loaded.</summary>
+        public static FireSpreadState Spread { get; private set; }
+
         public static void Clear()
         {
             Records.Clear();
+            Spread = default;
             _generation++;
+        }
+
+        public static void Set(IReadOnlyList<FireSaveRecord> records, FireSpreadState spread)
+        {
+            Set(records);
+            Spread = spread;
         }
 
         public static void Set(IReadOnlyList<FireSaveRecord> records)

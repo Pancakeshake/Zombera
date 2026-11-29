@@ -210,6 +210,7 @@ namespace Zombera.World.Fire
             SpawnPendingFreeRecords(nowGameHour);
 
             TickSources(delta, nowGameHour, gameHoursDelta, rain01, forceAll);
+            TickSpread(nowGameHour, rain01);
             SyncHazardSet();
             TickBurnTable(delta);
             TickZoneDamage(delta);

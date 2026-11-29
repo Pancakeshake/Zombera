@@ -50,7 +50,7 @@ namespace Zombera.World.Fire
                 return;
             }
 
-            saveData.fireState = FireSaveCodec.Encode(_records);
+            saveData.fireState = FireSaveCodec.Encode(_records, director != null ? director.SpreadState : default);
         }
 
         public void OnLoad(GameSaveData saveData)
@@ -66,8 +66,8 @@ namespace Zombera.World.Fire
 
             try
             {
-                var decoded = FireSaveCodec.Decode(saveData.fireState);
-                FireSaveCache.Set(decoded);
+                var decoded = FireSaveCodec.Decode(saveData.fireState, out var spread);
+                FireSaveCache.Set(decoded, spread);
             }
             catch (Exception exception)
             {
