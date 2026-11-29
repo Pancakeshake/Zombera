@@ -51,12 +51,14 @@ namespace Zombera.Power
                 shedCount++;
             }
 
+            double used = 0.0;
             for (int i = shedCount; i < switchedOn.Count; i++)
             {
                 switchedOn[i].State = PowerLoadState.Powered;
+                used += switchedOn[i].Watts;
             }
 
-            draft.UsedWatts = remaining;
+            draft.UsedWatts = used;
             draft.Overloaded = shedCount > 0;
         }
 

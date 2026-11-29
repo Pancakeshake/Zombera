@@ -23,10 +23,10 @@
     <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Driving\*.cs">
       <Link>Linked\Driving\%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\SkillProgressionCurve.cs">
       <Link>Linked\Skills\SkillProgressionCurve.cs</Link>
     </Compile>
-    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Random\IRandomSource.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\IRandomSource.cs">
       <Link>Linked\Random\IRandomSource.cs</Link>
     </Compile>
     <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Random\SystemRandomSource.cs">

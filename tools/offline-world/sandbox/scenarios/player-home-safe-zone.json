@@ -1,0 +1,20 @@
+{
+  "name": "player-home-safe-zone",
+  "seed": 1,
+  "days": 4,
+  "cities": ["Metropolis_1"],
+  "expectFail": false,
+  "overrides": {
+    "rules": { "playerHome": true, "homeRadiusM": 3 }
+  },
+  "events": [
+    { "atDay": 2, "kind": "forceOutbreak", "args": { "city": "Metropolis_1", "x": 9600.955, "z": 7843.785 } }
+  ],
+  "assertions": [
+    { "kind": "noZombiesNearPlayerHome", "radiusM": 3 },
+    { "kind": "invariant", "name": "noZombiesNearPlayerHome" },
+    { "kind": "invariant", "name": "population_conserved" },
+    { "kind": "eventExists", "eventKind": "turn", "city": "Metropolis_1", "beforeDay": 4 },
+    { "kind": "eventExists", "eventKind": "trigger", "city": "Metropolis_1", "beforeDay": 3 }
+  ]
+}

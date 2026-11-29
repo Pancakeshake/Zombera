@@ -12,11 +12,20 @@ namespace Zombera.Fire
     /// </summary>
     public static class FireSaveCodec
     {
-        public const byte Version = 1;
+        // v2 appends the spread state (seed int + last step long) after the records; v1 still loads.
+        public const byte Version = 2;
 
         private const int NullStringLength = -1;
 
+        // Kind + two null string lengths + XYZ + end hour + remaining seconds + phase.
+        private const int MinRecordBytes = 1 + 4 + 4 + 12 + 8 + 4 + 1;
+
         public static string Encode(IReadOnlyList<FireSaveRecord> records)
+        {
+            return Encode(records, default);
+        }
+
+        public static string Encode(IReadOnlyList<FireSaveRecord> records, in FireSpreadState spread)
         {
             using var memory = new MemoryStream();
             using var writer = new BinaryWriter(memory, Encoding.UTF8);
@@ -29,6 +38,8 @@ namespace Zombera.Fire
                 WriteRecord(writer, records[i]);
             }
 
+            writer.Write(spread.Seed);
+            writer.Write(spread.LastStep);
             writer.Flush();
             return Convert.ToBase64String(memory.ToArray());
         }
@@ -36,6 +47,13 @@ namespace Zombera.Fire
         /// <summary>Null or empty input yields an empty list. Unknown versions throw FormatException.</summary>
         public static List<FireSaveRecord> Decode(string encoded)
         {
+            return Decode(encoded, out _);
+        }
+
+        /// <summary>Also returns the spread state; v1 payloads and empty input give the default state.</summary>
+        public static List<FireSaveRecord> Decode(string encoded, out FireSpreadState spread)
+        {
+            spread = default;
             if (string.IsNullOrEmpty(encoded)) return new List<FireSaveRecord>();
 
             var payload = Convert.FromBase64String(encoded);
@@ -44,7 +62,7 @@ namespace Zombera.Fire
 
             try
             {
-                return ReadAll(reader);
+                return ReadAll(reader, out spread);
             }
             catch (EndOfStreamException error)
             {
@@ -52,21 +70,30 @@ namespace Zombera.Fire
             }
         }
 
-        private static List<FireSaveRecord> ReadAll(BinaryReader reader)
+        private static List<FireSaveRecord> ReadAll(BinaryReader reader, out FireSpreadState spread)
         {
+            spread = default;
             var version = reader.ReadByte();
-            if (version != Version)
+            if (version != 1 && version != Version)
             {
                 throw new FormatException("Unsupported fire save version " + version + ".");
             }
 
             var count = reader.ReadInt32();
             if (count < 0) throw new FormatException("Fire save record count is negative.");
+            // A corrupt count must not size the list, or one bad int asks for gigabytes.
+            if (count > RemainingBytes(reader) / MinRecordBytes) throw new FormatException("Fire save record count exceeds the payload.");
 
             var records = new List<FireSaveRecord>(count);
             for (var i = 0; i < count; i++)
             {
                 records.Add(ReadRecord(reader));
+            }
+
+            if (version >= 2)
+            {
+                spread.Seed = reader.ReadInt32();
+                spread.LastStep = reader.ReadInt64();
             }
 
             return records;
@@ -87,7 +114,7 @@ namespace Zombera.Fire
 
         private static FireSaveRecord ReadRecord(BinaryReader reader)
         {
-            return new FireSaveRecord
+            var record = new FireSaveRecord
             {
                 Kind = (FireSaveKind)reader.ReadByte(),
                 StructureId = ReadNullableString(reader),
@@ -99,6 +126,11 @@ namespace Zombera.Fire
                 RemainingSeconds = reader.ReadSingle(),
                 Phase = (FirePhase)reader.ReadByte(),
             };
+
+            // A flipped kind or phase byte would otherwise load a fire no system can tick or save again.
+            if (!Enum.IsDefined(typeof(FireSaveKind), record.Kind) || !Enum.IsDefined(typeof(FirePhase), record.Phase))
+                throw new FormatException("Fire save record has an unknown kind or phase.");
+            return record;
         }
 
         private static void WriteNullableString(BinaryWriter writer, string value)
@@ -118,11 +150,14 @@ namespace Zombera.Fire
         {
             var length = reader.ReadInt32();
             if (length < 0) return null;
+            if (length > RemainingBytes(reader)) throw new EndOfStreamException();
 
             var bytes = reader.ReadBytes(length);
             if (bytes.Length != length) throw new EndOfStreamException();
 
             return Encoding.UTF8.GetString(bytes);
         }
+
+        private static long RemainingBytes(BinaryReader reader) => reader.BaseStream.Length - reader.BaseStream.Position;
     }
 }

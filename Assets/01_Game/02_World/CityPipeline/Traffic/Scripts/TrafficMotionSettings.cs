@@ -75,6 +75,12 @@ namespace Zombera.World.Traffic
         public float JunctionExitClearanceMeters = 6f;
 
         /// <summary>
+        /// Seconds a car may wait stopped at a junction before it is recycled to break a gridlock ring.
+        /// 0 or less turns it off. Normal queues clear well inside 30 s.
+        /// </summary>
+        public float JunctionGridlockRecycleSeconds = 30f;
+
+        /// <summary>
         ///     Half-width of the corner-rounding window, metres. 0 (the default) is off and reports the raw
         ///     lane sample, exactly as before this setting existed. When positive, the reported pose is the
         ///     midpoint of the route sampled at <c>s - w</c> and <c>s + w</c>; arc-length physics, gaps,

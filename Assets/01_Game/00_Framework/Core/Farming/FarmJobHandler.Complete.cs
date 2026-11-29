@@ -149,6 +149,9 @@ namespace Zombera.Farming
                 quantity = 1;
             }
 
+            // One item is one litre, so draw exactly what is credited or rounding mints water.
+            request.Litres = quantity;
+
             // Add the items first so a refused source can be refunded; then spend the source.
             if (!_stores.TryAdd(itemId, quantity))
             {

@@ -1,0 +1,19 @@
+{
+  "name": "failing-control",
+  "seed": 1,
+  "days": 4,
+  "cities": ["Metropolis_1"],
+  "expectFail": true,
+  "overrides": {
+    "rules": { "playerHome": true }
+  },
+  "events": [
+    { "atDay": 2, "kind": "forceOutbreak", "args": { "city": "Metropolis_1", "x": 9600.955, "z": 7843.785 } }
+  ],
+  "assertions": [
+    { "kind": "noZombiesNearPlayerHome", "radiusM": 60 },
+    { "kind": "metricAtDay", "metric": "turned", "city": "Metropolis_1", "day": 3, "op": ">=", "value": 999999 },
+    { "kind": "invariant", "name": "no_such_invariant" },
+    { "kind": "eventExists", "eventKind": "turn", "city": "Metropolis_1", "beforeDay": 1 }
+  ]
+}

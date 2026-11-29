@@ -279,9 +279,43 @@ namespace Zombera.Landscaping
                 throw new ArgumentNullException(nameof(record));
             }
 
+            Adopt(record, Decode(record));
+        }
+
+        // A corrupt payload returns false and adds no entry, so one bad tile cannot abort a whole restore.
+        public bool TryLoadRecord(LandscapeTileRecord record, out string error)
+        {
+            if (record == null)
+            {
+                throw new ArgumentNullException(nameof(record));
+            }
+
+            TileDeltaStore store;
+            try
+            {
+                store = Decode(record);
+            }
+            catch (FormatException ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+
+            Adopt(record, store);
+            error = null;
+            return true;
+        }
+
+        private static TileDeltaStore Decode(LandscapeTileRecord record)
+        {
+            return TileDeltaStore.Decode(record.payload, record.tileX, record.tileZ, record.seed,
+                                         record.fingerprint);
+        }
+
+        private void Adopt(LandscapeTileRecord record, TileDeltaStore store)
+        {
             Entry entry = GetOrCreate(record.tileX, record.tileZ);
-            entry.Store = TileDeltaStore.Decode(record.payload, record.tileX, record.tileZ, record.seed,
-                                                record.fingerprint);
+            entry.Store = store;
             entry.Fingerprint = record.fingerprint;
             entry.State = entry.Store.DirtyChunkCount > 0
                 ? LandscapeTileContentState.PendingReapply

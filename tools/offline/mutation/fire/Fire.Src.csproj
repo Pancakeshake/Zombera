@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- S6 mutation target: the Unity-free fire core, LINKED (never copied). Same links as building-lab/tests-fire. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>Fire.Src</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Fire.Tests" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Fire\*.cs" Link="Linked\Fire\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Building\Data\MaterialClass.cs" Link="Linked\Building\MaterialClass.cs" />
+    <Compile Include="..\..\..\..\Assets\01_Game\02_World\Fire\FireSaveCache.cs" Link="Linked\World\FireSaveCache.cs" />
+  </ItemGroup>
+</Project>

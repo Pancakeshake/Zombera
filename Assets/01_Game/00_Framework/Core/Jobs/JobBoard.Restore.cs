@@ -11,6 +11,7 @@ namespace Zombera.Jobs
         public void Restore(JobBoardSaveData data)
         {
             ResetState();
+            NotifyHandlersRestored();
             _restoredLeaderSaveKey = string.Empty;
             if (data == null)
             {
@@ -180,6 +181,14 @@ namespace Zombera.Jobs
 
             profile.FatigueStopped = profile.Fatigue01 >= FatigueModel.StopThreshold;
             return profile;
+        }
+
+        private void NotifyHandlersRestored()
+        {
+            foreach (var handler in _handlers.Values)
+            {
+                (handler as IJobRestoreListener)?.OnBoardRestored();
+            }
         }
 
         private void ResetState()

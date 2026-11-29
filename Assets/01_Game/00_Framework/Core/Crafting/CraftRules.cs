@@ -48,7 +48,9 @@ namespace Zombera.Crafting
         MissingInputs,
         BillComplete,
         /// <summary>C6 repair: the chosen target instance is gone, moved out of reach, or absent.</summary>
-        TargetMissing
+        TargetMissing,
+        /// <summary>Repair refused: the target is already at its condition ceiling (Director default, S2).</summary>
+        TargetUndamaged
     }
 
     public static class CraftRules

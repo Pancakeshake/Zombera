@@ -1,0 +1,14 @@
+{
+  "name": "baseline-seed1",
+  "seed": 1,
+  "days": 7,
+  "expectFail": false,
+  "assertions": [
+    { "kind": "invariant", "name": "population_conserved" },
+    { "kind": "invariant", "name": "every_house_has_household" },
+    { "kind": "metricAtDay", "metric": "turned", "day": 7, "op": "==", "value": 4322 },
+    { "kind": "metricAtDay", "metric": "dead", "day": 3, "op": "==", "value": 121 },
+    { "kind": "metricAtDay", "metric": "sheltering", "day": 7, "op": "==", "value": 162 },
+    { "kind": "eventExists", "eventKind": "turn", "beforeDay": 4 }
+  ]
+}

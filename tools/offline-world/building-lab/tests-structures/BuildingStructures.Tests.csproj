@@ -32,7 +32,12 @@
     <Compile Include="..\..\..\..\Assets\Tests\EditMode\Building\Data\**\*.cs">
       <Link>Linked\Tests\Data\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="..\..\..\..\Assets\Tests\EditMode\Building\Structures\**\*.cs">
+    <!-- SoloBuildRules places its ring point through the job-side helper. -->
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Building\Jobs\ConstructionWorkPoint.cs;..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\JobVec2.cs">
+      <Link>Linked\Jobs\%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- StructureAdoptRules lives in Zombera.World; the core project links it with its tests. -->
+    <Compile Include="..\..\..\..\Assets\Tests\EditMode\Building\Structures\**\*.cs" Exclude="..\..\..\..\Assets\Tests\EditMode\Building\Structures\StructureAdoptRulesTests.cs">
       <Link>Linked\Tests\Structures\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
   </ItemGroup>

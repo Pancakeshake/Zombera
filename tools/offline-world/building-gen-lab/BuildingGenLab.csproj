@@ -14,7 +14,7 @@
     <!-- The prefab fields are assigned reflectively by the lab's placeholder pass, so the linked
          source's "never assigned" warnings do not describe this build. -->
     <NoWarn>$(NoWarn);CS0649</NoWarn>
-    <SandboxDir Condition="'$(SandboxDir)' == ''">A:\Zombera\tools\offline-world\sandbox\</SandboxDir>
+    <SandboxDir Condition="'$(SandboxDir)' == ''">$(MSBuildThisFileDirectory)..\sandbox\</SandboxDir>
     <AssetsDir Condition="'$(AssetsDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\Assets\</AssetsDir>
   </PropertyGroup>
 
@@ -97,7 +97,8 @@
   </ItemGroup>
 
   <Target Name="SliceGeneratorSources" BeforeTargets="CoreCompile">
-    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Slice-Source.ps1&quot; -AssetsDir &quot;$(AssetsDir).&quot; -OutputDir &quot;$(IntermediateOutputPath)Sliced&quot;" />
+    <!-- Full path, because a build started from Git Bash gives cmd.exe a PATH without System32. -->
+    <Exec Command="&quot;$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Slice-Source.ps1&quot; -AssetsDir &quot;$(AssetsDir).&quot; -OutputDir &quot;$(IntermediateOutputPath)Sliced&quot;" />
   </Target>
 
 </Project>

@@ -25,7 +25,7 @@ namespace Zombera.World.Riding
         ///     skipped before the footprint test, so they neither take damage nor slow the horse. This path
         ///     never calls the crash or death handlers: a trample cannot throw the rider.
         /// </summary>
-        private void TickTrample()
+        private void TickTrample(float previousX, float previousZ)
         {
             if (IsDead || _rider == null) return;
             if (!TrampleRules.CanTrample(_state.Gait, _state.Speed, _tuning)) return;
@@ -33,9 +33,13 @@ namespace Zombera.World.Riding
             var manager = UnitManager.Instance;
             if (manager == null) return;
 
-            var centre = transform.position;
+            // Query around the middle of this frame's move so the swept front half finds every body it crossed.
+            var moveX = _state.X - previousX;
+            var moveZ = _state.Z - previousZ;
+            var centre = new Vector3(previousX + (moveX * 0.5f), transform.position.y, previousZ + (moveZ * 0.5f));
             var padding = _tuning.TrampleFootprintPadding;
-            var radius = Mathf.Sqrt((_halfWidth * _halfWidth) + (_halfLength * _halfLength)) + padding;
+            var radius = Mathf.Sqrt((_halfWidth * _halfWidth) + (_halfLength * _halfLength)) + padding
+                + (0.5f * Mathf.Sqrt((moveX * moveX) + (moveZ * moveZ)));
             manager.FindNearbyUnits(centre, radius, _trampleBuffer);
 
             var now = Time.time;
@@ -51,7 +55,7 @@ namespace Zombera.World.Riding
                         IsFriendlyTrampleTarget(unit), cooling)) continue;
 
                 var position = unit.transform.position;
-                if (!TrampleRules.InFrontHalf(position.x, position.z, centre.x, centre.z,
+                if (!TrampleRules.InFrontHalfSwept(position.x, position.z, previousX, previousZ, _state.X, _state.Z,
                         _state.YawDegrees, _halfWidth, _halfLength, padding)) continue;
 
                 _trampleCooldown.Mark(key, now, _tuning.TrampleRehitSeconds);

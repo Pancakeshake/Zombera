@@ -31,10 +31,10 @@ namespace Zombera.World.Vehicles
             var driver = _driver;
             if (driver == null) return;
 
-            var centre = transform.position;
+            var centre = SweepCentre(out var halfTravel);
             var padding = _drivingTuning.VictimFootprintPadding;
             var radius = Mathf.Sqrt(
-                (_footprint.HalfWidth * _footprint.HalfWidth) + (_footprint.HalfLength * _footprint.HalfLength)) + padding;
+                (_footprint.HalfWidth * _footprint.HalfWidth) + (_footprint.HalfLength * _footprint.HalfLength)) + padding + halfTravel;
             var radiusSquared = radius * radius;
             var now = Time.time;
 
@@ -49,15 +49,7 @@ namespace Zombera.World.Vehicles
                 var deltaX = position.x - centre.x;
                 var deltaZ = position.z - centre.z;
                 if ((deltaX * deltaX) + (deltaZ * deltaZ) > radiusSquared) continue;
-                if (!VehicleFootprintQuery.Contains(
-                        position.x,
-                        position.z,
-                        centre.x,
-                        centre.z,
-                        _state.Yaw,
-                        _footprint.HalfWidth,
-                        _footprint.HalfLength,
-                        padding))
+                if (!InSweptFootprint(position, padding))
                 {
                     continue;
                 }

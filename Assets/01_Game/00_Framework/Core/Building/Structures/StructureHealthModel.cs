@@ -22,7 +22,7 @@ namespace Zombera.Building
 
         public StructureHealthModel(float hp, float maxHp, int tier)
         {
-            if (maxHp <= 0f)
+            if (float.IsNaN(maxHp) || maxHp <= 0f)
             {
                 throw new ArgumentOutOfRangeException(nameof(maxHp), maxHp, "Max HP must be positive.");
             }
@@ -132,7 +132,7 @@ namespace Zombera.Building
         /// <summary>In-place tier upgrade with an explicit new max HP.</summary>
         public void UpgradeTo(float newMaxHp, int newTier)
         {
-            if (newMaxHp <= 0f)
+            if (float.IsNaN(newMaxHp) || newMaxHp <= 0f)
             {
                 throw new ArgumentOutOfRangeException(nameof(newMaxHp), newMaxHp, "Max HP must be positive.");
             }

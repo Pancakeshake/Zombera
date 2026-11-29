@@ -86,18 +86,22 @@ namespace Zombera.Tests.Traffic
             Assert.That(car.Tangent, Is.EqualTo(rawTangent), "the accessor must not write Tangent");
             Assert.That(simulation.IsPostTurnPresentationBlending(car), Is.True);
 
-            simulation.Step(0.25f, Vector3.zero, false, Vector3.zero, 0f);
+            // Focus on the car: the lane sits 160 m from the origin, past DespawnSoftRadiusMeters, and with
+            // DesiredCount 0 the first step despawned it. Step also re-derives the raw pose from the lane
+            // kinematics (the car pulls away), so the blend target is the raw pose the step wrote.
+            simulation.Step(0.25f, finishPosition, false, Vector3.zero, 0f);
+            var rawMid = car.Position;
             simulation.GetPresentationPose(car, out var midPosition, out var midTangent);
-            var expectedMid = Vector3.Lerp(finishPosition, targetPosition, 0.5f);
+            var expectedMid = Vector3.Lerp(finishPosition, rawMid, 0.5f);
             Assert.That(Vector3.Distance(midPosition, expectedMid), Is.LessThan(1e-4f));
             Assert.That(midTangent.x, Is.GreaterThan(0.7f));
             Assert.That(midTangent.z, Is.GreaterThan(0.7f));
-            Assert.That(car.Position, Is.EqualTo(targetPosition));
+            Assert.That(car.Position, Is.EqualTo(rawMid), "the accessor must not write Position");
 
-            simulation.Step(0.25f, Vector3.zero, false, Vector3.zero, 0f);
+            simulation.Step(0.25f, finishPosition, false, Vector3.zero, 0f);
             simulation.GetPresentationPose(car, out var endPosition, out var endTangent);
-            Assert.That(Vector3.Distance(endPosition, targetPosition), Is.LessThan(1e-4f));
-            Assert.That(endTangent, Is.EqualTo(rawTangent));
+            Assert.That(Vector3.Distance(endPosition, car.Position), Is.LessThan(1e-4f));
+            Assert.That(endTangent, Is.EqualTo(car.Tangent));
             Assert.That(simulation.IsPostTurnPresentationBlending(car), Is.False);
         }
 

@@ -13,4 +13,13 @@ namespace Zombera.Jobs
 
         bool TryGetWorkPoint(in IJobWorker worker, in JobView job, out JobVec2 point, out float radius);
     }
+
+    /// <summary>
+    /// Optional for a handler that keeps per-job state keyed by job id: the board calls it when a save
+    /// restore replaces every job, because restored ids can name different work than the state remembers.
+    /// </summary>
+    public interface IJobRestoreListener
+    {
+        void OnBoardRestored();
+    }
 }

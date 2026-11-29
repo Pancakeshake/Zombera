@@ -10,10 +10,24 @@ namespace Zombera.Crafting
     {
         public long InstanceId;
         public string DefId;
+        public IReadOnlyList<string> Tags;
         public int Quantity;
         public float Condition;
         public float MaxCondition;
         public int QualityTier;
+
+        internal bool HasAnyTag(IReadOnlyList<string> wanted)
+        {
+            for (var i = 0; i < wanted.Count; i++)
+            {
+                if (ItemInstanceUtil.HasTags(Tags, wanted[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     /// <summary>

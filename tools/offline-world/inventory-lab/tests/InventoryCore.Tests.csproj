@@ -11,7 +11,7 @@
     <RootNamespace>Zombera.Tests.Inventory</RootNamespace>
     <AssemblyName>InventoryCore.Tests</AssemblyName>
     <AssetsDir Condition="'$(AssetsDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\Assets\</AssetsDir>
-    <StealthCoreDir Condition="'$(StealthCoreDir)' == ''">$(AssetsDir)01_Game\00_Framework\Core\</StealthCoreDir>
+    <StealthCoreDir Condition="'$(StealthCoreDir)' == ''">$(AssetsDir)01_Game\00_Framework\Sim\</StealthCoreDir>
   </PropertyGroup>
 
   <ItemGroup>
@@ -48,17 +48,20 @@
        compile in the Unity/offline Zombera.Tests.Inventory assembly. -->
   <ItemGroup>
     <Compile Include="$(AssetsDir)Tests\EditMode\Inventory\**\*.cs"
-             Exclude="$(AssetsDir)Tests\EditMode\Inventory\Adapters\**\*.cs;$(AssetsDir)Tests\EditMode\Inventory\Editor\**\*.cs">
+             Exclude="$(AssetsDir)Tests\EditMode\Inventory\Adapters\**\*.cs;$(AssetsDir)Tests\EditMode\Inventory\Editor\**\*.cs;$(AssetsDir)Tests\EditMode\Inventory\GarmentPairSaveTests.cs;$(AssetsDir)Tests\EditMode\Inventory\ZombieBodyIdMappingTests.cs;$(AssetsDir)Tests\EditMode\Inventory\ZombiePoolRegistryTests.cs">
       <Link>Linked\Tests\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
   </ItemGroup>
 
   <!-- Stealth's shared core types, linked READ-ONLY until they land on main. -->
   <ItemGroup>
-    <Compile Include="$(StealthCoreDir)Skills\SkillProgressionCurve.cs">
+    <Compile Include="$(StealthCoreDir)Core\SkillProgressionCurve.cs">
       <Link>Linked\Stealth\SkillProgressionCurve.cs</Link>
     </Compile>
-    <Compile Include="$(StealthCoreDir)Random\IRandomSource.cs">
+    <Compile Include="$(StealthCoreDir)Core\ContainerIds.cs">
+      <Link>Linked\Stealth\ContainerIds.cs</Link>
+    </Compile>
+    <Compile Include="$(StealthCoreDir)Core\IRandomSource.cs">
       <Link>Linked\Stealth\IRandomSource.cs</Link>
     </Compile>
   </ItemGroup>

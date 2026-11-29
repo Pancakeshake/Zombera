@@ -108,11 +108,10 @@ namespace Zombera.Crafting
                 return refund;
             }
 
-            var full = progress01 < 0.10f;
             for (var i = 0; i < entry.Items.Count; i++)
             {
                 var item = entry.Items[i];
-                var qty = full ? item.Qty : (int)Math.Floor(item.Qty * 0.5f);
+                var qty = RefundQuantity(item.Qty, progress01);
                 if (qty <= 0)
                 {
                     continue;
@@ -124,6 +123,75 @@ namespace Zombera.Crafting
             entry.Active = false;
             entry.Items.Clear();
             return refund;
+        }
+
+        /// <summary>
+        /// Refunds the held block using the same rule as <see cref="Refund"/>. On refusal, only lines
+        /// still owed stay held. The receipt lists the items that remain in the stores.
+        /// </summary>
+        public bool TryRefundInto(string billId, float progress01, ICraftStores stores, List<TakenItem> refunded)
+        {
+            refunded.Clear();
+            if (!TryGetHeld(billId, out var held))
+            {
+                return true;
+            }
+
+            for (var i = 0; i < held.Count; i++)
+            {
+                var item = held[i];
+                item.Qty = RefundQuantity(item.Qty, progress01);
+                if (item.Qty <= 0)
+                {
+                    continue;
+                }
+
+                if (stores.TryAdd(item.DefId, item.Qty, item.QualityTier))
+                {
+                    refunded.Add(item);
+                    continue;
+                }
+
+                if (TakeBack(stores, refunded))
+                {
+                    refunded.Clear();
+                }
+                else
+                {
+                    _entries[billId].Items.RemoveRange(0, i);
+                }
+                return false;
+            }
+
+            Release(billId);
+            return true;
+        }
+
+        private static int RefundQuantity(int quantity, float progress01)
+        {
+            return progress01 < 0.10f ? quantity : (int)Math.Floor(quantity * 0.5f);
+        }
+
+        // shortcut: the take-back is by def id, so it may pick a same-def stack of another quality tier; add a
+        // CanAdd seam to ICraftStores if tier swaps ever matter.
+        internal static bool TakeBack(ICraftStores stores, List<TakenItem> added,
+            List<IngredientLine> lines = null, List<TakenItem> taken = null)
+        {
+            if (added.Count == 0)
+            {
+                return true;
+            }
+
+            lines ??= new List<IngredientLine>(added.Count);
+            lines.Clear();
+            for (var i = 0; i < added.Count; i++)
+            {
+                lines.Add(new IngredientLine { DefId = added[i].DefId, Qty = added[i].Qty });
+            }
+
+            taken ??= new List<TakenItem>(added.Count);
+            taken.Clear();
+            return stores.TryTakeAll(lines, taken);
         }
 
         public List<HeldBillState> ToState()

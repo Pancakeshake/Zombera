@@ -24,41 +24,44 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="A:\Zombera\.claude\worktrees\crafting-system-9f2e10\Assets\01_Game\00_Framework\Core\Crafting\*.cs">
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Crafting\*.cs">
       <Link>Linked\Crafting\%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="A:\Zombera\.claude\worktrees\crafting-system-9f2e10\Assets\Tests\EditMode\Crafting\*.cs">
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\Tests\EditMode\Crafting\*.cs">
       <Link>Linked\Tests\%(Filename)%(Extension)</Link>
     </Compile>
-    <!-- C3 save DTO: engine-free, linked from its owning worktree (never copied). -->
-    <Compile Include="A:\Zombera\.claude\worktrees\crafting-system-9f2e10\Assets\01_Game\01_Core\Systems\SaveData\CraftingSaveData.cs">
+    <!-- C3 save DTO: engine-free, linked from this worktree (never copied). -->
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\01_Core\Systems\SaveData\CraftingSaveData.cs">
       <Link>Linked\Save\CraftingSaveData.cs</Link>
     </Compile>
     <!-- Offline-only System.Text.Json proofs (no STJ in Unity's 4.6.1 test assembly). -->
     <Compile Include="*.cs">
       <Link>OfflineTests\%(Filename)%(Extension)</Link>
     </Compile>
-    <!-- Squad Jobs core: linked READ-ONLY by absolute path, never copied. -->
-    <Compile Include="A:\Zombera\.claude\worktrees\squad-jobs-3e2d58\Assets\01_Game\00_Framework\Core\Jobs\**\*.cs">
+    <!-- Squad Jobs core: linked READ-ONLY from this worktree, never copied. -->
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Jobs\**\*.cs">
       <Link>Linked\Jobs\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <!-- Inventory core: linked READ-ONLY by absolute path, never copied. Recursive because Squad Jobs'
+    <!-- Inventory core: linked READ-ONLY from this worktree, never copied. Recursive because Squad Jobs'
          scavenge seam uses Inventory's Search/ and Containers/ types (all engine-free Core code). -->
-    <Compile Include="A:\Zombera\.claude\worktrees\inventory-storage-487385\Assets\01_Game\00_Framework\Core\Inventory\**\*.cs">
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Inventory\**\*.cs">
       <Link>Linked\Inventory\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <!-- Shared Core files: linked from their owning worktrees, never copied. -->
-    <Compile Include="A:\Zombera\.claude\worktrees\peaceful-raman-1460ce\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+    <!-- Shared Core files: linked from this worktree, never copied. -->
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Sim\Core\SkillProgressionCurve.cs">
       <Link>Linked\Characters\SkillProgressionCurve.cs</Link>
     </Compile>
-    <Compile Include="A:\Zombera\.claude\worktrees\peaceful-raman-1460ce\Assets\01_Game\00_Framework\Core\Random\IRandomSource.cs">
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Sim\Core\IRandomSource.cs">
       <Link>Linked\Random\IRandomSource.cs</Link>
     </Compile>
-    <Compile Include="A:\Zombera\.claude\worktrees\peaceful-raman-1460ce\Assets\01_Game\00_Framework\Core\Random\SystemRandomSource.cs">
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Random\SystemRandomSource.cs">
       <Link>Linked\Random\SystemRandomSource.cs</Link>
     </Compile>
-    <Compile Include="A:\Zombera\.claude\worktrees\melee-weapons-da2553\Assets\01_Game\00_Framework\Core\Skills\SkillXpCost.cs">
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Sim\Skills\SkillXpCost.cs">
       <Link>Linked\Characters\SkillXpCost.cs</Link>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Sim\Perception\PerceptionEnums.cs">
+      <Link>Linked\Perception\PerceptionEnums.cs</Link>
     </Compile>
     <!-- TargetXpFalloff is deliberately NOT linked: RepeatCraftFalloff owns the schedule. -->
   </ItemGroup>

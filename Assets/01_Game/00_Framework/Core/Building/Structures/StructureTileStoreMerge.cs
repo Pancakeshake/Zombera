@@ -69,6 +69,7 @@ namespace Zombera.Building
                 var liveTile = tiles[i];
                 if (!snapshot.TryGet(liveTile.TileX, liveTile.TileZ, out var cachedTile) || cachedTile == null)
                 {
+                    liveTile.Structures.RemoveAll(record => record == null);
                     snapshot.AddOrReplace(liveTile);
                     continue;
                 }

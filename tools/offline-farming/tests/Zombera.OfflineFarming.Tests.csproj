@@ -55,7 +55,7 @@
       <Link>Linked\Jobs\Handlers\PatrolJobHandler.cs</Link>
     </Compile>
     <!-- GuardObserverPolicy names AwarenessState; the enum alone has no other dependency. -->
-    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Perception\PerceptionEnums.cs">
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Sim\Perception\PerceptionEnums.cs">
       <Link>Linked\Perception\PerceptionEnums.cs</Link>
     </Compile>
     <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\Tests\EditMode\Farming\*.cs">
@@ -66,10 +66,10 @@
       <Link>Linked\Items\%(Filename)%(Extension)</Link>
     </Compile>
     <!-- Shared Core files: linked from this worktree, never copied. -->
-    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Sim\Core\SkillProgressionCurve.cs">
       <Link>Linked\Characters\SkillProgressionCurve.cs</Link>
     </Compile>
-    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Core\Social\SocialJson*.cs">
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\..\Assets\01_Game\00_Framework\Sim\Social\SocialJson*.cs">
       <Link>Linked\Social\%(Filename)%(Extension)</Link>
     </Compile>
   </ItemGroup>

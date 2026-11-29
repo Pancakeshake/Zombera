@@ -135,7 +135,7 @@ namespace Zombera.Crafting
                 min = 0;
             }
 
-            var span = max - min + 1;
+            var span = (long)max - min + 1;
             var draw = (int)(Draw01(random) * span);
             var value = min + draw;
             return value > max ? max : value;

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- S6 mutation target, production sources LINKED (never copied), same links as the offline lab. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>Farming.Src</AssemblyName>
+    <NoWarn>$(NoWarn);CS0169;CS0649;CS0414;CS0108;CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Farming.Tests" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Farming\*.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Farming\Livestock\*.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Needs\*.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Props\HousePropRole.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\*.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\Handlers\GuardPost.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\Handlers\GuardJobHandler.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\Handlers\PatrolRoute.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\Handlers\PatrolJobHandler.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Perception\PerceptionEnums.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\SkillProgressionCurve.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Social\SocialJson*.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

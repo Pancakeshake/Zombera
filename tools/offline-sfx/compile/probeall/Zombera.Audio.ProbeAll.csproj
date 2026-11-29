@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    v3i only: compile-check of AgentScripts\sfx\*.cs (one file per build; see Run-All.ps1).
+    SfxProbeAllSource is passed per file. Most are static classes and are compiled as-is; a run_script
+    body (top-level statements, e.g. queue-sfx-content.cs) is passed as a generated method wrapper.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>Zombera.Audio.ProbeAll</AssemblyName>
+    <RootNamespace>SfxProbeAll</RootNamespace>
+    <OutputType>Library</OutputType>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <SfxStageRoot Condition="'$(SfxStageRoot)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\artifacts\sfx\stage</SfxStageRoot>
+    <SfxBuildRoot Condition="'$(SfxBuildRoot)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\artifacts\sfx\runs\v1b\build</SfxBuildRoot>
+    <OutputPath>$(SfxBuildRoot)\probeall\</OutputPath>
+    <UnityManaged>C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine</UnityManaged>
+    <ScriptAssemblies>$(MSBuildThisFileDirectory)..\..\..\..\Library\ScriptAssemblies</ScriptAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(SfxProbeAllSource)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\runtime\Zombera.Audio.csproj" />
+    <ProjectReference Include="..\bridges\Zombera.Audio.Bridges.csproj" />
+    <ProjectReference Include="..\editor\Zombera.Editor.Audio.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="$(UnityManaged)\*.dll" />
+    <Reference Include="UnityEngine.UI"><HintPath>$(ScriptAssemblies)\UnityEngine.UI.dll</HintPath></Reference>
+    <Reference Include="Unity.InputSystem"><HintPath>$(ScriptAssemblies)\Unity.InputSystem.dll</HintPath></Reference>
+    <Reference Include="Zombera.Core"><HintPath>$(ScriptAssemblies)\Zombera.Core.dll</HintPath></Reference>
+    <Reference Include="Zombera.Sim"><HintPath>$(ScriptAssemblies)\Zombera.Sim.dll</HintPath></Reference>
+    <Reference Include="Zombera.Gameplay"><HintPath>$(ScriptAssemblies)\Zombera.Gameplay.dll</HintPath></Reference>
+    <Reference Include="Zombera.AI"><HintPath>$(ScriptAssemblies)\Zombera.AI.dll</HintPath></Reference>
+    <Reference Include="Zombera.World"><HintPath>$(ScriptAssemblies)\Zombera.World.dll</HintPath></Reference>
+    <Reference Include="Zombera.World.City"><HintPath>$(ScriptAssemblies)\Zombera.World.City.dll</HintPath></Reference>
+    <Reference Include="Zombera.Editor"><HintPath>$(ScriptAssemblies)\Zombera.Editor.dll</HintPath></Reference>
+    <Reference Include="Zombera.World.City.Editor"><HintPath>$(ScriptAssemblies)\Zombera.World.City.Editor.dll</HintPath></Reference>
+    <Reference Include="Zombera.UI"><HintPath>$(ScriptAssemblies)\Zombera.UI.dll</HintPath></Reference>
+  </ItemGroup>
+
+</Project>

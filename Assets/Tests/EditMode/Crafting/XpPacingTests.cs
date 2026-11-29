@@ -194,7 +194,15 @@ namespace Zombera.Tests.EditMode.Crafting
         private static string FindRecipesFile()
         {
             const string relative = "Assets/Resources/Zombera/Crafting/recipes.json";
-            var directory = Directory.GetCurrentDirectory();
+            // The offline build output sits inside the tree under test; a run from another folder must not
+            // pick up a different checkout's file. Unity runs from the project root, so the cwd is the fallback.
+            var found = FindUpwards(AppContext.BaseDirectory, relative) ?? FindUpwards(Directory.GetCurrentDirectory(), relative);
+            if (found == null) Assert.Fail("could not find " + relative);
+            return found;
+        }
+
+        private static string FindUpwards(string directory, string relative)
+        {
             for (var depth = 0; depth < 12 && !string.IsNullOrEmpty(directory); depth++)
             {
                 var candidate = Path.Combine(directory, relative);
@@ -202,7 +210,6 @@ namespace Zombera.Tests.EditMode.Crafting
                 directory = Path.GetDirectoryName(directory);
             }
 
-            Assert.Fail("could not find " + relative);
             return null;
         }
     }

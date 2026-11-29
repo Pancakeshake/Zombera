@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <AssemblyName>Zombera.Logic.CrowdHeading</AssemblyName>
+    <RootNamespace>Zombera.LogicTests.Traffic</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\traffic-trace\CrowdHeading.cs" Link="Linked\CrowdHeading.cs" />
+    <Compile Include="Tests\**\*.cs" />
+  </ItemGroup>
+
+</Project>

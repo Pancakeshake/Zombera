@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- S6 mutation target, production sources LINKED (never copied), same links as the offline lab. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>Crafting.Src</AssemblyName>
+    <NoWarn>$(NoWarn);CS0169;CS0649;CS0414;CS0108;CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Crafting.Tests" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Crafting\*.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\01_Core\Systems\SaveData\CraftingSaveData.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\**\*.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Inventory\**\*.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\SkillProgressionCurve.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\IRandomSource.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Random\SystemRandomSource.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Skills\SkillXpCost.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Perception\PerceptionEnums.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

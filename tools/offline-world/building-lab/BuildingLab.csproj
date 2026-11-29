@@ -11,7 +11,7 @@
     <AssemblyName>BuildingLab</AssemblyName>
     <RootNamespace>Zombera.BuildingLab</RootNamespace>
     <!-- Wanted-lab protocol: private obj/out, sandbox supplied by the command line. -->
-    <SandboxDir Condition="'$(SandboxDir)' == ''">A:\Zombera\tools\offline-world\sandbox\</SandboxDir>
+    <SandboxDir Condition="'$(SandboxDir)' == ''">$(MSBuildThisFileDirectory)..\sandbox\</SandboxDir>
     <AssetsDir Condition="'$(AssetsDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\Assets\</AssetsDir>
   </PropertyGroup>
 
@@ -27,6 +27,10 @@
     <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Building\**\*.cs">
       <Link>Linked\Building\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
+    <!-- Construction jobs use the job contract types; same file set as tests/BuildingCore.Tests. -->
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Jobs\IJobWorkHandler.cs;$(AssetsDir)01_Game\00_Framework\Core\Jobs\IJobWorker.cs;$(AssetsDir)01_Game\00_Framework\Core\Jobs\JobView.cs;$(AssetsDir)01_Game\00_Framework\Core\Jobs\JobSpec.cs;$(AssetsDir)01_Game\00_Framework\Core\Jobs\JobId.cs;$(AssetsDir)01_Game\00_Framework\Core\Jobs\JobVec2.cs;$(AssetsDir)01_Game\00_Framework\Core\Jobs\JobEnums.cs;$(AssetsDir)01_Game\00_Framework\Core\Jobs\JobColumns.cs">
+      <Link>Linked\Jobs\%(Filename)%(Extension)</Link>
+    </Compile>
   </ItemGroup>
 
   <!-- Shared sandbox renderer / clock / shims / heightfield, linked READ-ONLY (never copied). -->
@@ -37,14 +41,14 @@
     <Compile Include="$(SandboxDir)Sim\SimClock.cs">
       <Link>Linked\Sandbox\Sim\SimClock.cs</Link>
     </Compile>
-    <Compile Include="$(SandboxDir)Sim\UnityShims.cs">
-      <Link>Linked\Sandbox\Sim\UnityShims.cs</Link>
-    </Compile>
     <Compile Include="$(SandboxDir)Sim\HeightGrid.cs">
       <Link>Linked\Sandbox\Sim\HeightGrid.cs</Link>
     </Compile>
     <!-- SimClock links the product day/night clock; linked READ-ONLY, no Unity runtime. -->
-    <Compile Include="$(AssetsDir)01_Game\01_Core\Environment\DayNightClockLogic.cs">
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Sim\Clock\TimeOfDayPhase.cs">
+      <Link>Linked\Environment\TimeOfDayPhase.cs</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Sim\Clock\DayNightClockLogic.cs">
       <Link>Linked\Environment\DayNightClockLogic.cs</Link>
     </Compile>
   </ItemGroup>

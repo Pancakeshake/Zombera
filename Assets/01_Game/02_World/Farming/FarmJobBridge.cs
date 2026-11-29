@@ -393,7 +393,7 @@ namespace Zombera.World.Farming
             }
         }
 
-        private sealed class ScopedHandler : IJobWorkHandler
+        private sealed class ScopedHandler : IJobWorkHandler, IJobRestoreListener
         {
             private readonly FarmJobBridge _bridge;
             private readonly FarmJobHandler _inner;
@@ -407,6 +407,11 @@ namespace Zombera.World.Farming
             public string TypeId => _inner.TypeId;
 
             public int CompletedJobCount => _inner.CompletedJobCount;
+
+            public void OnBoardRestored()
+            {
+                _inner.OnBoardRestored();
+            }
 
             public bool CanStart(in IJobWorker worker, in JobView job)
             {

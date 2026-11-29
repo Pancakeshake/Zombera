@@ -75,6 +75,28 @@ namespace Zombera.Tests.Landscaping
             Assert.AreEqual(0, registry.TerrainResetTileCount);
         }
 
+        [Test]
+        public void CorruptRecord_IsRefused_WithoutAnEntry_AndLaterRecordsStillLoad()
+        {
+            var world = new FakeTerrainWorld();
+            var registry = new LandscapeTileRegistry(world, 7);
+            LandscapeTileRecord truncated = Record(1, 2, "fp", -1f);
+            truncated.payload = "AQ==";
+            LandscapeTileRecord notBase64 = Record(5, 6, "fp", -1f);
+            notBase64.payload = "!!not base64!!";
+
+            Assert.IsFalse(registry.TryLoadRecord(truncated, out string error));
+            StringAssert.Contains("truncated", error);
+            Assert.IsFalse(registry.TryLoadRecord(notBase64, out error));
+            Assert.IsNotNull(error);
+            Assert.IsNull(registry.GetStore(1, 2), "a corrupt record must not leave an entry behind");
+            Assert.IsNull(registry.GetStore(5, 6));
+
+            Assert.IsTrue(registry.TryLoadRecord(Record(3, 4, "fp", -1f), out error));
+            Assert.IsNull(error);
+            Assert.Greater(registry.GetStore(3, 4).DirtyChunkCount, 0);
+        }
+
         private static LandscapeTileRecord Record(int tileX, int tileZ, string fingerprint, float deltaMetres)
         {
             var store = new TileDeltaStore(tileX, tileZ, 7, fingerprint);

@@ -112,7 +112,10 @@ namespace Zombera.Inventory
             var first = plannedLine.Chunks[0];
             var stolen = EffectiveStolen(first.DefId, first.SourceStolen, line.MarkStolenFrom);
             var targetKey = new ItemStackKey(first.DefId, first.Quality, stolen);
-            if (!line.To.CanAdd(targetKey, line.Quantity))
+            var canAdd = line.To is ItemContainer container
+                ? container.CanAddCore(targetKey, line.Quantity, out _, plannedLine.Chunks.Count)
+                : line.To.CanAdd(targetKey, line.Quantity);
+            if (!canAdd)
             {
                 return ItemTransactionResult.TargetFull;
             }

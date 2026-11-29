@@ -91,6 +91,31 @@ namespace Zombera.Tests.EditMode.Crafting
             Assert.That(stores.Count("mat_scrap_metal"), Is.EqualTo(2), "no throw, no consumption");
         }
 
+        // Director default (S2 wave 2): repairing an item already at full condition is refused and uses no materials.
+        [Test]
+        public void FullConditionTargetIsRefusedAndKeepsItsCeiling()
+        {
+            var catalog = Parse(RepairRecipe);
+            var stores = new FakeItemInstanceStores();
+            var target = stores.Seed("weapon_katana", 1, 1, 0.8f, 0.8f, "blade");
+            stores.Seed("mat_scrap_metal", 2, 1, 1f, 1f, "scrap");
+            var bill = new CraftBill
+            {
+                BillId = "bill:3", RecipeId = "repair_blade", Mode = CraftBillMode.Count, Count = 1,
+                TargetInstanceId = target.Id
+            };
+            var handler = new CraftJobHandler(catalog, new BillLedger(), new RepeatCraftFalloff());
+            Assert.That(handler.CanStart(bill, 50f, new StationRegistry(), stores, null, out var reason, stores), Is.False);
+            Assert.That(reason, Is.EqualTo(CraftBlockReason.TargetUndamaged));
+
+            var progress = 0f;
+            Assert.That(handler.Tick(
+                bill, ref progress, 50f, 50f, new StationRegistry(), stores, null,
+                new FixedRandomSource(0.5f), new CraftCompletion[2], stores), Is.EqualTo(0));
+            Assert.That(stores.Count("mat_scrap_metal"), Is.EqualTo(2), "no materials are used");
+            Assert.That(target.MaxCondition, Is.EqualTo(0.8f).Within(1e-5f), "the ceiling is not lowered");
+        }
+
         [Test]
         public void TargetInstanceIdSurvivesCaptureAndLoad()
         {

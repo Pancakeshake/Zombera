@@ -11,6 +11,7 @@ namespace Zombera.Core
     {
         public SaveMetadata metadata = new();
         public ProceduralWorldSaveData proceduralWorld = new();
+        public HouseOwnershipSaveData houseOwnership = new();
     }
 
     [Serializable]

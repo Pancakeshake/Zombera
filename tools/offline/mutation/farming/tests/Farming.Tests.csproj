@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The lab's tests, linked unchanged, run against Farming.Src under VSTest for Stryker. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>Farming.Tests</AssemblyName>
+    <NoWarn>$(NoWarn);CS0169;CS0649;CS0414;CS0108;CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Farming.Src.csproj" />
+    <Compile Include="..\..\..\..\..\Assets\Tests\EditMode\Farming\*.cs" Exclude="..\..\..\..\..\Assets\Tests\EditMode\Farming\Program.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\offline-farming\items\*.cs" Link="Linked\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

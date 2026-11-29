@@ -43,35 +43,6 @@ namespace Zombera.World.Roads
         }
     }
 
-    /// <summary>Shim for JunctionKind (real definition lives in JunctionRegistry.cs).</summary>
-    public enum JunctionKind : byte
-    {
-        Corner = 0,
-        T = 1,
-        X = 2
-    }
-
-    /// <summary>Shim for the real readonly struct JunctionRecord in JunctionRegistry.cs.</summary>
-    public readonly struct JunctionRecord
-    {
-        public Vector2 PositionXZ { get; }
-        public JunctionKind Kind { get; }
-        public Vector2[] OutwardDirs { get; }
-        public float RoadWidthMeters { get; }
-
-        public JunctionRecord(
-            Vector2 positionXZ,
-            JunctionKind kind,
-            Vector2[] outwardDirs,
-            float roadWidthMeters = 0f)
-        {
-            PositionXZ = positionXZ;
-            Kind = kind;
-            OutwardDirs = outwardDirs;
-            RoadWidthMeters = roadWidthMeters;
-        }
-    }
-
     /// <summary>
     ///     Shim for the real CityPrefabRoadNetworkBuilder MonoBehaviour (22 KB plus 20 partials). Only the
     ///     cached-polyline surface consumed by TrafficNetworkSource is reproduced.

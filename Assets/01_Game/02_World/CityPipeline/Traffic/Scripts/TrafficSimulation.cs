@@ -254,7 +254,7 @@ namespace Zombera.World.Traffic
                 ReleaseReservationAfterJoin(car);
             }
 
-            RecycleCarsAtDeadEnds();
+            RecycleWedgedCars();
             ProcessDirectedFailures();
         }
 

@@ -1,0 +1,106 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>Zombera.Audio.Bridges</AssemblyName>
+    <RootNamespace>Zombera.Audio</RootNamespace>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <SfxStageRoot Condition="'$(SfxStageRoot)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\artifacts\sfx\stage</SfxStageRoot>
+    <SfxBuildRoot Condition="'$(SfxBuildRoot)' == ''">$(MSBuildThisFileDirectory)..\..\..\..\artifacts\sfx\runs\v1b\build</SfxBuildRoot>
+    <OutputPath>$(SfxBuildRoot)\bridges\</OutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(SfxStageRoot)\Assets\01_Game\00_Framework\Audio\Bridges\*.cs" />
+    <!-- v3o only: the real new Gameplay event source until the live DLL carries the type. -->
+    <Compile Include="$(SfxStageRoot)\Assets\01_Game\06_Inventory\Items\ItemPickedUpEvent.cs"
+             Condition="'$(SfxItemPickupEvent)' == 'true'" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\runtime\Zombera.Audio.csproj" />
+  </ItemGroup>
+
+  <!-- v3f only: the stealth contract lives in the worktree, not in the live Zombera.AI.dll yet. -->
+  <ItemGroup Condition="'$(SfxStealthContract)' == 'true'">
+    <ProjectReference Include="..\..\contract\Zombera.AI.StealthContract.csproj" />
+  </ItemGroup>
+
+  <!-- v3g only: the weapon contract lives in the worktree, not in the live Zombera.Gameplay.dll yet. -->
+  <ItemGroup Condition="'$(SfxWeaponContract)' == 'true'">
+    <ProjectReference Include="..\..\contract\Zombera.Gameplay.WeaponContract.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine\UnityEngine.CoreModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="UnityEngine.AudioModule">
+      <HintPath>C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine\UnityEngine.AudioModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="UnityEngine.PhysicsModule">
+      <HintPath>C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine\UnityEngine.PhysicsModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TerrainModule">
+      <HintPath>C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine\UnityEngine.TerrainModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TerrainPhysicsModule">
+      <HintPath>C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine\UnityEngine.TerrainPhysicsModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine\UnityEngine.UIModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine\UnityEngine.TextRenderingModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine\UnityEngine.InputLegacyModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Unity.InputSystem">
+      <HintPath>$(MSBuildThisFileDirectory)..\..\..\..\Library\ScriptAssemblies\Unity.InputSystem.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(MSBuildThisFileDirectory)..\..\..\..\Library\ScriptAssemblies\UnityEngine.UI.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Zombera.Core">
+      <HintPath>$(MSBuildThisFileDirectory)..\..\..\..\Library\ScriptAssemblies\Zombera.Core.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Zombera.Sim">
+      <HintPath>$(MSBuildThisFileDirectory)..\..\..\..\Library\ScriptAssemblies\Zombera.Sim.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Zombera.Gameplay">
+      <HintPath>$(MSBuildThisFileDirectory)..\..\..\..\Library\ScriptAssemblies\Zombera.Gameplay.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Zombera.AI">
+      <HintPath>$(MSBuildThisFileDirectory)..\..\..\..\Library\ScriptAssemblies\Zombera.AI.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Zombera.World">
+      <HintPath>$(MSBuildThisFileDirectory)..\..\..\..\Library\ScriptAssemblies\Zombera.World.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Zombera.World.City">
+      <HintPath>$(MSBuildThisFileDirectory)..\..\..\..\Library\ScriptAssemblies\Zombera.World.City.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

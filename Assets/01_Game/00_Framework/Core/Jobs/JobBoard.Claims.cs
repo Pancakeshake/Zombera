@@ -34,8 +34,7 @@ namespace Zombera.Jobs
             }
 
             var currentJobId = busy ? currentRecord.Id.Value : 0L;
-            var count = CollectCandidates(worker, profile, in context, busy, currentJobId);
-            var chosenSlot = ChooseCandidate(worker, count);
+            var chosenSlot = PickCandidate(worker, profile, in context, busy, currentJobId);
             if (chosenSlot < 0)
             {
                 return false;
@@ -244,7 +243,8 @@ namespace Zombera.Jobs
             var stored = profile.Effective(column);
             if (stored == 0)
             {
-                return 0;
+                // A switched-off column must never pin its worker, so it ranks below every priority.
+                return int.MaxValue;
             }
 
             return PriorityOf(record, profile, in context, column);

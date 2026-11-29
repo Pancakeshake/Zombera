@@ -156,9 +156,8 @@ namespace Zombera.Inventory
             while (remaining > 0)
             {
                 var extraChunk = Math.Min(remaining, def.MaxStack);
-                var extra = NewInstance(def.Id, extraChunk, instance.Quality, stolen);
-                extra.LoadedRounds = instance.LoadedRounds;
-                extra.Flags = instance.Flags;
+                var extra = instance.CloneWithNewId(_ids);
+                extra.Quantity = extraChunk;
                 _items.Add(extra);
                 remaining -= extraChunk;
             }

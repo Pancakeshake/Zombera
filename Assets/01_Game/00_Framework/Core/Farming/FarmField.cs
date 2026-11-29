@@ -187,7 +187,8 @@ namespace Zombera.Farming
 
         private static double ClampGrowth(double growthHours, double total)
         {
-            if (growthHours <= 0d)
+            // Negated so a NaN from a corrupt save restores as a fresh crop, not a mature one.
+            if (!(growthHours > 0d))
             {
                 return 0d;
             }

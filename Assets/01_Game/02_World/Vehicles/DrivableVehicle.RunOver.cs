@@ -42,10 +42,10 @@ namespace Zombera.World.Vehicles
             var manager = UnitManager.Instance;
             if (manager == null) return;
 
-            var centre = transform.position;
+            var centre = SweepCentre(out var halfTravel);
             var padding = _drivingTuning.VictimFootprintPadding;
             var radius = Mathf.Sqrt(
-                (_footprint.HalfWidth * _footprint.HalfWidth) + (_footprint.HalfLength * _footprint.HalfLength)) + padding;
+                (_footprint.HalfWidth * _footprint.HalfWidth) + (_footprint.HalfLength * _footprint.HalfLength)) + padding + halfTravel;
             manager.FindNearbyUnits(centre, radius, _runOverUnits);
 
             var now = Time.time;
@@ -53,7 +53,7 @@ namespace Zombera.World.Vehicles
             for (var i = 0; i < count; i++)
             {
                 var unit = _runOverUnits[i];
-                if (!IsRunOverCandidate(unit, driver, in centre, padding)) continue;
+                if (!IsRunOverCandidate(unit, driver, padding)) continue;
 
                 var key = unit.GetHashCode();
                 if (_victimCooldown.IsCooling(key, now)) continue;
@@ -64,17 +64,37 @@ namespace Zombera.World.Vehicles
             }
         }
 
-        private bool IsRunOverCandidate(Unit unit, Unit driver, in Vector3 centre, float padding)
+        private bool IsRunOverCandidate(Unit unit, Unit driver, float padding)
         {
             if (unit == null || ReferenceEquals(unit, driver)) return false;
             if (!unit.IsAlive) return false;
 
-            var position = unit.transform.position;
-            return VehicleFootprintQuery.Contains(
+            return InSweptFootprint(unit.transform.position, padding);
+        }
+
+        /// <summary>
+        /// Midpoint of this frame's move from the pre-step pose to the current one, with half the travel, so a
+        /// spatial query around it reaches every body the swept footprint can cover.
+        /// </summary>
+        private Vector3 SweepCentre(out float halfTravel)
+        {
+            var moveX = _state.X - _preStepState.X;
+            var moveZ = _state.Z - _preStepState.Z;
+            halfTravel = 0.5f * Mathf.Sqrt((moveX * moveX) + (moveZ * moveZ));
+            return new Vector3(_preStepState.X + (moveX * 0.5f), transform.position.y, _preStepState.Z + (moveZ * 0.5f));
+        }
+
+        // Tests the footprint swept over the whole frame: up to 8 fixed steps per frame can carry a fast car
+        // further than its own length, and the post-step pose alone then steps over a body.
+        private bool InSweptFootprint(Vector3 position, float padding)
+        {
+            return VehicleFootprintQuery.SweptContains(
                 position.x,
                 position.z,
-                centre.x,
-                centre.z,
+                _preStepState.X,
+                _preStepState.Z,
+                _state.X,
+                _state.Z,
                 _state.Yaw,
                 _footprint.HalfWidth,
                 _footprint.HalfLength,

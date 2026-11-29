@@ -122,6 +122,26 @@ namespace Zombera.Tests.EditMode.Farming
         }
 
         [Test]
+        public void FetchWaterDrawsOneLitrePerItemForAFractionalRequest()
+        {
+            var pump = new GeneratorFuelPump();
+            var water = new WaterNetwork(pump);
+            water.AddBarrel(7L, 200f);
+            water.AdvanceTo(10d, 1f);
+            var stores = new MemoryFarmStores();
+            var board = Board(out var worker, stores, ButcherTable(), water);
+            board.Post(FarmJobTestKit.ItemJob(
+                FarmJobTypes.FetchWater, 0L, FarmJobTuning.FetchWaterMinutes,
+                FarmJobHandler.FarmingSkillKey, new[] { "barrel", "7", "0.4" }));
+            FarmJobTestKit.Claim(board, worker);
+            worker.IsAtWorkPoint = true;
+            board.AdvanceWork(FarmJobTuning.FetchWaterMinutes, FarmJobTestKit.Roster(worker));
+
+            Assert.That(stores.Count(FarmItems.DirtyWater), Is.EqualTo(1));
+            Assert.That(water.WaterOf(7L), Is.EqualTo(39f).Within(0.001f), "one item must cost one litre");
+        }
+
+        [Test]
         public void FetchWaterDrawsCleanWaterFromATapAfterTheShutoff()
         {
             var pump = new GeneratorFuelPump();

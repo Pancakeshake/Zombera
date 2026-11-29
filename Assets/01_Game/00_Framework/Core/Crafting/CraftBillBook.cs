@@ -129,10 +129,18 @@ namespace Zombera.Crafting
                 position = station.Position;
             }
 
+            long ownerId;
+            string billId;
+            do
+            {
+                ownerId = AllocateOwnerId();
+                billId = "bill:" + ownerId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            } while (_bills.ContainsKey(billId));
+
             var bill = new CraftBill
             {
-                BillId = "bill:" + _nextOwnerId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                OwnerId = _nextOwnerId++,
+                BillId = billId,
+                OwnerId = ownerId,
                 RecipeId = recipeId,
                 StationId = stationId ?? "",
                 Mode = mode,
@@ -234,7 +242,8 @@ namespace Zombera.Crafting
 
         /// <summary>
         /// Cancels the bill's job and refunds the held inputs (100% below 10% progress, else 50%
-        /// floored per line). The board's OnInterrupted callback intentionally does not refund.
+        /// floored per line). The board's OnInterrupted callback intentionally does not refund. When the stores
+        /// refuse the refund, the bill stays open and the call returns false.
         /// </summary>
         public bool CancelBill(
             string billId,
@@ -250,20 +259,19 @@ namespace Zombera.Crafting
             }
 
             var progress = Progress01(bill);
+            if (stores == null)
+            {
+                refund.AddRange(_ledger.Refund(billId, progress));
+            }
+            else if (!_ledger.TryRefundInto(billId, progress, stores, refund))
+            {
+                return false;
+            }
+
             JobId jobId;
             if (_board != null && _jobByBill.TryGetValue(billId, out jobId))
             {
                 _board.Cancel(jobId, reason);
-            }
-
-            var held = _ledger.Refund(billId, progress);
-            for (var i = 0; i < held.Count; i++)
-            {
-                refund.Add(held[i]);
-                if (stores != null)
-                {
-                    stores.TryAdd(held[i].DefId, held[i].Qty, held[i].QualityTier);
-                }
             }
 
             bill.Closed = true;
@@ -358,10 +366,16 @@ namespace Zombera.Crafting
         /// <summary>Loads bills + ledger without posting anything; call <see cref="Rebind"/> next.</summary>
         public void LoadState(CraftBillBookState state)
         {
+            LoadState(state, 1L);
+        }
+
+        internal void LoadState(CraftBillBookState state, long nextOwnerId)
+        {
+            var priorNextOwnerId = _nextOwnerId;
             _bills.Clear();
             _billByOwnerId.Clear();
             _jobByBill.Clear();
-            _nextOwnerId = 1L;
+            NextOwnerId = nextOwnerId;
             _rebound = false;
 
             if (state != null && state.Bills != null)
@@ -376,12 +390,9 @@ namespace Zombera.Crafting
 
                     var bill = Copy(saved);
                     _bills[bill.BillId] = bill;
-                    _billByOwnerId[bill.OwnerId] = bill;
-                    if (bill.OwnerId >= _nextOwnerId)
-                    {
-                        _nextOwnerId = bill.OwnerId + 1L;
-                    }
                 }
+
+                IndexLoadedOwners(priorNextOwnerId);
             }
 
             _ledger.LoadState(state != null ? state.Ledger : null);

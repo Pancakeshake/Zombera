@@ -1,0 +1,408 @@
+{
+    "source":  "Assets/02_Shared/Proxies/HouseChunks/**/*_Plan.asset (HousePlanAsset ScriptableObject YAML, read-only)",
+    "resolution":  "HousePlanAsset._archetypeKey -\u003e HousePlanAsset._plan.storeyCount (same value HouseInstance.StoreyCount reads)",
+    "generatedBy":  "tools/offline-world/sandbox/data/Generate-ArchetypeStoreys.ps1",
+    "generatedAtUtc":  "2026-10-28T05:35:05Z",
+    "archetypeCount":  48,
+    "duplicateArchetypeKeys":  [
+
+                               ],
+    "archetypes":  {
+                       "CityCore_SkyScraper_6x4_2":  {
+                                                         "storeys":  15,
+                                                         "planAsset":  "CityCore_SkyScraper_6x4_2_Plan",
+                                                         "width":  6,
+                                                         "depth":  4,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/CityCore/6x4/CityCore_SkyScraper_6x4_2_Plan.asset"
+                                                     },
+                       "CityCore_SkyScraper_6x4_3":  {
+                                                         "storeys":  15,
+                                                         "planAsset":  "CityCore_SkyScraper_6x4_3_Plan",
+                                                         "width":  6,
+                                                         "depth":  4,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/CityCore/6x4/CityCore_SkyScraper_6x4_3_Plan.asset"
+                                                     },
+                       "CityCore_SkyScraper_6x4_4":  {
+                                                         "storeys":  15,
+                                                         "planAsset":  "CityCore_SkyScraper_6x4_4_Plan",
+                                                         "width":  6,
+                                                         "depth":  4,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/CityCore/6x4/CityCore_SkyScraper_6x4_4_Plan.asset"
+                                                     },
+                       "CityCore_SkyScraper_6x4":  {
+                                                       "storeys":  15,
+                                                       "planAsset":  "CityCore_SkyScraper_6x4_Plan",
+                                                       "width":  6,
+                                                       "depth":  4,
+                                                       "cellSize":  3,
+                                                       "source":  "Assets/02_Shared/Proxies/HouseChunks/CityCore/6x4/CityCore_SkyScraper_6x4_Plan.asset"
+                                                   },
+                       "Commercial_4x4":  {
+                                              "storeys":  1,
+                                              "planAsset":  "Commercial_4x4_Plan",
+                                              "width":  4,
+                                              "depth":  4,
+                                              "cellSize":  3,
+                                              "source":  "Assets/02_Shared/Proxies/HouseChunks/Commercial/4x4/Commercial_4x4_Plan.asset"
+                                          },
+                       "Commercial_Clothing_Store_4x4_2":  {
+                                                               "storeys":  1,
+                                                               "planAsset":  "Commercial_Clothing_Store_4x4_2_Plan",
+                                                               "width":  4,
+                                                               "depth":  4,
+                                                               "cellSize":  3,
+                                                               "source":  "Assets/02_Shared/Proxies/HouseChunks/Commercial/4x4/Commercial_Clothing_Store_4x4_2_Plan.asset"
+                                                           },
+                       "Commercial_Clothing_Store_4x4":  {
+                                                             "storeys":  1,
+                                                             "planAsset":  "Commercial_Clothing_Store_4x4_Plan",
+                                                             "width":  4,
+                                                             "depth":  4,
+                                                             "cellSize":  3,
+                                                             "source":  "Assets/02_Shared/Proxies/HouseChunks/Commercial/4x4/Commercial_Clothing_Store_4x4_Plan.asset"
+                                                         },
+                       "Commercial_Kitchen_4x4":  {
+                                                      "storeys":  1,
+                                                      "planAsset":  "Commercial_Kitchen_4x4_Plan",
+                                                      "width":  4,
+                                                      "depth":  4,
+                                                      "cellSize":  3,
+                                                      "source":  "Assets/02_Shared/Proxies/HouseChunks/Commercial/4x4/Commercial_Kitchen_4x4_Plan.asset"
+                                                  },
+                       "Commercial_Shop_4x4":  {
+                                                   "storeys":  1,
+                                                   "planAsset":  "Commercial_Shop_4x4_Plan",
+                                                   "width":  4,
+                                                   "depth":  4,
+                                                   "cellSize":  3,
+                                                   "source":  "Assets/02_Shared/Proxies/HouseChunks/Commercial/4x4/Commercial_Shop_4x4_Plan.asset"
+                                               },
+                       "Commercial_Corner_Shop_4x5_2":  {
+                                                            "storeys":  1,
+                                                            "planAsset":  "Commercial_Corner_Shop_4x5_2_Plan",
+                                                            "width":  4,
+                                                            "depth":  5,
+                                                            "cellSize":  3,
+                                                            "source":  "Assets/02_Shared/Proxies/HouseChunks/Commercial/4x5/Commercial_Corner_Shop_4x5_2_Plan.asset"
+                                                        },
+                       "Commercial_Corner_Shop_4x5":  {
+                                                          "storeys":  1,
+                                                          "planAsset":  "Commercial_Corner_Shop_4x5_Plan",
+                                                          "width":  4,
+                                                          "depth":  5,
+                                                          "cellSize":  3,
+                                                          "source":  "Assets/02_Shared/Proxies/HouseChunks/Commercial/4x5/Commercial_Corner_Shop_4x5_Plan.asset"
+                                                      },
+                       "Commercial_4x6":  {
+                                              "storeys":  1,
+                                              "planAsset":  "Commercial_4x6_Plan",
+                                              "width":  4,
+                                              "depth":  6,
+                                              "cellSize":  3,
+                                              "source":  "Assets/02_Shared/Proxies/HouseChunks/Commercial/4x6/Commercial_4x6_Plan.asset"
+                                          },
+                       "Commercial_Shop_6x4":  {
+                                                   "storeys":  1,
+                                                   "planAsset":  "Commercial_Shop_6x4_Plan",
+                                                   "width":  6,
+                                                   "depth":  4,
+                                                   "cellSize":  3,
+                                                   "source":  "Assets/02_Shared/Proxies/HouseChunks/Commercial/6x4/Commercial_Shop_6x4_Plan.asset"
+                                               },
+                       "Commercial_Kitchen_8x4":  {
+                                                      "storeys":  1,
+                                                      "planAsset":  "Commercial_Kitchen_8x4_Plan",
+                                                      "width":  8,
+                                                      "depth":  4,
+                                                      "cellSize":  3,
+                                                      "source":  "Assets/02_Shared/Proxies/HouseChunks/Commercial/8x4/Commercial_Kitchen_8x4_Plan.asset"
+                                                  },
+                       "Hospital_1_Bedroom_27x4":  {
+                                                       "storeys":  4,
+                                                       "planAsset":  "Hospital_1_Bedroom_27x4_Plan",
+                                                       "width":  27,
+                                                       "depth":  4,
+                                                       "cellSize":  3,
+                                                       "source":  "Assets/02_Shared/Proxies/HouseChunks/Hospital/27x4/Hospital_1_Bedroom_27x4_Plan.asset"
+                                                   },
+                       "Hospital_1_Bedroom_29x4":  {
+                                                       "storeys":  4,
+                                                       "planAsset":  "Hospital_1_Bedroom_29x4_Plan",
+                                                       "width":  29,
+                                                       "depth":  4,
+                                                       "cellSize":  3,
+                                                       "source":  "Assets/02_Shared/Proxies/HouseChunks/Hospital/29x4/Hospital_1_Bedroom_29x4_Plan.asset"
+                                                   },
+                       "Industrial_Shed_10x8":  {
+                                                    "storeys":  1,
+                                                    "planAsset":  "Industrial_Shed_10x8_Plan",
+                                                    "width":  10,
+                                                    "depth":  8,
+                                                    "cellSize":  3,
+                                                    "source":  "Assets/02_Shared/Proxies/HouseChunks/Industrial/10x8/Industrial_Shed_10x8_Plan.asset"
+                                                },
+                       "Industrial_Shed_5x3":  {
+                                                   "storeys":  1,
+                                                   "planAsset":  "Industrial_Shed_5x3_Plan",
+                                                   "width":  5,
+                                                   "depth":  3,
+                                                   "cellSize":  3,
+                                                   "source":  "Assets/02_Shared/Proxies/HouseChunks/Industrial/5x3/Industrial_Shed_5x3_Plan.asset"
+                                               },
+                       "Residential_1_Bedroom_3x4":  {
+                                                         "storeys":  1,
+                                                         "planAsset":  "Residential_1_Bedroom_3x4_Plan",
+                                                         "width":  3,
+                                                         "depth":  4,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/3x4/Residential_1_Bedroom_3x4_Plan.asset"
+                                                     },
+                       "Residential_1_Bedroom_4x3_2":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_4x3_2_Plan",
+                                                           "width":  4,
+                                                           "depth":  3,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/4x3/Residential_1_Bedroom_4x3_2_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_4x3_3":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_4x3_3_Plan",
+                                                           "width":  4,
+                                                           "depth":  3,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/4x3/Residential_1_Bedroom_4x3_3_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_4x3":  {
+                                                         "storeys":  1,
+                                                         "planAsset":  "Residential_1_Bedroom_4x3_Plan",
+                                                         "width":  4,
+                                                         "depth":  3,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/4x3/Residential_1_Bedroom_4x3_Plan.asset"
+                                                     },
+                       "Residential_1_Bedroom_4x4_2":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_4x4_2_Plan",
+                                                           "width":  4,
+                                                           "depth":  4,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/4x4/Residential_1_Bedroom_4x4_2_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_4x4_3":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_4x4_3_Plan",
+                                                           "width":  4,
+                                                           "depth":  4,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/4x4/Residential_1_Bedroom_4x4_3_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_4x4_4":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_4x4_4_Plan",
+                                                           "width":  4,
+                                                           "depth":  4,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/4x4/Residential_1_Bedroom_4x4_4_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_4x4_5":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_4x4_5_Plan",
+                                                           "width":  4,
+                                                           "depth":  4,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/4x4/Residential_1_Bedroom_4x4_5_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_4x4":  {
+                                                         "storeys":  1,
+                                                         "planAsset":  "Residential_1_Bedroom_4x4_Plan",
+                                                         "width":  4,
+                                                         "depth":  4,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/4x4/Residential_1_Bedroom_4x4_Plan.asset"
+                                                     },
+                       "Residential_1_Bedroom_4x6_2":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_4x6_2_Plan",
+                                                           "width":  4,
+                                                           "depth":  6,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/4x6/Residential_1_Bedroom_4x6_2_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_4x6_3":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_4x6_3_Plan",
+                                                           "width":  4,
+                                                           "depth":  6,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/4x6/Residential_1_Bedroom_4x6_3_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_4x6_4":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_4x6_4_Plan",
+                                                           "width":  4,
+                                                           "depth":  6,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/4x6/Residential_1_Bedroom_4x6_4_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_4x6":  {
+                                                         "storeys":  1,
+                                                         "planAsset":  "Residential_1_Bedroom_4x6_Plan",
+                                                         "width":  4,
+                                                         "depth":  6,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/4x6/Residential_1_Bedroom_4x6_Plan.asset"
+                                                     },
+                       "Residential_1_Bedroom_5x4_2":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_5x4_2_Plan",
+                                                           "width":  5,
+                                                           "depth":  4,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/5x4/Residential_1_Bedroom_5x4_2_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_5x4":  {
+                                                         "storeys":  1,
+                                                         "planAsset":  "Residential_1_Bedroom_5x4_Plan",
+                                                         "width":  5,
+                                                         "depth":  4,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/5x4/Residential_1_Bedroom_5x4_Plan.asset"
+                                                     },
+                       "Residential_1_Bedroom_5x5_2":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_5x5_2_Plan",
+                                                           "width":  5,
+                                                           "depth":  5,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/5x5/Residential_1_Bedroom_5x5_2_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_5x5":  {
+                                                         "storeys":  1,
+                                                         "planAsset":  "Residential_1_Bedroom_5x5_Plan",
+                                                         "width":  5,
+                                                         "depth":  5,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/5x5/Residential_1_Bedroom_5x5_Plan.asset"
+                                                     },
+                       "Residential_1_Bedroom_5x6_2":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_5x6_2_Plan",
+                                                           "width":  5,
+                                                           "depth":  6,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/5x6/Residential_1_Bedroom_5x6_2_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_5x6_3":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_5x6_3_Plan",
+                                                           "width":  5,
+                                                           "depth":  6,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/5x6/Residential_1_Bedroom_5x6_3_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_5x6_4":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_5x6_4_Plan",
+                                                           "width":  5,
+                                                           "depth":  6,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/5x6/Residential_1_Bedroom_5x6_4_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_5x6":  {
+                                                         "storeys":  1,
+                                                         "planAsset":  "Residential_1_Bedroom_5x6_Plan",
+                                                         "width":  5,
+                                                         "depth":  6,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/5x6/Residential_1_Bedroom_5x6_Plan.asset"
+                                                     },
+                       "Residential_1_Bedroom_6x3_2":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_6x3_2_Plan",
+                                                           "width":  6,
+                                                           "depth":  3,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/6x3/Residential_1_Bedroom_6x3_2_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_6x3_3":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_6x3_3_Plan",
+                                                           "width":  6,
+                                                           "depth":  3,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/6x3/Residential_1_Bedroom_6x3_3_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_6x3":  {
+                                                         "storeys":  1,
+                                                         "planAsset":  "Residential_1_Bedroom_6x3_Plan",
+                                                         "width":  6,
+                                                         "depth":  3,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/6x3/Residential_1_Bedroom_6x3_Plan.asset"
+                                                     },
+                       "Residential_1_Bedroom_6x4":  {
+                                                         "storeys":  1,
+                                                         "planAsset":  "Residential_1_Bedroom_6x4_Plan",
+                                                         "width":  6,
+                                                         "depth":  4,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/6x4/Residential_1_Bedroom_6x4_Plan.asset"
+                                                     },
+                       "Residential_1_Bedroom_6x5":  {
+                                                         "storeys":  1,
+                                                         "planAsset":  "Residential_1_Bedroom_6x5_Plan",
+                                                         "width":  6,
+                                                         "depth":  5,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/6x5/Residential_1_Bedroom_6x5_Plan.asset"
+                                                     },
+                       "Residential_1_Bedroom_6x6_2":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_6x6_2_Plan",
+                                                           "width":  6,
+                                                           "depth":  6,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/6x6/Residential_1_Bedroom_6x6_2_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_6x6_3":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_6x6_3_Plan",
+                                                           "width":  6,
+                                                           "depth":  6,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/6x6/Residential_1_Bedroom_6x6_3_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_6x6_4":  {
+                                                           "storeys":  1,
+                                                           "planAsset":  "Residential_1_Bedroom_6x6_4_Plan",
+                                                           "width":  6,
+                                                           "depth":  6,
+                                                           "cellSize":  3,
+                                                           "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/6x6/Residential_1_Bedroom_6x6_4_Plan.asset"
+                                                       },
+                       "Residential_1_Bedroom_6x6":  {
+                                                         "storeys":  1,
+                                                         "planAsset":  "Residential_1_Bedroom_6x6_Plan",
+                                                         "width":  6,
+                                                         "depth":  6,
+                                                         "cellSize":  3,
+                                                         "source":  "Assets/02_Shared/Proxies/HouseChunks/Residential/6x6/Residential_1_Bedroom_6x6_Plan.asset"
+                                                     }
+                   },
+    "seed1Coverage":  {
+                          "layout":  "artifacts/offline-world/city-layout/seed-1/buildings.json",
+                          "buildings":  4451,
+                          "distinctArchetypes":  46,
+                          "missingFromPlanData":  [
+
+                                                  ],
+                          "residentialDistinct":  30,
+                          "residentialStoreys":  {
+                                                     "1":  30
+                                                 }
+                      }
+}

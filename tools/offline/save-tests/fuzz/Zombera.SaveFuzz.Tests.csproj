@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    S4 seeded save/load fuzzer. Links the real binary save codecs (fire records, player structure
+    tiles) and round-trips 1,000 seeded random states, then feeds them truncated, bit-flipped,
+    section-stripped and old-version payloads. Never writes under Assets.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.SaveFuzz</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Fire\*.cs" Link="Linked\Fire\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Building\Data\**\*.cs" Link="Linked\Building\Data\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Building\Structures\**\*.cs" Link="Linked\Building\Structures\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Building\Jobs\ConstructionWorkPoint.cs;..\..\..\..\Assets\01_Game\00_Framework\Core\Jobs\JobVec2.cs" Link="Linked\Jobs\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Landscaping\TileDeltaStore.cs;..\..\..\..\Assets\01_Game\00_Framework\Core\Landscaping\DeltaChunk.cs;..\..\..\..\Assets\01_Game\00_Framework\Core\Landscaping\LandscapeConstants.cs" Link="Linked\Landscaping\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\02_World\Building\NavMesh\HouseWallBreachRules.cs" Link="Linked\Breach\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Population\*.cs" Exclude="..\..\..\..\Assets\01_Game\00_Framework\Sim\Population\HomeKeyMigrationRules.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Population\NpcGreetingPresentation.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Population\OutbreakSeedingPolicy.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Population\OutbreakStep*.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Population\PopulationSpawnPlacement.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Population\PopulationTickScheduler.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Population\NpcGreeting.cs" Link="Linked\Population\%(Filename)%(Extension)" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\PersonSeed.cs" Link="Linked\Population\%(Filename)%(Extension)" />
+    <Compile Include="*.cs" />
+  </ItemGroup>
+
+</Project>

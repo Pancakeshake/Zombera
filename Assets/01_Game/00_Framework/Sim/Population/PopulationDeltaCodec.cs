@@ -340,6 +340,8 @@ namespace Zombera.World.Population
 
             if (cursor < json.Length && json[cursor] == '}') cursor++;
             if (!hasId || id < 0 || id >= target.PersonCount) return cursor;
+            // A corrupt record (undefined state, NaN/Inf bits) keeps the regenerated person instead.
+            if (!IsLoadablePerson(state, riseBits, xBits, zBits)) return cursor;
             target.State[id] = state;
             target.CellId[id] = cell;
             if (hasHome) target.HomeHouseId[id] = home;
@@ -349,6 +351,11 @@ namespace Zombera.World.Population
             applied++;
             return cursor;
         }
+
+        private static bool IsLoadablePerson(int state, int riseBits, int xBits, int zBits) =>
+            state >= 0 && state < PopulationStates.Count && IsFiniteBits(riseBits) && IsFiniteBits(xBits) && IsFiniteBits(zBits);
+
+        private static bool IsFiniteBits(int bits) => (bits & 0x7F800000) != 0x7F800000;
 
         private static int ApplyHouseholds(string json, PopulationStore target)
         {

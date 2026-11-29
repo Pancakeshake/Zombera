@@ -49,6 +49,9 @@
     <Compile Include="..\..\..\Assets\01_Game\01_Core\Outbreak\OutbreakGate.Budget.cs">
       <Link>Linked\Outbreak\OutbreakGate.Budget.cs</Link>
     </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Sim\Outbreak\*.cs;..\..\..\Assets\01_Game\00_Framework\Sim\Core\*.cs">
+      <Link>Linked\Sim\%(Filename)%(Extension)</Link>
+    </Compile>
     <Compile Include="..\..\..\Assets\01_Game\01_Core\Outbreak\OutbreakGate.Progress.cs">
       <Link>Linked\Outbreak\OutbreakGate.Progress.cs</Link>
     </Compile>
@@ -57,6 +60,9 @@
     </Compile>
     <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Roads\Scripts\RoadMeshBuilder.Geometry.cs">
       <Link>Linked\Roads\RoadMeshBuilder.Geometry.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Roads\Scripts\Procedural\JunctionRecord.cs">
+      <Link>Linked\Roads\JunctionRecord.cs</Link>
     </Compile>
     <Compile Include="..\..\..\Assets\01_Game\02_World\CityPipeline\Roads\Scripts\Procedural\JunctionApproachUtility.cs">
       <Link>Linked\Roads\JunctionApproachUtility.cs</Link>
@@ -73,7 +79,8 @@
     <Compile Include="..\..\..\Assets\Tests\EditMode\Outbreak\*.cs">
       <Link>Linked\Tests\Outbreak\%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="..\..\..\Assets\Tests\EditMode\Traffic\*.cs">
+    <!-- OrganicCityBlockLayoutTests needs the city generator (Zombera.World.City), which this traffic suite does not link. -->
+    <Compile Include="..\..\..\Assets\Tests\EditMode\Traffic\*.cs" Exclude="..\..\..\Assets\Tests\EditMode\Traffic\OrganicCityBlockLayoutTests.cs">
       <Link>Linked\Tests\Traffic\%(Filename)%(Extension)</Link>
     </Compile>
   </ItemGroup>

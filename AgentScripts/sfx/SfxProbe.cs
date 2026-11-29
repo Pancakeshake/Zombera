@@ -108,7 +108,7 @@ public static class SfxProbe
     {
         var cues = new List<SfxCue>();
         if (library == null) return cues;
-        var seen = new HashSet<int>();
+        var seen = new HashSet<EntityId>();
         var so = new SerializedObject(library);
         var property = so.GetIterator();
         var enterChildren = true;
@@ -117,7 +117,7 @@ public static class SfxProbe
             enterChildren = false;
             if (property.propertyType != SerializedPropertyType.ObjectReference) continue;
             if (!(property.objectReferenceValue is SfxCue cue)) continue;
-            if (seen.Add(cue.GetInstanceID())) cues.Add(cue);
+            if (seen.Add(cue.GetEntityId())) cues.Add(cue);
         }
 
         return cues;

@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Unity compiles the fire core as C# 9, so newer syntax fails here too. -->
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.Tests.Fire</RootNamespace>
+    <AssemblyName>BuildingFire.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <!-- The Unity-free fire core plus the Unity-free save cache, linked read-only (never copied). -->
+  <ItemGroup>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Fire\*.cs">
+      <Link>Linked\Fire\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Building\Data\MaterialClass.cs">
+      <Link>Linked\Building\MaterialClass.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\02_World\Fire\FireSaveCache.cs">
+      <Link>Linked\World\FireSaveCache.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- The same EditMode tests that Unity runs, linked unchanged, plus lab-only invariants. -->
+  <ItemGroup>
+    <Compile Include="..\..\..\..\Assets\Tests\EditMode\Fire\Core\*.cs">
+      <Link>Linked\Tests\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="Invariants\*.cs" />
+  </ItemGroup>
+
+</Project>

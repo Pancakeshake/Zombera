@@ -1,0 +1,19 @@
+{
+  "name": "forced-origin-metropolis",
+  "seed": 1,
+  "days": 4,
+  "cities": ["Metropolis_1"],
+  "expectFail": false,
+  "overrides": {
+    "forceDay": 2,
+    "outbreakOrigin": { "city": "Metropolis_1", "x": 10266.0, "z": 8435.0 },
+    "rules": { "turning": true }
+  },
+  "assertions": [
+    { "kind": "metricAtDay", "metric": "turned", "city": "Metropolis_1", "day": 3, "op": ">=", "value": 100 },
+    { "kind": "metricAtDay", "metric": "infected", "city": "Metropolis_1", "day": 2, "op": ">=", "value": 1 },
+    { "kind": "eventExists", "eventKind": "turn", "city": "Metropolis_1", "beforeDay": 4 },
+    { "kind": "eventExists", "eventKind": "trigger", "city": "Metropolis_1", "beforeDay": 3 },
+    { "kind": "invariant", "name": "population_conserved" }
+  ]
+}

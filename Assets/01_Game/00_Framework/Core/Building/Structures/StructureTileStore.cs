@@ -137,6 +137,19 @@ namespace Zombera.Building
                 throw new ArgumentNullException(nameof(data));
             }
 
+            try
+            {
+                return ReadStore(data, expectedWorldSeed);
+            }
+            catch (Exception exception) when (exception is EndOfStreamException or FormatException or InvalidOperationException)
+            {
+                // Truncated, bit-flipped or duplicate-tile payloads surface as the one corrupt-save type.
+                throw new InvalidDataException("Structure tile store is corrupt: " + exception.Message, exception);
+            }
+        }
+
+        private static StructureTileStore ReadStore(byte[] data, int? expectedWorldSeed)
+        {
             using (var stream = new MemoryStream(data, false))
             {
                 using (var reader = new BinaryReader(stream, Encoding.UTF8, true))

@@ -18,10 +18,12 @@ namespace Zombera.Building
             writer.Write(tile.WorldSeed);
             writer.Write(tile.FormatVersion);
 
-            writer.Write(tile.Structures.Count);
+            // Ghosts are unbuilt placements (nothing reserved) and are never persisted;
+            // ReadStructure rejects their state byte, so one would make the whole store unreadable.
+            writer.Write(CountPersisted(tile.Structures));
             for (var i = 0; i < tile.Structures.Count; i++)
             {
-                WriteStructure(writer, tile.Structures[i]);
+                if (!IsGhost(tile.Structures[i])) WriteStructure(writer, tile.Structures[i]);
             }
 
             writer.Write(tile.Fortifications.Count);
@@ -71,6 +73,19 @@ namespace Zombera.Building
             }
 
             return list;
+        }
+
+        private static bool IsGhost(StructureRecord record) => record != null && record.State == StructureState.Ghost;
+
+        private static int CountPersisted(List<StructureRecord> structures)
+        {
+            var count = 0;
+            for (var i = 0; i < structures.Count; i++)
+            {
+                if (!IsGhost(structures[i])) count++;
+            }
+
+            return count;
         }
 
         private static void WriteStructure(BinaryWriter writer, StructureRecord record)
@@ -131,7 +146,7 @@ namespace Zombera.Building
             }
 
             var progress = reader.ReadSingle();
-            if (progress < 0f || progress > 1f)
+            if (!(progress >= 0f && progress <= 1f)) // also rejects NaN
             {
                 throw new InvalidDataException(context + " has progress " + progress + "; expected 0..1.");
             }

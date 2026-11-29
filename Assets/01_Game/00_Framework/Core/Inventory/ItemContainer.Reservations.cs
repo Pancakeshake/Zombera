@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
 
+#if UNITY_EDITOR
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Zombera.Tests.Inventory")]
+#endif
+
 namespace Zombera.Inventory
 {
     public sealed partial class ItemContainer
@@ -21,13 +25,7 @@ namespace Zombera.Inventory
             out long reservationId)
         {
             reservationId = 0L;
-            if (qty <= 0 || !FindReservable(key, instanceId, out var item))
-            {
-                return false;
-            }
-
-            var available = item.Quantity - ReservedTotal(item.InstanceId);
-            if (available < qty)
+            if (qty <= 0 || !FindReservable(key, instanceId, qty, out var item))
             {
                 return false;
             }
@@ -92,13 +90,31 @@ namespace Zombera.Inventory
 
         private long AllocateReservationId()
         {
-            var id = _nextReservationId;
             if (_nextReservationId < long.MaxValue)
             {
-                _nextReservationId++;
+                return _nextReservationId++;
+            }
+
+            var id = long.MaxValue;
+            while (ReservationIdInUse(id))
+            {
+                id--;
             }
 
             return id;
+        }
+
+        private bool ReservationIdInUse(long id)
+        {
+            for (var i = 0; i < _reservations.Count; i++)
+            {
+                if (_reservations[i].Id == id)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void CollectReserveOrder(string defId, List<int> order)
@@ -201,7 +217,7 @@ namespace Zombera.Inventory
             return visible < 0 ? 0 : visible;
         }
 
-        private bool FindReservable(in ItemStackKey key, long instanceId, out ItemInstance item)
+        private bool FindReservable(in ItemStackKey key, long instanceId, int qty, out ItemInstance item)
         {
             if (instanceId != 0L)
             {
@@ -210,14 +226,16 @@ namespace Zombera.Inventory
                     return false;
                 }
 
-                return string.IsNullOrEmpty(key.DefId) || Matches(item, key);
+                return (string.IsNullOrEmpty(key.DefId) || Matches(item, key)) &&
+                    item.Quantity - ReservedTotal(instanceId) >= qty;
             }
 
             for (var i = 0; i < _items.Count; i++)
             {
-                if (Matches(_items[i], key))
+                var candidate = _items[i];
+                if (Matches(candidate, key) && candidate.Quantity - ReservedTotal(candidate.InstanceId) >= qty)
                 {
-                    item = _items[i];
+                    item = candidate;
                     return true;
                 }
             }

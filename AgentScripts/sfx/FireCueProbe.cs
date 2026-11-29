@@ -42,10 +42,11 @@ public static class FireCueProbe
         set => SessionState.SetInt(KeyPrefix + "handle", value);
     }
 
-    private static int _voiceId
+    // Unity 6.6 made GetInstanceID an error; an EntityId round-trips through SessionState as text.
+    private static string _voiceId
     {
-        get => SessionState.GetInt(KeyPrefix + "voice", 0);
-        set => SessionState.SetInt(KeyPrefix + "voice", value);
+        get => SessionState.GetString(KeyPrefix + "voice", string.Empty);
+        set => SessionState.SetString(KeyPrefix + "voice", value);
     }
 
     private static string _tempName
@@ -121,7 +122,7 @@ public static class FireCueProbe
         var voiceVolumeAfterSet = voice.volume;
 
         _handle = handle;
-        _voiceId = voice.GetInstanceID();
+        _voiceId = voice.GetEntityId().ToString();
         _tempName = tempName;
         _cueId = cueId;
         return "PASS cue=" + cueId + " handle=" + handle + " clip=" + ClipName(voice.clip) +
@@ -153,7 +154,7 @@ public static class FireCueProbe
         if (temp != null) UnityEngine.Object.Destroy(temp);
 
         _handle = 0;
-        _voiceId = 0;
+        _voiceId = string.Empty;
         _tempName = string.Empty;
         _cueId = string.Empty;
         return "PASS cue=" + cueId + " handle=" + handle + " voiceReleased=" + (!playing) +
@@ -257,13 +258,13 @@ public static class FireCueProbe
         return best;
     }
 
-    private static AudioSource FindVoiceById(int id)
+    private static AudioSource FindVoiceById(string id)
     {
         var service = SfxService.Instance;
-        if (service == null || id == 0) return null;
+        if (service == null || string.IsNullOrEmpty(id)) return null;
         foreach (var source in service.GetComponentsInChildren<AudioSource>(true))
         {
-            if (source.GetInstanceID() == id) return source;
+            if (source.GetEntityId().ToString() == id) return source;
         }
 
         return null;

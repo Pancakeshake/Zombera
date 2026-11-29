@@ -196,6 +196,16 @@ namespace Zombera.Tests.Building
         }
 
         [Test]
+        public void TruncatedStoreIsRejectedAsInvalidData()
+        {
+            var bytes = CreateMultiTileStore(1).Serialize();
+            var truncated = new byte[bytes.Length - 3];
+            Array.Copy(bytes, truncated, truncated.Length);
+
+            Assert.Throws<InvalidDataException>(() => StructureTileStore.Deserialize(truncated));
+        }
+
+        [Test]
         public void NullDataThrows()
         {
             Assert.Throws<ArgumentNullException>(() => StructureTileStore.Deserialize(null));

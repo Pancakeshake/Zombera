@@ -25,18 +25,24 @@
     <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Inventory\**\*.cs">
       <Link>Linked\Inventory\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Skills\**\*.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Skills\**\*.cs">
       <Link>Linked\Skills\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
     <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Random\**\*.cs">
       <Link>Linked\Random\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\SkillProgressionCurve.cs">
+      <Link>Linked\Skills\SkillProgressionCurve.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\IRandomSource.cs">
+      <Link>Linked\Random\IRandomSource.cs</Link>
+    </Compile>
     <!-- GuardObserverPolicy's awareness mapping uses the Unity-free perception enum. -->
-    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Perception\PerceptionEnums.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Perception\PerceptionEnums.cs">
       <Link>Linked\Perception\PerceptionEnums.cs</Link>
     </Compile>
     <!-- SkillXpScales reads the shared person stat keys; the table is Unity-free. -->
-    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Population\PersonStatKeys.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Population\PersonStatKeys.cs">
       <Link>Linked\Population\PersonStatKeys.cs</Link>
     </Compile>
     <!-- The pure skill-key map lives beside SquadWorkerFacts; the enum and catalog are Unity-free. -->
@@ -48,17 +54,17 @@
       <Link>Linked\Work\SquadCaptureLedger.cs</Link>
     </Compile>
     <!-- The roster enlistment + restore-order rules used by the Unity hosts; both are Unity-free. -->
-    <Compile Include="..\..\..\..\Assets\01_Game\03_Characters\Squad\SquadEnlistmentPolicy.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Squad\SquadEnlistmentPolicy.cs">
       <Link>Linked\Squad\SquadEnlistmentPolicy.cs</Link>
     </Compile>
-    <Compile Include="..\..\..\..\Assets\01_Game\03_Characters\Squad\SquadRestoreCandidatePolicy.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Squad\SquadRestoreCandidatePolicy.cs">
       <Link>Linked\Squad\SquadRestoreCandidatePolicy.cs</Link>
     </Compile>
-    <Compile Include="..\..\..\..\Assets\01_Game\03_Characters\Squad\SquadRestoreIdClaims.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Squad\SquadRestoreIdClaims.cs">
       <Link>Linked\Squad\SquadRestoreIdClaims.cs</Link>
     </Compile>
     <!-- Body kind + survivor look codec; both are Unity-free so the offline suite asserts them directly. -->
-    <Compile Include="..\..\..\..\Assets\01_Game\03_Characters\Squad\SquadBodyKind.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Squad\SquadBodyKind.cs">
       <Link>Linked\Squad\SquadBodyKind.cs</Link>
     </Compile>
     <Compile Include="..\..\..\..\Assets\01_Game\03_Characters\Appearance\SurvivorLook.cs">

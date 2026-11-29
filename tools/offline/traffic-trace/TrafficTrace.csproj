@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <UnityCoreModule Condition="'$(UnityCoreModule)' == ''">C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine\UnityEngine.CoreModule.dll</UnityCoreModule>
+    <CityPipeline>../../../Assets/01_Game/02_World/CityPipeline</CityPipeline>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(UnityCoreModule)" />
+    <Compile Include="$(CityPipeline)/Traffic/Scripts/*.cs"
+             Exclude="$(CityPipeline)/Traffic/Scripts/TrafficNetworkSource.cs;$(CityPipeline)/Traffic/Scripts/GameplayRoadPolylineConverter.cs" />
+    <Compile Include="$(CityPipeline)/Roads/Scripts/RoadTypes.cs" />
+    <Compile Include="$(CityPipeline)/Roads/Scripts/RoadMeshBuilder.Geometry.cs" />
+    <Compile Include="$(CityPipeline)/Roads/Scripts/Procedural/JunctionApproachUtility*.cs" />
+    <Compile Include="$(CityPipeline)/Roads/Scripts/Procedural/JunctionRegistry*.cs;$(CityPipeline)/Roads/Scripts/Procedural/JunctionRecord.cs" />
+    <Compile Include="$(CityPipeline)/Roads/Scripts/HighwayCityJoinBuilder*.cs" />
+    <Compile Include="$(CityPipeline)/Roads/Scripts/RoadKit/RoadKitPrefabs.cs" />
+    <Compile Include="$(CityPipeline)/Roads/Scripts/RoadJunctionGeometry.cs" />
+    <Compile Include="$(CityPipeline)/Roads/Scripts/RoadJunctionPlan.cs" />
+    <Compile Include="$(CityPipeline)/Roads/Scripts/Procedural/RoadCrossingCutter*.cs" />
+  </ItemGroup>
+</Project>

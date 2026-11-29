@@ -29,8 +29,11 @@
     <Compile Include="$(SaveSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\SaveFileCodec.cs" Link="Linked\SaveFileCodec.cs" />
     <Compile Include="$(SaveSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\SaveEnvelope.cs" Link="Linked\SaveEnvelope.cs" />
     <Compile Include="$(SaveSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\SaveMigrationService.cs" Link="Linked\SaveMigrationService.cs" />
+    <Compile Include="$(SaveSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\PremigrationBackupRules.cs" Link="Linked\PremigrationBackupRules.cs" />
+    <Compile Include="$(SaveSourceRoot)\Assets\01_Game\01_Core\Systems\SaveData\HouseOwnershipSaveData.cs" Link="Linked\HouseOwnershipSaveData.cs" />
     <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Managers\IGameSystem.cs" Link="Linked\IGameSystem.cs" />
-    <Compile Include="..\..\..\Assets\Tests\EditMode\Save\*.cs" Link="Linked\Tests\%(Filename)%(Extension)" />
+    <!-- WantedFactionSaveFixTests needs FactionManager/Wanted/GameObject; it runs in Unity only. -->
+    <Compile Include="..\..\..\Assets\Tests\EditMode\Save\*.cs" Exclude="..\..\..\Assets\Tests\EditMode\Save\WantedFactionSaveFixTests.cs" Link="Linked\Tests\%(Filename)%(Extension)" />
     <Compile Include="Shims\*.cs" />
   </ItemGroup>
 

@@ -146,6 +146,11 @@ namespace Zombera.Audio.Tests
                 current = current.Parent;
             }
 
+            // Licensed packs are not in git, so a worktree names the project that holds them.
+            var packProject = System.Environment.GetEnvironmentVariable("ZOMBERA_SFX_PACK_ROOT");
+            if (!string.IsNullOrEmpty(packProject) && Directory.Exists(Path.Combine(packProject, relative)))
+                return Path.Combine(packProject, relative);
+
             Assert.Fail("source pack not found under " + root + " or any ancestor: " + sourceRoot);
             return string.Empty;
         }

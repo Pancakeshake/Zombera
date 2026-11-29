@@ -133,6 +133,16 @@ namespace Zombera.Fire.Tests
         }
 
         [Test]
+        public void Codec_UnknownPhaseByteThrowsFormatException()
+        {
+            var bytes = Convert.FromBase64String(FireSaveCodec.Encode(new List<FireSaveRecord> { FreeRecord() }));
+            // The phase is the record's last byte, just before the 12-byte spread trailer (seed + last step).
+            bytes[bytes.Length - 13] = 201;
+
+            Assert.Throws<FormatException>(() => FireSaveCodec.Decode(Convert.ToBase64String(bytes)));
+        }
+
+        [Test]
         public void ShouldSave_FreeStandingAboveTenSeconds()
         {
             var record = FreeRecord();

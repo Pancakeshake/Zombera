@@ -1,0 +1,200 @@
+{
+  "source": "A:\\Zombera\\Assets\\02_Shared\\Proxies\\HouseChunks",
+  "generatedAtUtc": "2026-10-28T02:35:10.4852565Z",
+  "resolution": "HousePlanAsset._archetypeKey (the field HouseIdentity resolves its plan by); bedrooms = HousePlanData.rooms entries whose name contains 'Bedroom'",
+  "planCount": 48,
+  "plans": {
+    "CityCore_SkyScraper_6x4": {
+      "bedrooms": 15,
+      "planAsset": "CityCore_SkyScraper_6x4_Plan"
+    },
+    "CityCore_SkyScraper_6x4_2": {
+      "bedrooms": 15,
+      "planAsset": "CityCore_SkyScraper_6x4_2_Plan"
+    },
+    "CityCore_SkyScraper_6x4_3": {
+      "bedrooms": 14,
+      "planAsset": "CityCore_SkyScraper_6x4_3_Plan"
+    },
+    "CityCore_SkyScraper_6x4_4": {
+      "bedrooms": 12,
+      "planAsset": "CityCore_SkyScraper_6x4_4_Plan"
+    },
+    "Commercial_4x4": {
+      "bedrooms": 0,
+      "planAsset": "Commercial_4x4_Plan"
+    },
+    "Commercial_4x6": {
+      "bedrooms": 0,
+      "planAsset": "Commercial_4x6_Plan"
+    },
+    "Commercial_Clothing_Store_4x4": {
+      "bedrooms": 0,
+      "planAsset": "Commercial_Clothing_Store_4x4_Plan"
+    },
+    "Commercial_Clothing_Store_4x4_2": {
+      "bedrooms": 0,
+      "planAsset": "Commercial_Clothing_Store_4x4_2_Plan"
+    },
+    "Commercial_Corner_Shop_4x5": {
+      "bedrooms": 0,
+      "planAsset": "Commercial_Corner_Shop_4x5_Plan"
+    },
+    "Commercial_Corner_Shop_4x5_2": {
+      "bedrooms": 0,
+      "planAsset": "Commercial_Corner_Shop_4x5_2_Plan"
+    },
+    "Commercial_Kitchen_4x4": {
+      "bedrooms": 0,
+      "planAsset": "Commercial_Kitchen_4x4_Plan"
+    },
+    "Commercial_Kitchen_8x4": {
+      "bedrooms": 0,
+      "planAsset": "Commercial_Kitchen_8x4_Plan"
+    },
+    "Commercial_Shop_4x4": {
+      "bedrooms": 0,
+      "planAsset": "Commercial_Shop_4x4_Plan"
+    },
+    "Commercial_Shop_6x4": {
+      "bedrooms": 0,
+      "planAsset": "Commercial_Shop_6x4_Plan"
+    },
+    "Hospital_1_Bedroom_27x4": {
+      "bedrooms": 3,
+      "planAsset": "Hospital_1_Bedroom_27x4_Plan"
+    },
+    "Hospital_1_Bedroom_29x4": {
+      "bedrooms": 3,
+      "planAsset": "Hospital_1_Bedroom_29x4_Plan"
+    },
+    "Industrial_Shed_10x8": {
+      "bedrooms": 0,
+      "planAsset": "Industrial_Shed_10x8_Plan"
+    },
+    "Industrial_Shed_5x3": {
+      "bedrooms": 0,
+      "planAsset": "Industrial_Shed_5x3_Plan"
+    },
+    "Residential_1_Bedroom_3x4": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_3x4_Plan"
+    },
+    "Residential_1_Bedroom_4x3": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_4x3_Plan"
+    },
+    "Residential_1_Bedroom_4x3_2": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_4x3_2_Plan"
+    },
+    "Residential_1_Bedroom_4x3_3": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_4x3_3_Plan"
+    },
+    "Residential_1_Bedroom_4x4": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_4x4_Plan"
+    },
+    "Residential_1_Bedroom_4x4_2": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_4x4_2_Plan"
+    },
+    "Residential_1_Bedroom_4x4_3": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_4x4_3_Plan"
+    },
+    "Residential_1_Bedroom_4x4_4": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_4x4_4_Plan"
+    },
+    "Residential_1_Bedroom_4x4_5": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_4x4_5_Plan"
+    },
+    "Residential_1_Bedroom_4x6": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_4x6_Plan"
+    },
+    "Residential_1_Bedroom_4x6_2": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_4x6_2_Plan"
+    },
+    "Residential_1_Bedroom_4x6_3": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_4x6_3_Plan"
+    },
+    "Residential_1_Bedroom_4x6_4": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_4x6_4_Plan"
+    },
+    "Residential_1_Bedroom_5x4": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_5x4_Plan"
+    },
+    "Residential_1_Bedroom_5x4_2": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_5x4_2_Plan"
+    },
+    "Residential_1_Bedroom_5x5": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_5x5_Plan"
+    },
+    "Residential_1_Bedroom_5x5_2": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_5x5_2_Plan"
+    },
+    "Residential_1_Bedroom_5x6": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_5x6_Plan"
+    },
+    "Residential_1_Bedroom_5x6_2": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_5x6_2_Plan"
+    },
+    "Residential_1_Bedroom_5x6_3": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_5x6_3_Plan"
+    },
+    "Residential_1_Bedroom_5x6_4": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_5x6_4_Plan"
+    },
+    "Residential_1_Bedroom_6x3": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_6x3_Plan"
+    },
+    "Residential_1_Bedroom_6x3_2": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_6x3_2_Plan"
+    },
+    "Residential_1_Bedroom_6x3_3": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_6x3_3_Plan"
+    },
+    "Residential_1_Bedroom_6x4": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_6x4_Plan"
+    },
+    "Residential_1_Bedroom_6x5": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_6x5_Plan"
+    },
+    "Residential_1_Bedroom_6x6": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_6x6_Plan"
+    },
+    "Residential_1_Bedroom_6x6_2": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_6x6_2_Plan"
+    },
+    "Residential_1_Bedroom_6x6_3": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_6x6_3_Plan"
+    },
+    "Residential_1_Bedroom_6x6_4": {
+      "bedrooms": 1,
+      "planAsset": "Residential_1_Bedroom_6x6_4_Plan"
+    }
+  }
+}

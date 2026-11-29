@@ -748,6 +748,12 @@ elseif ($Stage -eq 'asmdef-control') {
     $env:ZOMBERA_SFX_MANIFEST = Join-Path $stageRoot 'Assets\Editor\Audio\sfx-manifest.json'
     Remove-Item Env:ZOMBERA_ROOT -ErrorAction SilentlyContinue
     Remove-Item Env:ZOMBERA_SFX_MAPPING -ErrorAction SilentlyContinue
+    # The snapshot holds only the audio folders; the mapping and VfxSettings tests read these files from the stage root.
+    foreach ($extra in @('artifacts\sfx\mapping.md', 'Assets\01_Game\00_Framework\Vfx\Generated\Resources\VfxSettings.asset',
+                         'Assets\02_Shared\Audio\Mixers\Zombera.mixer')) {
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent (Join-Path $stageRoot $extra)) | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repoRoot $extra) -Destination (Join-Path $stageRoot $extra) -Force
+    }
 }
 elseif ($Stage -eq 'v3fj') {
     # Fresh live copy + sfx-v3f.diff then sfx-v3j.diff, in that order. The manifest test reads the patched
@@ -1071,10 +1077,10 @@ if ($BreakImpactDefer -or $BreakFootstepListener -or $BreakUnknownCueId) {
 if ($BreakTestsAsmdef) {
     $failLog = Join-Path $logRoot 'Zombera.Audio.Tests.build.log'
     $failText = if (Test-Path -LiteralPath $failLog) { Get-Content -LiteralPath $failLog -Raw } else { '' }
-    $hasType = $failText -match 'CS0246.*IGameEvent'
-    $hasLine = $failText -match 'SfxStealthCueSelectorTests\.cs\(282'
-    if ($hasType -and $hasLine -and -not $testsOk) {
-        Write-Host 'CONTROL: FAIL AS EXPECTED - CS0246 IGameEvent at SfxStealthCueSelectorTests.cs:282' -ForegroundColor Green
+    # Roslyn drops method-body errors (the old IGameEvent at :282) once declaration errors exist, so match the namespace.
+    $hasCore = $failText -match "CS0234: The type or namespace name '\w+' does not exist in the namespace 'Zombera\.Core'"
+    if ($hasCore -and -not $testsOk) {
+        Write-Host 'CONTROL: FAIL AS EXPECTED - CS0234 missing Zombera.Core types in the Tests build' -ForegroundColor Green
         exit 0
     }
     Write-Host 'CONTROL: DID NOT FAIL AS EXPECTED' -ForegroundColor Red

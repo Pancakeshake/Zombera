@@ -263,7 +263,11 @@ namespace Zombera.OfflineTests
 
                     for (var s = 1; s <= 4; s++)
                     {
-                        var point = lane.Points[(int)((lane.Points.Length - 1) * s / 5.0)];
+                        var index = (int)((lane.Points.Length - 1) * s / 5.0);
+                        // LaneEndsAtJunctionNodes welds a lane's end vertices onto its node on the centreline by
+                        // design, and after a junction split that node sits mid-road on the source road.
+                        if (settings.LaneEndsAtJunctionNodes && (index == 0 || index == lane.Points.Length - 1)) continue;
+                        var point = lane.Points[index];
                         if (!NearestOnRoad(road.pointsXZ, point, out var closest, out var dir, out var t)) continue;
                         // Miter-capped corners add bevel points whose nearest centreline point is the
                         // corner vertex itself; a vertex has no single left side, so only interior

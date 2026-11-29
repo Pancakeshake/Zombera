@@ -52,6 +52,13 @@ namespace Zombera.Jobs
                 return false;
             }
 
+            // A job this worker cannot reach sits out its cooldown here, so it holds neither a prefilter slot
+            // nor the best priority band against work the worker can reach.
+            if (IsMarkedUnreachable(worker.WorkerId, record.Id.Value))
+            {
+                return false;
+            }
+
             var column = ColumnIndexOf(record.Spec);
             if (!CanUseColumn(worker, profile, column, record.Spec.ColumnId))
             {
@@ -80,6 +87,41 @@ namespace Zombera.Jobs
 
             ReopenIfBlocked(record);
             return true;
+        }
+
+        // A pass whose candidates were all unreachable marks them, so the next pass reaches the work behind
+        // them. Bounded so one claim estimates travel to at most MaxPickPasses * PrefilterCount jobs.
+        private const int MaxPickPasses = 4;
+
+        private int PickCandidate(
+            IJobWorker worker,
+            MemberJobProfile profile,
+            in JobPolicyContext context,
+            bool busy,
+            long currentJobId)
+        {
+            for (var pass = 0; pass < MaxPickPasses; pass++)
+            {
+                var count = CollectCandidates(worker, profile, in context, busy, currentJobId);
+                if (count == 0)
+                {
+                    return -1;
+                }
+
+                var chosenSlot = ChooseCandidate(worker, count);
+                if (chosenSlot >= 0)
+                {
+                    return chosenSlot;
+                }
+            }
+
+            return -1;
+        }
+
+        private bool IsMarkedUnreachable(long workerId, long jobId)
+        {
+            return _unreachableUntil.TryGetValue(new WorkerJobKey(workerId, jobId), out var until)
+                && until > _schedulerTicks;
         }
 
         private static bool IsLiveCandidate(JobRecord record, long currentJobId)
@@ -218,16 +260,10 @@ namespace Zombera.Jobs
                     continue;
                 }
 
-                var key = new WorkerJobKey(worker.WorkerId, record.Id.Value);
-                if (_unreachableUntil.TryGetValue(key, out var until) && until > _schedulerTicks)
-                {
-                    continue;
-                }
-
                 var estimate = EstimateTravel(worker, record.Spec.Position);
                 if (!estimate.Reachable)
                 {
-                    _unreachableUntil[key] = _schedulerTicks + 20;
+                    _unreachableUntil[new WorkerJobKey(worker.WorkerId, record.Id.Value)] = _schedulerTicks + 20;
                     continue;
                 }
 

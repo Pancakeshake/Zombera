@@ -62,7 +62,7 @@ namespace Zombera.Crafting
                     var item = store.Contents[j];
                     if (item != null && item.InstanceId == instanceId)
                     {
-                        instance = Describe(item);
+                        instance = Describe(item, store);
                         return true;
                     }
                 }
@@ -94,7 +94,7 @@ namespace Zombera.Crafting
                     if (item != null && item.Quantity > 0 &&
                         string.Equals(item.DefId, defId, StringComparison.Ordinal))
                     {
-                        instance = Describe(item);
+                        instance = Describe(item, store);
                         return true;
                     }
                 }
@@ -130,7 +130,7 @@ namespace Zombera.Crafting
                         continue;
                     }
 
-                    instance = Describe(item);
+                    instance = Describe(item, store);
                     return true;
                 }
             }
@@ -168,7 +168,7 @@ namespace Zombera.Crafting
                     continue;
                 }
 
-                taken = _instanceTaken.Count > 0 ? Describe(_instanceTaken[0]) : before;
+                taken = _instanceTaken.Count > 0 ? Describe(_instanceTaken[0], store) : before;
                 taken.Quantity = quantity;
                 return true;
             }
@@ -235,12 +235,14 @@ namespace Zombera.Crafting
             return false;
         }
 
-        private static ItemInstanceState Describe(ItemInstance item)
+        private static ItemInstanceState Describe(ItemInstance item, IItemStore store)
         {
             return new ItemInstanceState
             {
                 InstanceId = item.InstanceId,
                 DefId = item.DefId,
+                Tags = store is ItemContainer container && container.Catalog != null &&
+                    container.Catalog.TryGet(item.DefId, out var def) ? def.Tags : null,
                 Quantity = item.Quantity,
                 Condition = item.Condition,
                 MaxCondition = item.MaxCondition,

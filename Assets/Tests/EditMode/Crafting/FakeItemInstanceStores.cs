@@ -282,6 +282,7 @@ namespace Zombera.Tests.EditMode.Crafting
             {
                 InstanceId = entry.Id,
                 DefId = entry.DefId,
+                Tags = entry.Tags,
                 Quantity = entry.Qty,
                 Condition = entry.Condition,
                 MaxCondition = entry.MaxCondition,

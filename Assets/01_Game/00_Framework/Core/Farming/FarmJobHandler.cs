@@ -6,7 +6,7 @@ using Zombera.Needs;
 
 namespace Zombera.Farming
 {
-    public sealed partial class FarmJobHandler : IJobWorkHandler
+    public sealed partial class FarmJobHandler : IJobWorkHandler, IJobRestoreListener
     {
         public const string FarmingSkillKey = "farming";
         public const string CookingSkillKey = "cooking";
@@ -108,7 +108,7 @@ namespace Zombera.Farming
 
         public WorkResult Tick(in IJobWorker worker, in JobView job, float dtWork)
         {
-            var state = GetState(job.Id.Value);
+            var state = GetState(in job);
             if (!state.TookInput && !TryTakeInput(in job, state))
             {
                 return WorkResult.Blocked;
@@ -304,16 +304,24 @@ namespace Zombera.Farming
             _logWarning("[FarmJobHandler] butchery output '" + itemId + "' is not a known item; skipped.");
         }
 
-        private WorkState GetState(long jobId)
+        /// <summary>A save restore replaces every job, so per-job memory from before it is stale.</summary>
+        public void OnBoardRestored()
+        {
+            _states.Clear();
+        }
+
+        private WorkState GetState(in JobView job)
         {
             WorkState state;
-            if (_states.TryGetValue(jobId, out state))
+            if (_states.TryGetValue(job.Id.Value, out state))
             {
                 return state;
             }
 
-            state = new WorkState();
-            _states[jobId] = state;
+            // The board adds progress only after a tick that took the input, so a job that arrives with progress
+            // (restored from a save) already spent its input before the save.
+            state = new WorkState { TookInput = job.Progress01 > 0f };
+            _states[job.Id.Value] = state;
             return state;
         }
 

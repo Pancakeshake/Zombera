@@ -176,16 +176,7 @@ namespace Zombera.World.Landscaping
             _adoptedPlan.ClearApplied();
             _xpLedger.Restore(data.xpLedger);
             _pendingJobs.Clear();
-            if (data.tiles != null)
-            {
-                for (int i = 0; i < data.tiles.Count; i++)
-                {
-                    if (data.tiles[i] != null)
-                    {
-                        _registry.LoadRecord(data.tiles[i]);
-                    }
-                }
-            }
+            RestoreTiles(data.tiles);
 
             if (data.jobs != null)
             {
@@ -211,6 +202,34 @@ namespace Zombera.World.Landscaping
             if (_registry.RecordCount > 0)
             {
                 _adoptedReapplyPending = true;
+            }
+        }
+
+        // A corrupt tile payload is skipped and logged once, so it cannot abort every later tile and pending job.
+        private void RestoreTiles(List<LandscapeTileRecord> tiles)
+        {
+            if (tiles == null)
+            {
+                return;
+            }
+
+            int skipped = 0;
+            string firstError = null;
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                LandscapeTileRecord record = tiles[i];
+                if (record == null || _registry.TryLoadRecord(record, out string error))
+                {
+                    continue;
+                }
+
+                skipped++;
+                firstError ??= $"tile ({record.tileX},{record.tileZ}): {error}";
+            }
+
+            if (skipped > 0)
+            {
+                Debug.LogWarning($"[LandscapingRuntime] Skipped {skipped} corrupt saved tile record(s); first was {firstError}", this);
             }
         }
 

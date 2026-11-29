@@ -221,7 +221,8 @@ namespace Zombera.Crafting
                 ReportCompletions(workerId, state, written, recipe.SkillKey);
             }
 
-            if (IsComplete(bill, recipe, stores))
+            // A complete bill whose refund the stores refused still holds inputs; closing it now would strand them.
+            if (IsComplete(bill, recipe, stores) && !_book.Ledger.HasHeld(bill.BillId))
             {
                 LastBlockReason = CraftBlockReason.None;
                 return WorkResult.Done;

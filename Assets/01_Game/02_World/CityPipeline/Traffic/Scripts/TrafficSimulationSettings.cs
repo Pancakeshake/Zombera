@@ -249,7 +249,10 @@ namespace Zombera.World.Traffic
         DirectedFailed = 4,
 
         /// <summary>A carjack took the car out of the simulation; never published in the despawn list.</summary>
-        Detached = 5
+        Detached = 5,
+
+        /// <summary>The car waited at a junction past the gridlock bound and was recycled to free its lane.</summary>
+        Gridlock = 6
     }
 
     /// <summary>A directed car reached its goal and parked at the kerb.</summary>

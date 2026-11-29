@@ -1,0 +1,19 @@
+{
+  "stryker-config": {
+    "project": "Farming.Src.csproj",
+    "test-projects": ["tests/Farming.Tests.csproj"],
+    "mutate": [
+      "../../../../Assets/01_Game/00_Framework/Core/Farming/FarmRules.cs",
+      "../../../../Assets/01_Game/00_Framework/Core/Farming/FarmField.cs",
+      "../../../../Assets/01_Game/00_Framework/Core/Farming/FarmPlot.cs",
+      "../../../../Assets/01_Game/00_Framework/Core/Farming/CropStage.cs",
+      "../../../../Assets/01_Game/00_Framework/Core/Farming/CropDef.cs"
+    ],
+    "mutation-level": "Standard",
+    "reporters": ["progress", "json", "html", "markdown"],
+    "concurrency": 4,
+    "coverage-analysis": "perTest",
+    "thresholds": { "high": 85, "low": 60, "break": 0 },
+    "disable-bail": true
+  }
+}

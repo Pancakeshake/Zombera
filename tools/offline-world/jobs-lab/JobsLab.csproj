@@ -20,8 +20,7 @@
     <AssemblyName>JobsLab</AssemblyName>
     <RootNamespace>Zombera.JobsLab</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <!-- The sandbox tree is absent in a git worktree, so the default points at the live shared tree. -->
-    <SandboxDir Condition="'$(SandboxDir)' == ''">A:\Zombera\tools\offline-world\sandbox\</SandboxDir>
+    <SandboxDir Condition="'$(SandboxDir)' == ''">$(MSBuildThisFileDirectory)..\sandbox\</SandboxDir>
     <AssetsDir Condition="'$(AssetsDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\Assets\</AssetsDir>
   </PropertyGroup>
 
@@ -45,10 +44,10 @@
     <Compile Include="$(SandboxDir)Sim\SimClock.cs">
       <Link>Linked\Sandbox\Sim\SimClock.cs</Link>
     </Compile>
-    <Compile Include="$(SandboxDir)Sim\UnityShims.cs">
-      <Link>Linked\Sandbox\Sim\UnityShims.cs</Link>
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Sim\Clock\TimeOfDayPhase.cs;$(AssetsDir)01_Game\00_Framework\Sim\Core\IJobClock.cs;$(AssetsDir)01_Game\00_Framework\Sim\Core\IRandomSource.cs;$(AssetsDir)01_Game\00_Framework\Sim\Core\SkillProgressionCurve.cs">
+      <Link>Linked\Sim\%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="$(AssetsDir)01_Game\01_Core\Environment\DayNightClockLogic.cs">
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Sim\Clock\DayNightClockLogic.cs">
       <Link>Linked\Assets\DayNightClockLogic.cs</Link>
     </Compile>
   </ItemGroup>
@@ -61,18 +60,18 @@
     <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Inventory\**\*.cs">
       <Link>Linked\Inventory\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Skills\**\*.cs">
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Sim\Skills\**\*.cs">
       <Link>Linked\Skills\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
     <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Random\**\*.cs">
       <Link>Linked\Random\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
     <!-- GuardObserverPolicy's awareness mapping uses the Unity-free perception enum. -->
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Perception\PerceptionEnums.cs">
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Sim\Perception\PerceptionEnums.cs">
       <Link>Linked\Perception\PerceptionEnums.cs</Link>
     </Compile>
     <!-- SkillXpScales reads the Unity-free person stat keys. -->
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Population\PersonStatKeys.cs">
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Sim\Population\PersonStatKeys.cs">
       <Link>Linked\Population\PersonStatKeys.cs</Link>
     </Compile>
   </ItemGroup>

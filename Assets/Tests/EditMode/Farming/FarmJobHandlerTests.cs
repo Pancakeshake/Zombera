@@ -302,6 +302,82 @@ namespace Zombera.Tests.EditMode.Farming
             Assert.That(view.CropId, Is.EqualTo("potato"));
         }
 
+        // S2: a job restored with progress already spent its seed before the save; a new session must not take another.
+        [Test]
+        public void RestoredMidWorkPlantDoesNotTakeASecondSeed()
+        {
+            var catalog = Catalog();
+            var field = new FarmField();
+            var orders = new FarmOrders();
+            var stores = new MemoryFarmStores();
+            var clock = new FarmClock();
+            field.AddPlot(1L, 0d);
+            orders.Set(1L, "potato");
+            stores.Set("seed_potato", 2);
+            var worker = new FarmWorker(1L, "w1").WithLevel("farming", 1);
+            var roster = FarmJobTestKit.Roster(worker);
+            var board = new JobBoard();
+            board.RegisterHandler(FarmJobTypes.Plant,
+                new FarmJobHandler(FarmJobTypes.Plant, field, orders, stores, catalog, null, null, clock.Now));
+            FarmJobTestKit.GrantColumn(board, worker);
+            board.Post(FarmJobTestKit.PlotJob(FarmJobTypes.Plant, 1L, FarmJobTuning.PlantMinutes, FarmJobHandler.FarmingSkillKey));
+            FarmJobTestKit.Claim(board, worker);
+            worker.IsAtWorkPoint = true;
+            board.AdvanceWork(1f, roster);
+            Assert.That(stores.Count("seed_potato"), Is.EqualTo(1));
+
+            var loaded = new JobBoard();
+            loaded.RegisterHandler(FarmJobTypes.Plant,
+                new FarmJobHandler(FarmJobTypes.Plant, field, orders, stores, catalog, null, null, clock.Now));
+            loaded.Restore(board.Capture());
+            // The poster re-posts its open work after a load, which rebinds the saved job.
+            loaded.Post(FarmJobTestKit.PlotJob(FarmJobTypes.Plant, 1L, FarmJobTuning.PlantMinutes, FarmJobHandler.FarmingSkillKey));
+            FarmJobTestKit.GrantColumn(loaded, worker);
+            FarmJobTestKit.Claim(loaded, worker);
+            loaded.AdvanceWork(FarmJobTuning.PlantMinutes, roster);
+
+            Assert.That(stores.Count("seed_potato"), Is.EqualTo(1), "one plant job spends exactly one seed");
+            Assert.That(field.TryGetPlot(1L, out var planted), Is.True);
+            Assert.That(planted.CropId, Is.EqualTo("potato"));
+        }
+
+        // S2: loading an earlier save in the same session must drop the handler's memory of the seed it took since.
+        [Test]
+        public void RestoreToAnEarlierSaveForgetsTheSeedTakenSince()
+        {
+            var catalog = Catalog();
+            var field = new FarmField();
+            var orders = new FarmOrders();
+            var stores = new MemoryFarmStores();
+            var clock = new FarmClock();
+            field.AddPlot(1L, 0d);
+            orders.Set(1L, "potato");
+            stores.Set("seed_potato", 1);
+            var worker = new FarmWorker(1L, "w1").WithLevel("farming", 1);
+            var roster = FarmJobTestKit.Roster(worker);
+            var board = new JobBoard();
+            board.RegisterHandler(FarmJobTypes.Plant,
+                new FarmJobHandler(FarmJobTypes.Plant, field, orders, stores, catalog, null, null, clock.Now));
+            FarmJobTestKit.GrantColumn(board, worker);
+            board.Post(FarmJobTestKit.PlotJob(FarmJobTypes.Plant, 1L, FarmJobTuning.PlantMinutes, FarmJobHandler.FarmingSkillKey));
+            var save = board.Capture();
+            FarmJobTestKit.Claim(board, worker);
+            worker.IsAtWorkPoint = true;
+            board.AdvanceWork(1f, roster);
+            Assert.That(stores.Count("seed_potato"), Is.EqualTo(0));
+
+            board.Restore(save);
+            stores.Set("seed_potato", 1);
+            board.Post(FarmJobTestKit.PlotJob(FarmJobTypes.Plant, 1L, FarmJobTuning.PlantMinutes, FarmJobHandler.FarmingSkillKey));
+            FarmJobTestKit.GrantColumn(board, worker);
+            FarmJobTestKit.Claim(board, worker);
+            board.AdvanceWork(FarmJobTuning.PlantMinutes, roster);
+
+            Assert.That(stores.Count("seed_potato"), Is.EqualTo(0), "the restored job takes the saved seed");
+            Assert.That(field.TryGetPlot(1L, out var planted), Is.True);
+            Assert.That(planted.CropId, Is.EqualTo("potato"));
+        }
+
         private static int HarvestOnce(int farmingLevel)
         {
             var catalog = Catalog();

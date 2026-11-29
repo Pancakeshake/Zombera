@@ -261,7 +261,7 @@ namespace Zombera.World.Riding
             HorseModel.Advance(ref _state, in input, _tuning, in _effects, in verdict, deltaSeconds);
             TickGrounding(deltaSeconds);
             WritePose();
-            TickTrample();
+            TickTrample(previousX, previousZ);
             TickExperience(previousX, previousZ);
             PublishRideNoise();
         }

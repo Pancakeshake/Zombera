@@ -21,7 +21,7 @@ public static class WalkPlayer
             var target = _start + UnityEngine.Quaternion.Euler(0f, angle, 0f) * forward * 12f;
             if (!UnityEngine.AI.NavMesh.SamplePosition(target, out var hit, 3f, UnityEngine.AI.NavMesh.AllAreas)) continue;
             controller.MoveTo(hit.position);
-            return "moving id=" + player.GetInstanceID() + " from " + _start + " to " + hit.position;
+            return "moving id=" + player.GetEntityId() + " from " + _start + " to " + hit.position;
         }
 
         return "no NavMesh point within 12 m";

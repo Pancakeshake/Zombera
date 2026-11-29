@@ -62,6 +62,8 @@ namespace Zombera.World.Population
             if (string.IsNullOrEmpty(payload)) return false;
             try
             {
+                // Other versions are refused, never guessed (same contract as the structure and fire codecs).
+                if (ReadRootNumber(payload, "version") != Version) return false;
                 var seed = ReadRootNumber(payload, "seed");
                 if (seed < 0) return false;
                 var timeBits = (int)ReadRootNumber(payload, "worldTimeBits");
@@ -108,6 +110,13 @@ namespace Zombera.World.Population
                 cursor = SkipWhitespace(payload, cursor);
                 if (cursor >= payload.Length || payload[cursor] == '}') break;
                 if (payload[cursor] == ',')
+                {
+                    cursor++;
+                    continue;
+                }
+
+                // ReadString does not advance on a non-quote, so a corrupt key (or a non-string value) would spin forever.
+                if (payload[cursor] != '"')
                 {
                     cursor++;
                     continue;

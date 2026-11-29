@@ -229,7 +229,7 @@ namespace Zombera.Inventory
             return count;
         }
 
-        private bool CanAddCore(in ItemStackKey key, int qty, out string reason)
+        internal bool CanAddCore(in ItemStackKey key, int qty, out string reason, int stackCount = 1)
         {
             reason = null;
             if (qty <= 0)
@@ -250,7 +250,7 @@ namespace Zombera.Inventory
                 return false;
             }
 
-            if (!def.Stackable && qty != 1)
+            if (!def.Stackable && qty != stackCount)
             {
                 reason = "non-stackable quantity";
                 return false;

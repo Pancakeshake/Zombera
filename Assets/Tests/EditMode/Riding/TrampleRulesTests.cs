@@ -86,5 +86,33 @@ namespace Zombera.Tests.Riding
             Assert.That(TrampleRules.IsValidHit(true, false, true, false), Is.False);
             Assert.That(TrampleRules.IsValidHit(true, false, false, true), Is.False);
         }
+
+        // A capped frame at gallop moves about 3 m, more than the 1.4 m padded front half.
+        [Test]
+        public void InFrontHalfSwept_BodyCrossedDuringACappedFrame_IsHit()
+        {
+            Assert.That(TrampleRules.InFrontHalfSwept(0f, 1.6f, 0f, 0f, 0f, 3f, 0f, 0.45f, 1.1f, 0.3f), Is.True);
+            Assert.That(TrampleRules.InFrontHalfSwept(1.6f, 0f, 0f, 0f, 3f, 0f, 90f, 0.45f, 1.1f, 0.3f), Is.True);
+        }
+
+        [Test]
+        public void InFrontHalfSwept_BodyBehindStartOrBesideThePath_IsMissed()
+        {
+            Assert.That(TrampleRules.InFrontHalfSwept(0f, -0.1f, 0f, 0f, 0f, 3f, 0f, 0.45f, 1.1f, 0.3f), Is.False);
+            Assert.That(TrampleRules.InFrontHalfSwept(0.76f, 1.6f, 0f, 0f, 0f, 3f, 0f, 0.45f, 1.1f, 0.3f), Is.False);
+            Assert.That(TrampleRules.InFrontHalfSwept(0f, 4.41f, 0f, 0f, 0f, 3f, 0f, 0.45f, 1.1f, 0.3f), Is.False);
+        }
+
+        [Test]
+        public void InFrontHalfSwept_ZeroMove_MatchesInFrontHalf()
+        {
+            float[] points = { 0f, 0.8f, 0f, -0.8f, 0.75f, 0.5f, 0.76f, 0.5f, 0f, 1.41f };
+            for (var i = 0; i < points.Length; i += 2)
+            {
+                var still = TrampleRules.InFrontHalf(points[i], points[i + 1], 0f, 0f, 0f, 0.45f, 1.1f, 0.3f);
+                var swept = TrampleRules.InFrontHalfSwept(points[i], points[i + 1], 0f, 0f, 0f, 0f, 0f, 0.45f, 1.1f, 0.3f);
+                Assert.That(swept, Is.EqualTo(still), $"point {i / 2}");
+            }
+        }
     }
 }

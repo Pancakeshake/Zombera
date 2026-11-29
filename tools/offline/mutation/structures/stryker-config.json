@@ -1,0 +1,19 @@
+{
+  "stryker-config": {
+    "project": "Structures.Src.csproj",
+    "test-projects": ["tests/Structures.Tests.csproj"],
+    "mutate": [
+      "../../../../Assets/01_Game/00_Framework/Core/Building/Structures/StructureHealthModel.cs",
+      "../../../../Assets/01_Game/00_Framework/Core/Building/Structures/StructureBreakRules.cs",
+      "../../../../Assets/01_Game/00_Framework/Core/Building/Structures/StructureRecordCodec.cs",
+      "../../../../Assets/01_Game/00_Framework/Core/Building/Structures/StructureRecordMerge.cs",
+      "../../../../Assets/01_Game/00_Framework/Core/Building/Structures/StructureTileStoreMerge.cs"
+    ],
+    "mutation-level": "Standard",
+    "reporters": ["progress", "json", "html", "markdown"],
+    "concurrency": 4,
+    "coverage-analysis": "perTest",
+    "thresholds": { "high": 85, "low": 60, "break": 0 },
+    "disable-bail": true
+  }
+}

@@ -183,12 +183,7 @@ namespace Zombera.Crafting
                 state = new CraftingWorldState();
             }
 
-            _bills.LoadState(state.bills);
-            // A missing/zero field must not rewind the id counter below the ids LoadState just saw.
-            if (state.nextOwnerId > 1L)
-            {
-                _bills.NextOwnerId = state.nextOwnerId;
-            }
+            _bills.LoadState(state.bills, state.nextOwnerId);
 
             _recipes.LoadState(state.knownRecipes);
             _traps.Load(state.traps);

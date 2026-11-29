@@ -1,0 +1,442 @@
+{
+  "Seed": 1,
+  "Days": 7,
+  "Cities": 13,
+  "Records": 5230,
+  "FrameCount": 168,
+  "MetricsSha256": "4ffefe02fd09b30923c70fd1fa5202b8056190b8a6e9622bfb1dc3e161bf92fe",
+  "SummarySha256": "e039002c8f04be83f1fa5bbbac6240dcfb6ff5316a511abb2eaae8650f0bfdc8",
+  "PerCity": [
+    {
+      "Id": "site-14078121983632761785",
+      "Name": "Metropolis_1",
+      "Houses": 1751,
+      "Persons": 2023,
+      "CitySeed": 748885513,
+      "Day3": {
+        "Alive": 1144,
+        "Sheltering": 90,
+        "Infected": 32,
+        "Collapsed": 9,
+        "Turned": 699,
+        "Dead": 49,
+        "Fled": 0,
+        "FrontCells": 500,
+        "FrontRadiusM": 949.11707
+      },
+      "Day7": {
+        "Alive": 174,
+        "Sheltering": 71,
+        "Infected": 6,
+        "Collapsed": 2,
+        "Turned": 1657,
+        "Dead": 113,
+        "Fled": 0,
+        "FrontCells": 149,
+        "FrontRadiusM": 844.26416
+      }
+    },
+    {
+      "Id": "site-2656457244133001019",
+      "Name": "City_1",
+      "Houses": 973,
+      "Persons": 1192,
+      "CitySeed": 56348139,
+      "Day3": {
+        "Alive": 669,
+        "Sheltering": 49,
+        "Infected": 17,
+        "Collapsed": 5,
+        "Turned": 428,
+        "Dead": 24,
+        "Fled": 0,
+        "FrontCells": 296,
+        "FrontRadiusM": 593.1371
+      },
+      "Day7": {
+        "Alive": 100,
+        "Sheltering": 32,
+        "Infected": 2,
+        "Collapsed": 1,
+        "Turned": 1000,
+        "Dead": 57,
+        "Fled": 0,
+        "FrontCells": 80,
+        "FrontRadiusM": 651.12695
+      }
+    },
+    {
+      "Id": "site-5375422590229010253",
+      "Name": "City_2",
+      "Houses": 993,
+      "Persons": 1162,
+      "CitySeed": 1749952808,
+      "Day3": {
+        "Alive": 664,
+        "Sheltering": 47,
+        "Infected": 15,
+        "Collapsed": 5,
+        "Turned": 406,
+        "Dead": 25,
+        "Fled": 0,
+        "FrontCells": 272,
+        "FrontRadiusM": 647.69556
+      },
+      "Day7": {
+        "Alive": 99,
+        "Sheltering": 34,
+        "Infected": 2,
+        "Collapsed": 1,
+        "Turned": 954,
+        "Dead": 72,
+        "Fled": 0,
+        "FrontCells": 111,
+        "FrontRadiusM": 699.41125
+      }
+    },
+    {
+      "Id": "site-4754570024090349482",
+      "Name": "Town_1",
+      "Houses": 131,
+      "Persons": 153,
+      "CitySeed": 565026449,
+      "Day3": {
+        "Alive": 91,
+        "Sheltering": 2,
+        "Infected": 4,
+        "Collapsed": 0,
+        "Turned": 52,
+        "Dead": 4,
+        "Fled": 0,
+        "FrontCells": 34,
+        "FrontRadiusM": 264.8528
+      },
+      "Day7": {
+        "Alive": 12,
+        "Sheltering": 0,
+        "Infected": 1,
+        "Collapsed": 0,
+        "Turned": 128,
+        "Dead": 12,
+        "Fled": 0,
+        "FrontCells": 10,
+        "FrontRadiusM": 264.8528
+      }
+    },
+    {
+      "Id": "site-12643389664131195304",
+      "Name": "SmallTown_1",
+      "Houses": 81,
+      "Persons": 102,
+      "CitySeed": 60993353,
+      "Day3": {
+        "Alive": 54,
+        "Sheltering": 8,
+        "Infected": 3,
+        "Collapsed": 0,
+        "Turned": 35,
+        "Dead": 2,
+        "Fled": 0,
+        "FrontCells": 25,
+        "FrontRadiusM": 308.28427
+      },
+      "Day7": {
+        "Alive": 7,
+        "Sheltering": 4,
+        "Infected": 0,
+        "Collapsed": 0,
+        "Turned": 87,
+        "Dead": 4,
+        "Fled": 0,
+        "FrontCells": 9,
+        "FrontRadiusM": 308.28427
+      }
+    },
+    {
+      "Id": "site-5941371598333544907",
+      "Name": "SmallTown_2",
+      "Houses": 55,
+      "Persons": 53,
+      "CitySeed": 144374844,
+      "Day3": {
+        "Alive": 29,
+        "Sheltering": 2,
+        "Infected": 0,
+        "Collapsed": 0,
+        "Turned": 21,
+        "Dead": 1,
+        "Fled": 0,
+        "FrontCells": 15,
+        "FrontRadiusM": 248.28427
+      },
+      "Day7": {
+        "Alive": 1,
+        "Sheltering": 2,
+        "Infected": 1,
+        "Collapsed": 0,
+        "Turned": 46,
+        "Dead": 3,
+        "Fled": 0,
+        "FrontCells": 3,
+        "FrontRadiusM": 108.28427
+      }
+    },
+    {
+      "Id": "site-10437348939287913228",
+      "Name": "SmallTown_3",
+      "Houses": 52,
+      "Persons": 43,
+      "CitySeed": 145873329,
+      "Day3": {
+        "Alive": 24,
+        "Sheltering": 1,
+        "Infected": 1,
+        "Collapsed": 0,
+        "Turned": 16,
+        "Dead": 1,
+        "Fled": 0,
+        "FrontCells": 12,
+        "FrontRadiusM": 88.28427
+      },
+      "Day7": {
+        "Alive": 3,
+        "Sheltering": 1,
+        "Infected": 0,
+        "Collapsed": 0,
+        "Turned": 35,
+        "Dead": 4,
+        "Fled": 0,
+        "FrontCells": 2,
+        "FrontRadiusM": 224.85281
+      }
+    },
+    {
+      "Id": "site-15926582503952087136",
+      "Name": "Village_1",
+      "Houses": 36,
+      "Persons": 61,
+      "CitySeed": 1650484097,
+      "Day3": {
+        "Alive": 32,
+        "Sheltering": 3,
+        "Infected": 1,
+        "Collapsed": 0,
+        "Turned": 22,
+        "Dead": 3,
+        "Fled": 0,
+        "FrontCells": 13,
+        "FrontRadiusM": 148.28427
+      },
+      "Day7": {
+        "Alive": 3,
+        "Sheltering": 3,
+        "Infected": 0,
+        "Collapsed": 0,
+        "Turned": 46,
+        "Dead": 9,
+        "Fled": 0,
+        "FrontCells": 4,
+        "FrontRadiusM": 128.28427
+      }
+    },
+    {
+      "Id": "site-8277779759300001439",
+      "Name": "SmallTown_4",
+      "Houses": 53,
+      "Persons": 57,
+      "CitySeed": 1027122800,
+      "Day3": {
+        "Alive": 32,
+        "Sheltering": 0,
+        "Infected": 1,
+        "Collapsed": 1,
+        "Turned": 22,
+        "Dead": 1,
+        "Fled": 0,
+        "FrontCells": 14,
+        "FrontRadiusM": 128.28427
+      },
+      "Day7": {
+        "Alive": 4,
+        "Sheltering": 0,
+        "Infected": 0,
+        "Collapsed": 0,
+        "Turned": 52,
+        "Dead": 1,
+        "Fled": 0,
+        "FrontCells": 13,
+        "FrontRadiusM": 160
+      }
+    },
+    {
+      "Id": "site-602459321967876498",
+      "Name": "Town_2",
+      "Houses": 121,
+      "Persons": 138,
+      "CitySeed": 1084816150,
+      "Day3": {
+        "Alive": 75,
+        "Sheltering": 10,
+        "Infected": 4,
+        "Collapsed": 0,
+        "Turned": 45,
+        "Dead": 4,
+        "Fled": 0,
+        "FrontCells": 32,
+        "FrontRadiusM": 216.56854
+      },
+      "Day7": {
+        "Alive": 12,
+        "Sheltering": 10,
+        "Infected": 0,
+        "Collapsed": 0,
+        "Turned": 110,
+        "Dead": 6,
+        "Fled": 0,
+        "FrontCells": 9,
+        "FrontRadiusM": 216.56854
+      }
+    },
+    {
+      "Id": "site-209092956888710250",
+      "Name": "Village_2",
+      "Houses": 24,
+      "Persons": 40,
+      "CitySeed": 1419820471,
+      "Day3": {
+        "Alive": 21,
+        "Sheltering": 2,
+        "Infected": 0,
+        "Collapsed": 1,
+        "Turned": 15,
+        "Dead": 1,
+        "Fled": 0,
+        "FrontCells": 9,
+        "FrontRadiusM": 148.28427
+      },
+      "Day7": {
+        "Alive": 1,
+        "Sheltering": 2,
+        "Infected": 0,
+        "Collapsed": 0,
+        "Turned": 35,
+        "Dead": 2,
+        "Fled": 0,
+        "FrontCells": 4,
+        "FrontRadiusM": 148.28427
+      }
+    },
+    {
+      "Id": "site-18397330673292504151",
+      "Name": "SmallTown_5",
+      "Houses": 57,
+      "Persons": 51,
+      "CitySeed": 1999745137,
+      "Day3": {
+        "Alive": 29,
+        "Sheltering": 2,
+        "Infected": 0,
+        "Collapsed": 0,
+        "Turned": 18,
+        "Dead": 2,
+        "Fled": 0,
+        "FrontCells": 11,
+        "FrontRadiusM": 176.56854
+      },
+      "Day7": {
+        "Alive": 5,
+        "Sheltering": 0,
+        "Infected": 0,
+        "Collapsed": 0,
+        "Turned": 41,
+        "Dead": 5,
+        "Fled": 0,
+        "FrontCells": 2,
+        "FrontRadiusM": 176.56854
+      }
+    },
+    {
+      "Id": "site-15519397205564412469",
+      "Name": "Town_3",
+      "Houses": 124,
+      "Persons": 155,
+      "CitySeed": 964967188,
+      "Day3": {
+        "Alive": 87,
+        "Sheltering": 3,
+        "Infected": 3,
+        "Collapsed": 1,
+        "Turned": 57,
+        "Dead": 4,
+        "Fled": 0,
+        "FrontCells": 38,
+        "FrontRadiusM": 228.28427
+      },
+      "Day7": {
+        "Alive": 13,
+        "Sheltering": 3,
+        "Infected": 0,
+        "Collapsed": 1,
+        "Turned": 131,
+        "Dead": 7,
+        "Fled": 0,
+        "FrontCells": 9,
+        "FrontRadiusM": 261.42136
+      }
+    }
+  ],
+  "CitySeeds": [
+    {
+      "Key": "site-14078121983632761785",
+      "Value": 748885513
+    },
+    {
+      "Key": "site-2656457244133001019",
+      "Value": 56348139
+    },
+    {
+      "Key": "site-5375422590229010253",
+      "Value": 1749952808
+    },
+    {
+      "Key": "site-4754570024090349482",
+      "Value": 565026449
+    },
+    {
+      "Key": "site-12643389664131195304",
+      "Value": 60993353
+    },
+    {
+      "Key": "site-5941371598333544907",
+      "Value": 144374844
+    },
+    {
+      "Key": "site-10437348939287913228",
+      "Value": 145873329
+    },
+    {
+      "Key": "site-15926582503952087136",
+      "Value": 1650484097
+    },
+    {
+      "Key": "site-8277779759300001439",
+      "Value": 1027122800
+    },
+    {
+      "Key": "site-602459321967876498",
+      "Value": 1084816150
+    },
+    {
+      "Key": "site-209092956888710250",
+      "Value": 1419820471
+    },
+    {
+      "Key": "site-18397330673292504151",
+      "Value": 1999745137
+    },
+    {
+      "Key": "site-15519397205564412469",
+      "Value": 964967188
+    }
+  ]
+}

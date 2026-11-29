@@ -27,6 +27,48 @@ namespace Zombera.Crafting
             return into.Count;
         }
 
+        private void IndexLoadedOwners(long priorNextOwnerId)
+        {
+            foreach (var bill in _bills.Values)
+            {
+                if (bill.OwnerId <= 0L)
+                {
+                    continue;
+                }
+
+                _billByOwnerId[bill.OwnerId] = bill;
+                if (bill.OwnerId >= _nextOwnerId && bill.OwnerId < long.MaxValue)
+                {
+                    _nextOwnerId = bill.OwnerId + 1L;
+                }
+            }
+
+            foreach (var bill in _bills.Values)
+            {
+                if (bill.OwnerId > 0L)
+                {
+                    continue;
+                }
+
+                // A migrated bill must not claim the owner of a job from before this load.
+                _nextOwnerId = System.Math.Max(_nextOwnerId, priorNextOwnerId);
+                bill.OwnerId = AllocateOwnerId();
+                _billByOwnerId.Add(bill.OwnerId, bill);
+            }
+        }
+
+        private long AllocateOwnerId()
+        {
+            long id;
+            do
+            {
+                id = _nextOwnerId;
+                _nextOwnerId = id == long.MaxValue ? 1L : id + 1L;
+            } while (_billByOwnerId.ContainsKey(id));
+
+            return id;
+        }
+
         /// <summary>Deep copy shared by Capture and LoadState; TargetInstanceId keeps the repair target.</summary>
         private static CraftBill Copy(CraftBill source)
         {

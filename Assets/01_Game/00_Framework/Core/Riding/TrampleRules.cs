@@ -59,6 +59,55 @@ namespace Zombera.Riding
                    && MathF.Abs(alongRight) <= limitRight;
         }
 
+        /// <summary>
+        /// True when the padded front half, slid at a fixed yaw from (fromX, fromZ) to (toX, toZ), covers the
+        /// point at any moment of the move. A capped frame runs 8 fixed steps, which carries a gallop further
+        /// than the front half, so the post-step pose alone lets a body pass under the horse untouched.
+        /// A zero move is the same as <see cref="InFrontHalf"/>.
+        /// </summary>
+        public static bool InFrontHalfSwept(
+            float pointX,
+            float pointZ,
+            float fromX,
+            float fromZ,
+            float toX,
+            float toZ,
+            float yawDegrees,
+            float halfWidth,
+            float halfLength,
+            float padding)
+        {
+            var radians = yawDegrees * 0.017453292f;
+            var sin = MathF.Sin(radians);
+            var cos = MathF.Cos(radians);
+            var deltaX = pointX - fromX;
+            var deltaZ = pointZ - fromZ;
+            var moveX = toX - fromX;
+            var moveZ = toZ - fromZ;
+            var pad = MathF.Max(0f, padding);
+            var limitRight = MathF.Max(0f, halfWidth) + pad;
+            var limitForward = MathF.Max(0f, halfLength) + pad;
+            var enter = 0f;
+            var exit = 1f;
+            var right = ClipBand((deltaX * cos) - (deltaZ * sin), (moveX * cos) - (moveZ * sin), -limitRight, limitRight, ref enter, ref exit);
+            return right && ClipBand((deltaX * sin) + (deltaZ * cos), (moveX * sin) + (moveZ * cos), 0f, limitForward, ref enter, ref exit);
+        }
+
+        // Narrows [enter, exit] to the move fractions t where low <= offset - t * move <= high.
+        private static bool ClipBand(float offset, float move, float low, float high, ref float enter, ref float exit)
+        {
+            if (MathF.Abs(move) < 1e-6f)
+            {
+                return offset >= low && offset <= high;
+            }
+
+            var first = (offset - high) / move;
+            var second = (offset - low) / move;
+            enter = MathF.Max(enter, MathF.Min(first, second));
+            exit = MathF.Min(exit, MathF.Max(first, second));
+            return enter <= exit;
+        }
+
         /// <summary>Every hit costs the horse <see cref="HorseTuning.TrampleSpeedLossFraction" /> of its speed.</summary>
         public static float SpeedAfterHit(float speed, HorseTuning tuning)
         {

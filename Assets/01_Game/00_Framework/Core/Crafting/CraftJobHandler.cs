@@ -14,12 +14,13 @@ namespace Zombera.Crafting
         public float XpAwarded;
     }
 
-    public sealed class CraftJobHandler
+    public sealed partial class CraftJobHandler
     {
         private readonly RecipeCatalog _catalog;
         private readonly BillLedger _ledger;
         private readonly RepeatCraftFalloff _falloff;
         private readonly List<TakenItem> _takenBuffer = new List<TakenItem>(8);
+        private readonly List<TakenItem> _refundBuffer = new List<TakenItem>(8);
         private readonly List<IngredientLine> _consumableInputs = new List<IngredientLine>(4);
 
         public CraftJobHandler(RecipeCatalog catalog, BillLedger ledger, RepeatCraftFalloff falloff)
@@ -79,10 +80,16 @@ namespace Zombera.Crafting
                 return false;
             }
 
-            ItemInstanceState target;
+            var target = default(ItemInstanceState);
             if (recipe.IsRepair && !TryGetRepairTarget(bill, recipe, items, out target))
             {
                 reason = CraftBlockReason.TargetMissing;
+                return false;
+            }
+
+            if (recipe.IsRepair && IsAtCeiling(target))
+            {
+                reason = CraftBlockReason.TargetUndamaged;
                 return false;
             }
 
@@ -129,11 +136,13 @@ namespace Zombera.Crafting
 
             if (IsBillComplete(bill, recipe, stores))
             {
+                // An UntilStock bill can fill from elsewhere mid-craft: hand the unused inputs back before it closes.
+                _ledger.TryRefundInto(bill.BillId, 0f, stores, _refundBuffer);
                 return 0;
             }
 
             ItemInstanceState target;
-            if (recipe.IsRepair && !TryGetRepairTarget(bill, recipe, items, out target))
+            if (recipe.IsRepair && (!TryGetRepairTarget(bill, recipe, items, out target) || IsAtCeiling(target)))
             {
                 return 0;
             }
@@ -186,7 +195,7 @@ namespace Zombera.Crafting
                     break;
                 }
 
-                if (recipe.IsRepair && !TryGetRepairTarget(bill, recipe, items, out target))
+                if (recipe.IsRepair && (!TryGetRepairTarget(bill, recipe, items, out target) || IsAtCeiling(target)))
                 {
                     break;
                 }
@@ -240,16 +249,14 @@ namespace Zombera.Crafting
                 return new List<TakenItem>();
             }
 
-            var refund = _ledger.Refund(bill.BillId, progress01);
-            if (stores != null)
+            if (stores == null)
             {
-                for (var i = 0; i < refund.Count; i++)
-                {
-                    stores.TryAdd(refund[i].DefId, refund[i].Qty, refund[i].QualityTier);
-                }
+                return _ledger.Refund(bill.BillId, progress01);
             }
 
-            return refund;
+            var refunded = new List<TakenItem>();
+            _ledger.TryRefundInto(bill.BillId, progress01, stores, refunded);
+            return refunded;
         }
 
         private bool EnsureInputsHeld(CraftBill bill, RecipeDef recipe, ICraftStores stores)
@@ -305,17 +312,13 @@ namespace Zombera.Crafting
                 : 1;
             var toolTier = HighestToolTier(recipe.Tools, tools);
             var quality = OutputQuality(bill.BillId, recipe, crafterLevel, stationTier, toolTier, random);
-            var xp = CraftRules.XpForCraft(recipe, crafterLevel, _falloff.NextMultiplier(recipe.Id));
-
-            _ledger.Release(bill.BillId);
-            for (var i = 0; i < recipe.Outputs.Count; i++)
+            if (!TryDeliverOutputs(recipe, quality, stores))
             {
-                var output = recipe.Outputs[i];
-                if (output.Qty > 0 && !string.IsNullOrEmpty(output.DefId))
-                {
-                    stores.TryAdd(output.DefId, output.Qty, quality);
-                }
+                return false;
             }
+
+            var xp = CraftRules.XpForCraft(recipe, crafterLevel, _falloff.NextMultiplier(recipe.Id));
+            _ledger.Release(bill.BillId);
 
             completion = new CraftCompletion
             {
@@ -364,6 +367,13 @@ namespace Zombera.Crafting
             return true;
         }
 
+        // Director default (S2): a repair on an item already at its ceiling is refused, so it costs no
+        // materials and never lowers MaxCondition for nothing.
+        private static bool IsAtCeiling(ItemInstanceState target)
+        {
+            return target.Condition >= target.MaxCondition;
+        }
+
         private static bool TryGetRepairTarget(
             CraftBill bill,
             RecipeDef recipe,
@@ -377,7 +387,7 @@ namespace Zombera.Crafting
             }
 
             return bill != null && bill.TargetInstanceId > 0L && items != null &&
-                   items.TryGetInstance(bill.TargetInstanceId, out target);
+                   items.TryGetInstance(bill.TargetInstanceId, out target) && target.HasAnyTag(recipe.RepairOf);
         }
 
         private int OutputQuality(string billId, RecipeDef recipe, float level, int stationTier, int toolTier,
