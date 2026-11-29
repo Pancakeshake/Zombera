@@ -333,10 +333,9 @@ namespace Zombera.AI.Perception
             var bestState = AwarenessState.Unaware;
             var bestValue = 0f;
 
-            for (var i = 0; i < Awareness.Count; i++)
+            for (var i = Awareness.FirstOfObserver(observerId); i >= 0; i = Awareness.NextOfObserver(i))
             {
                 ref var pair = ref Awareness.At(i);
-                if (pair.ObserverId != observerId) continue;
                 if (pair.TargetId == AnonymousTargetId || !pair.HasLastKnown) continue;
                 if (pair.State == AwarenessState.Unaware) continue;
                 if (bestIndex >= 0 && !IsBetterInvestigation(pair.State, pair.Value, bestState, bestValue)) continue;

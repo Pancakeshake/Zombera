@@ -1,5 +1,6 @@
 // Fixed-capacity, zero-allocation observer-target awareness meter with hysteresis and last-known memory.
 using System;
+using System.Collections.Generic;
 
 namespace Zombera.Perception
 {
@@ -9,10 +10,20 @@ namespace Zombera.Perception
         private readonly PerceptionTuning _tuning;
         private int _count;
 
+        // Pair lookups were a linear scan, so 500 observers cost O(pairs) per lookup (O6 perf).
+        private readonly Dictionary<long, int> _indexByPair;
+        private readonly Dictionary<int, int> _headOfObserver;
+        private readonly int[] _nextOfObserver;
+        private readonly int[] _prevOfObserver;
+
         public AwarenessTable(int capacity, PerceptionTuning tuning)
         {
             int safeCapacity = capacity < 0 ? 0 : capacity;
             _pairs = new AwarenessPair[safeCapacity];
+            _indexByPair = new Dictionary<long, int>(safeCapacity);
+            _headOfObserver = new Dictionary<int, int>(safeCapacity);
+            _nextOfObserver = new int[safeCapacity];
+            _prevOfObserver = new int[safeCapacity];
             _tuning = tuning;
         }
 
@@ -28,11 +39,19 @@ namespace Zombera.Perception
         /// <summary>Index of the pair, or -1 when absent.</summary>
         public int Find(int observerId, int targetId)
         {
-            for (int i = 0; i < _count; i++)
-            {
-                if (_pairs[i].ObserverId == observerId && _pairs[i].TargetId == targetId) return i;
-            }
-            return -1;
+            return _indexByPair.TryGetValue(PairKey(observerId, targetId), out int index) ? index : -1;
+        }
+
+        /// <summary>First pair index of an observer, or -1. Walk on with <see cref="NextOfObserver" />.</summary>
+        public int FirstOfObserver(int observerId)
+        {
+            return _headOfObserver.TryGetValue(observerId, out int head) ? head : -1;
+        }
+
+        /// <summary>Next pair index of the same observer after <paramref name="index" />, or -1.</summary>
+        public int NextOfObserver(int index)
+        {
+            return index >= 0 && index < _count ? _nextOfObserver[index] : -1;
         }
 
         /// <summary>Index of the pair, adding it when absent; -1 when the table is full.</summary>
@@ -49,6 +68,8 @@ namespace Zombera.Perception
                 TargetId = targetId,
                 State = AwarenessState.Unaware
             };
+            _indexByPair[PairKey(observerId, targetId)] = index;
+            LinkObserver(index);
             _count++;
             return index;
         }
@@ -163,6 +184,8 @@ namespace Zombera.Perception
         {
             Array.Clear(_pairs, 0, _count);
             _count = 0;
+            _indexByPair.Clear();
+            _headOfObserver.Clear();
         }
 
         private void ApplyUnseen(ref AwarenessPair pair, float dt)
@@ -217,10 +240,56 @@ namespace Zombera.Perception
                     i++;
                     continue;
                 }
-                _count--;
-                _pairs[i] = _pairs[_count];
-                _pairs[_count] = default;
+                RemoveAt(i);
             }
+        }
+
+        private static long PairKey(int observerId, int targetId)
+        {
+            return ((long)observerId << 32) | (uint)targetId;
+        }
+
+        /// <summary>Swap-remove: the last pair moves into <paramref name="index" /> and keeps its key and chain.</summary>
+        private void RemoveAt(int index)
+        {
+            UnlinkObserver(index);
+            _indexByPair.Remove(PairKey(_pairs[index].ObserverId, _pairs[index].TargetId));
+            _count--;
+            if (index != _count) MoveSlot(_count, index);
+            _pairs[_count] = default;
+        }
+
+        private void MoveSlot(int from, int to)
+        {
+            _pairs[to] = _pairs[from];
+            _indexByPair[PairKey(_pairs[to].ObserverId, _pairs[to].TargetId)] = to;
+            int prev = _prevOfObserver[from];
+            int next = _nextOfObserver[from];
+            _prevOfObserver[to] = prev;
+            _nextOfObserver[to] = next;
+            if (prev >= 0) _nextOfObserver[prev] = to;
+            else _headOfObserver[_pairs[to].ObserverId] = to;
+            if (next >= 0) _prevOfObserver[next] = to;
+        }
+
+        private void LinkObserver(int index)
+        {
+            int observerId = _pairs[index].ObserverId;
+            int head = FirstOfObserver(observerId);
+            _prevOfObserver[index] = -1;
+            _nextOfObserver[index] = head;
+            if (head >= 0) _prevOfObserver[head] = index;
+            _headOfObserver[observerId] = index;
+        }
+
+        private void UnlinkObserver(int index)
+        {
+            int prev = _prevOfObserver[index];
+            int next = _nextOfObserver[index];
+            if (prev >= 0) _nextOfObserver[prev] = next;
+            else if (next >= 0) _headOfObserver[_pairs[index].ObserverId] = next;
+            else _headOfObserver.Remove(_pairs[index].ObserverId);
+            if (next >= 0) _prevOfObserver[next] = prev;
         }
     }
 }

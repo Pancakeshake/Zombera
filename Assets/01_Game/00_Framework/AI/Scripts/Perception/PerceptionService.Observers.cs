@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using Zombera.Characters;
 using Zombera.Core;
+using Zombera.Factions;
 using Zombera.Perception;
 using Zombera.Systems;
 
@@ -15,6 +16,7 @@ namespace Zombera.AI.Perception
         private readonly Dictionary<int, ObserverTrack> _observerTracks = new();
         private readonly Stack<ObserverTrack> _observerTrackPool = new();
         private readonly List<int> _staleObserverIds = new();
+        private readonly List<Unit> _zombieTargets = new(32);
         private float _nextObserverRefreshAt;
 
         /// <summary>Per-observer scheduling clock; allocated once per observer, never per frame.</summary>
@@ -45,6 +47,41 @@ namespace Zombera.AI.Perception
             }
 
             PruneObserverTracks();
+            RefreshZombieTargets();
+        }
+
+        // Zombie sight only wants non-zombie units. The grid query around a 500-zombie horde returned the
+        // whole horde to every observer and then List.RemoveAt-filtered it, O(horde^2) per observer (O6 perf).
+        // Membership refreshes with the observer list, so a new unit is seen at most one refresh late.
+        private void RefreshZombieTargets()
+        {
+            _zombieTargets.Clear();
+            var manager = UnitManager.Instance;
+            if (manager == null) return;
+            manager.GetAllActiveUnits(_zombieTargets);
+            var kept = 0;
+            for (var i = 0; i < _zombieTargets.Count; i++)
+            {
+                var unit = _zombieTargets[i];
+                if (unit == null || unit.Role == UnitRole.Zombie) continue;
+                _zombieTargets[kept++] = unit;
+            }
+
+            _zombieTargets.RemoveRange(kept, _zombieTargets.Count - kept);
+        }
+
+        /// <summary>Same filter as UnitManager.FindNearbyEnemies (3D radius, FactionManager hostility) over the cached targets.</summary>
+        private void CollectZombieTargets(Unit observerUnit, float radius)
+        {
+            var origin = observerUnit.transform.position;
+            var radiusSqr = radius * radius;
+            for (var i = 0; i < _zombieTargets.Count; i++)
+            {
+                var target = _zombieTargets[i];
+                if (target == null || target == observerUnit) continue;
+                if ((target.transform.position - origin).sqrMagnitude > radiusSqr) continue;
+                if (FactionManager.AreUnitsHostile(observerUnit, target)) _candidateBuffer.Add(target);
+            }
         }
 
         private void PruneObserverTracks()
@@ -158,7 +195,7 @@ namespace Zombera.AI.Perception
             };
 
             _candidateBuffer.Clear();
-            manager.FindNearbyEnemies(observerUnit, sense.SightRange, _candidateBuffer);
+            CollectZombieTargets(observerUnit, sense.SightRange);
 
             _seenTargetIds.Clear();
             for (var i = 0; i < _candidateBuffer.Count; i++)
@@ -215,10 +252,12 @@ namespace Zombera.AI.Perception
 
         private void DecayUnseenPairs(int observerId, float delta)
         {
-            for (var i = Awareness.Count - 1; i >= 0; i--)
+            // Walk only this observer's pairs: a full table scan per observer made the pass O(observers x pairs).
+            for (int i = Awareness.FirstOfObserver(observerId), next; i >= 0; i = next)
             {
+                next = Awareness.NextOfObserver(i);
                 ref var pair = ref Awareness.At(i);
-                if (pair.ObserverId != observerId || _seenTargetIds.Contains(pair.TargetId)) continue;
+                if (_seenTargetIds.Contains(pair.TargetId)) continue;
 
                 var targetId = pair.TargetId;
                 var lastKnown = pair.LastKnown;
