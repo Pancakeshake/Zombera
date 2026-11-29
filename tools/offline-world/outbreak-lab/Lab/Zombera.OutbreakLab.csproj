@@ -1,0 +1,69 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OutbreakLab</RootNamespace>
+    <AssemblyName>Zombera.OutbreakLab</AssemblyName>
+    <!-- bin/ is not gitignored here, so build output stays under the ignored obj/. -->
+    <BaseOutputPath>$(MSBuildThisFileDirectory)obj\out\</BaseOutputPath>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\'))</RepoRoot>
+    <!-- Linked Unity sources carry serialized fields that are only assigned by the inspector. -->
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649;CS0414</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="**\*.cs" Exclude="obj\**\*.cs" />
+  </ItemGroup>
+
+  <!-- O1 links the real outbreak/population sources READ-ONLY from this worktree; nothing is copied. -->
+  <ItemGroup>
+    <!-- HomeKeyMigrationRules needs Zombera.Interiors; the outbreak step never calls it. -->
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Population\*.cs"
+             Exclude="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Population\HomeKeyMigrationRules.cs">
+      <Link>Linked\Population\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Outbreak\*.cs">
+      <Link>Linked\Outbreak\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Core\*.cs">
+      <Link>Linked\Core\%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- O4: the SiegeSim caller and the pure siege rules it drives (Zombera.Core, Unity-free files only). -->
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Building\Raids\HordeSiege.cs;$(RepoRoot)Assets\01_Game\00_Framework\Core\Building\Raids\SiegeSim.cs;$(RepoRoot)Assets\01_Game\00_Framework\Core\Building\Raids\SiegeTypes.cs;$(RepoRoot)Assets\01_Game\00_Framework\Core\Building\Raids\RaidTuning.cs;$(RepoRoot)Assets\01_Game\00_Framework\Core\Building\Raids\DeterministicRandom.cs;$(RepoRoot)Assets\01_Game\00_Framework\Core\Building\Structures\StructureTuning.cs">
+      <Link>Linked\Raids\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)Assets\Tests\EditMode\Population\PopulationTestFixture.cs">
+      <Link>Linked\Tests\PopulationTestFixture.cs</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)tools\offline-world\money-lab\Lab\Vendor\PngWriter.cs">
+      <Link>Linked\Render\PngWriter.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <!-- HordeManager is a MonoBehaviour on UnityEngine.Random (native), so it is compile-linked only. -->
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)Assets\01_Game\02_World\Simulation\HordeManager.cs">
+      <Link>Linked\Horde\HordeManager.cs</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)Assets\01_Game\02_World\Simulation\HordeManager.PopulationCeiling.cs">
+      <Link>Linked\Horde\HordeManager.PopulationCeiling.cs</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)Assets\01_Game\02_World\Simulation\ZombieHorde.cs">
+      <Link>Linked\Horde\ZombieHorde.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Data\Managed\UnityEngine\UnityEngine.CoreModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

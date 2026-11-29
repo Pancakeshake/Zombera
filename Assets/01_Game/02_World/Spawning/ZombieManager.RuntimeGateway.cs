@@ -13,6 +13,7 @@ using Zombera.Data;
 using Zombera.Debugging;
 using Zombera.World;
 using Random = UnityEngine.Random;
+using ZombieCap = Zombera.World.Population.ZombieCap;
 
 #endregion
 
@@ -34,6 +35,10 @@ namespace Zombera.Systems
             EnsureRuntimeDependenciesResolved();
             return zombieSpawner;
         }
+
+        /// <summary>O5: how many of <paramref name="wanted"/> new bodies another route (region top-ups) may add now.
+        /// It shares this manager's budget and the 260 cap, so no route fills a budget of its own.</summary>
+        public int GrantSpawns(int wanted) => ZombieCap.Grant(ActiveZombieCount, wanted, ResolveCurrentZombieBudget());
 
         private ZombieHordeManager GetRuntimeHordeManager()
         {

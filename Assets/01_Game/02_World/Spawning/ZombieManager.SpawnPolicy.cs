@@ -13,6 +13,7 @@ using Zombera.Debugging;
 using Zombera.Debugging.DebugLogging;
 using Zombera.World;
 using Random = UnityEngine.Random;
+using ZombieCap = Zombera.World.Population.ZombieCap;
 
 #endregion
 
@@ -332,10 +333,10 @@ namespace Zombera.Systems
         {
             var baseBudget = Mathf.Max(1, maxManagedZombies);
 
-            if (!enableDynamicSpawnBudget) return baseBudget;
+            if (!enableDynamicSpawnBudget) return ZombieCap.ClampBudget(baseBudget);
 
             baseBudget = Mathf.Max(baseBudget, minimumRuntimeZombieBudget);
-            var hardCap = Mathf.Max(baseBudget, maxManagedZombiesHardCap);
+            var hardCap = ZombieCap.RampCeiling(baseBudget, maxManagedZombiesHardCap);
 
             var elapsed = Mathf.Max(0f, Time.time - _initializationTime);
             var stepCount = budgetStepIntervalSeconds > 0.01f
@@ -345,7 +346,8 @@ namespace Zombera.Systems
                 return _cachedZombieBudget;
 
             var scaledBudget = baseBudget + Mathf.Max(0, budgetIncreasePerStep) * Mathf.Max(0, stepCount);
-            var resolvedBudget = Mathf.Clamp(scaledBudget, baseBudget, hardCap);
+            // O5: a serialized maxManagedZombies above 260 used to raise hardCap with it.
+            var resolvedBudget = ZombieCap.ClampBudget(Mathf.Clamp(scaledBudget, baseBudget, hardCap));
 
             _cachedBudgetStep = stepCount;
             _cachedZombieBudget = resolvedBudget;

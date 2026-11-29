@@ -9,6 +9,7 @@ using Zombera.Data;
 using Zombera.Systems;
 using Zombera.World.Regions;
 using Zombera.World.Simulation;
+using ZombieCap = Zombera.World.Population.ZombieCap;
 
 #endregion
 
@@ -39,6 +40,13 @@ namespace Zombera.World.Spawning
         // Earliest time the next region-bucket ask is allowed. Set only after a denial, so a granted ask
         // cannot delay the next region that still needs topping up.
         private float _nextRegionBudgetAttemptTime;
+
+        // Region bodies alive while no ZombieManager exists to count them, shared by every region.
+        private static int _unmanagedLive;
+
+        // Enter Play Mode with domain reload off keeps statics, so a stale count would shrink the next session's cap.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() => _unmanagedLive = 0;
 
         /// <summary>
         ///     Binds the prefab used when no pooled <c>runtimeZombieSpawner</c> is available.
@@ -122,7 +130,9 @@ namespace Zombera.World.Spawning
             if (targetCount <= 0) return;
 
             var spawnBudget = Mathf.Max(0, maxSpawnsThisTick);
-            var wanted = Mathf.Min(spawnBudget, Mathf.Max(0, targetCount - runtimeBuffer.Count));
+            // O5: the region bucket alone used to bound this, so region bodies stacked on ZombieManager's own
+            // waves (the same population spawned twice) and the total passed 260. Now both share one budget.
+            var wanted = GrantGlobal(Mathf.Min(spawnBudget, Mathf.Max(0, targetCount - runtimeBuffer.Count)));
 
             // Budget BEFORE any spawn attempt: SpawnSingle owns the raw-prefab fallback, so a denial must
             // stop here instead of reading as "the pooled spawner failed" and instantiating anyway.
@@ -132,19 +142,7 @@ namespace Zombera.World.Spawning
             // produce a denied ask per call (~18/s in the round-7 player log). A denied ask now waits the
             // gate's fixed back-off before the next one, which bounds denials to 2/s; a granted ask clears
             // the wait so the next region is not delayed.
-            spawnBudget = 0;
-            if (wanted > 0)
-            {
-                var now = Time.time;
-
-                if (now >= _nextRegionBudgetAttemptTime)
-                {
-                    if (OutbreakGate.TryConsumeRegionSpawnBudget(wanted, out spawnBudget))
-                        _nextRegionBudgetAttemptTime = 0f;
-                    else
-                        _nextRegionBudgetAttemptTime = now + OutbreakGate.DefaultRegionDeniedBackoffSeconds;
-                }
-            }
+            spawnBudget = AskRegionBucket(wanted);
 
             var spawnedThisTick = 0;
 
@@ -157,6 +155,7 @@ namespace Zombera.World.Spawning
 
                 runtimeBuffer.Add(zombie);
                 spawnedThisTick++;
+                if (ZombieManager.Instance == null) _unmanagedLive++;
             }
 
             if (spawnedThisTick < spawnBudget)
@@ -289,6 +288,7 @@ namespace Zombera.World.Spawning
         private void ReturnRuntimeZombie(ZombieController zombie)
         {
             if (zombie == null) return;
+            if (ZombieManager.Instance == null && _unmanagedLive > 0) _unmanagedLive--;
 
             var spawner = ResolveRuntimeSpawner();
 
@@ -299,6 +299,28 @@ namespace Zombera.World.Spawning
             }
 
             Destroy(zombie.gameObject);
+        }
+
+        /// <summary>Asks the region bucket for <paramref name="wanted"/> spawns; a denial starts the gate's back-off.</summary>
+        private int AskRegionBucket(int wanted)
+        {
+            var now = Time.time;
+            if (wanted <= 0 || now < _nextRegionBudgetAttemptTime) return 0;
+
+            if (OutbreakGate.TryConsumeRegionSpawnBudget(wanted, out var granted))
+            {
+                _nextRegionBudgetAttemptTime = 0f;
+                return granted;
+            }
+            _nextRegionBudgetAttemptTime = now + OutbreakGate.DefaultRegionDeniedBackoffSeconds;
+            return 0;
+        }
+
+        /// <summary>Region top-ups ask the manager that owns the 260 cap; with no manager the cap still holds.</summary>
+        private static int GrantGlobal(int wanted)
+        {
+            var manager = ZombieManager.Instance;
+            return manager != null ? manager.GrantSpawns(wanted) : ZombieCap.Grant(_unmanagedLive, wanted, ZombieCap.HardCap);
         }
 
         private static Vector3 GetRandomPointInBounds(Bounds bounds)

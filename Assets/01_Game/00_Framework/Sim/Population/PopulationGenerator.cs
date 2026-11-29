@@ -145,7 +145,7 @@ namespace Zombera.World.Population
             AssignDaytimeWork(store, rng, slots, result);
             // Seed-time owned houses hold no record at all: a street record whose density cell happened to fall
             // inside one is clamped out before the cell index is built.
-            OwnedHouseExclusion.Apply(store, houses as IList<HouseRecord>);
+            store.ClampOwnedHouseExclusions();
             // Police placement is the last generation step and uses its own RNG stream, so no earlier draw moves.
             result.Police = PolicePlacement.Place(seed, settlement, houses, store, result.Residents, policeOptions,
                 new int[store.PersonCount]);

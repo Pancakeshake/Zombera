@@ -11,6 +11,9 @@ namespace Zombera.World.Population
 {
     public sealed partial class OutbreakStep
     {
+        /// <summary>The horde stage (design section 2): runs once per tick after Barricades, before Flush, with the tick's sim time.</summary>
+        public Action<float> HordeStage;
+
         private void EnterBarricades()
         {
             if (!(LastProgress > 0f))
@@ -62,6 +65,8 @@ namespace Zombera.World.Population
         private bool TryOverrun(int household, int cell)
         {
             var turned = Index.TurnedCount[cell];
+            // Design section 6: an overrun needs the attackers to beat the defenders by the ratio.
+            if (turned < OverrunDefenderRatio * Store.MemberCount[household]) return false;
             var turnedDensity = turned / (float)Math.Max(1, Index.CellPersons[cell]);
             if (!_rng.Chance(OverrunChancePerTick * turnedDensity)) return false;
             _sliceSpent += Store.MemberCount[household];
@@ -71,6 +76,7 @@ namespace Zombera.World.Population
 
         private void EnterFlush()
         {
+            HordeStage?.Invoke(_sliceNow);
             _flushCursor = 0;
             _stage = TickStage.Flush;
         }

@@ -36,7 +36,10 @@ namespace Zombera.World.Population
         DaytimeOccupant = 2,
 
         /// <summary>Was sealed inside a barricaded household at generation (survives unless it is overrun).</summary>
-        Barricaded = 4
+        Barricaded = 4,
+
+        /// <summary>Turned record claimed by a horde (PopulationStore.TryClaimZombies). Not saved: a load re-forms hordes.</summary>
+        HordeMember = 8
     }
 
     /// <summary>Pure helpers over the person state values. No Unity types, no allocation.</summary>

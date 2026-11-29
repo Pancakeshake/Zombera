@@ -8,7 +8,7 @@ namespace Zombera.World.Population
     ///     household is a contiguous member range, so an outbreak tick touches only the arrays it changes.
     ///     Pure C# on purpose: this type can move into Assets/ unchanged.
     /// </summary>
-    public sealed class PopulationStore
+    public sealed partial class PopulationStore
     {
         private const int InitialCapacity = 256;
 

@@ -78,6 +78,7 @@ if (-not $NetFrameworkRoot) {
 # Test asmdefs have no Unity csproj; they borrow an existing EditMode test csproj's
 # engine/editor/nunit/TestRunner references and add their asmdef references by name.
 $Targets = @(
+    @{ Name = 'Zombera.Sim';             Template = 'Zombera.Sim.csproj';             Root = 'Assets\01_Game\00_Framework\Sim';       Asmdef = $null },
     @{ Name = 'Zombera.Core';            Template = 'Zombera.Core.csproj';            Root = 'Assets\01_Game\00_Framework\Core';      Asmdef = $null },
     @{ Name = 'Zombera.Gameplay';        Template = 'Zombera.Gameplay.csproj';        Root = 'Assets\01_Game';                       Asmdef = $null },
     @{ Name = 'Zombera.AI';              Template = 'Zombera.AI.csproj';              Root = 'Assets\01_Game\00_Framework\AI';       Asmdef = $null },

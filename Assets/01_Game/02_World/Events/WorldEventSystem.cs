@@ -62,6 +62,7 @@ namespace Zombera.World
         private readonly List<ZombieController> _eventHordeSpawnBuffer = new();
 
         private float _eventTickTimer;
+        private OutbreakEscalationStage _lastOutbreakStage;
 
         private void Awake()
         {
@@ -77,6 +78,12 @@ namespace Zombera.World
             if (_eventTickTimer < eventTickInterval) return;
 
             _eventTickTimer = 0f;
+
+            if (TryEnterOutbreakStage())
+            {
+                SpawnZombieHorde(playerPosition);
+                return;
+            }
 
             if (Random.value > eventChancePerTick) return;
 
@@ -129,7 +136,7 @@ namespace Zombera.World
 
             var minimum = Mathf.Max(1, minHordeSize);
             var maximum = Mathf.Max(minimum, maxHordeSize);
-            var requestedHordeSize = Random.Range(minimum, maximum + 1);
+            var requestedHordeSize = OutbreakStages.ScaleHordeSize(Random.Range(minimum, maximum + 1), CurrentOutbreakStage());
 
             // Budget FIRST: the manager lookup, type selection and centre resolution are all avoided when the
             // bucket denies, and the event wave never falls through to another spawn path.
@@ -207,6 +214,18 @@ namespace Zombera.World
             lootSpawner.SpawnLootAt(spawnPosition);
             LogEvent($"Supply drop spawned at {spawnPosition}");
         }
+
+        /// <summary>Stage I-V trigger: true once on entering each outbreak stage (see OutbreakStages).</summary>
+        private bool TryEnterOutbreakStage()
+        {
+            var stage = CurrentOutbreakStage();
+            if (!OutbreakStages.TryAdvance(ref _lastOutbreakStage, stage)) return false;
+            LogEvent($"Outbreak Stage {stage} reached: horde event triggered");
+            return true;
+        }
+
+        private static OutbreakEscalationStage CurrentOutbreakStage() =>
+            OutbreakStages.Resolve(OutbreakGate.CurrentDay, OutbreakGate.OutbreakStartDay, OutbreakGate.RampDays);
 
         private Vector3 ResolveSpawnCenter(Vector3 nearPosition)
         {

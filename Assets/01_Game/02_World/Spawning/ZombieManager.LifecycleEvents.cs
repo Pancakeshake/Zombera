@@ -20,6 +20,7 @@ namespace Zombera.Systems
     {
         private void Awake()
         {
+            ApplyMaterializationCap();
             // The provisioner adopts one manager, but a second one must not steal the reference.
             if (Instance == null) Instance = this;
 

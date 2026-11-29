@@ -41,7 +41,7 @@ namespace Zombera.World.Population
         private readonly Dictionary<ZombieController, PopulationStore> _spawnedByStore = new();
 
         // Global person id -> the one live body this materialiser knows for it. No allocation on lookup.
-        private readonly Dictionary<int, ZombieController> _liveByPersonId = new();
+        private readonly ZombieMaterializationLedger<ZombieController> _liveByPersonId = new();
         private readonly List<ZombieController> _despawnBuffer = new();
         private PopulationCityView _view;
         private bool[] _dormantSpawned = Array.Empty<bool>();
@@ -75,6 +75,7 @@ namespace Zombera.World.Population
         {
             if (!IsAvailable || _view.Store == null || personIndex < 0 || personIndex >= _view.Store.PersonCount)
                 return false;
+            if (!CanMaterialize(personIndex)) return false;
             if (!TryResolveBody(bodyId, out var prefab)) return false;
             if (!TryResolveSpawnPosition(x, z, out var position)) return false;
 
@@ -91,6 +92,7 @@ namespace Zombera.World.Population
             if (!IsAvailable || _view.Store == null || personIndex < 0 || personIndex >= _view.Store.PersonCount)
                 return false;
             if (personIndex < _dormantSpawned.Length && _dormantSpawned[personIndex]) return true;
+            if (!CanMaterialize(personIndex)) return false;
             if (!TryResolveBody(bodyId, out var prefab)) return false;
             if (!TryResolveSpawnPosition(x, z, out var position)) return false;
 
@@ -142,17 +144,17 @@ namespace Zombera.World.Population
                 return false;
 
             var personId = _view.Store.PersonId[personIndex];
-            if (personId < 0 || !_liveByPersonId.TryGetValue(personId, out var zombie)) return false;
+            if (personId < 0 || !_liveByPersonId.TryGet(personId, out var zombie)) return false;
             if (zombie == null)
             {
-                _liveByPersonId.Remove(personId);
+                _liveByPersonId.Release(personId);
                 return false;
             }
 
             var position = zombie.transform.position;
             x = position.x;
             z = position.z;
-            _liveByPersonId.Remove(personId);
+            _liveByPersonId.Release(personId);
             _spawner.ReturnToPool(zombie);
             return true;
         }
@@ -248,8 +250,16 @@ namespace Zombera.World.Population
             var identity = zombie.GetComponent<PopulationPersonId>();
             if (identity == null) identity = zombie.gameObject.AddComponent<PopulationPersonId>();
             identity.Value = personId;
-            _liveByPersonId[personId] = zombie;
-            return true;
+            return _liveByPersonId.MarkLive(personId, zombie);
+        }
+
+        /// <summary>O5: one body per person and none past the 260 cap. A dormant body that rose keeps its id live,
+        /// so the planner's later SpawnZombie for that Turned person is refused instead of spawning a second body.</summary>
+        private bool CanMaterialize(int personIndex)
+        {
+            var manager = Zombera.Systems.ZombieManager.Instance;
+            var active = manager != null ? manager.ActiveZombieCount : _liveByPersonId.Count;
+            return _liveByPersonId.CanMaterialize(_view.Store.PersonId[personIndex], active);
         }
 
         // A pooled body may be handed out again for something else, so a later store cleanup must not reach it.
@@ -257,15 +267,15 @@ namespace Zombera.World.Population
         {
             if (zombie == null) return;
             var personId = PopulationPersonId.Of(zombie);
-            if (personId >= 0 && _liveByPersonId.TryGetValue(personId, out var live)
+            if (personId >= 0 && _liveByPersonId.TryGet(personId, out var live)
                 && ReferenceEquals(live, zombie))
-                _liveByPersonId.Remove(personId);
+                _liveByPersonId.Release(personId);
             _spawnedByStore.Remove(zombie);
         }
 
         private void OnUnitDeath(UnitDeathEvent gameEvent)
         {
-            if (gameEvent.PersonId >= 0) _liveByPersonId.Remove(gameEvent.PersonId);
+            if (gameEvent.PersonId >= 0) _liveByPersonId.Release(gameEvent.PersonId);
             Buffer(PopulationZombieEventKind.Death, gameEvent.PersonId, gameEvent.Position, null);
         }
 

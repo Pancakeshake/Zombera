@@ -8771,7 +8771,7 @@ MonoBehaviour:
   guaranteedAmbientSpawnIntervalSeconds: 8
   enableDynamicSpawnBudget: 1
   minimumRuntimeZombieBudget: 160
-  maxManagedZombiesHardCap: 260
+  maxManagedZombiesHardCap: 500
   budgetIncreasePerStep: 45
   budgetStepIntervalSeconds: 90
   deficitPerBonusZombie: 20

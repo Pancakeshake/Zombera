@@ -56,6 +56,19 @@ namespace Zombera.World.Population
         /// </summary>
         public float OverrunChancePerTick = 0.0015f;
 
+        /// <summary>
+        /// Design section 6 threshold: a barricaded household can only be overrun once its cell's turned
+        /// outnumber its members by this ratio. Below it the roll is never made.
+        /// </summary>
+        public float OverrunDefenderRatio = 1.5f;
+
+        /// <summary>
+        /// Stage I-V taper on the daily collapse budget, indexed by <see cref="OutbreakEscalationStage"/>. Stages
+        /// I-III keep the phase shares, Stage IV cuts them to a tenth, and Stage V stops the budget
+        /// (Owed rounds up, so any share above 0 still takes one person a day until nobody is left).
+        /// </summary>
+        public float[] StageCollapseScale = { 0f, 1f, 1f, 1f, 0.1f, 0f };
+
         public long SeededTotal;
         public long HouseholdInfections;
         public long CellInfections;
@@ -99,6 +112,7 @@ namespace Zombera.World.Population
             Density = density;
             Policy = policy ?? DefaultOutbreakSeedingPolicy.Instance;
             Index = new PopulationIndex(store, density.CellCount);
+            store.PersonMoved += (person, from, to) => Index.Move(person, store.State[person], from, to);
             _rng = new DeterministicRng((ulong)(uint)seed * 0x9E3779B97F4A7C15UL ^ 0x5DEECE66DUL);
             _cellWeights = new double[density.CellCount];
             _cellCarry = new float[density.CellCount];

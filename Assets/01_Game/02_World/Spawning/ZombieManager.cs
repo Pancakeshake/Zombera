@@ -66,7 +66,7 @@ namespace Zombera.Systems
         [SerializeField] [Min(1f)] private float guaranteedAmbientSpawnIntervalSeconds = 8f;
         [SerializeField] private bool enableDynamicSpawnBudget = true;
         [SerializeField] [Min(1)] private int minimumRuntimeZombieBudget = 160;
-        [SerializeField] [Min(1)] private int maxManagedZombiesHardCap = 260;
+        [SerializeField] [Min(1)] [Tooltip("Ceiling for the ambient ramp; the active ZombieCap (hardware tier) still applies. 500 = follow the cap.")] private int maxManagedZombiesHardCap = 500;
         [SerializeField] [Min(0)] private int budgetIncreasePerStep = 45;
         [SerializeField] [Min(5f)] private float budgetStepIntervalSeconds = 90f;
         [SerializeField] [Min(1)] private int deficitPerBonusZombie = 20;

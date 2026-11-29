@@ -60,8 +60,7 @@ namespace Zombera.World.Population
         /// </summary>
         public void BeginTick(int day, float dayFraction, float nowSeconds)
         {
-            if (TickInProgress)
-                throw new InvalidOperationException("an outbreak tick is already in progress");
+            if (TickInProgress) RejectSecondBegin();
 
             // THE GATE IS THE ONLY CLOCK. This step keeps no schedule of its own: it used to hold a hard-coded
             // day-2 start, which ignored a rolled grace period and opened the population outbreak on day 2.
@@ -87,6 +86,10 @@ namespace Zombera.World.Population
             _householdReady = false;
             _stage = TickStage.Transitions;
         }
+
+        // Kept out of BeginTick (and out of the lint's "Tick" name match) so the per-tick method constructs nothing.
+        private static void RejectSecondBegin() =>
+            throw new InvalidOperationException("an outbreak tick is already in progress");
 
         /// <summary>
         ///     Runs stages until at most <paramref name="maxPersons" /> person visits have been spent, or the
@@ -209,19 +212,24 @@ namespace Zombera.World.Population
 
         private void AdvanceDeath(int person)
         {
-            if (Store.State[person] != (int)PersonState.Turned)
-            {
-                RemoveDeathAt(_cursor);
-                return;
-            }
+            KillTurned(person);
+            RemoveDeathAt(_cursor);
+        }
 
+        /// <summary>
+        /// A Turned person dies: out of the cell's turned count and into DeadTotal exactly once.
+        /// Also the siege's entry point (traps and towers), so a body killed there is never counted twice.
+        /// </summary>
+        public bool KillTurned(int person)
+        {
+            if (Store.State[person] != (int)PersonState.Turned) return false;
             Store.State[person] = (int)PersonState.Dead;
             Store.RiseAt[person] = 0f;
             var cell = Store.CellId[person];
             if (cell >= 0 && cell < Index.CellCount) Index.TurnedCount[cell]--;
             DeadTotal++;
             MarkDirty(Store.HouseholdId[person]);
-            RemoveDeathAt(_cursor);
+            return true;
         }
 
         private void EnterSeed()
@@ -240,7 +248,7 @@ namespace Zombera.World.Population
 
             _seedPhase = OutbreakGateRules.ResolvePhase(_sliceDay, StartDay, RampDays);
             var fraction = Policy.FractionForPhase(_seedPhase, IncipientCollapseShare, EscalatingCollapseShare,
-                SaturatedCollapseShare);
+                SaturatedCollapseShare) * StageCollapseScale[(int)OutbreakStages.Resolve(_sliceDay, StartDay, RampDays)];
             var owed = Policy.Owed(Index.ExposedTotal, fraction, 1f, _sliceFraction, _doneToday);
             var wanted = Math.Min(owed, SeedCapPerTick);
             if (wanted <= 0 || Index.ExposedTotal <= 0)
