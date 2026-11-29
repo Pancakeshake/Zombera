@@ -39,6 +39,12 @@ namespace Zombera.Vfx.Runtime
         [SerializeField] private bool heatHazeEnabled;
         [SerializeField] private float dustMotesHeightThreshold = 12f;
         [SerializeField] private Material decalMaterial;
+        [SerializeField] private float scorchSizePerBlastMetre = 0.5f;
+        // Half the 6 m rocket blast radius, the largest blastRadius any WeaponData uses.
+        [SerializeField] private float scorchMaxSize = 3f;
+
+        // The old bullet-decal cap, so an unknown blast still reads larger than a hole.
+        private const float ScorchMinSize = 0.6f;
 
         public ScriptableObject[] ProviderAssets => providers;
 
@@ -60,6 +66,10 @@ namespace Zombera.Vfx.Runtime
         public float DustMotesHeightThreshold => dustMotesHeightThreshold <= 0f ? 12f : dustMotesHeightThreshold;
 
         public Material DecalMaterial => decalMaterial;
+
+        /// <summary>Scorch decal width in metres for a blast of this radius.</summary>
+        public float ScorchSize(float blastRadius) =>
+            Mathf.Clamp(blastRadius * scorchSizePerBlastMetre, ScorchMinSize, Mathf.Max(ScorchMinSize, scorchMaxSize));
 
         public SurfaceKind FallbackSurface => fallbackSurface == SurfaceKind.Unknown
             ? SurfaceKind.Concrete

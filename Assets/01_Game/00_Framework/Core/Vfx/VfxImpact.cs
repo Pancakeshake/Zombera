@@ -12,6 +12,8 @@ namespace Zombera.Vfx
         public readonly ImpactClass Class;
         public readonly float Strength01;
         public readonly VfxPriority Priority;
+        /// <summary>Explosion blast radius in metres; 0 when the impact is not a blast.</summary>
+        public readonly float BlastRadius;
 
         public VfxImpact(
             Vector3 point,
@@ -20,7 +22,8 @@ namespace Zombera.Vfx
             SurfaceKind surface,
             ImpactClass impactClass,
             float strength01 = 1f,
-            VfxPriority priority = VfxPriority.ActiveCombat)
+            VfxPriority priority = VfxPriority.ActiveCombat,
+            float blastRadius = 0f)
         {
             Point = point;
             Normal = normal;
@@ -29,6 +32,7 @@ namespace Zombera.Vfx
             Class = impactClass;
             Strength01 = strength01;
             Priority = priority;
+            BlastRadius = blastRadius;
         }
     }
 }

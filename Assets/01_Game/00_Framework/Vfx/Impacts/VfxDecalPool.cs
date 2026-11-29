@@ -23,7 +23,14 @@ namespace Zombera.Vfx.Runtime
 
         public int Capacity => _projectors.Length;
 
-        public void Write(Vector3 point, Vector3 normal, float size)
+        /// <summary>DecalAtlasRecipe paints the soot stamp in this cell; bullet holes cycle the other 15.</summary>
+        public const int ScorchCell = 15;
+
+        public void Write(Vector3 point, Vector3 normal, float size) => Write(point, normal, size, -1);
+
+        public void WriteScorch(Vector3 point, Vector3 normal, float size) => Write(point, normal, size, ScorchCell);
+
+        private void Write(Vector3 point, Vector3 normal, float size, int cell)
         {
             var slot = _ring.Allocate();
             var projector = _projectors[slot];
@@ -35,6 +42,7 @@ namespace Zombera.Vfx.Runtime
             projector.size = new Vector3(size, size, size * 2f);
             projector.pivot = new Vector3(0f, 0f, size);
             projector.fadeFactor = 1f;
+            projector.uvBias = CellBias(cell < 0 ? slot % ScorchCell : cell);
             projector.gameObject.SetActive(true);
         }
 
@@ -59,9 +67,11 @@ namespace Zombera.Vfx.Runtime
             projector.fadeFactor = 1f;
             // The material is a 4x4 atlas (DecalAtlasRecipe), so each slot shows one cell.
             projector.uvScale = new Vector2(0.25f, 0.25f);
-            projector.uvBias = new Vector2(index % 4 * 0.25f, index / 4 % 4 * 0.25f);
+            projector.uvBias = CellBias(index % ScorchCell);
             gameObject.SetActive(false);
             return projector;
         }
+
+        private static Vector2 CellBias(int cell) => new(cell % 4 * 0.25f, cell / 4 % 4 * 0.25f);
     }
 }

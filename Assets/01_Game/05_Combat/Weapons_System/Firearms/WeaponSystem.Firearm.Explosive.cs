@@ -64,7 +64,7 @@ namespace Zombera.Combat
 
             PublishExplosion(data, point, victimCount);
             PublishExplosionNoise(data, point);
-            PlayBlastVfx(point, normal);
+            PlayBlastVfx(point, normal, data.BlastRadius);
             ApplyBloom(data);
             return true;
         }
@@ -313,10 +313,11 @@ namespace Zombera.Combat
             }
         }
 
-        private void PlayBlastVfx(Vector3 point, Vector3 normal)
+        private void PlayBlastVfx(Vector3 point, Vector3 normal, float blastRadius)
         {
-            // The impact matrix Explosion row picks the pack effect and the scorch decal for the surface.
-            VfxService.PlayImpact(new VfxImpact(point, normal, null, SurfaceKind.Unknown, ImpactClass.Explosion));
+            // The impact matrix Explosion row picks the pack effect; the scorch decal scales with the blast radius.
+            VfxService.PlayImpact(new VfxImpact(point, normal, null, SurfaceKind.Unknown, ImpactClass.Explosion,
+                blastRadius: blastRadius));
         }
     }
 }

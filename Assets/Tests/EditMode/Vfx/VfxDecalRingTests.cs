@@ -61,5 +61,30 @@ namespace Zombera.Tests.Vfx
                 Object.DestroyImmediate(root);
             }
         }
+
+        [Test]
+        public void Scorch_ScalesWithBlastRadiusAndUsesSootCell()
+        {
+            var settings = VfxSettings.Load();
+            Assert.AreEqual(3f, settings.ScorchSize(6f), 1e-4f, "6 m rocket blast");
+            Assert.AreEqual(3f, settings.ScorchSize(60f), 1e-4f, "clamped to the max");
+            Assert.AreEqual(0.6f, settings.ScorchSize(0f), 1e-4f, "unknown blast keeps the floor");
+
+            var root = new GameObject("VfxScorchTests");
+            try
+            {
+                var pool = new VfxDecalPool(root.transform, settings.DecalMaterial);
+                pool.WriteScorch(Vector3.zero, Vector3.up, 3f);
+                pool.Write(Vector3.zero, Vector3.up, 0.4f);
+                var projectors = root.GetComponentsInChildren<DecalProjector>(true);
+                Assert.AreEqual(new Vector3(3f, 3f, 6f), projectors[0].size);
+                Assert.AreEqual(new Vector2(0.75f, 0.75f), projectors[0].uvBias, "soot cell 15");
+                Assert.AreEqual(new Vector2(0.25f, 0f), projectors[1].uvBias, "hole cell 1");
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
+        }
     }
 }

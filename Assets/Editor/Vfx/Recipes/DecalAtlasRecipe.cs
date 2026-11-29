@@ -1,4 +1,5 @@
 using UnityEngine;
+using Zombera.Vfx.Runtime;
 
 namespace Zombera.Vfx.Editor
 {
@@ -41,6 +42,12 @@ namespace Zombera.Vfx.Editor
                     var localX = (x % (AtlasSize / 4)) / (AtlasSize / 4f) * 2f - 1f;
                     var localY = (y % (AtlasSize / 4)) / (AtlasSize / 4f) * 2f - 1f;
                     var radius = Mathf.Sqrt(localX * localX + localY * localY);
+                    if (cellX + cellY * 4 == VfxDecalPool.ScorchCell)
+                    {
+                        pixels[y * AtlasSize + x] = new Color(0.05f, 0.045f, 0.04f, SootAlpha(localX, localY, radius));
+                        continue;
+                    }
+
                     var edge = 0.35f + 0.25f * ((cellX + cellY) % 4) / 3f;
                     var alpha = Mathf.Clamp01((edge - radius) * 8f);
                     pixels[y * AtlasSize + x] = new Color(0.09f, 0.08f, 0.07f, alpha);
@@ -48,6 +55,15 @@ namespace Zombera.Vfx.Editor
             }
 
             return pixels;
+        }
+
+        // Irregular soot stamp: gently lobed edge, wide feather, dense core.
+        private static float SootAlpha(float localX, float localY, float radius)
+        {
+            var angle = Mathf.Atan2(localY, localX);
+            var edge = 0.85f + 0.05f * Mathf.Sin(angle * 3f) + 0.03f * Mathf.Sin(angle * 7f + 1.3f);
+            var feather = Mathf.Clamp01((edge - radius) / 0.6f);
+            return feather * feather * 0.95f;
         }
     }
 }

@@ -26,13 +26,23 @@ namespace Zombera.Vfx.Runtime
 
             if (allowed && row.HasDecal && _decals != null)
             {
-                var size = Mathf.Clamp(0.18f + 0.22f * impact.Strength01, 0.12f, 0.6f);
-                _decals.Write(point, normalForRotation, size);
+                WriteDecal(impact, point, normalForRotation);
             }
 
             var sink = VfxService.SoundSink;
             if (sink != null && row.HasCue) sink.PlayImpactSound(row.SfxCue, point);
             return played;
+        }
+
+        private void WriteDecal(in VfxImpact impact, Vector3 point, Vector3 normal)
+        {
+            if (impact.Class == ImpactClass.Explosion)
+            {
+                _decals.WriteScorch(point, normal, _settings.ScorchSize(impact.BlastRadius));
+                return;
+            }
+
+            _decals.Write(point, normal, Mathf.Clamp(0.18f + 0.22f * impact.Strength01, 0.12f, 0.6f));
         }
 
         public bool PlayOneShot(
