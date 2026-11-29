@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4d769c6c627d4e49a8ac9601d01037a, type: 3}
+  m_Name: Grasp_Female_Right
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Gameplay.HandGraspPoseAsset
+  poses:
+  - bone: RightHandFinger04_01
+    rotation: {x: 0.03481227, y: 0.56432617, z: -0.05078498, w: -0.8232527}
+  - bone: RightHandFinger04_02
+    rotation: {x: 0, y: -0.70710677, z: 0, w: 0.70710677}
+  - bone: RightHandFinger04_03
+    rotation: {x: 0, y: -0.6001412, z: 0, w: 0.7998941}
+  - bone: RightHandFinger01_01
+    rotation: {x: 0, y: -0.47792563, z: 0, w: 0.8784003}
+  - bone: RightHandFinger01_02
+    rotation: {x: 0, y: -0.604599, z: 0, w: 0.79653}
+  - bone: RightHandFinger01_03
+    rotation: {x: 0, y: -0.43365914, z: 0, w: 0.90107703}
+  - bone: RightHandFinger02_01
+    rotation: {x: 0, y: -0.4851911, z: 0, w: 0.8744081}
+  - bone: RightHandFinger02_02
+    rotation: {x: 0, y: -0.59412104, z: 0, w: 0.80437565}
+  - bone: RightHandFinger02_03
+    rotation: {x: 0, y: -0.45009854, z: 0, w: 0.8929789}
+  - bone: RightHandFinger03_01
+    rotation: {x: 0, y: -0.51129305, z: 0, w: 0.8594064}
+  - bone: RightHandFinger03_02
+    rotation: {x: 0, y: -0.7144727, z: 0, w: 0.6996633}
+  - bone: RightHandFinger03_03
+    rotation: {x: 0, y: -0.6777105, z: 0, w: 0.73532885}
+  - bone: RightHandFinger05_01
+    rotation: {x: -0.18673772, y: -0.36085388, z: -0.3541025, w: 0.8423331}
+  - bone: RightHandFinger05_02
+    rotation: {x: 0, y: -0.13571562, z: 0, w: 0.9907478}
+  - bone: RightHandFinger05_03
+    rotation: {x: 0, y: -0.40170807, z: 0, w: 0.9157678}

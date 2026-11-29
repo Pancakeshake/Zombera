@@ -1,0 +1,167 @@
+{
+  "race": "Female",
+  "base_fbx": "Base_Female.fbx",
+  "base_fbx_bytes": 2384284,
+  "severed_fbx": "Base_Female_Severed.fbx",
+  "severed_fbx_bytes": 259468,
+  "zone_mask_png": "BodyZoneMask_Female.png",
+  "bones": 154,
+  "root_bones": [
+    "Hips"
+  ],
+  "normalized_z_range": [
+    0.0,
+    1.99281
+  ],
+  "height_m": 1.9928,
+  "recenter_offset": [
+    -1.78385,
+    0.06457,
+    0.00626
+  ],
+  "pose_check": {
+    "moved_over_1mm": 0,
+    "max_move_m": 2.7478908905252855e-07,
+    "height_m": 1.9928049808368087,
+    "min_z": -0.0062621599063277245,
+    "max_z": 1.986542820930481,
+    "foot_y": -0.1810138381287371,
+    "mean_y": -0.06668449924218044,
+    "det": 9.999999974752427e-07
+  },
+  "morphs": [
+    "upperMuscle",
+    "lowerMuscle",
+    "belly",
+    "waist",
+    "shoulderWidth",
+    "hipWidth",
+    "headSize",
+    "jawSize",
+    "noseSize",
+    "cheekSize"
+  ],
+  "uv2_sever_vert_counts": {
+    "0": 599,
+    "1": 1259,
+    "2": 417,
+    "3": 417,
+    "4": 398,
+    "5": 398
+  },
+  "hide_zone_poly_counts": {
+    "0": 1189,
+    "1": 70,
+    "2": 92,
+    "18": 190,
+    "16": 128,
+    "17": 190,
+    "15": 128,
+    "12": 287,
+    "11": 287,
+    "5": 160,
+    "7": 75,
+    "9": 56,
+    "8": 75,
+    "3": 254,
+    "4": 83,
+    "10": 56,
+    "13": 77,
+    "6": 19,
+    "14": 72
+  },
+  "parts": {
+    "Body_Torso": {
+      "verts": 628,
+      "polys": 1168,
+      "shapes": 10,
+      "seam_verts": 92,
+      "materials": 1
+    },
+    "Body_Head": {
+      "verts": 1291,
+      "polys": 2524,
+      "shapes": 10,
+      "seam_verts": 16,
+      "materials": 3
+    },
+    "Stump_Head": {
+      "verts": 33,
+      "polys": 32,
+      "shapes": 10
+    },
+    "Severed_Head": {
+      "verts": 1292,
+      "polys": 2540,
+      "materials": 4
+    },
+    "Body_LeftArm": {
+      "verts": 427,
+      "polys": 832,
+      "shapes": 10,
+      "seam_verts": 20,
+      "materials": 1
+    },
+    "Stump_LeftArm": {
+      "verts": 41,
+      "polys": 40,
+      "shapes": 10
+    },
+    "Severed_LeftArm": {
+      "verts": 428,
+      "polys": 852,
+      "materials": 2
+    },
+    "Body_RightArm": {
+      "verts": 427,
+      "polys": 832,
+      "shapes": 10,
+      "seam_verts": 20,
+      "materials": 1
+    },
+    "Stump_RightArm": {
+      "verts": 41,
+      "polys": 40,
+      "shapes": 10
+    },
+    "Severed_RightArm": {
+      "verts": 428,
+      "polys": 852,
+      "materials": 2
+    },
+    "Body_LeftLeg": {
+      "verts": 405,
+      "polys": 788,
+      "shapes": 10,
+      "seam_verts": 20,
+      "materials": 1
+    },
+    "Stump_LeftLeg": {
+      "verts": 41,
+      "polys": 40,
+      "shapes": 10
+    },
+    "Severed_LeftLeg": {
+      "verts": 406,
+      "polys": 808,
+      "materials": 2
+    },
+    "Body_RightLeg": {
+      "verts": 404,
+      "polys": 788,
+      "shapes": 10,
+      "seam_verts": 18,
+      "materials": 1
+    },
+    "Stump_RightLeg": {
+      "verts": 37,
+      "polys": 36,
+      "shapes": 10
+    },
+    "Severed_RightLeg": {
+      "verts": 405,
+      "polys": 806,
+      "materials": 2
+    }
+  }
+}

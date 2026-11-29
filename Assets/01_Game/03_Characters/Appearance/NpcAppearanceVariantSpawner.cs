@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UMA.CharacterSystem;
+using Zombera.Characters.Modular;
 using Zombera.UI.Menus.CharacterCreation;
 using Random = UnityEngine.Random;
 
@@ -70,11 +70,11 @@ namespace Zombera.Characters
 
             var scale = Random.Range(uniformScaleRange.x, uniformScaleRange.y);
 
-            var avatar = GetComponentInChildren<DynamicCharacterAvatar>();
-            if (avatar != null)
+            var rig = GetComponentInChildren<ModularCharacterRig>(true);
+            if (rig != null)
             {
-                ApplyUmaProfile(scale, avatar);
-                RecordUmaPath(scale);
+                ApplyModularProfile(scale, rig);
+                RecordModularPath(scale);
             }
             else
             {
@@ -86,17 +86,15 @@ namespace Zombera.Characters
             if (logRandomization)
             {
                 Debug.Log($"[NpcAppearanceVariantSpawner] Applied randomized humanoid visual to '{name}' " +
-                          $"(path={(avatar != null ? "uma" : "rig")}, scale={scale:F3}).", this);
+                          $"(path={(rig != null ? "modular" : "rig")}, scale={scale:F3}).", this);
             }
         }
 
-        /// <summary>Full UMA randomisation: DNA, wardrobe and colours, applied through the profile service.</summary>
-        private void ApplyUmaProfile(float scale, DynamicCharacterAvatar avatar)
+        /// <summary>Full modular randomisation: morphs, wardrobe and colours, applied through the profile service.</summary>
+        private void ApplyModularProfile(float scale, ModularCharacterRig rig)
         {
-            var profile = AppearanceProfileService.GenerateRandomProfile(ResolveRaceName(avatar));
+            var profile = AppearanceProfileService.GenerateRandomProfile(ModularRigRules.GetCanonicalRaceName(rig.Gender));
 
-            // Map legacy inspector range to profile DNA. 0.9-1.1 is the range the inspector exposed
-            // before this component talked to the profile system at all.
             var heightDna = Mathf.InverseLerp(0.9f, 1.1f, scale);
             var heightEntry = profile.bodyValues.Find(e => e.dnaName == "height");
             if (heightEntry != null) heightEntry.dnaValue = heightDna;
@@ -104,7 +102,7 @@ namespace Zombera.Characters
             AppearanceProfileService.TryApplyProfile(gameObject, profile);
         }
 
-        private void RecordUmaPath(float scale)
+        private void RecordModularPath(float scale)
         {
             _appliedUmaPath = true;
             _appliedScale = scale;
@@ -204,7 +202,7 @@ namespace Zombera.Characters
         /// </summary>
         public bool TryApplySurvivorLook(string json)
         {
-            if (GetComponentInChildren<DynamicCharacterAvatar>(true) != null) return false;
+            if (GetComponentInChildren<ModularCharacterRig>(true) != null) return false;
             if (!SurvivorLookCodec.TryParse(json, out var look)) return false;
 
             ApplyRigLook(look.Scale, ResolveTintIndex(look.TintIndex));
@@ -237,19 +235,6 @@ namespace Zombera.Characters
                 : null;
 
             return spawner != null && spawner.TryApplySurvivorLook(json);
-        }
-
-        /// <summary>
-        ///     The race the avatar is actually on. Reading it rather than assuming "HumanMale" matters:
-        ///     <c>GenerateRandomProfile</c> uses the name to choose hair and beard options, and a
-        ///     hardcoded male name would offer a beard to a female avatar.
-        /// </summary>
-        private static string ResolveRaceName(DynamicCharacterAvatar avatar)
-        {
-            if (avatar == null || avatar.activeRace == null || string.IsNullOrEmpty(avatar.activeRace.name))
-                return "HumanMale";
-
-            return avatar.activeRace.name;
         }
 
         private readonly struct MaterialBaseColor

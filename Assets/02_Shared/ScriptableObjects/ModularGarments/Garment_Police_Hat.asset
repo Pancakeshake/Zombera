@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6ec73aca0f413874f8f4da98d1083489, type: 3}
+  m_Name: Garment_Police_Hat
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Characters.Modular.ModularGarmentDefinition
+  _garmentId: Police_Hat
+  _slot: 2
+  _malePrefab: {fileID: 919132149155446097, guid: 05cf8cb8a0161c24f81c9de90b4ace31, type: 3}
+  _femalePrefab: {fileID: 919132149155446097, guid: 8b7b151c36da72c44bf03bd8f73e2369, type: 3}
+  _hideBodyZones: 1
+  _hideWhenSevered: 1
+  _attachToSeveredHead: 1
+  _materialOverride: {fileID: 2100000, guid: ffb88621d65c94242a072577f60588f4, type: 2}
+  _defaultTint: {r: 1, g: 1, b: 1, a: 1}

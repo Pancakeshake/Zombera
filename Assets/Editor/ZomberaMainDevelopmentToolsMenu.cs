@@ -33,11 +33,10 @@ namespace Zombera.Editor
         public static void OpenTerrainLive() => WorldTerrainLiveEditorWindow.Open();
 
         /// <summary>
-        ///     The Item Pipeline: sorts a folder of Blender exports by category and runs the UMA content
-        ///     pipeline over all of them in one job.
+        ///     Re-imports all modular garments and hairstyles from catalog_manifest.json into ModularCharacterCatalog.
         /// </summary>
-        [MenuItem(Root + "Item Pipeline", priority = 3)]
-        public static void OpenItemPipeline() => ItemPipelineWindow.ShowWindow();
+        [MenuItem(Root + "Import Modular Garment Catalog", priority = 3)]
+        public static void OpenItemPipeline() => Zombera.Editor.ModularRig.ModularGarmentManifestImporter.ImportFromManifest();
 
         /// <summary>
         ///     The modular building generator: assembles kit parts on the 3 m grid into a building prefab,

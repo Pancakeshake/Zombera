@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6ec73aca0f413874f8f4da98d1083489, type: 3}
+  m_Name: Garment_Swat_Helmet
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Characters.Modular.ModularGarmentDefinition
+  _garmentId: Swat_Helmet
+  _slot: 2
+  _malePrefab: {fileID: 919132149155446097, guid: e0edd3b211968ac43a91d21c1a9c4a47, type: 3}
+  _femalePrefab: {fileID: 919132149155446097, guid: 260fc978744081749ac71c09da579755, type: 3}
+  _hideBodyZones: 1
+  _hideWhenSevered: 1
+  _attachToSeveredHead: 1
+  _materialOverride: {fileID: 2100000, guid: b09081da556e55f41960343508c75f29, type: 2}
+  _defaultTint: {r: 1, g: 1, b: 1, a: 1}

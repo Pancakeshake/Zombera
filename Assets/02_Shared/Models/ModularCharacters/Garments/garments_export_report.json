@@ -1,0 +1,282 @@
+[
+  {
+    "garment": "Backpack_M",
+    "source": "Backpack_M",
+    "fbx": "Backpack_M.fbx",
+    "fbx_bytes": 675788,
+    "verts": 2562,
+    "polys": 2346,
+    "active_bones": 8,
+    "unweighted_fixed": 0,
+    "weight_sum_range": [
+      1.0,
+      1.0
+    ],
+    "transferred_shapes": 6,
+    "uv2_sever_vert_counts": {
+      "0": 2562,
+      "1": 0,
+      "2": 0,
+      "3": 0,
+      "4": 0,
+      "5": 0
+    },
+    "z_range": [
+      1.1677,
+      1.8053
+    ],
+    "race": "Male"
+  },
+  {
+    "garment": "Camo_Hat_M",
+    "source": "Camo_Hat_M",
+    "fbx": "Camo_Hat_M.fbx",
+    "fbx_bytes": 371788,
+    "verts": 478,
+    "polys": 478,
+    "active_bones": 20,
+    "unweighted_fixed": 0,
+    "weight_sum_range": [
+      1.0,
+      1.0
+    ],
+    "transferred_shapes": 7,
+    "uv2_sever_vert_counts": {
+      "0": 0,
+      "1": 478,
+      "2": 0,
+      "3": 0,
+      "4": 0,
+      "5": 0
+    },
+    "z_range": [
+      1.8618,
+      2.0178
+    ],
+    "race": "Male"
+  },
+  {
+    "garment": "Camo_Pants_M",
+    "source": "Camo_Pants_M",
+    "fbx": "Camo_Pants_M.fbx",
+    "fbx_bytes": 380780,
+    "verts": 507,
+    "polys": 484,
+    "active_bones": 10,
+    "unweighted_fixed": 0,
+    "weight_sum_range": [
+      1.0,
+      1.0
+    ],
+    "transferred_shapes": 6,
+    "uv2_sever_vert_counts": {
+      "0": 52,
+      "1": 0,
+      "2": 0,
+      "3": 0,
+      "4": 234,
+      "5": 221
+    },
+    "z_range": [
+      0.0832,
+      1.1026
+    ],
+    "race": "Male"
+  },
+  {
+    "garment": "Camo_Boots_M",
+    "source": "Camo_boots_M",
+    "fbx": "Camo_Boots_M.fbx",
+    "fbx_bytes": 371228,
+    "verts": 517,
+    "polys": 499,
+    "active_bones": 6,
+    "unweighted_fixed": 0,
+    "weight_sum_range": [
+      1.0,
+      1.0
+    ],
+    "transferred_shapes": 6,
+    "uv2_sever_vert_counts": {
+      "0": 0,
+      "1": 0,
+      "2": 0,
+      "3": 0,
+      "4": 274,
+      "5": 243
+    },
+    "z_range": [
+      -0.0396,
+      0.3284
+    ],
+    "race": "Male"
+  },
+  {
+    "garment": "White_Shirt_M",
+    "source": "White_Shirt_M",
+    "fbx": "White_Shirt_M.fbx",
+    "fbx_bytes": 394380,
+    "verts": 481,
+    "polys": 438,
+    "active_bones": 20,
+    "unweighted_fixed": 0,
+    "weight_sum_range": [
+      1.0,
+      1.0
+    ],
+    "transferred_shapes": 6,
+    "uv2_sever_vert_counts": {
+      "0": 383,
+      "1": 0,
+      "2": 45,
+      "3": 49,
+      "4": 1,
+      "5": 3
+    },
+    "z_range": [
+      1.0382,
+      1.7538
+    ],
+    "race": "Male"
+  },
+  {
+    "garment": "Backpack_F",
+    "source": "Backpack_F",
+    "fbx": "Backpack_F.fbx",
+    "fbx_bytes": 672204,
+    "verts": 2551,
+    "polys": 2346,
+    "active_bones": 13,
+    "unweighted_fixed": 0,
+    "weight_sum_range": [
+      1.0,
+      1.0
+    ],
+    "transferred_shapes": 6,
+    "uv2_sever_vert_counts": {
+      "0": 2551,
+      "1": 0,
+      "2": 0,
+      "3": 0,
+      "4": 0,
+      "5": 0
+    },
+    "z_range": [
+      1.2107,
+      1.7742
+    ],
+    "race": "Female"
+  },
+  {
+    "garment": "Camo_Hat_F",
+    "source": "Camo_Hat_F",
+    "fbx": "Camo_Hat_F.fbx",
+    "fbx_bytes": 369772,
+    "verts": 478,
+    "polys": 478,
+    "active_bones": 20,
+    "unweighted_fixed": 0,
+    "weight_sum_range": [
+      1.0,
+      1.0
+    ],
+    "transferred_shapes": 7,
+    "uv2_sever_vert_counts": {
+      "0": 0,
+      "1": 478,
+      "2": 0,
+      "3": 0,
+      "4": 0,
+      "5": 0
+    },
+    "z_range": [
+      1.8636,
+      2.0272
+    ],
+    "race": "Female"
+  },
+  {
+    "garment": "Camo_Pants_F",
+    "source": "Camo_Pants_F",
+    "fbx": "Camo_Pants_F.fbx",
+    "fbx_bytes": 379644,
+    "verts": 507,
+    "polys": 484,
+    "active_bones": 10,
+    "unweighted_fixed": 0,
+    "weight_sum_range": [
+      1.0,
+      1.0
+    ],
+    "transferred_shapes": 6,
+    "uv2_sever_vert_counts": {
+      "0": 43,
+      "1": 0,
+      "2": 0,
+      "3": 0,
+      "4": 231,
+      "5": 233
+    },
+    "z_range": [
+      0.0851,
+      1.1385
+    ],
+    "race": "Female"
+  },
+  {
+    "garment": "Camo_Boots_F",
+    "source": "Camo_boots_F",
+    "fbx": "Camo_Boots_F.fbx",
+    "fbx_bytes": 369452,
+    "verts": 517,
+    "polys": 499,
+    "active_bones": 6,
+    "unweighted_fixed": 0,
+    "weight_sum_range": [
+      1.0,
+      1.0
+    ],
+    "transferred_shapes": 6,
+    "uv2_sever_vert_counts": {
+      "0": 0,
+      "1": 0,
+      "2": 0,
+      "3": 0,
+      "4": 274,
+      "5": 243
+    },
+    "z_range": [
+      -0.0515,
+      0.3119
+    ],
+    "race": "Female"
+  },
+  {
+    "garment": "White_Shirt_F",
+    "source": "White_Shirt_F",
+    "fbx": "White_Shirt_F.fbx",
+    "fbx_bytes": 391884,
+    "verts": 481,
+    "polys": 438,
+    "active_bones": 20,
+    "unweighted_fixed": 0,
+    "weight_sum_range": [
+      1.0,
+      1.0
+    ],
+    "transferred_shapes": 6,
+    "uv2_sever_vert_counts": {
+      "0": 364,
+      "1": 0,
+      "2": 58,
+      "3": 57,
+      "4": 1,
+      "5": 1
+    },
+    "z_range": [
+      1.0922,
+      1.741
+    ],
+    "race": "Female"
+  }
+]

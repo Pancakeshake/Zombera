@@ -18,7 +18,7 @@ MonoBehaviour:
   moveSpeed: 1.75
   attackDamage: 7
   defaultAiTickInterval: 0.34
-  prefab: {fileID: 3540468754247532070, guid: f77fae4aafacc574cafd10a2b24f1515, type: 3}
+  prefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
   perceptionRadius: 18
   aggressionMultiplier: 1.25
   hordeAffinity: 0.85

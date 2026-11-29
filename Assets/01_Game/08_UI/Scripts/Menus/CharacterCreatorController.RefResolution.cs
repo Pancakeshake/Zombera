@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using TMPro;
-using UMA.CharacterSystem;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.Serialization;
@@ -25,62 +24,13 @@ namespace Zombera.UI.Menus
 
         private void EnsurePreviewAvatarGeneratorBoundToCurrentScene()
         {
-            if (!TryResolvePreviewDynamicAvatar(out var previewAvatar)) return;
-
-            UmaGlobalLibraryService.TryBindAvatarLibrary(previewAvatar, allowGlobalFallback: true);
+            // ModularCharacterRig requires no scene-local UMA generator or context binding.
         }
 
 
         private void ClearPreviewAvatarGeneratorReferences()
         {
-            if (!TryResolvePreviewDynamicAvatar(out var previewAvatar)) return;
-
-            if (!Application.isPlaying)
-            {
-                UmaGlobalLibraryService.ClearCrossSceneReferences(previewAvatar);
-                return;
-            }
-
-            var avatarScene = previewAvatar.gameObject.scene;
-            UmaGlobalLibraryService.TryResolveLibraryForScene(
-                avatarScene,
-                out var sceneContext,
-                out var sceneGenerator,
-                allowGlobalFallback: false);
-
-            var changed = false;
-
-            // Keep runtime global fallback links when no same-scene replacement exists.
-            if (sceneContext != null
-                && previewAvatar.context != null
-                && previewAvatar.context.gameObject.scene != avatarScene)
-            {
-                previewAvatar.context = null;
-                changed = true;
-            }
-
-            if (sceneGenerator != null
-                && previewAvatar.umaGenerator != null
-                && previewAvatar.umaGenerator.gameObject.scene != avatarScene)
-            {
-                previewAvatar.umaGenerator = null;
-                changed = true;
-            }
-
-            if (changed)
-                UmaGlobalLibraryService.TryBindAvatarLibrary(previewAvatar, allowGlobalFallback: false);
-        }
-
-
-        private bool TryResolvePreviewDynamicAvatar(out DynamicCharacterAvatar previewAvatar)
-        {
-            previewAvatar = null;
-
-            var previewRoot = ResolvePreviewAvatar(includeGlobalFallback: true);
-            if (previewRoot == null) return false;
-
-            previewAvatar = previewRoot.GetComponentInChildren<DynamicCharacterAvatar>(true);
-            return previewAvatar != null;
+            // ModularCharacterRig holds no cross-scene generator references.
         }
 
 

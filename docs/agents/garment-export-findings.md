@@ -1,5 +1,9 @@
 # Garment Export Findings
 
+> **Update 2026-11-29 (Modular Character System Active — UMA Retired):** Garments, hair, and beards now export via `scripts/blender/BatchConvertClothingToModular.py` (or `ExportModularGarment.py`) → `Assets/02_Shared/Models/ModularCharacters/Garments/` + `catalog_manifest.json` → `ModularGarmentManifestImporter` → `Assets/Resources/ModularCharacterCatalog.asset`. Key Modular Rig rules added on top of the historical findings below:
+> - **Solve `0°`/`180°` yaw directly from skinned vertex groups vs `ref_body`** (`solve_mesh_yaw_from_weights`), NOT from embedded FBX armatures (64/66 shipped Clothing FBXs had meshes facing `+Y` opposite their `-Y` embedded armature, and all 39 Female FBXs had `Hips_Female` at `X=+1.784 m` while the mesh vertices were already centered at `X=0`).
+> - **`BodyHideZone` lives per-vertex in `UV3` (`TEXCOORD2`)** and sever zones in `UV2` (`TEXCOORD1`), evaluated in `Zombera/ModularCharacter` shader via `MaterialPropertyBlock`. Open-front jackets (`Brown_Leather_Jacket`, `Denim_Jacket`, `Plaid_Jacket`) hide `Back | UpperArms | Forearms` (leaving `Chest` visible).
+
 Moved verbatim from `AGENTS.md` (token trim proposal, 2026-11-08). Nothing below was reworded.
 
 ### Exporting a garment from Blender to UMA — read this first

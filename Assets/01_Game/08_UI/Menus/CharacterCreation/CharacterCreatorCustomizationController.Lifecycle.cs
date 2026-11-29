@@ -1,7 +1,5 @@
 using System;
 using UnityEngine;
-using UMA;
-using UMA.CharacterSystem;
 
 namespace Zombera.UI.Menus.CharacterCreation
 {
@@ -21,9 +19,6 @@ namespace Zombera.UI.Menus.CharacterCreation
 
             if (EnableRuntimeCustomizationUi)
             {
-                // BEFORE BuildOrResolveRuntimeUi. Sliders are styled as they are built and the builders fall back to
-                // flat placeholder tints when the factory's art is unset, so this is what decides whether the panel
-                // shows the authored slider art or the fallback. This is the Awake path in play mode.
                 EnsureSliderArtBound();
 
                 BuildOrResolveRuntimeUi();
@@ -37,32 +32,10 @@ namespace Zombera.UI.Menus.CharacterCreation
 
         public void SetPreviewAvatar(GameObject avatar)
         {
-            if (_previewAvatar != null)
-            {
-                var oldDca = _previewAvatar.GetComponentInChildren<DynamicCharacterAvatar>();
-                if (oldDca != null) oldDca.CharacterUpdated.RemoveListener(HandleUmaCharacterUpdated);
-            }
-
             _previewAvatar = avatar;
-
-            if (_previewAvatar != null)
-            {
-                var dca = _previewAvatar.GetComponentInChildren<DynamicCharacterAvatar>();
-                if (dca != null) dca.CharacterUpdated.AddListener(HandleUmaCharacterUpdated);
-            }
 
             TryResolvePreviewCamera();
             RequestAutoFramePasses();
-        }
-
-        private void HandleUmaCharacterUpdated(UMAData umaData)
-        {
-            if (!Application.isPlaying) return;
-
-            if (fitPreviewCameraToAvatar)
-            {
-                RequestAutoFramePasses();
-            }
         }
 
         public void SetUiInteractionSfxCallback(Action callback)

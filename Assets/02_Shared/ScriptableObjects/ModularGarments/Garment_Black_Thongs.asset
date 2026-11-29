@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6ec73aca0f413874f8f4da98d1083489, type: 3}
+  m_Name: Garment_Black_Thongs
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Characters.Modular.ModularGarmentDefinition
+  _garmentId: Black_Thongs
+  _slot: 8
+  _malePrefab: {fileID: 919132149155446097, guid: 1be57e7a081edcd4e9acd7f670c2da09, type: 3}
+  _femalePrefab: {fileID: 919132149155446097, guid: f8c65b6613cbac54aaf7e0cbdceee7e6, type: 3}
+  _hideBodyZones: 0
+  _hideWhenSevered: 0
+  _attachToSeveredHead: 0
+  _materialOverride: {fileID: 2100000, guid: 74e2173f11db0b54b824176c99268ea6, type: 2}
+  _defaultTint: {r: 1, g: 1, b: 1, a: 1}

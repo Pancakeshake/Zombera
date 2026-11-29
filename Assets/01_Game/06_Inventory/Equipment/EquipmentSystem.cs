@@ -3,8 +3,8 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UMA.CharacterSystem;
 using Zombera.Characters;
+using Zombera.Characters.Modular;
 using Zombera.Combat;
 using Zombera.Data;
 
@@ -37,9 +37,8 @@ namespace Zombera.Inventory
 
         private readonly Dictionary<EquipmentSlot, GameObject> _equippedVisualInstances = new();
 
-        private DynamicCharacterAvatar _cachedAvatar;
+        private ModularCharacterRig _cachedModularRig;
         private Animator _cachedAnimator;
-        private bool _isRebuilding;
 
 #if UNITY_EDITOR
         private bool _editorDelayedRebuildQueued;
@@ -53,7 +52,7 @@ namespace Zombera.Inventory
             if (unitHealth == null) unitHealth = GetComponent<UnitHealth>();
             if (weaponSystem == null) weaponSystem = GetComponent<WeaponSystem>();
 
-            _cachedAvatar = GetComponentInChildren<DynamicCharacterAvatar>();
+            _cachedModularRig = GetComponentInChildren<ModularCharacterRig>(true);
             _cachedAnimator = GetComponentInChildren<Animator>();
 
             EnsureCoreBridge();

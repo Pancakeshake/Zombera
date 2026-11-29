@@ -1,4 +1,4 @@
-{
+﻿{
     "name":  "Zombera.Editor",
     "rootNamespace":  "Zombera.Editor",
     "references":  [
@@ -12,8 +12,6 @@
                        "Zombera.AI",
                        "JBooth.MicroSplat.Core",
                        "JBooth.MicroSplat.Core.Editor",
-                       "UMA_Core",
-                       "UMA_Core_Editor",
                        "Unity.Formats.Fbx.Editor",
                        "Unity.TextMeshPro",
                        "Unity.RenderPipelines.Core.Runtime",

@@ -1,4 +1,4 @@
-{
+﻿{
     "name":  "Zombera.World",
     "rootNamespace":  "Zombera.World",
     "references":  [
@@ -14,7 +14,6 @@
                        "Unity.AI.Navigation",
                        "Unity.TextMeshPro",
                        "Unity.InputSystem",
-                       "UMA_Core",
                        "Unity.RenderPipelines.Universal.Runtime",
                        "JBooth.MicroSplat.Core"
                    ],

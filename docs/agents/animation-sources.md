@@ -1,5 +1,7 @@
 # Animation Sources
 
+> **Update 2026-11-29 (UMA 2 Decommissioned):** UMA 2 has been replaced by Zombera's owned `ModularCharacterRig` (`Base_Male.prefab` / `Base_Female.prefab` Humanoid Avatars using the same 154 bone names). Both `ExtractedClips/` and Humanoid-imported `UAL1`/`UAL2` clips retarget directly via Mecanim onto `ModularCharacterRig`, and weapon hand grasps use owned `HandGraspPoseAsset` assets in `WeaponGripCatalog` (zero `UMABonePose`). Historical notes below retain "UMA" terminology only as context.
+
 Moved verbatim from `AGENTS.md` (token trim proposal, 2026-11-08). Nothing below was reworded.
 
 ### Animation Sources — Read This Before Choosing A Clip

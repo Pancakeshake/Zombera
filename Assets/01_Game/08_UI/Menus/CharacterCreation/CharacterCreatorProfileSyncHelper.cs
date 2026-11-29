@@ -4,6 +4,7 @@ using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using Zombera.Characters.Modular;
 using Zombera.Core;
 
 namespace Zombera.UI.Menus.CharacterCreation
@@ -98,7 +99,26 @@ namespace Zombera.UI.Menus.CharacterCreation
             hairOptions.Add(string.Empty);
             beardOptions.Add(string.Empty);
 
-            if (optionCatalog != null)
+            var modularCatalog = ModularCharacterCatalog.LoadDefault();
+            if (modularCatalog != null)
+            {
+                var gender = ModularRigRules.ResolveGender(currentProfile.raceName);
+                var scratch = new List<ModularGarmentDefinition>(8);
+                modularCatalog.GetGarmentsForSlot(ModularWardrobeSlot.Hair, scratch);
+                for (var i = 0; i < scratch.Count; i++)
+                {
+                    if (scratch[i] != null && scratch[i].GetPrefab(gender) != null)
+                        hairOptions.Add(scratch[i].GarmentId);
+                }
+
+                modularCatalog.GetGarmentsForSlot(ModularWardrobeSlot.Beard, scratch);
+                for (var i = 0; i < scratch.Count; i++)
+                {
+                    if (scratch[i] != null && scratch[i].GetPrefab(gender) != null)
+                        beardOptions.Add(scratch[i].GarmentId);
+                }
+            }
+            else if (optionCatalog != null)
             {
                 var hairs = optionCatalog.GetWardrobeOptions(currentProfile.raceName, "Hair");
                 foreach (var hair in hairs) hairOptions.Add(hair.recipeName);

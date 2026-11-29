@@ -63,17 +63,14 @@ one-sided auto-weighting → copy authored weights, ~72% black atlas → Stage 2
 animations in Blender for a Unity-Humanoid target. Long Blender scripts quit by default unless `--keep-open`.
 Full text: [`docs/agents/retopo-findings.md`](docs/agents/retopo-findings.md).
 
-### Exporting a garment from Blender to UMA — read this first
+### Modular Character System & Garment Pipeline (Replaces UMA 2 — Read First)
 
-`scripts/blender/ExportShirtShellToBody.py` → `master-shirt-export/<Stem>.fbx` → `AgentScripts/RebuildShirtShellItem.cs`
-→ 11 stages → `AgentScripts/ShowShirtsInScene.cs`. **Read
-[`docs/agents/garment-export-findings.md`](docs/agents/garment-export-findings.md) before any garment export or rebuild**
-— 13 findings, most of which rendered clean and plausible while wrong: solve the frame (never a bare yaw), det +1 only,
-decide orientation from an asymmetric landmark (feet), the master must be at rest (`moved>1mm=0`), solve the frame per
-race, one blend object = one item, measure weight sums before blaming weights, never capture a UMA preview at the world
-origin, the female jaw T-pose fix, bone/slot changes after generation are ignored, `Collider.ClosestPoint` returns the
-input point inside. Also there: `HideTags = ["Torso"]` is per item, and painted textures must be staged in
-`<ItemFolder>/Model/` as well as the inbox.
+**UMA 2 has been decommissioned** (archived to `A:\ZomberaTemp\UMA_Backup_PreRemoval\`; `0` `using UMA` directives or `UMA_Core` `.asmdef` refs remain — NEVER re-introduce UMA types). All players, NPCs, Character Creator previews, and Portrait Studio rigs run on Zombera's owned `ModularCharacterRig` (`Assets/01_Game/03_Characters/ModularRig/`), `ModularCharacterCatalog` (`Assets/Resources/ModularCharacterCatalog.asset`), and `Zombera/ModularCharacter` URP Lit shader (`MaterialPropertyBlock` driven `_BodyHideMask`, `_SeveredZoneMask`, `_BaseColor`, `_BloodAmount`, `_InfectedProgress`, `_Wetness`).
+
+- **Base bodies:** `scripts/blender/ExportModularBaseBody.py` (read-only on `Master_with_UMA.blend`) → `Base_Male.fbx` / `Base_Female.fbx` (154-bone `Hips`-rooted Humanoid Avatar, 6 split body parts, 5 closed gore stumps, 10 BlendShapes, `UV2` sever zones, `UV3` body-hide zones) + `Base_*_Severed.fbx`.
+- **Garments, hair & beards:** `scripts/blender/BatchConvertClothingToModular.py` → `Assets/02_Shared/Models/ModularCharacters/Garments/<Id>_{M,F}.fbx` + `catalog_manifest.json` → `Tools/Zombera/Modular Rig/M3: Import Full Garment Manifest` (`ModularGarmentManifestImporter`).
+- **Key geometry rules ([`docs/agents/garment-export-findings.md`](docs/agents/garment-export-findings.md)):** solve `0°`/`180°` yaw directly from skinned vertex groups vs `ref_body` (det `+1`, never bare yaw), guard against Female `Hips_Female` `+1.784 m` armature offset on centered meshes, verify master at rest (`moved>1mm=0`), normalize weights to `1.000`, and keep open-front jackets on `Back | UpperArms | Forearms` (not hiding `Chest`).
+- **Save / co-op compatibility:** `CharacterAppearanceProfile` JSON schema is unchanged; `AppearanceProfileService` applies/captures synchronously and swaps gender in place via `ModularCharacterRig.EnsureRigForGender`.
 
 ### Key Directories
 
@@ -101,10 +98,10 @@ input point inside. Also there: `HideTags = ["Torso"]` is per item, and painted 
 
 ### Animation Sources — Read This Before Choosing A Clip
 
-`Animation Packs/UAL1.fbx`, `UAL2.fbx` (licensed, full sword moveset; now Humanoid imports — verify on a UMA avatar
-before relying on them) vs `Animation Packs/ExtractedClips/` (625 Humanoid-muscle clips, reference only, play on UMA
-directly). **Rule of thumb:** must work on the UMA soldier today → `ExtractedClips`; must look like a weapon swing → UAL,
-and getting it onto UMA is the task. When counting finger curves check **both** `binding.path` and
+`Animation Packs/UAL1.fbx`, `UAL2.fbx` (licensed, full sword moveset; Humanoid imports) vs `Animation Packs/ExtractedClips/`
+(625 Humanoid-muscle clips, reference only). Both play directly on `ModularCharacterRig` (`Base_Male` / `Base_Female`
+Humanoid Avatars with the same 154 bone names). Weapon hand grips use owned `HandGraspPoseAsset` assets via
+`WeaponGripCatalog` (no `UMABonePose`). When counting finger curves check **both** `binding.path` and
 `binding.propertyName`. Full table and history: [`docs/agents/animation-sources.md`](docs/agents/animation-sources.md).
 
 ## 2. Code Complexity & File Size (Hard Rules — for code you write)

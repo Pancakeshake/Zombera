@@ -53,7 +53,7 @@ namespace Zombera.UI.SquadManagement
         /// </remarks>
         public bool RenderTo(RenderTexture target, StudioFraming framing)
         {
-            if (target == null || studioCamera == null || studioAvatar == null) return false;
+            if (target == null || studioCamera == null || EnsureStudioAvatarRoot() == null) return false;
 
             var previousTarget = studioCamera.targetTexture;
             try
@@ -95,22 +95,14 @@ namespace Zombera.UI.SquadManagement
 
         private void AlignCameraToFullBody()
         {
-            if (studioCamera == null || studioAvatar == null) return;
+            if (studioCamera == null || studioAvatarRoot == null) return;
 
-            // The avatar faces along ResolvePortraitForward, so the camera belongs in FRONT of it looking
-            // back - the opposite direction. Rotation is set here and not by the helper, which solves a
-            // distance for the camera's CURRENT rotation and deliberately never touches it.
-            var forward = ResolvePortraitForward(null, studioAvatar.transform);
+            var forward = ResolvePortraitForward(null, studioAvatarRoot.transform);
             studioCamera.transform.rotation = Quaternion.LookRotation(-forward, Vector3.up);
-
-            // Set before fitting: the solve reads fieldOfView to convert the subject's bounds into a distance.
             studioCamera.fieldOfView = fullBodyFieldOfView;
 
-            // A false return means no enabled child renderer reports measurable bounds. HasVisibleStudioRenderers
-            // tests that same predicate, so RenderTo reports the same failure and the caller hides the preview
-            // instead of showing whatever the camera was left pointing at from the previous framing.
             CharacterCreatorCameraHelper.TryFitPreviewCamera(
-                studioAvatar.gameObject,
+                studioAvatarRoot,
                 studioCamera,
                 fullBodyVerticalCenterBias,
                 fullBodyVerticalPadding,

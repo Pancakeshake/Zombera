@@ -1,10 +1,9 @@
-{
+﻿{
     "name":  "Zombera.Gameplay",
     "rootNamespace":  "Zombera",
     "references":  [
                        "Zombera.Sim",
                        "Zombera.Core",
-                       "UMA_Core",
                        "Unity.InputSystem",
                        "Unity.TextMeshPro",
                        "Unity.AI.Navigation",

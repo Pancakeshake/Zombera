@@ -13,378 +13,213 @@ MonoBehaviour:
   m_Name: PlayerOutfitPool
   m_EditorClassIdentifier: Zombera.AI::Zombera.AI.PlayerOutfitPool
   _entries:
-  - recipeName: Backpack_F_Recipe
-    wardrobeSlot: Cape
-    races:
-    - HumanFemale
-    hidesTorso: 0
-  - recipeName: Backpack_M_Recipe
-    wardrobeSlot: Cape
-    races:
-    - HumanMale
-    hidesTorso: 0
-  - recipeName: Backpack_Straps_F_Recipe
-    wardrobeSlot: Shoulders
-    races:
-    - HumanFemale
-    hidesTorso: 0
-  - recipeName: Backpack_Straps_M_Recipe
-    wardrobeSlot: Shoulders
-    races:
-    - HumanMale
-    hidesTorso: 0
-  - recipeName: Black_Canvas_Shoes_F_Recipe
-    wardrobeSlot: Feet
-    races:
-    - HumanFemale
-    hidesTorso: 0
-  - recipeName: Black_Canvas_Shoes_M_Recipe
+  - recipeName: Black_Canvas_Shoes
     wardrobeSlot: Feet
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Black_Dress_Shoes_F_Recipe
-    wardrobeSlot: Feet
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Black_Dress_Shoes_M_Recipe
+  - recipeName: Black_Dress_Shoes
     wardrobeSlot: Feet
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Black_Tactical_Gloves_F_Recipe
-    wardrobeSlot: Hands
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Black_Tactical_Gloves_M_Recipe
+  - recipeName: Black_Tactical_Gloves
     wardrobeSlot: Hands
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Boxing_Gloves_F_Recipe
-    wardrobeSlot: Hands
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Boxing_Gloves_M_Recipe
-    wardrobeSlot: Hands
-    races:
-    - HumanMale
-    hidesTorso: 0
-  - recipeName: Brown_Cowboy_Boots_F_Recipe
-    wardrobeSlot: Feet
-    races:
-    - HumanFemale
-    hidesTorso: 0
-  - recipeName: Brown_Cowboy_Boots_M_Recipe
+  - recipeName: Black_Thongs
     wardrobeSlot: Feet
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Brown_Leather_Gloves_F_Recipe
-    wardrobeSlot: Hands
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Brown_Leather_Gloves_M_Recipe
+  - recipeName: Boxing_Gloves
     wardrobeSlot: Hands
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Brown_Leather_Jacket_F_Recipe
-    wardrobeSlot: Chest
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Brown_Leather_Jacket_M_Recipe
+  - recipeName: Brown_Cowboy_Boots
+    wardrobeSlot: Feet
+    races:
+    - HumanMale
+    - HumanFemale
+    hidesTorso: 0
+  - recipeName: Brown_Leather_Gloves
+    wardrobeSlot: Hands
+    races:
+    - HumanMale
+    - HumanFemale
+    hidesTorso: 0
+  - recipeName: Brown_Leather_Jacket
     wardrobeSlot: Chest
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Button_Up_Shirt_F_Recipe
-    wardrobeSlot: Chest
-    races:
     - HumanFemale
-    hidesTorso: 0
-  - recipeName: Button_Up_Shirt_M_Recipe
+    hidesTorso: 1
+  - recipeName: Button_Up_Shirt
     wardrobeSlot: Chest
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Camo_Boots_F_Recipe
-    wardrobeSlot: Feet
-    races:
     - HumanFemale
-    hidesTorso: 0
-  - recipeName: Camo_Boots_M_Recipe
+    hidesTorso: 1
+  - recipeName: Camo_Boots
     wardrobeSlot: Feet
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Camo_Hat_F_Recipe
-    wardrobeSlot: Helmet
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Camo_Hat_M_Recipe
+  - recipeName: Denim_Jacket
+    wardrobeSlot: Chest
+    races:
+    - HumanMale
+    - HumanFemale
+    hidesTorso: 1
+  - recipeName: Denim_Shorts
+    wardrobeSlot: Legs
+    races:
+    - HumanMale
+    - HumanFemale
+    hidesTorso: 0
+  - recipeName: Fire_Man_Helmet
     wardrobeSlot: Helmet
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Camo_Pants_F_Recipe
-    wardrobeSlot: Legs
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Camo_Pants_M_Recipe
-    wardrobeSlot: Legs
-    races:
-    - HumanMale
-    hidesTorso: 0
-  - recipeName: Denim_Jacket_F_Recipe
-    wardrobeSlot: Chest
-    races:
-    - HumanFemale
-    hidesTorso: 0
-  - recipeName: Denim_Jacket_M_Recipe
-    wardrobeSlot: Chest
-    races:
-    - HumanMale
-    hidesTorso: 0
-  - recipeName: Denim_Shorts_F_Recipe
-    wardrobeSlot: Legs
-    races:
-    - HumanFemale
-    hidesTorso: 0
-  - recipeName: Denim_Shorts_M_Recipe
-    wardrobeSlot: Legs
-    races:
-    - HumanMale
-    hidesTorso: 0
-  - recipeName: Fire_Man_Helmet_F_Recipe
-    wardrobeSlot: Helmet
-    races:
-    - HumanFemale
-    hidesTorso: 0
-  - recipeName: Fire_Man_Helmet_M_Recipe
-    wardrobeSlot: Helmet
-    races:
-    - HumanMale
-    hidesTorso: 0
-  - recipeName: Fire_Mans_Gloves_F_Recipe
-    wardrobeSlot: Hands
-    races:
-    - HumanFemale
-    hidesTorso: 0
-  - recipeName: Fire_Mans_Gloves_M_Recipe
+  - recipeName: Fire_Mans_Gloves
     wardrobeSlot: Hands
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Gym_Shorts_F_Recipe
-    wardrobeSlot: Legs
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Gym_Shorts_M_Recipe
+  - recipeName: Gym_Shorts
     wardrobeSlot: Legs
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Hi_Vis_Jacket_F_Recipe
-    wardrobeSlot: Chest
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Hi_Vis_Jacket_M_Recipe
+  - recipeName: Hi_Vis_Jacket
     wardrobeSlot: Chest
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Hi_Vis_Pants_F_Recipe
-    wardrobeSlot: Legs
-    races:
     - HumanFemale
-    hidesTorso: 0
-  - recipeName: Hi_Vis_Pants_M_Recipe
+    hidesTorso: 1
+  - recipeName: Hi_Vis_Pants
     wardrobeSlot: Legs
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: High_Collared_Jacket_F_Recipe
-    wardrobeSlot: Chest
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: High_Collared_Jacket_M_Recipe
+  - recipeName: High_Collared_Jacket
     wardrobeSlot: Chest
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Leather_Pants_F_Recipe
-    wardrobeSlot: Legs
-    races:
     - HumanFemale
-    hidesTorso: 0
-  - recipeName: Leather_Pants_M_Recipe
+    hidesTorso: 1
+  - recipeName: Leather_Pants
     wardrobeSlot: Legs
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Long_shirt_F_Recipe
-    wardrobeSlot: Chest
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Long_shirt_M_Recipe
+  - recipeName: Long_shirt
     wardrobeSlot: Chest
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Plaid_Jacket_F_Recipe
-    wardrobeSlot: Chest
-    races:
     - HumanFemale
-    hidesTorso: 0
-  - recipeName: Plaid_Jacket_M_Recipe
+    hidesTorso: 1
+  - recipeName: Plaid_Jacket
     wardrobeSlot: Chest
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Police_Hat_F_Recipe
-    wardrobeSlot: Helmet
-    races:
     - HumanFemale
-    hidesTorso: 0
-  - recipeName: Police_Hat_M_Recipe
+    hidesTorso: 1
+  - recipeName: Police_Hat
     wardrobeSlot: Helmet
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Police_Pants_F_Recipe
-    wardrobeSlot: Legs
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Police_Pants_M_Recipe
+  - recipeName: Police_Pants
     wardrobeSlot: Legs
     races:
     - HumanMale
+    - HumanFemale
     hidesTorso: 0
-  - recipeName: Police_Shirt_F_Recipe
+  - recipeName: Police_Shirt
     wardrobeSlot: Chest
     races:
+    - HumanMale
     - HumanFemale
-    hidesTorso: 0
-  - recipeName: Red_Joggers_F_Recipe
-    wardrobeSlot: Feet
-    races:
-    - HumanFemale
-    hidesTorso: 0
-  - recipeName: Red_Joggers_M_Recipe
+    hidesTorso: 1
+  - recipeName: Red_Joggers
     wardrobeSlot: Feet
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Rubber_Gloves_F_Recipe
-    wardrobeSlot: Hands
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Rubber_Gloves_M_Recipe
+  - recipeName: Rubber_Gloves
     wardrobeSlot: Hands
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Singlet_Shirt_F_Recipe
-    wardrobeSlot: Chest
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Singlet_Shirt_M_Recipe
+  - recipeName: Singlet_Shirt
     wardrobeSlot: Chest
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Suit_Pants_F_Recipe
-    wardrobeSlot: Legs
-    races:
     - HumanFemale
-    hidesTorso: 0
-  - recipeName: Suit_Pants_M_Recipe
+    hidesTorso: 1
+  - recipeName: Suit_Pants
     wardrobeSlot: Legs
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Surgical_Gloves_F_Recipe
-    wardrobeSlot: Hands
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Surgical_Gloves_M_Recipe
+  - recipeName: Surgical_Gloves
     wardrobeSlot: Hands
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Swat Armour_F_Recipe
-    wardrobeSlot: Chest
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Swat Armour_M_Recipe
+  - recipeName: Swat_Armour
     wardrobeSlot: Chest
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Swat Boots_F_Recipe
-    wardrobeSlot: Feet
-    races:
     - HumanFemale
-    hidesTorso: 0
-  - recipeName: Swat Boots_M_Recipe
+    hidesTorso: 1
+  - recipeName: Swat_Boots
     wardrobeSlot: Feet
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: Swat Helmet_F_Recipe
-    wardrobeSlot: Helmet
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: Swat Helmet_M_Recipe
-    wardrobeSlot: Helmet
-    races:
-    - HumanMale
-    hidesTorso: 0
-  - recipeName: Swat Pants_F_Recipe
-    wardrobeSlot: Legs
-    races:
-    - HumanFemale
-    hidesTorso: 0
-  - recipeName: Swat Pants_M_Recipe
-    wardrobeSlot: Legs
-    races:
-    - HumanMale
-    hidesTorso: 0
-  - recipeName: Swat_Gloves_F_Recipe
-    wardrobeSlot: Hands
-    races:
-    - HumanFemale
-    hidesTorso: 0
-  - recipeName: Swat_Gloves_M_Recipe
+  - recipeName: Swat_Gloves
     wardrobeSlot: Hands
     races:
     - HumanMale
-    hidesTorso: 0
-  - recipeName: White_Shirt_F_Recipe
-    wardrobeSlot: Chest
-    races:
     - HumanFemale
     hidesTorso: 0
-  - recipeName: White_Shirt_M_Recipe
+  - recipeName: Swat_Helmet
+    wardrobeSlot: Helmet
+    races:
+    - HumanMale
+    - HumanFemale
+    hidesTorso: 0
+  - recipeName: Swat_Pants
+    wardrobeSlot: Legs
+    races:
+    - HumanMale
+    - HumanFemale
+    hidesTorso: 0
+  - recipeName: White_Shirt
     wardrobeSlot: Chest
     races:
     - HumanMale
-    hidesTorso: 0
+    - HumanFemale
+    hidesTorso: 1

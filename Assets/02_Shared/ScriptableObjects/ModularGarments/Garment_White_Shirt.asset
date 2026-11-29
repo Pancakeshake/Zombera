@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6ec73aca0f413874f8f4da98d1083489, type: 3}
+  m_Name: Garment_White_Shirt
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Characters.Modular.ModularGarmentDefinition
+  _garmentId: White_Shirt
+  _slot: 4
+  _malePrefab: {fileID: 919132149155446097, guid: 41312530676b1134aa4e6db2fed8ae64, type: 3}
+  _femalePrefab: {fileID: 919132149155446097, guid: 9039f29092a900c4fa65bead1cf3dd8c, type: 3}
+  _hideBodyZones: 28
+  _hideWhenSevered: 0
+  _attachToSeveredHead: 0
+  _materialOverride: {fileID: 2100000, guid: f86f21ee0d9d5db419f606a7011eca6d, type: 2}
+  _defaultTint: {r: 1, g: 1, b: 1, a: 1}

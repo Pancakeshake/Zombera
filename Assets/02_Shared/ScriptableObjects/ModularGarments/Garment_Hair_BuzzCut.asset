@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6ec73aca0f413874f8f4da98d1083489, type: 3}
+  m_Name: Garment_Hair_BuzzCut
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Characters.Modular.ModularGarmentDefinition
+  _garmentId: Hair_BuzzCut
+  _slot: 0
+  _malePrefab: {fileID: 919132149155446097, guid: d77f2d423c904174191162356983dcf7, type: 3}
+  _femalePrefab: {fileID: 919132149155446097, guid: a1111e67f8ad9594981334874a9a65f3, type: 3}
+  _hideBodyZones: 0
+  _hideWhenSevered: 1
+  _attachToSeveredHead: 1
+  _materialOverride: {fileID: 2100000, guid: 143500c1c54a02c4a974e1f86b336b8c, type: 2}
+  _defaultTint: {r: 0.28, g: 0.19, b: 0.12, a: 1}

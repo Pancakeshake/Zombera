@@ -1,0 +1,521 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4f45467f8b7fa39419be1d8d8b9c6fdb, type: 3}
+  m_Name: UmaZombieBodyCatalog
+  m_EditorClassIdentifier: Zombera.AI::Zombera.AI.UmaZombieBodyCatalog
+  _entries:
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 5589990165093375208, guid: 77f99f006db9e7944b08328584bf3cf7, type: 3}
+    bodyId: HumanFemale_20262027
+    race: HumanFemale
+    skinColor: {r: 0.3944472, g: 0.469418, b: 0.54883426, a: 1}
+    wardrobeGuids:
+    - b1cd665aba1e0b1419a57a38c1f4d3dc
+    - bc0487b370928cb4d8cd743e812e7856
+    - 8077c35c8b4c18c47b4bcc1e32a85c67
+    - 3e6a3f8a968b90b4bb0c53e6a4d55277
+    - 00abf7be811178b4c9be0e0aecb26bc7
+    - 8cc4204e4e7088941a65fc7f0672a494
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 7868784363334783198, guid: aa55dabf771a6dc4e8daf2b215ce1e82, type: 3}
+    bodyId: HumanFemale_20262028
+    race: HumanFemale
+    skinColor: {r: 0.24626128, g: 0.29306704, b: 0.34264824, a: 1}
+    wardrobeGuids:
+    - 3c831180fd2f190428a8151a60b3e55f
+    - bc0487b370928cb4d8cd743e812e7856
+    - 8077c35c8b4c18c47b4bcc1e32a85c67
+    - 3e6a3f8a968b90b4bb0c53e6a4d55277
+    - 00abf7be811178b4c9be0e0aecb26bc7
+    - 8cc4204e4e7088941a65fc7f0672a494
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 8612036735189247645, guid: 2d4935d06428d4a45a74e21e53659260, type: 3}
+    bodyId: HumanFemale_20262029
+    race: HumanFemale
+    skinColor: {r: 0.08765556, g: 0.104315855, b: 0.12196405, a: 1}
+    wardrobeGuids:
+    - b17a5eafd0dcbed459812286d0fe78ef
+    - bc0487b370928cb4d8cd743e812e7856
+    - 8077c35c8b4c18c47b4bcc1e32a85c67
+    - 3e6a3f8a968b90b4bb0c53e6a4d55277
+    - afe3bb16120167941ac8643899963168
+    - 8cc4204e4e7088941a65fc7f0672a494
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 5382740299300885323, guid: 62c340905c8db8d449ffd8222b6bfab8, type: 3}
+    bodyId: HumanFemale_20262030
+    race: HumanFemale
+    skinColor: {r: 0.34709743, g: 0.41306865, b: 0.48295173, a: 1}
+    wardrobeGuids:
+    - 53a236a7ccb00374dbbed2f13dc8509d
+    - bc0487b370928cb4d8cd743e812e7856
+    - 8077c35c8b4c18c47b4bcc1e32a85c67
+    - 3e6a3f8a968b90b4bb0c53e6a4d55277
+    - afe3bb16120167941ac8643899963168
+    - 8cc4204e4e7088941a65fc7f0672a494
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 647993342408729081, guid: 33eae2000f5acb0478e51d3a474dee7b, type: 3}
+    bodyId: HumanFemale_20262031
+    race: HumanFemale
+    skinColor: {r: 0.3620649, g: 0.43088093, b: 0.5037775, a: 1}
+    wardrobeGuids:
+    - f37201b58cc14f645894495c5461a63d
+    - bc0487b370928cb4d8cd743e812e7856
+    - 132590e586d376849a74006f761f1de9
+    - 3e6a3f8a968b90b4bb0c53e6a4d55277
+    - afe3bb16120167941ac8643899963168
+    - 8cc4204e4e7088941a65fc7f0672a494
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 4213754749573181169, guid: a1ba171054dee7c4282be511ac0e1f35, type: 3}
+    bodyId: HumanFemale_20262032
+    race: HumanFemale
+    skinColor: {r: 0.34838238, g: 0.41459784, b: 0.48473963, a: 1}
+    wardrobeGuids:
+    - bdae23dff0f3d3648882f2f087840fef
+    - bc0487b370928cb4d8cd743e812e7856
+    - 132590e586d376849a74006f761f1de9
+    - 3e6a3f8a968b90b4bb0c53e6a4d55277
+    - afe3bb16120167941ac8643899963168
+    - 8cc4204e4e7088941a65fc7f0672a494
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 9124036869797029972, guid: e48d6fc6b42ce4f43baf708dcf23cca1, type: 3}
+    bodyId: HumanFemale_20262033
+    race: HumanFemale
+    skinColor: {r: 0.25875008, g: 0.30792955, b: 0.36002517, a: 1}
+    wardrobeGuids:
+    - b17a5eafd0dcbed459812286d0fe78ef
+    - bc0487b370928cb4d8cd743e812e7856
+    - 132590e586d376849a74006f761f1de9
+    - 3e6a3f8a968b90b4bb0c53e6a4d55277
+    - 00abf7be811178b4c9be0e0aecb26bc7
+    - 8cc4204e4e7088941a65fc7f0672a494
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 2601797698223950419, guid: 277068d5915b8d240ac8ffaa75842473, type: 3}
+    bodyId: HumanFemale_20262034
+    race: HumanFemale
+    skinColor: {r: 0.08495563, g: 0.10110277, b: 0.11820737, a: 1}
+    wardrobeGuids:
+    - 53a236a7ccb00374dbbed2f13dc8509d
+    - bc0487b370928cb4d8cd743e812e7856
+    - 8077c35c8b4c18c47b4bcc1e32a85c67
+    - 3e6a3f8a968b90b4bb0c53e6a4d55277
+    - afe3bb16120167941ac8643899963168
+    - 8cc4204e4e7088941a65fc7f0672a494
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 5261993861094108865, guid: 85240939d81addc439cefb68f536abfe, type: 3}
+    bodyId: HumanFemale_20262127
+    race: HumanFemale
+    skinColor: {r: 0.4020713, g: 0.47849116, b: 0.55944246, a: 1}
+    wardrobeGuids:
+    - 3c831180fd2f190428a8151a60b3e55f
+    - bc0487b370928cb4d8cd743e812e7856
+    - 8077c35c8b4c18c47b4bcc1e32a85c67
+    - d397bbec6f227274f9d04b35d74b3c10
+    - c7e607aa978362f4ab3acd5b1014a5dd
+    - afe3bb16120167941ac8643899963168
+    - 8cc4204e4e7088941a65fc7f0672a494
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 7751725770496670944, guid: 2845b94e8b93ef448b4dcba2f30b4a0b, type: 3}
+    bodyId: HumanFemale_20262128
+    race: HumanFemale
+    skinColor: {r: 0.38705853, g: 0.46062496, b: 0.53855366, a: 1}
+    wardrobeGuids:
+    - b1cd665aba1e0b1419a57a38c1f4d3dc
+    - bc0487b370928cb4d8cd743e812e7856
+    - f5ec3335da3e18144b5a7f5a4b92e4be
+    - d397bbec6f227274f9d04b35d74b3c10
+    - ac73aec8a9e02bf45ab859d8133893f6
+    - 543c2afe7bf226e46aa0a0a5bee98354
+    - 5e9bfd678de4f1140895a9b16a10d2ef
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 7098185128087665095, guid: 7a3b08105e6b504488ea29ac101fc32f, type: 3}
+    bodyId: HumanFemale_20262129
+    race: HumanFemale
+    skinColor: {r: 0.08934378, g: 0.10632495, b: 0.12431304, a: 1}
+    wardrobeGuids:
+    - 3c831180fd2f190428a8151a60b3e55f
+    - bc0487b370928cb4d8cd743e812e7856
+    - 55e27766ac66d3e4d807ab02ee302c3f
+    - d397bbec6f227274f9d04b35d74b3c10
+    - b2769311ef6857f40ae953745d09f33e
+    - afe3bb16120167941ac8643899963168
+    - 9883a110003087544bee13d6db30fb9b
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 7114997001423898042, guid: f95ac946bf993d34494f1abd39d17414, type: 3}
+    bodyId: HumanFemale_20262130
+    race: HumanFemale
+    skinColor: {r: 0.25212455, g: 0.30004472, b: 0.3508064, a: 1}
+    wardrobeGuids:
+    - b1cd665aba1e0b1419a57a38c1f4d3dc
+    - bc0487b370928cb4d8cd743e812e7856
+    - f5ec3335da3e18144b5a7f5a4b92e4be
+    - 08a43e3afe10b4243ad030fc549b420c
+    - b2769311ef6857f40ae953745d09f33e
+    - afe3bb16120167941ac8643899963168
+    - d91c452814442e1439fe3612db58baa1
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 490232458623544782, guid: a6592322e630c10458716b019bb27e4b, type: 3}
+    bodyId: HumanFemale_20262131
+    race: HumanFemale
+    skinColor: {r: 0.08965598, g: 0.10669649, b: 0.12474744, a: 1}
+    wardrobeGuids:
+    - b1cd665aba1e0b1419a57a38c1f4d3dc
+    - bc0487b370928cb4d8cd743e812e7856
+    - 132590e586d376849a74006f761f1de9
+    - 3e6a3f8a968b90b4bb0c53e6a4d55277
+    - ac73aec8a9e02bf45ab859d8133893f6
+    - 00abf7be811178b4c9be0e0aecb26bc7
+    - 2de9f599a6d4b7c49a8ddb2956cb2b56
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 3653454051171405353, guid: 7565f06103f9f7a40b8dc4a3b8e2f99d, type: 3}
+    bodyId: HumanFemale_20262132
+    race: HumanFemale
+    skinColor: {r: 0.3553309, g: 0.42286703, b: 0.49440783, a: 1}
+    wardrobeGuids:
+    - b17a5eafd0dcbed459812286d0fe78ef
+    - bc0487b370928cb4d8cd743e812e7856
+    - accdeeae64db0d44db544ce5e64a0531
+    - 3e6a3f8a968b90b4bb0c53e6a4d55277
+    - 7e60643aacc2b8e408378cae6b2a0427
+    - 00abf7be811178b4c9be0e0aecb26bc7
+    - 380b646a35ad6ff408fd990ed4caa045
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 888117759742775613, guid: 3f72c613be780d940a893d29fe4cca16, type: 3}
+    bodyId: HumanFemale_20262133
+    race: HumanFemale
+    skinColor: {r: 0.37029836, g: 0.44067928, b: 0.5152336, a: 1}
+    wardrobeGuids:
+    - f37201b58cc14f645894495c5461a63d
+    - bc0487b370928cb4d8cd743e812e7856
+    - 0f9d3cc41123d6049a9b51abdb0d00a5
+    - 08a43e3afe10b4243ad030fc549b420c
+    - ac73aec8a9e02bf45ab859d8133893f6
+    - afe3bb16120167941ac8643899963168
+    - 380b646a35ad6ff408fd990ed4caa045
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 7593883093164870131, guid: 724d8241098e3b24a9f344c58819c46b, type: 3}
+    bodyId: HumanFemale_20262134
+    race: HumanFemale
+    skinColor: {r: 0.08664385, g: 0.10311186, b: 0.12055636, a: 1}
+    wardrobeGuids:
+    - 3c831180fd2f190428a8151a60b3e55f
+    - bc0487b370928cb4d8cd743e812e7856
+    - f5ec3335da3e18144b5a7f5a4b92e4be
+    - 3e6a3f8a968b90b4bb0c53e6a4d55277
+    - ac73aec8a9e02bf45ab859d8133893f6
+    - 543c2afe7bf226e46aa0a0a5bee98354
+    - 9883a110003087544bee13d6db30fb9b
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 1912397564063270164, guid: 8d81dfb67d13ef0439d1d31bf906f72a, type: 3}
+    bodyId: HumanFemale_20262135
+    race: HumanFemale
+    skinColor: {r: 0.26461336, g: 0.3149072, b: 0.36818334, a: 1}
+    wardrobeGuids:
+    - 53a236a7ccb00374dbbed2f13dc8509d
+    - bc0487b370928cb4d8cd743e812e7856
+    - c74632f680adf424586d45563f39bac2
+    - 08a43e3afe10b4243ad030fc549b420c
+    - f66191912b0c6524a9950368d9506adb
+    - afe3bb16120167941ac8643899963168
+    - 8cc4204e4e7088941a65fc7f0672a494
+    weight: 1
+  - zombiePrefab: {fileID: 536220612753200052, guid: 17746170d67241544b3706ba3d1c0303, type: 3}
+    civilianPrefab: {fileID: 408140227135073363, guid: a2ae2965d1990794abe4246c2afede50, type: 3}
+    bodyId: HumanFemale_20262136
+    race: HumanFemale
+    skinColor: {r: 0.086956054, g: 0.1034834, b: 0.12099076, a: 1}
+    wardrobeGuids:
+    - 967f84b71a1548d4580a76c279ec5389
+    - bc0487b370928cb4d8cd743e812e7856
+    - accdeeae64db0d44db544ce5e64a0531
+    - 08a43e3afe10b4243ad030fc549b420c
+    - d0974e1682f233a4f9d49a032b63a607
+    - afe3bb16120167941ac8643899963168
+    - 5e9bfd678de4f1140895a9b16a10d2ef
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 6403243998386576301, guid: 36f1be89683f97249908a53b92df1a4f, type: 3}
+    bodyId: HumanMale_20261027
+    race: HumanMale
+    skinColor: {r: 0.30744728, g: 0.41984564, b: 0.535996, a: 1}
+    wardrobeGuids:
+    - 8e67f8d6f30659a4d9202b2e6b8809b1
+    - 506e811243229714bb4e2386dcbc08d3
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - ec864874989b70042a081d7735bc2660
+    - b3daa19c15776b54a85fc72a00c51b7d
+    - 87c854ce775a82d4cbe16e34c0679637
+    - 68265ec5adcb9ae45b7e5586cab91855
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 7000710996116246721, guid: 4f683363e1ee17c4cba1173cc50faa40, type: 3}
+    bodyId: HumanMale_20261028
+    race: HumanMale
+    skinColor: {r: 0.32069686, g: 0.43793908, b: 0.55909497, a: 1}
+    wardrobeGuids:
+    - 75611b25b76dfcd4facf747f35d19f26
+    - 506e811243229714bb4e2386dcbc08d3
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - ec864874989b70042a081d7735bc2660
+    - b3daa19c15776b54a85fc72a00c51b7d
+    - 1e987acef69c2ed4cb3e5a059c8a1d2e
+    - 68265ec5adcb9ae45b7e5586cab91855
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 6959920932146888698, guid: d44249fcbb022694e99572fd0b554a7f, type: 3}
+    bodyId: HumanMale_20261029
+    race: HumanMale
+    skinColor: {r: 0.2197506, g: 0.30008832, b: 0.38310775, a: 1}
+    wardrobeGuids:
+    - bc2ac8c776a97fa46a5a1a9455599f2c
+    - a2b1f4c9b2ad40f4b8a68144700342f8
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - ec864874989b70042a081d7735bc2660
+    - b3daa19c15776b54a85fc72a00c51b7d
+    - 87c854ce775a82d4cbe16e34c0679637
+    - 68265ec5adcb9ae45b7e5586cab91855
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 1856856843184227081, guid: 65f601f14c8cd534b86bdd0bca0de3ea, type: 3}
+    bodyId: HumanMale_20261030
+    race: HumanMale
+    skinColor: {r: 0.0781933, g: 0.10677966, b: 0.13632026, a: 1}
+    wardrobeGuids:
+    - cbac10d2bc6792c43b0d89e71534cf77
+    - 1df4eb647357a74498fa7e6b4672ad8d
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - ec864874989b70042a081d7735bc2660
+    - b3daa19c15776b54a85fc72a00c51b7d
+    - 1e987acef69c2ed4cb3e5a059c8a1d2e
+    - 68265ec5adcb9ae45b7e5586cab91855
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 7001512565314692451, guid: aa28dfbb72cf7af47a6536da958a1939, type: 3}
+    bodyId: HumanMale_20261031
+    race: HumanMale
+    skinColor: {r: 0.22056063, g: 0.30119446, b: 0.38451993, a: 1}
+    wardrobeGuids:
+    - 75611b25b76dfcd4facf747f35d19f26
+    - 1df4eb647357a74498fa7e6b4672ad8d
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - ec864874989b70042a081d7735bc2660
+    - b3daa19c15776b54a85fc72a00c51b7d
+    - 87c854ce775a82d4cbe16e34c0679637
+    - 68265ec5adcb9ae45b7e5586cab91855
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 8068820513292222619, guid: f345cbee5b23cfa45b0b5a01520a1518, type: 3}
+    bodyId: HumanMale_20261032
+    race: HumanMale
+    skinColor: {r: 0.35437313, g: 0.4839269, b: 0.6178053, a: 1}
+    wardrobeGuids:
+    - aba961e2f47032e41a87472b6a41306a
+    - 1df4eb647357a74498fa7e6b4672ad8d
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - ec864874989b70042a081d7735bc2660
+    - b3daa19c15776b54a85fc72a00c51b7d
+    - 87c854ce775a82d4cbe16e34c0679637
+    - 68265ec5adcb9ae45b7e5586cab91855
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 6263703839760442881, guid: f3a68d89ca589e14fb125e007aa64804, type: 3}
+    bodyId: HumanMale_20261033
+    race: HumanMale
+    skinColor: {r: 0.34108344, g: 0.46577865, b: 0.5946364, a: 1}
+    wardrobeGuids:
+    - 75611b25b76dfcd4facf747f35d19f26
+    - a2b1f4c9b2ad40f4b8a68144700342f8
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - ec864874989b70042a081d7735bc2660
+    - b3daa19c15776b54a85fc72a00c51b7d
+    - 1e987acef69c2ed4cb3e5a059c8a1d2e
+    - 68265ec5adcb9ae45b7e5586cab91855
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 5561249081707541979, guid: 49ff74ec91b7e33429cf3f8073ae9049, type: 3}
+    bodyId: HumanMale_20261034
+    race: HumanMale
+    skinColor: {r: 0.23080601, g: 0.31518543, b: 0.40238148, a: 1}
+    wardrobeGuids:
+    - d5470e7076173334fbd1b341e385bef0
+    - 1df4eb647357a74498fa7e6b4672ad8d
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - ec864874989b70042a081d7735bc2660
+    - b3daa19c15776b54a85fc72a00c51b7d
+    - 1e987acef69c2ed4cb3e5a059c8a1d2e
+    - 68265ec5adcb9ae45b7e5586cab91855
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 6922385052647008684, guid: eae67de0db25ff04e9044d6969adee51, type: 3}
+    bodyId: HumanMale_20261127
+    race: HumanMale
+    skinColor: {r: 0.07619225, g: 0.10404706, b: 0.1328317, a: 1}
+    wardrobeGuids:
+    - d5470e7076173334fbd1b341e385bef0
+    - 506e811243229714bb4e2386dcbc08d3
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - 81278e017d7d365409295e922cf7af45
+    - eaebbb3c82da6a7419a7b1bb3b3cdf9f
+    - 7d8be69d902607f44a8138fd16b5f0f8
+    - e9cf2c28b72af57429bdaeba03528f79
+    - 1aa389717ba0bdd46b4b2ffa95fbe1c0
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 8829901810519030978, guid: 89731a89dfd62c340a29cd5d776c0f57, type: 3}
+    bodyId: HumanMale_20261128
+    race: HumanMale
+    skinColor: {r: 0.32684788, g: 0.4463388, b: 0.5698185, a: 1}
+    wardrobeGuids:
+    - b8489805010a9794fb8acf81abc18a75
+    - 506e811243229714bb4e2386dcbc08d3
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - bd51096f29dca8548a21d62c561f6436
+    - b3daa19c15776b54a85fc72a00c51b7d
+    - a1a58082fd798df43b833a303eefc9d3
+    - 87c854ce775a82d4cbe16e34c0679637
+    - fd6882eabe347284498f59a487f4343f
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 8752127323192894997, guid: f9e5152fa1eed894590f30cc6247c408, type: 3}
+    bodyId: HumanMale_20261129
+    race: HumanMale
+    skinColor: {r: 0.3147358, g: 0.42979872, b: 0.5487026, a: 1}
+    wardrobeGuids:
+    - cbac10d2bc6792c43b0d89e71534cf77
+    - 506e811243229714bb4e2386dcbc08d3
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - cb9a30e552eab76428b688dcd513c3a3
+    - cb934fd7b999edc4d8d1e05181df6db5
+    - fdf1664651a6519408bd30ac4dac6389
+    - 87c854ce775a82d4cbe16e34c0679637
+    - 9d4fc00b09c8509438826e389ca48c67
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 1838164571406130890, guid: 43fb8d1c813239e4484f0ba13dc96294, type: 3}
+    bodyId: HumanMale_20261130
+    race: HumanMale
+    skinColor: {r: 0.32798538, g: 0.44789216, b: 0.57180154, a: 1}
+    wardrobeGuids:
+    - 4acc51a73e0e5884eb7e770d8f803e81
+    - 1df4eb647357a74498fa7e6b4672ad8d
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - cb9a30e552eab76428b688dcd513c3a3
+    - eaebbb3c82da6a7419a7b1bb3b3cdf9f
+    - 7d8be69d902607f44a8138fd16b5f0f8
+    - 1e987acef69c2ed4cb3e5a059c8a1d2e
+    - fd6882eabe347284498f59a487f4343f
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 86729184008770548, guid: 2a3cc9de2f4f77940bf6f9a5eeccd912, type: 3}
+    bodyId: HumanMale_20261131
+    race: HumanMale
+    skinColor: {r: 0.2249409, g: 0.3071761, b: 0.3921564, a: 1}
+    wardrobeGuids:
+    - bc2ac8c776a97fa46a5a1a9455599f2c
+    - 506e811243229714bb4e2386dcbc08d3
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - d2252f11b404bba48b2e99d3bf15a049
+    - f90b7dbb9a7beff489237434acdef2d7
+    - 7d8be69d902607f44a8138fd16b5f0f8
+    - 0d43769cb126a7f44af5f4bec8762b93
+    - fd6882eabe347284498f59a487f4343f
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 8482612964211149774, guid: 7924f64804943d644bac0e9ef9e38ebe, type: 3}
+    bodyId: HumanMale_20261132
+    race: HumanMale
+    skinColor: {r: 0.07996412, g: 0.10919787, b: 0.13940747, a: 1}
+    wardrobeGuids:
+    - 4acc51a73e0e5884eb7e770d8f803e81
+    - 1df4eb647357a74498fa7e6b4672ad8d
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - 478393ec25999f14f91f7122053e9507
+    - f90b7dbb9a7beff489237434acdef2d7
+    - a1a58082fd798df43b833a303eefc9d3
+    - 1e987acef69c2ed4cb3e5a059c8a1d2e
+    - 96d0f5d69c4b8554fa92f65c300aa03c
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 472346882471187243, guid: 36bf00349e0c19c4d8d7b52ec020d8f9, type: 3}
+    bodyId: HumanMale_20261133
+    race: HumanMale
+    skinColor: {r: 0.34783247, g: 0.47499505, b: 0.60640246, a: 1}
+    wardrobeGuids:
+    - b8489805010a9794fb8acf81abc18a75
+    - 506e811243229714bb4e2386dcbc08d3
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - 0a1474b30f129ae41b7611bdf8b91747
+    - e74d2982397980c45b1e0d49e8919a01
+    - 7d8be69d902607f44a8138fd16b5f0f8
+    - 87c854ce775a82d4cbe16e34c0679637
+    - 1aa389717ba0bdd46b4b2ffa95fbe1c0
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 7232225629832021462, guid: e177c21be97cd0b4e9f80275663bbf31, type: 3}
+    bodyId: HumanMale_20261134
+    race: HumanMale
+    skinColor: {r: 0.33454275, g: 0.4568468, b: 0.58323354, a: 1}
+    wardrobeGuids:
+    - 4acc51a73e0e5884eb7e770d8f803e81
+    - 1df4eb647357a74498fa7e6b4672ad8d
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - bd51096f29dca8548a21d62c561f6436
+    - e74d2982397980c45b1e0d49e8919a01
+    - 6b76460c663139a4a819a40fecd201a4
+    - e9cf2c28b72af57429bdaeba03528f79
+    - a082e29f0922edc49a427b767751929b
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 718265890337124522, guid: bf422351527077d4ebbe57d98b490eab, type: 3}
+    bodyId: HumanMale_20261135
+    race: HumanMale
+    skinColor: {r: 0.34908056, g: 0.4766994, b: 0.6085784, a: 1}
+    wardrobeGuids:
+    - cbac10d2bc6792c43b0d89e71534cf77
+    - 506e811243229714bb4e2386dcbc08d3
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - 478393ec25999f14f91f7122053e9507
+    - cb934fd7b999edc4d8d1e05181df6db5
+    - 08caf2b46b02bf64ea7541329a1efcc6
+    - e9cf2c28b72af57429bdaeba03528f79
+    - 68265ec5adcb9ae45b7e5586cab91855
+    weight: 1
+  - zombiePrefab: {fileID: 2017432366709013686, guid: 7c0c49acf813b2843ad539df29f27ae2, type: 3}
+    civilianPrefab: {fileID: 7462083998538802644, guid: 09aa88cd0eed0f445b93f82723db451b, type: 3}
+    bodyId: HumanMale_20261136
+    race: HumanMale
+    skinColor: {r: 0.21793564, g: 0.29760984, b: 0.3799436, a: 1}
+    wardrobeGuids:
+    - bc2ac8c776a97fa46a5a1a9455599f2c
+    - 506e811243229714bb4e2386dcbc08d3
+    - 30edf5d5c0f825541b4f48b0096ca533
+    - d9521a7c8c477f04ebc2bbf5efd0b26d
+    - e74d2982397980c45b1e0d49e8919a01
+    - 6b76460c663139a4a819a40fecd201a4
+    - e9cf2c28b72af57429bdaeba03528f79
+    - a082e29f0922edc49a427b767751929b
+    weight: 1

@@ -6,8 +6,8 @@
 
 
 using UnityEngine;
-using UMA.CharacterSystem;
 using Zombera.Characters;
+using Zombera.Characters.Modular;
 using Zombera.Core;
 
 
@@ -31,7 +31,9 @@ namespace Zombera.AI.Turning
                 if (corpse == null) return;
 
                 eligibility = corpse.GetComponent<TurnEligibility>();
-                if (eligibility != null && !TurnRules.CanTurn(eligibility.HeadDestroyed, eligibility.AlreadyTurned))
+                var rig = corpse.GetComponentInChildren<ModularCharacterRig>(true);
+                var headDestroyed = (eligibility != null && eligibility.HeadDestroyed) || (rig != null && rig.IsDecapitated);
+                if (!TurnRules.CanTurn(headDestroyed, eligibility != null && eligibility.AlreadyTurned))
                     return;
             }
 
@@ -69,23 +71,15 @@ namespace Zombera.AI.Turning
 
             string race = null;
             var skin = default(Color);
-            var avatar = corpse != null ? corpse.GetComponentInChildren<DynamicCharacterAvatar>(true) : null;
+            var rig = corpse != null ? corpse.GetComponentInChildren<ModularCharacterRig>(true) : null;
 
-            if (avatar != null) ReadAppearance(avatar, out race, out skin);
+            if (rig != null)
+            {
+                race = rig.Gender == ModularGender.Female ? "HumanFemale" : "HumanMale";
+                skin = rig.SkinColor;
+            }
 
             return _spawner.TryResolveClosestUmaBody(race, skin, out prefab) ? prefab : null;
-        }
-
-        private static void ReadAppearance(DynamicCharacterAvatar avatar, out string race, out Color skin)
-        {
-            race = null;
-            skin = default;
-
-            var activeRace = avatar.activeRace;
-            if (activeRace != null && !string.IsNullOrEmpty(activeRace.name)) race = activeRace.name;
-
-            var umaColor = avatar.GetColor("Skin");
-            if (umaColor != null) skin = umaColor.color;
         }
 
         private static void ReleaseCorpse(GameObject corpse)

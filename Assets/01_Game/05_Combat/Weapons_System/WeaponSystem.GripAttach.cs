@@ -1,13 +1,10 @@
-// In-game grip: place the view exactly as the accepted grip sheets do, keep it on the current UMA
-// RightHand bone across rebuilds, and drive the fingers / support arm. Kept out of WeaponSystem.Visuals.cs
-// (already 570 lines) - that file only calls three hooks: MarkVisualPending, ApplyGripIfAvailable,
-// SubscribeUmaEvents/UnsubscribeUmaEvents.
+// In-game grip: place the view exactly as the accepted grip sheets do, keep it pinned on the
+// character's RightHand bone, and drive the fingers / support arm using owned HandGraspPoseAssets.
+// Kept out of WeaponSystem.Visuals.cs (already 570 lines).
 using System.Collections.Generic;
-using UMA;
-using UMA.CharacterSystem;
-using UMA.PoseTools;
 using UnityEngine;
 using UnityEngine.Animations.Rigging;
+using Zombera.Characters.Modular;
 using Zombera.Combat.Firearms;
 using Zombera.Data;
 using Zombera.Gameplay;
@@ -27,14 +24,13 @@ namespace Zombera.Combat
         [SerializeField] private Vector3 supportPalmOffsetRight = new Vector3(-0.07f, 0f, -0.02f);
 
         private static readonly HashSet<string> RaceFallbackLogged = new HashSet<string>();
-        private static readonly HashSet<string> UmaRebuildLogged = new HashSet<string>();
 
         private readonly HashSet<WeaponSlot> _pendingVisualSlots = new HashSet<WeaponSlot>();
         private readonly List<WeaponSlot> _retryBuffer = new List<WeaponSlot>(4);
         private readonly Dictionary<int, int> _poseIndexByHash = new Dictionary<int, int>(64);
 
-        private DynamicCharacterAvatar _umaAvatar;
-        private bool _umaSubscribed;
+        private ModularCharacterRig _modularRig;
+        private bool _rigSubscribed;
         private bool _gripCatalogMissing;
         private float _socketRetryAt;
         private string _resolvedRace;
@@ -171,43 +167,34 @@ namespace Zombera.Combat
             return new Quat4(value.x, value.y, value.z, value.w);
         }
 
-        // ── UMA lifecycle ─────────────────────────────────────────────────────────────────
+        // ── Modular rig lifecycle (method names retained for WeaponSystem.Visuals.cs) ─────
 
         private void SubscribeUmaEvents()
         {
-            var avatar = GetComponentInChildren<DynamicCharacterAvatar>(true);
-            if (avatar == null || avatar == _umaAvatar) return;
+            var rig = GetComponentInChildren<ModularCharacterRig>(true);
+            if (rig == null || rig == _modularRig) return;
 
             UnsubscribeUmaEvents();
-            _umaAvatar = avatar;
-            avatar.CharacterCreated.AddListener(OnUmaCharacterChanged);
-            avatar.CharacterUpdated.AddListener(OnUmaCharacterChanged);
-            _umaSubscribed = true;
+            _modularRig = rig;
+            _modularRig.ZoneSevered += OnRigZoneSevered;
+            _rigSubscribed = true;
         }
 
         private void UnsubscribeUmaEvents()
         {
-            if (!_umaSubscribed || _umaAvatar == null) return;
-            _umaAvatar.CharacterCreated.RemoveListener(OnUmaCharacterChanged);
-            _umaAvatar.CharacterUpdated.RemoveListener(OnUmaCharacterChanged);
-            _umaSubscribed = false;
+            if (!_rigSubscribed || _modularRig == null) return;
+            _modularRig.ZoneSevered -= OnRigZoneSevered;
+            _rigSubscribed = false;
         }
 
-        /// <summary>
-        ///     The avatar rebuilt its skeleton, so the old bones (and the view parented to them) are gone or
-        ///     stale: rebuild the view and re-apply the grip. Idempotent - both events can fire for one build.
-        /// </summary>
-        private void OnUmaCharacterChanged(UMAData data)
+        private void OnRigZoneSevered(DismemberZone zone)
         {
-            _resolvedRace = null;
-            _poseCached = false;
-            _pendingVisualSlots.Clear();
+            if ((zone & (DismemberZone.RightArm | DismemberZone.LeftArm)) == 0) return;
+
+            _hasSupportGrip = false;
             TeardownSupportRig();
-
-            if (UmaRebuildLogged.Add(gameObject.name))
-                Debug.Log("[WeaponSystem] UMA rebuild detected; re-attaching weapon views and grip.", this);
-
-            RefreshAllSlotVisuals();
+            if ((zone & DismemberZone.RightArm) != 0)
+                EquipWeapon(null);
         }
 
         // ── Per-frame tick (hooked from the firearm partial's LateUpdate) ─────────────────
@@ -338,7 +325,7 @@ namespace Zombera.Combat
         }
 
         private void CollectPose(
-            UMABonePose pose,
+            HandGraspPoseAsset pose,
             bool left,
             Transform[] transforms,
             Transform[] bones,
@@ -348,12 +335,13 @@ namespace Zombera.Combat
             bool[] isLeft,
             ref int cursor)
         {
-            if (pose == null || pose.poses == null) return;
+            if (pose == null || pose.Poses == null) return;
 
-            for (var i = 0; i < pose.poses.Length; i++)
+            var entries = pose.Poses;
+            for (var i = 0; i < entries.Length; i++)
             {
-                var entry = pose.poses[i];
-                if (entry == null || string.IsNullOrEmpty(entry.bone)) continue;
+                var entry = entries[i];
+                if (string.IsNullOrEmpty(entry.bone)) continue;
                 if (!_poseIndexByHash.TryGetValue(Animator.StringToHash(entry.bone), out var index)) continue;
 
                 bones[cursor] = transforms[index];
@@ -365,9 +353,9 @@ namespace Zombera.Combat
             }
         }
 
-        private static int PoseCount(UMABonePose pose)
+        private static int PoseCount(HandGraspPoseAsset pose)
         {
-            return pose != null && pose.poses != null ? pose.poses.Length : 0;
+            return pose != null && pose.Poses != null ? pose.Poses.Length : 0;
         }
 
         // ── Socket retry ─────────────────────────────────────────────────────────────────
@@ -404,13 +392,13 @@ namespace Zombera.Combat
 
         private string ResolveGripRace()
         {
-            if (_umaAvatar == null) _umaAvatar = GetComponentInChildren<DynamicCharacterAvatar>(true);
-            var race = _umaAvatar != null && _umaAvatar.activeRace != null ? _umaAvatar.activeRace.name : null;
-            if (!string.IsNullOrEmpty(race)) return race;
+            if (_modularRig == null) _modularRig = GetComponentInChildren<ModularCharacterRig>(true);
+            if (_modularRig != null)
+                return _modularRig.Gender == ModularGender.Female ? "HumanFemale" : "HumanMale";
 
             if (RaceFallbackLogged.Add(gameObject.name))
-                Debug.Log($"[WeaponSystem] '{gameObject.name}' has no DynamicCharacterAvatar; grip uses HumanMale.", this);
-            return GripAttachMath.RaceFallback(race);
+                Debug.Log($"[WeaponSystem] '{gameObject.name}' has no ModularCharacterRig; grip uses HumanMale.", this);
+            return GripAttachMath.RaceFallback(null);
         }
 
         // ── Active slot (promised to the inventory chat) ───────────────────────────────

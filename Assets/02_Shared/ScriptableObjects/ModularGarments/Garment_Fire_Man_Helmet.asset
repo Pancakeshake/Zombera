@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6ec73aca0f413874f8f4da98d1083489, type: 3}
+  m_Name: Garment_Fire_Man_Helmet
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Characters.Modular.ModularGarmentDefinition
+  _garmentId: Fire_Man_Helmet
+  _slot: 2
+  _malePrefab: {fileID: 919132149155446097, guid: eedd070ce8877424f96485dbfb9814d9, type: 3}
+  _femalePrefab: {fileID: 919132149155446097, guid: f5e5ed25da23fcd48b8a5138dda4a668, type: 3}
+  _hideBodyZones: 1
+  _hideWhenSevered: 1
+  _attachToSeveredHead: 1
+  _materialOverride: {fileID: 2100000, guid: 858fdf7059417d047a4ea7ba1d5f8e46, type: 2}
+  _defaultTint: {r: 1, g: 1, b: 1, a: 1}

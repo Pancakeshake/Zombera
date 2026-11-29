@@ -252,15 +252,9 @@ namespace Zombera.UI.Menus
                 // Refresh portrait studio with the new appearance for the squad UI
                 if (PortraitStudioManager.Instance != null)
                 {
-                var previewAvatar = ResolvePreviewAvatar(includeGlobalFallback: true);
-                if (previewAvatar != null)
-                {
-                    var avatar = previewAvatar.GetComponent<UMA.CharacterSystem.DynamicCharacterAvatar>();
-                    if (avatar != null)
-                    {
-                        PortraitStudioManager.Instance.SyncWithPlayer(avatar);
-                    }
-                }
+                    var previewAvatar = ResolvePreviewAvatar(includeGlobalFallback: true);
+                    if (previewAvatar != null)
+                        PortraitStudioManager.Instance.SyncWithPlayer(previewAvatar);
                 }
 
                 SelectionConfirmed?.Invoke(SelectedCharacterName);

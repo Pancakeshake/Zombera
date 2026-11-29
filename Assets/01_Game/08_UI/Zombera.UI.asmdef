@@ -1,4 +1,4 @@
-{
+﻿{
     "name":  "Zombera.UI",
     "rootNamespace":  "Zombera.UI",
     "references":  [
@@ -6,8 +6,7 @@
                        "Zombera.Core",
                        "Zombera.Gameplay",
                        "Unity.TextMeshPro",
-                       "Unity.InputSystem",
-                       "UMA_Core"
+                       "Unity.InputSystem"
                    ],
     "includePlatforms":  [
 

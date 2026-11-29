@@ -466,8 +466,7 @@ namespace Zombera.Editor
                 return;
             }
 
-            var umaRecipe = AssetDatabase.LoadAssetAtPath<UMA.CharacterSystem.UMAWardrobeRecipe>(
-                BuildAssetPath(ClothesAssetRoot, paths.UmaSubfolder + "/UMA_" + pathInfo.ItemName + "_Recipe.asset"));
+            Object umaRecipe = null;
 
             ApplyArmorDataDefaults(
                 armorData,
@@ -580,147 +579,8 @@ namespace Zombera.Editor
 
         private static BatchResult CreateUmaAssetsFromPrefabsInternal()
         {
-            var context = new UmaPassContext(AssetDatabase.FindAssets("t:Prefab", new[] { PrefabRoot }));
-            if (context.PrefabGuids.Length == 0)
-                return context.Result;
-
-            try
-            {
-                for (var i = 0; i < context.PrefabGuids.Length; i++) ProcessUmaPrefabGuid(context, i);
-            }
-            finally
-            {
-                EditorUtility.ClearProgressBar();
-            }
-
-            return context.Result;
-        }
-
-
-        private static void ProcessUmaPrefabGuid(UmaPassContext context, int index)
-        {
-            var prefabPath = AssetDatabase.GUIDToAssetPath(context.PrefabGuids[index]);
-            context.Result.Scanned++;
-
-            EditorUtility.DisplayProgressBar(
-                "Clothing UMA Build",
-                "Processing UMA for " + prefabPath + " (" + (index + 1) + "/" + context.PrefabGuids.Length + ")",
-                (index + 1f) / context.PrefabGuids.Length);
-
-            if (!TryResolveUmaCanonicalPathInfo(prefabPath, context, out var pathInfo)) return;
-
-            if (!TryEnsureCanonicalPrefabForOutputPath(pathInfo.OutputRelativePath, out _, out var canonicalPrefabFailure))
-            {
-                context.Result.Failed++;
-                context.Result.Failures.Add(prefabPath + " -> " + canonicalPrefabFailure);
-                return;
-            }
-
-            var paths = new UmaAssetPaths(pathInfo);
-            CleanupUmaGeneratedBranches(paths.ItemFolderPath, pathInfo.ItemName);
-            EnsureFolderHierarchy(paths.UmaRootPath);
-
-            var hasResolvedSlot = TryResolveEquipmentSlotFromRootFolder(pathInfo.ItemFolder, out var slot);
-            if (!hasResolvedSlot)
-                hasResolvedSlot = TryResolveEquipmentSlot(pathInfo.OutputRelativePath, out slot);
-
-            var wardrobeSlot = MapEquipmentSlotToUmaSlot(hasResolvedSlot ? slot : EquipmentSlot.Chest);
-
-            var slotAsset = LoadOrCreateAsset(paths.SlotPath, out var createdSlot,
-                ScriptableObject.CreateInstance<UMA.SlotDataAsset>);
-            var overlayAsset = LoadOrCreateAsset(paths.OverlayPath, out var createdOverlay,
-                ScriptableObject.CreateInstance<UMA.OverlayDataAsset>);
-            var recipeAsset = LoadOrCreateAsset(paths.RecipePath, out var createdRecipe,
-                ScriptableObject.CreateInstance<UMA.CharacterSystem.UMAWardrobeRecipe>);
-
-            ApplyUmaAssetDefaults(pathInfo.ItemName, paths.MaterialFolderPath, wardrobeSlot, createdSlot, slotAsset,
-                createdOverlay, overlayAsset, createdRecipe, recipeAsset);
-
-            if (createdSlot || createdOverlay || createdRecipe)
-                context.Result.Created++;
-            else
-                context.Result.Updated++;
-        }
-
-
-        private static bool TryResolveUmaCanonicalPathInfo(string prefabPath, UmaPassContext context,
-            out CanonicalItemPathInfo pathInfo)
-        {
-            pathInfo = default;
-
-            if (string.IsNullOrWhiteSpace(prefabPath)
-                || !prefabPath.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase))
-            {
-                context.Result.Skipped++;
-                return false;
-            }
-
-            if (Path.GetFileName(prefabPath).StartsWith("Wrapper_", StringComparison.OrdinalIgnoreCase))
-            {
-                context.Result.Skipped++;
-                return false;
-            }
-
-            if (!TryResolveCanonicalItemFromPrefabPath(
-                    prefabPath,
-                    context.ProcessedRelativePaths,
-                    context.Result,
-                    out pathInfo))
-                return false;
-
-            return true;
-        }
-
-
-        private static void ApplyUmaAssetDefaults(
-            string itemName,
-            string materialFolder,
-            string wardrobeSlot,
-            bool createdSlot,
-            UMA.SlotDataAsset slotAsset,
-            bool createdOverlay,
-            UMA.OverlayDataAsset overlayAsset,
-            bool createdRecipe,
-            UMA.CharacterSystem.UMAWardrobeRecipe recipeAsset)
-        {
-            if (createdSlot)
-            {
-                slotAsset.slotName = "UMA_" + itemName + "_Slot";
-                EditorUtility.SetDirty(slotAsset);
-            }
-
-            if (createdOverlay)
-            {
-                overlayAsset.overlayName = "UMA_" + itemName + "_Overlay";
-                overlayAsset.material = AssetDatabase.LoadAssetAtPath<UMA.UMAMaterial>(DefaultUmaMaterialPath);
-                overlayAsset.textureList = BuildUmaTextureList(materialFolder);
-                EditorUtility.SetDirty(overlayAsset);
-            }
-
-            if (!createdRecipe) return;
-
-            recipeAsset.wardrobeSlot = wardrobeSlot;
-            EditorUtility.SetDirty(recipeAsset);
-        }
-
-
-        private static Texture[] BuildUmaTextureList(string materialFolder)
-        {
-            var textures = new List<Texture>();
-            AddTextureIfPresent(textures, materialFolder + "/Base_Map.png", materialFolder + "/Base_Map.jpg");
-            AddTextureIfPresent(textures, materialFolder + "/Normal_Map.png", materialFolder + "/Normal_Map.jpg");
-            AddTextureIfPresent(textures, materialFolder + "/Metallic_Map.png", materialFolder + "/Metallic_Map.jpg");
-            return textures.ToArray();
-        }
-
-
-        private static void AddTextureIfPresent(List<Texture> textures, string primaryPath, string fallbackPath)
-        {
-            var texture = AssetDatabase.LoadAssetAtPath<Texture>(primaryPath);
-            if (texture == null)
-                texture = AssetDatabase.LoadAssetAtPath<Texture>(fallbackPath);
-
-            if (texture != null) textures.Add(texture);
+            // UMA slot/overlay/recipe generation has been replaced by ModularGarmentManifestImporter.
+            return new BatchResult();
         }
 
 

@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UMA.CharacterSystem;
+using Zombera.Characters.Modular;
 using Zombera.Needs;
 using Zombera.Social;
 using Zombera.Systems;
@@ -13,10 +13,6 @@ namespace Zombera.Characters
     {
         private const string BodyResourcePath = "Farming/body";
         private const string FoodsResourcePath = "Farming/foods";
-
-        private const string HeightDna = "height";
-        private const string UpperWeightDna = "upperWeight";
-        private const string LowerWeightDna = "lowerWeight";
 
         /// <summary>
         ///     Optional source for a recruit's dialogue hunger, set by the World session host — the
@@ -123,16 +119,13 @@ namespace Zombera.Characters
             upperWeight01 = DerivedBody.DefaultDnaValue;
             lowerWeight01 = DerivedBody.DefaultDnaValue;
 
-            var avatar = unit.GetComponentInChildren<DynamicCharacterAvatar>(true);
-            var dna = avatar != null ? avatar.GetDNA() : null;
-            if (dna == null || dna.Count == 0)
-            {
+            var rig = unit.GetComponentInChildren<ModularCharacterRig>(true);
+            if (rig == null)
                 return false;
-            }
 
-            if (dna.TryGetValue(HeightDna, out var height)) height01 = height.Value;
-            if (dna.TryGetValue(UpperWeightDna, out var upper)) upperWeight01 = upper.Value;
-            if (dna.TryGetValue(LowerWeightDna, out var lower)) lowerWeight01 = lower.Value;
+            height01 = rig.GetHeightDna01();
+            upperWeight01 = Mathf.Max(rig.GetMorphDna01("belly"), rig.GetMorphDna01("upperMuscle"));
+            lowerWeight01 = Mathf.Max(rig.GetMorphDna01("hipWidth"), rig.GetMorphDna01("lowerMuscle"));
             return true;
         }
 

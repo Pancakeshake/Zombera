@@ -16,8 +16,8 @@ MonoBehaviour:
   - weaponName: Glock
     race: HumanMale
     holdStyle: 0
-    handLocalPosition: {x: -0.0381184, y: 0.042098606, z: -0.030244328}
-    handLocalRotation: {x: 0.991286279, y: 0.10909548, z: -0.026510405, w: 0.068897656}
+    handLocalPosition: {x: -0.0381184, y: 0.042098604, z: -0.030244328}
+    handLocalRotation: {x: 0.9912863, y: 0.10909548, z: -0.026510404, w: 0.06889766}
     muzzleLocalPosition: {x: -0.19, y: -0.001957783, z: -0.000474098}
     muzzleLocalDirection: {x: -1, y: 0, z: 0}
     hasSupport: 0
@@ -25,80 +25,80 @@ MonoBehaviour:
   - weaponName: Revolver
     race: HumanMale
     holdStyle: 0
-    handLocalPosition: {x: -0.327782191, y: -0.035229372, z: -0.003989861}
-    handLocalRotation: {x: 0.109046741, y: -0.991410807, z: 0.067081939, w: 0.026710176}
-    muzzleLocalPosition: {x: -0.000099078, y: 0.044422047, z: -0.000273364}
+    handLocalPosition: {x: -0.32778218, y: -0.035229374, z: -0.003989861}
+    handLocalRotation: {x: 0.10904674, y: -0.9914108, z: 0.067081936, w: 0.026710177}
+    muzzleLocalPosition: {x: -0.000099078, y: 0.044422045, z: -0.000273364}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 0
     supportLocalPosition: {x: 0, y: 0, z: 0}
   - weaponName: Uzi
     race: HumanMale
     holdStyle: 0
-    handLocalPosition: {x: -0.362641522, y: -0.010286431, z: -0.008890381}
-    handLocalRotation: {x: 0.109565842, y: -0.989847043, z: 0.087167689, w: 0.024493908}
-    muzzleLocalPosition: {x: 0, y: 0.062312436, z: 0.000249039}
+    handLocalPosition: {x: -0.3626415, y: -0.010286431, z: -0.008890381}
+    handLocalRotation: {x: 0.10956584, y: -0.98984706, z: 0.08716769, w: 0.024493909}
+    muzzleLocalPosition: {x: 0, y: 0.062312435, z: 0.000249039}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 0
     supportLocalPosition: {x: 0, y: 0, z: 0}
   - weaponName: M14
     race: HumanMale
     holdStyle: 1
-    handLocalPosition: {x: -0.694917484, y: 0.071739068, z: 0.274896179}
-    handLocalRotation: {x: -0.074590683, y: -0.974627105, z: -0.033185151, w: 0.208415407}
-    muzzleLocalPosition: {x: 0, y: 0.068636112, z: 0.015202491}
+    handLocalPosition: {x: -0.6949175, y: 0.07173907, z: 0.27489617}
+    handLocalRotation: {x: -0.07459068, y: -0.9746271, z: -0.03318515, w: 0.2084154}
+    muzzleLocalPosition: {x: 0, y: 0.06863611, z: 0.015202491}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.359156142, y: 0.021554331, z: 0.014762508}
+    supportLocalPosition: {x: -0.35915613, y: 0.02155433, z: 0.014762508}
   - weaponName: Shotgun
     race: HumanMale
     holdStyle: 1
-    handLocalPosition: {x: -0.631932015, y: 0.063475644, z: 0.234742428}
-    handLocalRotation: {x: -0.066076706, y: -0.975171101, z: 0.006369651, w: 0.211269072}
-    muzzleLocalPosition: {x: 0, y: 0.068265549, z: -0.000842174}
+    handLocalPosition: {x: -0.631932, y: 0.063475646, z: 0.23474243}
+    handLocalRotation: {x: -0.0660767, y: -0.9751711, z: 0.006369651, w: 0.21126907}
+    muzzleLocalPosition: {x: 0, y: 0.06826555, z: -0.000842174}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.320719757, y: 0.029956297, z: -0.000405819}
+    supportLocalPosition: {x: -0.32071975, y: 0.029956296, z: -0.000405819}
   - weaponName: LMG
     race: HumanMale
     holdStyle: 1
-    handLocalPosition: {x: -0.590608489, y: 0.091753092, z: 0.187663036}
-    handLocalRotation: {x: -0.053375452, y: -0.973060301, z: 0.064442994, w: 0.21482973}
-    muzzleLocalPosition: {x: 0, y: 0.128483585, z: -0.000399649}
+    handLocalPosition: {x: -0.5906085, y: 0.091753095, z: 0.18766303}
+    handLocalRotation: {x: -0.053375453, y: -0.9730603, z: 0.06444299, w: 0.21482973}
+    muzzleLocalPosition: {x: 0, y: 0.12848358, z: -0.000399649}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.347022106, y: 0.081522584, z: 0.006254578}
+    supportLocalPosition: {x: -0.34702212, y: 0.081522584, z: 0.006254578}
   - weaponName: 50_Cal
     race: HumanMale
     holdStyle: 1
-    handLocalPosition: {x: -0.882913972, y: 0.086058363, z: 0.355556315}
-    handLocalRotation: {x: -0.056554698, y: -0.973908793, z: 0.050009106, w: 0.214014761}
-    muzzleLocalPosition: {x: 0, y: 0.082559665, z: -0.002192286}
+    handLocalPosition: {x: -0.88291395, y: 0.08605836, z: 0.3555563}
+    handLocalRotation: {x: -0.056554697, y: -0.9739088, z: 0.050009105, w: 0.21401475}
+    muzzleLocalPosition: {x: 0, y: 0.08255967, z: -0.002192286}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.683359948, y: 0.024837755, z: 0.009047454}
+    supportLocalPosition: {x: -0.6833599, y: 0.024837755, z: 0.009047454}
   - weaponName: Rocket_Propelled_Rifl
     race: HumanMale
     holdStyle: 1
-    handLocalPosition: {x: -0.727893462, y: 0.127996331, z: 0.355932595}
-    handLocalRotation: {x: 0.110495333, y: -0.656485822, z: 0.721128015, w: 0.191811192}
-    muzzleLocalPosition: {x: 0, y: 0.028913495, z: 0.000366122}
+    handLocalPosition: {x: -0.7278935, y: 0.12799633, z: 0.3559326}
+    handLocalRotation: {x: 0.11049534, y: -0.6564858, z: 0.721128, w: 0.19181119}
+    muzzleLocalPosition: {x: 0, y: 0.028913494, z: 0.000366122}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.656536359, y: 0.041382084, z: 0.035516921}
+    supportLocalPosition: {x: -0.65653634, y: 0.041382086, z: 0.03551692}
   - weaponName: CrossBow
     race: HumanMale
     holdStyle: 3
-    handLocalPosition: {x: -0.600896512, y: -0.276463303, z: 0.067414441}
-    handLocalRotation: {x: 0.273700287, y: -0.923940661, z: -0.221255746, w: 0.149892303}
+    handLocalPosition: {x: -0.60089654, y: -0.2764633, z: 0.06741444}
+    handLocalRotation: {x: 0.2737003, y: -0.92394066, z: -0.22125575, w: 0.1498923}
     muzzleLocalPosition: {x: -0.000154227, y: 0.012450857, z: 0.008200586}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.40681464, y: -0.036376799, z: -0.062189811}
+    supportLocalPosition: {x: -0.40681463, y: -0.0363768, z: -0.06218981}
   - weaponName: Glock
     race: HumanFemale
     holdStyle: 0
-    handLocalPosition: {x: -0.040054017, y: 0.043922777, z: -0.028228176}
-    handLocalRotation: {x: 0.989800274, y: 0.132372774, z: -0.019302944, w: 0.048992474}
+    handLocalPosition: {x: -0.040054016, y: 0.04392278, z: -0.028228177}
+    handLocalRotation: {x: 0.9898003, y: 0.13237277, z: -0.019302944, w: 0.048992474}
     muzzleLocalPosition: {x: -0.19, y: -0.001957783, z: -0.000474098}
     muzzleLocalDirection: {x: -1, y: 0, z: 0}
     hasSupport: 0
@@ -106,80 +106,80 @@ MonoBehaviour:
   - weaponName: Revolver
     race: HumanFemale
     holdStyle: 0
-    handLocalPosition: {x: -0.325950643, y: -0.04775774, z: -0.007447724}
-    handLocalRotation: {x: 0.132337198, y: -0.989888347, z: 0.047179512, w: 0.01954536}
-    muzzleLocalPosition: {x: -0.000099078, y: 0.044422047, z: -0.000273364}
+    handLocalPosition: {x: -0.32595065, y: -0.04775774, z: -0.007447724}
+    handLocalRotation: {x: 0.1323372, y: -0.98988837, z: 0.047179513, w: 0.01954536}
+    muzzleLocalPosition: {x: -0.000099078, y: 0.044422045, z: -0.000273364}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 0
     supportLocalPosition: {x: 0, y: 0, z: 0}
   - weaponName: Uzi
     race: HumanFemale
     holdStyle: 0
-    handLocalPosition: {x: -0.361904365, y: -0.024269101, z: -0.01156501}
-    handLocalRotation: {x: 0.132706255, y: -0.988728391, z: 0.067238486, w: 0.016858382}
-    muzzleLocalPosition: {x: 0, y: 0.062312436, z: 0.000249039}
+    handLocalPosition: {x: -0.36190435, y: -0.0242691, z: -0.01156501}
+    handLocalRotation: {x: 0.13270625, y: -0.9887284, z: 0.06723849, w: 0.016858382}
+    muzzleLocalPosition: {x: 0, y: 0.062312435, z: 0.000249039}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 0
     supportLocalPosition: {x: 0, y: 0, z: 0}
   - weaponName: M14
     race: HumanFemale
     holdStyle: 1
-    handLocalPosition: {x: -0.699678637, y: -0.001854195, z: 0.273485157}
-    handLocalRotation: {x: -0.024330605, y: -0.976237929, z: -0.051425822, w: 0.209100247}
-    muzzleLocalPosition: {x: 0, y: 0.068636112, z: 0.015202491}
+    handLocalPosition: {x: -0.69967866, y: -0.001854195, z: 0.27348515}
+    handLocalRotation: {x: -0.024330605, y: -0.97623795, z: -0.051425822, w: 0.20910025}
+    muzzleLocalPosition: {x: 0, y: 0.06863611, z: 0.015202491}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.359156142, y: 0.021554331, z: 0.014762508}
+    supportLocalPosition: {x: -0.35915613, y: 0.02155433, z: 0.014762508}
   - weaponName: Shotgun
     race: HumanFemale
     holdStyle: 1
-    handLocalPosition: {x: -0.636090176, y: -0.002103181, z: 0.233432407}
-    handLocalRotation: {x: -0.015830205, y: -0.977520377, z: -0.011790682, w: 0.209914974}
-    muzzleLocalPosition: {x: 0, y: 0.068265549, z: -0.000842174}
+    handLocalPosition: {x: -0.63609016, y: -0.002103181, z: 0.23343241}
+    handLocalRotation: {x: -0.015830206, y: -0.9775204, z: -0.011790682, w: 0.20991497}
+    muzzleLocalPosition: {x: 0, y: 0.06826555, z: -0.000842174}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.320719757, y: 0.029956297, z: -0.000405819}
+    supportLocalPosition: {x: -0.32071975, y: 0.029956296, z: -0.000405819}
   - weaponName: LMG
     race: HumanFemale
     holdStyle: 1
-    handLocalPosition: {x: -0.597368108, y: 0.032415083, z: 0.188345736}
-    handLocalRotation: {x: -0.003298818, y: -0.9764871, z: 0.046454835, w: 0.210485176}
-    muzzleLocalPosition: {x: 0, y: 0.128483585, z: -0.000399649}
+    handLocalPosition: {x: -0.5973681, y: 0.032415085, z: 0.18834573}
+    handLocalRotation: {x: -0.003298818, y: -0.9764871, z: 0.046454836, w: 0.21048518}
+    muzzleLocalPosition: {x: 0, y: 0.12848358, z: -0.000399649}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.347022106, y: 0.081522584, z: 0.006254578}
+    supportLocalPosition: {x: -0.34702212, y: 0.081522584, z: 0.006254578}
   - weaponName: 50_Cal
     race: HumanFemale
     holdStyle: 1
-    handLocalPosition: {x: -0.888426177, y: -0.009176416, z: 0.353325814}
-    handLocalRotation: {x: -0.006419155, y: -0.97706852, z: 0.031972118, w: 0.210413132}
-    muzzleLocalPosition: {x: 0, y: 0.082559665, z: -0.002192286}
+    handLocalPosition: {x: -0.8884262, y: -0.009176416, z: 0.3533258}
+    handLocalRotation: {x: -0.006419155, y: -0.97706854, z: 0.031972118, w: 0.21041313}
+    muzzleLocalPosition: {x: 0, y: 0.08255967, z: -0.002192286}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.683359948, y: 0.024837755, z: 0.009047454}
+    supportLocalPosition: {x: -0.6833599, y: 0.024837755, z: 0.009047454}
   - weaponName: Rocket_Propelled_Rifl
     race: HumanFemale
     holdStyle: 1
-    handLocalPosition: {x: -0.737848666, y: 0.046510184, z: 0.357289281}
-    handLocalRotation: {x: 0.143567215, y: -0.671427572, z: 0.710542133, w: 0.153958912}
-    muzzleLocalPosition: {x: 0, y: 0.028913495, z: 0.000366122}
+    handLocalPosition: {x: -0.73784864, y: 0.046510182, z: 0.35728928}
+    handLocalRotation: {x: 0.14356722, y: -0.67142755, z: 0.71054214, w: 0.15395892}
+    muzzleLocalPosition: {x: 0, y: 0.028913494, z: 0.000366122}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.656536359, y: 0.041382084, z: 0.035516921}
+    supportLocalPosition: {x: -0.65653634, y: 0.041382086, z: 0.03551692}
   - weaponName: CrossBow
     race: HumanFemale
     holdStyle: 3
-    handLocalPosition: {x: -0.569999716, y: -0.335505458, z: 0.037971807}
-    handLocalRotation: {x: 0.3291469, y: -0.903141571, z: -0.235802329, w: 0.142810656}
+    handLocalPosition: {x: -0.5699997, y: -0.33550546, z: 0.037971806}
+    handLocalRotation: {x: 0.3291469, y: -0.90314156, z: -0.23580232, w: 0.14281066}
     muzzleLocalPosition: {x: -0.000154227, y: 0.012450857, z: 0.008200586}
     muzzleLocalDirection: {x: 1, y: 0, z: 0}
     hasSupport: 1
-    supportLocalPosition: {x: -0.40681464, y: -0.036376799, z: -0.062189811}
+    supportLocalPosition: {x: -0.40681463, y: -0.0363768, z: -0.06218981}
   - weaponName: FryingPan
     race: HumanFemale
     holdStyle: 0
-    handLocalPosition: {x: -0.004202293, y: 0.231078633, z: -0.014364635}
-    handLocalRotation: {x: 0.79002158, y: 0.561072249, z: -0.145966922, w: -0.199392807}
+    handLocalPosition: {x: -0.004202293, y: 0.23107864, z: -0.014364635}
+    handLocalRotation: {x: 0.7900216, y: 0.56107223, z: -0.14596692, w: -0.19939281}
     muzzleLocalPosition: {x: 0, y: 0, z: 0}
     muzzleLocalDirection: {x: 0, y: 0, z: 0}
     hasSupport: 0
@@ -187,8 +187,8 @@ MonoBehaviour:
   - weaponName: FryingPan
     race: HumanMale
     holdStyle: 0
-    handLocalPosition: {x: -0.004202293, y: 0.231078633, z: -0.014364635}
-    handLocalRotation: {x: 0.79002158, y: 0.561072249, z: -0.145966922, w: -0.199392807}
+    handLocalPosition: {x: -0.004202293, y: 0.23107864, z: -0.014364635}
+    handLocalRotation: {x: 0.7900216, y: 0.56107223, z: -0.14596692, w: -0.19939281}
     muzzleLocalPosition: {x: 0, y: 0, z: 0}
     muzzleLocalDirection: {x: 0, y: 0, z: 0}
     hasSupport: 0
@@ -196,8 +196,8 @@ MonoBehaviour:
   - weaponName: Fire_Axe
     race: HumanFemale
     holdStyle: 0
-    handLocalPosition: {x: 0.428997542, y: -0.173096011, z: -0.458522555}
-    handLocalRotation: {x: 0.120736707, y: 0.962636407, z: 0.055990797, w: -0.23583644}
+    handLocalPosition: {x: 0.42899755, y: -0.17309602, z: -0.45852256}
+    handLocalRotation: {x: 0.1207367, y: 0.9626364, z: 0.055990797, w: -0.23583645}
     muzzleLocalPosition: {x: 0, y: 0, z: 0}
     muzzleLocalDirection: {x: 0, y: 0, z: 0}
     hasSupport: 0
@@ -205,8 +205,8 @@ MonoBehaviour:
   - weaponName: Fire_Axe
     race: HumanMale
     holdStyle: 0
-    handLocalPosition: {x: 0.428997542, y: -0.173096011, z: -0.458522555}
-    handLocalRotation: {x: 0.120736707, y: 0.962636407, z: 0.055990797, w: -0.23583644}
+    handLocalPosition: {x: 0.42899755, y: -0.17309602, z: -0.45852256}
+    handLocalRotation: {x: 0.1207367, y: 0.9626364, z: 0.055990797, w: -0.23583645}
     muzzleLocalPosition: {x: 0, y: 0, z: 0}
     muzzleLocalDirection: {x: 0, y: 0, z: 0}
     hasSupport: 0
@@ -214,8 +214,8 @@ MonoBehaviour:
   - weaponName: Pool_cue
     race: HumanFemale
     holdStyle: 0
-    handLocalPosition: {x: 0.008664692, y: 0.273800531, z: -0.444936227}
-    handLocalRotation: {x: 0.335557907, y: -0.047613002, z: -0.132513261, w: 0.931436594}
+    handLocalPosition: {x: 0.008664692, y: 0.27380052, z: -0.44493622}
+    handLocalRotation: {x: 0.3355579, y: -0.047613002, z: -0.13251325, w: 0.9314366}
     muzzleLocalPosition: {x: 0, y: 0, z: 0}
     muzzleLocalDirection: {x: 0, y: 0, z: 0}
     hasSupport: 0
@@ -223,8 +223,8 @@ MonoBehaviour:
   - weaponName: Pool_cue
     race: HumanMale
     holdStyle: 0
-    handLocalPosition: {x: 0.008664692, y: 0.273800531, z: -0.444936227}
-    handLocalRotation: {x: 0.335557907, y: -0.047613002, z: -0.132513261, w: 0.931436594}
+    handLocalPosition: {x: 0.008664692, y: 0.27380052, z: -0.44493622}
+    handLocalRotation: {x: 0.3355579, y: -0.047613002, z: -0.13251325, w: 0.9314366}
     muzzleLocalPosition: {x: 0, y: 0, z: 0}
     muzzleLocalDirection: {x: 0, y: 0, z: 0}
     hasSupport: 0
@@ -232,8 +232,8 @@ MonoBehaviour:
   - weaponName: SledgeHammer
     race: HumanFemale
     holdStyle: 0
-    handLocalPosition: {x: -0.085899928, y: -0.057703227, z: -0.023267932}
-    handLocalRotation: {x: 0.129689583, y: 0.960250934, z: 0.055367669, w: -0.24090076}
+    handLocalPosition: {x: -0.08589993, y: -0.057703227, z: -0.023267932}
+    handLocalRotation: {x: 0.12968959, y: 0.9602509, z: 0.055367667, w: -0.24090075}
     muzzleLocalPosition: {x: 0, y: 0, z: 0}
     muzzleLocalDirection: {x: 0, y: 0, z: 0}
     hasSupport: 0
@@ -241,12 +241,16 @@ MonoBehaviour:
   - weaponName: SledgeHammer
     race: HumanMale
     holdStyle: 0
-    handLocalPosition: {x: -0.085899928, y: -0.057703227, z: -0.023267932}
-    handLocalRotation: {x: 0.129689583, y: 0.960250934, z: 0.055367669, w: -0.24090076}
+    handLocalPosition: {x: -0.08589993, y: -0.057703227, z: -0.023267932}
+    handLocalRotation: {x: 0.12968959, y: 0.9602509, z: 0.055367667, w: -0.24090075}
     muzzleLocalPosition: {x: 0, y: 0, z: 0}
     muzzleLocalDirection: {x: 0, y: 0, z: 0}
     hasSupport: 0
     supportLocalPosition: {x: 0, y: 0, z: 0}
+  ownedMaleRightGrasp: {fileID: 11400000, guid: 1db8ca1b039a7ee40a03fcac05d950cd, type: 2}
+  ownedMaleLeftGrasp: {fileID: 11400000, guid: ca94de0d642b6a247be4a903783b9cfd, type: 2}
+  ownedFemaleRightGrasp: {fileID: 11400000, guid: b9631ed8cf8a0e6429bb5304f43d5196, type: 2}
+  ownedFemaleLeftGrasp: {fileID: 11400000, guid: 2c67f93872080c840bbd388d306b134d, type: 2}
   maleRightGrasp: {fileID: 11400000, guid: 763ffb0d637d3c848800d7f884f6d7af, type: 2}
   maleLeftGrasp: {fileID: 11400000, guid: 918e6afdc3cb2a444a7c7da259333619, type: 2}
   femaleRightGrasp: {fileID: 11400000, guid: edbcf3f915ce8d54c840f0345d695070, type: 2}

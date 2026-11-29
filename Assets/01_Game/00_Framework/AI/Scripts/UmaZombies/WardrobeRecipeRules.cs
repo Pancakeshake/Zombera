@@ -33,17 +33,45 @@ namespace Zombera.AI
         private const string FemaleRaceFragment = "Female";
 
         /// <summary>
-        ///     The only garments a new player may start in, as base names (no race suffix). An allow list, so any
-        ///     police, SWAT, military or hazmat garment that reaches the pool stays out until it is named here.
-        ///     Camo_Pants and Camo_Boots stay until civilian trousers and shoes ship: nothing else covers those slots.
+        ///     The garments a new player may start in, as base names (no race suffix). An allow list so police,
+        ///     SWAT, military armour and firefighter gear stay loot-only while all shipped civilian tops, jackets,
+        ///     trousers, shorts, footwear and packs are available at spawn.
         /// </summary>
         public static readonly string[] PlayerStartAllowedBaseNames =
         {
             "White_Shirt",
+            "Button_Up_Shirt",
+            "Long_shirt",
+            "Singlet_Shirt",
+            "Denim_Jacket",
+            "Brown_Leather_Jacket",
+            "Plaid_Jacket",
+            "High_Collared_Jacket",
+            "Hi_Vis_Jacket",
             "Camo_Pants",
+            "Suit_Pants",
+            "Leather_Pants",
+            "Hi_Vis_Pants",
+            "Denim_Shorts",
+            "Gym_Shorts",
+            "Black_Canvas_Shoes",
+            "Black_Dress_Shoes",
+            "Brown_Cowboy_Boots",
+            "Red_Joggers",
             "Camo_Boots",
             "Backpack",
             "Backpack_Straps"
+        };
+
+        private static readonly string[] ValidFootwearPrefixes =
+        {
+            "Black_Canvas_Shoes",
+            "Black_Dress_Shoes",
+            "Black_Thongs",
+            "Brown_Cowboy_Boots",
+            "Camo_Boots",
+            "Red_Joggers",
+            "Swat Boots"
         };
 
         /// <summary>Name families that are legacy, control or test fits and must never be picked.</summary>
@@ -170,8 +198,11 @@ namespace Zombera.AI
             var suffix = RaceSuffix(raceName);
             if (!name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) return false;
 
-            return name.StartsWith(CamoBootsPrefix, StringComparison.OrdinalIgnoreCase) ||
-                   name.StartsWith(ThongsPrefix, StringComparison.OrdinalIgnoreCase);
+            for (var i = 0; i < ValidFootwearPrefixes.Length; i++)
+                if (name.StartsWith(ValidFootwearPrefixes[i], StringComparison.OrdinalIgnoreCase))
+                    return true;
+
+            return false;
         }
 
         /// <summary>Every crowd pool filter in one predicate: deny list, crowd deny list, race suffix.</summary>

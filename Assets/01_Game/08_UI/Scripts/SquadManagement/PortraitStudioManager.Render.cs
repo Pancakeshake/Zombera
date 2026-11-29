@@ -1,9 +1,8 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
-using UMA;
 using UnityEngine;
 using Zombera.Characters;
+using Zombera.Characters.Modular;
 using Zombera.Inventory;
 using Zombera.UI.Menus.CharacterCreation;
 
@@ -13,57 +12,21 @@ namespace Zombera.UI.SquadManagement
     {
         private IEnumerator SyncRoutine(GameObject sourceRoot, string unitKey)
         {
-            _isGenerating = true;
-
-            var report = AppearanceProfileService.TryCaptureProfile(sourceRoot, out var profile);
-            if (!report.Success && logGenerationWarnings)
+            if (!ApplySourceProfileToStudio(sourceRoot, "Sync"))
             {
-                Debug.LogWarning(
-                    "[PortraitStudioManager] Failed to capture source profile for '" + sourceRoot.name + "': " +
-                    report.ToMultilineString(),
-                    sourceRoot);
-            }
-
-            AppearanceProfileService.TryApplyProfile(studioAvatar.gameObject, profile, true, false);
-
-            // THE MANNEQUIN IS ONE RIG SHARED BY EVERY SQUAD MEMBER, so it has to be stripped of the PREVIOUS
-            // character's equipment before it is dressed as this one. TryApplyProfile only sets the slots a
-            // profile names - it never clears - which is right for a unit (its EquipmentSystem re-applies
-            // immediately) and wrong here: measured, the mannequin kept 'Chest:T-shirt_Red_Recipe' after the
-            // player's shirt was equipped and the panel was switched to each squad member, so every squad
-            // member's preview body wore the player's shirt while their own CHEST card correctly stayed empty.
-            UmaWardrobeSlotMap.ClearEquipmentWardrobeSlots(studioAvatar);
-
-            EnsureStudioAvatarLayers();
-
-            var waitStartedAt = Time.unscaledTime;
-            while (_isGenerating && Time.unscaledTime - waitStartedAt < generationTimeoutSeconds)
-            {
-                if (IsStudioAvatarReadyForCapture())
+                PortraitRendered?.Invoke(new PortraitStudioRenderResult
                 {
-                    _isGenerating = false;
-                    break;
-                }
-
-                yield return null;
+                    UnitKey = unitKey,
+                    Success = false,
+                    Texture = portraitRT,
+                    CachedSprite = null
+                });
+                yield break;
             }
 
-            if (_isGenerating)
-            {
-                if (logGenerationWarnings)
-                {
-                    Debug.LogWarning(
-                        "[PortraitStudioManager] Portrait generation timed out for '" + sourceRoot.name + "'. Rendering best-effort frame.",
-                        sourceRoot);
-                }
+            // One frame lets Unity evaluate SkinnedMeshRenderer bounds & Animator pose cleanly before capture.
+            yield return null;
 
-                _isGenerating = false;
-            }
-
-            yield return WaitForStudioAvatarVisualReady();
-
-            // AFTER the avatar is visually ready and BEFORE the frame is rendered: weapons attach to humanoid
-            // bones, and attaching them to a rig that is about to be rebuilt would leave them orphaned.
             RefreshEquipmentPreviewVisuals(sourceRoot);
 
             if (!TryRenderPortraitFrame(out var cachedSprite))
@@ -88,67 +51,47 @@ namespace Zombera.UI.SquadManagement
             });
         }
 
-        private bool IsStudioAvatarReadyForCapture()
+        private bool ApplySourceProfileToStudio(GameObject sourceRoot, string contextLabel)
         {
-            if (studioAvatar == null) return false;
-            if (studioAvatar.umaData == null || studioAvatar.umaData.dirty) return false;
+            if (sourceRoot == null || EnsureStudioAvatarRoot() == null) return false;
 
-            return HasVisibleStudioRenderers();
+            var report = AppearanceProfileService.TryCaptureProfile(sourceRoot, out var profile);
+            if (!report.Success && logGenerationWarnings)
+            {
+                Debug.LogWarning(
+                    $"[PortraitStudioManager] {contextLabel} failed to capture source profile for '{sourceRoot.name}': " +
+                    report.ToMultilineString(),
+                    sourceRoot);
+            }
+
+            var currentRig = studioAvatarRoot.GetComponentInChildren<ModularCharacterRig>(true);
+            if (currentRig != null)
+                currentRig.ClearAllGarments();
+
+            AppearanceProfileService.TryApplyProfile(studioAvatarRoot, profile, true, true);
+            EnsureStudioAvatarLayers();
+            return true;
         }
 
-        /// <summary>
-        ///     Mirrors the source unit's equipped weapons onto the shared mannequin, so the preview shows the
-        ///     weapon that was just equipped or removed.
-        /// </summary>
-        /// <remarks>
-        ///     THE MANNEQUIN IS ONE RIG FOR EVERY SQUAD MEMBER, so this must both ADD the new subject's weapons
-        ///     and REMOVE the previous subject's - <see cref="WeaponPreviewAttachments.ShowFor" /> does both, and
-        ///     is a no-op when the source is not a unit (a menu preview, a raw avatar) because there is no
-        ///     equipment to mirror.
-        ///     <para>
-        ///         Component added on demand rather than authored onto the studio prefab: the field would have to
-        ///         be wired on every scene that has a studio, and a missing wire is invisible - the preview simply
-        ///         never shows a weapon, which is the exact symptom this exists to fix.
-        ///     </para>
-        /// </remarks>
         private void RefreshEquipmentPreviewVisuals(GameObject sourceRoot)
         {
-            if (studioAvatar == null || sourceRoot == null) return;
+            if (studioAvatarRoot == null || sourceRoot == null) return;
 
-            if (_previewAttachments == null)
-                _previewAttachments = studioAvatar.GetComponent<WeaponPreviewAttachments>()
-                                      ?? studioAvatar.gameObject.AddComponent<WeaponPreviewAttachments>();
+            var rig = studioAvatarRoot.GetComponentInChildren<ModularCharacterRig>(true);
+            var targetGo = rig != null ? rig.gameObject : studioAvatarRoot;
+
+            if (_previewAttachments == null || _previewAttachments.gameObject != targetGo)
+                _previewAttachments = targetGo.GetComponent<WeaponPreviewAttachments>()
+                                      ?? targetGo.AddComponent<WeaponPreviewAttachments>();
 
             var sourceUnit = sourceRoot.GetComponent<Unit>() ?? sourceRoot.GetComponentInParent<Unit>();
             _previewAttachments.ShowFor(sourceUnit);
         }
 
-        private IEnumerator WaitForStudioAvatarVisualReady()
-        {
-            if (studioAvatar == null) yield break;
-            if (IsStudioAvatarReadyForCapture()) yield break;
-
-            var deadline = Time.unscaledTime + 1.5f;
-            while (Time.unscaledTime < deadline)
-            {
-                if (IsStudioAvatarReadyForCapture())
-                    break;
-
-                yield return null;
-            }
-        }
-
-        private void OnCharacterGenerated(UMAData umaData)
-        {
-            _ = umaData;
-            _isGenerating = false;
-            EnsureStudioAvatarLayers();
-        }
-
         private bool TryRenderPortraitFrame(out Sprite cachedSprite)
         {
             cachedSprite = null;
-            if (studioCamera == null || portraitRT == null || studioAvatar == null) return false;
+            if (studioCamera == null || portraitRT == null || studioAvatarRoot == null) return false;
 
             AlignCameraToHead();
             EnsureStudioAvatarLayers();
@@ -166,35 +109,16 @@ namespace Zombera.UI.SquadManagement
             TryRenderPortraitFrame(out _);
         }
 
-        /// <summary>
-        ///     Copies the live unit appearance into the studio and captures a fresh portrait (for save-slot previews).
-        ///     Uses the per-unit cache when available; otherwise applies a best-effort single-frame render.
-        /// </summary>
         public string CapturePortraitFromUnitRoot(GameObject unitRoot)
         {
-            if (unitRoot == null || studioAvatar == null)
+            if (unitRoot == null || EnsureStudioAvatarRoot() == null)
                 return CapturePortraitToBase64();
 
             var unitKey = ResolveUnitKey(unitRoot);
             if (TryGetCachedPortrait(unitKey, out var cachedSprite) && cachedSprite != null && cachedSprite.texture != null)
                 return EncodeTextureToBase64(cachedSprite.texture);
 
-            var report = AppearanceProfileService.TryCaptureProfile(unitRoot, out var profile);
-            if (!report.Success && logGenerationWarnings)
-            {
-                Debug.LogWarning(
-                    "[PortraitStudioManager] Save capture could not read profile for '" + unitRoot.name + "': " +
-                    report.ToMultilineString(),
-                    unitRoot);
-            }
-
-            AppearanceProfileService.TryApplyProfile(studioAvatar.gameObject, profile, true, true);
-
-            // Same reason as SyncRoutine: a save-slot preview must not inherit the last character's equipment
-            // from the shared mannequin.
-            UmaWardrobeSlotMap.ClearEquipmentWardrobeSlots(studioAvatar);
-
-            EnsureStudioAvatarLayers();
+            ApplySourceProfileToStudio(unitRoot, "Save capture");
             TryRenderPortraitFrame(out _);
             return CapturePortraitToBase64();
         }
@@ -276,8 +200,8 @@ namespace Zombera.UI.SquadManagement
             if (studioCamera == null) return;
 
             var mask = 0;
-            if (studioAvatar != null)
-                mask |= 1 << studioAvatar.gameObject.layer;
+            if (studioAvatarRoot != null)
+                mask |= 1 << studioAvatarRoot.layer;
 
             mask |= 1 << LayerMask.NameToLayer("Default");
             if (mask == 0)
@@ -288,25 +212,17 @@ namespace Zombera.UI.SquadManagement
 
         private void EnsureStudioAvatarLayers()
         {
-            if (studioAvatar == null) return;
+            if (studioAvatarRoot == null) return;
 
-            var targetLayer = studioAvatar.gameObject.layer;
-            var transforms = studioAvatar.GetComponentsInChildren<Transform>(true);
-            for (var i = 0; i < transforms.Length; i++)
-            {
-                var child = transforms[i];
-                if (child != null)
-                    child.gameObject.layer = targetLayer;
-            }
-
+            ModularCharacterRig.SetLayerRecursively(studioAvatarRoot, studioAvatarRoot.layer);
             ConfigureStudioCameraCullingMask();
         }
 
         private bool HasVisibleStudioRenderers()
         {
-            if (studioAvatar == null) return false;
+            if (studioAvatarRoot == null) return false;
 
-            var renderers = studioAvatar.GetComponentsInChildren<Renderer>(true);
+            var renderers = studioAvatarRoot.GetComponentsInChildren<Renderer>(true);
             for (var i = 0; i < renderers.Length; i++)
             {
                 var renderer = renderers[i];
@@ -320,9 +236,9 @@ namespace Zombera.UI.SquadManagement
 
         private void AlignCameraToHead()
         {
-            if (studioCamera == null || studioAvatar == null) return;
+            if (studioCamera == null || studioAvatarRoot == null) return;
 
-            var avatarRoot = studioAvatar.transform;
+            var avatarRoot = studioAvatarRoot.transform;
             var head = PortraitStudioFramingUtility.FindHeadTransform(avatarRoot);
             var headPosition = head != null
                 ? head.position
@@ -354,10 +270,7 @@ namespace Zombera.UI.SquadManagement
             {
                 var headForward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
                 if (headForward.sqrMagnitude > 0.0001f)
-                {
-                    // Humanoid head bones often point out the back of the skull; negate when root is unavailable.
                     return -headForward.normalized;
-                }
             }
 
             return Vector3.forward;
@@ -389,11 +302,6 @@ namespace Zombera.UI.SquadManagement
                     return child;
             }
 
-            return portraitAnchorFallback(root);
-        }
-
-        private static Transform portraitAnchorFallback(Transform root)
-        {
             return root;
         }
     }

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using UMA.PoseTools;
 using UnityEngine;
 
 namespace Zombera.Gameplay
@@ -39,29 +38,29 @@ namespace Zombera.Gameplay
 
         [SerializeField] private List<Entry> entries = new();
 
-        [Header("Finger grasp poses (same assets the accepted grip sheets apply)")]
-        [SerializeField] private UMABonePose maleRightGrasp;
-        [SerializeField] private UMABonePose maleLeftGrasp;
-        [SerializeField] private UMABonePose femaleRightGrasp;
-        [SerializeField] private UMABonePose femaleLeftGrasp;
+        [Header("Finger grasp poses (owned, UMA-free)")]
+        [SerializeField] private HandGraspPoseAsset ownedMaleRightGrasp;
+        [SerializeField] private HandGraspPoseAsset ownedMaleLeftGrasp;
+        [SerializeField] private HandGraspPoseAsset ownedFemaleRightGrasp;
+        [SerializeField] private HandGraspPoseAsset ownedFemaleLeftGrasp;
 
         private Dictionary<GripKey, Entry> _index;
         private static WeaponGripCatalog _cached;
 
         public IReadOnlyList<Entry> Entries => entries;
 
-        /// <summary>Right/left grasp pose pair for a race, falling back to HumanMale.</summary>
-        public bool TryGetGraspPoses(string race, out UMABonePose right, out UMABonePose left)
+        /// <summary>Owned UMA-free right/left grasp pose pair for a race, falling back to HumanMale.</summary>
+        public bool TryGetGraspPoses(string race, out HandGraspPoseAsset right, out HandGraspPoseAsset left)
         {
-            if (race == "HumanFemale" && femaleRightGrasp != null)
+            if (race == "HumanFemale" && ownedFemaleRightGrasp != null)
             {
-                right = femaleRightGrasp;
-                left = femaleLeftGrasp;
+                right = ownedFemaleRightGrasp;
+                left = ownedFemaleLeftGrasp;
                 return true;
             }
 
-            right = maleRightGrasp;
-            left = maleLeftGrasp;
+            right = ownedMaleRightGrasp;
+            left = ownedMaleLeftGrasp;
             return right != null || left != null;
         }
 

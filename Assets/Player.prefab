@@ -1,5 +1,107 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &586112845452197233
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 3413201614242506694}
+    m_Modifications:
+    - target: {fileID: 553768228847893004, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 553768228847893004, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 553768228847893004, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 553768228847893004, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 553768228847893004, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 553768228847893004, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 553768228847893004, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 553768228847893004, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 553768228847893004, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 553768228847893004, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 707195718931666762, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_Name
+      value: ModularBody
+      objectReference: {fileID: 0}
+    - target: {fileID: 2255999373868511453, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.03713175
+      objectReference: {fileID: 0}
+    - target: {fileID: 2255999373868511453, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0.23728818
+      objectReference: {fileID: 0}
+    - target: {fileID: 2453405872857554856, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_Controller
+      value: 
+      objectReference: {fileID: 9100000, guid: f167c29d54bd7554185f508b1d21786b, type: 2}
+    - target: {fileID: 2453405872857554856, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_CullingMode
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3949967794780116148, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.078338586
+      objectReference: {fileID: 0}
+    - target: {fileID: 3949967794780116148, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0.00396941
+      objectReference: {fileID: 0}
+    - target: {fileID: 8898598158586991764, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.6511795
+      objectReference: {fileID: 0}
+    - target: {fileID: 8898598158586991764, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.13004272
+      objectReference: {fileID: 0}
+    - target: {fileID: 8898598158586991764, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0.64361
+      objectReference: {fileID: 0}
+    - target: {fileID: 8898598158586991764, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0.38055286
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+--- !u!4 &1120599995164690301 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 553768228847893004, guid: efa23c6101fbfa9439c409dd720040af, type: 3}
+  m_PrefabInstance: {fileID: 586112845452197233}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &2942145462419554349
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -54,14 +156,14 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
-    m_AddedGameObjects: []
+    m_AddedGameObjects:
+    - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: 4b37ff190ac9b0448bee0475edbf7de0, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1120599995164690301}
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 4b37ff190ac9b0448bee0475edbf7de0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8158961320448497002}
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 4b37ff190ac9b0448bee0475edbf7de0, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 5969955705575018749}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 4b37ff190ac9b0448bee0475edbf7de0, type: 3}
       insertIndex: -1
       addedObject: {fileID: 2388550840246554718}
@@ -127,9 +229,6 @@ PrefabInstance:
       addedObject: {fileID: 4849365783396846069}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 4b37ff190ac9b0448bee0475edbf7de0, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 3317628019500531591}
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 4b37ff190ac9b0448bee0475edbf7de0, type: 3}
-      insertIndex: -1
       addedObject: {fileID: 8341988585705398197}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 4b37ff190ac9b0448bee0475edbf7de0, type: 3}
       insertIndex: -1
@@ -153,28 +252,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Zombera.Runtime::Zombera.Characters.UnitInventory
   weightLimit: 35
---- !u!95 &5969955705575018749
-Animator:
-  serializedVersion: 7
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2600248673657339260}
-  m_Enabled: 1
-  m_Avatar: {fileID: 9000000, guid: 41689eb63a9a3094a85d9c117f16a60a, type: 3}
-  m_Controller: {fileID: 9100000, guid: f167c29d54bd7554185f508b1d21786b, type: 2}
-  m_CullingMode: 0
-  m_UpdateMode: 0
-  m_ApplyRootMotion: 0
-  m_LinearVelocityBlending: 0
-  m_StabilizeFeet: 0
-  m_AnimatePhysics: 0
-  m_WarningMessage: 
-  m_HasTransformHierarchy: 1
-  m_AllowConstantClipSamplingOptimization: 1
-  m_KeepAnimatorStateOnDisable: 0
-  m_WriteDefaultValuesOnDisable: 0
 --- !u!114 &2388550840246554718
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -690,6 +767,21 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d775bc30a196d97488bd0f0f8d95c82b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Zombera.Characters.UnitController
+  directMoveAcceleration: 30
+  directAimTurnSpeed: 720
+  directCameraFacingTurnSpeed: 540
+  _directSeamTileSizeMeters: 1000
+  _directSeamTriggerMeters: 1.5
+  _directSeamMinHeadingDot: 0.5
+  _directSeamFarPointMeters: 3
+  _directSeamSampleRadiusMeters: 2
+  _directSeamMaxDetourRatio: 2
+  _directSeamCrossedMeters: 0.5
+  _directSeamTimeoutSeconds: 2
+  _directSeamRetrySeconds: 0.25
+  _directSeamMinSpeed: 0.25
+  logPartialMovePaths: 1
+  stopOnInvalidMovePath: 1
   role: 0
   moveSpeed: 4
   rotationSpeed: 10
@@ -764,6 +856,7 @@ MonoBehaviour:
     m_Bits: 4294967295
   sightCheckEyeHeight: 1.4
   attackCooldownSeconds: 0.5
+  semiCadenceAIMultiplier: 1.5
   gateAttacksOnAnimation: 1
 --- !u!114 &2879905445810703387
 MonoBehaviour:
@@ -794,6 +887,11 @@ MonoBehaviour:
   negotiation: 1
   mechanics: 1
   leadership: 1
+  thieving: 1
+  takedown: 1
+  driving: 1
+  electrician: 1
+  smithing: 1
   stamina: 100
   baseMaxStamina: 100
   staminaDrainPerSecondSprint: 15
@@ -804,7 +902,7 @@ MonoBehaviour:
   attributeConfiguration: {fileID: 0}
   strengthXpBaseRequirement: 20
   strengthXpRequirementGrowthPerLevel: 4
-  strengthDamageMultiplierAtLevel100: 3
+  strengthDamageMultiplierAtLevel100: 2
   strengthHealthBonusPerLevelPercent: 0.2
   heavyCarryThreshold01: 0.7
   encumbranceSpeedPenaltyMax: 0.35
@@ -896,6 +994,11 @@ MonoBehaviour:
   negotiationExperience: 0
   mechanicsExperience: 0
   leadershipExperience: 0
+  thievingExperience: 0
+  takedownExperience: 0
+  drivingExperience: 0
+  electricianExperience: 0
+  smithingExperience: 0
   enableLiveXpDebug: 0
   logOnlyPlayerXp: 0
   liveXpDebugCombatSkillsOnly: 0
@@ -953,6 +1056,33 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a96405de58c1b6e4287b75346d07dc25, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Zombera.Systems.PlayerInputController
+  directCombatFacingHoldSeconds: 0.6
+  directControlEntry: 0
+  followDirectlyControlledUnit: 1
+  directAttackReach: 1
+  directAttackConeDegrees: 70
+  directDefenseTuning:
+    blockMoveSpeedMultiplier: 0.5
+    blockMinRaiseStamina: 8
+    dodgeDistance: 3
+    dodgeDurationSeconds: 0.35
+    dodgeCooldownSeconds: 0.9
+    dodgeIFrameSeconds: 0.3
+  _doorHoverTint: {r: 1, g: 0.82, b: 0.3, a: 1}
+  firearmStandoffRangeFraction: 0.8
+  firearmRepositionIntervalSeconds: 0.5
+  firearmRepositionStepMeters: 2
+  firearmMuzzleHeightMeters: 1.35
+  firearmTargetAimHeightMeters: 1.2
+  firearmSightBlockMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  gameplayInputActionAsset: {fileID: 0}
+  gameplayInputActionMapName: Gameplay
+  autoCreateDefaultGameplayInputActions: 1
+  loadSavedInputBindingOverridesOnEnable: 1
+  saveInputBindingOverridesOnDisable: 1
+  logInputBindingDiagnostics: 0
   allowMoveCommandToCancelAttack: 1
   allowMoveWhileHoldingLeftMouse: 0
   attackScanRadius: 20
@@ -972,12 +1102,6 @@ MonoBehaviour:
   bowShotCadencePaddingSeconds: 0.03
   bowShotProgressWorldUI: {fileID: 0}
   bowStartFacingToleranceDegrees: 12
-  easyBuildCursorPlacementBinder: {fileID: 0}
-  autoAttachEasyBuildCursorPlacementBinder: 0
-  easyBuildRadialMenuInputBridge: {fileID: 0}
-  autoAttachEasyBuildRadialMenuInputBridge: 1
-  legacyBuildPlacementController: {fileID: 0}
-  autoAttachBuildPlacementControllerForHudBuilds: 1
   combatFaceAssistCompleteAngleDegrees: 4
   combatFaceAssistDurationSeconds: 0.4
   combatFaceTurnSpeedDegreesPerSecond: 720
@@ -1055,12 +1179,6 @@ MonoBehaviour:
   worldCamera: {fileID: 0}
   zombieHoverAssistRadius: 0.35
   externalMouseInputOverride: 0
-  gameplayInputActionAsset: {fileID: 0}
-  gameplayInputActionMapName: Gameplay
-  autoCreateDefaultGameplayInputActions: 1
-  loadSavedInputBindingOverridesOnEnable: 1
-  saveInputBindingOverridesOnDisable: 1
-  logInputBindingDiagnostics: 0
 --- !u!114 &4071573792658476744
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1073,6 +1191,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8a762b5df7e2b5d4d9425ddd8e52496f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Zombera.Characters.PlayerAnimationController
+  firearmLayerName: Firearm
+  firearmHoldStyleParameter: FirearmHoldStyle
+  firearmAimingParameter: FirearmAiming
+  firearmFireParameter: FirearmFire
+  firearmReloadParameter: FirearmReload
+  firearmFireAimHoldSeconds: 0.35
   unit: {fileID: 4146148689983719754}
   unitHealth: {fileID: 7041227255001629863}
   weaponSystem: {fileID: 4849365783396846069}
@@ -1216,6 +1340,37 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c062167d0d125c94bb08febd1c4a8e3b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Zombera.Runtime::Zombera.Combat.WeaponSystem
+  explosionVfxPrefab: {fileID: 0}
+  explosionVfxLifetimeSeconds: 3
+  explosionNoiseRadiusMultiplier: 2
+  autoReloadOnEmpty: 1
+  gunshotNoiseIntervalSeconds: 0.25
+  suppressedNoiseRadiusMultiplier: 0.3
+  aimTargetMemorySeconds: 3
+  rangedKillExperience: 10
+  firearmAccuracyTuning:
+    SkillMultiplierAtSkill0: 2
+    SkillMultiplierAtSkill1: 0.45
+    MoveMultiplierStill: 1
+    MoveMultiplierWalk: 1.8
+    MoveMultiplierSprint: 2.6
+    StanceMultiplierUpright: 1
+    StanceMultiplierCrouching: 0.75
+    StanceMultiplierCrawling: 0.6
+    FatigueMultiplierAtZeroStamina: 1.35
+    AimingMultiplier: 0.7
+    MaxPerceptionReduction: 0.1
+    MinConeHalfAngleDegrees: 0.05
+    MaxConeHalfAngleDegrees: 20
+  aimChestHeight: 1.2
+  socketRetrySeconds: 0.5
+  graspBlendSeconds: 0.1
+  supportBlendSeconds: 0.15
+  supportPalmOffsetRight: {x: -0.07, y: 0, z: -0.02}
+  combatIntentHoldSeconds: 12
+  sheathDwellSeconds: 4
+  logSheathTransitions: 1
+  sheathCheckIntervalSeconds: 0.25
   equippedWeapon: {fileID: 0}
   secondaryWeapon: {fileID: 0}
   muzzlePoint: {fileID: 0}
@@ -1226,131 +1381,6 @@ MonoBehaviour:
   meleeRange: 1.5
   knockbackForce: 6
   fallbackBowWeaponData: {fileID: 0}
-  combatIntentHoldSeconds: 12
-  sheathDwellSeconds: 4
-  logSheathTransitions: 1
-  sheathCheckIntervalSeconds: 0.25
---- !u!114 &3317628019500531591
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2600248673657339260}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: bcffb0a198605474c8a4d1c67c1515fe, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: UMA_Core::UMA.CharacterSystem.DynamicCharacterAvatar
-  context: {fileID: 0}
-  umaData: {fileID: 0}
-  defaultRendererAsset: {fileID: 0}
-  umaRecipe: {fileID: 0}
-  umaAdditionalRecipes: []
-  umaGenerator: {fileID: 0}
-  animationController: {fileID: 0}
-  CharacterCreated:
-    m_PersistentCalls:
-      m_Calls: []
-  CharacterBegun:
-    m_PersistentCalls:
-      m_Calls: []
-  CharacterDestroyed:
-    m_PersistentCalls:
-      m_Calls: []
-  CharacterUpdated:
-    m_PersistentCalls:
-      m_Calls: []
-  CharacterDnaUpdated:
-    m_PersistentCalls:
-      m_Calls: []
-  AnimatorStateSaved:
-    m_PersistentCalls:
-      m_Calls: []
-  AnimatorStateRestored:
-    m_PersistentCalls:
-      m_Calls: []
-  DelayUnload: 2
-  BundleCheck: 1
-  KeepAnimatorController: 0
-  RecreateAnimatorOnRaceChange: 1
-  userInformation: 
-  RecipeUpdated:
-    m_PersistentCalls:
-      m_Calls: []
-  WardrobeAdded:
-    m_PersistentCalls:
-      m_Calls: []
-  WardrobeRemoved:
-    m_PersistentCalls:
-      m_Calls: []
-  CharacterStart:
-    m_PersistentCalls:
-      m_Calls: []
-  BuildCharacterBegun:
-    m_PersistentCalls:
-      m_Calls: []
-  SlotsHidden:
-    m_PersistentCalls:
-      m_Calls: []
-  WardrobeSuppressed:
-    m_PersistentCalls:
-      m_Calls: []
-  hide: 0
-  markNotReadable: 1
-  markDynamic: 1
-  loadBlendShapes: 0
-  loadOnlyUsedBlendshapes: 1
-  loadBlendshapeNormals: 1
-  loadBlendshapeTangents: 1
-  loadAllFrames: 1
-  forceKeepBlendshapes: []
-  keepAvatar: 0
-  rawAvatar: 0
-  keepPredefinedDNA: 0
-  activeRace:
-    name: HumanMale
-  defaultChangeRaceOptions: 8
-  cacheCurrentState: 1
-  rebuildSkeleton: 0
-  alwaysRebuildSkeleton: 0
-  forceRebindAnimator: 0
-  preloadWardrobeRecipes:
-    loadDefaultRecipes: 1
-    recipes: []
-  raceAnimationControllers:
-    defaultAnimationController: {fileID: 0}
-    animators: []
-    dynamicallyAddFromResources: 0
-    resourcesFolderPath: 
-  characterColors:
-    _colors: []
-  predefinedDNA:
-    PreloadValues: []
-  loadPathType: 0
-  loadPath: 
-  loadFilename: 
-  loadString: 
-  loadFileOnStart: 0
-  forceSlotMaterials: 0
-  AtlasResolutionScale: 1
-  defaultLoadOptions: 31
-  savePathType: 0
-  savePath: 
-  saveFilename: 
-  makeUniqueFilename: 0
-  ensureSharedColors: 0
-  defaultSaveOptions: 15
-  BoundsOffset: {x: 0, y: 0, z: 0}
-  editorTimeGeneration: 1
-  showPlaceholder: 1
-  previewModel: 0
-  customModel: {fileID: 0}
-  customRotation: {x: 0, y: 0, z: 0}
-  previewColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
-  _buildCharacterEnabled: 1
-  nextBuildSlotsOnly: 0
-  debugVertexes: 1
 --- !u!114 &8341988585705398197
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1382,3 +1412,8 @@ MonoBehaviour:
   crossFadeSeconds: 0.04
   maxWindupDistance: 1.6
   subscribeToWindupEvents: 1
+--- !u!4 &3413201614242506694 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 4b37ff190ac9b0448bee0475edbf7de0, type: 3}
+  m_PrefabInstance: {fileID: 2942145462419554349}
+  m_PrefabAsset: {fileID: 0}

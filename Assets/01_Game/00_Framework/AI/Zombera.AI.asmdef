@@ -1,4 +1,4 @@
-{
+﻿{
     "name":  "Zombera.AI",
     "rootNamespace":  "Zombera.AI",
     "references":  [
@@ -6,8 +6,7 @@
                        "Zombera.Core",
                        "Zombera.Gameplay",
                        "Unity.AI.Navigation",
-                       "Unity.TextMeshPro",
-                       "UMA_Core"
+                       "Unity.TextMeshPro"
                    ],
     "includePlatforms":  [
 
