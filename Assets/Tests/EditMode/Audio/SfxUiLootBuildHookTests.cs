@@ -93,7 +93,7 @@ namespace Zombera.Audio.Tests
         }
 
         [Test]
-        public void UiConfirm_IsTheOnlyCommandHookAndBuildStaysUnhooked()
+        public void UiConfirm_IsTheOnlyCommandHook()
         {
             var audio = AudioRoot();
             Assert.That(CountInAudio(audio, "Subscribe<SquadCommandIssuedEvent>"), Is.EqualTo(1),
@@ -104,9 +104,7 @@ namespace Zombera.Audio.Tests
             Assert.That(CountInAudio(audio, "Resolve(SfxCueKind.UiClick)"), Is.EqualTo(1),
                 "UI.Click must resolve its cue exactly once");
             Assert.That(CountInAudio(audio, "BuildingCompletedEvent"), Is.EqualTo(0),
-                "Build.Place is left unhooked: BuildingCompletedEvent has no live producer");
-            Assert.That(CountInAudio(audio, "Resolve(SfxCueKind.BuildPlace)"), Is.EqualTo(0),
-                "Build.Place is left unhooked until a live placement-confirmed event exists");
+                "BuildingCompletedEvent has no live producer; Build.Place rides PlacementConfirmed (SfxAmbienceBuildHookTests)");
         }
 
         [Test]

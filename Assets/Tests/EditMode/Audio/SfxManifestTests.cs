@@ -261,12 +261,19 @@ namespace Zombera.Audio.Tests
                 foreach (var clip in pair.Value)
                 {
                     var resolved = SfxContentBuilder.ResolveClipPath(sourceRoot, clip);
-                    var path = Path.Combine(RepoRoot(), resolved.Replace('/', Path.DirectorySeparatorChar));
+                    var path = Path.Combine(PackRoot(), resolved.Replace('/', Path.DirectorySeparatorChar));
                     if (!File.Exists(path)) missing.Add(pair.Key + ": " + clip);
                 }
             }
 
             Assert.That(missing, Is.Empty, string.Join("\n", missing));
+        }
+
+        // Licensed packs are not in git, so a worktree names the project that holds them.
+        private static string PackRoot()
+        {
+            var packProject = System.Environment.GetEnvironmentVariable("ZOMBERA_SFX_PACK_ROOT");
+            return string.IsNullOrEmpty(packProject) ? RepoRoot() : packProject;
         }
 
         private static string ReadManifestSourceRoot()

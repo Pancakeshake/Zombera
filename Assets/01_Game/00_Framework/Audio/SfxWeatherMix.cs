@@ -50,6 +50,13 @@ namespace Zombera.Audio
             return new SfxWeatherTargets(Mathf.Clamp01(rain01 / RainReference), 0f, 0f, false, false);
         }
 
+        /// <summary>Gain of the calm wind bed: it ducks out while the storm-wind bed plays, so two
+        /// wind loops never stack.</summary>
+        public static float AmbientWindGain(string weatherId, float rain01)
+        {
+            return 1f - Targets(weatherId, rain01).StormWind;
+        }
+
         private static bool IsQuiet(string weatherId)
         {
             return weatherId == null ||

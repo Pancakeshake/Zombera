@@ -40,11 +40,11 @@ namespace Zombera.Audio.Tests
         }
 
         [Test]
-        public void BedsOn_AwakeCreatesTheThreeBeds()
+        public void BedsOn_AwakeCreatesTheFourBeds()
         {
             var controller = NewController(true);
 
-            Assert.That(controller.Beds, Is.EqualTo(new[] { "AmbientDay", "AmbientNight", "AmbientWind" }));
+            Assert.That(controller.Beds, Is.EqualTo(new[] { "AmbientDay", "AmbientNight", "AmbientWind", "AmbientCity" }));
         }
 
         [Test]

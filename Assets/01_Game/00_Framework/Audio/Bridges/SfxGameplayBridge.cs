@@ -48,6 +48,7 @@ namespace Zombera.Audio
         {
             TickWeather();
             TickUiClick();
+            TickCityZone();
             if (_busSubscribed && _clock != null) return;
             if (Time.time < _nextResolveTime) return;
             _nextResolveTime = Time.time + 1f;
@@ -69,6 +70,7 @@ namespace Zombera.Audio
                 if (_ambient == null) _ambient = FindFirstObjectByType<SfxAmbientController>();
                 HouseRegistry.DoorChanged += OnDoorChanged;
                 AttachClock();
+                AttachAmbience();
                 _worldSubscribed = true;
             }
 
@@ -86,6 +88,7 @@ namespace Zombera.Audio
             SubscribeWeapons(_bus);
             SubscribeCasings(_bus);
             SubscribeUiLootBuild(_bus);
+            SubscribeBuildPlace(_bus);
             _busSubscribed = true;
         }
 
@@ -113,12 +116,14 @@ namespace Zombera.Audio
                 UnsubscribeWeapons(_bus);
                 UnsubscribeCasings(_bus);
                 UnsubscribeUiLootBuild(_bus);
+                UnsubscribeBuildPlace(_bus);
             }
 
             if (_worldSubscribed)
             {
                 HouseRegistry.DoorChanged -= OnDoorChanged;
                 if (_clock != null) _clock.OnPhaseChanged -= OnPhaseChanged;
+                DetachAmbience();
             }
 
             _bus = null;
