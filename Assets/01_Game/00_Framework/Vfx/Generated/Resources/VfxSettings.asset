@@ -60,6 +60,7 @@ MonoBehaviour:
   providers:
   - {fileID: 11400000, guid: cd4b70c60caaf6549aefd38ce5c60764, type: 2}
   - {fileID: 11400000, guid: c4f42e0a0c9263243928f8260b46180b, type: 2}
+  - {fileID: 11400000, guid: d46ea91358dd87b4e88e231d883a4a24, type: 2}
   - {fileID: 11400000, guid: 1f08509fce2400141aac619145ad3b3a, type: 2}
   impactRows:
   - Surface: 1
@@ -110,6 +111,18 @@ MonoBehaviour:
     DecalKey: 
     SfxCue: 
     Scale: 1
+  - Surface: 1
+    Class: 6
+    EffectKey: explosion.grenade
+    DecalKey: decal.scorch
+    SfxCue: 
+    Scale: 1
+  - Surface: 1
+    Class: 13
+    EffectKey: build.debris.concrete
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
   - Surface: 2
     Class: 0
     EffectKey: impact.bullet.concrete
@@ -155,6 +168,18 @@ MonoBehaviour:
   - Surface: 2
     Class: 11
     EffectKey: 
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
+  - Surface: 2
+    Class: 6
+    EffectKey: explosion.grenade
+    DecalKey: decal.scorch
+    SfxCue: 
+    Scale: 1
+  - Surface: 2
+    Class: 13
+    EffectKey: build.debris.concrete
     DecalKey: 
     SfxCue: 
     Scale: 1
@@ -206,6 +231,18 @@ MonoBehaviour:
     DecalKey: 
     SfxCue: 
     Scale: 1
+  - Surface: 3
+    Class: 6
+    EffectKey: explosion.grenade
+    DecalKey: decal.scorch
+    SfxCue: 
+    Scale: 1
+  - Surface: 3
+    Class: 13
+    EffectKey: build.debris.concrete
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
   - Surface: 4
     Class: 0
     EffectKey: impact.bullet.metal
@@ -251,6 +288,18 @@ MonoBehaviour:
   - Surface: 4
     Class: 11
     EffectKey: 
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
+  - Surface: 4
+    Class: 6
+    EffectKey: explosion.grenade
+    DecalKey: decal.scorch
+    SfxCue: 
+    Scale: 1
+  - Surface: 4
+    Class: 13
+    EffectKey: build.debris.metal
     DecalKey: 
     SfxCue: 
     Scale: 1
@@ -302,6 +351,18 @@ MonoBehaviour:
     DecalKey: 
     SfxCue: 
     Scale: 1
+  - Surface: 5
+    Class: 6
+    EffectKey: explosion.grenade
+    DecalKey: decal.scorch
+    SfxCue: 
+    Scale: 1
+  - Surface: 5
+    Class: 13
+    EffectKey: build.debris.wood
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
   - Surface: 6
     Class: 0
     EffectKey: impact.bullet.dirt
@@ -347,6 +408,18 @@ MonoBehaviour:
   - Surface: 6
     Class: 11
     EffectKey: 
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
+  - Surface: 6
+    Class: 6
+    EffectKey: explosion.grenade
+    DecalKey: decal.scorch
+    SfxCue: 
+    Scale: 1
+  - Surface: 6
+    Class: 13
+    EffectKey: build.debris.concrete
     DecalKey: 
     SfxCue: 
     Scale: 1
@@ -398,6 +471,18 @@ MonoBehaviour:
     DecalKey: 
     SfxCue: 
     Scale: 1
+  - Surface: 7
+    Class: 6
+    EffectKey: explosion.grenade
+    DecalKey: decal.scorch
+    SfxCue: 
+    Scale: 1
+  - Surface: 7
+    Class: 13
+    EffectKey: build.debris.concrete
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
   - Surface: 8
     Class: 0
     EffectKey: impact.bullet.sand
@@ -443,6 +528,18 @@ MonoBehaviour:
   - Surface: 8
     Class: 11
     EffectKey: 
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
+  - Surface: 8
+    Class: 6
+    EffectKey: explosion.grenade
+    DecalKey: decal.scorch
+    SfxCue: 
+    Scale: 1
+  - Surface: 8
+    Class: 13
+    EffectKey: build.debris.concrete
     DecalKey: 
     SfxCue: 
     Scale: 1
@@ -490,6 +587,18 @@ MonoBehaviour:
     Scale: 1
   - Surface: 9
     Class: 11
+    EffectKey: movement.splash
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
+  - Surface: 9
+    Class: 6
+    EffectKey: explosion.water
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
+  - Surface: 9
+    Class: 13
     EffectKey: movement.splash
     DecalKey: 
     SfxCue: 
@@ -542,6 +651,18 @@ MonoBehaviour:
     DecalKey: 
     SfxCue: 
     Scale: 1
+  - Surface: 10
+    Class: 6
+    EffectKey: explosion.grenade
+    DecalKey: decal.scorch
+    SfxCue: 
+    Scale: 1
+  - Surface: 10
+    Class: 13
+    EffectKey: build.debris.concrete
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
   - Surface: 11
     Class: 0
     EffectKey: blood.burst.small
@@ -590,6 +711,18 @@ MonoBehaviour:
     DecalKey: 
     SfxCue: 
     Scale: 1
+  - Surface: 11
+    Class: 6
+    EffectKey: explosion.grenade
+    DecalKey: decal.scorch
+    SfxCue: 
+    Scale: 1
+  - Surface: 11
+    Class: 13
+    EffectKey: build.debris.concrete
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
   - Surface: 12
     Class: 0
     EffectKey: blood.burst.small
@@ -635,6 +768,18 @@ MonoBehaviour:
   - Surface: 12
     Class: 11
     EffectKey: 
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
+  - Surface: 12
+    Class: 6
+    EffectKey: explosion.grenade
+    DecalKey: decal.scorch
+    SfxCue: 
+    Scale: 1
+  - Surface: 12
+    Class: 13
+    EffectKey: build.debris.concrete
     DecalKey: 
     SfxCue: 
     Scale: 1
@@ -686,6 +831,18 @@ MonoBehaviour:
     DecalKey: 
     SfxCue: 
     Scale: 1
+  - Surface: 13
+    Class: 6
+    EffectKey: explosion.grenade
+    DecalKey: decal.scorch
+    SfxCue: 
+    Scale: 1
+  - Surface: 13
+    Class: 13
+    EffectKey: build.debris.concrete
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
   - Surface: 14
     Class: 0
     EffectKey: impact.bullet.snow
@@ -731,6 +888,18 @@ MonoBehaviour:
   - Surface: 14
     Class: 11
     EffectKey: 
+    DecalKey: 
+    SfxCue: 
+    Scale: 1
+  - Surface: 14
+    Class: 6
+    EffectKey: explosion.grenade
+    DecalKey: decal.scorch
+    SfxCue: 
+    Scale: 1
+  - Surface: 14
+    Class: 13
+    EffectKey: build.debris.concrete
     DecalKey: 
     SfxCue: 
     Scale: 1

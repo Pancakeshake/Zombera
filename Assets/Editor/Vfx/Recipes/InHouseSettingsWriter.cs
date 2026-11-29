@@ -37,6 +37,50 @@ namespace Zombera.Vfx.Editor
             return settings;
         }
 
+        [MenuItem("Zombera/VFX/Update Providers And Impact Rows")]
+        private static void UpdateInPlaceMenu() => UpdateInPlace();
+
+        /// <summary>Rebuilds the WarFX impact provider, then rewrites only the provider order and impact rows of the
+        /// existing VfxSettings. Saves that asset alone; never AssetDatabase.SaveAssets.</summary>
+        public static VfxSettings UpdateInPlace()
+        {
+            var settings = AssetDatabase.LoadAssetAtPath<VfxSettings>(VfxRecipeUtility.SettingsPath);
+            var inHouse = AssetDatabase.LoadAssetAtPath<InHouseProvider>(VfxRecipeUtility.ProviderPath);
+            if (settings == null || inHouse == null)
+            {
+                Debug.LogWarning("[Vfx] UpdateInPlace: VfxSettings or InHouseProvider missing; run the full in-house build.");
+                return null;
+            }
+
+            var warFx = WarFxImpactProviderBuilder.Build();
+            var explosion = AssetDatabase.LoadAssetAtPath<VfxPackProvider>(VefectsExplosionTable.ProviderPath);
+            var fire = AssetDatabase.LoadAssetAtPath<VfxPackProvider>(VfxRecipeUtility.FireProviderPath);
+            var serialized = new SerializedObject(settings);
+            WriteProviders(serialized, explosion, fire, warFx, inHouse);
+            WriteRows(serialized, InHouseImpactRows.Build());
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            AssetDatabase.SaveAssetIfDirty(settings);
+            return settings;
+        }
+
+        // Pack providers first (null ones skipped), in-house last, so a pack prefab wins its key.
+        private static void WriteProviders(SerializedObject serialized, params ScriptableObject[] ordered)
+        {
+            var providers = serialized.FindProperty("providers");
+            var count = 0;
+            foreach (var provider in ordered)
+            {
+                if (provider != null) count++;
+            }
+
+            providers.arraySize = count;
+            var index = 0;
+            foreach (var provider in ordered)
+            {
+                if (provider != null) providers.GetArrayElementAtIndex(index++).objectReferenceValue = provider;
+            }
+        }
+
         private static void ApplyProvider(InHouseProvider provider, VfxEffectDefinition[] definitions)
         {
             var serialized = new SerializedObject(provider);
@@ -63,14 +107,8 @@ namespace Zombera.Vfx.Editor
             InHouseImpactRow[] rows)
         {
             var serialized = new SerializedObject(settings);
-            var providers = serialized.FindProperty("providers");
-            var fire = fireProvider != null;
-            var explosion = explosionProvider != null;
-            var index = 0;
-            providers.arraySize = (explosion ? 1 : 0) + (fire ? 1 : 0) + 1;
-            if (explosion) providers.GetArrayElementAtIndex(index++).objectReferenceValue = explosionProvider;
-            if (fire) providers.GetArrayElementAtIndex(index++).objectReferenceValue = fireProvider;
-            providers.GetArrayElementAtIndex(index).objectReferenceValue = provider;
+            var warFx = AssetDatabase.LoadAssetAtPath<VfxPackProvider>(WarFxImpactCatalog.ProviderPath);
+            WriteProviders(serialized, explosionProvider, fireProvider, warFx, provider);
             serialized.FindProperty("decalMaterial").objectReferenceValue = decalMaterial;
             serialized.FindProperty("dustMotesHeightThreshold").floatValue = 12f;
             serialized.FindProperty("fallbackSurface").enumValueIndex = (int)SurfaceKind.Concrete;

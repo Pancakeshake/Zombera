@@ -6,6 +6,7 @@ using Zombera.Characters;
 using Zombera.Combat.Firearms;
 using Zombera.Core;
 using Zombera.Data;
+using Zombera.Vfx;
 
 namespace Zombera.Combat
 {
@@ -30,12 +31,6 @@ namespace Zombera.Combat
         private Vector3 _blastCentre;
 
         [Header("Explosive")]
-        [Tooltip("Optional authored blast effect. Null reuses the pooled dust impact only and logs nothing.")]
-        [SerializeField] private GameObject explosionVfxPrefab;
-
-        [Tooltip("Seconds the authored blast effect lives before it is destroyed.")]
-        [SerializeField] [Min(0.1f)] private float explosionVfxLifetimeSeconds = 3f;
-
         [Tooltip("Explosion noise radius = max(blastRadius, effectiveRange) x this.")]
         [SerializeField] [Min(0f)] private float explosionNoiseRadiusMultiplier = 2f;
 
@@ -320,14 +315,8 @@ namespace Zombera.Combat
 
         private void PlayBlastVfx(Vector3 point, Vector3 normal)
         {
-            WeaponVfxPool.Shared.PlayImpact(point, normal, false);
-            if (explosionVfxPrefab == null)
-            {
-                return;
-            }
-
-            var instance = Instantiate(explosionVfxPrefab, point, Quaternion.identity);
-            Destroy(instance, Mathf.Max(0.1f, explosionVfxLifetimeSeconds));
+            // The impact matrix Explosion row picks the pack effect and the scorch decal for the surface.
+            VfxService.PlayImpact(new VfxImpact(point, normal, null, SurfaceKind.Unknown, ImpactClass.Explosion));
         }
     }
 }

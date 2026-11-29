@@ -33,7 +33,7 @@ namespace Zombera.Vfx.Editor
     public static class InHouseImpactRows
     {
         public const int NonUnknownSurfaceCount = 14;
-        public const int RowsPerSurface = 8;
+        public const int RowsPerSurface = 10;
         public const int Count = NonUnknownSurfaceCount * RowsPerSurface + 1;
 
         public static InHouseImpactRow[] Build()
@@ -70,6 +70,34 @@ namespace Zombera.Vfx.Editor
                 surface, ImpactClass.Parried, BlockedEffect(surface), string.Empty, string.Empty, 1.5f);
             rows[index++] = VehicleScrape(surface);
             rows[index++] = Splash(surface);
+            rows[index++] = Explosion(surface);
+            rows[index++] = Destruction(surface);
+        }
+
+        private static InHouseImpactRow Explosion(SurfaceKind surface)
+        {
+            var water = surface == SurfaceKind.Water;
+            return new InHouseImpactRow(
+                surface, ImpactClass.Explosion,
+                water ? "explosion.water" : "explosion.grenade",
+                water ? string.Empty : "decal.scorch", string.Empty, 1f);
+        }
+
+        private static InHouseImpactRow Destruction(SurfaceKind surface)
+        {
+            return new InHouseImpactRow(
+                surface, ImpactClass.Destruction, DebrisEffect(surface), string.Empty, string.Empty, 1f);
+        }
+
+        private static string DebrisEffect(SurfaceKind surface)
+        {
+            switch (surface)
+            {
+                case SurfaceKind.Wood: return "build.debris.wood";
+                case SurfaceKind.Metal: return "build.debris.metal";
+                case SurfaceKind.Water: return "movement.splash";
+                default: return "build.debris.concrete";
+            }
         }
 
         private static InHouseImpactRow Blade(SurfaceKind surface)
