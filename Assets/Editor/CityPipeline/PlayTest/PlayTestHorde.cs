@@ -24,7 +24,9 @@ namespace Zombera.Editor.PlayTest
         public const string ReadyMarker = "[PlayTestHorde] ready";
 
         private const int BatchSize = 25;
-        private const int MaxStalledBatches = 40;
+        // Time, not batch count: batches run every editor update, so 40 stalls passed in well under the
+        // seconds the NavMesh near the player can still need after join (o6r-b-500 run 225157 gave up at live=1).
+        private const double StallTimeoutSeconds = 60.0;
         private const int MarkerTimeoutSeconds = 180;
         private const double JoinDelaySeconds = 2.0;
         private const double CensusIntervalSeconds = 5.0;
@@ -35,6 +37,7 @@ namespace Zombera.Editor.PlayTest
         private static double _joinedAt = -1.0;
         private static double _nextCensusAt;
         private static int _stalledBatches;
+        private static double _lastProgressAt = -1.0;
         private static bool _ready;
 
         static PlayTestHorde()
@@ -69,6 +72,7 @@ namespace Zombera.Editor.PlayTest
             _ready = false;
             _joinedAt = -1.0;
             _stalledBatches = 0;
+            _lastProgressAt = -1.0;
             return "disarmed: horde key cleared (not saved)";
         }
 
@@ -116,7 +120,9 @@ namespace Zombera.Editor.PlayTest
             var before = manager.ActiveZombieCount;
             var missing = target - before;
             var type = ResolveType(manager);
-            if (missing <= 0 || type == null || _stalledBatches >= MaxStalledBatches)
+            var now = EditorApplication.timeSinceStartup;
+            if (_lastProgressAt < 0.0) _lastProgressAt = now;
+            if (missing <= 0 || type == null || now - _lastProgressAt > StallTimeoutSeconds)
             {
                 MarkReady(manager, target);
                 return;
@@ -125,6 +131,7 @@ namespace Zombera.Editor.PlayTest
             var center = player.transform.position + new Vector3(HordeOffset, 0f, 0f);
             manager.SpawnZombieWave(type, center, Mathf.Min(BatchSize, missing), HordeRadius);
             if (manager.ActiveZombieCount <= before) _stalledBatches++;
+            else _lastProgressAt = now;
         }
 
         private static void MarkReady(ZombieManager manager, int target)
