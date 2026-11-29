@@ -29,8 +29,9 @@ DECIMATE = ["--backend", "decimate"]
 HELMET_RETOPO = SMOOTH
 BACKPACK_RETOPO = SMOOTH
 # A16: Police_Helmet's face bars and rivets (parts under 40 verts) retopo into shards across the eyes;
-# the shipped QR mesh keeps only the larger pieces, so drop them first as the boots preset does
-DROP_SMALL_PARTS = ("fair", ["--levels", "0", "--rim-iters", "0", "--smooth-iters", "0", "--min-part-verts", "40"])
+# the shipped QR mesh keeps only the larger pieces, so drop them first as the boots preset does.
+# A17: 75 also drops the liner strips (47-70 verts) that sit up to 40 mm inside the forehead and jaw
+DROP_SMALL_PARTS = ("fair", ["--levels", "0", "--rim-iters", "0", "--smooth-iters", "0", "--min-part-verts", "75"])
 SHIRT_FIT = ("--fit-iters 8 --fit-damping 0.1 --fit-max-push 0.03 --weight-smooth 6 --body-weights 0.6 "
              "--smooth-corrective arms_up --cuff-hug 3 --cuff-hug-clearance 0.010")
 FOOT_HAND = "--fit-iters 8 --fit-damping 0.3 --fit-max-push 0.015 --joint-max-push 0.03 --weight-smooth 12"
@@ -88,7 +89,11 @@ FIT_EXTRA = {
 STEPS_EXTRA = {"Police_Hat": [("retopo", SMOOTH + ["--quads", "500"])],
                # A16: the two full-face helmets keep their 1000-quad budget (Swat Helmet is a 500-quad shell)
                "Fire_Man_Helmet": [("retopo", HELMET_RETOPO + ["--quads", "1000"])],  # the drop cut its cheek strap (A16 c2)
-               "Police_Helmet": [DROP_SMALL_PARTS, ("retopo", HELMET_RETOPO + ["--quads", "1000"])]}
+               "Police_Helmet": [DROP_SMALL_PARTS, ("retopo", HELMET_RETOPO + ["--quads", "1000"])],
+               # A17: the source has a 4-face fly edge and 4 bowtie verts; preclean splits them before the retopo
+               "Swat Pants": [(k, a + ["--preclean"] if k == "retopo" else a) for k, a in PRESETS["pants"]["steps"]],
+               # A17: at the default 2.5 mm the 500-quad faces chord into the knuckles (faces-through 1.4% vs QR 0.4%)
+               "Swat_Gloves": [("shell", ["--clearance", "0.006"]), PRESETS["gloves"]["steps"][1]]}
 SCRIPTS = {"retopo": "retopo_headless.py", "fair": "source_fair.py", "cap": "hat_rebuild.py",
            "shell": "glove_shell_source.py", "attach": "attach_bake_source.py"}
 
