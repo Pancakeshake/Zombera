@@ -62,6 +62,10 @@ FIT_EXTRA = {
     "Singlet_Shirt": "--body female --corrective squat --side-lateral 0.08 --side-weights 0.25",
     # shortcut: lg15's densify radius/bones were not recorded in a11c2; only its squat corrective is reproduced here.
     "Long_shirt": "--corrective squat",
+    # A14: loose work pants sit outside the 8 cm knee radius (8-11 edges densified vs Camo_Pants' 45), so the squat
+    # knee chords 31 mm through; 12 cm passes the rate gate. Class-wide 12 cm fails Camo_Pants (32.5 mm > QR+5).
+    "Hi_Vis_Pants": "--densify-joints 0.12",
+    "Suit_Pants": "--densify-joints 0.12",
 }
 SCRIPTS = {"retopo": "retopo_headless.py", "fair": "source_fair.py", "cap": "hat_rebuild.py",
            "shell": "glove_shell_source.py", "attach": "attach_bake_source.py"}

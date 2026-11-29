@@ -19,8 +19,10 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
@@ -32,7 +34,14 @@ RIG_F, BODY_F = "Hips_Female", "UMA_Human_Female"
 POSES = ("apose", "arms_up", "squat", "twist")
 INSIDE_TOL = 0.002      # 2 mm: below this a vertex is touching, not through
 FACE_SAMPLES = ((1 / 3, 1 / 3), (.6, .2), (.2, .6), (.2, .2), (.5, .5), (0, .5), (.5, 0))  # (u, v), w = 1-u-v
-CLEARANCE = 0.004  # candidate rest clearance, the pipeline's own --shell-clearance
+CLEARANCE = 0.004
+# A14: the game hides body faces under a garment (catalog hideBodyZones -> _BodyHideMask), so the sheet does too.
+CATALOG = r"A:\Zombera\Assets\02_Shared\Models\ModularCharacters\Garments\catalog_manifest.json"
+LIMB_ZONES = (("Hands", ("LeftHand", "RightHand")), ("Forearms", ("LeftForeArm", "RightForeArm")),
+              ("UpperArms", ("LeftArm", "RightArm")), ("Feet", ("LeftFoot", "RightFoot", "LeftToe", "RightToe")),
+              ("Calves", ("LeftLeg", "RightLeg")), ("Thighs", ("LeftUpLeg", "RightUpLeg")))
+# shortcut: only limb zones; Torso/Back/Pelvis/Scalp need the exporter's position rules (modular_rig_common), port them when a shirt or hat sheet needs it
+COMPOSITE = {"FullPants": "Thighs,Calves", "Shorts": "Thighs", "LongSleeveShirt": "UpperArms,Forearms", "FullShirt": "UpperArms"}  # candidate rest clearance, the pipeline's own --shell-clearance
 INSIDE_REACH = 0.10     # nearest body point further than this is another limb, not this one
 COLLAPSE, STRETCH = 0.5, 1.5
 FRONT, UP = Vector((0, -1, 0)), Vector((0, 0, 1))   # measured: toes at -Y, left side at +X
@@ -79,6 +88,8 @@ def parse_args(argv):
                    help="one-hot weights on opening loops plus N rings inward; -1 = off")
     p.add_argument("--corrective-clearance", type=float, default=0.004, help="metres the corrective keeps off the body")
     p.add_argument("--corrective-max-push", type=float, default=0.04, help="per-vertex cap on the corrective (m)")
+    p.add_argument("--corrective-iters", type=int, default=6,
+                   help="A14: corrective passes (8 mm steps); 6 left Hi_Vis_Pants knees 31 mm through in squat")
     p.add_argument("--smooth-corrective", action="append", default=[], choices=POSES, metavar="POSE",
                    help="A10 wave 7: corr_<POSE> = posed mesh Taubin-smoothed around the armholes")
     p.add_argument("--smooth-corrective-iters", type=int, default=15)
@@ -210,6 +221,8 @@ def topology_map(src_polys, dst_polys, count):
     perm = corner_order(src_polys, dst_polys, count)
     if perm is not None:
         return perm
+    if {frozenset(p) for p in src_polys} == {frozenset(p) for p in dst_polys}:
+        return np.arange(count)  # A14: same vertex indices, polygons only listed in another order (13 of 20 nomap garments)
     so, do = poly_blocks(src_polys, count), poly_blocks(dst_polys, count)
     if so is None or do is None:
         return None
@@ -262,6 +275,10 @@ def self_check():
     arm.add([0, 1, 2], 1.0, "REPLACE")
     spine.add([3], 1.0, "REPLACE")
     assert garment_weights.rigid_cuffs(cuff, 0) == 4 and arm.weight(3) == 1.0  # the torso vert joins its loop's bone
+    assert topology_map([(0, 1, 2), (2, 3, 0)], [(3, 0, 2), (1, 2, 0)], 4).tolist() == [0, 1, 2, 3]
+    assert parse_zones("Back, UpperArms, Forearms") == {"UpperArms", "Forearms"}
+    assert parse_zones("FullPants") == {"Thighs", "Calves"} and parse_zones("Hands") == {"Hands"}
+    assert parse_zones("None") == set() and parse_zones("Torso") == set()
     print("SELF_CHECK ok=True", flush=True)
     return 0
 
@@ -530,6 +547,55 @@ def render_cell(scene, cam, label, obj, text, path):
     obj.hide_render = True
 
 
+def parse_zones(text):
+    """Catalog hideBodyZones text ("Hands", "Back, UpperArms, Forearms") -> the limb zones it hides."""
+    names = re.split(r"[,|]", ",".join(COMPOSITE.get(t.strip(), t.strip()) for t in re.split(r"[,|]", text or "")))
+    return {n.strip() for n in names} & {z for z, _ in LIMB_ZONES}
+
+
+def garment_zones(garment):
+    try:
+        with open(CATALOG, encoding="utf-8") as fh:
+            rows = json.load(fh)["garments"]
+    except (OSError, ValueError, KeyError):
+        return set()
+    return next((parse_zones(r.get("hideBodyZones")) for r in rows if str(r.get("id")).lower() == garment.lower()), set())
+
+
+def bone_zone(bone):
+    while bone:
+        zone = next((z for z, pre in LIMB_ZONES if bone.name.startswith(pre)), None)
+        if zone:
+            return zone
+        bone = bone.parent
+    return None
+
+
+def hide_body_zones(body, rig, zones):
+    """Delete the body faces the game hides: per-face majority of the verts' heaviest-bone zone, ties to the
+    higher zone id, like the exporter's mask. Verts stay, so skinning is untouched. Render only; measure already ran."""
+    if not zones:
+        return 0
+    bones = {g.index: g.name for g in body.vertex_groups if g.name in rig.data.bones}
+    zone_of = {i: bone_zone(rig.data.bones[n]) for i, n in bones.items()}
+    order = [z for z, _ in LIMB_ZONES]  # earlier = higher BodyHideZone id within an arm or leg
+    vert_zone = [zone_of.get(max(((g.weight, g.group) for g in v.groups if g.group in bones), default=(0, -1))[1])
+                 for v in body.data.vertices]
+
+    def face_zone(poly):
+        votes = [vert_zone[i] for i in poly.vertices if vert_zone[i]]
+        return max(set(votes), key=lambda z: (votes.count(z), -order.index(z))) if votes else None
+
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bm.faces.ensure_lookup_table()
+    gone = [bm.faces[p.index] for p in body.data.polygons if face_zone(p) in zones]
+    bmesh.ops.delete(bm, geom=gone, context="FACES_ONLY")
+    bm.to_mesh(body.data)
+    bm.free()
+    return len(gone)
+
+
 def render_sheet(rows, body, rig, poses, path, correctives=False):
     scene = bpy.context.scene
     keep = set(rows.values()) | {body}
@@ -670,7 +736,7 @@ def main():
                     clearance = knee_region_clearance(rows[label], rig, clearance, opts.knee_back_clearance, opts.knee_front_clearance)
                 info[label]["corrective_" + pose] = build_corrective(
                     rows[label], rig, body, pose, set_pose, body_tree, fan, FACE_SAMPLES, log=log,
-                    clearance=clearance, max_push=opts.corrective_max_push)
+                    clearance=clearance, max_push=opts.corrective_max_push, iters=opts.corrective_iters)
             if pose == "squat" and opts.knee_split:
                 from pose_corrective import split_knee
                 from pose_corrective import knee_flexion
@@ -705,6 +771,9 @@ def main():
     os.makedirs(opts.out, exist_ok=True)
     if opts.render:
         shown = {k: v for k, v in rows.items() if k != "shipped"}
+        zones = garment_zones(opts.garment)
+        record["hidden_body"] = {"zones": sorted(zones), "faces": hide_body_zones(body, rig, zones)}
+        log("HIDE zones=%s faces=%d" % (sorted(zones), record["hidden_body"]["faces"]))
         record["sheet"] = render_sheet(shown, body, rig, poses, os.path.join(opts.out, "%s-poses.png" % g),
                                        correctives=bool(opts.corrective or opts.smooth_corrective or opts.cuff_hug >= 0 or opts.side_hug > 0))
     with open(os.path.join(opts.out, "%s.json" % g), "w", encoding="utf-8") as handle:
