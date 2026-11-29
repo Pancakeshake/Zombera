@@ -10,7 +10,7 @@ Exit 3 means the garment's class has no headless preset (jackets, helmets, armou
 falls back to QR. The output holds <g> (the retopo) and <g>_source (the extraction), which is what stage 2 bakes.
 
 The presets are the A10-A12 class winners (artifacts/asset-factory/state.json, A12 10/10 passed):
-shirt cs10, pants kr20f6, boots hs12, gloves gs500, caps hb1. Class comes from items.CATEGORIES.
+shirt cs10, pants kr20f6 (A15: faired, authored weights), boots hs12, gloves gs500, caps hb1. Class comes from items.CATEGORIES.
 """
 import argparse
 import os
@@ -37,9 +37,13 @@ PRESETS = {
         "fit": SHIRT_FIT,
     },
     "pants": {
-        "steps": [("retopo", SMOOTH + ["--crease-deg", "180", "--quads", "1200"])],
-        "fit": ("--fit-iters 8 --fit-damping 0.1 --fit-max-push 0.02 --joint-max-push 0.035 --body-weights 0.3 "
-                "--densify-joints 0.08 --corrective squat --knee-split --corrective-max-push 0.02 "
+        # A15: fair the retopo (rest dents, notched hems) and skin with the authored weights only; body weights and
+        # joint densify made the sharp inner-knee folds in squat. All 5 pants pass the rate gate without them.
+        "steps": [("retopo", SMOOTH + ["--crease-deg", "180", "--quads", "1200"]),
+                  ("fair", ["--levels", "0", "--rim-iters", "15", "--rim-rings", "4", "--smooth-iters", "40",
+                            "--max-dev", "0.015"])],
+        "fit": ("--fit-iters 8 --fit-damping 0.1 --fit-max-push 0.02 --joint-max-push 0.035 "
+                "--corrective squat --knee-split --corrective-max-push 0.02 "
                 "--weight-smooth 6 --knee-back-clearance 0.020 --knee-front-clearance 0.006"),
     },
     "boots": {
@@ -62,11 +66,10 @@ FIT_EXTRA = {
     "Singlet_Shirt": "--body female --corrective squat --side-lateral 0.08 --side-weights 0.25",
     # shortcut: lg15's densify radius/bones were not recorded in a11c2; only its squat corrective is reproduced here.
     "Long_shirt": "--corrective squat",
-    # A14: loose work pants sit outside the 8 cm knee radius (8-11 edges densified vs Camo_Pants' 45), so the squat
-    # knee chords 31 mm through; 12 cm passes the rate gate. Class-wide 12 cm fails Camo_Pants (32.5 mm > QR+5).
-    "Hi_Vis_Pants": "--densify-joints 0.12",
-    "Suit_Pants": "--densify-joints 0.12",
 }
+# Per-garment steps in place of the class steps. A15: hat_rebuild models a baseball bill, so a peaked
+# cap's visor came out as wings; Police_Hat's source is already clean quads, so retopo it directly.
+STEPS_EXTRA = {"Police_Hat": [("retopo", SMOOTH + ["--quads", "500"])]}
 SCRIPTS = {"retopo": "retopo_headless.py", "fair": "source_fair.py", "cap": "hat_rebuild.py",
            "shell": "glove_shell_source.py", "attach": "attach_bake_source.py"}
 
@@ -113,7 +116,7 @@ def run(opts):
     os.makedirs(opts.work, exist_ok=True)
     if os.path.exists(bake_source(opts)):
         os.remove(bake_source(opts))  # a stale one from an earlier run must not reach attach
-    steps = PRESETS[klass]["steps"] + [("attach", [])]
+    steps = STEPS_EXTRA.get(g, PRESETS[klass]["steps"]) + [("attach", [])]
     print("HEADLESS garment=%s class=%s steps=%s" % (g, klass, ",".join(k for k, _ in steps)), flush=True)
     src = opts.input
     for i, (kind, args) in enumerate(steps):
@@ -143,6 +146,8 @@ def self_check():
     assert got == expect, got
     assert "--side-weights 0.25" in fit_args("Singlet_Shirt") and "--cuff-hug 3" in fit_args("Singlet_Shirt")
     assert "--knee-back-clearance 0.020" in fit_args("Camo_Pants")
+    assert "--body-weights" not in fit_args("Hi_Vis_Pants") and PRESETS["pants"]["steps"][-1][0] == "fair"
+    assert all(kind in SCRIPTS for steps in STEPS_EXTRA.values() for kind, _ in steps)
     print("SELF_CHECK ok=True", flush=True)
     return 0
 
