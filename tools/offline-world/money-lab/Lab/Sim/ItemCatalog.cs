@@ -78,10 +78,10 @@ namespace Zombera.MoneyLab
         }
     }
 
-    /// <summary>The 60 vu/day scavenge assumption, split into random Food/Medical/Ammo/Material lines.</summary>
+    /// <summary>The 1200 vu/day scavenge assumption (60 before the x20 price rescale), split into random Food/Medical/Ammo/Material lines.</summary>
     public static class ScavengeGenerator
     {
-        public const double VuPerDay = 60.0;
+        public const double VuPerDay = 1200.0;
 
         public static void Generate(ItemCatalog catalog, World world, int seed, int day, ISocialRandom random)
         {

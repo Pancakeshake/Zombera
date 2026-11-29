@@ -5,7 +5,8 @@ namespace Zombera.Social
 {
     public sealed class DialogueLineLibrary
     {
-        private const int OptionCount = 10;
+        // Sized from the enum so police_* lines (10-14) index their own cells.
+        private const int OptionCount = (int)SocialOptionId.PoliceFlee + 1;
         private const int OutcomeCount = 8;
         private const int CellTotal = OptionCount * OutcomeCount;
 
@@ -133,7 +134,8 @@ namespace Zombera.Social
                 TraitsAny = node.GetStringArray("traitsAny"),
                 Tone = node.GetStringArray("tone"),
                 Weight = node.GetInt("weight", 1),
-                NpcKeys = node.GetStringArray("npcKeys")
+                NpcKeys = node.GetStringArray("npcKeys"),
+                FactionsAny = node.GetStringArray("factionsAny")
             };
 
             NpcVoiceRegister register;

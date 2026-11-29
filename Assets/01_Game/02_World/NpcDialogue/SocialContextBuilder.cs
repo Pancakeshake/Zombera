@@ -98,16 +98,10 @@ namespace Zombera.Social
             return angry ? FailFlavour.Angry : FailFlavour.Refuse;
         }
 
-        /// <summary>Profile faction label -> real faction id (PLAN 5a). Militia has no faction asset yet.</summary>
+        /// <summary>Profile faction id (canonical) when set, else the legacy label -> real faction id (PLAN 5a). Militia has no faction asset yet.</summary>
         public static string FactionIdFor(NpcProfile profile)
         {
-            var label = profile == null ? null : profile.Faction;
-            if (string.Equals(label, "raiders", System.StringComparison.OrdinalIgnoreCase))
-                return FactionIds.BanditRaiders;
-            if (string.Equals(label, "militia", System.StringComparison.OrdinalIgnoreCase))
-                return string.Empty;
-
-            return FactionIds.SurvivorNeutral;
+            return NpcFactionIdentity.FactionIdFor(profile);
         }
 
         private static int StandingFor(NpcProfile profile)

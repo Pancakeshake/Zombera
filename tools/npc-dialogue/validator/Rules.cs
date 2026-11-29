@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Zombera.Factions;
 using Zombera.Social;
 
 namespace NpcDialogue.Validator
@@ -11,7 +12,7 @@ namespace NpcDialogue.Validator
     public static class Rules
     {
         private static readonly Regex IdPattern = new Regex(
-            @"^dlg\.(greet|follow|beg|recruit|seduce|bye|trade|info|rumour|threaten)\." +
+            @"^dlg\.(greet|follow|beg|recruit|seduce|bye|trade|info|rumour|threaten|police_surrender|police_bribe|police_talk_down|police_intimidate|police_flee)\." +
             @"(open|accept|refuse|angry|scared|crit_success|crit_fail|bye)\.(\d{3})$",
             RegexOptions.CultureInvariant);
 
@@ -50,6 +51,7 @@ namespace NpcDialogue.Validator
                 CheckSchema(line, violations);
                 CheckIdShape(line, violations);
                 CheckEnums(line, violations);
+                CheckFactions(line, violations);
                 CheckTokens(line, violations);
                 CheckAmountTokens(line, violations);
                 CheckNameToken(line, violations);
@@ -61,6 +63,7 @@ namespace NpcDialogue.Validator
             }
 
             CoverageRules.Check(corpus.Lines, violations);
+            BranchRefRules.Check(corpus.Lines, violations);
         }
 
         private static void CheckSchema(CorpusLine line, List<Violation> violations)
@@ -226,6 +229,35 @@ namespace NpcDialogue.Validator
 
             CheckTones(line, violations);
             CheckTraits(line, violations);
+        }
+
+        private static readonly HashSet<string> SpeakerFactions = new HashSet<string>(StringComparer.Ordinal)
+        {
+            FactionIds.BanditRaiders, FactionIds.SurvivorNeutral, FactionIds.SettlementIronhaven, FactionIds.Government
+        };
+
+        /// <summary>Optional factionsAny: speaker faction ids only; the obsolete law.police is refused, tag government.</summary>
+        private static void CheckFactions(CorpusLine line, List<Violation> violations)
+        {
+            SocialJsonValue value = line.Node.Get("factionsAny");
+            if (value == null)
+            {
+                return;
+            }
+
+            if (value.Kind != SocialJsonKind.Array)
+            {
+                Add(line, RuleCatalog.R01, "field 'factionsAny' must be an array of strings, got " + KindName(value.Kind), violations);
+                return;
+            }
+
+            for (int i = 0; i < line.Factions.Length; i++)
+            {
+                if (!SpeakerFactions.Contains(line.Factions[i]))
+                {
+                    Add(line, RuleCatalog.R04, "faction '" + line.Factions[i] + "' is not a speaker FactionIds value", violations);
+                }
+            }
         }
 
         private static void CheckTones(CorpusLine line, List<Violation> violations)

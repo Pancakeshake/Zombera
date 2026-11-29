@@ -20,14 +20,19 @@
 
   <!-- The Unity-free Social + Factions core, linked read-only (never copied). Population supplies Factions' dependency. -->
   <ItemGroup>
-    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Social\**\*.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Social\**\*.cs">
       <Link>Linked\Social\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Factions\**\*.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Factions\**\*.cs">
       <Link>Linked\Factions\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Population\**\*.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Population\**\*.cs">
       <Link>Linked\Population\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- Same Unity-free set as tests/SocialCore.Tests.csproj since the move to 00_Framework/Sim. -->
+    <Compile Remove="..\..\..\..\Assets\01_Game\00_Framework\Sim\Population\HomeKeyMigrationRules.cs" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\GameState.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\SimMath.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\SimVec.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\PersonSeed.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Outbreak\**\*.cs">
+      <Link>Linked\SimCore\%(Filename)%(Extension)</Link>
     </Compile>
   </ItemGroup>
 

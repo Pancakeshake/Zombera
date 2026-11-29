@@ -63,7 +63,7 @@ therefore produce **byte-identical** files (verified by SHA-256 across two `--al
 - **Economy.** Fixed point = first settlement centre in the input (Deadspring, 10266.1/8435.0). Pool = the
   200 census persons nearest that point by **door** position, ties by person id. Each day the talker walks
   the list nearest-first and begs the first 30 reachable NPCs, honouring the beg 1-day cooldown; 7 days.
-  Fresh state per skill, `XorShiftSocialRandom(SocialHash.Seed(1, negotiation))`. `SCAVENGE_REFERENCE = 60`
+  Fresh state per skill, `XorShiftSocialRandom(SocialHash.Seed(1, negotiation))`. `SCAVENGE_REFERENCE = 1200`
   $/day is an **assumption to tune**, not a measured scavenging rate; the verdict is PASS only if the mean
   at Negotiation 50 is below it.
 - **Recruit.** Same 200-person pool, each NPC asked at most once per day; cooldowns, refusals

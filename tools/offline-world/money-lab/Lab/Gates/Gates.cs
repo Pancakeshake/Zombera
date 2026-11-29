@@ -19,6 +19,7 @@ namespace Zombera.MoneyLab
             sim.Gates.Add(G4(sim));
             sim.Gates.Add(G5(sim));
             sim.Gates.Add(G6(sim));
+            sim.Gates.Add(ExploitGate.Evaluate(sim));
         }
 
         public static bool AllPass(SimulationResult sim)

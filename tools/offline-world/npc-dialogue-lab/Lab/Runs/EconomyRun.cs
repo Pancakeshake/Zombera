@@ -25,13 +25,14 @@ namespace Zombera.NpcDialogueLab.Lab.Runs
         public const int Days = 7;
         public const int BegsPerDayCap = 30;
         public const int PoolSize = 200;
-        public const int ScavengeReference = 60;
+        public const int ScavengeReference = 1200;
 
-        // P0d F6 targets for this exact scenario (30 begs/day, 7 days, pool of 200 nearest to Deadspring).
-        public const int TargetMaxAtSkill1 = 25;
-        public const int TargetMinAtSkill50 = 30;
-        public const int TargetMaxAtSkill50 = 55;
-        public const int TargetMaxAtSkill100 = 90;
+        // P0d F6 targets for this exact scenario (30 begs/day, 7 days, pool of 200 nearest to Deadspring),
+        // x20 with the cash rescale in 2c5d14904 (CashWealthScale 0.2 -> 4.0, BegMinAmount 1 -> 20).
+        public const int TargetMaxAtSkill1 = 500;
+        public const int TargetMinAtSkill50 = 600;
+        public const int TargetMaxAtSkill50 = 1100;
+        public const int TargetMaxAtSkill100 = 1800;
 
         private static readonly int[] Levels = { 1, 50, 100 };
 

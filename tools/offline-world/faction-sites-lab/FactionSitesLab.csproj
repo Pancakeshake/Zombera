@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>Zombera.OfflineFactionSites</RootNamespace>
+    <AssemblyName>Zombera.FactionSitesLab</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\'))</RepoRoot>
+    <!-- Planner sources are LINKED from this worktree, never copied. LangVersion 9 matches the editor. -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)Assets\01_Game\02_World\CityPipeline\WorldBuilder\Sites\FactionSite*.cs">
+      <Link>Linked\Sites\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)Assets\01_Game\02_World\CityPipeline\WorldBuilder\Core\StableHash64.cs">
+      <Link>Linked\Core\StableHash64.cs</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Factions\FactionTierIds.cs;$(RepoRoot)Assets\01_Game\00_Framework\Sim\Factions\FactionRank.cs;$(RepoRoot)Assets\01_Game\01_Core\Factions\FactionIds.cs;$(RepoRoot)Assets\01_Game\01_Core\Factions\FactionTiers.cs">
+      <Link>Linked\Factions\%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- F5 roaming harness: the far-fight rules, the relation table and the rank strength roll, linked like the planner. -->
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Factions\RoamingEncounterRules.cs;$(RepoRoot)Assets\01_Game\00_Framework\Sim\Factions\FactionRelation.cs;$(RepoRoot)Assets\01_Game\00_Framework\Sim\Factions\RankTierRoll.cs;$(RepoRoot)Assets\01_Game\00_Framework\Sim\Factions\RankTierBands.cs;$(RepoRoot)Assets\01_Game\01_Core\Factions\FactionRelations.cs">
+      <Link>Linked\Factions\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Core\PersonSeed.cs;$(RepoRoot)Assets\01_Game\00_Framework\Sim\Population\PersonStatKeys.cs;$(RepoRoot)Assets\01_Game\00_Framework\Sim\Population\PersonSkills.cs;$(RepoRoot)Assets\01_Game\00_Framework\Sim\Population\PersonSkillBlock.cs;$(RepoRoot)Assets\01_Game\00_Framework\Sim\Population\PersonBackground.cs;$(RepoRoot)Assets\01_Game\00_Framework\Sim\Population\PersonBackgrounds.cs">
+      <Link>Linked\Population\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+
+</Project>

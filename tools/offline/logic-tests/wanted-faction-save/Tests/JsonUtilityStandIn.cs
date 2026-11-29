@@ -117,7 +117,8 @@ namespace Zombera.Logic.WantedFactionSave
             if (type.IsArray) return WriteArray(type.GetElementType(), value, path);
             if (IsList(type, out var listElementType)) return WriteList(listElementType, value, path);
 
-            return WriteObject(value, type, path);
+            // JsonUtility never writes null for a [Serializable] class field; it writes a default instance.
+            return WriteObject(value ?? Activator.CreateInstance(type, nonPublic: true), type, path);
         }
 
         private static JsonValue WriteEnum(Type type, object value)

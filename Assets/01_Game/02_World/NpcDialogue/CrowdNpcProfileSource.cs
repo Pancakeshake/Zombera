@@ -92,6 +92,8 @@ namespace Zombera.Social
             built.PersonId = found ? facts.PersonId : -1;
             built.SeedSource = found ? NpcSeedSource.Population : NpcSeedSource.Crowd;
             built.Faction = "civilians";
+            if (found && facts.IsPolice) NpcFactionIdentity.StampPoliceOfficer(built);
+            else NpcFactionIdentity.StampGeneratedSurvivor(built);
             if (found)
             {
                 built.Wealth = WealthForTier(facts.WealthTier);

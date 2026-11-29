@@ -83,7 +83,8 @@ namespace NpcDialogue.Validator
             WriteTrust(writer, line.HasMaxTrust, line.MaxTrust);
             writer.WriteName("weight");
             writer.WriteValue(line.HasWeight ? line.Weight : 1);
-            WriteNpcKeys(writer, line.Node);
+            WriteOptionalStrings(writer, "factionsAny", line.Node);
+            WriteOptionalStrings(writer, "npcKeys", line.Node);
             writer.EndObject();
         }
 
@@ -105,16 +106,16 @@ namespace NpcDialogue.Validator
             }
         }
 
-        private static void WriteNpcKeys(SocialJsonWriter writer, SocialJsonValue node)
+        private static void WriteOptionalStrings(SocialJsonWriter writer, string name, SocialJsonValue node)
         {
-            SocialJsonValue value = node.Get("npcKeys");
+            SocialJsonValue value = node.Get(name);
             if (value == null)
             {
                 return;
             }
 
-            writer.WriteName("npcKeys");
-            WriteStrings(writer, node.GetStringArray("npcKeys"));
+            writer.WriteName(name);
+            WriteStrings(writer, node.GetStringArray(name));
         }
 
         private static void WriteStrings(SocialJsonWriter writer, string[] values)

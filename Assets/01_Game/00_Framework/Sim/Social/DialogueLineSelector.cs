@@ -137,7 +137,46 @@ namespace Zombera.Social
                 }
             }
 
-            return collected;
+            return KeepFactionMatched(collected);
+        }
+
+        /// <summary>Tagged candidates already match the speaker's faction, so when any survive they replace the untagged ones.</summary>
+        private int KeepFactionMatched(int candidateCount)
+        {
+            int kept = 0;
+            for (int i = 0; i < candidateCount; i++)
+            {
+                int lineIndex = _candidates[i];
+                if (IsFactionTagged(_library.Lines[lineIndex]))
+                {
+                    _candidates[kept++] = lineIndex;
+                }
+            }
+
+            return kept > 0 ? kept : candidateCount;
+        }
+
+        private static bool IsFactionTagged(DialogueLine line)
+        {
+            return line.FactionsAny != null && line.FactionsAny.Length > 0;
+        }
+
+        private static bool ContainsOrdinal(string[] values, string value)
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                if (string.Equals(values[i], value, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool IsCandidate(
@@ -148,6 +187,12 @@ namespace Zombera.Social
             in DialogueTokenValues tokens)
         {
             if (line.Weight <= 0 || !line.IsInTrustWindow(state.Trust))
+            {
+                return false;
+            }
+
+            // shortcut: exact id match, so a profile still on the obsolete "law.police" id gets no government lines; use FactionIds.Canonical if that id reappears.
+            if (IsFactionTagged(line) && !ContainsOrdinal(line.FactionsAny, profile.FactionId))
             {
                 return false;
             }

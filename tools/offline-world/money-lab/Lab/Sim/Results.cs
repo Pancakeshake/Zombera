@@ -162,5 +162,6 @@ namespace Zombera.MoneyLab
         public string SecondSimulationHash;
         public List<string> Assumptions = new List<string>();
         public List<string> Shims = new List<string>();
+        public ExploitResult Exploit;
     }
 }

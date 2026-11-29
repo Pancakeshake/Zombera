@@ -28,6 +28,18 @@ namespace Zombera.Tests.Social
         }
 
         [Test]
+        public void ShippedLinesUseNoLoreWords()
+        {
+            // Lore guardrail: no narrative-structure words in NPC dialogue (Stage I-V, Sector/District, Squad, Day instead).
+            var lore = new System.Text.RegularExpressions.Regex(@"\b(chapter|act|story|stories|campaign)s?\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            DialogueLineLibrary shipped = DialogueLineLibrary.Parse(SocialTestFixtures.ReadDialogueFile("lines.json"));
+            Assert.Greater(shipped.Count, 0);
+            foreach (DialogueLine line in shipped.Lines)
+                Assert.IsFalse(lore.IsMatch(line.Text), line.Id + ": " + line.Text);
+        }
+
+        [Test]
         public void TrustWindowExcludesTheHigherTrustLine()
         {
             NpcProfile toby = SocialTestFixtures.ProfileNamed("Toby");
@@ -132,6 +144,66 @@ namespace Zombera.Tests.Social
 
             Assert.IsNull(selector.Pick(profile.Key, SocialOptionId.Greet, LineOutcome.Open, state, profile, tokens));
             Assert.IsNotNull(selector.Pick(NpcKey.Authored("marisol_vance"), SocialOptionId.Greet, LineOutcome.Open, state, profile, tokens));
+        }
+
+        [Test]
+        public void FactionMatchedLinesArePreferredOverUntaggedOnes()
+        {
+            var selector = new DialogueLineSelector(DialogueLineLibrary.Parse(FactionCorpus()));
+            var profile = new NpcProfile { Key = NpcKey.Person(5), Traits = new string[0], FactionId = "bandit.raiders" };
+            var state = new NpcSocialState();
+            for (int i = 0; i < 4; i++)
+            {
+                state.TimesTalked = i;
+                DialogueLine line = selector.Pick(profile.Key, SocialOptionId.Greet, LineOutcome.Open, state, profile, new DialogueTokenValues());
+                Assert.AreEqual("f.bandit", line.Id, "a matching faction line must beat the untagged ones");
+            }
+        }
+
+        [Test]
+        public void OtherFactionsFallBackToUntaggedLines()
+        {
+            var selector = new DialogueLineSelector(DialogueLineLibrary.Parse(FactionCorpus()));
+            var state = new NpcSocialState();
+            foreach (string faction in new[] { "settlement.ironhaven", null })
+            {
+                var profile = new NpcProfile { Key = NpcKey.Person(6), Traits = new string[0], FactionId = faction };
+                for (int i = 0; i < 4; i++)
+                {
+                    state.TimesTalked = i;
+                    DialogueLine line = selector.Pick(profile.Key, SocialOptionId.Greet, LineOutcome.Open, state, profile, new DialogueTokenValues());
+                    StringAssert.StartsWith("f.any", line.Id, "a line tagged for another faction must never be picked");
+                }
+            }
+        }
+
+        [Test]
+        public void ShippedLinesCoverPoliceCellsAndGreetGovernmentByFaction()
+        {
+            DialogueLineLibrary shipped = DialogueLineLibrary.Parse(SocialTestFixtures.ReadDialogueFile("lines.json"));
+            for (var option = SocialOptionId.PoliceSurrender; option <= SocialOptionId.PoliceFlee; option++)
+            {
+                foreach (LineOutcome outcome in new[] { LineOutcome.Accept, LineOutcome.Refuse, LineOutcome.Angry, LineOutcome.Scared, LineOutcome.CritSuccess, LineOutcome.CritFail })
+                {
+                    Assert.GreaterOrEqual(shipped.CellCount(option, outcome), 12, option + "." + outcome);
+                }
+            }
+
+            var officer = new NpcProfile { Key = NpcKey.Person(7), Traits = new string[0], FactionId = "government" };
+            DialogueLine greet = new DialogueLineSelector(shipped).Pick(officer.Key, SocialOptionId.Greet, LineOutcome.Open, new NpcSocialState(), officer, new DialogueTokenValues());
+            CollectionAssert.Contains(greet.FactionsAny, "government");
+        }
+
+        private static string FactionCorpus()
+        {
+            return "[" + FactionLine("f.any1", "") + "," + FactionLine("f.any2", "") + ","
+                + FactionLine("f.bandit", ",\"factionsAny\":[\"bandit.raiders\"]") + "]";
+        }
+
+        private static string FactionLine(string id, string factions)
+        {
+            return "{\"id\":\"" + id + "\",\"option\":\"greet\",\"outcome\":\"open\",\"text\":\"Hello there.\","
+                + "\"traitsAny\":[],\"voice\":\"plain\",\"tone\":[]" + factions + "}";
         }
 
         private static string InLineCorpus(int count, int weight)

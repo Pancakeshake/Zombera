@@ -23,9 +23,14 @@ namespace Zombera.Factions
             }
         }
 
-        // No faction-level rows yet: Police is a sub-group of Government; rows can be added here later.
+        // Roaming groups design §4 (user-accepted 2026-11-03): who fights whom when groups meet.
         private static readonly Row[] FactionRows =
         {
+            new Row(FactionIds.BanditRaiders, FactionIds.Government, FactionRelation.Hostile),
+            new Row(FactionIds.BanditRaiders, FactionIds.SettlementIronhaven, FactionRelation.Hostile),
+            new Row(FactionIds.ZombieHorde, FactionIds.BanditRaiders, FactionRelation.Hostile),
+            new Row(FactionIds.ZombieHorde, FactionIds.SettlementIronhaven, FactionRelation.Hostile),
+            new Row(FactionIds.ZombieHorde, FactionIds.Government, FactionRelation.Hostile),
         };
 
         private static readonly Row[] TierRows =

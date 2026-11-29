@@ -18,6 +18,7 @@ namespace NpcDialogue.Validator
         public string Text = string.Empty;
         public string[] Traits = Array.Empty<string>();
         public string[] Tones = Array.Empty<string>();
+        public string[] Factions = Array.Empty<string>();
 
         public bool HasOption;
         public SocialOptionId Option;

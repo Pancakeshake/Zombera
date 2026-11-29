@@ -65,7 +65,7 @@ namespace NpcDialogue.Validator
 
             Console.WriteLine("input=" + options.Input);
             Console.WriteLine("files=" + corpus.Files.Count + " lines=" + corpus.Lines.Count);
-            Console.WriteLine("errors=" + errors + " warnings=" + warnings);
+            Console.WriteLine("errors=" + errors + " warnings=" + warnings + " brokenRefs=" + BranchRefRules.Count(violations));
             Console.WriteLine("out=" + options.Out);
             Console.WriteLine("exit=" + exitCode);
             return exitCode;

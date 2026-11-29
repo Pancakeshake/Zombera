@@ -89,6 +89,7 @@ namespace Zombera.MoneyLab
             result.G4First = firstG4;
             SumAudit(result);
             CraftProbe.Run(result);
+            result.Exploit = ExploitSearch.Run(prices);
             return result;
         }
 
@@ -367,7 +368,7 @@ namespace Zombera.MoneyLab
             result.Assumptions.Add("S1-static is a lab-only control: the same asks/rolls, amount uses the wallet START cash and no cash moves, isolating depletion from annoyance/LastBegDay/refusals.");
             result.Assumptions.Add("A 50%/day regen run is made only when wallet depletion owns >50% of the S1 decline; the core default stays 25%.");
             result.Assumptions.Add("S1 calibrates on city A (Deadspring), curve none, days 1-7, seed 1; the 30 nearest include Commercial traders, so their till is part of the amount (the gate still matches).");
-            result.Assumptions.Add("S2 scavenge yields 60 vu/day at quality 1; 60 is Dialogue's SCAVENGE_REFERENCE assumption, not a measured rate. Crafting's 47 new ids are priced for trading but are not in S2's loot pool.");
+            result.Assumptions.Add("S2 scavenge yields 1200 vu/day at quality 1; 1200 is Dialogue's SCAVENGE_REFERENCE assumption (60 x20), not a measured rate. Crafting's 47 new ids are priced for trading but are not in S2's loot pool.");
             result.Assumptions.Add("S2 reports both final-W vu/day (cash x W(end) + goods x V(end)) and realised vu/day (cash x W on the day received); barter output is not cash and stays in goods.");
             result.Assumptions.Add("S1/S2/S3/S5 act in city A; city B wallets still restock under the same curve. S4 is the only cross-city strategy (A slow, B fast).");
             result.Assumptions.Add("City B's pool is the next-nearest 200 people after city A's 200 (no duplicate person); Blackspring has only 104 assigned houses, so its pool reaches unregistered houses.");

@@ -38,11 +38,27 @@ namespace Zombera.Logic.WantedFactionSave
         }
 
         [Test]
+        public void HouseOwnership_V3LoadsWithoutRemapAndV4KeepsRemap()
+        {
+            var v3 = JsonUtilityStandIn.RoundTrip(new HouseOwnershipSaveData { version = 3, playerHomeKey = "house.trailer.1" });
+            Assert.AreEqual(3, v3.version);
+            Assert.AreEqual(string.Empty, v3.migratedFrom);
+            Assert.AreEqual(string.Empty, v3.migratedAt);
+
+            var v4 = JsonUtilityStandIn.RoundTrip(new HouseOwnershipSaveData
+            {
+                playerHomeKey = "house.new.1", migratedFrom = "house.trailer.1", migratedAt = "2026-11-29T00:00:00Z"
+            });
+            Assert.AreEqual("house.trailer.1", v4.migratedFrom);
+            Assert.AreEqual("2026-11-29T00:00:00Z", v4.migratedAt);
+        }
+
+        [Test]
         public void HouseOwnership_CurrentVersionHasDoorsAndBarricades()
         {
             var save = new HouseOwnershipSaveData();
 
-            Assert.AreEqual(3, save.version);
+            Assert.AreEqual(4, save.version);
             Assert.IsFalse(save.IsLegacyWithoutDoors);
             Assert.IsFalse(save.IsLegacyWithoutBarricades);
         }
@@ -51,6 +67,7 @@ namespace Zombera.Logic.WantedFactionSave
         [TestCase(1, true, true)]
         [TestCase(2, false, true)]
         [TestCase(3, false, false)]
+        [TestCase(4, false, false)]
         public void HouseOwnership_LegacyFlagsDescribeTheVersionGaps(int version, bool withoutDoors,
             bool withoutBarricades)
         {

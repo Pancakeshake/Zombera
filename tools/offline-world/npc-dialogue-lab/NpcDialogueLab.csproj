@@ -20,14 +20,22 @@
 
   <!-- The pure social core under test (Social + Factions), linked READ-ONLY (another task owns it). Population supplies Factions' dependency. -->
   <ItemGroup>
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Social\**\*.cs">
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Sim\Social\**\*.cs">
       <Link>Linked\Social\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Factions\**\*.cs">
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Sim\Factions\**\*.cs">
       <Link>Linked\Factions\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Population\**\*.cs">
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Sim\Population\**\*.cs">
       <Link>Linked\Population\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- Same Unity-free set as tests/SocialCore.Tests.csproj since the move to 00_Framework/Sim. -->
+    <Compile Remove="$(AssetsDir)01_Game\00_Framework\Sim\Population\HomeKeyMigrationRules.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Sim\Core\GameState.cs;$(AssetsDir)01_Game\00_Framework\Sim\Core\SimMath.cs;$(AssetsDir)01_Game\00_Framework\Sim\Core\SimVec.cs;$(AssetsDir)01_Game\00_Framework\Sim\Core\PersonSeed.cs;$(AssetsDir)01_Game\00_Framework\Sim\Outbreak\**\*.cs">
+      <Link>Linked\SimCore\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(AssetsDir)01_Game\02_World\NpcDialogue\NpcFactionIdentity.cs;$(AssetsDir)01_Game\02_World\NpcDialogue\CrowdNpcProfileSource.cs;$(AssetsDir)01_Game\01_Core\Factions\FactionIds.cs">
+      <Link>Linked\World\%(Filename)%(Extension)</Link>
     </Compile>
     <Compile Include="$(AssetsDir)01_Game\08_UI\Menus\CharacterCreation\CharacterCreatorRandomNamePools.cs">
       <Link>Linked\UI\CharacterCreatorRandomNamePools.cs</Link>

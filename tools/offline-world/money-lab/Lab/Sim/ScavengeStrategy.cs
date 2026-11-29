@@ -1,4 +1,4 @@
-// S2 scavenge-and-sell: 60 vu/day of random goods, sold to the nearest trader that will buy (barter when cash is refused).
+// S2 scavenge-and-sell: 1200 vu/day of random goods, sold to the nearest trader that will buy (barter when cash is refused).
 using System;
 using System.Collections.Generic;
 using Zombera.Economy;

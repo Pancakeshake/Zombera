@@ -939,7 +939,7 @@
     "id": "dlg.follow.angry.019",
     "option": "follow",
     "outcome": "angry",
-    "text": "One more word and {place} gets a new story about you.",
+    "text": "One more word and {place} gets a new rumour about you.",
     "traitsAny": ["hot-headed"],
     "voice": "street",
     "tone": ["hostile"],

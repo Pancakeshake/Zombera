@@ -22,6 +22,9 @@ namespace NpcDialogue.Validator
             failures += Check("coverage voice table", VoiceTableChecks());
             failures += Check("core DTO parses a line", CoreParseCheck());
             failures += Check("engine reports R01", EngineCheck(denyListPath));
+            failures += Check("branch refs", BranchRefChecks());
+            failures += Check("faction tags", FactionViolations("[\"government\"]", denyListPath) == 0
+                && FactionViolations("[\"law.police\"]", denyListPath) == 1);
 
             Console.WriteLine(failures == 0 ? "selftest: PASS" : "selftest: FAIL (" + failures + ")");
             return failures == 0;
@@ -61,7 +64,9 @@ namespace NpcDialogue.Validator
             return deny.Hits("That shit will get you killed.", false).Contains("shit") &&
                    deny.Hits("A body's got to eat.", false).Count == 0 &&
                    deny.Hits("A bed upstairs, if you want it.", false).Count == 0 &&
-                   deny.Hits("Come to my bed.", true).Contains("bed");
+                   deny.Hits("Come to my bed.", true).Contains("bed") &&
+                   deny.Hits("Tell me a story.", false).Contains("story") &&
+                   deny.Hits("A history of the district.", false).Count == 0;
         }
 
         private static bool AmountChecks()
@@ -161,6 +166,43 @@ namespace NpcDialogue.Validator
             return library.Count == 1 &&
                    library.Lines[0].Option == SocialOptionId.Greet &&
                    library.Lines[0].Outcome == LineOutcome.Open;
+        }
+
+        /// <summary>59 reachable cells (4 talk + 5 police options x 6 outcomes, greet, bye, 3 trade); one line leaves 58 broken.</summary>
+        private static bool BranchRefChecks()
+        {
+            List<int> cells = BranchRefRules.ReachableCells();
+            var lines = new List<CorpusLine>
+            {
+                new CorpusLine { Id = "g", HasOption = true, Option = SocialOptionId.Greet, HasOutcome = true, Outcome = LineOutcome.Open }
+            };
+            var violations = new List<Violation>();
+            BranchRefRules.Check(lines, violations);
+            return cells.Count == 59 && BranchRefRules.Count(violations) == 58
+                && cells.Contains(CoverageRules.CellIndex(SocialOptionId.PoliceFlee, LineOutcome.Scared))
+                && !cells.Contains(CoverageRules.CellIndex(SocialOptionId.Threaten, LineOutcome.Accept));
+        }
+
+        private static int FactionViolations(string factionsJson, string denyListPath)
+        {
+            string json = "[{\"id\":\"dlg.greet.open.001\",\"option\":\"greet\",\"outcome\":\"open\","
+                + "\"text\":\"Hello there, friend, how are you.\",\"traitsAny\":[],\"voice\":\"plain\","
+                + "\"tone\":[\"warm\"],\"minTrust\":null,\"maxTrust\":null,\"weight\":1,\"factionsAny\":" + factionsJson + "}]";
+            var corpus = new CorpusLoadResult();
+            corpus.Files.Add("selftest.json");
+            corpus.Lines.Add(CorpusLoader.ParseLine(SocialJson.Parse(json)[0], "selftest.json", 0));
+            var violations = new List<Violation>();
+            Rules.Run(corpus, DenyList.Load(denyListPath), violations);
+            int count = 0;
+            for (int i = 0; i < violations.Count; i++)
+            {
+                if (violations[i].Rule == RuleCatalog.R04)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         private static bool EngineCheck(string denyListPath)

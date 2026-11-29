@@ -119,7 +119,8 @@ namespace NpcDialogue.Validator
                 VoiceText = node.GetString("voice", string.Empty),
                 Text = node.GetString("text", string.Empty),
                 Traits = node.GetStringArray("traitsAny"),
-                Tones = node.GetStringArray("tone")
+                Tones = node.GetStringArray("tone"),
+                Factions = node.GetStringArray("factionsAny")
             };
 
             line.HasOption = SocialEnumText.TryParseOption(line.OptionText, out line.Option);

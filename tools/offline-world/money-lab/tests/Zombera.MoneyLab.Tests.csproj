@@ -27,26 +27,26 @@
       <Link>Linked\Economy\%(Filename)%(Extension)</Link>
     </Compile>
     <!-- Shared Core dependencies: same worktree, never copied. -->
-    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Random\IRandomSource.cs">
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Core\IRandomSource.cs">
       <Link>Linked\Random\IRandomSource.cs</Link>
     </Compile>
     <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Random\SystemRandomSource.cs">
       <Link>Linked\Random\SystemRandomSource.cs</Link>
     </Compile>
-    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Skills\SkillProgressionCurve.cs">
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Core\SkillProgressionCurve.cs">
       <Link>Linked\Characters\SkillProgressionCurve.cs</Link>
     </Compile>
     <!-- Inventory's REAL core from this worktree. -->
     <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Inventory\**\*.cs">
       <Link>Linked\Inventory\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Social\SocialEnums.cs">
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Social\SocialEnums.cs">
       <Link>Linked\Social\SocialEnums.cs</Link>
     </Compile>
-    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Social\NpcKey.cs">
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Social\NpcKey.cs">
       <Link>Linked\Social\NpcKey.cs</Link>
     </Compile>
-    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Core\Social\SocialHash.cs">
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Social\SocialHash.cs">
       <Link>Linked\Extra\SocialHash.cs</Link>
     </Compile>
     <!-- The SAME EditMode test sources later run in Unity. -->

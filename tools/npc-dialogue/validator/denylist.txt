@@ -86,6 +86,15 @@ google
 facebook
 netflix
 marlboro
+# lore guardrail: sandbox game, no narrative structure words (use Stage I-V, Sector/District, Squad, Day)
+chapter
+chapters
+act
+acts
+story
+stories
+campaign
+campaigns
 
 [seduce]
 # body parts

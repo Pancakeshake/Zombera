@@ -35,6 +35,9 @@ namespace Zombera.Tests.Social.Host
             Assert.AreEqual(FactionIds.SurvivorNeutral, SocialContextBuilder.FactionIdFor(profile));
             Assert.AreEqual(FactionIds.BanditRaiders, SocialContextBuilder.FactionIdFor(new NpcProfile { Faction = "raiders" }));
             Assert.AreEqual(string.Empty, SocialContextBuilder.FactionIdFor(new NpcProfile { Faction = "militia" }));
+            // FactionId outranks the legacy label, and the obsolete police id folds into Government.
+            Assert.AreEqual(FactionIds.Government, SocialContextBuilder.FactionIdFor(new NpcProfile { Faction = "raiders", FactionId = FactionIds.LawPolice }));
+            Assert.AreEqual(FactionIds.SettlementIronhaven, SocialContextBuilder.FactionIdFor(new NpcProfile { FactionId = FactionIds.SettlementIronhaven }));
         }
 
         [Test]

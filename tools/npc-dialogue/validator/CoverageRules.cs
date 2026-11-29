@@ -9,7 +9,7 @@ namespace NpcDialogue.Validator
 {
     public static class CoverageRules
     {
-        public const int OptionCount = 10;
+        public const int OptionCount = (int)SocialOptionId.PoliceFlee + 1;
         public const int OutcomeCount = 8;
         public const int CellTotal = OptionCount * OutcomeCount;
 
@@ -30,7 +30,9 @@ namespace NpcDialogue.Validator
 
         private static readonly SocialOptionId[] RequiredOptions =
         {
-            SocialOptionId.Follow, SocialOptionId.Beg, SocialOptionId.Recruit, SocialOptionId.Seduce
+            SocialOptionId.Follow, SocialOptionId.Beg, SocialOptionId.Recruit, SocialOptionId.Seduce,
+            SocialOptionId.PoliceSurrender, SocialOptionId.PoliceBribe, SocialOptionId.PoliceTalkDown,
+            SocialOptionId.PoliceIntimidate, SocialOptionId.PoliceFlee
         };
 
         private static readonly LineOutcome[] RequiredOutcomes =

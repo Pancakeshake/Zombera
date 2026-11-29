@@ -20,14 +20,23 @@
 
   <!-- The Unity-free Social + Factions core, linked read-only (never copied). Population supplies Factions' dependency. LangVersion 9 proof-compiles it for Unity. -->
   <ItemGroup>
-    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Social\**\*.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Social\**\*.cs">
       <Link>Linked\Social\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Factions\**\*.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Factions\**\*.cs">
       <Link>Linked\Factions\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Core\Population\**\*.cs">
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Population\**\*.cs">
       <Link>Linked\Population\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- Population's own Unity-free dependencies; the house-key migration needs the house store, so it stays out. -->
+    <Compile Remove="..\..\..\..\Assets\01_Game\00_Framework\Sim\Population\HomeKeyMigrationRules.cs" />
+    <Compile Include="..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\GameState.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\SimMath.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\SimVec.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Core\PersonSeed.cs;..\..\..\..\Assets\01_Game\00_Framework\Sim\Outbreak\*.cs">
+      <Link>Linked\SimCore\%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- Unity-free files of Zombera.World and Zombera.Gameplay: generated-NPC faction identity and the crowd profile source. -->
+    <Compile Include="..\..\..\..\Assets\01_Game\02_World\NpcDialogue\NpcFactionIdentity.cs;..\..\..\..\Assets\01_Game\02_World\NpcDialogue\CrowdNpcProfileSource.cs;..\..\..\..\Assets\01_Game\01_Core\Factions\FactionIds.cs">
+      <Link>Linked\World\%(Filename)%(Extension)</Link>
     </Compile>
   </ItemGroup>
 
@@ -40,9 +49,7 @@
     <!-- Host/** is the separate Zombera.Tests.Social.Host assembly: it needs UnityEngine plus Zombera.World, Zombera.Characters, Zombera.Systems and Zombera.Economy types, none linked here. -->
     <Compile Remove="..\..\..\..\Assets\Tests\EditMode\Social\Host\**\*.cs" />
 
-    <!-- Needs CrowdNpcProfileSource, ICrowdPersonLookup and CrowdPersonFacts from the Zombera.World assembly. -->
-    <Compile Remove="..\..\..\..\Assets\Tests\EditMode\Social\CrowdNpcProfileSourceTests.cs" />
-
+  
     <!-- Needs TradeRefusal and TradeRefusalLines from the Zombera.Economy namespace (Zombera.Core assembly), outside the linked folders. -->
     <Compile Remove="..\..\..\..\Assets\Tests\EditMode\Social\TradeOptionTests.cs" />
 

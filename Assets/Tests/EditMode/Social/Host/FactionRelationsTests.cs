@@ -26,9 +26,16 @@ namespace Zombera.Tests.Social.Host
         }
 
         [Test]
-        public void GetBanditsAndGovernmentIsNeutral()
+        public void GetBanditsAndGovernmentIsHostile()
         {
             Assert.That(FactionRelations.Get(FactionIds.BanditRaiders, FactionIds.Government),
+                Is.EqualTo(FactionRelation.Hostile));
+        }
+
+        [Test]
+        public void GetIronhavenAndGovernmentIsNeutral()
+        {
+            Assert.That(FactionRelations.Get(FactionIds.SettlementIronhaven, FactionIds.Government),
                 Is.EqualTo(FactionRelation.Neutral));
         }
 

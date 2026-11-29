@@ -888,7 +888,7 @@
     "id": "dlg.beg.crit_fail.005",
     "option": "beg",
     "outcome": "crit_fail",
-    "text": "Folks like you always got a story and never got a job.",
+    "text": "Folks like you always got an excuse and never got a job.",
     "traitsAny": [
       "cynical"
     ],
@@ -938,7 +938,7 @@
     "id": "dlg.beg.crit_fail.008",
     "option": "beg",
     "outcome": "crit_fail",
-    "text": "My grandma could spin a better story with half the nerve.",
+    "text": "My grandma could spin a better tale with half the nerve.",
     "traitsAny": [
       "cynical"
     ],
@@ -1047,7 +1047,7 @@
     "id": "dlg.beg.crit_fail.015",
     "option": "beg",
     "outcome": "crit_fail",
-    "text": "Go try the roadblock past {place}, they love a sad story.",
+    "text": "Go try the roadblock past {place}, they love a sad tale.",
     "traitsAny": [],
     "voice": "any",
     "tone": [
@@ -1755,7 +1755,7 @@
     "id": "dlg.beg.refuse.024",
     "option": "beg",
     "outcome": "refuse",
-    "text": "No coin, no story. I've seen how this week has gone for kind people.",
+    "text": "No coin, no favours. I've seen how this week has gone for kind people.",
     "traitsAny": [
       "suspicious"
     ],
@@ -3748,7 +3748,7 @@
     "id": "dlg.follow.angry.019",
     "option": "follow",
     "outcome": "angry",
-    "text": "One more word and {place} gets a new story about you.",
+    "text": "One more word and {place} gets a new rumour about you.",
     "traitsAny": [
       "hot-headed"
     ],
@@ -3807,6 +3807,319 @@
     "minTrust": null,
     "maxTrust": null,
     "weight": 1
+  },
+  {
+    "id": "dlg.follow.angry.023",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "Follow a civilian? I take orders from the General.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.024",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "Leave my post on your word? Step back, now.",
+    "traitsAny": [],
+    "voice": "formal",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.025",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "Civilians don't give orders to officers. Move along.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.026",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "Repeat that request and I'll detain you.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.027",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "I'm on duty, not your escort. Back off.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.028",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "Desertion gets you shot. So does asking.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.029",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "Follow you? I'd sooner gut you and take your boots.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.030",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "Nobody leaves the crew. Ask again, lose a finger.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.031",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "You recruiting my boys? The Warlord will skin you.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.032",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "I follow the strongest. That ain't you.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.033",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "Walk with you? Only to dump you in a ditch outside {place}.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.034",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "Funny. Now empty your pockets before I stop laughing.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.035",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "Leave Ironhaven for a drifter? Get out of my sight.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.036",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "My place is on this wall. Don't insult me.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.037",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "You trying to poach our guards? Out, now.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.038",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "I'd not leave this town for all your scrap.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.039",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "Ironhaven feeds me. You'd only get me killed.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.follow.angry.040",
+    "option": "follow",
+    "outcome": "angry",
+    "text": "Ask again and the gate closes on you for good.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
   },
   {
     "id": "dlg.follow.crit_fail.001",
@@ -6574,6 +6887,5778 @@
     "weight": 1
   },
   {
+    "id": "dlg.greet.open.091",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Federal Response Command checkpoint. State your business.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.092",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Civilian, keep your distance and your hands visible.",
+    "traitsAny": [],
+    "voice": "formal",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.093",
+    "option": "greet",
+    "outcome": "open",
+    "text": "{place} is under martial law. Papers, please.",
+    "traitsAny": [],
+    "voice": "formal",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.094",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Curfew in {place} starts at dusk. Make this quick, civilian.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.095",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Checkpoint. You bitten? Show me your arms.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.096",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Stop there. Quarantine rules apply to everyone.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.097",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Well, look what wandered into our camp.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.098",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Pockets out, friend. Toll's due on the {place} road.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.099",
+    "option": "greet",
+    "outcome": "open",
+    "text": "You lost? Lost things around {place} get taken.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.100",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Easy, stranger. One wrong move and the boys get twitchy.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.101",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Fresh meat on our road. What've you got for us?",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.102",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Speak fast. The Warlord don't like strangers.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.103",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Welcome to Ironhaven. Weapons stay holstered inside the wall.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.104",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Trader's welcome here, raider's not. Which are you?",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.105",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Ironhaven gate's open by day. Mind the rules.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.106",
+    "option": "greet",
+    "outcome": "open",
+    "text": "In you come. Market's that way, mind your purse.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.107",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Friend of Ironhaven? Then you're welcome by our fire.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.greet.open.108",
+    "option": "greet",
+    "outcome": "open",
+    "text": "Gate guard here. Peaceful folk may trade inside.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "warm",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.001",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Nobody saw anything. Put it in my coat pocket, slowly.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.accept.002",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "That'll cover my rations. Get going before I count it.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.accept.003",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "This conversation never happened, understood?",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.accept.004",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Fine. Money still spends at the depot, for now.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.accept.005",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Yeah, that works. You were never here, got it?",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.accept.006",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Smooth. Slide it over and keep walking, quick.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.accept.007",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Heh, guess the law has a price after all. Beat it.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.accept.008",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Cash talks. Now disappear before my partner wakes up.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.accept.009",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Well, I reckon that settles it. Off with you now.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry",
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.accept.010",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "My young'uns need feeding, so I'll look the other way.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.accept.011",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Shame to say it, but times is hard. Go on, git.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "tired",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.accept.012",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Tuck it in my hat, quiet like. I never met you.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.accept.013",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Rations are thin this week. I'll take it.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.014",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Quietly. My superiors cannot hear of this.",
+    "traitsAny": [],
+    "voice": "formal",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.015",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Fine. Your papers just became valid.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.016",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Hand it low. Checkpoint's open to you today.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.017",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "The Command pays in promises. This, I'll keep.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.018",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Consider your fine waived. Go.",
+    "traitsAny": [],
+    "voice": "formal",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.019",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Toll's paid. Walk on before the boys notice.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.020",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Smart. Coin keeps your throat in one piece.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.021",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Nice. The {place} road's yours till sundown, no longer.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.022",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "That'll keep the Warlord sweet. Move along.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.023",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Good. Now we never met on this road.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.024",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Paying beats bleeding. You learn quick.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.025",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "A small gift for the guard? Gate's open.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.026",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Fine, I'll skip the search. Don't tell the captain.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.027",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "That covers the gate fee and then some.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.028",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Ironhaven thanks you. Trade freely inside.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.029",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Quick, tuck it away. Market's that way.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.accept.030",
+    "option": "police_bribe",
+    "outcome": "accept",
+    "text": "Fair enough. Your cart passes unchecked today.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.police_bribe.angry.001",
+    "option": "police_bribe",
+    "outcome": "angry",
+    "text": "You're trying to buy me? That's another charge on your sheet.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.angry.002",
+    "option": "police_bribe",
+    "outcome": "angry",
+    "text": "Offering a bribe to an officer? Are you out of your mind?",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.angry.003",
+    "option": "police_bribe",
+    "outcome": "angry",
+    "text": "Insulting. Get on the ground before I lose my patience.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.angry.004",
+    "option": "police_bribe",
+    "outcome": "angry",
+    "text": "I've buried colleagues over less. Put your money away now.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.angry.005",
+    "option": "police_bribe",
+    "outcome": "angry",
+    "text": "You think I'm cheap? You just bought yourself extra trouble.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.angry.006",
+    "option": "police_bribe",
+    "outcome": "angry",
+    "text": "Wave that cash again and I break your wrist, got it?",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.angry.007",
+    "option": "police_bribe",
+    "outcome": "angry",
+    "text": "Bribing me? In broad daylight, in {place}? You're done, pal.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.angry.008",
+    "option": "police_bribe",
+    "outcome": "angry",
+    "text": "That's an insult, man. Turn around, hands on the wall.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.angry.009",
+    "option": "police_bribe",
+    "outcome": "angry",
+    "text": "Why you crooked weasel, I oughta cuff you twice for that!",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.angry.010",
+    "option": "police_bribe",
+    "outcome": "angry",
+    "text": "Shame on you. Trying to buy a lawman like a mule.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.angry.011",
+    "option": "police_bribe",
+    "outcome": "angry",
+    "text": "Lord give me patience, 'cause you surely don't have sense.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.angry.012",
+    "option": "police_bribe",
+    "outcome": "angry",
+    "text": "Of all the low-down tricks! Put it away before I fine you more.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_fail.001",
+    "option": "police_bribe",
+    "outcome": "crit_fail",
+    "text": "Attempted bribery. Thank you for the extra charge.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_fail.002",
+    "option": "police_bribe",
+    "outcome": "crit_fail",
+    "text": "That's evidence now. Hands behind your back, please.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_fail.003",
+    "option": "police_bribe",
+    "outcome": "crit_fail",
+    "text": "I'll be keeping this, and you're still under arrest.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_fail.004",
+    "option": "police_bribe",
+    "outcome": "crit_fail",
+    "text": "Noted. Bribing an officer adds years, you know.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_fail.005",
+    "option": "police_bribe",
+    "outcome": "crit_fail",
+    "text": "Ha! Caught you red-handed. Into the car, chump.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry",
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_fail.006",
+    "option": "police_bribe",
+    "outcome": "crit_fail",
+    "text": "Thanks for the cash. Now you're under arrest anyway.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_fail.007",
+    "option": "police_bribe",
+    "outcome": "crit_fail",
+    "text": "Big mistake. My bodycam still runs, smile for it.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_fail.008",
+    "option": "police_bribe",
+    "outcome": "crit_fail",
+    "text": "Oh, you just made my week. Cuffs on, right now.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_fail.009",
+    "option": "police_bribe",
+    "outcome": "crit_fail",
+    "text": "Well I'll be, a bribe! That's another star for you.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_fail.010",
+    "option": "police_bribe",
+    "outcome": "crit_fail",
+    "text": "I'll take that as evidence, thank you kindly. Now, hands.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_fail.011",
+    "option": "police_bribe",
+    "outcome": "crit_fail",
+    "text": "Fool thing to do, friend. Now you've really done it.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_fail.012",
+    "option": "police_bribe",
+    "outcome": "crit_fail",
+    "text": "Reckon the judge will love hearing about this bribe.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_success.001",
+    "option": "police_bribe",
+    "outcome": "crit_success",
+    "text": "Generous. I'll lose your file and tell dispatch you got away.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "warm",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_success.002",
+    "option": "police_bribe",
+    "outcome": "crit_success",
+    "text": "With this, your record disappears. Pleasure doing business.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_success.003",
+    "option": "police_bribe",
+    "outcome": "crit_success",
+    "text": "That's more than fair. I'll call off the whole patrol.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_success.004",
+    "option": "police_bribe",
+    "outcome": "crit_success",
+    "text": "Done. Nobody comes looking for you after today.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_success.005",
+    "option": "police_bribe",
+    "outcome": "crit_success",
+    "text": "Now we're friends. I'll tell the boys to leave you alone.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "warm",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_success.006",
+    "option": "police_bribe",
+    "outcome": "crit_success",
+    "text": "Oh, that's real money. Your warrant just got lost.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry",
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_success.007",
+    "option": "police_bribe",
+    "outcome": "crit_success",
+    "text": "Nice. You need anything else cleaned up, you call me.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_success.008",
+    "option": "police_bribe",
+    "outcome": "crit_success",
+    "text": "Big spender! Consider every star on your name wiped.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "grateful",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_success.009",
+    "option": "police_bribe",
+    "outcome": "crit_success",
+    "text": "Well, bless your heart. I'll misplace that warrant for you.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "grateful",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_success.010",
+    "option": "police_bribe",
+    "outcome": "crit_success",
+    "text": "That'll feed my kin all month. You're clean as a whistle.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_success.011",
+    "option": "police_bribe",
+    "outcome": "crit_success",
+    "text": "Why thank you kindly. Reckon your name's off the books.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "grateful",
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.crit_success.012",
+    "option": "police_bribe",
+    "outcome": "crit_success",
+    "text": "Mighty generous. Ain't nobody coming after you now.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.refuse.001",
+    "option": "police_bribe",
+    "outcome": "refuse",
+    "text": "Put your money away. I don't take bribes.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.refuse.002",
+    "option": "police_bribe",
+    "outcome": "refuse",
+    "text": "No. Some of us still take the badge seriously.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.refuse.003",
+    "option": "police_bribe",
+    "outcome": "refuse",
+    "text": "Money won't help you here. Hands where I can see them.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.refuse.004",
+    "option": "police_bribe",
+    "outcome": "refuse",
+    "text": "Keep it. That paper's worth less than my oath.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.refuse.005",
+    "option": "police_bribe",
+    "outcome": "refuse",
+    "text": "Nah, put that away before you embarrass us both.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.refuse.006",
+    "option": "police_bribe",
+    "outcome": "refuse",
+    "text": "You serious? That's not even close to enough, buddy.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.refuse.007",
+    "option": "police_bribe",
+    "outcome": "refuse",
+    "text": "Don't wave cash at me. I'm not one of those cops.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.refuse.008",
+    "option": "police_bribe",
+    "outcome": "refuse",
+    "text": "Keep your coins, pal. I sleep fine without them.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.refuse.009",
+    "option": "police_bribe",
+    "outcome": "refuse",
+    "text": "Put that away, son. My mama raised me honest.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold",
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.refuse.010",
+    "option": "police_bribe",
+    "outcome": "refuse",
+    "text": "Shoot, money can't buy you out of this one.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.refuse.011",
+    "option": "police_bribe",
+    "outcome": "refuse",
+    "text": "Nope. I'd rather be poor than crooked, thanks kindly.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.refuse.012",
+    "option": "police_bribe",
+    "outcome": "refuse",
+    "text": "Ain't for sale, friend. Never have been, never will be.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.scared.001",
+    "option": "police_bribe",
+    "outcome": "scared",
+    "text": "Not here. Someone could be watching from the windows.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.scared.002",
+    "option": "police_bribe",
+    "outcome": "scared",
+    "text": "Put that away. If my sergeant sees, we're both dead.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.scared.003",
+    "option": "police_bribe",
+    "outcome": "scared",
+    "text": "Are you trying to get me shot? Hide that right now.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.scared.004",
+    "option": "police_bribe",
+    "outcome": "scared",
+    "text": "I can't. They check our pockets at the {place} station now.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.scared.005",
+    "option": "police_bribe",
+    "outcome": "scared",
+    "text": "Yo, put it away! Cameras still work on this corner.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.scared.006",
+    "option": "police_bribe",
+    "outcome": "scared",
+    "text": "Man, the brass got eyes everywhere. Not happening.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.scared.007",
+    "option": "police_bribe",
+    "outcome": "scared",
+    "text": "Please, not out in the open. I've got a family.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.scared.008",
+    "option": "police_bribe",
+    "outcome": "scared",
+    "text": "You crazy? Last cop who took cash ended up in the river.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.scared.009",
+    "option": "police_bribe",
+    "outcome": "scared",
+    "text": "Lordy, hide that quick. The captain's got ears everywhere.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.scared.010",
+    "option": "police_bribe",
+    "outcome": "scared",
+    "text": "Don't you go flashing money, folks have hanged for less.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.scared.011",
+    "option": "police_bribe",
+    "outcome": "scared",
+    "text": "Mercy, put it back. I ain't brave enough for that.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_bribe.scared.012",
+    "option": "police_bribe",
+    "outcome": "scared",
+    "text": "Hush now, hide it. Walls got ears in {place}.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.accept.001",
+    "option": "police_flee",
+    "outcome": "accept",
+    "text": "Go on, run. I'm not chasing you in this heat.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.accept.002",
+    "option": "police_flee",
+    "outcome": "accept",
+    "text": "Fine. Run. I'll mark it as lost contact.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.accept.003",
+    "option": "police_flee",
+    "outcome": "accept",
+    "text": "Not worth it. Somebody else can catch you.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.accept.004",
+    "option": "police_flee",
+    "outcome": "accept",
+    "text": "Go. Just don't let me see you twice.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.accept.005",
+    "option": "police_flee",
+    "outcome": "accept",
+    "text": "Yeah, run, whatever. My shift ends in ten.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "tired",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.accept.006",
+    "option": "police_flee",
+    "outcome": "accept",
+    "text": "Bye then. Not losing my breath over you.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.accept.007",
+    "option": "police_flee",
+    "outcome": "accept",
+    "text": "Run, man. I got bigger problems than you.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.accept.008",
+    "option": "police_flee",
+    "outcome": "accept",
+    "text": "Keep going. Tell the dead I said hi.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.accept.009",
+    "option": "police_flee",
+    "outcome": "accept",
+    "text": "Go on, git. These old knees don't chase no more.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "tired",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.accept.010",
+    "option": "police_flee",
+    "outcome": "accept",
+    "text": "Reckon you can run. I'll just sit a spell.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.accept.011",
+    "option": "police_flee",
+    "outcome": "accept",
+    "text": "Scoot along, then. I ain't in the mood.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.accept.012",
+    "option": "police_flee",
+    "outcome": "accept",
+    "text": "Off you go, rabbit. I'll let it slide today.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry",
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.angry.001",
+    "option": "police_flee",
+    "outcome": "angry",
+    "text": "Get back here! You're only making this worse!",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.angry.002",
+    "option": "police_flee",
+    "outcome": "angry",
+    "text": "Running from me? That's another charge, I swear.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.angry.003",
+    "option": "police_flee",
+    "outcome": "angry",
+    "text": "You'll pay for every block of {place} I have to chase you.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.angry.004",
+    "option": "police_flee",
+    "outcome": "angry",
+    "text": "Stop running or I'll make you stop!",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.angry.005",
+    "option": "police_flee",
+    "outcome": "angry",
+    "text": "Oh, you're dead when I catch you, runner!",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.angry.006",
+    "option": "police_flee",
+    "outcome": "angry",
+    "text": "Running?! Man, now I'm mad!",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.angry.007",
+    "option": "police_flee",
+    "outcome": "angry",
+    "text": "Keep running, coward! I'll find you.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.angry.008",
+    "option": "police_flee",
+    "outcome": "angry",
+    "text": "You think you're fast? I'll tackle you myself!",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.angry.009",
+    "option": "police_flee",
+    "outcome": "angry",
+    "text": "Come back here, you yellow-bellied coward!",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.angry.010",
+    "option": "police_flee",
+    "outcome": "angry",
+    "text": "Lord help you when I catch up, rascal!",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.angry.011",
+    "option": "police_flee",
+    "outcome": "angry",
+    "text": "Run, will ya? I'll hunt you down like a hound!",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.angry.012",
+    "option": "police_flee",
+    "outcome": "angry",
+    "text": "Dagnabbit, I'll catch you if it takes all night!",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_fail.001",
+    "option": "police_flee",
+    "outcome": "crit_fail",
+    "text": "Got you! Should have stopped when I said.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_fail.002",
+    "option": "police_flee",
+    "outcome": "crit_fail",
+    "text": "Tripped, did you? You're under arrest.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_fail.003",
+    "option": "police_flee",
+    "outcome": "crit_fail",
+    "text": "Down you go. Running doubles the charge.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_fail.004",
+    "option": "police_flee",
+    "outcome": "crit_fail",
+    "text": "Caught you. Now hands behind your back.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_fail.005",
+    "option": "police_flee",
+    "outcome": "crit_fail",
+    "text": "Gotcha! Should've just stood still, genius.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry",
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_fail.006",
+    "option": "police_flee",
+    "outcome": "crit_fail",
+    "text": "Ha! Face-plant. Cuffs coming right up.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_fail.007",
+    "option": "police_flee",
+    "outcome": "crit_fail",
+    "text": "Bad legs, huh? You're mine now.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_fail.008",
+    "option": "police_flee",
+    "outcome": "crit_fail",
+    "text": "Tackled! Told you I was faster.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_fail.009",
+    "option": "police_flee",
+    "outcome": "crit_fail",
+    "text": "Gotcha, you slippery eel! Down you stay.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_fail.010",
+    "option": "police_flee",
+    "outcome": "crit_fail",
+    "text": "Well now, that was a fine tumble. Hands up.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_fail.011",
+    "option": "police_flee",
+    "outcome": "crit_fail",
+    "text": "Reckon you ran right into my arms, friend.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_fail.012",
+    "option": "police_flee",
+    "outcome": "crit_fail",
+    "text": "Ha! Ain't nobody outruns me on my turf.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_success.001",
+    "option": "police_flee",
+    "outcome": "crit_success",
+    "text": "Where did they go? Dispatch, I lost the suspect in {place}.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_success.002",
+    "option": "police_flee",
+    "outcome": "crit_success",
+    "text": "Gone. Clean gone. I'll write it off.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_success.003",
+    "option": "police_flee",
+    "outcome": "crit_success",
+    "text": "Lost them in the smoke. Not my day.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_success.004",
+    "option": "police_flee",
+    "outcome": "crit_success",
+    "text": "Suspect vanished. Calling off the pursuit.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_success.005",
+    "option": "police_flee",
+    "outcome": "crit_success",
+    "text": "Man, that runner's a ghost. Forget it.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_success.006",
+    "option": "police_flee",
+    "outcome": "crit_success",
+    "text": "Lost 'em. Whatever, not my problem anymore.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_success.007",
+    "option": "police_flee",
+    "outcome": "crit_success",
+    "text": "Where'd you go? Damn, you're fast.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_success.008",
+    "option": "police_flee",
+    "outcome": "crit_success",
+    "text": "Gone, just like that. Respect, honestly.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_success.009",
+    "option": "police_flee",
+    "outcome": "crit_success",
+    "text": "Well, I'll be. Slipped away like a greased pig.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_success.010",
+    "option": "police_flee",
+    "outcome": "crit_success",
+    "text": "Swear that runner had wings. Can't catch 'em now.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_success.011",
+    "option": "police_flee",
+    "outcome": "crit_success",
+    "text": "Shucks, gone like smoke. Reckon I'll quit chasing.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.crit_success.012",
+    "option": "police_flee",
+    "outcome": "crit_success",
+    "text": "Lost the trail clean. Faster than a jackrabbit.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.refuse.001",
+    "option": "police_flee",
+    "outcome": "refuse",
+    "text": "Stop! You won't get far on foot.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.refuse.002",
+    "option": "police_flee",
+    "outcome": "refuse",
+    "text": "Freeze! I will follow you all the way.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.refuse.003",
+    "option": "police_flee",
+    "outcome": "refuse",
+    "text": "Running only makes it worse. Stop right there!",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.refuse.004",
+    "option": "police_flee",
+    "outcome": "refuse",
+    "text": "Don't you move another step. I see you.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.refuse.005",
+    "option": "police_flee",
+    "outcome": "refuse",
+    "text": "Yo, stop! I'm faster than I look.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.refuse.006",
+    "option": "police_flee",
+    "outcome": "refuse",
+    "text": "Nice try, runner. You're not getting away.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.refuse.007",
+    "option": "police_flee",
+    "outcome": "refuse",
+    "text": "Keep running, I'll keep chasing. Simple as that.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.refuse.008",
+    "option": "police_flee",
+    "outcome": "refuse",
+    "text": "Hey! Get back here, punk!",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.refuse.009",
+    "option": "police_flee",
+    "outcome": "refuse",
+    "text": "Whoa there! Ain't nowhere to run, friend.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.refuse.010",
+    "option": "police_flee",
+    "outcome": "refuse",
+    "text": "Hold it right there! I know every street in {place}.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.refuse.011",
+    "option": "police_flee",
+    "outcome": "refuse",
+    "text": "Running ain't gonna save you, partner.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.refuse.012",
+    "option": "police_flee",
+    "outcome": "refuse",
+    "text": "Halt! I chased faster folks than you.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.scared.001",
+    "option": "police_flee",
+    "outcome": "scared",
+    "text": "Wait, don't run that way! They're everywhere!",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.scared.002",
+    "option": "police_flee",
+    "outcome": "scared",
+    "text": "Stop! Not into the dark, you'll get us both killed!",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.scared.003",
+    "option": "police_flee",
+    "outcome": "scared",
+    "text": "Don't run! Running draws them, please stop!",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.scared.004",
+    "option": "police_flee",
+    "outcome": "scared",
+    "text": "Wait! I can't follow you in there.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.scared.005",
+    "option": "police_flee",
+    "outcome": "scared",
+    "text": "Yo, not that alley! It's crawling with them!",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.scared.006",
+    "option": "police_flee",
+    "outcome": "scared",
+    "text": "Man, I'm not chasing you past that fence.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.scared.007",
+    "option": "police_flee",
+    "outcome": "scared",
+    "text": "Stop, stop! The noise is pulling them in!",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.scared.008",
+    "option": "police_flee",
+    "outcome": "scared",
+    "text": "Don't leave me out here alone, man!",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.scared.009",
+    "option": "police_flee",
+    "outcome": "scared",
+    "text": "Mercy, not toward the woods! You'll get eaten!",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.scared.010",
+    "option": "police_flee",
+    "outcome": "scared",
+    "text": "Lordy, don't you go running into that mess!",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.scared.011",
+    "option": "police_flee",
+    "outcome": "scared",
+    "text": "Come back! It ain't safe out there, friend!",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_flee.scared.012",
+    "option": "police_flee",
+    "outcome": "scared",
+    "text": "Heavens, I ain't following you in there.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.accept.001",
+    "option": "police_intimidate",
+    "outcome": "accept",
+    "text": "Alright, alright. I'm backing off. No need for that.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.accept.002",
+    "option": "police_intimidate",
+    "outcome": "accept",
+    "text": "Fine. I didn't see you. Just walk away.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.accept.003",
+    "option": "police_intimidate",
+    "outcome": "accept",
+    "text": "Point taken. This isn't worth dying over.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.accept.004",
+    "option": "police_intimidate",
+    "outcome": "accept",
+    "text": "You win. I'll write you up as gone.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.accept.005",
+    "option": "police_intimidate",
+    "outcome": "accept",
+    "text": "Okay, chill. I'm walking, see? Walking away.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.accept.006",
+    "option": "police_intimidate",
+    "outcome": "accept",
+    "text": "Whatever, man. Ain't worth my pension.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "tired",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.accept.007",
+    "option": "police_intimidate",
+    "outcome": "accept",
+    "text": "Yeah, okay. You never saw me, I never saw you.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.accept.008",
+    "option": "police_intimidate",
+    "outcome": "accept",
+    "text": "Fine, tough guy. I'm out of here.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.accept.009",
+    "option": "police_intimidate",
+    "outcome": "accept",
+    "text": "Easy, easy. I'm leaving, no harm done.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.accept.010",
+    "option": "police_intimidate",
+    "outcome": "accept",
+    "text": "Well, reckon I'll mosey on, then. Good day.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.accept.011",
+    "option": "police_intimidate",
+    "outcome": "accept",
+    "text": "I've got young'uns at home. I'll let this go.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.accept.012",
+    "option": "police_intimidate",
+    "outcome": "accept",
+    "text": "Alright, friend, you made your point plain enough.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.angry.001",
+    "option": "police_intimidate",
+    "outcome": "angry",
+    "text": "Threaten me again and see what happens.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.angry.002",
+    "option": "police_intimidate",
+    "outcome": "angry",
+    "text": "You just made the worst mistake of your day.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.angry.003",
+    "option": "police_intimidate",
+    "outcome": "angry",
+    "text": "Threatening an officer? You're going down hard.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.angry.004",
+    "option": "police_intimidate",
+    "outcome": "angry",
+    "text": "Say that again. I'd love an excuse.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.angry.005",
+    "option": "police_intimidate",
+    "outcome": "angry",
+    "text": "You want to go? Let's go, then.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.angry.006",
+    "option": "police_intimidate",
+    "outcome": "angry",
+    "text": "Step to me again and you'll be eating teeth.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.angry.007",
+    "option": "police_intimidate",
+    "outcome": "angry",
+    "text": "Wrong cop to mess with today, pal.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.angry.008",
+    "option": "police_intimidate",
+    "outcome": "angry",
+    "text": "Keep talking tough and watch what happens next.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.angry.009",
+    "option": "police_intimidate",
+    "outcome": "angry",
+    "text": "Why, you ornery cuss! Put 'em up, then.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.angry.010",
+    "option": "police_intimidate",
+    "outcome": "angry",
+    "text": "You'll regret that sass, I promise you.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.angry.011",
+    "option": "police_intimidate",
+    "outcome": "angry",
+    "text": "I've half a mind to drag you in by your ear.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.angry.012",
+    "option": "police_intimidate",
+    "outcome": "angry",
+    "text": "Nobody threatens me in {place}, nobody.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_fail.001",
+    "option": "police_intimidate",
+    "outcome": "crit_fail",
+    "text": "Drop the attitude. I'm calling every unit in {place}.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_fail.002",
+    "option": "police_intimidate",
+    "outcome": "crit_fail",
+    "text": "Wrong move. I have my weapon on you now.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_fail.003",
+    "option": "police_intimidate",
+    "outcome": "crit_fail",
+    "text": "You threatened an officer. Backup's two minutes out.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_fail.004",
+    "option": "police_intimidate",
+    "outcome": "crit_fail",
+    "text": "That's assault on an officer. Get down, now.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_fail.005",
+    "option": "police_intimidate",
+    "outcome": "crit_fail",
+    "text": "All units, officer threatened! Now you're done.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_fail.006",
+    "option": "police_intimidate",
+    "outcome": "crit_fail",
+    "text": "Ha, real tough. My partner's got you covered.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry",
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_fail.007",
+    "option": "police_intimidate",
+    "outcome": "crit_fail",
+    "text": "Bad idea, champ. Taser's already out.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_fail.008",
+    "option": "police_intimidate",
+    "outcome": "crit_fail",
+    "text": "That's the last mistake you get. Down, now!",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_fail.009",
+    "option": "police_intimidate",
+    "outcome": "crit_fail",
+    "text": "That tears it. Whole precinct's coming for you.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_fail.010",
+    "option": "police_intimidate",
+    "outcome": "crit_fail",
+    "text": "Pride goes before a fall, friend. Down you go.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_fail.011",
+    "option": "police_intimidate",
+    "outcome": "crit_fail",
+    "text": "You just bought yourself the whole posse, hotshot.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_fail.012",
+    "option": "police_intimidate",
+    "outcome": "crit_fail",
+    "text": "Shoot, you done threatened the wrong lawman.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_success.001",
+    "option": "police_intimidate",
+    "outcome": "crit_success",
+    "text": "Okay! Okay! I'm gone. Forget I was ever here.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_success.002",
+    "option": "police_intimidate",
+    "outcome": "crit_success",
+    "text": "I'll tell them you were never here. Please, I'm going.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_success.003",
+    "option": "police_intimidate",
+    "outcome": "crit_success",
+    "text": "No report, no backup. You have my word.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_success.004",
+    "option": "police_intimidate",
+    "outcome": "crit_success",
+    "text": "Right. I'm leaving {place}. This job isn't worth it.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_success.005",
+    "option": "police_intimidate",
+    "outcome": "crit_success",
+    "text": "I'm out! Badge off, I'm done with this.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_success.006",
+    "option": "police_intimidate",
+    "outcome": "crit_success",
+    "text": "You got it, man. I'll lose your file, swear it.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_success.007",
+    "option": "police_intimidate",
+    "outcome": "crit_success",
+    "text": "Nope, nope, I'm running. Do whatever you want.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_success.008",
+    "option": "police_intimidate",
+    "outcome": "crit_success",
+    "text": "Got it. Nobody saw nothing, ever.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_success.009",
+    "option": "police_intimidate",
+    "outcome": "crit_success",
+    "text": "Lord help me, I'm off. You'll not see me again.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_success.010",
+    "option": "police_intimidate",
+    "outcome": "crit_success",
+    "text": "Reckon I'll take early retirement, starting right now.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_success.011",
+    "option": "police_intimidate",
+    "outcome": "crit_success",
+    "text": "Mercy, I'm going home. Your name's gone from my book.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.crit_success.012",
+    "option": "police_intimidate",
+    "outcome": "crit_success",
+    "text": "I'll swear to the captain I never laid eyes on you.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.refuse.001",
+    "option": "police_intimidate",
+    "outcome": "refuse",
+    "text": "Threats don't work on me. Hands where I can see them.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.refuse.002",
+    "option": "police_intimidate",
+    "outcome": "refuse",
+    "text": "I've faced worse than you. Turn around.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.refuse.003",
+    "option": "police_intimidate",
+    "outcome": "refuse",
+    "text": "Nice try. I've got a radio and a rifle.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.refuse.004",
+    "option": "police_intimidate",
+    "outcome": "refuse",
+    "text": "Is that supposed to scare me? It doesn't.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.refuse.005",
+    "option": "police_intimidate",
+    "outcome": "refuse",
+    "text": "Big talk. Still not moving, pal.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.refuse.006",
+    "option": "police_intimidate",
+    "outcome": "refuse",
+    "text": "You threatening a cop? Cute. Try again.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.refuse.007",
+    "option": "police_intimidate",
+    "outcome": "refuse",
+    "text": "I've seen tougher guys cry in the cell. Move.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.refuse.008",
+    "option": "police_intimidate",
+    "outcome": "refuse",
+    "text": "Puff your chest all you want. Still arresting you.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.refuse.009",
+    "option": "police_intimidate",
+    "outcome": "refuse",
+    "text": "Son, I've stared down bears. You don't rattle me.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.refuse.010",
+    "option": "police_intimidate",
+    "outcome": "refuse",
+    "text": "Mighty fierce talk, but my boots stay put.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.refuse.011",
+    "option": "police_intimidate",
+    "outcome": "refuse",
+    "text": "Ain't scared of your bluster, friend. Hands up.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.refuse.012",
+    "option": "police_intimidate",
+    "outcome": "refuse",
+    "text": "Holler all you like. Ain't nothing changing.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.scared.001",
+    "option": "police_intimidate",
+    "outcome": "scared",
+    "text": "Please, I don't want trouble. I'm just doing my job.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.scared.002",
+    "option": "police_intimidate",
+    "outcome": "scared",
+    "text": "You're scaring me. Let's not do anything stupid.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.scared.003",
+    "option": "police_intimidate",
+    "outcome": "scared",
+    "text": "I've got a family. Please, just walk away.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.scared.004",
+    "option": "police_intimidate",
+    "outcome": "scared",
+    "text": "Stay back! I'm warning you, stay back!",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.scared.005",
+    "option": "police_intimidate",
+    "outcome": "scared",
+    "text": "Yo, chill, chill! I'm just a beat cop, man.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.scared.006",
+    "option": "police_intimidate",
+    "outcome": "scared",
+    "text": "Don't do it, man. I'm not paid enough for this.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.scared.007",
+    "option": "police_intimidate",
+    "outcome": "scared",
+    "text": "Back up! Back up, or I swear I'll call it in.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.scared.008",
+    "option": "police_intimidate",
+    "outcome": "scared",
+    "text": "Man, my hands are shaking. Just leave, okay?",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.scared.009",
+    "option": "police_intimidate",
+    "outcome": "scared",
+    "text": "Lordy, don't hurt me. I'm only keeping the peace.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.scared.010",
+    "option": "police_intimidate",
+    "outcome": "scared",
+    "text": "Mercy, mercy, I didn't mean nothing by it.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.scared.011",
+    "option": "police_intimidate",
+    "outcome": "scared",
+    "text": "Please, friend, I got kin waiting on me.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_intimidate.scared.012",
+    "option": "police_intimidate",
+    "outcome": "scared",
+    "text": "Gracious, put that look away. I'll go quiet.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.accept.001",
+    "option": "police_surrender",
+    "outcome": "accept",
+    "text": "Good. Hands on your head and walk toward me slowly.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.accept.002",
+    "option": "police_surrender",
+    "outcome": "accept",
+    "text": "Smart choice. Nobody needs to get hurt over this today.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.accept.003",
+    "option": "police_surrender",
+    "outcome": "accept",
+    "text": "Thank you. Kneel down and keep your hands where I can see them.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.accept.004",
+    "option": "police_surrender",
+    "outcome": "accept",
+    "text": "That's the right call. We'll sort the paperwork at the {place} station.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.accept.005",
+    "option": "police_surrender",
+    "outcome": "accept",
+    "text": "Yeah, that's it. Down on your knees, nice and easy.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.accept.006",
+    "option": "police_surrender",
+    "outcome": "accept",
+    "text": "Finally, somebody with sense. Turn around and lace your fingers.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.accept.007",
+    "option": "police_surrender",
+    "outcome": "accept",
+    "text": "Okay, you're mine now. Don't make me regret going easy.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.accept.008",
+    "option": "police_surrender",
+    "outcome": "accept",
+    "text": "Good move, pal. Running never ends well out in {place} anyway.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.accept.009",
+    "option": "police_surrender",
+    "outcome": "accept",
+    "text": "There we go, no sense in folks getting shot over a fine.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.accept.010",
+    "option": "police_surrender",
+    "outcome": "accept",
+    "text": "Easy does it, friend. Set your things down and come along.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.accept.011",
+    "option": "police_surrender",
+    "outcome": "accept",
+    "text": "Well now, that's mighty sensible of you. Hands up high.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.accept.012",
+    "option": "police_surrender",
+    "outcome": "accept",
+    "text": "Glad you saw reason. My knees ain't up for a chase today.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "tired",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.angry.001",
+    "option": "police_surrender",
+    "outcome": "angry",
+    "text": "Now you give up? After all the trouble you caused?",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.angry.002",
+    "option": "police_surrender",
+    "outcome": "angry",
+    "text": "You made me run half of {place} for this. Get down!",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.angry.003",
+    "option": "police_surrender",
+    "outcome": "angry",
+    "text": "Don't you dare smile at me. On the ground, right now.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.angry.004",
+    "option": "police_surrender",
+    "outcome": "angry",
+    "text": "I should add resisting just for wasting my whole afternoon.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.angry.005",
+    "option": "police_surrender",
+    "outcome": "angry",
+    "text": "Oh, now you're sorry? Face in the dirt, genius.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.angry.006",
+    "option": "police_surrender",
+    "outcome": "angry",
+    "text": "You got some nerve quitting now. Hands behind your head!",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.angry.007",
+    "option": "police_surrender",
+    "outcome": "angry",
+    "text": "Man, I lost a partner chasing scum like you. Get down.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.angry.008",
+    "option": "police_surrender",
+    "outcome": "angry",
+    "text": "Quit grinning and hit the pavement before I lose it.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.angry.009",
+    "option": "police_surrender",
+    "outcome": "angry",
+    "text": "Why, you rotten varmint, you could have stopped an hour ago!",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.angry.010",
+    "option": "police_surrender",
+    "outcome": "angry",
+    "text": "Well ain't that rich. Now down you go, and no sass.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.angry.011",
+    "option": "police_surrender",
+    "outcome": "angry",
+    "text": "I ought to tan your hide for that chase, I truly ought.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.angry.012",
+    "option": "police_surrender",
+    "outcome": "angry",
+    "text": "Lord, my lungs are on fire. Get down before I lose my temper.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_fail.001",
+    "option": "police_surrender",
+    "outcome": "crit_fail",
+    "text": "On the ground, now! Any twitch and you're done.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_fail.002",
+    "option": "police_surrender",
+    "outcome": "crit_fail",
+    "text": "Surrender noted. You're still getting the full charge sheet.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_fail.003",
+    "option": "police_surrender",
+    "outcome": "crit_fail",
+    "text": "Face down. You're going in cuffs, and you'll stay there.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_fail.004",
+    "option": "police_surrender",
+    "outcome": "crit_fail",
+    "text": "Nice try. I'm adding every charge I can think of.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_fail.005",
+    "option": "police_surrender",
+    "outcome": "crit_fail",
+    "text": "Down! I said down! Eat the concrete, right now!",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_fail.006",
+    "option": "police_surrender",
+    "outcome": "crit_fail",
+    "text": "You quit? Cool. You're still riding in the back tonight.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_fail.007",
+    "option": "police_surrender",
+    "outcome": "crit_fail",
+    "text": "Hands out, cuffs on, and you're doing the full stretch.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_fail.008",
+    "option": "police_surrender",
+    "outcome": "crit_fail",
+    "text": "Too slow, buddy. That hesitation just bought you another star.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_fail.009",
+    "option": "police_surrender",
+    "outcome": "crit_fail",
+    "text": "Down in the dirt, and I'm throwing the whole book at you.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_fail.010",
+    "option": "police_surrender",
+    "outcome": "crit_fail",
+    "text": "Well shoot, you dropped something. Reckon that's evidence now.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_fail.011",
+    "option": "police_surrender",
+    "outcome": "crit_fail",
+    "text": "Ain't no mercy left in me today. Cuffs on, right quick.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_fail.012",
+    "option": "police_surrender",
+    "outcome": "crit_fail",
+    "text": "Quit squirming, or I'll drag you to the lockup by your collar.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_success.001",
+    "option": "police_surrender",
+    "outcome": "crit_success",
+    "text": "You came quietly, so I'll write this up as a warning.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_success.002",
+    "option": "police_surrender",
+    "outcome": "crit_success",
+    "text": "Honest of you. Go home, and I never saw you.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "warm",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_success.003",
+    "option": "police_surrender",
+    "outcome": "crit_success",
+    "text": "Fine. Your record stays clean this time. Don't waste it.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_success.004",
+    "option": "police_surrender",
+    "outcome": "crit_success",
+    "text": "Thanks for making my shift easier. You're free to go.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_success.005",
+    "option": "police_surrender",
+    "outcome": "crit_success",
+    "text": "Respect for not running. Get outta here before my sergeant sees.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "warm",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_success.006",
+    "option": "police_surrender",
+    "outcome": "crit_success",
+    "text": "Look, you made this easy. Consider your slate wiped.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_success.007",
+    "option": "police_surrender",
+    "outcome": "crit_success",
+    "text": "You're cool. Walk off and keep your head down.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_success.008",
+    "option": "police_surrender",
+    "outcome": "crit_success",
+    "text": "Honestly? First polite one all week. Go on, scram.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry",
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_success.009",
+    "option": "police_surrender",
+    "outcome": "crit_success",
+    "text": "Bless you for not making me run. Off you go, now.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_success.010",
+    "option": "police_surrender",
+    "outcome": "crit_success",
+    "text": "Folks like you make this job bearable. Go on home.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm",
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_success.011",
+    "option": "police_surrender",
+    "outcome": "crit_success",
+    "text": "Shucks, can't arrest someone that polite. Git on home.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.crit_success.012",
+    "option": "police_surrender",
+    "outcome": "crit_success",
+    "text": "Reckon you've learned enough. I'll tear up this ticket.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.refuse.001",
+    "option": "police_surrender",
+    "outcome": "refuse",
+    "text": "Too late for that. You had your chance back in {place}.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.refuse.002",
+    "option": "police_surrender",
+    "outcome": "refuse",
+    "text": "I'm not taking you in. Walk away before I change my mind.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.refuse.003",
+    "option": "police_surrender",
+    "outcome": "refuse",
+    "text": "Surrender doesn't fix what you did. Stay right there.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.refuse.004",
+    "option": "police_surrender",
+    "outcome": "refuse",
+    "text": "No deal. The {place} station's full and I'm not babysitting you.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.refuse.005",
+    "option": "police_surrender",
+    "outcome": "refuse",
+    "text": "Nah, you don't get to quit now. Keep your hands up.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.refuse.006",
+    "option": "police_surrender",
+    "outcome": "refuse",
+    "text": "Save it. Giving up won't wipe your sheet clean.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.refuse.007",
+    "option": "police_surrender",
+    "outcome": "refuse",
+    "text": "You think waving a white flag works on me? Think again.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.refuse.008",
+    "option": "police_surrender",
+    "outcome": "refuse",
+    "text": "Not interested. Cells are packed, so get lost instead.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.refuse.009",
+    "option": "police_surrender",
+    "outcome": "refuse",
+    "text": "Nope, that ship done sailed when you ran from me.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.refuse.010",
+    "option": "police_surrender",
+    "outcome": "refuse",
+    "text": "Ain't no room in the lockup, so you'd best just scat.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.refuse.011",
+    "option": "police_surrender",
+    "outcome": "refuse",
+    "text": "Mister, giving up now don't square things with me.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.refuse.012",
+    "option": "police_surrender",
+    "outcome": "refuse",
+    "text": "Sorry, I can't take you. Orders say no more prisoners.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.scared.001",
+    "option": "police_surrender",
+    "outcome": "scared",
+    "text": "Okay, okay. Slowly. Don't make me shoot you, please.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.scared.002",
+    "option": "police_surrender",
+    "outcome": "scared",
+    "text": "Stay right there. I mean it, my hands are shaking.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.scared.003",
+    "option": "police_surrender",
+    "outcome": "scared",
+    "text": "Keep your hands up. Nobody moves, nobody gets bitten.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.scared.004",
+    "option": "police_surrender",
+    "outcome": "scared",
+    "text": "Just stay calm. Backup is on the way, I think.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.scared.005",
+    "option": "police_surrender",
+    "outcome": "scared",
+    "text": "Whoa, easy, easy. I'm not trying to die today, man.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.scared.006",
+    "option": "police_surrender",
+    "outcome": "scared",
+    "text": "Don't twitch. I swear I'm jumpy as anything right now.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.scared.007",
+    "option": "police_surrender",
+    "outcome": "scared",
+    "text": "Hands up and quiet, those things hear everything out here.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.scared.008",
+    "option": "police_surrender",
+    "outcome": "scared",
+    "text": "You win, man, just walk slow toward the car.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.scared.009",
+    "option": "police_surrender",
+    "outcome": "scared",
+    "text": "Easy now. My trigger finger's been nervous all week.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.scared.010",
+    "option": "police_surrender",
+    "outcome": "scared",
+    "text": "Mercy, don't you spring at me. Just ease on over here.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.scared.011",
+    "option": "police_surrender",
+    "outcome": "scared",
+    "text": "Slow, friend, real slow. I've seen too many folks turn.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_surrender.scared.012",
+    "option": "police_surrender",
+    "outcome": "scared",
+    "text": "Steady, steady. I ain't looking to bury nobody tonight.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.accept.001",
+    "option": "police_talk_down",
+    "outcome": "accept",
+    "text": "Alright. I hear you. Let's both calm down a moment.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.accept.002",
+    "option": "police_talk_down",
+    "outcome": "accept",
+    "text": "Fair point. Nobody needs to get hurt over this.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired",
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.accept.003",
+    "option": "police_talk_down",
+    "outcome": "accept",
+    "text": "Okay, you're making sense. Lower your hands slowly.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.accept.004",
+    "option": "police_talk_down",
+    "outcome": "accept",
+    "text": "Maybe I jumped the gun. Explain what happened, then.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.accept.005",
+    "option": "police_talk_down",
+    "outcome": "accept",
+    "text": "Yeah, I'm listening, but keep it real.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.accept.006",
+    "option": "police_talk_down",
+    "outcome": "accept",
+    "text": "Okay, okay, you talked me down. Breathe, man.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "tired",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.accept.007",
+    "option": "police_talk_down",
+    "outcome": "accept",
+    "text": "Fine, I'll give you that one. Don't push it.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.accept.008",
+    "option": "police_talk_down",
+    "outcome": "accept",
+    "text": "Cool, cool. Let's just walk this back, nice and slow.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.accept.009",
+    "option": "police_talk_down",
+    "outcome": "accept",
+    "text": "Well, reckon you've got a point there, friend.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.accept.010",
+    "option": "police_talk_down",
+    "outcome": "accept",
+    "text": "Alright now, I'll hear you out. Speak plain.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.accept.011",
+    "option": "police_talk_down",
+    "outcome": "accept",
+    "text": "Shucks, maybe I was hasty. Let's sit a spell and talk.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.accept.012",
+    "option": "police_talk_down",
+    "outcome": "accept",
+    "text": "You talk sense, I'll give you that. Ease on down.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.angry.001",
+    "option": "police_talk_down",
+    "outcome": "angry",
+    "text": "Don't lecture me about my job. I've been out in {place} all week.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.angry.002",
+    "option": "police_talk_down",
+    "outcome": "angry",
+    "text": "Don't tell me to calm down. Hands up, now!",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.angry.003",
+    "option": "police_talk_down",
+    "outcome": "angry",
+    "text": "Stop talking. Every word makes this worse for you.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.angry.004",
+    "option": "police_talk_down",
+    "outcome": "angry",
+    "text": "You think you can talk your way out of this? Watch me.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.angry.005",
+    "option": "police_talk_down",
+    "outcome": "angry",
+    "text": "Shut your mouth before I shut it for you.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.angry.006",
+    "option": "police_talk_down",
+    "outcome": "angry",
+    "text": "Oh, you want to negotiate? Negotiate with the pavement.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.angry.007",
+    "option": "police_talk_down",
+    "outcome": "angry",
+    "text": "Keep yapping and see where it gets you, smart guy.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.angry.008",
+    "option": "police_talk_down",
+    "outcome": "angry",
+    "text": "Tell me to relax one more time. Go on, I dare you.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.angry.009",
+    "option": "police_talk_down",
+    "outcome": "angry",
+    "text": "Don't you sweet-talk me, you slippery snake.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.angry.010",
+    "option": "police_talk_down",
+    "outcome": "angry",
+    "text": "Had my fill of your jawing. Down you go.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.angry.011",
+    "option": "police_talk_down",
+    "outcome": "angry",
+    "text": "Why, the gall of you! Lecturing a lawman on his own beat in {place}.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.angry.012",
+    "option": "police_talk_down",
+    "outcome": "angry",
+    "text": "That tongue of yours'll land you in a cell, mark me.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_fail.001",
+    "option": "police_talk_down",
+    "outcome": "crit_fail",
+    "text": "That's it. I'm calling backup. Stay where you are.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_fail.002",
+    "option": "police_talk_down",
+    "outcome": "crit_fail",
+    "text": "You just admitted to the whole thing. Thanks.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_fail.003",
+    "option": "police_talk_down",
+    "outcome": "crit_fail",
+    "text": "Wrong thing to say. Hands up, you're under arrest.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_fail.004",
+    "option": "police_talk_down",
+    "outcome": "crit_fail",
+    "text": "Every word goes in my report. Keep talking.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_fail.005",
+    "option": "police_talk_down",
+    "outcome": "crit_fail",
+    "text": "Did you just threaten me? That's going on the sheet.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_fail.006",
+    "option": "police_talk_down",
+    "outcome": "crit_fail",
+    "text": "Ha, you talked yourself right into the cuffs.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry",
+      "hostile"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_fail.007",
+    "option": "police_talk_down",
+    "outcome": "crit_fail",
+    "text": "Bad move, chatterbox. Dispatch, I need two units.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_fail.008",
+    "option": "police_talk_down",
+    "outcome": "crit_fail",
+    "text": "Yeah, you just confessed, genius. Turn around.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_fail.009",
+    "option": "police_talk_down",
+    "outcome": "crit_fail",
+    "text": "Well, you went and talked yourself into a cell.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_fail.010",
+    "option": "police_talk_down",
+    "outcome": "crit_fail",
+    "text": "That mouth of yours just earned you another star.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_fail.011",
+    "option": "police_talk_down",
+    "outcome": "crit_fail",
+    "text": "Lord, you dug that hole deeper. Hands behind you.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_fail.012",
+    "option": "police_talk_down",
+    "outcome": "crit_fail",
+    "text": "Reckon that'll be a confession, plain as day.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_success.001",
+    "option": "police_talk_down",
+    "outcome": "crit_success",
+    "text": "You're right. I'm sorry. Go on, you're free.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "grateful",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_success.002",
+    "option": "police_talk_down",
+    "outcome": "crit_success",
+    "text": "That makes sense. I'll tell dispatch it was a false alarm.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_success.003",
+    "option": "police_talk_down",
+    "outcome": "crit_success",
+    "text": "I owe you an apology. This was my mistake.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_success.004",
+    "option": "police_talk_down",
+    "outcome": "crit_success",
+    "text": "You've convinced me. I'll clear your name myself.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "warm",
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_success.005",
+    "option": "police_talk_down",
+    "outcome": "crit_success",
+    "text": "Damn, you're right. My bad. Get outta here.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry",
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_success.006",
+    "option": "police_talk_down",
+    "outcome": "crit_success",
+    "text": "You got me there. I'll scrub this from the log.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_success.007",
+    "option": "police_talk_down",
+    "outcome": "crit_success",
+    "text": "Real talk? You saved us both a bad day. Go.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_success.008",
+    "option": "police_talk_down",
+    "outcome": "crit_success",
+    "text": "Man, you should be a lawyer. Case closed, you're free.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry",
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_success.009",
+    "option": "police_talk_down",
+    "outcome": "crit_success",
+    "text": "Well, I'll be. You're right as rain. Off you go.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_success.010",
+    "option": "police_talk_down",
+    "outcome": "crit_success",
+    "text": "You've a silver tongue, friend. I'll call it a misunderstanding.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_success.011",
+    "option": "police_talk_down",
+    "outcome": "crit_success",
+    "text": "Reckon I owe you a sorry. Go on home, now.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.crit_success.012",
+    "option": "police_talk_down",
+    "outcome": "crit_success",
+    "text": "Shucks, I misjudged you. Your name's clear with me.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm",
+      "grateful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.refuse.001",
+    "option": "police_talk_down",
+    "outcome": "refuse",
+    "text": "Save the speech. You're still coming with me.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.refuse.002",
+    "option": "police_talk_down",
+    "outcome": "refuse",
+    "text": "Nice words. They don't change what I saw.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.refuse.003",
+    "option": "police_talk_down",
+    "outcome": "refuse",
+    "text": "I've heard every excuse there is. Hands up.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.refuse.004",
+    "option": "police_talk_down",
+    "outcome": "refuse",
+    "text": "Talking won't fix this. Turn around, please.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.refuse.005",
+    "option": "police_talk_down",
+    "outcome": "refuse",
+    "text": "Nah, smooth talk don't work on me, buddy.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.refuse.006",
+    "option": "police_talk_down",
+    "outcome": "refuse",
+    "text": "Cut the chatter. You can tell it to the judge.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.refuse.007",
+    "option": "police_talk_down",
+    "outcome": "refuse",
+    "text": "You done? Good. Now face the wall.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.refuse.008",
+    "option": "police_talk_down",
+    "outcome": "refuse",
+    "text": "Sounds pretty, still a no. Keep those hands up.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.refuse.009",
+    "option": "police_talk_down",
+    "outcome": "refuse",
+    "text": "Nice try, but I wasn't born yesterday, friend.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.refuse.010",
+    "option": "police_talk_down",
+    "outcome": "refuse",
+    "text": "Pretty words, but they won't butter my bread.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.refuse.011",
+    "option": "police_talk_down",
+    "outcome": "refuse",
+    "text": "Mister, you could talk the bark off a tree. Still no.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "wry",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.refuse.012",
+    "option": "police_talk_down",
+    "outcome": "refuse",
+    "text": "Hush now. Talking ain't gonna change my mind.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.scared.001",
+    "option": "police_talk_down",
+    "outcome": "scared",
+    "text": "Okay, okay. Just stay back while we talk, please.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.scared.002",
+    "option": "police_talk_down",
+    "outcome": "scared",
+    "text": "Fine, we talk. But I'm keeping my hand on my holster.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.scared.003",
+    "option": "police_talk_down",
+    "outcome": "scared",
+    "text": "Just talk slower. My nerves are shot.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful",
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.scared.004",
+    "option": "police_talk_down",
+    "outcome": "scared",
+    "text": "Please, keep your voice down. They'll hear us.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.scared.005",
+    "option": "police_talk_down",
+    "outcome": "scared",
+    "text": "Yeah, yeah, I'm listening. Just don't come closer.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.scared.006",
+    "option": "police_talk_down",
+    "outcome": "scared",
+    "text": "Man, I'm too spooked for this. Talk from over there.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.scared.007",
+    "option": "police_talk_down",
+    "outcome": "scared",
+    "text": "You win. Just keep those hands where I see them.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.scared.008",
+    "option": "police_talk_down",
+    "outcome": "scared",
+    "text": "Easy, I hear you. Nobody needs to do anything crazy.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.scared.009",
+    "option": "police_talk_down",
+    "outcome": "scared",
+    "text": "Lord, alright. You talk, I'll listen, just stay put.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.scared.010",
+    "option": "police_talk_down",
+    "outcome": "scared",
+    "text": "Gracious, I'm jumpy as a cat. Go on, say your piece.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.scared.011",
+    "option": "police_talk_down",
+    "outcome": "scared",
+    "text": "Ease up, friend, I'm scared enough already.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
+    "id": "dlg.police_talk_down.scared.012",
+    "option": "police_talk_down",
+    "outcome": "scared",
+    "text": "Mercy, my heart's pounding. Speak gentle, please.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1
+  },
+  {
     "id": "dlg.recruit.accept.001",
     "option": "recruit",
     "outcome": "accept",
@@ -8519,6 +14604,319 @@
     "minTrust": null,
     "maxTrust": null,
     "weight": 1
+  },
+  {
+    "id": "dlg.recruit.refuse.031",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "I serve the Command, not some survivor squad.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.032",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "Government officers are not for hire. Find someone else.",
+    "traitsAny": [],
+    "voice": "formal",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.033",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "My orders come from the General. Not you.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.034",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "Join a squad of scavengers? Not a chance.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.035",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "I swore an oath to the Command. That stands.",
+    "traitsAny": [],
+    "voice": "formal",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.036",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "Recruit a government officer? You've got nerve, civilian.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "wry",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "government"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.037",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "Join you? The crew pays better and hits harder.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "wry",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.038",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "Leave the gang? They'd hunt me down by morning.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "fearful",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.039",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "I ride with raiders. Your squad's too soft.",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.040",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "My boss would kill us both. Pass.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "fearful"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.041",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "Bandits don't switch sides for a smile.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "cold",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.042",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "Nah. Road's mine, loot's mine. Why share?",
+    "traitsAny": [],
+    "voice": "street",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "bandit.raiders"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.043",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "Ironhaven is home. I'm not leaving it.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "warm",
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.044",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "My stall feeds my family. Can't walk away.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.045",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "The guard captain would never release me.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "tired"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.046",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "We keep this town standing. Find another.",
+    "traitsAny": [],
+    "voice": "plain",
+    "tone": [
+      "cold"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.047",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "Folks here count on me. Sorry, friend.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "warm"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
+  },
+  {
+    "id": "dlg.recruit.refuse.048",
+    "option": "recruit",
+    "outcome": "refuse",
+    "text": "I've a trade to run. No squads for me.",
+    "traitsAny": [],
+    "voice": "folksy",
+    "tone": [
+      "tired",
+      "wry"
+    ],
+    "minTrust": null,
+    "maxTrust": null,
+    "weight": 1,
+    "factionsAny": [
+      "settlement.ironhaven"
+    ]
   },
   {
     "id": "dlg.recruit.scared.001",

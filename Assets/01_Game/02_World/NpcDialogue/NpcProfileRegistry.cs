@@ -149,7 +149,9 @@ namespace Zombera.Social
 
             _lastSeedInputs = inputs;
             _lastBuiltFromSeed = true;
-            return NpcProfileGenerator.Generate(inputs, _names);
+            var profile = NpcProfileGenerator.Generate(inputs, _names);
+        NpcFactionIdentity.StampGeneratedSurvivor(profile);
+        return profile;
         }
 
         private ulong SeedFor(in NpcKey key)

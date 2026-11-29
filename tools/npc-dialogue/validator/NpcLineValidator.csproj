@@ -26,14 +26,22 @@
     LangVersion 9.0 also proof-compiles the core for Unity.
   -->
   <ItemGroup>
-    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Social\**\*.cs">
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Sim\Social\**\*.cs">
       <Link>Linked\Social\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Factions\**\*.cs">
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Sim\Factions\**\*.cs">
       <Link>Linked\Factions\%(RecursiveDir)%(Filename)%(Extension)</Link>
     </Compile>
-    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Core\Population\**\*.cs">
+    <Compile Include="..\..\..\Assets\01_Game\01_Core\Factions\FactionIds.cs">
+      <Link>Linked\Factions\FactionIds.cs</Link>
+    </Compile>
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Sim\Population\**\*.cs">
       <Link>Linked\Population\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+    <!-- Population's own Unity-free dependencies; the house-key migration needs the house store, so it stays out. -->
+    <Compile Remove="..\..\..\Assets\01_Game\00_Framework\Sim\Population\HomeKeyMigrationRules.cs" />
+    <Compile Include="..\..\..\Assets\01_Game\00_Framework\Sim\Core\GameState.cs;..\..\..\Assets\01_Game\00_Framework\Sim\Core\SimMath.cs;..\..\..\Assets\01_Game\00_Framework\Sim\Core\SimVec.cs;..\..\..\Assets\01_Game\00_Framework\Sim\Core\PersonSeed.cs;..\..\..\Assets\01_Game\00_Framework\Sim\Outbreak\*.cs">
+      <Link>Linked\SimCore\%(Filename)%(Extension)</Link>
     </Compile>
   </ItemGroup>
 

@@ -104,7 +104,7 @@ Distances are metres from the site centre. "City edge" is the city site's footpr
 | Biomes | Plains, Scrubland | Plains, Scrubland, Forest | Plains, Scrubland | Plains, Scrubland, Hills | Hills, Mountains, Forest |
 | Max slope | 6° | 8° | 5° | 6° | 12° |
 | Distance to nearest road | 40-150; the gate faces the road | 20-80, at a highway | 50-250, on a highway | 50-250 | 400-1,500 |
-| Distance to a city | ≥ 1,200 from any edge; ≥ 2,500 from the metropolis | ≥ 1,000 | 1,500-3,000 from the **metropolis** edge (the cordon) | 1,000-2,500 from another city's edge | ≥ 3,000 from any city |
+| Distance to a city | ≥ 1,200 from any edge; ≥ 2,500 from the metropolis | ≥ 1,000 | 1,500-3,000 from the **metropolis** edge (the cordon) | 1,000-2,500 from another city's edge | ≥ 3,000 from the metropolis edge (Director default 2026-11-29; footprint clearance from every city) |
 | Water | 60-600 to fresh water | ≥ 30 | ≥ 30 | ≥ 30 | ≥ 30 |
 | Spacing | ≥ 2,000 to any bandit site | ≥ 2,500 between posts; ≥ 2,000 to any bandit site | ≥ 3,000 to any bandit site and to Ironhaven | ≥ 3,000 between Government sites | ≥ 3,000 to every other faction site |
 
@@ -120,7 +120,8 @@ Distances are metres from the site centre. "City edge" is the city site's footpr
 2. **Search:** 64 seeded candidates per site, inside the kind's percentile window, scored by how well each sits inside its ranges. Deterministic for a given seed and profile version.
 3. **Fallbacks:**
    - A gang, crew, base or post with no valid spot is dropped. The stage logs that once, and the count shrinks.
-   - A headquarters (stronghold, Ironhaven, Army HQ) relaxes once: slope +4°, city distance −25%, and the percentile window widened by 10 points.
+   - A headquarters (stronghold, Ironhaven, Army HQ) relaxes once: slope +4°, city distance −25%, the fresh-water maximum doubled, and the percentile window widened by 10 points.
+   - A ranked headquarters (the stronghold) that still fails takes the farthest valid spot under the relaxed rule, as on Small: window and start minimum dropped, record flagged `Farthest` (Director default 2026-11-29, real Large seed 2: the farthest valid spots sit at p61-63).
    - If a headquarters still fails, the stage throws a `WorldBuildStageException`. A faction with no headquarters has nowhere for its top leader.
 4. **Terrain and props:** each footprint is flattened the way lot terrain is, with a 6 m skirt. Site props come from existing kits: fence and wall kits, cabins and shacks, tents, crates and barrels. Army sites use fences and the vehicle props already in the project. A kitbash list is a phase-3 task.
 5. **Content grouping:** props and slot anchors are tile content, grouped by `GroupContentByWorldTile`, so a site activates with its tile.

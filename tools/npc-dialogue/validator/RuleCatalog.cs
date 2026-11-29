@@ -47,6 +47,7 @@ namespace NpcDialogue.Validator
         public const string R12 = "R12";
         public const string R13 = "R13";
         public const string R14 = "R14";
+        public const string R15 = "R15";
 
         public static readonly RuleInfo[] All =
         {
@@ -63,7 +64,8 @@ namespace NpcDialogue.Validator
             new RuleInfo(R11, Severities.Error, "Seduce tone", "seduce tones subset of {flirty,warm,wry,cold,tired}"),
             new RuleInfo(R12, Severities.Error, "Trust window", "minTrust <= maxTrust when both set; both in -100..100"),
             new RuleInfo(R13, Severities.Warning, "Coverage", "cell/voice coverage; a cell with < 12 lines escalates to ERROR"),
-            new RuleInfo(R14, Severities.Warning, "Token share", "at least 20% of corpus lines use a token")
+            new RuleInfo(R14, Severities.Warning, "Token share", "at least 20% of corpus lines use a token"),
+            new RuleInfo(R15, Severities.Error, "Branch refs", "every cell the conversation code can request has at least one line")
         };
 
         public static RuleInfo Get(string id)

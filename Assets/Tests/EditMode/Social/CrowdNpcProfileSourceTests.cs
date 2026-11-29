@@ -1,5 +1,6 @@
 // Decision 5: a population person maps to the profile fields; a failed lookup and a c: key stay civilian.
 using NUnit.Framework;
+using Zombera.Factions;
 using Zombera.Social;
 
 namespace Zombera.Tests.Social
@@ -49,6 +50,8 @@ namespace Zombera.Tests.Social
             Assert.AreEqual("Deadspring", profile.HomePlace);
             Assert.AreEqual(85, profile.Wealth, "HouseholdWealth.Wealthy maps to the top profile band");
             Assert.AreEqual("police", profile.Occupation);
+            Assert.AreEqual("government", profile.FactionId, "police are government, not survivors");
+            Assert.AreEqual(FactionTierIds.PoliceOfficer, profile.BaseTierId);
             Assert.IsFalse(string.IsNullOrEmpty(profile.FirstName));
             Assert.IsFalse(string.IsNullOrEmpty(profile.LastName));
         }
@@ -63,6 +66,8 @@ namespace Zombera.Tests.Social
             Assert.IsTrue(source.TryGetProfile(key, out var profile));
             Assert.AreNotEqual("police", profile.Occupation);
             Assert.AreEqual(35, profile.Wealth);
+            Assert.AreEqual("survivor.neutral", profile.FactionId);
+            Assert.AreEqual(FactionTierIds.SurvivorGroup, profile.BaseTierId);
             Assert.AreEqual(NpcSeedSource.Population, profile.SeedSource);
         }
 
@@ -92,6 +97,8 @@ namespace Zombera.Tests.Social
             Assert.AreEqual("civilians", profile.Faction);
             Assert.AreEqual(CrowdNpcProfileSource.NeutralHome, profile.HomePlace);
             Assert.AreEqual(key, profile.Key);
+            Assert.AreEqual("survivor.neutral", profile.FactionId);
+            Assert.AreEqual(FactionTierIds.SurvivorGroup, profile.BaseTierId);
         }
 
         [Test]

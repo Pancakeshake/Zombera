@@ -28,18 +28,16 @@
     <!-- Wanted save + pure rules -->
     <Compile Include="$(AssetsDir)01_Game\01_Core\Wanted\WantedSaveData.cs" Link="Linked\WantedSaveData.cs" />
     <Compile Include="$(AssetsDir)01_Game\01_Core\Wanted\WantedStars.cs" Link="Linked\WantedStars.cs" />
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\EncounterStartDistanceRule.cs" Link="Linked\EncounterStartDistanceRule.cs" />
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\WantedInternalTypes.cs" Link="Linked\WantedInternalTypes.cs" />
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\WantedSnapshot.cs" Link="Linked\WantedSnapshot.cs" />
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\WantedTuning.cs" Link="Linked\WantedTuning.cs" />
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\WantedStatus.cs" Link="Linked\WantedStatus.cs" />
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\WantedPhase.cs" Link="Linked\WantedPhase.cs" />
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\CrimeKind.cs" Link="Linked\CrimeKind.cs" />
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\PolicePresenceModel.cs" Link="Linked\PolicePresenceModel.cs" />
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\WitnessReportPolicy.cs" Link="Linked\WitnessReportPolicy.cs" />
-    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\PoliceStopModel.cs" Link="Linked\PoliceStopModel.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Wanted\*.cs" Exclude="$(AssetsDir)01_Game\00_Framework\Core\Wanted\AttackPermission.cs" LinkBase="Linked\WantedCore" />
+    <Compile Include="$(AssetsDir)01_Game\01_Core\Wanted\GovernmentEscalationRule.cs" Link="Linked\GovernmentEscalationRule.cs" />
+    <Compile Include="$(AssetsDir)Tests\EditMode\Wanted\WantedTestKit.cs" Link="Linked\WantedTestKit.cs" />
 
     <!-- Save DTO round trips -->
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Needs\BodySaveData.cs" Link="Linked\BodySaveData.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Needs\BodyState.cs" Link="Linked\BodyState.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Core\Needs\BodyTuning.cs" Link="Linked\BodyTuning.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Sim\Social\SocialJson.cs" Link="Linked\SocialJson.cs" />
+    <Compile Include="$(AssetsDir)01_Game\00_Framework\Sim\Social\SocialJson.Reader.cs" Link="Linked\SocialJson.Reader.cs" />
     <Compile Include="$(AssetsDir)01_Game\01_Core\Systems\SaveData\HouseOwnershipSaveData.cs" Link="Linked\HouseOwnershipSaveData.cs" />
     <Compile Include="$(AssetsDir)01_Game\01_Core\Systems\SaveData\CraftingSaveData.cs" Link="Linked\CraftingSaveData.cs" />
     <Compile Include="$(AssetsDir)01_Game\01_Core\Systems\SaveData\FactionSystemSaveData.cs" Link="Linked\FactionSystemSaveData.cs" />
