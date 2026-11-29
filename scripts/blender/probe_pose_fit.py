@@ -35,6 +35,7 @@ POSES = ("apose", "arms_up", "squat", "twist")
 INSIDE_TOL = 0.002      # 2 mm: below this a vertex is touching, not through
 FACE_SAMPLES = ((1 / 3, 1 / 3), (.6, .2), (.2, .6), (.2, .2), (.5, .5), (0, .5), (.5, 0))  # (u, v), w = 1-u-v
 CLEARANCE = 0.004
+UV_MIN_COVERAGE = 0.95  # A16: below this share of <g>_M corners on <g>'s UV layout, the UV carry is no map
 # A14: the game hides body faces under a garment (catalog hideBodyZones -> _BodyHideMask), so the sheet does too.
 CATALOG = r"A:\Zombera\Assets\02_Shared\Models\ModularCharacters\Garments\catalog_manifest.json"
 LIMB_ZONES = (("Hands", ("LeftHand", "RightHand")), ("Forearms", ("LeftForeArm", "RightForeArm")),
@@ -279,6 +280,8 @@ def self_check():
     assert parse_zones("Back, UpperArms, Forearms") == {"UpperArms", "Forearms"}
     assert parse_zones("FullPants") == {"Thighs", "Calves"} and parse_zones("Hands") == {"Hands"}
     assert parse_zones("None") == set() and parse_zones("Torso") == set()
+    import uv_carry
+    uv_carry.self_check()
     print("SELF_CHECK ok=True", flush=True)
     return 0
 
@@ -639,6 +642,32 @@ def push_out(tree, coords, clearance):
     return out, moved
 
 
+def uv_fitted_copy(obj, qr, ref, rig, name, tree, qr_co, ref_co):
+    """A16: <g> and <g>_M share no polygon order. The qr row is <g>_M itself (what the carry gives on a
+    shared topology); a candidate rides the shared UVMap onto <g>_M (uv_carry)."""
+    if obj is qr:
+        log("UV_MAP %s -> %s: no polygon map, qr row is the shipped mesh" % (qr.name, ref.name))
+        return skinned_copy(ref, ref_co, ref, rig, name), {"candidate_frame": "shipped_M"}
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import uv_carry
+    mapped = uv_carry.carry(world_coords(obj), qr, qr_co, ref, ref_co, [tuple(e.vertices) for e in obj.data.edges])
+    if mapped is None:
+        raise SystemExit("%s and %s share neither polygons nor a UVMap: no map" % (qr.name, ref.name))
+    coords, offsets, info = mapped
+    if info["uv_coverage"] < UV_MIN_COVERAGE:
+        raise SystemExit("%s has its own UV layout (%.1f%% of its corners lie on %s's): no map" % (
+            ref.name, 100 * info["uv_coverage"], qr.name))
+    median, p95 = float(np.median(offsets)) * 1000, float(np.percentile(offsets, 95)) * 1000
+    log("UV_MAP %s -> %s %s FRAME_CHECK median=%.2fmm p95=%.2fmm" % (obj.name, ref.name, info, median, p95))
+    if median > 10.0:
+        raise SystemExit("%s is not in the QR frame (median %.1f mm off its surface)" % (obj.name, median))
+    pushed = 0
+    if tree is not None:
+        coords, pushed = push_out(tree, coords, CLEARANCE)
+    info.update(clearance_pushed=pushed, frame_check_median_mm=round(median, 2), frame_check_p95_mm=round(p95, 2))
+    return skinned_copy(obj, coords, ref, rig, name), info
+
+
 def fitted_copy(obj, qr, ref, rig, name, tree=None, smooth_k=0, shipped=False):
     """Carry obj from the QR frame onto the fit (<garment>_M) and skin it with the authored weights."""
     if shipped:  # A12: candidate already built in the _M frame (glove_shell_source); no carry
@@ -648,11 +677,12 @@ def fitted_copy(obj, qr, ref, rig, name, tree=None, smooth_k=0, shipped=False):
             info["clearance_pushed"] = pushed
         return skinned_copy(obj, coords, ref, rig, name), info
     qr_co, ref_co = world_coords(qr), world_coords(ref)
-    if len(qr_co) != len(ref_co):
-        raise SystemExit("%s has %d verts, %s has %d: no shared topology" % (qr.name, len(qr_co), ref.name, len(ref_co)))
-    perm = topology_map([tuple(p.vertices) for p in qr.data.polygons], [tuple(p.vertices) for p in ref.data.polygons], len(ref_co))
+    perm = None
+    if len(qr_co) == len(ref_co):
+        perm = topology_map([tuple(p.vertices) for p in qr.data.polygons],
+                            [tuple(p.vertices) for p in ref.data.polygons], len(ref_co))
     if perm is None:
-        raise SystemExit("%s and %s do not list the same polygons in order: no index map" % (qr.name, ref.name))
+        return uv_fitted_copy(obj, qr, ref, rig, name, tree, qr_co, ref_co)
     reordered = int((perm != np.arange(len(perm))).sum())
     log("ORDER_CHECK %s -> %s reordered verts=%d" % (qr.name, ref.name, reordered))
     ref_co = ref_co[perm]  # the carry below rides QR triangles by index, so put _M in QR vertex order

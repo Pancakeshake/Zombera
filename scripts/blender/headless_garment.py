@@ -6,7 +6,7 @@
     python scripts/blender/headless_garment.py --self-check
 
 run_clothes_source_remesh.ps1 -Engine headless (the default since A13) calls this in place of Quad Remesher.
-Exit 3 means the garment's class has no headless preset (jackets, helmets, armour, backpack), and the caller
+Exit 3 means the garment's class has no headless preset (jackets; A16 added helmets, armour and backpack), and the caller
 falls back to QR. The output holds <g> (the retopo) and <g>_source (the extraction), which is what stage 2 bakes.
 
 The presets are the A10-A12 class winners (artifacts/asset-factory/state.json, A12 10/10 passed):
@@ -23,6 +23,14 @@ sys.path.insert(0, os.path.join(HERE, "..", "complete-asset"))
 from items import CATEGORIES, ITEMS  # noqa: E402
 
 SMOOTH = ["--backend", "smooth"]
+DECIMATE = ["--backend", "decimate"]
+# A16 Director default: smooth beat decimate on the paired critic median (Swat Helmet 87/83, Fire_Man_Helmet
+# 84/79, Backpack 79/74); the armour ties (81/81) but only decimate passes the rate gate.
+HELMET_RETOPO = SMOOTH
+BACKPACK_RETOPO = SMOOTH
+# A16: Police_Helmet's face bars and rivets (parts under 40 verts) retopo into shards across the eyes;
+# the shipped QR mesh keeps only the larger pieces, so drop them first as the boots preset does
+DROP_SMALL_PARTS = ("fair", ["--levels", "0", "--rim-iters", "0", "--smooth-iters", "0", "--min-part-verts", "40"])
 SHIRT_FIT = ("--fit-iters 8 --fit-damping 0.1 --fit-max-push 0.03 --weight-smooth 6 --body-weights 0.6 "
              "--smooth-corrective arms_up --cuff-hug 3 --cuff-hug-clearance 0.010")
 FOOT_HAND = "--fit-iters 8 --fit-damping 0.3 --fit-max-push 0.015 --joint-max-push 0.03 --weight-smooth 12"
@@ -55,12 +63,20 @@ PRESETS = {
         "steps": [("shell", []), ("retopo", SMOOTH + ["--quads", "500"])],
         "fit": FOOT_HAND + " --joint-bones LeftHand,RightHand",
     },
+    # A16: rigid gear. Decimate keeps the authored source's own vertices; the rate gate passed both it and smooth
+    # retopo on helmets and the backpack, and only decimate on the armour (with the squat corrective).
+    "helmet": {"steps": [("retopo", HELMET_RETOPO + ["--quads", "500"])], "fit": FOOT_HAND},
+    "armour": {"steps": [("retopo", DECIMATE + ["--quads", "1500"])],
+               "fit": "--fit-iters 8 --fit-damping 0.1 --fit-max-push 0.03 --weight-smooth 6 --body-weights 0.6"
+                      " --smooth-corrective arms_up --corrective squat --corrective-max-push 0.06"},
+    "backpack": {"steps": [("retopo", BACKPACK_RETOPO + ["--quads", "1500"])], "fit": FOOT_HAND},
     "cap": {
         "steps": [("cap", []), ("retopo", SMOOTH + ["--quads", "500"])],
         "fit": "--fit-iters 8 --fit-damping 0.1 --carry-smooth 16",
     },
 }
-CLASS_OF_CATEGORY = {"shirts": "shirt", "pants": "pants", "shorts": "pants", "shoes": "boots", "gloves": "gloves"}
+CLASS_OF_CATEGORY = {"shirts": "shirt", "pants": "pants", "shorts": "pants", "shoes": "boots", "gloves": "gloves",
+                     "hats/helmets": "helmet", "armour": "armour", "backpack": "backpack"}
 # Per-garment probe extras on top of the class flags (A11/A12 winners).
 FIT_EXTRA = {
     "Singlet_Shirt": "--body female --corrective squat --side-lateral 0.08 --side-weights 0.25",
@@ -69,7 +85,10 @@ FIT_EXTRA = {
 }
 # Per-garment steps in place of the class steps. A15: hat_rebuild models a baseball bill, so a peaked
 # cap's visor came out as wings; Police_Hat's source is already clean quads, so retopo it directly.
-STEPS_EXTRA = {"Police_Hat": [("retopo", SMOOTH + ["--quads", "500"])]}
+STEPS_EXTRA = {"Police_Hat": [("retopo", SMOOTH + ["--quads", "500"])],
+               # A16: the two full-face helmets keep their 1000-quad budget (Swat Helmet is a 500-quad shell)
+               "Fire_Man_Helmet": [("retopo", HELMET_RETOPO + ["--quads", "1000"])],  # the drop cut its cheek strap (A16 c2)
+               "Police_Helmet": [DROP_SMALL_PARTS, ("retopo", HELMET_RETOPO + ["--quads", "1000"])]}
 SCRIPTS = {"retopo": "retopo_headless.py", "fair": "source_fair.py", "cap": "hat_rebuild.py",
            "shell": "glove_shell_source.py", "attach": "attach_bake_source.py"}
 
@@ -141,7 +160,8 @@ def run(opts):
 def self_check():
     expect = {"White_Shirt": "shirt", "Singlet_Shirt": "shirt", "Camo_Pants": "pants", "Gym_Shorts": "pants",
               "Camo_boots": "boots", "Red_Joggers": "boots", "Rubber_Gloves": "gloves", "Camo_Hat": "cap",
-              "Police_Hat": "cap", "Swat Helmet": None, "Denim_Jacket": None, "Backpack": None}
+              "Police_Hat": "cap", "Swat Helmet": "helmet", "Denim_Jacket": None, "Backpack": "backpack",
+              "Swat Armour": "armour", "Police_Helmet": "helmet"}
     got = {g: garment_class(g) for g in expect}
     assert got == expect, got
     assert "--side-weights 0.25" in fit_args("Singlet_Shirt") and "--cuff-hug 3" in fit_args("Singlet_Shirt")
