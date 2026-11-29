@@ -47,14 +47,15 @@ namespace Zombera.Editor.PlayTest
         }
 
         /// <summary>Arms one marker-gated play-test run with an N-zombie horde. Returns the harness reply.</summary>
-        public static string Arm(int count, string label, int settleSeconds, bool perfTrace)
+        /// <param name="minSecondsAfterJoin">Settle also waits this long after join, so world-spawn finalization stays out of the window.</param>
+        public static string Arm(int count, string label, int settleSeconds, bool perfTrace, int minSecondsAfterJoin = 1)
         {
             if (count <= 0) return "REFUSED: horde count must be positive.";
 
             SessionState.SetInt(CountKey, count);
             EditorApplication.update -= OnEditorUpdate;
             EditorApplication.update += OnEditorUpdate;
-            var reply = PlayTestHarness.ArmAfterLogMarker(label, settleSeconds, perfTrace, ReadyMarker, 1, MarkerTimeoutSeconds);
+            var reply = PlayTestHarness.ArmAfterLogMarker(label, settleSeconds, perfTrace, ReadyMarker, minSecondsAfterJoin, MarkerTimeoutSeconds);
             if (reply.StartsWith("REFUSED")) Disarm();
             return reply + " horde=" + count;
         }
@@ -64,6 +65,10 @@ namespace Zombera.Editor.PlayTest
         {
             SessionState.EraseInt(CountKey);
             EditorApplication.update -= OnEditorUpdate;
+            // Enter Play Mode Options skip the domain reload, so statics survive into the next run.
+            _ready = false;
+            _joinedAt = -1.0;
+            _stalledBatches = 0;
             return "disarmed: horde key cleared (not saved)";
         }
 
