@@ -492,8 +492,11 @@ def main():
     print("TARGET %r bounds size=%s" % (target.name, tuple(round(v, 4) for v in size_t)))
     print("SOURCE %r bounds size=%s" % (source.name, tuple(round(v, 4) for v in size_s)))
     print("CENTRE_DELTA %s  (must be ~0 for a bake to line up)" % (tuple(round(v, 4) for v in delta),))
-    if delta.length > max(size_t) * 0.02:
+    # With --fit-tolerance the surface median below is the alignment gate: a reshaped glove shell's bbox centre moves
+    # with its finger pose (Surgical_Gloves 31.8 mm) while a wrong frame still fails the median by tens of cm.
+    if FIT_TOLERANCE is None and delta.length > max(size_t) * 0.02:
         raise SystemExit("meshes are not co-located (delta %.4f); bake would be misaligned" % delta.length)
+    cage = max(size_t) * 0.02
     if FIT_TOLERANCE is None:
         if abs(size_t.z - size_s.z) > max(size_t.z, size_s.z) * 0.05:
             raise SystemExit("mesh sizes differ by >5%% on Z (%.4f vs %.4f); bake would be stretched"
@@ -505,6 +508,10 @@ def main():
         if med > FIT_TOLERANCE:
             raise SystemExit("surface fit median %.5f m exceeds --fit-tolerance %.5f m; they are not "
                              "the same shape" % (med, FIT_TOLERANCE))
+        # A reshaped target (straight glove fingers past the source's curled ones) needs rays that start beyond the
+        # farthest gap, or those texels bake black.
+        cage = max(cage, p99 * 1.1)
+        print("CAGE extrusion=%.4f" % cage)
 
     # ---- OPT-IN MATERIAL-ID-ONLY RUN. No beauty channel, no unwrap, no blend write.
     if MATID_ONLY:
@@ -574,6 +581,9 @@ def main():
     scene.render.bake.use_clear = True
 
     source.hide_render = False
+    # A source extracted from build383 fitted.blend keeps hide_viewport=True, and Cycles then bakes nothing:
+    # "No valid selected objects" on every channel.
+    source.hide_viewport = False
     for slot in source.data.materials:
         pass
 
@@ -658,7 +668,9 @@ def main():
                       % (label, socket_name, sock.default_value))
                 continue
 
-        img = bpy.data.images.new("bake_%s" % label, width=RES, height=RES, alpha=False)
+        # A reshaped target (--fit-tolerance) can have texels no ray reaches: with alpha they stay transparent, so
+        # pad_baked_textures.py fills them from the nearest baked colour instead of keeping them black.
+        img = bpy.data.images.new("bake_%s" % label, width=RES, height=RES, alpha=FIT_TOLERANCE is not None)
         img.colorspace_settings.name = colorspace
 
         # A dedicated material slot holds the target image, and every material used during the bake must
@@ -812,7 +824,7 @@ def main():
             bpy.ops.object.bake(
                 type=bake_type,
                 use_selected_to_active=True,
-                cage_extrusion=max(size_t) * 0.02,
+                cage_extrusion=cage,
                 use_clear=True,
                 margin=MARGIN,
                 # Albedo only: without these two the DIFFUSE bake would include shading, baking the
@@ -906,6 +918,10 @@ def main():
         if label not in baked:
             continue
         tex = nodes.new("ShaderNodeTexImage")
+        # A source image with the output's name (Denim_Shorts_basecolor_2048.png) would turn this one into ".png.002".
+        clash = bpy.data.images.get(os.path.basename(baked[label]))
+        if clash is not None:
+            clash.name = "src_" + clash.name
         tex.image = bpy.data.images.load(baked[label])
         tex.image.colorspace_settings.name = colorspace
         tex.location = (-700, 300 - 300 * len([k for k in baked if k <= label]))

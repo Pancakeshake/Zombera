@@ -1,7 +1,16 @@
 ---
 name: blender-unattended-remesh
-description: Run Quad Remesher stage 1 on a garment from an agent or DeepSeek with no one at the keyboard, into an isolated output root, and verify the quad count. Use when a garment needs retopology and the GUI-only engine has to be driven from a script.
+description: Run garment stage 1 (headless class presets by default, Quad Remesher as the last resort) from an agent or DeepSeek with no one at the keyboard, into an isolated output root, and verify the quad count. Use when a garment needs retopology from a script.
 ---
+
+## Default since A13: headless, QR is the last resort
+
+`run_clothes_source_remesh.ps1` defaults to `-Engine headless`. It runs `scripts/blender/headless_garment.py`, which
+picks the A12 class preset: shirts cs10, pants and shorts kr20f6, shoes and boots hs12, caps hb1, and gloves gs500
+(a shell built from the body's hand, baked from the fitted `<g>_M` glove, so no QR mesh is used). The same command
+below runs it, with no GUI window. Garments with no preset (helmets, armour, backpack) fall back to Quad Remesher.
+TODO: move those classes to headless. Jackets stay hand-edited. Pass `-Engine qr` to run Quad Remesher on purpose;
+the rest of this file covers that path.
 
 # Unattended Quad Remesher (stage 1)
 

@@ -1089,6 +1089,22 @@ def check_pair_split():
           "Surgical_Gloves, Brown_Leather_Gloves = x; every other row False")
 
 
+def check_headless_stage1():
+    """A9: stage 1 defaults to retopo_headless.py; Quad Remesher stays one flag away."""
+    import pipeline
+    opts = pipeline.parse_args(["--items", "White_Shirt", "--race", "male"])
+    check("stage 1 defaults to the headless retopo", opts.remesh_engine == "headless", opts.remesh_engine)
+    qr = pipeline.parse_args(["--items", "White_Shirt", "--race", "male", "--remesh-engine", "qr"])
+    check("Quad Remesher is still reachable with --remesh-engine qr", qr.remesh_engine == "qr")
+    with open(pipeline.SOURCE_REMESH, encoding="utf-8") as handle:
+        driver = handle.read()
+    check("the remesh driver accepts -Engine headless", '"headless")]' in driver and "retopo_headless.py" in driver)
+    ok, detail = gates.gate_retopo("[retopo] DONE phase=done ok=True backend=decimate reason=-\n")
+    check("gate 2 passes retopo_headless's stage-1 line", ok, detail)
+    ok, detail = gates.gate_retopo("[retopo] DONE phase=done ok=False backend=decimate reason=quads 1700 band\n")
+    check("gate 2 refuses a headless result outside its quad band", not ok, detail)
+
+
 def check_jacket_sleeve():
     """The jacket selector stops at the armhole, the reach-guarded radius stop still fires, and the rotation.
 
@@ -3965,6 +3981,8 @@ def main():
     check_pair_split()
     print("\n-- the bounded jacket sleeve")
     check_jacket_sleeve()
+    print("\n-- the headless stage-1 default (A9)")
+    check_headless_stage1()
     print("\n-- the data-driven sleeve ring rule")
     check_sleeve_ring()
     print("\n-- the per-row switch rules")

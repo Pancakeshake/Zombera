@@ -82,11 +82,14 @@ param(
     #                  Brown_Cowboy_Boots (30.6%, but the refill smeared a pale patch and was rejected).
     [string]$StripFins = "",
     [string]$BasecolorGuard = "",
-    # STAGE 1 ENGINE. `qr` is the existing Quad Remesher path, unchanged, and stays the default. `quadriflow`
+    # STAGE 1 ENGINE. `qr` is the existing Quad Remesher path, unchanged, and the fallback. `quadriflow`
     # runs Blender's own operator under --background (no GUI window, no Exoside engine), with the same
     # arguments and the same output layout, so stages 2/2b/verify read it unchanged.
-    [ValidateSet("qr", "quadriflow")]
-    [string]$Engine = "qr",
+    [ValidateSet("qr", "quadriflow", "headless")]
+    # A13 (Cody 2026-11-29 "Yes, make it default"): `headless` is the default. It runs the garment's class preset
+    # (scripts/blender/headless_garment.py) and falls back to `qr` for a class with no preset (jackets, helmets).
+    # Pass -Engine qr to force the old Quad Remesher route for every garment.
+    [string]$Engine = "headless",
     [string]$Blender = "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe"
 )
 
@@ -114,8 +117,9 @@ $work = Join-Path $Root "work"
 $bake = Join-Path $Root "bake-q$Quads"
 $tex = Join-Path $Root "textures-q$Quads"
 $proof = Join-Path $Root "final-proof-q$Quads"
-$scripts = "A:\Zombera\scripts\blender"
-$agent = "A:\Zombera\AgentScripts"
+# Relative to this script, so a worktree runs its own copies (on live this is still A:\Zombera).
+$scripts = Join-Path (Split-Path -Parent $PSScriptRoot) "scripts\blender"
+$agent = $PSScriptRoot
 $summary = New-Object System.Collections.Generic.List[string]
 
 foreach ($d in @($work, $bake, $tex, $proof)) {
@@ -223,7 +227,15 @@ function Invoke-Remesh($g) {
 
     # STAGE 1 ENGINE SELECTION. QR keeps the original Start-Process call byte-for-byte. QuadriFlow is Blender's
     # own operator, so it needs no GUI host: one `&` call under --background, same args, same output.
-    $remeshScript = if ($Engine -eq "quadriflow") {
+    # A13: headless runs the garment's class preset in one call; exit 3 = no preset, so this garment takes QR.
+    $engineFor = $Engine
+    if ($Engine -eq "headless") {
+        & python (Join-Path $scripts "headless_garment.py") --garment $g --input $src --output $out `
+            --work (Join-Path $work "headless-$g") --blender $Blender --fit-master $Source *> $log
+        $engineFor = if ($LASTEXITCODE -eq 3) { "qr" } else { "done" }
+        if ($engineFor -eq "qr") { Say "  [$g] no headless preset for this garment's class - QR fallback" }
+    }
+    $remeshScript = if ($engineFor -eq "quadriflow") {
         Join-Path $scripts "quadriflow_remesh_cli.py"
     } else {
         Join-Path $scripts "quad_remesh_gui_cli.py"
@@ -234,13 +246,15 @@ function Invoke-Remesh($g) {
     # garment takes the same Start-Process call, with the same arguments, as before.
     $splitList = @($SplitPairs | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } |
                    Where-Object { $_ })
-    if ($splitList -contains $g) {
+    if ($engineFor -eq "done") {
+        # headless_garment.py already wrote $out (or failed, which the check below reports)
+    } elseif ($splitList -contains $g) {
         $halfQuads = [int][math]::Round($Quads / 2.0)
         Say "      [$g] PAIR-SPLIT remesh: 2 halves at $halfQuads quads each"
         & python (Join-Path $agent "remesh_pair_halves.py") --input $src --object $g --output $out `
             --quads $Quads --blender $Blender --remesh $remeshScript `
             --temp (Join-Path $work "${g}_halves") *> $log
-    } elseif ($Engine -eq "quadriflow") {
+    } elseif ($engineFor -eq "quadriflow") {
         & $Blender --background --factory-startup --python $remeshScript -- `
             --input $src --object $g --output $out `
             --quads "$Quads" --exact --symmetry "X" --keep-source --timeout "900" @extra *> $log
@@ -280,8 +294,11 @@ function Invoke-Bake($g) {
     $guardList = @($BasecolorGuard | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     $env:QR_STRIP_FINS = if ($stripList -contains $g) { "on" } else { "off" }
     $env:QR_BASECOLOR_GUARD = if ($guardList -contains $g) { "on" } else { "off" }
+    # Headless presets reshape on purpose (straight glove fingers, rebuilt cap brim), so the box-size proxy would refuse
+    # them: measure the real surface gap instead. 20 mm median: Surgical_Gloves measured 14.3 mm, a wrong frame is 100s.
+    $fit = if ($Engine -eq "headless" -and (Test-Path (Join-Path $work "headless-$g"))) { @("--fit-tolerance", "0.020") } else { @() }
     & $Blender --background --factory-startup --python (Join-Path $scripts "qr_bake_textures.py") -- `
-        $retopo $g "${g}_source" $bake 2048 16 *> $log
+        $retopo $g "${g}_source" $bake 2048 16 @fit *> $log
 
     if (-not (Test-Path $baked)) {
         Say "  [$g] BAKE FAILED - no output"
@@ -355,6 +372,8 @@ function Invoke-Verify($g) {
 
 function Invoke-Proof($g) {
     $src = Join-Path $work "${g}_source.blend"
+    $bakeSrc = Join-Path $work "headless-$g\bake-source.blend"  # gloves bake from the fitted glove, not the extraction
+    if (Test-Path $bakeSrc) { $src = $bakeSrc }
     $padOut = Join-Path $work "${g}_${Quads}_padded.blend"
     $outDir = Join-Path $proof $g
     $log = Join-Path $work "4-render-$g.log"
@@ -374,6 +393,7 @@ function Invoke-Proof($g) {
 Say "=== clothes source remesh: quads=$Quads garments=$($Garments -join ',') ==="
 Say "    source: $Source"
 if ($Engine -eq "quadriflow") { Say "    stage 1: QuadriFlow (headless, no GUI window)" }
+if ($Engine -eq "headless") { Say "    stage 1: headless_garment.py class presets, QR for classes without one (no GUI window)" }
 
 foreach ($g in $Garments) {
     Say "--- $g"

@@ -871,11 +871,11 @@ def stage_source(run, ctx):
     note_declared_switch(run, "strip_fins", ctx.rows)
     note_declared_switch(run, "basecolor_guard", ctx.rows)
     root = os.path.join(CLOTHES, "retopo-build%d" % run.number)
-    # STAGE-1 ENGINE. `qr` is the default and adds nothing to the command line, so a default run is unchanged.
-    # QuadriFlow is passed through as -Engine and written into the build's run notes.
-    engine = [] if ctx.opts.remesh_engine == "qr" else ["-Engine", ctx.opts.remesh_engine]
+    # STAGE-1 ENGINE. `headless` (headless_garment.py class presets, QR for classes without one) is the default
+    # since A13 in both this flag and run_clothes_source_remesh.ps1, so the engine is always passed explicitly.
+    engine = ["-Engine", ctx.opts.remesh_engine]
     if engine:
-        run.note("remesh engine: %s (headless Blender quadriflow_remesh_cli.py)" % ctx.opts.remesh_engine)
+        run.note("remesh engine: %s (no GUI host)" % ctx.opts.remesh_engine)
     groups = {}
     hand = []
     reuse_raw = []
@@ -3691,8 +3691,9 @@ def parse_args(argv):
     p.add_argument("--promote-retopo", default="", metavar="ITEM",
                    help="write the NEXT absent build<N>.blend with ITEM's _retopo replaced by build --build's "
                         "raw remesh. Refuses unless that build's fit gate passed for the item")
-    p.add_argument("--remesh-engine", default="qr", choices=["qr", "quadriflow"],
-                   help="stage-1 remesh engine: 'qr' (default, unchanged) or Blender's headless QuadriFlow")
+    p.add_argument("--remesh-engine", default="headless", choices=["headless", "qr", "quadriflow"],
+                   help="stage-1 remesh engine: 'headless' (default since A13: headless_garment.py class presets, QR for classes without one), "
+                        "'qr' (Quad Remesher, GUI host) or 'quadriflow'")
     p.add_argument("--jobs", type=int, default=1, metavar="N",
                    help="overall concurrency budget (default 1 = exactly the sequential behaviour). "
                         "Each stage takes min(N, its ceiling): cut 6, method cells 6, every single-launch "

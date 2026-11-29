@@ -575,7 +575,8 @@ ITEMS = {
                           # artifacts/posedshirts/v2 (F keeps the equip fit). The posed fitter normalises
                           # its own weights, so staging copies them verbatim.
                           fit_method={"M": ("posed", "")}),
-    "Camo_Pants":    dict(slot="Legs",   conform=True, pants=True,
+    # poly_budget 1200: Cody 2026-11-29 "Try 1200 quads" (A9d); QuadriFlow at 1000 left poked knee faces in A-pose.
+    "Camo_Pants":    dict(slot="Legs",   conform=True, pants=True, poly_budget=1200,
                           trouser_cuff_anchor="ankle"),
     # A BRIMMED CAP, so `headwear_cap` - moved from the helmet placer 2026-10-24 as one of the four headwear test shapes.
     # The bill is at -Y in the source (side projection, `AgentScripts/dump_object_verts.py`). It is a CLOSED shell with

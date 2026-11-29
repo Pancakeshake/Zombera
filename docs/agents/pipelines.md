@@ -106,7 +106,10 @@ The prop recipe is unchanged until the prop chat agrees.
   - Mesh-wide `recalc_face_normals`.
   - `--workers` above 1.
   - Killing processes by name.
-- **garment** — read [garment-export-findings](garment-export-findings.md) first.
+- **garment** — read [garment-export-findings](garment-export-findings.md) first. Stage 1 retopo is headless by
+  default since A13 (`headless_garment.py` class presets: shirts, pants/shorts, shoes/boots, gloves, caps). Quad
+  Remesher is the last resort for classes with no preset (helmets, armour, backpack; TODO: move them to headless) and
+  runs only with `-Engine qr` otherwise. Jackets stay hand-edited.
   - Full 80-cell builds; target with `--items`.
   - A bare yaw. Solve the frame, det +1, orientation from the feet.
   - A posed master (`moved>1mm` must be 0).

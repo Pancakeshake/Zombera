@@ -74,7 +74,11 @@ if opts.rename_to:
     target.data.name = opts.rename_to
     print("EXTRACT renamed %r -> %r" % (old, target.name))
 
+world = target.matrix_world.copy()
 bpy.context.scene.collection.objects.link(target)
+# Keep the saved world frame: an object from an excluded collection (build383 fitted.blend "Clothes Source") carries a
+# stale location (x ~0.48 m) while its world matrix is the origin, and the first depsgraph update would move it there.
+target.matrix_world = world
 
 loc, rot, scale = target.matrix_world.decompose()
 print("EXTRACT world loc=(%.4f, %.4f, %.4f) scale=(%.4f, %.4f, %.4f)"
