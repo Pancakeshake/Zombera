@@ -29,6 +29,7 @@ namespace Zombera.Tests.Vfx
             Assert.IsNotNull(material);
             Assert.AreEqual("Shader Graphs/Decal", material.shader.name);
             Assert.IsTrue(material.shader.isSupported);
+            Assert.IsNotNull(material.GetTexture("Base_Map"), "decal atlas not bound; stamps render as solid rectangles");
         }
 
         [Test]
@@ -52,6 +53,8 @@ namespace Zombera.Tests.Vfx
 
                 Assert.AreEqual(96, projectors.Length);
                 Assert.AreEqual(96, active);
+                Assert.AreEqual(new Vector2(0.25f, 0.25f), projectors[5].uvScale);
+                Assert.AreEqual(new Vector2(0.25f, 0.25f), projectors[5].uvBias);
             }
             finally
             {

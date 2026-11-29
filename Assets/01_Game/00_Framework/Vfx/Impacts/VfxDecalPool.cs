@@ -57,6 +57,9 @@ namespace Zombera.Vfx.Runtime
             projector.material = _material;
             projector.size = new Vector3(0.25f, 0.25f, 0.5f);
             projector.fadeFactor = 1f;
+            // The material is a 4x4 atlas (DecalAtlasRecipe), so each slot shows one cell.
+            projector.uvScale = new Vector2(0.25f, 0.25f);
+            projector.uvBias = new Vector2(index % 4 * 0.25f, index / 4 % 4 * 0.25f);
             gameObject.SetActive(false);
             return projector;
         }

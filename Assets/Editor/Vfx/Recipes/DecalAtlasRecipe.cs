@@ -22,6 +22,8 @@ namespace Zombera.Vfx.Editor
                 Color.white,
                 material =>
                 {
+                    // URP's Shader Graphs/Decal names its albedo Base_Map, not _BaseMap.
+                    if (material.HasProperty("Base_Map")) material.SetTexture("Base_Map", texture);
                     if (material.HasProperty("_DecalBlend")) material.SetFloat("_DecalBlend", 1f);
                     if (material.HasProperty("_NormalBlend")) material.SetFloat("_NormalBlend", 0f);
                 });
