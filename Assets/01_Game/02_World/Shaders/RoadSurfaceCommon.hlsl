@@ -54,6 +54,27 @@ half RoadFbm(float2 p)
     return saturate(n * 1.142857); // 1 / (0.5 + 0.25 + 0.125)
 }
 
+// ── Wetness ──────────────────────────────────────────────────────────────────
+
+// 0..1 surface wetness that RippleGlobals pushes from the live rain. It stays 0 in menus, edit-mode
+// scenes and before the first push, and a wetness of 0 returns the dry road unchanged.
+float _ZomberaWetness01;
+
+/// V4 wet asphalt, ported from the V2 shader lab wet rows (accepted at 88); the lab compiles this
+/// function from this file. Water fills low spots first and each texel goes dry -> wet, the film's
+/// gloss waits for the soak, and WaterBRDF darkens once at road porosity 0.15 on the material mean
+/// smoothness 0.42 (Director default 2026-11-29). Returns x = albedo multiplier, y = smoothness,
+/// z = how far the normal flattens toward up (a thin film keeps 35% of the grain).
+float3 RoadWetness(float2 worldXZ, float wetLevel, float smoothness)
+{
+    float grain = RoadFbm(worldXZ * 6.0);
+    float wetCover = saturate((wetLevel * 1.3 - 0.15 - (0.75 * RoadFbm(worldXZ * 0.8) + 0.25 * grain)) * 16.0);
+    float gloss = wetCover * smoothstep(0.4, 1.0, wetLevel);
+    float porosity = saturate(((1.0 - 0.42) - 0.5) / 0.15);
+    float darken = lerp(1.0, lerp(1.0, 0.2, porosity), wetCover);
+    return float3(darken, lerp(smoothness, 0.92, gloss), gloss * 0.65);
+}
+
 /// 1 inside a band of half-width `halfWidth` centred on `centre`, falling off over `softness`.
 half RoadBand(float x, float centre, float halfWidth, float softness)
 {

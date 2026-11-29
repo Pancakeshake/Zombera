@@ -213,6 +213,13 @@ Shader "Zombera/RoadSurface"
             half4 RoadFragment(Varyings IN) : SV_Target
             {
                 RoadSurface s = BuildRoadSurface(IN.positionWS, IN.uv, IN.uv1);
+                if (_ZomberaWetness01 > 0.0)
+                {
+                    float3 wet = RoadWetness(IN.positionWS.xz, _ZomberaWetness01, s.smoothness);
+                    s.albedo *= wet.x;
+                    s.smoothness = wet.y;
+                    s.normalTS = normalize(lerp(s.normalTS, half3(0, 0, 1), wet.z));
+                }
 
                 float3 normalWS = normalize(IN.normalWS);
                 float3 tangentWS = normalize(IN.tangentWS.xyz);

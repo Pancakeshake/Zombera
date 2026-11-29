@@ -54,7 +54,9 @@ namespace Zombera.Vfx.Editor
             {
                 foreach (var renderer in copy.GetComponentsInChildren<ParticleSystemRenderer>(true))
                 {
-                    renderer.sharedMaterial = UrpAdditive(renderer.sharedMaterial, name);
+                    var source = renderer.sharedMaterial;
+                    renderer.sharedMaterial = UrpAdditive(source, name);
+                    if (renderer.sharedMaterial != source) TintSparks(renderer.GetComponent<ParticleSystem>());
                 }
 
                 return PrefabUtility.SaveAsPrefabAsset(copy, VfxRecipeUtility.PrefabRoot + "/WarFx" + name + ".prefab");
@@ -63,6 +65,22 @@ namespace Zombera.Vfx.Editor
             {
                 Object.DestroyImmediate(copy);
             }
+        }
+
+        // The pack's spark _TintColor is neutral grey (0.5, doubled to white) and Alpha8 carries no colour,
+        // so the sparks read as white rods (V3b critic-4). The user asked to tint them (V4); the tint rides
+        // on the copy's start colour because Additive colour mode takes rgb from the particle.
+        private static readonly Color SparkTint = new(1f, 0.68f, 0.3f, 1f);
+
+        private static void TintSparks(ParticleSystem system)
+        {
+            if (system == null) return;
+            var main = system.main;
+            var start = main.startColor;
+            // shortcut: gradient start colours collapse to start.color; the metal pack uses Color/TwoColors only.
+            main.startColor = start.mode == ParticleSystemGradientMode.TwoColors
+                ? new ParticleSystem.MinMaxGradient(start.colorMin * SparkTint, start.colorMax * SparkTint)
+                : new ParticleSystem.MinMaxGradient(start.color * SparkTint);
         }
 
         private static Material UrpAdditive(Material source, string name)

@@ -16,6 +16,8 @@ Shader "Zombera/Water/URP Water"
         [Header(Reflection)]
         _ReflectionStrength("Reflection Strength", Range(0, 1)) = 0.32
         _ReflectionRoughness("Reflection Roughness", Range(0, 1)) = 0.08
+        // Extra roughness at full rain (_ZomberaRain01 = 1): drop splashes dull the mirror.
+        _RainRoughness("Rain Roughness", Range(0, 1)) = 0.35
         _FresnelPower("Fresnel Power", Range(0.5, 8)) = 5
 
         [Header(Refraction)]
@@ -94,6 +96,7 @@ Shader "Zombera/Water/URP Water"
                 float _NormalScale;
                 float _ReflectionStrength;
                 float _ReflectionRoughness;
+                float _RainRoughness;
                 float _FresnelPower;
                 float _RefractionStrength;
                 float _FoamStrength;
@@ -277,7 +280,7 @@ Shader "Zombera/Water/URP Water"
                 // which is what keeps the surface from reading as chrome.
                 float3 skyColor = lerp(half3(0.55, 0.70, 0.88), mainLight.color, 0.35) *
                                   max(mainLight.distanceAttenuation, 0.6);
-                float reflectionMix = lerp(1.0, 0.35, saturate(_ReflectionRoughness));
+                float reflectionMix = lerp(1.0, 0.35, saturate(_ReflectionRoughness + saturate(_ZomberaRain01) * _RainRoughness));
                 float3 reflection = lerp(skyColor, skyColor * 1.2, saturate(reflectedWS.y)) * reflectionMix;
 
                 float fresnel = pow(1.0 - saturate(dot(normalWS, viewWS)), _FresnelPower);

@@ -12,7 +12,10 @@ namespace Zombera.Vfx.Runtime
         private static int _clockId;
         private static int _ripplesId;
         private static int _qualityId;
+        private static int _wetnessId;
         private static bool _idsReady;
+        private static float _wetness;
+        private static float _lastNow = -1f;
 
         /// <summary>Test/dev view of the reused upload array; Reset must leave every entry at zero.</summary>
         internal static Vector4[] DevSources
@@ -35,6 +38,18 @@ namespace Zombera.Vfx.Runtime
                     ripples.CountLive(now, VfxRippleRules.Lifetime)));
             Shader.SetGlobalVectorArray(_ripplesId, Sources);
             Shader.SetGlobalInt(_qualityId, qualityTier);
+            Shader.SetGlobalFloat(_wetnessId, StepWetness(rain01, now));
+        }
+
+        // The first push after a reset snaps to the rain's wetness, so a world joined in a downpour is
+        // already wet; after that it soaks and dries over time. A long hitch counts as half a second.
+        private static float StepWetness(float rain01, float now)
+        {
+            _wetness = _lastNow < 0f
+                ? VfxRippleRules.WetnessTarget(rain01)
+                : VfxRippleRules.WetnessStep(_wetness, rain01, Mathf.Min(now - _lastNow, 0.5f));
+            _lastNow = now;
+            return _wetness;
         }
 
         /// <summary>
@@ -44,6 +59,8 @@ namespace Zombera.Vfx.Runtime
         public static void Reset()
         {
             for (var i = 0; i < Sources.Length; i++) Sources[i] = default;
+            _wetness = 0f;
+            _lastNow = -1f;
 
             // Reset runs from the director's OnDestroy, which can happen while the editor tears the native shader
             // bindings down. In that window the push throws SecurityException; the array is already clear, and a
@@ -54,6 +71,7 @@ namespace Zombera.Vfx.Runtime
                 Shader.SetGlobalFloat(_rainId, 0f);
                 Shader.SetGlobalFloat(_rainStrengthId, 0f);
                 Shader.SetGlobalFloat(_interactionStrengthId, 0f);
+                Shader.SetGlobalFloat(_wetnessId, 0f);
                 Shader.SetGlobalVector(_clockId, Vector4.zero);
                 Shader.SetGlobalVectorArray(_ripplesId, Sources);
             }
@@ -72,6 +90,7 @@ namespace Zombera.Vfx.Runtime
             _clockId = Shader.PropertyToID("_ZomberaRippleClock");
             _ripplesId = Shader.PropertyToID("_ZomberaRipples");
             _qualityId = Shader.PropertyToID("_ZomberaQualityTier");
+            _wetnessId = Shader.PropertyToID("_ZomberaWetness01");
             _idsReady = true;
         }
     }

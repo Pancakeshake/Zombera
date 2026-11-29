@@ -57,13 +57,18 @@ namespace Zombera.Vfx.Editor
             return pixels;
         }
 
-        // Irregular soot stamp: gently lobed edge, wide feather, dense core.
+        // Soot spread: lobed edge near the cell rim and a (1 - t^2)^1.5 falloff, so half the soot lies
+        // past 0.45 of the radius (was 0.35) and the centre is 0.85, not a 0.95 blob (V3b critic-4).
+        // Outer blast rays and a low mottle break the stamp up; both average to about 1.
         private static float SootAlpha(float localX, float localY, float radius)
         {
             var angle = Mathf.Atan2(localY, localX);
-            var edge = 0.85f + 0.05f * Mathf.Sin(angle * 3f) + 0.03f * Mathf.Sin(angle * 7f + 1.3f);
-            var feather = Mathf.Clamp01((edge - radius) / 0.6f);
-            return feather * feather * 0.95f;
+            var edge = 0.93f + 0.04f * Mathf.Sin(angle * 3f) + 0.03f * Mathf.Sin(angle * 7f + 1.3f);
+            var t = Mathf.Clamp01(radius / edge);
+            var body = 1f - t * t;
+            var rays = 1f - 0.35f * t * (0.5f + 0.5f * Mathf.Sin(angle * 11f + radius * 5f));
+            var mottle = 0.75f + 0.5f * Mathf.PerlinNoise(localX * 5f + 11f, localY * 5f + 5f);
+            return Mathf.Clamp01(0.85f * body * Mathf.Sqrt(body) * rays * mottle);
         }
     }
 }

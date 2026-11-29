@@ -125,6 +125,17 @@ namespace Zombera.Core.Environment
             }
         }
 
+        /// <summary>
+        /// Sky renderer only: publish the rain it is drawing right now, in [0,1]. The weather owner
+        /// publishes the target at a weather change; the renderer fades its rain in and out over the
+        /// transition, and this readback keeps ripples, wetness and gameplay on that live value.
+        /// Weather id and light are untouched, so no event is raised.
+        /// </summary>
+        public static void PublishRain(float rain01)
+        {
+            Rain01 = rain01 < 0f ? 0f : rain01 > 1f ? 1f : rain01;
+        }
+
         /// <summary>Owner only: publish the fog density sum and the resolved visibility.</summary>
         public static void PublishFog(float fogDensitySum, float visibilityMeters)
         {

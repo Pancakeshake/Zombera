@@ -71,6 +71,7 @@ namespace Zombera.World.Enviro
 
             _fogTickGate.MarkTicked(now, frame);
             TickRuntimeFog();
+            TickRainReadback();
         }
 
         private void OnEnable()
