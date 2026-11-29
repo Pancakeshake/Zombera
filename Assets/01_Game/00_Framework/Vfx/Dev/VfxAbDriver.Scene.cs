@@ -1,5 +1,7 @@
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+using System.Collections;
 using UnityEngine;
+using Zombera.Core.Environment;
 
 namespace Zombera.Vfx.Runtime.Dev
 {
@@ -8,12 +10,20 @@ namespace Zombera.Vfx.Runtime.Dev
     ///     to give the VFX director a real camera and real world-space hit points, while keeping the non-VFX GPU cost
     ///     small and identical in both runs. The zombie and squad actors are deterministic proxies, not the live
     ///     ZombieManager prefabs (the Vfx assembly cannot reference Zombera.AI without an asmdef change).
+    ///     An in-world run skips the private ground, camera and sun and stages the same actors on the live world in
+    ///     front of the game camera, after rain has soaked the roads.
     /// </summary>
     public sealed partial class VfxAbDriver
     {
         private const float GroundSize = 40f;
         private const float ZombieBodyHeight = 1f;
         private const float SquadBodyHeight = 0.95f;
+        private const float AnchorRayLength = 400f;
+        private const float RainWaitSeconds = 30f;
+        private const float SoakedRain01 = 0.5f;
+
+        private Vector3 _origin;
+        private Quaternion _yaw = Quaternion.identity;
 
         private void BuildScene()
         {
@@ -23,14 +33,65 @@ namespace Zombera.Vfx.Runtime.Dev
 
             var zombieMaterial = CreateMaterial(new Color(0.28f, 0.36f, 0.22f, 1f));
             var squadMaterial = CreateMaterial(new Color(0.2f, 0.25f, 0.34f, 1f));
-            var groundMaterial = CreateMaterial(new Color(0.34f, 0.33f, 0.3f, 1f));
-            CreateGround(groundMaterial);
+            if (_options.InWorld) AnchorToGameCamera();
+            else BuildPrivateStage();
             CreateZombies(zombieMaterial);
             CreateSquad(squadMaterial);
-            CreateCamera();
-            EnsureSun();
             UpdateCamera(0f);
             Debug.Log("[VfxAb] scene zombies=" + _zombies.Length + " squad=" + _squad.Length);
+        }
+
+        private void BuildPrivateStage()
+        {
+            CreateGround(CreateMaterial(new Color(0.34f, 0.33f, 0.3f, 1f)));
+            CreateCamera();
+            EnsureSun();
+        }
+
+        /// <summary>Local +z points away from the game camera, origin is where its view centre meets the world.</summary>
+        private void AnchorToGameCamera()
+        {
+            _camera = Camera.main;
+            if (_camera == null)
+            {
+                Debug.LogError("[VfxAb] in-world run found no main camera; staging at the world origin");
+                return;
+            }
+
+            var view = _camera.transform;
+            var forward = Vector3.ProjectOnPlane(view.forward, Vector3.up);
+            if (forward.sqrMagnitude < 1e-4f) forward = Vector3.ProjectOnPlane(view.up, Vector3.up);
+            _yaw = Quaternion.LookRotation(forward.normalized, Vector3.up);
+
+            var ray = _camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            var grounded = Physics.Raycast(ray, out var hit, AnchorRayLength, ~0, QueryTriggerInteraction.Ignore);
+            _origin = grounded ? hit.point : ray.GetPoint(20f);
+            Debug.Log("[VfxAb] in-world anchor=" + _origin + " grounded=" + grounded + " yaw=" + _yaw.eulerAngles.y.ToString("F0")
+                + " camera=" + _camera.name + " screen=" + Screen.width + "x" + Screen.height);
+        }
+
+        private IEnumerator WaitForSoakedRain()
+        {
+            var deadline = Time.unscaledTime + RainWaitSeconds;
+            while (GameEnvironment.Rain01 < SoakedRain01 && Time.unscaledTime < deadline) yield return null;
+            Debug.Log("[VfxAb] rain01=" + GameEnvironment.Rain01.ToString("F2") + " soakSeconds=" + _options.SoakSeconds);
+            yield return new WaitForSecondsRealtime(_options.SoakSeconds);
+            Debug.Log("[VfxAb] soaked rain01=" + GameEnvironment.Rain01.ToString("F2")
+                + " wetness01=" + Shader.GetGlobalFloat("_ZomberaWetness01").ToString("F2"));
+        }
+
+        private Vector3 ToWorld(Vector3 local)
+        {
+            return _origin + _yaw * local;
+        }
+
+        /// <summary>Drops a point onto whatever is under it, so blasts sit on sloped terrain in an in-world run.</summary>
+        private Vector3 OnGround(Vector3 point, float lift)
+        {
+            var top = point + Vector3.up * 5f;
+            if (_options.InWorld && Physics.Raycast(top, Vector3.down, out var hit, 20f, ~0, QueryTriggerInteraction.Ignore))
+                return hit.point + Vector3.up * lift;
+            return point + Vector3.up * lift;
         }
 
         private void CreateGround(Material material)
@@ -56,7 +117,10 @@ namespace Zombera.Vfx.Runtime.Dev
                     9f + (index % 4) * 1.7f + events[i].SpreadY * 0.25f);
                 _zombieStart[index] = start;
                 _zombies[index] = CreateCapsule(
-                    "~VfxAbZombie" + index, start + Vector3.up * ZombieBodyHeight, material, new Vector3(0.55f, 1f, 0.55f));
+                    "~VfxAbZombie" + index,
+                    ToWorld(start + Vector3.up * ZombieBodyHeight),
+                    material,
+                    new Vector3(0.55f, 1f, 0.55f));
                 _zombies[index].gameObject.layer = ZombieLayer;
                 spawns++;
             }
@@ -66,9 +130,8 @@ namespace Zombera.Vfx.Runtime.Dev
         {
             for (var i = 0; i < _squad.Length; i++)
             {
-                _squad[i] = CreateCapsule(
-                    "~VfxAbSquad" + i, SquadPosition(i), material, new Vector3(0.5f, 0.95f, 0.5f));
-                _squad[i].rotation = Quaternion.LookRotation(Vector3.forward, Vector3.up);
+                _squad[i] = CreateCapsule("~VfxAbSquad" + i, ToWorld(SquadPosition(i)), material, new Vector3(0.5f, 0.95f, 0.5f));
+                _squad[i].rotation = _yaw;
             }
         }
 

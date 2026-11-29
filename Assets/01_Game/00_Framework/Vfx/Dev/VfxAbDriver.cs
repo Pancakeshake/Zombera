@@ -21,7 +21,9 @@ namespace Zombera.Vfx.Runtime.Dev
         private const int MaxDueEvents = 64;
         private const int ZombieLayer = 8;
         private const float ShotRange = 80f;
-        private const string MuzzleKeyId = "weapon.barrel_smoke";
+        /// <summary>SessionState key the editor play-test harness writes '|'-separated switches into.</summary>
+        public const string EditorArgsKey = "Zombera.PlayTest.VfxAbArgs";
+        private const string MuzzleKeyId ="weapon.barrel_smoke";
 
         private readonly VfxAbEvent[] _due = new VfxAbEvent[MaxDueEvents];
         private readonly int[] _categoryCounts = new int[VfxCategoryCaps.CategoryCount];
@@ -48,7 +50,7 @@ namespace Zombera.Vfx.Runtime.Dev
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
-            if (!VfxAbOptions.TryParse(System.Environment.GetCommandLineArgs(), out var options))
+            if (!VfxAbOptions.TryParse(ReadArgs(), out var options))
             {
                 if (!string.IsNullOrEmpty(options.Error)) Debug.LogWarning("[VfxAb] " + options.Error);
                 return;
@@ -85,6 +87,7 @@ namespace Zombera.Vfx.Runtime.Dev
 
             VfxDirector.EnsureCreated();
             VfxQualityState.SpawningEnabled = _options.Mode == VfxAbMode.On;
+            if (_options.InWorld) yield return WaitForSoakedRain();
             _timeline = VfxAbTimeline.Create(_options.Seed);
             CacheKeys();
             BuildScene();
@@ -174,7 +177,7 @@ namespace Zombera.Vfx.Runtime.Dev
         {
             _gameplayEvents++;
             var muzzle = MuzzlePosition(scheduled.Index);
-            var aim = ZombieChest(scheduled.Target) + new Vector3(scheduled.SpreadX, scheduled.SpreadY, 0f);
+            var aim = ZombieChest(scheduled.Target) + _yaw * new Vector3(scheduled.SpreadX, scheduled.SpreadY, 0f);
             var direction = aim - muzzle;
             var point = aim;
             var normal = Vector3.up;
@@ -200,7 +203,7 @@ namespace Zombera.Vfx.Runtime.Dev
         {
             _gameplayEvents++;
             var index = scheduled.Index % _explosionKeys.Length;
-            var position = new Vector3(scheduled.SpreadX, 0.4f, scheduled.SpreadY);
+            var position = OnGround(ToWorld(new Vector3(scheduled.SpreadX, 0f, scheduled.SpreadY)), 0.4f);
             var admitted = VfxService.PlayOneShot(
                 _explosionKeys[index], position, Quaternion.identity, VfxPriority.Critical, 1f);
             AccountAttempt(admitted);
@@ -222,13 +225,14 @@ namespace Zombera.Vfx.Runtime.Dev
                 var x = start.x + Mathf.Sin(time * 0.8f + i * 0.7f) * 0.35f;
                 var position = new Vector3(x, 1f, z);
                 var zombie = _zombies[i];
-                zombie.position = position;
-                zombie.rotation = Quaternion.LookRotation(new Vector3(0f, 1f, -3.5f) - position, Vector3.up);
+                zombie.position = ToWorld(position);
+                zombie.rotation = _yaw * Quaternion.LookRotation(new Vector3(0f, 1f, -3.5f) - position, Vector3.up);
             }
         }
 
         private void UpdateCamera(float time)
         {
+            if (_options.InWorld) return;
             var pose = VfxAbCameraPath.At(time, new Vector3(0f, 0f, 5f));
             _camera.transform.SetPositionAndRotation(
                 pose.Position, Quaternion.LookRotation(pose.Forward, Vector3.up));
@@ -253,6 +257,10 @@ namespace Zombera.Vfx.Runtime.Dev
 
         private float? ReadGpuMs()
         {
+#if UNITY_EDITOR
+            // The editor only snapshots frame timings on request; the dev player is left as measured before.
+            FrameTimingManager.CaptureFrameTimings();
+#endif
             var count = FrameTimingManager.GetLatestTimings(1u, _timing);
             if (count == 0) return null;
             var gpuMs = (float)_timing[0].gpuFrameTime;
@@ -277,9 +285,20 @@ namespace Zombera.Vfx.Runtime.Dev
 
         private string ModeText => _options.Mode == VfxAbMode.On ? "on" : "off";
 
+        private static string[] ReadArgs()
+        {
+#if UNITY_EDITOR
+            // The play-test harness arms editor runs through SessionState; erase it so the next play is normal.
+            var armed = UnityEditor.SessionState.GetString(EditorArgsKey, string.Empty);
+            UnityEditor.SessionState.EraseString(EditorArgsKey);
+            if (armed.Length > 0) return armed.Split('|');
+#endif
+            return System.Environment.GetCommandLineArgs();
+        }
+
         private Vector3 MuzzlePosition(int shooter)
         {
-            return _squad[shooter].position + new Vector3(0f, 0.4f, 0.6f);
+            return _squad[shooter].position + _yaw * new Vector3(0f, 0.4f, 0.6f);
         }
 
         private Vector3 ZombieChest(int zombie)

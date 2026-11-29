@@ -32,6 +32,7 @@ namespace Zombera.Editor.PlayTest
             SessionState.EraseBool(GameSimKey);
             SessionState.EraseBool(GameSimRouteKey);
             SessionState.EraseInt(GameSimSecondsKey);
+            ClearVfxAbRunFlags();
         }
 
         [MenuItem("Tools/Zombera/Game Sim/Play (free fly)")]
