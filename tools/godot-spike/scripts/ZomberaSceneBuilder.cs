@@ -174,7 +174,7 @@ namespace Zombera.GodotSpike
                 // Floor dark asphalt so daylight/moonlit road reads above pitch-black; leave bright lane paint/curbs crisp.
                 if (MathF.Max(r, MathF.Max(g, b)) < 0.5f)
                 {
-                    r = MathF.Max(r, 0.16f); g = MathF.Max(g, 0.16f); b = MathF.Max(b, 0.16f);
+                    r = MathF.Max(r, 0.20f); g = MathF.Max(g, 0.20f); b = MathF.Max(b, 0.20f);
                 }
                 cols[i] = new Color(r, g, b);
             }
@@ -185,7 +185,7 @@ namespace Zombera.GodotSpike
             for (var t = 0; t + 2 < vertCount; t += 3)
             {
                 var fn = (verts[t + 1] - verts[t]).Cross(verts[t + 2] - verts[t]);
-                if (fn.Y > 0f)
+                if (fn.Y < 0f)
                 {
                     (verts[t + 1], verts[t + 2]) = (verts[t + 2], verts[t + 1]);
                     (cols[t + 1], cols[t + 2]) = (cols[t + 2], cols[t + 1]);
