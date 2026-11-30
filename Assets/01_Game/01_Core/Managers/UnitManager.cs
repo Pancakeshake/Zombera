@@ -346,16 +346,24 @@ namespace Zombera.Systems
 
         public List<Unit> FindNearbyUnits(Vector3 worldPosition, float radius, List<Unit> result = null)
         {
+            return CollectNearby(worldPosition, radius, result, null, NearbyFilter.Any);
+        }
+
+        // Filtering inside the grid walk replaces a reverse List.RemoveAt pass that was O(n^2) on a dense horde.
+        private enum NearbyFilter { Any, Hostile, Allied }
+
+        private List<Unit> CollectNearby(Vector3 worldPosition, float radius, List<Unit> result, Unit source,
+            NearbyFilter filter)
+        {
             var radiusSqr = radius * radius;
-            var units = result ?? new List<Unit>();
-            units.Clear();
+            var units = ClearOrCreate(result);
 
             ResolveNearbyCellBounds(worldPosition, radius, out var minX, out var maxX, out var minZ, out var maxZ);
 
             for (var x = minX; x <= maxX; x++)
             {
                 for (var z = minZ; z <= maxZ; z++)
-                    AppendCellUnitsWithinRadius(new Vector2Int(x, z), worldPosition, radiusSqr, units);
+                    AppendCellUnitsWithinRadius(new Vector2Int(x, z), worldPosition, radiusSqr, units, source, filter);
             }
 
             return units;
@@ -376,7 +384,7 @@ namespace Zombera.Systems
         }
 
         private void AppendCellUnitsWithinRadius(Vector2Int cell, Vector3 worldPosition, float radiusSqr,
-            List<Unit> units)
+            List<Unit> units, Unit source, NearbyFilter filter)
         {
             if (!_grid.TryGetValue(cell, out var cellUnits)) return;
 
@@ -386,49 +394,35 @@ namespace Zombera.Systems
                 if (unit == null) continue;
 
                 var offset = unit.transform.position - worldPosition;
-                if (offset.sqrMagnitude <= radiusSqr)
+                if (offset.sqrMagnitude <= radiusSqr && PassesFilter(unit, source, filter))
                     units.Add(unit);
             }
         }
 
+        private static List<Unit> ClearOrCreate(List<Unit> result)
+        {
+            var units = result ?? new List<Unit>();
+            units.Clear();
+            return units;
+        }
+
+        private static bool PassesFilter(Unit unit, Unit source, NearbyFilter filter)
+        {
+            if (filter == NearbyFilter.Any) return true;
+            if (unit == source) return false;
+            return FactionManager.AreUnitsHostile(source, unit) == (filter == NearbyFilter.Hostile);
+        }
+
         public List<Unit> FindNearbyEnemies(Unit source, float radius, List<Unit> result = null)
         {
-            var nearby = FindNearbyUnits(source != null ? source.transform.position : Vector3.zero, radius, result);
-
-            if (source == null)
-            {
-                nearby.Clear();
-                return nearby;
-            }
-
-            for (var i = nearby.Count - 1; i >= 0; i--)
-            {
-                var candidate = nearby[i];
-                if (candidate == null || candidate == source || !FactionManager.AreUnitsHostile(source, candidate))
-                    nearby.RemoveAt(i);
-            }
-
-            return nearby;
+            if (source == null) return ClearOrCreate(result);
+            return CollectNearby(source.transform.position, radius, result, source, NearbyFilter.Hostile);
         }
 
         public List<Unit> FindNearbyAllies(Unit source, float radius, List<Unit> result = null)
         {
-            var nearby = FindNearbyUnits(source != null ? source.transform.position : Vector3.zero, radius, result);
-
-            if (source == null)
-            {
-                nearby.Clear();
-                return nearby;
-            }
-
-            for (var i = nearby.Count - 1; i >= 0; i--)
-            {
-                var candidate = nearby[i];
-                if (candidate == null || candidate == source || FactionManager.AreUnitsHostile(source, candidate))
-                    nearby.RemoveAt(i);
-            }
-
-            return nearby;
+            if (source == null) return ClearOrCreate(result);
+            return CollectNearby(source.transform.position, radius, result, source, NearbyFilter.Allied);
         }
     }
 }
