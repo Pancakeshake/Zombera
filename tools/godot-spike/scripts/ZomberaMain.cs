@@ -14,6 +14,7 @@ namespace Zombera.GodotSpike
 
         private readonly ZomberaCameraController _camera = new();
         private readonly ZomberaHud _hud = new();
+        private readonly GodotLandscapingController _landscaping = new();
 
         private GodotSubsystemRegistry _subsystems;
         private GodotRuntimeOptions _options;
@@ -44,6 +45,7 @@ namespace Zombera.GodotSpike
         public ZomberaCameraController CameraController => _camera;
         public Vector2 CityCenter => _cityCenter;
         public GodotSubsystemRegistry Subsystems => _subsystems;
+        public GodotLandscapingController Landscaping => _landscaping;
 
         public override void _Ready()
         {
@@ -76,6 +78,10 @@ namespace Zombera.GodotSpike
             _subsystems.InteriorSystem.Initialize(this, _worldScene, _paths, _subsystems.WorldBuilder);
             _subsystems.CombatSystem.Initialize(this, _paths, _subsystems.ActorSystem, _subsystems.WorldBuilder);
             _subsystems.GameplaySystem.Initialize(this, _worldScene, _simHost, _camera, _subsystems.ActorSystem);
+            _landscaping.Initialize(
+                this, _worldScene,
+                (_subsystems.GameplaySystem as GodotPlaytestController)?.PhysicsAndNav,
+                (_subsystems.ActorSystem as GodotRealActorSystem)?.WalkableSurface);
 
             if (!string.IsNullOrWhiteSpace(_options.Scenario))
                 SetScenario(_options.Scenario);
@@ -287,6 +293,7 @@ namespace Zombera.GodotSpike
         private void RunHeadlessSmokeTestAndQuit()
         {
             for (var i = 0; i < 5; i++) StepSimulation(2);
+            _landscaping.RunHeadlessSelfTest(_cityCenter);
             var s = GetPerfSnapshot();
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +

@@ -58,7 +58,7 @@ namespace Zombera.GodotSpike
             }
             _walkableSurface.SyncFromRoot(_host);
             _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies);
-            _vehicles.SyncCars(frame.Cars, terrain);
+            _vehicles.SyncCars(frame.Cars, terrain, _walkableSurface);
         }
 
         public void ApplySurvivorDraft(GodotSurvivorDraft draft) => _characters.ApplySurvivorDraft(draft);

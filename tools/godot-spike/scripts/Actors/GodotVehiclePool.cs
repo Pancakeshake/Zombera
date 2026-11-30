@@ -94,7 +94,7 @@ namespace Zombera.GodotSpike
 
         public ArrayMesh GetVehicleMesh(string kind) => GetVehicleMesh(kind, out _, out _);
 
-        public void SyncCars(List<WorldSimCarDto> cars, WorldTerrainSampler terrain)
+        public void SyncCars(List<WorldSimCarDto> cars, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface = null)
         {
             var poolCount = _pools.Count;
             for (var p = 0; p < poolCount; p++)
@@ -111,7 +111,7 @@ namespace Zombera.GodotSpike
                 if (pool.ActiveCount >= pool.BodyMultiMesh.InstanceCount)
                     GrowPoolCapacity(pool);
 
-                var xform = ComputeVehicleTransform(c, pool, terrain);
+                var xform = ComputeVehicleTransform(c, pool, terrain, surface);
                 pool.BodyMultiMesh.SetInstanceTransform(pool.ActiveCount, xform);
                 pool.TrimMultiMesh?.SetInstanceTransform(pool.ActiveCount, xform);
                 pool.ActiveCount++;
@@ -239,21 +239,21 @@ namespace Zombera.GodotSpike
         }
 
         private static Transform3D ComputeVehicleTransform(
-            WorldSimCarDto car, VehicleArchetypePool pool, WorldTerrainSampler terrain)
+            WorldSimCarDto car, VehicleArchetypePool pool, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
         {
             var yaw = -car.Yaw;
             var fx = MathF.Sin(yaw); var fz = MathF.Cos(yaw);
             var rx = MathF.Cos(yaw); var rz = -MathF.Sin(yaw);
 
-            if (terrain == null)
+            if (terrain == null && surface == null)
                 return new Transform3D(Basis.FromEuler(new Vector3(0f, yaw, 0f)), new Vector3(car.X, car.Y - pool.BottomY + GroundLiftBias, car.Z));
 
             var halfLen = pool.HalfLen; var halfWid = pool.HalfWid;
-            var yCenter = terrain.Sample(car.X, car.Z);
-            var yFront = terrain.Sample(car.X + fx * halfLen, car.Z + fz * halfLen);
-            var yBack = terrain.Sample(car.X - fx * halfLen, car.Z - fz * halfLen);
-            var yRight = terrain.Sample(car.X + rx * halfWid, car.Z + rz * halfWid);
-            var yLeft = terrain.Sample(car.X - rx * halfWid, car.Z - rz * halfWid);
+            var yCenter = SampleGround(terrain, surface, car.X, car.Z);
+            var yFront = SampleGround(terrain, surface, car.X + fx * halfLen, car.Z + fz * halfLen);
+            var yBack = SampleGround(terrain, surface, car.X - fx * halfLen, car.Z - fz * halfLen);
+            var yRight = SampleGround(terrain, surface, car.X + rx * halfWid, car.Z + rz * halfWid);
+            var yLeft = SampleGround(terrain, surface, car.X - rx * halfWid, car.Z - rz * halfWid);
 
             var pitchDy = Math.Clamp(yFront - yBack, -halfLen * 0.72f, halfLen * 0.72f);
             var rollDy = Math.Clamp(yRight - yLeft, -halfWid * 0.55f, halfWid * 0.55f);
@@ -268,5 +268,8 @@ namespace Zombera.GodotSpike
             var avgY = (yCenter * 2f + yFront + yBack) * 0.25f;
             return new Transform3D(new Basis(right, up, fwd), new Vector3(car.X, MathF.Max(yCenter, avgY) - pool.BottomY + GroundLiftBias, car.Z));
         }
+
+        private static float SampleGround(WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float x, float z) =>
+            surface != null ? surface.SampleGroundY(terrain, x, z) : terrain.Sample(x, z);
     }
 }

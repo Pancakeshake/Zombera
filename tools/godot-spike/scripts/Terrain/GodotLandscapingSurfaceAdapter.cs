@@ -1,0 +1,278 @@
+// GodotLandscapingSurfaceAdapter.cs — Thin native Godot 4.7.2 adapter implementing Tier-1
+// Zombera.Landscaping ITerrainSurfaceSource and INavRegionPort directly over Zombera's existing
+// BrushShape, Ops, ConstraintPipeline, VolumeMeter, TileDeltaStore, LandscapeTileRegistry, and
+// TerrainEditQueue (ZERO rewritten landscaping math).
+
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using Godot;
+using Zombera.Landscaping;
+using ZomberaOrchHub.WorldSim;
+
+namespace Zombera.GodotSpike
+{
+    public sealed class GodotLandscapingSurfaceAdapter : ITerrainSurfaceSource, INavRegionPort
+    {
+        private static readonly ConstraintLimits DefaultLimits = new(6.0f, 6.0f, LandscapeConstants.MaxSlopeDegrees, 2);
+
+        private readonly Dictionary<(int, int), GodotLandscapingTileSurface> _tiles = new();
+        private readonly Dictionary<(int, int), GodotEditableTerrainChunk> _chunks = new();
+        private readonly List<LandscapeTileRecord> _recordScratch = new(8);
+
+        private Node3D _chunksRoot;
+        private WorldTerrainSampler _baseTerrain;
+        private LandscapeTileRegistry _tileRegistry;
+        private TerrainEditQueue _editQueue;
+        private int _worldSeed;
+        private string _fingerprint = "godot-g8-v1";
+
+        public float TotalCutM3 { get; private set; }
+        public float TotalFillM3 { get; private set; }
+        public float TotalMovedM3 => TotalCutM3 + TotalFillM3;
+        public int SoilDirtUnits => (int)MathF.Round((TotalCutM3 - TotalFillM3) * LandscapeConstants.DirtUnitsPerCubicMeter);
+        public float MinDeltaY { get; private set; }
+        public float MaxDeltaY { get; private set; }
+        public double LastRebuildMs { get; private set; }
+        public int NavRebakeCount { get; private set; }
+        public int EditCount { get; private set; }
+        public int ModifiedChunkCount => _chunks.Count;
+        public int DirtyTileCount => _tileRegistry?.RecordCount ?? 0;
+
+        public event Action<WorldAabb> NavRebakeRequested;
+
+        public void Initialize(Node3D parent, WorldTerrainSampler baseTerrain, int worldSeed)
+        {
+            _baseTerrain = baseTerrain; _worldSeed = worldSeed;
+            _fingerprint = $"zmb-terrain-{worldSeed}";
+            _chunksRoot = new Node3D { Name = "EditableTerrainChunks" };
+            parent.AddChild(_chunksRoot);
+            _tileRegistry = new LandscapeTileRegistry(this, _worldSeed);
+            _editQueue = new TerrainEditQueue(this);
+        }
+
+        public bool TryGet(int tileX, int tileZ, out ITerrainTileSurface surface)
+        {
+            if (!_tiles.TryGetValue((tileX, tileZ), out var tile))
+            {
+                tile = new GodotLandscapingTileSurface(tileX, tileZ, SampleBase, SyncDirtyChunksInWorldRect);
+                _tiles[(tileX, tileZ)] = tile;
+            }
+            surface = tile;
+            return true;
+        }
+
+        public void RequestRegionRebake(WorldAabb bounds) { NavRebakeCount++; NavRebakeRequested?.Invoke(bounds); }
+        public float SampleModifiedHeight(float worldX, float worldZ) => SampleSurface(worldX, worldZ).Height;
+
+        public bool TryGetChunkAt(float worldX, float worldZ, out GodotEditableTerrainChunk chunk) =>
+            _chunks.TryGetValue(
+                ((int)MathF.Floor(worldX / GodotEditableTerrainChunk.ChunkSpanMeters),
+                 (int)MathF.Floor(worldZ / GodotEditableTerrainChunk.ChunkSpanMeters)), out chunk);
+
+        public TerrainEditOutcome ApplyEdit(string rawOp, float x, float z, float radius, float depth, float yawDeg = 0f)
+        {
+            var opKey = (rawOp ?? "dig").Trim().ToLowerInvariant();
+            if (opKey == "reset") { ResetAll(true); return new TerrainEditOutcome(true, "reset", "", 0f, 0f, 0f, 0f, 0.0, 0); }
+
+            var r = Math.Clamp(radius <= 0f ? 4.5f : radius, 1.5f, 36f);
+            var d = Math.Clamp(depth <= 0f ? 1.0f : depth, 0.05f, 5.5f);
+            if (opKey == "paint" || opKey == "paint_soil")
+                return ApplyPaintSoil(BrushShape.Circle(x, z, r, r * 0.4f));
+
+            if (!GodotLandscapingTileSurface.TryMapOperation(opKey, x, z, r, d, yawDeg, out var op, out var brush, out var opParams))
+                return new TerrainEditOutcome(false, opKey, $"unknown op '{opKey}'", 0f, 0f, MinDeltaY, MaxDeltaY, 0.0, 0);
+
+            return ExecuteHeightEdit(opKey, op, brush, in opParams);
+        }
+
+        public void ResetAll(bool triggerNavRebake)
+        {
+            foreach (var kv in _chunks) kv.Value.DisposeNodes();
+            _chunks.Clear(); _tiles.Clear(); _tileRegistry?.Clear();
+            TotalCutM3 = TotalFillM3 = MinDeltaY = MaxDeltaY = 0f; LastRebuildMs = 0.0;
+            if (triggerNavRebake) RequestRegionRebake(new WorldAabb(-32f, -10f, -32f, 32f, 40f, 32f));
+        }
+
+        public string GetTerrainEditsJson()
+        {
+            _recordScratch.Clear();
+            _tileRegistry?.CopyRecords(_recordScratch);
+            _recordScratch.Sort((a, b) => a.tileX != b.tileX ? a.tileX.CompareTo(b.tileX) : a.tileZ.CompareTo(b.tileZ));
+            var tiles = new List<SavedTerrainTileDto>(_recordScratch.Count);
+            for (var i = 0; i < _recordScratch.Count; i++)
+            {
+                var r = _recordScratch[i];
+                tiles.Add(new SavedTerrainTileDto(r.tileX, r.tileZ, r.seed, r.format, r.fingerprint ?? _fingerprint, r.payload ?? ""));
+            }
+            return JsonSerializer.Serialize(new SavedTerrainEditsDto(1, _worldSeed, MathF.Round(TotalCutM3, 3), MathF.Round(TotalFillM3, 3), tiles));
+        }
+
+        public bool ApplyTerrainEditsJson(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return false;
+            SavedTerrainEditsDto dto;
+            try { dto = JsonSerializer.Deserialize<SavedTerrainEditsDto>(json); } catch { return false; }
+            if (dto == null) return false;
+
+            ResetAll(false);
+            TotalCutM3 = dto.CutM3; TotalFillM3 = dto.FillM3;
+            if (dto.Tiles != null)
+                for (var i = 0; i < dto.Tiles.Count; i++)
+                {
+                    var t = dto.Tiles[i];
+                    var rec = new LandscapeTileRecord
+                    {
+                        tileX = t.TileX, tileZ = t.TileZ, seed = t.Seed, format = t.Format,
+                        fingerprint = string.IsNullOrEmpty(t.Fingerprint) ? _fingerprint : t.Fingerprint, payload = t.Payload
+                    };
+                    if (!_tileRegistry.TryLoadRecord(rec, out _)) return false;
+                    TryGet(rec.tileX, rec.tileZ, out var surface);
+                    _tileRegistry.OnTileApplied(rec.tileX, rec.tileZ, rec.fingerprint, surface);
+                }
+
+            RecomputeGlobalDeltaBounds();
+            if (_chunks.Count > 0) RequestRegionRebake(new WorldAabb(-32f, -10f, -32f, 32f, 40f, 32f));
+            return true;
+        }
+
+        private TerrainEditOutcome ExecuteHeightEdit(string opKey, LandscapeOp op, BrushShape brush, in OpParams opParams)
+        {
+            var rect = WorldRectXZ.FromBrush(brush);
+            var minSX = WorldSampleGrid.SampleFromMetres(rect.MinX) - 2; var maxSX = WorldSampleGrid.SampleFromMetres(rect.MaxX) + 2;
+            var minSZ = WorldSampleGrid.SampleFromMetres(rect.MinZ) - 2; var maxSZ = WorldSampleGrid.SampleFromMetres(rect.MaxZ) + 2;
+            var w = maxSX - minSX + 1; var h = maxSZ - minSZ + 1; var n = w * h;
+
+            var baseline = new HeightPatch(minSX, minSZ, w, h);
+            var current = new HeightPatch(minSX, minSZ, w, h);
+            FillBaselinePatch(baseline); ReadCurrentPatch(minSX, minSZ, w, h, current.Metres);
+
+            var weights = new float[n]; var proposed = new float[n]; var committed = new float[n];
+            brush.FillWeights(current, weights);
+            Ops.ComputeDelta(op, in opParams, current, weights, proposed);
+            ConstraintPipeline.Apply(baseline, current, proposed, weights, null, in DefaultLimits, committed, out _);
+
+            var vol = VolumeMeter.Measure(committed);
+            TotalCutM3 += vol.CutM3; TotalFillM3 += vol.FillM3; LastRebuildMs = 0.0;
+            CommitPatchToTiles(minSX, minSZ, w, h, current.Metres, committed);
+            _editQueue.Flush();
+
+            RecomputeGlobalDeltaBounds(); EditCount++;
+            RequestRegionRebake(WorldAabb.FromRect(rect, MinDeltaY - 4f, MaxDeltaY + 4f));
+            return new TerrainEditOutcome(true, opKey, "", vol.CutM3, vol.FillM3, MinDeltaY, MaxDeltaY, LastRebuildMs, _chunks.Count);
+        }
+
+        private TerrainEditOutcome ApplyPaintSoil(BrushShape brush)
+        {
+            var rect = WorldRectXZ.FromBrush(brush);
+            var minSX = WorldSampleGrid.SampleFromMetres(rect.MinX); var maxSX = WorldSampleGrid.SampleFromMetres(rect.MaxX) + 1;
+            var minSZ = WorldSampleGrid.SampleFromMetres(rect.MinZ); var maxSZ = WorldSampleGrid.SampleFromMetres(rect.MaxZ) + 1;
+            LastRebuildMs = 0.0;
+            foreach (var r in WorldSampleGrid.GetTileSpan(minSX, minSZ, maxSX - minSX + 1, maxSZ - minSZ + 1))
+            {
+                if (!TryGet(r.TileX, r.TileZ, out var surf)) continue;
+                surf.PaintDirt(r.LocalX, r.LocalZ, r.Width, r.Height); surf.SyncHeightmap();
+            }
+            EditCount++;
+            return new TerrainEditOutcome(true, "paint", "", 0f, 0f, MinDeltaY, MaxDeltaY, LastRebuildMs, _chunks.Count);
+        }
+
+        private void CommitPatchToTiles(int minSX, int minSZ, int w, int h, float[] curHeights, float[] committed)
+        {
+            int cMinX = w, cMinZ = h, cMaxX = -1, cMaxZ = -1;
+            for (var z = 0; z < h; z++)
+                for (var x = 0; x < w; x++)
+                    if (MathF.Abs(committed[z * w + x]) > 1e-4f)
+                    {
+                        if (x < cMinX) cMinX = x; if (x > cMaxX) cMaxX = x;
+                        if (z < cMinZ) cMinZ = z; if (z > cMaxZ) cMaxZ = z;
+                    }
+            if (cMaxX < cMinX) return;
+
+            foreach (var r in WorldSampleGrid.GetTileSpan(minSX + cMinX, minSZ + cMinZ, cMaxX - cMinX + 1, cMaxZ - cMinZ + 1))
+            {
+                var tileDelta = new float[r.Width * r.Height]; var tileNew = new float[r.Width * r.Height];
+                var baseX = r.TileX * LandscapeConstants.CellsPerTileEdge + r.LocalX - minSX;
+                var baseZ = r.TileZ * LandscapeConstants.CellsPerTileEdge + r.LocalZ - minSZ;
+                for (var z = 0; z < r.Height; z++)
+                {
+                    var srcRow = (baseZ + z) * w + baseX; var dstRow = z * r.Width;
+                    for (var x = 0; x < r.Width; x++)
+                    {
+                        var d = committed[srcRow + x];
+                        tileDelta[dstRow + x] = d; tileNew[dstRow + x] = curHeights[srcRow + x] + d;
+                    }
+                }
+                _tileRegistry.RecordCommit(r.TileX, r.TileZ, r.LocalX, r.LocalZ, r.Width, r.Height, tileDelta);
+                _editQueue.Enqueue(new TileCommit
+                {
+                    TileX = r.TileX, TileZ = r.TileZ, LocalX = r.LocalX, LocalZ = r.LocalZ,
+                    Width = r.Width, Height = r.Height, PaintDirt = true, HeightsMetres = tileNew
+                });
+            }
+        }
+
+        private void SyncDirtyChunksInWorldRect(float minWX, float minWZ, float maxWX, float maxWZ)
+        {
+            if (_chunksRoot == null) return;
+            var span = GodotEditableTerrainChunk.ChunkSpanMeters;
+            var minCx = (int)MathF.Floor(minWX / span); var maxCx = (int)MathF.Floor(maxWX / span);
+            var minCz = (int)MathF.Floor(minWZ / span); var maxCz = (int)MathF.Floor(maxWZ / span);
+            for (var cz = minCz; cz <= maxCz; cz++)
+                for (var cx = minCx; cx <= maxCx; cx++)
+                {
+                    if (!_chunks.TryGetValue((cx, cz), out var chunk))
+                    {
+                        chunk = new GodotEditableTerrainChunk(cx, cz);
+                        chunk.Initialize(_chunksRoot, SampleSurface);
+                        _chunks[(cx, cz)] = chunk;
+                        LastRebuildMs += chunk.LastRebuildMs;
+                    }
+                    else LastRebuildMs += chunk.RebuildDirtyWorldRect(minWX, minWZ, maxWX, maxWZ, SampleSurface);
+                }
+        }
+
+        private (float Height, float Delta, byte Dirt) SampleSurface(float worldX, float worldZ)
+        {
+            var sx = worldX / LandscapeConstants.SamplePitch; var sz = worldZ / LandscapeConstants.SamplePitch;
+            var ix = (int)MathF.Floor(sx); var iz = (int)MathF.Floor(sz);
+            WorldSampleGrid.WorldToTile(ix, out var tx, out var lx);
+            WorldSampleGrid.WorldToTile(iz, out var tz, out var lz);
+            return _tiles.TryGetValue((tx, tz), out var tile)
+                ? tile.SampleBilinear(lx + (sx - ix), lz + (sz - iz), worldX, worldZ)
+                : (SampleBase(worldX, worldZ), 0f, (byte)0);
+        }
+
+        private void FillBaselinePatch(HeightPatch patch)
+        {
+            for (var z = 0; z < patch.Height; z++)
+            {
+                var wz = WorldSampleGrid.MetresFromSample(patch.OriginZ + z);
+                for (var x = 0; x < patch.Width; x++)
+                    patch.SetLocal(x, z, SampleBase(WorldSampleGrid.MetresFromSample(patch.OriginX + x), wz));
+            }
+        }
+
+        private void ReadCurrentPatch(int minSX, int minSZ, int w, int h, float[] dest)
+        {
+            foreach (var r in WorldSampleGrid.GetTileSpan(minSX, minSZ, w, h))
+            {
+                TryGet(r.TileX, r.TileZ, out var surf);
+                var buf = new float[r.Width * r.Height];
+                surf.ReadHeights(r.LocalX, r.LocalZ, r.Width, r.Height, buf);
+                var dx = r.TileX * LandscapeConstants.CellsPerTileEdge + r.LocalX - minSX;
+                var dz = r.TileZ * LandscapeConstants.CellsPerTileEdge + r.LocalZ - minSZ;
+                for (var z = 0; z < r.Height; z++) Array.Copy(buf, z * r.Width, dest, (dz + z) * w + dx, r.Width);
+            }
+        }
+
+        private void RecomputeGlobalDeltaBounds()
+        {
+            var minD = 0f; var maxD = 0f;
+            foreach (var kv in _tiles) { if (kv.Value.MinDelta < minD) minD = kv.Value.MinDelta; if (kv.Value.MaxDelta > maxD) maxD = kv.Value.MaxDelta; }
+            MinDeltaY = minD; MaxDeltaY = maxD;
+        }
+
+        private float SampleBase(float x, float z) => _baseTerrain != null ? _baseTerrain.Sample(x, z) : 0f;
+    }
+}

@@ -24,8 +24,14 @@ namespace Zombera.GodotSpike
         private int _cachedSurfaceCount = -1, _scanThrottle;
         private Aabb _cachedAabb;
         private Transform3D _cachedXform;
+        private Func<float, float, float> _modifiedTerrainSampler;
 
         public int IndexedTriangleCount => _tris.Count;
+
+        public void SetModifiedTerrainSampler(Func<float, float, float> sampler) => _modifiedTerrainSampler = sampler;
+
+        public float SampleModifiedHeight(WorldTerrainSampler terrain, float x, float z) =>
+            _modifiedTerrainSampler != null ? _modifiedTerrainSampler(x, z) : (terrain != null ? terrain.Sample(x, z) : 0f);
 
         public void SyncFromRoot(Node3D worldRoot)
         {
@@ -48,7 +54,7 @@ namespace Zombera.GodotSpike
 
         public float SampleGroundY(WorldTerrainSampler terrain, float x, float z)
         {
-            var baseY = terrain != null ? terrain.Sample(x, z) : 0f;
+            var baseY = SampleModifiedHeight(terrain, x, z);
             if (_tris.Count == 0) return baseY;
             if (!_grid.TryGetValue(PackCell((int)MathF.Floor(x * InvCellSize), (int)MathF.Floor(z * InvCellSize)), out var cell)) return baseY;
 
