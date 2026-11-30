@@ -45,7 +45,11 @@ namespace Zombera.GodotSpike
             _carparkLenV = BaySetback + 2f * StallD + AisleW;  // two stall rows + aisle
             var half = Math.Max(b.Width, b.Depth) * 0.5f;
             // Start just outside the building wall on the road side.
-            var start = new Vector2(b.X, b.Z) + _carparkAxisV * (half + 1.0f);
+            // Keep lot paving/stripe paint behind the outer road curb: pull the whole lot back along V
+            // (apron, stripes and bays all derive from start) if its street edge would cross the curb.
+            var curb = road.HalfWidth + 0.4f;
+            var overshoot = Mathf.Max(0f, (half + 1f + _carparkLenV) - (toRoad.Dot(_carparkAxisV) - curb));
+            var start = new Vector2(b.X, b.Z) + _carparkAxisV * (half + 1.0f - overshoot);
             _carparkOrigin = start - _carparkAxisU * (_carparkLenU * 0.5f);
             _hasCarpark = true;
 

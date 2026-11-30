@@ -118,8 +118,8 @@ namespace Zombera.GodotSpike
                 var gy = _ground?.Sample(b.X, b.Z) ?? 0f;
                 // Nudge the warm pool outward toward the street so it washes the sidewalk/crowd, not the wall interior.
                 var toStreet = focus - new Vector2(b.X, b.Z);
-                if (toStreet.LengthSquared() > 0.01f) toStreet = toStreet.Normalized() * 3.5f;
-                _spill[i].Position = new Vector3(b.X + toStreet.X, gy + 3.6f, b.Z + toStreet.Y);
+                if (toStreet.LengthSquared() > 0.01f) toStreet = toStreet.Normalized() * (Mathf.Max(b.Width, b.Depth) * 0.5f + 3.2f);
+                _spill[i].Position = new Vector3(b.X + toStreet.X, gy + 4.8f, b.Z + toStreet.Y);
             }
         }
 

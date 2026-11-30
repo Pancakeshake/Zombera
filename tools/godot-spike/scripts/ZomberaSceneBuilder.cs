@@ -174,18 +174,18 @@ namespace Zombera.GodotSpike
                 // Floor dark asphalt so daylight/moonlit road reads above pitch-black; leave bright lane paint/curbs crisp.
                 if (MathF.Max(r, MathF.Max(g, b)) < 0.5f)
                 {
-                    r = MathF.Max(r, 0.20f); g = MathF.Max(g, 0.20f); b = MathF.Max(b, 0.20f);
+                    r = MathF.Max(r, 0.30f); g = MathF.Max(g, 0.30f); b = MathF.Max(b, 0.30f);
                 }
                 cols[i] = new Color(r, g, b);
             }
 
-            // Road strips arrive with mixed winding under CullMode.Disabled; Forward+ then flips the back-facing
-            // triangle normals to -Y (into the earth) so the asphalt renders pitch-black. Re-orient each triangle
-            // to a true upward face, which also discards degenerate acute "folded return" slivers near junctions.
+            // Road strips arrive with mixed winding; re-orient each to a consistent face and collapse degenerate
+            // acute "folded return" slivers near junctions. The road is a flat ground ribbon, so the shading normal
+            // is forced to +Y: the overhead sun lights the asphalt regardless of the orch-hub triangle winding.
             for (var t = 0; t + 2 < vertCount; t += 3)
             {
                 var fn = (verts[t + 1] - verts[t]).Cross(verts[t + 2] - verts[t]);
-                if (fn.Y < 0f)
+                if (fn.Y > 0f)
                 {
                     (verts[t + 1], verts[t + 2]) = (verts[t + 2], verts[t + 1]);
                     (cols[t + 1], cols[t + 2]) = (cols[t + 2], cols[t + 1]);
@@ -197,7 +197,7 @@ namespace Zombera.GodotSpike
                     // Collapse sliver to a point so it drops out instead of folding a hairpin over the approach.
                     verts[t + 1] = verts[t]; verts[t + 2] = verts[t];
                 }
-                norms[t] = norms[t + 1] = norms[t + 2] = area2 > 1e-6f ? fn.Normalized() : Vector3.Up;
+                norms[t] = norms[t + 1] = norms[t + 2] = Vector3.Up;
             }
 
             var arrays = new Godot.Collections.Array();

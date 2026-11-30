@@ -39,7 +39,7 @@ void fragment() {
 	float roof = smoothstep(0.55, 0.8, v_up) * (1.0 - glass);
 	float wet = rain_wetness * roof;
 	albedo *= mix(1.0, 0.55, wet);
-	rough = mix(rough, 0.24, wet);
+	rough = mix(rough, mix(0.28, 0.15, hash31(floor(v_wpos / 2.3))), wet);
 	ALBEDO = albedo;
 	ROUGHNESS = rough;
 	METALLIC = metal;

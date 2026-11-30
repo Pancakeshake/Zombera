@@ -79,7 +79,7 @@ namespace Zombera.GodotSpike
             DirectionalShadowBlendSplits = true,
             DirectionalShadowMaxDistance = 300f,
             DirectionalShadowPancakeSize = 20f,
-            ShadowBias = 0.02f, ShadowNormalBias = 1.2f, ShadowBlur = 1f,
+            ShadowBias = 0.02f, ShadowNormalBias = 2.0f, ShadowBlur = 1.5f,
             LightVolumetricFogEnergy = 1.6f,
         };
 
@@ -133,7 +133,7 @@ namespace Zombera.GodotSpike
         {
             var storm = weather == WeatherPreset.Storm;
             var overcast = weather == WeatherPreset.Overcast;
-            _env.FogDensity = storm ? 0.004f : overcast ? 0.0018f : 0.00045f;
+            _env.FogDensity = storm ? 0.0022f : overcast ? 0.0018f : 0.00045f;
             _env.VolumetricFogDensity = storm ? 0.012f : overcast ? 0.005f : 0.0022f;
             var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.6f) : NightFog;
             _env.FogLightColor = storm ? StormFog : col;

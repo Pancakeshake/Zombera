@@ -38,9 +38,9 @@ namespace Zombera.GodotSpike
             if (t % VfxEveryFrames != 0) return;
             // Anchor a compact spark + blood burst at the contact point; the old diagonal muzzle/blood sweep
             // left a detached red trail 3.5m off the fight and spiked VFX ms over the streamed road mesh.
-            var hit = Ground(shot, 0f, 0f) + new Vector3(0f, 1.05f, 0f);
-            world.TriggerVfxEvent("hit_spark", hit, 0.3f);
-            world.TriggerVfxEvent("blood", hit, 0.3f);
+            var hit = Ground(shot, 0f, 0f) + new Vector3(0.35f, 1.0f, 0.10f);
+            world.TriggerVfxEvent("hit_spark", hit, 0.14f);
+            world.TriggerVfxEvent("blood", hit, 0.18f);
         }
 
         private Vector3 Ground(in GodotQaShot shot, float dx, float dz)
