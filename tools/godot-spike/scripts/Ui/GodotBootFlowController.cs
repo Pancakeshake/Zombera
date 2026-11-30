@@ -208,6 +208,7 @@ namespace Zombera.GodotSpike
             {
                 _activeSeedId = cfg.SeedId;
                 _hud?.ConfigureAssets(_repoRoot, cfg.SeedId, cfg);
+                ApplyPlayerDraftFromConfig(cfg);
                 BeginDeployIntoWorld($"Deploying {cfg.ScenarioTitle} into {cfg.SpawnPinName} ({cfg.SeedId})...");
             };
 
@@ -341,9 +342,26 @@ namespace Zombera.GodotSpike
             if (p >= 1f)
             {
                 _isLoading = false;
-                if (_host != null) _host.CameraController?.JumpTo(_host.CityCenter, 68f);
+                ApplyPlayerDraftFromConfig(_worldConfig);
+                if (_host != null) _host.CameraController?.JumpTo(ComputeDeployFocusXZ(_worldConfig), 68f);
                 TransitionTo(GodotGameScreen.Playing);
             }
+        }
+
+        private void ApplyPlayerDraftFromConfig(GodotNewWorldConfig cfg)
+        {
+            if (cfg?.Household == null || cfg.Household.Count == 0) return;
+            if (_host?.Subsystems?.ActorSystem is GodotRealActorSystem realActors)
+                realActors.ApplySurvivorDraft(cfg.Household[0]);
+        }
+
+        private Vector2 ComputeDeployFocusXZ(GodotNewWorldConfig cfg)
+        {
+            var center = _host?.CityCenter ?? Vector2.Zero;
+            if (cfg == null) return center;
+            var dx = Mathf.Clamp((cfg.SpawnNormXZ.X - 0.5f) * 280f, -140f, 140f);
+            var dz = Mathf.Clamp((cfg.SpawnNormXZ.Y - 0.5f) * 280f, -140f, 140f);
+            return center + new Vector2(dx, dz);
         }
 
         private void HandleSaveWorld()

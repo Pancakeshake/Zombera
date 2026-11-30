@@ -49,6 +49,8 @@ namespace Zombera.GodotSpike
             _vehicles.SyncCars(frame.Cars, terrain);
         }
 
+        public void ApplySurvivorDraft(GodotSurvivorDraft draft) => _characters.ApplySurvivorDraft(draft);
+
         /// <summary>
         /// Exposes any loaded/lazy vehicle ArrayMesh (and exact grounding bottomY/bounds) for
         /// Track A parked vehicles or Track B drivable gameplay vehicles.

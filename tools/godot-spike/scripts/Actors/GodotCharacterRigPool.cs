@@ -1,6 +1,6 @@
-// GodotCharacterRigPool.cs — Manages the real UMA Player (garments + combat clips + Idle/Walk/Run),
-// Tier-0 animated Skeleton3D rig pool (<= 45 m, up to 36 nearest squad/peds/zombies), and delegates
-// distant > 45 m crowds & 260+ stress zombies to GodotTier1CrowdPool (zero capsules, zero GC).
+// GodotCharacterRigPool.cs — Manages the real UMA Player (garments + combat clips + Idle/Walk/Run
+// + Character Creator draft DNA/outfit sync), Tier-0 animated Skeleton3D rig pool, and delegates
+// distant crowds & 260+ stress zombies to GodotTier1CrowdPool (zero capsules, zero GC).
 
 using System;
 using System.Collections.Generic;
@@ -15,27 +15,14 @@ namespace Zombera.GodotSpike
         private const int MaxTier0Slots = 12;
         private const int PrewarmTier0Slots = 6;
         private const float Tier0RadiusSq = 26f * 26f;
-
-        private const int RoleSquad = 1;
-        private const int RolePed = 2;
-        private const int RoleZombie = 3;
+        private const int RoleSquad = 1, RolePed = 2, RoleZombie = 3;
 
         private static readonly string[] PlayerGarments =
-        {
-            "G_Chest_Brown_Leather_Jacket",
-            "G_Legs_Camo_Pants",
-            "G_Feet_Black_Canvas_Shoes",
-            "G_Hands_Black_Tactical_Gloves",
-            "G_Cape_Backpack"
-        };
-
+            { "G_Chest_Brown_Leather_Jacket", "G_Legs_Camo_Pants", "G_Feet_Black_Canvas_Shoes", "G_Hands_Black_Tactical_Gloves", "G_Cape_Backpack" };
         private static readonly string[] Tier0Garments =
-        {
-            "G_Chest_Denim_Jacket",
-            "G_Legs_Police_Pants",
-            "G_Feet_Black_Canvas_Shoes",
-            "G_Cape_Backpack"
-        };
+            { "G_Chest_Denim_Jacket", "G_Legs_Police_Pants", "G_Feet_Black_Canvas_Shoes", "G_Cape_Backpack" };
+        private static readonly Color[] JacketTints =
+            { new(0.24f, 0.30f, 0.25f), new(0.20f, 0.22f, 0.26f), new(0.46f, 0.18f, 0.18f), new(0.32f, 0.26f, 0.20f) };
 
         private struct Tier0Candidate
         {
@@ -48,8 +35,7 @@ namespace Zombera.GodotSpike
         {
             public Node3D Root;
             public AnimationPlayer Anim;
-            public MeshInstance3D BodyMesh;
-            public MeshInstance3D BackpackMesh;
+            public MeshInstance3D BodyMesh, BackpackMesh;
             public bool IsFemale, UsedThisFrame;
             public int AssignedKey, CurrentRole;
             public string ActiveClip = "";
@@ -60,24 +46,21 @@ namespace Zombera.GodotSpike
         private readonly List<SkinnedSlot> _tier0Pool = new(MaxTier0Slots);
         private readonly Tier0Candidate[] _candidates = new Tier0Candidate[MaxTier0Slots];
         private readonly HashSet<int> _tier0ActiveKeys = new(MaxTier0Slots * 2);
+        private readonly List<MeshInstance3D> _playerGarments = new(8);
+        private readonly string[] _playerOutfitScratch = new string[5];
 
-        private Node3D _root;
-        private Node3D _templatesHost;
-        private Node3D _tier0Host;
-        private Node3D _playerRoot;
+        private Node3D _root, _templatesHost, _tier0Host, _playerRoot, _maleTemplate, _femaleTemplate;
+        private Skeleton3D _playerSkeleton;
         private AnimationPlayer _playerAnim;
         private string _playerActiveClip = "";
         private MeshInstance3D _targetRing;
-
-        private Node3D _maleTemplate;
-        private Node3D _femaleTemplate;
-        private AnimationLibrary _combatLibrary;
-        private AnimationLibrary _zombieCombatLibrary;
-
+        private AnimationLibrary _combatLibrary, _zombieCombatLibrary;
         private Shader _modularShader;
-        private ShaderMaterial _humanBodyMat;
-        private ShaderMaterial _squadBodyMat;
-        private ShaderMaterial _zombieBodyMat;
+        private ShaderMaterial _humanBodyMat, _squadBodyMat, _zombieBodyMat;
+
+        private GodotSurvivorDraft _activeDraft;
+        private Vector3 _playerScale = Vector3.One;
+        private bool _playerIsFemale;
 
         public bool PlayerGlbLoaded { get; private set; }
         public Node3D PlayerRoot => _playerRoot;
@@ -88,14 +71,10 @@ namespace Zombera.GodotSpike
 
         public void Initialize(Node3D parent, ZomberaAssetPaths paths)
         {
-            _root = new Node3D { Name = "RealCharacters" };
-            parent.AddChild(_root);
-
+            _root = new Node3D { Name = "RealCharacters" }; parent.AddChild(_root);
             _templatesHost = new Node3D { Name = "_RigTemplates", Visible = false, ProcessMode = Node.ProcessModeEnum.Disabled };
             _root.AddChild(_templatesHost);
-
-            _tier0Host = new Node3D { Name = "Tier0SkinnedActors" };
-            _root.AddChild(_tier0Host);
+            _tier0Host = new Node3D { Name = "Tier0SkinnedActors" }; _root.AddChild(_tier0Host);
 
             InitShaders();
             _garments.Initialize(paths);
@@ -111,6 +90,25 @@ namespace Zombera.GodotSpike
 
             PrepareRigTemplates(rawMale, paths?.FemaleGlbPath);
             PrewarmTier0Pool();
+            if (_activeDraft != null) ApplySurvivorDraft(_activeDraft);
+        }
+
+        public void ApplySurvivorDraft(GodotSurvivorDraft draft)
+        {
+            if (draft == null) return;
+            _activeDraft = draft;
+
+            var hDna = draft.BodyDna != null && draft.BodyDna.Length > 0 ? draft.BodyDna[0] : 0.5f;
+            var bDna = draft.BodyDna != null && draft.BodyDna.Length > 1 ? draft.BodyDna[1] : 0.5f;
+            var sDna = draft.BodyDna != null && draft.BodyDna.Length > 2 ? draft.BodyDna[2] : 0.5f;
+            var hScale = Math.Clamp(0.90f + hDna * 0.22f, 0.88f, 1.14f);
+            var wScale = Math.Clamp(0.88f + (bDna * 0.6f + sDna * 0.4f) * 0.24f, 0.88f, 1.14f);
+            _playerScale = new Vector3(wScale, hScale, wScale);
+            if (_playerRoot == null) return;
+
+            _playerRoot.Scale = _playerScale;
+            if (draft.IsFemale != _playerIsFemale) TrySwapPlayerGenderRig(draft.IsFemale);
+            ApplyPlayerOutfitAndTint(draft);
         }
 
         public void SyncAll(GameSimFrame frame, WorldTerrainSampler terrain, float timeSec, int extraStressZombies)
@@ -122,19 +120,70 @@ namespace Zombera.GodotSpike
             _tier1.SyncAll(frame, _tier0ActiveKeys, RoleSquad, RolePed, RoleZombie, terrain, timeSec, extraStressZombies);
         }
 
+        private void TrySwapPlayerGenderRig(bool isFemale)
+        {
+            var src = (isFemale && _femaleTemplate != null) ? _femaleTemplate : _maleTemplate;
+            if (src?.Duplicate() is not Node3D clone) return;
+            for (var i = _playerRoot.GetChildCount() - 1; i >= 0; i--) { var ch = _playerRoot.GetChild(i); _playerRoot.RemoveChild(ch); ch.QueueFree(); }
+            clone.Name = isFemale ? "PlayerFemaleRig" : "PlayerMaleRig";
+            clone.Visible = true;
+            _playerRoot.AddChild(clone);
+            _playerIsFemale = isFemale;
+            _playerSkeleton = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(clone);
+            BindPlayerAnimation(clone);
+        }
+
+        private void ApplyPlayerOutfitAndTint(GodotSurvivorDraft draft)
+        {
+            var jacketTint = JacketTints[Math.Abs(draft.JacketIdx) % JacketTints.Length];
+            if (_playerSkeleton != null)
+            {
+                StripGarmentChildren(_playerSkeleton);
+                _playerGarments.Clear();
+                _playerOutfitScratch[0] = _garments.PickSlotMesh(draft.IsFemale, "Chest", draft.JacketIdx) ?? PlayerGarments[0];
+                _playerOutfitScratch[1] = _garments.PickSlotMesh(draft.IsFemale, "Legs", draft.PantsIdx) ?? PlayerGarments[1];
+                _playerOutfitScratch[2] = PlayerGarments[2]; _playerOutfitScratch[3] = PlayerGarments[3]; _playerOutfitScratch[4] = PlayerGarments[4];
+                _garments.AttachOutfit(_playerSkeleton, draft.IsFemale, _playerOutfitScratch, _playerGarments);
+                TintChestGarments(_playerGarments, jacketTint);
+                return;
+            }
+            if (_playerRoot.GetNodeOrNull<MeshInstance3D>("FallbackPlayer")?.MaterialOverride is StandardMaterial3D fm) fm.AlbedoColor = jacketTint;
+        }
+
+        private static void StripGarmentChildren(Skeleton3D skel)
+        {
+            for (var i = skel.GetChildCount() - 1; i >= 0; i--)
+            {
+                var ch = skel.GetChild(i);
+                if (ch is MeshInstance3D && ch.Name.ToString().StartsWith("G_", StringComparison.OrdinalIgnoreCase)) { skel.RemoveChild(ch); ch.QueueFree(); }
+            }
+        }
+
+        private static void TintChestGarments(List<MeshInstance3D> attached, Color tint)
+        {
+            for (var i = 0; i < attached.Count; i++)
+            {
+                var mi = attached[i];
+                if (!mi.Name.ToString().StartsWith("G_Chest", StringComparison.OrdinalIgnoreCase) || mi.Mesh == null || mi.Mesh.GetSurfaceCount() == 0) continue;
+                if ((mi.GetSurfaceOverrideMaterial(0) ?? mi.GetActiveMaterial(0)) is StandardMaterial3D sm)
+                {
+                    var clone = (StandardMaterial3D)sm.Duplicate();
+                    clone.AlbedoColor = Colors.White.Lerp(tint, 0.55f);
+                    mi.SetSurfaceOverrideMaterial(0, clone);
+                }
+            }
+        }
+
         private void InitShaders()
         {
             _modularShader = ResourceLoader.Exists("res://shaders/modular_character.gdshader")
-                ? GD.Load<Shader>("res://shaders/modular_character.gdshader")
-                : null;
-
+                ? GD.Load<Shader>("res://shaders/modular_character.gdshader") : null;
             _humanBodyMat = CreateModularMaterial(new Color(0.92f, 0.90f, 0.88f), 0.68f, 0f, 0f, 0.08f, 0u);
             _squadBodyMat = CreateModularMaterial(new Color(0.84f, 0.94f, 1.0f), 0.62f, 0f, 0.05f, 0.08f, 0u);
             _zombieBodyMat = CreateModularMaterial(new Color(0.76f, 0.82f, 0.72f), 0.76f, 0.78f, 0.34f, 0.14f, 0u);
         }
 
-        private ShaderMaterial CreateModularMaterial(
-            Color baseColor, float roughness, float infected, float blood, float wetness, uint hideMask)
+        private ShaderMaterial CreateModularMaterial(Color baseColor, float roughness, float infected, float blood, float wetness, uint hideMask)
         {
             if (_modularShader == null) return null;
             var mat = new ShaderMaterial { Shader = _modularShader };
@@ -152,16 +201,11 @@ namespace Zombera.GodotSpike
         private void ResolveAndLoadCombatLibraries(ZomberaAssetPaths paths, Node3D rawMale)
         {
             if (string.IsNullOrWhiteSpace(paths?.CombatAssetsDir)) return;
-
             var skel = rawMale != null ? GodotGlbMeshExtractor.FindFirst<Skeleton3D>(rawMale) : null;
             var skelPrefix = ResolveSkeletonTrackPrefix(rawMale);
-
-            var ualPath = Path.Combine(paths.CombatAssetsDir, "clips_ual_combat.glb");
-            _combatLibrary = GodotGlbMeshExtractor.ExtractAnimationClips(ualPath, skelPrefix, skel);
+            _combatLibrary = GodotGlbMeshExtractor.ExtractAnimationClips(Path.Combine(paths.CombatAssetsDir, "clips_ual_combat.glb"), skelPrefix, skel);
             if (_combatLibrary != null) CombatClipCount += _combatLibrary.GetAnimationList().Count;
-
-            var zPath = Path.Combine(paths.CombatAssetsDir, "clips_zombie_combat.glb");
-            _zombieCombatLibrary = GodotGlbMeshExtractor.ExtractAnimationClips(zPath, skelPrefix, skel);
+            _zombieCombatLibrary = GodotGlbMeshExtractor.ExtractAnimationClips(Path.Combine(paths.CombatAssetsDir, "clips_zombie_combat.glb"), skelPrefix, skel);
             if (_zombieCombatLibrary != null) CombatClipCount += _zombieCombatLibrary.GetAnimationList().Count;
         }
 
@@ -191,28 +235,29 @@ namespace Zombera.GodotSpike
             {
                 root.AddChild(new MeshInstance3D
                 {
-                    Name = "FallbackPlayer",
-                    Mesh = GodotTier1CrowdPool.BuildFallbackBoxHumanoid(out _),
+                    Name = "FallbackPlayer", Mesh = GodotTier1CrowdPool.BuildFallbackBoxHumanoid(out _),
                     MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.18f, 0.78f, 0.95f), Roughness = 0.5f }
                 });
                 return root;
             }
-
             root.AddChild(model);
             PlayerGlbLoaded = true;
-
-            var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(model);
-            if (skel != null) _garments.AttachOutfit(skel, isFemale: false, PlayerGarments);
-
-            _playerAnim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(model);
-            if (_playerAnim != null)
-            {
-                ConfigureLocomotionLoops(_playerAnim);
-                if (_combatLibrary != null && !_playerAnim.HasAnimationLibrary("combat"))
-                    _playerAnim.AddAnimationLibrary("combat", _combatLibrary);
-                PlayClipIfExists(_playerAnim, "Idle", ref _playerActiveClip, 0f);
-            }
+            _playerSkeleton = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(model);
+            if (_playerSkeleton != null) _garments.AttachOutfit(_playerSkeleton, isFemale: false, PlayerGarments, _playerGarments);
+            BindPlayerAnimation(model);
             return root;
+        }
+
+        private void BindPlayerAnimation(Node3D model)
+        {
+            _playerActiveClip = "";
+            _playerAnim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(model);
+            if (_playerAnim == null) return;
+            _playerAnim.Active = true;
+            ConfigureLocomotionLoops(_playerAnim);
+            if (_combatLibrary != null && !_playerAnim.HasAnimationLibrary("combat"))
+                _playerAnim.AddAnimationLibrary("combat", _combatLibrary);
+            PlayClipIfExists(_playerAnim, "Idle", ref _playerActiveClip, 0f);
         }
 
         private void PrepareRigTemplates(Node3D rawMale, string femaleGlbPath)
@@ -225,17 +270,11 @@ namespace Zombera.GodotSpike
         private Node3D FinalizeRigTemplate(Node3D model, bool isFemale, string name)
         {
             if (model == null) return null;
-
             model.Name = name;
             var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(model);
             if (skel != null) _garments.AttachOutfit(skel, isFemale, Tier0Garments);
-
             var anim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(model);
-            if (anim != null)
-            {
-                ConfigureLocomotionLoops(anim);
-                anim.Active = false;
-            }
+            if (anim != null) { ConfigureLocomotionLoops(anim); anim.Active = false; }
             _templatesHost.AddChild(model);
             return model;
         }
@@ -243,18 +282,14 @@ namespace Zombera.GodotSpike
         private void PrewarmTier0Pool()
         {
             if (_maleTemplate == null) return;
-            for (var i = 0; i < PrewarmTier0Slots; i++)
-                CreateTier0Slot(isFemale: (i & 1) == 1);
+            for (var i = 0; i < PrewarmTier0Slots; i++) CreateTier0Slot(isFemale: (i & 1) == 1);
         }
 
         private SkinnedSlot CreateTier0Slot(bool isFemale)
         {
             var src = (isFemale && _femaleTemplate != null) ? _femaleTemplate : _maleTemplate;
             if (src?.Duplicate() is not Node3D clone) return null;
-
-            clone.Name = $"Tier0Actor_{_tier0Pool.Count}";
-            clone.Visible = false;
-            _tier0Host.AddChild(clone);
+            clone.Name = $"Tier0Actor_{_tier0Pool.Count}"; clone.Visible = false; _tier0Host.AddChild(clone);
 
             var anim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(clone);
             if (anim != null)
@@ -274,11 +309,7 @@ namespace Zombera.GodotSpike
                 else if (!n.StartsWith("G_", StringComparison.OrdinalIgnoreCase) && bodyMesh == null) bodyMesh = meshes[i];
             }
 
-            var slot = new SkinnedSlot
-            {
-                Root = clone, Anim = anim, BodyMesh = bodyMesh, BackpackMesh = backpack,
-                IsFemale = isFemale, AssignedKey = -1, CurrentRole = 0
-            };
+            var slot = new SkinnedSlot { Root = clone, Anim = anim, BodyMesh = bodyMesh, BackpackMesh = backpack, IsFemale = isFemale, AssignedKey = -1 };
             _tier0Pool.Add(slot);
             return slot;
         }
@@ -286,64 +317,45 @@ namespace Zombera.GodotSpike
         private void SyncPlayer(GameSimPlayerDto p, WorldTerrainSampler terrain)
         {
             if (p == null || _playerRoot == null) return;
-
             var y = terrain != null ? terrain.Sample(p.X, p.Z) : p.Y;
             _playerRoot.GlobalPosition = new Vector3(p.X, y, p.Z);
             _playerRoot.Rotation = new Vector3(0f, -p.Yaw, 0f);
+            _playerRoot.Scale = _playerScale;
 
             if (_playerAnim != null)
             {
                 var desired = !p.Moving ? "Idle" : (p.Speed > 4.6f ? "Sprint" : (p.Speed > 2.4f ? "Jog" : "Walk"));
                 PlayClipIfExists(_playerAnim, desired, ref _playerActiveClip, 0.14f);
             }
-
             if (_targetRing == null) return;
             var showRing = p.Moving && p.TargetX.HasValue && p.TargetZ.HasValue;
             _targetRing.Visible = showRing;
             if (showRing)
-            {
-                var ty = terrain != null ? terrain.Sample(p.TargetX.Value, p.TargetZ.Value) + 0.12f : y + 0.12f;
-                _targetRing.GlobalPosition = new Vector3(p.TargetX.Value, ty, p.TargetZ.Value);
-            }
+                _targetRing.GlobalPosition = new Vector3(p.TargetX.Value, (terrain != null ? terrain.Sample(p.TargetX.Value, p.TargetZ.Value) : y) + 0.12f, p.TargetZ.Value);
         }
 
         private int CollectNearestTier0Candidates(GameSimFrame frame)
         {
             if (_maleTemplate == null) return 0;
-            var count = 0;
-            var fx = frame.FocusX;
-            var fz = frame.FocusZ;
-
+            var count = 0; var fx = frame.FocusX; var fz = frame.FocusZ;
             if (frame.Squad != null)
                 for (var i = 0; i < frame.Squad.Count; i++)
                 {
-                    var s = frame.Squad[i];
-                    var dSq = DistSq(s.X, s.Z, fx, fz);
-                    if (dSq <= Tier0RadiusSq)
-                        TryInsertCandidate(ref count, PackKey(RoleSquad, s.Id), RoleSquad, dSq, IsFemaleSex(s.Sex), s.X, s.Y, s.Z, s.Yaw, s.Speed, s.Speed > 2.4f);
+                    var s = frame.Squad[i]; var dSq = DistSq(s.X, s.Z, fx, fz);
+                    if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RoleSquad, s.Id), RoleSquad, dSq, IsFemaleSex(s.Sex), s.X, s.Y, s.Z, s.Yaw, s.Speed, s.Speed > 2.4f);
                 }
-
             if (frame.Pedestrians != null)
                 for (var i = 0; i < frame.Pedestrians.Count; i++)
                 {
-                    var p = frame.Pedestrians[i];
-                    var dSq = DistSq(p.X, p.Z, fx, fz);
-                    if (dSq <= Tier0RadiusSq)
-                        TryInsertCandidate(ref count, PackKey(RolePed, p.Id), RolePed, dSq, IsFemaleSex(p.Sex), p.X, p.Y, p.Z, p.Yaw, p.Speed, p.Fleeing);
+                    var p = frame.Pedestrians[i]; var dSq = DistSq(p.X, p.Z, fx, fz);
+                    if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RolePed, p.Id), RolePed, dSq, IsFemaleSex(p.Sex), p.X, p.Y, p.Z, p.Yaw, p.Speed, p.Fleeing);
                 }
-
             if (frame.Zombies != null)
                 for (var i = 0; i < frame.Zombies.Count; i++)
                 {
-                    var z = frame.Zombies[i];
-                    var dSq = DistSq(z.X, z.Z, fx, fz);
-                    if (dSq <= Tier0RadiusSq)
-                    {
-                        var chasing = string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase);
-                        TryInsertCandidate(ref count, PackKey(RoleZombie, z.Id), RoleZombie, dSq, IsFemaleSex(z.Sex), z.X, z.Y, z.Z, z.Yaw, z.Speed, chasing);
-                    }
+                    var z = frame.Zombies[i]; var dSq = DistSq(z.X, z.Z, fx, fz);
+                    if (dSq <= Tier0RadiusSq) TryInsertCandidate(ref count, PackKey(RoleZombie, z.Id), RoleZombie, dSq, IsFemaleSex(z.Sex), z.X, z.Y, z.Z, z.Yaw, z.Speed, string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase));
                 }
-
             return count;
         }
 
@@ -354,66 +366,41 @@ namespace Zombera.GodotSpike
             var slotIdx = count;
             if (count >= MaxTier0Slots)
             {
-                var worstIdx = 0;
-                var worstDist = _candidates[0].DistSq;
+                var worstIdx = 0; var worstDist = _candidates[0].DistSq;
                 for (var i = 1; i < MaxTier0Slots; i++)
-                {
-                    if (_candidates[i].DistSq <= worstDist) continue;
-                    worstDist = _candidates[i].DistSq;
-                    worstIdx = i;
-                }
+                    if (_candidates[i].DistSq > worstDist) { worstDist = _candidates[i].DistSq; worstIdx = i; }
                 if (distSq >= worstDist) return;
                 slotIdx = worstIdx;
             }
             else count++;
-
-            _candidates[slotIdx] = new Tier0Candidate
-            {
-                Key = key, Role = role, DistSq = distSq, IsFemale = isFemale,
-                X = x, Y = y, Z = z, Yaw = yaw, Speed = speed, FastFlag = fastFlag
-            };
+            _candidates[slotIdx] = new Tier0Candidate { Key = key, Role = role, DistSq = distSq, IsFemale = isFemale, X = x, Y = y, Z = z, Yaw = yaw, Speed = speed, FastFlag = fastFlag };
         }
 
         private void SyncTier0Slots(int candCount, WorldTerrainSampler terrain)
         {
             _tier0ActiveKeys.Clear();
             for (var i = 0; i < _tier0Pool.Count; i++) _tier0Pool[i].UsedThisFrame = false;
-
             var active = 0;
             for (var c = 0; c < candCount; c++)
             {
                 ref readonly var cand = ref _candidates[c];
                 var slot = AcquireSlotForCandidate(in cand);
                 if (slot == null) continue;
-
-                slot.UsedThisFrame = true;
-                slot.AssignedKey = cand.Key;
+                slot.UsedThisFrame = true; slot.AssignedKey = cand.Key;
                 ApplyCandidateToSlot(slot, in cand, terrain);
-                _tier0ActiveKeys.Add(cand.Key);
-                active++;
+                _tier0ActiveKeys.Add(cand.Key); active++;
             }
-
             for (var i = 0; i < _tier0Pool.Count; i++)
-            {
-                if (_tier0Pool[i].UsedThisFrame) continue;
-                _tier0Pool[i].Root.Visible = false;
-                _tier0Pool[i].AssignedKey = -1;
-            }
+                if (!_tier0Pool[i].UsedThisFrame) { _tier0Pool[i].Root.Visible = false; _tier0Pool[i].AssignedKey = -1; }
             ActiveTier0Count = active;
         }
 
         private SkinnedSlot AcquireSlotForCandidate(in Tier0Candidate cand)
         {
-            for (var i = 0; i < _tier0Pool.Count; i++)
-                if (!_tier0Pool[i].UsedThisFrame && _tier0Pool[i].AssignedKey == cand.Key) return _tier0Pool[i];
-
-            for (var i = 0; i < _tier0Pool.Count; i++)
-                if (!_tier0Pool[i].UsedThisFrame && _tier0Pool[i].IsFemale == cand.IsFemale) return _tier0Pool[i];
-
+            for (var i = 0; i < _tier0Pool.Count; i++) if (!_tier0Pool[i].UsedThisFrame && _tier0Pool[i].AssignedKey == cand.Key) return _tier0Pool[i];
+            for (var i = 0; i < _tier0Pool.Count; i++) if (!_tier0Pool[i].UsedThisFrame && _tier0Pool[i].IsFemale == cand.IsFemale) return _tier0Pool[i];
             if (_tier0Pool.Count < MaxTier0Slots) return CreateTier0Slot(cand.IsFemale);
-
-            for (var i = 0; i < _tier0Pool.Count; i++)
-                if (!_tier0Pool[i].UsedThisFrame) return _tier0Pool[i];
+            for (var i = 0; i < _tier0Pool.Count; i++) if (!_tier0Pool[i].UsedThisFrame) return _tier0Pool[i];
             return null;
         }
 
@@ -423,17 +410,13 @@ namespace Zombera.GodotSpike
             slot.Root.GlobalPosition = new Vector3(cand.X, y, cand.Z);
             slot.Root.Rotation = new Vector3(0f, -cand.Yaw, 0f);
             slot.Root.Visible = true;
-
             if (slot.CurrentRole != cand.Role)
             {
                 slot.CurrentRole = cand.Role;
-                if (slot.BodyMesh != null)
-                    slot.BodyMesh.MaterialOverride = cand.Role == RoleZombie ? _zombieBodyMat : (cand.Role == RoleSquad ? _squadBodyMat : null);
+                if (slot.BodyMesh != null) slot.BodyMesh.MaterialOverride = cand.Role == RoleZombie ? _zombieBodyMat : (cand.Role == RoleSquad ? _squadBodyMat : null);
                 if (slot.BackpackMesh != null) slot.BackpackMesh.Visible = cand.Role == RoleSquad;
             }
-
-            if (slot.Anim != null)
-                PlayClipIfExists(slot.Anim, SelectAnimationClip(cand.Role, cand.Speed, cand.FastFlag), ref slot.ActiveClip, 0.16f);
+            if (slot.Anim != null) PlayClipIfExists(slot.Anim, SelectAnimationClip(cand.Role, cand.Speed, cand.FastFlag), ref slot.ActiveClip, 0.16f);
         }
 
         private static string SelectAnimationClip(int role, float speed, bool fastFlag)
@@ -448,11 +431,10 @@ namespace Zombera.GodotSpike
             var list = anim.GetAnimationList();
             for (var i = 0; i < list.Length; i++)
             {
-                var n = list[i];
-                var a = anim.GetAnimation(n);
-                if (a != null && (n.Contains("Idle", StringComparison.OrdinalIgnoreCase)
-                    || n.Contains("Walk", StringComparison.OrdinalIgnoreCase) || n.Contains("Jog", StringComparison.OrdinalIgnoreCase)
-                    || n.Contains("Run", StringComparison.OrdinalIgnoreCase) || n.Contains("Sprint", StringComparison.OrdinalIgnoreCase)))
+                var n = list[i]; var a = anim.GetAnimation(n);
+                if (a != null && (n.Contains("Idle", StringComparison.OrdinalIgnoreCase) || n.Contains("Walk", StringComparison.OrdinalIgnoreCase)
+                    || n.Contains("Jog", StringComparison.OrdinalIgnoreCase) || n.Contains("Run", StringComparison.OrdinalIgnoreCase)
+                    || n.Contains("Sprint", StringComparison.OrdinalIgnoreCase)))
                     a.LoopMode = Animation.LoopModeEnum.Linear;
             }
         }

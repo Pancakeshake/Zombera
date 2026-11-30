@@ -1,7 +1,7 @@
 // GodotVehiclePool.cs — Pooled MultiMesh renderer for all 56 real svp_* and mil_* vehicle GLBs.
-// Preloads the 10 common archetypes at startup (< 1.5 s) and lazily loads any remaining GLBs on
-// first seen vehicle Kind. Aligns every moving vehicle flush to terrain with 2-point pitch/roll slope
-// and heading yaw (-c.Yaw), with zero per-frame allocations in SyncCars.
+// Splits primary shadow-casting body/chassis (surface 0, VisibilityRangeEnd=420m) from non-shadow
+// trim/light sub-surfaces (CastShadow=Off, VisibilityRangeEnd=260m), hides unused pools (Visible=false),
+// and aligns every moving vehicle flush to terrain with 2-point pitch/roll slope (zero GC in SyncCars).
 
 using System;
 using System.Collections.Generic;
@@ -15,19 +15,13 @@ namespace Zombera.GodotSpike
     {
         private const int DefaultPoolCapacity = 32;
         private const float GroundLiftBias = 0.02f;
+        private const float BodyCullRangeM = 420f;
+        private const float TrimCullRangeM = 260f;
 
         private static readonly string[] CommonArchetypes =
         {
-            "svp_sedan1",
-            "svp_car1",
-            "svp_jeep1",
-            "svp_microbus1",
-            "svp_sportcar1",
-            "svp_truck1",
-            "svp_specialcar1",
-            "mil_car1",
-            "mil_militarytruck1",
-            "mil_landarmored1"
+            "svp_sedan1", "svp_car1", "svp_jeep1", "svp_microbus1", "svp_sportcar1",
+            "svp_truck1", "svp_specialcar1", "mil_car1", "mil_militarytruck1", "mil_landarmored1"
         };
 
         private sealed class VehicleArchetypePool
@@ -36,10 +30,11 @@ namespace Zombera.GodotSpike
             public ArrayMesh Mesh;
             public float BottomY;
             public Vector3 BoundsSize;
-            public float HalfLen;
-            public float HalfWid;
-            public MultiMesh MultiMesh;
-            public MultiMeshInstance3D Instance;
+            public float HalfLen, HalfWid;
+            public MultiMesh BodyMultiMesh;
+            public MultiMeshInstance3D BodyInstance;
+            public MultiMesh TrimMultiMesh;
+            public MultiMeshInstance3D TrimInstance;
             public int ActiveCount;
         }
 
@@ -61,32 +56,26 @@ namespace Zombera.GodotSpike
 
             ScanVehiclesDirectory(paths?.VehiclesDir);
             if (_glbPathByKind.Count == 0 && !string.IsNullOrEmpty(paths?.VehicleGlbPath) && File.Exists(paths.VehicleGlbPath))
-            {
-                var key = Path.GetFileNameWithoutExtension(paths.VehicleGlbPath);
-                _glbPathByKind[key] = paths.VehicleGlbPath;
-            }
+                _glbPathByKind[Path.GetFileNameWithoutExtension(paths.VehicleGlbPath)] = paths.VehicleGlbPath;
 
-            // Preload the 10 common traffic & military archetypes so startup stays fast (< 1.5 s)
             for (var i = 0; i < CommonArchetypes.Length; i++)
                 EnsurePoolLoaded(CommonArchetypes[i]);
 
-            // If a non-standard vehicle set exists, ensure at least 1 real GLB is loaded as fallback
             if (_pools.Count == 0)
             {
                 foreach (var kv in _glbPathByKind)
-                {
-                    if (EnsurePoolLoaded(kv.Key) >= 0)
-                        break;
-                }
+                    if (EnsurePoolLoaded(kv.Key) >= 0) break;
             }
 
-            if (_pools.Count > 0)
-                _fallbackPoolIndex = 0;
+            if (_pools.Count > 0) _fallbackPoolIndex = 0;
+
+            var totalSurfaces = 0;
+            for (var i = 0; i < _pools.Count; i++)
+                totalSurfaces += _pools[i].Mesh.GetSurfaceCount();
+            var avg = _pools.Count > 0 ? (float)totalSurfaces / _pools.Count : 0f;
+            GD.Print($"[Vehicles] Loaded={_pools.Count} AvgSurfaces={avg:F1}");
         }
 
-        /// <summary>
-        /// Exposes a loaded vehicle ArrayMesh (and exact grounding bounds) for parked cars or drivable gameplay vehicles.
-        /// </summary>
         public ArrayMesh GetVehicleMesh(string kind, out float bottomY, out Vector3 boundsSize)
         {
             var idx = ResolvePoolIndex(kind);
@@ -119,47 +108,49 @@ namespace Zombera.GodotSpike
                 if (poolIdx < 0) continue;
 
                 var pool = _pools[poolIdx];
-                if (pool.ActiveCount >= pool.MultiMesh.InstanceCount)
+                if (pool.ActiveCount >= pool.BodyMultiMesh.InstanceCount)
                     GrowPoolCapacity(pool);
 
                 var xform = ComputeVehicleTransform(c, pool, terrain);
-                pool.MultiMesh.SetInstanceTransform(pool.ActiveCount, xform);
+                pool.BodyMultiMesh.SetInstanceTransform(pool.ActiveCount, xform);
+                pool.TrimMultiMesh?.SetInstanceTransform(pool.ActiveCount, xform);
                 pool.ActiveCount++;
             }
 
-            // Update VisibleInstanceCount after lazy loads may have appended new pools
             for (var p = 0; p < _pools.Count; p++)
-                _pools[p].MultiMesh.VisibleInstanceCount = _pools[p].ActiveCount;
+            {
+                var pool = _pools[p];
+                var hasActive = pool.ActiveCount > 0;
+                pool.BodyMultiMesh.VisibleInstanceCount = pool.ActiveCount;
+                pool.BodyInstance.Visible = hasActive;
+                if (pool.TrimMultiMesh != null)
+                {
+                    pool.TrimMultiMesh.VisibleInstanceCount = pool.ActiveCount;
+                    pool.TrimInstance.Visible = hasActive;
+                }
+            }
         }
 
         private void ScanVehiclesDirectory(string vehiclesDir)
         {
-            if (string.IsNullOrWhiteSpace(vehiclesDir) || !Directory.Exists(vehiclesDir))
-                return;
-
+            if (string.IsNullOrWhiteSpace(vehiclesDir) || !Directory.Exists(vehiclesDir)) return;
             var files = Directory.GetFiles(vehiclesDir, "*.glb", SearchOption.TopDirectoryOnly);
             Array.Sort(files, StringComparer.OrdinalIgnoreCase);
             for (var i = 0; i < files.Length; i++)
             {
                 var stem = Path.GetFileNameWithoutExtension(files[i]);
-                if (!string.IsNullOrEmpty(stem))
-                    _glbPathByKind[stem] = files[i];
+                if (!string.IsNullOrEmpty(stem)) _glbPathByKind[stem] = files[i];
             }
         }
 
         private int ResolvePoolIndex(string kind)
         {
-            if (string.IsNullOrWhiteSpace(kind))
-                return _fallbackPoolIndex;
-
-            if (_kindToPoolIndex.TryGetValue(kind, out var existing))
-                return existing;
+            if (string.IsNullOrWhiteSpace(kind)) return _fallbackPoolIndex;
+            if (_kindToPoolIndex.TryGetValue(kind, out var existing)) return existing;
 
             var loaded = EnsurePoolLoaded(kind);
-            if (loaded >= 0)
-                return loaded;
+            if (loaded >= 0) return loaded;
 
-            // Prefix family fallback (e.g., unknown svp_sedan9 -> svp_sedan1) cached for O(1) lookup
             var fallback = FindFamilyFallback(kind);
             _kindToPoolIndex[kind] = fallback;
             return fallback;
@@ -167,50 +158,30 @@ namespace Zombera.GodotSpike
 
         private int EnsurePoolLoaded(string kind)
         {
-            if (string.IsNullOrWhiteSpace(kind) || _failedKinds.Contains(kind))
-                return -1;
+            if (string.IsNullOrWhiteSpace(kind) || _failedKinds.Contains(kind)) return -1;
+            if (_kindToPoolIndex.TryGetValue(kind, out var existing)) return existing;
+            if (!_glbPathByKind.TryGetValue(kind, out var glbPath)) return -1;
 
-            if (_kindToPoolIndex.TryGetValue(kind, out var existing))
-                return existing;
+            var fullMesh = GodotGlbMeshExtractor.ExtractMergedMesh(glbPath, out var bottomY, out var boundsSize, out _);
+            if (fullMesh == null) { _failedKinds.Add(kind); return -1; }
 
-            if (!_glbPathByKind.TryGetValue(kind, out var glbPath))
-                return -1;
+            var surfCount = fullMesh.GetSurfaceCount();
+            var bodyMesh = surfCount > 1 ? GodotGlbMeshExtractor.ExtractSurfaceRange(fullMesh, 0, 1) : fullMesh;
+            var trimMesh = surfCount > 1 ? GodotGlbMeshExtractor.ExtractSurfaceRange(fullMesh, 1, surfCount - 1) : null;
 
-            var mesh = GodotGlbMeshExtractor.ExtractMergedMesh(glbPath, out var bottomY, out var boundsSize, out _);
-            if (mesh == null)
-            {
-                _failedKinds.Add(kind);
-                return -1;
-            }
-
-            var mm = new MultiMesh
-            {
-                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                UseColors = false,
-                InstanceCount = DefaultPoolCapacity,
-                VisibleInstanceCount = 0,
-                Mesh = mesh
-            };
-
-            var mmi = new MultiMeshInstance3D
-            {
-                Name = $"VehPool_{kind}",
-                Multimesh = mm,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.On
-            };
-            _root.AddChild(mmi);
+            var (bodyMm, bodyInst) = CreateMultiMeshNode($"VehPool_{kind}", bodyMesh, GeometryInstance3D.ShadowCastingSetting.On, BodyCullRangeM);
+            MultiMesh trimMm = null;
+            MultiMeshInstance3D trimInst = null;
+            if (trimMesh != null)
+                (trimMm, trimInst) = CreateMultiMeshNode($"VehTrim_{kind}", trimMesh, GeometryInstance3D.ShadowCastingSetting.Off, TrimCullRangeM);
 
             var pool = new VehicleArchetypePool
             {
-                Kind = kind,
-                Mesh = mesh,
-                BottomY = bottomY,
-                BoundsSize = boundsSize,
+                Kind = kind, Mesh = fullMesh, BottomY = bottomY, BoundsSize = boundsSize,
                 HalfLen = Math.Clamp(boundsSize.Z * 0.42f, 1.1f, 3.4f),
                 HalfWid = Math.Clamp(boundsSize.X * 0.42f, 0.65f, 1.5f),
-                MultiMesh = mm,
-                Instance = mmi,
-                ActiveCount = 0
+                BodyMultiMesh = bodyMm, BodyInstance = bodyInst,
+                TrimMultiMesh = trimMm, TrimInstance = trimInst
             };
 
             var idx = _pools.Count;
@@ -220,74 +191,82 @@ namespace Zombera.GodotSpike
             return idx;
         }
 
+        private (MultiMesh, MultiMeshInstance3D) CreateMultiMeshNode(
+            string name, ArrayMesh mesh, GeometryInstance3D.ShadowCastingSetting shadowMode, float cullRangeM)
+        {
+            var mm = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseColors = false,
+                InstanceCount = DefaultPoolCapacity,
+                VisibleInstanceCount = 0,
+                Mesh = mesh
+            };
+            var mmi = new MultiMeshInstance3D
+            {
+                Name = name,
+                Multimesh = mm,
+                CastShadow = shadowMode,
+                ExtraCullMargin = 0f,
+                VisibilityRangeEnd = cullRangeM,
+                Visible = false
+            };
+            _root.AddChild(mmi);
+            return (mm, mmi);
+        }
+
         private int FindFamilyFallback(string kind)
         {
             var isMil = kind.StartsWith("mil_", StringComparison.OrdinalIgnoreCase);
             for (var i = 0; i < _pools.Count; i++)
-            {
-                var poolIsMil = _pools[i].Kind.StartsWith("mil_", StringComparison.OrdinalIgnoreCase);
-                if (poolIsMil == isMil)
-                    return i;
-            }
+                if (_pools[i].Kind.StartsWith("mil_", StringComparison.OrdinalIgnoreCase) == isMil) return i;
             return _fallbackPoolIndex;
         }
 
         private static void GrowPoolCapacity(VehicleArchetypePool pool)
         {
-            var newCap = Math.Max(DefaultPoolCapacity, pool.MultiMesh.InstanceCount * 2);
-            var oldCount = pool.ActiveCount;
-            var saved = new Transform3D[oldCount];
-            for (var i = 0; i < oldCount; i++)
-                saved[i] = pool.MultiMesh.GetInstanceTransform(i);
+            var newCap = Math.Max(DefaultPoolCapacity, pool.BodyMultiMesh.InstanceCount * 2);
+            ResizeMultiMesh(pool.BodyMultiMesh, pool.ActiveCount, newCap);
+            if (pool.TrimMultiMesh != null) ResizeMultiMesh(pool.TrimMultiMesh, pool.ActiveCount, newCap);
+        }
 
-            pool.MultiMesh.InstanceCount = newCap;
-            for (var i = 0; i < oldCount; i++)
-                pool.MultiMesh.SetInstanceTransform(i, saved[i]);
+        private static void ResizeMultiMesh(MultiMesh mm, int activeCount, int newCap)
+        {
+            var saved = new Transform3D[activeCount];
+            for (var i = 0; i < activeCount; i++) saved[i] = mm.GetInstanceTransform(i);
+            mm.InstanceCount = newCap;
+            for (var i = 0; i < activeCount; i++) mm.SetInstanceTransform(i, saved[i]);
         }
 
         private static Transform3D ComputeVehicleTransform(
-            WorldSimCarDto car,
-            VehicleArchetypePool pool,
-            WorldTerrainSampler terrain)
+            WorldSimCarDto car, VehicleArchetypePool pool, WorldTerrainSampler terrain)
         {
             var yaw = -car.Yaw;
-            var fx = MathF.Sin(yaw);
-            var fz = MathF.Cos(yaw);
-            var rx = MathF.Cos(yaw);
-            var rz = -MathF.Sin(yaw);
+            var fx = MathF.Sin(yaw); var fz = MathF.Cos(yaw);
+            var rx = MathF.Cos(yaw); var rz = -MathF.Sin(yaw);
 
             if (terrain == null)
-            {
-                var flatBasis = Basis.FromEuler(new Vector3(0f, yaw, 0f));
-                return new Transform3D(flatBasis, new Vector3(car.X, car.Y - pool.BottomY + GroundLiftBias, car.Z));
-            }
+                return new Transform3D(Basis.FromEuler(new Vector3(0f, yaw, 0f)), new Vector3(car.X, car.Y - pool.BottomY + GroundLiftBias, car.Z));
 
-            var halfLen = pool.HalfLen;
-            var halfWid = pool.HalfWid;
+            var halfLen = pool.HalfLen; var halfWid = pool.HalfWid;
             var yCenter = terrain.Sample(car.X, car.Z);
             var yFront = terrain.Sample(car.X + fx * halfLen, car.Z + fz * halfLen);
             var yBack = terrain.Sample(car.X - fx * halfLen, car.Z - fz * halfLen);
             var yRight = terrain.Sample(car.X + rx * halfWid, car.Z + rz * halfWid);
             var yLeft = terrain.Sample(car.X - rx * halfWid, car.Z - rz * halfWid);
 
-            var maxPitchDy = halfLen * 0.72f;
-            var maxRollDy = halfWid * 0.55f;
-            var pitchDy = Math.Clamp(yFront - yBack, -maxPitchDy, maxPitchDy);
-            var rollDy = Math.Clamp(yRight - yLeft, -maxRollDy, maxRollDy);
+            var pitchDy = Math.Clamp(yFront - yBack, -halfLen * 0.72f, halfLen * 0.72f);
+            var rollDy = Math.Clamp(yRight - yLeft, -halfWid * 0.55f, halfWid * 0.55f);
 
             var fwd = new Vector3(fx * (2f * halfLen), pitchDy, fz * (2f * halfLen)).Normalized();
             var right = new Vector3(rx * (2f * halfWid), rollDy, rz * (2f * halfWid)).Normalized();
             var up = fwd.Cross(right);
-            if (up.LengthSquared() < 1e-5f) up = Vector3.Up;
-            else up = up.Normalized();
+            up = up.LengthSquared() < 1e-5f ? Vector3.Up : up.Normalized();
             if (up.Y < 0f) up = -up;
 
             right = up.Cross(fwd).Normalized();
-            var basis = new Basis(right, up, fwd);
-
             var avgY = (yCenter * 2f + yFront + yBack) * 0.25f;
-            var posY = MathF.Max(yCenter, avgY) - pool.BottomY + GroundLiftBias;
-            return new Transform3D(basis, new Vector3(car.X, posY, car.Z));
+            return new Transform3D(new Basis(right, up, fwd), new Vector3(car.X, MathF.Max(yCenter, avgY) - pool.BottomY + GroundLiftBias, car.Z));
         }
     }
 }

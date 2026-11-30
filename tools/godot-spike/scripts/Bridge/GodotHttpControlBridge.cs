@@ -162,13 +162,15 @@ namespace Zombera.GodotSpike
             if (req.Method == "POST" && req.Path == "/camera") { HandleCamera(req); return; }
             if (req.Method == "POST" && req.Path == "/atmosphere") { HandleAtmosphere(req); return; }
             if (req.Method == "POST" && req.Path == "/scenario") { HandleScenario(req); return; }
+            if (req.Method == "POST" && req.Path == "/ui-screen") { HandleUiScreen(req); return; }
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"not found\"}");
         }
 
         private void HandleHealth(PendingRequest req)
         {
             var pid = System.Diagnostics.Process.GetCurrentProcess().Id;
-            req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port }));
+            var caps = new[] { "health", "state", "screenshot", "camera", "atmosphere", "scenario", "ui-screen" };
+            req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port, capabilities = caps }));
         }
 
         private void HandleState(PendingRequest req)
@@ -245,6 +247,28 @@ namespace Zombera.GodotSpike
             var name = ReadString(doc.RootElement, "name") ?? "default";
             _host.SetScenario(name);
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, scenario = name }));
+        }
+
+        private void HandleUiScreen(PendingRequest req)
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body);
+            var screen = ReadString(doc.RootElement, "screen");
+            if (string.IsNullOrWhiteSpace(screen))
+            {
+                req.CompleteJson(400, "{\"ok\":false,\"error\":\"missing screen\"}");
+                return;
+            }
+            if (_host.Subsystems.GameplaySystem is not GodotPlaytestController playtest)
+            {
+                req.CompleteJson(503, "{\"ok\":false,\"error\":\"gameplay controller unavailable\"}");
+                return;
+            }
+            if (!playtest.TrySwitchUiScreen(screen))
+            {
+                req.CompleteJson(400, JsonSerializer.Serialize(new { ok = false, error = "unknown screen", screen }));
+                return;
+            }
+            req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, screen = screen.Trim().ToLowerInvariant() }));
         }
 
         private void HandleScreenshot(PendingRequest req)
