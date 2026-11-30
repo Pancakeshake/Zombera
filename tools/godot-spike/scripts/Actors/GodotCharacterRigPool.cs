@@ -12,7 +12,7 @@ namespace Zombera.GodotSpike
 {
     public sealed class GodotCharacterRigPool
     {
-        private const int MaxTier0Slots = 12;
+        private const int MaxTier0Slots = 8;
         private const int PrewarmTier0Slots = 6;
         private const float Tier0RadiusSq = 26f * 26f;
         private const int RoleSquad = 1, RolePed = 2, RoleZombie = 3;
@@ -113,15 +113,15 @@ namespace Zombera.GodotSpike
         }
 
         public void SyncAll(
-            GameSimFrame frame, WorldTerrainSampler terrain, IReadOnlyList<WorldSimBuildingMeta> buildings,
-            float timeSec, int extraStressZombies)
+            GameSimFrame frame, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface,
+            IReadOnlyList<WorldSimBuildingMeta> buildings, float timeSec, int extraStressZombies)
         {
             if (frame == null) return;
             GodotTier1CrowdPool.CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 48f, _nearbyBuildings);
-            SyncPlayer(frame.Player, terrain);
+            SyncPlayer(frame.Player, terrain, surface);
             var candCount = CollectNearestTier0Candidates(frame);
-            SyncTier0Slots(candCount, terrain);
-            _tier1.SyncAll(frame, _tier0ActiveKeys, RoleSquad, RolePed, RoleZombie, terrain, buildings, timeSec, extraStressZombies);
+            SyncTier0Slots(candCount, terrain, surface);
+            _tier1.SyncAll(frame, _tier0ActiveKeys, RoleSquad, RolePed, RoleZombie, terrain, surface, buildings, timeSec, extraStressZombies);
         }
 
         public Node3D InstantiateDressedShowcaseRig(
@@ -329,10 +329,10 @@ namespace Zombera.GodotSpike
             return slot;
         }
 
-        private void SyncPlayer(GameSimPlayerDto p, WorldTerrainSampler terrain)
+        private void SyncPlayer(GameSimPlayerDto p, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
         {
             if (p == null || _playerRoot == null) return;
-            var y = terrain != null ? terrain.Sample(p.X, p.Z) : p.Y;
+            var y = SampleWalkableY(terrain, surface, p.X, p.Z, p.Y);
             _playerRoot.GlobalPosition = new Vector3(p.X, y, p.Z);
             _playerRoot.Rotation = new Vector3(0f, -p.Yaw, 0f);
             _playerRoot.Scale = _playerScale;
@@ -346,7 +346,7 @@ namespace Zombera.GodotSpike
             var showRing = p.Moving && p.TargetX.HasValue && p.TargetZ.HasValue;
             _targetRing.Visible = showRing;
             if (showRing)
-                _targetRing.GlobalPosition = new Vector3(p.TargetX.Value, (terrain != null ? terrain.Sample(p.TargetX.Value, p.TargetZ.Value) : y) + 0.12f, p.TargetZ.Value);
+                _targetRing.GlobalPosition = new Vector3(p.TargetX.Value, SampleWalkableY(terrain, surface, p.TargetX.Value, p.TargetZ.Value, y) + 0.12f, p.TargetZ.Value);
         }
 
         private int CollectNearestTier0Candidates(GameSimFrame frame)
@@ -391,7 +391,7 @@ namespace Zombera.GodotSpike
             _candidates[slotIdx] = new Tier0Candidate { Key = key, Role = role, DistSq = distSq, IsFemale = isFemale, X = x, Y = y, Z = z, Yaw = yaw, Speed = speed, FastFlag = fastFlag };
         }
 
-        private void SyncTier0Slots(int candCount, WorldTerrainSampler terrain)
+        private void SyncTier0Slots(int candCount, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
         {
             _tier0ActiveKeys.Clear();
             for (var i = 0; i < _tier0Pool.Count; i++) _tier0Pool[i].UsedThisFrame = false;
@@ -402,7 +402,7 @@ namespace Zombera.GodotSpike
                 var slot = AcquireSlotForCandidate(in cand);
                 if (slot == null) continue;
                 slot.UsedThisFrame = true; slot.AssignedKey = cand.Key;
-                ApplyCandidateToSlot(slot, in cand, terrain);
+                ApplyCandidateToSlot(slot, in cand, terrain, surface);
                 _tier0ActiveKeys.Add(cand.Key); active++;
             }
             for (var i = 0; i < _tier0Pool.Count; i++)
@@ -419,11 +419,11 @@ namespace Zombera.GodotSpike
             return null;
         }
 
-        private void ApplyCandidateToSlot(SkinnedSlot slot, in Tier0Candidate cand, WorldTerrainSampler terrain)
+        private void ApplyCandidateToSlot(SkinnedSlot slot, in Tier0Candidate cand, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface)
         {
             var cx = cand.X; var cz = cand.Z;
-            GodotTier1CrowdPool.TryPushOutsideBuildings(_nearbyBuildings, ref cx, ref cz, 2.0f);
-            var y = terrain != null ? terrain.Sample(cx, cz) : cand.Y;
+            GodotTier1CrowdPool.TryPushOutsideBuildings(_nearbyBuildings, ref cx, ref cz, 2.0f, cand.Key);
+            var y = SampleWalkableY(terrain, surface, cx, cz, cand.Y);
             slot.Root.GlobalPosition = new Vector3(cx, y, cz);
             slot.Root.Rotation = new Vector3(0f, -cand.Yaw, 0f);
             slot.Root.Visible = true;
@@ -468,6 +468,9 @@ namespace Zombera.GodotSpike
             Name = "MoveTargetRing", Visible = false, Mesh = new CylinderMesh { TopRadius = 0.7f, BottomRadius = 0.7f, Height = 0.08f },
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.95f, 0.22f, 0.22f), EmissionEnabled = true, Emission = new Color(0.95f, 0.22f, 0.22f), EmissionEnergyMultiplier = 1.6f }
         };
+
+        private static float SampleWalkableY(WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float x, float z, float fallbackY) =>
+            surface != null ? surface.SampleGroundY(terrain, x, z) : (terrain != null ? terrain.Sample(x, z) : fallbackY);
 
         private static int PackKey(int role, int id) => (role << 24) | (id & 0x00FFFFFF);
         private static float DistSq(float x1, float z1, float x2, float z2) { var dx = x1 - x2; var dz = z1 - z2; return dx * dx + dz * dz; }

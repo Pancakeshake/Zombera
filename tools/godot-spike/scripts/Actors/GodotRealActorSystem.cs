@@ -14,6 +14,7 @@ namespace Zombera.GodotSpike
     {
         private readonly GodotVehiclePool _vehicles = new();
         private readonly GodotCharacterRigPool _characters = new();
+        private readonly GodotWalkableSurfaceSampler _walkableSurface = new();
         private Node3D _root;
         private ZomberaMain _host;
 
@@ -24,6 +25,7 @@ namespace Zombera.GodotSpike
 
         public GodotVehiclePool Vehicles => _vehicles;
         public GodotCharacterRigPool Characters => _characters;
+        public GodotWalkableSurfaceSampler WalkableSurface => _walkableSurface;
         public int ActiveTier0Actors => _characters.ActiveTier0Count;
         public int ActiveTier1Actors => _characters.ActiveTier1Count;
 
@@ -54,7 +56,8 @@ namespace Zombera.GodotSpike
                 frame.FocusX = camXZ.X;
                 frame.FocusZ = camXZ.Y;
             }
-            _characters.SyncAll(frame, terrain, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies);
+            _walkableSurface.SyncFromRoot(_host);
+            _characters.SyncAll(frame, terrain, _walkableSurface, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies);
             _vehicles.SyncCars(frame.Cars, terrain);
         }
 

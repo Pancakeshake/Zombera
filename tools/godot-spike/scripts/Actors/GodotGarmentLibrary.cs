@@ -87,7 +87,7 @@ namespace Zombera.GodotSpike
                 Mesh = tpl.Mesh,
                 Skin = tpl.Skin,
                 Transform = tpl.Transform,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.On
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
             };
             if (tpl.Material != null && tpl.Mesh.GetSurfaceCount() > 0)
                 inst.SetSurfaceOverrideMaterial(0, tpl.Material);

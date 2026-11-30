@@ -12,14 +12,14 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotTier1CrowdPool
     {
         private static readonly string[] CivilianOutfit =
-            { "G_Chest_Button_Up_Shirt", "G_Legs_Police_Pants", "G_Feet_Black_Canvas_Shoes" };
+            { "G_Chest_Button_Up_Shirt", "G_Legs_Police_Pants" };
         private static readonly string[] SquadOutfit =
-            { "G_Chest_Swat_Armour", "G_Legs_Swat_Pants", "G_Feet_Swat_Boots", "G_Helmet_Swat_Helmet", "G_Cape_Backpack" };
+            { "G_Chest_Swat_Armour", "G_Legs_Swat_Pants", "G_Helmet_Swat_Helmet", "G_Cape_Backpack" };
         private static readonly string[][] ZombieOutfits =
         {
-            new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants", "G_Feet_Black_Canvas_Shoes" },
-            new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants", "G_Feet_Swat_Boots" },
-            new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants", "G_Feet_Black_Dress_Shoes" }
+            new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants" },
+            new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants" },
+            new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants" }
         };
 
         private static readonly Vector2[] HordePocketOffsets =

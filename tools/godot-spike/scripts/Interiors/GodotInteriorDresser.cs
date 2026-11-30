@@ -19,7 +19,7 @@ namespace Zombera.GodotSpike
         private const float MaxSlopeSkirtHeight = 0.36f;
         private const float MaxCornerLiftM = 0.45f;
         private const float WallCutHeight = 1.30f;
-        private const int MaxRenderedProps = 384;
+        private const int MaxRenderedProps = 512;
         private const int MaxRenderedRoomSlabs = 128;
         private const int MaxRenderedSockets = 32;
         private const int MaxRenderedOccupants = 16;

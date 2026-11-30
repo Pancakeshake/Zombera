@@ -42,10 +42,14 @@ namespace Zombera.GodotSpike
         private Vector3 _showcaseHeroLocal;
         private Vector3 _showcaseTargetLocal;
         private float _showcaseStruckYaw;
+        private int _lastIndexedRoadTris = -1;
 
         public void SetShowcaseScenario(string scenarioName, Vector3 anchorPos)
         {
             _activeShowcase = (scenarioName ?? "").Trim().ToLowerInvariant();
+            _surface ??= (_actors as GodotRealActorSystem)?.WalkableSurface;
+            _surface?.SyncFromRoot(_host);
+            _lastIndexedRoadTris = _surface?.IndexedTriangleCount ?? 0;
             _showcaseAnchor = ResolveCurrentFocusAnchor(anchorPos);
             _showcaseClock = 0f;
             _arcCount = 0;
@@ -78,19 +82,26 @@ namespace Zombera.GodotSpike
             }
         }
 
+        private float SampleWalkableY(float x, float z, float fallbackY = 0f) =>
+            _surface != null ? _surface.SampleGroundY(_terrain, x, z) : (_terrain != null ? _terrain.Sample(x, z) : fallbackY);
+
         private Vector3 ResolveCurrentFocusAnchor(Vector3 fallback)
         {
             if (_host?.CameraController != null)
             {
                 var xz = _host.CameraController.TargetXZ;
-                var y = _terrain != null ? _terrain.Sample(xz.X, xz.Y) : fallback.Y;
-                return new Vector3(xz.X, y, xz.Y);
+                return new Vector3(xz.X, SampleWalkableY(xz.X, xz.Y, fallback.Y), xz.Y);
             }
-            return fallback;
+            return new Vector3(fallback.X, SampleWalkableY(fallback.X, fallback.Z, fallback.Y), fallback.Z);
         }
 
         private void SyncShowcaseAnchorToFocus(GameSimFrame frame)
         {
+            _surface ??= (_actors as GodotRealActorSystem)?.WalkableSurface;
+            _surface?.SyncFromRoot(_host);
+            var roadTris = _surface?.IndexedTriangleCount ?? 0;
+            var roadChanged = roadTris != _lastIndexedRoadTris;
+
             float fx, fz;
             if (_host?.CameraController != null) { var xz = _host.CameraController.TargetXZ; fx = xz.X; fz = xz.Y; }
             else if (frame != null) { fx = frame.FocusX; fz = frame.FocusZ; }
@@ -98,9 +109,10 @@ namespace Zombera.GodotSpike
 
             var dx = fx - _showcaseAnchor.X;
             var dz = fz - _showcaseAnchor.Z;
-            if (dx * dx + dz * dz < 2.25f) return;
+            if (!roadChanged && dx * dx + dz * dz < 2.25f) return;
 
-            var fy = _terrain != null ? _terrain.Sample(fx, fz) : _showcaseAnchor.Y;
+            _lastIndexedRoadTris = roadTris;
+            var fy = SampleWalkableY(fx, fz, _showcaseAnchor.Y);
             _showcaseAnchor = new Vector3(fx, fy, fz);
             _showcaseRoot.GlobalPosition = _showcaseAnchor;
             _arcCount = 0;
@@ -111,13 +123,13 @@ namespace Zombera.GodotSpike
 
         private void RegroundShowcaseActors()
         {
-            if (_terrain == null || _showcaseRoot == null) return;
+            if (_showcaseRoot == null) return;
             for (var i = 0; i < _showcaseRoot.GetChildCount(); i++)
             {
                 if (_showcaseRoot.GetChild(i) is not Node3D child) continue;
                 var lp = child.Position;
                 if (lp.Y > 2.5f) continue;
-                var gy = _terrain.Sample(_showcaseAnchor.X + lp.X, _showcaseAnchor.Z + lp.Z) - _showcaseAnchor.Y;
+                var gy = SampleWalkableY(_showcaseAnchor.X + lp.X, _showcaseAnchor.Z + lp.Z, _showcaseAnchor.Y) - _showcaseAnchor.Y;
                 child.Position = new Vector3(lp.X, gy, lp.Z);
             }
         }
@@ -209,7 +221,8 @@ namespace Zombera.GodotSpike
         {
             var heroW = _showcaseAnchor + _showcaseHeroLocal;
             var targetW = _showcaseAnchor + _showcaseTargetLocal;
-            if (_terrain != null) { heroW.Y = _terrain.Sample(heroW.X, heroW.Z); targetW.Y = _terrain.Sample(targetW.X, targetW.Z); }
+            heroW.Y = SampleWalkableY(heroW.X, heroW.Z, heroW.Y);
+            targetW.Y = SampleWalkableY(targetW.X, targetW.Z, targetW.Y);
 
             var baseYaw = FaceYaw(heroW, targetW);
             var sweep = baseYaw + Mathf.Lerp(-0.78f, 0.62f, phase01);
@@ -283,8 +296,8 @@ namespace Zombera.GodotSpike
             float yawRad, float pitchTiltRad, float rollTiltRad, out Node3D actorRoot)
         {
             var groundRelY = localPos.Y;
-            if (localPos.Y <= 0.1f && _terrain != null)
-                groundRelY = _terrain.Sample(_showcaseAnchor.X + localPos.X, _showcaseAnchor.Z + localPos.Z) - _showcaseAnchor.Y;
+            if (localPos.Y <= 0.1f)
+                groundRelY = SampleWalkableY(_showcaseAnchor.X + localPos.X, _showcaseAnchor.Z + localPos.Z, _showcaseAnchor.Y) - _showcaseAnchor.Y;
             var root = new Node3D
             {
                 Name = name,

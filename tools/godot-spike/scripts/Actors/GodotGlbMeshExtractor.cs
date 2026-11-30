@@ -15,7 +15,7 @@ namespace Zombera.GodotSpike
 
         private readonly record struct SurfacePart(
             Mesh Mesh, int SurfaceIndex, Transform3D Transform, Material Material,
-            Color? BakedColor = null, float OutwardInflateM = 0f);
+            Color? BakedColor = null, float OutwardInflateM = 0f, Color? BootColor = null, bool CullCoveredCore = false);
 
         private sealed class SurfaceBucket
         {
@@ -66,20 +66,23 @@ namespace Zombera.GodotSpike
             if (rawBody.Count == 0) return null;
 
             var parts = new List<SurfacePart>(rawBody.Count + 8);
-            for (var i = 0; i < rawBody.Count; i++)
-                parts.Add(rawBody[i] with { BakedColor = skinCol });
-
+            var hasChest = false; var hasLegs = false;
             if (garments != null && garmentNames != null)
             {
                 for (var g = 0; g < garmentNames.Length; g++)
                 {
                     if (!garments.TryGetTemplate(false, garmentNames[g], out var tpl)) continue;
+                    if (tpl.MeshName.StartsWith("G_Chest", StringComparison.OrdinalIgnoreCase)) hasChest = true;
+                    if (tpl.MeshName.StartsWith("G_Legs", StringComparison.OrdinalIgnoreCase)) hasLegs = true;
                     var col = PickGarmentSlotColor(tpl.MeshName, shirtCol, pantsCol, bootsCol);
                     var xform = tpl.Skin != null ? Transform3D.Identity : tpl.Transform;
                     for (var s = 0; s < tpl.Mesh.GetSurfaceCount(); s++)
                         parts.Add(new SurfacePart(tpl.Mesh, s, xform, tpl.Material, col, 0.008f));
                 }
             }
+            var cullCore = hasChest && hasLegs;
+            for (var i = 0; i < rawBody.Count; i++)
+                parts.Insert(i, rawBody[i] with { BakedColor = skinCol, BootColor = bootsCol, CullCoveredCore = cullCore });
             return BuildMergedArrayMesh(parts, armMode, out bottomY, out _, out _);
         }
 
@@ -226,9 +229,10 @@ namespace Zombera.GodotSpike
             var uvs = src.Count > (int)Mesh.ArrayType.TexUV ? src[(int)Mesh.ArrayType.TexUV].AsVector2Array() : null;
             var uv2s = src.Count > (int)Mesh.ArrayType.TexUV2 ? src[(int)Mesh.ArrayType.TexUV2].AsVector2Array() : null;
             var cols = part.BakedColor.HasValue
-                ? BuildSolidColorArray(verts.Length, part.BakedColor.Value)
+                ? BuildBodyOrGarmentColors(verts, part.BakedColor.Value, part.BootColor)
                 : (src.Count > (int)Mesh.ArrayType.Color ? src[(int)Mesh.ArrayType.Color].AsColorArray() : null);
             var idx = src.Count > (int)Mesh.ArrayType.Index ? src[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
+            if (part.CullCoveredCore) idx = FilterUncoveredCoreIndices(verts, idx);
             AppendGeometryToBucket(b, verts, normals, uvs, uv2s, cols, idx);
         }
 
@@ -321,12 +325,34 @@ namespace Zombera.GodotSpike
         private static int Q(float v) => (int)MathF.Round(Math.Clamp(v, 0f, 1f) * 12f);
         private static void PadList<T>(List<T> list, int count, T val) { for (var i = list.Count; i < count; i++) list.Add(val); }
 
-        private static Color[] BuildSolidColorArray(int count, Color col)
+        private static Color[] BuildBodyOrGarmentColors(Vector3[] verts, Color baseCol, Color? bootCol)
         {
-            var arr = new Color[count];
-            for (var i = 0; i < count; i++) arr[i] = col;
+            var arr = new Color[verts.Length];
+            var hasBoot = bootCol.HasValue;
+            var bc = bootCol ?? baseCol;
+            for (var i = 0; i < verts.Length; i++)
+                arr[i] = hasBoot && verts[i].Y < 0.21f ? bc : baseCol;
             return arr;
         }
+
+        private static int[] FilterUncoveredCoreIndices(Vector3[] verts, int[] srcIdx)
+        {
+            var hasIdx = srcIdx != null && srcIdx.Length >= 3;
+            var triCount = hasIdx ? srcIdx.Length / 3 : verts.Length / 3;
+            var kept = new List<int>(triCount * 3);
+            for (var t = 0; t < triCount; t++)
+            {
+                var i0 = hasIdx ? srcIdx[t * 3] : t * 3;
+                var i1 = hasIdx ? srcIdx[t * 3 + 1] : t * 3 + 1;
+                var i2 = hasIdx ? srcIdx[t * 3 + 2] : t * 3 + 2;
+                if (IsCoveredCoreVert(verts[i0]) && IsCoveredCoreVert(verts[i1]) && IsCoveredCoreVert(verts[i2])) continue;
+                kept.Add(i0); kept.Add(i1); kept.Add(i2);
+            }
+            return kept.Count > 0 ? kept.ToArray() : srcIdx;
+        }
+
+        private static bool IsCoveredCoreVert(Vector3 v) =>
+            v.Y > 0.24f && v.Y < 1.32f && MathF.Abs(v.X) < 0.19f;
 
         private static void TransformGeometry(
             Vector3[] verts, Vector3[] normals, Transform3D xform, int armMode, float inflateM, ref Vector3 min, ref Vector3 max)

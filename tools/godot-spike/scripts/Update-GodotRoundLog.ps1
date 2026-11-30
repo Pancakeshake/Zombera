@@ -161,6 +161,109 @@ if ($trendRows.Count -gt 0) {
     Add-Line ''
 }
 
+# 2d. EXP-012 Latest Gate 3 Per-Shot Breakdown (telemetry.json + critique.json)
+$latestGate3 = $null
+foreach ($r in $sorted) {
+    if ($r.Track -eq 'Integrated Gate' -and $r.Name -like 'gate-3-r*') {
+        $hasT = Test-Path -LiteralPath (Join-Path $r.FullName 'telemetry.json')
+        $hasC = Test-Path -LiteralPath (Join-Path $r.FullName 'critique.json')
+        if ($hasT -and $hasC) { $latestGate3 = $r; break }
+        if ($null -eq $latestGate3 -and ($hasT -or $hasC)) { $latestGate3 = $r }
+    }
+}
+
+if ($null -ne $latestGate3) {
+    $icoCrit = [char]::ConvertFromUtf32(0x1F534)
+    $icoWarn = ([string][char]0x26A0) + ([string][char]0xFE0F)
+    $icoOk   = [char]::ConvertFromUtf32(0x2705)
+
+    $tObj = $null; $cObj = $null
+    $tPath = Join-Path $latestGate3.FullName 'telemetry.json'
+    $cPath = Join-Path $latestGate3.FullName 'critique.json'
+    if (Test-Path -LiteralPath $tPath) { try { $tObj = Get-Content -LiteralPath $tPath -Raw | ConvertFrom-Json } catch {} }
+    if (Test-Path -LiteralPath $cPath) { try { $cObj = Get-Content -LiteralPath $cPath -Raw | ConvertFrom-Json } catch {} }
+
+    $scoreByImg = @{}
+    if ($null -ne $cObj -and $null -ne $cObj.shotScores) {
+        foreach ($ss in @($cObj.shotScores)) {
+            if ($null -ne $ss.image) { $scoreByImg[[string]$ss.image] = $ss.score }
+        }
+    }
+    $defsByImg = @{}
+    if ($null -ne $cObj -and $null -ne $cObj.defects) {
+        foreach ($df in @($cObj.defects)) {
+            $imgKey = if ($null -ne $df.image) { [string]$df.image } else { '' }
+            if ($imgKey -eq '') { continue }
+            if (-not $defsByImg.ContainsKey($imgKey)) { $defsByImg[$imgKey] = New-Object System.Collections.ArrayList }
+            [void]$defsByImg[$imgKey].Add($df)
+        }
+    }
+
+    $shotList = New-Object System.Collections.ArrayList
+    $seenImg = @{}
+    if ($null -ne $tObj -and $null -ne $tObj.shots) {
+        foreach ($sh in @($tObj.shots)) {
+            $fKey = if ($null -ne $sh.file) { [string]$sh.file } else { "$($sh.name).png" }
+            $seenImg[$fKey] = $true
+            [void]$shotList.Add([pscustomobject]@{ File = $fKey; Tel = $sh })
+        }
+    }
+    foreach ($k in ($scoreByImg.Keys | Sort-Object)) {
+        if (-not $seenImg.ContainsKey($k)) {
+            [void]$shotList.Add([pscustomobject]@{ File = $k; Tel = $null })
+        }
+    }
+
+    if ($shotList.Count -gt 0) {
+        Add-Line ("## Latest Gate 3 Per-Shot Breakdown (``{0}``)" -f $latestGate3.Name)
+        Add-Line ''
+        Add-Line ("_Legend: {0} Critical defect | {1} Perf bar breach (Avg < 60, 1% Low < 45, GPU p99 > 16.6 ms, VFX > 2.5 ms) | {2} Clean_" -f $icoCrit, $icoWarn, $icoOk)
+        Add-Line ''
+        Add-Line '| Shot | Codex Score | Avg FPS | 1% Low | GPU p99 | VFX Spike | Crit/Maj | Top Defect |'
+        Add-Line '|---|---:|---:|---:|---:|---:|---:|---|'
+        foreach ($item in $shotList) {
+            $fKey = $item.File
+            $sh = $item.Tel
+            $scTxt = if ($scoreByImg.ContainsKey($fKey)) { "$($scoreByImg[$fKey])/100" } else { '-' }
+            $avgTxt = '-'; $lowTxt = '-'; $gpuTxt = '-'; $vfxTxt = '-'
+            $perfBad = $false
+            if ($null -ne $sh) {
+                $av = [double]$sh.avgFps; $lw = [double]$sh.onePctLowFps
+                $avgTxt = [math]::Round($av, 1).ToString('0.0')
+                $lowTxt = [math]::Round($lw, 1).ToString('0.0')
+                if ($av -lt 60.0) { $avgTxt = "**$avgTxt**"; $perfBad = $true }
+                if ($lw -lt 45.0) { $lowTxt = "**$lowTxt**"; $perfBad = $true }
+                if ($null -ne $sh.gpuP99Ms) {
+                    $gp = [double]$sh.gpuP99Ms
+                    $gpuTxt = [math]::Round($gp, 2).ToString('0.00') + ' ms'
+                    if ($gp -gt 16.6) { $gpuTxt = "**$gpuTxt**"; $perfBad = $true }
+                }
+                if ($null -ne $sh.vfxSpikeMs) {
+                    $vx = [double]$sh.vfxSpikeMs
+                    $vfxTxt = [math]::Round($vx, 2).ToString('0.00') + ' ms'
+                    if ($vx -gt 2.5) { $vfxTxt = "**$vfxTxt**"; $perfBad = $true }
+                }
+            }
+            $nC = 0; $nM = 0; $topDef = '-'
+            if ($defsByImg.ContainsKey($fKey)) {
+                $dArr = @($defsByImg[$fKey].ToArray())
+                $nC = @($dArr | Where-Object { $_.severity -eq 'critical' }).Count
+                $nM = @($dArr | Where-Object { $_.severity -eq 'major' }).Count
+                $topObj = $dArr | Sort-Object @{ Expression = { if ($_.severity -eq 'critical') { 0 } elseif ($_.severity -eq 'major') { 1 } else { 2 } } } | Select-Object -First 1
+                if ($null -ne $topObj -and $null -ne $topObj.title) {
+                    $cleanTitle = ([string]$topObj.title -replace '\|', '/') -replace '\s+', ' '
+                    if ($cleanTitle.Length -gt 62) { $cleanTitle = $cleanTitle.Substring(0, 59) + '...' }
+                    $topDef = "[$($topObj.severity.ToUpper())] $cleanTitle"
+                }
+            }
+            $flag = if ($nC -gt 0 -and $perfBad) { "$icoCrit$icoWarn" } elseif ($nC -gt 0) { $icoCrit } elseif ($perfBad) { $icoWarn } else { $icoOk }
+            $cmTxt = if ($nC -gt 0) { "**$nC**/$nM" } else { "$nC/$nM" }
+            Add-Line "| $flag ``$fKey`` | $scTxt | $avgTxt | $lowTxt | $gpuTxt | $vfxTxt | $cmTxt | $topDef |"
+        }
+        Add-Line ''
+    }
+}
+
 Add-Line '## Visual Rounds & Improvements (Newest First)'
 Add-Line ''
 

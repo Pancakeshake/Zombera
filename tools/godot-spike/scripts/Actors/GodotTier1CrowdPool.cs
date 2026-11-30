@@ -51,10 +51,10 @@ namespace Zombera.GodotSpike
             var civilianMat = CreateClothedCrowdMaterial(false);
             var moonlitZombieMat = CreateClothedCrowdMaterial(true);
 
-            _pedBatch = CreateBatch(parent, "Tier1Civilians", MaxTier1Peds, humanMesh, civilianMat);
-            _squadBatch = CreateBatch(parent, "Tier1Squad", MaxTier1Squad, squadMesh, civilianMat);
+            _pedBatch = CreateBatch(parent, "Tier1Civilians", MaxTier1Peds, humanMesh, civilianMat, false);
+            _squadBatch = CreateBatch(parent, "Tier1Squad", MaxTier1Squad, squadMesh, civilianMat, true);
             for (var v = 0; v < ZombieVariantCount; v++)
-                _zombieBatches[v] = CreateBatch(parent, $"Tier1Zombies_{(char)('A' + v)}", MaxZombiesPerVariant, zombieMeshes[v], moonlitZombieMat);
+                _zombieBatches[v] = CreateBatch(parent, $"Tier1Zombies_{(char)('A' + v)}", MaxZombiesPerVariant, zombieMeshes[v], moonlitZombieMat, false);
         }
 
         public void SyncAll(
@@ -64,16 +64,17 @@ namespace Zombera.GodotSpike
             int rolePed,
             int roleZombie,
             WorldTerrainSampler terrain,
+            GodotWalkableSurfaceSampler surface,
             IReadOnlyList<WorldSimBuildingMeta> buildings,
             float timeSec,
             int extraStressZombies)
         {
             CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 75f, _nearbyBuildings);
-            var pedCount = WritePeds(frame.Pedestrians, tier0ActiveKeys, rolePed, frame.FocusX, frame.FocusZ, terrain, timeSec);
-            var squadCount = WriteSquad(frame.Squad, tier0ActiveKeys, roleSquad, terrain, timeSec);
+            var pedCount = WritePeds(frame.Pedestrians, tier0ActiveKeys, rolePed, frame.FocusX, frame.FocusZ, terrain, surface, timeSec);
+            var squadCount = WriteSquad(frame.Squad, tier0ActiveKeys, roleSquad, terrain, surface, timeSec);
             var zombieCount = WriteZombies(
                 frame.Zombies, tier0ActiveKeys, roleZombie,
-                frame.FocusX, frame.FocusZ, terrain, timeSec, extraStressZombies);
+                frame.FocusX, frame.FocusZ, terrain, surface, timeSec, extraStressZombies);
             ActiveCount = pedCount + squadCount + zombieCount;
         }
 
@@ -91,7 +92,7 @@ namespace Zombera.GodotSpike
 
         private int WritePeds(
             List<WorldSimPedDto> peds, HashSet<int> excluded, int rolePed,
-            float focusX, float focusZ, WorldTerrainSampler terrain, float timeSec)
+            float focusX, float focusZ, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec)
         {
             var buf = _pedBatch.Buffer;
             var outIdx = 0;
@@ -108,7 +109,7 @@ namespace Zombera.GodotSpike
                 var spd = nearClash ? MathF.Max(p.Speed, 2.3f) : p.Speed;
                 var scale = 0.93f + (Math.Abs(p.Id) % 7) * 0.022f;
                 var col = p.Fleeing ? new Color(0.88f, 0.78f, 0.66f) : PickCivilianTint(p.Id);
-                WriteInstance(buf, outIdx++, wx, p.Y, wz, yaw, spd, p.Id, scale, _humanBottomY, terrain, timeSec, col);
+                WriteInstance(buf, outIdx++, wx, p.Y, wz, yaw, spd, p.Id, scale, _humanBottomY, terrain, surface, timeSec, col);
             }
             FlushBatch(_pedBatch, outIdx);
             return outIdx;
@@ -116,7 +117,7 @@ namespace Zombera.GodotSpike
 
         private int WriteSquad(
             List<GameSimSquadDto> squad, HashSet<int> excluded, int roleSquad,
-            WorldTerrainSampler terrain, float timeSec)
+            WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec)
         {
             var buf = _squadBatch.Buffer;
             var outIdx = 0;
@@ -128,7 +129,7 @@ namespace Zombera.GodotSpike
                 if (excluded.Contains(PackKey(roleSquad, s.Id))) continue;
                 var wx = s.X; var wz = s.Z;
                 TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 1.8f, s.Id);
-                WriteInstance(buf, outIdx++, wx, s.Y, wz, -s.Yaw, s.Speed, s.Id, 1f, _humanBottomY, terrain, timeSec, squadCol);
+                WriteInstance(buf, outIdx++, wx, s.Y, wz, -s.Yaw, s.Speed, s.Id, 1f, _humanBottomY, terrain, surface, timeSec, squadCol);
             }
             FlushBatch(_squadBatch, outIdx);
             return outIdx;
@@ -136,7 +137,7 @@ namespace Zombera.GodotSpike
 
         private int WriteZombies(
             List<GameSimZombieDto> zombies, HashSet<int> excluded, int roleZombie,
-            float focusX, float focusZ, WorldTerrainSampler terrain, float timeSec, int extraStressZombies)
+            float focusX, float focusZ, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec, int extraStressZombies)
         {
             for (var v = 0; v < ZombieVariantCount; v++) _variantCounts[v] = 0;
 
@@ -147,7 +148,7 @@ namespace Zombera.GodotSpike
             var nearFocus = CountSimZombiesNear(zombies, focusX, focusZ);
             if (totalTarget >= 100 && nearFocus < 40)
             {
-                WriteGatheredHorde(totalTarget, focusX, focusZ, terrain, timeSec);
+                WriteGatheredHorde(totalTarget, focusX, focusZ, terrain, surface, timeSec);
                 return FlushZombieBatches();
             }
 
@@ -164,7 +165,7 @@ namespace Zombera.GodotSpike
                 var spd = nearClash ? MathF.Max(z.Speed, 1.9f + (Math.Abs(z.Id) % 4) * 0.35f) : z.Speed;
                 var chasing = nearClash || string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase);
                 var scale = 0.90f + (Math.Abs(z.Id) % 9) * 0.024f;
-                if (WriteZombieToVariant(PickVariantIndex(z.Id), wx, z.Y, wz, yaw, spd, z.Id, scale, terrain, timeSec, PickHordeZombieTint(z.Id, chasing)))
+                if (WriteZombieToVariant(PickVariantIndex(z.Id), wx, z.Y, wz, yaw, spd, z.Id, scale, terrain, surface, timeSec, PickHordeZombieTint(z.Id, chasing)))
                     written++;
             }
 
@@ -173,12 +174,12 @@ namespace Zombera.GodotSpike
             {
                 ComputeOrganicHordeSlot(k, Math.Max(1, remExtra), focusX, focusZ, timeSec, _nearbyBuildings, out var wx, out var wz, out var yaw);
                 var scale = 0.91f + (k % 9) * 0.021f;
-                WriteZombieToVariant(PickVariantIndex(10000 + k), wx, 0f, wz, yaw, 2.3f, 10000 + k, scale, terrain, timeSec, PickHordeZombieTint(10000 + k, (k & 3) == 0));
+                WriteZombieToVariant(PickVariantIndex(10000 + k), wx, 0f, wz, yaw, 2.3f, 10000 + k, scale, terrain, surface, timeSec, PickHordeZombieTint(10000 + k, (k & 3) == 0));
             }
             return FlushZombieBatches();
         }
 
-        private void WriteGatheredHorde(int count, float focusX, float focusZ, WorldTerrainSampler terrain, float timeSec)
+        private void WriteGatheredHorde(int count, float focusX, float focusZ, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec)
         {
             var clamped = Math.Min(count, MaxTier1Zombies);
             for (var k = 0; k < clamped; k++)
@@ -187,19 +188,19 @@ namespace Zombera.GodotSpike
                 var chasing = (k % 5) == 0;
                 var speed = chasing ? 3.1f : 1.55f + (k % 5) * 0.28f;
                 var scale = 0.91f + (k % 9) * 0.022f;
-                WriteZombieToVariant(PickVariantIndex(20000 + k), wx, 0f, wz, yaw, speed, 20000 + k, scale, terrain, timeSec, PickHordeZombieTint(k, chasing));
+                WriteZombieToVariant(PickVariantIndex(20000 + k), wx, 0f, wz, yaw, speed, 20000 + k, scale, terrain, surface, timeSec, PickHordeZombieTint(k, chasing));
             }
         }
 
         private bool WriteZombieToVariant(
             int variant, float x, float fallbackY, float z, float yaw, float speed,
-            int id, float scale, WorldTerrainSampler terrain, float timeSec, Color col)
+            int id, float scale, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec, Color col)
         {
             for (var probe = 0; probe < ZombieVariantCount; probe++)
             {
                 var v = (variant + probe) % ZombieVariantCount;
                 if (_variantCounts[v] >= MaxZombiesPerVariant) continue;
-                WriteInstance(_zombieBatches[v].Buffer, _variantCounts[v]++, x, fallbackY, z, yaw, speed, id, scale, _zombieBottomY[v], terrain, timeSec, col);
+                WriteInstance(_zombieBatches[v].Buffer, _variantCounts[v]++, x, fallbackY, z, yaw, speed, id, scale, _zombieBottomY[v], terrain, surface, timeSec, col);
                 return true;
             }
             return false;
@@ -228,7 +229,7 @@ namespace Zombera.GodotSpike
             return near;
         }
 
-        private static CrowdBatch CreateBatch(Node3D parent, string name, int capacity, Mesh mesh, Material mat)
+        private static CrowdBatch CreateBatch(Node3D parent, string name, int capacity, Mesh mesh, Material mat, bool castShadow)
         {
             var mm = new MultiMesh
             {
@@ -241,7 +242,7 @@ namespace Zombera.GodotSpike
             var mmi = new MultiMeshInstance3D
             {
                 Name = name, Multimesh = mm,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.On,
+                CastShadow = castShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off,
                 CustomAabb = WorldBoundsAabb,
                 ExtraCullMargin = 16384f,
                 VisibilityRangeEnd = 0f,
@@ -271,9 +272,9 @@ namespace Zombera.GodotSpike
 
         private static void WriteInstance(
             float[] buf, int idx, float x, float fallbackY, float z, float yaw, float speed, int id,
-            float scale, float bottomY, WorldTerrainSampler terrain, float timeSec, Color col)
+            float scale, float bottomY, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec, Color col)
         {
-            var groundY = terrain != null ? terrain.Sample(x, z) : fallbackY;
+            var groundY = surface != null ? surface.SampleGroundY(terrain, x, z) : (terrain != null ? terrain.Sample(x, z) : fallbackY);
             var moving = speed > 0.15f;
             var freq = moving ? Math.Clamp(speed * 2.1f, 3.8f, 9.2f) : 1.4f;
             var phase = timeSec * freq + (id & 63) * 0.618f;
