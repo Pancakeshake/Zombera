@@ -18,6 +18,11 @@ namespace Zombera.GodotSpike
 
         private bool TryHandlePlaytestRoute(PendingRequest req)
         {
+            if (req.Method == "GET" && req.Path == "/audio/status")
+            {
+                HandleAudioStatus(req);
+                return true;
+            }
             if (!req.Path.StartsWith("/playtest/", StringComparison.Ordinal))
                 return false;
 
@@ -57,6 +62,18 @@ namespace Zombera.GodotSpike
         {
             var state = simHost.GetPlaytestState();
             req.CompleteJson(200, JsonSerializer.Serialize(state, PlaytestJsonOpts));
+        }
+
+        private void HandleAudioStatus(PendingRequest req)
+        {
+            var ctrl = _host?.Subsystems?.GameplaySystem as GodotPlaytestController;
+            var audio = ctrl?.AudioBridge;
+            if (audio == null)
+            {
+                req.CompleteJson(503, "{\"ok\":false,\"error\":\"audioBridge unavailable\"}");
+                return;
+            }
+            req.CompleteJson(200, JsonSerializer.Serialize(audio.BuildStatusDto(), PlaytestJsonOpts));
         }
 
         private void HandlePlaytestWorldVisuals(PendingRequest req)

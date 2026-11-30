@@ -173,7 +173,7 @@ namespace Zombera.GodotSpike
             var caps = new[]
             {
                 "health", "state", "screenshot", "camera", "atmosphere", "scenario",
-                "ui-screen", "playtest/state", "playtest/action", "playtest/probe"
+                "ui-screen", "playtest/state", "playtest/action", "playtest/probe", "audio/status"
             };
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port, capabilities = caps }));
         }

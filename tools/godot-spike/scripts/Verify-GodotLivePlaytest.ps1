@@ -1,12 +1,13 @@
 <#
 .SYNOPSIS
-  Reusable fast Tier-1 live Playtest regression gate under .gpu.lock (G6 Deep Survival Parity).
-  Boots Godot 4.7.2 on 127.0.0.1:<Port>, verifies /health capabilities, runs
-  POST /playtest/probe (all 5 UnityCore probes), executes all 12 live Tier-1 survival actions
-  (place_wall, place_generator, plant_crop, ignite_fire, combat_attack, vehicle_toggle,
-   heal_wound, craft_item, loot_container, extinguish_fire, equip_weapon, save_and_reload),
-  verifies 3D world visuals via GET /playtest/world-visuals, checks runtime logs for
-  WARNING:/ERROR:, optionally captures live proof PNGs, and emits JSON.
+  Reusable fast Tier-1 live Playtest regression gate under .gpu.lock (G6 Phase 2 Parity).
+  Boots Godot 4.7.2 on 127.0.0.1:<Port>, verifies /health capabilities + /audio/status buses,
+  runs POST /playtest/probe (all 5 UnityCore probes), executes all 16 live Tier-1 survival &
+  RPG actions (place_wall, place_generator, plant_crop, ignite_fire, combat_attack,
+  vehicle_toggle, heal_wound, craft_item, loot_container, extinguish_fire, equip_weapon,
+  npc_talk, trade_buy_sell, wanted_escalate_clear, squad_order_formation, save_and_reload),
+  verifies 3D world visuals via GET /playtest/world-visuals and SFX playback via GET /audio/status,
+  checks runtime logs for WARNING:/ERROR:, optionally captures live proof PNGs, and emits JSON.
 #>
 [CmdletBinding()]
 param(
@@ -36,8 +37,9 @@ $state = @{
     probeMs = 0.0
     probesPassed = 0
     actionsPassed = 0
-    actionsTotal = 12
-    actionLog = @()
+    actionsTotal = 16
+    audioBusesReady = $false
+    audioStatus = $null
     worldVisuals = $null
     saveReloadVerified = $false
     shotsCaptured = 0
@@ -78,8 +80,8 @@ $verifyAction = {
         if ($null -eq $health -or -not $health.ok) { throw "Timed out waiting for $base/health" }
 
         $caps = @($health.capabilities)
-        if (($caps -notcontains 'playtest/probe') -or ($caps -notcontains 'playtest/action')) {
-            throw "Bridge /health missing playtest capabilities (got: $($caps -join ','))"
+        if (($caps -notcontains 'playtest/probe') -or ($caps -notcontains 'playtest/action') -or ($caps -notcontains 'audio/status')) {
+            throw "Bridge /health missing required capabilities (got: $($caps -join ','))"
         }
 
         # Run full_suite UnityCore probe (all 5 real UnityCore systems)
@@ -97,20 +99,24 @@ $verifyAction = {
         $initCrafted = [int]$initState.crafting.craftedCount
         $initWeapon = [string]$initState.combat.equippedWeaponId
 
-        # Execute all 12 live Tier-1 survival gameplay actions with concrete state assertions
+        # Execute all 16 live Tier-1 survival & RPG actions with concrete state assertions
         $actionSpecs = @(
-            @{ Name = 'place_wall';      Body = '{"action":"place_wall","args":{"pieceId":"wall","tier":1}}' },
-            @{ Name = 'place_generator'; Body = '{"action":"place_generator","args":{"kind":"generator"}}' },
-            @{ Name = 'plant_crop';      Body = '{"action":"plant_crop","args":{"cropId":"potato","plotId":2}}' },
-            @{ Name = 'ignite_fire';     Body = '{"action":"ignite_fire","args":{"fuel":3}}' },
-            @{ Name = 'combat_attack';   Body = '{"action":"combat_attack","args":{}}' },
-            @{ Name = 'vehicle_toggle';  Body = '{"action":"vehicle_toggle","args":{}}' },
-            @{ Name = 'heal_wound';      Body = '{"action":"heal_wound","args":{"kind":"bandage","part":"LeftLeg"}}' },
-            @{ Name = 'craft_item';      Body = '{"action":"craft_item","args":{"recipeId":"med_bandage","autoGrant":true}}' },
-            @{ Name = 'loot_container';  Body = '{"action":"loot_container","args":{}}' },
-            @{ Name = 'extinguish_fire'; Body = '{"action":"extinguish_fire","args":{}}' },
-            @{ Name = 'equip_weapon';    Body = '{"action":"equip_weapon","args":{}}' },
-            @{ Name = 'save_and_reload'; Body = '{"action":"save_and_reload","args":{"slot":"save_g6_verify"}}' }
+            @{ Name = 'place_wall';            Body = '{"action":"place_wall","args":{"pieceId":"wall","tier":1}}' },
+            @{ Name = 'place_generator';       Body = '{"action":"place_generator","args":{"kind":"generator"}}' },
+            @{ Name = 'plant_crop';            Body = '{"action":"plant_crop","args":{"cropId":"potato","plotId":2}}' },
+            @{ Name = 'ignite_fire';           Body = '{"action":"ignite_fire","args":{"fuel":3}}' },
+            @{ Name = 'combat_attack';         Body = '{"action":"combat_attack","args":{}}' },
+            @{ Name = 'vehicle_toggle';        Body = '{"action":"vehicle_toggle","args":{}}' },
+            @{ Name = 'heal_wound';            Body = '{"action":"heal_wound","args":{"kind":"bandage","part":"LeftLeg"}}' },
+            @{ Name = 'craft_item';            Body = '{"action":"craft_item","args":{"recipeId":"med_bandage","autoGrant":true}}' },
+            @{ Name = 'loot_container';        Body = '{"action":"loot_container","args":{}}' },
+            @{ Name = 'extinguish_fire';       Body = '{"action":"extinguish_fire","args":{}}' },
+            @{ Name = 'equip_weapon';          Body = '{"action":"equip_weapon","args":{}}' },
+            @{ Name = 'npc_talk';              Body = '{"action":"npc_talk","args":{"speaker":"Mara Chen","faction":"Civilians"}}' },
+            @{ Name = 'trade_buy_sell';        Body = '{"action":"trade_buy_sell","args":{"itemId":"med_bandage","qty":1}}' },
+            @{ Name = 'wanted_escalate_clear'; Body = '{"action":"wanted_escalate_clear","args":{"crime":"Assault"}}' },
+            @{ Name = 'squad_order_formation'; Body = '{"action":"squad_order_formation","args":{"order":"Hold"}}' },
+            @{ Name = 'save_and_reload';       Body = '{"action":"save_and_reload","args":{"slot":"save_g6_verify"}}' }
         )
 
         $results = @{}
@@ -121,29 +127,57 @@ $verifyAction = {
             }
             $results[$spec.Name] = $res
             $state.actionsPassed++
-            $state.actionLog += "$($spec.Name): $($res.summary)"
         }
 
-        # Concrete post-action assertions across all 12 Tier-1 survival systems
+        # Concrete post-action assertions across all 16 Tier-1 survival & RPG systems
         if (@($results['place_wall'].state.base.placedPieces).Count -le $initPieces) { throw "place_wall did not increment placedPieces" }
         if (@($results['place_generator'].state.base.powerNodes).Count -le $initPower) { throw "place_generator did not add power node" }
         $plot2 = @($results['plant_crop'].state.base.farmPlots) | Where-Object { $_.plotId -eq 2 } | Select-Object -First 1
         if ($null -eq $plot2 -or $plot2.stage -eq 'Empty') { throw "plant_crop did not plant plot 2" }
-        $litAfterIgnite = @(@($results['ignite_fire'].state.base.fires) | Where-Object { $_.lit }).Count
-        if ($litAfterIgnite -lt 1) { throw "ignite_fire did not ignite fire" }
+        if (@(@($results['ignite_fire'].state.base.fires) | Where-Object { $_.lit }).Count -lt 1) { throw "ignite_fire did not ignite fire" }
         if ([int]$results['craft_item'].state.crafting.craftedCount -le $initCrafted) { throw "craft_item did not increment craftedCount" }
         if (@($results['loot_container'].state.inventory.nearbyLoot).Count -ge $initNearby) { throw "loot_container did not transfer item from nearby container" }
-        $litAfterExt = @(@($results['extinguish_fire'].state.base.fires) | Where-Object { $_.lit }).Count
-        if ($litAfterExt -ne 0) { throw "extinguish_fire left $litAfterExt lit fire(s)" }
+        if (@(@($results['extinguish_fire'].state.base.fires) | Where-Object { $_.lit }).Count -ne 0) { throw "extinguish_fire left lit fire(s)" }
         $newWeapon = [string]$results['equip_weapon'].state.combat.equippedWeaponId
-        if ($newWeapon -eq $initWeapon -or [string]::IsNullOrWhiteSpace($newWeapon)) {
-            throw "equip_weapon did not switch weapon (remained '$newWeapon')"
+        if ($newWeapon -eq $initWeapon -or [string]::IsNullOrWhiteSpace($newWeapon)) { throw "equip_weapon did not switch weapon" }
+
+        $npcDetail = $results['npc_talk'].detail
+        if ($null -eq $npcDetail -or [string]::IsNullOrWhiteSpace([string]$npcDetail.line) -or [int]$npcDetail.afterStanding -le [int]$npcDetail.beforeStanding) {
+            throw "npc_talk did not return live dialogue line & rapport gain"
         }
+        $trDetail = $results['trade_buy_sell'].detail
+        if ($null -eq $trDetail -or [int]$trDetail.afterBuyCash -ge [int]$trDetail.beforeCash -or [int]$trDetail.afterSellCash -le [int]$trDetail.afterBuyCash) {
+            throw "trade_buy_sell did not prove cash buy/sell delta"
+        }
+        $wDetail = $results['wanted_escalate_clear'].detail
+        if ($null -eq $wDetail -or [int]$wDetail.escalatedStars -le 0 -or [int]$wDetail.clearedStars -ne 0) {
+            throw "wanted_escalate_clear did not escalate & clear stars"
+        }
+        $sqDetail = $results['squad_order_formation'].detail
+        if ($null -eq $sqDetail -or [int]$sqDetail.squadCount -lt 1 -or [string]$sqDetail.squadOrder -ne 'Hold') {
+            throw "squad_order_formation did not apply live squad command"
+        }
+
         $srDetail = $results['save_and_reload'].detail
         if ($null -eq $srDetail -or -not $srDetail.piecesRestored -or -not $srDetail.powerRestored -or -not $srDetail.cropsRestored -or -not $srDetail.inventoryRestored -or -not $srDetail.healthRestored -or -not $srDetail.formationsRestored) {
             throw "save_and_reload did not verify all 6 restoration categories"
         }
         $state.saveReloadVerified = $true
+
+        # Verify Godot AudioServer buses & played SFX cues via GET /audio/status
+        $audio = Invoke-RestMethod -Uri "$base/audio/status" -Method Get -TimeoutSec 5
+        if ($null -eq $audio -or -not $audio.ok -or -not $audio.audioBusesReady -or [int]$audio.playedSfxCount -lt 16 -or [int]$audio.registeredCues -lt 9) {
+            throw "Audio bridge check failed: $($audio | ConvertTo-Json -Compress)"
+        }
+        $state.audioBusesReady = [bool]$audio.audioBusesReady
+        $state.audioStatus = [ordered]@{
+            audioBusesReady = [bool]$audio.audioBusesReady
+            driver = [string]$audio.driver
+            busCount = [int]$audio.busCount
+            registeredCues = [int]$audio.registeredCues
+            playedSfxCount = [int]$audio.playedSfxCount
+            lastCue = [string]$audio.lastCue
+        }
 
         # Verify 3D world visuals in Godot's scene tree match live Tier-1 state
         $vis = Invoke-RestMethod -Uri "$base/playtest/world-visuals" -Method Get -TimeoutSec 5
@@ -208,6 +242,8 @@ $outObj = [ordered]@{
     probesPassed = $state.probesPassed
     actionsPassed = $state.actionsPassed
     actionsTotal = $state.actionsTotal
+    audioBusesReady = $state.audioBusesReady
+    audioStatus = $state.audioStatus
     saveReloadVerified = $state.saveReloadVerified
     worldVisuals = $state.worldVisuals
     shotsCaptured = $state.shotsCaptured

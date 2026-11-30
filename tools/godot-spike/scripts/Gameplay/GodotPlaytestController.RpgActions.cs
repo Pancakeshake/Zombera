@@ -1,0 +1,192 @@
+// GodotPlaytestController.RpgActions.cs — Partial wiring Tier-1 RPG/Meta actions:
+// npc_talk (Social/Dialogue), trade_buy_sell (Economy buy+sell), wanted_escalate_clear (Wanted),
+// and squad_order_formation (SimSquadEngine order + F6 formation / F7 job priority).
+
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using ZomberaOrchHub.WorldSim;
+using ZomberaOrchHub.WorldSim.Playtest;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotPlaytestController
+    {
+        private static readonly string[] SimFormationsByPreset =
+            { "DefensiveCircle", "Spread", "Wedge", "DefensiveCircle", "SpearWall" };
+
+        private PlaytestActionResult ExecuteNpcTalk(Dictionary<string, JsonElement> args)
+        {
+            var speaker = ReadStrArg(args, "speaker", "Mara Chen");
+            var faction = ReadStrArg(args, "faction", "Civilians");
+            var before = _simHost.GetPlaytestState();
+            var beforeStanding = before?.WorldMeta?.FactionStandings != null
+                && before.WorldMeta.FactionStandings.TryGetValue(faction, out var bs) ? bs : 0;
+
+            var res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "meta.social", Args = args });
+            var line = res?.State?.WorldMeta?.LastSocialLine ?? res?.Summary ?? "";
+            var afterStanding = res?.State?.WorldMeta?.FactionStandings != null
+                && res.State.WorldMeta.FactionStandings.TryGetValue(faction, out var asv) ? asv : beforeStanding;
+
+            return new PlaytestActionResult
+            {
+                Ok = res != null && res.Ok && !string.IsNullOrWhiteSpace(line),
+                Action = "npc_talk",
+                Summary = $"{speaker} [{faction}]: {line}",
+                Detail = new { speaker, faction, line, beforeStanding, afterStanding },
+                State = res?.State
+            };
+        }
+
+        private PlaytestActionResult ExecuteTradeBuySell(Dictionary<string, JsonElement> args)
+        {
+            var itemId = ReadStrArg(args, "itemId", "med_bandage");
+            var qty = Math.Clamp(ReadIntArg(args, "qty", 1), 1, 10);
+
+            var before = _simHost.GetPlaytestState();
+            var beforeCash = before?.Inventory?.Cash ?? 0;
+            var beforeQty = CountInventoryItem(before?.Inventory?.Items, itemId);
+
+            var buyRes = _simHost.ExecutePlaytestAction(new PlaytestActionRequest
+            {
+                Action = "economy.buy",
+                Args = Args(("itemId", itemId), ("qty", qty))
+            });
+            var afterBuyCash = buyRes?.State?.Inventory?.Cash ?? beforeCash;
+            var afterBuyQty = CountInventoryItem(buyRes?.State?.Inventory?.Items, itemId);
+
+            var sellRes = buyRes != null && buyRes.Ok
+                ? _simHost.ExecutePlaytestAction(new PlaytestActionRequest
+                {
+                    Action = "economy.sell",
+                    Args = Args(("itemId", itemId), ("qty", qty))
+                })
+                : buyRes;
+
+            var afterSellCash = sellRes?.State?.Inventory?.Cash ?? afterBuyCash;
+            var afterSellQty = CountInventoryItem(sellRes?.State?.Inventory?.Items, itemId);
+            var ok = buyRes != null && buyRes.Ok && sellRes != null && sellRes.Ok
+                && afterBuyCash < beforeCash && afterSellCash > afterBuyCash
+                && afterBuyQty == beforeQty + qty && afterSellQty == beforeQty;
+
+            return new PlaytestActionResult
+            {
+                Ok = ok,
+                Action = "trade_buy_sell",
+                Summary = ok
+                    ? $"Trade verified ({itemId} x{qty}): ${beforeCash} -> ${afterBuyCash} -> ${afterSellCash}, qty {beforeQty}->{afterBuyQty}->{afterSellQty}"
+                    : $"Trade failed: buy='{buyRes?.Summary}' sell='{sellRes?.Summary}'",
+                Detail = new
+                {
+                    itemId, qty, beforeCash, afterBuyCash, afterSellCash,
+                    netCashDelta = afterSellCash - beforeCash,
+                    beforeQty, afterBuyQty, afterSellQty
+                },
+                State = sellRes?.State
+            };
+        }
+
+        private PlaytestActionResult ExecuteWantedEscalateClear(Dictionary<string, JsonElement> args)
+        {
+            var crime = ReadStrArg(args, "crime", "Assault");
+            var escRes = _simHost.ExecutePlaytestAction(new PlaytestActionRequest
+            {
+                Action = "wanted.commit",
+                Args = Args(("crime", crime))
+            });
+            var escalatedStars = escRes?.State?.WorldMeta?.WantedStars ?? 0;
+            var escalatedHeat = escRes?.State?.WorldMeta?.WantedHeat ?? 0;
+            var dispatch = escRes?.State?.WorldMeta?.WantedDispatchSummary ?? "";
+            var officer = escRes?.State?.WorldMeta?.OfficerDecision ?? "";
+
+            var clearRes = _simHost.ExecutePlaytestAction(new PlaytestActionRequest
+            {
+                Action = "wanted.clear",
+                Args = new Dictionary<string, JsonElement>()
+            });
+            var clearedStars = clearRes?.State?.WorldMeta?.WantedStars ?? -1;
+            var ok = escRes != null && escRes.Ok && clearRes != null && clearRes.Ok
+                && escalatedStars > 0 && clearedStars == 0;
+
+            return new PlaytestActionResult
+            {
+                Ok = ok,
+                Action = "wanted_escalate_clear",
+                Summary = ok
+                    ? $"Wanted verified ({crime}): 0* -> {escalatedStars}* ({dispatch}) -> 0* cleared"
+                    : $"Wanted failed: escStars={escalatedStars} clearedStars={clearedStars}",
+                Detail = new { crime, escalatedStars, escalatedHeat, dispatch, officer, clearedStars },
+                State = clearRes?.State
+            };
+        }
+
+        private PlaytestActionResult ExecuteSquadOrderFormation(Dictionary<string, JsonElement> args)
+        {
+            var tac = _crimsonUi?.CaptureTacticalState() ?? new GodotTacticalSaveState();
+            var beforeForm = tac.FormationPreset;
+            var beforeSpacing = tac.FormationSpacing;
+            var nextForm = args.ContainsKey("formation")
+                ? Math.Clamp(ReadIntArg(args, "formation", (beforeForm + 1) % 5), 0, 4)
+                : (beforeForm + 1) % 5;
+            var nextSpacing = args.ContainsKey("spacing")
+                ? Math.Clamp(ReadIntArg(args, "spacing", (beforeSpacing + 1) % 3), 0, 2)
+                : (beforeSpacing + 1) % 3;
+
+            tac.FormationPreset = nextForm;
+            tac.FormationSpacing = nextSpacing;
+            if (tac.JobPriorities != null && tac.JobPriorities.Length > 0)
+                tac.JobPriorities[0] = (tac.JobPriorities[0] % 4) + 1;
+            _crimsonUi?.ApplyTacticalState(tac);
+
+            var simFormation = SimFormationsByPreset[Math.Clamp(nextForm, 0, SimFormationsByPreset.Length - 1)];
+            var simOrder = ReadStrArg(args, "order", "Hold");
+            var anchor = ResolveActionAnchorXZ();
+            var frame = _simHost.Step(new GameSimStepRequest
+            {
+                Ticks = 1,
+                FocusX = anchor.X,
+                FocusZ = anchor.Y,
+                SquadFormation = simFormation,
+                SquadOrder = simOrder,
+                SquadTargetX = anchor.X + 4f,
+                SquadTargetZ = anchor.Y + 4f
+            });
+
+            var squadCount = frame?.Squad?.Count ?? 0;
+            var activeForm = frame?.SquadFormation ?? "";
+            var leadOrder = squadCount > 0 ? frame.Squad[0].Order : "";
+            var ok = squadCount > 0
+                && string.Equals(activeForm, simFormation, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(leadOrder, simOrder, StringComparison.OrdinalIgnoreCase);
+
+            return new PlaytestActionResult
+            {
+                Ok = ok,
+                Action = "squad_order_formation",
+                Summary = ok
+                    ? $"Squad order '{leadOrder}' in {activeForm} (F6={nextForm}, spacing={nextSpacing}, squad={squadCount})"
+                    : $"Squad order mismatch: form='{activeForm}' order='{leadOrder}' squad={squadCount}",
+                Detail = new
+                {
+                    squadCount,
+                    simFormation = activeForm,
+                    squadOrder = leadOrder,
+                    formationPreset = nextForm,
+                    formationSpacing = nextSpacing,
+                    leadJobPriority = tac.JobPriorities != null && tac.JobPriorities.Length > 0 ? tac.JobPriorities[0] : 1
+                },
+                State = _simHost.GetPlaytestState()
+            };
+        }
+
+        private static int CountInventoryItem(List<PlaytestInventoryItemDto> items, string itemId)
+        {
+            var total = 0;
+            if (items == null) return 0;
+            for (var i = 0; i < items.Count; i++)
+                if (string.Equals(items[i].ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                    total += items[i].Quantity;
+            return total;
+        }
+    }
+}

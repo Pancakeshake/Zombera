@@ -122,6 +122,7 @@ namespace Zombera.GodotSpike
             AddGridAction(grid, "RELOAD", () => EmitAction("combat.reload"), false);
             AddGridAction(grid, "VEHICLE", () => EmitAction("vehicle.enter"), false);
             AddGridAction(grid, "EQUIP WEP", () => EmitAction("equip_weapon"), false);
+            AddGridAction(grid, "ORDER SQUAD", () => EmitAction("squad_order_formation"), false);
             AddGridAction(grid, "SAVE & LOAD", () => EmitAction("save_and_reload"), false);
         }
 
@@ -243,7 +244,8 @@ namespace Zombera.GodotSpike
             right.AddChild(row);
 
             AddCallbackBtn(row, "DIPLOMACY +5", ExecuteFactionFavor, true);
-            AddCallbackBtn(row, "TEST WANTED", () => EmitAction("wanted.commit|Assault"), false);
+            AddCallbackBtn(row, "NPC TALK", () => EmitAction("npc_talk"), false);
+            AddCallbackBtn(row, "WANTED CYCLE", () => EmitAction("wanted_escalate_clear"), false);
             AddCallbackBtn(row, "CLEAR WANTED", () => EmitAction("wanted.clear"), false);
         }
 
@@ -251,6 +253,7 @@ namespace Zombera.GodotSpike
         {
             AddCallbackBtn(foot, "SELL SELECTED", ExecuteSellSelected, false);
             AddCallbackBtn(foot, "BUY SELECTED", ExecuteBuySelected, true);
+            AddCallbackBtn(foot, "QUICK TRADE", () => EmitAction("trade_buy_sell"), false);
             AddCallbackBtn(foot, "LOOT CONTAINER", () => EmitAction("loot_container"), false);
             AddCallbackBtn(foot, "REFILL CACHE", () => EmitAction("inventory.refill_loot"), false);
         }

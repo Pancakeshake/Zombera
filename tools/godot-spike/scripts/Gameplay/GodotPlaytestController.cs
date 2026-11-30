@@ -26,6 +26,7 @@ namespace Zombera.GodotSpike
         private readonly GodotPlaytestWorldRenderer _worldRenderer = new();
         private readonly GodotCrimsonUiController _crimsonUi = new();
         private readonly GodotBootFlowController _bootFlow = new();
+        private readonly GodotAudioBridge _audio = new();
 
         private LoadedWorldSimScene _scene;
         private GameSimWorldHost _simHost;
@@ -51,6 +52,7 @@ namespace Zombera.GodotSpike
         public GodotPhysicsAndNavSystem PhysicsAndNav => _physicsNav;
         public GodotPlaytestWorldRenderer WorldRenderer => _worldRenderer;
         public GodotCrimsonUiController CrimsonUi => _crimsonUi;
+        public GodotAudioBridge AudioBridge => _audio;
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
 
@@ -70,8 +72,9 @@ namespace Zombera.GodotSpike
                 _worldRenderer.SetSurfaceSampler(realActors.WalkableSurface);
             _worldRenderer.SetAnchorXZ(initialXZ);
             BuildGhostPreview(parent);
+            _audio.Initialize(parent);
             _crimsonUi.Initialize(parent);
-            _bootFlow.Initialize(parent, _crimsonUi);
+            _bootFlow.Initialize(parent, _crimsonUi, _audio);
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
             SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, false);
@@ -309,6 +312,7 @@ namespace Zombera.GodotSpike
                 "save_and_reload" => string.IsNullOrEmpty(arg) ? null : Args(("slot", arg)),
                 "place_wall" => string.IsNullOrEmpty(arg) ? null : Args(("pieceId", arg)),
                 "loot_container" or "extinguish_fire" or "combat_attack" or "vehicle_toggle"
+                    or "npc_talk" or "trade_buy_sell" or "wanted_escalate_clear" or "squad_order_formation"
                     or "combat.fire" or "combat.reload" or "combat.block" or "combat.dodge"
                     or "vehicle.enter" or "vehicle.repair" or "riding.mount" => null,
                 _ => null

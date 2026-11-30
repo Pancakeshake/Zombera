@@ -36,10 +36,15 @@ namespace Zombera.GodotSpike
                 "craft_item" => ExecuteCraftItem(args),
                 "loot_container" or "inventory.loot" => ExecuteLootContainer(args),
                 "equip_weapon" => ExecuteEquipWeapon(args),
+                "npc_talk" => ExecuteNpcTalk(args),
+                "trade_buy_sell" => ExecuteTradeBuySell(args),
+                "wanted_escalate_clear" => ExecuteWantedEscalateClear(args),
+                "squad_order_formation" => ExecuteSquadOrderFormation(args),
                 "save_and_reload" => ExecuteSaveAndReload(args),
                 _ => ExecuteRawTier1(rawAction, args)
             };
 
+            TriggerAudioForAction(rawAction, result);
             ApplyPlaytestActionResult(rawAction, result);
             return result;
         }
@@ -177,6 +182,24 @@ namespace Zombera.GodotSpike
         {
             var slot = ReadStrArg(args, "slot", "save_g6_roundtrip");
             return GodotPlaytestPersistence.ExecuteSaveAndReloadRoundTrip(_simHost, _crimsonUi, _camera, slot);
+        }
+
+        private void TriggerAudioForAction(string action, PlaytestActionResult res)
+        {
+            if (res == null || !res.Ok) return;
+            var cue = action switch
+            {
+                "place_wall" or "build.place" or "place_generator" or "power.add" => "build_place",
+                "craft_item" or "craft.execute" => "craft_done",
+                "loot_container" or "inventory.loot" => "loot_open",
+                "extinguish_fire" or "fire.extinguish" => "fire_extinguish",
+                "wanted_escalate_clear" or "wanted.commit" => "wanted_alert",
+                "combat.melee" => "melee_hit",
+                "combat.fire" => "gunshot",
+                "combat_attack" => res.State?.Combat?.IsMelee == true ? "melee_hit" : "gunshot",
+                _ => "ui_click"
+            };
+            _audio.PlayCue(cue);
         }
 
         private PlaytestActionResult ExecuteAlias(string canonicalAction, Dictionary<string, JsonElement> args) =>
