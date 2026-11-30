@@ -14,9 +14,12 @@ $sb = New-Object System.Text.StringBuilder
 
 function Add-Line([string]$s = '') { [void]$sb.AppendLine($s) }
 
-function To-FileUri([string]$p) {
-    $norm = ($p -replace '\\', '/')
-    return "file:///$norm"
+function To-RelPath([string]$fullPath) {
+    $rootNorm = ($FactoryRoot.TrimEnd('\', '/') + '\')
+    if ($fullPath.StartsWith($rootNorm, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return ($fullPath.Substring($rootNorm.Length) -replace '\\', '/')
+    }
+    return ($fullPath -replace '\\', '/')
 }
 
 Add-Line '# Zombera Godot 4.7.2 Marathon — Visual Round Log & Improvements'
@@ -108,27 +111,37 @@ foreach ($r in $sorted) {
         } catch {}
     }
 
-    # Annotated Red-Pen overlays if present
+    # Annotated Red-Pen overlays if present (use relative paths so IDE Markdown Preview renders inline!)
     $annDir = Join-Path $r.FullName 'annotated'
     $hasAnn = Test-Path -LiteralPath $annDir
-    Add-Line ''
-    Add-Line '| Shot | Raw Image | Red-Pen Annotated |'
-    Add-Line '|---|---|---|'
-    foreach ($p in $r.Pngs) {
-        $rawUri = To-FileUri $p.FullName
-        $annFile = Join-Path $annDir $p.Name
-        $annCell = if ($hasAnn -and (Test-Path -LiteralPath $annFile)) { "[annotated/$($p.Name)]($(To-FileUri $annFile))" } else { '-' }
-        Add-Line ("| `{0}` | [{0}]({1}) | {2} |" -f $p.Name, $rawUri, $annCell)
-    }
-    Add-Line ''
 
-    # Inline markdown previews (up to 4 representative shots per round so the doc stays scannable!)
-    $preview = $r.Pngs | Select-Object -First 4
-    foreach ($p in $preview) {
-        $imgPath = if ($hasAnn -and (Test-Path -LiteralPath (Join-Path $annDir $p.Name))) { Join-Path $annDir $p.Name } else { $p.FullName }
-        Add-Line ("![$($r.Name) - $($p.Name)]($(To-FileUri $imgPath))")
-    }
+    # 2-column side-by-side inline image gallery (shows Red-Pen annotated when available, else raw)
     Add-Line ''
+    $shotItems = New-Object System.Collections.ArrayList
+    foreach ($p in $r.Pngs) {
+        $annFile = Join-Path $annDir $p.Name
+        $useAnn = ($hasAnn -and (Test-Path -LiteralPath $annFile))
+        $dispPath = if ($useAnn) { To-RelPath $annFile } else { To-RelPath $p.FullName }
+        $rawRel = To-RelPath $p.FullName
+        $badge = if ($useAnn) { "$($p.Name) (Red-Pen)" } else { $p.Name }
+        [void]$shotItems.Add([pscustomobject]@{ Name = $p.Name; Badge = $badge; Disp = $dispPath; Raw = $rawRel; Ann = if ($useAnn) { To-RelPath $annFile } else { '' } })
+    }
+
+    for ($i = 0; $i -lt $shotItems.Count; $i += 2) {
+        $a = $shotItems[$i]
+        if ($i + 1 -lt $shotItems.Count) {
+            $b = $shotItems[$i + 1]
+            Add-Line ("| **$($a.Badge)** | **$($b.Badge)** |")
+            Add-Line '|---|---|'
+            Add-Line ("| ![$($a.Badge)]($($a.Disp)) | ![$($b.Badge)]($($b.Disp)) |")
+            Add-Line ''
+        } else {
+            Add-Line ("| **$($a.Badge)** |")
+            Add-Line '|---|'
+            Add-Line ("| ![$($a.Badge)]($($a.Disp)) |")
+            Add-Line ''
+        }
+    }
 }
 
 [IO.File]::WriteAllText($OutputPath, $sb.ToString(), (New-Object Text.UTF8Encoding($false)))
