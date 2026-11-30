@@ -1,0 +1,173 @@
+// GodotForwardPlusDirector.cs — G4 Forward+ look: physical sky, SDFGI bounce light, 4-split CSM sun (moon at night),
+// depth + volumetric fog with sun god-rays, storm rain with ground splashes and lightning flashes.
+// Pooled night street-lamp and headlight lights: GodotForwardPlusDirector.Lights.cs.
+
+using System;
+using Godot;
+using ZomberaOrchHub.WorldSim;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotForwardPlusDirector
+    {
+        private const double FlashS = 0.22;
+        private static readonly Color DayFog = new(0.66f, 0.75f, 0.86f);
+        private static readonly Color LowSunFog = new(0.93f, 0.70f, 0.48f);
+        private static readonly Color NightFog = new(0.06f, 0.08f, 0.13f);
+        private static readonly Color StormFog = new(0.28f, 0.33f, 0.40f);
+
+        private readonly Godot.Environment _env;
+        private readonly PhysicalSkyMaterial _sky;
+        private readonly DirectionalLight3D _sun;
+        private readonly GpuParticles3D _rain;
+        private readonly GpuParticles3D _splash;
+        private readonly RandomNumberGenerator _rng = new();
+        private WorldTerrainSampler _ground;
+        private WeatherPreset _weather;
+        private float _sunEnergy;
+        private double _flash;
+        private double _nextStrike = 5;
+
+        public bool IsDay { get; private set; } = true;
+
+        public GodotForwardPlusDirector(Node3D parent)
+        {
+            _sky = new PhysicalSkyMaterial
+            {
+                RayleighCoefficient = 2f, MieCoefficient = 0.004f, Turbidity = 5f, SunDiskScale = 1.2f,
+                GroundColor = new Color(0.16f, 0.17f, 0.14f),
+            };
+            _env = BuildEnvironment(new Sky { SkyMaterial = _sky });
+            parent.AddChild(new WorldEnvironment { Name = "WorldEnvironment", Environment = _env });
+            _sun = BuildSun();
+            parent.AddChild(_sun);
+            RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
+            _rain = GodotForwardPlusRain.BuildRain(parent);
+            _splash = GodotForwardPlusRain.BuildSplash(parent);
+            InitLightPools(parent);
+        }
+
+        public void SetGround(WorldTerrainSampler ground) => _ground = ground;
+
+        private static Godot.Environment BuildEnvironment(Sky sky) => new()
+        {
+            BackgroundMode = Godot.Environment.BGMode.Sky,
+            Sky = sky,
+            AmbientLightSource = Godot.Environment.AmbientSource.Sky,
+            AmbientLightColor = new Color(0.16f, 0.19f, 0.27f),
+            AmbientLightSkyContribution = 0.85f,
+            TonemapMode = Godot.Environment.ToneMapper.Aces,
+            TonemapExposure = 1.05f,
+            SsaoEnabled = true, SsaoRadius = 1.1f, SsaoIntensity = 1.0f,
+            SdfgiEnabled = true, SdfgiUseOcclusion = true, SdfgiReadSkyLight = true, SdfgiBounceFeedback = 0.5f,
+            SdfgiCascades = 4, SdfgiMinCellSize = 0.4f, SdfgiEnergy = 1.0f,
+            GlowEnabled = true, GlowIntensity = 0.35f, GlowBloom = 0.04f, GlowHdrThreshold = 1.2f,
+            FogEnabled = true, FogLightColor = DayFog, FogDensity = 0.00045f,
+            FogAerialPerspective = 0.3f, FogSkyAffect = 0.35f, FogSunScatter = 0.25f,
+            VolumetricFogEnabled = true, VolumetricFogDensity = 0.004f, VolumetricFogAlbedo = new Color(0.8f, 0.84f, 0.9f),
+            VolumetricFogLength = 96f, VolumetricFogAnisotropy = 0.4f, VolumetricFogGIInject = 0.5f,
+            VolumetricFogTemporalReprojectionEnabled = true,
+        };
+
+        // 4 splits packed near the camera; small constant bias + normal bias keeps CSM free of acne without peter-panning.
+        private static DirectionalLight3D BuildSun() => new()
+        {
+            Name = "SunLight",
+            ShadowEnabled = true,
+            DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits,
+            DirectionalShadowSplit1 = 0.05f, DirectionalShadowSplit2 = 0.15f, DirectionalShadowSplit3 = 0.4f,
+            DirectionalShadowBlendSplits = true,
+            DirectionalShadowMaxDistance = 300f,
+            DirectionalShadowPancakeSize = 20f,
+            ShadowBias = 0.02f, ShadowNormalBias = 1.2f, ShadowBlur = 1f,
+            LightVolumetricFogEnergy = 1.6f,
+        };
+
+        public void ApplyGraphicsPreset(bool highQuality)
+        {
+            _env.SsaoEnabled = highQuality;
+            _env.SdfgiEnabled = highQuality;
+            _env.VolumetricFogEnabled = highQuality;
+            _env.GlowEnabled = highQuality;
+            _sun.DirectionalShadowMode = highQuality
+                ? DirectionalLight3D.ShadowMode.Parallel4Splits
+                : DirectionalLight3D.ShadowMode.Parallel2Splits;
+            _sun.DirectionalShadowMaxDistance = highQuality ? 300f : 180f;
+        }
+
+        public void ApplyAtmosphere(float simHours, WeatherPreset weather)
+        {
+            _weather = weather;
+            var h = ((simHours % 24f) + 24f) % 24f;
+            var elev = Mathf.Sin((h - 6f) / 12f * Mathf.Pi);
+            IsDay = elev > -0.05f;
+            var dim = weather == WeatherPreset.Storm ? 0.36f : weather == WeatherPreset.Overcast ? 0.62f : 1f;
+            var sunset = 1f - Mathf.Clamp(Mathf.Abs(elev) * 2.5f, 0f, 1f);
+            if (IsDay) AimSun(h, elev, sunset, dim);
+            else AimMoon(dim);
+            ApplyFog(sunset, weather);
+            _env.AmbientLightSkyContribution = IsDay ? 0.85f : 0f;
+            _rain.Emitting = _splash.Emitting = weather == WeatherPreset.Storm;
+        }
+
+        private void AimSun(float h, float elev, float sunset, float dim)
+        {
+            var pitch = Mathf.Lerp(-8f, -68f, Mathf.Clamp(elev, 0f, 1f));
+            var yaw = Mathf.Lerp(-120f, 120f, Mathf.Clamp((h - 6f) / 12f, 0f, 1f));
+            _sun.RotationDegrees = new Vector3(pitch, yaw, 0f);
+            _sun.LightColor = new Color(1f, 0.96f, 0.88f).Lerp(new Color(1f, 0.58f, 0.30f), sunset * 0.75f);
+            _sunEnergy = Mathf.Lerp(0.6f, 2.0f, Mathf.Clamp(elev, 0f, 1f)) * dim;
+            _sun.LightEnergy = _sunEnergy;
+        }
+
+        // Moonlight: cool, low, from a fixed high angle so night horde scenes keep readable ground shadows.
+        private void AimMoon(float dim)
+        {
+            _sun.RotationDegrees = new Vector3(-48f, 35f, 0f);
+            _sun.LightColor = new Color(0.58f, 0.68f, 0.95f);
+            _sunEnergy = 0.55f * dim;
+            _sun.LightEnergy = _sunEnergy;
+        }
+
+        private void ApplyFog(float sunset, WeatherPreset weather)
+        {
+            var storm = weather == WeatherPreset.Storm;
+            var overcast = weather == WeatherPreset.Overcast;
+            _env.FogDensity = storm ? 0.004f : overcast ? 0.0018f : 0.00045f;
+            _env.VolumetricFogDensity = storm ? 0.012f : overcast ? 0.005f : 0.0022f;
+            var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.6f) : NightFog;
+            _env.FogLightColor = storm ? StormFog : col;
+        }
+
+        public void Tick(double dt, Vector2 focus)
+        {
+            FollowFocus(focus);
+            TickLightning(dt);
+            TickLights(dt, focus);
+        }
+
+        private void FollowFocus(Vector2 focus)
+        {
+            if (!_rain.Emitting) return;
+            var y = _ground?.Sample(focus.X, focus.Y) ?? 0f;
+            _rain.GlobalPosition = new Vector3(focus.X, y + 32f, focus.Y);
+            _splash.GlobalPosition = new Vector3(focus.X, y + 0.05f, focus.Y);
+        }
+
+        private void TickLightning(double dt)
+        {
+            if (_weather == WeatherPreset.Storm && (_nextStrike -= dt) <= 0) Strike();
+            if (_flash <= 0) return;
+            _flash -= dt;
+            var k = (float)Math.Max(0.0, _flash / FlashS);
+            _env.BackgroundEnergyMultiplier = 1f + k * 4f;
+            _sun.LightEnergy = _sunEnergy + k * 5f;
+        }
+
+        public void Strike()
+        {
+            _flash = FlashS;
+            _nextStrike = _rng.RandfRange(6f, 14f);
+        }
+    }
+}

@@ -12,18 +12,22 @@ namespace Zombera.GodotSpike
         private static readonly Dictionary<int, int[]> GridIndexCache = new();
 
         // Square grid of n x n vertices; normals from central differences that read past the tile edge so seams match.
-        public static ArrayMesh BuildTerrainGrid(WorldTerrainSampler t, float x0, float z0, float size, float step, float yOffset = 0f)
+        public static ArrayMesh BuildTerrainGrid(WorldTerrainSampler t, float x0, float z0, float size, float step, float yOffset = 0f, GodotLotGrader grader = null)
         {
             var n = (int)MathF.Round(size / step) + 1;
             var verts = new Vector3[n * n];
             var normals = new Vector3[n * n];
+            static float H(WorldTerrainSampler tt, GodotLotGrader g, float sx, float sz) {
+                var y = tt.Sample(sx, sz);
+                return g == null ? y : g.Grade(sx, sz, y);
+            }
             for (var gz = 0; gz < n; gz++)
             for (var gx = 0; gx < n; gx++)
             {
                 float x = x0 + gx * step, z = z0 + gz * step;
-                verts[gz * n + gx] = new Vector3(x, t.Sample(x, z) + yOffset, z);
-                var dx = t.Sample(x + step, z) - t.Sample(x - step, z);
-                var dz = t.Sample(x, z + step) - t.Sample(x, z - step);
+                verts[gz * n + gx] = new Vector3(x, H(t, grader, x, z) + yOffset, z);
+                var dx = H(t, grader, x + step, z) - H(t, grader, x - step, z);
+                var dz = H(t, grader, x, z + step) - H(t, grader, x, z - step);
                 normals[gz * n + gx] = new Vector3(-dx, 2f * step, -dz).Normalized();
             }
             return MakeMesh(verts, normals, GridIndices(n));

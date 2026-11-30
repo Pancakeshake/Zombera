@@ -23,11 +23,13 @@ namespace Zombera.GodotSpike
         private readonly Image _nearImg;
         private readonly ImageTexture _nearTex;
         private bool _nearDirty;
+        private readonly GodotLotGrader _grader;
 
         public GodotTerrainAndWaterBuilder(Node3D parent, LoadedWorldSimScene scene, GodotWorldSceneData data)
         {
             _scene = scene;
             _data = data;
+            _grader = new GodotLotGrader(scene, data.Buildings);
             _root = new Node3D { Name = "TerrainAndWater" };
             parent.AddChild(_root);
             var worldX = data.GridW > 0 ? data.OriginX + data.GridW * data.Cell : 12000f;
@@ -92,7 +94,7 @@ namespace Zombera.GodotSpike
             var tile = new MeshInstance3D
             {
                 Name = $"Terrain_{gx}_{gz}",
-                Mesh = BuildTerrainGrid(_scene.Terrain, x0, z0, TileM, StepM),
+                Mesh = BuildTerrainGrid(_scene.Terrain, x0, z0, TileM, StepM, 0f, _grader),
                 MaterialOverride = _terrainMat,
             };
             _root.AddChild(tile);

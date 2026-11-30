@@ -46,6 +46,7 @@ namespace Zombera.GodotSpike
             _perKit = new List<int>[lib.Count];
             for (var i = 0; i < lib.Count; i++) _perKit[i] = new List<int>(64);
             _shellPool = NewPool("Shells", BuildShellBox());
+            InitPlinths(scene.Terrain);
         }
 
         public void SetNight(float night) => _mat.SetShaderParameter("night_windows", night);
@@ -58,6 +59,7 @@ namespace Zombera.GodotSpike
             var rendered = 0;
             for (var k = 0; k < _perKit.Length; k++) rendered += FillKitPool(k);
             WriteInstances(_shellPool.Multimesh, _shell, ShellTransform);
+            WritePlinths();
             RenderedCount = rendered + _shell.Count;
         }
 

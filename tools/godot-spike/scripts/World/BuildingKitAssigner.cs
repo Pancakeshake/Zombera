@@ -51,9 +51,10 @@ namespace Zombera.GodotSpike
             return result;
         }
 
-        private static float GradedY(in SceneBuildingRec b, LoadedWorldSimScene scene)
+        internal static float GradedY(in SceneBuildingRec b, LoadedWorldSimScene scene)
         {
-            if (b.District != 0 || scene?.Terrain == null) return b.Y;
+            if (scene?.Terrain == null) return b.Y;
+            if (b.District != 0) return scene.Terrain.Sample(b.Cx, b.Cz);   // plant commercial/large floors on the rendered ground
             var road = ResidentialPodiumGrader.FindNearestRoad(scene, b.Cx, b.Cz);
             return ResidentialPodiumGrader.GradedFloorY(b, road, scene.Terrain) ?? b.Y;
         }

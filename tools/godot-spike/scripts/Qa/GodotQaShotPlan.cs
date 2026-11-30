@@ -17,20 +17,23 @@ namespace Zombera.GodotSpike
         {
             var c = host.CityCenter;
             var buildings = host.WorldScene?.Buildings;
-            var near = FindNearest(buildings, c);
+            // The sim's city centre can sit in bush; town shots frame the densest building cluster instead,
+            // action shots (combat, horde) stay on the centre where the sim spawns them, framed above the canopy.
+            var t = DensestCluster(buildings, c);
+            var near = FindNearest(buildings, t);
             var big = FindCommercial(buildings, c, 450f);
-            var nearPos = PositionOf(buildings, near, c);
+            var nearPos = PositionOf(buildings, near, t);
             var bigPos = PositionOf(buildings, big, c);
             return new[]
             {
-                new GodotQaShot("01-day-overview", c.X, c.Y, 35f, 52f, 420f, 11f, WeatherPreset.Clear, 0, "", -1),
-                new GodotQaShot("02-street-closeup", nearPos.X + 10f, nearPos.Y, 70f, 9f, 26f, 10f, WeatherPreset.Clear, 0, "", -1),
+                new GodotQaShot("01-day-overview", t.X, t.Y, 35f, 42f, 320f, 11f, WeatherPreset.Clear, 0, "", -1),
+                new GodotQaShot("02-street-closeup", nearPos.X + 10f, nearPos.Y, 70f, 14f, 30f, 10f, WeatherPreset.Clear, 0, "", -1),
                 new GodotQaShot("03-commercial-carpark", bigPos.X, bigPos.Y, 20f, 38f, 80f, 13f, WeatherPreset.Clear, 0, "", -1),
                 new GodotQaShot("04-interior-cutaway", nearPos.X, nearPos.Y, 45f, 62f, 24f, 12f, WeatherPreset.Clear, 0, "interior", near),
-                new GodotQaShot("05-combat-action", c.X, c.Y, 120f, 22f, 24f, 15f, WeatherPreset.Overcast, 24, "combat", -1),
-                new GodotQaShot("06-golden-hour", c.X, c.Y, 250f, 14f, 170f, 17.33f, WeatherPreset.Clear, 0, "", -1),
-                new GodotQaShot("07-storm-rain", c.X, c.Y, 300f, 16f, 90f, 14f, WeatherPreset.Storm, 0, "", -1),
-                new GodotQaShot("08-night-horde-260", c.X, c.Y, 200f, 34f, 120f, 22.5f, WeatherPreset.Clear, 260, "", -1),
+                new GodotQaShot("05-combat-action", c.X, c.Y, 120f, 48f, 30f, 15f, WeatherPreset.Overcast, 24, "combat", -1),
+                new GodotQaShot("06-golden-hour", t.X, t.Y, 250f, 16f, 200f, 17.33f, WeatherPreset.Clear, 0, "", -1),
+                new GodotQaShot("07-storm-rain", t.X, t.Y, 300f, 18f, 110f, 14f, WeatherPreset.Storm, 0, "", -1),
+                new GodotQaShot("08-night-horde-260", c.X, c.Y, 200f, 45f, 90f, 22.5f, WeatherPreset.Clear, 260, "", -1),
             };
         }
 
@@ -75,6 +78,21 @@ namespace Zombera.GodotSpike
             && (use.Contains("commerc", StringComparison.OrdinalIgnoreCase)
                 || use.Contains("retail", StringComparison.OrdinalIgnoreCase)
                 || use.Contains("shop", StringComparison.OrdinalIgnoreCase));
+
+        // Building with the most neighbours inside 120 m (O(n²), runs once per QA session).
+        private static Vector2 DensestCluster(List<WorldSimBuildingMeta> buildings, Vector2 fallback)
+        {
+            if (buildings == null || buildings.Count == 0) return fallback;
+            int best = 0, bestCount = -1;
+            for (var i = 0; i < buildings.Count; i++)
+            {
+                var p = new Vector2(buildings[i].X, buildings[i].Z);
+                var n = 0;
+                for (var j = 0; j < buildings.Count; j++) if (DistSq(buildings[j], p) < 120f * 120f) n++;
+                if (n > bestCount) { bestCount = n; best = i; }
+            }
+            return new Vector2(buildings[best].X, buildings[best].Z);
+        }
 
         private static float DistSq(WorldSimBuildingMeta b, Vector2 c)
         {

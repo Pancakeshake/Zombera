@@ -14,18 +14,16 @@ namespace Zombera.GodotSpike
 
     public sealed class ZomberaSceneBuilder : IGodotWorldBuilder
     {
-        private DirectionalLight3D _sun;
-        private WorldEnvironment _worldEnv;
-        private Godot.Environment _env;
-        private PhysicalSkyMaterial _skyMat;
+        private GodotForwardPlusDirector _director;
+        private GodotVfxPool _vfx;
         private GodotTerrainAndWaterBuilder _terrain;
         private GodotKitBuildingStreamer _kits;
         private GodotStreetscapeDresser _street;
         private LoadedWorldSimScene _scene;
+        private const float AtmosphereStepH = 0.02f;
         private float _lastSimHours = 10.5f;
         private WeatherPreset _lastWeather = WeatherPreset.Clear;
         private StandardMaterial3D _roadMat;
-        private GpuParticles3D _rainParticles;
 
         public int RoadTriangleCount { get; private set; }
         public int RoadJunctionCount { get; private set; }
@@ -40,6 +38,7 @@ namespace Zombera.GodotSpike
             _scene = scene;
             var data = GodotWorldSceneData.Load(paths.SceneJsonPath);
             _terrain = new GodotTerrainAndWaterBuilder(parent, scene, data);
+            _director?.SetGround(scene.Terrain);
             _terrain.Update(focus, buildAll: true);
             BuildRoadNetworkMesh(parent, scene, focus);
             BuildKitBuildings(parent, scene, paths, data, focus);
@@ -49,8 +48,9 @@ namespace Zombera.GodotSpike
                 var placements = Path.Combine(Path.GetDirectoryName(paths.SceneJsonPath) ?? "", "placements");
                 _street = new GodotStreetscapeDresser(parent, new GodotKitLibrary(paths.EdgeKitIndexPath), placements, paths.VehiclesDir, data, scene);
                 _street.Update(focus, buildAll: true);
+                _director?.SetLampSources(_street.LampHeads.ToArray());
             }
-            ApplyAtmosphere(_lastSimHours, _lastWeather);
+            ApplyAtmosphereNow(_lastSimHours, _lastWeather);
         }
 
         private void BuildKitBuildings(Node3D parent, LoadedWorldSimScene scene, ZomberaAssetPaths paths, GodotWorldSceneData data, Vector2 focus)
@@ -63,8 +63,9 @@ namespace Zombera.GodotSpike
             RenderedBuildingCount = _kits.RenderedCount;
         }
 
-        public void UpdateStreaming(Vector2 focusXZ, float dt)
-        {
+        public void UpdateStreaming(Vector2 focusXZ, float dt) {
+            _director?.Tick(dt, focusXZ);
+            _vfx?.Tick(dt);
             _terrain?.Update(focusXZ);
             _street?.Update(focusXZ);
             if (_kits == null) return;
@@ -74,7 +75,7 @@ namespace Zombera.GodotSpike
 
         public void SetBuildingRoofCutaway(int buildingIndex, int maxVisibleFloor) =>
             _kits?.SetRoofCutaway(_scene, buildingIndex, maxVisibleFloor);
-        public void TriggerVfxEvent(string kind, Vector3 worldPos, float scale = 1f) { }
+        public void TriggerVfxEvent(string kind, Vector3 worldPos, float scale = 1f) => _vfx?.Trigger(kind, worldPos, scale);
 
         public Vector2 ComputeCityFocus(LoadedWorldSimScene scene)
         {
@@ -95,112 +96,35 @@ namespace Zombera.GodotSpike
 
         public void BuildLightingAndSky(Node3D parent)
         {
-            _skyMat = new PhysicalSkyMaterial
-            {
-                RayleighCoefficient = 2.0f,
-                MieCoefficient = 0.006f,
-                Turbidity = 8.0f,
-                SunDiskScale = 1.2f,
-                GroundColor = new Color(0.16f, 0.17f, 0.14f)
-            };
-
-            var sky = new Sky { SkyMaterial = _skyMat };
-            _env = new Godot.Environment
-            {
-                BackgroundMode = Godot.Environment.BGMode.Sky,
-                Sky = sky,
-                AmbientLightSource = Godot.Environment.AmbientSource.Sky,
-                AmbientLightSkyContribution = 0.78f,
-                TonemapMode = Godot.Environment.ToneMapper.Aces,
-                TonemapExposure = 1.05f,
-                SsaoEnabled = true,
-                SsaoRadius = 1.4f,
-                SsaoIntensity = 1.3f,
-                GlowEnabled = true,
-                GlowIntensity = 0.45f,
-                GlowBloom = 0.12f,
-                FogEnabled = true,
-                FogLightColor = new Color(0.68f, 0.76f, 0.86f),
-                FogDensity = 0.0012f,
-                VolumetricFogEnabled = true,
-                VolumetricFogDensity = 0.0035f,
-                VolumetricFogAlbedo = new Color(0.75f, 0.80f, 0.86f)
-            };
-
-            _worldEnv = new WorldEnvironment { Name = "WorldEnvironment", Environment = _env };
-            parent.AddChild(_worldEnv);
-
-            _sun = new DirectionalLight3D
-            {
-                Name = "SunLight",
-                ShadowEnabled = true,
-                DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits,
-                DirectionalShadowMaxDistance = 320f,
-                DirectionalShadowBlendSplits = true,
-                ShadowBias = 0.03f,
-                ShadowNormalBias = 1.4f,
-                LightEnergy = 1.8f,
-                LightColor = new Color(1.0f, 0.96f, 0.88f)
-            };
-            parent.AddChild(_sun);
-            BuildRainParticles(parent);
-            ApplyAtmosphere(10.5f, WeatherPreset.Clear);
+            _director = new GodotForwardPlusDirector(parent);
+            _vfx = new GodotVfxPool(parent) { Lightning = _director.Strike };
+            ApplyAtmosphereNow(10.5f, WeatherPreset.Clear);
         }
 
-        public void ApplyGraphicsPreset(bool highQuality)
-        {
-            if (_env == null || _sun == null) return;
-            _env.SsaoEnabled = highQuality;
-            _env.VolumetricFogEnabled = highQuality;
-            _env.GlowEnabled = highQuality;
-            _sun.DirectionalShadowMode = highQuality
-                ? DirectionalLight3D.ShadowMode.Parallel4Splits
-                : DirectionalLight3D.ShadowMode.Parallel2Splits;
-            _sun.DirectionalShadowMaxDistance = highQuality ? 320f : 180f;
-        }
+        public void ApplyGraphicsPreset(bool highQuality) => _director?.ApplyGraphicsPreset(highQuality);
 
+        // Called every frame with a slowly advancing sim clock: re-aiming the sun re-renders the sky radiance and
+        // rewrites environment/material state, so only apply after ~1 game-minute of change or a weather switch.
         public void ApplyAtmosphere(float simHours, WeatherPreset weather, Vector3? focusPos = null)
+        {
+            if (weather == _lastWeather && Mathf.Abs(simHours - _lastSimHours) < AtmosphereStepH) return;
+            ApplyAtmosphereNow(simHours, weather);
+        }
+
+        private void ApplyAtmosphereNow(float simHours, WeatherPreset weather)
         {
             _lastSimHours = simHours;
             _lastWeather = weather;
-            if (_sun == null || _env == null) return;
-            if (_rainParticles != null && focusPos.HasValue)
-                _rainParticles.GlobalPosition = focusPos.Value + new Vector3(0f, 32f, 0f);
-
-            var h = ((simHours % 24f) + 24f) % 24f;
-            var dayAngle = (h - 6f) / 12f * Mathf.Pi;
-            var elev = Mathf.Sin(dayAngle);
-            var isDay = elev > -0.05f;
-            var pitchDeg = isDay ? Mathf.Lerp(-8f, -68f, Mathf.Clamp(elev, 0f, 1f)) : -35f;
-            var yawDeg = Mathf.Lerp(-120f, 120f, Mathf.Clamp((h - 6f) / 12f, 0f, 1f));
-            _sun.RotationDegrees = new Vector3(pitchDeg, yawDeg, 0f);
-
-            var sunset = 1f - Mathf.Clamp(Mathf.Abs(elev) * 2.5f, 0f, 1f);
-            var weatherDim = weather == WeatherPreset.Storm ? 0.36f : weather == WeatherPreset.Overcast ? 0.62f : 1.0f;
-            var sunCol = isDay
-                ? new Color(1.0f, 0.96f, 0.88f).Lerp(new Color(1.0f, 0.56f, 0.28f), sunset * 0.75f)
-                : new Color(0.45f, 0.56f, 0.85f);
-
-            _sun.LightColor = sunCol;
-            _sun.LightEnergy = (isDay ? Mathf.Lerp(0.45f, 2.0f, Mathf.Clamp(elev, 0f, 1f)) : 0.22f) * weatherDim;
-
-            _env.FogDensity = weather == WeatherPreset.Storm ? 0.0052f : weather == WeatherPreset.Overcast ? 0.0026f : 0.0010f;
-            _env.VolumetricFogDensity = weather == WeatherPreset.Storm ? 0.014f : weather == WeatherPreset.Overcast ? 0.006f : 0.0022f;
-            _env.FogLightColor = weather == WeatherPreset.Storm
-                ? new Color(0.28f, 0.33f, 0.40f)
-                : isDay ? new Color(0.70f, 0.78f, 0.88f) : new Color(0.08f, 0.11f, 0.18f);
-
+            if (_director == null) return;
+            _director.ApplyAtmosphere(simHours, weather);
+            var isDay = _director.IsDay;
             var wetness = weather == WeatherPreset.Storm ? 0.92f : weather == WeatherPreset.Overcast ? 0.25f : 0.0f;
             _terrain?.SetWetness(wetness);
             _kits?.SetNight(isDay ? 0f : 1f);
             _street?.SetWind(weather == WeatherPreset.Storm ? 1f : weather == WeatherPreset.Overcast ? 0.5f : 0.25f);
-            if (_roadMat != null)
-            {
-                _roadMat.Roughness = Mathf.Lerp(0.84f, 0.22f, wetness);
-                _roadMat.Metallic = Mathf.Lerp(0.02f, 0.14f, wetness);
-            }
-            if (_rainParticles != null)
-                _rainParticles.Emitting = weather == WeatherPreset.Storm;
+            if (_roadMat == null) return;
+            _roadMat.Roughness = Mathf.Lerp(0.84f, 0.22f, wetness);
+            _roadMat.Metallic = Mathf.Lerp(0.02f, 0.14f, wetness);
         }
 
         public MeshInstance3D BuildRoadNetworkMesh(Node3D parent, LoadedWorldSimScene scene, Vector2 focus, float radius = 560f)
@@ -315,40 +239,6 @@ namespace Zombera.GodotSpike
             var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.82f };
             parent.AddChild(new MultiMeshInstance3D { Name = "CityBuildingWalls", Multimesh = wallMm, MaterialOverride = mat });
             parent.AddChild(new MultiMeshInstance3D { Name = "CityBuildingRoofs", Multimesh = roofMm, MaterialOverride = mat });
-        }
-
-        private void BuildRainParticles(Node3D parent)
-        {
-            var proc = new ParticleProcessMaterial
-            {
-                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box,
-                EmissionBoxExtents = new Vector3(45f, 2f, 45f),
-                Direction = new Vector3(0.12f, -1f, 0.05f),
-                Spread = 3f,
-                InitialVelocityMin = 24f,
-                InitialVelocityMax = 32f,
-                Gravity = new Vector3(0f, -12f, 0f)
-            };
-
-            var streak = new BoxMesh { Size = new Vector3(0.03f, 0.9f, 0.03f) };
-            streak.Material = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(0.75f, 0.85f, 0.95f, 0.42f),
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
-            };
-
-            _rainParticles = new GpuParticles3D
-            {
-                Name = "StormRain",
-                Amount = 1400,
-                Lifetime = 1.3f,
-                Emitting = false,
-                ProcessMaterial = proc,
-                DrawPass1 = streak,
-                VisibilityAabb = new Aabb(new Vector3(-60f, -45f, -60f), new Vector3(120f, 60f, 120f))
-            };
-            parent.AddChild(_rainParticles);
         }
 
         private static Color PickWallColor(WorldSimBuildingMeta b, int idx)

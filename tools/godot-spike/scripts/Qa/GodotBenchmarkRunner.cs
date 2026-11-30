@@ -8,20 +8,45 @@ using Godot;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotBenchmarkRunner : IGodotQaHarness
+    public sealed partial class GodotBenchmarkRunner : IGodotQaHarness
     {
-        private const int SettleFrames = 45;
+        private const int SettleFrames = 60;          // minimum settle before the stability gate
+        private const int StableWindow = 24;          // frames checked for GPU-time stability
+        private const float StableSpread = 0.2f;      // allowed (max-min)/min before we measure
+        private readonly double[] _settleGpu = new double[StableWindow];
+        private string _bgApps = "";
         private const int DefaultMeasureFrames = 120;
         private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot
 
         private bool StreamingBusy() => _host.Subsystems.WorldBuilder is ZomberaSceneBuilder b && b.StreamingBusy;
+
+        private bool GpuStable() {
+            if (_phaseFrame < StableWindow) return false;
+            double min = double.MaxValue, max = 0.0;
+            foreach (var v in _settleGpu) {
+                if (v <= 0.0) return false;
+                if (v < min) min = v;
+                if (v > max) max = v;
+            }
+            return max - min <= StableSpread * min;
+        }
+
+        private void WarnBackgroundGpuApps() {
+            string[] names = { "stremio-shell", "obs64", "obs32" };
+            _bgApps = "";
+            foreach (var n in names)
+                if (System.Diagnostics.Process.GetProcessesByName(n).Length > 0)
+                    _bgApps = _bgApps.Length == 0 ? n : _bgApps + ", " + n;
+            if (_bgApps.Length > 0)
+                GD.Print($"[QA] WARNING: background GPU apps may corrupt frame timing: {_bgApps}");
+        }
 
         private enum Phase { Setup, Settle, Measure, Done }
 
         public readonly record struct ShotStats(
             string Name, string File, int Frames, double AvgFps, double AvgFrameMs, double P99FrameMs,
             double OnePctLowFps, double MaxFrameMs, double P95SimStepMs, int DrawCalls, float VramMb,
-            int Buildings, int Zombies);
+            int Buildings, int Zombies, double GpuP99Ms, double VfxSpikeMs);
 
         private ZomberaMain _host;
         private GodotQaShot[] _shots;
@@ -53,8 +78,10 @@ namespace Zombera.GodotSpike
             _frameMs = new double[_shots.Length * _measureFrames];
             _simMs = new double[_frameMs.Length];
             _scratch = new double[_frameMs.Length];
+            EnableGpuTiming();
             _startedUtc = DateTime.UtcNow;
             host.SetHudVisible(false);
+            WarnBackgroundGpuApps();
             IsActive = true;
             GD.Print($"[QA] {_shots.Length} shots x {_measureFrames} frames -> {_outDir}");
         }
@@ -68,7 +95,10 @@ namespace Zombera.GodotSpike
                     BeginPhase(Phase.Settle);
                     break;
                 case Phase.Settle:
-                    if (++_phaseFrame >= SettleFrames && (!StreamingBusy() || _phaseFrame >= MaxSettleFrames)) BeginPhase(Phase.Measure);
+                    _settleGpu[_phaseFrame % StableWindow] = GpuFrameMs();
+                    _phaseFrame++;
+                    if (_phaseFrame >= MaxSettleFrames || (_phaseFrame >= SettleFrames && !StreamingBusy() && GpuStable()))
+                        BeginPhase(Phase.Measure);
                     break;
                 case Phase.Measure:
                     Record(delta, snapshot);
@@ -95,6 +125,8 @@ namespace Zombera.GodotSpike
         private void Record(double delta, in GodotPerfSnapshot snapshot)
         {
             _frameMs[_sampleCount] = delta * 1000.0;
+            _gpuMs[_sampleCount] = GpuFrameMs();
+            DriveVfx(_shots[_shotIndex]);
             _simMs[_sampleCount] = snapshot.SimStepMs;
             _sampleCount++;
             if (++_phaseFrame < _measureFrames) return;
@@ -109,8 +141,10 @@ namespace Zombera.GodotSpike
             if (shot.CutawayBuilding >= 0)
                 _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(shot.CutawayBuilding, int.MaxValue);
             var start = _sampleCount - _measureFrames;
-            _stats[_shotIndex] = Summarize(shot.Name, captured ? file : "", start, _measureFrames, snapshot);
-            GD.Print($"[QA_SHOT] {shot.Name} avgFps={_stats[_shotIndex].AvgFps:F1} p99Ms={_stats[_shotIndex].P99FrameMs:F2}");
+            _stats[_shotIndex] = Summarize(shot.Name, captured ? file : "", start, _measureFrames, snapshot)
+                with { VfxSpikeMs = VfxSpikeMs(shot, start, _measureFrames) };
+            GD.Print($"[QA_SHOT] {shot.Name} avgFps={_stats[_shotIndex].AvgFps:F1} p99Ms={_stats[_shotIndex].P99FrameMs:F2} " +
+                     $"gpuP99Ms={_stats[_shotIndex].GpuP99Ms:F2} vfxSpikeMs={_stats[_shotIndex].VfxSpikeMs:F2}");
             if (++_shotIndex < _shots.Length)
             {
                 BeginPhase(Phase.Setup);
@@ -134,7 +168,7 @@ namespace Zombera.GodotSpike
             var p95Sim = Percentile(_simMs, start, count, 0.95);
             var avgMs = sum / Math.Max(1, count);
             return new ShotStats(name, file, count, 1000.0 / avgMs, avgMs, p99, 1000.0 / p99, max, p95Sim,
-                s.DrawCalls, s.VramMb, s.Buildings, s.Zombies);
+                s.DrawCalls, s.VramMb, s.Buildings, s.Zombies, Percentile(_gpuMs, start, count, 0.99), 0.0);
         }
 
         // Sorts a copy in the preallocated scratch buffer; runs once per shot, not per frame.
@@ -153,15 +187,18 @@ namespace Zombera.GodotSpike
             var size = _host.GetViewport().GetVisibleRect().Size;
             var maxVram = 0f;
             var maxDraws = 0;
+            var maxSpike = 0.0;
             foreach (var st in _stats)
             {
                 maxVram = Math.Max(maxVram, st.VramMb);
                 maxDraws = Math.Max(maxDraws, st.DrawCalls);
+                maxSpike = Math.Max(maxSpike, st.VfxSpikeMs);
             }
             var doc = new
             {
                 schema = "zombera-godot-qa-telemetry/1",
                 startedUtc = _startedUtc.ToString("o"),
+                backgroundGpuApps = _bgApps,
                 finishedUtc = DateTime.UtcNow.ToString("o"),
                 adapter = RenderingServer.GetVideoAdapterName(),
                 driver = RenderingServer.GetCurrentRenderingDriverName(),
@@ -174,6 +211,8 @@ namespace Zombera.GodotSpike
                 onePctLowFps = all.OnePctLowFps,
                 maxFrameMs = all.MaxFrameMs,
                 p95SimStepMs = all.P95SimStepMs,
+                gpuP99Ms = all.GpuP99Ms,
+                vfxSpikeMs = maxSpike,
                 drawCalls = maxDraws,
                 vramMb = maxVram,
                 shots = _stats,
