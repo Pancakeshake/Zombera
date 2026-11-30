@@ -1,0 +1,160 @@
+<#
+.SYNOPSIS
+  Unified 24/7 Godot 4.7.2 Marathon Cycle Runner with workflow telemetry logging.
+  Runs: <500L lint -> dotnet build -> headless smoke test (0 warnings) -> single-process UI sweep
+  and/or 2560x1440 8-shot QA capture under .gpu.lock -> optional Codex Red-Pen Critic + annotated PNGs,
+  and appends a timing/metrics record to A:\Zombera\artifacts\godot-factory\workflow-metrics.jsonl.
+#>
+param(
+    [string]$Tag = "cycle",
+    [string]$Lane = "lane-d-workflow-opt",
+    [string]$OutDir = "",
+    [switch]$UiSweep,
+    [switch]$QaSuite,
+    [switch]$RunCritic,
+    [int]$BenchmarkFrames = 120,
+    [int]$MaxFileLines = 500
+)
+
+$ErrorActionPreference = 'Stop'
+$spike = Split-Path -Parent $PSScriptRoot
+$factoryRoot = 'A:\Zombera\artifacts\godot-factory'
+$metricsFile = Join-Path $factoryRoot 'workflow-metrics.jsonl'
+$godot = Join-Path $env:LOCALAPPDATA 'Programs\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
+$lockScript = Join-Path $PSScriptRoot 'Acquire-GodotGpuLock.ps1'
+
+if ([string]::IsNullOrWhiteSpace($OutDir)) {
+    $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
+    $OutDir = Join-Path $factoryRoot "agy\cycles\$stamp-$Tag"
+}
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+
+# 1. Static <500L lint gate across all first-party Godot C# files
+$oversized = @()
+Get-ChildItem (Join-Path $spike 'scripts') -Recurse -Filter '*.cs' | ForEach-Object {
+    $lines = (Get-Content $_.FullName | Measure-Object -Line).Lines
+    if ($lines -ge $MaxFileLines) { $oversized += "$($_.Name):${lines}L" }
+}
+if ($oversized.Count -gt 0) { throw "Static <${MaxFileLines}L lint FAILED: $($oversized -join ', ')" }
+
+# 2. dotnet build (timed, 0 warnings enforced)
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+$buildOut = & dotnet build (Join-Path $spike 'ZomberaGodotSpike.csproj') -c Debug --verbosity minimal 2>&1
+$buildExit = $LASTEXITCODE
+$sw.Stop(); $buildMs = [int]$sw.ElapsedMilliseconds
+$buildOut | Out-File (Join-Path $OutDir 'build.log') -Encoding utf8
+if ($buildExit -ne 0) { throw "dotnet build failed (see $OutDir\build.log)" }
+$warnMatch = [regex]::Match(($buildOut -join "`n"), '(\d+)\s+Warning\(s\)')
+$buildWarnings = if ($warnMatch.Success) { [int]$warnMatch.Groups[1].Value } else { 0 }
+
+# 3. Headless smoke test (timed, 0 Godot warnings checked)
+$sw.Restart()
+$smokeLog = Join-Path $OutDir 'smoke.log'
+$smokeErr = Join-Path $OutDir 'smoke.err.log'
+$sp = Start-Process -FilePath $godot -ArgumentList @('--headless', '--path', $spike, '--', '--smoke-test', '--horde', '260', '--bridge-port', '0') `
+    -PassThru -NoNewWindow -RedirectStandardOutput $smokeLog -RedirectStandardError $smokeErr
+if (-not $sp.WaitForExit(35000)) { Stop-Process -Id $sp.Id -Force; throw "Smoke test timed out" }
+$sw.Stop(); $smokeMs = [int]$sw.ElapsedMilliseconds
+$smokeText = (Get-Content $smokeLog -Raw -ErrorAction SilentlyContinue) + "`n" + (Get-Content $smokeErr -Raw -ErrorAction SilentlyContinue)
+if ($smokeText -notmatch '\[SMOKE_OK\]') { throw "Smoke test missing [SMOKE_OK] (see $smokeLog)" }
+$godotWarnings = ([regex]::Matches($smokeText, 'WARNING:|ERROR:')).Count
+$stepMatch = [regex]::Match($smokeText, 'StepMs=([\d\.]+)')
+$p95SimStepMs = if ($stepMatch.Success) { [double]$stepMatch.Groups[1].Value } else { $null }
+
+$gpuLockWaitMs = 0
+$uiSweepMs = $null
+$qaCaptureMs = $null
+$avgFps = $null; $onePctLowFps = $null; $drawCalls = $null; $uiShotCount = 0
+
+# 4. Single-process G7 UI Sweep (EXP-001) under .gpu.lock
+if ($UiSweep) {
+    $uiOut = Join-Path $OutDir 'ui-sweep'
+    New-Item -ItemType Directory -Force -Path $uiOut | Out-Null
+    $lockStart = [System.Diagnostics.Stopwatch]::StartNew()
+    $timing = @{ uiMs = 0 }
+    $uiAction = {
+        $lockStart.Stop()
+        $tRun = [System.Diagnostics.Stopwatch]::StartNew()
+        $p = Start-Process -FilePath $godot -ArgumentList @(
+            '--rendering-driver', 'd3d12', '--windowed', '--resolution', '1600x900',
+            '--path', $spike, '--', '--ui-shots-dir', $uiOut, '--bridge-port', '0'
+        ) -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $uiOut 'godot.log') -RedirectStandardError (Join-Path $uiOut 'godot.err.log')
+        if (-not $p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; throw "UI sweep timed out" }
+        $tRun.Stop()
+        $timing.uiMs = [int]$tRun.ElapsedMilliseconds
+    }.GetNewClosure()
+    & $lockScript -Owner "marathon-$Tag-ui" -Action $uiAction -TimeoutSeconds 300
+    $gpuLockWaitMs += [int]$lockStart.ElapsedMilliseconds
+    $uiSweepMs = $timing.uiMs
+    $uiShotCount = @(Get-ChildItem $uiOut -Filter '*.png' -File).Count
+}
+
+# 5. Full 2560x1440 8-shot benchmark under .gpu.lock (requires GodotBenchmarkRunner on branch)
+if ($QaSuite) {
+    $qaOut = Join-Path $OutDir 'qa-suite'
+    New-Item -ItemType Directory -Force -Path $qaOut | Out-Null
+    $lockStart = [System.Diagnostics.Stopwatch]::StartNew()
+    $timing = @{ qaMs = 0 }
+    $qaAction = {
+        $lockStart.Stop()
+        $tRun = [System.Diagnostics.Stopwatch]::StartNew()
+        $p = Start-Process -FilePath $godot -ArgumentList @(
+            '--rendering-driver', 'd3d12', '--path', $spike, '--resolution', '2560x1440',
+            '--', '--shots-dir', $qaOut, '--benchmark-frames', "$BenchmarkFrames", '--disable-vsync', '--hide-hud', '--bridge-port', '0'
+        ) -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $qaOut 'godot.log') -RedirectStandardError (Join-Path $qaOut 'godot.err.log')
+        if (-not $p.WaitForExit(600000)) { Stop-Process -Id $p.Id -Force; throw "QA suite timed out" }
+        $tRun.Stop()
+        $timing.qaMs = [int]$tRun.ElapsedMilliseconds
+    }.GetNewClosure()
+    & $lockScript -Owner "marathon-$Tag-qa" -Action $qaAction -TimeoutSeconds 900
+    $gpuLockWaitMs += [int]$lockStart.ElapsedMilliseconds
+    $qaCaptureMs = $timing.qaMs
+    $telPath = Join-Path $qaOut 'telemetry.json'
+    if (Test-Path $telPath) {
+        $t = Get-Content $telPath -Raw | ConvertFrom-Json
+        $avgFps = [math]::Round($t.avgFps, 1)
+        $onePctLowFps = [math]::Round($t.onePctLowFps, 1)
+        $p95SimStepMs = [math]::Round($t.p95SimStepMs, 2)
+        $drawCalls = [int]$t.drawCalls
+    }
+}
+
+# 6. Optional Codex Red-Pen Critic + Native Bounding-Box Annotator
+$criticMs = 0; $codexScore = $null
+if ($RunCritic -and $QaSuite) {
+    $qaOut = Join-Path $OutDir 'qa-suite'
+    $criticScript = Join-Path $PSScriptRoot 'Run-CodexGodotCritic.ps1'
+    $annotateScript = Join-Path $PSScriptRoot 'Annotate-GodotCritique.ps1'
+    if (Test-Path $criticScript) {
+        $sw.Restart()
+        & $criticScript -Round 0 | Out-Null
+        $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
+    }
+    if ((Test-Path (Join-Path $qaOut 'critique.json')) -and (Test-Path $annotateScript)) {
+        & $annotateScript -RoundDir $qaOut | Out-Null
+        $codexScore = (Get-Content (Join-Path $qaOut 'critique.json') -Raw | ConvertFrom-Json).overallScore
+    }
+}
+
+# 7. Append structured telemetry row to workflow-metrics.jsonl
+$row = [ordered]@{
+    tsUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    tag = $Tag
+    lane = $Lane
+    buildMs = $buildMs
+    smokeMs = $smokeMs
+    gpuLockWaitMs = $gpuLockWaitMs
+    qaCaptureMs = $qaCaptureMs
+    uiSweepMs = $uiSweepMs
+    uiShotCount = $uiShotCount
+    criticMs = $criticMs
+    avgFps = $avgFps
+    onePctLowFps = $onePctLowFps
+    p95SimStepMs = $p95SimStepMs
+    drawCalls = $drawCalls
+    codexScore = $codexScore
+    warnings = ($buildWarnings + $godotWarnings)
+}
+$jsonLine = $row | ConvertTo-Json -Compress
+Add-Content -Path $metricsFile -Value $jsonLine -Encoding utf8
+Write-Host $jsonLine

@@ -33,9 +33,26 @@ namespace Zombera.GodotSpike
         private GodotGameScreen _screen = GodotGameScreen.Playing;
         private GodotGameScreen _settingsReturn = GodotGameScreen.MainMenu;
         private bool _loadReturnToPause;
+        private static readonly (string Key, string File)[] UiSweepPlan =
+        {
+            ("main", "01-main-menu.png"),
+            ("scenario", "02-scenario-picker.png"),
+            ("seed", "03-seed-world-map.png"),
+            ("creator", "04-character-creator-3d.png"),
+            ("settings", "05-settings-6tab.png"),
+            ("pause", "06-pause-safehouse.png"),
+            ("hud", "07-gameplay-flush-hud.png"),
+            ("f1", "08-panel-f1-squad.png"),
+            ("f4", "09-panel-f4-world-map.png")
+        };
+
         private float _loadingClock;
         private bool _isLoading;
         private bool _syncedDebugHud;
+        private string _uiSweepDir;
+        private int _uiSweepIdx = -1;
+        private int _uiSweepFrames;
+        private ulong _uiSweepStartMsec;
         private string _activeSeedId = "seed-1";
         private string _repoRoot = @"A:\Zombera";
 
@@ -121,6 +138,29 @@ namespace Zombera.GodotSpike
                 _creatorView?.TickTurntable(unscaledDt);
             else if (_isLoading)
                 TickLoadingTransition(unscaledDt);
+
+            if (_uiSweepIdx >= 0)
+                TickUiSweepCapture();
+        }
+
+        private void TickUiSweepCapture()
+        {
+            if (++_uiSweepFrames < 10) return;
+            var entry = UiSweepPlan[_uiSweepIdx];
+            var outPath = System.IO.Path.Combine(_uiSweepDir, entry.File);
+            _host?.CaptureViewportPng(outPath);
+            _uiSweepIdx++;
+            _uiSweepFrames = 0;
+            if (_uiSweepIdx >= UiSweepPlan.Length)
+            {
+                var elapsed = Time.GetTicksMsec() - _uiSweepStartMsec;
+                GD.Print($"[UI_SWEEP_OK] Count={UiSweepPlan.Length} ElapsedMs={elapsed} Dir={_uiSweepDir}");
+                _uiSweepIdx = -1;
+                _host?.GetTree().Quit(0);
+                return;
+            }
+            _hud?.ClosePanel();
+            OpenCliUiScreen(UiSweepPlan[_uiSweepIdx].Key);
         }
 
         private void BuildAllViews()
@@ -193,7 +233,20 @@ namespace Zombera.GodotSpike
         private void ApplyInitialBootRoute()
         {
             var args = OS.GetCmdlineUserArgs();
-            var uiScreen = ParseUiScreenArg(args);
+            var uiSweepDir = ParseArgValue(args, "--ui-shots-dir");
+            if (!string.IsNullOrWhiteSpace(uiSweepDir))
+            {
+                System.IO.Directory.CreateDirectory(uiSweepDir);
+                _uiSweepDir = uiSweepDir;
+                _uiSweepIdx = 0;
+                _uiSweepFrames = 0;
+                _uiSweepStartMsec = Time.GetTicksMsec();
+                _host?.SetHudVisible(false);
+                OpenCliUiScreen(UiSweepPlan[0].Key);
+                return;
+            }
+
+            var uiScreen = ParseArgValue(args, "--ui-screen");
             var skipMenu = HasFlag(args, "--skip-menu");
             var opts = GodotRuntimeOptions.Parse(args);
 
@@ -324,10 +377,10 @@ namespace Zombera.GodotSpike
             if (AudioServer.BusCount > 0) AudioServer.SetBusVolumeDb(0, db);
         }
 
-        private static string ParseUiScreenArg(string[] args)
+        private static string ParseArgValue(string[] args, string flag)
         {
             for (var i = 0; i < args.Length - 1; i++)
-                if (string.Equals(args[i], "--ui-screen", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase))
                     return args[i + 1];
             return "";
         }
