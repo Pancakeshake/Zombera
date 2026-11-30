@@ -9,9 +9,23 @@ using Godot;
 
 namespace Zombera.GodotSpike
 {
+    public sealed class GodotTacticalSaveState
+    {
+        public int FormationPreset { get; set; } = 2;
+        public int FormationSpacing { get; set; } = 1;
+        public int FormationFacing { get; set; } = 1;
+        public int FormationDoctrine { get; set; } = 1;
+        public int[] JobPriorities { get; set; }
+        public int[] ShiftSchedule { get; set; }
+        public float CameraFocusX { get; set; }
+        public float CameraFocusZ { get; set; }
+        public bool HasCameraFocus { get; set; }
+    }
+
     public sealed partial class GodotPauseAndLoadView : Control
     {
         private const string SaveFolderVirtual = "user://zombera_saves/";
+        private static readonly string[] FormTags = { "DEF", "SPR", "WDG", "CIR", "SPW" };
 
         private static readonly (string SeedId, string Label, string Desc)[] BuiltInSeeds =
         {
@@ -27,6 +41,10 @@ namespace Zombera.GodotSpike
             public string SeedId { get; set; } = "seed-1"; public string ScenarioTitle { get; set; } = "Lone Survivor";
             public int DayNumber { get; set; } = 1; public string ClockText { get; set; } = "08:30";
             public float FocusX { get; set; } public float FocusZ { get; set; } public string SavedUtc { get; set; } = "";
+            public float CameraFocusX { get; set; } public float CameraFocusZ { get; set; } public bool HasCameraFocus { get; set; }
+            public int FormationPreset { get; set; } = 2; public int FormationSpacing { get; set; } = 1;
+            public int FormationFacing { get; set; } = 1; public int FormationDoctrine { get; set; } = 1;
+            public int[] JobPriorities { get; set; } public int[] ShiftSchedule { get; set; }
         }
 
         private readonly record struct BrowserEntry(string SeedId, string SaveFile, string Title, string Subtitle, bool IsUserSave);
@@ -108,7 +126,8 @@ namespace Zombera.GodotSpike
         }
 
         public bool SaveCurrentWorld(
-            string seedId, string scenarioTitle, int dayNum, string clockText, Vector2 focusXZ, out string savedName)
+            string seedId, string scenarioTitle, int dayNum, string clockText, Vector2 focusXZ, out string savedName,
+            GodotTacticalSaveState tactical = null)
         {
             savedName = "";
             try
@@ -117,17 +136,60 @@ namespace Zombera.GodotSpike
                 Directory.CreateDirectory(dir);
                 var seed = string.IsNullOrWhiteSpace(seedId) ? "seed-1" : seedId;
                 savedName = $"save_{SanitizeFileToken(seed)}_day{Math.Max(1, dayNum)}_{DateTime.UtcNow:yyyyMMdd_HHmmss}.json";
+                var camX = tactical is { HasCameraFocus: true } ? tactical.CameraFocusX : focusXZ.X;
+                var camZ = tactical is { HasCameraFocus: true } ? tactical.CameraFocusZ : focusXZ.Y;
                 var rec = new SaveSlotRecord
                 {
                     SeedId = seed, ScenarioTitle = string.IsNullOrWhiteSpace(scenarioTitle) ? "Lone Survivor" : scenarioTitle,
                     DayNumber = Math.Max(1, dayNum), ClockText = string.IsNullOrWhiteSpace(clockText) ? "08:30" : clockText,
-                    FocusX = focusXZ.X, FocusZ = focusXZ.Y, SavedUtc = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'")
+                    FocusX = camX, FocusZ = camZ, CameraFocusX = camX, CameraFocusZ = camZ, HasCameraFocus = true,
+                    FormationPreset = tactical?.FormationPreset ?? 2, FormationSpacing = tactical?.FormationSpacing ?? 1,
+                    FormationFacing = tactical?.FormationFacing ?? 1, FormationDoctrine = tactical?.FormationDoctrine ?? 1,
+                    JobPriorities = tactical?.JobPriorities, ShiftSchedule = tactical?.ShiftSchedule,
+                    SavedUtc = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'")
                 };
                 File.WriteAllText(Path.Combine(dir, savedName), JsonSerializer.Serialize(rec, new JsonSerializerOptions { WriteIndented = true }));
                 SetSaveStatus($"WORLD SAVED // {savedName}", false);
                 return true;
             }
             catch (Exception ex) { SetSaveStatus($"SAVE FAILED: {ex.Message}", true); return false; }
+        }
+
+        public string GetLatestSaveFilePath()
+        {
+            var dir = ProjectSettings.GlobalizePath(SaveFolderVirtual);
+            if (!Directory.Exists(dir)) return "";
+            var files = Directory.GetFiles(dir, "*.json", SearchOption.TopDirectoryOnly);
+            if (files.Length == 0) return "";
+            Array.Sort(files, (a, b) => File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a)));
+            return files[0];
+        }
+
+        public bool TryLoadSaveState(string saveFilePath, out GodotTacticalSaveState state, out string seedId, out string scenarioTitle)
+        {
+            state = null; seedId = "seed-1"; scenarioTitle = "Lone Survivor";
+            if (string.IsNullOrWhiteSpace(saveFilePath) || !File.Exists(saveFilePath)) return false;
+            try
+            {
+                var rec = JsonSerializer.Deserialize<SaveSlotRecord>(File.ReadAllText(saveFilePath));
+                if (rec == null) return false;
+                seedId = string.IsNullOrWhiteSpace(rec.SeedId) ? "seed-1" : rec.SeedId;
+                scenarioTitle = string.IsNullOrWhiteSpace(rec.ScenarioTitle) ? "Lone Survivor" : rec.ScenarioTitle;
+                var hasCam = rec.HasCameraFocus || MathF.Abs(rec.FocusX) > 0.01f || MathF.Abs(rec.FocusZ) > 0.01f;
+                state = new GodotTacticalSaveState
+                {
+                    FormationPreset = Math.Clamp(rec.FormationPreset, 0, 4),
+                    FormationSpacing = Math.Clamp(rec.FormationSpacing, 0, 2),
+                    FormationFacing = Math.Clamp(rec.FormationFacing, 0, 2),
+                    FormationDoctrine = Math.Clamp(rec.FormationDoctrine, 0, 2),
+                    JobPriorities = rec.JobPriorities, ShiftSchedule = rec.ShiftSchedule,
+                    CameraFocusX = rec.HasCameraFocus ? rec.CameraFocusX : rec.FocusX,
+                    CameraFocusZ = rec.HasCameraFocus ? rec.CameraFocusZ : rec.FocusZ,
+                    HasCameraFocus = hasCam
+                };
+                return true;
+            }
+            catch { return false; }
         }
 
         public void SetSaveStatus(string message, bool isError)
@@ -270,8 +332,9 @@ namespace Zombera.GodotSpike
                     var rec = JsonSerializer.Deserialize<SaveSlotRecord>(File.ReadAllText(files[i]));
                     if (rec == null) continue;
                     var seed = string.IsNullOrWhiteSpace(rec.SeedId) ? "seed-1" : rec.SeedId;
+                    var fTag = FormTags[Math.Clamp(rec.FormationPreset, 0, FormTags.Length - 1)];
                     _entries.Add(new BrowserEntry(seed, files[i],
-                        $"{rec.ScenarioTitle.ToUpperInvariant()} // {seed.ToUpperInvariant()} (DAY {rec.DayNumber} {rec.ClockText})",
+                        $"{rec.ScenarioTitle.ToUpperInvariant()} // {seed.ToUpperInvariant()} (DAY {rec.DayNumber} {rec.ClockText} · {fTag})",
                         $"{Path.GetFileName(files[i])} · {rec.SavedUtc}", true));
                     added++;
                 }

@@ -93,7 +93,74 @@ if (Test-Path -LiteralPath $cyclesDir) {
     }
 }
 
-$sorted = $roundDirs | Sort-Object LastWrite -Descending
+$sorted = @($roundDirs | Sort-Object LastWrite -Descending)
+
+# 2c. Score & Performance Progression Table (Gate 3 Go/No-Go Bar)
+$trendRows = New-Object System.Collections.ArrayList
+foreach ($r in $sorted) {
+    $telPath = Join-Path $r.FullName 'telemetry.json'
+    $critPath = Join-Path $r.FullName 'critique.json'
+    $hasTel = Test-Path -LiteralPath $telPath
+    $hasCrit = Test-Path -LiteralPath $critPath
+    if (-not $hasTel -and -not $hasCrit) { continue }
+
+    $avgStr = '-'; $lowStr = '-'; $simStr = '-'; $vfxStr = '-'; $dcStr = '-'
+    $scoreStr = '-'; $critStr = '-'
+    $perfPass = $false; $visPass = $false
+
+    if ($hasTel) {
+        try {
+            $t = Get-Content -LiteralPath $telPath -Raw | ConvertFrom-Json
+            $avgVal = [double]$t.avgFps; $lowVal = [double]$t.onePctLowFps
+            $avgStr = [math]::Round($avgVal, 1).ToString('0.0')
+            $lowStr = [math]::Round($lowVal, 1).ToString('0.0')
+            if ($null -ne $t.p95SimStepMs) { $simStr = [math]::Round([double]$t.p95SimStepMs, 2).ToString('0.00') + ' ms' }
+            $vfxOk = $true
+            if ($null -ne $t.vfxSpikeMs) {
+                $vfxVal = [double]$t.vfxSpikeMs
+                $vfxStr = [math]::Round($vfxVal, 2).ToString('0.00') + ' ms'
+                $vfxOk = ($vfxVal -le 2.5)
+            }
+            if ($null -ne $t.drawCalls) { $dcStr = [string]([int]$t.drawCalls) }
+            $perfPass = ($avgVal -ge 60.0 -and $lowVal -ge 45.0 -and $vfxOk)
+        } catch {}
+    }
+    if ($hasCrit) {
+        try {
+            $c = Get-Content -LiteralPath $critPath -Raw | ConvertFrom-Json
+            $defs = if ($null -ne $c.defects) { @($c.defects) } else { @() }
+            $nCrit = @($defs | Where-Object { $_.severity -eq 'critical' }).Count
+            $scVal = [double]$c.overallScore
+            $scoreStr = "$scVal/100"
+            $critStr = [string]$nCrit
+            $visPass = ($scVal -ge 85.0 -and $nCrit -eq 0)
+        } catch {}
+    }
+
+    $gateStatus = if ($hasTel -and $hasCrit) {
+        if ($perfPass -and $visPass) { '**GATE PASS**' }
+        elseif ($perfPass) { '**PERF PASS / VISUAL HOLD**' }
+        else { 'HOLD' }
+    } elseif ($hasTel) {
+        if ($perfPass) { 'PERF PASS' } else { 'PERF HOLD' }
+    } else {
+        if ($visPass) { 'VISUAL PASS' } else { 'HOLD' }
+    }
+
+    [void]$trendRows.Add("| ``$($r.Name)`` | $($r.Track) | $avgStr | $lowStr | $simStr | $vfxStr | $dcStr | $scoreStr | $critStr | $gateStatus |")
+}
+
+if ($trendRows.Count -gt 0) {
+    Add-Line '## Score & Performance Progression (Gate 3 Bar)'
+    Add-Line ''
+    Add-Line '_Go/No-Go Bar: Avg FPS >= 60 | 1% Low >= 45 | VFX Spike <= 2.5 ms | Codex Score >= 85 | Criticals == 0_'
+    Add-Line ''
+    Add-Line '| Round | Track | Avg FPS | 1% Low | p95 Sim | VFX Spike | Draw Calls | Codex Score | Criticals | Gate Bar |'
+    Add-Line '|---|---|---:|---:|---:|---:|---:|---:|---:|---|'
+    foreach ($tr in $trendRows) { Add-Line $tr }
+    Add-Line ''
+}
+
 Add-Line '## Visual Rounds & Improvements (Newest First)'
 Add-Line ''
 

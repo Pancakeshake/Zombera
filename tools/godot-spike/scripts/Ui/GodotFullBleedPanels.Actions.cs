@@ -14,12 +14,94 @@ namespace Zombera.GodotSpike
     {
         private static readonly string[] StationLabels = { "WORKBENCH", "CAMPFIRE", "FORGE", "MEDICAL" };
         private static readonly string[] StationKeys = { "workbench", "campfire", "forge", "medical" };
+        private static readonly string[] ShiftTagCodes = { "A", "W", "F", "S" };
+        private static readonly string[] SpacingLabels = { "TIGHT", "STD", "WIDE" };
+        private static readonly string[] FacingTagLabels = { "NORTH", "THREAT", "FREE" };
+        private static readonly string[] DoctrineLabels = { "HOLD", "DEFEND", "ENGAGE" };
 
         private readonly Button[] _craftStationBtns = new Button[4];
         private int _selStation;
         private int _selOffer;
         private int _selStock;
         private Label _baseSystemsLbl;
+
+        public GodotTacticalSaveState CaptureTacticalState()
+        {
+            var jobs = new int[40];
+            for (var r = 0; r < 4; r++)
+                for (var c = 0; c < 10; c++)
+                    jobs[r * 10 + c] = _jobPri[r, c];
+
+            var shifts = new int[24];
+            Array.Copy(_shifts, shifts, 24);
+            return new GodotTacticalSaveState
+            {
+                FormationPreset = _selForm, FormationSpacing = _spacing,
+                FormationFacing = _facing, FormationDoctrine = _doctrine,
+                JobPriorities = jobs, ShiftSchedule = shifts
+            };
+        }
+
+        public void ApplyTacticalState(GodotTacticalSaveState state)
+        {
+            if (state == null) return;
+            _selForm = Math.Clamp(state.FormationPreset, 0, FormNames.Length - 1);
+            _spacing = Math.Clamp(state.FormationSpacing, 0, 2);
+            _facing = Math.Clamp(state.FormationFacing, 0, 2);
+            _doctrine = Math.Clamp(state.FormationDoctrine, 0, 2);
+
+            if (state.JobPriorities != null && state.JobPriorities.Length >= 40)
+                for (var r = 0; r < 4; r++)
+                    for (var c = 0; c < 10; c++)
+                        _jobPri[r, c] = Math.Clamp(state.JobPriorities[r * 10 + c], 1, 4);
+
+            if (state.ShiftSchedule != null && state.ShiftSchedule.Length >= 24)
+                for (var h = 0; h < 24; h++)
+                    _shifts[h] = Math.Clamp(state.ShiftSchedule[h], 0, 3);
+
+            SyncTacticalControlsFromState();
+        }
+
+        private void SyncTacticalControlsFromState()
+        {
+            SetActive(_formBtns, _selForm); SetActive(_spacingBtns, _spacing);
+            SetActive(_facingBtns, _facing); SetActive(_doctrineBtns, _doctrine);
+            SyncSandtable();
+            for (var r = 0; r < 4; r++)
+                for (var c = 0; c < 10; c++)
+                {
+                    var b = _jobBtns[r, c];
+                    if (b == null) continue;
+                    var v = _jobPri[r, c];
+                    b.Text = v.ToString();
+                    CT.ApplyButtonTheme(b, v == 1, 11, 6, 2);
+                }
+            for (var h = 0; h < 24; h++)
+            {
+                var b = _shiftBtns[h];
+                if (b == null) continue;
+                b.Text = $"{h:D2}\n{ShiftTagCodes[_shifts[h]]}";
+                StyleShiftBtn(b, _shifts[h]);
+            }
+            if (_formStatusLbl != null)
+                _formStatusLbl.Text = $"ACTIVE: {FormNames[_selForm]} · {SpacingLabels[_spacing]} · {FacingTagLabels[_facing]} · {DoctrineLabels[_doctrine]}";
+            if (_jobsStatusLbl != null)
+                _jobsStatusLbl.Text = "Restored saved 4x10 job priorities & 24h shift schedule.";
+        }
+
+        private void NotifyFormationChanged()
+        {
+            var msg = $"Formation: {FormNames[_selForm]} · {SpacingLabels[_spacing]} · {FacingTagLabels[_facing]} · {DoctrineLabels[_doctrine]}";
+            if (_formStatusLbl != null) _formStatusLbl.Text = msg;
+            StatusToastRequested?.Invoke(msg);
+        }
+
+        private void NotifyJobsChanged(string change)
+        {
+            var msg = $"Schedule updated: {change}";
+            if (_jobsStatusLbl != null) _jobsStatusLbl.Text = msg;
+            StatusToastRequested?.Invoke(msg);
+        }
 
         private void EmitAction(string actionSpec)
         {

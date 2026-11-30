@@ -11,9 +11,11 @@ param(
     [string]$OutDir = "",
     [switch]$UiSweep,
     [switch]$QaSuite,
+    [switch]$FlatQaOut,
     [switch]$VerifyPlaytest,
     [switch]$RunCritic,
     [switch]$AutoIngestCritique,
+    [int]$Gate = 3,
     [int]$BenchmarkFrames = 120,
     [int]$MaxFileLines = 500
 )
@@ -128,8 +130,8 @@ if ($UiSweep) {
 }
 
 # 5. Full 2560x1440 8-shot benchmark under .gpu.lock (requires GodotBenchmarkRunner on branch)
+$qaOut = if ($FlatQaOut) { $OutDir } else { Join-Path $OutDir 'qa-suite' }
 if ($QaSuite) {
-    $qaOut = Join-Path $OutDir 'qa-suite'
     New-Item -ItemType Directory -Force -Path $qaOut | Out-Null
     $lockStart = [System.Diagnostics.Stopwatch]::StartNew()
     $timing = @{ qaMs = 0 }
@@ -174,12 +176,11 @@ if ($VerifyPlaytest) {
 # 6. Optional Codex Red-Pen Critic + Native Bounding-Box Annotator
 $criticMs = 0; $codexScore = $null
 if ($RunCritic -and $QaSuite) {
-    $qaOut = Join-Path $OutDir 'qa-suite'
     $criticScript = Join-Path $PSScriptRoot 'Run-CodexGodotCritic.ps1'
     $annotateScript = Join-Path $PSScriptRoot 'Annotate-GodotCritique.ps1'
     if (Test-Path $criticScript) {
         $sw.Restart()
-        & $criticScript -Round 0 | Out-Null
+        & $criticScript -RoundDir $qaOut -Gate $Gate | Out-Null
         $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
     }
     $critiquePath = Join-Path $qaOut 'critique.json'

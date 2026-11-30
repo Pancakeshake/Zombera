@@ -43,6 +43,9 @@ namespace Zombera.GodotSpike
         private readonly Button[] _squadBtns = new Button[4], _invBtns = new Button[30], _offerBtns = new Button[12], _stockBtns = new Button[12];
         private readonly Button[] _craftCatBtns = new Button[5], _craftRows = new Button[8], _mapStyleBtns = new Button[3], _siteBtns = new Button[6];
         private readonly Button[] _formBtns = new Button[5], _factionBtns = new Button[5], _missionBtns = new Button[5];
+        private readonly Button[] _spacingBtns = new Button[3], _facingBtns = new Button[3], _doctrineBtns = new Button[3];
+        private readonly Button[,] _jobBtns = new Button[4, 10];
+        private readonly Button[] _shiftBtns = new Button[24];
         private readonly Label[] _paperVals = new Label[8];
         private readonly int[,] _jobPri = new int[4, 10];
         private readonly int[] _shifts = new int[24];
@@ -53,6 +56,7 @@ namespace Zombera.GodotSpike
         private int _activeIndex = -1, _selSquad, _selItem, _selRecipe, _selCraftCat, _selMission, _selFaction;
         private int _selForm = 2, _spacing = 1, _facing = 1, _doctrine = 1;
         private Label _hdrTitle, _squadStats, _squadSkills, _invInsp, _craftDet, _mapIntel, _missionLbl, _factionLbl, _tradeCash;
+        private Label _formStatusLbl, _jobsStatusLbl;
         private TextureRect _squadPort;
         private GodotSeedMapControl _seedMap;
         private FormationSandtable _sandtable;
@@ -61,6 +65,7 @@ namespace Zombera.GodotSpike
 
         public event Action CloseRequested;
         public event Action<string> ActionRequested;
+        public event Action<string> StatusToastRequested;
         public int ActiveIndex => _activeIndex;
 
         public void Initialize(string repoRoot, string seedId, GodotNewWorldConfig config)
@@ -68,9 +73,12 @@ namespace Zombera.GodotSpike
             _repoRoot = string.IsNullOrWhiteSpace(repoRoot) ? @"A:\Zombera" : repoRoot;
             _seedId = string.IsNullOrWhiteSpace(seedId) ? "seed-1" : seedId;
             _config = config ?? new GodotNewWorldConfig();
-            for (var r = 0; r < 4; r++) for (var c = 0; c < 10; c++) _jobPri[r, c] = ((r + c) % 4) + 1;
-            for (var h = 0; h < 24; h++) _shifts[h] = h < 6 ? 3 : h < 18 ? 1 : h < 21 ? 2 : 0;
-            if (_hdrTitle == null) BuildShell();
+            if (_hdrTitle == null)
+            {
+                for (var r = 0; r < 4; r++) for (var c = 0; c < 10; c++) _jobPri[r, c] = ((r + c) % 4) + 1;
+                for (var h = 0; h < 24; h++) _shifts[h] = h < 6 ? 3 : h < 18 ? 1 : h < 21 ? 2 : 0;
+                BuildShell();
+            }
             else _seedMap?.LoadSeed(_repoRoot, _seedId);
             SyncSiteIndex();
             RefreshStaticSelections();
@@ -217,13 +225,15 @@ namespace Zombera.GodotSpike
         private Control BuildFormationsView(Control p)
         {
             var row = MakeFullRow(p, 12);
-            MakeRail(MakeCol(row, 204, "PRESET RAIL"), FormNames, FormIcons, _formBtns, idx => { _selForm = idx; RefreshStaticSelections(); }, _selForm);
+            MakeRail(MakeCol(row, 204, "PRESET RAIL"), FormNames, FormIcons, _formBtns, idx => { _selForm = idx; RefreshStaticSelections(); NotifyFormationChanged(); }, _selForm);
             _sandtable = new FormationSandtable { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
             MakeCol(row, 0, "INTERACTIVE TACTICAL SANDTABLE", true).AddChild(_sandtable);
             var right = MakeCol(row, 268, "SPACING, FACING & DOCTRINE");
-            AddCycle(right, "SPACING", new[] { "TIGHT", "STD", "WIDE" }, i => { _spacing = i; SyncSandtable(); }, _spacing);
-            AddCycle(right, "FACING", new[] { "NORTH", "THREAT", "FREE" }, i => { _facing = i; SyncSandtable(); }, _facing);
-            AddCycle(right, "DOCTRINE", new[] { "HOLD", "DEFEND", "ENGAGE" }, i => { _doctrine = i; SyncSandtable(); }, _doctrine);
+            AddCycle(right, "SPACING", new[] { "TIGHT", "STD", "WIDE" }, _spacingBtns, i => { _spacing = i; SyncSandtable(); NotifyFormationChanged(); }, _spacing);
+            AddCycle(right, "FACING", new[] { "NORTH", "THREAT", "FREE" }, _facingBtns, i => { _facing = i; SyncSandtable(); NotifyFormationChanged(); }, _facing);
+            AddCycle(right, "DOCTRINE", new[] { "HOLD", "DEFEND", "ENGAGE" }, _doctrineBtns, i => { _doctrine = i; SyncSandtable(); NotifyFormationChanged(); }, _doctrine);
+            right.AddChild(CT.MakeHairline());
+            _formStatusLbl = MakeBody(right, true); _formStatusLbl.Text = "ACTIVE: WDG · STD · THREAT · DEFEND";
             return row;
         }
 
@@ -237,16 +247,18 @@ namespace Zombera.GodotSpike
             for (var c = 0; c < 10; c++) grid.AddChild(CT.MakeLabel(JobCols[c], 11, CT.Muted, HorizontalAlignment.Center));
             for (var r = 0; r < 4; r++) PopulateJobRow(grid, r);
 
-            var sRow = new HBoxContainer(); sRow.AddThemeConstantOverride("separation", 2);
-            MakeCol(col, 0, "24H SHIFT SCHEDULE (A=ANY · W=WORK · F=FREE · S=SLEEP)").AddChild(sRow);
+            var shiftBox = MakeCol(col, 0, "24H SHIFT SCHEDULE (A=ANY · W=WORK · F=FREE · S=SLEEP)");
+            var sRow = new HBoxContainer(); sRow.AddThemeConstantOverride("separation", 2); shiftBox.AddChild(sRow);
             string[] tags = { "A", "W", "F", "S" };
             for (var h = 0; h < 24; h++)
             {
                 var hr = h; var b = CT.MakeCompactButton($"{h:D2}\n{tags[_shifts[h]]}", _shifts[h] == 1, 10, 36);
                 b.SizeFlagsHorizontal = SizeFlags.ExpandFill; StyleShiftBtn(b, _shifts[h]);
-                b.Pressed += () => { _shifts[hr] = (_shifts[hr] + 1) % 4; b.Text = $"{hr:D2}\n{tags[_shifts[hr]]}"; StyleShiftBtn(b, _shifts[hr]); };
-                sRow.AddChild(b);
+                b.Pressed += () => { _shifts[hr] = (_shifts[hr] + 1) % 4; b.Text = $"{hr:D2}\n{tags[_shifts[hr]]}"; StyleShiftBtn(b, _shifts[hr]); NotifyJobsChanged($"Hour {hr:D2}:00 -> {tags[_shifts[hr]]}"); };
+                sRow.AddChild(b); _shiftBtns[h] = b;
             }
+            _jobsStatusLbl = CT.MakeLabel("Shifts & priorities synced for Save/Load persistence.", 11, CT.Muted);
+            shiftBox.AddChild(_jobsStatusLbl);
             return col;
         }
 
@@ -259,10 +271,10 @@ namespace Zombera.GodotSpike
             tag.AddChild(nm); grid.AddChild(tag);
             for (var c = 0; c < 10; c++)
             {
-                var ci = c; var btn = CT.MakeCompactButton(_jobPri[r, c].ToString(), _jobPri[r, c] == 1, 11, 26);
+                var rowIdx = r; var ci = c; var btn = CT.MakeCompactButton(_jobPri[r, c].ToString(), _jobPri[r, c] == 1, 11, 26);
                 btn.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-                btn.Pressed += () => { var v = (_jobPri[r, ci] % 4) + 1; _jobPri[r, ci] = v; btn.Text = v.ToString(); CT.ApplyButtonTheme(btn, v == 1, 11, 6, 2); };
-                grid.AddChild(btn);
+                btn.Pressed += () => { var v = (_jobPri[rowIdx, ci] % 4) + 1; _jobPri[rowIdx, ci] = v; btn.Text = v.ToString(); CT.ApplyButtonTheme(btn, v == 1, 11, 6, 2); NotifyJobsChanged($"{d.Name} {JobCols[ci]} -> P{v}"); };
+                grid.AddChild(btn); _jobBtns[r, c] = btn;
             }
         }
 
@@ -390,7 +402,7 @@ namespace Zombera.GodotSpike
         private void MakeRail(VBoxContainer p, string[] lbls, string[] icons, Button[] dst, Action<int> onPick, int act) { for (var i = 0; i < lbls.Length; i++) { var idx = i; var ico = icons != null ? CT.LoadIcon(_repoRoot, icons[i], 1.0f) : null; var b = CT.MakeNavButton(lbls[i], i == act, ico, 12); b.ClipText = true; b.Pressed += () => onPick(idx); p.AddChild(b); dst[i] = b; } }
         private static void MakeCompactRow(HBoxContainer p, string[] lbls, Button[] dst, Action<int> onPick, int act) { for (var i = 0; i < lbls.Length; i++) { var idx = i; var b = CT.MakeCompactButton(lbls[i], i == act, 11, 26); b.Pressed += () => onPick(idx); p.AddChild(b); dst[i] = b; } }
         private static void MakeGrid(VBoxContainer p, int cols, Button[] dst, int minH, Action<int> onPick = null) { var g = new GridContainer { Columns = cols, SizeFlagsVertical = SizeFlags.ExpandFill }; g.AddThemeConstantOverride("h_separation", 4); g.AddThemeConstantOverride("v_separation", 4); p.AddChild(g); for (var i = 0; i < dst.Length; i++) { var idx = i; var b = CT.MakeCompactButton("---", false, 11, minH); b.ClipText = true; b.SizeFlagsHorizontal = SizeFlags.ExpandFill; if (onPick != null) b.Pressed += () => onPick(idx); g.AddChild(b); dst[i] = b; } }
-        private static void AddCycle(VBoxContainer p, string lbl, string[] opts, Action<int> onPick, int init) { p.AddChild(CT.MakeLabel(lbl, 11, CT.Muted)); var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 4); p.AddChild(row); var btns = new Button[opts.Length]; for (var i = 0; i < opts.Length; i++) { var idx = i; var b = CT.MakeCompactButton(opts[i], i == init, 10, 26); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; b.Pressed += () => { onPick(idx); SetActive(btns, idx); }; row.AddChild(b); btns[i] = b; } }
+        private static void AddCycle(VBoxContainer p, string lbl, string[] opts, Button[] dst, Action<int> onPick, int init) { p.AddChild(CT.MakeLabel(lbl, 11, CT.Muted)); var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 4); p.AddChild(row); for (var i = 0; i < opts.Length; i++) { var idx = i; var b = CT.MakeCompactButton(opts[i], i == init, 10, 26); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; b.Pressed += () => { onPick(idx); SetActive(dst, idx); }; row.AddChild(b); dst[i] = b; } }
         private static void StyleShiftBtn(Button b, int mode) { CT.ApplyButtonTheme(b, mode == 1, 10, 1, 2); b.AddThemeColorOverride("font_color", mode == 1 ? Colors.White : (mode == 2 ? CT.HpGood : (mode == 3 ? CT.StaminaCol : CT.Muted))); }
         private static string ShortLabel(string s, int max) => string.IsNullOrEmpty(s) ? "---" : (s.Length <= max ? s : s.Substring(0, max - 1) + "…");
         private static HBoxContainer MakeFullRow(Control p, int sep) { var r = new HBoxContainer(); r.SetAnchorsPreset(LayoutPreset.FullRect); r.AddThemeConstantOverride("separation", sep); p.AddChild(r); return r; }

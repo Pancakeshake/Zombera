@@ -65,6 +65,8 @@ namespace Zombera.GodotSpike
 
         public int ActivePanelIndex => _activePanel;
         public bool IsDeckMinimal => _deckMinimal;
+        public GodotTacticalSaveState CaptureTacticalState() => _panels?.CaptureTacticalState();
+        public void ApplyTacticalState(GodotTacticalSaveState state) => _panels?.ApplyTacticalState(state);
 
         public void Initialize(Node parent)
         {
@@ -183,7 +185,16 @@ namespace Zombera.GodotSpike
             _panels = new GodotFullBleedPanels();
             _panels.CloseRequested += ClosePanel;
             _panels.ActionRequested += act => ActionRequested?.Invoke(act);
+            _panels.StatusToastRequested += ShowLocalStatusToast;
             root.AddChild(_panels); _panels.Initialize(_repoRoot, _seedId, _config);
+        }
+
+        private void ShowLocalStatusToast(string msg)
+        {
+            if (string.IsNullOrWhiteSpace(msg)) return;
+            _lastToast = msg;
+            if (_toastFlush != null) _toastFlush.Text = msg;
+            if (_toastMin != null) _toastMin.Text = msg;
         }
 
         private void BuildBottomDeck(Control root)

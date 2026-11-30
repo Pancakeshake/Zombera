@@ -16,7 +16,7 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotCombatVisualBridge : IGodotCombatSystem
     {
-        private const int MaxArcSamples = 18;
+        private const int MaxArcSamples = 8;
         private const int MaxTrailSegments = 16;
 
         private readonly Dictionary<string, string> _weaponPaths = new(StringComparer.OrdinalIgnoreCase);
@@ -36,6 +36,7 @@ namespace Zombera.GodotSpike
         private IGodotActorSystem _actors;
         private IGodotWorldBuilder _world;
         private WorldTerrainSampler _terrain;
+        private ZomberaMain _host;
 
         private ImmediateMesh _swingRibbonMesh;
         private ImmediateMesh _trajRibbonMesh;
@@ -68,7 +69,8 @@ namespace Zombera.GodotSpike
             _paths = paths;
             _actors = actors;
             _world = world;
-            _terrain = (parent as ZomberaMain)?.WorldScene?.Terrain;
+            _host = parent as ZomberaMain;
+            _terrain = _host?.WorldScene?.Terrain;
 
             _combatRoot = new Node3D { Name = "ZomberaCombatVisualBridge" };
             parent.AddChild(_combatRoot);
@@ -94,6 +96,7 @@ namespace Zombera.GodotSpike
 
             if (!string.IsNullOrEmpty(_activeShowcase))
             {
+                SyncShowcaseAnchorToFocus(frame);
                 TickShowcaseScenario(dt);
                 return;
             }
@@ -153,10 +156,11 @@ namespace Zombera.GodotSpike
 
         private void BuildPreallocatedRibbonMeshes()
         {
+            // Restrained steel-amber blade trail (low emission so actors/weapons stay dominant without bloom blobs).
             _swingRibbonMesh = CreateRibbonNode("CombatSwingRibbon",
-                new Color(0.95f, 0.82f, 0.32f, 0.72f), new Color(1.0f, 0.68f, 0.18f), 1.8f);
+                new Color(0.92f, 0.78f, 0.34f, 0.42f), new Color(0.90f, 0.64f, 0.20f), 0.45f);
             _trajRibbonMesh = CreateRibbonNode("CombatTrajectoryArc",
-                new Color(0.32f, 0.88f, 1.0f, 0.80f), new Color(0.28f, 0.84f, 1.0f), 1.6f);
+                new Color(0.32f, 0.84f, 0.96f, 0.55f), new Color(0.28f, 0.78f, 0.94f), 0.55f);
         }
 
         private ImmediateMesh CreateRibbonNode(string name, Color albedo, Color emission, float energy)

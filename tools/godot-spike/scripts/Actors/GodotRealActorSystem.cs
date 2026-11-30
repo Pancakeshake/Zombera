@@ -15,6 +15,7 @@ namespace Zombera.GodotSpike
         private readonly GodotVehiclePool _vehicles = new();
         private readonly GodotCharacterRigPool _characters = new();
         private Node3D _root;
+        private ZomberaMain _host;
 
         public bool PlayerGlbLoaded => _characters.PlayerGlbLoaded;
         public int ExtraStressZombies { get; set; }
@@ -29,6 +30,7 @@ namespace Zombera.GodotSpike
         public void Initialize(Node3D parent, ZomberaAssetPaths paths)
         {
             var sw = Stopwatch.StartNew();
+            _host = parent as ZomberaMain;
             _root = new Node3D { Name = "RealActorSystem" };
             parent.AddChild(_root);
 
@@ -45,6 +47,13 @@ namespace Zombera.GodotSpike
         public void SyncFrame(GameSimFrame frame, WorldTerrainSampler terrain, float timeSec)
         {
             if (frame == null) return;
+            // Keep horde/Tier-0/Tier-1 focus synced to live camera TargetXZ immediately on QA shot jumps.
+            if (_host?.CameraController != null)
+            {
+                var camXZ = _host.CameraController.TargetXZ;
+                frame.FocusX = camXZ.X;
+                frame.FocusZ = camXZ.Y;
+            }
             _characters.SyncAll(frame, terrain, timeSec, ExtraStressZombies);
             _vehicles.SyncCars(frame.Cars, terrain);
         }

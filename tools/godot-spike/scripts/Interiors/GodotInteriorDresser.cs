@@ -11,7 +11,7 @@ using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotInteriorDresser : IGodotInteriorSystem
+    public sealed partial class GodotInteriorDresser : IGodotInteriorSystem
     {
         private const float CutawayTriggerDistanceM = 55f;
         private const float FloorTopY = 0.14f;
@@ -19,8 +19,8 @@ namespace Zombera.GodotSpike
         private const float MaxSlopeSkirtHeight = 0.36f;
         private const float MaxCornerLiftM = 0.45f;
         private const float WallCutHeight = 1.30f;
-        private const int MaxRenderedProps = 128;
-        private const int MaxRenderedRoomSlabs = 64;
+        private const int MaxRenderedProps = 256;
+        private const int MaxRenderedRoomSlabs = 128;
         private const int MaxRenderedSockets = 32;
         private const int MaxRenderedOccupants = 16;
 
@@ -31,6 +31,7 @@ namespace Zombera.GodotSpike
         private readonly List<GodotResolvedInteriorProp> _activeProps = new(96);
         private readonly List<GodotResolvedNpcSocket> _activeSockets = new(16);
         private readonly Dictionary<string, InteriorRectXZ[]> _roomRectBuffer = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Vector2[] _placedPropLocalXZ = new Vector2[MaxRenderedProps];
 
         private LoadedWorldSimScene _scene;
         private ZomberaAssetPaths _paths;
@@ -96,7 +97,7 @@ namespace Zombera.GodotSpike
                 new BoxMesh { Size = Vector3.One }, 0.85f, 0.0f, false);
             _socketRingMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcSockets", MaxRenderedSockets,
                 new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.34f, Height = 0.04f }, 0.35f, 0.1f, true);
-            var glbHumanoid = GodotGlbMeshExtractor.ExtractStaticHumanoidMesh(_paths?.PlayerGlbPath, 0, out _, out _, out _);
+            var glbHumanoid = GodotGlbMeshExtractor.ExtractStaticHumanoidMesh(_paths?.PlayerGlbPath, 1, out _, out _, out _);
             _occupantIsRealGlb = glbHumanoid != null;
             _occupantMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcOccupants", MaxRenderedOccupants,
                 glbHumanoid ?? (Mesh)new CapsuleMesh { Radius = 0.24f, Height = 1.48f }, 0.78f, 0.0f, false);
@@ -148,7 +149,7 @@ namespace Zombera.GodotSpike
             _loader.ResolveBuilding(bp, buildingIdx, floorOrigin, b.YawRad, storeyH, rects, centerXZ, _activeProps, _activeSockets);
 
             BuildCutawayArchitecture(groundOrigin, b.YawRad, w, d, rects, centerXZ, bp.BuildingId);
-            UploadActivePropsSocketsAndOccupants(groundOrigin, b.YawRad, w, d);
+            UploadActivePropsSocketsAndOccupants(groundOrigin, b.YawRad, w, d, rects, centerXZ, bp.BuildingId);
         }
 
         private float SampleFootprintMaxTerrain(float cx, float cz, float hw, float hd)
@@ -179,16 +180,8 @@ namespace Zombera.GodotSpike
             var slabH = (_world != null && _world.LoadedKitCount > 0) ? GradedSlabHeight : MaxSlopeSkirtHeight;
             EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY - slabH * 0.5f, 0f), new Vector3(w + 0.12f, slabH, d + 0.12f), slabCol);
 
-            // 2. Room floor accent tiles on top of slab (Floor 0 only).
-            var tileIdx = 0;
-            foreach (var kv in rects)
-            {
-                if (kv.Key.StartsWith("l1", StringComparison.OrdinalIgnoreCase) || kv.Value.Length == 0) continue;
-                var r = kv.Value[0];
-                var roomCol = (tileIdx++ % 2 == 0) ? slabCol.Lightened(0.06f) : slabCol.Darkened(0.06f);
-                var lc = new Vector3(r.CenterX - centerXZ.X, FloorTopY + 0.015f, -(r.CenterZ - centerXZ.Y));
-                EmitSlab(ref cursor, bRot, groundOrigin, lc, new Vector3(MathF.Max(1f, r.Width - 0.12f), 0.03f, MathF.Max(1f, r.Depth - 0.12f)), roomCol);
-            }
+            // 2. Functional room floor finishes & area rugs/tile overlays (Floor 0 only).
+            EmitFunctionalRoomFloors(ref cursor, bRot, groundOrigin, w, d, rects, centerXZ, archetype);
 
             // 3. Cut-down exterior perimeter walls (1.30 m tall, 1.8 m front doorway gap on -Z) + cut-cap trim.
             var wallCol = new Color(0.84f, 0.81f, 0.76f);
@@ -220,9 +213,12 @@ namespace Zombera.GodotSpike
             cursor++;
         }
 
-        private void UploadActivePropsSocketsAndOccupants(Vector3 groundOrigin, float yawRad, float w, float d)
+        private void UploadActivePropsSocketsAndOccupants(
+            Vector3 groundOrigin, float yawRad, float w, float d,
+            IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, string archetype)
         {
             var invRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
+            var bRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
             var maxX = w * 0.5f - 0.36f; var maxZ = d * 0.5f - 0.36f;
 
             var pCount = 0;
@@ -236,8 +232,12 @@ namespace Zombera.GodotSpike
                 var centerPos = p.WorldPosition + new Vector3(0f, p.EffectiveSize.Y * 0.5f, 0f);
                 _propMesh.SetInstanceTransform(pCount, new Transform3D(p.WorldBasis * Basis.FromScale(p.EffectiveSize), centerPos));
                 _propMesh.SetInstanceColor(pCount, PickPropCategoryColor(p.PropKey, p.Role));
+                _placedPropLocalXZ[pCount] = new Vector2(local.X, local.Z);
                 pCount++;
             }
+
+            // Fill every bare Floor-0 room with recognizable functional furniture groupings (respecting walls & doors).
+            EmitSupplementalRoomFurnishing(ref pCount, bRot, groundOrigin, w, d, maxX, maxZ, rects, centerXZ, archetype);
             _propMesh.VisibleInstanceCount = pCount;
 
             var sCount = 0; var oCount = 0;

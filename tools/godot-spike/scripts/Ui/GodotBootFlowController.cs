@@ -55,6 +55,8 @@ namespace Zombera.GodotSpike
         private ulong _uiSweepStartMsec;
         private string _activeSeedId = "seed-1";
         private string _repoRoot = @"A:\Zombera";
+        private Vector2? _pendingLoadedFocusXZ;
+        private GodotTacticalSaveState _pendingLoadedTactical;
 
         public GodotGameScreen CurrentScreen => _screen;
         public bool IsMenuActive => _screen != GodotGameScreen.Playing;
@@ -197,7 +199,7 @@ namespace Zombera.GodotSpike
 
         private void WireEvents()
         {
-            _mainMenu.ContinueRequested += () => BeginDeployIntoWorld("Resuming survival sector...");
+            _mainMenu.ContinueRequested += () => LoadFromSaveOrDefault(_activeSeedId, _pauseAndLoad.GetLatestSaveFilePath(), "Resuming survival sector...");
             _mainMenu.NewWorldRequested += () => TransitionTo(GodotGameScreen.NewWorldScenario);
             _mainMenu.LoadWorldRequested += () => { _loadReturnToPause = false; _pauseAndLoad.ShowLoadWorld(false); TransitionTo(GodotGameScreen.LoadWorld); };
             _mainMenu.SettingsRequested += () => { _settingsReturn = GodotGameScreen.MainMenu; _settingsView.RefreshFromState(_settings); TransitionTo(GodotGameScreen.Settings); };
@@ -212,6 +214,7 @@ namespace Zombera.GodotSpike
             _creatorView.BackSeedRequested += () => TransitionTo(GodotGameScreen.NewWorldSeed);
             _creatorView.DeployWorldRequested += cfg =>
             {
+                _pendingLoadedFocusXZ = null; _pendingLoadedTactical = null;
                 _activeSeedId = cfg.SeedId;
                 _hud?.ConfigureAssets(_repoRoot, cfg.SeedId, cfg);
                 ApplyPlayerDraftFromConfig(cfg);
@@ -225,13 +228,7 @@ namespace Zombera.GodotSpike
             _pauseAndLoad.MainMenuRequested += () => { _mainMenu.SetContinueEnabled(_pauseAndLoad.HasAnySavedWorld()); TransitionTo(GodotGameScreen.MainMenu); };
             _pauseAndLoad.QuitRequested += () => _host?.GetTree().Quit(0);
             _pauseAndLoad.CloseLoadRequested += () => TransitionTo(_loadReturnToPause ? GodotGameScreen.Paused : GodotGameScreen.MainMenu);
-            _pauseAndLoad.LoadSlotRequested += (seedId, _) =>
-            {
-                _activeSeedId = string.IsNullOrWhiteSpace(seedId) ? "seed-1" : seedId;
-                _worldConfig.SeedId = _activeSeedId;
-                _hud?.ConfigureAssets(_repoRoot, _activeSeedId, _worldConfig);
-                BeginDeployIntoWorld($"Loading saved world ({_activeSeedId})...");
-            };
+            _pauseAndLoad.LoadSlotRequested += (seedId, saveFile) => LoadFromSaveOrDefault(seedId, saveFile, $"Loading saved world ({seedId})...");
 
             _settingsView.BackRequested += () => TransitionTo(_settingsReturn);
             _settingsView.SettingsApplied += ApplySettingsLive;
@@ -349,9 +346,49 @@ namespace Zombera.GodotSpike
             {
                 _isLoading = false;
                 ApplyPlayerDraftFromConfig(_worldConfig);
-                if (_host != null) _host.CameraController?.JumpTo(ComputeDeployFocusXZ(_worldConfig), 68f);
+                if (_pendingLoadedTactical != null)
+                {
+                    _hud?.ApplyTacticalState(_pendingLoadedTactical);
+                    _pendingLoadedTactical = null;
+                }
+                var focusXZ = _pendingLoadedFocusXZ ?? ComputeDeployFocusXZ(_worldConfig);
+                _pendingLoadedFocusXZ = null;
+                if (_host != null) _host.CameraController?.JumpTo(focusXZ, 68f);
                 TransitionTo(GodotGameScreen.Playing);
             }
+        }
+
+        public bool QuickSaveWorld()
+        {
+            var f = _host?.LastFrame;
+            var xz = _host?.CameraController?.TargetXZ ?? Vector2.Zero;
+            var tactical = _hud?.CaptureTacticalState() ?? new GodotTacticalSaveState();
+            tactical.CameraFocusX = xz.X; tactical.CameraFocusZ = xz.Y; tactical.HasCameraFocus = true;
+            if (!_pauseAndLoad.SaveCurrentWorld(_activeSeedId, _worldConfig.ScenarioTitle, f?.DayNumber ?? 1, f?.ClockText ?? "10:30", xz, out var file, tactical))
+                return false;
+            _pauseAndLoad.ShowPause(_activeSeedId, f?.ClockText ?? "10:30", f?.DayNumber ?? 1, $"Saved -> {file}");
+            return true;
+        }
+
+        private void LoadFromSaveOrDefault(string seedId, string saveFile, string subtitle)
+        {
+            _pendingLoadedFocusXZ = null; _pendingLoadedTactical = null;
+            if (!string.IsNullOrWhiteSpace(saveFile) && _pauseAndLoad.TryLoadSaveState(saveFile, out var loaded, out var savedSeed, out var savedScenario))
+            {
+                _activeSeedId = savedSeed;
+                _worldConfig.SeedId = savedSeed;
+                _worldConfig.ScenarioTitle = savedScenario;
+                _pendingLoadedTactical = loaded;
+                if (loaded.HasCameraFocus) _pendingLoadedFocusXZ = new Vector2(loaded.CameraFocusX, loaded.CameraFocusZ);
+                _hud?.ConfigureAssets(_repoRoot, _activeSeedId, _worldConfig);
+                _hud?.ApplyTacticalState(loaded);
+                BeginDeployIntoWorld($"Restoring {savedScenario} ({savedSeed})...");
+                return;
+            }
+            _activeSeedId = string.IsNullOrWhiteSpace(seedId) ? "seed-1" : seedId;
+            _worldConfig.SeedId = _activeSeedId;
+            _hud?.ConfigureAssets(_repoRoot, _activeSeedId, _worldConfig);
+            BeginDeployIntoWorld(subtitle);
         }
 
         private void ApplyPlayerDraftFromConfig(GodotNewWorldConfig cfg)
@@ -370,13 +407,7 @@ namespace Zombera.GodotSpike
             return center + new Vector2(dx, dz);
         }
 
-        private void HandleSaveWorld()
-        {
-            var f = _host?.LastFrame;
-            var xz = _host?.CameraController?.TargetXZ ?? Vector2.Zero;
-            if (_pauseAndLoad.SaveCurrentWorld(_activeSeedId, _worldConfig.ScenarioTitle, f?.DayNumber ?? 1, f?.ClockText ?? "10:30", xz, out var file))
-                _pauseAndLoad.ShowPause(_activeSeedId, f?.ClockText ?? "10:30", f?.DayNumber ?? 1, $"Saved -> {file}");
-        }
+        private void HandleSaveWorld() => QuickSaveWorld();
 
         private void ApplySettingsLive(GodotSettingsState st)
         {

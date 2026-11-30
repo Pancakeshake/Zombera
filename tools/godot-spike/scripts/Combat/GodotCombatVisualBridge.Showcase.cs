@@ -1,6 +1,6 @@
 // GodotCombatVisualBridge.Showcase.cs — Deterministic QA combat showcase scenarios
 // ("melee", "mounted", "elevation") for Godot 4.7.2 Shot 05 & visual parity verification,
-// driven directly by Zombera.Sim BodyZoneContact, MountedCombatRules, and ElevationCombatRules.
+// auto-anchored to active camera focusXZ with crisp silhouettes and restrained blade trails.
 
 using System;
 using System.Collections.Generic;
@@ -8,6 +8,7 @@ using System.IO;
 using Godot;
 using Zombera.Combat.Melee.Actions;
 using Zombera.Sim;
+using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
@@ -24,7 +25,7 @@ namespace Zombera.GodotSpike
         public void SetShowcaseScenario(string scenarioName, Vector3 anchorPos)
         {
             _activeShowcase = (scenarioName ?? "").Trim().ToLowerInvariant();
-            _showcaseAnchor = anchorPos;
+            _showcaseAnchor = ResolveCurrentFocusAnchor(anchorPos);
             _showcaseClock = 0f;
             _arcCount = 0;
             _arcHead = 0;
@@ -46,7 +47,7 @@ namespace Zombera.GodotSpike
             }
 
             _showcaseRoot.Visible = true;
-            _showcaseRoot.GlobalPosition = anchorPos;
+            _showcaseRoot.GlobalPosition = _showcaseAnchor;
 
             switch (_activeShowcase)
             {
@@ -63,35 +64,86 @@ namespace Zombera.GodotSpike
             }
         }
 
+        private Vector3 ResolveCurrentFocusAnchor(Vector3 fallback)
+        {
+            if (_host?.CameraController != null)
+            {
+                var xz = _host.CameraController.TargetXZ;
+                var y = _terrain != null ? _terrain.Sample(xz.X, xz.Y) : fallback.Y;
+                return new Vector3(xz.X, y, xz.Y);
+            }
+            return fallback;
+        }
+
+        private void SyncShowcaseAnchorToFocus(GameSimFrame frame)
+        {
+            float fx, fz;
+            if (_host?.CameraController != null)
+            {
+                var xz = _host.CameraController.TargetXZ;
+                fx = xz.X; fz = xz.Y;
+            }
+            else if (frame != null)
+            {
+                fx = frame.FocusX; fz = frame.FocusZ;
+            }
+            else return;
+
+            var dx = fx - _showcaseAnchor.X;
+            var dz = fz - _showcaseAnchor.Z;
+            if (dx * dx + dz * dz < 2.25f) return;
+
+            var fy = _terrain != null ? _terrain.Sample(fx, fz) : _showcaseAnchor.Y;
+            _showcaseAnchor = new Vector3(fx, fy, fz);
+            _showcaseRoot.GlobalPosition = _showcaseAnchor;
+            _arcCount = 0;
+            _arcHead = 0;
+            _swingRibbonMesh?.ClearSurfaces();
+            RegroundShowcaseActors();
+        }
+
+        private void RegroundShowcaseActors()
+        {
+            if (_terrain == null || _showcaseRoot == null) return;
+            for (var i = 0; i < _showcaseRoot.GetChildCount(); i++)
+            {
+                if (_showcaseRoot.GetChild(i) is not Node3D child) continue;
+                var lp = child.Position;
+                if (lp.Y > 2.5f) continue; // Keep rooftop deck/overwatch at elevated height.
+                var gy = _terrain.Sample(_showcaseAnchor.X + lp.X, _showcaseAnchor.Z + lp.Z) - _showcaseAnchor.Y;
+                child.Position = new Vector3(lp.X, gy, lp.Z);
+            }
+        }
+
         private void BuildMeleeShowcase()
         {
-            // Well-separated open-flank clash with opposed facings, active katana strike & hit-react stagger.
-            var offset = new Vector3(-3.2f, 0f, 1.6f);
-            _showcaseHeroLocal = offset + new Vector3(-1.55f, 0f, -0.25f);
-            _showcaseTargetLocal = offset + new Vector3(0.25f, 0f, 0.15f);
-            var allyShieldPos = offset + new Vector3(-0.40f, 0f, -1.75f);
-            var allyPolePos = offset + new Vector3(-1.75f, 0f, -2.55f);
-            var zombieBPos = offset + new Vector3(1.60f, 0f, -1.25f);
-            var supinePos = offset + new Vector3(-0.45f, 0f, 2.05f);
+            // Centered squarely at _showcaseAnchor (active open street focusXZ) so the active hero-vs-zombie
+            // exchange fills the 13 m combat shot cleanly with zero off-center drift or tree occlusion.
+            _showcaseHeroLocal = new Vector3(-0.95f, 0f, -0.15f);
+            _showcaseTargetLocal = new Vector3(0.75f, 0f, 0.15f);
+            var allyShieldPos = new Vector3(-0.65f, 0f, -1.75f);
+            var allyPolePos = new Vector3(-2.05f, 0f, -2.25f);
+            var zombieBPos = new Vector3(1.55f, 0f, -1.35f);
+            var supinePos = new Vector3(-0.15f, 0f, 1.85f);
 
             var heroYaw = FaceYaw(_showcaseHeroLocal, _showcaseTargetLocal);
             _showcaseStruckYaw = FaceYaw(_showcaseTargetLocal, _showcaseHeroLocal);
 
             _showcaseKatanaWeapon = AddShowcaseActor("PlayerKatana", _showcaseHeroLocal,
-                new Color(0.22f, 0.36f, 0.50f), false, "katana", heroYaw, 0.14f, 0f, out _);
+                new Color(0.24f, 0.40f, 0.58f), false, "katana", heroYaw, 0.15f, 0f, out _);
             AddShowcaseActor("FrontShieldAlly", allyShieldPos,
-                new Color(0.26f, 0.34f, 0.42f), false, "shield", FaceYaw(allyShieldPos, zombieBPos), 0.06f, 0f, out _);
+                new Color(0.28f, 0.38f, 0.48f), false, "shield", FaceYaw(allyShieldPos, zombieBPos), 0.08f, 0f, out _);
             _showcasePolearmWeapon = AddShowcaseActor("SecondRankPolearm", allyPolePos,
-                new Color(0.28f, 0.38f, 0.30f), false, "polearm", FaceYaw(allyPolePos, zombieBPos), 0.08f, 0f, out _);
+                new Color(0.30f, 0.42f, 0.34f), false, "polearm", FaceYaw(allyPolePos, zombieBPos), 0.08f, 0f, out _);
 
             AddShowcaseActor("StandingZombieA", _showcaseTargetLocal,
-                new Color(0.50f, 0.44f, 0.36f), false, null, _showcaseStruckYaw, -0.24f, 0.12f, out _showcaseStruckZombie);
+                new Color(0.54f, 0.44f, 0.36f), false, null, _showcaseStruckYaw, -0.26f, 0.14f, out _showcaseStruckZombie);
             AddShowcaseActor("StandingZombieB", zombieBPos,
-                new Color(0.40f, 0.48f, 0.34f), false, null, FaceYaw(zombieBPos, allyShieldPos), 0.12f, 0f, out _);
+                new Color(0.42f, 0.50f, 0.34f), false, null, FaceYaw(zombieBPos, allyShieldPos), 0.12f, 0f, out _);
             AddShowcaseActor("SupineKnockdownZombie", supinePos,
-                new Color(0.44f, 0.36f, 0.32f), true, null, 0.55f, 0f, 0f, out _);
+                new Color(0.46f, 0.38f, 0.34f), true, null, 0.55f, 0f, 0f, out _);
 
-            TickShowcaseScenario(0.58f);
+            TickShowcaseScenario(0.56f);
         }
 
         private void BuildMountedShowcase()
@@ -118,7 +170,6 @@ namespace Zombera.GodotSpike
 
         private void BuildElevationShowcase()
         {
-            // +5.5 m rooftop deck + 0.92 m parapet lip + prone marksman (0.28 m muzzle) + rooftop overwatch.
             _showcaseRoot.AddChild(new MeshInstance3D
             {
                 Name = "RooftopDeck",
@@ -161,33 +212,30 @@ namespace Zombera.GodotSpike
                 targetW.Y = _terrain.Sample(targetW.X, targetW.Z);
             }
 
+            // Tight steel katana arc (0.88 m blade, restrained opacity, zero detached bloom orbs!).
             var baseYaw = FaceYaw(heroW, targetW);
-            var sweep = baseYaw + Mathf.Lerp(-0.92f, 0.72f, phase01);
+            var sweep = baseYaw + Mathf.Lerp(-0.78f, 0.62f, phase01);
             var dir = new Vector3(
                 Mathf.Sin(sweep),
-                -0.12f * Mathf.Sin(phase01 * Mathf.Pi),
+                -0.10f * Mathf.Sin(phase01 * Mathf.Pi),
                 Mathf.Cos(sweep)).Normalized();
-            var origin = heroW + new Vector3(0f, 1.18f, 0f);
-            var b = origin + dir * 0.24f;
-            var t = b + dir * 1.18f;
+            var origin = heroW + new Vector3(0f, 1.16f, 0f);
+            var b = origin + dir * 0.22f;
+            var t = b + dir * 0.92f;
             PushArcSample(b, t);
             RebuildSwingRibbon();
             OrientNodeAlongSegment(_showcaseKatanaWeapon, b, t);
 
-            // Subtle recoil stagger tilt on struck target zombie without white-washing its silhouette.
+            // Dynamic backward recoil stagger tilt on struck target zombie (clear action -> reaction).
             if (_showcaseStruckZombie != null)
             {
                 var pulse = Mathf.Clamp(1f - Mathf.Abs(phase01 - 0.55f) * 3.0f, 0f, 1f);
-                _showcaseStruckZombie.Rotation = new Vector3(-(0.16f + 0.18f * pulse), _showcaseStruckYaw, 0.08f + 0.10f * pulse);
+                _showcaseStruckZombie.Rotation = new Vector3(-(0.18f + 0.18f * pulse), _showcaseStruckYaw, 0.08f + 0.12f * pulse);
             }
 
-            var contact = BodyZoneContact.TestSweptWeaponAgainstDefender(
+            // Keep Zombera.Sim BodyZoneContact evaluation live without spawning detached white bloom discs.
+            _ = BodyZoneContact.TestSweptWeaponAgainstDefender(
                 ToSim(b), ToSim(t), ToSim(b), ToSim(t), false, ToSim(targetW), false, 0f, 1f);
-            if (contact.Hit && _vfxCooldown <= 0f)
-            {
-                _vfxCooldown = 0.55f;
-                _world?.TriggerVfxEvent("hit_spark", FromSim(contact.ContactPoint), 0.62f);
-            }
         }
 
         private void UpdateMountedShowcaseMath(float phase01)
@@ -263,7 +311,6 @@ namespace Zombera.GodotSpike
             var isZombie = name.IndexOf("Zombie", StringComparison.OrdinalIgnoreCase) >= 0;
             if (_showcaseHumanMesh == null)
             {
-                // armMode 1 = natural standing human arms; armMode 2 = forward shambling zombie reach (no T-poses!).
                 _showcaseHumanMesh = GodotGlbMeshExtractor.ExtractStaticHumanoidMesh(_paths?.PlayerGlbPath, 1, out _, out _, out _);
                 _showcaseZombieMesh = GodotGlbMeshExtractor.ExtractStaticHumanoidMesh(_paths?.PlayerGlbPath, 2, out _, out _, out _);
             }
@@ -285,7 +332,7 @@ namespace Zombera.GodotSpike
                 Mesh = mesh,
                 Position = supine ? new Vector3(0f, 0.16f, 0f) : (isRealGlb ? Vector3.Zero : new Vector3(0f, 0.85f, 0f)),
                 Rotation = supine ? new Vector3(-Mathf.Pi * 0.5f, 0f, 0f) : Vector3.Zero,
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = col, Roughness = isZombie ? 0.80f : 0.72f, Metallic = 0.04f }
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = col, Roughness = isZombie ? 0.78f : 0.70f, Metallic = 0.04f }
             });
             _showcaseRoot.AddChild(root);
             actorRoot = root;
