@@ -40,7 +40,9 @@ namespace Zombera.GodotSpike.Networking
         public CoopActionAckPacket LastActionAck => _lastActionAck;
         public int DroppedStalePackets => _droppedStalePackets;
         public double LastRttMs => _lastRttMs;
+        public IReadOnlyList<CoopChatPingDto> ChatHistory => _chatHistory;
         public SteamProbeSnapshot ProbeSteam() => _steamBridge.Probe();
+        public CoopModCatalogSnapshot ScanMods() => GodotWorkshopModCatalog.Scan(_steamBridge);
 
         public void Initialize(GameSimWorldHost simHost) => _simHost = simHost;
 
@@ -179,6 +181,8 @@ namespace Zombera.GodotSpike.Networking
             _outgoingSeq = 0;
             _lastStateSeq = 0;
             _droppedStalePackets = 0;
+            _lastReceivedState = null;
+            _lastActionAck = null;
             _transport.PeerConnected += OnPeerConnected;
             _transport.PeerDisconnected += OnPeerDisconnected;
             _transport.PacketReceived += OnPacketReceived;

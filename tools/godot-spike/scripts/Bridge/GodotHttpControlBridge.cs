@@ -175,7 +175,8 @@ namespace Zombera.GodotSpike
             {
                 "health", "state", "screenshot", "camera", "atmosphere", "scenario",
                 "ui-screen", "playtest/state", "playtest/action", "playtest/probe",
-                "coop/status", "coop/host", "coop/join", "coop/leave", "coop/self-test"
+                "coop/status", "coop/host", "coop/join", "coop/leave", "coop/self-test",
+                "coop/stress-test", "coop/mods"
             };
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port, capabilities = caps }));
         }

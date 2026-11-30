@@ -64,6 +64,7 @@ namespace Zombera.GodotSpike
         public event Action ResumeRequested;
         public event Action SaveRequested;
         public event Action OpenLoadRequested;
+        public event Action OpenCoopLobbyRequested;
         public event Action OpenSettingsRequested;
         public event Action MainMenuRequested;
         public event Action QuitRequested;
@@ -221,6 +222,7 @@ namespace Zombera.GodotSpike
             AddNavBtn(box, "RESUME", true, () => ResumeRequested?.Invoke());
             AddNavBtn(box, "SAVE WORLD", false, () => SaveRequested?.Invoke());
             AddNavBtn(box, "LOAD WORLD", false, () => OpenLoadRequested?.Invoke());
+            AddNavBtn(box, "CO-OP LOBBY [F9]", false, () => OpenCoopLobbyRequested?.Invoke());
             AddNavBtn(box, "SETTINGS", false, () => OpenSettingsRequested?.Invoke());
             box.AddChild(GodotCrimsonTheme.MakeHairline());
             AddNavBtn(box, "RETURN TO MAIN MENU", false, () => MainMenuRequested?.Invoke());

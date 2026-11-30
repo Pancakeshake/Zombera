@@ -55,6 +55,17 @@ namespace Zombera.GodotSpike
                 req.CompleteJson(result.Ok ? 200 : 500, JsonSerializer.Serialize(result, CoopJsonOpts));
                 return true;
             }
+            if (req.Method == "POST" && req.Path == "/coop/stress-test")
+            {
+                var result = coop.RunMultiClientStressTest(_host.LastFrame);
+                req.CompleteJson(result.Ok ? 200 : 500, JsonSerializer.Serialize(result, CoopJsonOpts));
+                return true;
+            }
+            if (req.Method == "GET" && req.Path == "/coop/mods")
+            {
+                req.CompleteJson(200, JsonSerializer.Serialize(coop.ScanMods(), CoopJsonOpts));
+                return true;
+            }
 
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"unknown coop endpoint\"}");
             return true;

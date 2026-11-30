@@ -26,6 +26,7 @@ namespace Zombera.GodotSpike
         private readonly GodotPlaytestWorldRenderer _worldRenderer = new();
         private readonly GodotCrimsonUiController _crimsonUi = new();
         private readonly GodotBootFlowController _bootFlow = new();
+        private readonly GodotCoopLobbyOverlay _coopLobby = new();
 
         private LoadedWorldSimScene _scene;
         private GameSimWorldHost _simHost;
@@ -70,6 +71,9 @@ namespace Zombera.GodotSpike
             BuildGhostPreview(parent);
             _crimsonUi.Initialize(parent);
             _bootFlow.Initialize(parent, _crimsonUi);
+            var main = parent as ZomberaMain;
+            _coopLobby.Initialize(parent, main?.CoopSession, () => main?.LastFrame);
+            _bootFlow.CoopLobbyRequested += () => _coopLobby.Open();
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
             SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, false);
@@ -80,6 +84,14 @@ namespace Zombera.GodotSpike
         {
             if (string.IsNullOrWhiteSpace(screenKey)) return false;
             var key = screenKey.Trim().ToLowerInvariant();
+            if (key == "coop_lobby" || key == "coop")
+            {
+                EnsurePlayingState();
+                _crimsonUi.ClosePanel();
+                _coopLobby.Open();
+                return true;
+            }
+            _coopLobby.Close();
             if (key == "pause")
             {
                 _crimsonUi.ClosePanel();
@@ -114,6 +126,8 @@ namespace Zombera.GodotSpike
         {
             if (ev is InputEventKey key && key.Pressed && !key.Echo)
             {
+                if (key.Keycode == Key.F9) { _coopLobby.Toggle(); return; }
+                if (_coopLobby.IsOpen) { if (key.Keycode == Key.Escape) _coopLobby.Close(); return; }
                 if (_bootFlow.IsMenuActive)
                 {
                     if (key.Keycode == Key.Escape) _bootFlow.HandleEscapeKey();
@@ -144,6 +158,7 @@ namespace Zombera.GodotSpike
         public void Update(GameSimFrame frame, float dt)
         {
             _bootFlow.Update(dt);
+            _coopLobby.Tick(dt);
             if (_bootFlow.IsMenuActive) return;
 
             if (_camera != null)
