@@ -1,0 +1,201 @@
+// GodotStreetscapeDresser.Assets.cs — prototype meshes: edge-kit GLBs (vegetation surfaces swapped to
+// foliage_wind), gamesim vehicle GLBs merged into one multi-surface mesh, and procedural fence panels/posts.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Godot;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotStreetscapeDresser
+    {
+        private sealed class ProtoMesh
+        {
+            public string Name;
+            public Mesh Mesh;
+            public bool Shadow = true;
+            public float VisibleM;
+            public float BaseH;
+            public bool IsTree;
+        }
+
+        private sealed class FenceStyleDef
+        {
+            public string Name;
+            public float H;
+            public Mesh Panel;
+            public int Post;
+        }
+
+        // Placement prefabs with no edge-kit GLB of the same name.
+        private static readonly Dictionary<string, string> Aliases = new()
+        {
+            ["SM_Traffic_Signal"] = "SM_PoleMountedTrafficLight",
+            ["SM_Bush"] = "SM_Shrub_Mound",
+            ["GA_Pine_A_TerrainLod"] = "SM_Tree_Street", // shortcut: no pine GLB in the edge kit, swap when one lands
+            ["GA_Pine_B_TerrainLod"] = "SM_Tree_Street",
+            ["GA_Pine_C_TerrainLod"] = "SM_Tree_Street",
+        };
+
+        private readonly string _vehiclesDir;
+        private readonly List<ShaderMaterial> _foliage = new();
+        private readonly List<FenceStyleDef> _fenceStyles = new();
+        private Shader _foliageShader;
+        private StandardMaterial3D _wireMat;
+
+        public void SetWind(float strength)
+        {
+            foreach (var m in _foliage) m.SetShaderParameter("wind", strength);
+        }
+
+        private int Resolve(string prefab)
+        {
+            if (_protoByKey.TryGetValue(prefab, out var id)) return id;
+            var name = prefab.Replace(" Variant", "").Trim();
+            if (Aliases.TryGetValue(name, out var alias)) name = alias;
+            var mesh = _edge.Raw(name);
+            if (mesh == null) return _protoByKey[prefab] = -1;
+            if (IsVegetation(name)) ApplyFoliage(mesh);
+            return _protoByKey[prefab] = AddProto(new ProtoMesh
+            {
+                Name = name,
+                Mesh = mesh,
+                Shadow = !name.Contains("Shrub") && !name.Contains("Hedge"),
+                VisibleM = VisibleRange(name),
+                BaseH = mesh.GetAabb().Size.Y,
+                IsTree = name.StartsWith("SM_Tree_", StringComparison.Ordinal),
+            });
+        }
+
+        private int AddProto(ProtoMesh p)
+        {
+            _protos.Add(p);
+            return _protos.Count - 1;
+        }
+
+        private static bool IsVegetation(string name) =>
+            name.StartsWith("SM_Tree_", StringComparison.Ordinal) || name.StartsWith("SM_Shrub_", StringComparison.Ordinal)
+            || name.StartsWith("SM_Hedge_", StringComparison.Ordinal);
+
+        private static float VisibleRange(string name)
+        {
+            if (name.Contains("Shrub") || name.Contains("Hedge") || name.Contains("Planter") || name.Contains("Bollard")) return 280f;
+            return name.StartsWith("SM_Rock_", StringComparison.Ordinal) ? 600f : 0f;
+        }
+
+        private void ApplyFoliage(Mesh mesh)
+        {
+            if (mesh is not ArrayMesh am) return;
+            _foliageShader ??= GD.Load<Shader>("res://shaders/foliage_wind.gdshader");
+            for (var s = 0; s < am.GetSurfaceCount(); s++)
+            {
+                var src = am.SurfaceGetMaterial(s) as BaseMaterial3D;
+                var woody = src != null && (src.ResourceName.Contains("Bark") || src.ResourceName.Contains("Trunk"));
+                var m = new ShaderMaterial { Shader = _foliageShader };
+                m.SetShaderParameter("albedo", src?.AlbedoColor ?? new Color(0.2f, 0.3f, 0.12f));
+                m.SetShaderParameter("roughness", src?.Roughness ?? 0.85f);
+                m.SetShaderParameter("sway", woody ? 0.08f : 1f);
+                am.SurfaceSetMaterial(s, m);
+                _foliage.Add(m);
+            }
+        }
+
+        // shortcut: Harley (motorbike) placements are skipped — no bike GLB in gamesim-assets/vehicles yet.
+        private int ResolveVehicle(string prefab, float x, float z)
+        {
+            string family = prefab.Contains("Sedan") ? "svp_sedan" : prefab.Contains("Jeep") ? "svp_jeep" : prefab.Contains("Ute") ? "svp_car" : null;
+            if (family == null) return -1;
+            var id = family + (1 + (int)(Hash2(x, z) * 5f) % 5);
+            if (_protoByKey.TryGetValue(id, out var cached)) return cached;
+            var mesh = LoadMergedGlb(Path.Combine(_vehiclesDir ?? "", id + ".glb"));
+            return _protoByKey[id] = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 450f, BaseH = 1.5f });
+        }
+
+        private static ArrayMesh LoadMergedGlb(string path)
+        {
+            if (!File.Exists(path)) return null;
+            var gltf = new GltfDocument();
+            var state = new GltfState();
+            if (gltf.AppendFromFile(path, state) != Error.Ok) return null;
+            var root = gltf.GenerateScene(state);
+            var merged = new ArrayMesh();
+            AppendMeshes(root, Transform3D.Identity, merged);
+            root.Free();
+            return merged.GetSurfaceCount() > 0 ? merged : null;
+        }
+
+        private static void AppendMeshes(Node n, Transform3D parent, ArrayMesh into)
+        {
+            var xform = n is Node3D n3 ? parent * n3.Transform : parent;
+            if (n is MeshInstance3D mi && mi.Mesh != null)
+                for (var s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+                {
+                    var st = new SurfaceTool();
+                    st.AppendFrom(mi.Mesh, s, xform);
+                    st.Commit(into);
+                    into.SurfaceSetMaterial(into.GetSurfaceCount() - 1, mi.GetActiveMaterial(s));
+                }
+            foreach (var c in n.GetChildren()) AppendMeshes(c, xform, into);
+        }
+
+        private int FenceStyle(string prefab)
+        {
+            for (var i = 0; i < _fenceStyles.Count; i++)
+                if (_fenceStyles[i].Name == prefab) return i;
+            var (h, col, alpha) = prefab.Contains("Chainlink") ? (1.5f, new Color(0.55f, 0.57f, 0.58f), 0.42f)
+                : prefab.Contains("Paling") ? (1.6f, new Color(0.47f, 0.36f, 0.25f), 1f)
+                : (1.8f, new Color(0.36f, 0.39f, 0.36f), 1f);
+            var panelMat = new StandardMaterial3D { AlbedoColor = new Color(col.R, col.G, col.B, alpha), Roughness = 0.8f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+            if (alpha < 1f) panelMat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
+            var postMat = new StandardMaterial3D { AlbedoColor = prefab.Contains("Paling") ? new Color(0.36f, 0.27f, 0.18f) : new Color(0.42f, 0.43f, 0.44f), Roughness = 0.6f };
+            var post = AddProto(new ProtoMesh { Name = "FencePost_" + prefab, Mesh = new BoxMesh { Size = Vector3.One, Material = postMat }, VisibleM = 320f, BaseH = 1f });
+            _fenceStyles.Add(new FenceStyleDef { Name = prefab, H = h, Panel = new BoxMesh { Size = Vector3.One, Material = panelMat }, Post = post });
+            return _fenceStyles.Count - 1;
+        }
+
+        private void AddPost(int style, Vector3 at)
+        {
+            var h = _fenceStyles[style].H + 0.1f;
+            AddProp(_fenceStyles[style].Post, at.X, at.Y + h * 0.5f, at.Z, 0f, 0.08f, h, 0.08f);
+        }
+
+        // Panels shear along the terrain: basis columns = thickness side, height, and the full A->B run.
+        private void AddPanelPools(Node3D node, List<Panel> panels)
+        {
+            for (var s = 0; s < _fenceStyles.Count; s++)
+            {
+                var count = 0;
+                foreach (var p in panels) if (p.Style == s) count++;
+                if (count == 0) continue;
+                var def = _fenceStyles[s];
+                var buf = new float[count * 12];
+                var j = 0;
+                foreach (var p in panels)
+                {
+                    if (p.Style != s) continue;
+                    var run = p.B - p.A;
+                    var side = new Vector3(run.Z, 0f, -run.X).Normalized() * 0.04f;
+                    var basis = new Basis(side, new Vector3(0f, def.H, 0f), run);
+                    WriteRow(buf, j++ * 12, basis, (p.A + p.B) * 0.5f + new Vector3(0f, def.H * 0.5f, 0f));
+                }
+                var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = def.Panel, InstanceCount = count, Buffer = buf };
+                node.AddChild(NewPool("Fence_" + def.Name, mm, new ProtoMesh { VisibleM = 320f }));
+            }
+        }
+
+        // shortcut: wires are 1 px line primitives; thin ribbons would anti-alias better if the critic flags them.
+        private void AddWires(Node3D node, List<Vector3> pts)
+        {
+            if (pts.Count < 2) return;
+            _wireMat ??= new StandardMaterial3D { AlbedoColor = new Color(0.05f, 0.05f, 0.05f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = pts.ToArray();
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
+            mesh.SurfaceSetMaterial(0, _wireMat);
+            node.AddChild(new MeshInstance3D { Name = "Wires", Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
+    }
+}

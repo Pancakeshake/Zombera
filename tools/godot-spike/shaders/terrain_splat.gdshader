@@ -1,3 +1,5 @@
+// terrain_splat.gdshader — procedural terrain splat: grass/dirt macro variation, triplanar rock on slopes,
+// wet sand along the scene water mask, rain puddles in flat hollows. far_ground discards under streamed tiles.
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 
@@ -7,66 +9,72 @@ uniform vec3 dirt_color : source_color = vec3(0.32, 0.26, 0.19);
 uniform vec3 rock_color : source_color = vec3(0.34, 0.34, 0.36);
 uniform vec3 sand_color : source_color = vec3(0.46, 0.42, 0.31);
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
+uniform sampler2D shore_mask : filter_linear, repeat_disable;
+uniform vec4 shore_bounds = vec4(0.0, 0.0, 0.0, 0.0);
+uniform bool far_ground = false;
+uniform sampler2D near_cells : filter_nearest, repeat_disable;
+uniform vec4 near_bounds = vec4(0.0, 0.0, 1.0, 1.0);
 
 varying vec3 v_world_pos;
 varying vec3 v_world_norm;
 
-float hash21(vec2 p) {
-    p = fract(p * vec2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
-}
-
+float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise2(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    float a = hash21(i);
-    float b = hash21(i + vec2(1.0, 0.0));
-    float c = hash21(i + vec2(0.0, 1.0));
-    float d = hash21(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
 }
-
 float fbm(vec2 p) {
-    float v = 0.0;
-    float amp = 0.5;
-    for (int i = 0; i < 4; i++) {
-        v += amp * noise2(p);
-        p *= 2.03;
-        amp *= 0.5;
-    }
-    return v;
+	float v = 0.0; float amp = 0.5;
+	for (int i = 0; i < 4; i++) { v += amp * noise2(p); p *= 2.03; amp *= 0.5; }
+	return v;
+}
+// Triplanar strata noise so cliff faces are not stretched by the top-down projection.
+float triplanar_rock(vec3 p, vec3 n) {
+	vec3 w = pow(abs(n), vec3(4.0));
+	w /= (w.x + w.y + w.z);
+	float x = fbm(p.zy * vec2(0.35, 1.1));
+	float y = fbm(p.xz * 0.35);
+	float z = fbm(p.xy * vec2(0.35, 1.1));
+	return x * w.x + y * w.y + z * w.z;
 }
 
 void vertex() {
-    v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-    v_world_norm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_world_norm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 
 void fragment() {
-    float macro = fbm(v_world_pos.xz * 0.018);
-    float mid = fbm(v_world_pos.xz * 0.11);
-    float micro = noise2(v_world_pos.xz * 1.4);
+	if (far_ground && texture(near_cells, (v_world_pos.xz - near_bounds.xy) * near_bounds.zw).r > 0.5) discard;
+	float macro = fbm(v_world_pos.xz * 0.018);
+	float mid = fbm(v_world_pos.xz * 0.11);
+	float micro = noise2(v_world_pos.xz * 1.4);
 
-    float slope = 1.0 - clamp(v_world_norm.y, 0.0, 1.0);
-    float rock_mask = smoothstep(0.14, 0.36, slope + (mid - 0.5) * 0.08);
-    float dirt_mask = smoothstep(0.05, 0.18, slope) * (1.0 - rock_mask * 0.7);
-    float low_mask = 1.0 - smoothstep(-1.5, 2.5, v_world_pos.y);
+	float slope = 1.0 - clamp(v_world_norm.y, 0.0, 1.0);
+	float rock_mask = smoothstep(0.14, 0.36, slope + (mid - 0.5) * 0.08);
+	float dirt_mask = smoothstep(0.05, 0.18, slope) * (1.0 - rock_mask * 0.7);
+	float shore = shore_bounds.z > 0.0
+		? texture(shore_mask, (v_world_pos.xz - shore_bounds.xy) * shore_bounds.zw).r : 0.0;
+	float sand_mask = clamp(max(shore * (0.75 + 0.35 * mid), 1.0 - smoothstep(-1.5, 2.5, v_world_pos.y)), 0.0, 1.0);
 
-    vec3 grass = mix(grass_color_a, grass_color_b, macro);
-    grass *= 0.88 + 0.24 * mid;
+	vec3 grass = mix(grass_color_a, grass_color_b, macro) * (0.88 + 0.24 * mid);
+	vec3 col = mix(grass, dirt_color * (0.85 + 0.3 * mid), dirt_mask * 0.72);
+	float strata = triplanar_rock(v_world_pos, v_world_norm);
+	col = mix(col, rock_color * (0.7 + 0.5 * strata), rock_mask);
+	col = mix(col, sand_color * (0.9 + 0.2 * micro), sand_mask * (1.0 - rock_mask));
+	col *= 0.92 + 0.16 * micro;
 
-    vec3 col = mix(grass, dirt_color * (0.85 + 0.3 * mid), dirt_mask * 0.72);
-    col = mix(col, rock_color * (0.78 + 0.35 * mid), rock_mask);
-    col = mix(col, sand_color * (0.9 + 0.2 * micro), low_mask * 0.55);
-    col *= 0.92 + 0.16 * micro;
+	// Wet sand: darker and glossier right at the waterline, always; rain wets everything.
+	float wet_sand = sand_mask * smoothstep(0.55, 0.95, shore);
+	float wet = max(wetness * 0.65, wet_sand * 0.8);
+	// Rain puddles collect in flat low-frequency hollows.
+	float hollow = smoothstep(0.52, 0.62, fbm(v_world_pos.xz * 0.045 + 7.3)) * (1.0 - smoothstep(0.015, 0.05, slope));
+	float puddle = wetness * hollow * (1.0 - rock_mask);
+	col *= mix(1.0, 0.62, wet);
+	col = mix(col, col * 0.45 + vec3(0.02, 0.025, 0.03), puddle);
 
-    // Wetness darkening & specular sheen during rain/storm
-    float wet_puddle = wetness * smoothstep(0.35, 0.75, macro) * (1.0 - rock_mask);
-    col *= mix(1.0, 0.62, wetness * 0.65);
-
-    ALBEDO = col;
-    ROUGHNESS = mix(mix(0.88, 0.72, rock_mask), 0.14, wet_puddle);
-    SPECULAR = mix(0.25, 0.65, wet_puddle);
+	ALBEDO = col;
+	ROUGHNESS = mix(mix(0.88, 0.72, rock_mask), 0.18, max(wet * 0.8, puddle));
+	ROUGHNESS = mix(ROUGHNESS, 0.04, puddle);
+	SPECULAR = mix(0.25, 0.65, max(wet, puddle));
+	if (puddle > 0.5) NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 }

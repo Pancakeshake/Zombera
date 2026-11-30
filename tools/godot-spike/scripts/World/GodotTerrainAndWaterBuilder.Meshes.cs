@@ -1,0 +1,154 @@
+// GodotTerrainAndWaterBuilder.Meshes.cs — mesh generation for terrain grid tiles and water-cell quads.
+
+using System;
+using System.Collections.Generic;
+using Godot;
+using ZomberaOrchHub.WorldSim;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotTerrainAndWaterBuilder
+    {
+        private static readonly Dictionary<int, int[]> GridIndexCache = new();
+
+        // Square grid of n x n vertices; normals from central differences that read past the tile edge so seams match.
+        public static ArrayMesh BuildTerrainGrid(WorldTerrainSampler t, float x0, float z0, float size, float step, float yOffset = 0f)
+        {
+            var n = (int)MathF.Round(size / step) + 1;
+            var verts = new Vector3[n * n];
+            var normals = new Vector3[n * n];
+            for (var gz = 0; gz < n; gz++)
+            for (var gx = 0; gx < n; gx++)
+            {
+                float x = x0 + gx * step, z = z0 + gz * step;
+                verts[gz * n + gx] = new Vector3(x, t.Sample(x, z) + yOffset, z);
+                var dx = t.Sample(x + step, z) - t.Sample(x - step, z);
+                var dz = t.Sample(x, z + step) - t.Sample(x, z - step);
+                normals[gz * n + gx] = new Vector3(-dx, 2f * step, -dz).Normalized();
+            }
+            return MakeMesh(verts, normals, GridIndices(n));
+        }
+
+        private static int[] GridIndices(int n)
+        {
+            if (GridIndexCache.TryGetValue(n, out var cached)) return cached;
+            var idx = new int[(n - 1) * (n - 1) * 6];
+            var p = 0;
+            for (var gz = 0; gz < n - 1; gz++)
+            for (var gx = 0; gx < n - 1; gx++)
+            {
+                var i0 = gz * n + gx;
+                idx[p++] = i0; idx[p++] = i0 + 1; idx[p++] = i0 + n;
+                idx[p++] = i0 + 1; idx[p++] = i0 + n + 1; idx[p++] = i0 + n;
+            }
+            return GridIndexCache[n] = idx;
+        }
+
+        private static ArrayMesh MakeMesh(Vector3[] verts, Vector3[] normals, int[] indices)
+        {
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = verts;
+            arrays[(int)Mesh.ArrayType.Normal] = normals;
+            arrays[(int)Mesh.ArrayType.Index] = indices;
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            return mesh;
+        }
+
+        // One quad per water cell plus a one-cell shore apron (terrain hides the part above ground).
+        private ArrayMesh BuildWaterQuads(float x0, float z0, float size)
+        {
+            var d = _data;
+            int gx0 = Math.Max(0, (int)MathF.Floor((x0 - d.OriginX) / d.Cell)), gz0 = Math.Max(0, (int)MathF.Floor((z0 - d.OriginZ) / d.Cell));
+            int gx1 = Math.Min(d.GridW - 1, (int)MathF.Ceiling((x0 + size - d.OriginX) / d.Cell) - 1);
+            int gz1 = Math.Min(d.GridH - 1, (int)MathF.Ceiling((z0 + size - d.OriginZ) / d.Cell) - 1);
+            var verts = new List<Vector3>();
+            for (var gz = gz0; gz <= gz1; gz++)
+            for (var gx = gx0; gx <= gx1; gx++)
+            {
+                var y = WaterLevelAt(gx, gz);
+                if (float.IsNaN(y)) continue;
+                float ax = d.OriginX + gx * d.Cell, az = d.OriginZ + gz * d.Cell, bx = ax + d.Cell, bz = az + d.Cell;
+                verts.Add(new Vector3(ax, y, az)); verts.Add(new Vector3(bx, y, az)); verts.Add(new Vector3(ax, y, bz));
+                verts.Add(new Vector3(bx, y, az)); verts.Add(new Vector3(bx, y, bz)); verts.Add(new Vector3(ax, y, bz));
+            }
+            if (verts.Count == 0) return null;
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
+            var normals = new Vector3[verts.Count];
+            Array.Fill(normals, Vector3.Up);
+            arrays[(int)Mesh.ArrayType.Normal] = normals;
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            return mesh;
+        }
+
+        // Coarse water for beyond the streamed tiles: one quad per block x block cells holding any water.
+        private ArrayMesh BuildFarWater(int block)
+        {
+            var d = _data;
+            var verts = new List<Vector3>();
+            for (var bz = 0; bz < d.GridH; bz += block)
+            for (var bx = 0; bx < d.GridW; bx += block)
+            {
+                var y = BlockWaterY(bx, bz, block);
+                if (float.IsNaN(y)) continue;
+                float ax = d.OriginX + bx * d.Cell, az = d.OriginZ + bz * d.Cell, s = block * d.Cell;
+                verts.Add(new Vector3(ax, y, az)); verts.Add(new Vector3(ax + s, y, az)); verts.Add(new Vector3(ax, y, az + s));
+                verts.Add(new Vector3(ax + s, y, az)); verts.Add(new Vector3(ax + s, y, az + s)); verts.Add(new Vector3(ax, y, az + s));
+            }
+            if (verts.Count == 0) return null;
+            var normals = new Vector3[verts.Count];
+            Array.Fill(normals, Vector3.Up);
+            var arrays = new Godot.Collections.Array();
+            arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
+            arrays[(int)Mesh.ArrayType.Normal] = normals;
+            var mesh = new ArrayMesh();
+            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            return mesh;
+        }
+
+        private float BlockWaterY(int bx, int bz, int block)
+        {
+            var d = _data;
+            var best = float.NaN;
+            for (var gz = bz; gz < Math.Min(bz + block, d.GridH); gz++)
+            for (var gx = bx; gx < Math.Min(bx + block, d.GridW); gx++)
+            {
+                if (d.WaterMask[gz * d.GridW + gx] == 0) continue;
+                var y = SurfaceY(gx, gz);
+                if (float.IsNaN(best) || y > best) best = y;
+            }
+            return best;
+        }
+
+        // Surface Y of a water cell, or of its wettest 8-neighbour for the shore apron; NaN when dry.
+        private float WaterLevelAt(int gx, int gz)
+        {
+            var d = _data;
+            var i = gz * d.GridW + gx;
+            if (d.WaterMask[i] > 0) return SurfaceY(gx, gz);
+            var best = float.NaN;
+            for (var dz = -1; dz <= 1; dz++)
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                int nx = gx + dx, nz = gz + dz;
+                if (nx < 0 || nz < 0 || nx >= d.GridW || nz >= d.GridH || d.WaterMask[nz * d.GridW + nx] == 0) continue;
+                var y = SurfaceY(nx, nz);
+                if (float.IsNaN(best) || y > best) best = y;
+            }
+            return best;
+        }
+
+        private float SurfaceY(int gx, int gz)
+        {
+            var d = _data;
+            var y = d.WaterSurface != null ? d.WaterSurface[gz * d.GridW + gx] : float.NaN;
+            if (float.IsFinite(y) && y > -1000f) return y;
+            return _scene.Terrain.Sample(d.OriginX + (gx + 0.5f) * d.Cell, d.OriginZ + (gz + 0.5f) * d.Cell) + 0.15f;
+        }
+    }
+}

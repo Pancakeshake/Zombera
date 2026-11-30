@@ -12,6 +12,9 @@ namespace Zombera.GodotSpike
     {
         private const int SettleFrames = 45;
         private const int DefaultMeasureFrames = 120;
+        private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot
+
+        private bool StreamingBusy() => _host.Subsystems.WorldBuilder is ZomberaSceneBuilder b && b.StreamingBusy;
 
         private enum Phase { Setup, Settle, Measure, Done }
 
@@ -65,7 +68,7 @@ namespace Zombera.GodotSpike
                     BeginPhase(Phase.Settle);
                     break;
                 case Phase.Settle:
-                    if (++_phaseFrame >= SettleFrames) BeginPhase(Phase.Measure);
+                    if (++_phaseFrame >= SettleFrames && (!StreamingBusy() || _phaseFrame >= MaxSettleFrames)) BeginPhase(Phase.Measure);
                     break;
                 case Phase.Measure:
                     Record(delta, snapshot);

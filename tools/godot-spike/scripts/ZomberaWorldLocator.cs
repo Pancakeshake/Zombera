@@ -120,17 +120,12 @@ namespace Zombera.GodotSpike
 
         private static (string Label, string Scene, string Terrain) FindBestWorldSeed(string repoRoot, string seedOverride)
         {
+            // The latest Orch iter48 seed (wb-par viewer-current\seed-1) is the default world.
+            var wbParSeed = FindWbParSeed(ResolveWbParViewerDir(repoRoot),
+                string.IsNullOrWhiteSpace(seedOverride) ? DefaultWbParSeed : seedOverride.Trim());
+            if (wbParSeed.Scene != null) return wbParSeed;
             if (!string.IsNullOrWhiteSpace(seedOverride))
             {
-                var wbParViewer = ResolveWbParViewerDir(repoRoot);
-                if (!string.IsNullOrEmpty(wbParViewer))
-                {
-                    var d = Path.Combine(wbParViewer, seedOverride.Trim());
-                    var s = Path.Combine(d, "scene.json");
-                    var t = Path.Combine(d, "terrain.bin");
-                    if (File.Exists(s) && File.Exists(t))
-                        return (seedOverride.Trim(), s, t);
-                }
                 if (Directory.Exists(seedOverride))
                 {
                     var s = Path.Combine(seedOverride, "scene.json");
@@ -163,6 +158,22 @@ namespace Zombera.GodotSpike
 
             var dir = candidate.DirectoryName ?? "";
             return (Path.GetFileName(dir), candidate.FullName, Path.Combine(dir, "terrain.bin"));
+        }
+
+        private const string DefaultWbParSeed = "seed-1";
+
+        // viewer-current\seed-N keeps scene.json + terrain.bin under scene\ (older layouts had them at the top).
+        private static (string Label, string Scene, string Terrain) FindWbParSeed(string wbParViewer, string seed)
+        {
+            if (string.IsNullOrEmpty(wbParViewer)) return (null, null, null);
+            var root = Path.Combine(wbParViewer, seed);
+            foreach (var d in new[] { Path.Combine(root, "scene"), root })
+            {
+                var s = Path.Combine(d, "scene.json");
+                var t = Path.Combine(d, "terrain.bin");
+                if (File.Exists(s) && File.Exists(t)) return ("wb-par-" + seed, s, t);
+            }
+            return (null, null, null);
         }
 
         private static string FirstExisting(params string[] paths)

@@ -1,0 +1,187 @@
+// GodotStreetscapeDresser.Load.cs — parses placements/*.json (tile files in parallel; Godot calls stay on the main
+// thread), then filters and adds vegetation (residential tree rescale), plain props and OBB-checked parked cars.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Godot;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotStreetscapeDresser
+    {
+        private const float Deg = MathF.PI / 180f;
+        private const float TreeRoadPadM = 2.95f;
+        private const float OpenZoneMaxH = 13.5f;
+        private const float HouseSearchM = 30f;
+        private const float HouseMaxH = 12.2f;
+
+        private ZomberaOrchHub.WorldSim.WorldTerrainSampler _ground;
+
+        private struct RawItem { public string Prefab; public float X, Y, Z, Yaw, Sx, Sy, Sz; }
+        private struct RawLine { public string Prefab; public float Piece; public Vector3[] Points; }
+        private sealed class RawFile { public readonly List<RawItem> Items = new(); public readonly List<RawLine> Lines = new(); }
+
+        private void LoadAll(string dir)
+        {
+            if (!Directory.Exists(dir)) { GD.PrintErr($"[STREET] no placements dir {dir}"); return; }
+            var grid = ParseMany(dir, "placements-street-grid-*.json");
+            foreach (var f in grid)
+                foreach (var it in f.Items)
+                    if (it.Prefab.StartsWith("SM_KerbRamp", StringComparison.Ordinal)) AddDriveway(it.X, it.Z);
+            foreach (var f in Seat(ParseMany(dir, "placements-parked-cars.json"))) AddCars(f.Items);
+            // Poles keep the viewer Y: wire heights are stored relative to it.
+            foreach (var f in ParseMany(dir, "placements-power-lines.json")) AddPowerLines(f);
+            foreach (var f in Seat(ParseMany(dir, "placements-fences.json"))) AddFences(f.Lines);
+            foreach (var pattern in new[] { "placements-city-trees.json", "placements-city-garden-*.json", "placements-parks.json" })
+                foreach (var f in Seat(ParseMany(dir, pattern))) { AddVegetation(f.Items, residential: true); AddHedges(f.Lines); }
+            foreach (var f in Seat(ParseMany(dir, "placements-wilderness-nature-*.json"))) AddVegetation(f.Items, residential: false);
+            foreach (var pattern in new[] { "placements-street-lamps.json", "placements-traffic-lights.json", "placements-street-signs.json" })
+                foreach (var f in Seat(ParseMany(dir, pattern))) AddPlain(f.Items);
+        }
+
+        // Placement Y comes from the viewer's terrain; re-seat on the rendered terrain so trees and hedges never float.
+        // shortcut: props on bridge decks drop to the ground below, fine while no placement file puts props on bridges.
+        private RawFile[] Seat(RawFile[] files)
+        {
+            foreach (var f in files)
+            {
+                for (var i = 0; i < f.Items.Count; i++)
+                {
+                    var it = f.Items[i];
+                    it.Y = SeatY(it.X, it.Y, it.Z);
+                    f.Items[i] = it;
+                }
+                foreach (var line in f.Lines)
+                    for (var k = 0; k < line.Points.Length; k++)
+                        line.Points[k].Y = SeatY(line.Points[k].X, line.Points[k].Y, line.Points[k].Z);
+            }
+            return files;
+        }
+
+        private float SeatY(float x, float y, float z)
+        {
+            var g = _ground.Sample(x, z);
+            if (MathF.Abs(g - y) > 1f) Skip(g < y ? "seat-was-floating" : "seat-was-sunk");
+            return g;
+        }
+
+        private static RawFile[] ParseMany(string dir, string pattern)
+        {
+            var files = Directory.GetFiles(dir, pattern);
+            Array.Sort(files, StringComparer.Ordinal);
+            var result = new RawFile[files.Length];
+            Parallel.For(0, files.Length, i => result[i] = ParseFile(files[i]));
+            return result;
+        }
+
+        private static RawFile ParseFile(string path)
+        {
+            var file = new RawFile();
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(path));
+            var root = doc.RootElement;
+            if (root.TryGetProperty("items", out var items))
+                foreach (var e in items.EnumerateArray()) file.Items.Add(ParseItem(e));
+            if (root.TryGetProperty("polylines", out var lines))
+                foreach (var e in lines.EnumerateArray()) file.Lines.Add(ParseLine(e));
+            return file;
+        }
+
+        private static RawItem ParseItem(JsonElement e) => new()
+        {
+            Prefab = Str(e, "prefab") ?? Str(e, "kind") ?? "",
+            X = F(e, "x", 0), Y = F(e, "y", 0), Z = F(e, "z", 0), Yaw = F(e, "yaw", 0),
+            Sx = F(e, "sx", 1), Sy = F(e, "sy", 1), Sz = F(e, "sz", 1),
+        };
+
+        private static RawLine ParseLine(JsonElement e)
+        {
+            var pts = new List<Vector3>();
+            if (e.TryGetProperty("points", out var arr))
+                foreach (var p in arr.EnumerateArray())
+                    if (p.GetArrayLength() >= 3) pts.Add(new Vector3(p[0].GetSingle(), p[1].GetSingle(), p[2].GetSingle()));
+            return new RawLine { Prefab = Str(e, "prefab") ?? Str(e, "kind") ?? "", Piece = F(e, "piece", 3f), Points = pts.ToArray() };
+        }
+
+        private static string Str(JsonElement e, string key) =>
+            e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+        private static float F(JsonElement e, string key, float fallback) =>
+            e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetSingle() : fallback;
+
+        private void AddPlain(List<RawItem> items)
+        {
+            foreach (var it in items)
+            {
+                var proto = Resolve(it.Prefab);
+                if (proto < 0) { Skip(it.Prefab); continue; }
+                AddProp(proto, it.X, it.Y, it.Z, it.Yaw * Deg, it.Sx, it.Sy, it.Sz);
+            }
+        }
+
+        private void AddVegetation(List<RawItem> items, bool residential)
+        {
+            foreach (var it in items)
+            {
+                var proto = Resolve(it.Prefab);
+                if (proto < 0) { Skip(it.Prefab); continue; }
+                var p = _protos[proto];
+                if (p.IsTree && _fields.RoadEdgeDist(it.X, it.Z) < TreeRoadPadM) { Skip(residential ? "tree-road-pad-city" : "tree-road-pad-wild"); continue; }
+                float sx = it.Sx, sy = it.Sy, sz = it.Sz;
+                if (p.IsTree && residential) ResidentialTreeScale(it.X, it.Z, p.BaseH, ref sx, ref sy, ref sz);
+                if (p.IsTree && sy * p.BaseH > OpenZoneMaxH) { var k = OpenZoneMaxH / (sy * p.BaseH); sx *= k; sy *= k; sz *= k; }
+                AddProp(proto, it.X, it.Y, it.Z, it.Yaw * Deg, sx, sy, sz);
+            }
+        }
+
+        // Viewer rule: a tree next to a house stands 0.96–1.30x the house height, clamped to 4.65–8.05 m.
+        private void ResidentialTreeScale(float x, float z, float baseH, ref float sx, ref float sy, ref float sz)
+        {
+            var h = _fields.NearestLowBuildingH(x, z, HouseSearchM, HouseMaxH);
+            if (h < 0 || baseH <= 0.1f) return;
+            var houseH = Math.Clamp(h, 3.8f, 7.2f);
+            var h0 = Hash2(x, z);
+            var h2 = Hash2(0.61f * x - 7.3f, 1.41f * z + 5.9f);
+            var target = Math.Clamp(houseH * (0.96f + h2 * 0.34f), 4.65f, 8.05f);
+            sy = target / baseH;
+            sx = sz = sy * (0.90f + h0 * 0.20f);
+        }
+
+        private void AddCars(List<RawItem> items)
+        {
+            foreach (var it in items)
+            {
+                var proto = ResolveVehicle(it.Prefab, it.X, it.Z);
+                if (proto < 0) { Skip(it.Prefab); continue; }
+                var yaw = it.Yaw * Deg;
+                var roadside = _fields.RoadEdgeDist(it.X, it.Z) <= 0.01f;
+                var blocked = CarBlocked(it.X, it.Z, yaw, 0.95f, 2.35f, roadside);
+                if (blocked != null) { Skip(blocked); continue; }
+                Skip(roadside ? "kept-car-roadside" : "kept-car-lot");
+                if (!roadside) AddDriveway(it.X, it.Z);
+                AddProp(proto, it.X, it.Y, it.Z, yaw, 1f, 1f, 1f);
+            }
+        }
+
+        // 9-point OBB test (centre, corners, edge midpoints): clear of buildings, and off the footpath band.
+        private string CarBlocked(float x, float z, float yaw, float hx, float hz, bool roadside)
+        {
+            var buildingClear = roadside ? 1.25f : 0.55f;
+            var walkClear = roadside ? 2.45f : 2.10f;
+            float c = MathF.Cos(yaw), s = MathF.Sin(yaw);
+            for (var i = -1; i <= 1; i++)
+            for (var j = -1; j <= 1; j++)
+            {
+                float lx = i * hx, lz = j * hz;
+                var wx = x + lx * c + lz * s;
+                var wz = z - lx * s + lz * c;
+                if (_fields.InsideBuilding(wx, wz, buildingClear)) return roadside ? "car-building-roadside" : "car-building-lot";
+                var edge = _fields.RoadEdgeDist(wx, wz);
+                if (roadside ? edge > 0f && edge < walkClear : edge < walkClear) return roadside ? "car-walk-roadside" : "car-walk-lot";
+            }
+            return null;
+        }
+    }
+}

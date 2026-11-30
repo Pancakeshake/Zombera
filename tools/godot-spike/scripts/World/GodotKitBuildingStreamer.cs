@@ -1,0 +1,147 @@
+// GodotKitBuildingStreamer.cs — every seed building as a Layout_Kit GLB instance (viewer matcher + 28/64 m
+// non-repeat + RES_WALL_TINTS via INSTANCE_CUSTOM + 0.62 m residential podium). One MultiMesh pool per kit holds
+// the buildings within KitRadiusM; tinted box shells cover the rest out to ShellRadiusM. Rebuilt when the focus moves.
+
+using System;
+using System.Collections.Generic;
+using Godot;
+using ZomberaOrchHub.WorldSim;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotKitBuildingStreamer
+    {
+        private const float KitRadiusM = 700f;
+        private const float ShellRadiusM = 1700f;
+        private const float RebuildMoveM = 120f;
+        private const int Stride = 16; // Transform3D (12) + custom data (4)
+
+        private readonly GodotKitLibrary _lib;
+        private readonly SceneBuildingRec[] _recs;
+        private readonly KitAssignment[] _assign;
+        private readonly Node3D _root;
+        private readonly ShaderMaterial _mat;
+        private readonly MultiMeshInstance3D[] _pools;
+        private readonly List<int>[] _perKit;
+        private readonly List<int> _shell = new(4096);
+        private readonly MultiMeshInstance3D _shellPool;
+        private Vector2 _lastFocus = new(float.MaxValue, float.MaxValue);
+        private int _cutIndex = -1;
+        private MeshInstance3D _cutNode;
+
+        public int RenderedCount { get; private set; }
+        public int LoadedKitCount { get; private set; }
+
+        public GodotKitBuildingStreamer(Node3D parent, GodotKitLibrary lib, GodotWorldSceneData data, LoadedWorldSimScene scene)
+        {
+            _lib = lib;
+            _recs = data.Buildings;
+            var t0 = Time.GetTicksMsec();
+            _assign = BuildingKitAssigner.Assign(_recs, lib.Entries, scene);
+            GD.Print($"[KIT] assigned {_recs.Length} buildings to {lib.Count} kits in {Time.GetTicksMsec() - t0} ms");
+            _root = new Node3D { Name = "KitBuildings" };
+            parent.AddChild(_root);
+            _mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/building_tint.gdshader") };
+            _pools = new MultiMeshInstance3D[lib.Count];
+            _perKit = new List<int>[lib.Count];
+            for (var i = 0; i < lib.Count; i++) _perKit[i] = new List<int>(64);
+            _shellPool = NewPool("Shells", BuildShellBox());
+        }
+
+        public void SetNight(float night) => _mat.SetShaderParameter("night_windows", night);
+
+        public void Update(Vector2 focus, bool force = false)
+        {
+            if (!force && focus.DistanceSquaredTo(_lastFocus) < RebuildMoveM * RebuildMoveM) return;
+            _lastFocus = focus;
+            Collect(focus);
+            var rendered = 0;
+            for (var k = 0; k < _perKit.Length; k++) rendered += FillKitPool(k);
+            WriteInstances(_shellPool.Multimesh, _shell, ShellTransform);
+            RenderedCount = rendered + _shell.Count;
+        }
+
+        private void Collect(Vector2 focus)
+        {
+            foreach (var list in _perKit) list.Clear();
+            _shell.Clear();
+            for (var i = 0; i < _recs.Length; i++)
+            {
+                if (i == _cutIndex) continue;
+                float dx = _recs[i].Cx - focus.X, dz = _recs[i].Cz - focus.Y;
+                var d2 = dx * dx + dz * dz;
+                if (d2 > ShellRadiusM * ShellRadiusM) continue;
+                var kit = _assign[i].Kit;
+                if (kit >= 0 && d2 <= KitRadiusM * KitRadiusM) _perKit[kit].Add(i);
+                else _shell.Add(i);
+            }
+        }
+
+        private int FillKitPool(int kit)
+        {
+            var list = _perKit[kit];
+            if (_pools[kit] == null)
+            {
+                if (list.Count == 0) return 0;
+                var mesh = _lib.Exterior(kit);
+                if (mesh == null || mesh.GetSurfaceCount() == 0) { _shell.AddRange(list); return 0; }
+                _pools[kit] = NewPool("Kit_" + _lib.Entries[kit].Name, mesh);
+                LoadedKitCount++;
+            }
+            WriteInstances(_pools[kit].Multimesh, list, KitTransform);
+            return list.Count;
+        }
+
+        private MultiMeshInstance3D NewPool(string name, Mesh mesh)
+        {
+            var mm = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseCustomData = true,
+                Mesh = mesh,
+            };
+            var node = new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = _mat };
+            _root.AddChild(node);
+            return node;
+        }
+
+        // Exact-size buffer per rebuild: rebuilds happen every RebuildMoveM of travel, never per frame.
+        private void WriteInstances(MultiMesh mm, List<int> list, Func<int, Transform3D> xform)
+        {
+            mm.InstanceCount = list.Count;
+            if (list.Count == 0) return;
+            var buf = new float[list.Count * Stride];
+            for (var j = 0; j < list.Count; j++)
+            {
+                var i = list[j];
+                var t = xform(i);
+                var o = j * Stride;
+                buf[o] = t.Basis.X.X; buf[o + 1] = t.Basis.Y.X; buf[o + 2] = t.Basis.Z.X; buf[o + 3] = t.Origin.X;
+                buf[o + 4] = t.Basis.X.Y; buf[o + 5] = t.Basis.Y.Y; buf[o + 6] = t.Basis.Z.Y; buf[o + 7] = t.Origin.Y;
+                buf[o + 8] = t.Basis.X.Z; buf[o + 9] = t.Basis.Y.Z; buf[o + 10] = t.Basis.Z.Z; buf[o + 11] = t.Origin.Z;
+                var tint = BuildingKitMatcher.WallTints[Math.Clamp(_assign[i].Tint, 0, BuildingKitMatcher.WallTints.Length - 1)];
+                buf[o + 12] = tint.R; buf[o + 13] = tint.G; buf[o + 14] = tint.B; buf[o + 15] = 1f;
+            }
+            mm.Buffer = buf;
+        }
+
+        private Transform3D KitTransform(int i)
+        {
+            ref readonly var b = ref _recs[i];
+            var e = _lib.Entries[_assign[i].Kit];
+            var sx = b.W / MathF.Max(0.1f, e.Width);
+            var sz = b.D / MathF.Max(0.1f, e.Depth);
+            var sy = (sx + sz) * 0.5f * _assign[i].HeightMod;
+            var basis = new Basis(Vector3.Up, b.YawRad + MathF.PI) * Basis.FromScale(new Vector3(sx, sy, sz));
+            return new Transform3D(basis, new Vector3(b.Cx, _assign[i].FloorY, b.Cz));
+        }
+
+        private Transform3D ShellTransform(int i)
+        {
+            ref readonly var b = ref _recs[i];
+            var h = Math.Clamp(b.H * _assign[i].HeightMod, 3f, 160f);
+            var basis = new Basis(Vector3.Up, b.YawRad) * Basis.FromScale(new Vector3(MathF.Max(2f, b.W), h, MathF.Max(2f, b.D)));
+            return new Transform3D(basis, new Vector3(b.Cx, _assign[i].FloorY, b.Cz));
+        }
+    }
+}

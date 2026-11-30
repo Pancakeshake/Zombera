@@ -1,0 +1,148 @@
+// GodotTerrainAndWaterBuilder.cs — streams 256 m terrain tiles (4 m grid on the graded WorldSim terrain) with
+// water quads from the scene water mask, over a coarse far-ground mesh that discards where a near tile is loaded.
+
+using System;
+using Godot;
+using ZomberaOrchHub.WorldSim;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotTerrainAndWaterBuilder
+    {
+        public const float TileM = 256f;
+        private const float StepM = 4f;
+        private const float FarStepM = 48f;
+        private const float StreamRadiusM = 1400f;
+        private const int TilesPerFrame = 3;
+
+        private readonly LoadedWorldSimScene _scene;
+        private readonly GodotWorldSceneData _data;
+        private readonly Node3D _root;
+        private readonly ShaderMaterial _terrainMat, _farMat, _waterMat, _farWaterMat;
+        private readonly GodotCellStreamer _streamer;
+        private readonly Image _nearImg;
+        private readonly ImageTexture _nearTex;
+        private bool _nearDirty;
+
+        public GodotTerrainAndWaterBuilder(Node3D parent, LoadedWorldSimScene scene, GodotWorldSceneData data)
+        {
+            _scene = scene;
+            _data = data;
+            _root = new Node3D { Name = "TerrainAndWater" };
+            parent.AddChild(_root);
+            var worldX = data.GridW > 0 ? data.OriginX + data.GridW * data.Cell : 12000f;
+            var worldZ = data.GridH > 0 ? data.OriginZ + data.GridH * data.Cell : 12000f;
+            var tilesX = (int)MathF.Ceiling(worldX / TileM);
+            var tilesZ = (int)MathF.Ceiling(worldZ / TileM);
+            _nearImg = Image.CreateEmpty(tilesX, tilesZ, false, Image.Format.R8);
+            _nearTex = ImageTexture.CreateFromImage(_nearImg);
+            var shoreTex = BuildShoreTexture(data);
+
+            var shader = GD.Load<Shader>("res://shaders/terrain_splat.gdshader");
+            _terrainMat = new ShaderMaterial { Shader = shader };
+            _farMat = new ShaderMaterial { Shader = shader };
+            foreach (var m in new[] { _terrainMat, _farMat })
+            {
+                m.SetShaderParameter("shore_mask", shoreTex);
+                m.SetShaderParameter("shore_bounds", new Vector4(data.OriginX, data.OriginZ, 1f / MathF.Max(1f, data.GridW * data.Cell), 1f / MathF.Max(1f, data.GridH * data.Cell)));
+                m.SetShaderParameter("near_cells", _nearTex);
+                m.SetShaderParameter("near_bounds", new Vector4(0f, 0f, 1f / (tilesX * TileM), 1f / (tilesZ * TileM)));
+            }
+            _farMat.SetShaderParameter("far_ground", true);
+            var waterShader = GD.Load<Shader>("res://shaders/water_forward_plus.gdshader");
+            _waterMat = new ShaderMaterial { Shader = waterShader };
+            _farWaterMat = new ShaderMaterial { Shader = waterShader };
+            _farWaterMat.SetShaderParameter("far_water", true);
+            _farWaterMat.SetShaderParameter("near_cells", _nearTex);
+            _farWaterMat.SetShaderParameter("near_bounds", new Vector4(0f, 0f, 1f / (tilesX * TileM), 1f / (tilesZ * TileM)));
+
+            BuildFarGround(worldX, worldZ);
+            _streamer = new GodotCellStreamer(TileM, StreamRadiusM, TilesPerFrame, new Vector2(worldX, worldZ), BuildTile, OnTileChanged);
+        }
+
+        public bool Busy => _streamer.Busy;
+        public int TileCount => _streamer.LiveCount;
+
+        public void Update(Vector2 focus, bool buildAll = false)
+        {
+            _streamer.Update(focus, buildAll);
+            if (!_nearDirty) return;
+            _nearDirty = false;
+            _nearTex.Update(_nearImg);
+        }
+
+        public void SetWetness(float wetness)
+        {
+            _terrainMat.SetShaderParameter("wetness", wetness);
+            _farMat.SetShaderParameter("wetness", wetness);
+            _waterMat.SetShaderParameter("rain", wetness);
+            _farWaterMat.SetShaderParameter("rain", wetness);
+        }
+
+        private void OnTileChanged(int gx, int gz, bool loaded)
+        {
+            if (gx >= _nearImg.GetWidth() || gz >= _nearImg.GetHeight()) return;
+            _nearImg.SetPixel(gx, gz, loaded ? Colors.White : Colors.Black);
+            _nearDirty = true;
+        }
+
+        private Node3D BuildTile(int gx, int gz)
+        {
+            float x0 = gx * TileM, z0 = gz * TileM;
+            var tile = new MeshInstance3D
+            {
+                Name = $"Terrain_{gx}_{gz}",
+                Mesh = BuildTerrainGrid(_scene.Terrain, x0, z0, TileM, StepM),
+                MaterialOverride = _terrainMat,
+            };
+            _root.AddChild(tile);
+            if (!_data.HasWater) return tile;
+            var water = BuildWaterQuads(x0, z0, TileM);
+            if (water == null) return tile;
+            tile.AddChild(new MeshInstance3D
+            {
+                Name = "Water", Mesh = water, MaterialOverride = _waterMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+            return tile;
+        }
+
+        private void BuildFarGround(float worldX, float worldZ)
+        {
+            var size = MathF.Max(worldX, worldZ);
+            _root.AddChild(new MeshInstance3D
+            {
+                Name = "FarGround",
+                Mesh = BuildTerrainGrid(_scene.Terrain, 0f, 0f, MathF.Ceiling(size / FarStepM) * FarStepM, FarStepM, -0.35f),
+                MaterialOverride = _farMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+            var farWater = _data.HasWater ? BuildFarWater(4) : null;
+            if (farWater == null) return;
+            _root.AddChild(new MeshInstance3D
+            {
+                Name = "FarWater", Mesh = farWater, MaterialOverride = _farWaterMat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            });
+        }
+
+        // Water mask dilated by one cell: the terrain shader reads it (linear filtered) as the wet-sand shore band.
+        private static ImageTexture BuildShoreTexture(GodotWorldSceneData d)
+        {
+            if (!d.HasWater) return ImageTexture.CreateFromImage(Image.CreateEmpty(1, 1, false, Image.Format.R8));
+            var bytes = new byte[d.GridW * d.GridH];
+            for (var gz = 0; gz < d.GridH; gz++)
+            for (var gx = 0; gx < d.GridW; gx++)
+            {
+                if (d.WaterMask[gz * d.GridW + gx] == 0) continue;
+                for (var dz = -1; dz <= 1; dz++)
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    int nx = gx + dx, nz = gz + dz;
+                    if (nx >= 0 && nz >= 0 && nx < d.GridW && nz < d.GridH) bytes[nz * d.GridW + nx] = 255;
+                }
+            }
+            return ImageTexture.CreateFromImage(Image.CreateFromData(d.GridW, d.GridH, false, Image.Format.R8, bytes));
+        }
+    }
+}

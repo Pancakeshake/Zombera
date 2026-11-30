@@ -2,6 +2,7 @@
 // ZRM1 conditioned road network mesh, batched city buildings, and dynamic weather/lighting.
 
 using System;
+using System.IO;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using Godot;
@@ -17,24 +18,62 @@ namespace Zombera.GodotSpike
         private WorldEnvironment _worldEnv;
         private Godot.Environment _env;
         private PhysicalSkyMaterial _skyMat;
-        private ShaderMaterial _terrainMat;
+        private GodotTerrainAndWaterBuilder _terrain;
+        private GodotKitBuildingStreamer _kits;
+        private GodotStreetscapeDresser _street;
+        private LoadedWorldSimScene _scene;
+        private float _lastSimHours = 10.5f;
+        private WeatherPreset _lastWeather = WeatherPreset.Clear;
         private StandardMaterial3D _roadMat;
         private GpuParticles3D _rainParticles;
 
         public int RoadTriangleCount { get; private set; }
         public int RoadJunctionCount { get; private set; }
         public int RenderedBuildingCount { get; private set; }
-        public int LoadedKitCount => 0;
+        public int LoadedKitCount => _kits?.LoadedKitCount ?? 0;
+
+        // True while terrain tiles or street cells are still loading around the focus (QA waits on it).
+        public bool StreamingBusy => (_terrain?.Busy ?? false) || (_street?.Busy ?? false);
 
         public void BuildWorld(Node3D parent, LoadedWorldSimScene scene, ZomberaAssetPaths paths, Vector2 focus)
         {
-            BuildTerrainMesh(parent, scene.Terrain, focus);
+            _scene = scene;
+            var data = GodotWorldSceneData.Load(paths.SceneJsonPath);
+            _terrain = new GodotTerrainAndWaterBuilder(parent, scene, data);
+            _terrain.Update(focus, buildAll: true);
             BuildRoadNetworkMesh(parent, scene, focus);
-            BuildCityBuildings(parent, scene, focus);
+            BuildKitBuildings(parent, scene, paths, data, focus);
+            if (_kits == null) BuildCityBuildings(parent, scene, focus);
+            if (File.Exists(paths.EdgeKitIndexPath) && data.Buildings.Length > 0)
+            {
+                var placements = Path.Combine(Path.GetDirectoryName(paths.SceneJsonPath) ?? "", "placements");
+                _street = new GodotStreetscapeDresser(parent, new GodotKitLibrary(paths.EdgeKitIndexPath), placements, paths.VehiclesDir, data, scene);
+                _street.Update(focus, buildAll: true);
+            }
+            ApplyAtmosphere(_lastSimHours, _lastWeather);
         }
 
-        public void UpdateStreaming(Vector2 focusXZ, float dt) { }
-        public void SetBuildingRoofCutaway(int buildingIndex, int maxVisibleFloor) { }
+        private void BuildKitBuildings(Node3D parent, LoadedWorldSimScene scene, ZomberaAssetPaths paths, GodotWorldSceneData data, Vector2 focus)
+        {
+            if (!File.Exists(paths.KitIndexPath) || data.Buildings.Length == 0) return;
+            var lib = new GodotKitLibrary(paths.KitIndexPath);
+            if (lib.Count == 0) return;
+            _kits = new GodotKitBuildingStreamer(parent, lib, data, scene);
+            _kits.Update(focus, force: true);
+            RenderedBuildingCount = _kits.RenderedCount;
+        }
+
+        public void UpdateStreaming(Vector2 focusXZ, float dt)
+        {
+            _terrain?.Update(focusXZ);
+            _street?.Update(focusXZ);
+            if (_kits == null) return;
+            _kits.Update(focusXZ);
+            RenderedBuildingCount = _kits.RenderedCount;
+        }
+
+        public void SetBuildingRoofCutaway(int buildingIndex, int maxVisibleFloor) =>
+            _kits?.SetRoofCutaway(_scene, buildingIndex, maxVisibleFloor);
         public void TriggerVfxEvent(string kind, Vector3 worldPos, float scale = 1f) { }
 
         public Vector2 ComputeCityFocus(LoadedWorldSimScene scene)
@@ -122,6 +161,8 @@ namespace Zombera.GodotSpike
 
         public void ApplyAtmosphere(float simHours, WeatherPreset weather, Vector3? focusPos = null)
         {
+            _lastSimHours = simHours;
+            _lastWeather = weather;
             if (_sun == null || _env == null) return;
             if (_rainParticles != null && focusPos.HasValue)
                 _rainParticles.GlobalPosition = focusPos.Value + new Vector3(0f, 32f, 0f);
@@ -150,7 +191,9 @@ namespace Zombera.GodotSpike
                 : isDay ? new Color(0.70f, 0.78f, 0.88f) : new Color(0.08f, 0.11f, 0.18f);
 
             var wetness = weather == WeatherPreset.Storm ? 0.92f : weather == WeatherPreset.Overcast ? 0.25f : 0.0f;
-            _terrainMat?.SetShaderParameter("wetness", wetness);
+            _terrain?.SetWetness(wetness);
+            _kits?.SetNight(isDay ? 0f : 1f);
+            _street?.SetWind(weather == WeatherPreset.Storm ? 1f : weather == WeatherPreset.Overcast ? 0.5f : 0.25f);
             if (_roadMat != null)
             {
                 _roadMat.Roughness = Mathf.Lerp(0.84f, 0.22f, wetness);
@@ -158,69 +201,6 @@ namespace Zombera.GodotSpike
             }
             if (_rainParticles != null)
                 _rainParticles.Emitting = weather == WeatherPreset.Storm;
-        }
-
-        public MeshInstance3D BuildTerrainMesh(Node3D parent, WorldTerrainSampler terrain, Vector2 focus, float halfExtent = 520f, float step = 4f)
-        {
-            var grid = (int)(halfExtent * 2f / step) + 1;
-            var vertCount = grid * grid;
-            var verts = new Vector3[vertCount];
-            var normals = new Vector3[vertCount];
-            var uvs = new Vector2[vertCount];
-
-            var startX = focus.X - halfExtent;
-            var startZ = focus.Y - halfExtent;
-            for (var gz = 0; gz < grid; gz++)
-            {
-                var wz = startZ + gz * step;
-                for (var gx = 0; gx < grid; gx++)
-                {
-                    var wx = startX + gx * step;
-                    var idx = gz * grid + gx;
-                    var y = terrain.Sample(wx, wz);
-                    verts[idx] = new Vector3(wx, y, wz);
-                    uvs[idx] = new Vector2(gx / (float)(grid - 1), gz / (float)(grid - 1));
-                }
-            }
-
-            ComputeGridNormals(verts, normals, grid);
-
-            var indices = new int[(grid - 1) * (grid - 1) * 6];
-            var ptr = 0;
-            for (var gz = 0; gz < grid - 1; gz++)
-            {
-                for (var gx = 0; gx < grid - 1; gx++)
-                {
-                    var i0 = gz * grid + gx;
-                    var i1 = i0 + 1;
-                    var i2 = i0 + grid;
-                    var i3 = i2 + 1;
-                    indices[ptr++] = i0; indices[ptr++] = i1; indices[ptr++] = i2;
-                    indices[ptr++] = i1; indices[ptr++] = i3; indices[ptr++] = i2;
-                }
-            }
-
-            var arrays = new Godot.Collections.Array();
-            arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = verts;
-            arrays[(int)Mesh.ArrayType.Normal] = normals;
-            arrays[(int)Mesh.ArrayType.TexUV] = uvs;
-            arrays[(int)Mesh.ArrayType.Index] = indices;
-
-            var mesh = new ArrayMesh();
-            mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-
-            var shader = ResourceLoader.Load<Shader>("res://shaders/terrain_splat.gdshader");
-            _terrainMat = new ShaderMaterial { Shader = shader };
-
-            var node = new MeshInstance3D
-            {
-                Name = "ZomberaTerrain",
-                Mesh = mesh,
-                MaterialOverride = _terrainMat
-            };
-            parent.AddChild(node);
-            return node;
         }
 
         public MeshInstance3D BuildRoadNetworkMesh(Node3D parent, LoadedWorldSimScene scene, Vector2 focus, float radius = 560f)
@@ -369,23 +349,6 @@ namespace Zombera.GodotSpike
                 VisibilityAabb = new Aabb(new Vector3(-60f, -45f, -60f), new Vector3(120f, 60f, 120f))
             };
             parent.AddChild(_rainParticles);
-        }
-
-        private static void ComputeGridNormals(Vector3[] verts, Vector3[] normals, int grid)
-        {
-            for (var gz = 0; gz < grid; gz++)
-            {
-                var zm = Math.Max(0, gz - 1);
-                var zp = Math.Min(grid - 1, gz + 1);
-                for (var gx = 0; gx < grid; gx++)
-                {
-                    var xm = Math.Max(0, gx - 1);
-                    var xp = Math.Min(grid - 1, gx + 1);
-                    var dx = verts[gz * grid + xp] - verts[gz * grid + xm];
-                    var dz = verts[zp * grid + gx] - verts[zm * grid + gx];
-                    normals[gz * grid + gx] = dz.Cross(dx).Normalized();
-                }
-            }
         }
 
         private static Color PickWallColor(WorldSimBuildingMeta b, int idx)
