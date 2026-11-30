@@ -70,6 +70,12 @@ namespace ZomberaOrchHub.WorldSim
         }
 
         public float SampleVec2(Vector2 xz) => Sample(xz.x, xz.y);
+        internal float[] RawHeights => _heights;
+        internal int GridWidth => _w;
+        internal int GridHeight => _h;
+        internal float CellSize => _cell;
+        internal float OriginX => _ox;
+        internal float OriginZ => _oz;
     }
 
     public sealed class WorldSimBuildingMeta
@@ -147,10 +153,14 @@ namespace ZomberaOrchHub.WorldSim
         }
     }
 
-    public static class WorldSimSceneLoader
+    public static partial class WorldSimSceneLoader
     {
         public static LoadedWorldSimScene Load(string sceneJsonPath, string terrainBinPath)
         {
+            if (TryLoadCachedScene(sceneJsonPath, terrainBinPath, out var cached, out var cacheKey, out var cachePath))
+                return cached;
+
+            var computeSw = System.Diagnostics.Stopwatch.StartNew();
             using var fs = File.OpenRead(sceneJsonPath);
             using var doc = JsonDocument.Parse(fs);
             var root = doc.RootElement;
@@ -161,7 +171,9 @@ namespace ZomberaOrchHub.WorldSim
             var buildings = ReadBuildings(root, out var houseRecords);
             var polylines = RoadNetworkConditioner.Condition(ReadRoadPolylines(root), terrain, buildings);
             var roadGrid = IndexPolylines(polylines);
+            computeSw.Stop();
 
+            SaveCachedScene(cachePath, cacheKey, seed, terrain, settlements, buildings, polylines, computeSw.ElapsedMilliseconds);
             var cities = BuildCities(seed, settlements, houseRecords, buildings, out var totalHouseholds, out var totalResidents);
 
             return new LoadedWorldSimScene

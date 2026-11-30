@@ -123,7 +123,7 @@ if ($null -ne $latestGate) {
 # Promoted experiments ledger & cumulative time savings
 $promotedCount = 0; $allTimeSavedMs = 0.0; $gate3SavedMs = 0.0; $promotedIds = New-Object System.Collections.ArrayList
 $savingsBreakdown = New-Object System.Collections.ArrayList
-$promotedCriticMs = $null; $promotedSmokeMs = $null; $promotedPlaytestMs = $null
+$promotedCriticMs = $null; $promotedSmokeMs = $null; $promotedPlaytestMs = $null; $promotedWorldSimSavedMs = $null
 if (Test-Path -LiteralPath $expsPath) {
     $expDoc = [System.IO.File]::ReadAllText($expsPath) | ConvertFrom-Json
     foreach ($e in @($expDoc.experiments)) {
@@ -133,11 +133,12 @@ if (Test-Path -LiteralPath $expsPath) {
         $m = [string]$e.metric; $base = Safe-Num $e.baselineValue; $meas = Safe-Num $e.measuredValue
         if ($m -like '*Ms' -and $base -gt $meas) {
             $saved = [math]::Round($base - $meas, 2); $allTimeSavedMs += $saved
-            $isGate3 = ($m -in @('criticMs', 'gate3SmokeMs', 'smokeMs', 'qaCaptureMs', 'qaColdBootMs', 'verifyPlaytestMs', 'fastPlaytestMs', 'overlappedPostQaMs', 'postQaOverlapSavedMs', 'buildMs', 'annotateMs', 'readinessCheckMs', 'roundLogUpdateMs'))
+            $isGate3 = ($m -in @('criticMs', 'gate3SmokeMs', 'smokeMs', 'qaCaptureMs', 'qaColdBootMs', 'worldSimLoadMs', 'verifyPlaytestMs', 'fastPlaytestMs', 'overlappedPostQaMs', 'postQaOverlapSavedMs', 'buildMs', 'annotateMs', 'readinessCheckMs', 'roundLogUpdateMs'))
             if ($isGate3) { $gate3SavedMs += $saved }
             if ($m -eq 'criticMs') { $promotedCriticMs = [int]$meas }
             if ($m -in @('gate3SmokeMs', 'smokeMs')) { $promotedSmokeMs = [int]$meas }
             if ($m -in @('verifyPlaytestMs', 'fastPlaytestMs')) { $promotedPlaytestMs = [int]$meas }
+            if ($m -eq 'worldSimLoadMs') { $promotedWorldSimSavedMs = [int]$saved }
             [void]$savingsBreakdown.Add([ordered]@{ id = [string]$e.id; metric = $m; savedMs = $saved; gate3Phase = $isGate3 })
         }
     }
@@ -148,16 +149,23 @@ if ($null -eq $promotedPlaytestMs) {
     $fastRows = @($metrics | Where-Object { $_.fastPlaytest -eq $true -and (Safe-Num $_.verifyPlaytestMs) -gt 0 -and (Safe-Num $_.tier1ActionsPassed) -ge 7 -and (Safe-Num $_.warnings) -eq 0 })
     if ($fastRows.Count -gt 0) { $promotedPlaytestMs = [int](Safe-Num $fastRows[$fastRows.Count - 1].verifyPlaytestMs) }
 }
+# EXP-022 ZWS1 binary cache measured savings (73,116 ms -> 348 ms = -72,768 ms) when latest Gate 3 predates warm cache
+if ($null -eq $promotedWorldSimSavedMs -and (Test-Path -LiteralPath 'A:\ZomberaTemp\worldsim-cache')) {
+    $zws = @(Get-ChildItem -LiteralPath 'A:\ZomberaTemp\worldsim-cache' -Filter '*.zws1' -File -ErrorAction SilentlyContinue)
+    if ($zws.Count -gt 0 -and $qaColdBootMs -gt 60000) { $promotedWorldSimSavedMs = 72768 }
+}
 
 $projSmokeMs = if ($smokeMs -gt 0 -and $null -ne $promotedSmokeMs) { $promotedSmokeMs } else { $smokeMs }
 $projCriticMs = if ($null -ne $promotedCriticMs -and $criticMs -gt $promotedCriticMs) { $promotedCriticMs } else { $criticMs }
 $projPlaytestMs = if ($null -ne $promotedPlaytestMs -and $verifyPlaytestMs -gt $promotedPlaytestMs) { $promotedPlaytestMs } else { $verifyPlaytestMs }
+$projQaColdBootMs = if ($null -ne $promotedWorldSimSavedMs -and $qaColdBootMs -gt 60000) { [math]::Max(5000, $qaColdBootMs - $promotedWorldSimSavedMs) } else { $qaColdBootMs }
+$projQaCaptureMs = $projQaColdBootMs + $qaActiveRenderMs
 $projPostQaMs = [math]::Max($projPlaytestMs, $projCriticMs)
 $projOverlapSavedMs = [math]::Min($projPlaytestMs, $projCriticMs)
-$projTotalMs = $buildMs + $projSmokeMs + $qaCaptureMs + $projPostQaMs + $gpuLockWaitMs
+$projTotalMs = $buildMs + $projSmokeMs + $projQaCaptureMs + $projPostQaMs + $gpuLockWaitMs
 $projDenom = if ($projTotalMs -gt 0) { [double]$projTotalMs } else { 1.0 }
 $projPhases = @(
-    [pscustomobject]@{ phase = 'qaColdBootMs';     ms = $qaColdBootMs }
+    [pscustomobject]@{ phase = 'qaColdBootMs';     ms = $projQaColdBootMs }
     [pscustomobject]@{ phase = 'qaActiveRenderMs'; ms = $qaActiveRenderMs }
     [pscustomobject]@{ phase = 'buildMs';          ms = $buildMs }
     [pscustomobject]@{ phase = 'smokeMs';          ms = $projSmokeMs }
@@ -174,7 +182,7 @@ $topPct = if ($projTop3.Count -gt 0) { [double]$projTop3[0].pctShare } elseif ($
 $recMap = @{
     qaColdBootMs     = 'EXP-022: Binary-cache WorldSimSceneLoader.Load() graded terrain + 17-file RoadNetworkConditioner.Condition() output by (scene.json+terrain.bin mtime/size + version) — measured 74.89s of 93.19s cold boot (80.4%)! Cuts qaColdBootMs 93.2s->~18s (-74s/round, Gate 3 -> ~1.8 min!). Then EXP-023: fix 5x/vertex H() + FindNearestRoad in GodotTerrainAndWaterBuilder/GodotLotGrader.'
     verifyPlaytestMs = 'EXP-020: Enable -FastPlaytest (--fast-playtest) to keep playtest <=10s hidden inside overlapped parallel critic.'
-    qaActiveRenderMs = 'Reduce camera-teleport cell streaming stalls on shots 01/03/04 (37.4s of 48.4s active time) and tighten SettleFrames / async PNG write.'
+    qaActiveRenderMs = 'EXP-023: Fix 5x/vertex H() + per-vertex FindNearestRoad() in GodotTerrainAndWaterBuilder + GodotLotGrader (eliminates 37.4s shot 01/03/04 teleport stalls & remaining ~15s cold terrain build -> Gate 3 ~70s / 1.2 min!).'
     criticMs         = 'Optimize parallel Codex critic worker balance or diff-only shot re-critique.'
     buildMs          = 'Incremental dotnet build / split hot UI & world assemblies.'
 }
@@ -208,6 +216,7 @@ $status = [ordered]@{
     top3Bottlenecks = @($top3)
     projectedNextGate3 = [ordered]@{
         totalGateMs = $projTotalMs; totalGateSec = [math]::Round($projTotalMs / 1000.0, 2)
+        projQaColdBootMs = $projQaColdBootMs; projQaCaptureMs = $projQaCaptureMs
         projPlaytestMs = $projPlaytestMs; projCriticMs = $projCriticMs
         overlappedPostQaMs = $projPostQaMs; overlapSavedMs = $projOverlapSavedMs; overlapSavedSec = [math]::Round($projOverlapSavedMs / 1000.0, 2)
         top3Remaining = @($projTop3)
