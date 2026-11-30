@@ -12,6 +12,7 @@ param(
     [switch]$UiSweep,
     [switch]$QaSuite,
     [switch]$RunCritic,
+    [switch]$AutoIngestCritique,
     [int]$BenchmarkFrames = 120,
     [int]$MaxFileLines = 500
 )
@@ -65,6 +66,23 @@ $gpuLockWaitMs = 0
 $uiSweepMs = $null
 $qaCaptureMs = $null
 $avgFps = $null; $onePctLowFps = $null; $drawCalls = $null; $uiShotCount = 0
+$gpuContenders = @()
+
+# 3b. EXP-005 Pre-Benchmark GPU Contention Guardrail (warn + tag telemetry; never kill user apps)
+if ($UiSweep -or $QaSuite) {
+    $watchList = @('stremio-shell', 'stremio', 'obs64', 'ffmpeg', 'blender', 'unity', 'vlc', 'mpv')
+    $found = New-Object System.Collections.ArrayList
+    foreach ($proc in @(Get-Process -ErrorAction SilentlyContinue)) {
+        $pname = if ($null -ne $proc.ProcessName) { $proc.ProcessName.ToLowerInvariant() } else { '' }
+        if ($watchList -contains $pname -and -not $found.Contains($proc.ProcessName)) {
+            [void]$found.Add($proc.ProcessName)
+        }
+    }
+    if ($found.Count -gt 0) {
+        $gpuContenders = @($found.ToArray() | Sort-Object)
+        Write-Host "[GPU_CONTENTION_WARN] Active background GPU/video process(es): $($gpuContenders -join ', ') -- 1% low FPS may reflect external contention."
+    }
+}
 
 # 4. Single-process G7 UI Sweep (EXP-001) under .gpu.lock
 if ($UiSweep) {
@@ -130,9 +148,17 @@ if ($RunCritic -and $QaSuite) {
         & $criticScript -Round 0 | Out-Null
         $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
     }
-    if ((Test-Path (Join-Path $qaOut 'critique.json')) -and (Test-Path $annotateScript)) {
+    $critiquePath = Join-Path $qaOut 'critique.json'
+    if ((Test-Path $critiquePath) -and (Test-Path $annotateScript)) {
         & $annotateScript -RoundDir $qaOut | Out-Null
-        $codexScore = (Get-Content (Join-Path $qaOut 'critique.json') -Raw | ConvertFrom-Json).overallScore
+        $codexScore = (Get-Content $critiquePath -Raw | ConvertFrom-Json).overallScore
+    }
+    if ($AutoIngestCritique -and (Test-Path $critiquePath)) {
+        $ingestScript = Join-Path $PSScriptRoot 'Ingest-GodotCritiqueToBacklog.ps1'
+        if (Test-Path $ingestScript) {
+            $ingestOut = & $ingestScript -CritiquePath $critiquePath -RoundTag $Tag
+            Write-Host "[AUTO_INGEST] $($ingestOut -join ' ')"
+        }
     }
 }
 
@@ -153,6 +179,7 @@ $row = [ordered]@{
     p95SimStepMs = $p95SimStepMs
     drawCalls = $drawCalls
     codexScore = $codexScore
+    gpuContenders = @($gpuContenders)
     warnings = ($buildWarnings + $godotWarnings)
 }
 $jsonLine = $row | ConvertTo-Json -Compress

@@ -1,6 +1,6 @@
 // GodotPhysicsAndNavSystem.cs — Jolt Physics terrain + bounded nearby building static colliders,
-// streaming NavigationServer3D bake from source geometry, dynamic NavigationObstacle3D carving,
-// and multi-storey NavigationLink3D stairs hooks for Godot 4.7.2.
+// non-blocking async streaming NavigationServer3D rebake (double-buffered, zero main-thread hitch),
+// dynamic NavigationObstacle3D carving, and multi-storey NavigationLink3D stairs for Godot 4.7.2.
 
 using System;
 using System.Collections.Generic;
@@ -24,11 +24,17 @@ namespace Zombera.GodotSpike
         private readonly List<FootprintBox> _solidFootprints = new(MaxBuildingColliders + 32);
         private readonly List<NavigationObstacle3D> _dynamicObstacles = new(32);
         private readonly List<Node3D> _placedBarricades = new(32);
+        private readonly Vector3[] _navTerrainFaces = new Vector3[NavGridSteps * NavGridSteps * 6];
+        private readonly Vector3[] _navBoxFaces = new Vector3[24];
+        private readonly Stopwatch _asyncBakeWatch = new();
 
         private Node3D _root;
         private StaticBody3D _terrainBody;
         private NavigationRegion3D _navRegion;
         private NavigationMesh _navMesh;
+        private NavigationMesh _stagingNavMesh;
+        private Callable _asyncBakeCallback;
+        private bool _bakeInFlight;
         private LoadedWorldSimScene _scene;
         private Vector2 _navCenterXZ;
         private PhysicsRayQueryParameters3D _rayQuery;
@@ -38,6 +44,7 @@ namespace Zombera.GodotSpike
         public double LastNavBakeMs { get; private set; }
         public int DynamicObstacleCount => _dynamicObstacles.Count;
         public int StairLinkCount { get; private set; }
+        public bool IsNavBakeInFlight => _bakeInFlight;
         public NavigationRegion3D NavRegion => _navRegion;
         public StaticBody3D TerrainBody => _terrainBody;
 
@@ -56,6 +63,7 @@ namespace Zombera.GodotSpike
         {
             _scene = scene;
             _navCenterXZ = focusXZ;
+            _bakeInFlight = false;
             _solidFootprints.Clear();
             _dynamicObstacles.Clear();
             _placedBarricades.Clear();
@@ -65,13 +73,9 @@ namespace Zombera.GodotSpike
             _root = new Node3D { Name = "PhysicsAndNavRoot" };
             parent.AddChild(_root);
 
-            _barricadeMat = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(0.52f, 0.36f, 0.24f),
-                Roughness = 0.85f,
-                Metallic = 0.08f
-            };
+            _barricadeMat = new StandardMaterial3D { AlbedoColor = new Color(0.52f, 0.36f, 0.24f), Roughness = 0.85f, Metallic = 0.08f };
             _rayQuery = new PhysicsRayQueryParameters3D { CollisionMask = 1 };
+            _asyncBakeCallback = Callable.From(OnAsyncNavBakeCompleted);
 
             BuildTerrainCollider(scene?.Terrain, focusXZ);
             BuildBuildingColliders(scene, focusXZ);
@@ -81,13 +85,13 @@ namespace Zombera.GodotSpike
 
         public void UpdateStreaming(Vector2 focusXZ)
         {
-            if (_scene == null || _navRegion == null) return;
+            if (_scene == null || _navRegion == null || _bakeInFlight) return;
             var dx = focusXZ.X - _navCenterXZ.X;
             var dz = focusXZ.Y - _navCenterXZ.Y;
             if (dx * dx + dz * dz < NavRebakeDistanceSq) return;
 
             _navCenterXZ = focusXZ;
-            BakeLocalNavigationMesh(_scene, focusXZ);
+            BeginAsyncNavigationBake(_scene, focusXZ);
         }
 
         public bool TryRaycastWorld(
@@ -124,8 +128,7 @@ namespace Zombera.GodotSpike
             var body = new StaticBody3D
             {
                 Name = $"Barricade_{_placedBarricades.Count}",
-                CollisionLayer = 1,
-                CollisionMask = 1,
+                CollisionLayer = 1, CollisionMask = 1,
                 Transform = new Transform3D(rot, pos + new Vector3(0f, size.Y * 0.5f, 0f))
             };
             body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
@@ -140,11 +143,8 @@ namespace Zombera.GodotSpike
             {
                 Name = $"BarricadeNavObstacle_{_dynamicObstacles.Count}",
                 Transform = new Transform3D(rot, pos),
-                Radius = MathF.Max(hx, hz),
-                Height = size.Y,
-                AffectNavigationMesh = true,
-                CarveNavigationMesh = true,
-                AvoidanceEnabled = true,
+                Radius = MathF.Max(hx, hz), Height = size.Y,
+                AffectNavigationMesh = true, CarveNavigationMesh = true, AvoidanceEnabled = true,
                 Vertices = new[]
                 {
                     new Vector3(-hx, 0f, -hz), new Vector3(hx, 0f, -hz),
@@ -160,15 +160,7 @@ namespace Zombera.GodotSpike
         public NavigationLink3D AddStairLink(Vector3 startWorld, Vector3 endWorld, bool bidirectional = true)
         {
             if (_root == null) return null;
-            var link = new NavigationLink3D
-            {
-                Name = $"StairLink_{StairLinkCount}",
-                Bidirectional = bidirectional,
-                StartPosition = startWorld,
-                EndPosition = endWorld,
-                EnterCost = 1.0f,
-                TravelCost = 1.25f
-            };
+            var link = new NavigationLink3D { Name = $"StairLink_{StairLinkCount}", Bidirectional = bidirectional, StartPosition = startWorld, EndPosition = endWorld, EnterCost = 1.0f, TravelCost = 1.25f };
             _root.AddChild(link);
             StairLinkCount++;
             return link;
@@ -189,15 +181,12 @@ namespace Zombera.GodotSpike
             var shape = new HeightMapShape3D { MapWidth = HeightGridSize, MapDepth = HeightGridSize, MapData = heights };
             _terrainBody = new StaticBody3D
             {
-                Name = "JoltTerrainCollider",
-                CollisionLayer = 1,
-                CollisionMask = 1,
+                Name = "JoltTerrainCollider", CollisionLayer = 1, CollisionMask = 1,
                 Position = new Vector3(focusXZ.X, 0f, focusXZ.Y)
             };
             _terrainBody.AddChild(new CollisionShape3D
             {
-                Name = "TerrainHeightShape",
-                Shape = shape,
+                Name = "TerrainHeightShape", Shape = shape,
                 Scale = new Vector3(HeightCellStep, 1f, HeightCellStep)
             });
             _root.AddChild(_terrainBody);
@@ -215,8 +204,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < scene.Buildings.Count && added < MaxBuildingColliders; i++)
             {
                 var b = scene.Buildings[i];
-                var dx = b.X - focusXZ.X;
-                var dz = b.Z - focusXZ.Y;
+                var dx = b.X - focusXZ.X; var dz = b.Z - focusXZ.Y;
                 if (dx * dx + dz * dz > r2) continue;
 
                 var groundY = SampleHeight(scene.Terrain, b.X, b.Z);
@@ -226,9 +214,7 @@ namespace Zombera.GodotSpike
 
                 var body = new StaticBody3D
                 {
-                    Name = $"BldgCol_{i}",
-                    CollisionLayer = 1,
-                    CollisionMask = 1,
+                    Name = $"BldgCol_{i}", CollisionLayer = 1, CollisionMask = 1,
                     Transform = new Transform3D(Basis.FromEuler(new Vector3(0f, -b.YawRad, 0f)), new Vector3(b.X, groundY - 1.6f + h * 0.5f, b.Z))
                 };
                 body.SetMeta("building_idx", i);
@@ -241,49 +227,78 @@ namespace Zombera.GodotSpike
             }
         }
 
+        private static NavigationMesh CreateNavMeshConfig() => new()
+        {
+            CellSize = 0.25f, CellHeight = 0.25f,
+            AgentRadius = 0.50f, AgentHeight = 1.75f,
+            AgentMaxClimb = 0.50f, AgentMaxSlope = 42.0f,
+            GeometryParsedGeometryType = NavigationMesh.ParsedGeometryType.StaticColliders
+        };
+
         private void BuildNavigationRegion(LoadedWorldSimScene scene, Vector2 focusXZ)
         {
-            _navMesh = new NavigationMesh
-            {
-                CellSize = 0.25f,
-                CellHeight = 0.25f,
-                AgentRadius = 0.50f,
-                AgentHeight = 1.75f,
-                AgentMaxClimb = 0.50f,
-                AgentMaxSlope = 42.0f,
-                GeometryParsedGeometryType = NavigationMesh.ParsedGeometryType.StaticColliders
-            };
+            _navMesh = CreateNavMeshConfig();
+            _stagingNavMesh = CreateNavMeshConfig();
             _navRegion = new NavigationRegion3D { Name = "StreamingCityNavRegion", NavigationMesh = _navMesh };
             _root.AddChild(_navRegion);
-            BakeLocalNavigationMesh(scene, focusXZ);
+            BakeLocalNavigationMeshSync(scene, focusXZ);
         }
 
-        private void BakeLocalNavigationMesh(LoadedWorldSimScene scene, Vector2 focusXZ)
+        private void BakeLocalNavigationMeshSync(LoadedWorldSimScene scene, Vector2 focusXZ)
         {
             var sw = Stopwatch.StartNew();
             try
             {
-                var sourceGeom = new NavigationMeshSourceGeometryData3D();
-                sourceGeom.AddFaces(BuildLocalTerrainNavFaces(scene?.Terrain, focusXZ), Transform3D.Identity);
-                AppendBuildingObstacleFaces(sourceGeom, scene, focusXZ);
+                var sourceGeom = BuildSourceGeometry(scene, focusXZ);
                 NavigationServer3D.BakeFromSourceGeometryData(_navMesh, sourceGeom);
                 _navRegion.NavigationMesh = _navMesh;
             }
+            catch (Exception ex) { GD.PrintErr($"[GodotPhysicsAndNavSystem] NavMesh bake warning: {ex.Message}"); }
+            finally { sw.Stop(); LastNavBakeMs = sw.Elapsed.TotalMilliseconds; }
+        }
+
+        private void BeginAsyncNavigationBake(LoadedWorldSimScene scene, Vector2 focusXZ)
+        {
+            if (_stagingNavMesh == null || NavigationServer3D.IsBakingNavigationMesh(_stagingNavMesh)) return;
+            _bakeInFlight = true;
+            _asyncBakeWatch.Restart();
+            try
+            {
+                var sourceGeom = BuildSourceGeometry(scene, focusXZ);
+                NavigationServer3D.BakeFromSourceGeometryDataAsync(_stagingNavMesh, sourceGeom, _asyncBakeCallback);
+            }
             catch (Exception ex)
             {
-                GD.PrintErr($"[GodotPhysicsAndNavSystem] NavMesh bake warning: {ex.Message}");
-            }
-            finally
-            {
-                sw.Stop();
-                LastNavBakeMs = sw.Elapsed.TotalMilliseconds;
+                _bakeInFlight = false;
+                _asyncBakeWatch.Stop();
+                GD.PrintErr($"[GodotPhysicsAndNavSystem] Async NavMesh bake warning: {ex.Message}");
             }
         }
 
-        private static Vector3[] BuildLocalTerrainNavFaces(WorldTerrainSampler terrain, Vector2 focusXZ)
+        private void OnAsyncNavBakeCompleted()
+        {
+            _asyncBakeWatch.Stop();
+            LastNavBakeMs = _asyncBakeWatch.Elapsed.TotalMilliseconds;
+            if (_navRegion != null && GodotObject.IsInstanceValid(_navRegion) && _stagingNavMesh != null)
+            {
+                (_navMesh, _stagingNavMesh) = (_stagingNavMesh, _navMesh);
+                _navRegion.NavigationMesh = _navMesh;
+            }
+            _bakeInFlight = false;
+        }
+
+        private NavigationMeshSourceGeometryData3D BuildSourceGeometry(LoadedWorldSimScene scene, Vector2 focusXZ)
+        {
+            var sourceGeom = new NavigationMeshSourceGeometryData3D();
+            FillLocalTerrainNavFaces(scene?.Terrain, focusXZ);
+            sourceGeom.AddFaces(_navTerrainFaces, Transform3D.Identity);
+            AppendBuildingObstacleFaces(sourceGeom, scene, focusXZ);
+            return sourceGeom;
+        }
+
+        private void FillLocalTerrainNavFaces(WorldTerrainSampler terrain, Vector2 focusXZ)
         {
             var step = (NavHalfExtent * 2f) / NavGridSteps;
-            var faces = new Vector3[NavGridSteps * NavGridSteps * 6];
             var idx = 0;
             for (var gz = 0; gz < NavGridSteps; gz++)
             {
@@ -297,30 +312,27 @@ namespace Zombera.GodotSpike
                     var p10 = new Vector3(x1, SampleHeight(terrain, x1, z0), z0);
                     var p01 = new Vector3(x0, SampleHeight(terrain, x0, z1), z1);
                     var p11 = new Vector3(x1, SampleHeight(terrain, x1, z1), z1);
-                    faces[idx++] = p00; faces[idx++] = p10; faces[idx++] = p11;
-                    faces[idx++] = p00; faces[idx++] = p11; faces[idx++] = p01;
+                    _navTerrainFaces[idx++] = p00; _navTerrainFaces[idx++] = p10; _navTerrainFaces[idx++] = p11;
+                    _navTerrainFaces[idx++] = p00; _navTerrainFaces[idx++] = p11; _navTerrainFaces[idx++] = p01;
                 }
             }
-            return faces;
         }
 
-        private static void AppendBuildingObstacleFaces(
+        private void AppendBuildingObstacleFaces(
             NavigationMeshSourceGeometryData3D sourceGeom, LoadedWorldSimScene scene, Vector2 focusXZ)
         {
             if (scene?.Buildings == null || scene.Buildings.Count == 0) return;
             var r2 = (NavHalfExtent + 12f) * (NavHalfExtent + 12f);
-            var boxFaces = new Vector3[24];
 
             for (var i = 0; i < scene.Buildings.Count; i++)
             {
                 var b = scene.Buildings[i];
-                var dx = b.X - focusXZ.X;
-                var dz = b.Z - focusXZ.Y;
+                var dx = b.X - focusXZ.X; var dz = b.Z - focusXZ.Y;
                 if (dx * dx + dz * dz > r2) continue;
 
                 var groundY = SampleHeight(scene.Terrain, b.X, b.Z);
-                FillBoxSideFaces(boxFaces, Math.Clamp(b.Width, 4f, 65f) * 0.5f, Math.Clamp(b.Depth, 4f, 65f) * 0.5f, Math.Clamp(b.Height, 3.8f, 18f));
-                sourceGeom.AddFaces(boxFaces, new Transform3D(Basis.FromEuler(new Vector3(0f, -b.YawRad, 0f)), new Vector3(b.X, groundY - 0.5f, b.Z)));
+                FillBoxSideFaces(_navBoxFaces, Math.Clamp(b.Width, 4f, 65f) * 0.5f, Math.Clamp(b.Depth, 4f, 65f) * 0.5f, Math.Clamp(b.Height, 3.8f, 18f));
+                sourceGeom.AddFaces(_navBoxFaces, new Transform3D(Basis.FromEuler(new Vector3(0f, -b.YawRad, 0f)), new Vector3(b.X, groundY - 0.5f, b.Z)));
             }
         }
 
@@ -351,8 +363,7 @@ namespace Zombera.GodotSpike
             {
                 var b = scene.Buildings[i];
                 if (b.Height < 5.5f) continue;
-                var dx = b.X - focusXZ.X;
-                var dz = b.Z - focusXZ.Y;
+                var dx = b.X - focusXZ.X; var dz = b.Z - focusXZ.Y;
                 if (dx * dx + dz * dz > r2) continue;
 
                 var groundY = SampleHeight(scene.Terrain, b.X, b.Z);
@@ -363,16 +374,11 @@ namespace Zombera.GodotSpike
         private bool TryPhysicsRaycast(
             Vector3 from, Vector3 to, uint mask, out Vector3 hitPos, out Vector3 hitNormal, out Node3D hitCollider)
         {
-            hitPos = Vector3.Zero;
-            hitNormal = Vector3.Up;
-            hitCollider = null;
-
+            hitPos = Vector3.Zero; hitNormal = Vector3.Up; hitCollider = null;
             var space = _root?.GetWorld3D()?.DirectSpaceState;
             if (space == null || _rayQuery == null) return false;
 
-            _rayQuery.From = from;
-            _rayQuery.To = to;
-            _rayQuery.CollisionMask = mask;
+            _rayQuery.From = from; _rayQuery.To = to; _rayQuery.CollisionMask = mask;
             var hit = space.IntersectRay(_rayQuery);
             if (hit == null || hit.Count == 0) return false;
 
@@ -384,8 +390,7 @@ namespace Zombera.GodotSpike
 
         private bool TryAnalyticalTerrainRay(Vector3 from, Vector3 to, out Vector3 hitPos, out Vector3 hitNormal)
         {
-            hitPos = Vector3.Zero;
-            hitNormal = Vector3.Up;
+            hitPos = Vector3.Zero; hitNormal = Vector3.Up;
             var dir = to - from;
             if (dir.Y >= -0.001f) return false;
 
