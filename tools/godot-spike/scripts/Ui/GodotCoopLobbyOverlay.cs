@@ -132,7 +132,8 @@ namespace Zombera.GodotSpike
             var hostRow = new HBoxContainer();
             hostRow.AddThemeConstantOverride("separation", 8);
             root.AddChild(hostRow);
-            hostRow.AddChild(CT.MakeLabel("HOST:", 12, CT.Muted));
+            var hostLbl = CT.MakeLabel("HOST:", 12, CT.Muted); hostLbl.CustomMinimumSize = new Vector2(48, 0);
+            hostRow.AddChild(hostLbl);
             _lobbyNameEdit = MakeInput("Zombera Co-op", "Lobby Name", 240);
             _hostPortEdit = MakeInput("24777", "Port", 90);
             hostRow.AddChild(_lobbyNameEdit);
@@ -144,7 +145,8 @@ namespace Zombera.GodotSpike
             var joinRow = new HBoxContainer();
             joinRow.AddThemeConstantOverride("separation", 8);
             root.AddChild(joinRow);
-            joinRow.AddChild(CT.MakeLabel("JOIN:", 12, CT.Muted));
+            var joinLbl = CT.MakeLabel("JOIN:", 12, CT.Muted); joinLbl.CustomMinimumSize = new Vector2(48, 0);
+            joinRow.AddChild(joinLbl);
             _joinAddrEdit = MakeInput("127.0.0.1", "Host IP or Steam Lobby ID", 240);
             _joinPortEdit = MakeInput("24777", "Port", 90);
             joinRow.AddChild(_joinAddrEdit);
@@ -290,6 +292,9 @@ namespace Zombera.GodotSpike
         private void RefreshFeed()
         {
             var lines = new List<string>(_localEvents);
+            var status = _coop?.GetStatus();
+            if (!string.IsNullOrWhiteSpace(status?.LastActionSummary))
+                lines.Add($"[SYNC] {status.LastActionSummary}");
             var chat = _coop?.ChatHistory;
             if (chat != null)
                 for (var i = 0; i < chat.Count; i++)

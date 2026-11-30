@@ -66,7 +66,13 @@ namespace Zombera.GodotSpike.Networking
             if (!joinRes.Ok)
                 return new CoopSelfTestResult { Ok = false, Backend = "ENet", SteamPresent = steam.SteamSingletonPresent, Error = joinRes.Error };
 
-            return ExecuteSelfTestExchange(hostSession, clientSession, steam.SteamSingletonPresent);
+            var result = ExecuteSelfTestExchange(hostSession, clientSession, steam.SteamSingletonPresent);
+            if (result.Ok)
+            {
+                _lastRttMs = result.RttMs;
+                _lastActionSummary = $"SelfTest PASS ({result.Backend}) RTT={result.RttMs:F1}ms Synced={result.SyncedEntities} ({result.ActionSummary})";
+            }
+            return result;
         }
 
         private static CoopTransportResult BindLoopbackHost(GodotCoopSessionManager host, out int port)

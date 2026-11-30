@@ -188,7 +188,22 @@ namespace Zombera.GodotSpike.Crowd
                 var gx = Math.Clamp((int)((px - ox) * InvCellSize), 0, GridDim - 1);
                 var gz = Math.Clamp((int)((pz - oz) * InvCellSize), 0, GridDim - 1);
                 var cell = (gz << 6) | gx;
-                goalX[i] = flowX[cell]; goalZ[i] = flowZ[cell];
+                var fx = flowX[cell]; var fz = flowZ[cell];
+                var toGoalX = GoalX - px; var toGoalZ = GoalZ - pz;
+                var gDistSq = toGoalX * toGoalX + toGoalZ * toGoalZ;
+                if (gDistSq < 12.25f) // Smooth 3.5m arrival surround around noise lure (prevents 1-cell pileup)
+                {
+                    var damp = MathF.Sqrt(gDistSq) / 3.5f;
+                    fx *= damp * 0.45f; fz *= damp * 0.45f;
+                }
+                else
+                {
+                    var ang = ((i & 31) - 15.5f) * 0.011f;
+                    var ca = MathF.Cos(ang); var sa = MathF.Sin(ang);
+                    var rx = fx * ca - fz * sa; var rz = fx * sa + fz * ca;
+                    fx = rx; fz = rz;
+                }
+                goalX[i] = fx; goalZ[i] = fz;
 
                 var lx = px - (ox + gx * CellSize); var lz = pz - (oz + gz * CellSize);
                 var minGx = lx < SeparationRadius && gx > 0 ? gx - 1 : gx;
@@ -289,12 +304,38 @@ namespace Zombera.GodotSpike.Crowd
             for (var i = 0; i < buildings.Count; i++)
             {
                 var b = buildings[i];
-                var hw = MathF.Max(2f, b.Width * 0.5f); var hd = MathF.Max(2f, b.Depth * 0.5f);
-                if (b.X + hw < _originX || b.X - hw > _originX + ArenaSize) continue;
-                if (b.Z + hd < _originZ || b.Z - hd > _originZ + ArenaSize) continue;
-                count += StampRect(b.X - hw, b.Z - hd, b.X + hw, b.Z + hd);
+                var hw = MathF.Max(2.2f, b.Width * 0.5f) + 1.0f;
+                var hd = MathF.Max(2.2f, b.Depth * 0.5f) + 1.0f;
+                var bound = MathF.Sqrt(hw * hw + hd * hd);
+                if (b.X + bound < _originX || b.X - bound > _originX + ArenaSize) continue;
+                if (b.Z + bound < _originZ || b.Z - bound > _originZ + ArenaSize) continue;
+                count += StampRotatedObb(b.X, b.Z, hw, hd, b.YawRad);
             }
             return count;
+        }
+
+        private int StampRotatedObb(float bx, float bz, float hw, float hd, float yawRad)
+        {
+            var bound = MathF.Sqrt(hw * hw + hd * hd);
+            var gx0 = Math.Clamp((int)((bx - bound - _originX) * InvCellSize), 0, GridDim - 1);
+            var gx1 = Math.Clamp((int)((bx + bound - _originX) * InvCellSize), 0, GridDim - 1);
+            var gz0 = Math.Clamp((int)((bz - bound - _originZ) * InvCellSize), 0, GridDim - 1);
+            var gz1 = Math.Clamp((int)((bz + bound - _originZ) * InvCellSize), 0, GridDim - 1);
+            float c = MathF.Cos(yawRad), s = MathF.Sin(yawRad);
+            var added = 0;
+            for (var gz = gz0; gz <= gz1; gz++)
+            {
+                var cz = _originZ + (gz + 0.5f) * CellSize;
+                for (var gx = gx0; gx <= gx1; gx++)
+                {
+                    var cx = _originX + (gx + 0.5f) * CellSize;
+                    float dx = cx - bx, dz = cz - bz;
+                    if (MathF.Abs(dx * c - dz * s) > hw || MathF.Abs(dx * s + dz * c) > hd) continue;
+                    var cell = (gz << 6) | gx;
+                    if (_blocked[cell] == 0) { _blocked[cell] = 1; added++; }
+                }
+            }
+            return added;
         }
 
         private int StampSyntheticCityBlocks()

@@ -157,7 +157,15 @@ namespace Zombera.GodotSpike.Crowd
             if (_meshReady || _worldRoot == null) return;
 
             var mesh = BuildZombieMesh(out _bottomY);
-            var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.78f, Metallic = 0.02f };
+            var mat = new StandardMaterial3D
+            {
+                VertexColorUseAsAlbedo = true,
+                Roughness = 0.78f,
+                Metallic = 0.02f,
+                RimEnabled = true,
+                Rim = 0.25f,
+                RimTint = 0.25f
+            };
             _multiMesh = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
@@ -231,8 +239,15 @@ namespace Zombera.GodotSpike.Crowd
                 {
                     try
                     {
+                        GodotGarmentLibrary garments = null;
+                        if (_paths != null && !string.IsNullOrEmpty(_paths.GarmentsManifestPath))
+                        {
+                            garments = new GodotGarmentLibrary();
+                            garments.Initialize(_paths);
+                        }
+                        var outfit = new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants" };
                         var mesh = GodotGlbMeshExtractor.ExtractClothedHumanoidMesh(
-                            scene, null, Array.Empty<string>(), 2,
+                            scene, garments, outfit, 2,
                             new Color(0.46f, 0.52f, 0.42f), new Color(0.24f, 0.30f, 0.20f),
                             new Color(0.15f, 0.16f, 0.19f), new Color(0.10f, 0.09f, 0.09f), out bottomY);
                         if (mesh != null) return mesh;
