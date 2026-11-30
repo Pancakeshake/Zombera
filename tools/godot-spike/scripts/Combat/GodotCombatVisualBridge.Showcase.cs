@@ -2,6 +2,7 @@
 // ("melee", "mounted", "elevation") for Godot 4.7.2 Shot 05 & visual parity verification,
 // driven directly by Zombera.Sim BodyZoneContact, MountedCombatRules, and ElevationCombatRules.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using Godot;
@@ -12,6 +13,14 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotCombatVisualBridge
     {
+        private Mesh _showcaseHumanMesh;
+        private Mesh _showcaseZombieMesh;
+        private Node3D _showcaseKatanaWeapon;
+        private Node3D _showcaseStruckZombie;
+        private Vector3 _showcaseHeroLocal;
+        private Vector3 _showcaseTargetLocal;
+        private float _showcaseStruckYaw;
+
         public void SetShowcaseScenario(string scenarioName, Vector3 anchorPos)
         {
             _activeShowcase = (scenarioName ?? "").Trim().ToLowerInvariant();
@@ -23,6 +32,8 @@ namespace Zombera.GodotSpike
             ClearChildren(_showcaseRoot);
             _showcaseMountedWeapon = null;
             _showcasePolearmWeapon = null;
+            _showcaseKatanaWeapon = null;
+            _showcaseStruckZombie = null;
             _swingRibbonMesh?.ClearSurfaces();
             _trajRibbonMesh?.ClearSurfaces();
 
@@ -54,15 +65,33 @@ namespace Zombera.GodotSpike
 
         private void BuildMeleeShowcase()
         {
-            // Well-separated tactical clash on open flank (clear of player spawn) so every silhouette reads cleanly.
-            var offset = new Vector3(-3.6f, 0f, 1.8f);
-            AddShowcaseActor("PlayerKatana", offset + new Vector3(-2.0f, 0f, -0.5f), new Color(0.24f, 0.34f, 0.44f), false, "katana");
-            AddShowcaseActor("FrontShieldAlly", offset + new Vector3(-0.3f, 0f, -1.6f), new Color(0.26f, 0.32f, 0.38f), false, "shield");
-            _showcasePolearmWeapon = AddShowcaseActor("SecondRankPolearm", offset + new Vector3(-1.4f, 0f, -2.9f), new Color(0.28f, 0.36f, 0.28f), false, "polearm");
-            AddShowcaseActor("StandingZombieA", offset + new Vector3(0.7f, 0f, 0.4f), new Color(0.38f, 0.44f, 0.34f), false, null);
-            AddShowcaseActor("StandingZombieB", offset + new Vector3(2.2f, 0f, -1.0f), new Color(0.36f, 0.42f, 0.32f), false, null);
-            AddShowcaseActor("SupineKnockdownZombie", offset + new Vector3(-0.8f, 0f, 2.2f), new Color(0.46f, 0.34f, 0.32f), true, null);
-            TickShowcaseScenario(0.55f);
+            // Well-separated open-flank clash with opposed facings, active katana strike & hit-react stagger.
+            var offset = new Vector3(-3.2f, 0f, 1.6f);
+            _showcaseHeroLocal = offset + new Vector3(-1.55f, 0f, -0.25f);
+            _showcaseTargetLocal = offset + new Vector3(0.25f, 0f, 0.15f);
+            var allyShieldPos = offset + new Vector3(-0.40f, 0f, -1.75f);
+            var allyPolePos = offset + new Vector3(-1.75f, 0f, -2.55f);
+            var zombieBPos = offset + new Vector3(1.60f, 0f, -1.25f);
+            var supinePos = offset + new Vector3(-0.45f, 0f, 2.05f);
+
+            var heroYaw = FaceYaw(_showcaseHeroLocal, _showcaseTargetLocal);
+            _showcaseStruckYaw = FaceYaw(_showcaseTargetLocal, _showcaseHeroLocal);
+
+            _showcaseKatanaWeapon = AddShowcaseActor("PlayerKatana", _showcaseHeroLocal,
+                new Color(0.22f, 0.36f, 0.50f), false, "katana", heroYaw, 0.14f, 0f, out _);
+            AddShowcaseActor("FrontShieldAlly", allyShieldPos,
+                new Color(0.26f, 0.34f, 0.42f), false, "shield", FaceYaw(allyShieldPos, zombieBPos), 0.06f, 0f, out _);
+            _showcasePolearmWeapon = AddShowcaseActor("SecondRankPolearm", allyPolePos,
+                new Color(0.28f, 0.38f, 0.30f), false, "polearm", FaceYaw(allyPolePos, zombieBPos), 0.08f, 0f, out _);
+
+            AddShowcaseActor("StandingZombieA", _showcaseTargetLocal,
+                new Color(0.50f, 0.44f, 0.36f), false, null, _showcaseStruckYaw, -0.24f, 0.12f, out _showcaseStruckZombie);
+            AddShowcaseActor("StandingZombieB", zombieBPos,
+                new Color(0.40f, 0.48f, 0.34f), false, null, FaceYaw(zombieBPos, allyShieldPos), 0.12f, 0f, out _);
+            AddShowcaseActor("SupineKnockdownZombie", supinePos,
+                new Color(0.44f, 0.36f, 0.32f), true, null, 0.55f, 0f, 0f, out _);
+
+            TickShowcaseScenario(0.58f);
         }
 
         private void BuildMountedShowcase()
@@ -82,7 +111,8 @@ namespace Zombera.GodotSpike
             _showcasePolearmWeapon.Name = "CouchedLance";
             _showcaseRoot.AddChild(_showcasePolearmWeapon);
 
-            AddShowcaseActor("RoadsideZombie", new Vector3(1.85f, 0f, 0.35f), new Color(0.44f, 0.52f, 0.38f), false, null);
+            var zPos = new Vector3(1.85f, 0f, 0.35f);
+            AddShowcaseActor("RoadsideZombie", zPos, new Color(0.44f, 0.52f, 0.38f), false, null, FaceYaw(zPos, Vector3.Zero), 0.10f, 0f, out _);
             TickShowcaseScenario(0.50f);
         }
 
@@ -104,9 +134,12 @@ namespace Zombera.GodotSpike
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.54f, 0.52f, 0.48f), Roughness = 0.82f }
             });
 
-            AddShowcaseActor("ProneMarksman", new Vector3(-2.4f, 0f, -0.6f), new Color(0.24f, 0.68f, 0.86f), true, "rifle");
-            _showcasePolearmWeapon = AddShowcaseActor("RooftopOverwatch", new Vector3(0.8f, 5.5f, -2.75f), new Color(0.22f, 0.78f, 0.62f), false, "polearm");
-            AddShowcaseActor("StreetZombieBelow", new Vector3(0.5f, 0f, 0.35f), new Color(0.46f, 0.54f, 0.38f), false, null);
+            var zPos = new Vector3(0.5f, 0f, 0.35f);
+            var pronePos = new Vector3(-2.4f, 0f, -0.6f);
+            var roofPos = new Vector3(0.8f, 5.5f, -2.75f);
+            AddShowcaseActor("ProneMarksman", pronePos, new Color(0.24f, 0.56f, 0.74f), true, "rifle", FaceYaw(pronePos, zPos), 0f, 0f, out _);
+            _showcasePolearmWeapon = AddShowcaseActor("RooftopOverwatch", roofPos, new Color(0.22f, 0.62f, 0.52f), false, "polearm", FaceYaw(roofPos, zPos), 0.10f, 0f, out _);
+            AddShowcaseActor("StreetZombieBelow", zPos, new Color(0.46f, 0.54f, 0.38f), false, null, FaceYaw(zPos, roofPos), 0.12f, 0f, out _);
             TickShowcaseScenario(0.50f);
         }
 
@@ -120,25 +153,40 @@ namespace Zombera.GodotSpike
 
         private void UpdateMeleeShowcaseMath(float phase01)
         {
-            var origin = _showcaseAnchor + new Vector3(-5.6f, 1.18f, 1.3f);
-            var sweep = Mathf.Lerp(-1.15f, 1.05f, phase01);
+            var heroW = _showcaseAnchor + _showcaseHeroLocal;
+            var targetW = _showcaseAnchor + _showcaseTargetLocal;
+            if (_terrain != null)
+            {
+                heroW.Y = _terrain.Sample(heroW.X, heroW.Z);
+                targetW.Y = _terrain.Sample(targetW.X, targetW.Z);
+            }
+
+            var baseYaw = FaceYaw(heroW, targetW);
+            var sweep = baseYaw + Mathf.Lerp(-0.92f, 0.72f, phase01);
             var dir = new Vector3(
-                Mathf.Cos(sweep) * 0.95f,
-                -0.08f * Mathf.Sin(phase01 * Mathf.Pi),
-                Mathf.Sin(sweep) * 0.95f).Normalized();
+                Mathf.Sin(sweep),
+                -0.12f * Mathf.Sin(phase01 * Mathf.Pi),
+                Mathf.Cos(sweep)).Normalized();
+            var origin = heroW + new Vector3(0f, 1.18f, 0f);
             var b = origin + dir * 0.24f;
-            var t = b + dir * 1.45f;
+            var t = b + dir * 1.18f;
             PushArcSample(b, t);
             RebuildSwingRibbon();
+            OrientNodeAlongSegment(_showcaseKatanaWeapon, b, t);
 
-            // Validate supine knockdown capsule contact via Zombera.Sim BodyZoneContact.
-            var supineRoot = ToSim(_showcaseAnchor + new Vector3(-4.4f, 0f, 4.0f));
+            // Subtle recoil stagger tilt on struck target zombie without white-washing its silhouette.
+            if (_showcaseStruckZombie != null)
+            {
+                var pulse = Mathf.Clamp(1f - Mathf.Abs(phase01 - 0.55f) * 3.0f, 0f, 1f);
+                _showcaseStruckZombie.Rotation = new Vector3(-(0.16f + 0.18f * pulse), _showcaseStruckYaw, 0.08f + 0.10f * pulse);
+            }
+
             var contact = BodyZoneContact.TestSweptWeaponAgainstDefender(
-                ToSim(b), ToSim(t), ToSim(b), ToSim(t), false, supineRoot, true, 0f, 1f);
+                ToSim(b), ToSim(t), ToSim(b), ToSim(t), false, ToSim(targetW), false, 0f, 1f);
             if (contact.Hit && _vfxCooldown <= 0f)
             {
-                _vfxCooldown = 0.45f;
-                _world?.TriggerVfxEvent("hit_spark", FromSim(contact.ContactPoint), 1.1f);
+                _vfxCooldown = 0.55f;
+                _world?.TriggerVfxEvent("hit_spark", FromSim(contact.ContactPoint), 0.62f);
             }
         }
 
@@ -174,7 +222,6 @@ namespace Zombera.GodotSpike
             RebuildSwingRibbon();
             OrientNodeAlongSegment(_showcaseMountedWeapon, wb, wt);
 
-            // Couched lance + passenger drive-by trajectory arc clear of cabin.
             _showcaseRider.MountedAttackMode = MountedAttackMode.CouchedLance;
             _showcaseRider.Weapon = CombatWeaponKind.Polearm;
             MountedCombatRules.ComputeCouchedLanceSegment(_showcaseRider, _showcaseCarrier, out var lanceB, out var lanceT);
@@ -200,7 +247,6 @@ namespace Zombera.GodotSpike
             ElevationCombatRules.SolveElevatedBallisticVelocity(muzzle, aimPt, 32f, false, out var vel, out var flightSec);
             DrawBallisticTrajectory(_showcaseAnchor + FromSim(muzzle), FromSim(vel), flightSec, true);
 
-            // Downward rooftop polearm thrust (-65 deg) clear of parapet lip.
             ElevationCombatRules.ComputeDownwardPolearmSegment(
                 _showcaseShooter, in plat, new SimVec3(0.5f, 1.15f, 0.35f), phase01, out var baseW, out var tipW, out _);
             var wb = _showcaseAnchor + FromSim(baseW);
@@ -210,16 +256,16 @@ namespace Zombera.GodotSpike
             OrientNodeAlongSegment(_showcasePolearmWeapon, wb, wt);
         }
 
-        private Mesh _showcaseHumanMesh;
-        private Mesh _showcaseZombieMesh;
-
-        private Node3D AddShowcaseActor(string name, Vector3 localPos, Color col, bool supine, string weaponKey)
+        private Node3D AddShowcaseActor(
+            string name, Vector3 localPos, Color col, bool supine, string weaponKey,
+            float yawRad, float pitchTiltRad, float rollTiltRad, out Node3D actorRoot)
         {
-            var isZombie = name.IndexOf("Zombie", System.StringComparison.OrdinalIgnoreCase) >= 0;
+            var isZombie = name.IndexOf("Zombie", StringComparison.OrdinalIgnoreCase) >= 0;
             if (_showcaseHumanMesh == null)
             {
-                _showcaseHumanMesh = GodotGlbMeshExtractor.ExtractStaticHumanoidMesh(_paths?.PlayerGlbPath, 0, out _, out _, out _);
-                _showcaseZombieMesh = GodotGlbMeshExtractor.ExtractStaticHumanoidMesh(_paths?.PlayerGlbPath, 1, out _, out _, out _);
+                // armMode 1 = natural standing human arms; armMode 2 = forward shambling zombie reach (no T-poses!).
+                _showcaseHumanMesh = GodotGlbMeshExtractor.ExtractStaticHumanoidMesh(_paths?.PlayerGlbPath, 1, out _, out _, out _);
+                _showcaseZombieMesh = GodotGlbMeshExtractor.ExtractStaticHumanoidMesh(_paths?.PlayerGlbPath, 2, out _, out _, out _);
             }
             var mesh = (isZombie ? _showcaseZombieMesh : _showcaseHumanMesh)
                 ?? (Mesh)new CapsuleMesh { Radius = 0.28f, Height = 1.65f };
@@ -228,23 +274,31 @@ namespace Zombera.GodotSpike
             var groundRelY = localPos.Y;
             if (localPos.Y <= 0.1f && _terrain != null)
                 groundRelY = _terrain.Sample(_showcaseAnchor.X + localPos.X, _showcaseAnchor.Z + localPos.Z) - _showcaseAnchor.Y;
-            var root = new Node3D { Name = name, Position = new Vector3(localPos.X, groundRelY, localPos.Z) };
+            var root = new Node3D
+            {
+                Name = name,
+                Position = new Vector3(localPos.X, groundRelY, localPos.Z),
+                Rotation = supine ? new Vector3(0f, yawRad, 0f) : new Vector3(pitchTiltRad, yawRad, rollTiltRad)
+            };
             root.AddChild(new MeshInstance3D
             {
                 Mesh = mesh,
-                Position = supine ? new Vector3(0f, 0.12f, 0f) : (isRealGlb ? Vector3.Zero : new Vector3(0f, 0.85f, 0f)),
-                Rotation = supine ? new Vector3(Mathf.Pi * 0.5f, 0f, 0f) : Vector3.Zero,
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = col, Roughness = 0.68f }
+                Position = supine ? new Vector3(0f, 0.16f, 0f) : (isRealGlb ? Vector3.Zero : new Vector3(0f, 0.85f, 0f)),
+                Rotation = supine ? new Vector3(-Mathf.Pi * 0.5f, 0f, 0f) : Vector3.Zero,
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = col, Roughness = isZombie ? 0.80f : 0.72f, Metallic = 0.04f }
             });
             _showcaseRoot.AddChild(root);
+            actorRoot = root;
 
             if (string.IsNullOrEmpty(weaponKey)) return null;
             _weaponPaths.TryGetValue(weaponKey, out var path);
             var weaponNode = LoadOptionalGlb(path, new Vector3(0.06f, 0.95f, 0.06f), new Color(0.84f, 0.86f, 0.90f));
-            weaponNode.Position = supine ? new Vector3(0.22f, 0.28f, 0.45f) : new Vector3(0.32f, 1.05f, 0.35f);
+            weaponNode.Position = supine ? new Vector3(0.22f, 0.28f, 0.45f) : new Vector3(0.26f, 1.08f, 0.42f);
             root.AddChild(weaponNode);
             return weaponNode;
         }
+
+        private static float FaceYaw(Vector3 from, Vector3 to) => MathF.Atan2(to.X - from.X, to.Z - from.Z);
 
         private static Node3D LoadOptionalGlb(string path, Vector3 fallbackSize, Color fallbackCol)
         {
@@ -264,7 +318,7 @@ namespace Zombera.GodotSpike
 
         private static void OrientNodeAlongSegment(Node3D node, Vector3 baseW, Vector3 tipW)
         {
-            if (node == null) return;
+            if (node == null || !node.IsInsideTree()) return;
             var seg = tipW - baseW;
             if (seg.LengthSquared() < 1e-5f) return;
             var up = seg.Normalized();

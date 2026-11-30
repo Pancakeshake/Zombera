@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.Json;
 using Godot;
 using ZomberaOrchHub.WorldSim;
@@ -119,7 +120,14 @@ namespace Zombera.GodotSpike
                 return;
             }
 
-            if (_bootFlow.IsMenuActive || !_buildModeActive) return;
+            if (_bootFlow.IsMenuActive) return;
+
+            if (!_buildModeActive)
+            {
+                if (ev is InputEventMouseButton lmb && lmb.Pressed && lmb.ButtonIndex == MouseButton.Left && _crimsonUi.ActivePanelIndex < 0)
+                    ExecuteSimplePlaytestAction(_cachedPlaytest?.Combat?.IsMelee == false ? "combat.fire" : "combat.melee");
+                return;
+            }
 
             if (ev is InputEventMouseMotion mm)
                 UpdateBuildGhostFromScreenPos(mm.Position);
@@ -177,10 +185,17 @@ namespace Zombera.GodotSpike
             switch (code)
             {
                 case Key.B: ToggleBuildMode(); break;
-                case Key.R: if (_buildModeActive) _buildYawDeg = (_buildYawDeg + 45f) % 360f; break;
+                case Key.R:
+                    if (_buildModeActive) _buildYawDeg = (_buildYawDeg + 45f) % 360f;
+                    else ExecuteSimplePlaytestAction("combat.reload");
+                    break;
                 case Key.Tab: if (_buildModeActive) CycleBuildPiece(); break;
                 case Key.Space: ExecuteSimplePlaytestAction("combat.melee"); break;
                 case Key.F: ExecuteSimplePlaytestAction("inventory.loot"); break;
+                case Key.Q: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.block"); break;
+                case Key.G: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.dodge"); break;
+                case Key.E: if (!_buildModeActive) ExecuteSimplePlaytestAction("vehicle.enter"); break;
+                case Key.H: if (!_buildModeActive) ExecuteSimplePlaytestAction("health.heal|bandage"); break;
                 case Key.V: ToggleCameraMode(); break;
                 case Key.T: _crimsonUi.ToggleTradePanel(); break;
                 case Key.Escape:
@@ -275,6 +290,12 @@ namespace Zombera.GodotSpike
                 "economy.buy" or "economy.sell" => Args(("itemId", arg), ("qty", 1)),
                 "meta.faction" => Args(("faction", string.IsNullOrEmpty(arg) ? "Ironhaven" : arg), ("delta", 5f)),
                 "wanted.commit" => Args(("crime", string.IsNullOrEmpty(arg) ? "Assault" : arg)),
+                "health.heal" => Args(("kind", string.IsNullOrEmpty(arg) ? "bandage" : arg), ("part", "LeftArm")),
+                "health.damage" => Args(
+                    ("damage", float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 18f),
+                    ("part", "LeftArm"), ("kind", "ZombieBite")),
+                "combat.fire" or "combat.reload" or "combat.block" or "combat.dodge"
+                    or "vehicle.enter" or "vehicle.repair" or "riding.mount" => null,
                 _ => null
             };
         }

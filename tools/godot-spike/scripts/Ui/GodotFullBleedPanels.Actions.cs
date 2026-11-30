@@ -4,6 +4,7 @@
 
 using System;
 using Godot;
+using ZomberaOrchHub.WorldSim;
 using ZomberaOrchHub.WorldSim.Playtest;
 using CT = Zombera.GodotSpike.GodotCrimsonTheme;
 
@@ -24,6 +25,80 @@ namespace Zombera.GodotSpike
         {
             if (!string.IsNullOrWhiteSpace(actionSpec))
                 ActionRequested?.Invoke(actionSpec);
+        }
+
+        private void BuildSquadFieldActions(VBoxContainer right)
+        {
+            right.AddChild(CT.MakeLabel("FIELD MED & GEAR", 10, CT.Muted));
+            var grid = new GridContainer { Columns = 2 };
+            grid.AddThemeConstantOverride("h_separation", 6);
+            grid.AddThemeConstantOverride("v_separation", 6);
+            right.AddChild(grid);
+
+            AddGridAction(grid, "BANDAGE", () => EmitAction("health.heal|bandage"), true);
+            AddGridAction(grid, "SPLINT", () => EmitAction("health.heal|splint"), false);
+            AddGridAction(grid, "RELOAD", () => EmitAction("combat.reload"), false);
+            AddGridAction(grid, "VEHICLE", () => EmitAction("vehicle.enter"), false);
+        }
+
+        private void RefreshSquad(GameSimFrame frame, PlaytestStateSnapshot pt)
+        {
+            var d = GetDraft(_selSquad);
+            if (_squadPort != null) _squadPort.Texture = LoadPort(d.PortraitFile);
+            if (_squadStats != null) FormatSquadVitals(d, frame, pt);
+            if (_squadSkills != null) FormatSquadSkills(d, pt?.Combat);
+        }
+
+        private void FormatSquadVitals(GodotSurvivorDraft d, GameSimFrame frame, PlaytestStateSnapshot pt)
+        {
+            var h = pt?.Health; var n = pt?.Needs; var c = pt?.Combat; var m = pt?.WorldMeta;
+            _sb.Clear();
+            _sb.AppendLine($"{d.Name} // {d.Role.ToUpperInvariant()}  |  Squad: {frame?.Squad?.Count ?? 1}");
+            _sb.AppendLine($"STR {d.Attributes[0]} | AGI {d.Attributes[1]} | END {d.Attributes[2]} | INT {d.Attributes[3]} | PER {d.Attributes[4]} | WIL {d.Attributes[5]}");
+            _sb.AppendLine($"HEALTH: {h?.Hp ?? 100f:F0}/{h?.MaxHp ?? 100f:F0} ({h?.HealthState ?? "Healthy"}) | BloodLost {h?.BloodLost ?? 0f:F1} | Bleed {h?.BleedRate ?? 0f:F2}/s");
+            AppendLimbSummary(h);
+            _sb.AppendLine($"NEEDS: {n?.BodyKg ?? 74f:F1} kg ({n?.WeightBand ?? "Healthy"}) | {n?.FedKcal ?? 1600f:F0} kcal | H2O {(n?.Hydration ?? 0.92f) * 100f:F0}% | Fat {(n?.Fatigue ?? 0.08f) * 100f:F0}% · {n?.Activity ?? "Idle"}");
+            var wep = string.IsNullOrWhiteSpace(c?.EquippedWeaponName) ? "Unarmed" : c.EquippedWeaponName;
+            var ammo = c != null && !c.IsMelee ? $"{c.MagRounds}/{c.MagCapacity} ({c.ReserveRounds})" : "MELEE";
+            _sb.AppendLine($"COMBAT: {wep} [{ammo}] | Kills {c?.Kills ?? 0} | STA {c?.Stamina ?? 100f:F0}% | Move {h?.MoveMultiplier ?? 1f:F2}x · Manip {h?.ManipulationMultiplier ?? 1f:F2}x");
+            if (m != null && m.InVehicle)
+                _sb.Append($"VEHICLE: {m.VehicleSummary} (HP {m.VehicleHp:F0}/{m.VehicleMaxHp:F0}, Armour Lv {m.VehicleArmourLevel})");
+            else if (m != null && m.MountedHorse)
+                _sb.Append($"MOUNT: {m.RidingSummary}");
+            else
+                _sb.Append($"VEHICLE / MOUNT: {(string.IsNullOrWhiteSpace(m?.VehicleSummary) ? "On Foot" : m.VehicleSummary)} | {(string.IsNullOrWhiteSpace(m?.RidingSummary) ? "No Mount" : m.RidingSummary)}");
+            _squadStats.Text = _sb.ToString();
+        }
+
+        private void AppendLimbSummary(PlaytestHealthSnapshot h)
+        {
+            var crippled = h?.CrippledLimbs?.Count ?? 0;
+            var wounded = 0;
+            if (h?.LimbWounds != null)
+                foreach (var kv in h.LimbWounds) if (kv.Value > 0.01f) wounded++;
+            if (crippled == 0 && wounded == 0) { _sb.AppendLine("LIMBS: All intact (0 wounds, 0 crippled)"); return; }
+            _sb.Append($"LIMBS: {wounded} wounded, {crippled} crippled");
+            if (crippled > 0) _sb.Append(" [").Append(string.Join(", ", h.CrippledLimbs)).Append(']');
+            _sb.AppendLine();
+        }
+
+        private void FormatSquadSkills(GodotSurvivorDraft d, PlaytestCombatSnapshot c)
+        {
+            _sb.Clear();
+            if (c?.SkillLevels != null && c.SkillLevels.Count > 0)
+            {
+                foreach (var kv in c.SkillLevels)
+                {
+                    var xp = c.SkillXp != null && c.SkillXp.TryGetValue(kv.Key, out var x) ? $" ({x:F0} XP)" : "";
+                    _sb.AppendLine($"{kv.Key,-12} Lv {kv.Value:F1}{xp}");
+                }
+            }
+            else
+            {
+                for (var i = 0; i < Skills.Length && i < d.SkillLevels.Length; i++)
+                    _sb.AppendLine($"{Skills[i],-11} Lv {d.SkillLevels[i]}{(d.SkillInspirations[i] == 2 ? " [BURNING 2.25x]" : d.SkillInspirations[i] == 1 ? " [MINOR 1.5x]" : "")}");
+            }
+            _squadSkills.Text = _sb.ToString();
         }
 
         private void BuildInventoryInspectorActions(VBoxContainer insp)

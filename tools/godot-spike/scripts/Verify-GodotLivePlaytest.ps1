@@ -1,0 +1,140 @@
+<#
+.SYNOPSIS
+  Reusable fast Tier-1 live Playtest regression gate under .gpu.lock (EXP-007).
+  Boots Godot 4.7.2 on 127.0.0.1:<Port>, verifies /health capabilities, runs
+  POST /playtest/probe (all 5 UnityCore probes), executes 4 live Tier-1 actions,
+  optionally captures 6 live UI/HUD proof PNGs via /ui-screen + /screenshot,
+  and emits a single-line JSON result. Windows PowerShell 5.1 compatible.
+#>
+[CmdletBinding()]
+param(
+    [string]$ProjectDir = "",
+    [int]$Port = 8794,
+    [string]$CaptureDir = ""
+)
+
+$ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($ProjectDir)) {
+    $ProjectDir = Split-Path -Parent $PSScriptRoot
+}
+
+$godot = Join-Path $env:LOCALAPPDATA 'Programs\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
+$lockScript = Join-Path $PSScriptRoot 'Acquire-GodotGpuLock.ps1'
+if (-not (Test-Path -LiteralPath $godot)) { throw "Godot executable not found: $godot" }
+if (-not (Test-Path -LiteralPath $lockScript)) { throw "GPU lock script missing: $lockScript" }
+
+$wallSw = [System.Diagnostics.Stopwatch]::StartNew()
+$state = @{
+    ok = $false
+    probeMs = 0.0
+    actionsPassed = 0
+    shotsCaptured = 0
+    error = ""
+}
+
+$verifyAction = {
+    $base = "http://127.0.0.1:$Port"
+    $proc = $null
+    try {
+        $args = @(
+            '--rendering-driver', 'd3d12', '--windowed', '--resolution', '1920x1080',
+            '--path', $ProjectDir, '--', '--skip-menu', '--bridge-port', "$Port"
+        )
+        $proc = Start-Process -FilePath $godot -ArgumentList $args -PassThru -NoNewWindow
+
+        # Poll /health up to 15s
+        $health = $null
+        $deadline = (Get-Date).AddSeconds(15)
+        while ((Get-Date) -lt $deadline) {
+            if ($proc.HasExited) { throw "Godot exited prematurely with code $($proc.ExitCode)" }
+            try {
+                $health = Invoke-RestMethod -Uri "$base/health" -Method Get -TimeoutSec 2
+                if ($null -ne $health -and $health.ok) { break }
+            } catch {
+                Start-Sleep -Milliseconds 250
+            }
+        }
+        if ($null -eq $health -or -not $health.ok) { throw "Timed out waiting for $base/health" }
+
+        $caps = @($health.capabilities)
+        if (($caps -notcontains 'playtest/probe') -or ($caps -notcontains 'playtest/action')) {
+            throw "Bridge /health missing playtest capabilities (got: $($caps -join ','))"
+        }
+
+        # Run full_suite UnityCore probe (all 5 systems)
+        $probe = Invoke-RestMethod -Uri "$base/playtest/probe" -Method Post -ContentType 'application/json' -Body '{"probe":"full_suite"}' -TimeoutSec 10
+        if ($null -eq $probe -or -not $probe.ok) {
+            throw "POST /playtest/probe full_suite failed: $($probe.summary)"
+        }
+        $state.probeMs = [math]::Round([double]$probe.elapsedMs, 2)
+
+        # Execute 4 live Tier-1 gameplay actions
+        $actions = @(
+            '{"action":"power.add","args":{"kind":"generator"}}',
+            '{"action":"farm.plant","args":{"cropId":"potato","plotId":2}}',
+            '{"action":"fire.ignite","args":{"fuel":3}}',
+            '{"action":"health.heal","args":{"kind":"bandage","part":"LeftLeg"}}'
+        )
+        foreach ($body in $actions) {
+            $res = Invoke-RestMethod -Uri "$base/playtest/action" -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 5
+            if ($null -eq $res -or -not $res.ok) {
+                throw "Tier-1 action failed ($body): $($res.summary)"
+            }
+            $state.actionsPassed++
+        }
+
+        # Optional live proof captures over warm /ui-screen + /screenshot
+        if (-not [string]::IsNullOrWhiteSpace($CaptureDir)) {
+            New-Item -ItemType Directory -Force -Path $CaptureDir | Out-Null
+            $shots = @(
+                @{ Key = 'f1'; File = 'live-f1.png' },
+                @{ Key = 'f2'; File = 'live-f2.png' },
+                @{ Key = 'f3'; File = 'live-f3.png' },
+                @{ Key = 'f5'; File = 'live-f5.png' },
+                @{ Key = 'trade'; File = 'live-trade.png' },
+                @{ Key = 'hud'; File = 'live-hud.png' }
+            )
+            foreach ($s in $shots) {
+                $swBody = '{"screen":"' + $s.Key + '"}'
+                $swRes = Invoke-RestMethod -Uri "$base/ui-screen" -Method Post -ContentType 'application/json' -Body $swBody -TimeoutSec 5
+                if ($null -eq $swRes -or -not $swRes.ok) { throw "POST /ui-screen failed for $($s.Key)" }
+                Start-Sleep -Milliseconds 180
+                $outPng = Join-Path $CaptureDir $s.File
+                Invoke-WebRequest -UseBasicParsing -Uri "$base/screenshot" -OutFile $outPng -TimeoutSec 5 | Out-Null
+                if (-not (Test-Path -LiteralPath $outPng) -or (Get-Item -LiteralPath $outPng).Length -le 0) {
+                    throw "Empty screenshot captured for $($s.File)"
+                }
+                $state.shotsCaptured++
+            }
+        }
+
+        $state.ok = $true
+    } finally {
+        if ($null -ne $proc -and -not $proc.HasExited) {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+            try { $proc.WaitForExit(3000) | Out-Null } catch {}
+        }
+    }
+}.GetNewClosure()
+
+try {
+    & $lockScript -Owner "verify-playtest-$Port" -Action $verifyAction -TimeoutSeconds 180
+} catch {
+    $state.ok = $false
+    $state.error = $_.Exception.Message
+}
+
+$wallSw.Stop()
+$outObj = [ordered]@{
+    ok = $state.ok
+    probeMs = $state.probeMs
+    actionsPassed = $state.actionsPassed
+    shotsCaptured = $state.shotsCaptured
+    wallMs = [int]$wallSw.ElapsedMilliseconds
+}
+if (-not $state.ok -and -not [string]::IsNullOrWhiteSpace($state.error)) {
+    $outObj.error = $state.error
+}
+
+$outObj | ConvertTo-Json -Compress
+if (-not $state.ok) { exit 1 }

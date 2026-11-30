@@ -59,16 +59,35 @@ $searchRoots = @(
 foreach ($sr in $searchRoots) {
     if (-not (Test-Path -LiteralPath $sr.Path)) { continue }
     $subs = Get-ChildItem -LiteralPath $sr.Path -Directory | Where-Object {
-        $_.Name -match '^(round-|gate-|g7-ui|exp004)'
+        $_.Name -match '^(round-|gate-|g7-ui|exp004)|-proof$'
     }
     foreach ($d in $subs) {
         $pngs = @(Get-ChildItem -LiteralPath $d.FullName -Filter '*.png' -File -ErrorAction SilentlyContinue | Sort-Object Name)
         if ($pngs.Count -eq 0) { continue }
+        $trackLabel = if ($d.Name -like '*-proof') { 'Track B/C (Tier-1 Playtest Proof)' } else { $sr.Label }
         [void]$roundDirs.Add([pscustomobject]@{
-            Track = $sr.Label
+            Track = $trackLabel
             Name = $d.Name
             FullName = $d.FullName
             LastWrite = $d.LastWriteTime
+            Pngs = $pngs
+        })
+    }
+}
+
+# 2b. Also index playtest-proof galleries under agy/cycles/*
+$cyclesDir = Join-Path $FactoryRoot 'agy\cycles'
+if (Test-Path -LiteralPath $cyclesDir) {
+    foreach ($cyc in @(Get-ChildItem -LiteralPath $cyclesDir -Directory -ErrorAction SilentlyContinue)) {
+        $proofDir = Join-Path $cyc.FullName 'playtest-proof'
+        if (-not (Test-Path -LiteralPath $proofDir)) { continue }
+        $pngs = @(Get-ChildItem -LiteralPath $proofDir -Filter '*.png' -File -ErrorAction SilentlyContinue | Sort-Object Name)
+        if ($pngs.Count -eq 0) { continue }
+        [void]$roundDirs.Add([pscustomobject]@{
+            Track = 'Track B/C (Cycle Playtest Proof)'
+            Name = "$($cyc.Name)/playtest-proof"
+            FullName = $proofDir
+            LastWrite = (Get-Item -LiteralPath $proofDir).LastWriteTime
             Pngs = $pngs
         })
     }

@@ -140,10 +140,9 @@ namespace Zombera.GodotSpike
             _squadPort = new TextureRect { CustomMinimumSize = new Vector2(88, 88), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered };
             top.AddChild(_squadPort); _squadStats = MakeBody(top, true);
 
-            var right = MakeCol(row, 300, "LIVE SKILLS & INSPIRATIONS");
+            var right = MakeCol(row, 316, "LIVE SKILLS & FIELD MED / GEAR");
             _squadSkills = MakeBody(right, true);
-            var acts = new HBoxContainer(); acts.AddThemeConstantOverride("separation", 6); right.AddChild(acts);
-            AddAct(acts, "BANDAGE", "health.heal"); AddAct(acts, "MELEE [SPACE]", "combat.melee");
+            BuildSquadFieldActions(right);
             return row;
         }
 
@@ -318,27 +317,6 @@ namespace Zombera.GodotSpike
             RefreshCrafting(_lastPlaytest); RefreshMissions(null, _lastPlaytest); RefreshFactions(_lastPlaytest); RefreshTrade(_lastPlaytest);
         }
 
-        private void RefreshSquad(GameSimFrame frame, PlaytestStateSnapshot pt)
-        {
-            var d = GetDraft(_selSquad);
-            if (_squadPort != null) _squadPort.Texture = LoadPort(d.PortraitFile);
-            if (_squadStats != null)
-            {
-                _sb.Clear();
-                _sb.AppendLine($"{d.Name} // {d.Role.ToUpperInvariant()}  |  Squad: {frame?.Squad?.Count ?? 1}");
-                _sb.AppendLine($"STR {d.Attributes[0]} | AGI {d.Attributes[1]} | END {d.Attributes[2]} | INT {d.Attributes[3]} | PER {d.Attributes[4]} | WIL {d.Attributes[5]}");
-                _sb.AppendLine($"Melee {d.SkillLevels[1]} | Firearms {d.SkillLevels[0]} | Defense {d.SkillLevels[2]} | Dodge {d.Attributes[1]} | Stealth {d.SkillLevels[6]} | Athletics {d.Attributes[2]}");
-                _sb.AppendLine($"Medical {d.SkillLevels[3]} | Craft {d.SkillLevels[4]} | Eng {d.SkillLevels[5]} | Scav {d.SkillLevels[7]} | Move {pt?.Health?.MoveMultiplier ?? 1f:F2}x | Manip {pt?.Health?.ManipulationMultiplier ?? 1f:F2}x");
-                _sb.AppendLine($"HP {pt?.Health?.Hp ?? 100f:F0}/{pt?.Health?.MaxHp ?? 100f:F0} | STA {pt?.Combat?.Stamina ?? 100f:F0}% | Food {pt?.Needs?.FedKcal ?? 1600f:F0} kcal | H2O {(pt?.Needs?.Hydration ?? 0.92f) * 100f:F0}%");
-                _squadStats.Text = _sb.ToString();
-            }
-            if (_squadSkills == null) return;
-            _sb.Clear();
-            for (var i = 0; i < Skills.Length && i < d.SkillLevels.Length; i++)
-                _sb.AppendLine($"{Skills[i],-11} Lv {d.SkillLevels[i]}{(d.SkillInspirations[i] == 2 ? " [BURNING 2.25x]" : d.SkillInspirations[i] == 1 ? " [MINOR 1.5x]" : "")}");
-            _squadSkills.Text = _sb.ToString();
-        }
-
         private void RefreshInventory(PlaytestStateSnapshot pt)
         {
             var inv = pt?.Inventory;
@@ -409,7 +387,6 @@ namespace Zombera.GodotSpike
         }
 
         private Texture2D LoadPort(string f) => CT.LoadArt(_repoRoot, $"Portraits/{f}");
-        private void AddAct(Control p, string txt, string act, bool pri = false) { var b = CT.MakeCompactButton(txt, pri, 11, 28); b.Pressed += () => EmitAction(act); p.AddChild(b); }
         private void MakeRail(VBoxContainer p, string[] lbls, string[] icons, Button[] dst, Action<int> onPick, int act) { for (var i = 0; i < lbls.Length; i++) { var idx = i; var ico = icons != null ? CT.LoadIcon(_repoRoot, icons[i], 1.0f) : null; var b = CT.MakeNavButton(lbls[i], i == act, ico, 12); b.ClipText = true; b.Pressed += () => onPick(idx); p.AddChild(b); dst[i] = b; } }
         private static void MakeCompactRow(HBoxContainer p, string[] lbls, Button[] dst, Action<int> onPick, int act) { for (var i = 0; i < lbls.Length; i++) { var idx = i; var b = CT.MakeCompactButton(lbls[i], i == act, 11, 26); b.Pressed += () => onPick(idx); p.AddChild(b); dst[i] = b; } }
         private static void MakeGrid(VBoxContainer p, int cols, Button[] dst, int minH, Action<int> onPick = null) { var g = new GridContainer { Columns = cols, SizeFlagsVertical = SizeFlags.ExpandFill }; g.AddThemeConstantOverride("h_separation", 4); g.AddThemeConstantOverride("v_separation", 4); p.AddChild(g); for (var i = 0; i < dst.Length; i++) { var idx = i; var b = CT.MakeCompactButton("---", false, 11, minH); b.ClipText = true; b.SizeFlagsHorizontal = SizeFlags.ExpandFill; if (onPick != null) b.Pressed += () => onPick(idx); g.AddChild(b); dst[i] = b; } }

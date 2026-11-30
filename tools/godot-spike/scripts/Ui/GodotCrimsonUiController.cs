@@ -4,6 +4,7 @@
 // edge-to-edge GodotFullBleedPanels host (F1-F8 + contextual Trade/Loot).
 
 using System;
+using System.Text;
 using Godot;
 using ZomberaOrchHub.WorldSim;
 using ZomberaOrchHub.WorldSim.Playtest;
@@ -30,6 +31,7 @@ namespace Zombera.GodotSpike
         private readonly Button[] _minHotbarBtns = new Button[5];
         private readonly Button[] _buildPieceBtns = new Button[4];
         private readonly PortraitCard[] _cards = new PortraitCard[4];
+        private readonly StringBuilder _statusSb = new(192);
 
         private CanvasLayer _layer;
         private Control _root, _flushBox, _minimalBox, _buildBox;
@@ -41,9 +43,11 @@ namespace Zombera.GodotSpike
         private StyleBoxFlat _hpGoodFill, _hpLowFill;
 
         private string _repoRoot = @"A:\Zombera", _seedId = "seed-1", _lastClock = "", _lastToast = "";
+        private string _cPhase = "", _cClockRaw = "", _cWeapon = "", _cHealthState = "", _cVehSum = "", _cRideSum = "";
         private GodotNewWorldConfig _config = new();
-        private int _activePanel = -1, _selectedSlot, _selectedBuild = 1, _activeSpeed = 1;
-        private bool _deckMinimal, _lastBuildMode;
+        private int _activePanel = -1, _selectedSlot, _selectedBuild = 1, _activeSpeed = 1, _cDay = -1;
+        private int _cHpInt = -1, _cMag = -1, _cCap = -1, _cRes = -1, _cWanted = -1;
+        private bool _deckMinimal, _lastBuildMode, _lastHpLow, _cMelee, _cInVeh, _cHorse;
 
         private sealed class PortraitCard
         {
@@ -214,7 +218,8 @@ namespace Zombera.GodotSpike
             var right = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             right.AddThemeConstantOverride("separation", 6); row.AddChild(right);
             var util = new HBoxContainer(); util.AddThemeConstantOverride("separation", 6); right.AddChild(util);
-            _toastFlush = CT.MakeLabel("Ready — F1-F8 Panels | B Build | Space Melee | F Loot", 11, CT.Muted);
+            _toastFlush = CT.MakeLabel("Ready — F1-F8 Panels | B Build | Space Melee | F Loot", 11, CT.Bone);
+            _toastFlush.ClipText = true;
             _toastFlush.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill; util.AddChild(_toastFlush);
 
             var trade = CT.MakeCompactButton("[T] TRADE", false, 11, 26); trade.Pressed += ToggleTradePanel; util.AddChild(trade);
@@ -234,7 +239,9 @@ namespace Zombera.GodotSpike
             _minFood = AddMicroBar(row, "FD", CT.HungerCol, 44f); _minWater = AddMicroBar(row, "H2O", CT.ThirstCol, 44f);
             var bar = new HBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
             bar.AddThemeConstantOverride("separation", 4); row.AddChild(bar); FillHotbar(bar, _minHotbarBtns, 30);
-            _toastMin = CT.MakeLabel("Ready", 11, CT.Muted); _toastMin.CustomMinimumSize = new Vector2(180f, 0f); row.AddChild(_toastMin);
+            _toastMin = CT.MakeLabel("Ready", 11, CT.Bone); _toastMin.ClipText = true;
+            _toastMin.CustomMinimumSize = new Vector2(210f, 0f); row.AddChild(_toastMin);
+            row.AddChild(new Control { CustomMinimumSize = new Vector2(96f, 0f), MouseFilter = Control.MouseFilterEnum.Ignore });
             return row;
         }
 
@@ -322,10 +329,17 @@ namespace Zombera.GodotSpike
 
         private void RefreshClockAndCamera(GameSimFrame frame, bool followCamera)
         {
-            var phase = (frame?.OutbreakPhase ?? "incipient").ToUpperInvariant();
-            var stage = phase == "SATURATED" ? "STAGE IV" : phase == "ESCALATING" ? "STAGE II" : "STAGE I";
-            var clock = $"{stage} · DAY {frame?.DayNumber ?? 1} · {frame?.ClockText ?? "10:30"} · {phase}";
-            if (_clockLbl != null && _lastClock != clock) { _lastClock = clock; _clockLbl.Text = clock; }
+            var rawPhase = frame?.OutbreakPhase ?? "incipient";
+            var day = frame?.DayNumber ?? 1;
+            var clockRaw = frame?.ClockText ?? "10:30";
+            if (_clockLbl != null && (day != _cDay || !string.Equals(clockRaw, _cClockRaw, StringComparison.Ordinal) || !string.Equals(rawPhase, _cPhase, StringComparison.Ordinal)))
+            {
+                _cDay = day; _cClockRaw = clockRaw; _cPhase = rawPhase;
+                var phase = rawPhase.ToUpperInvariant();
+                var stage = phase == "SATURATED" ? "STAGE IV" : phase == "ESCALATING" ? "STAGE II" : "STAGE I";
+                _lastClock = $"{stage} · DAY {day} · {clockRaw} · {phase}";
+                _clockLbl.Text = _lastClock;
+            }
             if (_camBtn != null)
             {
                 var txt = followCamera ? "[V] FOLLOW" : "[V] RTS";
@@ -335,24 +349,73 @@ namespace Zombera.GodotSpike
 
         private void RefreshVitalsAndToast(PlaytestStateSnapshot pt, string toast)
         {
-            var hp = pt?.Health != null ? Math.Clamp(pt.Health.Hp, 0f, 100f) : 100f;
+            var maxHp = pt?.Health != null && pt.Health.MaxHp > 0.01f ? pt.Health.MaxHp : 100f;
+            var hp = pt?.Health != null ? Math.Clamp((pt.Health.Hp / maxHp) * 100f, 0f, 100f) : 100f;
             var sta = pt?.Combat != null ? Math.Clamp(pt.Combat.Stamina, 0f, 100f) : 100f;
             var food = pt?.Needs != null ? Math.Clamp(pt.Needs.FedKcal / 20f, 0f, 100f) : 80f;
             var water = pt?.Needs != null ? Math.Clamp(pt.Needs.Hydration * 100f, 0f, 100f) : 92f;
-            var fill = hp < 35f ? _hpLowFill : _hpGoodFill;
+            var isLow = hp < 35f;
 
-            if (_cards[0] != null) { _cards[0].Hp.Value = hp; _cards[0].Hp.AddThemeStyleboxOverride("fill", fill); _cards[0].Sta.Value = sta; _cards[0].Food.Value = food; _cards[0].Water.Value = water; }
-            if (_minHp != null) { _minHp.Value = hp; _minHp.AddThemeStyleboxOverride("fill", fill); }
+            if (_cards[0] != null)
+            {
+                _cards[0].Hp.Value = hp; _cards[0].Sta.Value = sta; _cards[0].Food.Value = food; _cards[0].Water.Value = water;
+                if (isLow != _lastHpLow) _cards[0].Hp.AddThemeStyleboxOverride("fill", isLow ? _hpLowFill : _hpGoodFill);
+            }
+            if (_minHp != null)
+            {
+                _minHp.Value = hp;
+                if (isLow != _lastHpLow) _minHp.AddThemeStyleboxOverride("fill", isLow ? _hpLowFill : _hpGoodFill);
+            }
+            _lastHpLow = isLow;
             if (_minSta != null) _minSta.Value = sta;
             if (_minFood != null) _minFood.Value = food;
             if (_minWater != null) _minWater.Value = water;
 
-            if (!string.IsNullOrEmpty(toast) && _lastToast != toast)
+            RefreshDeckStatusLine(pt, (int)MathF.Round(hp), toast);
+        }
+
+        private void RefreshDeckStatusLine(PlaytestStateSnapshot pt, int hpInt, string toast)
+        {
+            var c = pt?.Combat; var m = pt?.WorldMeta;
+            var weapon = c?.EquippedWeaponName ?? "";
+            var melee = c?.IsMelee ?? true;
+            var mag = c?.MagRounds ?? 0; var cap = c?.MagCapacity ?? 0; var res = c?.ReserveRounds ?? 0;
+            var hState = pt?.Health?.HealthState ?? "Healthy";
+            var wanted = m?.WantedStars ?? 0;
+            var inVeh = m?.InVehicle ?? false; var horse = m?.MountedHorse ?? false;
+            var vehSum = inVeh ? (m?.VehicleSummary ?? "") : "";
+            var rideSum = !inVeh && horse ? (m?.RidingSummary ?? "") : "";
+            var toastClean = toast ?? "";
+
+            if (hpInt == _cHpInt && melee == _cMelee && mag == _cMag && cap == _cCap && res == _cRes
+                && wanted == _cWanted && inVeh == _cInVeh && horse == _cHorse
+                && string.Equals(weapon, _cWeapon, StringComparison.Ordinal)
+                && string.Equals(hState, _cHealthState, StringComparison.Ordinal)
+                && string.Equals(vehSum, _cVehSum, StringComparison.Ordinal)
+                && string.Equals(rideSum, _cRideSum, StringComparison.Ordinal)
+                && string.Equals(toastClean, _lastToast, StringComparison.Ordinal))
+                return;
+
+            _cHpInt = hpInt; _cMelee = melee; _cMag = mag; _cCap = cap; _cRes = res;
+            _cWanted = wanted; _cInVeh = inVeh; _cHorse = horse;
+            _cWeapon = weapon; _cHealthState = hState; _cVehSum = vehSum; _cRideSum = rideSum; _lastToast = toastClean;
+
+            _statusSb.Clear();
+            if (!string.IsNullOrEmpty(weapon))
             {
-                _lastToast = toast;
-                if (_toastFlush != null) _toastFlush.Text = toast;
-                if (_toastMin != null) _toastMin.Text = toast;
+                _statusSb.Append(weapon);
+                if (!melee) _statusSb.Append(' ').Append(mag).Append('/').Append(cap).Append(" (").Append(res).Append(')');
+                _statusSb.Append(" · ");
             }
+            _statusSb.Append("HP ").Append(hpInt).Append("% · ").Append(hState);
+            if (wanted > 0) _statusSb.Append(" · ★").Append(wanted);
+            if (!string.IsNullOrEmpty(vehSum)) _statusSb.Append(" · ").Append(vehSum);
+            else if (!string.IsNullOrEmpty(rideSum)) _statusSb.Append(" · ").Append(rideSum);
+            if (!string.IsNullOrEmpty(toastClean)) _statusSb.Append("  |  ").Append(toastClean);
+
+            var line = _statusSb.ToString();
+            if (_toastFlush != null) _toastFlush.Text = line;
+            if (_toastMin != null) _toastMin.Text = line;
         }
 
         private void RefreshHotbarLabels(PlaytestStateSnapshot pt)

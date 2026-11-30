@@ -11,6 +11,7 @@ param(
     [string]$OutDir = "",
     [switch]$UiSweep,
     [switch]$QaSuite,
+    [switch]$VerifyPlaytest,
     [switch]$RunCritic,
     [switch]$AutoIngestCritique,
     [int]$BenchmarkFrames = 120,
@@ -84,7 +85,7 @@ $gpuContenders = @()
 
 # 3b. EXP-005 Background GPU Workload Tagger (stremio-shell is a constant baseline load; never ask to close)
 $stremioActive = $false
-if ($UiSweep -or $QaSuite) {
+if ($UiSweep -or $QaSuite -or $VerifyPlaytest) {
     $watchList = @('stremio-shell', 'stremio', 'obs64', 'ffmpeg', 'blender', 'unity', 'vlc', 'mpv')
     $found = New-Object System.Collections.ArrayList
     foreach ($proc in @(Get-Process -ErrorAction SilentlyContinue)) {
@@ -156,6 +157,20 @@ if ($QaSuite) {
     }
 }
 
+# 5b. Optional Automated Tier-1 Live Playtest Regression Gate (EXP-007)
+$tier1ProbeMs = $null; $tier1ActionsPassed = $null
+if ($VerifyPlaytest) {
+    $verifyScript = Join-Path $PSScriptRoot 'Verify-GodotLivePlaytest.ps1'
+    if (-not (Test-Path -LiteralPath $verifyScript)) { throw "Verify script missing: $verifyScript" }
+    $proofDir = Join-Path $OutDir 'playtest-proof'
+    $vOut = & $verifyScript -ProjectDir $spike -CaptureDir $proofDir
+    $vExit = $LASTEXITCODE
+    $vJson = ($vOut | Out-String) | ConvertFrom-Json
+    if ($vExit -ne 0 -or -not $vJson.ok) { throw "Tier-1 live playtest gate FAILED: $($vOut -join ' ')" }
+    $tier1ProbeMs = [double]$vJson.probeMs
+    $tier1ActionsPassed = [int]$vJson.actionsPassed
+}
+
 # 6. Optional Codex Red-Pen Critic + Native Bounding-Box Annotator
 $criticMs = 0; $codexScore = $null
 if ($RunCritic -and $QaSuite) {
@@ -202,6 +217,8 @@ $row = [ordered]@{
     gpuContenders = @($gpuContenders)
     tier1RefCount = $tier1RefCount
     tier1LinkedFiles = $tier1LinkedFiles
+    tier1ProbeMs = $tier1ProbeMs
+    tier1ActionsPassed = $tier1ActionsPassed
     warnings = ($buildWarnings + $godotWarnings)
 }
 $jsonLine = $row | ConvertTo-Json -Compress
