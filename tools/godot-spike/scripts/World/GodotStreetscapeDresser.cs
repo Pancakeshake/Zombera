@@ -30,6 +30,7 @@ namespace Zombera.GodotSpike
         private readonly GodotKitLibrary _edge;
         private readonly GodotStreetscapeFields _fields;
         private readonly LoadedWorldSimScene _scene;
+        private readonly Vector2 _focus;
         private Rect2 _carparkRect; // commercial apron footprint; trees inside are culled. Size==0 when none.
         private readonly GodotCellStreamer _streamer;
         private readonly Dictionary<long, Cell> _cells = new();
@@ -42,7 +43,7 @@ namespace Zombera.GodotSpike
         public int LiveCells => _streamer.LiveCount;
 
         public GodotStreetscapeDresser(Node3D parent, GodotKitLibrary edgeKit, string placementsDir, string vehiclesDir,
-            GodotWorldSceneData data, LoadedWorldSimScene scene)
+            GodotWorldSceneData data, LoadedWorldSimScene scene, Vector2 focus)
         {
             _edge = edgeKit;
             _vehiclesDir = vehiclesDir;
@@ -54,6 +55,7 @@ namespace Zombera.GodotSpike
             var t1 = Time.GetTicksMsec();
             _ground = scene.Terrain;
             _scene = scene;
+            _focus = focus;
             _carparkRect = PlanCommercialCarpark();
             LoadAll(placementsDir);
             RenderCommercialCarpark();

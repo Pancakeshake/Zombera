@@ -28,7 +28,7 @@ namespace Zombera.GodotSpike
             return new[]
             {
                 new GodotQaShot("01-day-overview", t.X, t.Y, 35f, 42f, 320f, 11f, WeatherPreset.Clear, 0, "", -1),
-                new GodotQaShot("02-street-closeup", nearPos.X + 10f, nearPos.Y, 70f, 12f, 28f, 10f, WeatherPreset.Clear, 0, "", -1),
+                new GodotQaShot("02-street-closeup", street.X, street.Y, 40f, 4f, 16f, 9.5f, WeatherPreset.Clear, 0, "", -1),
                 new GodotQaShot("03-commercial-carpark", bigPos.X, bigPos.Y, 20f, 38f, 80f, 13f, WeatherPreset.Clear, 0, "", -1),
                 new GodotQaShot("04-interior-cutaway", nearPos.X, nearPos.Y, 45f, 62f, 24f, 12f, WeatherPreset.Clear, 0, "interior", near),
                 new GodotQaShot("05-combat-action", street.X, street.Y, 118f, 24f, 13f, 15f, WeatherPreset.Overcast, 24, "combat", -1),
@@ -65,7 +65,7 @@ namespace Zombera.GodotSpike
         }
 
         // Commercial-tagged use wins; untagged seeds fall back to the largest footprint near the centre.
-        private static int FindCommercial(List<WorldSimBuildingMeta> buildings, Vector2 c, float radius)
+        public static int FindCommercial(List<WorldSimBuildingMeta> buildings, Vector2 c, float radius)
         {
             if (buildings == null) return -1;
             var best = -1;

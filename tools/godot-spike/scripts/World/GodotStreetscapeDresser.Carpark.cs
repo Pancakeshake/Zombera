@@ -140,23 +140,13 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // Mirrors GodotQaShotPlan.FindCommercial: biggest footprint, commercial-tagged use wins.
+        // Same building the 03 carpark shot frames: GodotQaShotPlan.FindCommercial, bounded to 450m of the city focus.
         private WorldSimBuildingMeta FindCommercialBuilding()
         {
             var buildings = _scene?.Buildings;
             if (buildings == null || buildings.Count == 0) return null;
-            WorldSimBuildingMeta best = null;
-            float bestScore = 0f;
-            foreach (var b in buildings)
-            {
-                var use = b.Use ?? "";
-                var commercial = use.Contains("commerc", StringComparison.OrdinalIgnoreCase)
-                              || use.Contains("retail", StringComparison.OrdinalIgnoreCase)
-                              || use.Contains("shop", StringComparison.OrdinalIgnoreCase);
-                var score = b.Width * b.Depth * (commercial ? 100f : 1f);
-                if (score > bestScore) { bestScore = score; best = b; }
-            }
-            return best;
+            int i = GodotQaShotPlan.FindCommercial(buildings, _focus, 450f);
+            return i < 0 ? null : buildings[i];
         }
     }
 }

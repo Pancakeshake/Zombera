@@ -32,8 +32,8 @@ namespace Zombera.GodotSpike
             var t = _phaseFrame - half;
             if (t == 0)
             {
-                world.TriggerVfxEvent("fire", Ground(shot, 5f, -4f), 1.2f);
-                world.TriggerVfxEvent("explosion", Ground(shot, -6f, 3f), 1f);
+                // Compact grounded metal-clash spark; the old fire+explosion put giant smoke/light discs over the combatants.
+                world.TriggerVfxEvent("hit_spark", Ground(shot, 0f, 0f) + new Vector3(0f, 1.0f, 0f), 0.22f);
             }
             if (t % VfxEveryFrames != 0) return;
             var a = (t / VfxEveryFrames) % 7 - 3;

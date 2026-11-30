@@ -7,7 +7,8 @@ param(
     [int]$Round = 0,
     [string]$Model = 'gpt-6.2-astra',
     [ValidateSet('low', 'medium', 'high')][string]$Effort = 'high',
-    [int]$Gate = 1
+    [int]$Gate = 1,
+    [string]$RoundDir = ''
 )
 $ErrorActionPreference = 'Stop'
 $factory = 'A:\Zombera\artifacts\godot-factory\claude'
@@ -17,7 +18,7 @@ if ($Round -le 0) {
     $Round = Get-ChildItem -LiteralPath $factory -Directory -Filter 'round-*' |
         ForEach-Object { [int]($_.Name -replace '^round-', '') } | Sort-Object -Descending | Select-Object -First 1
 }
-$roundDir = Join-Path $factory ('round-{0:D2}' -f $Round)
+$roundDir = if ($RoundDir) { $RoundDir } else { Join-Path $factory ('round-{0:D2}' -f $Round) }
 $images = @(Get-ChildItem -LiteralPath $roundDir -Filter '*.png' -File | Sort-Object Name)
 if ($images.Count -eq 0) { throw "No PNGs in $roundDir" }
 

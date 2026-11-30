@@ -132,19 +132,30 @@ namespace Zombera.GodotSpike
         private static ImageTexture BuildShoreTexture(GodotWorldSceneData d)
         {
             if (!d.HasWater) return ImageTexture.CreateFromImage(Image.CreateEmpty(1, 1, false, Image.Format.R8));
-            var bytes = new byte[d.GridW * d.GridH];
-            for (var gz = 0; gz < d.GridH; gz++)
-            for (var gx = 0; gx < d.GridW; gx++)
+            int w = d.GridW, h = d.GridH;
+            var f = new float[w * h];
+            for (var i = 0; i < f.Length; i++) f[i] = d.WaterMask[i] != 0 ? 1f : 0f;
+            var tmp = new float[w * h];
+            for (var pass = 0; pass < 6; pass++)
             {
-                if (d.WaterMask[gz * d.GridW + gx] == 0) continue;
-                for (var dz = -1; dz <= 1; dz++)
-                for (var dx = -1; dx <= 1; dx++)
+                for (var z = 0; z < h; z++)
+                for (var x = 0; x < w; x++)
                 {
-                    int nx = gx + dx, nz = gz + dz;
-                    if (nx >= 0 && nz >= 0 && nx < d.GridW && nz < d.GridH) bytes[nz * d.GridW + nx] = 255;
+                    float sum = 0f; int n = 0;
+                    for (var dz = -1; dz <= 1; dz++)
+                    for (var dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = x + dx, nz = z + dz;
+                        if (nx < 0 || nz < 0 || nx >= w || nz >= h) continue;
+                        sum += f[nz * w + nx]; n++;
+                    }
+                    tmp[z * w + x] = sum / n;
                 }
+                (f, tmp) = (tmp, f);
             }
-            return ImageTexture.CreateFromImage(Image.CreateFromData(d.GridW, d.GridH, false, Image.Format.R8, bytes));
+            var bytes = new byte[w * h];
+            for (var i = 0; i < bytes.Length; i++) bytes[i] = (byte)Math.Clamp((int)(f[i] * 255f), 0, 255);
+            return ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.R8, bytes));
         }
     }
 }

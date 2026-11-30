@@ -68,6 +68,10 @@ namespace Zombera.GodotSpike
         {
             if (string.IsNullOrWhiteSpace(options.ShotsDir) && options.BenchmarkFrames <= 0) return;
             _host = host;
+            // Force true borderless 2560x1440 so the capture viewport isn't shrunk by window decorations (gate-3-r2 captured 2560x1061).
+            DisplayServer.WindowSetFlag(DisplayServer.WindowFlags.Borderless, true);
+            DisplayServer.WindowSetPosition(Vector2I.Zero);
+            DisplayServer.WindowSetSize(new Vector2I(2560, 1440));
             _outDir = string.IsNullOrWhiteSpace(options.ShotsDir)
                 ? ProjectSettings.GlobalizePath("user://qa")
                 : options.ShotsDir;

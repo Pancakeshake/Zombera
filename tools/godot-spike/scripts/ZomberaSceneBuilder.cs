@@ -46,7 +46,7 @@ namespace Zombera.GodotSpike
             if (File.Exists(paths.EdgeKitIndexPath) && data.Buildings.Length > 0)
             {
                 var placements = Path.Combine(Path.GetDirectoryName(paths.SceneJsonPath) ?? "", "placements");
-                _street = new GodotStreetscapeDresser(parent, new GodotKitLibrary(paths.EdgeKitIndexPath), placements, paths.VehiclesDir, data, scene);
+                _street = new GodotStreetscapeDresser(parent, new GodotKitLibrary(paths.EdgeKitIndexPath), placements, paths.VehiclesDir, data, scene, focus);
                 _street.Update(focus, buildAll: true);
                 _director?.SetLampSources(_street.LampHeads.ToArray());
             }
@@ -128,7 +128,8 @@ namespace Zombera.GodotSpike
             _roadMat.Metallic = Mathf.Lerp(0.02f, 0.14f, wetness);
         }
 
-        public MeshInstance3D BuildRoadNetworkMesh(Node3D parent, LoadedWorldSimScene scene, Vector2 focus, float radius = 560f)
+        // 2200f = RoadMeshStreamBuilder radius clamp ceiling: covers the whole town so the dense cluster (QA shot target) gets paved streets, not grass.
+        public MeshInstance3D BuildRoadNetworkMesh(Node3D parent, LoadedWorldSimScene scene, Vector2 focus, float radius = 2200f)
         {
             var bin = RoadMeshStreamBuilder.BuildBinary(scene, focus.X, focus.Y, radius, out var tris, out var juncs, out _);
             RoadTriangleCount = tris;
