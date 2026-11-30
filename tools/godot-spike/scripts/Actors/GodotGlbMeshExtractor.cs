@@ -9,7 +9,7 @@ using Godot;
 
 namespace Zombera.GodotSpike
 {
-    public static class GodotGlbMeshExtractor
+    public static partial class GodotGlbMeshExtractor
     {
         private const int MaxMergedSurfaces = 4;
 
@@ -116,6 +116,8 @@ namespace Zombera.GodotSpike
 
         public static AnimationLibrary ExtractAnimationClips(string glbPath, string targetSkeletonPath = "", Skeleton3D validSkeleton = null)
         {
+            if (TryLoadCachedAnimLibrary(glbPath, targetSkeletonPath, validSkeleton != null, out var cachedLib, out var cachePath))
+                return cachedLib;
             var root = LoadScene(glbPath);
             if (root == null) return null;
             try
@@ -134,7 +136,8 @@ namespace Zombera.GodotSpike
                     if (ShouldLoopClip(names[i])) clone.LoopMode = Animation.LoopModeEnum.Linear;
                     lib.AddAnimation(names[i], clone); added++;
                 }
-                return added > 0 ? lib : null;
+                if (added > 0) { SaveCachedResource(lib, cachePath); return lib; }
+                return null;
             }
             finally { root.Free(); }
         }
@@ -154,10 +157,17 @@ namespace Zombera.GodotSpike
 
         private static ArrayMesh ExtractMeshFromFile(string glbPath, int armMode, out float bottomY, out Vector3 boundsSize, out StandardMaterial3D primaryMat)
         {
+            if (TryLoadCachedMesh(glbPath, armMode, out var cachedMesh, out bottomY, out boundsSize, out primaryMat, out var cachePath))
+                return cachedMesh;
             bottomY = 0f; boundsSize = Vector3.One; primaryMat = null;
             var root = LoadScene(glbPath);
             if (root == null) return null;
-            try { return ExtractStaticHumanoidMeshFromScene(root, armMode, out bottomY, out boundsSize, out primaryMat); }
+            try
+            {
+                var mesh = ExtractStaticHumanoidMeshFromScene(root, armMode, out bottomY, out boundsSize, out primaryMat);
+                if (mesh != null && !string.IsNullOrEmpty(cachePath)) { MemMeshCache[cachePath] = mesh; SaveCachedResource(mesh, cachePath); }
+                return mesh;
+            }
             finally { root.Free(); }
         }
 

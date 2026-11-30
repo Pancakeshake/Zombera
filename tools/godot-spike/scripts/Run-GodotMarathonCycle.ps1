@@ -67,10 +67,16 @@ if (Test-Path -LiteralPath $guardScript) {
     if ($oversized.Count -gt 0) { throw "Static <${MaxFileLines}L lint FAILED: $($oversized -join ', ')" }
 }
 
-# 2. dotnet build (timed, 0 warnings enforced)
+# 2. dotnet build (EXP-025: try --no-restore first for ~2-4s builds; auto-fallback to restore if needed)
+$csprojPath = Join-Path $spike 'ZomberaGodotSpike.csproj'
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
-$buildOut = & dotnet build (Join-Path $spike 'ZomberaGodotSpike.csproj') -c Debug --verbosity minimal 2>&1
+$buildOut = & dotnet build $csprojPath -c Debug --no-restore --verbosity minimal 2>&1
 $buildExit = $LASTEXITCODE
+if ($buildExit -ne 0 -and (($buildOut -join "`n") -match 'NETSDK1004|project\.assets\.json|NuGet|restore')) {
+    Write-Host "[BUILD_FALLBACK] --no-restore needs restore; running full dotnet build..."
+    $buildOut = & dotnet build $csprojPath -c Debug --verbosity minimal 2>&1
+    $buildExit = $LASTEXITCODE
+}
 $sw.Stop(); $buildMs = [int]$sw.ElapsedMilliseconds
 $buildOut | Out-File (Join-Path $OutDir 'build.log') -Encoding utf8
 if ($buildExit -ne 0) { throw "dotnet build failed (see $OutDir\build.log)" }
@@ -213,7 +219,7 @@ if ($QaSuite) {
 }
 
 # 5b + 6. Post-QA Playtest Gate & Codex Red-Pen Critic (EXP-019: overlap concurrently when both enabled!)
-$tier1ProbeMs = $null; $tier1ActionsPassed = $null; $verifyPlaytestMs = $null
+$tier1ProbeMs = $null; $tier1ActionsPassed = $null; $tier1ActionsTotal = $null; $verifyPlaytestMs = $null
 $criticMs = 0; $annotateMs = 0; $codexScore = $null; $overlappedPostQaMs = $null
 $verifyScript = Join-Path $PSScriptRoot 'Verify-GodotLivePlaytest.ps1'
 $parallelCritic = Join-Path $PSScriptRoot 'Run-CodexGodotCriticParallel.ps1'
@@ -298,6 +304,7 @@ if ($VerifyPlaytest -and $wantCritic) {
         }
         $tier1ProbeMs = [double]$vJson.probeMs
         $tier1ActionsPassed = [int]$vJson.actionsPassed
+        if ($null -ne $vJson.actionsTotal) { $tier1ActionsTotal = [int]$vJson.actionsTotal }
         if ($null -ne $vJson.lockWaitMs) { $gpuLockWaitMs += [int]$vJson.lockWaitMs }
         $verifyPlaytestMs = if ($null -ne $vJson.execMs -and [int]$vJson.execMs -gt 0) { [int]$vJson.execMs } elseif ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $playJob.ElapsedMs }
     } finally {
@@ -322,6 +329,7 @@ if ($VerifyPlaytest -and $wantCritic) {
         if ($vExit -ne 0 -or -not $vJson.ok) { throw "Tier-1 live playtest gate FAILED: $($vOut -join ' ')" }
         $tier1ProbeMs = [double]$vJson.probeMs
         $tier1ActionsPassed = [int]$vJson.actionsPassed
+        if ($null -ne $vJson.actionsTotal) { $tier1ActionsTotal = [int]$vJson.actionsTotal }
         if ($null -ne $vJson.lockWaitMs) { $gpuLockWaitMs += [int]$vJson.lockWaitMs }
         $verifyPlaytestMs = if ($null -ne $vJson.execMs -and [int]$vJson.execMs -gt 0) { [int]$vJson.execMs } elseif ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $null }
     }
@@ -347,7 +355,20 @@ if ($VerifyPlaytest -and $wantCritic) {
     }
 }
 
-# 7. Append structured telemetry row to workflow-metrics.jsonl
+# 7. Parse [BOOT_PROFILE] if emitted in smoke.log or qaOut\godot.log, then append row to workflow-metrics.jsonl
+$bootProfile = $null
+foreach ($bpLog in @((Join-Path $qaOut 'godot.log'), (Join-Path $OutDir 'smoke.log'))) {
+    if ($null -ne $bootProfile -or -not (Test-Path -LiteralPath $bpLog)) { continue }
+    $bpLine = [System.IO.File]::ReadLines($bpLog) | Where-Object { $_ -match '\[BOOT_PROFILE\]' } | Select-Object -Last 1
+    if ($bpLine) {
+        $bp = [ordered]@{}
+        foreach ($m in [regex]::Matches($bpLine, '([A-Za-z0-9_]+)=([^\s]+)')) {
+            $k = $m.Groups[1].Value; $v = $m.Groups[2].Value; $num = 0L
+            $bp[$k] = if ([long]::TryParse($v, [ref]$num)) { $num } else { $v }
+        }
+        if ($bp.Count -gt 0) { $bootProfile = $bp }
+    }
+}
 $row = [ordered]@{
     tsUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     tag = $Tag
@@ -379,9 +400,11 @@ $row = [ordered]@{
     tier1LinkedFiles = $tier1LinkedFiles
     tier1ProbeMs = $tier1ProbeMs
     tier1ActionsPassed = $tier1ActionsPassed
+    tier1ActionsTotal = $tier1ActionsTotal
+    bootProfile = $bootProfile
     warnings = ($buildWarnings + $godotWarnings)
 }
-$jsonLine = $row | ConvertTo-Json -Compress
+$jsonLine = $row | ConvertTo-Json -Depth 4 -Compress
 Add-Content -Path $metricsFile -Value $jsonLine -Encoding utf8
 
 # 8. Auto-refresh visual progress gallery (ROUND_LOG.md) + live bottleneck status

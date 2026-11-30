@@ -321,6 +321,7 @@ namespace Zombera.GodotSpike
             _menuLayer.Visible = inMenu;
             _mainMenu.Visible = next == GodotGameScreen.MainMenu;
             _scenarioView.Visible = next == GodotGameScreen.NewWorldScenario;
+            if (next == GodotGameScreen.NewWorldSeed) _seedView.EnsureMapLoaded();
             _seedView.Visible = next == GodotGameScreen.NewWorldSeed;
             if (next == GodotGameScreen.CharacterCreator) _creatorView.EnsurePreviewLoaded();
             _creatorView.Visible = next == GodotGameScreen.CharacterCreator;

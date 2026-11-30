@@ -54,6 +54,7 @@ namespace Zombera.GodotSpike
         private string _repoRoot = @"A:\Zombera", _seedId = "seed-1", _pinInfo = "Westbridge Suburbs";
         private GodotNewWorldConfig _config = new();
         private PlaytestStateSnapshot _lastPlaytest;
+        private bool _stateInitialized;
         private int _activeIndex = -1, _selSquad, _selItem, _selRecipe, _selCraftCat, _selMission, _selFaction;
         private int _selForm = 2, _spacing = 1, _facing = 1, _doctrine = 1;
         private Label _hdrTitle, _squadStats, _squadSkills, _invInsp, _craftDet, _mapIntel, _missionLbl, _factionLbl, _tradeCash;
@@ -77,13 +78,14 @@ namespace Zombera.GodotSpike
             _repoRoot = string.IsNullOrWhiteSpace(repoRoot) ? @"A:\Zombera" : repoRoot;
             _seedId = string.IsNullOrWhiteSpace(seedId) ? "seed-1" : seedId;
             _config = config ?? new GodotNewWorldConfig();
-            if (_hdrTitle == null)
+            if (!_stateInitialized)
             {
+                _stateInitialized = true;
                 for (var r = 0; r < 4; r++) for (var c = 0; c < 10; c++) _jobPri[r, c] = ((r + c) % 4) + 1;
                 for (var h = 0; h < 24; h++) _shifts[h] = h < 6 ? 3 : h < 18 ? 1 : h < 21 ? 2 : 0;
-                BuildShell();
             }
-            else _seedMap?.LoadSeed(_repoRoot, _seedId);
+            if (_hdrTitle == null) return;
+            _seedMap?.LoadSeed(_repoRoot, _seedId);
             SyncSiteIndex();
             RefreshStaticSelections();
         }
@@ -93,10 +95,16 @@ namespace Zombera.GodotSpike
 
         public void ShowPanel(int panelIndex)
         {
-            if (_hdrTitle == null) BuildShell();
+            if (_hdrTitle == null && panelIndex >= 0 && panelIndex < _views.Length)
+            {
+                BuildShell();
+                if (_outbreakBridge != null) _outbreakOverlay?.Bind(_seedMap, _outbreakBridge);
+                SyncSiteIndex();
+                SyncTacticalControlsFromState();
+            }
             _activeIndex = panelIndex >= 0 && panelIndex < _views.Length ? panelIndex : -1;
             Visible = _activeIndex >= 0;
-            if (!Visible) return;
+            if (!Visible || _hdrTitle == null) return;
             _hdrTitle.Text = PanelTitles[_activeIndex];
             for (var i = 0; i < _views.Length; i++) if (_views[i] != null) _views[i].Visible = i == _activeIndex;
             RefreshStaticSelections();

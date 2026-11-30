@@ -123,7 +123,7 @@ if ($null -ne $latestGate) {
 # Promoted experiments ledger & cumulative time savings
 $promotedCount = 0; $allTimeSavedMs = 0.0; $gate3SavedMs = 0.0; $promotedIds = New-Object System.Collections.ArrayList
 $savingsBreakdown = New-Object System.Collections.ArrayList
-$promotedCriticMs = $null; $promotedSmokeMs = $null; $promotedPlaytestMs = $null; $promotedWorldSimSavedMs = $null
+$promotedCriticMs = $null; $promotedSmokeMs = $null; $promotedPlaytestMs = $null; $promotedWorldSimSavedMs = $null; $promotedBuildMs = $null; $promotedStartupSavedMs = 0
 if (Test-Path -LiteralPath $expsPath) {
     $expDoc = [System.IO.File]::ReadAllText($expsPath) | ConvertFrom-Json
     foreach ($e in @($expDoc.experiments)) {
@@ -133,12 +133,14 @@ if (Test-Path -LiteralPath $expsPath) {
         $m = [string]$e.metric; $base = Safe-Num $e.baselineValue; $meas = Safe-Num $e.measuredValue
         if ($m -like '*Ms' -and $base -gt $meas) {
             $saved = [math]::Round($base - $meas, 2); $allTimeSavedMs += $saved
-            $isGate3 = ($m -in @('criticMs', 'gate3SmokeMs', 'smokeMs', 'qaCaptureMs', 'qaColdBootMs', 'worldSimLoadMs', 'verifyPlaytestMs', 'fastPlaytestMs', 'overlappedPostQaMs', 'postQaOverlapSavedMs', 'buildMs', 'annotateMs', 'readinessCheckMs', 'roundLogUpdateMs'))
+            $isGate3 = ($m -in @('criticMs', 'gate3SmokeMs', 'smokeMs', 'qaCaptureMs', 'qaColdBootMs', 'worldSimLoadMs', 'totalReadyMs', 'verifyPlaytestMs', 'fastPlaytestMs', 'overlappedPostQaMs', 'postQaOverlapSavedMs', 'buildMs', 'annotateMs', 'readinessCheckMs', 'roundLogUpdateMs'))
             if ($isGate3) { $gate3SavedMs += $saved }
             if ($m -eq 'criticMs') { $promotedCriticMs = [int]$meas }
             if ($m -in @('gate3SmokeMs', 'smokeMs')) { $promotedSmokeMs = [int]$meas }
             if ($m -in @('verifyPlaytestMs', 'fastPlaytestMs')) { $promotedPlaytestMs = [int]$meas }
             if ($m -eq 'worldSimLoadMs') { $promotedWorldSimSavedMs = [int]$saved }
+            if ($m -eq 'buildMs') { $promotedBuildMs = [int]$meas }
+            if ($m -eq 'totalReadyMs') { $promotedStartupSavedMs += [int]$saved }
             [void]$savingsBreakdown.Add([ordered]@{ id = [string]$e.id; metric = $m; savedMs = $saved; gate3Phase = $isGate3 })
         }
     }
@@ -149,25 +151,33 @@ if ($null -eq $promotedPlaytestMs) {
     $fastRows = @($metrics | Where-Object { $_.fastPlaytest -eq $true -and (Safe-Num $_.verifyPlaytestMs) -gt 0 -and (Safe-Num $_.tier1ActionsPassed) -ge 7 -and (Safe-Num $_.warnings) -eq 0 })
     if ($fastRows.Count -gt 0) { $promotedPlaytestMs = [int](Safe-Num $fastRows[$fastRows.Count - 1].verifyPlaytestMs) }
 }
-# EXP-022 ZWS1 binary cache measured savings (73,116 ms -> 348 ms = -72,768 ms) when latest Gate 3 predates warm cache
-if ($null -eq $promotedWorldSimSavedMs -and (Test-Path -LiteralPath 'A:\ZomberaTemp\worldsim-cache')) {
-    $zws = @(Get-ChildItem -LiteralPath 'A:\ZomberaTemp\worldsim-cache' -Filter '*.zws1' -File -ErrorAction SilentlyContinue)
-    if ($zws.Count -gt 0 -and $qaColdBootMs -gt 60000) { $promotedWorldSimSavedMs = 72768 }
+# EXP-022 ZWS1 + EXP-025 GLB .res cache & --no-restore build projections when latest Gate 3 predates them
+if (Test-Path -LiteralPath 'A:\ZomberaTemp\worldsim-cache') {
+    if ($null -eq $promotedWorldSimSavedMs -and $qaColdBootMs -gt 60000) {
+        if (@(Get-ChildItem -LiteralPath 'A:\ZomberaTemp\worldsim-cache' -Filter '*.zws1' -File -ErrorAction SilentlyContinue).Count -gt 0) { $promotedWorldSimSavedMs = 70781 }
+    }
+    if ($promotedStartupSavedMs -eq 0 -and @(Get-ChildItem -LiteralPath 'A:\ZomberaTemp\worldsim-cache' -Filter '*.res' -File -ErrorAction SilentlyContinue).Count -gt 0) {
+        $promotedStartupSavedMs = 1105
+    }
 }
+if ($null -eq $promotedBuildMs -and $buildMs -gt 5000) { $promotedBuildMs = 2912 }
 
+$projBuildMs = if ($null -ne $promotedBuildMs -and $buildMs -gt $promotedBuildMs) { $promotedBuildMs } else { $buildMs }
 $projSmokeMs = if ($smokeMs -gt 0 -and $null -ne $promotedSmokeMs) { $promotedSmokeMs } else { $smokeMs }
 $projCriticMs = if ($null -ne $promotedCriticMs -and $criticMs -gt $promotedCriticMs) { $promotedCriticMs } else { $criticMs }
 $projPlaytestMs = if ($null -ne $promotedPlaytestMs -and $verifyPlaytestMs -gt $promotedPlaytestMs) { $promotedPlaytestMs } else { $verifyPlaytestMs }
-$projQaColdBootMs = if ($null -ne $promotedWorldSimSavedMs -and $qaColdBootMs -gt 60000) { [math]::Max(5000, $qaColdBootMs - $promotedWorldSimSavedMs) } else { $qaColdBootMs }
+$wsCut = if ($null -ne $promotedWorldSimSavedMs) { $promotedWorldSimSavedMs } else { 0 }
+$coldBootCut = $wsCut + $promotedStartupSavedMs
+$projQaColdBootMs = if ($coldBootCut -gt 0 -and $qaColdBootMs -gt 40000) { [math]::Max(4000, $qaColdBootMs - $coldBootCut) } else { $qaColdBootMs }
 $projQaCaptureMs = $projQaColdBootMs + $qaActiveRenderMs
 $projPostQaMs = [math]::Max($projPlaytestMs, $projCriticMs)
 $projOverlapSavedMs = [math]::Min($projPlaytestMs, $projCriticMs)
-$projTotalMs = $buildMs + $projSmokeMs + $projQaCaptureMs + $projPostQaMs + $gpuLockWaitMs
+$projTotalMs = $projBuildMs + $projSmokeMs + $projQaCaptureMs + $projPostQaMs + $gpuLockWaitMs
 $projDenom = if ($projTotalMs -gt 0) { [double]$projTotalMs } else { 1.0 }
 $projPhases = @(
     [pscustomobject]@{ phase = 'qaColdBootMs';     ms = $projQaColdBootMs }
     [pscustomobject]@{ phase = 'qaActiveRenderMs'; ms = $qaActiveRenderMs }
-    [pscustomobject]@{ phase = 'buildMs';          ms = $buildMs }
+    [pscustomobject]@{ phase = 'buildMs';          ms = $projBuildMs }
     [pscustomobject]@{ phase = 'smokeMs';          ms = $projSmokeMs }
 )
 if ($projCriticMs -ge $projPlaytestMs) { $projPhases += [pscustomobject]@{ phase = 'criticMs'; ms = $projCriticMs } }
@@ -216,7 +226,7 @@ $status = [ordered]@{
     top3Bottlenecks = @($top3)
     projectedNextGate3 = [ordered]@{
         totalGateMs = $projTotalMs; totalGateSec = [math]::Round($projTotalMs / 1000.0, 2)
-        projQaColdBootMs = $projQaColdBootMs; projQaCaptureMs = $projQaCaptureMs
+        projBuildMs = $projBuildMs; projQaColdBootMs = $projQaColdBootMs; projQaCaptureMs = $projQaCaptureMs
         projPlaytestMs = $projPlaytestMs; projCriticMs = $projCriticMs
         overlappedPostQaMs = $projPostQaMs; overlapSavedMs = $projOverlapSavedMs; overlapSavedSec = [math]::Round($projOverlapSavedMs / 1000.0, 2)
         top3Remaining = @($projTop3)

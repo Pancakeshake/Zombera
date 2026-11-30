@@ -64,6 +64,7 @@ namespace Zombera.GodotSpike
 
         private void SyncTacticalControlsFromState()
         {
+            if (_hdrTitle == null) return;
             SetActive(_formBtns, _selForm); SetActive(_spacingBtns, _spacing);
             SetActive(_facingBtns, _facing); SetActive(_doctrineBtns, _doctrine);
             SyncSandtable();

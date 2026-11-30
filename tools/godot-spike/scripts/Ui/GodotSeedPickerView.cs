@@ -30,6 +30,7 @@ namespace Zombera.GodotSpike
         private GodotSeedMapControl _map;
         private GridContainer _sitesGrid;
         private Label _spawnReadout, _countsPill;
+        private bool _mapLoaded;
 
         public void Initialize(string repoRoot, GodotNewWorldConfig config)
         {
@@ -55,7 +56,14 @@ namespace Zombera.GodotSpike
             SelectDensity(Math.Max(0, Array.IndexOf(DensityModes, _config.InfectedDensity)));
             SelectScarcity(Math.Max(0, Array.IndexOf(ScarcityModes, _config.LootScarcity)));
             SelectMapStyle(0);
-            SelectSeed(string.IsNullOrWhiteSpace(_config.SeedId) ? PresetSeeds[0] : _config.SeedId);
+            if (string.IsNullOrWhiteSpace(_config.SeedId)) _config.SeedId = PresetSeeds[0];
+        }
+
+        public void EnsureMapLoaded()
+        {
+            if (_mapLoaded) return;
+            _mapLoaded = true;
+            SelectSeed(string.IsNullOrWhiteSpace(_config?.SeedId) ? PresetSeeds[0] : _config.SeedId);
         }
 
         private static Control BuildStepperBar()
