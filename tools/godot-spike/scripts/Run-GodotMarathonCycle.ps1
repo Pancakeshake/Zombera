@@ -178,17 +178,29 @@ if ($VerifyPlaytest) {
     $tier1ActionsPassed = [int]$vJson.actionsPassed
 }
 
-# 6. Optional Codex Red-Pen Critic + Native Bounding-Box Annotator
+# 6. Optional Codex Red-Pen Critic (EXP-014 4-worker parallel first, serial fallback) + Annotator
 $criticMs = 0; $codexScore = $null
 if ($RunCritic -and $QaSuite) {
-    $criticScript = Join-Path $PSScriptRoot 'Run-CodexGodotCritic.ps1'
+    $parallelCritic = Join-Path $PSScriptRoot 'Run-CodexGodotCriticParallel.ps1'
+    $serialCritic = Join-Path $PSScriptRoot 'Run-CodexGodotCritic.ps1'
     $annotateScript = Join-Path $PSScriptRoot 'Annotate-GodotCritique.ps1'
-    if (Test-Path $criticScript) {
+    $critiquePath = Join-Path $qaOut 'critique.json'
+    $criticRan = $false
+    if (Test-Path -LiteralPath $parallelCritic) {
         $sw.Restart()
-        & $criticScript -RoundDir $qaOut -Gate $Gate | Out-Null
+        try {
+            & $parallelCritic -RoundDir $qaOut -Gate $Gate | Out-Null
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $critiquePath)) { $criticRan = $true }
+        } catch {
+            Write-Host "[CRITIC_FALLBACK] Parallel critic failed ($($_.Exception.Message)); falling back to serial..."
+        }
         $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
     }
-    $critiquePath = Join-Path $qaOut 'critique.json'
+    if (-not $criticRan -and (Test-Path -LiteralPath $serialCritic)) {
+        $sw.Restart()
+        & $serialCritic -RoundDir $qaOut -Gate $Gate | Out-Null
+        $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
+    }
     if ((Test-Path $critiquePath) -and (Test-Path $annotateScript)) {
         & $annotateScript -RoundDir $qaOut | Out-Null
         $codexScore = (Get-Content $critiquePath -Raw | ConvertFrom-Json).overallScore
