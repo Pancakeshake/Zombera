@@ -182,7 +182,7 @@ $topPct = if ($projTop3.Count -gt 0) { [double]$projTop3[0].pctShare } elseif ($
 $recMap = @{
     qaColdBootMs     = 'EXP-022: Binary-cache WorldSimSceneLoader.Load() graded terrain + 17-file RoadNetworkConditioner.Condition() output by (scene.json+terrain.bin mtime/size + version) — measured 74.89s of 93.19s cold boot (80.4%)! Cuts qaColdBootMs 93.2s->~18s (-74s/round, Gate 3 -> ~1.8 min!). Then EXP-023: fix 5x/vertex H() + FindNearestRoad in GodotTerrainAndWaterBuilder/GodotLotGrader.'
     verifyPlaytestMs = 'EXP-020: Enable -FastPlaytest (--fast-playtest) to keep playtest <=10s hidden inside overlapped parallel critic.'
-    qaActiveRenderMs = 'EXP-023: Fix 5x/vertex H() + per-vertex FindNearestRoad() in GodotTerrainAndWaterBuilder + GodotLotGrader (eliminates 37.4s shot 01/03/04 teleport stalls & remaining ~15s cold terrain build -> Gate 3 ~70s / 1.2 min!).'
+    qaActiveRenderMs = 'EXP-024 (Track A): Fix 5x/vertex H() + per-vertex FindNearestRoad() in GodotTerrainAndWaterBuilder + GodotLotGrader (eliminates 37.4s shot 01/03/04 teleport stalls & remaining ~15s cold terrain build -> Gate 3 ~70s / 1.2 min!).'
     criticMs         = 'Optimize parallel Codex critic worker balance or diff-only shot re-critique.'
     buildMs          = 'Incremental dotnet build / split hot UI & world assemblies.'
 }

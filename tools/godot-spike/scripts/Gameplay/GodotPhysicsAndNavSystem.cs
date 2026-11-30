@@ -229,7 +229,7 @@ namespace Zombera.GodotSpike
 
         private static NavigationMesh CreateNavMeshConfig() => new()
         {
-            CellSize = 0.25f, CellHeight = 0.25f,
+            CellSize = 0.50f, CellHeight = 0.25f,
             AgentRadius = 0.50f, AgentHeight = 1.75f,
             AgentMaxClimb = 0.50f, AgentMaxSlope = 42.0f,
             GeometryParsedGeometryType = NavigationMesh.ParsedGeometryType.StaticColliders
@@ -241,7 +241,10 @@ namespace Zombera.GodotSpike
             _stagingNavMesh = CreateNavMeshConfig();
             _navRegion = new NavigationRegion3D { Name = "StreamingCityNavRegion", NavigationMesh = _navMesh };
             _root.AddChild(_navRegion);
-            BakeLocalNavigationMeshSync(scene, focusXZ);
+            var opts = GodotRuntimeOptions.Parse(OS.GetCmdlineUserArgs());
+            if (opts.FastPlaytest) return;
+            if (opts.SmokeTest) BakeLocalNavigationMeshSync(scene, focusXZ);
+            else BeginAsyncNavigationBake(scene, focusXZ);
         }
 
         private void BakeLocalNavigationMeshSync(LoadedWorldSimScene scene, Vector2 focusXZ)

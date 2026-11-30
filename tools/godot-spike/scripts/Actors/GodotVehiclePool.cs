@@ -58,7 +58,9 @@ namespace Zombera.GodotSpike
             if (_glbPathByKind.Count == 0 && !string.IsNullOrEmpty(paths?.VehicleGlbPath) && File.Exists(paths.VehicleGlbPath))
                 _glbPathByKind[Path.GetFileNameWithoutExtension(paths.VehicleGlbPath)] = paths.VehicleGlbPath;
 
-            for (var i = 0; i < CommonArchetypes.Length; i++)
+            var opts = GodotRuntimeOptions.Parse(OS.GetCmdlineUserArgs());
+            var preloadCount = opts.FastPlaytest ? 1 : CommonArchetypes.Length;
+            for (var i = 0; i < preloadCount; i++)
                 EnsurePoolLoaded(CommonArchetypes[i]);
 
             if (_pools.Count == 0)

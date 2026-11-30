@@ -34,7 +34,7 @@ namespace Zombera.GodotSpike
         private ZomberaAssetPaths _paths;
         private GodotNewWorldConfig _config;
         private int _selectedMember;
-        private bool _suppressSignals, _loadedIsFemale, _draggingOrbit;
+        private bool _suppressSignals, _loadedIsFemale, _draggingOrbit, _previewLoaded;
         private float _orbitYaw = 0.28f, _breathPhase;
         private Button _maleBtn, _femaleBtn, _jacketCycleBtn, _pantsCycleBtn, _addMemberBtn;
         private LineEdit _nameEdit;
@@ -52,7 +52,6 @@ namespace Zombera.GodotSpike
         public void Initialize(string repoRoot, ZomberaAssetPaths paths, GodotNewWorldConfig config)
         {
             _repoRoot = repoRoot ?? ""; _paths = paths; _config = config ?? new GodotNewWorldConfig();
-            _garments.Initialize(paths);
             Name = "GodotCharacterCreatorView";
             SetAnchorsPreset(LayoutPreset.FullRect);
             var bg = new ColorRect { Color = GodotCrimsonTheme.Obsidian, MouseFilter = MouseFilterEnum.Ignore };
@@ -67,13 +66,21 @@ namespace Zombera.GodotSpike
             SyncFromConfig(_config);
         }
 
+        public void EnsurePreviewLoaded()
+        {
+            if (_previewLoaded) return;
+            _previewLoaded = true;
+            _garments.Initialize(_paths);
+            LoadSelectedMemberIntoUi(true);
+        }
+
         public void SyncFromConfig(GodotNewWorldConfig config)
         {
             if (config != null) _config = config;
             if (_config.Household.Count == 0) _config.Household.Add(new GodotSurvivorDraft());
             _selectedMember = Math.Clamp(_selectedMember, 0, _config.Household.Count - 1);
             RebuildRosterDock();
-            LoadSelectedMemberIntoUi(true);
+            LoadSelectedMemberIntoUi(_previewLoaded);
         }
 
         public void TickTurntable(float dt)
@@ -321,6 +328,7 @@ namespace Zombera.GodotSpike
                 _skillPassions[i].AddThemeColorOverride("font_color", insp == 2 ? GodotCrimsonTheme.CrimsonBright : GodotCrimsonTheme.AmberWarn);
             }
             _suppressSignals = false;
+            if (!_previewLoaded) return;
             if (forceReloadModel || _previewActor == null || _loadedIsFemale != d.IsFemale) ReloadPreviewModel(d.IsFemale);
             ApplyAppearanceToPreview();
         }

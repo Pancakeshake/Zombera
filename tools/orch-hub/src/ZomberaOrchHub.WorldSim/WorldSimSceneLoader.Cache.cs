@@ -29,6 +29,28 @@ namespace ZomberaOrchHub.WorldSim
                 ? Path.Combine(@"A:\ZomberaTemp", "worldsim-cache")
                 : Path.Combine(Path.GetTempPath(), "zombera-worldsim-cache");
 
+        private static string ComputeCodeFingerprint()
+        {
+            try
+            {
+                var dir = new DirectoryInfo(Path.GetDirectoryName(typeof(WorldSimSceneLoader).Assembly.Location) ?? "");
+                for (var depth = 0; depth < 7 && dir != null; depth++, dir = dir.Parent)
+                {
+                    var srcDir = Path.Combine(dir.FullName, "tools", "orch-hub", "src", "ZomberaOrchHub.WorldSim");
+                    if (!Directory.Exists(srcDir)) continue;
+                    var files = new List<string>(24);
+                    foreach (var pat in new[] { "WorldSimSceneLoader*.cs", "TerrainRoadLotGrader*.cs", "RoadNetworkConditioner*.cs" }) files.AddRange(Directory.GetFiles(srcDir, pat));
+                    if (files.Count == 0) break;
+                    files.Sort(StringComparer.OrdinalIgnoreCase);
+                    using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                    foreach (var f in files) sha.AppendData(File.ReadAllBytes(f));
+                    return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+                }
+            }
+            catch { }
+            return typeof(WorldSimSceneLoader).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+        }
+
         private static bool TryComputeCacheKey(string sceneJsonPath, string terrainBinPath, out string keyHash, out string cachePath)
         {
             keyHash = null; cachePath = null;
@@ -37,10 +59,10 @@ namespace ZomberaOrchHub.WorldSim
 
             var sInfo = new FileInfo(sceneJsonPath);
             var tInfo = new FileInfo(terrainBinPath);
-            var mvid = typeof(WorldSimSceneLoader).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+            var codeFp = ComputeCodeFingerprint();
             var payload = string.Join("|", CacheVersionTag,
                 Path.GetFullPath(sceneJsonPath).ToLowerInvariant(), sInfo.Length, sInfo.LastWriteTimeUtc.Ticks,
-                Path.GetFullPath(terrainBinPath).ToLowerInvariant(), tInfo.Length, tInfo.LastWriteTimeUtc.Ticks, mvid);
+                Path.GetFullPath(terrainBinPath).ToLowerInvariant(), tInfo.Length, tInfo.LastWriteTimeUtc.Ticks, codeFp);
             keyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();
             cachePath = Path.Combine(ResolveCacheDirectory(), keyHash.Substring(0, 16) + ".zws1");
             return true;
@@ -63,13 +85,10 @@ namespace ZomberaOrchHub.WorldSim
                 if (!string.Equals(br.ReadString(), keyHash, StringComparison.Ordinal)) return false;
 
                 var seed = br.ReadInt32();
-                var terrain = ReadCachedTerrain(br);
-                var settlements = ReadCachedSettlements(br);
-                var buildings = ReadCachedBuildings(br, out var houseRecords);
-                var polylines = ReadCachedPolylines(br);
+                var terrain = ReadCachedTerrain(br); var settlements = ReadCachedSettlements(br);
+                var buildings = ReadCachedBuildings(br, out var houseRecords); var polylines = ReadCachedPolylines(br);
                 var roadGrid = IndexPolylines(polylines);
                 var cities = BuildCities(seed, settlements, houseRecords, buildings, out var totalHouseholds, out var totalResidents);
-
                 scene = new LoadedWorldSimScene
                 {
                     Seed = seed, Terrain = terrain, Polylines = polylines, RoadGrid = roadGrid,
