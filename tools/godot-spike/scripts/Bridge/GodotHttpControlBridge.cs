@@ -176,7 +176,7 @@ namespace Zombera.GodotSpike
                 "health", "state", "screenshot", "camera", "atmosphere", "scenario",
                 "ui-screen", "playtest/state", "playtest/action", "playtest/probe",
                 "terrain/edit", "terrain/state", "terrain/export", "terrain/import",
-                "terrain/undo", "terrain/redo", "terrain/demo-trench", "terrain/tool"
+                "terrain/undo", "terrain/redo", "terrain/demo-trench", "terrain/dig-bunker", "terrain/tool"
             };
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port, capabilities = caps }));
         }

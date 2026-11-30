@@ -7,6 +7,8 @@ uniform vec3 dirt_color : source_color = vec3(0.32, 0.26, 0.19);
 uniform vec3 rock_color : source_color = vec3(0.34, 0.34, 0.36);
 uniform vec3 sand_color : source_color = vec3(0.46, 0.42, 0.31);
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 editable_chunk_rects[8];
+uniform int editable_chunk_count = 0;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_norm;
@@ -45,6 +47,13 @@ void vertex() {
 }
 
 void fragment() {
+    for (int i = 0; i < editable_chunk_count; i++) {
+        vec4 r = editable_chunk_rects[i];
+        if (v_world_pos.x >= r.x && v_world_pos.x <= r.z && v_world_pos.z >= r.y && v_world_pos.z <= r.w) {
+            discard;
+        }
+    }
+
     float macro = fbm(v_world_pos.xz * 0.018);
     float mid = fbm(v_world_pos.xz * 0.11);
     float micro = noise2(v_world_pos.xz * 1.4);

@@ -19,8 +19,9 @@ namespace Zombera.GodotSpike
         private readonly Dictionary<(int, int), GodotLandscapingTileSurface> _tiles = new();
         private readonly Dictionary<(int, int), GodotEditableTerrainChunk> _chunks = new();
         private readonly List<LandscapeTileRecord> _recordScratch = new(8);
+        private readonly GodotUndergroundBunkerCarver _bunkers = new();
 
-        private Node3D _chunksRoot;
+        private Node3D _hostRoot, _chunksRoot;
         private WorldTerrainSampler _baseTerrain;
         private LandscapeTileRegistry _tileRegistry;
         private TerrainEditQueue _editQueue;
@@ -38,15 +39,19 @@ namespace Zombera.GodotSpike
         public int EditCount { get; private set; }
         public int ModifiedChunkCount => _chunks.Count;
         public int DirtyTileCount => _tileRegistry?.RecordCount ?? 0;
+        public int BunkerCount => _bunkers.BunkerCount;
+        public int BunkerColliderCount => _bunkers.TotalJoltColliders;
+        public GodotUndergroundBunkerCarver Bunkers => _bunkers;
 
         public event Action<WorldAabb> NavRebakeRequested;
 
         public void Initialize(Node3D parent, WorldTerrainSampler baseTerrain, int worldSeed)
         {
-            _baseTerrain = baseTerrain; _worldSeed = worldSeed;
+            _hostRoot = parent; _baseTerrain = baseTerrain; _worldSeed = worldSeed;
             _fingerprint = $"zmb-terrain-{worldSeed}";
             _chunksRoot = new Node3D { Name = "EditableTerrainChunks" };
             parent.AddChild(_chunksRoot);
+            _bunkers.Initialize(parent);
             _tileRegistry = new LandscapeTileRegistry(this, _worldSeed);
             _editQueue = new TerrainEditQueue(this);
         }
@@ -63,7 +68,8 @@ namespace Zombera.GodotSpike
         }
 
         public void RequestRegionRebake(WorldAabb bounds) { NavRebakeCount++; NavRebakeRequested?.Invoke(bounds); }
-        public float SampleModifiedHeight(float worldX, float worldZ) => SampleSurface(worldX, worldZ).Height;
+        public float SampleModifiedHeight(float worldX, float worldZ) =>
+            _bunkers.TrySampleBunkerWalkHeight(worldX, worldZ, out var by) ? by : SampleSurface(worldX, worldZ).Height;
 
         public bool TryGetChunkAt(float worldX, float worldZ, out GodotEditableTerrainChunk chunk) =>
             _chunks.TryGetValue(
@@ -89,7 +95,8 @@ namespace Zombera.GodotSpike
         public void ResetAll(bool triggerNavRebake)
         {
             foreach (var kv in _chunks) kv.Value.DisposeNodes();
-            _chunks.Clear(); _tiles.Clear(); _tileRegistry?.Clear();
+            _chunks.Clear(); _tiles.Clear(); _tileRegistry?.Clear(); _bunkers.ClearAll();
+            GodotEditableTerrainChunk.SyncBaseTerrainCutouts(_hostRoot, _chunks.Values);
             TotalCutM3 = TotalFillM3 = MinDeltaY = MaxDeltaY = 0f; LastRebuildMs = 0.0;
             if (triggerNavRebake) RequestRegionRebake(new WorldAabb(-32f, -10f, -32f, 32f, 40f, 32f));
         }
@@ -105,7 +112,7 @@ namespace Zombera.GodotSpike
                 var r = _recordScratch[i];
                 tiles.Add(new SavedTerrainTileDto(r.tileX, r.tileZ, r.seed, r.format, r.fingerprint ?? _fingerprint, r.payload ?? ""));
             }
-            return JsonSerializer.Serialize(new SavedTerrainEditsDto(1, _worldSeed, MathF.Round(TotalCutM3, 3), MathF.Round(TotalFillM3, 3), tiles));
+            return JsonSerializer.Serialize(new SavedTerrainEditsDto(1, _worldSeed, MathF.Round(TotalCutM3, 3), MathF.Round(TotalFillM3, 3), tiles, _bunkers.ExportBunkers()));
         }
 
         public bool ApplyTerrainEditsJson(string json) => ApplyTerrainEditsJsonInternal(json, preserveHistory: false);
@@ -120,6 +127,7 @@ namespace Zombera.GodotSpike
             if (!preserveHistory) ClearHistory();
             ResetAll(false);
             TotalCutM3 = dto.CutM3; TotalFillM3 = dto.FillM3;
+            _bunkers.RestoreBunkers(dto.Bunkers);
             if (dto.Tiles != null)
                 for (var i = 0; i < dto.Tiles.Count; i++)
                 {
@@ -132,6 +140,12 @@ namespace Zombera.GodotSpike
                     if (!_tileRegistry.TryLoadRecord(rec, out _)) return false;
                     TryGet(rec.tileX, rec.tileZ, out var surface);
                     _tileRegistry.OnTileApplied(rec.tileX, rec.tileZ, rec.fingerprint, surface);
+                }
+            if (dto.Bunkers != null)
+                for (var i = 0; i < dto.Bunkers.Count; i++)
+                {
+                    var b = dto.Bunkers[i];
+                    SyncDirtyChunksInWorldRect(b.X - b.Width, b.Z - b.Length, b.X + b.Width, b.Z + b.Length);
                 }
 
             RecomputeGlobalDeltaBounds();
@@ -233,6 +247,7 @@ namespace Zombera.GodotSpike
                     }
                     else LastRebuildMs += chunk.RebuildDirtyWorldRect(minWX, minWZ, maxWX, maxWZ, SampleSurface);
                 }
+            GodotEditableTerrainChunk.SyncBaseTerrainCutouts(_hostRoot, _chunks.Values);
         }
 
         private (float Height, float Delta, byte Dirt) SampleSurface(float worldX, float worldZ)

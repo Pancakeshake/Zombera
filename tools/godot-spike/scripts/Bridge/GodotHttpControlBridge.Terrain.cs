@@ -27,6 +27,7 @@ namespace Zombera.GodotSpike
             if (req.Method == "POST" && req.Path == "/terrain/undo") { HandleTerrainUndoRedo(req, landscaping, isUndo: true); return true; }
             if (req.Method == "POST" && req.Path == "/terrain/redo") { HandleTerrainUndoRedo(req, landscaping, isUndo: false); return true; }
             if (req.Method == "POST" && req.Path == "/terrain/demo-trench") { HandleTerrainDemoTrench(req, landscaping); return true; }
+            if (req.Method == "POST" && req.Path == "/terrain/dig-bunker") { HandleTerrainDigBunker(req, landscaping); return true; }
             if (req.Method == "POST" && req.Path == "/terrain/tool") { HandleTerrainTool(req, landscaping); return true; }
             if (req.Method == "GET" && req.Path == "/terrain/export") { req.CompleteJson(200, landscaping.GetTerrainEditsJson()); return true; }
             if (req.Method == "POST" && req.Path == "/terrain/import")
@@ -49,7 +50,8 @@ namespace Zombera.GodotSpike
                 totalCutM3 = s.TotalCutM3, totalFillM3 = s.TotalFillM3, totalMovedM3 = s.TotalMovedM3,
                 soilDirtUnits = s.SoilDirtUnits, minDeltaY = s.MinDeltaY, maxDeltaY = s.MaxDeltaY,
                 lastRebuildMs = s.LastRebuildMs, navRebakeCount = s.NavRebakeCount,
-                roundTripOk = s.RoundTripOk, undoRedoOk = s.UndoRedoOk,
+                roundTripOk = s.RoundTripOk, undoRedoOk = s.UndoRedoOk, bunkerOk = s.BunkerOk,
+                bunkerCount = s.BunkerCount, bunkerColliders = s.BunkerColliders,
                 canUndo = s.CanUndo, canRedo = s.CanRedo, undoCount = s.UndoCount, redoCount = s.RedoCount,
                 toolActive = s.ToolActive, toolMode = s.ToolMode, brushRadius = s.BrushRadius,
                 editsJsonBytes = s.EditsJsonBytes
@@ -118,12 +120,35 @@ namespace Zombera.GodotSpike
             }));
         }
 
+        private void HandleTerrainDigBunker(PendingRequest req, GodotLandscapingController landscaping)
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body);
+            var root = doc.RootElement;
+            var cam = _host.CameraController;
+            var x = ReadFloat(root, "x", cam?.TargetXZ.X ?? _host.CityCenter.X);
+            var z = ReadFloat(root, "z", cam?.TargetXZ.Y ?? _host.CityCenter.Y);
+            var width = ReadFloat(root, "width", GodotUndergroundBunkerCarver.DefaultWidth);
+            var length = ReadFloat(root, "length", GodotUndergroundBunkerCarver.DefaultLength);
+            var depth = ReadFloat(root, "depth", GodotUndergroundBunkerCarver.DefaultDepth);
+
+            var spec = landscaping.DigBunker(x, z, width, length, depth);
+            var s = landscaping.GetStateSnapshot();
+            req.CompleteJson(spec != null ? 200 : 500, JsonSerializer.Serialize(new
+            {
+                ok = spec != null, x, z,
+                surfaceY = spec != null ? MathF.Round(spec.SurfaceY, 3) : 0f,
+                floorY = spec != null ? MathF.Round(spec.SurfaceY - spec.Depth, 3) : 0f,
+                width = spec?.Width ?? width, length = spec?.Length ?? length, depth = spec?.Depth ?? depth,
+                bunkerCount = s.BunkerCount, bunkerColliders = s.BunkerColliders,
+                modifiedChunks = s.ModifiedChunks, undoCount = s.UndoCount
+            }));
+        }
+
         private static void HandleTerrainTool(PendingRequest req, GodotLandscapingController landscaping)
         {
             using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body);
             var root = doc.RootElement;
-            bool? active = root.TryGetProperty("active", out var a) && (a.ValueKind == JsonValueKind.True || a.ValueKind == JsonValueKind.False)
-                ? a.GetBoolean() : null;
+            var active = ReadNullableBool(root, "enabled") ?? ReadNullableBool(root, "active");
             var mode = ReadString(root, "mode");
             var radius = ReadNullableFloat(root, "radius");
             var depth = ReadNullableFloat(root, "depth");
@@ -136,8 +161,12 @@ namespace Zombera.GodotSpike
             var t = landscaping.SculptTool;
             req.CompleteJson(200, JsonSerializer.Serialize(new
             {
-                ok = true, active = t.IsActive, mode = t.ActiveMode, radius = t.BrushRadius, depth = t.BrushDepth
+                ok = true, enabled = t.IsActive, active = t.IsActive, mode = t.ActiveMode, radius = t.BrushRadius, depth = t.BrushDepth
             }));
         }
+
+        private static bool? ReadNullableBool(JsonElement r, string k) =>
+            r.TryGetProperty(k, out var el) && (el.ValueKind == JsonValueKind.True || el.ValueKind == JsonValueKind.False)
+                ? el.GetBoolean() : null;
     }
 }

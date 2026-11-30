@@ -221,8 +221,8 @@ namespace Zombera.GodotSpike
 
             _toolbar = new PanelContainer { Name = "TerrainSculptToolbar", Visible = false };
             _toolbar.SetAnchorsPreset(Control.LayoutPreset.BottomLeft);
-            _toolbar.OffsetLeft = 18; _toolbar.OffsetTop = -152;
-            _toolbar.OffsetRight = 468; _toolbar.OffsetBottom = -66;
+            _toolbar.OffsetLeft = 18; _toolbar.OffsetTop = -222;
+            _toolbar.OffsetRight = 468; _toolbar.OffsetBottom = -114;
             _toolbar.AddThemeStyleboxOverride("panel", GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.PanelDeep, GodotCrimsonTheme.Crimson, 1, 2, 10, 8, 3));
             _layer.AddChild(_toolbar);
 

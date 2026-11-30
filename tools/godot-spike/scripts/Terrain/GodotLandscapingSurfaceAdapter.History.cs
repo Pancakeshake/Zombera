@@ -76,6 +76,35 @@ namespace Zombera.GodotSpike
             return new TerrainEditOutcome(true, "demo-trench", "", cut, fill, MinDeltaY, MaxDeltaY, rebuildMs, _chunks.Count);
         }
 
+        /// <summary>
+        /// Levels an excavated soil apron, opens a surface terrain cutout, and carves a 6m x 8m x 3m
+        /// subterranean survival bunker with stair ramp, worklamp, and Jolt colliders as one undo step.
+        /// </summary>
+        public SavedBunkerDto DigBunker(
+            float x, float z,
+            float width = GodotUndergroundBunkerCarver.DefaultWidth,
+            float length = GodotUndergroundBunkerCarver.DefaultLength,
+            float depth = GodotUndergroundBunkerCarver.DefaultDepth)
+        {
+            CaptureUndoSnapshot();
+            var prevSuppress = _suppressUndoCapture;
+            _suppressUndoCapture = true;
+            try
+            {
+                ApplyEdit("level", x, z, MathF.Max(width, length) * 0.72f, 0.5f);
+                ApplyEdit("paint", x, z, MathF.Max(width, length) * 0.78f, 1.0f);
+                var surfaceY = SampleSurface(x, z).Height;
+                var spec = _bunkers.CarveBunker(x, z, surfaceY, width, length, depth);
+                SyncDirtyChunksInWorldRect(x - width, z - length, x + width, z + length);
+                RequestRegionRebake(new WorldAabb(x - width, surfaceY - depth - 1f, z - length, x + width, surfaceY + 2f, z + length));
+                return spec;
+            }
+            finally
+            {
+                _suppressUndoCapture = prevSuppress;
+            }
+        }
+
         private void CaptureUndoSnapshot()
         {
             if (_suppressUndoCapture) return;
