@@ -25,6 +25,7 @@
 
 ### Hybrid Design & Seam Handoff
 
+0. **Tier-1 Direct Reuse (Already Compiled in `ZomberaOrchHub.UnityCore`):** Zombera's entire 40-file pure-C# landscaping engine (`Assets/01_Game/00_Framework/Core/Landscaping/` — `BrushShape`, `ConstraintPipeline`, `ProtectionMask`, `TileDeltaStore`, `JobPlanner`, `VolumeMeter`, `YieldModel`, `LandscapeSaveData`, `LandscapeWorkHandler`, `TerrainEditQueue`) is **already linked into `ZomberaGodotSpike.csproj`**. Godot only implements the 34-line `Zombera.Landscaping.ITerrainTileSurface` + `ITerrainSurfaceSource` adapter (`ReadHeights`, `WriteHeightsDelayLod`, `SyncHeightmap`, `PaintDirt`, `RemoveTreesInside`) backed by `Terrain3D` + Jolt + async `NavigationServer3D` — zero landscaping logic rewritten!
 1. **Macro World (`Terrain3D`):** Streams the seeded Zombera terrain (`terrain.bin`) and supports live surface sculpting (`DigTrench`, `ApplyCrater`, `FlattenPad`) plus exact `1 m` clipmap visibility holes (`control_map` hole bit) wherever a basement, bunker hatch, or mine shaft pierces the surface.
 2. **Subterranean Volumes (`godot_voxel`):** `VoxelTerrain` with `VoxelMesherTransvoxel` (`16×16×16` chunks, `0.5 m` voxel size) activates ONLY inside registered underground bounding boxes (player-dug bunkers, house basements, road underpasses, caves). Surface-to-voxel rims are collared with modular concrete/timber retaining lip meshes so the heightfield hole seam is invisible.
 3. **Jolt Physics Synchronization:**
