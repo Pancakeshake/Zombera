@@ -10,7 +10,7 @@ param(
     [string]$Brief = "",
     [string]$BriefFile = "",
     [string]$Model = "opus",
-    [int]$FastVisualFrames = 0,
+    [int]$FastVisualFrames = 15,
     [switch]$DryRun,
     [switch]$Force
 )
@@ -25,6 +25,7 @@ $claudeExe = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
 $worktree = 'A:\ZomberaTemp\wt-godot-claude'
 $logRoot = 'A:\Zombera\artifacts\godot-factory\claude\dispatches'
 $liveDir = 'A:\Zombera\artifacts\godot-factory\claude\cli-runs'
+$dispatchMetricsPath = 'A:\Zombera\artifacts\godot-factory\claude\dispatch-metrics.jsonl'
 New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
 New-Item -ItemType Directory -Force -Path $liveDir | Out-Null
 
@@ -53,7 +54,7 @@ $outLog = Join-Path $logRoot "$stamp-$TaskId.stream.jsonl"
 $errLog = Join-Path $logRoot "$stamp-$TaskId.err.log"
 $liveFile = Join-Path $liveDir "$TaskId-live.txt"
 
-$fastVisualNote = if ($FastVisualFrames -gt 0) { "`n6. FAST VISUAL SWEEP (EXP-016 prep): For intermediate visual-only Capture-GodotQaSuite.ps1 iterations, pass -BenchmarkFrames $FastVisualFrames (reserve 120-frame runs for final perf signoff)." } else { '' }
+$visualCheckFrames = if ($FastVisualFrames -gt 0) { $FastVisualFrames } else { 15 }
 $fullPrompt = @"
 You are External Claude Marathon Director owning Lane A (World, Kits, Streetscape, Lighting, VFX, QA)
 strictly inside worktree A:\ZomberaTemp\wt-godot-claude (branch godot/claude-world-gfx).
@@ -63,7 +64,8 @@ HARD RULES:
 2. Wrap all real-GPU D3D12 Godot captures with tools/godot-spike/scripts/Acquire-GodotGpuLock.ps1.
 3. Keep all .cs files < 500 lines, 0 warnings, 0 errors.
 4. Update A:\Zombera\artifacts\godot-factory\claude\state.json and commit cleanly on godot/claude-world-gfx when verified.
-5. NON-INTERACTIVE HEADLESS CLI RULE: You are running under claude -p. NEVER launch long commands with run_in_background and end your turn to wait — claude -p exits immediately and kills background jobs! Always execute dotnet build, Capture-GodotQaSuite.ps1, visual checks, and git commit SYNCHRONOUSLY before your final message.$fastVisualNote
+5. NON-INTERACTIVE HEADLESS CLI RULE: You are running under claude -p. NEVER launch long commands with run_in_background and end your turn to wait — claude -p exits immediately and kills background jobs! Always execute dotnet build, Capture-GodotQaSuite.ps1, visual checks, and git commit SYNCHRONOUSLY before your final message.
+6. FAST INTERMEDIATE VISUAL CHECKS (EXP-016): ALWAYS pass -Frames $visualCheckFrames (~25 s vs 145 s, ~6x faster) to Capture-GodotQaSuite.ps1 for any intermediate visual-check captures (e.g., round-NN-check), and run -Frames 120 ONLY ONCE on your final pre-commit capture!
 
 ASSIGNED TASK ($TaskId):
 $Brief
@@ -82,7 +84,8 @@ if ($DryRun) {
     [ordered]@{
         ok = $true; dryRun = $true; readyToDispatch = $true
         claudeExe = $claudeExe; authEmail = $authJson.email; subscription = $authJson.subscriptionType
-        worktree = $worktree; fastVisualFrames = $FastVisualFrames; promptPath = $promptPath; streamLog = $outLog; liveHeartbeat = $liveFile
+        worktree = $worktree; fastVisualFrames = $visualCheckFrames; dispatchMetricsPath = $dispatchMetricsPath
+        promptPath = $promptPath; streamLog = $outLog; liveHeartbeat = $liveFile
     } | ConvertTo-Json -Compress
     exit 0
 }
@@ -130,9 +133,12 @@ $outWriter.AutoFlush = $true
 $errWriter = New-Object System.IO.StreamWriter($errLog, $false, $utf8NoBom)
 $errWriter.AutoFlush = $true
 $eventCount = 0
+$exit = -1
+$startedUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+$dispatchSw = [System.Diagnostics.Stopwatch]::StartNew()
 
 try {
-    [IO.File]::WriteAllText($liveFile, "[$( (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') )] task=$TaskId events=0 type=starting model=$Model", $utf8NoBom)
+    [IO.File]::WriteAllText($liveFile, "[$startedUtc] task=$TaskId events=0 type=starting model=$Model", $utf8NoBom)
     [void]$proc.Start()
     $proc.StandardInput.Write($fullPrompt)
     $proc.StandardInput.Close()
@@ -172,15 +178,27 @@ try {
 
     $proc.WaitForExit()
     $exit = $proc.ExitCode
-    [IO.File]::WriteAllText($liveFile, "[$( (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') )] task=$TaskId events=$eventCount type=exited exitCode=$exit", $utf8NoBom)
+    $finishedUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    [IO.File]::WriteAllText($liveFile, "[$finishedUtc] task=$TaskId events=$eventCount type=exited exitCode=$exit", $utf8NoBom)
 } finally {
+    $dispatchSw.Stop()
+    $finishedUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $durationSec = [math]::Round($dispatchSw.Elapsed.TotalSeconds, 2)
+    try {
+        $metricRow = ([ordered]@{
+            taskId = $TaskId; model = $Model; startedUtc = $startedUtc; finishedUtc = $finishedUtc
+            durationSec = $durationSec; events = $eventCount; exitCode = $exit; fastVisualFrames = $visualCheckFrames
+        } | ConvertTo-Json -Compress)
+        Add-Content -Path $dispatchMetricsPath -Value $metricRow -Encoding utf8
+    } catch {}
     $outWriter.Dispose()
     $errWriter.Dispose()
     $proc.Dispose()
 }
 
 [ordered]@{
-    ok = ($exit -eq 0); exitCode = $exit; taskId = $TaskId; events = $eventCount
+    ok = ($exit -eq 0); exitCode = $exit; taskId = $TaskId; events = $eventCount; durationSec = $durationSec
+    fastVisualFrames = $visualCheckFrames; dispatchMetricsPath = $dispatchMetricsPath
     promptPath = $promptPath; streamLog = $outLog; errLog = $errLog; liveHeartbeat = $liveFile
 } | ConvertTo-Json -Compress
 if ($exit -ne 0) { exit $exit }

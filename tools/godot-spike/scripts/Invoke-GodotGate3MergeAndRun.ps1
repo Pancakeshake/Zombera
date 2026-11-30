@@ -183,3 +183,7 @@ $readyScript = Join-Path $PSScriptRoot 'Check-GodotGateReadiness.ps1'
 if (Test-Path -LiteralPath $readyScript) {
     & $readyScript -PrintShotTable
 }
+$bottleneckScript = Join-Path $PSScriptRoot 'Get-GodotWorkflowBottlenecks.ps1'
+if (Test-Path -LiteralPath $bottleneckScript) {
+    & $bottleneckScript | Out-Null
+}
