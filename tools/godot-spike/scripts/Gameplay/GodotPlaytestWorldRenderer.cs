@@ -1,6 +1,6 @@
 // GodotPlaytestWorldRenderer.cs — Tier-3 thin native Godot 4.7 visual adapter directly driven
 // by Tier-1 PlaytestStateSnapshot (placed base pieces, power generators/lamps, farm plots,
-// campfires with flickering OmniLight3D, and 0.35s combat FX tracers/arcs) with zero per-frame GC.
+// campfires with flickering OmniLight3D, active vehicle/mount visuals, and 0.35s combat FX) with zero GC.
 
 using System;
 using System.Collections.Generic;
@@ -35,10 +35,13 @@ namespace Zombera.GodotSpike
         private readonly List<string> _removeStrings = new(8);
         private readonly List<long> _removeLongs = new(8);
 
-        private Node3D _root;
+        private Node3D _root, _vehicleRoot, _mountRoot;
+        private WorldTerrainSampler _terrain;
         private Vector2 _anchorXZ;
+        private Vector3 _visualPos;
         private int _fxCursor;
-        private float _flickerTime;
+        private float _flickerTime, _anchorYawRad, _visualYawRad;
+        private bool _inVehicle, _mountedHorse, _visualPoseInitialized;
 
         private BoxMesh _unitBoxMesh, _genBoxMesh, _lampHeadMesh, _planterMesh, _fxBeamMesh;
         private CylinderMesh _poleMesh, _cropMesh, _logMesh, _flameMesh;
@@ -51,14 +54,22 @@ namespace Zombera.GodotSpike
             parent.AddChild(_root);
             InitSharedAssets();
             InitFxPool();
+            InitVehicleAndMountVisuals();
         }
 
         public void SetAnchorXZ(Vector2 anchorXZ) => _anchorXZ = anchorXZ;
+
+        public void SetAnchorPose(Vector2 anchorXZ, float headingYawRad)
+        {
+            _anchorXZ = anchorXZ;
+            _anchorYawRad = headingYawRad;
+        }
 
         public void SyncFromSnapshot(PlaytestStateSnapshot pt, LoadedWorldSimScene scene)
         {
             if (_root == null || pt == null) return;
             var terrain = scene?.Terrain;
+            _terrain = terrain;
             var b = pt.Base;
             if (b != null)
             {
@@ -67,6 +78,7 @@ namespace Zombera.GodotSpike
                 SyncFarmPlots(b.FarmPlots, b, terrain);
                 SyncFires(b.Fires, terrain);
             }
+            SyncVehicleAndMountState(pt.WorldMeta, terrain);
             SyncRecentFx(pt.RecentFx);
         }
 
@@ -74,6 +86,7 @@ namespace Zombera.GodotSpike
         {
             if (_root == null) return;
             _flickerTime += dt;
+            UpdateVehicleAndMountPose(dt);
 
             for (var i = 0; i < _fireList.Count; i++)
             {
@@ -330,6 +343,87 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < scratch.Count; i++)
                 if (map.TryGetValue(scratch[i], out var v)) { dispose(v); map.Remove(scratch[i]); }
         }
+
+        private void InitVehicleAndMountVisuals()
+        {
+            var bodyMat = MakeMat(new Color(0.25f, 0.30f, 0.26f), 0.56f, 0.35f);
+            var cabMat = MakeMat(new Color(0.14f, 0.17f, 0.20f), 0.32f, 0.45f);
+            var wheelMat = MakeMat(new Color(0.10f, 0.11f, 0.12f), 0.85f, 0.05f);
+            var headMat = MakeEmissiveMat(new Color(1.0f, 0.93f, 0.76f), 3.0f);
+            var brakeMat = MakeEmissiveMat(new Color(0.95f, 0.14f, 0.12f), 2.6f);
+
+            _vehicleRoot = new Node3D { Name = "PlaytestActiveVehicle", Visible = false };
+            AddBox(_vehicleRoot, new Vector3(1.88f, 0.58f, 4.00f), new Vector3(0f, 0.54f, 0f), bodyMat);
+            AddBox(_vehicleRoot, new Vector3(1.64f, 0.54f, 1.88f), new Vector3(0f, 1.08f, -0.10f), cabMat);
+            var wheelSize = new Vector3(0.28f, 0.62f, 0.64f);
+            for (var side = -1; side <= 1; side += 2)
+            {
+                AddBox(_vehicleRoot, wheelSize, new Vector3(side * 0.94f, 0.31f, 1.28f), wheelMat);
+                AddBox(_vehicleRoot, wheelSize, new Vector3(side * 0.94f, 0.31f, -1.28f), wheelMat);
+                AddBox(_vehicleRoot, new Vector3(0.34f, 0.16f, 0.08f), new Vector3(side * 0.60f, 0.62f, 2.02f), headMat, false);
+                AddBox(_vehicleRoot, new Vector3(0.42f, 0.14f, 0.08f), new Vector3(side * 0.62f, 0.64f, -2.02f), brakeMat, false);
+                _vehicleRoot.AddChild(new SpotLight3D
+                {
+                    Position = new Vector3(side * 0.60f, 0.64f, 2.08f), Rotation = new Vector3(-0.14f, Mathf.Pi, 0f),
+                    LightColor = new Color(1.0f, 0.93f, 0.76f), LightEnergy = 2.4f, SpotRange = 22f, SpotAngle = 36f, ShadowEnabled = false
+                });
+            }
+            _root.AddChild(_vehicleRoot);
+
+            var coatMat = MakeMat(new Color(0.42f, 0.25f, 0.15f), 0.78f, 0.04f);
+            var saddleMat = MakeMat(new Color(0.62f, 0.36f, 0.15f), 0.65f, 0.08f);
+            var maneMat = MakeMat(new Color(0.15f, 0.11f, 0.09f), 0.88f, 0f);
+            _mountRoot = new Node3D { Name = "PlaytestActiveMount", Visible = false };
+            AddBox(_mountRoot, new Vector3(0.60f, 0.60f, 1.62f), new Vector3(0f, 1.02f, 0f), coatMat);
+            AddBox(_mountRoot, new Vector3(0.28f, 0.68f, 0.34f), new Vector3(0f, 1.44f, 0.72f), coatMat, true, new Vector3(0.42f, 0f, 0f));
+            AddBox(_mountRoot, new Vector3(0.24f, 0.28f, 0.52f), new Vector3(0f, 1.70f, 0.98f), coatMat, true, new Vector3(-0.28f, 0f, 0f));
+            AddBox(_mountRoot, new Vector3(0.66f, 0.14f, 0.68f), new Vector3(0f, 1.36f, -0.04f), saddleMat);
+            AddBox(_mountRoot, new Vector3(0.14f, 0.58f, 0.14f), new Vector3(0f, 0.94f, -0.84f), maneMat, true, new Vector3(-0.26f, 0f, 0f));
+            _root.AddChild(_mountRoot);
+        }
+
+        private void SyncVehicleAndMountState(PlaytestWorldMetaSnapshot meta, WorldTerrainSampler terrain)
+        {
+            var inVeh = meta != null && meta.InVehicle;
+            var mounted = meta != null && meta.MountedHorse;
+            if ((inVeh && !_inVehicle) || (mounted && !_mountedHorse))
+            {
+                _visualPos = new Vector3(_anchorXZ.X, SampleY(terrain, _anchorXZ.X, _anchorXZ.Y), _anchorXZ.Y);
+                _visualYawRad = _anchorYawRad; _visualPoseInitialized = true;
+            }
+            _inVehicle = inVeh; _mountedHorse = mounted;
+            if (_vehicleRoot != null) _vehicleRoot.Visible = inVeh;
+            if (_mountRoot != null) _mountRoot.Visible = mounted;
+            if (inVeh || mounted) ApplyVehicleAndMountTransforms();
+        }
+
+        private void UpdateVehicleAndMountPose(float dt)
+        {
+            if (!_inVehicle && !_mountedHorse) return;
+            var target = new Vector3(_anchorXZ.X, SampleY(_terrain, _anchorXZ.X, _anchorXZ.Y), _anchorXZ.Y);
+            if (!_visualPoseInitialized || _visualPos.DistanceSquaredTo(target) > 400f)
+            { _visualPos = target; _visualYawRad = _anchorYawRad; _visualPoseInitialized = true; }
+            else
+            {
+                var blend = 1f - MathF.Exp(-12f * Math.Clamp(dt, 0.001f, 0.1f));
+                _visualPos = _visualPos.Lerp(target, blend);
+                _visualYawRad = Mathf.LerpAngle(_visualYawRad, _anchorYawRad, blend);
+            }
+            ApplyVehicleAndMountTransforms();
+        }
+
+        private void ApplyVehicleAndMountTransforms()
+        {
+            var rot = new Vector3(0f, _visualYawRad, 0f);
+            if (_inVehicle && _vehicleRoot != null) { _vehicleRoot.Position = _visualPos; _vehicleRoot.Rotation = rot; }
+            if (!_mountedHorse || _mountRoot == null) return;
+            var bob = MathF.Abs(MathF.Sin(_flickerTime * 5.2f)) * 0.04f;
+            _mountRoot.Position = new Vector3(_visualPos.X, _visualPos.Y + bob, _visualPos.Z);
+            _mountRoot.Rotation = rot;
+        }
+
+        private void AddBox(Node3D parent, Vector3 size, Vector3 pos, Material mat, bool shadow = true, Vector3 rot = default) =>
+            parent.AddChild(new MeshInstance3D { Mesh = _unitBoxMesh, MaterialOverride = mat, Position = pos, Rotation = rot, Scale = size, CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off });
 
         private static float SampleY(WorldTerrainSampler terrain, float x, float z) => terrain != null ? terrain.Sample(x, z) : 0f;
         private static StandardMaterial3D MakeMat(Color col, float rough, float metal) => new() { AlbedoColor = col, Roughness = rough, Metallic = metal };

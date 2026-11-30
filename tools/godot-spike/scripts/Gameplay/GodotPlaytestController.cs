@@ -38,11 +38,13 @@ namespace Zombera.GodotSpike
 
         private PlaytestStateSnapshot _cachedPlaytest;
         private bool _buildModeActive, _followPlayerCamera, _ghostValid;
+        private bool _lastInVehicle, _lastMountedHorse, _cameraProfileBlendActive;
         private int _selectedPieceIdx = 1;
         private float _buildYawDeg, _uiAccum, _playtestAccum;
+        private float _cameraProfileTargetDist = 14.42f, _cameraProfileSmoothSpeed = 8f;
         private Vector3 _ghostWorldPos;
         private Vector2 _lastFollowXZ;
-        private string _lastActionToast = "F1-F8 Panels | B Build | Space Melee | F Loot | V Cam";
+        private string _lastActionToast = "F1-F8 Panels | B Build | Space Melee | E Veh | M Mount | K Repair | V Cam";
 
         public int JoltColliderCount => _physicsNav.JoltColliderCount;
         public double LastNavBakeMs => _physicsNav.LastNavBakeMs;
@@ -70,6 +72,7 @@ namespace Zombera.GodotSpike
             _bootFlow.Initialize(parent, _crimsonUi);
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
+            SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, false);
             _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
         }
 
@@ -145,19 +148,19 @@ namespace Zombera.GodotSpike
 
             if (_camera != null)
             {
-                UpdateFollowCamera(frame);
+                UpdateFollowCamera(frame, dt);
                 _physicsNav.UpdateStreaming(_camera.TargetXZ);
             }
             if (_buildModeActive) SyncGhostVisualTransform();
+            SyncWorldRendererAnchor(frame);
             _worldRenderer.Update(dt);
 
             _playtestAccum += dt;
             if (_playtestAccum >= PlaytestPollIntervalSec)
             {
                 _playtestAccum = 0f;
-                if (frame?.Player != null) _worldRenderer.SetAnchorXZ(new Vector2(frame.Player.X, frame.Player.Z));
-                else if (_camera != null) _worldRenderer.SetAnchorXZ(_camera.TargetXZ);
                 _cachedPlaytest = TryFetchPlaytestState();
+                SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, true);
                 _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
             }
 
@@ -174,6 +177,7 @@ namespace Zombera.GodotSpike
             if (_bootFlow.IsMenuActive)
                 _bootFlow.EnterPlayingImmediate();
             _cachedPlaytest = TryFetchPlaytestState();
+            SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, false);
             _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
         }
 
@@ -195,6 +199,8 @@ namespace Zombera.GodotSpike
                 case Key.Q: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.block"); break;
                 case Key.G: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.dodge"); break;
                 case Key.E: if (!_buildModeActive) ExecuteSimplePlaytestAction("vehicle.enter"); break;
+                case Key.M: if (!_buildModeActive) ExecuteSimplePlaytestAction("riding.mount"); break;
+                case Key.K: if (!_buildModeActive) ExecuteSimplePlaytestAction("vehicle.repair"); break;
                 case Key.H: if (!_buildModeActive) ExecuteSimplePlaytestAction("health.heal|bandage"); break;
                 case Key.V: ToggleCameraMode(); break;
                 case Key.T: _crimsonUi.ToggleTradePanel(); break;
@@ -247,6 +253,8 @@ namespace Zombera.GodotSpike
         private void ToggleCameraMode()
         {
             _followPlayerCamera = !_followPlayerCamera;
+            if (_followPlayerCamera && _cachedPlaytest?.WorldMeta is { } meta && (meta.InVehicle || meta.MountedHorse))
+                ArmCameraProfileBlend(meta);
             _lastActionToast = _followPlayerCamera ? "Camera: Follow Player" : "Camera: Tactical RTS";
         }
 
@@ -317,6 +325,7 @@ namespace Zombera.GodotSpike
                 if (res?.State != null)
                 {
                     _cachedPlaytest = res.State;
+                    SyncCameraProfileFromMeta(_cachedPlaytest.WorldMeta, true);
                     _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
                 }
                 _lastActionToast = string.IsNullOrWhiteSpace(res?.Summary) ? action : res.Summary;
@@ -386,7 +395,36 @@ namespace Zombera.GodotSpike
             DispatchPlaytest("build.place", args);
         }
 
-        private void UpdateFollowCamera(GameSimFrame frame)
+        private void SyncWorldRendererAnchor(GameSimFrame frame)
+        {
+            if (_actors?.PlayerRoot != null)
+            {
+                var p = _actors.PlayerRoot.GlobalPosition;
+                _worldRenderer.SetAnchorPose(new Vector2(p.X, p.Z), _actors.PlayerRoot.Rotation.Y);
+            }
+            else if (frame?.Player != null)
+                _worldRenderer.SetAnchorPose(new Vector2(frame.Player.X, frame.Player.Z), -frame.Player.Yaw);
+            else if (_camera != null)
+                _worldRenderer.SetAnchorPose(_camera.TargetXZ, _camera.YawRad + Mathf.Pi);
+        }
+
+        private void SyncCameraProfileFromMeta(PlaytestWorldMetaSnapshot meta, bool triggerBlend)
+        {
+            if (meta == null) return;
+            var changed = meta.InVehicle != _lastInVehicle || meta.MountedHorse != _lastMountedHorse;
+            _lastInVehicle = meta.InVehicle;
+            _lastMountedHorse = meta.MountedHorse;
+            if (triggerBlend && changed) ArmCameraProfileBlend(meta);
+        }
+
+        private void ArmCameraProfileBlend(PlaytestWorldMetaSnapshot meta)
+        {
+            _cameraProfileTargetDist = Math.Clamp(meta.CameraProfileDistance, 10f, 42f);
+            _cameraProfileSmoothSpeed = Math.Clamp(meta.CameraProfileSmoothSpeed, 2f, 20f);
+            _cameraProfileBlendActive = true;
+        }
+
+        private void UpdateFollowCamera(GameSimFrame frame, float dt)
         {
             if (!_followPlayerCamera || _camera == null) return;
             Vector2 targetXZ;
@@ -397,11 +435,25 @@ namespace Zombera.GodotSpike
             }
             else if (frame?.Player != null)
                 targetXZ = new Vector2(frame.Player.X, frame.Player.Z);
-            else return;
+            else targetXZ = _camera.TargetXZ;
 
-            if ((targetXZ - _lastFollowXZ).LengthSquared() < 0.0025f) return;
+            var dist = _camera.Distance;
+            var distChanged = false;
+            if (_cameraProfileBlendActive)
+            {
+                var blend = 1f - MathF.Exp(-_cameraProfileSmoothSpeed * Math.Clamp(dt, 0.001f, 0.1f));
+                dist = Mathf.Lerp(dist, _cameraProfileTargetDist, blend);
+                if (MathF.Abs(dist - _cameraProfileTargetDist) < 0.05f)
+                {
+                    dist = _cameraProfileTargetDist;
+                    _cameraProfileBlendActive = false;
+                }
+                distChanged = true;
+            }
+
+            if (!distChanged && (targetXZ - _lastFollowXZ).LengthSquared() < 0.0025f) return;
             _lastFollowXZ = targetXZ;
-            _camera.JumpTo(targetXZ, Mathf.Clamp(_camera.Distance, 14f, 38f));
+            _camera.JumpTo(targetXZ, Mathf.Clamp(dist, 10f, 42f));
         }
 
         private PlaytestStateSnapshot TryFetchPlaytestState()

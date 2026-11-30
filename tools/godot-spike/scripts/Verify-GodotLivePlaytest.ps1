@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-  Reusable fast Tier-1 live Playtest regression gate under .gpu.lock (EXP-007).
+  Reusable fast Tier-1 live Playtest regression gate under .gpu.lock (EXP-007 / EXP-009).
   Boots Godot 4.7.2 on 127.0.0.1:<Port>, verifies /health capabilities, runs
-  POST /playtest/probe (all 5 UnityCore probes), executes 4 live Tier-1 actions,
-  optionally captures 6 live UI/HUD proof PNGs via /ui-screen + /screenshot,
-  and emits a single-line JSON result. Windows PowerShell 5.1 compatible.
+  POST /playtest/probe (all 5 UnityCore probes), executes 7 live Tier-1 actions
+  (power, farm, fire, heal, firearm fire, reload, vehicle), checks runtime logs
+  for WARNING:/ERROR:, optionally captures 6 live proof PNGs, and emits JSON.
 #>
 [CmdletBinding()]
 param(
@@ -29,18 +29,27 @@ $state = @{
     probeMs = 0.0
     actionsPassed = 0
     shotsCaptured = 0
+    runtimeWarnings = 0
     error = ""
 }
 
 $verifyAction = {
     $base = "http://127.0.0.1:$Port"
     $proc = $null
+    $tempLogs = [string]::IsNullOrWhiteSpace($CaptureDir)
+    $logRoot = if ($tempLogs) { [System.IO.Path]::GetTempPath() } else { $CaptureDir }
+    if (-not (Test-Path -LiteralPath $logRoot)) { New-Item -ItemType Directory -Force -Path $logRoot | Out-Null }
+    $logTag = "playtest-$Port-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
+    $outLog = Join-Path $logRoot "$logTag.out.log"
+    $errLog = Join-Path $logRoot "$logTag.err.log"
+
     try {
         $args = @(
             '--rendering-driver', 'd3d12', '--windowed', '--resolution', '1920x1080',
             '--path', $ProjectDir, '--', '--skip-menu', '--bridge-port', "$Port"
         )
-        $proc = Start-Process -FilePath $godot -ArgumentList $args -PassThru -NoNewWindow
+        $proc = Start-Process -FilePath $godot -ArgumentList $args -PassThru -NoNewWindow `
+            -RedirectStandardOutput $outLog -RedirectStandardError $errLog
 
         # Poll /health up to 15s
         $health = $null
@@ -68,12 +77,15 @@ $verifyAction = {
         }
         $state.probeMs = [math]::Round([double]$probe.elapsedMs, 2)
 
-        # Execute 4 live Tier-1 gameplay actions
+        # Execute 7 live Tier-1 gameplay actions (sandbox + combat ballistics/reload + vehicle)
         $actions = @(
             '{"action":"power.add","args":{"kind":"generator"}}',
             '{"action":"farm.plant","args":{"cropId":"potato","plotId":2}}',
             '{"action":"fire.ignite","args":{"fuel":3}}',
-            '{"action":"health.heal","args":{"kind":"bandage","part":"LeftLeg"}}'
+            '{"action":"health.heal","args":{"kind":"bandage","part":"LeftLeg"}}',
+            '{"action":"combat.fire","args":{}}',
+            '{"action":"combat.reload","args":{}}',
+            '{"action":"vehicle.enter","args":{}}'
         )
         foreach ($body in $actions) {
             $res = Invoke-RestMethod -Uri "$base/playtest/action" -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 5
@@ -85,7 +97,6 @@ $verifyAction = {
 
         # Optional live proof captures over warm /ui-screen + /screenshot
         if (-not [string]::IsNullOrWhiteSpace($CaptureDir)) {
-            New-Item -ItemType Directory -Force -Path $CaptureDir | Out-Null
             $shots = @(
                 @{ Key = 'f1'; File = 'live-f1.png' },
                 @{ Key = 'f2'; File = 'live-f2.png' },
@@ -114,6 +125,14 @@ $verifyAction = {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
             try { $proc.WaitForExit(3000) | Out-Null } catch {}
         }
+        $logText = ''
+        if (Test-Path -LiteralPath $outLog) { $logText += (Get-Content -LiteralPath $outLog -Raw -ErrorAction SilentlyContinue) + "`n" }
+        if (Test-Path -LiteralPath $errLog) { $logText += (Get-Content -LiteralPath $errLog -Raw -ErrorAction SilentlyContinue) }
+        $state.runtimeWarnings = ([regex]::Matches($logText, 'WARNING:|ERROR:')).Count
+        if ($tempLogs) {
+            Remove-Item -LiteralPath $outLog -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $errLog -Force -ErrorAction SilentlyContinue
+        }
     }
 }.GetNewClosure()
 
@@ -130,6 +149,7 @@ $outObj = [ordered]@{
     probeMs = $state.probeMs
     actionsPassed = $state.actionsPassed
     shotsCaptured = $state.shotsCaptured
+    runtimeWarnings = $state.runtimeWarnings
     wallMs = [int]$wallSw.ElapsedMilliseconds
 }
 if (-not $state.ok -and -not [string]::IsNullOrWhiteSpace($state.error)) {

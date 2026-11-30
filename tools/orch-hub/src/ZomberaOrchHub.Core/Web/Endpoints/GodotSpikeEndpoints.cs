@@ -13,12 +13,13 @@ public static class GodotSpikeEndpoints
     public const int DefaultBridgePort = 8794;
     private const int ProbeTimeoutMs = 800;
     private const int CommandTimeoutMs = 2500;
+    private const int PlaytestProbeTimeoutMs = 4500;
     private const string FallbackLauncherPath = @"A:\Zombera\tools\godot-spike\Run-GodotSpike.cmd";
 
     private static readonly HashSet<string> AllowedCommands = new(StringComparer.OrdinalIgnoreCase)
         { "camera", "atmosphere", "scenario" };
 
-    private static readonly HttpClient BridgeHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
+    private static readonly HttpClient BridgeHttp = new() { Timeout = TimeSpan.FromSeconds(6) };
 
     public static void Map(WebApplication app) => app.MapGodotSpikeEndpoints();
 
@@ -33,6 +34,12 @@ public static class GodotSpikeEndpoints
             HandleLaunchAsync(ctx, options, baseUrl, ct));
         app.MapPost("/api/godot/command", (HttpContext ctx, CancellationToken ct) =>
             HandleCommandAsync(ctx, port, baseUrl, ct));
+        app.MapGet("/api/godot/playtest/state", (HttpContext ctx, CancellationToken ct) =>
+            HandlePlaytestStateAsync(ctx, port, baseUrl, ct));
+        app.MapPost("/api/godot/playtest/action", (HttpContext ctx, CancellationToken ct) =>
+            HandlePlaytestPostAsync(ctx, port, baseUrl, "playtest/action", requireActionField: true, CommandTimeoutMs, ct));
+        app.MapPost("/api/godot/playtest/probe", (HttpContext ctx, CancellationToken ct) =>
+            HandlePlaytestPostAsync(ctx, port, baseUrl, "playtest/probe", requireActionField: false, PlaytestProbeTimeoutMs, ct));
 
         return app;
     }
@@ -101,6 +108,86 @@ public static class GodotSpikeEndpoints
             return Results.Json(
                 new { ok = false, running = false, action, error = $"Godot 4 bridge is not reachable on port {port}." },
                 statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+    }
+
+    private static async Task<IResult> HandlePlaytestStateAsync(
+        HttpContext ctx, int port, string baseUrl, CancellationToken ct)
+    {
+        ctx.Response.Headers.CacheControl = "no-store";
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(CommandTimeoutMs);
+            using var resp = await BridgeHttp.GetAsync($"{baseUrl}/playtest/state", timeoutCts.Token);
+            var body = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
+            return Results.Json(
+                new { ok = resp.IsSuccessStatusCode, running = true, bridgePort = port, bridgeStatus = (int)resp.StatusCode, state = TryParseJson(body) },
+                statusCode: resp.IsSuccessStatusCode ? StatusCodes.Status200OK : (int)resp.StatusCode);
+        }
+        catch
+        {
+            return Results.Json(
+                new { ok = false, running = false, bridgePort = port, route = "playtest/state", error = $"Godot 4 bridge is not reachable on port {port}." },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+    }
+
+    private static async Task<IResult> HandlePlaytestPostAsync(
+        HttpContext ctx, int port, string baseUrl, string route, bool requireActionField, int timeoutMs, CancellationToken ct)
+    {
+        ctx.Response.Headers.CacheControl = "no-store";
+        var (ok, error, bodyJson) = await ParsePlaytestBodyAsync(ctx.Request, requireActionField, ct);
+        if (!ok)
+            return Results.Json(new { ok = false, route, error }, statusCode: StatusCodes.Status400BadRequest);
+
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(timeoutMs);
+            using var content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
+            using var resp = await BridgeHttp.PostAsync($"{baseUrl}/{route}", content, timeoutCts.Token);
+            var body = await resp.Content.ReadAsStringAsync(timeoutCts.Token);
+            return Results.Json(
+                new { ok = resp.IsSuccessStatusCode, running = true, bridgePort = port, route, bridgeStatus = (int)resp.StatusCode, result = TryParseJson(body) },
+                statusCode: resp.IsSuccessStatusCode ? StatusCodes.Status200OK : (int)resp.StatusCode);
+        }
+        catch
+        {
+            return Results.Json(
+                new { ok = false, running = false, bridgePort = port, route, error = $"Godot 4 bridge is not reachable on port {port}." },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+    }
+
+    private static async Task<(bool Ok, string Error, string BodyJson)> ParsePlaytestBodyAsync(
+        HttpRequest req, bool requireActionField, CancellationToken ct)
+    {
+        string raw;
+        using (var reader = new StreamReader(req.Body, Encoding.UTF8, leaveOpen: true))
+            raw = await reader.ReadToEndAsync(ct);
+
+        if (string.IsNullOrWhiteSpace(raw))
+            return requireActionField
+                ? (false, "Missing required JSON body with 'action' field.", "{}")
+                : (true, "", "{}");
+
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(raw); }
+        catch { return (false, "Invalid JSON payload.", "{}"); }
+
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return (false, "Request body must be a JSON object.", "{}");
+            if (requireActionField)
+            {
+                if (!root.TryGetProperty("action", out var actEl) || actEl.ValueKind != JsonValueKind.String
+                    || string.IsNullOrWhiteSpace(actEl.GetString()))
+                    return (false, "Missing required non-empty 'action' field.", "{}");
+            }
+            return (true, "", root.GetRawText());
         }
     }
 
