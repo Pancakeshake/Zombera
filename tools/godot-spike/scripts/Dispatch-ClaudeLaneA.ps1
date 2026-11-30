@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Headless Antigravity -> External Claude CLI Bridge dispatcher for Godot Marathon Lane A (World/GFX).
   Uses authenticated claude.exe -p --output-format stream-json strictly inside A:\ZomberaTemp\wt-godot-claude
@@ -55,6 +55,7 @@ HARD RULES:
 2. Wrap all real-GPU D3D12 Godot captures with tools/godot-spike/scripts/Acquire-GodotGpuLock.ps1.
 3. Keep all .cs files < 500 lines, 0 warnings, 0 errors.
 4. Update A:\Zombera\artifacts\godot-factory\claude\state.json and commit cleanly on godot/claude-world-gfx when verified.
+5. NON-INTERACTIVE HEADLESS CLI RULE: You are running under `claude -p`. NEVER launch long commands with `run_in_background` and end your turn to wait — `claude -p` exits immediately and kills background jobs! Always execute dotnet build, Capture-GodotQaSuite.ps1, visual checks, and git commit SYNCHRONOUSLY before your final message.
 
 ASSIGNED TASK ($TaskId):
 $Brief
