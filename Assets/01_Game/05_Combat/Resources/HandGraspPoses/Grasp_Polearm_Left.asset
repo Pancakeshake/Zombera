@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4d769c6c627d4e49a8ac9601d01037a, type: 3}
+  m_Name: Grasp_Polearm_Left
+  m_EditorClassIdentifier: Zombera.Gameplay::Zombera.Gameplay.HandGraspPoseAsset
+  poses:
+  - bone: LeftHandFinger01_01
+    rotation: {x: 0.24740396, y: 0, z: 0, w: 0.9689124}
+  - bone: LeftHandFinger01_02
+    rotation: {x: 0.57286745, y: 0, z: 0, w: 0.819648}
+  - bone: LeftHandFinger01_03
+    rotation: {x: 0.57286745, y: 0, z: 0, w: 0.819648}
+  - bone: LeftHandFinger02_01
+    rotation: {x: 0.07991469, y: 0, z: 0, w: 0.99680173}
+  - bone: LeftHandFinger02_02
+    rotation: {x: 0.1097783, y: 0, z: 0, w: 0.9939561}
+  - bone: LeftHandFinger02_03
+    rotation: {x: 0.1097783, y: 0, z: 0, w: 0.9939561}
+  - bone: LeftHandFinger03_01
+    rotation: {x: 0.06994285, y: 0, z: 0, w: 0.997551}
+  - bone: LeftHandFinger03_02
+    rotation: {x: 0.16918235, y: 0, z: 0, w: 0.9855848}
+  - bone: LeftHandFinger03_03
+    rotation: {x: 0.16918235, y: 0, z: 0, w: 0.9855848}
+  - bone: LeftHandFinger04_01
+    rotation: {x: 0.26673144, y: 0, z: 0, w: 0.96377087}
+  - bone: LeftHandFinger04_02
+    rotation: {x: 0.59719545, y: 0, z: 0, w: 0.8020958}
+  - bone: LeftHandFinger04_03
+    rotation: {x: 0.5646425, y: 0, z: 0, w: 0.8253356}
+  - bone: LeftHandFinger05_01
+    rotation: {x: -0.22797753, y: 0, z: 0, w: 0.97366637}
+  - bone: LeftHandFinger05_02
+    rotation: {x: -0.27635565, y: 0, z: 0, w: 0.96105546}
+  - bone: LeftHandFinger05_03
+    rotation: {x: -0.22797753, y: 0, z: 0, w: 0.97366637}

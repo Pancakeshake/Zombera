@@ -251,7 +251,14 @@ MonoBehaviour:
   ownedMaleLeftGrasp: {fileID: 11400000, guid: ca94de0d642b6a247be4a903783b9cfd, type: 2}
   ownedFemaleRightGrasp: {fileID: 11400000, guid: b9631ed8cf8a0e6429bb5304f43d5196, type: 2}
   ownedFemaleLeftGrasp: {fileID: 11400000, guid: 2c67f93872080c840bbd388d306b134d, type: 2}
-  maleRightGrasp: {fileID: 11400000, guid: 763ffb0d637d3c848800d7f884f6d7af, type: 2}
-  maleLeftGrasp: {fileID: 11400000, guid: 918e6afdc3cb2a444a7c7da259333619, type: 2}
-  femaleRightGrasp: {fileID: 11400000, guid: edbcf3f915ce8d54c840f0345d695070, type: 2}
-  femaleLeftGrasp: {fileID: 11400000, guid: 5b127bb6d9c587748be20e137990e2b7, type: 2}
+  styleGraspOverrides:
+  - holdStyle: 0
+    maleRight: {fileID: 11400000, guid: 24c65a75c8c474844b6dd2539aa572c3, type: 2}
+    maleLeft: {fileID: 0}
+    femaleRight: {fileID: 11400000, guid: 24c65a75c8c474844b6dd2539aa572c3, type: 2}
+    femaleLeft: {fileID: 0}
+  - holdStyle: 4
+    maleRight: {fileID: 11400000, guid: 4003580da22b7a2448fa247145633579, type: 2}
+    maleLeft: {fileID: 11400000, guid: 8d5bf695b33794b4cb55908908b35668, type: 2}
+    femaleRight: {fileID: 11400000, guid: 4003580da22b7a2448fa247145633579, type: 2}
+    femaleLeft: {fileID: 11400000, guid: 8d5bf695b33794b4cb55908908b35668, type: 2}
