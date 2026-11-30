@@ -1,0 +1,297 @@
+// GodotPlaytestController.Actions.cs — Partial handling all 12 live Tier-1 survival actions
+// (place_wall, place_generator, plant_crop, ignite_fire, combat_attack, vehicle_toggle,
+// heal_wound, craft_item, loot_container, extinguish_fire, equip_weapon, save_and_reload)
+// shared identically across HTTP /playtest/action, Crimson UI panels, and gameplay hotkeys.
+
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using Godot;
+using ZomberaOrchHub.WorldSim.Playtest;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotPlaytestController
+    {
+        public PlaytestActionResult ExecuteBridgePlaytestAction(PlaytestActionRequest req)
+        {
+            if (_simHost == null)
+                return new PlaytestActionResult { Ok = false, Action = req?.Action ?? "", Summary = "SimHost unavailable" };
+
+            var rawAction = (req?.Action ?? "").Trim().ToLowerInvariant();
+            var args = req?.Args ?? new Dictionary<string, JsonElement>();
+            if (string.IsNullOrEmpty(rawAction))
+                return new PlaytestActionResult { Ok = false, Action = "", Summary = "Missing action name" };
+
+            PlaytestActionResult result = rawAction switch
+            {
+                "place_wall" => ExecutePlaceWall(args),
+                "place_generator" => ExecuteAlias("power.add", MergeDefaults(args, ("kind", "generator"))),
+                "plant_crop" => ExecuteAlias("farm.plant", MergeDefaults(args, ("cropId", "potato"), ("plotId", 2L))),
+                "ignite_fire" => ExecuteAlias("fire.ignite", MergeDefaults(args, ("fuel", 3f))),
+                "extinguish_fire" or "fire.extinguish" => ExecuteExtinguishFire(args),
+                "combat_attack" => ExecuteCombatAttack(args),
+                "vehicle_toggle" => ExecuteAlias("vehicle.enter", args),
+                "heal_wound" => ExecuteAlias("health.heal", MergeDefaults(args, ("kind", "bandage"), ("part", "LeftLeg"))),
+                "craft_item" => ExecuteCraftItem(args),
+                "loot_container" or "inventory.loot" => ExecuteLootContainer(args),
+                "equip_weapon" => ExecuteEquipWeapon(args),
+                "save_and_reload" => ExecuteSaveAndReload(args),
+                _ => ExecuteRawTier1(rawAction, args)
+            };
+
+            ApplyPlaytestActionResult(rawAction, result);
+            return result;
+        }
+
+        private PlaytestActionResult ExecutePlaceWall(Dictionary<string, JsonElement> args)
+        {
+            var pieceId = ReadStrArg(args, "pieceId", "wall");
+            var tier = ReadIntArg(args, "tier", 1);
+            var anchor = ResolveActionAnchorXZ();
+            var px = ReadFloatArg(args, "x", anchor.X + 4.5f);
+            var pz = ReadFloatArg(args, "z", anchor.Y + 1.5f);
+            var py = ReadFloatArg(args, "y", SampleWalkableGroundY(px, pz));
+            var yawDeg = ReadFloatArg(args, "yawDeg", _buildYawDeg);
+            var free = ReadBoolArg(args, "free", true);
+
+            _physicsNav.AddBarricadeObstacle(new Vector3(px, py, pz), BuildPieceSizes[0], Mathf.DegToRad(yawDeg));
+            var merged = Args(("pieceId", pieceId), ("tier", tier), ("x", px), ("y", py), ("z", pz), ("yawDeg", yawDeg), ("free", free));
+            return _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "build.place", Args = merged });
+        }
+
+        private PlaytestActionResult ExecuteCombatAttack(Dictionary<string, JsonElement> args)
+        {
+            var snap = _simHost.GetPlaytestState();
+            var isMelee = snap?.Combat?.IsMelee == true;
+            var targetAction = isMelee ? "combat.melee" : "combat.fire";
+            var res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = targetAction, Args = args });
+            if (!res.Ok && !isMelee)
+            {
+                // Auto-reload if magazine emptied, then fire cleanly.
+                _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "combat.reload", Args = new Dictionary<string, JsonElement>() });
+                res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "combat.melee", Args = args });
+            }
+            return res;
+        }
+
+        private PlaytestActionResult ExecuteCraftItem(Dictionary<string, JsonElement> args)
+        {
+            var recipeId = ReadStrArg(args, "recipeId", "med_bandage");
+            var autoGrant = !args.ContainsKey("autoGrant") || ReadBoolArg(args, "autoGrant", true);
+            var station = ReadStrArg(args, "station", "");
+            if (!string.IsNullOrWhiteSpace(station))
+                _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "craft.station", Args = Args(("station", station)) });
+
+            var craftArgs = Args(("recipeId", recipeId), ("autoGrant", autoGrant));
+            return _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "craft.execute", Args = craftArgs });
+        }
+
+        private PlaytestActionResult ExecuteLootContainer(Dictionary<string, JsonElement> args)
+        {
+            var instanceId = ReadLongArg(args, "instanceId", 0L);
+            if (instanceId <= 0L)
+            {
+                var snap = _simHost.GetPlaytestState();
+                var nearby = snap?.Inventory?.NearbyLoot;
+                if (nearby == null || nearby.Count == 0)
+                {
+                    _simHost.ExecutePlaytestAction(new PlaytestActionRequest
+                    {
+                        Action = "inventory.refill_loot",
+                        Args = Args(("label", "Supply Footlocker"))
+                    });
+                    snap = _simHost.GetPlaytestState();
+                    nearby = snap?.Inventory?.NearbyLoot;
+                }
+                if (nearby != null && nearby.Count > 0)
+                    instanceId = nearby[0].InstanceId;
+            }
+
+            var res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest
+            {
+                Action = "inventory.loot",
+                Args = Args(("instanceId", instanceId))
+            });
+            if (res.Ok) _worldRenderer.MarkContainerOpened(true);
+            return res;
+        }
+
+        private PlaytestActionResult ExecuteExtinguishFire(Dictionary<string, JsonElement> args)
+        {
+            var snap = _simHost.GetPlaytestState();
+            var hasLit = false;
+            var fires = snap?.Base?.Fires;
+            if (fires != null)
+                for (var i = 0; i < fires.Count; i++)
+                    if (fires[i].Lit) { hasLit = true; break; }
+
+            if (!hasLit && ReadBoolArg(args, "ensureLit", false))
+                _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "fire.ignite", Args = Args(("fuel", 2f)) });
+
+            return _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "fire.extinguish", Args = args });
+        }
+
+        private PlaytestActionResult ExecuteEquipWeapon(Dictionary<string, JsonElement> args)
+        {
+            var snap = _simHost.GetPlaytestState();
+            var requestedId = ReadStrArg(args, "itemId", "");
+            var requestedInst = ReadLongArg(args, "instanceId", 0L);
+
+            if (requestedInst > 0L)
+                return _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.equip", Args = Args(("instanceId", requestedInst)) });
+
+            var items = snap?.Inventory?.Items;
+            var activeWeaponId = snap?.Combat?.EquippedWeaponId ?? "";
+            var activeItemId = ResolveActiveWeaponItemId(snap?.Inventory?.EquippedSlots);
+            var target = ResolveTargetWeaponItem(items, requestedId, activeItemId, activeWeaponId);
+            if (target == null)
+                return new PlaytestActionResult { Ok = false, Action = "equip_weapon", Summary = "No alternate weapon in inventory", State = snap };
+
+            return EquipWeaponAndActivateSlot(target);
+        }
+
+        private PlaytestActionResult EquipWeaponAndActivateSlot(PlaytestInventoryItemDto target)
+        {
+            var isMeleeCandidate = IsLikelyMeleeWeapon(target.ItemId, target.DisplayName);
+            if (isMeleeCandidate)
+            {
+                _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.unequip", Args = Args(("slot", "Primary")) });
+                _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.unequip", Args = Args(("slot", "Secondary")) });
+                _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.unequip", Args = Args(("slot", "Holster")) });
+            }
+            else if (string.Equals(target.ItemId, "weapon_glock", StringComparison.OrdinalIgnoreCase))
+            {
+                // Glock equips to Holster; unequip Primary so Holster becomes the active firearm.
+                _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = "inventory.unequip", Args = Args(("slot", "Primary")) });
+            }
+
+            return _simHost.ExecutePlaytestAction(new PlaytestActionRequest
+            {
+                Action = "inventory.equip",
+                Args = Args(("instanceId", target.InstanceId))
+            });
+        }
+
+        private PlaytestActionResult ExecuteSaveAndReload(Dictionary<string, JsonElement> args)
+        {
+            var slot = ReadStrArg(args, "slot", "save_g6_roundtrip");
+            return GodotPlaytestPersistence.ExecuteSaveAndReloadRoundTrip(_simHost, _crimsonUi, _camera, slot);
+        }
+
+        private PlaytestActionResult ExecuteAlias(string canonicalAction, Dictionary<string, JsonElement> args) =>
+            _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = canonicalAction, Args = args });
+
+        private PlaytestActionResult ExecuteRawTier1(string action, Dictionary<string, JsonElement> args)
+        {
+            if (action == "inventory.refill_loot") _worldRenderer.MarkContainerOpened(false);
+            return _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = action, Args = args });
+        }
+
+        private void ApplyPlaytestActionResult(string action, PlaytestActionResult res)
+        {
+            if (res?.State != null)
+            {
+                _cachedPlaytest = res.State;
+                SyncCameraProfileFromMeta(_cachedPlaytest.WorldMeta, true);
+                _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
+            }
+            _lastActionToast = string.IsNullOrWhiteSpace(res?.Summary) ? action : res.Summary;
+            _crimsonUi.Refresh(null, _cachedPlaytest, _physicsNav, _buildModeActive, _followPlayerCamera, _lastActionToast);
+        }
+
+        private Vector2 ResolveActionAnchorXZ()
+        {
+            if (_actors?.PlayerRoot != null)
+            {
+                var p = _actors.PlayerRoot.GlobalPosition;
+                return new Vector2(p.X, p.Z);
+            }
+            return _camera != null ? _camera.TargetXZ : Vector2.Zero;
+        }
+
+        private float SampleWalkableGroundY(float x, float z)
+        {
+            var sampler = (_actors as GodotRealActorSystem)?.WalkableSurface;
+            return sampler != null
+                ? sampler.SampleGroundY(_scene?.Terrain, x, z)
+                : (_scene?.Terrain != null ? _scene.Terrain.Sample(x, z) : 0f);
+        }
+
+        private static string ResolveActiveWeaponItemId(Dictionary<string, string> equippedSlots)
+        {
+            if (equippedSlots == null) return "";
+            if (equippedSlots.TryGetValue("Primary", out var p) && !string.IsNullOrWhiteSpace(p)) return p;
+            if (equippedSlots.TryGetValue("Secondary", out var s) && !string.IsNullOrWhiteSpace(s)) return s;
+            if (equippedSlots.TryGetValue("Holster", out var h) && !string.IsNullOrWhiteSpace(h)) return h;
+            if (equippedSlots.TryGetValue("Melee", out var m) && !string.IsNullOrWhiteSpace(m)) return m;
+            return "";
+        }
+
+        private static PlaytestInventoryItemDto ResolveTargetWeaponItem(
+            List<PlaytestInventoryItemDto> items, string requestedId, string activeItemId, string activeWeaponId)
+        {
+            if (items == null || items.Count == 0) return null;
+            if (!string.IsNullOrWhiteSpace(requestedId))
+            {
+                for (var i = 0; i < items.Count; i++)
+                    if (string.Equals(items[i].ItemId, requestedId, StringComparison.OrdinalIgnoreCase))
+                        return items[i];
+            }
+
+            PlaytestInventoryItemDto fallback = null;
+            for (var i = 0; i < items.Count; i++)
+            {
+                var it = items[i];
+                if (!it.IsWeapon) continue;
+                fallback ??= it;
+                var matchesActiveItem = !string.IsNullOrWhiteSpace(activeItemId)
+                    && string.Equals(it.ItemId, activeItemId, StringComparison.OrdinalIgnoreCase);
+                var matchesActiveWeapon = !string.IsNullOrWhiteSpace(activeWeaponId)
+                    && activeWeaponId.StartsWith(it.ItemId, StringComparison.OrdinalIgnoreCase);
+                if (!matchesActiveItem && !matchesActiveWeapon)
+                    return it;
+            }
+            return fallback;
+        }
+
+        private static bool IsLikelyMeleeWeapon(string itemId, string displayName)
+        {
+            var s = (itemId ?? "") + " " + (displayName ?? "");
+            return s.Contains("axe", StringComparison.OrdinalIgnoreCase)
+                || s.Contains("knife", StringComparison.OrdinalIgnoreCase)
+                || s.Contains("spear", StringComparison.OrdinalIgnoreCase)
+                || s.Contains("bat", StringComparison.OrdinalIgnoreCase)
+                || s.Contains("machete", StringComparison.OrdinalIgnoreCase)
+                || s.Contains("crowbar", StringComparison.OrdinalIgnoreCase)
+                || s.Contains("sword", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static Dictionary<string, JsonElement> MergeDefaults(
+            Dictionary<string, JsonElement> src, params (string Key, object Val)[] defaults)
+        {
+            var dict = src != null
+                ? new Dictionary<string, JsonElement>(src, StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < defaults.Length; i++)
+                if (!dict.ContainsKey(defaults[i].Key))
+                    dict[defaults[i].Key] = JsonSerializer.SerializeToElement(defaults[i].Val);
+            return dict;
+        }
+
+        private static string ReadStrArg(Dictionary<string, JsonElement> a, string key, string def) =>
+            a != null && a.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? def) : def;
+
+        private static int ReadIntArg(Dictionary<string, JsonElement> a, string key, int def) =>
+            a != null && a.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var r) ? r : def;
+
+        private static long ReadLongArg(Dictionary<string, JsonElement> a, string key, long def) =>
+            a != null && a.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var r) ? r : def;
+
+        private static float ReadFloatArg(Dictionary<string, JsonElement> a, string key, float def) =>
+            a != null && a.TryGetValue(key, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetSingle(out var r) ? r : def;
+
+        private static bool ReadBoolArg(Dictionary<string, JsonElement> a, string key, bool def) =>
+            a != null && a.TryGetValue(key, out var v) && (v.ValueKind == JsonValueKind.True || v.ValueKind == JsonValueKind.False) ? v.GetBoolean() : def;
+    }
+}

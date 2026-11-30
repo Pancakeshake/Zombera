@@ -33,6 +33,11 @@ namespace Zombera.GodotSpike
                 HandlePlaytestState(req, simHost);
                 return true;
             }
+            if (req.Method == "GET" && req.Path == "/playtest/world-visuals")
+            {
+                HandlePlaytestWorldVisuals(req);
+                return true;
+            }
             if (req.Method == "POST" && req.Path == "/playtest/action")
             {
                 HandlePlaytestAction(req, simHost);
@@ -54,7 +59,33 @@ namespace Zombera.GodotSpike
             req.CompleteJson(200, JsonSerializer.Serialize(state, PlaytestJsonOpts));
         }
 
-        private static void HandlePlaytestAction(PendingRequest req, GameSimWorldHost simHost)
+        private void HandlePlaytestWorldVisuals(PendingRequest req)
+        {
+            var ctrl = _host?.Subsystems?.GameplaySystem as GodotPlaytestController;
+            var wr = ctrl?.WorldRenderer;
+            if (wr == null)
+            {
+                req.CompleteJson(503, "{\"ok\":false,\"error\":\"worldRenderer unavailable\"}");
+                return;
+            }
+
+            var dto = new
+            {
+                ok = true,
+                pieces = wr.RenderedPieceCount,
+                powerNodes = wr.RenderedPowerNodeCount,
+                powerLines = wr.RenderedPowerLineCount,
+                farmPlots = wr.RenderedFarmPlotCount,
+                fires = wr.RenderedFireCount,
+                litFires = wr.RenderedLitFireCount,
+                containerOpen = wr.IsLootContainerOpen,
+                containerLootCount = wr.RenderedContainerLootCount,
+                surfaceSamplerTriangles = wr.SurfaceSamplerTriangles
+            };
+            req.CompleteJson(200, JsonSerializer.Serialize(dto, PlaytestJsonOpts));
+        }
+
+        private void HandlePlaytestAction(PendingRequest req, GameSimWorldHost simHost)
         {
             if (string.IsNullOrWhiteSpace(req.Body))
             {
@@ -79,7 +110,10 @@ namespace Zombera.GodotSpike
                 return;
             }
 
-            var result = simHost.ExecutePlaytestAction(actionReq);
+            var ctrl = _host?.Subsystems?.GameplaySystem as GodotPlaytestController;
+            var result = ctrl != null
+                ? ctrl.ExecuteBridgePlaytestAction(actionReq)
+                : simHost.ExecutePlaytestAction(actionReq);
             req.CompleteJson(result.Ok ? 200 : 400, JsonSerializer.Serialize(result, PlaytestJsonOpts));
         }
 

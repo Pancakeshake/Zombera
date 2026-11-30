@@ -121,6 +121,8 @@ namespace Zombera.GodotSpike
             AddGridAction(grid, "SPLINT", () => EmitAction("health.heal|splint"), false);
             AddGridAction(grid, "RELOAD", () => EmitAction("combat.reload"), false);
             AddGridAction(grid, "VEHICLE", () => EmitAction("vehicle.enter"), false);
+            AddGridAction(grid, "EQUIP WEP", () => EmitAction("equip_weapon"), false);
+            AddGridAction(grid, "SAVE & LOAD", () => EmitAction("save_and_reload"), false);
         }
 
         private void RefreshSquad(GameSimFrame frame, PlaytestStateSnapshot pt)
@@ -210,6 +212,8 @@ namespace Zombera.GodotSpike
                 row.AddChild(b);
                 _craftStationBtns[i] = b;
             }
+            AddCallbackBtn(row, "CRAFT BANDAGE", () => EmitAction("craft_item|med_bandage"), true);
+            AddCallbackBtn(row, "CRAFT SPEAR", () => EmitAction("craft_item|weapon_spear"), false);
         }
 
         private void BuildBaseSystemsCard(VBoxContainer parent)
@@ -223,13 +227,13 @@ namespace Zombera.GodotSpike
             card.AddChild(grid);
 
             AddGridAction(grid, "+ GENERATOR", () => EmitAction("power.add|generator"), true);
-            AddGridAction(grid, "+ LAMP", () => EmitAction("power.add|lamp"), false);
+            AddGridAction(grid, "+ WALL", () => EmitAction("place_wall|wall"), false);
             AddGridAction(grid, "PLANT", () => EmitAction("farm.plant|potato"), false);
             AddGridAction(grid, "WATER", () => EmitAction("farm.water"), false);
             AddGridAction(grid, "HARVEST", () => EmitAction("farm.harvest"), false);
             AddGridAction(grid, "GROW", () => EmitAction("farm.grow"), false);
             AddGridAction(grid, "CAMPFIRE", () => EmitAction("fire.ignite"), false);
-            AddGridAction(grid, "EXTINGUISH", () => EmitAction("fire.extinguish"), false);
+            AddGridAction(grid, "EXTINGUISH", () => EmitAction("extinguish_fire"), false);
         }
 
         private void BuildFactionActions(VBoxContainer right)
@@ -247,7 +251,7 @@ namespace Zombera.GodotSpike
         {
             AddCallbackBtn(foot, "SELL SELECTED", ExecuteSellSelected, false);
             AddCallbackBtn(foot, "BUY SELECTED", ExecuteBuySelected, true);
-            AddCallbackBtn(foot, "LOOT CONTAINER", () => EmitAction("inventory.loot|0"), false);
+            AddCallbackBtn(foot, "LOOT CONTAINER", () => EmitAction("loot_container"), false);
             AddCallbackBtn(foot, "REFILL CACHE", () => EmitAction("inventory.refill_loot"), false);
         }
 
@@ -334,12 +338,7 @@ namespace Zombera.GodotSpike
             EmitAction(it != null ? $"inventory.drop|{it.InstanceId}" : "inventory.drop|0");
         }
 
-        private void ExecuteLootNearby()
-        {
-            var loot = _lastPlaytest?.Inventory?.NearbyLoot;
-            if (loot != null && loot.Count > 0) EmitAction($"inventory.loot|{loot[0].InstanceId}");
-            else EmitAction("inventory.loot|0");
-        }
+        private void ExecuteLootNearby() => EmitAction("loot_container");
 
         private void ExecuteCraftSelected()
         {

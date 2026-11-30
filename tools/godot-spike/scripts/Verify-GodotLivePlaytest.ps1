@@ -1,13 +1,16 @@
 <#
 .SYNOPSIS
-  Reusable fast Tier-1 live Playtest regression gate under .gpu.lock (EXP-007 / EXP-009).
+  Reusable fast Tier-1 live Playtest regression gate under .gpu.lock (G6 Deep Survival Parity).
   Boots Godot 4.7.2 on 127.0.0.1:<Port>, verifies /health capabilities, runs
-  POST /playtest/probe (all 5 UnityCore probes), executes 7 live Tier-1 actions
-  (power, farm, fire, heal, firearm fire, reload, vehicle), checks runtime logs
-  for WARNING:/ERROR:, optionally captures 6 live proof PNGs, and emits JSON.
+  POST /playtest/probe (all 5 UnityCore probes), executes all 12 live Tier-1 survival actions
+  (place_wall, place_generator, plant_crop, ignite_fire, combat_attack, vehicle_toggle,
+   heal_wound, craft_item, loot_container, extinguish_fire, equip_weapon, save_and_reload),
+  verifies 3D world visuals via GET /playtest/world-visuals, checks runtime logs for
+  WARNING:/ERROR:, optionally captures live proof PNGs, and emits JSON.
 #>
 [CmdletBinding()]
 param(
+    [string]$Worktree = "",
     [string]$ProjectDir = "",
     [int]$Port = 8794,
     [string]$CaptureDir = ""
@@ -15,7 +18,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ([string]::IsNullOrWhiteSpace($ProjectDir)) {
-    $ProjectDir = Split-Path -Parent $PSScriptRoot
+    if (-not [string]::IsNullOrWhiteSpace($Worktree)) {
+        $ProjectDir = Join-Path $Worktree 'tools\godot-spike'
+    } else {
+        $ProjectDir = Split-Path -Parent $PSScriptRoot
+    }
 }
 
 $godot = Join-Path $env:LOCALAPPDATA 'Programs\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
@@ -27,7 +34,12 @@ $wallSw = [System.Diagnostics.Stopwatch]::StartNew()
 $state = @{
     ok = $false
     probeMs = 0.0
+    probesPassed = 0
     actionsPassed = 0
+    actionsTotal = 12
+    actionLog = @()
+    worldVisuals = $null
+    saveReloadVerified = $false
     shotsCaptured = 0
     runtimeWarnings = 0
     error = ""
@@ -70,30 +82,76 @@ $verifyAction = {
             throw "Bridge /health missing playtest capabilities (got: $($caps -join ','))"
         }
 
-        # Run full_suite UnityCore probe (all 5 systems)
+        # Run full_suite UnityCore probe (all 5 real UnityCore systems)
         $probe = Invoke-RestMethod -Uri "$base/playtest/probe" -Method Post -ContentType 'application/json' -Body '{"probe":"full_suite"}' -TimeoutSec 10
         if ($null -eq $probe -or -not $probe.ok) {
             throw "POST /playtest/probe full_suite failed: $($probe.summary)"
         }
         $state.probeMs = [math]::Round([double]$probe.elapsedMs, 2)
+        $state.probesPassed = 5
 
-        # Execute 7 live Tier-1 gameplay actions (sandbox + combat ballistics/reload + vehicle)
-        $actions = @(
-            '{"action":"power.add","args":{"kind":"generator"}}',
-            '{"action":"farm.plant","args":{"cropId":"potato","plotId":2}}',
-            '{"action":"fire.ignite","args":{"fuel":3}}',
-            '{"action":"health.heal","args":{"kind":"bandage","part":"LeftLeg"}}',
-            '{"action":"combat.fire","args":{}}',
-            '{"action":"combat.reload","args":{}}',
-            '{"action":"vehicle.enter","args":{}}'
+        $initState = Invoke-RestMethod -Uri "$base/playtest/state" -Method Get -TimeoutSec 5
+        $initPieces = @($initState.base.placedPieces).Count
+        $initPower = @($initState.base.powerNodes).Count
+        $initNearby = @($initState.inventory.nearbyLoot).Count
+        $initCrafted = [int]$initState.crafting.craftedCount
+        $initWeapon = [string]$initState.combat.equippedWeaponId
+
+        # Execute all 12 live Tier-1 survival gameplay actions with concrete state assertions
+        $actionSpecs = @(
+            @{ Name = 'place_wall';      Body = '{"action":"place_wall","args":{"pieceId":"wall","tier":1}}' },
+            @{ Name = 'place_generator'; Body = '{"action":"place_generator","args":{"kind":"generator"}}' },
+            @{ Name = 'plant_crop';      Body = '{"action":"plant_crop","args":{"cropId":"potato","plotId":2}}' },
+            @{ Name = 'ignite_fire';     Body = '{"action":"ignite_fire","args":{"fuel":3}}' },
+            @{ Name = 'combat_attack';   Body = '{"action":"combat_attack","args":{}}' },
+            @{ Name = 'vehicle_toggle';  Body = '{"action":"vehicle_toggle","args":{}}' },
+            @{ Name = 'heal_wound';      Body = '{"action":"heal_wound","args":{"kind":"bandage","part":"LeftLeg"}}' },
+            @{ Name = 'craft_item';      Body = '{"action":"craft_item","args":{"recipeId":"med_bandage","autoGrant":true}}' },
+            @{ Name = 'loot_container';  Body = '{"action":"loot_container","args":{}}' },
+            @{ Name = 'extinguish_fire'; Body = '{"action":"extinguish_fire","args":{}}' },
+            @{ Name = 'equip_weapon';    Body = '{"action":"equip_weapon","args":{}}' },
+            @{ Name = 'save_and_reload'; Body = '{"action":"save_and_reload","args":{"slot":"save_g6_verify"}}' }
         )
-        foreach ($body in $actions) {
-            $res = Invoke-RestMethod -Uri "$base/playtest/action" -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 5
+
+        $results = @{}
+        foreach ($spec in $actionSpecs) {
+            $res = Invoke-RestMethod -Uri "$base/playtest/action" -Method Post -ContentType 'application/json' -Body $spec.Body -TimeoutSec 8
             if ($null -eq $res -or -not $res.ok) {
-                throw "Tier-1 action failed ($body): $($res.summary)"
+                throw "Tier-1 action '$($spec.Name)' failed: $($res.summary)"
             }
+            $results[$spec.Name] = $res
             $state.actionsPassed++
+            $state.actionLog += "$($spec.Name): $($res.summary)"
         }
+
+        # Concrete post-action assertions across all 12 Tier-1 survival systems
+        if (@($results['place_wall'].state.base.placedPieces).Count -le $initPieces) { throw "place_wall did not increment placedPieces" }
+        if (@($results['place_generator'].state.base.powerNodes).Count -le $initPower) { throw "place_generator did not add power node" }
+        $plot2 = @($results['plant_crop'].state.base.farmPlots) | Where-Object { $_.plotId -eq 2 } | Select-Object -First 1
+        if ($null -eq $plot2 -or $plot2.stage -eq 'Empty') { throw "plant_crop did not plant plot 2" }
+        $litAfterIgnite = @(@($results['ignite_fire'].state.base.fires) | Where-Object { $_.lit }).Count
+        if ($litAfterIgnite -lt 1) { throw "ignite_fire did not ignite fire" }
+        if ([int]$results['craft_item'].state.crafting.craftedCount -le $initCrafted) { throw "craft_item did not increment craftedCount" }
+        if (@($results['loot_container'].state.inventory.nearbyLoot).Count -ge $initNearby) { throw "loot_container did not transfer item from nearby container" }
+        $litAfterExt = @(@($results['extinguish_fire'].state.base.fires) | Where-Object { $_.lit }).Count
+        if ($litAfterExt -ne 0) { throw "extinguish_fire left $litAfterExt lit fire(s)" }
+        $newWeapon = [string]$results['equip_weapon'].state.combat.equippedWeaponId
+        if ($newWeapon -eq $initWeapon -or [string]::IsNullOrWhiteSpace($newWeapon)) {
+            throw "equip_weapon did not switch weapon (remained '$newWeapon')"
+        }
+        $srDetail = $results['save_and_reload'].detail
+        if ($null -eq $srDetail -or -not $srDetail.piecesRestored -or -not $srDetail.powerRestored -or -not $srDetail.cropsRestored -or -not $srDetail.inventoryRestored -or -not $srDetail.healthRestored -or -not $srDetail.formationsRestored) {
+            throw "save_and_reload did not verify all 6 restoration categories"
+        }
+        $state.saveReloadVerified = $true
+
+        # Verify 3D world visuals in Godot's scene tree match live Tier-1 state
+        $vis = Invoke-RestMethod -Uri "$base/playtest/world-visuals" -Method Get -TimeoutSec 5
+        if ($null -eq $vis -or -not $vis.ok) { throw "GET /playtest/world-visuals failed" }
+        if ([int]$vis.pieces -lt 1 -or [int]$vis.powerNodes -lt 2 -or [int]$vis.powerLines -lt 1 -or [int]$vis.farmPlots -lt 1 -or [int]$vis.fires -lt 1 -or [int]$vis.litFires -ne 0 -or -not $vis.containerOpen) {
+            throw "3D world visuals out of sync: $($vis | ConvertTo-Json -Compress)"
+        }
+        $state.worldVisuals = $vis
 
         # Optional live proof captures over warm /ui-screen + /screenshot
         if (-not [string]::IsNullOrWhiteSpace($CaptureDir)) {
@@ -147,7 +205,11 @@ $wallSw.Stop()
 $outObj = [ordered]@{
     ok = $state.ok
     probeMs = $state.probeMs
+    probesPassed = $state.probesPassed
     actionsPassed = $state.actionsPassed
+    actionsTotal = $state.actionsTotal
+    saveReloadVerified = $state.saveReloadVerified
+    worldVisuals = $state.worldVisuals
     shotsCaptured = $state.shotsCaptured
     runtimeWarnings = $state.runtimeWarnings
     wallMs = [int]$wallSw.ElapsedMilliseconds
@@ -156,5 +218,5 @@ if (-not $state.ok -and -not [string]::IsNullOrWhiteSpace($state.error)) {
     $outObj.error = $state.error
 }
 
-$outObj | ConvertTo-Json -Compress
+$outObj | ConvertTo-Json -Depth 4 -Compress
 if (-not $state.ok) { exit 1 }

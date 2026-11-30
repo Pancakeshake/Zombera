@@ -12,7 +12,7 @@ using ZomberaOrchHub.WorldSim.Playtest;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotPlaytestController : IGodotGameplaySystem
+    public sealed partial class GodotPlaytestController : IGodotGameplaySystem
     {
         private const float UiRefreshIntervalSec = 0.15f;
         private const float PlaytestPollIntervalSec = 0.50f;
@@ -66,6 +66,8 @@ namespace Zombera.GodotSpike
             var initialXZ = camera != null ? camera.TargetXZ : Vector2.Zero;
             _physicsNav.Initialize(parent, scene, initialXZ);
             _worldRenderer.Initialize(parent);
+            if (actors is GodotRealActorSystem realActors)
+                _worldRenderer.SetSurfaceSampler(realActors.WalkableSurface);
             _worldRenderer.SetAnchorXZ(initialXZ);
             BuildGhostPreview(parent);
             _crimsonUi.Initialize(parent);
@@ -302,7 +304,12 @@ namespace Zombera.GodotSpike
                 "health.damage" => Args(
                     ("damage", float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 18f),
                     ("part", "LeftArm"), ("kind", "ZombieBite")),
-                "combat.fire" or "combat.reload" or "combat.block" or "combat.dodge"
+                "craft_item" => Args(("recipeId", string.IsNullOrEmpty(arg) ? "med_bandage" : arg), ("autoGrant", true)),
+                "equip_weapon" => string.IsNullOrEmpty(arg) ? null : Args(("itemId", arg)),
+                "save_and_reload" => string.IsNullOrEmpty(arg) ? null : Args(("slot", arg)),
+                "place_wall" => string.IsNullOrEmpty(arg) ? null : Args(("pieceId", arg)),
+                "loot_container" or "extinguish_fire" or "combat_attack" or "vehicle_toggle"
+                    or "combat.fire" or "combat.reload" or "combat.block" or "combat.dodge"
                     or "vehicle.enter" or "vehicle.repair" or "riding.mount" => null,
                 _ => null
             };
@@ -321,14 +328,7 @@ namespace Zombera.GodotSpike
             if (_simHost == null) { _lastActionToast = $"SimHost unavailable for {action}"; return; }
             try
             {
-                var res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = action, Args = args ?? new Dictionary<string, JsonElement>() });
-                if (res?.State != null)
-                {
-                    _cachedPlaytest = res.State;
-                    SyncCameraProfileFromMeta(_cachedPlaytest.WorldMeta, true);
-                    _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
-                }
-                _lastActionToast = string.IsNullOrWhiteSpace(res?.Summary) ? action : res.Summary;
+                ExecuteBridgePlaytestAction(new PlaytestActionRequest { Action = action, Args = args ?? new Dictionary<string, JsonElement>() });
             }
             catch (Exception ex) { _lastActionToast = $"Action {action} failed: {ex.Message}"; }
         }
