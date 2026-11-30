@@ -26,9 +26,11 @@ namespace Zombera.GodotSpike
         private const float DeepMoatThreshold = -1.15f, DuckboardThreshold = -0.60f, BermCrestThreshold = 0.42f;
 
         private readonly List<Node3D> _groups = new(8);
+        private readonly List<SavedFortifyZoneDto> _zones = new(8);
         private Node3D _root;
         private StandardMaterial3D _matBagTan, _matBagOlive, _matWood, _matStake, _matWater;
 
+        public int ZoneCount => _zones.Count;
         public int SandbagCount { get; private set; }
         public int DuckboardCount { get; private set; }
         public int StakeCount { get; private set; }
@@ -41,8 +43,20 @@ namespace Zombera.GodotSpike
         {
             for (var i = 0; i < _groups.Count; i++)
                 if (_groups[i] != null && GodotObject.IsInstanceValid(_groups[i])) _groups[i].QueueFree();
-            _groups.Clear();
+            _groups.Clear(); _zones.Clear();
             SandbagCount = DuckboardCount = StakeCount = MoatBasinCount = TotalColliders = 0;
+        }
+
+        public List<SavedFortifyZoneDto> ExportZones() => new(_zones);
+
+        public void RestoreZones(
+            IReadOnlyList<SavedFortifyZoneDto> saved,
+            Func<float, float, (float Height, float Delta, byte Dirt)> sampleSurface,
+            Func<float, float, float> sampleHeight)
+        {
+            ClearAll();
+            if (saved == null) return;
+            for (var i = 0; i < saved.Count; i++) FortifyArea(saved[i].X, saved[i].Z, saved[i].Radius, sampleSurface, sampleHeight);
         }
 
         public FortifyOutcome FortifyArea(
@@ -56,6 +70,7 @@ namespace Zombera.GodotSpike
             _root.AddChild(group); _groups.Add(group);
 
             var r = Math.Clamp(radius <= 0f ? 13f : radius, 5f, 24f);
+            _zones.Add(new SavedFortifyZoneDto { X = cx, Z = cz, Radius = r });
             int bags = 0, boards = 0, stakes = 0, moats = 0, cols = 0;
             PlaceBermSandbags(group, cx, cz, r, sampleSurface, sampleHeight, ref bags, ref cols);
             PlaceTrenchDuckboardsAndMoats(group, cx, cz, r, sampleSurface, sampleHeight, ref boards, ref moats);

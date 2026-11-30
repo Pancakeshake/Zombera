@@ -129,6 +129,26 @@ namespace Zombera.GodotSpike.Crowd
             for (var i = 0; i < GridCells; i++) _heat[i] = Math.Clamp(_nextHeat[i], 0f, 1f);
         }
 
+        public float[] ExportHeatGrid()
+        {
+            var copy = new float[GridCells];
+            Array.Copy(_heat, copy, GridCells);
+            return copy;
+        }
+
+        public void ImportHeatGrid(float[] heatCells, int surgeCount, string lastSurgeLabel)
+        {
+            Array.Clear(_heat, 0, GridCells);
+            if (heatCells != null)
+            {
+                var n = Math.Min(GridCells, heatCells.Length);
+                for (var i = 0; i < n; i++) _heat[i] = Math.Clamp(heatCells[i], 0f, 1f);
+            }
+            _surgeCount = Math.Max(0, surgeCount);
+            _lastSurgeLabel = lastSurgeLabel ?? "";
+            _noiseEvents.Clear();
+        }
+
         public OutbreakHeatmapSnapshot GetHeatmapSnapshot()
         {
             var cells = new List<OutbreakHeatCellDto>(64);

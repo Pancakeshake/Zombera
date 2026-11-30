@@ -129,6 +129,13 @@ namespace Zombera.GodotSpike
             TransitionTo(GodotGameScreen.CharacterCreator);
         }
 
+        public void OpenLoadSaveBrowser(bool returnToPause = true)
+        {
+            _loadReturnToPause = returnToPause;
+            _pauseAndLoad.ShowLoadWorld(returnToPause);
+            TransitionTo(GodotGameScreen.LoadWorld);
+        }
+
         public void EnterPlayingImmediate()
         {
             _isLoading = false;
@@ -190,6 +197,7 @@ namespace Zombera.GodotSpike
             _creatorView = AddFullView(new GodotCharacterCreatorView { Name = "CharacterCreatorView" });
 
             _pauseAndLoad.Initialize(_repoRoot);
+            _pauseAndLoad.BindWorldSaveArchive(_host?.WorldSaveArchive);
             _mainMenu.Initialize(_repoRoot, _pauseAndLoad.HasAnySavedWorld(), _settings.ReducedGlitch);
             _settingsView.Initialize(_repoRoot, _settings);
             _scenarioView.Initialize(_repoRoot, _worldConfig);
@@ -239,6 +247,11 @@ namespace Zombera.GodotSpike
             _pauseAndLoad.QuitRequested += () => _host?.GetTree().Quit(0);
             _pauseAndLoad.CloseLoadRequested += () => TransitionTo(_loadReturnToPause ? GodotGameScreen.Paused : GodotGameScreen.MainMenu);
             _pauseAndLoad.LoadSlotRequested += (seedId, saveFile) => LoadFromSaveOrDefault(seedId, saveFile, $"Loading saved world ({seedId})...");
+            _pauseAndLoad.LoadArchiveSlotRequested += slot =>
+            {
+                var res = _host?.WorldSaveArchive?.LoadSlot(slot);
+                if (res is { Ok: true }) TransitionTo(GodotGameScreen.Playing);
+            };
 
             _settingsView.BackRequested += () => TransitionTo(_settingsReturn);
             _settingsView.SettingsApplied += ApplySettingsLive;
@@ -295,7 +308,7 @@ namespace Zombera.GodotSpike
                 case "creator": _creatorView.SyncFromConfig(_worldConfig); TransitionTo(GodotGameScreen.CharacterCreator); break;
                 case "settings": _settingsView.RefreshFromState(_settings); TransitionTo(GodotGameScreen.Settings); break;
                 case "pause": OpenPauseMenu(); break;
-                case "load": _pauseAndLoad.ShowLoadWorld(false); TransitionTo(GodotGameScreen.LoadWorld); break;
+                case "load": case "load_save": OpenLoadSaveBrowser(false); break;
                 case "hud": TransitionTo(GodotGameScreen.Playing); _hud?.SetVisible(true); break;
                 case "coop_lobby": case "coop": TransitionTo(GodotGameScreen.Playing); _hud?.SetVisible(true); CoopLobbyRequested?.Invoke(); break;
                 case "trade": TransitionTo(GodotGameScreen.Playing); _hud?.SetVisible(true); _hud?.ToggleTradePanel(); break;
