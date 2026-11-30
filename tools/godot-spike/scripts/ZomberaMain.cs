@@ -3,7 +3,9 @@
 // GodotSubsystemBootstrap so Claude (Track A) and Antigravity (Track B) evolve disjointly with zero conflicts.
 
 using System;
+using System.Globalization;
 using Godot;
+using Zombera.GodotSpike.Networking;
 using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
@@ -14,6 +16,7 @@ namespace Zombera.GodotSpike
 
         private readonly ZomberaCameraController _camera = new();
         private readonly ZomberaHud _hud = new();
+        private readonly GodotCoopSessionManager _coop = new();
 
         private GodotSubsystemRegistry _subsystems;
         private GodotRuntimeOptions _options;
@@ -44,6 +47,7 @@ namespace Zombera.GodotSpike
         public ZomberaCameraController CameraController => _camera;
         public Vector2 CityCenter => _cityCenter;
         public GodotSubsystemRegistry Subsystems => _subsystems;
+        public GodotCoopSessionManager CoopSession => _coop;
 
         public override void _Ready()
         {
@@ -76,6 +80,7 @@ namespace Zombera.GodotSpike
             _subsystems.InteriorSystem.Initialize(this, _worldScene, _paths, _subsystems.WorldBuilder);
             _subsystems.CombatSystem.Initialize(this, _paths, _subsystems.ActorSystem, _subsystems.WorldBuilder);
             _subsystems.GameplaySystem.Initialize(this, _worldScene, _simHost, _camera, _subsystems.ActorSystem);
+            _coop.Initialize(_simHost);
 
             if (!string.IsNullOrWhiteSpace(_options.Scenario))
                 SetScenario(_options.Scenario);
@@ -96,6 +101,7 @@ namespace Zombera.GodotSpike
 
         public override void _ExitTree()
         {
+            _coop.Dispose();
             _subsystems?.ControlBridge.Stop();
         }
 
@@ -131,6 +137,7 @@ namespace Zombera.GodotSpike
             _subsystems.InteriorSystem.Update(_camera.TargetXZ, _camera.Distance, _lastFrame, dt);
             _subsystems.CombatSystem.Update(_lastFrame, dt);
             _subsystems.GameplaySystem.Update(_lastFrame, dt);
+            _coop.Poll(dt, _lastFrame);
             _subsystems.WorldBuilder.ApplyAtmosphere(
                 _lastFrame?.SimHours ?? _simHourOverride, _weather, new Vector3(_camera.TargetXZ.X, focusY, _camera.TargetXZ.Y));
 
@@ -288,13 +295,20 @@ namespace Zombera.GodotSpike
         {
             for (var i = 0; i < 5; i++) StepSimulation(2);
             var s = GetPerfSnapshot();
+            var coop = _coop.RunLoopbackSelfTest(_lastFrame);
+            var rttText = coop.RttMs.ToString("F2", CultureInfo.InvariantCulture);
+            GD.Print(
+                $"[Coop] SelfTest={(coop.Ok ? "PASS" : "FAIL")} Backend={coop.Backend} " +
+                $"SteamPresent={coop.SteamPresent} RttMs={rttText} SyncedEntities={coop.SyncedEntities}" +
+                (coop.Ok ? "" : $" Error={coop.Error}"));
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
                 $"Cars={s.Cars} VehGlbs={s.LoadedVehicleGlbs} Peds={s.Peds} Zombies={s.Zombies} " +
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
-            GetTree().Quit(0);
+            _coop.Dispose();
+            GetTree().Quit(coop.Ok ? 0 : 1);
         }
     }
 }

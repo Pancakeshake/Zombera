@@ -164,6 +164,7 @@ namespace Zombera.GodotSpike
             if (req.Method == "POST" && req.Path == "/scenario") { HandleScenario(req); return; }
             if (req.Method == "POST" && req.Path == "/ui-screen") { HandleUiScreen(req); return; }
             if (TryHandlePlaytestRoute(req)) return;
+            if (TryHandleCoopRoute(req)) return;
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"not found\"}");
         }
 
@@ -173,7 +174,8 @@ namespace Zombera.GodotSpike
             var caps = new[]
             {
                 "health", "state", "screenshot", "camera", "atmosphere", "scenario",
-                "ui-screen", "playtest/state", "playtest/action", "playtest/probe"
+                "ui-screen", "playtest/state", "playtest/action", "playtest/probe",
+                "coop/status", "coop/host", "coop/join", "coop/leave", "coop/self-test"
             };
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port, capabilities = caps }));
         }
