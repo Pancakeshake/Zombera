@@ -12,7 +12,7 @@ using ZomberaOrchHub.WorldSim.Playtest;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotPlaytestController : IGodotGameplaySystem
+    public sealed partial class GodotPlaytestController : IGodotGameplaySystem
     {
         private const float UiRefreshIntervalSec = 0.15f;
         private const float PlaytestPollIntervalSec = 0.50f;
@@ -26,6 +26,9 @@ namespace Zombera.GodotSpike
         private readonly GodotPlaytestWorldRenderer _worldRenderer = new();
         private readonly GodotCrimsonUiController _crimsonUi = new();
         private readonly GodotBootFlowController _bootFlow = new();
+        private readonly GodotAudioBridge _audio = new();
+        private readonly GodotRtsCommandOverlay _rtsOverlay = new();
+        private readonly GodotMountedDrivingController _driveCtrl = new();
 
         private LoadedWorldSimScene _scene;
         private GameSimWorldHost _simHost;
@@ -51,6 +54,9 @@ namespace Zombera.GodotSpike
         public GodotPhysicsAndNavSystem PhysicsAndNav => _physicsNav;
         public GodotPlaytestWorldRenderer WorldRenderer => _worldRenderer;
         public GodotCrimsonUiController CrimsonUi => _crimsonUi;
+        public GodotAudioBridge AudioBridge => _audio;
+        public GodotRtsCommandOverlay RtsOverlay => _rtsOverlay;
+        public GodotMountedDrivingController DriveController => _driveCtrl;
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
         public bool IsMenuActive => _bootFlow.IsMenuActive;
@@ -67,10 +73,14 @@ namespace Zombera.GodotSpike
             var initialXZ = camera != null ? camera.TargetXZ : Vector2.Zero;
             _physicsNav.Initialize(parent, scene, initialXZ);
             _worldRenderer.Initialize(parent);
+            if (actors is GodotRealActorSystem realActors)
+                _worldRenderer.SetSurfaceSampler(realActors.WalkableSurface);
             _worldRenderer.SetAnchorXZ(initialXZ);
             BuildGhostPreview(parent);
+            _audio.Initialize(parent);
+            _rtsOverlay.Initialize(parent);
             _crimsonUi.Initialize(parent);
-            _bootFlow.Initialize(parent, _crimsonUi);
+            _bootFlow.Initialize(parent, _crimsonUi, _audio);
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
             SyncCameraProfileFromMeta(_cachedPlaytest?.WorldMeta, false);
@@ -85,6 +95,12 @@ namespace Zombera.GodotSpike
             {
                 _crimsonUi.ClosePanel();
                 _bootFlow.OpenPauseMenu();
+                return true;
+            }
+            if (key == "creator")
+            {
+                _crimsonUi.ClosePanel();
+                _bootFlow.OpenCharacterCreator();
                 return true;
             }
             if (key == "hud" || key == "close")
@@ -128,6 +144,12 @@ namespace Zombera.GodotSpike
 
             if (!_buildModeActive)
             {
+                if (_crimsonUi.ActivePanelIndex < 0 && _rtsOverlay.TryHandleRightClick(ev, _camera, _physicsNav, SampleWalkableGroundY, out var hitPos))
+                {
+                    _rtsOverlay.IssueMoveOrder(hitPos, "MoveTo", _rtsOverlay.SelectedSquadIndex, _simHost, _audio);
+                    _lastActionToast = $"RTS Move Squad [{_rtsOverlay.SelectedSquadIndex + 1}] -> ({hitPos.X:F0}, {hitPos.Z:F0})";
+                    return;
+                }
                 if (ev is InputEventMouseButton lmb && lmb.Pressed && lmb.ButtonIndex == MouseButton.Left && _crimsonUi.ActivePanelIndex < 0)
                     ExecuteSimplePlaytestAction(_cachedPlaytest?.Combat?.IsMelee == false ? "combat.fire" : "combat.melee");
                 return;
@@ -154,7 +176,15 @@ namespace Zombera.GodotSpike
             }
             if (_buildModeActive) SyncGhostVisualTransform();
             SyncWorldRendererAnchor(frame);
+            var anchorXZ = ResolveActionAnchorXZ();
+            var anchorYaw = _actors?.PlayerRoot != null ? _actors.PlayerRoot.Rotation.Y : (_camera != null ? _camera.YawRad + Mathf.Pi : 0f);
+            _driveCtrl.SyncMountState(_cachedPlaytest?.WorldMeta, anchorXZ, anchorYaw, SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y));
+            if (_camera != null) _camera.SuppressWasdPan = _driveCtrl.IsActive;
+            var allowDriveInput = !_buildModeActive && _crimsonUi.ActivePanelIndex < 0;
+            _driveCtrl.UpdateInteractive(dt, allowDriveInput, _simHost, _scene?.Terrain, (_actors as GodotRealActorSystem)?.WalkableSurface, _camera, _audio);
+            _worldRenderer.ApplyDrivenPose(_driveCtrl);
             _worldRenderer.Update(dt);
+            _rtsOverlay.Update(dt);
 
             _playtestAccum += dt;
             if (_playtestAccum >= PlaytestPollIntervalSec)
@@ -169,7 +199,9 @@ namespace Zombera.GodotSpike
             if (_uiAccum >= UiRefreshIntervalSec)
             {
                 _uiAccum = 0f;
-                _crimsonUi.Refresh(frame, _cachedPlaytest, _physicsNav, _buildModeActive, _followPlayerCamera, _lastActionToast);
+                var speedTag = _driveCtrl.BuildHudSpeedTag();
+                var hudToast = string.IsNullOrEmpty(speedTag) ? _lastActionToast : $"{speedTag} · {_lastActionToast}";
+                _crimsonUi.Refresh(frame, _cachedPlaytest, _physicsNav, _buildModeActive, _followPlayerCamera, hudToast);
             }
         }
 
@@ -185,7 +217,14 @@ namespace Zombera.GodotSpike
         private void HandleKeyPress(Key code)
         {
             if (code >= Key.F1 && code <= Key.F8) { _crimsonUi.TogglePanel((int)(code - Key.F1)); return; }
-            if (code >= Key.Key1 && code <= Key.Key5) { SelectHotbarSlot((int)(code - Key.Key1)); return; }
+            if (code >= Key.Key1 && code <= Key.Key4)
+            {
+                var idx = (int)(code - Key.Key1);
+                _lastActionToast = _rtsOverlay.SelectSquadMember(idx, _crimsonUi, _audio);
+                SelectHotbarSlot(idx);
+                return;
+            }
+            if (code == Key.Key5) { SelectHotbarSlot(4); return; }
 
             switch (code)
             {
@@ -195,13 +234,23 @@ namespace Zombera.GodotSpike
                     else ExecuteSimplePlaytestAction("combat.reload");
                     break;
                 case Key.Tab: if (_buildModeActive) CycleBuildPiece(); break;
-                case Key.Space: ExecuteSimplePlaytestAction("combat.melee"); break;
+                case Key.Space:
+                {
+                    var paused = _crimsonUi.ToggleTacticalPause();
+                    _audio.PlayCue("ui_click");
+                    _lastActionToast = paused ? "Tactical Pause (||)" : "Tactical Resume (1x)";
+                    break;
+                }
                 case Key.F: ExecuteSimplePlaytestAction("inventory.loot"); break;
                 case Key.Q: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.block"); break;
                 case Key.G: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.dodge"); break;
                 case Key.E: if (!_buildModeActive) ExecuteSimplePlaytestAction("vehicle.enter"); break;
                 case Key.M: if (!_buildModeActive) ExecuteSimplePlaytestAction("riding.mount"); break;
                 case Key.K: if (!_buildModeActive) ExecuteSimplePlaytestAction("vehicle.repair"); break;
+                case Key.L:
+                    if (_driveCtrl.IsActive)
+                        _lastActionToast = _driveCtrl.ToggleHeadlights(_audio) ? "Headlights: ON" : "Headlights: OFF";
+                    break;
                 case Key.H: if (!_buildModeActive) ExecuteSimplePlaytestAction("health.heal|bandage"); break;
                 case Key.V: ToggleCameraMode(); break;
                 case Key.T: _crimsonUi.ToggleTradePanel(); break;
@@ -303,7 +352,13 @@ namespace Zombera.GodotSpike
                 "health.damage" => Args(
                     ("damage", float.TryParse(arg, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 18f),
                     ("part", "LeftArm"), ("kind", "ZombieBite")),
-                "combat.fire" or "combat.reload" or "combat.block" or "combat.dodge"
+                "craft_item" => Args(("recipeId", string.IsNullOrEmpty(arg) ? "med_bandage" : arg), ("autoGrant", true)),
+                "equip_weapon" => string.IsNullOrEmpty(arg) ? null : Args(("itemId", arg)),
+                "save_and_reload" => string.IsNullOrEmpty(arg) ? null : Args(("slot", arg)),
+                "place_wall" => string.IsNullOrEmpty(arg) ? null : Args(("pieceId", arg)),
+                "loot_container" or "extinguish_fire" or "combat_attack" or "vehicle_toggle"
+                    or "npc_talk" or "trade_buy_sell" or "wanted_escalate_clear" or "squad_order_formation"
+                    or "combat.fire" or "combat.reload" or "combat.block" or "combat.dodge"
                     or "vehicle.enter" or "vehicle.repair" or "riding.mount" => null,
                 _ => null
             };
@@ -322,78 +377,9 @@ namespace Zombera.GodotSpike
             if (_simHost == null) { _lastActionToast = $"SimHost unavailable for {action}"; return; }
             try
             {
-                var res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = action, Args = args ?? new Dictionary<string, JsonElement>() });
-                if (res?.State != null)
-                {
-                    _cachedPlaytest = res.State;
-                    SyncCameraProfileFromMeta(_cachedPlaytest.WorldMeta, true);
-                    _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
-                }
-                _lastActionToast = string.IsNullOrWhiteSpace(res?.Summary) ? action : res.Summary;
+                ExecuteBridgePlaytestAction(new PlaytestActionRequest { Action = action, Args = args ?? new Dictionary<string, JsonElement>() });
             }
             catch (Exception ex) { _lastActionToast = $"Action {action} failed: {ex.Message}"; }
-        }
-
-        private void BuildGhostPreview(Node3D parent)
-        {
-            _ghostValidMat = new StandardMaterial3D { AlbedoColor = new Color(0.18f, 0.85f, 0.42f, 0.45f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
-            _ghostInvalidMat = new StandardMaterial3D { AlbedoColor = new Color(0.88f, 0.18f, 0.22f, 0.48f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
-            _ghostBox = new BoxMesh { Size = BuildPieceSizes[_selectedPieceIdx] };
-            _ghostMesh = new MeshInstance3D { Name = "BuildGhostPreview", Mesh = _ghostBox, MaterialOverride = _ghostValidMat, Visible = false };
-            parent.AddChild(_ghostMesh);
-        }
-
-        private void UpdateGhostGeometrySize() { if (_ghostBox != null) _ghostBox.Size = BuildPieceSizes[_selectedPieceIdx]; }
-
-        private void UpdateGhostDefaultAheadOfCamera()
-        {
-            var focus = _camera != null ? _camera.TargetXZ : Vector2.Zero;
-            var y = _scene?.Terrain != null ? _scene.Terrain.Sample(focus.X, focus.Y) : 0f;
-            _ghostWorldPos = new Vector3(focus.X, y, focus.Y);
-            _ghostValid = !_physicsNav.IsPlacementBlocked(_ghostWorldPos, BuildPieceSizes[_selectedPieceIdx] * 0.5f);
-            SyncGhostVisualTransform();
-        }
-
-        private void UpdateBuildGhostFromScreenPos(Vector2 screenPos)
-        {
-            var cam = _camera?.Camera;
-            if (cam == null) return;
-            var from = cam.ProjectRayOrigin(screenPos);
-            var to = from + cam.ProjectRayNormal(screenPos) * BuildRayLength;
-            if (!_physicsNav.TryRaycastWorld(from, to, out var hitPos, out _, out _)) return;
-
-            _ghostWorldPos = hitPos;
-            _ghostValid = !_physicsNav.IsPlacementBlocked(_ghostWorldPos, BuildPieceSizes[_selectedPieceIdx] * 0.5f);
-            SyncGhostVisualTransform();
-        }
-
-        private void SyncGhostVisualTransform()
-        {
-            if (_ghostMesh == null) return;
-            var size = BuildPieceSizes[_selectedPieceIdx];
-            _ghostMesh.Transform = new Transform3D(
-                Basis.FromEuler(new Vector3(0f, Mathf.DegToRad(_buildYawDeg), 0f)),
-                _ghostWorldPos + new Vector3(0f, size.Y * 0.5f, 0f));
-            _ghostMesh.MaterialOverride = _ghostValid ? _ghostValidMat : _ghostInvalidMat;
-        }
-
-        private void TryPlaceBarricadeAtGhost()
-        {
-            if (!_ghostValid) { _lastActionToast = "Placement blocked by structure or obstacle"; return; }
-            var size = BuildPieceSizes[_selectedPieceIdx];
-            _physicsNav.AddBarricadeObstacle(_ghostWorldPos, size, Mathf.DegToRad(_buildYawDeg));
-
-            var args = new Dictionary<string, JsonElement>
-            {
-                ["pieceId"] = JsonSerializer.SerializeToElement(BuildPieceIds[_selectedPieceIdx]),
-                ["tier"] = JsonSerializer.SerializeToElement(1),
-                ["x"] = JsonSerializer.SerializeToElement(_ghostWorldPos.X),
-                ["y"] = JsonSerializer.SerializeToElement(_ghostWorldPos.Y),
-                ["z"] = JsonSerializer.SerializeToElement(_ghostWorldPos.Z),
-                ["yawDeg"] = JsonSerializer.SerializeToElement(_buildYawDeg),
-                ["free"] = JsonSerializer.SerializeToElement(true)
-            };
-            DispatchPlaytest("build.place", args);
         }
 
         private void SyncWorldRendererAnchor(GameSimFrame frame)

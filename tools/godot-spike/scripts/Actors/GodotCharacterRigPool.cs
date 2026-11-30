@@ -10,7 +10,7 @@ using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotCharacterRigPool
+    public sealed partial class GodotCharacterRigPool
     {
         private const int MaxTier0Slots = 8;
         private const int PrewarmTier0Slots = 6;
@@ -276,7 +276,8 @@ namespace Zombera.GodotSpike
             _playerActiveClip = ""; _playerAnim = GodotGlbMeshExtractor.FindFirst<AnimationPlayer>(model);
             if (_playerAnim == null) return;
             _playerAnim.Active = true; ConfigureLocomotionLoops(_playerAnim);
-            if (_combatLibrary != null && !_playerAnim.HasAnimationLibrary("combat")) _playerAnim.AddAnimationLibrary("combat", _combatLibrary);
+            var combatLib = ResolveCombatLibraryForPlayer(_playerAnim, _playerIsFemale);
+            if (combatLib != null && !_playerAnim.HasAnimationLibrary("combat")) _playerAnim.AddAnimationLibrary("combat", combatLib);
             PlayClipIfExists(_playerAnim, "Idle", ref _playerActiveClip, 0f);
         }
 

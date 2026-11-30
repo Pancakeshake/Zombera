@@ -20,6 +20,7 @@ namespace Zombera.GodotSpike
 
         private ZomberaMain _host;
         private GodotCrimsonUiController _hud;
+        private GodotAudioBridge _audio;
         private CanvasLayer _menuLayer;
         private Control _menuRoot;
 
@@ -63,10 +64,11 @@ namespace Zombera.GodotSpike
         public GodotNewWorldConfig WorldConfig => _worldConfig;
         public GodotSettingsState Settings => _settings;
 
-        public void Initialize(Node3D parent, GodotCrimsonUiController hud)
+        public void Initialize(Node3D parent, GodotCrimsonUiController hud, GodotAudioBridge audio = null)
         {
             _host = parent as ZomberaMain;
             _hud = hud;
+            _audio = audio;
             _repoRoot = _host?.AssetPaths?.RepoRoot ?? @"A:\Zombera";
             _activeSeedId = !string.IsNullOrWhiteSpace(_host?.AssetPaths?.SeedLabel)
                 ? _host.AssetPaths.SeedLabel : "seed-1";
@@ -118,6 +120,12 @@ namespace Zombera.GodotSpike
             var f = _host?.LastFrame;
             _pauseAndLoad.ShowPause(_activeSeedId, f?.ClockText ?? "10:30", f?.DayNumber ?? 1);
             TransitionTo(GodotGameScreen.Paused);
+        }
+
+        public void OpenCharacterCreator()
+        {
+            _creatorView?.SyncFromConfig(_worldConfig);
+            TransitionTo(GodotGameScreen.CharacterCreator);
         }
 
         public void EnterPlayingImmediate()
@@ -395,8 +403,8 @@ namespace Zombera.GodotSpike
         private void ApplyPlayerDraftFromConfig(GodotNewWorldConfig cfg)
         {
             if (cfg?.Household == null || cfg.Household.Count == 0) return;
-            if (_host?.Subsystems?.ActorSystem is GodotRealActorSystem realActors)
-                realActors.ApplySurvivorDraft(cfg.Household[0]);
+            GodotCharacterCreatorBridge.ApplyDraftToLiveRig(
+                cfg.Household[0], _host?.Subsystems?.ActorSystem, cfg, _hud);
         }
 
         private Vector2 ComputeDeployFocusXZ(GodotNewWorldConfig cfg)
@@ -429,8 +437,12 @@ namespace Zombera.GodotSpike
             DisplayServer.WindowSetVsyncMode(_settings.Vsync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
             DisplayServer.WindowSetMode(_settings.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
             if (!_settings.Fullscreen) DisplayServer.WindowSetSize(Resolutions[_settings.ResolutionIndex]);
-            var db = _settings.MasterVolume <= 0.01f ? -80f : Mathf.LinearToDb(_settings.MasterVolume);
-            if (AudioServer.BusCount > 0) AudioServer.SetBusVolumeDb(0, db);
+            if (_audio != null) _audio.ApplySettings(_settings);
+            else
+            {
+                var db = _settings.MasterVolume <= 0.01f ? -80f : Mathf.LinearToDb(_settings.MasterVolume);
+                if (AudioServer.BusCount > 0) AudioServer.SetBusVolumeDb(0, db);
+            }
         }
 
         private static string ParseArgValue(string[] args, string flag)

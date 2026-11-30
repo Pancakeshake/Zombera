@@ -10,14 +10,14 @@ using ZomberaOrchHub.WorldSim.Playtest;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotPlaytestWorldRenderer
+    public sealed partial class GodotPlaytestWorldRenderer
     {
         private const int FxPoolSize = 16;
         private const float FxLifetimeSec = 0.35f;
 
         private sealed class PowerVisual { public Node3D Root; public MeshInstance3D LampHead; public OmniLight3D Light; public bool LastLit; }
         private sealed class FarmVisual { public Node3D Root; public MeshInstance3D Bed, Crop; public string LastStage = ""; public float LastProgress = -1f; public bool LastWatered, LastReady; }
-        private sealed class FireVisual { public int Id; public Node3D Root; public MeshInstance3D Flame; public OmniLight3D Light; public bool Lit; }
+        private sealed class FireVisual { public int Id; public Node3D Root; public MeshInstance3D Flame, AshDisc; public OmniLight3D Light; public bool Lit; }
         private sealed class FxSlot { public MeshInstance3D Mesh; public StandardMaterial3D Mat; public Color BaseColor; public float Remaining; }
 
         private readonly Dictionary<int, MeshInstance3D> _pieceNodes = new(32);
@@ -75,9 +75,11 @@ namespace Zombera.GodotSpike
             {
                 SyncPlacedPieces(b.PlacedPieces, terrain);
                 SyncPowerNodes(b.PowerNodes, terrain);
+                SyncPowerLines(b.PowerNodes, terrain);
                 SyncFarmPlots(b.FarmPlots, b, terrain);
                 SyncFires(b.Fires, terrain);
             }
+            SyncLootContainer(pt.Inventory, b, terrain);
             SyncVehicleAndMountState(pt.WorldMeta, terrain);
             SyncRecentFx(pt.RecentFx);
         }
@@ -134,6 +136,7 @@ namespace Zombera.GodotSpike
             _logMat = MakeMat(new Color(0.24f, 0.15f, 0.09f), 0.92f, 0f);
             _flameMat = MakeEmissiveMat(new Color(1.0f, 0.46f, 0.10f), 3.2f);
             _flameMat.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
+            InitPropVisualAssets();
         }
 
         private void InitFxPool()
@@ -238,16 +241,20 @@ namespace Zombera.GodotSpike
                 {
                     var p = plots[i];
                     _keepLongs.Add(p.PlotId);
+                    var px = anchor.X + 3.2f + (i % 3) * 2.15f;
+                    var pz = anchor.Y + 2.2f + (i / 3) * 1.85f;
                     if (!_farmNodes.TryGetValue(p.PlotId, out var vis))
                     {
-                        var px = anchor.X + 3.2f + (i % 3) * 2.15f;
-                        var pz = anchor.Y + 2.2f + (i / 3) * 1.85f;
                         var root = new Node3D { Name = $"PtFarm_{p.PlotId}", Position = new Vector3(px, SampleY(terrain, px, pz), pz) };
                         var bed = new MeshInstance3D { Mesh = _planterMesh, MaterialOverride = _soilMat, Position = new Vector3(0f, 0.11f, 0f) };
                         var crop = new MeshInstance3D { Mesh = _cropMesh, MaterialOverride = _sproutMat, Position = new Vector3(0f, 0.38f, 0f), Visible = false };
                         root.AddChild(bed); root.AddChild(crop); _root.AddChild(root);
                         vis = new FarmVisual { Root = root, Bed = bed, Crop = crop };
                         _farmNodes[p.PlotId] = vis;
+                    }
+                    else if (MathF.Abs(vis.Root.Position.X - px) > 10f || MathF.Abs(vis.Root.Position.Z - pz) > 10f)
+                    {
+                        vis.Root.Position = new Vector3(px, SampleY(terrain, px, pz), pz);
                     }
                     UpdateFarmVisual(vis, p);
                 }
@@ -286,13 +293,20 @@ namespace Zombera.GodotSpike
                         root.AddChild(new MeshInstance3D { Mesh = _logMesh, MaterialOverride = _logMat, Position = new Vector3(0f, 0.08f, 0f), Rotation = new Vector3(0f, 0.45f, Mathf.Pi * 0.5f) });
                         root.AddChild(new MeshInstance3D { Mesh = _logMesh, MaterialOverride = _logMat, Position = new Vector3(0f, 0.08f, 0f), Rotation = new Vector3(0f, -0.95f, Mathf.Pi * 0.5f) });
                         var flame = new MeshInstance3D { Mesh = _flameMesh, MaterialOverride = _flameMat, Position = new Vector3(0f, 0.36f, 0f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = f.Lit };
+                        var ash = CreateExtinguishedAshDisc(root, f.Lit);
                         var light = new OmniLight3D { Position = new Vector3(0f, 0.85f, 0f), LightColor = new Color(1.0f, 0.54f, 0.18f), LightEnergy = 1.7f, OmniRange = 8.5f, ShadowEnabled = false, Visible = f.Lit };
                         root.AddChild(flame); root.AddChild(light); _root.AddChild(root);
-                        vis = new FireVisual { Id = f.Id, Root = root, Flame = flame, Light = light, Lit = f.Lit };
+                        vis = new FireVisual { Id = f.Id, Root = root, Flame = flame, AshDisc = ash, Light = light, Lit = f.Lit };
                         _fireNodes[f.Id] = vis;
                         _fireList.Add(vis);
                     }
-                    if (vis.Lit != f.Lit) { vis.Lit = f.Lit; vis.Flame.Visible = f.Lit; vis.Light.Visible = f.Lit; }
+                    if (vis.Lit != f.Lit)
+                    {
+                        vis.Lit = f.Lit;
+                        vis.Flame.Visible = f.Lit;
+                        vis.Light.Visible = f.Lit;
+                        if (vis.AshDisc != null) vis.AshDisc.Visible = !f.Lit;
+                    }
                 }
             }
             PruneRemoved(_fireNodes, _keepInts, _removeInts, v => { _fireList.Remove(v); v.Root.QueueFree(); });
@@ -330,9 +344,15 @@ namespace Zombera.GodotSpike
 
         private Vector2 ResolveBaseAnchor(PlaytestBaseSnapshot b)
         {
-            if (b.PlacedPieces != null && b.PlacedPieces.Count > 0) return new Vector2(b.PlacedPieces[0].X, b.PlacedPieces[0].Z);
-            if (b.Fires != null && b.Fires.Count > 0) return new Vector2(b.Fires[0].X, b.Fires[0].Z);
-            if (b.PowerNodes != null && b.PowerNodes.Count > 0) return new Vector2(b.PowerNodes[0].X, b.PowerNodes[0].Z);
+            if (b != null)
+            {
+                if (b.PlacedPieces != null && b.PlacedPieces.Count > 0) return new Vector2(b.PlacedPieces[0].X, b.PlacedPieces[0].Z);
+                if (b.Fires != null && b.Fires.Count > 0) return new Vector2(b.Fires[0].X, b.Fires[0].Z);
+                if (b.PowerNodes != null)
+                    for (var i = b.PowerNodes.Count - 1; i >= 0; i--)
+                        if (b.PowerNodes[i].X * b.PowerNodes[i].X + b.PowerNodes[i].Z * b.PowerNodes[i].Z > 400f)
+                            return new Vector2(b.PowerNodes[i].X, b.PowerNodes[i].Z);
+            }
             return _anchorXZ;
         }
 
@@ -350,7 +370,10 @@ namespace Zombera.GodotSpike
             var cabMat = MakeMat(new Color(0.14f, 0.17f, 0.20f), 0.32f, 0.45f);
             var wheelMat = MakeMat(new Color(0.10f, 0.11f, 0.12f), 0.85f, 0.05f);
             var headMat = MakeEmissiveMat(new Color(1.0f, 0.93f, 0.76f), 3.0f);
-            var brakeMat = MakeEmissiveMat(new Color(0.95f, 0.14f, 0.12f), 2.6f);
+            var brakeMat = MakeEmissiveMat(new Color(0.95f, 0.14f, 0.12f), 1.8f);
+            _vehicleHeadMat = headMat;
+            _vehicleBrakeMat = brakeMat;
+            _vehicleHeadlights.Clear();
 
             _vehicleRoot = new Node3D { Name = "PlaytestActiveVehicle", Visible = false };
             AddBox(_vehicleRoot, new Vector3(1.88f, 0.58f, 4.00f), new Vector3(0f, 0.54f, 0f), bodyMat);
@@ -362,11 +385,13 @@ namespace Zombera.GodotSpike
                 AddBox(_vehicleRoot, wheelSize, new Vector3(side * 0.94f, 0.31f, -1.28f), wheelMat);
                 AddBox(_vehicleRoot, new Vector3(0.34f, 0.16f, 0.08f), new Vector3(side * 0.60f, 0.62f, 2.02f), headMat, false);
                 AddBox(_vehicleRoot, new Vector3(0.42f, 0.14f, 0.08f), new Vector3(side * 0.62f, 0.64f, -2.02f), brakeMat, false);
-                _vehicleRoot.AddChild(new SpotLight3D
+                var spot = new SpotLight3D
                 {
                     Position = new Vector3(side * 0.60f, 0.64f, 2.08f), Rotation = new Vector3(-0.14f, Mathf.Pi, 0f),
                     LightColor = new Color(1.0f, 0.93f, 0.76f), LightEnergy = 2.4f, SpotRange = 22f, SpotAngle = 36f, ShadowEnabled = false
-                });
+                };
+                _vehicleRoot.AddChild(spot);
+                _vehicleHeadlights.Add(spot);
             }
             _root.AddChild(_vehicleRoot);
 
@@ -399,7 +424,7 @@ namespace Zombera.GodotSpike
 
         private void UpdateVehicleAndMountPose(float dt)
         {
-            if (!_inVehicle && !_mountedHorse) return;
+            if (_externalDriveActive || (!_inVehicle && !_mountedHorse)) return;
             var target = new Vector3(_anchorXZ.X, SampleY(_terrain, _anchorXZ.X, _anchorXZ.Y), _anchorXZ.Y);
             if (!_visualPoseInitialized || _visualPos.DistanceSquaredTo(target) > 400f)
             { _visualPos = target; _visualYawRad = _anchorYawRad; _visualPoseInitialized = true; }
@@ -425,7 +450,7 @@ namespace Zombera.GodotSpike
         private void AddBox(Node3D parent, Vector3 size, Vector3 pos, Material mat, bool shadow = true, Vector3 rot = default) =>
             parent.AddChild(new MeshInstance3D { Mesh = _unitBoxMesh, MaterialOverride = mat, Position = pos, Rotation = rot, Scale = size, CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off });
 
-        private static float SampleY(WorldTerrainSampler terrain, float x, float z) => terrain != null ? terrain.Sample(x, z) : 0f;
+        private float SampleY(WorldTerrainSampler terrain, float x, float z) => SampleGroundedY(terrain, x, z);
         private static StandardMaterial3D MakeMat(Color col, float rough, float metal) => new() { AlbedoColor = col, Roughness = rough, Metallic = metal };
         private static StandardMaterial3D MakeEmissiveMat(Color col, float energy) => new() { AlbedoColor = col, EmissionEnabled = true, Emission = col, EmissionEnergyMultiplier = energy, Roughness = 0.25f };
     }

@@ -1,0 +1,241 @@
+// GodotMountedDrivingController.cs — Interactive WASD vehicle driving & horse riding controller
+// with Shift boost/gallop, L headlights toggle, GodotWalkableSurfaceSampler ground-slope
+// pitch/roll alignment, brake-light glow, engine/hoof SFX via GodotAudioBridge, and chase camera.
+
+using System;
+using Godot;
+using ZomberaOrchHub.WorldSim;
+using ZomberaOrchHub.WorldSim.Playtest;
+
+namespace Zombera.GodotSpike
+{
+    public readonly struct DrivenStepReport
+    {
+        public readonly float StartX, StartZ, EndX, EndY, EndZ;
+        public readonly float DistanceMovedM, SpeedKmh, PitchDeg, RollDeg, GroundDeltaM;
+        public readonly bool HeadlightsOn, IsBraking, MountedHorse;
+
+        public DrivenStepReport(
+            float sx, float sz, float ex, float ey, float ez,
+            float dist, float kmh, float pitchDeg, float rollDeg, float groundDelta,
+            bool lights, bool braking, bool horse)
+        {
+            StartX = sx; StartZ = sz; EndX = ex; EndY = ey; EndZ = ez;
+            DistanceMovedM = dist; SpeedKmh = kmh; PitchDeg = pitchDeg; RollDeg = rollDeg;
+            GroundDeltaM = groundDelta; HeadlightsOn = lights; IsBraking = braking; MountedHorse = horse;
+        }
+    }
+
+    public sealed class GodotMountedDrivingController
+    {
+        private const float FixedStepSec = 0.05f;
+        private const float VehAccel = 16.5f, VehBrake = 20.0f, VehDrag = 3.2f;
+        private const float VehMaxFwd = 15.0f, VehBoostFwd = 22.0f, VehMaxRev = -6.0f;
+        private const float HorseAccel = 9.0f, HorseMaxTrot = 8.5f, HorseMaxGallop = 13.8f;
+
+        private bool _active, _isHorse, _initialized, _headlightsOn = true, _isBraking, _isBoosting;
+        private float _posX, _posY, _posZ, _yawRad, _pitchRad, _rollRad, _speedMps;
+        private float _audioCooldown, _simSyncAccum;
+        private Vector2 _chaseFocusXZ;
+
+        public bool IsActive => _active;
+        public bool IsHorse => _isHorse;
+        public bool HeadlightsOn => _headlightsOn;
+        public bool IsBraking => _isBraking;
+        public bool IsBoosting => _isBoosting;
+        public float SpeedMps => _speedMps;
+        public float SpeedKmh => MathF.Abs(_speedMps) * 3.6f;
+        public Vector3 Position => new(_posX, _posY, _posZ);
+        public float YawRad => _yawRad;
+        public float PitchRad => _pitchRad;
+        public float RollRad => _rollRad;
+
+        public bool ToggleHeadlights(GodotAudioBridge audio)
+        {
+            _headlightsOn = !_headlightsOn;
+            audio?.PlayCue("ui_click");
+            return _headlightsOn;
+        }
+
+        public void SyncMountState(PlaytestWorldMetaSnapshot meta, Vector2 anchorXZ, float anchorYawRad, float groundY)
+        {
+            var inVeh = meta != null && meta.InVehicle;
+            var horse = !inVeh && meta != null && meta.MountedHorse;
+            var nowActive = inVeh || horse;
+            if (nowActive && (!_active || !_initialized))
+            {
+                _posX = anchorXZ.X; _posY = groundY; _posZ = anchorXZ.Y;
+                _yawRad = anchorYawRad; _pitchRad = 0f; _rollRad = 0f; _speedMps = 0f;
+                _chaseFocusXZ = anchorXZ;
+                _initialized = true;
+            }
+            if (!nowActive) { _speedMps = 0f; _isBraking = false; _isBoosting = false; }
+            _active = nowActive;
+            _isHorse = horse;
+        }
+
+        public void UpdateInteractive(
+            float dt,
+            bool allowInput,
+            GameSimWorldHost simHost,
+            WorldTerrainSampler terrain,
+            GodotWalkableSurfaceSampler sampler,
+            ZomberaCameraController camera,
+            GodotAudioBridge audio)
+        {
+            if (!_active || dt <= 0f) return;
+            var clampedDt = Math.Clamp(dt, 0.001f, 0.1f);
+
+            var throttle = 0f;
+            var steer = 0f;
+            var boost = false;
+            if (allowInput)
+            {
+                if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) throttle += 1f;
+                if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) throttle -= 1f;
+                if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) steer += 1f;
+                if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) steer -= 1f;
+                boost = Input.IsKeyPressed(Key.Shift);
+            }
+
+            IntegrateMotion(throttle, steer, boost, clampedDt, terrain, sampler, audio);
+            SyncSimPlayerIfNeeded(simHost, clampedDt, force: false);
+            UpdateChaseCamera(camera, clampedDt);
+        }
+
+        public DrivenStepReport StepProgrammatic(
+            float throttle,
+            float steer,
+            float seconds,
+            bool boost,
+            GameSimWorldHost simHost,
+            WorldTerrainSampler terrain,
+            GodotWalkableSurfaceSampler sampler,
+            ZomberaCameraController camera,
+            GodotAudioBridge audio)
+        {
+            var duration = Math.Clamp(seconds <= 0f ? 0.6f : seconds, 0.1f, 3.0f);
+            var startX = _posX;
+            var startZ = _posZ;
+            var remaining = duration;
+
+            while (remaining > 0.001f)
+            {
+                var step = MathF.Min(FixedStepSec, remaining);
+                IntegrateMotion(Math.Clamp(throttle, -1f, 1f), Math.Clamp(steer, -1f, 1f), boost, step, terrain, sampler, audio);
+                remaining -= step;
+            }
+
+            SyncSimPlayerIfNeeded(simHost, duration, force: true);
+            UpdateChaseCamera(camera, MathF.Min(0.25f, duration));
+
+            var groundCheck = SampleGround(terrain, sampler, _posX, _posZ);
+            var dx = _posX - startX;
+            var dz = _posZ - startZ;
+            var dist = MathF.Sqrt(dx * dx + dz * dz);
+            return new DrivenStepReport(
+                startX, startZ, _posX, _posY, _posZ, dist, SpeedKmh,
+                Mathf.RadToDeg(_pitchRad), Mathf.RadToDeg(_rollRad),
+                MathF.Abs(_posY - groundCheck), _headlightsOn, _isBraking, _isHorse);
+        }
+
+        public string BuildHudSpeedTag()
+        {
+            if (!_active) return "";
+            if (_isHorse)
+                return $"HORSE {SpeedKmh:F0} km/h{(_isBoosting ? " [GALLOP]" : "")}";
+            var lightTag = _headlightsOn ? "HL:ON" : "HL:OFF";
+            return $"VEH {SpeedKmh:F0} km/h [{lightTag}{(_isBraking ? " BRAKE" : "")}]";
+        }
+
+        private void IntegrateMotion(
+            float throttle, float steer, bool boost, float dt,
+            WorldTerrainSampler terrain, GodotWalkableSurfaceSampler sampler, GodotAudioBridge audio)
+        {
+            _isBoosting = boost && throttle > 0.1f;
+            var maxFwd = _isHorse
+                ? (_isBoosting ? HorseMaxGallop : HorseMaxTrot)
+                : (_isBoosting ? VehBoostFwd : VehMaxFwd);
+            var accel = _isHorse ? HorseAccel : VehAccel;
+
+            _isBraking = (throttle < -0.05f && _speedMps > 0.4f) || _speedMps < -0.25f;
+            if (throttle > 0.05f)
+                _speedMps = MathF.Min(maxFwd, _speedMps + accel * throttle * (_isBoosting ? 1.35f : 1f) * dt);
+            else if (throttle < -0.05f)
+                _speedMps = MathF.Max(VehMaxRev, _speedMps + (_speedMps > 0.2f ? VehBrake : accel * 0.7f) * throttle * dt);
+            else
+            {
+                var dragStep = VehDrag * dt;
+                _speedMps = MathF.Abs(_speedMps) <= dragStep ? 0f : _speedMps - MathF.Sign(_speedMps) * dragStep;
+            }
+
+            var turnFactor = Math.Clamp(MathF.Abs(_speedMps) / 3.5f, 0.25f, 1.0f);
+            var dirSign = _speedMps >= -0.05f ? 1f : -1f;
+            if (MathF.Abs(steer) > 0.01f && MathF.Abs(_speedMps) > 0.15f)
+                _yawRad += steer * (_isHorse ? 2.35f : 1.85f) * turnFactor * dirSign * dt;
+
+            var fwdX = MathF.Sin(_yawRad);
+            var fwdZ = MathF.Cos(_yawRad);
+            _posX += fwdX * _speedMps * dt;
+            _posZ += fwdZ * _speedMps * dt;
+
+            AlignToGroundSlope(terrain, sampler, fwdX, fwdZ);
+            TickMovementAudio(audio, dt);
+        }
+
+        private void AlignToGroundSlope(WorldTerrainSampler terrain, GodotWalkableSurfaceSampler sampler, float fwdX, float fwdZ)
+        {
+            var rightX = fwdZ;
+            var rightZ = -fwdX;
+            var halfLen = _isHorse ? 0.85f : 1.55f;
+            var halfWid = _isHorse ? 0.35f : 0.90f;
+
+            var yc = SampleGround(terrain, sampler, _posX, _posZ);
+            var yf = SampleGround(terrain, sampler, _posX + fwdX * halfLen, _posZ + fwdZ * halfLen);
+            var yr = SampleGround(terrain, sampler, _posX - fwdX * halfLen, _posZ - fwdZ * halfLen);
+            var yl = SampleGround(terrain, sampler, _posX - rightX * halfWid, _posZ - rightZ * halfWid);
+            var yri = SampleGround(terrain, sampler, _posX + rightX * halfWid, _posZ + rightZ * halfWid);
+
+            _posY = yc;
+            _pitchRad = Math.Clamp(MathF.Atan2(yr - yf, halfLen * 2f), -0.35f, 0.35f);
+            _rollRad = Math.Clamp(MathF.Atan2(yl - yri, halfWid * 2f), -0.30f, 0.30f);
+        }
+
+        private void TickMovementAudio(GodotAudioBridge audio, float dt)
+        {
+            if (audio == null || MathF.Abs(_speedMps) < 0.8f) return;
+            _audioCooldown -= dt;
+            if (_audioCooldown > 0f) return;
+            audio.PlayCue(_isHorse ? "hoof_step" : "engine_hum");
+            _audioCooldown = _isHorse ? Math.Clamp(0.45f - SpeedKmh * 0.005f, 0.18f, 0.45f) : 0.38f;
+        }
+
+        private void SyncSimPlayerIfNeeded(GameSimWorldHost simHost, float dt, bool force)
+        {
+            if (simHost == null) return;
+            _simSyncAccum += dt;
+            if (!force && _simSyncAccum < 0.15f) return;
+            _simSyncAccum = 0f;
+            simHost.Step(new GameSimStepRequest
+            {
+                Ticks = 1,
+                FocusX = _posX,
+                FocusZ = _posZ,
+                TeleportPlayerX = _posX,
+                TeleportPlayerZ = _posZ
+            });
+        }
+
+        private void UpdateChaseCamera(ZomberaCameraController camera, float dt)
+        {
+            if (camera == null || MathF.Abs(_speedMps) < 0.15f) return;
+            var target = new Vector2(_posX, _posZ);
+            var blend = 1f - MathF.Exp(-6.5f * Math.Clamp(dt, 0.001f, 0.25f));
+            _chaseFocusXZ = _chaseFocusXZ.Lerp(target, blend);
+            camera.JumpTo(_chaseFocusXZ, Math.Clamp(camera.Distance, 14f, 42f));
+        }
+
+        private static float SampleGround(WorldTerrainSampler terrain, GodotWalkableSurfaceSampler sampler, float x, float z) =>
+            sampler != null ? sampler.SampleGroundY(terrain, x, z) : (terrain != null ? terrain.Sample(x, z) : 0f);
+    }
+}

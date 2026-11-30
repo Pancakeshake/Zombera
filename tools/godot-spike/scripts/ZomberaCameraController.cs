@@ -14,6 +14,7 @@ namespace Zombera.GodotSpike
         public float YawRad { get; private set; } = 0.65f;
         public float PitchDeg { get; private set; } = 46f;
         public float Distance { get; private set; } = 78f;
+        public bool SuppressWasdPan { get; set; }
 
         public event Action<float, float> GroundClicked;
 
@@ -76,10 +77,13 @@ namespace Zombera.GodotSpike
         {
             if (Camera == null) return;
             var move = Vector2.Zero;
-            if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move.Y -= 1f;
-            if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move.Y += 1f;
-            if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move.X -= 1f;
-            if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move.X += 1f;
+            if (!SuppressWasdPan)
+            {
+                if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move.Y -= 1f;
+                if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move.Y += 1f;
+                if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move.X -= 1f;
+                if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move.X += 1f;
+            }
             if (Input.IsKeyPressed(Key.Q)) YawRad += 1.4f * dt;
             if (Input.IsKeyPressed(Key.E)) YawRad -= 1.4f * dt;
 

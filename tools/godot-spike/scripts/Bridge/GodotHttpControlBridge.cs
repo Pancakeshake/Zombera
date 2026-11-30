@@ -175,7 +175,7 @@ namespace Zombera.GodotSpike
             var caps = new[]
             {
                 "health", "state", "screenshot", "camera", "atmosphere", "scenario",
-                "ui-screen", "playtest/state", "playtest/action", "playtest/probe",
+                "ui-screen", "playtest/state", "playtest/action", "playtest/probe", "audio/status",
                 "terrain/edit", "terrain/state", "terrain/export", "terrain/import",
                 "terrain/undo", "terrain/redo", "terrain/demo-trench", "terrain/fortify-trench",
                 "terrain/dig-bunker", "terrain/bunker-roof", "terrain/tool",
