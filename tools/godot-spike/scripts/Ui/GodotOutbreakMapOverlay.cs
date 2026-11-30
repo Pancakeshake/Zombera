@@ -101,6 +101,17 @@ namespace Zombera.GodotSpike
                 DrawArc(center, wave1, 0f, Mathf.Tau, 28, new Color(NoiseRingColor.R, NoiseRingColor.G, NoiseRingColor.B, fade * 0.85f), 2.0f, true);
                 DrawArc(center, wave2, 0f, Mathf.Tau, 28, new Color(HeatMagenta.R, HeatMagenta.G, HeatMagenta.B, fade * 0.55f), 1.4f, true);
                 DrawCircle(center, 4.5f, new Color(1f, 0.92f, 0.86f, fade));
+
+                var font = ThemeDB.FallbackFont;
+                if (font != null)
+                {
+                    var tag = $"{ev.Label.ToUpperInvariant()} {ev.Decibels:F0} dB";
+                    var sz = font.GetStringSize(tag, HorizontalAlignment.Left, -1, 10);
+                    var pill = new Rect2(center.X - sz.X * 0.5f - 6f, center.Y - 26f, sz.X + 12f, 17f);
+                    DrawRect(pill, new Color(0.043f, 0.051f, 0.063f, fade * 0.88f), true);
+                    DrawRect(pill, new Color(NoiseRingColor.R, NoiseRingColor.G, NoiseRingColor.B, fade * 0.90f), false, 1f);
+                    DrawString(font, new Vector2(pill.Position.X + 6f, pill.Position.Y + 12f), tag, HorizontalAlignment.Left, -1, 10, new Color(0.98f, 0.94f, 0.90f, fade));
+                }
             }
         }
 

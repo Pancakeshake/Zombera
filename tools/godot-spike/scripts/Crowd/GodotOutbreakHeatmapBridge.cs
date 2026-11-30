@@ -222,11 +222,15 @@ namespace Zombera.GodotSpike.Crowd
                     if (h < 0.03f) continue;
                     float dx = ev.X - (_originX + (gx + 0.5f) * CellSizeMeters), dz = ev.Z - (_originZ + (gz + 0.5f) * CellSizeMeters);
                     var d2 = dx * dx + dz * dz;
-                    if (d2 > rSq) continue;
-                    var destIdx = (gz + Math.Sign(targetGz - gz)) * GridDim + (gx + Math.Sign(targetGx - gx));
-                    var transfer = h * pull * (1f - MathF.Sqrt(d2) / ev.RadiusMeters * 0.5f);
+                    if (d2 > rSq || d2 < 1e-3f) continue;
+                    var dist = MathF.Sqrt(d2);
+                    var transfer = h * pull * (1f - dist / ev.RadiusMeters * 0.55f);
+                    float ax = MathF.Abs(dx), az = MathF.Abs(dz), sum = ax + az;
                     _nextHeat[idx] -= transfer * 0.65f;
-                    _nextHeat[destIdx] += transfer;
+                    var wxStep = ax / sum;
+                    var wzStep = az / sum;
+                    if (wxStep > 0.01f) _nextHeat[gz * GridDim + Math.Clamp(gx + Math.Sign(dx), 0, GridDim - 1)] += transfer * wxStep;
+                    if (wzStep > 0.01f) _nextHeat[Math.Clamp(gz + Math.Sign(dz), 0, GridDim - 1) * GridDim + gx] += transfer * wzStep;
                 }
         }
 
