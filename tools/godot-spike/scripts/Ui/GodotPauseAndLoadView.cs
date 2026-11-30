@@ -1,0 +1,337 @@
+// GodotPauseAndLoadView.cs — Crimson Containment Pause menu, Save/Load World browser
+// (user://zombera_saves/*.json + built-in playable seeds), and World Loading progress overlay.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using Godot;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotPauseAndLoadView : Control
+    {
+        private const string SaveFolderVirtual = "user://zombera_saves/";
+
+        private static readonly (string SeedId, string Label, string Desc)[] BuiltInSeeds =
+        {
+            ("seed-1", "SEED-1 // WESTBRIDGE SUBURBS", "Balanced suburban town, river bridge & industrial yard"),
+            ("seed-2", "SEED-2 // PINEHURST CROSSROADS", "Highway junction, strip commercial & dense wooded ridge"),
+            ("seed-3", "SEED-3 // CEDAR HARBOR", "Coastal bay port, multi-block downtown & dockside depots"),
+            ("seed-7", "SEED-7 // CASCADE CORRIDOR", "Mountain valley highway, rail spurs & fortified outposts"),
+            ("seed-42", "SEED-42 // METROPOLIS SECTOR", "High-density urban core, arterial rings & staging lots")
+        };
+
+        private sealed class SaveSlotRecord
+        {
+            public string SeedId { get; set; } = "seed-1"; public string ScenarioTitle { get; set; } = "Lone Survivor";
+            public int DayNumber { get; set; } = 1; public string ClockText { get; set; } = "08:30";
+            public float FocusX { get; set; } public float FocusZ { get; set; } public string SavedUtc { get; set; } = "";
+        }
+
+        private readonly record struct BrowserEntry(string SeedId, string SaveFile, string Title, string Subtitle, bool IsUserSave);
+
+        private readonly List<BrowserEntry> _entries = new(16);
+        private readonly List<Button> _entryButtons = new(16);
+
+        private Control _pauseView, _loadView, _loadingView;
+        private Label _pauseMetaLabel, _saveToastLabel, _loadCountLabel;
+        private VBoxContainer _slotListBox;
+        private Button _loadSelectedBtn, _deleteSaveBtn;
+        private Label _loadingTitleLabel, _loadingStageLabel, _loadingPctLabel;
+        private ProgressBar _loadingBar;
+        private int _selectedIndex = -1;
+        private bool _loadReturnToPause;
+
+        public event Action ResumeRequested;
+        public event Action SaveRequested;
+        public event Action OpenLoadRequested;
+        public event Action OpenSettingsRequested;
+        public event Action MainMenuRequested;
+        public event Action QuitRequested;
+        public event Action<string, string> LoadSlotRequested;
+        public event Action CloseLoadRequested;
+
+        public bool LoadReturnToPause => _loadReturnToPause;
+
+        public void Initialize(string repoRoot)
+        {
+            Name = "PauseAndLoadView";
+            SetAnchorsPreset(LayoutPreset.FullRect);
+            MouseFilter = MouseFilterEnum.Ignore;
+
+            var safehouseTex = GodotCrimsonTheme.LoadArt(repoRoot, "Pause/pause_01_safehouse.jpg");
+            var peaceTex = GodotCrimsonTheme.LoadArt(repoRoot, "MainMenu/main_peace.jpg");
+            BuildPauseView(safehouseTex);
+            BuildLoadView(safehouseTex);
+            BuildLoadingView(peaceTex);
+            HideAll();
+        }
+
+        public void ShowPause(string worldSeed, string clockText, int dayNum, string toast = null)
+        {
+            SetActiveSubView(_pauseView);
+            var seed = string.IsNullOrWhiteSpace(worldSeed) ? "seed-1" : worldSeed.ToUpperInvariant();
+            _pauseMetaLabel.Text = $"WORLD: {seed}  ·  DAY {Math.Max(1, dayNum)}  ·  {(string.IsNullOrWhiteSpace(clockText) ? "08:30" : clockText)}";
+            _saveToastLabel.Text = toast ?? "";
+        }
+
+        public void ShowLoadWorld(bool returnToPause)
+        {
+            _loadReturnToPause = returnToPause;
+            SetActiveSubView(_loadView);
+            RebuildBrowserEntries();
+        }
+
+        public void ShowLoading(string title, string stageText, float progress01)
+        {
+            SetActiveSubView(_loadingView);
+            var pct = Math.Clamp(progress01, 0f, 1f);
+            _loadingTitleLabel.Text = string.IsNullOrWhiteSpace(title) ? "DEPLOYING WORLD" : title.ToUpperInvariant();
+            _loadingStageLabel.Text = string.IsNullOrWhiteSpace(stageText) ? "Initializing world systems..." : stageText;
+            _loadingBar.Value = pct * 100f;
+            _loadingPctLabel.Text = $"{Mathf.RoundToInt(pct * 100f)}%";
+        }
+
+        public void HideAll()
+        {
+            if (_pauseView != null) _pauseView.Visible = false;
+            if (_loadView != null) _loadView.Visible = false;
+            if (_loadingView != null) _loadingView.Visible = false;
+            Visible = false;
+        }
+
+        public bool HasAnySavedWorld()
+        {
+            var dir = ProjectSettings.GlobalizePath(SaveFolderVirtual);
+            return Directory.Exists(dir) && Directory.GetFiles(dir, "*.json", SearchOption.TopDirectoryOnly).Length > 0;
+        }
+
+        public bool SaveCurrentWorld(
+            string seedId, string scenarioTitle, int dayNum, string clockText, Vector2 focusXZ, out string savedName)
+        {
+            savedName = "";
+            try
+            {
+                var dir = ProjectSettings.GlobalizePath(SaveFolderVirtual);
+                Directory.CreateDirectory(dir);
+                var seed = string.IsNullOrWhiteSpace(seedId) ? "seed-1" : seedId;
+                savedName = $"save_{SanitizeFileToken(seed)}_day{Math.Max(1, dayNum)}_{DateTime.UtcNow:yyyyMMdd_HHmmss}.json";
+                var rec = new SaveSlotRecord
+                {
+                    SeedId = seed, ScenarioTitle = string.IsNullOrWhiteSpace(scenarioTitle) ? "Lone Survivor" : scenarioTitle,
+                    DayNumber = Math.Max(1, dayNum), ClockText = string.IsNullOrWhiteSpace(clockText) ? "08:30" : clockText,
+                    FocusX = focusXZ.X, FocusZ = focusXZ.Y, SavedUtc = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm 'UTC'")
+                };
+                File.WriteAllText(Path.Combine(dir, savedName), JsonSerializer.Serialize(rec, new JsonSerializerOptions { WriteIndented = true }));
+                SetSaveStatus($"WORLD SAVED // {savedName}", false);
+                return true;
+            }
+            catch (Exception ex) { SetSaveStatus($"SAVE FAILED: {ex.Message}", true); return false; }
+        }
+
+        public void SetSaveStatus(string message, bool isError)
+        {
+            if (_saveToastLabel == null) return;
+            _saveToastLabel.Text = message ?? "";
+            _saveToastLabel.AddThemeColorOverride("font_color", isError ? GodotCrimsonTheme.CrimsonBright : GodotCrimsonTheme.HpGood);
+        }
+
+        private void SetActiveSubView(Control target)
+        {
+            Visible = true;
+            _pauseView.Visible = target == _pauseView;
+            _loadView.Visible = target == _loadView;
+            _loadingView.Visible = target == _loadingView;
+        }
+
+        private void BuildPauseView(Texture2D safehouseTex)
+        {
+            _pauseView = CreateSubRoot("PauseView", safehouseTex, 0.84f, 0.38f);
+            var card = AddGlassCard(_pauseView, "PauseCard", 0.5f, 0.5f, 64f, 444f, -255f, 255f, GodotCrimsonTheme.Crimson);
+            var box = CreateVBox(card, 10);
+            box.AddChild(GodotCrimsonTheme.MakeLabel("PAUSED", 30, GodotCrimsonTheme.Bone));
+            box.AddChild(new ColorRect { Color = GodotCrimsonTheme.Crimson, CustomMinimumSize = new Vector2(0, 2) });
+            _pauseMetaLabel = GodotCrimsonTheme.MakeLabel("WORLD: SEED-1  ·  DAY 1  ·  08:30", 12, GodotCrimsonTheme.Muted);
+            box.AddChild(_pauseMetaLabel);
+            box.AddChild(new Control { CustomMinimumSize = new Vector2(0, 6) });
+
+            AddNavBtn(box, "RESUME", true, () => ResumeRequested?.Invoke());
+            AddNavBtn(box, "SAVE WORLD", false, () => SaveRequested?.Invoke());
+            AddNavBtn(box, "LOAD WORLD", false, () => OpenLoadRequested?.Invoke());
+            AddNavBtn(box, "SETTINGS", false, () => OpenSettingsRequested?.Invoke());
+            box.AddChild(GodotCrimsonTheme.MakeHairline());
+            AddNavBtn(box, "RETURN TO MAIN MENU", false, () => MainMenuRequested?.Invoke());
+            AddNavBtn(box, "QUIT TO DESKTOP", false, () => QuitRequested?.Invoke());
+
+            _saveToastLabel = GodotCrimsonTheme.MakeLabel("", 12, GodotCrimsonTheme.HpGood);
+            _saveToastLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            box.AddChild(_saveToastLabel);
+        }
+
+        private void BuildLoadView(Texture2D safehouseTex)
+        {
+            _loadView = CreateSubRoot("LoadWorldView", safehouseTex, 0.88f, 0.44f);
+            var panel = AddGlassCard(_loadView, "LoadBrowserCard", 0f, 1f, 64f, 804f, 48f, -48f, GodotCrimsonTheme.Hairline);
+            var root = CreateVBox(panel, 10);
+
+            var hdr = new HBoxContainer();
+            root.AddChild(hdr);
+            var title = GodotCrimsonTheme.MakeLabel("LOAD WORLD", 26, GodotCrimsonTheme.Bone);
+            title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            hdr.AddChild(title);
+            _loadCountLabel = GodotCrimsonTheme.MakeLabel("0 SAVES · 5 SEEDS", 12, GodotCrimsonTheme.Muted);
+            hdr.AddChild(_loadCountLabel);
+            root.AddChild(new ColorRect { Color = GodotCrimsonTheme.Crimson, CustomMinimumSize = new Vector2(0, 2) });
+
+            var scroll = new ScrollContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+            root.AddChild(scroll);
+            _slotListBox = CreateVBox(scroll, 6);
+            _slotListBox.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+
+            root.AddChild(GodotCrimsonTheme.MakeHairline());
+            var footer = new HBoxContainer();
+            footer.AddThemeConstantOverride("separation", 10);
+            root.AddChild(footer);
+
+            AddCompactBtn(footer, "BACK", false, () => CloseLoadRequested?.Invoke());
+            footer.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+            _deleteSaveBtn = AddCompactBtn(footer, "DELETE SAVE", false, DeleteSelectedSave);
+            _loadSelectedBtn = AddCompactBtn(footer, "LOAD SELECTED", true, TriggerLoadSelected);
+        }
+
+        private void BuildLoadingView(Texture2D peaceTex)
+        {
+            _loadingView = new Control { Name = "LoadingView", MouseFilter = MouseFilterEnum.Stop };
+            _loadingView.SetAnchorsPreset(LayoutPreset.FullRect);
+            AddChild(_loadingView);
+
+            var fill = new ColorRect { Color = GodotCrimsonTheme.Obsidian, MouseFilter = MouseFilterEnum.Ignore };
+            fill.SetAnchorsPreset(LayoutPreset.FullRect);
+            _loadingView.AddChild(fill);
+            GodotCrimsonTheme.CreateFullBleedBackdrop(_loadingView, peaceTex, "LoadingArt").Modulate = new Color(0.25f, 0.25f, 0.28f, 1f);
+
+            var block = new VBoxContainer { Name = "LoadingProgressBlock", AnchorLeft = 0f, AnchorRight = 0.56f, AnchorTop = 1f, AnchorBottom = 1f, OffsetLeft = 64f, OffsetTop = -146f, OffsetBottom = -48f };
+            block.AddThemeConstantOverride("separation", 8);
+            _loadingView.AddChild(block);
+            _loadingTitleLabel = GodotCrimsonTheme.MakeLabel("DEPLOYING WORLD", 26, GodotCrimsonTheme.Bone);
+            block.AddChild(_loadingTitleLabel);
+
+            var row = new HBoxContainer();
+            block.AddChild(row);
+            _loadingStageLabel = GodotCrimsonTheme.MakeLabel("Streaming sector terrain...", 13, GodotCrimsonTheme.Muted);
+            _loadingStageLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            row.AddChild(_loadingStageLabel);
+            _loadingPctLabel = GodotCrimsonTheme.MakeLabel("0%", 13, GodotCrimsonTheme.CrimsonBright, HorizontalAlignment.Right);
+            row.AddChild(_loadingPctLabel);
+
+            _loadingBar = new ProgressBar { MinValue = 0, MaxValue = 100, Value = 0, ShowPercentage = false, CustomMinimumSize = new Vector2(0, 12) };
+            _loadingBar.AddThemeStyleboxOverride("background", GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.PanelDeep, GodotCrimsonTheme.Hairline, 1, 2, 0, 0));
+            _loadingBar.AddThemeStyleboxOverride("fill", GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.Crimson, GodotCrimsonTheme.CrimsonBright, 0, 2, 0, 0));
+            block.AddChild(_loadingBar);
+        }
+
+        private void RebuildBrowserEntries()
+        {
+            _entries.Clear();
+            _entryButtons.Clear();
+            foreach (var child in _slotListBox.GetChildren()) child.QueueFree();
+
+            var saveCount = LoadUserSaveEntries();
+            for (var i = 0; i < BuiltInSeeds.Length; i++)
+                _entries.Add(new BrowserEntry(BuiltInSeeds[i].SeedId, "", BuiltInSeeds[i].Label, BuiltInSeeds[i].Desc, false));
+
+            _loadCountLabel.Text = $"{saveCount} SAVES · {BuiltInSeeds.Length} SEEDS";
+            for (var i = 0; i < _entries.Count; i++)
+            {
+                var idx = i;
+                var e = _entries[i];
+                var btn = GodotCrimsonTheme.MakeNavButton($"{(e.IsUserSave ? "[SAVE]" : "[SEED]")}  {e.Title}\n{e.Subtitle}", false, null, 13);
+                btn.CustomMinimumSize = new Vector2(0, 52);
+                btn.Pressed += () => SelectEntry(idx);
+                _slotListBox.AddChild(btn);
+                _entryButtons.Add(btn);
+            }
+            SelectEntry(_entries.Count > 0 ? 0 : -1);
+        }
+
+        private int LoadUserSaveEntries()
+        {
+            var dir = ProjectSettings.GlobalizePath(SaveFolderVirtual);
+            if (!Directory.Exists(dir)) return 0;
+
+            var files = Directory.GetFiles(dir, "*.json", SearchOption.TopDirectoryOnly);
+            Array.Sort(files, (a, b) => File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a)));
+            var added = 0;
+            for (var i = 0; i < files.Length; i++)
+            {
+                try
+                {
+                    var rec = JsonSerializer.Deserialize<SaveSlotRecord>(File.ReadAllText(files[i]));
+                    if (rec == null) continue;
+                    var seed = string.IsNullOrWhiteSpace(rec.SeedId) ? "seed-1" : rec.SeedId;
+                    _entries.Add(new BrowserEntry(seed, files[i],
+                        $"{rec.ScenarioTitle.ToUpperInvariant()} // {seed.ToUpperInvariant()} (DAY {rec.DayNumber} {rec.ClockText})",
+                        $"{Path.GetFileName(files[i])} · {rec.SavedUtc}", true));
+                    added++;
+                }
+                catch { /* Skip malformed user save */ }
+            }
+            return added;
+        }
+
+        private void SelectEntry(int idx)
+        {
+            _selectedIndex = (idx >= 0 && idx < _entries.Count) ? idx : -1;
+            for (var i = 0; i < _entryButtons.Count; i++) GodotCrimsonTheme.ApplyButtonTheme(_entryButtons[i], i == _selectedIndex, 13);
+            var hasSel = _selectedIndex >= 0;
+            var isUser = hasSel && _entries[_selectedIndex].IsUserSave;
+            _loadSelectedBtn.Disabled = !hasSel;
+            _deleteSaveBtn.Disabled = !isUser;
+            _deleteSaveBtn.Modulate = isUser ? Colors.White : new Color(0.6f, 0.6f, 0.62f, 0.55f);
+        }
+
+        private void DeleteSelectedSave()
+        {
+            if (_selectedIndex < 0 || _selectedIndex >= _entries.Count || !_entries[_selectedIndex].IsUserSave) return;
+            try { if (File.Exists(_entries[_selectedIndex].SaveFile)) File.Delete(_entries[_selectedIndex].SaveFile); } catch { }
+            RebuildBrowserEntries();
+        }
+
+        private void TriggerLoadSelected()
+        {
+            if (_selectedIndex >= 0 && _selectedIndex < _entries.Count)
+                LoadSlotRequested?.Invoke(_entries[_selectedIndex].SeedId, _entries[_selectedIndex].SaveFile);
+        }
+
+        private Control CreateSubRoot(string name, Texture2D bg, float leftA, float midA)
+        {
+            var c = new Control { Name = name, MouseFilter = MouseFilterEnum.Stop };
+            c.SetAnchorsPreset(LayoutPreset.FullRect);
+            AddChild(c);
+            GodotCrimsonTheme.CreateFullBleedBackdrop(c, bg, name + "Art");
+            GodotCrimsonTheme.CreateLeftScrim(c, leftA, midA);
+            return c;
+        }
+
+        private static PanelContainer AddGlassCard(Control parent, string name, float aTop, float aBot, float l, float r, float t, float b, Color border)
+        {
+            var p = new PanelContainer { Name = name, AnchorLeft = 0f, AnchorRight = 0f, AnchorTop = aTop, AnchorBottom = aBot, OffsetLeft = l, OffsetRight = r, OffsetTop = t, OffsetBottom = b };
+            p.AddThemeStyleboxOverride("panel", GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.PanelBg, border, 1, 2, 24, 20, leftSlashW: 3));
+            parent.AddChild(p);
+            return p;
+        }
+
+        private static VBoxContainer CreateVBox(Control parent, int sep) { var v = new VBoxContainer(); v.AddThemeConstantOverride("separation", sep); parent.AddChild(v); return v; }
+        private static void AddNavBtn(VBoxContainer p, string text, bool pri, Action cb) { var b = GodotCrimsonTheme.MakeNavButton(text, pri, null, 14); b.Pressed += cb; p.AddChild(b); }
+        private static Button AddCompactBtn(HBoxContainer p, string text, bool act, Action cb) { var b = GodotCrimsonTheme.MakeCompactButton(text, act, 13, 36); b.Pressed += cb; p.AddChild(b); return b; }
+
+        private static string SanitizeFileToken(string raw)
+        {
+            var chars = raw.ToCharArray();
+            for (var i = 0; i < chars.Length; i++)
+                if (!char.IsLetterOrDigit(chars[i]) && chars[i] != '-' && chars[i] != '_') chars[i] = '_';
+            return new string(chars);
+        }
+    }
+}

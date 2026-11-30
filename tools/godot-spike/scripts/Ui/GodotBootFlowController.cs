@@ -1,0 +1,342 @@
+// GodotBootFlowController.cs — Milestone G7 full Crimson Containment game boot state machine:
+// MainMenu <-> 3-Step New World (01 Scenario -> 02 Seed Map -> 03 Live 3D Character Creator)
+// -> LoadingWorld -> Playing <-> Esc Pause / Save-Load / 6-Tab Settings.
+// Keeps CLI benchmarks (--smoke-test / --shots-dir / --screenshot) direct-to-world while
+// supporting --ui-screen <name> for deterministic real-GPU visual QA of every G7 screen.
+
+using System;
+using Godot;
+using ZomberaOrchHub.WorldSim;
+
+namespace Zombera.GodotSpike
+{
+    public sealed class GodotBootFlowController
+    {
+        private static readonly Vector2I[] Resolutions =
+            { new(1280, 720), new(1600, 900), new(1920, 1080), new(2560, 1440) };
+
+        private readonly GodotNewWorldConfig _worldConfig = new();
+        private readonly GodotSettingsState _settings = new();
+
+        private ZomberaMain _host;
+        private GodotCrimsonUiController _hud;
+        private CanvasLayer _menuLayer;
+        private Control _menuRoot;
+
+        private GodotMainMenuView _mainMenu;
+        private GodotPauseAndLoadView _pauseAndLoad;
+        private GodotSettingsView _settingsView;
+        private GodotScenarioPickerView _scenarioView;
+        private GodotSeedPickerView _seedView;
+        private GodotCharacterCreatorView _creatorView;
+
+        private GodotGameScreen _screen = GodotGameScreen.Playing;
+        private GodotGameScreen _settingsReturn = GodotGameScreen.MainMenu;
+        private bool _loadReturnToPause;
+        private float _loadingClock;
+        private bool _isLoading;
+        private bool _syncedDebugHud;
+        private string _activeSeedId = "seed-1";
+        private string _repoRoot = @"A:\Zombera";
+
+        public GodotGameScreen CurrentScreen => _screen;
+        public bool IsMenuActive => _screen != GodotGameScreen.Playing;
+        public GodotNewWorldConfig WorldConfig => _worldConfig;
+        public GodotSettingsState Settings => _settings;
+
+        public void Initialize(Node3D parent, GodotCrimsonUiController hud)
+        {
+            _host = parent as ZomberaMain;
+            _hud = hud;
+            _repoRoot = _host?.AssetPaths?.RepoRoot ?? @"A:\Zombera";
+            _activeSeedId = !string.IsNullOrWhiteSpace(_host?.AssetPaths?.SeedLabel)
+                ? _host.AssetPaths.SeedLabel : "seed-1";
+
+            _menuLayer = new CanvasLayer { Name = "CrimsonBootMenuLayer", Layer = 10 };
+            parent.AddChild(_menuLayer);
+
+            _menuRoot = new Control { Name = "CrimsonBootMenuRoot" };
+            _menuRoot.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            _menuLayer.AddChild(_menuRoot);
+
+            BuildAllViews();
+            WireEvents();
+            ApplyInitialBootRoute();
+        }
+
+        public bool HandleEscapeKey()
+        {
+            switch (_screen)
+            {
+                case GodotGameScreen.Playing:
+                    OpenPauseMenu();
+                    return true;
+                case GodotGameScreen.Paused:
+                    TransitionTo(GodotGameScreen.Playing);
+                    return true;
+                case GodotGameScreen.Settings:
+                    TransitionTo(_settingsReturn);
+                    return true;
+                case GodotGameScreen.LoadWorld:
+                    TransitionTo(_loadReturnToPause ? GodotGameScreen.Paused : GodotGameScreen.MainMenu);
+                    return true;
+                case GodotGameScreen.NewWorldScenario:
+                    TransitionTo(GodotGameScreen.MainMenu);
+                    return true;
+                case GodotGameScreen.NewWorldSeed:
+                    TransitionTo(GodotGameScreen.NewWorldScenario);
+                    return true;
+                case GodotGameScreen.CharacterCreator:
+                    TransitionTo(GodotGameScreen.NewWorldSeed);
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
+        public void OpenPauseMenu()
+        {
+            var f = _host?.LastFrame;
+            _pauseAndLoad.ShowPause(_activeSeedId, f?.ClockText ?? "10:30", f?.DayNumber ?? 1);
+            TransitionTo(GodotGameScreen.Paused);
+        }
+
+        public void SetTimeSpeed(float scale)
+        {
+            if (IsMenuActive) return;
+            Engine.TimeScale = Mathf.Clamp(scale, 0.0f, 4.0f);
+        }
+
+        public void Update(float dt)
+        {
+            if (!_syncedDebugHud && _host != null)
+            {
+                _syncedDebugHud = true;
+                _host.SetHudVisible(_settings.ShowDebugTelemetry);
+            }
+            var unscaledDt = Mathf.Clamp(dt, 0.001f, 0.05f);
+            if (_screen == GodotGameScreen.MainMenu)
+                _mainMenu?.TickGlitch(unscaledDt, _settings.ReducedGlitch);
+            else if (_screen == GodotGameScreen.CharacterCreator)
+                _creatorView?.TickTurntable(unscaledDt);
+            else if (_isLoading)
+                TickLoadingTransition(unscaledDt);
+        }
+
+        private void BuildAllViews()
+        {
+            _mainMenu = AddFullView(new GodotMainMenuView { Name = "MainMenuView" });
+            _pauseAndLoad = AddFullView(new GodotPauseAndLoadView { Name = "PauseAndLoadView" });
+            _settingsView = AddFullView(new GodotSettingsView { Name = "SettingsView" });
+            _scenarioView = AddFullView(new GodotScenarioPickerView { Name = "ScenarioPickerView" });
+            _seedView = AddFullView(new GodotSeedPickerView { Name = "SeedPickerView" });
+            _creatorView = AddFullView(new GodotCharacterCreatorView { Name = "CharacterCreatorView" });
+
+            _pauseAndLoad.Initialize(_repoRoot);
+            _mainMenu.Initialize(_repoRoot, _pauseAndLoad.HasAnySavedWorld(), _settings.ReducedGlitch);
+            _settingsView.Initialize(_repoRoot, _settings);
+            _scenarioView.Initialize(_repoRoot, _worldConfig);
+            _seedView.Initialize(_repoRoot, _worldConfig);
+            _creatorView.Initialize(_repoRoot, _host?.AssetPaths, _worldConfig);
+            _hud?.ConfigureAssets(_repoRoot, _worldConfig.SeedId, _worldConfig);
+        }
+
+        private T AddFullView<T>(T view) where T : Control
+        {
+            view.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            view.Visible = false;
+            _menuRoot.AddChild(view);
+            return view;
+        }
+
+        private void WireEvents()
+        {
+            _mainMenu.ContinueRequested += () => BeginDeployIntoWorld("Resuming survival sector...");
+            _mainMenu.NewWorldRequested += () => TransitionTo(GodotGameScreen.NewWorldScenario);
+            _mainMenu.LoadWorldRequested += () => { _loadReturnToPause = false; _pauseAndLoad.ShowLoadWorld(false); TransitionTo(GodotGameScreen.LoadWorld); };
+            _mainMenu.SettingsRequested += () => { _settingsReturn = GodotGameScreen.MainMenu; _settingsView.RefreshFromState(_settings); TransitionTo(GodotGameScreen.Settings); };
+            _mainMenu.QuitRequested += () => _host?.GetTree().Quit(0);
+
+            _scenarioView.BackRequested += () => TransitionTo(GodotGameScreen.MainMenu);
+            _scenarioView.NextSeedRequested += cfg => { _creatorView.SyncFromConfig(cfg); TransitionTo(GodotGameScreen.NewWorldSeed); };
+
+            _seedView.BackScenarioRequested += () => TransitionTo(GodotGameScreen.NewWorldScenario);
+            _seedView.NextCreatorRequested += cfg => { _creatorView.SyncFromConfig(cfg); TransitionTo(GodotGameScreen.CharacterCreator); };
+
+            _creatorView.BackSeedRequested += () => TransitionTo(GodotGameScreen.NewWorldSeed);
+            _creatorView.DeployWorldRequested += cfg =>
+            {
+                _activeSeedId = cfg.SeedId;
+                _hud?.ConfigureAssets(_repoRoot, cfg.SeedId, cfg);
+                BeginDeployIntoWorld($"Deploying {cfg.ScenarioTitle} into {cfg.SpawnPinName} ({cfg.SeedId})...");
+            };
+
+            _pauseAndLoad.ResumeRequested += () => TransitionTo(GodotGameScreen.Playing);
+            _pauseAndLoad.SaveRequested += HandleSaveWorld;
+            _pauseAndLoad.OpenLoadRequested += () => { _loadReturnToPause = true; _pauseAndLoad.ShowLoadWorld(true); TransitionTo(GodotGameScreen.LoadWorld); };
+            _pauseAndLoad.OpenSettingsRequested += () => { _settingsReturn = GodotGameScreen.Paused; _settingsView.RefreshFromState(_settings); TransitionTo(GodotGameScreen.Settings); };
+            _pauseAndLoad.MainMenuRequested += () => { _mainMenu.SetContinueEnabled(_pauseAndLoad.HasAnySavedWorld()); TransitionTo(GodotGameScreen.MainMenu); };
+            _pauseAndLoad.QuitRequested += () => _host?.GetTree().Quit(0);
+            _pauseAndLoad.CloseLoadRequested += () => TransitionTo(_loadReturnToPause ? GodotGameScreen.Paused : GodotGameScreen.MainMenu);
+            _pauseAndLoad.LoadSlotRequested += (seedId, _) =>
+            {
+                _activeSeedId = string.IsNullOrWhiteSpace(seedId) ? "seed-1" : seedId;
+                _worldConfig.SeedId = _activeSeedId;
+                _hud?.ConfigureAssets(_repoRoot, _activeSeedId, _worldConfig);
+                BeginDeployIntoWorld($"Loading saved world ({_activeSeedId})...");
+            };
+
+            _settingsView.BackRequested += () => TransitionTo(_settingsReturn);
+            _settingsView.SettingsApplied += ApplySettingsLive;
+        }
+
+        private void ApplyInitialBootRoute()
+        {
+            var args = OS.GetCmdlineUserArgs();
+            var uiScreen = ParseUiScreenArg(args);
+            var skipMenu = HasFlag(args, "--skip-menu");
+            var opts = GodotRuntimeOptions.Parse(args);
+
+            if (!string.IsNullOrEmpty(uiScreen))
+            {
+                _host?.SetHudVisible(false);
+                OpenCliUiScreen(uiScreen);
+                return;
+            }
+
+            var isAutomatedRun = opts.SmokeTest || opts.HideHud || skipMenu
+                || !string.IsNullOrWhiteSpace(opts.ShotsDir)
+                || !string.IsNullOrWhiteSpace(opts.ScreenshotPath)
+                || opts.BenchmarkFrames > 0;
+            if (isAutomatedRun)
+            {
+                TransitionTo(GodotGameScreen.Playing);
+                return;
+            }
+
+            _host?.SetHudVisible(false);
+            TransitionTo(GodotGameScreen.MainMenu);
+        }
+
+        private void OpenCliUiScreen(string screenKey)
+        {
+            switch (screenKey.Trim().ToLowerInvariant())
+            {
+                case "main": TransitionTo(GodotGameScreen.MainMenu); break;
+                case "scenario": TransitionTo(GodotGameScreen.NewWorldScenario); break;
+                case "seed": TransitionTo(GodotGameScreen.NewWorldSeed); break;
+                case "creator": _creatorView.SyncFromConfig(_worldConfig); TransitionTo(GodotGameScreen.CharacterCreator); break;
+                case "settings": _settingsView.RefreshFromState(_settings); TransitionTo(GodotGameScreen.Settings); break;
+                case "pause": OpenPauseMenu(); break;
+                case "load": _pauseAndLoad.ShowLoadWorld(false); TransitionTo(GodotGameScreen.LoadWorld); break;
+                case "hud": TransitionTo(GodotGameScreen.Playing); _hud?.SetVisible(true); break;
+                case "trade": TransitionTo(GodotGameScreen.Playing); _hud?.SetVisible(true); _hud?.ToggleTradePanel(); break;
+                default:
+                    if (screenKey.StartsWith("f", StringComparison.OrdinalIgnoreCase)
+                        && int.TryParse(screenKey.Substring(1), out var fn) && fn >= 1 && fn <= 8)
+                    {
+                        TransitionTo(GodotGameScreen.Playing);
+                        _hud?.SetVisible(true);
+                        _hud?.TogglePanel(fn - 1);
+                    }
+                    else TransitionTo(GodotGameScreen.MainMenu);
+                    break;
+            }
+        }
+
+        private void TransitionTo(GodotGameScreen next)
+        {
+            _screen = next;
+            _isLoading = next == GodotGameScreen.LoadingWorld;
+            var inMenu = next != GodotGameScreen.Playing;
+
+            _menuLayer.Visible = inMenu;
+            _mainMenu.Visible = next == GodotGameScreen.MainMenu;
+            _scenarioView.Visible = next == GodotGameScreen.NewWorldScenario;
+            _seedView.Visible = next == GodotGameScreen.NewWorldSeed;
+            _creatorView.Visible = next == GodotGameScreen.CharacterCreator;
+            _settingsView.Visible = next == GodotGameScreen.Settings;
+            _pauseAndLoad.Visible = next is GodotGameScreen.Paused or GodotGameScreen.LoadWorld or GodotGameScreen.LoadingWorld;
+
+            if (_hud != null)
+            {
+                var opts = GodotRuntimeOptions.Parse(OS.GetCmdlineUserArgs());
+                var hideForQa = opts.HideHud || !string.IsNullOrWhiteSpace(opts.ShotsDir) || opts.BenchmarkFrames > 0;
+                _hud.SetVisible(!inMenu && !hideForQa);
+            }
+
+            if (_host != null && !inMenu)
+                _host.SetHudVisible(_settings.ShowDebugTelemetry);
+        }
+
+        private void BeginDeployIntoWorld(string subtitle)
+        {
+            _loadingClock = 0f;
+            _isLoading = true;
+            _pauseAndLoad.ShowLoading("DEPLOYING SURVIVAL SECTOR", subtitle, 0.15f);
+            TransitionTo(GodotGameScreen.LoadingWorld);
+        }
+
+        private void TickLoadingTransition(float dt)
+        {
+            _loadingClock += dt;
+            var p = Mathf.Clamp(_loadingClock / 0.85f, 0f, 1f);
+            var stage = p < 0.35f ? "Streaming terrain, roads & building kits..."
+                : (p < 0.70f ? "Initializing Jolt Physics, NavMesh & in-process simulation..."
+                    : "Spawning household squad & active threat sectors...");
+            _pauseAndLoad.ShowLoading("DEPLOYING SURVIVAL SECTOR", stage, p);
+            if (p >= 1f)
+            {
+                _isLoading = false;
+                if (_host != null) _host.CameraController?.JumpTo(_host.CityCenter, 68f);
+                TransitionTo(GodotGameScreen.Playing);
+            }
+        }
+
+        private void HandleSaveWorld()
+        {
+            var f = _host?.LastFrame;
+            var xz = _host?.CameraController?.TargetXZ ?? Vector2.Zero;
+            if (_pauseAndLoad.SaveCurrentWorld(_activeSeedId, _worldConfig.ScenarioTitle, f?.DayNumber ?? 1, f?.ClockText ?? "10:30", xz, out var file))
+                _pauseAndLoad.ShowPause(_activeSeedId, f?.ClockText ?? "10:30", f?.DayNumber ?? 1, $"Saved -> {file}");
+        }
+
+        private void ApplySettingsLive(GodotSettingsState st)
+        {
+            _settings.HighGraphics = st.HighGraphics;
+            _settings.Vsync = st.Vsync;
+            _settings.Fullscreen = st.Fullscreen;
+            _settings.ResolutionIndex = Math.Clamp(st.ResolutionIndex, 0, Resolutions.Length - 1);
+            _settings.MasterVolume = st.MasterVolume;
+            _settings.SfxVolume = st.SfxVolume;
+            _settings.MusicVolume = st.MusicVolume;
+            _settings.CameraSensitivity = st.CameraSensitivity;
+            _settings.EdgeScroll = st.EdgeScroll;
+            _settings.ShowDebugTelemetry = st.ShowDebugTelemetry;
+            _settings.ReducedGlitch = st.ReducedGlitch;
+            _settings.UiScale = st.UiScale;
+
+            _host?.Subsystems?.WorldBuilder?.ApplyGraphicsPreset(_settings.HighGraphics);
+            DisplayServer.WindowSetVsyncMode(_settings.Vsync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
+            DisplayServer.WindowSetMode(_settings.Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed);
+            if (!_settings.Fullscreen) DisplayServer.WindowSetSize(Resolutions[_settings.ResolutionIndex]);
+            var db = _settings.MasterVolume <= 0.01f ? -80f : Mathf.LinearToDb(_settings.MasterVolume);
+            if (AudioServer.BusCount > 0) AudioServer.SetBusVolumeDb(0, db);
+        }
+
+        private static string ParseUiScreenArg(string[] args)
+        {
+            for (var i = 0; i < args.Length - 1; i++)
+                if (string.Equals(args[i], "--ui-screen", StringComparison.OrdinalIgnoreCase))
+                    return args[i + 1];
+            return "";
+        }
+
+        private static bool HasFlag(string[] args, string flag)
+        {
+            for (var i = 0; i < args.Length; i++)
+                if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+    }
+}

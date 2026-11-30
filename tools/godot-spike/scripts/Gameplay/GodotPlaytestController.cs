@@ -28,6 +28,7 @@ namespace Zombera.GodotSpike
 
         private readonly GodotPhysicsAndNavSystem _physicsNav = new();
         private readonly GodotCrimsonUiController _crimsonUi = new();
+        private readonly GodotBootFlowController _bootFlow = new();
 
         private Node3D _parent;
         private LoadedWorldSimScene _scene;
@@ -78,9 +79,7 @@ namespace Zombera.GodotSpike
             BuildGhostPreview(parent);
 
             _crimsonUi.Initialize(parent);
-            var opts = GodotRuntimeOptions.Parse(OS.GetCmdlineUserArgs());
-            if (opts.HideHud || !string.IsNullOrWhiteSpace(opts.ShotsDir) || opts.BenchmarkFrames > 0)
-                _crimsonUi.SetVisible(false);
+            _bootFlow.Initialize(parent, _crimsonUi);
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
         }
@@ -89,11 +88,16 @@ namespace Zombera.GodotSpike
         {
             if (ev is InputEventKey key && key.Pressed && !key.Echo)
             {
+                if (_bootFlow.IsMenuActive)
+                {
+                    if (key.Keycode == Key.Escape) _bootFlow.HandleEscapeKey();
+                    return;
+                }
                 HandleKeyPress(key.Keycode);
                 return;
             }
 
-            if (!_buildModeActive) return;
+            if (_bootFlow.IsMenuActive || !_buildModeActive) return;
 
             if (ev is InputEventMouseMotion mm)
             {
@@ -110,6 +114,9 @@ namespace Zombera.GodotSpike
 
         public void Update(GameSimFrame frame, float dt)
         {
+            _bootFlow.Update(dt);
+            if (_bootFlow.IsMenuActive) return;
+
             if (_camera != null)
             {
                 UpdateFollowCamera(frame);
@@ -168,9 +175,13 @@ namespace Zombera.GodotSpike
                 case Key.V:
                     ToggleCameraMode();
                     break;
+                case Key.T:
+                    _crimsonUi.ToggleTradePanel();
+                    break;
                 case Key.Escape:
                     if (_buildModeActive) SetBuildMode(false);
-                    else _crimsonUi.ClosePanel();
+                    else if (_crimsonUi.ActivePanelIndex >= 0) _crimsonUi.ClosePanel();
+                    else _bootFlow.HandleEscapeKey();
                     break;
             }
         }
@@ -181,6 +192,14 @@ namespace Zombera.GodotSpike
             _crimsonUi.CameraModeToggled += ToggleCameraMode;
             _crimsonUi.HotbarSlotSelected += SelectHotbarSlot;
             _crimsonUi.ActionRequested += ExecuteSimplePlaytestAction;
+            _crimsonUi.PauseRequested += () => _bootFlow.OpenPauseMenu();
+            _crimsonUi.TimeSpeedChanged += speed => _bootFlow.SetTimeSpeed(speed);
+            _crimsonUi.BuildPieceSelected += idx =>
+            {
+                _selectedPieceIdx = Math.Clamp(idx, 0, BuildPieceIds.Length - 1);
+                if (!_buildModeActive) SetBuildMode(true);
+                else { UpdateGhostGeometrySize(); _lastActionToast = $"Build Piece: {BuildPieceIds[_selectedPieceIdx]}"; }
+            };
         }
 
         private void ToggleBuildMode() => SetBuildMode(!_buildModeActive);
