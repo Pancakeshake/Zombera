@@ -4,7 +4,10 @@
 
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using Godot;
+using Zombera.GodotSpike.Crowd;
+using Zombera.GodotSpike.Networking;
 using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
@@ -17,6 +20,9 @@ namespace Zombera.GodotSpike
         private readonly ZomberaHud _hud = new();
         private readonly GodotLandscapingController _landscaping = new();
         private readonly GodotBaseFortificationSystem _fortifications = new();
+        private readonly GodotCoopSessionManager _coop = new();
+        private readonly GodotMegaHordeDriver _megaHorde = new();
+        private readonly GodotOutbreakHeatmapBridge _outbreakHeatmap = new();
 
         private GodotSubsystemRegistry _subsystems;
         private GodotRuntimeOptions _options;
@@ -52,6 +58,9 @@ namespace Zombera.GodotSpike
         public GodotSubsystemRegistry Subsystems => _subsystems;
         public GodotLandscapingController Landscaping => _landscaping;
         public GodotBaseFortificationSystem Fortifications => _fortifications;
+        public GodotCoopSessionManager CoopSession => _coop;
+        public GodotMegaHordeDriver MegaHorde => _megaHorde;
+        public GodotOutbreakHeatmapBridge OutbreakHeatmap => _outbreakHeatmap;
 
         public override void _Ready()
         {
@@ -91,6 +100,9 @@ namespace Zombera.GodotSpike
                     (_subsystems.GameplaySystem as GodotPlaytestController)?.PhysicsAndNav,
                     (_subsystems.ActorSystem as GodotRealActorSystem)?.WalkableSurface);
                 _fortifications.Initialize(this, _simHost, _landscaping);
+                _coop.Initialize(_simHost);
+                _megaHorde.Initialize(this, _worldScene, _paths, _cityCenter);
+                _outbreakHeatmap.Initialize(_worldScene, _cityCenter, _megaHorde);
             });
 
             if (!string.IsNullOrWhiteSpace(_options.Scenario)) SetScenario(_options.Scenario);
@@ -115,6 +127,7 @@ namespace Zombera.GodotSpike
 
         public override void _ExitTree()
         {
+            _coop.Dispose();
             _subsystems?.ControlBridge.Stop();
         }
 
@@ -153,6 +166,9 @@ namespace Zombera.GodotSpike
             _subsystems.InteriorSystem.Update(_camera.TargetXZ, _camera.Distance, _lastFrame, dt);
             _subsystems.CombatSystem.Update(_lastFrame, dt);
             _subsystems.GameplaySystem.Update(_lastFrame, dt);
+            _coop.Poll(dt, _lastFrame);
+            _megaHorde.Update(dt, _elapsedSec);
+            _outbreakHeatmap.Update(dt, _lastFrame);
             _subsystems.WorldBuilder.ApplyAtmosphere(
                 _lastFrame?.SimHours ?? _simHourOverride, _weather, new Vector3(_camera.TargetXZ.X, focusY, _camera.TargetXZ.Y));
             _landscaping.SetRainWetness(_weather == WeatherPreset.Storm ? 0.92f : _weather == WeatherPreset.Overcast ? 0.28f : 0f);
@@ -331,13 +347,26 @@ namespace Zombera.GodotSpike
             _landscaping.RunHeadlessSelfTest(_cityCenter);
             _fortifications.RunHeadlessSelfTest(_cityCenter);
             var s = GetPerfSnapshot();
+            var coop = _coop.RunLoopbackSelfTest(_lastFrame);
+            var rttText = coop.RttMs.ToString("F2", CultureInfo.InvariantCulture);
+            GD.Print(
+                $"[Coop] SelfTest={(coop.Ok ? "PASS" : "FAIL")} Backend={coop.Backend} " +
+                $"SteamPresent={coop.SteamPresent} RttMs={rttText} SyncedEntities={coop.SyncedEntities}" +
+                (coop.Ok ? "" : $" Error={coop.Error}"));
+            var horde = GodotHordeStressBenchmark.Run(_worldScene, _cityCenter, ticksPerTier: 60);
+            GD.Print(horde.FormatSmokeLine());
+            var mega = _megaHorde.RunSmokeCheck(1500);
+            GD.Print(mega.FormatSmokeLine());
+            var outbreakTest = _outbreakHeatmap.RunSelfTest(_worldScene);
+            GD.Print(outbreakTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
                 $"Cars={s.Cars} VehGlbs={s.LoadedVehicleGlbs} Peds={s.Peds} Zombies={s.Zombies} " +
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
-            GetTree().Quit(0);
+            _coop.Dispose();
+            GetTree().Quit(coop.Ok ? 0 : 1);
         }
     }
 }

@@ -63,6 +63,7 @@ namespace Zombera.GodotSpike
         public bool IsMenuActive => _screen != GodotGameScreen.Playing;
         public GodotNewWorldConfig WorldConfig => _worldConfig;
         public GodotSettingsState Settings => _settings;
+        public event Action CoopLobbyRequested;
 
         public void Initialize(Node3D parent, GodotCrimsonUiController hud, GodotAudioBridge audio = null)
         {
@@ -232,6 +233,7 @@ namespace Zombera.GodotSpike
             _pauseAndLoad.ResumeRequested += () => TransitionTo(GodotGameScreen.Playing);
             _pauseAndLoad.SaveRequested += HandleSaveWorld;
             _pauseAndLoad.OpenLoadRequested += () => { _loadReturnToPause = true; _pauseAndLoad.ShowLoadWorld(true); TransitionTo(GodotGameScreen.LoadWorld); };
+            _pauseAndLoad.OpenCoopLobbyRequested += () => CoopLobbyRequested?.Invoke();
             _pauseAndLoad.OpenSettingsRequested += () => { _settingsReturn = GodotGameScreen.Paused; _settingsView.RefreshFromState(_settings); TransitionTo(GodotGameScreen.Settings); };
             _pauseAndLoad.MainMenuRequested += () => { _mainMenu.SetContinueEnabled(_pauseAndLoad.HasAnySavedWorld()); TransitionTo(GodotGameScreen.MainMenu); };
             _pauseAndLoad.QuitRequested += () => _host?.GetTree().Quit(0);
@@ -295,6 +297,7 @@ namespace Zombera.GodotSpike
                 case "pause": OpenPauseMenu(); break;
                 case "load": _pauseAndLoad.ShowLoadWorld(false); TransitionTo(GodotGameScreen.LoadWorld); break;
                 case "hud": TransitionTo(GodotGameScreen.Playing); _hud?.SetVisible(true); break;
+                case "coop_lobby": case "coop": TransitionTo(GodotGameScreen.Playing); _hud?.SetVisible(true); CoopLobbyRequested?.Invoke(); break;
                 case "trade": TransitionTo(GodotGameScreen.Playing); _hud?.SetVisible(true); _hud?.ToggleTradePanel(); break;
                 default:
                     if (screenKey.StartsWith("f", StringComparison.OrdinalIgnoreCase)

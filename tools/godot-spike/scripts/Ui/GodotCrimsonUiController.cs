@@ -6,6 +6,7 @@
 using System;
 using System.Text;
 using Godot;
+using Zombera.GodotSpike.Crowd;
 using ZomberaOrchHub.WorldSim;
 using ZomberaOrchHub.WorldSim.Playtest;
 using CT = Zombera.GodotSpike.GodotCrimsonTheme;
@@ -68,6 +69,7 @@ namespace Zombera.GodotSpike
         public bool IsTacticalPaused => _activeSpeed == 0;
         public GodotTacticalSaveState CaptureTacticalState() => _panels?.CaptureTacticalState();
         public void ApplyTacticalState(GodotTacticalSaveState state) => _panels?.ApplyTacticalState(state);
+        public void BindOutbreakHeatmap(GodotOutbreakHeatmapBridge bridge) => _panels?.BindOutbreakHeatmap(bridge);
 
         public bool ToggleTacticalPause()
         {

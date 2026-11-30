@@ -60,6 +60,7 @@ namespace Zombera.GodotSpike
         }
 
         public void ResetView() { _zoom = 1.0f; _panOffset = Vector2.Zero; QueueRedraw(); }
+        public Rect2 GetCurrentMapRect() => ComputeMapRect();
 
         public bool SelectSiteByName(string siteName, bool fireEvent = false)
         {

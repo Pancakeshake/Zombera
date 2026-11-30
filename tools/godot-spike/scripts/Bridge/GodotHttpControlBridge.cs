@@ -166,6 +166,8 @@ namespace Zombera.GodotSpike
             if (TryHandlePlaytestRoute(req)) return;
             if (TryHandleTerrainRoute(req)) return;
             if (TryHandleFortificationRoute(req)) return;
+            if (TryHandleCoopRoute(req)) return;
+            if (TryHandleHordeBenchRoute(req)) return;
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"not found\"}");
         }
 
@@ -180,7 +182,11 @@ namespace Zombera.GodotSpike
                 "terrain/undo", "terrain/redo", "terrain/demo-trench", "terrain/fortify-trench",
                 "terrain/dig-bunker", "terrain/bunker-roof", "terrain/tool",
                 "fortification/deploy", "fortification/barricade", "fortification/toggle-power",
-                "fortification/siege-test", "fortification/status"
+                "fortification/siege-test", "fortification/status",
+                "coop/status", "coop/host", "coop/join", "coop/leave", "coop/self-test",
+                "coop/stress-test", "coop/mods",
+                "horde/stress-bench", "horde/mega-mode", "horde/lure", "horde/status",
+                "outbreak/heatmap", "outbreak/noise-pulse"
             };
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port, capabilities = caps }));
         }
