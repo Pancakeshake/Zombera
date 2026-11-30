@@ -37,7 +37,7 @@ namespace Zombera.GodotSpike
             }
             if (t % VfxEveryFrames != 0) return;
             var a = (t / VfxEveryFrames) % 7 - 3;
-            world.TriggerVfxEvent("muzzle_flash", Ground(shot, a, -2f) + new Vector3(0f, 1.4f, 0f), 1f);
+            world.TriggerVfxEvent("muzzle_flash", Ground(shot, a, -2f) + new Vector3(0f, 1.4f, 0f), 0.45f);
             world.TriggerVfxEvent("hit_spark", Ground(shot, 0f, 2f) + new Vector3(0f, 1.1f, 0f), 0.4f);
             world.TriggerVfxEvent("blood", Ground(shot, -a * 0.7f, 3.5f) + new Vector3(0f, 1.1f, 0f), 0.9f);
         }

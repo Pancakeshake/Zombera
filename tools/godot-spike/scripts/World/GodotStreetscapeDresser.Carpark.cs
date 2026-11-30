@@ -128,6 +128,8 @@ namespace Zombera.GodotSpike
             {
                 var v = BaySetback + (side == 0 ? StallD * 0.5f : _carparkLenV - BaySetback - StallD * 0.5f);
                 var yaw = side == 0 ? faceRow0 : faceRow1;
+            var rowMid = _carparkOrigin + _carparkAxisU * (StallsPerRow * 0.5f * StallW) + _carparkAxisV * v;
+            if (ResidentialPodiumGrader.FindNearestRoad(_scene, rowMid.X, rowMid.Y) is { } rd && rd.Dist < rd.HalfWidth + 3.0f) continue;
                 for (var i = 0; i < StallsPerRow; i++)
                 {
                     var u = (i + 0.5f) * StallW;

@@ -106,7 +106,7 @@ namespace Zombera.GodotSpike
             if (IsDay) AimSun(h, elev, sunset, dim);
             else AimMoon(dim);
             ApplyFog(sunset, weather);
-            _env.AmbientLightSkyContribution = IsDay ? 0.85f : 0f;
+            _env.AmbientLightSkyContribution = IsDay ? 0.85f + 0.12f * sunset : 0f;
             _rain.Emitting = _splash.Emitting = weather == WeatherPreset.Storm;
         }
 
@@ -137,7 +137,7 @@ namespace Zombera.GodotSpike
             _env.VolumetricFogDensity = storm ? 0.012f : overcast ? 0.005f : 0.0022f;
             var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.6f) : NightFog;
             _env.FogLightColor = storm ? StormFog : col;
-        if (!storm && !overcast) { var clr = 1f - 0.5f * sunset; _env.VolumetricFogDensity *= clr; _env.FogAerialPerspective = 0.3f * clr; }
+        if (!storm && !overcast) { var clr = 1f - 0.7f * sunset; _env.VolumetricFogDensity *= clr; _env.FogAerialPerspective = 0.3f * clr; }
         }
 
         public void Tick(double dt, Vector2 focus)

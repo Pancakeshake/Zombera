@@ -12,7 +12,7 @@ namespace Zombera.GodotSpike
             var proc = new ParticleProcessMaterial
             {
                 EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box,
-                EmissionBoxExtents = new Vector3(45f, 2f, 45f),
+                EmissionBoxExtents = new Vector3(75f, 2f, 75f),
                 Direction = new Vector3(0.12f, -1f, 0.05f),
                 Spread = 3f,
                 InitialVelocityMin = 24f,
@@ -28,8 +28,8 @@ namespace Zombera.GodotSpike
             };
             return Add(parent, new GpuParticles3D
             {
-                Name = "StormRain", Amount = 1400, Lifetime = 1.3f, ProcessMaterial = proc, DrawPass1 = streak,
-                VisibilityAabb = new Aabb(new Vector3(-60f, -45f, -60f), new Vector3(120f, 60f, 120f)),
+                Name = "StormRain", Amount = 3000, Lifetime = 1.3f, ProcessMaterial = proc, DrawPass1 = streak,
+                VisibilityAabb = new Aabb(new Vector3(-90f, -45f, -90f), new Vector3(180f, 60f, 180f)),
             });
         }
 

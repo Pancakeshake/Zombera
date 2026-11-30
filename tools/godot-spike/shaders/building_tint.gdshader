@@ -12,16 +12,18 @@ uniform float rain_wetness : hint_range(0.0, 1.0) = 0.0;
 varying vec3 v_tint;
 varying float v_world_y;
 varying float v_up;
+varying vec3 v_wpos;
 
 void vertex() {
 	vec3 tint = tint_override.r >= 0.0 ? tint_override : INSTANCE_CUSTOM.rgb;
 	// MultiMesh custom data defaults to 0 when unset: treat as neutral.
 	if (tint.r + tint.g + tint.b < 0.01) tint = vec3(1.0);
 	v_tint = mix(vec3(1.0), tint, COLOR.a);
-	v_world_y = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+	v_wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_y = v_wpos.y;
 	v_up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
 }
 
+float hash31(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 void fragment() {
 	if (v_world_y > clip_y) discard;
 	vec3 albedo = COLOR.rgb * v_tint;
@@ -41,5 +43,5 @@ void fragment() {
 	ALBEDO = albedo;
 	ROUGHNESS = rough;
 	METALLIC = metal;
-	EMISSION = vec3(1.0, 0.78, 0.48) * glass * night_windows * 0.6;
+	float wh = hash31(floor(v_wpos / 1.6)); float em = wh < 0.40 ? 0.0 : (wh < 0.75 ? 0.30 : 1.0); em *= 0.55 + 0.45 * step(0.5, fract(v_wpos.y * 1.1)); EMISSION = vec3(1.0, 0.78, 0.48) * glass * night_windows * em * 0.9;
 }

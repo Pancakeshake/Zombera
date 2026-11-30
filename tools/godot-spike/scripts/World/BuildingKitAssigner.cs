@@ -56,7 +56,7 @@ namespace Zombera.GodotSpike
             if (scene?.Terrain == null) return b.Y;
             if (b.District != 0) return scene.Terrain.Sample(b.Cx, b.Cz);   // plant commercial/large floors on the rendered ground
             var road = ResidentialPodiumGrader.FindNearestRoad(scene, b.Cx, b.Cz);
-            return ResidentialPodiumGrader.GradedFloorY(b, road, scene.Terrain) ?? b.Y;
+            var floor = ResidentialPodiumGrader.GradedFloorY(b, road, scene.Terrain) ?? b.Y; return MathF.Min(floor, scene.Terrain.Sample(b.Cx, b.Cz) + 0.62f);
         }
 
         public static float TowerHeightMod(float cx, float cz, float h)

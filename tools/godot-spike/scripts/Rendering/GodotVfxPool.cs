@@ -42,7 +42,7 @@ namespace Zombera.GodotSpike
             BuildDecals();
             for (var i = 0; i < FlashCount; i++)
             {
-                _flashes[i] = new OmniLight3D { OmniRange = 7f, ShadowEnabled = false, Visible = false };
+                _flashes[i] = new OmniLight3D { OmniRange = 3.2f, ShadowEnabled = false, Visible = false };
                 _root.AddChild(_flashes[i]);
             }
         }
@@ -53,7 +53,7 @@ namespace Zombera.GodotSpike
             EventCount++;
             switch (kind)
             {
-                case "muzzle_flash": Burst(Fx.Muzzle, pos, scale); Flash(pos, new Color(1f, 0.72f, 0.38f), 6f * scale, 0.07f); return true;
+                case "muzzle_flash": Burst(Fx.Muzzle, pos, scale); Flash(pos, new Color(1f, 0.72f, 0.38f), 2.2f * scale, 0.07f); return true;
                 case "hit_spark": Burst(Fx.Spark, pos, scale); return true;
                 case "blood": Burst(Fx.Blood, pos, scale); Stamp(_bloodTex, pos, 0.9f * scale); return true;
                 case "fire": Ignite(pos, scale); return true;
