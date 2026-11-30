@@ -102,6 +102,8 @@ if ($skipColdSmoke) {
 $gpuLockWaitMs = 0
 $uiSweepMs = $null
 $qaCaptureMs = $null
+$qaColdBootMs = $null
+$qaActiveRenderMs = $null
 $avgFps = $null; $onePctLowFps = $null; $drawCalls = $null; $uiShotCount = 0
 $gpuContenders = @()
 
@@ -179,6 +181,12 @@ if ($QaSuite) {
         $p95SimStepMs = [math]::Round($t.p95SimStepMs, 2)
         $drawCalls = [int]$t.drawCalls
         $captureResolution = if ($null -ne $t.resolution) { [string]$t.resolution } else { '' }
+        if ($null -ne $t.startedUtc -and $null -ne $t.finishedUtc) {
+            try {
+                $qaActiveRenderMs = [int][math]::Round(([datetime]::Parse([string]$t.finishedUtc) - [datetime]::Parse([string]$t.startedUtc)).TotalMilliseconds)
+                $qaColdBootMs = [math]::Max(0, $qaCaptureMs - $qaActiveRenderMs)
+            } catch {}
+        }
         if ($captureResolution -ne '2560x1440') {
             Write-Host "[RESOLUTION_WARN] Expected 2560x1440 capture but telemetry.json reported '$captureResolution' (window clamping or display mismatch)!"
         }
@@ -203,7 +211,7 @@ if ($QaSuite) {
 }
 
 # 5b. Optional Automated Tier-1 Live Playtest Regression Gate (EXP-007)
-$tier1ProbeMs = $null; $tier1ActionsPassed = $null
+$tier1ProbeMs = $null; $tier1ActionsPassed = $null; $verifyPlaytestMs = $null
 if ($VerifyPlaytest) {
     $verifyScript = Join-Path $PSScriptRoot 'Verify-GodotLivePlaytest.ps1'
     if (-not (Test-Path -LiteralPath $verifyScript)) { throw "Verify script missing: $verifyScript" }
@@ -214,10 +222,11 @@ if ($VerifyPlaytest) {
     if ($vExit -ne 0 -or -not $vJson.ok) { throw "Tier-1 live playtest gate FAILED: $($vOut -join ' ')" }
     $tier1ProbeMs = [double]$vJson.probeMs
     $tier1ActionsPassed = [int]$vJson.actionsPassed
+    $verifyPlaytestMs = if ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $null }
 }
 
 # 6. Optional Codex Red-Pen Critic (EXP-014 4-worker parallel first, serial fallback) + Annotator
-$criticMs = 0; $codexScore = $null
+$criticMs = 0; $annotateMs = 0; $codexScore = $null
 if ($RunCritic -and $QaSuite) {
     $parallelCritic = Join-Path $PSScriptRoot 'Run-CodexGodotCriticParallel.ps1'
     $serialCritic = Join-Path $PSScriptRoot 'Run-CodexGodotCritic.ps1'
@@ -240,7 +249,9 @@ if ($RunCritic -and $QaSuite) {
         $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
     }
     if ((Test-Path $critiquePath) -and (Test-Path $annotateScript)) {
+        $sw.Restart()
         & $annotateScript -RoundDir $qaOut | Out-Null
+        $sw.Stop(); $annotateMs = [int]$sw.ElapsedMilliseconds
         $codexScore = (Get-Content $critiquePath -Raw | ConvertFrom-Json).overallScore
     }
     if ($AutoIngestCritique -and (Test-Path $critiquePath)) {
@@ -263,9 +274,13 @@ $row = [ordered]@{
     benchmarkFrames = $effectiveBenchmarkFrames
     gpuLockWaitMs = $gpuLockWaitMs
     qaCaptureMs = $qaCaptureMs
+    qaColdBootMs = $qaColdBootMs
+    qaActiveRenderMs = $qaActiveRenderMs
+    verifyPlaytestMs = $verifyPlaytestMs
     uiSweepMs = $uiSweepMs
     uiShotCount = $uiShotCount
     criticMs = $criticMs
+    annotateMs = $annotateMs
     avgFps = $avgFps
     onePctLowFps = $onePctLowFps
     p95SimStepMs = $p95SimStepMs
