@@ -66,8 +66,8 @@ namespace Zombera.Combat
 
             var toDefender = defender.transform.position - attacker.transform.position;
             toDefender.y = 0f;
-            // P2 / PLAN §6: the equipped melee weapon's reach wins; legacy 1.5 m is the fallback.
-            var hitRange = Mathf.Max(0.1f, ResolveMeleeReach(attacker));
+            // P2 / PLAN §6 + Track B Sim: equipped melee reach plus second-rank polearm reach past front allies.
+            var hitRange = Mathf.Max(0.1f, ResolveEffectiveSimMeleeReach(attacker, defender));
             return toDefender.sqrMagnitude <= hitRange * hitRange;
         }
 

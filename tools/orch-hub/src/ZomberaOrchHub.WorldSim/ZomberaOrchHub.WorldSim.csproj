@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>ZomberaOrchHub.WorldSim</AssemblyName>
+    <RootNamespace>ZomberaOrchHub.WorldSim</RootNamespace>
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649;CS0414;CS0219</NoWarn>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\'))</RepoRoot>
+    <CityPipeline>$(RepoRoot)Assets\01_Game\02_World\CityPipeline</CityPipeline>
+  </PropertyGroup>
+
+  <!-- Gate G2: Shared pure simulation core + Read-only linked Unity Core subsystems (00_Framework/Core + Firearms/Core). -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\offline-world\simhost\SimCore.csproj" />
+    <ProjectReference Include="..\ZomberaOrchHub.UnityCore\ZomberaOrchHub.UnityCore.csproj" />
+  </ItemGroup>
+
+  <!-- Traffic & Crowd simulation sources linked directly from Assets (zero product-type shims; Gate G3 clean). -->
+  <ItemGroup>
+    <Compile Include="$(CityPipeline)\Traffic\Scripts\*.cs"
+             Exclude="$(CityPipeline)\Traffic\Scripts\TrafficNetworkSource.cs;$(CityPipeline)\Traffic\Scripts\GameplayRoadPolylineConverter.cs">
+      <Link>Linked\Traffic\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(CityPipeline)\Crowd\Scripts\*.cs">
+      <Link>Linked\Crowd\%(Filename)%(Extension)</Link>
+    </Compile>
+    <Compile Include="$(CityPipeline)\Roads\Scripts\RoadTypes.cs">
+      <Link>Linked\Roads\RoadTypes.cs</Link>
+    </Compile>
+    <Compile Include="$(CityPipeline)\Roads\Scripts\RoadMeshBuilder.Geometry.cs">
+      <Link>Linked\Roads\RoadMeshBuilder.Geometry.cs</Link>
+    </Compile>
+    <Compile Include="$(CityPipeline)\Roads\Scripts\RoadJunctionGeometry.cs">
+      <Link>Linked\Roads\RoadJunctionGeometry.cs</Link>
+    </Compile>
+    <Compile Include="$(CityPipeline)\Roads\Scripts\Procedural\JunctionRecord.cs">
+      <Link>Linked\Roads\JunctionRecord.cs</Link>
+    </Compile>
+    <Compile Include="$(CityPipeline)\Roads\Scripts\Procedural\JunctionApproachUtility.cs">
+      <Link>Linked\Roads\JunctionApproachUtility.cs</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>

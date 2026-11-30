@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Isolated Stryker SUT for Combat Sim Core. Links only Combat + Sim Core sources read-only for fast Stryker cycles. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>OrchMutation.Combat</AssemblyName>
+    <RootNamespace>Zombera.Sim</RootNamespace>
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649;CS0414;CS0219</NoWarn>
+    <DefineConstants>$(DefineConstants);HAS_OUTBREAK_SCHEDULE</DefineConstants>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\'))</RepoRoot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Core\*.cs" Link="Linked\Sim\Core\%(Filename)%(Extension)" />
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Combat\**\*.cs" Link="Linked\Sim\Combat\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\Population\DeterministicRng.cs" Link="Linked\Sim\Population\DeterministicRng.cs" />
+    <Compile Include="CombatArenaSim.MutationBridge.cs" />
+  </ItemGroup>
+
+</Project>

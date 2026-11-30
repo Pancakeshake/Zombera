@@ -75,9 +75,17 @@ namespace Zombera.World.Roads
                     continue;
 
                 var slots = PlanAreaLamps(outline, roads, settings, roadIndex, placementGrid);
+                IReadOnlyList<Rect> commParking = null;
+                var commFacing = BlockFace.South;
+                var hasCommercialParking = marker.DistrictType == CityDistrictType.Commercial &&
+                    TryCollectCommercialParkingZones(areasRoot.GetChild(a), out commParking, out commFacing);
                 for (var s = 0; s < slots.Count; s++)
                 {
                     var pos = slots[s].Position;
+                    if (hasCommercialParking &&
+                        !CityCommercialParkingStripes.IsLightPoleClearOfStallsAndCrossings(pos, commParking, commFacing))
+                        continue;
+
                     var world = new Vector3(pos.x, resolveHeight(pos), pos.y);
                     var rotation = Quaternion.Euler(0f, slots[s].YawDeg, 0f);
                     var instance = UnityEngine.Object.Instantiate(lampPrefab, world, rotation, parent);
@@ -88,6 +96,25 @@ namespace Zombera.World.Roads
             }
 
             return placed;
+        }
+
+        private static bool TryCollectCommercialParkingZones(
+            Transform area, out IReadOnlyList<Rect> parkingRects, out BlockFace carFacing)
+        {
+            parkingRects = null;
+            carFacing = BlockFace.South;
+            var lotsRoot = area.Find(CityPrefabResidentialLotBuilder.DistrictLotsContainerName)
+                ?? area.Find("ResidentialLots");
+            if (lotsRoot == null)
+                return false;
+
+            var blockLayout = lotsRoot.GetComponent<CityCommercialBlockLayout>();
+            if (blockLayout == null || blockLayout.ParkingZones == null || blockLayout.ParkingZones.Count == 0)
+                return false;
+
+            parkingRects = blockLayout.ParkingZones;
+            carFacing = blockLayout.ParkingCarFacing;
+            return true;
         }
 
         /// <summary>

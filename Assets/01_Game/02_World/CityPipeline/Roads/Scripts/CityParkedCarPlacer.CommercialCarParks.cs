@@ -36,7 +36,8 @@ namespace Zombera.World.Roads
             Transform areasRoot,
             CityStreetscapeConfig streetscape,
             Func<Vector2, float> resolveHeight,
-            int layoutSeed)
+            int layoutSeed,
+            IReadOnlyList<RoadPolyline> roads = null)
         {
             if (containerRoot == null || areasRoot == null ||
                 streetscape == null || resolveHeight == null)
@@ -50,12 +51,16 @@ namespace Zombera.World.Roads
             var container = GetOrCreateContainer(containerRoot);
             var rng = new System.Random(layoutSeed + 51771);
             var stalls = new List<ParkingStall>(64);
+            var excludedCorridors = new List<Rect>(8);
+            var roadGuards = BuildRoadSegmentGuards(roads);
+            var footprints = ResolveFootprints(prefabs);
+            var motorbikes = ResolveMotorbikeFlags(prefabs);
             var placed = 0;
 
             for (var a = 0; a < areasRoot.childCount; a++)
             {
                 placed += PlaceForCommercialArea(areasRoot.GetChild(a), streetscape, prefabs,
-                    resolveHeight, container, rng, stalls, a);
+                    footprints, motorbikes, roadGuards, resolveHeight, container, rng, stalls, excludedCorridors, a);
             }
 
             return placed;
@@ -65,10 +70,14 @@ namespace Zombera.World.Roads
             Transform area,
             CityStreetscapeConfig streetscape,
             GameObject[] prefabs,
+            ParkedCarFootprint[] footprints,
+            bool[] motorbikes,
+            IReadOnlyList<ParkedRoadSegmentGuard> roadGuards,
             Func<Vector2, float> resolveHeight,
             Transform container,
             System.Random rng,
             List<ParkingStall> stalls,
+            List<Rect> excludedCorridors,
             int areaIndex)
         {
             var marker = area.GetComponent<CityNamedAreaMarker>();
@@ -81,9 +90,14 @@ namespace Zombera.World.Roads
                 return 0;
 
             stalls.Clear();
-            CollectCommercialStalls(lotsRoot, marker, stalls);
+            excludedCorridors.Clear();
+            CollectCommercialStalls(lotsRoot, marker, stalls, excludedCorridors);
             if (stalls.Count == 0)
                 return 0;
+
+            var anchors = CollectBuildingAnchors(
+                area.Find(CityDistrictLotPlacement.PlacedBuildingsContainerName));
+            var buildingGuards = BuildGuardsFromAnchors(anchors, true, roadGuards);
 
             var placed = 0;
             for (var s = 0; s < stalls.Count; s++)
@@ -98,6 +112,12 @@ namespace Zombera.World.Roads
 
                 var stall = stalls[s];
                 var yaw = StallYaw(rng, stall.NoseXZ);
+                var fp = footprints[prefabIndex];
+                var isMoto = motorbikes[prefabIndex];
+                var halfW = fp.IsValid ? fp.WidthMeters * 0.5f : (isMoto ? DefaultMotoHalfWidthMeters : DefaultCarHalfWidthMeters);
+                var halfL = fp.IsValid ? fp.LengthMeters * 0.5f : (isMoto ? DefaultMotoHalfLengthMeters : DefaultCarHalfLengthMeters);
+                if (!IsVehicleObbClear(stall.CenterXZ, yaw, halfW, halfL, buildingGuards, roadGuards, excludedCorridors))
+                    continue;
 
                 var position = new Vector3(
                     stall.CenterXZ.x, resolveHeight(stall.CenterXZ), stall.CenterXZ.y);
@@ -118,7 +138,7 @@ namespace Zombera.World.Roads
         ///     maths, so the two paths cannot disagree about where a bay is.
         /// </summary>
         private static void CollectCommercialStalls(
-            Transform lotsRoot, CityNamedAreaMarker marker, List<ParkingStall> stalls)
+            Transform lotsRoot, CityNamedAreaMarker marker, List<ParkingStall> stalls, List<Rect> excludedCorridors)
         {
             // Block layouts (U / L / strip) keep their bays serialized on the layout itself, which
             // sits on the LOTS ROOT — not on the area. Same lookup the painter makes.
@@ -126,10 +146,12 @@ namespace Zombera.World.Roads
             if (blockLayout != null &&
                 blockLayout.ParkingZones != null && blockLayout.ParkingZones.Count > 0)
             {
+                CityCommercialParkingStripes.CollectReservedCrossingCorridors(
+                    blockLayout.ParkingZones, blockLayout.ParkingCarFacing, excludedCorridors);
                 for (var i = 0; i < blockLayout.ParkingZones.Count; i++)
                 {
                     CityCommercialParkingStripes.AppendStallSlots(
-                        blockLayout.ParkingZones[i], blockLayout.ParkingCarFacing, stalls);
+                        blockLayout.ParkingZones[i], blockLayout.ParkingCarFacing, stalls, excludedCorridors);
                 }
 
                 return;
@@ -149,6 +171,8 @@ namespace Zombera.World.Roads
                 var lotRect = ResolveLotRectForGeneration(lot);
                 CollectLotStalls(lotRect, blockBounds, facing.streetFace, facing.commercialKind,
                     parkingRects, stalls);
+                CityCommercialParkingStripes.CollectReservedCrossingCorridors(
+                    parkingRects, facing.streetFace, excludedCorridors);
             }
         }
 

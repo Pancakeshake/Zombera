@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Read-only linked Unity pure C# gameplay core (ZERO edits to Assets/, ZERO UnityEngine runtime deps).
+       Links all pure subsystems from Assets/01_Game/00_Framework/Core/ and Firearms/Core/ alongside SimCore. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>ZomberaOrchHub.UnityCore</AssemblyName>
+    <RootNamespace>Zombera</RootNamespace>
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649;CS0414;CS0219;CS0108;CS0067;CS8524</NoWarn>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\'))</RepoRoot>
+    <CoreDir>$(RepoRoot)Assets\01_Game\00_Framework\Core</CoreDir>
+    <CombatDir>$(RepoRoot)Assets\01_Game\05_Combat</CombatDir>
+    <StatsDir>$(RepoRoot)Assets\01_Game\03_Characters\Stats</StatsDir>
+    <InvDir>$(RepoRoot)Assets\01_Game\06_Inventory</InvDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\offline-world\simhost\SimCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(CoreDir)\Inventory\**\*.cs" Link="Linked\Core\Inventory\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Health\**\*.cs" Link="Linked\Core\Health\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Needs\**\*.cs" Link="Linked\Core\Needs\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Crafting\**\*.cs" Link="Linked\Core\Crafting\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Building\**\*.cs" Link="Linked\Core\Building\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Power\**\*.cs" Link="Linked\Core\Power\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Farming\**\*.cs" Link="Linked\Core\Farming\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Fire\**\*.cs"
+             Exclude="$(CoreDir)\Fire\IProjectileImpactListener.cs"
+             Link="Linked\Core\Fire\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Economy\**\*.cs" Link="Linked\Core\Economy\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Jobs\**\*.cs" Link="Linked\Core\Jobs\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Landscaping\**\*.cs" Link="Linked\Core\Landscaping\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Wanted\**\*.cs" Link="Linked\Core\Wanted\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Prison\**\*.cs" Link="Linked\Core\Prison\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Driving\**\*.cs" Link="Linked\Core\Driving\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Riding\**\*.cs" Link="Linked\Core\Riding\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Props\**\*.cs" Link="Linked\Core\Props\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Random\**\*.cs" Link="Linked\Core\Random\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)\Environment\**\*.cs" Link="Linked\Core\Environment\%(RecursiveDir)%(Filename)%(Extension)" />
+
+    <Compile Include="$(CombatDir)\Weapons_System\Firearms\Core\*.cs"
+             Exclude="$(CombatDir)\Weapons_System\Firearms\Core\CasingPiles.cs"
+             Link="Linked\Firearms\%(Filename)%(Extension)" />
+
+    <Compile Include="$(StatsDir)\UnitStatTypes.cs" Link="Linked\Stats\UnitStatTypes.cs" />
+    <Compile Include="$(StatsDir)\UnitStatDefinition.cs" Link="Linked\Stats\UnitStatDefinition.cs" />
+    <Compile Include="$(StatsDir)\UnitStatCatalog.cs" Link="Linked\Stats\UnitStatCatalog.cs" />
+    <Compile Include="$(StatsDir)\UnitStatCatalog.Definitions.cs" Link="Linked\Stats\UnitStatCatalog.Definitions.cs" />
+    <Compile Include="$(StatsDir)\UnitStatCatalog.Extended.cs" Link="Linked\Stats\UnitStatCatalog.Extended.cs" />
+
+    <Compile Include="$(InvDir)\Items\GeneratedClutterLoot.cs" Link="Linked\Inventory\GeneratedClutterLoot.cs" />
+
+    <Compile Include="$(RepoRoot)Assets\01_Game\03_Characters\Camera\FollowCameraProfile.cs" Link="Linked\Camera\FollowCameraProfile.cs" />
+    <Compile Include="$(RepoRoot)Assets\01_Game\03_Characters\DirectControl\OwnerKeyedStack.cs" Link="Linked\DirectControl\OwnerKeyedStack.cs" />
+  </ItemGroup>
+
+</Project>

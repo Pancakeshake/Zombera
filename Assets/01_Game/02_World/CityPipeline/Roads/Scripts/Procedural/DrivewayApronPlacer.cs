@@ -143,6 +143,21 @@ namespace Zombera.World.Roads
                 if (rect.width < 0.5f || rect.height < 0.5f)
                     continue;
 
+                if (crossing.IsCommercial)
+                {
+                    var contMesh = BuildContinuousDrivewaySidewalkMesh(
+                        crossing, resolveHeight, surfaceLiftMeters: surfaceLiftMeters);
+                    if (contMesh != null)
+                    {
+                        var contGo = new GameObject("CommercialSidewalkCrossing_" + i);
+                        contGo.transform.SetParent(root, false);
+                        contGo.AddComponent<MeshFilter>().sharedMesh = contMesh;
+                        contGo.AddComponent<MeshRenderer>().sharedMaterial = material;
+                        placed++;
+                        continue;
+                    }
+                }
+
                 Vector2 centre;
                 Vector2 forwardXZ;
                 if (crossing.HasStreetEdge)

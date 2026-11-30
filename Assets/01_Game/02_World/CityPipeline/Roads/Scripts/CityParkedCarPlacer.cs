@@ -49,7 +49,8 @@ namespace Zombera.World.Roads
             CityStreetscapeConfig streetscape,
             Func<Vector2, float> resolveHeight,
             int layoutSeed,
-            StreetPlacementGrid placementGrid = null)
+            StreetPlacementGrid placementGrid = null,
+            IReadOnlyList<RoadPolyline> roads = null)
         {
             if (containerRoot == null || areasRoot == null || terrainLayout == null ||
                 streetscape == null || resolveHeight == null)
@@ -62,12 +63,13 @@ namespace Zombera.World.Roads
             Clear(containerRoot);
             var container = GetOrCreateContainer(containerRoot);
             var rng = new System.Random(layoutSeed + 90210);
+            var roadGuards = BuildRoadSegmentGuards(roads);
             var placed = 0;
 
             for (var a = 0; a < areasRoot.childCount; a++)
                 placed += PlaceForArea(areasRoot.GetChild(a), terrainLayout,
                     streetscape.parkedCarLotChance, prefabs, resolveHeight, container, rng, a,
-                    placementGrid);
+                    placementGrid, roadGuards);
 
             return placed;
         }
@@ -96,7 +98,8 @@ namespace Zombera.World.Roads
             Transform container,
             System.Random rng,
             int areaIndex,
-            StreetPlacementGrid placementGrid = null)
+            StreetPlacementGrid placementGrid = null,
+            IReadOnlyList<ParkedRoadSegmentGuard> roadGuards = null)
         {
             var marker = area.GetComponent<CityNamedAreaMarker>();
             if (marker == null || marker.DistrictType != CityDistrictType.Residential)
@@ -111,6 +114,7 @@ namespace Zombera.World.Roads
             var blockBounds = marker.GetHubShiftedBoundsXZ();
             var anchors = CollectBuildingAnchors(
                 area.Find(CityDistrictLotPlacement.PlacedBuildingsContainerName));
+            var buildingGuards = BuildGuardsFromAnchors(anchors, false, roadGuards);
 
             var placed = 0;
             for (var l = 0; l < lotsRoot.childCount; l++)
@@ -119,7 +123,7 @@ namespace Zombera.World.Roads
                     continue;
 
                 if (TryPlaceCarOnLot(lotsRoot.GetChild(l), blockBounds, layout, anchors,
-                        prefabs, resolveHeight, container, rng, areaIndex, l, placementGrid))
+                        buildingGuards, roadGuards, prefabs, resolveHeight, container, rng, areaIndex, l, placementGrid))
                     placed++;
             }
 
@@ -182,6 +186,8 @@ namespace Zombera.World.Roads
             Rect blockBounds,
             LotTerrainZoneLayout layout,
             List<LotDoorAnchor> anchors,
+            IReadOnlyList<ParkedBuildingObbGuard> buildingGuards,
+            IReadOnlyList<ParkedRoadSegmentGuard> roadGuards,
             GameObject[] prefabs,
             Func<Vector2, float> resolveHeight,
             Transform container,
@@ -206,7 +212,7 @@ namespace Zombera.World.Roads
             var motorbikes = ResolveMotorbikeFlags(prefabs);
             if (!TryPlanLotCar(rng, lotRect, streetFace, blockBounds, layout,
                     anchor.Value.Footprint, anchor.Value.Door, anchor.Value.HasDoor,
-                    footprints, motorbikes, placementGrid, out var plan))
+                    footprints, motorbikes, placementGrid, buildingGuards, roadGuards, null, out var plan))
                 return false;
 
             var pointXZ = new Vector2(plan.X, plan.Z);

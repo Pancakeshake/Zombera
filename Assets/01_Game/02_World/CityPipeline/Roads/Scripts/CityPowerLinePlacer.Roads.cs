@@ -63,6 +63,7 @@ namespace Zombera.World.Roads
                     slots = other;
                 AddRunPoles(slots, spacing, poles, spans, placed, facing);
             }
+            poles = DeduplicatePolesAndRemapSpans(poles, spans, CrossRunPoleMinSpacingMeters, out spans);
             return poles;
         }
 

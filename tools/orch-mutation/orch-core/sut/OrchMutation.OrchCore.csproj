@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Isolated Stryker SUT for Orch Hub Core & Multi-Agent Safety. Links Core files read-only (zero writes to tools/orch-hub). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>OrchMutation.OrchCore</AssemblyName>
+    <RootNamespace>ZomberaOrchHub</RootNamespace>
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649;CS0414;CS0219</NoWarn>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\'))</RepoRoot>
+    <CoreDir>$(RepoRoot)tools\orch-hub\src\ZomberaOrchHub.Core</CoreDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(CoreDir)\GlobalUsings.cs" Link="Linked\GlobalUsings.cs" />
+    <Compile Include="$(CoreDir)\Security\HubOptions.cs" Link="Linked\Security\HubOptions.cs" />
+    <Compile Include="$(CoreDir)\Security\HubAuthService.cs" Link="Linked\Security\HubAuthService.cs" />
+    <Compile Include="$(CoreDir)\Hub\HubEventBroadcaster.cs" Link="Linked\Hub\HubEventBroadcaster.cs" />
+    <Compile Include="$(CoreDir)\Hub\PresenceAndLockService.cs" Link="Linked\Hub\PresenceAndLockService.cs" />
+    <Compile Include="$(CoreDir)\Services\OrchThreadReaderService.cs" Link="Linked\Services\OrchThreadReaderService.cs" />
+    <Compile Include="$(CoreDir)\Services\OrchFleetHoldService.cs" Link="Linked\Services\OrchFleetHoldService.cs" />
+    <Compile Include="$(CoreDir)\Services\OrchFleetHoldService.Store.cs" Link="Linked\Services\OrchFleetHoldService.Store.cs" />
+    <Compile Include="$(CoreDir)\Services\OrchFleetHoldService.LockAndWrite.cs" Link="Linked\Services\OrchFleetHoldService.LockAndWrite.cs" />
+    <Compile Include="$(CoreDir)\Services\OrchMediaService.cs" Link="Linked\Services\OrchMediaService.cs" />
+    <Compile Include="$(CoreDir)\Web\Endpoints\GameSimEndpoints.cs" Link="Linked\Web\GameSimEndpoints.cs" />
+
+    <Compile Include="OrchCoreMutationStubs.cs" />
+  </ItemGroup>
+
+</Project>

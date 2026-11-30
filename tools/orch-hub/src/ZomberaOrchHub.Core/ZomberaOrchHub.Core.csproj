@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ZomberaOrchHub</RootNamespace>
+    <AssemblyName>ZomberaOrchHub.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ZomberaOrchHub.WorldSim\ZomberaOrchHub.WorldSim.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Web\Assets\login.html" LogicalName="ZomberaOrchHub.Web.Assets.login.html" />
+    <EmbeddedResource Include="Web\Assets\hub-client.js" LogicalName="ZomberaOrchHub.Web.Assets.hub-client.js" />
+    <EmbeddedResource Include="Web\Assets\manifest.webmanifest" LogicalName="ZomberaOrchHub.Web.Assets.manifest.webmanifest" />
+    <EmbeddedResource Include="Web\Assets\icon.svg" LogicalName="ZomberaOrchHub.Web.Assets.icon.svg" />
+  </ItemGroup>
+</Project>

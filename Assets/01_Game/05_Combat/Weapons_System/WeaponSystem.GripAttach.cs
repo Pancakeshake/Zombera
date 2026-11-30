@@ -55,6 +55,8 @@ namespace Zombera.Combat
         private bool[] _poseIsLeft = new bool[0];
         private bool _poseCached;
         private bool _poseApplied;
+        private bool _hasActiveHoldStyle;
+        private WeaponGripCatalog.GripHoldStyle _activeHoldStyle;
 
         // ── Called from WeaponSystem.Visuals.cs ───────────────────────────────────────────
 
@@ -131,6 +133,12 @@ namespace Zombera.Combat
             _supportLocalPosition = entry.supportLocalPosition;
             _gripLocalPosition = ToVector3(gripLocal);
             _supportItemName = item.name;
+            if (!_hasActiveHoldStyle || _activeHoldStyle != entry.holdStyle)
+            {
+                _activeHoldStyle = entry.holdStyle;
+                _hasActiveHoldStyle = true;
+                _poseCached = false;
+            }
             if (entry.hasSupport) EnsureSupportRig(view, entry);
         }
 
@@ -295,8 +303,12 @@ namespace Zombera.Combat
 
             if (_resolvedRace == null) _resolvedRace = ResolveGripRace();
             var catalog = WeaponGripCatalog.Load();
-            if (catalog == null || !catalog.TryGetGraspPoses(_resolvedRace, out var rightPose, out var leftPose)) return;
-            if (rightPose == null && leftPose == null) return;
+            if (catalog == null) return;
+
+            var foundGrasp = _hasActiveHoldStyle
+                ? catalog.TryGetGraspPosesForStyle(_resolvedRace, _activeHoldStyle, out var rightPose, out var leftPose)
+                : catalog.TryGetGraspPoses(_resolvedRace, out rightPose, out leftPose);
+            if (!foundGrasp || (rightPose == null && leftPose == null)) return;
 
             var transforms = GetComponentsInChildren<Transform>(true);
             _poseIndexByHash.Clear();

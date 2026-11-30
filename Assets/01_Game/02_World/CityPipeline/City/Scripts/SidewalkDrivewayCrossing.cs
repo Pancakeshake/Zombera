@@ -54,19 +54,24 @@ namespace Zombera.World.City
         /// <summary>Unit vector pointing from the lot edge outward across the sidewalk toward the carriageway.</summary>
         public readonly Vector2 OutwardDirXZ;
 
+        /// <summary>True when the crossing serves a commercial carpark/forecourt mouth requiring a continuous pale sidewalk strip.</summary>
+        public readonly bool IsCommercial;
+
         public SidewalkDrivewayCrossing(Rect boundsXZ, bool rampAlongX)
-            : this(boundsXZ, rampAlongX, false, boundsXZ.center, rampAlongX ? Vector2.down : Vector2.left)
+            : this(boundsXZ, rampAlongX, false, boundsXZ.center, rampAlongX ? Vector2.down : Vector2.left, false)
         {
         }
 
         public SidewalkDrivewayCrossing(
-            Rect boundsXZ, bool rampAlongX, bool hasStreetEdge, Vector2 streetEdgeCenterXZ, Vector2 outwardDirXZ)
+            Rect boundsXZ, bool rampAlongX, bool hasStreetEdge, Vector2 streetEdgeCenterXZ, Vector2 outwardDirXZ,
+            bool isCommercial = false)
         {
             BoundsXZ = boundsXZ;
             RampAlongX = rampAlongX;
             HasStreetEdge = hasStreetEdge;
             StreetEdgeCenterXZ = streetEdgeCenterXZ;
             OutwardDirXZ = outwardDirXZ.sqrMagnitude > 1e-6f ? outwardDirXZ.normalized : Vector2.up;
+            IsCommercial = isCommercial;
         }
 
         /// <summary>
@@ -79,7 +84,8 @@ namespace Zombera.World.City
         ///     caller used to place the driveway's far edge. The street edge is the rect's min when this
         ///     is positive and its max when negative, so the expansion goes the other way.
         /// </param>
-        public static SidewalkDrivewayCrossing FromDrivewayRect(Rect drivewayRect, bool rampAlongX, float intoLotSign)
+        public static SidewalkDrivewayCrossing FromDrivewayRect(
+            Rect drivewayRect, bool rampAlongX, float intoLotSign, bool isCommercial = false)
         {
             var rect = drivewayRect;
             Vector2 edgeCenter;
@@ -115,7 +121,7 @@ namespace Zombera.World.City
                 }
             }
 
-            return new SidewalkDrivewayCrossing(rect, rampAlongX, true, edgeCenter, outwardDir);
+            return new SidewalkDrivewayCrossing(rect, rampAlongX, true, edgeCenter, outwardDir, isCommercial);
         }
     }
 }

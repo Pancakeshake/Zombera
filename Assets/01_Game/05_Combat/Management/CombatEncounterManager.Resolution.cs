@@ -280,7 +280,8 @@ namespace Zombera.Combat
                                        || (requireMeleeRangeToLandHit &&
                                            !IsAttackerWithinMeleeHitRange(attacker, defender))
                                        || (requireLineOfSightToLandHit &&
-                                           !IsAttackerLineOfSightClear(attacker, defender));
+                                           !IsAttackerLineOfSightClear(attacker, defender))
+                                       || IsFriendlyBladeBlocked(attacker, defender);
 
             if (blockedByPositioning)
             {
@@ -306,11 +307,14 @@ namespace Zombera.Combat
             var attackerStunChance01 = MeleeStrengthModel.StaggerChance(meleeProfile.BaseStaggerChance,
                 strengthLevel);
             var outcome = OutcomeOf(result);
+            var simDamageScale = !blockedByPositioning && result.Damage > 0f
+                ? EvaluateEncounterSimDamageScale(attacker, defender, attackStyle)
+                : 1f;
             var safeParts = Mathf.Max(1, partCount);
 
             for (var part = 0; part < safeParts; part++)
             {
-                var partDamage = result.Damage / safeParts;
+                var partDamage = (result.Damage * simDamageScale) / safeParts;
                 if (partDamage > 0f)
                 {
                     var heavy = IsHeavyMeleeStyle(attackStyle);

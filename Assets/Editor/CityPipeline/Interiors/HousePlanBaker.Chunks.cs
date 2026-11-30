@@ -49,8 +49,8 @@ namespace Zombera.World.City.Editor.Interiors
             var baseName = Path.GetFileNameWithoutExtension(prefabPath);
             var result = new HouseChunkSet { Storeys = new GameObject[plan.storeyCount], Weights = weights };
 
-            if (!TrySaveStoreyChunks(contents, chunkParts, partIndices, folder, baseName, summary, wallEdges,
-                    result, ref reason))
+            if (!TrySaveStoreyChunks(contents, chunkParts, partIndices, folder, baseName, plan.storeyHeight, summary,
+                    wallEdges, result, ref reason))
                 return false;
             if (!TrySaveRoofChunk(contents, chunkParts, partIndices, folder, baseName, summary, wallEdges,
                     result, ref reason))
@@ -66,6 +66,7 @@ namespace Zombera.World.City.Editor.Interiors
             int[] partIndices,
             string folder,
             string baseName,
+            float storeyHeight,
             BakeSummary summary,
             HouseWallEdgePlan wallEdges,
             HouseChunkSet result,
@@ -77,7 +78,8 @@ namespace Zombera.World.City.Editor.Interiors
                 var storeyIndex = storey;
                 var chunkPath = folder + "/" + baseName + "_S" + storeyIndex + ".prefab";
                 if (!TrySaveChunk(contents, chunkParts, partIndices,
-                        part => IsStorey(part, storeyIndex), chunkPath, wallEdges, out var chunk, out reason))
+                        part => IsStorey(part, storeyIndex), chunkPath, wallEdges, baseName, storeyIndex, storeyHeight,
+                        out var chunk, out reason))
                     return false;
 
                 result.Storeys[storeyIndex] = chunk;
@@ -100,7 +102,7 @@ namespace Zombera.World.City.Editor.Interiors
         {
             if (!HasRoof(chunkParts)) return true;
             var roofPath = folder + "/" + baseName + "_Roof.prefab";
-            if (!TrySaveChunk(contents, chunkParts, partIndices, IsRoof, roofPath, wallEdges,
+            if (!TrySaveChunk(contents, chunkParts, partIndices, IsRoof, roofPath, wallEdges, baseName, -1, 3f,
                     out var roof, out reason))
                 return false;
 
@@ -116,6 +118,9 @@ namespace Zombera.World.City.Editor.Interiors
             Func<HouseChunkPart, bool> belongs,
             string chunkPath,
             HouseWallEdgePlan wallEdges,
+            string archetypeKey,
+            int storeyIndex,
+            float storeyHeight,
             out GameObject chunk,
             out string reason)
         {
@@ -134,6 +139,8 @@ namespace Zombera.World.City.Editor.Interiors
                 }
 
                 TagWallEdges(chunkParts, partIndices, transforms, belongs, wallEdges);
+                if (storeyIndex >= 0)
+                    InteriorBindingsAssetSync.EnsureDresserOnStoreyChunk(clone, archetypeKey, storeyIndex, storeyHeight);
 
                 chunk = PrefabUtility.SaveAsPrefabAsset(clone, chunkPath, out var saved);
                 if (saved) return true;

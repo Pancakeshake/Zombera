@@ -261,6 +261,8 @@ namespace Zombera.World.Interiors
                 // Hidden wiring for the breach host: idempotent on the chunk root and logged once, so the
                 // 0.2 s sync can call it every tick without adding a component or allocating.
                 HouseWallBreachWatcher.EnsureOn(instance);
+                if (index < storeyCount)
+                    InteriorPropDresserComponent.EnsureOn(instance, plan.ArchetypeKey, index, houseId, plan.Plan?.storeyHeight ?? 3f);
                 ApplyChunkState(instance, state, index);
                 BindChunkDoors(houseId, instance);
             }

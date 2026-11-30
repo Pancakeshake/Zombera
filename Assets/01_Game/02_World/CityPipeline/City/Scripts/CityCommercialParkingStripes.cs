@@ -9,7 +9,7 @@ namespace Zombera.World.City
     ///     ways across an aisle) and shortened so side vertical banks + drive
     ///     lanes stay clear. Stalls stay open on the drive-in side.
     /// </summary>
-    public static class CityCommercialParkingStripes
+    public static partial class CityCommercialParkingStripes
     {
         public const float StallWidthMeters = 3.5f;
         public const float StripeWidthMeters = 0.55f;
@@ -60,38 +60,48 @@ namespace Zombera.World.City
         ///     alphamap — they have to become geometry.
         ///     </para>
         /// </summary>
-        public static void AppendStripeRects(Rect parking, BlockFace carFacing, List<Rect> rects)
+        public static void AppendStripeRects(
+            Rect parking, BlockFace carFacing, List<Rect> rects,
+            IReadOnlyList<Rect> extraExcludedCorridors = null)
         {
             if (rects == null)
                 return;
             if (parking.width < MinParkingSpanMeters || parking.height < MinParkingSpanMeters)
                 return;
 
+            var corridors = ResolveExcludedCorridors(parking, carFacing, extraExcludedCorridors);
             var rows = new List<StallRow>(16);
             CollectStallRows(parking, carFacing, rows);
             for (var i = 0; i < rows.Count; i++)
             {
-                AppendDividers(rows[i].Row, rows[i].Facing, rows[i].StallCount, rects);
-                AppendHeadLine(rows[i].Row, rows[i].Facing, rects);
+                AppendDividersFiltered(rows[i].Row, rows[i].Facing, rows[i].StallCount, corridors, rects);
+                AppendHeadLineFiltered(rows[i].Row, rows[i].Facing, rows[i].StallCount, corridors, rects);
             }
+
+            for (var c = 0; c < corridors.Count; c++)
+                AppendCrossingZebraRects(corridors[c], carFacing, rects);
         }
 
         /// <summary>
         ///     The same stall rows <see cref="AppendStripeRects"/> paints, emitted as one centre
         ///     position per stall. A car placed at a slot and yawed to <see cref="ParkingStall.NoseXZ"/>
         ///     sits between the two dividers that bracket it, because both come from one row maths.
+        ///     Stalls overlapping a reserved pedestrian crossing corridor are omitted before emission.
         /// </summary>
-        public static void AppendStallSlots(Rect parking, BlockFace carFacing, List<ParkingStall> stalls)
+        public static void AppendStallSlots(
+            Rect parking, BlockFace carFacing, List<ParkingStall> stalls,
+            IReadOnlyList<Rect> extraExcludedCorridors = null)
         {
             if (stalls == null)
                 return;
             if (parking.width < MinParkingSpanMeters || parking.height < MinParkingSpanMeters)
                 return;
 
+            var corridors = ResolveExcludedCorridors(parking, carFacing, extraExcludedCorridors);
             var rows = new List<StallRow>(16);
             CollectStallRows(parking, carFacing, rows);
             for (var i = 0; i < rows.Count; i++)
-                AppendRowStalls(rows[i], stalls);
+                AppendRowStalls(rows[i], corridors, stalls);
         }
 
         /// <summary>
@@ -291,7 +301,7 @@ namespace Zombera.World.City
         ///     <see cref="AppendDividers"/>, so the slot is centred in its bay by construction and
         ///     cannot drift from the paint.
         /// </summary>
-        private static void AppendRowStalls(in StallRow row, List<ParkingStall> stalls)
+        private static void AppendRowStalls(in StallRow row, List<Rect> corridors, List<ParkingStall> stalls)
         {
             if (row.StallCount <= 0)
                 return;
@@ -305,16 +315,24 @@ namespace Zombera.World.City
             var step = usable / row.StallCount;
             for (var i = 0; i < row.StallCount; i++)
             {
-                var t = EdgeMarginMeters + (i + 0.5f) * step;
-                var centre = faceNS
-                    ? new Vector2(row.Row.xMin + t, row.Row.center.y)
-                    : new Vector2(row.Row.center.x, row.Row.yMin + t);
-                stalls.Add(new ParkingStall(centre, row.Facing));
+                var bayRect = BuildIndividualStallRect(row.Row, faceNS, step, i);
+                if (StallOverlapsAnyCorridor(bayRect, corridors))
+                    continue;
+                stalls.Add(new ParkingStall(bayRect.center, row.Facing));
             }
         }
 
-        private static void AppendDividers(
-            Rect row, BlockFace carFacing, int stallCount, List<Rect> rects)
+        private static Rect BuildIndividualStallRect(Rect row, bool faceNS, float step, int index)
+        {
+            var t0 = EdgeMarginMeters + index * step;
+            var t1 = t0 + step;
+            return faceNS
+                ? Rect.MinMaxRect(row.xMin + t0, row.yMin, row.xMin + t1, row.yMax)
+                : Rect.MinMaxRect(row.xMin, row.yMin + t0, row.xMax, row.yMin + t1);
+        }
+
+        private static void AppendDividersFiltered(
+            Rect row, BlockFace carFacing, int stallCount, List<Rect> corridors, List<Rect> rects)
         {
             var faceNS = IsNorthSouth(carFacing);
             var along = faceNS ? row.width : row.height;
@@ -322,51 +340,67 @@ namespace Zombera.World.City
             var step = usable / stallCount;
             var half = StripeWidthMeters * 0.5f;
 
+            var active = new bool[stallCount];
+            for (var i = 0; i < stallCount; i++)
+                active[i] = !StallOverlapsAnyCorridor(BuildIndividualStallRect(row, faceNS, step, i), corridors);
+
             for (var i = 0; i <= stallCount; i++)
             {
+                var leftActive = i > 0 && active[i - 1];
+                var rightActive = i < stallCount && active[i];
+                if (!leftActive && !rightActive)
+                    continue;
+
                 var t = EdgeMarginMeters + i * step;
                 if (faceNS)
                 {
                     var x = row.xMin + t;
-                    AddStripe(Rect.MinMaxRect(x - half, row.yMin, x + half, row.yMax),
-                        rects);
+                    AddStripe(Rect.MinMaxRect(x - half, row.yMin, x + half, row.yMax), rects);
                 }
                 else
                 {
                     var z = row.yMin + t;
-                    AddStripe(Rect.MinMaxRect(row.xMin, z - half, row.xMax, z + half),
-                        rects);
+                    AddStripe(Rect.MinMaxRect(row.xMin, z - half, row.xMax, z + half), rects);
                 }
             }
         }
 
         /// <summary>
-        ///     Single stop line at the nose of the stall. Opposite edge stays open.
+        ///     Single stop line at the nose of each active stall. Opposite edge stays open; reserved
+        ///     pedestrian crossing corridors stay completely unpainted by bay stop lines.
         /// </summary>
-        private static void AppendHeadLine(
-            Rect row, BlockFace carFacing, List<Rect> rects)
+        private static void AppendHeadLineFiltered(
+            Rect row, BlockFace carFacing, int stallCount, List<Rect> corridors, List<Rect> rects)
         {
-            var half = StripeWidthMeters * 0.5f;
-            var inset = EdgeMarginMeters;
+            var faceNS = IsNorthSouth(carFacing);
+            var along = faceNS ? row.width : row.height;
+            var usable = along - EdgeMarginMeters * 2f;
+            if (usable <= 0f || stallCount <= 0)
+                return;
 
-            switch (carFacing)
+            var step = usable / stallCount;
+            var half = StripeWidthMeters * 0.5f;
+            for (var i = 0; i < stallCount; i++)
             {
-                case BlockFace.South:
-                    AddStripe(Rect.MinMaxRect(row.xMin + inset, row.yMin - half, row.xMax - inset, row.yMin + half),
-                        rects);
-                    break;
-                case BlockFace.North:
-                    AddStripe(Rect.MinMaxRect(row.xMin + inset, row.yMax - half, row.xMax - inset, row.yMax + half),
-                        rects);
-                    break;
-                case BlockFace.West:
-                    AddStripe(Rect.MinMaxRect(row.xMin - half, row.yMin + inset, row.xMin + half, row.yMax - inset),
-                        rects);
-                    break;
-                default:
-                    AddStripe(Rect.MinMaxRect(row.xMax - half, row.yMin + inset, row.xMax + half, row.yMax - inset),
-                        rects);
-                    break;
+                var bay = BuildIndividualStallRect(row, faceNS, step, i);
+                if (StallOverlapsAnyCorridor(bay, corridors))
+                    continue;
+
+                switch (carFacing)
+                {
+                    case BlockFace.South:
+                        AddStripe(Rect.MinMaxRect(bay.xMin, bay.yMin - half, bay.xMax, bay.yMin + half), rects);
+                        break;
+                    case BlockFace.North:
+                        AddStripe(Rect.MinMaxRect(bay.xMin, bay.yMax - half, bay.xMax, bay.yMax + half), rects);
+                        break;
+                    case BlockFace.West:
+                        AddStripe(Rect.MinMaxRect(bay.xMin - half, bay.yMin, bay.xMin + half, bay.yMax), rects);
+                        break;
+                    default:
+                        AddStripe(Rect.MinMaxRect(bay.xMax - half, bay.yMin, bay.xMax + half, bay.yMax), rects);
+                        break;
+                }
             }
         }
 

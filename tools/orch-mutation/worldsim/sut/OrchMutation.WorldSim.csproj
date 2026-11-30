@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Isolated Stryker SUT for WorldSim Road & Grading Core. Links sources read-only (zero writes to tools/orch-hub or Assets). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>OrchMutation.WorldSim</AssemblyName>
+    <RootNamespace>ZomberaOrchHub.WorldSim</RootNamespace>
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649;CS0414;CS0219</NoWarn>
+    <DefineConstants>$(DefineConstants);HAS_OUTBREAK_SCHEDULE</DefineConstants>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\..\'))</RepoRoot>
+    <WorldSimDir>$(RepoRoot)tools\orch-hub\src\ZomberaOrchHub.WorldSim</WorldSimDir>
+    <CityPipeline>$(RepoRoot)Assets\01_Game\02_World\CityPipeline</CityPipeline>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\**\*.cs" Link="Linked\Sim\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="$(CityPipeline)\Traffic\Scripts\*.cs"
+             Exclude="$(CityPipeline)\Traffic\Scripts\TrafficNetworkSource.cs;$(CityPipeline)\Traffic\Scripts\GameplayRoadPolylineConverter.cs"
+             Link="Linked\Traffic\%(Filename)%(Extension)" />
+    <Compile Include="$(CityPipeline)\Crowd\Scripts\*.cs" Link="Linked\Crowd\%(Filename)%(Extension)" />
+    <Compile Include="$(CityPipeline)\Roads\Scripts\RoadTypes.cs" Link="Linked\Roads\RoadTypes.cs" />
+    <Compile Include="$(CityPipeline)\Roads\Scripts\RoadMeshBuilder.Geometry.cs" Link="Linked\Roads\RoadMeshBuilder.Geometry.cs" />
+    <Compile Include="$(CityPipeline)\Roads\Scripts\RoadJunctionGeometry.cs" Link="Linked\Roads\RoadJunctionGeometry.cs" />
+    <Compile Include="$(CityPipeline)\Roads\Scripts\Procedural\JunctionRecord.cs" Link="Linked\Roads\JunctionRecord.cs" />
+    <Compile Include="$(CityPipeline)\Roads\Scripts\Procedural\JunctionApproachUtility.cs" Link="Linked\Roads\JunctionApproachUtility.cs" />
+
+    <Compile Include="$(WorldSimDir)\UnityMathShims.cs" Link="Linked\WorldSim\UnityMathShims.cs" />
+    <Compile Include="$(WorldSimDir)\WorldSimSceneLoader.cs" Link="Linked\WorldSim\WorldSimSceneLoader.cs" />
+    <Compile Include="$(WorldSimDir)\RoadNetworkConditioner*.cs" Link="Linked\WorldSim\%(Filename)%(Extension)" />
+    <Compile Include="$(WorldSimDir)\RoadMeshStreamBuilder*.cs" Link="Linked\WorldSim\%(Filename)%(Extension)" />
+    <Compile Include="$(WorldSimDir)\TerrainRoadLotGrader*.cs" Link="Linked\WorldSim\%(Filename)%(Extension)" />
+
+    <Compile Include="WorldSimMutationBridge.cs" />
+  </ItemGroup>
+
+</Project>

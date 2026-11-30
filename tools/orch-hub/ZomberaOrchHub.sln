@@ -1,0 +1,42 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.12.35527.113
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZomberaOrchHub.Core", "src\ZomberaOrchHub.Core\ZomberaOrchHub.Core.csproj", "{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30000}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZomberaOrchHub", "src\ZomberaOrchHub\ZomberaOrchHub.csproj", "{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30001}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZomberaOrchHub.Tests", "tests\ZomberaOrchHub.Tests\ZomberaOrchHub.Tests.csproj", "{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30002}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZomberaOrchHub.WorldSim", "src\ZomberaOrchHub.WorldSim\ZomberaOrchHub.WorldSim.csproj", "{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30003}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ZomberaOrchHub.UnityCore", "src\ZomberaOrchHub.UnityCore\ZomberaOrchHub.UnityCore.csproj", "{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30004}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30000}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30000}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30000}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30000}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30002}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30003}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B4F8D8B2-7A19-4C4B-9C1E-2F49E1A30004}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

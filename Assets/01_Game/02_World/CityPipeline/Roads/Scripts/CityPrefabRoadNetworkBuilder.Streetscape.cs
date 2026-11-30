@@ -192,15 +192,17 @@ namespace Zombera.World.Roads
                 return;
             }
 
+            EnsureRoadCache();
+            var roads = _lastGeneratedRoadNetwork != null ? _lastGeneratedRoadNetwork.Roads : null;
             var seed = Layout != null && Layout.layoutSeed != 0 ? Layout.layoutSeed : 12345;
             var count = CityParkedCarPlacer.PlaceOnLotDriveways(
                 roadNetwork, areasRoot, districtLotTerrainLayout,
-                settings, ResolveGroundHeight, seed, EnsurePlacementGrid());
+                settings, ResolveGroundHeight, seed, EnsurePlacementGrid(), roads);
 
             // Car parks run SECOND on purpose: PlaceOnLotDriveways owns the "ParkedCars" container
             // and clears it, so bays parked before it would be destroyed.
             var bays = CityParkedCarPlacer.PlaceInCommercialCarParks(
-                roadNetwork, areasRoot, settings, ResolveGroundHeight, seed);
+                roadNetwork, areasRoot, settings, ResolveGroundHeight, seed, roads);
 
             Debug.Log("[CityPrefabRoadNetworkBuilder] Placed parked cars=" + count +
                       " on driveways + " + bays + " in car-park bays.", this);

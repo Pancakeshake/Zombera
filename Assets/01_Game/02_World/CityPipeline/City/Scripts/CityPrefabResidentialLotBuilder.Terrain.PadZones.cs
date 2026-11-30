@@ -290,9 +290,21 @@ namespace Zombera.World.City
                 ? ResolveCornerPadStreetEdge(in ctx, in pad)
                 : pad.Near;
 
+            // Extend both ends slightly so the pale front path joins the street sidewalk AND
+            // overlaps directly into the house front landing / door anchor with zero grass gap.
+            if (building.HasValue && building.Value.HasDoor)
+            {
+                var doorDeep = ctx.IsHorizontalStreet ? building.Value.DoorXZ.y : building.Value.DoorXZ.x;
+                var deeperThanPad = ctx.SignDeep > 0f ? doorDeep > padDeepNear : doorDeep < padDeepNear;
+                if (deeperThanPad)
+                    padDeepNear = doorDeep;
+            }
+            var streetJoin = ctx.Near - ctx.SignDeep * 0.25f;
+            var landingJoin = padDeepNear + ctx.SignDeep * 0.35f;
+
             zones.Add(MakeSubZone(ctx.Layout.footpathTextureIndex,
                 BuildRectForFace(ctx.IsHorizontalStreet,
-                    ctx.Near, padDeepNear, pathCenter - pathHalf, pathCenter + pathHalf), ref heightOrder, "Footpath"));
+                    streetJoin, landingJoin, pathCenter - pathHalf, pathCenter + pathHalf), ref heightOrder, "Footpath"));
         }
 
         /// <summary>

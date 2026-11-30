@@ -114,5 +114,45 @@ namespace Zombera.World.Roads
             pieces.Add(new StreetEdgePiece("SM_Kerb_" + shape, leg.End, yaw, 1f));
             pieces.Add(new StreetEdgePiece("SM_Footpath_" + shape, leg.End, yaw, 1f));
         }
+
+        /// <summary>
+        ///     Plans sub-segment roadside guardrail runs along eligible <see cref="StreetEdgeRun"/>s,
+        ///     clipping every run and its tapered end terminals cleanly clear (&gt;= 1.5 m) past every
+        ///     residential or commercial driveway crossing mouth.
+        /// </summary>
+        public static List<ClippedGuardrailSpan> PlanClippedGuardrailSpans(
+            IReadOnlyList<StreetEdgeRun> runs,
+            IReadOnlyList<Zombera.World.City.SidewalkDrivewayCrossing> crossings,
+            System.Func<Vector2, Vector2, bool> needsGuardrail,
+            float flareClearanceMeters = RoadMeshBuilder.GuardrailEntranceFlareClearanceMeters)
+        {
+            var spans = new List<ClippedGuardrailSpan>(8);
+            if (runs == null || runs.Count == 0)
+                return spans;
+
+            var openings = new List<RoadsideEntranceOpening>(crossings != null ? crossings.Count : 0);
+            if (crossings != null)
+            {
+                for (var c = 0; c < crossings.Count; c++)
+                    openings.Add(RoadsideEntranceOpening.FromDrivewayCrossing(crossings[c], crossings[c].IsCommercial));
+            }
+
+            var edge = new Vector2[2];
+            for (var r = 0; r < runs.Count; r++)
+            {
+                var run = runs[r];
+                var len = Vector2.Distance(run.Start, run.End);
+                if (len < 2.5f)
+                    continue;
+                if (needsGuardrail != null && !needsGuardrail(run.Start, run.End))
+                    continue;
+
+                edge[0] = run.Start;
+                edge[1] = run.End;
+                spans.AddRange(RoadMeshBuilder.ClipGuardrailRunAroundEntrances(
+                    edge, 0f, len, openings, flareClearanceMeters));
+            }
+            return spans;
+        }
     }
 }

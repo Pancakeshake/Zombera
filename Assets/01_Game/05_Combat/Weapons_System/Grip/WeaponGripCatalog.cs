@@ -16,7 +16,18 @@ namespace Zombera.Gameplay
             Pistol = 0,
             Rifle = 1,
             Shotgun = 2,
-            Bow = 3
+            Bow = 3,
+            Polearm = 4
+        }
+
+        [Serializable]
+        public struct StyleGraspOverride
+        {
+            public GripHoldStyle holdStyle;
+            public HandGraspPoseAsset maleRight;
+            public HandGraspPoseAsset maleLeft;
+            public HandGraspPoseAsset femaleRight;
+            public HandGraspPoseAsset femaleLeft;
         }
 
         [Serializable]
@@ -44,10 +55,14 @@ namespace Zombera.Gameplay
         [SerializeField] private HandGraspPoseAsset ownedFemaleRightGrasp;
         [SerializeField] private HandGraspPoseAsset ownedFemaleLeftGrasp;
 
+        [Header("Per-style finger grasp overrides (optional, falls back to base grasp poses)")]
+        [SerializeField] private List<StyleGraspOverride> styleGraspOverrides = new();
+
         private Dictionary<GripKey, Entry> _index;
         private static WeaponGripCatalog _cached;
 
         public IReadOnlyList<Entry> Entries => entries;
+        public IReadOnlyList<StyleGraspOverride> StyleGraspOverrides => styleGraspOverrides;
 
         /// <summary>Owned UMA-free right/left grasp pose pair for a race, falling back to HumanMale.</summary>
         public bool TryGetGraspPoses(string race, out HandGraspPoseAsset right, out HandGraspPoseAsset left)
@@ -62,6 +77,54 @@ namespace Zombera.Gameplay
             right = ownedMaleRightGrasp;
             left = ownedMaleLeftGrasp;
             return right != null || left != null;
+        }
+
+        /// <summary>
+        ///     Looks up per-<see cref="GripHoldStyle"/> right/left finger grasp poses (e.g., Pistol trigger-finger
+        ///     inside guard, Polearm forward lead-hand wrap), falling back cleanly per-hand to
+        ///     <see cref="TryGetGraspPoses"/> whenever an override is unset.
+        /// </summary>
+        public bool TryGetGraspPosesForStyle(
+            string race,
+            GripHoldStyle style,
+            out HandGraspPoseAsset right,
+            out HandGraspPoseAsset left)
+        {
+            var hasFallback = TryGetGraspPoses(race, out var fallbackRight, out var fallbackLeft);
+            if (styleGraspOverrides != null)
+            {
+                var isFemale = race == "HumanFemale";
+                for (var i = 0; i < styleGraspOverrides.Count; i++)
+                {
+                    var ov = styleGraspOverrides[i];
+                    if (ov.holdStyle != style) continue;
+
+                    var styleRight = isFemale && ov.femaleRight != null ? ov.femaleRight : ov.maleRight;
+                    var styleLeft = isFemale && ov.femaleLeft != null ? ov.femaleLeft : ov.maleLeft;
+                    right = styleRight != null ? styleRight : fallbackRight;
+                    left = styleLeft != null ? styleLeft : fallbackLeft;
+                    return right != null || left != null;
+                }
+            }
+
+            right = fallbackRight;
+            left = fallbackLeft;
+            return hasFallback;
+        }
+
+        /// <summary>Replaces or appends the grasp override for <paramref name="entry"/>'s hold style.</summary>
+        public void SetStyleGraspOverride(StyleGraspOverride entry)
+        {
+            if (styleGraspOverrides == null) styleGraspOverrides = new List<StyleGraspOverride>();
+
+            for (var i = 0; i < styleGraspOverrides.Count; i++)
+            {
+                if (styleGraspOverrides[i].holdStyle != entry.holdStyle) continue;
+                styleGraspOverrides[i] = entry;
+                return;
+            }
+
+            styleGraspOverrides.Add(entry);
         }
 
         /// <summary>Loads (and caches) the catalog from Resources. Null when the asset is absent.</summary>

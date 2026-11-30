@@ -32,6 +32,7 @@ namespace Zombera.World.City.Editor.Interiors
             if (!AssetDatabase.IsValidFolder(SourceRoot))
                 return "source folder not found: " + SourceRoot;
 
+            InteriorBindingsAssetSync.SyncIfChanged(true);
             var summary = BakePaths(CollectPrefabPaths());
 
             // The chunk prefabs only exist as imported assets now, so the references the bake wrote are null.

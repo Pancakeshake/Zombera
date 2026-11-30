@@ -42,6 +42,28 @@ namespace Zombera.World.Roads
             StreetPlacementGrid placementGrid,
             out ParkedCarPlan plan)
         {
+            return TryPlanLotCar(rng, lotRect, streetFace, blockBounds, layout,
+                buildingFootprint, door, hasDoor, footprints, motorbikes, placementGrid,
+                null, null, null, out plan);
+        }
+
+        public static bool TryPlanLotCar(
+            System.Random rng,
+            Rect lotRect,
+            BlockFace streetFace,
+            Rect blockBounds,
+            LotTerrainZoneLayout layout,
+            Rect buildingFootprint,
+            Vector2 door,
+            bool hasDoor,
+            IReadOnlyList<ParkedCarFootprint> footprints,
+            IReadOnlyList<bool> motorbikes,
+            StreetPlacementGrid placementGrid,
+            IReadOnlyList<ParkedBuildingObbGuard> buildingGuards,
+            IReadOnlyList<ParkedRoadSegmentGuard> roadGuards,
+            IReadOnlyList<Rect> excludedCorridors,
+            out ParkedCarPlan plan)
+        {
             plan = default;
             if (lotRect.width < 4f || lotRect.height < 4f || footprints == null || footprints.Count == 0)
                 return false;
@@ -79,8 +101,16 @@ namespace Zombera.World.Roads
                     footprints, motorbikes, firstPrefab, out var chosenIndex, out var pointXZ))
                 return false;
 
+            var chosen = footprints[chosenIndex];
+            var isMoto = motorbikes != null && chosenIndex < motorbikes.Count && motorbikes[chosenIndex];
+            var halfW = chosen.IsValid ? chosen.WidthMeters * 0.5f : (isMoto ? DefaultMotoHalfWidthMeters : DefaultCarHalfWidthMeters);
+            var halfL = chosen.IsValid ? chosen.LengthMeters * 0.5f : (isMoto ? DefaultMotoHalfLengthMeters : DefaultCarHalfLengthMeters);
+            if ((buildingGuards != null || roadGuards != null || excludedCorridors != null) &&
+                !IsVehicleObbClear(pointXZ, yaw, halfW, halfL, buildingGuards, roadGuards, excludedCorridors))
+                return false;
+
             if (placementGrid != null &&
-                !TryReserveCarFootprint(placementGrid, pointXZ, yaw, footprints[chosenIndex]))
+                !TryReserveCarFootprint(placementGrid, pointXZ, yaw, chosen))
                 return false;
 
             plan = new ParkedCarPlan(chosenIndex, pointXZ.x, pointXZ.y, yaw);
