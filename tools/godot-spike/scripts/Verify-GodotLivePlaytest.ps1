@@ -1,18 +1,19 @@
 <#
 .SYNOPSIS
-  Reusable fast Tier-1 live Playtest regression gate under .gpu.lock (G6 Phase 3 Parity).
+  Reusable fast Tier-1 live Playtest regression gate under .gpu.lock (G6 Phase 4 Parity).
   Boots Godot 4.7.2 on 127.0.0.1:<Port>, verifies /health capabilities + /audio/status buses,
-  runs POST /playtest/probe (all 5 UnityCore probes), executes all 18 live Tier-1 survival,
-  RPG, RTS command, and Character Creator rig actions, verifies 3D world visuals + RTS ground
-  marker + live UMA appearance persistence + SFX playback, checks runtime logs for WARNING:/ERROR:,
-  optionally captures live proof PNGs, and emits JSON.
+  runs POST /playtest/probe (all 5 UnityCore probes), executes all 19 live Tier-1 survival,
+  RPG, RTS command, Character Creator rig, and WASD vehicle driving actions, verifies 3D world
+  visuals + SFX playback + 0 runtime warnings, optionally captures real-GPU vertical-slice
+  proof PNGs (-ProofDir) or UI panel PNGs (-CaptureDir), and emits JSON.
 #>
 [CmdletBinding()]
 param(
     [string]$Worktree = "",
     [string]$ProjectDir = "",
     [int]$Port = 8794,
-    [string]$CaptureDir = ""
+    [string]$CaptureDir = "",
+    [string]$ProofDir = ""
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,12 +36,14 @@ $state = @{
     probeMs = 0.0
     probesPassed = 0
     actionsPassed = 0
-    actionsTotal = 18
+    actionsTotal = 19
     audioBusesReady = $false
     audioStatus = $null
     worldVisuals = $null
+    driveStep = $null
     saveReloadVerified = $false
     shotsCaptured = 0
+    proofShots = @()
     runtimeWarnings = 0
     error = ""
 }
@@ -97,7 +100,7 @@ $verifyAction = {
         $initCrafted = [int]$initState.crafting.craftedCount
         $initWeapon = [string]$initState.combat.equippedWeaponId
 
-        # Execute all 18 live Tier-1 survival, RPG, RTS move, Creator Rig, and persistence actions
+        # Execute all 19 live Tier-1 survival, RPG, RTS, Creator Rig, persistence & driving actions
         $actionSpecs = @(
             @{ Name = 'place_wall';            Body = '{"action":"place_wall","args":{"pieceId":"wall","tier":1}}' },
             @{ Name = 'place_generator';       Body = '{"action":"place_generator","args":{"kind":"generator"}}' },
@@ -116,7 +119,8 @@ $verifyAction = {
             @{ Name = 'squad_order_formation'; Body = '{"action":"squad_order_formation","args":{"order":"Hold"}}' },
             @{ Name = 'rts_move_order';        Body = '{"action":"rts_move_order","x":3724.5,"z":3312.0,"order":"MoveTo","squadIdx":0}' },
             @{ Name = 'apply_creator_profile'; Body = '{"action":"apply_creator_profile","name":"Elena Vance","gender":"Female","outfit":"Tactical Vest","skinTint":"#c6926c","hairTint":"#52331f","clothingTint":"#752e2e"}' },
-            @{ Name = 'save_and_reload';       Body = '{"action":"save_and_reload","args":{"slot":"save_g6_verify"}}' }
+            @{ Name = 'save_and_reload';       Body = '{"action":"save_and_reload","args":{"slot":"save_g6_verify"}}' },
+            @{ Name = 'drive_vehicle_step';    Body = '{"action":"drive_vehicle_step","throttle":1.0,"steer":0.25,"seconds":0.6}' }
         )
 
         $results = @{}
@@ -129,7 +133,7 @@ $verifyAction = {
             $state.actionsPassed++
         }
 
-        # Concrete post-action assertions across all 18 Tier-1 systems
+        # Concrete post-action assertions across all 19 Tier-1 systems
         if (@($results['place_wall'].state.base.placedPieces).Count -le $initPieces) { throw "place_wall did not increment placedPieces" }
         if (@($results['place_generator'].state.base.powerNodes).Count -le $initPower) { throw "place_generator did not add power node" }
         $plot2 = @($results['plant_crop'].state.base.farmPlots) | Where-Object { $_.plotId -eq 2 } | Select-Object -First 1
@@ -165,16 +169,21 @@ $verifyAction = {
         if ($null -eq $crDetail -or [string]$crDetail.name -ne 'Elena Vance' -or [string]$crDetail.gender -ne 'Female' -or [string]$crDetail.clothingTintHex -ne '#752e2e') {
             throw "apply_creator_profile did not apply live rig profile"
         }
-
         $srDetail = $results['save_and_reload'].detail
         if ($null -eq $srDetail -or -not $srDetail.piecesRestored -or -not $srDetail.powerRestored -or -not $srDetail.cropsRestored -or -not $srDetail.inventoryRestored -or -not $srDetail.healthRestored -or -not $srDetail.formationsRestored -or -not $srDetail.appearanceRestored) {
-            throw "save_and_reload did not verify all 7 restoration categories (including CharacterAppearanceProfile)"
+            throw "save_and_reload did not verify all 7 restoration categories"
         }
         $state.saveReloadVerified = $true
 
+        $drvDetail = $results['drive_vehicle_step'].detail
+        if ($null -eq $drvDetail -or [double]$drvDetail.distanceMovedM -le 2.5 -or [double]$drvDetail.groundDeltaM -gt 0.15) {
+            throw "drive_vehicle_step failed displacement/grounding: $($drvDetail | ConvertTo-Json -Compress)"
+        }
+        $state.driveStep = $drvDetail
+
         # Verify Godot AudioServer buses & played SFX cues via GET /audio/status
         $audio = Invoke-RestMethod -Uri "$base/audio/status" -Method Get -TimeoutSec 5
-        if ($null -eq $audio -or -not $audio.ok -or -not $audio.audioBusesReady -or [int]$audio.playedSfxCount -lt 18 -or [int]$audio.registeredCues -lt 9) {
+        if ($null -eq $audio -or -not $audio.ok -or -not $audio.audioBusesReady -or [int]$audio.playedSfxCount -lt 19 -or [int]$audio.registeredCues -lt 11) {
             throw "Audio bridge check failed: $($audio | ConvertTo-Json -Compress)"
         }
         $state.audioBusesReady = [bool]$audio.audioBusesReady
@@ -187,15 +196,50 @@ $verifyAction = {
             lastCue = [string]$audio.lastCue
         }
 
-        # Verify 3D world visuals + RTS ground marker + restored Character Creator rig in Godot's scene tree
+        # Verify 3D world visuals + RTS ground marker + restored Character Creator rig + driven vehicle
         $vis = Invoke-RestMethod -Uri "$base/playtest/world-visuals" -Method Get -TimeoutSec 5
         if ($null -eq $vis -or -not $vis.ok) { throw "GET /playtest/world-visuals failed" }
-        if ([int]$vis.pieces -lt 1 -or [int]$vis.powerNodes -lt 2 -or [int]$vis.powerLines -lt 1 -or [int]$vis.farmPlots -lt 1 -or [int]$vis.fires -lt 1 -or [int]$vis.litFires -ne 0 -or -not $vis.containerOpen -or -not $vis.rtsMarkerActive -or [string]$vis.activeProfileName -ne 'Elena Vance') {
+        if ([int]$vis.pieces -lt 1 -or [int]$vis.powerNodes -lt 2 -or [int]$vis.powerLines -lt 1 -or [int]$vis.farmPlots -lt 1 -or [int]$vis.fires -lt 1 -or [int]$vis.litFires -ne 0 -or -not $vis.containerOpen -or -not $vis.rtsMarkerActive -or [string]$vis.activeProfileName -ne 'Elena Vance' -or -not $vis.driveActive) {
             throw "3D world visuals out of sync: $($vis | ConvertTo-Json -Compress)"
         }
         $state.worldVisuals = $vis
 
-        # Optional live proof captures over warm /ui-screen + /screenshot
+        # Optional G6 vertical-slice proof shots
+        if (-not [string]::IsNullOrWhiteSpace($ProofDir)) {
+            if (-not (Test-Path -LiteralPath $ProofDir)) { New-Item -ItemType Directory -Force -Path $ProofDir | Out-Null }
+            $p0 = @($results['place_wall'].state.base.placedPieces)[0]
+            $camX = if ($null -ne $p0) { [double]$p0.x } else { [double]$drvDetail.endX }
+            $camZ = if ($null -ne $p0) { [double]$p0.z + 1.0 } else { [double]$drvDetail.endZ }
+
+            # Place a powered lamp pole near the base generator so live overhead power lines span in frame
+            $lampX = [math]::Round($camX - 5.0, 1)
+            $lampZ = [math]::Round($camZ - 1.5, 1)
+            Invoke-RestMethod -Uri "$base/playtest/action" -Method Post -ContentType 'application/json' -Body "{`"action`":`"power.add`",`"args`":{`"kind`":`"lamp`",`"x`":$lampX,`"z`":$lampZ}}" -TimeoutSec 5 | Out-Null
+
+            # Place RTS move ring cleanly in view next to wall, generator+power line, farm plots, open crate & vehicle
+            $ringX = [math]::Round($camX - 2.0, 1)
+            $ringZ = [math]::Round($camZ - 1.2, 1)
+            Invoke-RestMethod -Uri "$base/playtest/action" -Method Post -ContentType 'application/json' -Body "{`"action`":`"rts_move_order`",`"x`":$ringX,`"z`":$ringZ,`"order`":`"MoveTo`",`"squadIdx`":0}" -TimeoutSec 5 | Out-Null
+            Invoke-RestMethod -Uri "$base/ui-screen" -Method Post -ContentType 'application/json' -Body '{"screen":"hud"}' -TimeoutSec 5 | Out-Null
+            Invoke-RestMethod -Uri "$base/camera" -Method Post -ContentType 'application/json' -Body "{`"x`":$camX,`"z`":$camZ,`"yaw`":32,`"pitch`":35,`"dist`":22}" -TimeoutSec 5 | Out-Null
+            Start-Sleep -Milliseconds 340
+            $shot1 = Join-Path $ProofDir '01-rts-base-survival-live.png'
+            Invoke-WebRequest -UseBasicParsing -Uri "$base/screenshot" -OutFile $shot1 -TimeoutSec 5 | Out-Null
+            if (-not (Test-Path -LiteralPath $shot1) -or (Get-Item -LiteralPath $shot1).Length -le 0) { throw "Empty proof shot 1" }
+            $state.proofShots += $shot1
+            $state.shotsCaptured++
+
+            # Switch warm to Character Creator with Elena Vance Female rig & outfit preview
+            Invoke-RestMethod -Uri "$base/ui-screen" -Method Post -ContentType 'application/json' -Body '{"screen":"creator"}' -TimeoutSec 5 | Out-Null
+            Start-Sleep -Milliseconds 420
+            $shot2 = Join-Path $ProofDir '02-character-creator-female-live.png'
+            Invoke-WebRequest -UseBasicParsing -Uri "$base/screenshot" -OutFile $shot2 -TimeoutSec 5 | Out-Null
+            if (-not (Test-Path -LiteralPath $shot2) -or (Get-Item -LiteralPath $shot2).Length -le 0) { throw "Empty proof shot 2" }
+            $state.proofShots += $shot2
+            $state.shotsCaptured++
+        }
+
+        # Optional UI panel proof captures over warm /ui-screen + /screenshot
         if (-not [string]::IsNullOrWhiteSpace($CaptureDir)) {
             $shots = @(
                 @{ Key = 'f1'; File = 'live-f1.png' },
@@ -257,8 +301,10 @@ $outObj = [ordered]@{
     audioBusesReady = $state.audioBusesReady
     audioStatus = $state.audioStatus
     saveReloadVerified = $state.saveReloadVerified
+    driveStep = $state.driveStep
     worldVisuals = $state.worldVisuals
     shotsCaptured = $state.shotsCaptured
+    proofShots = $state.proofShots
     runtimeWarnings = $state.runtimeWarnings
     wallMs = [int]$wallSw.ElapsedMilliseconds
 }

@@ -122,6 +122,12 @@ namespace Zombera.GodotSpike
             TransitionTo(GodotGameScreen.Paused);
         }
 
+        public void OpenCharacterCreator()
+        {
+            _creatorView?.SyncFromConfig(_worldConfig);
+            TransitionTo(GodotGameScreen.CharacterCreator);
+        }
+
         public void EnterPlayingImmediate()
         {
             _isLoading = false;

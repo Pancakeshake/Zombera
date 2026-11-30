@@ -14,12 +14,15 @@ namespace Zombera.GodotSpike
     {
         private readonly List<MeshInstance3D> _powerLines = new(16);
         private readonly List<MeshInstance3D> _containerItems = new(6);
+        private readonly List<SpotLight3D> _vehicleHeadlights = new(2);
 
         private GodotWalkableSurfaceSampler _surfaceSampler;
         private Node3D _containerRoot, _containerLidPivot;
         private MeshInstance3D _containerClasp;
         private CylinderMesh _ashDiscMesh;
         private StandardMaterial3D _wireMat, _ashMat, _crateBodyMat, _crateTrimMat, _crateOpenMat, _crateClaspMat, _crateLootMat;
+        private StandardMaterial3D _vehicleHeadMat, _vehicleBrakeMat;
+        private bool _externalDriveActive;
         private int _lastPowerLineHash = -1;
         private int _lastLootCount = -1;
         private int _initialLootCount = -1;
@@ -36,6 +39,28 @@ namespace Zombera.GodotSpike
         public int SurfaceSamplerTriangles => _surfaceSampler?.IndexedTriangleCount ?? 0;
 
         public void SetSurfaceSampler(GodotWalkableSurfaceSampler sampler) => _surfaceSampler = sampler;
+
+        public void ApplyDrivenPose(GodotMountedDrivingController drive)
+        {
+            _externalDriveActive = drive != null && drive.IsActive;
+            if (!_externalDriveActive) return;
+
+            var pos = drive.Position;
+            var basis = Basis.FromEuler(new Vector3(drive.PitchRad, drive.YawRad, drive.RollRad));
+            if (_inVehicle && _vehicleRoot != null)
+            {
+                _vehicleRoot.Transform = new Transform3D(basis, pos);
+                for (var i = 0; i < _vehicleHeadlights.Count; i++)
+                    if (GodotObject.IsInstanceValid(_vehicleHeadlights[i])) _vehicleHeadlights[i].Visible = drive.HeadlightsOn;
+                if (_vehicleHeadMat != null) _vehicleHeadMat.EmissionEnergyMultiplier = drive.HeadlightsOn ? 3.2f : 0.1f;
+                if (_vehicleBrakeMat != null) _vehicleBrakeMat.EmissionEnergyMultiplier = drive.IsBraking ? 5.2f : 1.4f;
+            }
+            if (_mountedHorse && _mountRoot != null)
+            {
+                var bob = drive.SpeedKmh > 1.5f ? MathF.Abs(MathF.Sin(_flickerTime * (drive.IsBoosting ? 11f : 7f))) * 0.08f : 0f;
+                _mountRoot.Transform = new Transform3D(basis, new Vector3(pos.X, pos.Y + bob, pos.Z));
+            }
+        }
 
         public void MarkContainerOpened(bool opened)
         {
@@ -145,11 +170,16 @@ namespace Zombera.GodotSpike
 
         private void EnsureLootContainerNode(PlaytestBaseSnapshot baseSnap, WorldTerrainSampler terrain)
         {
-            if (_containerRoot != null) return;
             var anchor = ResolveBaseAnchor(baseSnap);
             var cx = anchor.X - 2.6f;
             var cz = anchor.Y + 2.4f;
             var cy = SampleGroundedY(terrain, cx, cz);
+            if (_containerRoot != null)
+            {
+                if (MathF.Abs(_containerRoot.Position.X - cx) > 10f || MathF.Abs(_containerRoot.Position.Z - cz) > 10f)
+                    _containerRoot.Position = new Vector3(cx, cy, cz);
+                return;
+            }
 
             _containerRoot = new Node3D { Name = "PtLootContainer", Position = new Vector3(cx, cy, cz) };
             AddBox(_containerRoot, new Vector3(1.18f, 0.62f, 0.74f), new Vector3(0f, 0.31f, 0f), _crateBodyMat);

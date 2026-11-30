@@ -67,6 +67,7 @@ namespace Zombera.GodotSpike
 
             d.Name = string.IsNullOrWhiteSpace(profile.Name) ? d.Name : profile.Name.Trim();
             d.IsFemale = string.Equals(profile.Gender, "Female", StringComparison.OrdinalIgnoreCase);
+            d.PortraitFile = d.IsFemale ? "portrait_02.jpg" : "portrait_01.jpg";
             d.JacketIdx = jIdx;
             d.PantsIdx = Math.Clamp(profile.PantsIdx, 0, 2);
             d.SkinTintIdx = Math.Clamp(profile.SkinTintIdx, 0, SkinPaletteHex.Length - 1);

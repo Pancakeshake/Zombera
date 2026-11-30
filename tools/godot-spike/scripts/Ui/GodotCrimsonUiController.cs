@@ -84,6 +84,8 @@ namespace Zombera.GodotSpike
                 else _config.Household[0] = draft;
             }
             if (_cards[0]?.NameLbl != null) _cards[0].NameLbl.Text = draft.Name;
+            if (_cards[0]?.Portrait != null && !string.IsNullOrWhiteSpace(draft.PortraitFile))
+                _cards[0].Portrait.Texture = CT.LoadArt(_repoRoot, $"Portraits/{draft.PortraitFile}");
         }
 
         public void Initialize(Node parent)

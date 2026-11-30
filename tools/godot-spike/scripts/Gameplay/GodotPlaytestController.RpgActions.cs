@@ -265,6 +265,61 @@ namespace Zombera.GodotSpike
             };
         }
 
+        private PlaytestActionResult ExecuteDriveVehicleStep(Dictionary<string, JsonElement> args)
+        {
+            var throttle = ReadFloatArg(args, "throttle", 1.0f);
+            var steer = ReadFloatArg(args, "steer", 0.25f);
+            var seconds = ReadFloatArg(args, "seconds", 0.6f);
+            var boost = ReadBoolArg(args, "boost", false);
+
+            var snap = _simHost.GetPlaytestState();
+            if (snap?.WorldMeta?.InVehicle != true && snap?.WorldMeta?.MountedHorse != true)
+            {
+                var mountRes = _simHost.ExecutePlaytestAction(new PlaytestActionRequest
+                {
+                    Action = "vehicle.enter",
+                    Args = new Dictionary<string, JsonElement>()
+                });
+                snap = mountRes?.State ?? _simHost.GetPlaytestState();
+            }
+
+            var anchor = ResolveActionAnchorXZ();
+            var anchorYaw = _actors?.PlayerRoot != null ? _actors.PlayerRoot.Rotation.Y : 0f;
+            var sampler = (_actors as GodotRealActorSystem)?.WalkableSurface;
+            _driveCtrl.SyncMountState(snap?.WorldMeta, anchor, anchorYaw, SampleWalkableGroundY(anchor.X, anchor.Y));
+            _worldRenderer.SyncFromSnapshot(snap, _scene);
+
+            var rep = _driveCtrl.StepProgrammatic(
+                throttle, steer, seconds, boost, _simHost, _scene?.Terrain, sampler, _camera, _audio);
+            _worldRenderer.ApplyDrivenPose(_driveCtrl);
+
+            var ok = rep.DistanceMovedM > 2.5f && rep.GroundDeltaM <= 0.15f;
+            return new PlaytestActionResult
+            {
+                Ok = ok,
+                Action = "drive_vehicle_step",
+                Summary = ok
+                    ? $"Drove {rep.DistanceMovedM:F2}m @ {rep.SpeedKmh:F1} km/h (pitch {rep.PitchDeg:F1}°, roll {rep.RollDeg:F1}°, groundDelta {rep.GroundDeltaM:F3}m)"
+                    : $"Drive step insufficient: dist={rep.DistanceMovedM:F2}m groundDelta={rep.GroundDeltaM:F3}m",
+                Detail = new
+                {
+                    startX = MathF.Round(rep.StartX, 2),
+                    startZ = MathF.Round(rep.StartZ, 2),
+                    endX = MathF.Round(rep.EndX, 2),
+                    endY = MathF.Round(rep.EndY, 2),
+                    endZ = MathF.Round(rep.EndZ, 2),
+                    distanceMovedM = MathF.Round(rep.DistanceMovedM, 2),
+                    speedKmh = MathF.Round(rep.SpeedKmh, 1),
+                    pitchDeg = MathF.Round(rep.PitchDeg, 1),
+                    rollDeg = MathF.Round(rep.RollDeg, 1),
+                    groundDeltaM = MathF.Round(rep.GroundDeltaM, 3),
+                    headlightsOn = rep.HeadlightsOn,
+                    isBraking = rep.IsBraking
+                },
+                State = _simHost.GetPlaytestState()
+            };
+        }
+
         private static int CountInventoryItem(List<PlaytestInventoryItemDto> items, string itemId)
         {
             var total = 0;

@@ -42,6 +42,7 @@ namespace Zombera.GodotSpike
                 "squad_order_formation" => ExecuteSquadOrderFormation(args),
                 "rts_move_order" => ExecuteRtsMoveOrder(args),
                 "apply_creator_profile" => ExecuteApplyCreatorProfile(args),
+                "drive_vehicle_step" => ExecuteDriveVehicleStep(args),
                 "save_and_reload" => ExecuteSaveAndReload(args),
                 _ => ExecuteRawTier1(rawAction, args)
             };
@@ -319,5 +320,61 @@ namespace Zombera.GodotSpike
 
         private static bool ReadBoolArg(Dictionary<string, JsonElement> a, string key, bool def) =>
             a != null && a.TryGetValue(key, out var v) && (v.ValueKind == JsonValueKind.True || v.ValueKind == JsonValueKind.False) ? v.GetBoolean() : def;
+
+        private void BuildGhostPreview(Node3D parent)
+        {
+            _ghostValidMat = new StandardMaterial3D { AlbedoColor = new Color(0.18f, 0.85f, 0.42f, 0.45f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+            _ghostInvalidMat = new StandardMaterial3D { AlbedoColor = new Color(0.88f, 0.18f, 0.22f, 0.48f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+            _ghostBox = new BoxMesh { Size = BuildPieceSizes[_selectedPieceIdx] };
+            _ghostMesh = new MeshInstance3D { Name = "BuildGhostPreview", Mesh = _ghostBox, MaterialOverride = _ghostValidMat, Visible = false };
+            parent.AddChild(_ghostMesh);
+        }
+
+        private void UpdateGhostGeometrySize() { if (_ghostBox != null) _ghostBox.Size = BuildPieceSizes[_selectedPieceIdx]; }
+
+        private void UpdateGhostDefaultAheadOfCamera()
+        {
+            var focus = _camera != null ? _camera.TargetXZ : Vector2.Zero;
+            var y = SampleWalkableGroundY(focus.X, focus.Y);
+            _ghostWorldPos = new Vector3(focus.X, y, focus.Y);
+            _ghostValid = !_physicsNav.IsPlacementBlocked(_ghostWorldPos, BuildPieceSizes[_selectedPieceIdx] * 0.5f);
+            SyncGhostVisualTransform();
+        }
+
+        private void UpdateBuildGhostFromScreenPos(Vector2 screenPos)
+        {
+            var cam = _camera?.Camera;
+            if (cam == null) return;
+            var from = cam.ProjectRayOrigin(screenPos);
+            var to = from + cam.ProjectRayNormal(screenPos) * BuildRayLength;
+            if (!_physicsNav.TryRaycastWorld(from, to, out var hitPos, out _, out _)) return;
+
+            _ghostWorldPos = hitPos;
+            _ghostValid = !_physicsNav.IsPlacementBlocked(_ghostWorldPos, BuildPieceSizes[_selectedPieceIdx] * 0.5f);
+            SyncGhostVisualTransform();
+        }
+
+        private void SyncGhostVisualTransform()
+        {
+            if (_ghostMesh == null) return;
+            var size = BuildPieceSizes[_selectedPieceIdx];
+            _ghostMesh.Transform = new Transform3D(
+                Basis.FromEuler(new Vector3(0f, Mathf.DegToRad(_buildYawDeg), 0f)),
+                _ghostWorldPos + new Vector3(0f, size.Y * 0.5f, 0f));
+            _ghostMesh.MaterialOverride = _ghostValid ? _ghostValidMat : _ghostInvalidMat;
+        }
+
+        private void TryPlaceBarricadeAtGhost()
+        {
+            if (!_ghostValid) { _lastActionToast = "Placement blocked by structure or obstacle"; return; }
+            var size = BuildPieceSizes[_selectedPieceIdx];
+            _physicsNav.AddBarricadeObstacle(_ghostWorldPos, size, Mathf.DegToRad(_buildYawDeg));
+
+            var args = Args(
+                ("pieceId", BuildPieceIds[_selectedPieceIdx]), ("tier", 1),
+                ("x", _ghostWorldPos.X), ("y", _ghostWorldPos.Y), ("z", _ghostWorldPos.Z),
+                ("yawDeg", _buildYawDeg), ("free", true));
+            DispatchPlaytest("build.place", args);
+        }
     }
 }

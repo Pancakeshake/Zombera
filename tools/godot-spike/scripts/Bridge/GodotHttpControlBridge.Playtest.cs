@@ -89,6 +89,7 @@ namespace Zombera.GodotSpike
             var realActors = _host?.Subsystems?.ActorSystem as GodotRealActorSystem;
             var profile = realActors?.ActiveAppearanceProfile;
             var rts = ctrl.RtsOverlay;
+            var drv = ctrl.DriveController;
             var dto = new
             {
                 ok = true,
@@ -106,7 +107,12 @@ namespace Zombera.GodotSpike
                 rtsTargetZ = rts != null ? Math.Round(rts.ActiveTargetXZ.Y, 2) : 0.0,
                 activeProfileName = profile?.Name ?? "",
                 activeProfileGender = profile?.Gender ?? "",
-                attachedPlayerGarments = realActors?.AttachedPlayerGarmentCount ?? 0
+                attachedPlayerGarments = realActors?.AttachedPlayerGarmentCount ?? 0,
+                driveActive = drv?.IsActive ?? false,
+                driveSpeedKmh = drv != null ? Math.Round(drv.SpeedKmh, 1) : 0.0,
+                driveHeadlightsOn = drv?.HeadlightsOn ?? false,
+                drivePosX = drv != null ? Math.Round(drv.Position.X, 2) : 0.0,
+                drivePosZ = drv != null ? Math.Round(drv.Position.Z, 2) : 0.0
             };
             req.CompleteJson(200, JsonSerializer.Serialize(dto, PlaytestJsonOpts));
         }

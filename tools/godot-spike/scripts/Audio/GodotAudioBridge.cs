@@ -194,6 +194,8 @@ namespace Zombera.GodotSpike
             _cues["fire_extinguish"] = BuildNoiseBurst(0.28f, 0.42f, 6.5f, 404);
             _cues["ui_click"] = BuildToneSweep(0.045f, 920f, 640f, 0.0f, 0.25f, 505);
             _cues["wanted_alert"] = BuildTwoNoteChime(0.30f, 659.25f, 880.0f, 0.40f);
+            _cues["engine_hum"] = BuildToneSweep(0.24f, 68f, 92f, 0.18f, 0.26f, 707);
+            _cues["hoof_step"] = BuildDoubleKnock(0.14f, 185f, 240f, 0.36f);
             _cues["rain_bed"] = BuildLoopingRainBed(1.0f, 0.12f, 606);
         }
 
