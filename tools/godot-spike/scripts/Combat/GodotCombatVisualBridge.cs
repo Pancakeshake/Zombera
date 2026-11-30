@@ -158,7 +158,7 @@ namespace Zombera.GodotSpike
         {
             // Restrained steel-amber blade trail (low emission so actors/weapons stay dominant without bloom blobs).
             _swingRibbonMesh = CreateRibbonNode("CombatSwingRibbon",
-                new Color(0.92f, 0.78f, 0.34f, 0.42f), new Color(0.90f, 0.64f, 0.20f), 0.45f);
+                new Color(0.90f, 0.76f, 0.36f, 0.34f), new Color(0.86f, 0.62f, 0.22f), 0.30f);
             _trajRibbonMesh = CreateRibbonNode("CombatTrajectoryArc",
                 new Color(0.32f, 0.84f, 0.96f, 0.55f), new Color(0.28f, 0.78f, 0.94f), 0.55f);
         }
@@ -232,9 +232,8 @@ namespace Zombera.GodotSpike
             if (contact.Hit && _vfxCooldown <= 0f)
             {
                 _vfxCooldown = 0.28f;
-                var hitPos = FromSim(contact.ContactPoint);
-                _world?.TriggerVfxEvent("hit_spark", hitPos, 0.30f);
-                _world?.TriggerVfxEvent("blood", hitPos, 0.55f);
+                var hitPos = new Vector3(nearest.X, playerPos.Y + 1.05f, nearest.Z);
+                _world?.TriggerVfxEvent("blood", hitPos, 0.25f);
             }
 
             _prevLiveBase = curBase;

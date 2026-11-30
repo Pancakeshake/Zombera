@@ -349,58 +349,63 @@ namespace Zombera.GodotSpike
 
         private static void PoseHumanoidVertex(ref Vector3 p, ref Vector3 n, int armMode)
         {
-            // 1. Subtle torso hunch, yaw twist, and asymmetric foot stride for zombie variants (2, 3, 4).
+            // 1. Dynamic forward torso hunch (waist-pivoted 15-22 deg), yaw twist, and mid-stride legs.
             if (armMode >= 2)
             {
                 if (p.Y < 0.88f)
                 {
                     var lw = Math.Clamp((0.88f - p.Y) / 0.72f, 0f, 1f);
                     var dir = armMode == 3 ? -1f : 1f;
-                    var stride = (p.X >= 0f ? 0.13f : -0.11f) * dir * lw;
-                    p.Z += armMode == 4 ? stride * 0.75f : stride;
+                    var stride = (p.X >= 0f ? 0.22f : -0.18f) * dir * lw;
+                    p.Z += armMode == 4 ? stride * 0.90f : stride;
+                    if (armMode == 4) p.Y *= 0.95f;
                 }
-                else if (p.Y > 0.96f)
+                else if (p.Y > 0.90f)
                 {
-                    var tw = Math.Clamp((p.Y - 0.96f) / 0.74f, 0f, 1f);
-                    p.Z += (armMode == 4 ? 0.15f : 0.08f) * tw;
-                    if (armMode == 4) p.Y -= 0.06f * tw;
-                    if (armMode == 3) RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), 0.14f * tw);
+                    var tw = Math.Clamp((p.Y - 0.90f) / 0.76f, 0f, 1f);
+                    var hunchRad = armMode == 3 ? 0.36f : (armMode == 4 ? 0.34f : 0.26f);
+                    RotateAroundX(ref p, ref n, new Vector3(0f, 0.90f, 0f), hunchRad * tw);
+                    if (armMode == 3) RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), 0.22f * tw);
+                    else if (armMode == 4) { p.Y -= 0.06f * tw; RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), -0.14f * tw); }
                 }
             }
+            else if (armMode == 1 && p.Y < 0.86f)
+            {
+                var lw = Math.Clamp((0.86f - p.Y) / 0.70f, 0f, 1f);
+                p.Z += (p.X >= 0f ? 0.10f : -0.08f) * lw;
+            }
 
-            // 2. Natural arm drop & forward reach (eliminating stiff T-pose / chicken-wing elbows).
+            // 2. Pitch A-posed arms UP and FORWARD around X-axis (eliminating passive hands-at-sides!).
             var absX = MathF.Abs(p.X);
-            if (absX < 0.21f || p.Y < 0.66f || p.Y > 1.62f) return;
+            if (absX < 0.19f || p.Y < 0.62f || p.Y > 1.62f) return;
             var side = p.X >= 0f ? 1f : -1f;
-            var w = Math.Clamp((absX - 0.21f) / 0.17f, 0f, 1f);
-            var pivot = new Vector3(side * 0.18f, 1.40f, 0f);
+            var w = Math.Clamp((absX - 0.19f) / 0.14f, 0f, 1f);
+            var pivot = new Vector3(side * 0.17f, 1.38f, armMode >= 2 ? 0.10f : 0f);
 
-            var dropZ = armMode switch
+            if (armMode == 1)
             {
-                1 => -0.68f * side * w,
-                2 => -0.26f * side * w,
-                3 => (side > 0f ? 0.10f : 0.64f) * w,
-                4 => -0.54f * side * w,
-                _ => -0.45f * side * w
-            };
-            RotateAroundZ(ref p, ref n, pivot, dropZ);
+                RotateAroundX(ref p, ref n, pivot, (side > 0f ? -0.32f : 0.18f) * w);
+                return;
+            }
 
-            if (armMode < 2) return;
-            var reachY = armMode switch
+            // Negative pitchX swings downward-hanging A-pose arms UP and FORWARD into +Z!
+            var pitchX = armMode switch
             {
-                2 => -side * (1.26f * w),
-                3 => side > 0f ? -1.34f * w : 0.56f * w,
-                4 => -side * (0.92f * w),
-                _ => -side * (1.10f * w)
+                2 => (side > 0f ? -1.16f : -0.88f) * w,
+                3 => (side > 0f ? -1.46f : -0.74f) * w,
+                4 => (side > 0f ? 0.36f : -1.12f) * w,
+                _ => -1.00f * w
             };
-            RotateAroundY(ref p, ref n, pivot, reachY);
+            RotateAroundX(ref p, ref n, pivot, pitchX);
+            var pullInY = armMode == 4 && side > 0f ? 0.15f * w : -side * 0.36f * w;
+            RotateAroundY(ref p, ref n, pivot, pullInY);
         }
 
-        private static void RotateAroundZ(ref Vector3 p, ref Vector3 n, Vector3 pivot, float angle)
+        private static void RotateAroundX(ref Vector3 p, ref Vector3 n, Vector3 pivot, float angle)
         {
             var c = MathF.Cos(angle); var s = MathF.Sin(angle); var r = p - pivot;
-            p = pivot + new Vector3(r.X * c - r.Y * s, r.X * s + r.Y * c, r.Z);
-            n = new Vector3(n.X * c - n.Y * s, n.X * s + n.Y * c, n.Z).Normalized();
+            p = pivot + new Vector3(r.X, r.Y * c - r.Z * s, r.Y * s + r.Z * c);
+            n = new Vector3(n.X, n.Y * c - n.Z * s, n.Y * s + n.Z * c).Normalized();
         }
 
         private static void RotateAroundY(ref Vector3 p, ref Vector3 n, Vector3 pivot, float angle)

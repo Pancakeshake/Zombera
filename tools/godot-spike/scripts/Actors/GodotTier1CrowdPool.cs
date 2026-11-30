@@ -69,7 +69,7 @@ namespace Zombera.GodotSpike
             int extraStressZombies)
         {
             CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 75f, _nearbyBuildings);
-            var pedCount = WritePeds(frame.Pedestrians, tier0ActiveKeys, rolePed, terrain, timeSec);
+            var pedCount = WritePeds(frame.Pedestrians, tier0ActiveKeys, rolePed, frame.FocusX, frame.FocusZ, terrain, timeSec);
             var squadCount = WriteSquad(frame.Squad, tier0ActiveKeys, roleSquad, terrain, timeSec);
             var zombieCount = WriteZombies(
                 frame.Zombies, tier0ActiveKeys, roleZombie,
@@ -91,7 +91,7 @@ namespace Zombera.GodotSpike
 
         private int WritePeds(
             List<WorldSimPedDto> peds, HashSet<int> excluded, int rolePed,
-            WorldTerrainSampler terrain, float timeSec)
+            float focusX, float focusZ, WorldTerrainSampler terrain, float timeSec)
         {
             var buf = _pedBatch.Buffer;
             var outIdx = 0;
@@ -101,9 +101,14 @@ namespace Zombera.GodotSpike
                 var p = peds[i];
                 if (excluded.Contains(PackKey(rolePed, p.Id))) continue;
                 var wx = p.X; var wz = p.Z;
-                TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 1.9f);
-                var col = p.Fleeing ? new Color(1.0f, 0.94f, 0.80f) : PickCivilianTint(p.Id);
-                WriteInstance(buf, outIdx++, wx, p.Y, wz, -p.Yaw, p.Speed, p.Id, 1f, _humanBottomY, terrain, timeSec, col);
+                TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 1.9f, p.Id);
+                var dx = wx - focusX; var dz = wz - focusZ;
+                var nearClash = dx * dx + dz * dz < 26f * 26f;
+                var yaw = nearClash ? MathF.Atan2(dx, dz) + (Hash01(p.Id + 5) - 0.5f) * 0.65f : -p.Yaw;
+                var spd = nearClash ? MathF.Max(p.Speed, 2.3f) : p.Speed;
+                var scale = 0.93f + (Math.Abs(p.Id) % 7) * 0.022f;
+                var col = p.Fleeing ? new Color(0.88f, 0.78f, 0.66f) : PickCivilianTint(p.Id);
+                WriteInstance(buf, outIdx++, wx, p.Y, wz, yaw, spd, p.Id, scale, _humanBottomY, terrain, timeSec, col);
             }
             FlushBatch(_pedBatch, outIdx);
             return outIdx;
@@ -122,7 +127,7 @@ namespace Zombera.GodotSpike
                 var s = squad[i];
                 if (excluded.Contains(PackKey(roleSquad, s.Id))) continue;
                 var wx = s.X; var wz = s.Z;
-                TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 1.8f);
+                TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 1.8f, s.Id);
                 WriteInstance(buf, outIdx++, wx, s.Y, wz, -s.Yaw, s.Speed, s.Id, 1f, _humanBottomY, terrain, timeSec, squadCol);
             }
             FlushBatch(_squadBatch, outIdx);
@@ -152,10 +157,14 @@ namespace Zombera.GodotSpike
                 var z = zombies[i];
                 if (excluded.Contains(PackKey(roleZombie, z.Id))) continue;
                 var wx = z.X; var wz = z.Z;
-                TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 2.0f);
-                var chasing = string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase);
-                var scale = 0.92f + (Math.Abs(z.Id) % 9) * 0.02f;
-                if (WriteZombieToVariant(PickVariantIndex(z.Id), wx, z.Y, wz, -z.Yaw, z.Speed, z.Id, scale, terrain, timeSec, PickHordeZombieTint(z.Id, chasing)))
+                TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 2.0f, z.Id);
+                var dx = focusX - wx; var dz = focusZ - wz;
+                var nearClash = dx * dx + dz * dz < 32f * 32f;
+                var yaw = nearClash ? MathF.Atan2(dx, dz) + (Hash01(z.Id + 11) - 0.5f) * 0.52f : -z.Yaw;
+                var spd = nearClash ? MathF.Max(z.Speed, 1.9f + (Math.Abs(z.Id) % 4) * 0.35f) : z.Speed;
+                var chasing = nearClash || string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase);
+                var scale = 0.90f + (Math.Abs(z.Id) % 9) * 0.024f;
+                if (WriteZombieToVariant(PickVariantIndex(z.Id), wx, z.Y, wz, yaw, spd, z.Id, scale, terrain, timeSec, PickHordeZombieTint(z.Id, chasing)))
                     written++;
             }
 
@@ -283,23 +292,24 @@ namespace Zombera.GodotSpike
 
         private static Color PickHordeZombieTint(int id, bool chasing)
         {
-            if (chasing) return new Color(1.0f, 0.84f, 0.80f);
-            return (Math.Abs(id) % 5) switch
+            if (chasing) return new Color(0.92f, 0.72f, 0.68f);
+            return (Math.Abs(id) % 6) switch
             {
-                0 => new Color(0.96f, 1.00f, 0.92f),
-                1 => new Color(0.88f, 0.95f, 1.00f),
-                2 => new Color(1.00f, 0.94f, 0.84f),
-                3 => new Color(0.92f, 0.94f, 0.92f),
-                _ => new Color(0.86f, 0.84f, 0.80f)
+                0 => new Color(0.84f, 0.92f, 0.80f),
+                1 => new Color(0.76f, 0.84f, 0.92f),
+                2 => new Color(0.94f, 0.82f, 0.68f),
+                3 => new Color(0.74f, 0.76f, 0.78f),
+                4 => new Color(0.88f, 0.74f, 0.66f),
+                _ => new Color(0.70f, 0.74f, 0.66f)
             };
         }
 
         private static Color PickCivilianTint(int id) =>
             (Math.Abs(id) % 5) switch
             {
-                0 => new Color(0.96f, 0.96f, 1.00f), 1 => new Color(1.00f, 0.92f, 0.86f),
-                2 => new Color(0.86f, 0.94f, 1.00f), 3 => new Color(0.96f, 0.94f, 0.86f),
-                _ => new Color(0.90f, 0.96f, 0.90f)
+                0 => new Color(0.76f, 0.82f, 0.90f), 1 => new Color(0.88f, 0.76f, 0.66f),
+                2 => new Color(0.72f, 0.84f, 0.76f), 3 => new Color(0.82f, 0.72f, 0.76f),
+                _ => new Color(0.74f, 0.76f, 0.78f)
             };
 
         private static int PackKey(int role, int id) => (role << 24) | (id & 0x00FFFFFF);

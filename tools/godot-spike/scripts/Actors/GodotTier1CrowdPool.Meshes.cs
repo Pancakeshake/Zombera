@@ -1,6 +1,6 @@
-// GodotTier1CrowdPool.Meshes.cs — Clothed static MultiMesh variant builders (3 distinct posed
-// clothed zombie variants + clothed civilians & SWAT squad from uma_garments_male.glb),
-// organic 5-pocket street horde layout (zero ring/donut), and OBB storefront/building clearance.
+// GodotTier1CrowdPool.Meshes.cs — Clothed static MultiMesh variant builders (3 distinct aggressively
+// posed clothed zombie variants + clothed civilians & SWAT squad from uma_garments_male.glb),
+// organic 5-pocket street horde layout (zero single-file wall edge), and randomized OBB clearance.
 
 using System;
 using System.Collections.Generic;
@@ -25,10 +25,10 @@ namespace Zombera.GodotSpike
         private static readonly Vector2[] HordePocketOffsets =
         {
             new(0.0f, 0.5f),
-            new(-7.5f, -5.8f),
-            new(8.2f, -4.4f),
-            new(-5.8f, 9.2f),
-            new(7.4f, 8.6f)
+            new(-4.8f, -9.2f),
+            new(4.6f, -6.5f),
+            new(-4.4f, 10.4f),
+            new(4.8f, 11.2f)
         };
 
         private void BuildClothedCrowdMeshes(
@@ -44,18 +44,19 @@ namespace Zombera.GodotSpike
             {
                 humanMesh = GodotGlbMeshExtractor.ExtractClothedHumanoidMesh(
                     body, garments, CivilianOutfit, 1,
-                    new Color(0.76f, 0.60f, 0.50f), new Color(0.58f, 0.62f, 0.68f),
-                    new Color(0.24f, 0.27f, 0.32f), new Color(0.14f, 0.13f, 0.12f), out _humanBottomY);
+                    new Color(0.66f, 0.50f, 0.41f), new Color(0.28f, 0.33f, 0.39f),
+                    new Color(0.16f, 0.18f, 0.22f), new Color(0.11f, 0.10f, 0.10f), out _humanBottomY);
 
                 squadMesh = GodotGlbMeshExtractor.ExtractClothedHumanoidMesh(
                     body, garments, SquadOutfit, 1,
-                    new Color(0.74f, 0.58f, 0.48f), new Color(0.24f, 0.30f, 0.26f),
-                    new Color(0.18f, 0.22f, 0.20f), new Color(0.12f, 0.12f, 0.12f), out _);
+                    new Color(0.66f, 0.50f, 0.41f), new Color(0.20f, 0.25f, 0.22f),
+                    new Color(0.15f, 0.18f, 0.17f), new Color(0.10f, 0.10f, 0.10f), out _);
 
-                var zSkins = new[] { new Color(0.60f, 0.67f, 0.56f), new Color(0.56f, 0.62f, 0.58f), new Color(0.64f, 0.60f, 0.53f) };
-                var zShirts = new[] { new Color(0.46f, 0.52f, 0.42f), new Color(0.42f, 0.48f, 0.54f), new Color(0.52f, 0.46f, 0.38f) };
-                var zPants = new[] { new Color(0.24f, 0.25f, 0.28f), new Color(0.26f, 0.28f, 0.22f), new Color(0.22f, 0.21f, 0.20f) };
-                var zBoots = new Color(0.13f, 0.12f, 0.11f);
+                // Weathered dark-to-mid tattered zombie clothing (zero pale-white daylight silhouettes).
+                var zSkins = new[] { new Color(0.46f, 0.52f, 0.42f), new Color(0.44f, 0.48f, 0.45f), new Color(0.50f, 0.46f, 0.40f) };
+                var zShirts = new[] { new Color(0.22f, 0.28f, 0.20f), new Color(0.21f, 0.24f, 0.28f), new Color(0.34f, 0.21f, 0.16f) };
+                var zPants = new[] { new Color(0.15f, 0.16f, 0.19f), new Color(0.17f, 0.19f, 0.14f), new Color(0.14f, 0.13f, 0.13f) };
+                var zBoots = new Color(0.10f, 0.09f, 0.09f);
 
                 for (var v = 0; v < ZombieVariantCount; v++)
                 {
@@ -75,44 +76,51 @@ namespace Zombera.GodotSpike
         private static StandardMaterial3D CreateClothedCrowdMaterial(bool moonlitZombie) => new()
         {
             VertexColorUseAsAlbedo = true,
-            Roughness = moonlitZombie ? 0.74f : 0.72f,
-            Metallic = 0.03f,
+            Roughness = moonlitZombie ? 0.78f : 0.76f,
+            Metallic = 0.02f,
             RimEnabled = moonlitZombie,
-            Rim = moonlitZombie ? 0.34f : 0f,
-            RimTint = 0.30f,
+            Rim = moonlitZombie ? 0.30f : 0f,
+            RimTint = 0.28f,
             EmissionEnabled = moonlitZombie,
-            Emission = moonlitZombie ? new Color(0.08f, 0.11f, 0.13f) : Colors.Black,
-            EmissionEnergyMultiplier = moonlitZombie ? 0.26f : 0f
+            Emission = moonlitZombie ? new Color(0.06f, 0.09f, 0.11f) : Colors.Black,
+            EmissionEnergyMultiplier = moonlitZombie ? 0.22f : 0f
         };
 
         private static void ComputeOrganicHordeSlot(
             int k, int total, float focusX, float focusZ, float timeSec,
             List<WorldSimBuildingMeta> nearbyBuildings, out float wx, out float wz, out float yaw)
         {
-            // 5 organic street pockets (including center vanguard) with hash jitter: zero circular ring/donut!
-            var pocketIdx = (int)(HashU(k * 17 + 3) % (uint)HordePocketOffsets.Length);
-            var pocket = HordePocketOffsets[pocketIdx];
-            var u1 = Hash01(k * 31 + 7);
-            var u2 = Hash01(k * 53 + 19);
+            // Re-hash up to 5 times if a candidate lands inside a building footprint so zombies
+            // scatter naturally into the open street center instead of lining up along a wall edge!
+            wx = focusX; wz = focusZ;
+            var hasBldgs = nearbyBuildings != null && nearbyBuildings.Count > 0;
+            for (var attempt = 0; attempt < 5; attempt++)
+            {
+                var seed = k * 37 + attempt * 1013 + 11;
+                var pocketIdx = (int)(HashU(seed + 3) % (uint)HordePocketOffsets.Length);
+                var pocket = HordePocketOffsets[pocketIdx];
+                var u1 = Hash01(seed * 31 + 7);
+                var u2 = Hash01(seed * 53 + 19);
+
+                var shrink = 1f - attempt * 0.14f;
+                var spreadX = (pocketIdx == 0 ? 7.5f : 8.8f) * shrink;
+                var spreadZ = (pocketIdx == 0 ? 11.5f : 13.8f) * shrink;
+                var r = MathF.Sqrt(0.05f + u1 * 0.95f);
+                var ang = u2 * MathF.PI * 2f + (k / MathF.Max(1f, total)) * 0.85f;
+                var drift = MathF.Sin(timeSec * (0.32f + (k % 5) * 0.06f) + k * 0.57f) * 0.38f;
+
+                wx = focusX + pocket.X * shrink + MathF.Cos(ang) * (r * spreadX + drift);
+                wz = focusZ + pocket.Y * shrink + MathF.Sin(ang) * (r * spreadZ + drift);
+                if (!hasBldgs || !IsInsideAnyBuilding(nearbyBuildings, wx, wz, 2.2f)) break;
+            }
+
+            // Fallback: push outside with a per-zombie hash-randomized inward scatter (0.8..8.3 m, NEVER a single line!).
+            if (hasBldgs && IsInsideAnyBuilding(nearbyBuildings, wx, wz, 2.2f))
+                TryPushOutsideBuildings(nearbyBuildings, ref wx, ref wz, 2.2f, k * 97 + 13, 7.5f);
+
             var u3 = Hash01(k * 89 + 41);
-
-            var spread = pocketIdx == 0 ? 10.5f : 12.8f;
-            var r = MathF.Sqrt(0.08f + u1 * 0.92f) * spread;
-            var ang = u2 * MathF.PI * 2f + (k / MathF.Max(1f, total)) * 0.9f;
-            var drift = MathF.Sin(timeSec * (0.32f + (k % 5) * 0.06f) + k * 0.57f) * 0.38f;
-
-            var dx = pocket.X + MathF.Cos(ang) * (r + drift);
-            var dz = pocket.Y + MathF.Sin(ang) * (r + drift) * 0.92f;
-            wx = focusX + dx;
-            wz = focusZ + dz;
-
-            // Keep every zombie cleanly outside storefronts, porches, and building slabs.
-            if (nearbyBuildings != null && nearbyBuildings.Count > 0)
-                TryPushOutsideBuildings(nearbyBuildings, ref wx, ref wz, 2.2f);
-
-            // Varied natural headings: blend inward pressure, down-street drift, and individual stagger.
             var inward = MathF.Atan2(focusX - wx, focusZ - wz);
-            var scatter = (u3 - 0.5f) * 1.65f;
+            var scatter = (u3 - 0.5f) * 1.70f;
             yaw = (k % 3 == 0) ? (inward + scatter * 0.45f) : (inward + scatter);
         }
 
@@ -130,8 +138,26 @@ namespace Zombera.GodotSpike
             }
         }
 
+        public static bool IsInsideAnyBuilding(List<WorldSimBuildingMeta> nearby, float x, float z, float padM)
+        {
+            if (nearby == null || nearby.Count == 0) return false;
+            for (var i = 0; i < nearby.Count; i++)
+            {
+                var b = nearby[i];
+                var hw = MathF.Max(2.5f, b.Width * 0.5f) + padM;
+                var hd = MathF.Max(2.5f, b.Depth * 0.5f) + padM;
+                var dx = x - b.X; var dz = z - b.Z;
+                var c = MathF.Cos(b.YawRad); var s = MathF.Sin(b.YawRad);
+                var lx = dx * c - dz * s;
+                var lz = dx * s + dz * c;
+                if (MathF.Abs(lx) < hw && MathF.Abs(lz) < hd) return true;
+            }
+            return false;
+        }
+
         public static bool TryPushOutsideBuildings(
-            List<WorldSimBuildingMeta> nearby, ref float x, ref float z, float padM = 2.0f)
+            List<WorldSimBuildingMeta> nearby, ref float x, ref float z, float padM = 2.0f,
+            int scatterSeed = 0, float scatterSpanM = 3.2f)
         {
             if (nearby == null || nearby.Count == 0) return false;
             var moved = false;
@@ -149,10 +175,11 @@ namespace Zombera.GodotSpike
                     var lz = dx * s + dz * c;
                     if (MathF.Abs(lx) >= hw || MathF.Abs(lz) >= hd) continue;
 
+                    var extra = 0.8f + Hash01(scatterSeed + i * 31 + pass * 17) * scatterSpanM;
                     var penX = hw - MathF.Abs(lx);
                     var penZ = hd - MathF.Abs(lz);
-                    if (penX < penZ) lx = (lx >= 0f ? hw : -hw) + (lx >= 0f ? 0.35f : -0.35f);
-                    else lz = (lz >= 0f ? hd : -hd) + (lz >= 0f ? 0.35f : -0.35f);
+                    if (penX < penZ) lx = lx >= 0f ? (hw + extra) : -(hw + extra);
+                    else lz = lz >= 0f ? (hd + extra) : -(hd + extra);
 
                     x = b.X + lx * c + lz * s;
                     z = b.Z - lx * s + lz * c;

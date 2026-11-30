@@ -22,7 +22,7 @@ namespace Zombera.GodotSpike
         private static readonly string[] PolearmAllyOutfit =
             { "G_Chest_Denim_Jacket", "G_Legs_Police_Pants", "G_Feet_Camo_boots", "G_Helmet_Camo_Hat" };
         private static readonly string[] ZombieAOutfit =
-            { "G_Chest_White_Shirt", "G_Legs_Suit_Pants", "G_Feet_Black_Canvas_Shoes" };
+            { "G_Chest_High_Collared_Jacket", "G_Legs_Suit_Pants", "G_Feet_Black_Canvas_Shoes" };
         private static readonly string[] ZombieBOutfit =
             { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants", "G_Feet_Black_Dress_Shoes" };
         private static readonly string[] ZombieDownOutfit =
@@ -124,12 +124,12 @@ namespace Zombera.GodotSpike
 
         private void BuildMeleeShowcase()
         {
-            _showcaseHeroLocal = new Vector3(-0.95f, 0f, -0.15f);
-            _showcaseTargetLocal = new Vector3(0.75f, 0f, 0.15f);
-            var allyShieldPos = new Vector3(-0.65f, 0f, -1.75f);
-            var allyPolePos = new Vector3(-2.05f, 0f, -2.25f);
-            var zombieBPos = new Vector3(1.55f, 0f, -1.35f);
-            var supinePos = new Vector3(-0.15f, 0f, 1.85f);
+            _showcaseHeroLocal = new Vector3(-0.75f, 0f, -0.10f);
+            _showcaseTargetLocal = new Vector3(0.58f, 0f, 0.12f);
+            var allyShieldPos = new Vector3(-0.55f, 0f, -1.65f);
+            var allyPolePos = new Vector3(-1.85f, 0f, -2.05f);
+            var zombieBPos = new Vector3(1.38f, 0f, -1.25f);
+            var supinePos = new Vector3(-0.18f, 0f, 1.55f);
 
             var heroYaw = FaceYaw(_showcaseHeroLocal, _showcaseTargetLocal);
             _showcaseStruckYaw = FaceYaw(_showcaseTargetLocal, _showcaseHeroLocal);
@@ -142,12 +142,13 @@ namespace Zombera.GodotSpike
                 PolearmAllyOutfit, null, false, false, "polearm", PolearmClips, 0.40f, FaceYaw(allyPolePos, zombieBPos), 0.04f, 0f, out _);
 
             AddDressedShowcaseActor("StandingZombieA", _showcaseTargetLocal,
-                ZombieAOutfit, new Color(0.36f, 0.40f, 0.32f), true, false, null, ZombieHitClips, 0.38f, _showcaseStruckYaw, -0.22f, 0.12f, out _showcaseStruckZombie);
+                ZombieAOutfit, new Color(0.28f, 0.31f, 0.24f), true, false, null, ZombieHitClips, 0.38f, _showcaseStruckYaw, -0.22f, 0.12f, out _showcaseStruckZombie);
             AddDressedShowcaseActor("StandingZombieB", zombieBPos,
-                ZombieBOutfit, new Color(0.38f, 0.32f, 0.26f), true, false, null, ZombieAttackClips, 0.52f, FaceYaw(zombieBPos, allyShieldPos), 0.08f, 0f, out _);
+                ZombieBOutfit, new Color(0.32f, 0.26f, 0.21f), true, false, null, ZombieAttackClips, 0.52f, FaceYaw(zombieBPos, allyShieldPos), 0.08f, 0f, out _);
             AddDressedShowcaseActor("SupineKnockdownZombie", supinePos,
-                ZombieDownOutfit, new Color(0.30f, 0.33f, 0.36f), true, true, null, ZombieDeathClips, 0.85f, 0.55f, 0f, 0f, out _);
+                ZombieDownOutfit, new Color(0.25f, 0.28f, 0.30f), true, true, null, ZombieDeathClips, 0.85f, 0.55f, 0f, 0f, out _);
 
+            AddGroundedContactBlood(_showcaseStruckZombie, Vector3.Zero, false);
             TickShowcaseScenario(0.56f);
         }
 
@@ -315,13 +316,7 @@ namespace Zombera.GodotSpike
             }
 
             if (isZombie && supine)
-                root.AddChild(new MeshInstance3D
-                {
-                    Mesh = new CylinderMesh { TopRadius = 0.52f, BottomRadius = 0.56f, Height = 0.02f, RadialSegments = 12 },
-                    Position = new Vector3(0f, 0.02f, playedDeathClip ? 0f : -0.95f),
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                    MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.24f, 0.05f, 0.06f), Roughness = 0.42f }
-                });
+                AddGroundedContactBlood(root, new Vector3(0f, 0f, playedDeathClip ? 0f : -0.95f), true);
 
             if (string.IsNullOrEmpty(weaponKey)) return null;
             var weaponNode = CreateShowcaseWeapon(weaponKey);
@@ -400,6 +395,30 @@ namespace Zombera.GodotSpike
                     if (mi.GetActiveMaterial(s) is StandardMaterial3D sm && sm.EmissionEnabled)
                     { var clone = (StandardMaterial3D)sm.Duplicate(); clone.EmissionEnabled = false; mi.SetSurfaceOverrideMaterial(s, clone); }
             for (var i = 0; i < node.GetChildCount(); i++) StripWeaponEmission(node.GetChild(i));
+        }
+
+        private static void AddGroundedContactBlood(Node3D host, Vector3 localCenter, bool isSupine)
+        {
+            if (host == null) return;
+            var bloodMat = new StandardMaterial3D { AlbedoColor = new Color(0.24f, 0.04f, 0.05f), Roughness = 0.38f, Metallic = 0.04f };
+            var mainR = isSupine ? 0.46f : 0.24f;
+            host.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = mainR, BottomRadius = mainR + 0.04f, Height = 0.016f, RadialSegments = 12 },
+                Position = new Vector3(localCenter.X, 0.016f, localCenter.Z),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = bloodMat
+            });
+            // Tightly anchored contact droplets strictly <= 0.60 m around struck/fallen body (zero detached streak).
+            var drops = isSupine
+                ? new[] { new Vector3(-0.34f, 0.014f, 0.22f), new Vector3(0.38f, 0.014f, -0.18f), new Vector3(0.18f, 0.014f, 0.34f) }
+                : new[] { new Vector3(-0.26f, 0.014f, 0.16f), new Vector3(0.28f, 0.014f, 0.22f), new Vector3(-0.14f, 0.014f, -0.24f) };
+            for (var i = 0; i < drops.Length; i++)
+                host.AddChild(new MeshInstance3D
+                {
+                    Mesh = new CylinderMesh { TopRadius = 0.08f + (i % 2) * 0.04f, BottomRadius = 0.10f + (i % 2) * 0.04f, Height = 0.014f, RadialSegments = 8 },
+                    Position = localCenter + drops[i],
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, MaterialOverride = bloodMat
+                });
         }
 
         private static float FaceYaw(Vector3 from, Vector3 to) => MathF.Atan2(to.X - from.X, to.Z - from.Z);
