@@ -18,9 +18,9 @@ namespace Zombera.GodotSpike
 
         private static readonly int[] SharedIndices = BuildIndices();
         private static readonly Vector2[] SharedUvs = BuildUvs();
-        private static readonly Color ColNatural = new(0.28f, 0.34f, 0.21f), ColExcavated = new(0.23f, 0.16f, 0.11f);
-        private static readonly Color ColDeepClay = new(0.16f, 0.12f, 0.09f), ColBermLoam = new(0.38f, 0.29f, 0.19f), ColPaintedDirt = new(0.31f, 0.23f, 0.15f);
-        private static StandardMaterial3D _sharedMat;
+        private static Material _sharedMat;
+        private static ShaderMaterial _terrainShaderMat;
+        private static float _rainWetness;
 
         private readonly float[] _heights = new float[VertexCount];
         private readonly float[] _deltas = new float[VertexCount];
@@ -53,10 +53,16 @@ namespace Zombera.GodotSpike
             _surfaceArrays.Resize((int)Mesh.ArrayType.Max);
         }
 
+        public static void SetRainWetness(float wetness)
+        {
+            _rainWetness = Math.Clamp(wetness, 0f, 1f);
+            _terrainShaderMat?.SetShaderParameter("rain_wetness", _rainWetness);
+        }
+
         public void Initialize(Node3D parent, Func<float, float, (float Height, float Delta, byte Dirt)> sampler)
         {
             var sw = Stopwatch.StartNew();
-            _sharedMat ??= new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.92f, Metallic = 0.02f };
+            EnsureSharedMaterial();
 
             _root = new Node3D { Name = $"EditableTerrainChunk_{ChunkX}_{ChunkZ}" };
             parent.AddChild(_root);
@@ -179,14 +185,29 @@ namespace Zombera.GodotSpike
             _heightShape.MapData = _heights;
         }
 
+        private static void EnsureSharedMaterial()
+        {
+            if (_sharedMat != null) return;
+            var shader = ResourceLoader.Load<Shader>("res://shaders/editable_terrain.gdshader");
+            if (shader != null)
+            {
+                _terrainShaderMat = new ShaderMaterial { Shader = shader };
+                _terrainShaderMat.SetShaderParameter("rain_wetness", _rainWetness);
+                _sharedMat = _terrainShaderMat;
+                return;
+            }
+            _sharedMat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.92f, Metallic = 0.02f };
+        }
+
         private static Color EvaluateColor(float delta, byte dirt)
         {
-            Color srgb;
-            if (delta < -0.04f) srgb = ColExcavated.Lerp(ColDeepClay, Math.Clamp((-delta - 0.04f) / 1.1f, 0f, 1f));
-            else if (delta > 0.04f) srgb = ColPaintedDirt.Lerp(ColBermLoam, Math.Clamp((delta - 0.04f) / 0.85f, 0f, 1f));
-            else if (dirt > 0) srgb = ColNatural.Lerp(ColPaintedDirt, dirt / 255f);
-            else srgb = ColNatural;
-            return srgb.SrgbToLinear();
+            // Packs excavation masks for editable_terrain.gdshader:
+            // R = cut mask, G = raise/berm mask, B = disturbed/painted dirt mask, A = normalized depth.
+            var cut = Math.Clamp(-delta / 1.15f, 0f, 1f);
+            var raise = Math.Clamp(delta / 0.85f, 0f, 1f);
+            var disturbed = MathF.Max(dirt / 255f, Math.Clamp(MathF.Abs(delta) * 5.0f, 0f, 1f));
+            var depth = Math.Clamp(-delta / 2.0f, 0f, 1f);
+            return new Color(cut, raise, disturbed, depth);
         }
 
         private static int[] BuildIndices()

@@ -79,7 +79,7 @@ namespace Zombera.GodotSpike
             _subsystems.CombatSystem.Initialize(this, _paths, _subsystems.ActorSystem, _subsystems.WorldBuilder);
             _subsystems.GameplaySystem.Initialize(this, _worldScene, _simHost, _camera, _subsystems.ActorSystem);
             _landscaping.Initialize(
-                this, _worldScene,
+                this, _worldScene, _camera,
                 (_subsystems.GameplaySystem as GodotPlaytestController)?.PhysicsAndNav,
                 (_subsystems.ActorSystem as GodotRealActorSystem)?.WalkableSurface);
 
@@ -107,6 +107,8 @@ namespace Zombera.GodotSpike
 
         public override void _UnhandledInput(InputEvent @event)
         {
+            var isPlaying = (_subsystems?.GameplaySystem as GodotPlaytestController)?.IsMenuActive != true;
+            if (_landscaping.HandleInput(@event, isPlaying)) return;
             _camera.HandleInput(@event);
             _subsystems?.GameplaySystem.HandleInput(@event);
         }
@@ -139,6 +141,7 @@ namespace Zombera.GodotSpike
             _subsystems.GameplaySystem.Update(_lastFrame, dt);
             _subsystems.WorldBuilder.ApplyAtmosphere(
                 _lastFrame?.SimHours ?? _simHourOverride, _weather, new Vector3(_camera.TargetXZ.X, focusY, _camera.TargetXZ.Y));
+            _landscaping.SetRainWetness(_weather == WeatherPreset.Storm ? 0.92f : _weather == WeatherPreset.Overcast ? 0.28f : 0f);
 
             _hudAccum += dt;
             if (_hudAccum >= 0.15f)

@@ -53,6 +53,7 @@ namespace Zombera.GodotSpike
         public GodotCrimsonUiController CrimsonUi => _crimsonUi;
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
+        public bool IsMenuActive => _bootFlow.IsMenuActive;
 
         public void Initialize(
             Node3D parent, LoadedWorldSimScene scene, GameSimWorldHost simHost,

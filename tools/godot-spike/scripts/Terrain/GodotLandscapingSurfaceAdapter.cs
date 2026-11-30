@@ -12,7 +12,7 @@ using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotLandscapingSurfaceAdapter : ITerrainSurfaceSource, INavRegionPort
+    public sealed partial class GodotLandscapingSurfaceAdapter : ITerrainSurfaceSource, INavRegionPort
     {
         private static readonly ConstraintLimits DefaultLimits = new(6.0f, 6.0f, LandscapeConstants.MaxSlopeDegrees, 2);
 
@@ -73,16 +73,16 @@ namespace Zombera.GodotSpike
         public TerrainEditOutcome ApplyEdit(string rawOp, float x, float z, float radius, float depth, float yawDeg = 0f)
         {
             var opKey = (rawOp ?? "dig").Trim().ToLowerInvariant();
-            if (opKey == "reset") { ResetAll(true); return new TerrainEditOutcome(true, "reset", "", 0f, 0f, 0f, 0f, 0.0, 0); }
+            if (opKey == "reset") { CaptureUndoSnapshot(); ResetAll(true); return new TerrainEditOutcome(true, "reset", "", 0f, 0f, 0f, 0f, 0.0, 0); }
 
             var r = Math.Clamp(radius <= 0f ? 4.5f : radius, 1.5f, 36f);
             var d = Math.Clamp(depth <= 0f ? 1.0f : depth, 0.05f, 5.5f);
-            if (opKey == "paint" || opKey == "paint_soil")
-                return ApplyPaintSoil(BrushShape.Circle(x, z, r, r * 0.4f));
+            if (opKey == "paint" || opKey == "paint_soil") { CaptureUndoSnapshot(); return ApplyPaintSoil(BrushShape.Circle(x, z, r, r * 0.4f)); }
 
             if (!GodotLandscapingTileSurface.TryMapOperation(opKey, x, z, r, d, yawDeg, out var op, out var brush, out var opParams))
                 return new TerrainEditOutcome(false, opKey, $"unknown op '{opKey}'", 0f, 0f, MinDeltaY, MaxDeltaY, 0.0, 0);
 
+            CaptureUndoSnapshot();
             return ExecuteHeightEdit(opKey, op, brush, in opParams);
         }
 
@@ -108,13 +108,16 @@ namespace Zombera.GodotSpike
             return JsonSerializer.Serialize(new SavedTerrainEditsDto(1, _worldSeed, MathF.Round(TotalCutM3, 3), MathF.Round(TotalFillM3, 3), tiles));
         }
 
-        public bool ApplyTerrainEditsJson(string json)
+        public bool ApplyTerrainEditsJson(string json) => ApplyTerrainEditsJsonInternal(json, preserveHistory: false);
+
+        private bool ApplyTerrainEditsJsonInternal(string json, bool preserveHistory)
         {
             if (string.IsNullOrWhiteSpace(json)) return false;
             SavedTerrainEditsDto dto;
             try { dto = JsonSerializer.Deserialize<SavedTerrainEditsDto>(json); } catch { return false; }
             if (dto == null) return false;
 
+            if (!preserveHistory) ClearHistory();
             ResetAll(false);
             TotalCutM3 = dto.CutM3; TotalFillM3 = dto.FillM3;
             if (dto.Tiles != null)
@@ -246,11 +249,8 @@ namespace Zombera.GodotSpike
         private void FillBaselinePatch(HeightPatch patch)
         {
             for (var z = 0; z < patch.Height; z++)
-            {
-                var wz = WorldSampleGrid.MetresFromSample(patch.OriginZ + z);
                 for (var x = 0; x < patch.Width; x++)
-                    patch.SetLocal(x, z, SampleBase(WorldSampleGrid.MetresFromSample(patch.OriginX + x), wz));
-            }
+                    patch.SetLocal(x, z, SampleBase(WorldSampleGrid.MetresFromSample(patch.OriginX + x), WorldSampleGrid.MetresFromSample(patch.OriginZ + z)));
         }
 
         private void ReadCurrentPatch(int minSX, int minSZ, int w, int h, float[] dest)
