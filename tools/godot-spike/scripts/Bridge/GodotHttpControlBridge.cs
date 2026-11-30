@@ -165,6 +165,7 @@ namespace Zombera.GodotSpike
             if (req.Method == "POST" && req.Path == "/ui-screen") { HandleUiScreen(req); return; }
             if (TryHandlePlaytestRoute(req)) return;
             if (TryHandleCoopRoute(req)) return;
+            if (TryHandleHordeBenchRoute(req)) return;
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"not found\"}");
         }
 
@@ -176,7 +177,7 @@ namespace Zombera.GodotSpike
                 "health", "state", "screenshot", "camera", "atmosphere", "scenario",
                 "ui-screen", "playtest/state", "playtest/action", "playtest/probe",
                 "coop/status", "coop/host", "coop/join", "coop/leave", "coop/self-test",
-                "coop/stress-test", "coop/mods"
+                "coop/stress-test", "coop/mods", "horde/stress-bench"
             };
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port, capabilities = caps }));
         }

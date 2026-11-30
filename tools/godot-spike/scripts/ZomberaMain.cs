@@ -5,6 +5,7 @@
 using System;
 using System.Globalization;
 using Godot;
+using Zombera.GodotSpike.Crowd;
 using Zombera.GodotSpike.Networking;
 using ZomberaOrchHub.WorldSim;
 
@@ -301,6 +302,8 @@ namespace Zombera.GodotSpike
                 $"[Coop] SelfTest={(coop.Ok ? "PASS" : "FAIL")} Backend={coop.Backend} " +
                 $"SteamPresent={coop.SteamPresent} RttMs={rttText} SyncedEntities={coop.SyncedEntities}" +
                 (coop.Ok ? "" : $" Error={coop.Error}"));
+            var horde = GodotHordeStressBenchmark.Run(_worldScene, _cityCenter, ticksPerTier: 60);
+            GD.Print(horde.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
