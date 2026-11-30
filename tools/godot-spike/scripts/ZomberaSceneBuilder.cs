@@ -139,6 +139,9 @@ namespace Zombera.GodotSpike
             if (_roadMat == null) return;
             _roadMat.Roughness = Mathf.Lerp(0.84f, 0.22f, wetness);
             _roadMat.Metallic = Mathf.Lerp(0.02f, 0.14f, wetness);
+            // Wet asphalt: darken/cool the albedo and sharpen the specular so the storm sky reflects off the road.
+            _roadMat.AlbedoColor = new Color(1f, 1f, 1f).Lerp(new Color(0.68f, 0.71f, 0.76f), wetness);
+            _roadMat.MetallicSpecular = Mathf.Lerp(0.5f, 0.65f, wetness);
         }
 
         // 2200f = RoadMeshStreamBuilder radius clamp ceiling: covers the whole town so the dense cluster (QA shot target) gets paved streets, not grass.

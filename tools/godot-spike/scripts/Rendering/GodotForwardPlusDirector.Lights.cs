@@ -40,7 +40,7 @@ namespace Zombera.GodotSpike
                 _lamps[i] = new OmniLight3D
                 {
                     OmniRange = 18f, LightEnergy = 2.4f, LightColor = new Color(1f, 0.78f, 0.52f),
-                    LightVolumetricFogEnergy = 0.8f, ShadowEnabled = false, Visible = false,
+                    LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false,
                 };
                 root.AddChild(_lamps[i]);
             }
@@ -50,14 +50,14 @@ namespace Zombera.GodotSpike
                 _heads[i] = new SpotLight3D
                 {
                     SpotRange = 30f, SpotAngle = 26f, LightEnergy = 3.5f, LightColor = new Color(1f, 0.95f, 0.85f),
-                    LightVolumetricFogEnergy = 1.2f, ShadowEnabled = false, Visible = false,
+                    LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false,
                 };
                 root.AddChild(_heads[i]);
             }
             _spill = new OmniLight3D[SpillPoolSize];
             for (var i = 0; i < _spill.Length; i++)
             {
-                _spill[i] = new OmniLight3D { OmniRange = 18f, LightEnergy = 2.1f, LightColor = new Color(1f, 0.74f, 0.45f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+                _spill[i] = new OmniLight3D { OmniRange = 15f, LightEnergy = 2.2f, LightColor = new Color(1f, 0.74f, 0.45f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
                 root.AddChild(_spill[i]);
             }
         }
@@ -77,7 +77,7 @@ namespace Zombera.GodotSpike
             PlaceHeadlights(focus);
             if ((_lampTimer -= dt) > 0) return;
             _lampTimer = LampRefreshS;
-            var n = _lightsOn ? Math.Min(NearestLamps(focus), 10) : 0;
+            var n = _lightsOn ? Math.Min(NearestLamps(focus), 6) : 0;
             for (var i = 0; i < _lamps.Length; i++)
             {
                 _lamps[i].Visible = i < n;

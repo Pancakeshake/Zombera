@@ -107,6 +107,8 @@ namespace Zombera.GodotSpike
             else AimMoon(dim);
             ApplyFog(sunset, weather);
             _env.AmbientLightSkyContribution = IsDay ? 0.85f + 0.12f * sunset : 0f;
+            // Golden-hour fill: lift ambient so foreground shaded facades/streets separate from the long shadows.
+            _env.AmbientLightEnergy = IsDay ? 1f + 0.5f * sunset : 1f;
             _rain.Emitting = _splash.Emitting = weather == WeatherPreset.Storm;
         }
 
@@ -126,6 +128,10 @@ namespace Zombera.GodotSpike
             _sun.RotationDegrees = new Vector3(-48f, 35f, 0f);
             _sun.LightColor = new Color(0.58f, 0.68f, 0.95f);
             _sunEnergy = 0.55f * dim;
+            // Night moon shadows: 2 splits / 160m is plenty for the horde and far cheaper than the day 4-split 300m cascade.
+            _sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
+            _sun.DirectionalShadowMaxDistance = 160f;
+            _sun.ShadowBlur = 1.0f;
             _sun.LightEnergy = _sunEnergy;
         }
 
@@ -134,9 +140,11 @@ namespace Zombera.GodotSpike
             var storm = weather == WeatherPreset.Storm;
             var overcast = weather == WeatherPreset.Overcast;
             _env.FogDensity = storm ? 0.0022f : overcast ? 0.0018f : 0.00045f;
-            _env.VolumetricFogDensity = storm ? 0.012f : overcast ? 0.005f : 0.0022f;
+            _env.VolumetricFogDensity = storm ? 0.0025f : overcast ? 0.005f : 0.0022f;
             var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.6f) : NightFog;
             _env.FogLightColor = storm ? StormFog : col;
+            // Night froxel pass is the 08-horde cost: keep volumetric fog only by day or for storm god-rays.
+            _env.VolumetricFogEnabled = IsDay || storm;
         if (!storm && !overcast) { var clr = 1f - 0.7f * sunset; _env.VolumetricFogDensity *= clr * (1f - 0.5f * sunset); _env.FogAerialPerspective = 0.3f * clr; _env.FogDensity *= 1f - 0.55f * sunset; }
         }
 
