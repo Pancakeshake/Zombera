@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Gate G2: Exact Unity toolchain parity (netstandard2.1, C# 9, Nullable disable, ZERO UnityEngine refs).
+       Globs Assets/01_Game/00_Framework/Sim/**/*.cs directly — never a hand-maintained file list. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>Zombera.Sim</AssemblyName>
+    <RootNamespace>Zombera.Sim</RootNamespace>
+    <NoWarn>$(NoWarn);CS0618;CS0169;CS0649</NoWarn>
+    <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\..\'))</RepoRoot>
+    <DefineConstants>$(DefineConstants);HAS_OUTBREAK_SCHEDULE</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)Assets\01_Game\00_Framework\Sim\**\*.cs">
+      <Link>Sim\%(RecursiveDir)%(Filename)%(Extension)</Link>
+    </Compile>
+  </ItemGroup>
+
+</Project>

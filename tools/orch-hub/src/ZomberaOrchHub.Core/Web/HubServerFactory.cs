@@ -96,6 +96,7 @@ public static class HubServerFactory
         RemoteAgentEndpoints.Map(app);
         PromptContextEndpoints.Map(app);
         OrchApiEndpoints.Map(app);
+        app.MapGodotSpikeEndpoints();
 
         return app;
     }

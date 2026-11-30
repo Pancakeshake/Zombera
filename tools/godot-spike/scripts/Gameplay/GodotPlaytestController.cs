@@ -1,0 +1,402 @@
+// GodotPlaytestController.cs — Implements IGodotGameplaySystem: owns Jolt physics + NavigationServer3D,
+// wires PlaytestHost actions (melee, loot, base building with grounded ghost + nav carving),
+// handles F1-F8 Crimson Containment UI panels, V camera mode toggle, and throttled UI telemetry.
+
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using Godot;
+using ZomberaOrchHub.WorldSim;
+using ZomberaOrchHub.WorldSim.Playtest;
+
+namespace Zombera.GodotSpike
+{
+    public sealed class GodotPlaytestController : IGodotGameplaySystem
+    {
+        private const float UiRefreshIntervalSec = 0.15f;
+        private const float PlaytestPollIntervalSec = 0.50f;
+        private const float BuildRayLength = 600f;
+
+        private static readonly string[] BuildPieceIds = { "wall", "barricade", "floor", "watchtower" };
+        private static readonly Vector3[] BuildPieceSizes =
+        {
+            new(3.2f, 2.4f, 0.45f),
+            new(2.6f, 1.35f, 0.65f),
+            new(3.2f, 0.25f, 3.2f),
+            new(2.8f, 3.6f, 2.8f)
+        };
+
+        private readonly GodotPhysicsAndNavSystem _physicsNav = new();
+        private readonly GodotCrimsonUiController _crimsonUi = new();
+
+        private Node3D _parent;
+        private LoadedWorldSimScene _scene;
+        private GameSimWorldHost _simHost;
+        private ZomberaCameraController _camera;
+        private IGodotActorSystem _actors;
+
+        private MeshInstance3D _ghostMesh;
+        private BoxMesh _ghostBox;
+        private StandardMaterial3D _ghostValidMat;
+        private StandardMaterial3D _ghostInvalidMat;
+
+        private PlaytestStateSnapshot _cachedPlaytest;
+        private bool _buildModeActive;
+        private bool _followPlayerCamera;
+        private int _selectedPieceIdx = 1;
+        private float _buildYawDeg;
+        private Vector3 _ghostWorldPos;
+        private bool _ghostValid;
+        private Vector2 _lastMousePos;
+        private Vector2 _lastFollowXZ;
+        private float _uiAccum;
+        private float _playtestAccum;
+        private string _lastActionToast = "F1-F8 Panels | B Build | Space Melee | F Loot | V Cam";
+
+        public int JoltColliderCount => _physicsNav.JoltColliderCount;
+        public double LastNavBakeMs => _physicsNav.LastNavBakeMs;
+        public GodotPhysicsAndNavSystem PhysicsAndNav => _physicsNav;
+        public GodotCrimsonUiController CrimsonUi => _crimsonUi;
+        public bool IsBuildModeActive => _buildModeActive;
+        public bool IsFollowCameraActive => _followPlayerCamera;
+
+        public void Initialize(
+            Node3D parent,
+            LoadedWorldSimScene scene,
+            GameSimWorldHost simHost,
+            ZomberaCameraController camera,
+            IGodotActorSystem actors)
+        {
+            _parent = parent;
+            _scene = scene;
+            _simHost = simHost;
+            _camera = camera;
+            _actors = actors;
+
+            var focus = camera != null ? camera.TargetXZ : Vector2.Zero;
+            _physicsNav.Initialize(parent, scene, focus);
+            BuildGhostPreview(parent);
+
+            _crimsonUi.Initialize(parent);
+            WireUiEvents();
+            _cachedPlaytest = TryFetchPlaytestState();
+        }
+
+        public void HandleInput(InputEvent ev)
+        {
+            if (ev is InputEventKey key && key.Pressed && !key.Echo)
+            {
+                HandleKeyPress(key.Keycode);
+                return;
+            }
+
+            if (!_buildModeActive) return;
+
+            if (ev is InputEventMouseMotion mm)
+            {
+                _lastMousePos = mm.Position;
+                UpdateBuildGhostFromScreenPos(mm.Position);
+            }
+            else if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
+            {
+                _lastMousePos = mb.Position;
+                UpdateBuildGhostFromScreenPos(mb.Position);
+                TryPlaceBarricadeAtGhost();
+            }
+        }
+
+        public void Update(GameSimFrame frame, float dt)
+        {
+            if (_camera != null)
+            {
+                UpdateFollowCamera(frame);
+                _physicsNav.UpdateStreaming(_camera.TargetXZ);
+            }
+
+            if (_buildModeActive)
+                SyncGhostVisualTransform();
+
+            _playtestAccum += dt;
+            if (_playtestAccum >= PlaytestPollIntervalSec)
+            {
+                _playtestAccum = 0f;
+                _cachedPlaytest = TryFetchPlaytestState();
+            }
+
+            _uiAccum += dt;
+            if (_uiAccum >= UiRefreshIntervalSec)
+            {
+                _uiAccum = 0f;
+                _crimsonUi.Refresh(frame, _cachedPlaytest, _physicsNav, _buildModeActive, _followPlayerCamera, _lastActionToast);
+            }
+        }
+
+        private void HandleKeyPress(Key code)
+        {
+            if (code >= Key.F1 && code <= Key.F8)
+            {
+                _crimsonUi.TogglePanel((int)(code - Key.F1));
+                return;
+            }
+
+            if (code >= Key.Key1 && code <= Key.Key5)
+            {
+                SelectHotbarSlot((int)(code - Key.Key1));
+                return;
+            }
+
+            switch (code)
+            {
+                case Key.B:
+                    ToggleBuildMode();
+                    break;
+                case Key.R:
+                    if (_buildModeActive) _buildYawDeg = (_buildYawDeg + 45f) % 360f;
+                    break;
+                case Key.Tab:
+                    if (_buildModeActive) CycleBuildPiece();
+                    break;
+                case Key.Space:
+                    ExecuteSimplePlaytestAction("combat.melee");
+                    break;
+                case Key.F:
+                    ExecuteSimplePlaytestAction("inventory.loot");
+                    break;
+                case Key.V:
+                    ToggleCameraMode();
+                    break;
+                case Key.Escape:
+                    if (_buildModeActive) SetBuildMode(false);
+                    else _crimsonUi.ClosePanel();
+                    break;
+            }
+        }
+
+        private void WireUiEvents()
+        {
+            _crimsonUi.BuildModeToggled += ToggleBuildMode;
+            _crimsonUi.CameraModeToggled += ToggleCameraMode;
+            _crimsonUi.HotbarSlotSelected += SelectHotbarSlot;
+            _crimsonUi.ActionRequested += ExecuteSimplePlaytestAction;
+        }
+
+        private void ToggleBuildMode() => SetBuildMode(!_buildModeActive);
+
+        private void SetBuildMode(bool active)
+        {
+            _buildModeActive = active;
+            if (_ghostMesh != null) _ghostMesh.Visible = active;
+            if (active)
+            {
+                UpdateGhostGeometrySize();
+                UpdateGhostDefaultAheadOfCamera();
+                _lastActionToast = $"BUILD MODE: {BuildPieceIds[_selectedPieceIdx]} (LMB Place, R Rotate, Tab Cycle, B Exit)";
+            }
+            else
+            {
+                _lastActionToast = "Exited Build Mode";
+            }
+        }
+
+        private void CycleBuildPiece()
+        {
+            _selectedPieceIdx = (_selectedPieceIdx + 1) % BuildPieceIds.Length;
+            UpdateGhostGeometrySize();
+            _lastActionToast = $"Build Piece: {BuildPieceIds[_selectedPieceIdx]}";
+        }
+
+        private void ToggleCameraMode()
+        {
+            _followPlayerCamera = !_followPlayerCamera;
+            _lastActionToast = _followPlayerCamera ? "Camera: Follow Player" : "Camera: Tactical RTS";
+        }
+
+        private void SelectHotbarSlot(int slotIdx)
+        {
+            _crimsonUi.SelectHotbarSlot(slotIdx);
+            if (_cachedPlaytest?.Inventory?.Items == null || _simHost == null) return;
+
+            var items = _cachedPlaytest.Inventory.Items;
+            if (slotIdx < items.Count)
+            {
+                var item = items[slotIdx];
+                if (item.CanEquip)
+                {
+                    var args = new Dictionary<string, JsonElement>
+                    {
+                        ["instanceId"] = JsonSerializer.SerializeToElement(item.InstanceId)
+                    };
+                    DispatchPlaytest("inventory.equip", args);
+                }
+                else if (item.CanConsume)
+                {
+                    var args = new Dictionary<string, JsonElement>
+                    {
+                        ["itemId"] = JsonSerializer.SerializeToElement(item.ItemId)
+                    };
+                    DispatchPlaytest("needs.consume", args);
+                }
+            }
+        }
+
+        private void ExecuteSimplePlaytestAction(string action)
+        {
+            if (string.IsNullOrWhiteSpace(action)) return;
+            DispatchPlaytest(action, null);
+        }
+
+        private void DispatchPlaytest(string action, Dictionary<string, JsonElement> args)
+        {
+            if (_simHost == null)
+            {
+                _lastActionToast = $"SimHost unavailable for {action}";
+                return;
+            }
+
+            try
+            {
+                var req = new PlaytestActionRequest
+                {
+                    Action = action,
+                    Args = args ?? new Dictionary<string, JsonElement>()
+                };
+                var res = _simHost.ExecutePlaytestAction(req);
+                if (res?.State != null) _cachedPlaytest = res.State;
+                _lastActionToast = string.IsNullOrWhiteSpace(res?.Summary) ? action : res.Summary;
+            }
+            catch (Exception ex)
+            {
+                _lastActionToast = $"Action {action} failed: {ex.Message}";
+            }
+        }
+
+        private void BuildGhostPreview(Node3D parent)
+        {
+            _ghostValidMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.18f, 0.85f, 0.42f, 0.45f),
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+            _ghostInvalidMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.88f, 0.18f, 0.22f, 0.48f),
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+
+            _ghostBox = new BoxMesh { Size = BuildPieceSizes[_selectedPieceIdx] };
+            _ghostMesh = new MeshInstance3D
+            {
+                Name = "BuildGhostPreview",
+                Mesh = _ghostBox,
+                MaterialOverride = _ghostValidMat,
+                Visible = false
+            };
+            parent.AddChild(_ghostMesh);
+        }
+
+        private void UpdateGhostGeometrySize()
+        {
+            if (_ghostBox != null)
+                _ghostBox.Size = BuildPieceSizes[_selectedPieceIdx];
+        }
+
+        private void UpdateGhostDefaultAheadOfCamera()
+        {
+            var focus = _camera != null ? _camera.TargetXZ : Vector2.Zero;
+            var y = _scene?.Terrain != null ? _scene.Terrain.Sample(focus.X, focus.Y) : 0f;
+            _ghostWorldPos = new Vector3(focus.X, y, focus.Y);
+            _ghostValid = !_physicsNav.IsPlacementBlocked(_ghostWorldPos, BuildPieceSizes[_selectedPieceIdx] * 0.5f);
+            SyncGhostVisualTransform();
+        }
+
+        private void UpdateBuildGhostFromScreenPos(Vector2 screenPos)
+        {
+            var cam = _camera?.Camera;
+            if (cam == null) return;
+
+            var from = cam.ProjectRayOrigin(screenPos);
+            var to = from + cam.ProjectRayNormal(screenPos) * BuildRayLength;
+            if (!_physicsNav.TryRaycastWorld(from, to, out var hitPos, out _, out _))
+                return;
+
+            _ghostWorldPos = hitPos;
+            _ghostValid = !_physicsNav.IsPlacementBlocked(_ghostWorldPos, BuildPieceSizes[_selectedPieceIdx] * 0.5f);
+            SyncGhostVisualTransform();
+        }
+
+        private void SyncGhostVisualTransform()
+        {
+            if (_ghostMesh == null) return;
+            var size = BuildPieceSizes[_selectedPieceIdx];
+            var yawRad = Mathf.DegToRad(_buildYawDeg);
+            _ghostMesh.Transform = new Transform3D(
+                Basis.FromEuler(new Vector3(0f, yawRad, 0f)),
+                _ghostWorldPos + new Vector3(0f, size.Y * 0.5f, 0f));
+            _ghostMesh.MaterialOverride = _ghostValid ? _ghostValidMat : _ghostInvalidMat;
+        }
+
+        private void TryPlaceBarricadeAtGhost()
+        {
+            if (!_ghostValid)
+            {
+                _lastActionToast = "Placement blocked by structure or obstacle";
+                return;
+            }
+
+            var size = BuildPieceSizes[_selectedPieceIdx];
+            var pieceId = BuildPieceIds[_selectedPieceIdx];
+            _physicsNav.AddBarricadeObstacle(_ghostWorldPos, size, Mathf.DegToRad(_buildYawDeg));
+
+            var args = new Dictionary<string, JsonElement>
+            {
+                ["pieceId"] = JsonSerializer.SerializeToElement(pieceId),
+                ["tier"] = JsonSerializer.SerializeToElement(1),
+                ["x"] = JsonSerializer.SerializeToElement(_ghostWorldPos.X),
+                ["y"] = JsonSerializer.SerializeToElement(_ghostWorldPos.Y),
+                ["z"] = JsonSerializer.SerializeToElement(_ghostWorldPos.Z),
+                ["yawDeg"] = JsonSerializer.SerializeToElement(_buildYawDeg),
+                ["free"] = JsonSerializer.SerializeToElement(true)
+            };
+            DispatchPlaytest("build.place", args);
+        }
+
+        private void UpdateFollowCamera(GameSimFrame frame)
+        {
+            if (!_followPlayerCamera || _camera == null) return;
+
+            Vector2 targetXZ;
+            if (_actors?.PlayerRoot != null)
+            {
+                var p = _actors.PlayerRoot.GlobalPosition;
+                targetXZ = new Vector2(p.X, p.Z);
+            }
+            else if (frame?.Player != null)
+            {
+                targetXZ = new Vector2(frame.Player.X, frame.Player.Z);
+            }
+            else
+            {
+                return;
+            }
+
+            if ((targetXZ - _lastFollowXZ).LengthSquared() < 0.0025f) return;
+            _lastFollowXZ = targetXZ;
+            _camera.JumpTo(targetXZ, Mathf.Clamp(_camera.Distance, 14f, 38f));
+        }
+
+        private PlaytestStateSnapshot TryFetchPlaytestState()
+        {
+            if (_simHost == null) return null;
+            try
+            {
+                return _simHost.GetPlaytestState();
+            }
+            catch
+            {
+                return _cachedPlaytest;
+            }
+        }
+    }
+}

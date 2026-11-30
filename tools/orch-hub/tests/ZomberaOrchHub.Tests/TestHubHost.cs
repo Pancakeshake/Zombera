@@ -105,6 +105,7 @@ public sealed class TestHubHost : IAsyncDisposable
         ZomberaOrchHub.Web.Endpoints.HubEndpoints.Map(app);
         ZomberaOrchHub.Web.Endpoints.RemoteAgentEndpoints.Map(app);
         ZomberaOrchHub.Web.Endpoints.OrchApiEndpoints.Map(app);
+        ZomberaOrchHub.Web.Endpoints.GodotSpikeEndpoints.MapGodotSpikeEndpoints(app);
 
         await app.StartAsync();
         var client = app.GetTestClient();

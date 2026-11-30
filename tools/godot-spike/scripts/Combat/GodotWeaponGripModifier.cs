@@ -1,0 +1,255 @@
+// GodotWeaponGripModifier.cs — Godot 4.7 SkeletonModifier3D procedural finger-curl post-pass
+// implementing validated m1-round-51 Pistol trigger-finger & Polearm lead/rear shaft wraps,
+// plus flexible BoneAttachment3D weapon GLB mounting across UMA and Mixamo rigs.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Godot;
+
+namespace Zombera.GodotSpike
+{
+    public enum GripStyle { OneHandBlade = 0, TwoHandBlade = 1, Pistol = 2, Polearm = 3, Rifle = 4, Bow = 5 }
+
+    /// <summary>Godot 4.7 <see cref="SkeletonModifier3D"/> applying zero-alloc procedural finger curls.</summary>
+    public partial class GodotWeaponGripModifier : SkeletonModifier3D
+    {
+        private readonly struct FingerCurlSpec
+        {
+            public readonly string Uma, Mixamo;
+            public readonly Vector3 Axis;
+            public readonly float A1, A2, A3;
+
+            public FingerCurlSpec(string uma, string mixamo, Vector3 axis, float a1, float a2, float a3)
+            {
+                Uma = uma; Mixamo = mixamo; Axis = axis.Normalized(); A1 = a1; A2 = a2; A3 = a3;
+            }
+        }
+
+        private readonly struct ResolvedFingerBone
+        {
+            public readonly int BoneIdx;
+            public readonly Quaternion Delta;
+            public ResolvedFingerBone(int boneIdx, Quaternion delta) { BoneIdx = boneIdx; Delta = delta; }
+        }
+
+        // Exact m1-round-51 PISTOL_GRIP_SPEC: right index (-2.05, -0.82, 0.12 rad) inside open trigger guard.
+        private static readonly FingerCurlSpec[] PistolSpecs =
+        {
+            new("RightHandFinger01", "RightHandPinky", Vector3.Right, 0.84f, 0.84f, 1.08f),
+            new("RightHandFinger02", "RightHandRing", Vector3.Right, 0.12f, 0.08f, 0.06f),
+            new("RightHandFinger03", "RightHandMiddle", Vector3.Right, 0.14f, 0.08f, 0.06f),
+            new("RightHandFinger04", "RightHandIndex", Vector3.Right, -2.05f, -0.82f, 0.12f),
+            new("RightHandFinger05", "RightHandThumb", Vector3.Left, 0.48f, 0.56f, 0.42f)
+        };
+
+        // Exact m1-round-51 POLE_REAR_CURL_SPEC (right) + POLE_LEAD_CURL_SPEC (left) 2.4 cm shaft wraps.
+        private static readonly FingerCurlSpec[] PolearmSpecs =
+        {
+            new("RightHandFinger01", "RightHandPinky", Vector3.Right, 0.48f, 1.14f, 1.14f),
+            new("RightHandFinger02", "RightHandRing", Vector3.Right, 0.28f, 0.72f, 0.72f),
+            new("RightHandFinger03", "RightHandMiddle", Vector3.Right, 0.16f, 0.55f, 0.55f),
+            new("RightHandFinger04", "RightHandIndex", Vector3.Right, 0.32f, 0.55f, 0.48f),
+            new("RightHandFinger05", "RightHandThumb", Vector3.Left, 0.48f, 0.62f, 0.48f),
+            new("LeftHandFinger01", "LeftHandPinky", Vector3.Right, 0.50f, 1.22f, 1.22f),
+            new("LeftHandFinger02", "LeftHandRing", Vector3.Right, 0.16f, 0.22f, 0.22f),
+            new("LeftHandFinger03", "LeftHandMiddle", Vector3.Right, 0.14f, 0.34f, 0.34f),
+            new("LeftHandFinger04", "LeftHandIndex", Vector3.Right, 0.54f, 1.28f, 1.20f),
+            new("LeftHandFinger05", "LeftHandThumb", Vector3.Left, 0.46f, 0.56f, 0.46f)
+        };
+
+        // Exact m1-round-51 RIFLE_FIRE_SPEC (right) + SUPPORT_CRADLE_SPEC (left).
+        private static readonly FingerCurlSpec[] RifleSpecs =
+        {
+            new("RightHandFinger01", "RightHandPinky", new Vector3(0.35f, 0f, 0.94f), 0.55f, 0.75f, 0.60f),
+            new("RightHandFinger02", "RightHandRing", new Vector3(0.35f, 0f, 0.94f), 0.58f, 0.78f, 0.62f),
+            new("RightHandFinger03", "RightHandMiddle", new Vector3(0.35f, 0f, 0.94f), 0.62f, 0.82f, 0.65f),
+            new("RightHandFinger04", "RightHandIndex", new Vector3(0.35f, 0f, 0.94f), 0.72f, 0.88f, 0.70f),
+            new("RightHandFinger05", "RightHandThumb", Vector3.Left, 0.42f, 0.52f, 0.45f),
+            new("LeftHandFinger01", "LeftHandPinky", Vector3.Right, -0.26f, -0.36f, -0.28f),
+            new("LeftHandFinger02", "LeftHandRing", Vector3.Right, -0.30f, -0.40f, -0.30f),
+            new("LeftHandFinger03", "LeftHandMiddle", Vector3.Right, -0.34f, -0.44f, -0.34f),
+            new("LeftHandFinger04", "LeftHandIndex", Vector3.Right, -0.30f, -0.40f, -0.30f),
+            new("LeftHandFinger05", "LeftHandThumb", Vector3.Left, 0.52f, 0.38f, 0.28f)
+        };
+
+        private static readonly FingerCurlSpec[] OneHandBladeSpecs =
+        {
+            new("RightHandFinger01", "RightHandPinky", Vector3.Right, 0.78f, 1.05f, 0.92f),
+            new("RightHandFinger02", "RightHandRing", Vector3.Right, 0.80f, 1.08f, 0.94f),
+            new("RightHandFinger03", "RightHandMiddle", Vector3.Right, 0.82f, 1.10f, 0.95f),
+            new("RightHandFinger04", "RightHandIndex", Vector3.Right, 0.74f, 1.02f, 0.88f),
+            new("RightHandFinger05", "RightHandThumb", Vector3.Left, 0.46f, 0.54f, 0.40f)
+        };
+
+        private static readonly FingerCurlSpec[] TwoHandBladeSpecs =
+        {
+            new("RightHandFinger01", "RightHandPinky", Vector3.Right, 0.78f, 1.05f, 0.92f),
+            new("RightHandFinger02", "RightHandRing", Vector3.Right, 0.80f, 1.08f, 0.94f),
+            new("RightHandFinger03", "RightHandMiddle", Vector3.Right, 0.82f, 1.10f, 0.95f),
+            new("RightHandFinger04", "RightHandIndex", Vector3.Right, 0.74f, 1.02f, 0.88f),
+            new("RightHandFinger05", "RightHandThumb", Vector3.Left, 0.46f, 0.54f, 0.40f),
+            new("LeftHandFinger01", "LeftHandPinky", Vector3.Right, 0.76f, 1.04f, 0.90f),
+            new("LeftHandFinger02", "LeftHandRing", Vector3.Right, 0.78f, 1.06f, 0.92f),
+            new("LeftHandFinger03", "LeftHandMiddle", Vector3.Right, 0.80f, 1.08f, 0.94f),
+            new("LeftHandFinger04", "LeftHandIndex", Vector3.Right, 0.74f, 1.02f, 0.88f),
+            new("LeftHandFinger05", "LeftHandThumb", Vector3.Left, 0.44f, 0.52f, 0.40f)
+        };
+
+        private static readonly FingerCurlSpec[] BowSpecs =
+        {
+            new("LeftHandFinger01", "LeftHandPinky", Vector3.Right, 0.72f, 0.96f, 0.82f),
+            new("LeftHandFinger02", "LeftHandRing", Vector3.Right, 0.74f, 0.98f, 0.84f),
+            new("LeftHandFinger03", "LeftHandMiddle", Vector3.Right, 0.76f, 1.00f, 0.86f),
+            new("LeftHandFinger04", "LeftHandIndex", Vector3.Right, 0.68f, 0.92f, 0.78f),
+            new("LeftHandFinger05", "LeftHandThumb", Vector3.Left, 0.40f, 0.48f, 0.36f),
+            new("RightHandFinger02", "RightHandRing", Vector3.Right, 0.55f, 0.95f, 0.85f),
+            new("RightHandFinger03", "RightHandMiddle", Vector3.Right, 0.58f, 0.98f, 0.88f),
+            new("RightHandFinger04", "RightHandIndex", Vector3.Right, 0.52f, 0.92f, 0.82f)
+        };
+
+        private static readonly string[] RightHandBoneAliases =
+            { "RightHand", "mixamorig:RightHand", "mixamorig_RightHand", "Hand_R", "hand_r", "Bip01_R_Hand" };
+
+        private GripStyle _style = GripStyle.OneHandBlade;
+        private ResolvedFingerBone[] _resolvedBones = Array.Empty<ResolvedFingerBone>();
+        private bool _cacheDirty = true;
+
+        public GripStyle Style
+        {
+            get => _style;
+            set { if (_style == value) return; _style = value; _cacheDirty = true; }
+        }
+
+        public override void _SkeletonChanged(Skeleton3D oldSkeleton, Skeleton3D newSkeleton) => _cacheDirty = true;
+
+        public override void _ProcessModificationWithDelta(double delta)
+        {
+            var skel = GetSkeleton();
+            if (skel == null) return;
+            if (_cacheDirty) RebuildBoneCache(skel);
+
+            var w = Mathf.Clamp(Influence, 0f, 1f);
+            if (w <= 0.001f || _resolvedBones.Length == 0) return;
+
+            for (var i = 0; i < _resolvedBones.Length; i++)
+            {
+                var entry = _resolvedBones[i];
+                var cur = skel.GetBonePoseRotation(entry.BoneIdx);
+                var qDelta = w >= 0.999f ? entry.Delta : Quaternion.Identity.Slerp(entry.Delta, w);
+                skel.SetBonePoseRotation(entry.BoneIdx, (cur * qDelta).Normalized());
+            }
+        }
+
+        public static BoneAttachment3D AttachWeaponToSkeleton(
+            Skeleton3D skel, string weaponGlbPath, GripStyle style, Vector3? gripOffset = null, Vector3? gripDir = null)
+        {
+            if (skel == null) return null;
+            var handIdx = FindRightHandBone(skel);
+            if (handIdx < 0) return null;
+
+            var attach = FindOrCreateAttachment(skel, handIdx);
+            ClearChildren(attach);
+            var holder = new Node3D { Name = "WeaponGripHolder", Position = gripOffset ?? new Vector3(0.0034f, 0.047f, 0.0017f) };
+            if (gripDir.HasValue && gripDir.Value.LengthSquared() > 0.01f) holder.Basis = BasisFromUpAxis(gripDir.Value.Normalized());
+            holder.AddChild(LoadWeaponGlbOrFallback(weaponGlbPath, style));
+            attach.AddChild(holder);
+
+            var mod = FindOrCreateModifier(skel);
+            mod.Style = style;
+            mod.Influence = 1f;
+            mod.Active = true;
+            return attach;
+        }
+
+        public static int FindRightHandBone(Skeleton3D skel)
+        {
+            for (var i = 0; i < RightHandBoneAliases.Length; i++)
+            {
+                var idx = skel.FindBone(RightHandBoneAliases[i]);
+                if (idx >= 0) return idx;
+            }
+            for (var i = 0; i < skel.GetBoneCount(); i++)
+            {
+                var name = skel.GetBoneName(i);
+                if (name.Contains("RightHand", StringComparison.OrdinalIgnoreCase) && !name.Contains("Finger", StringComparison.OrdinalIgnoreCase)) return i;
+            }
+            return -1;
+        }
+
+        private void RebuildBoneCache(Skeleton3D skel)
+        {
+            _cacheDirty = false;
+            var specs = SelectSpecs(_style);
+            var list = new List<ResolvedFingerBone>(specs.Length * 3);
+            for (var i = 0; i < specs.Length; i++)
+            {
+                var s = specs[i];
+                TryAddFingerJoint(skel, list, s.Uma, s.Mixamo, 1, s.Axis, s.A1);
+                TryAddFingerJoint(skel, list, s.Uma, s.Mixamo, 2, s.Axis, s.A2);
+                TryAddFingerJoint(skel, list, s.Uma, s.Mixamo, 3, s.Axis, s.A3);
+            }
+            _resolvedBones = list.ToArray();
+        }
+
+        private static void TryAddFingerJoint(Skeleton3D skel, List<ResolvedFingerBone> list, string uma, string mixamo, int j, Vector3 axis, float rad)
+        {
+            var idx = skel.FindBone($"{uma}_0{j}");
+            if (idx < 0) idx = skel.FindBone($"{mixamo}{j}");
+            if (idx < 0) idx = skel.FindBone($"mixamorig:{mixamo}{j}");
+            if (idx >= 0) list.Add(new ResolvedFingerBone(idx, new Quaternion(axis, rad)));
+        }
+
+        private static FingerCurlSpec[] SelectSpecs(GripStyle style) => style switch
+        {
+            GripStyle.Pistol => PistolSpecs, GripStyle.Polearm => PolearmSpecs, GripStyle.Rifle => RifleSpecs,
+            GripStyle.TwoHandBlade => TwoHandBladeSpecs, GripStyle.Bow => BowSpecs, _ => OneHandBladeSpecs
+        };
+
+        private static BoneAttachment3D FindOrCreateAttachment(Skeleton3D skel, int handIdx)
+        {
+            const string name = "ZomberaRightHandWeapon";
+            if (skel.GetNodeOrNull<BoneAttachment3D>(name) is { } existing) { existing.BoneIdx = handIdx; return existing; }
+            var created = new BoneAttachment3D { Name = name, BoneIdx = handIdx };
+            skel.AddChild(created);
+            return created;
+        }
+
+        private static GodotWeaponGripModifier FindOrCreateModifier(Skeleton3D skel)
+        {
+            const string name = "ZomberaWeaponGripModifier";
+            if (skel.GetNodeOrNull<GodotWeaponGripModifier>(name) is { } existing) return existing;
+            var created = new GodotWeaponGripModifier { Name = name, Active = true, Influence = 1f };
+            skel.AddChild(created);
+            return created;
+        }
+
+        private static Node3D LoadWeaponGlbOrFallback(string path, GripStyle style)
+        {
+            if (!string.IsNullOrEmpty(path) && File.Exists(path))
+            {
+                var doc = new GltfDocument();
+                var state = new GltfState();
+                if (doc.AppendFromFile(path, state) == Error.Ok && doc.GenerateScene(state) is Node3D loaded) return loaded;
+            }
+            var len = style == GripStyle.Polearm ? 1.55f : (style == GripStyle.Pistol ? 0.26f : 0.90f);
+            return new MeshInstance3D
+            {
+                Name = "FallbackWeaponMesh", Mesh = new BoxMesh { Size = new Vector3(0.04f, len, 0.05f) },
+                Position = new Vector3(0f, len * 0.5f, 0f),
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.76f, 0.78f, 0.82f), Metallic = 0.75f, Roughness = 0.28f }
+            };
+        }
+
+        private static Basis BasisFromUpAxis(Vector3 up)
+        {
+            var right = (Mathf.Abs(up.Y) < 0.95f ? Vector3.Up : Vector3.Right).Cross(up).Normalized();
+            return new Basis(right, up, up.Cross(right).Normalized());
+        }
+
+        private static void ClearChildren(Node node)
+        {
+            for (var i = node.GetChildCount() - 1; i >= 0; i--) { var ch = node.GetChild(i); node.RemoveChild(ch); ch.QueueFree(); }
+        }
+    }
+}

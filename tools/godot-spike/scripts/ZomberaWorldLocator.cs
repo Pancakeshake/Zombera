@@ -108,7 +108,8 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < 6 && dir != null; i++, dir = dir.Parent)
             {
                 if (Directory.Exists(Path.Combine(dir.FullName, "Assets")) &&
-                    Directory.Exists(Path.Combine(dir.FullName, "tools")))
+                    Directory.Exists(Path.Combine(dir.FullName, "tools")) &&
+                    Directory.Exists(Path.Combine(dir.FullName, "artifacts", "orch", "gamesim-assets")))
                 {
                     return dir.FullName;
                 }

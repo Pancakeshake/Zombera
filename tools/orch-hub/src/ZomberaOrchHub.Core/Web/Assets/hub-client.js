@@ -28,7 +28,12 @@
     ".hub-pres-actions button{flex:1;padding:6px 9px;border-radius:7px;border:1px solid #2a3040;background:#1a1f2e;color:#eef1f8;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}",
     ".hub-pres-actions button:hover{border-color:#a78bfa}",
     ".hub-toast-host{position:fixed;right:16px;bottom:16px;z-index:130;display:flex;flex-direction:column;gap:8px;pointer-events:none}",
-    ".hub-toast{pointer-events:auto;max-width:340px;padding:9px 13px;border-radius:10px;background:#171b26;color:#eef1f8;border:1px solid rgba(167,139,250,.55);box-shadow:0 12px 32px rgba(0,0,0,.55);font-size:12px;line-height:1.4}"
+    ".hub-toast{pointer-events:auto;max-width:340px;padding:9px 13px;border-radius:10px;background:#171b26;color:#eef1f8;border:1px solid rgba(167,139,250,.55);box-shadow:0 12px 32px rgba(0,0,0,.55);font-size:12px;line-height:1.4}",
+    ".hub-godot-btn{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;margin-right:6px;border-radius:999px;border:1px solid rgba(217,43,58,.5);background:rgba(217,43,58,.14);color:#f7f5ee;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap}",
+    ".hub-godot-btn:hover{border-color:#f14d54;background:rgba(217,43,58,.28)}",
+    ".hub-godot-btn.is-live{border-color:rgba(57,168,105,.55);background:rgba(57,168,105,.14);color:#6ce09c}",
+    ".hub-godot-dot{width:7px;height:7px;border-radius:50%;background:#d92b3a}",
+    ".hub-godot-btn.is-live .hub-godot-dot{background:#39a869;box-shadow:0 0 8px #39a869}"
   ].join("");
   var st = document.createElement("style");
   st.textContent = css;
@@ -107,12 +112,61 @@
     }
   });
 
+  /* Godot 4 desktop launcher button + live FPS/running pill */
+  var godotBtn = el("button", "hub-godot-btn");
+  godotBtn.type = "button";
+  godotBtn.title = "Launch Godot 4.7.2 desktop client (bridge :8794)";
+  godotBtn.appendChild(el("span", "hub-godot-dot"));
+  var godotLbl = el("span", "", "Launch Godot 4");
+  godotBtn.appendChild(godotLbl);
+
+  function renderGodotStatus(d){
+    var live = Boolean(d && d.running);
+    godotBtn.classList.toggle("is-live", live);
+    if (live) {
+      var st = d.state || {};
+      var fps = typeof st.fps === "number" ? (st.fps.toFixed(1) + " FPS") : "LIVE";
+      godotLbl.textContent = "Godot 4 \u00b7 " + fps;
+      godotBtn.title = "Godot 4 running on :8794" + (st.clock ? (" \u00b7 Day " + (st.day || 1) + " " + st.clock) : "") + (st.drawCalls ? (" \u00b7 " + st.drawCalls + " DC") : "");
+    } else {
+      godotLbl.textContent = "Launch Godot 4";
+      godotBtn.title = d && d.launcherAvailable === false ? "Run-GodotSpike.cmd not found" : "Launch Godot 4.7.2 desktop client (:8794)";
+    }
+  }
+
+  function pollGodotStatus(){
+    if (document.visibilityState === "hidden") { return; }
+    fetch("/api/godot/status", { cache: "no-store" })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){ if (j && j.ok) { renderGodotStatus(j); } })
+      .catch(function(){ });
+  }
+
+  godotBtn.addEventListener("click", function(){
+    godotBtn.disabled = true;
+    fetch("/api/godot/launch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Orch-Token": ctrl.token }
+    }).then(function(r){ return r.json(); })
+      .then(function(j){
+        if (j && j.alreadyRunning) { showToast("Godot 4 is already running (:8794)"); }
+        else if (j && j.launched) { showToast("Launching Godot 4 desktop client..."); }
+        else { showToast((j && j.error) ? ("Godot 4: " + j.error) : "Could not launch Godot 4"); }
+        window.setTimeout(pollGodotStatus, 1500);
+      })
+      .catch(function(){ showToast("Failed to reach /api/godot/launch"); })
+      .finally(function(){ godotBtn.disabled = false; });
+  });
+
   function mountPill(){
     var host = document.querySelector(".top-right") || document.querySelector(".nav-right") || document.querySelector(".top-head");
-    if (host && !wrap.parentNode) { host.insertBefore(wrap, host.firstChild); }
+    if (host && !godotBtn.parentNode) { host.insertBefore(godotBtn, host.firstChild); }
+    if (host && !wrap.parentNode) { host.insertBefore(wrap, godotBtn.nextSibling); }
   }
   mountPill();
   window.setTimeout(mountPill, 300);
+  pollGodotStatus();
+  window.setInterval(pollGodotStatus, 5000);
 
   function renderPresence(users){
     var arr = Array.isArray(users) ? users : [];
