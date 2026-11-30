@@ -179,6 +179,92 @@ namespace Zombera.GodotSpike
             };
         }
 
+        private PlaytestActionResult ExecuteRtsMoveOrder(Dictionary<string, JsonElement> args)
+        {
+            var anchor = ResolveActionAnchorXZ();
+            var tx = ReadFloatArg(args, "x", anchor.X + 8.5f);
+            var tz = ReadFloatArg(args, "z", anchor.Y + 6.0f);
+            var ty = SampleWalkableGroundY(tx, tz);
+            var order = ReadStrArg(args, "order", "MoveTo");
+            var squadIdx = ReadIntArg(args, "squadIdx", _rtsOverlay.SelectedSquadIndex);
+
+            var frame = _rtsOverlay.IssueMoveOrder(new Godot.Vector3(tx, ty, tz), order, squadIdx, _simHost, _audio);
+            var squadCount = frame?.Squad?.Count ?? 0;
+            var leadOrder = squadCount > 0 ? frame.Squad[0].Order : "";
+            var ok = _rtsOverlay.MarkerActive && squadCount > 0
+                && string.Equals(leadOrder, order, StringComparison.OrdinalIgnoreCase);
+
+            return new PlaytestActionResult
+            {
+                Ok = ok,
+                Action = "rts_move_order",
+                Summary = ok
+                    ? $"RTS {leadOrder} Squad [{squadIdx + 1}] -> ({tx:F1}, {tz:F1}) [marker active]"
+                    : $"RTS move order failed: marker={_rtsOverlay.MarkerActive} order='{leadOrder}' squad={squadCount}",
+                Detail = new
+                {
+                    targetX = MathF.Round(tx, 2),
+                    targetY = MathF.Round(ty, 2),
+                    targetZ = MathF.Round(tz, 2),
+                    order = leadOrder,
+                    squadIdx,
+                    squadCount,
+                    markerActive = _rtsOverlay.MarkerActive
+                },
+                State = _simHost.GetPlaytestState()
+            };
+        }
+
+        private PlaytestActionResult ExecuteApplyCreatorProfile(Dictionary<string, JsonElement> args)
+        {
+            var current = GodotCharacterCreatorBridge.CaptureActiveProfile(_actors, _bootFlow?.WorldConfig);
+            var reqProfile = new CharacterAppearanceProfile
+            {
+                Name = ReadStrArg(args, "name", current.Name),
+                Gender = ReadStrArg(args, "gender", current.Gender),
+                OutfitPreset = ReadStrArg(args, "outfit", ReadStrArg(args, "outfitPreset", current.OutfitPreset)),
+                JacketIdx = ReadIntArg(args, "jacketIdx", current.JacketIdx),
+                PantsIdx = ReadIntArg(args, "pantsIdx", current.PantsIdx),
+                SkinTintIdx = ReadIntArg(args, "skinTintIdx", current.SkinTintIdx),
+                HairTintIdx = ReadIntArg(args, "hairTintIdx", current.HairTintIdx),
+                SkinTintHex = ReadStrArg(args, "skinTint", ReadStrArg(args, "skinTintHex", current.SkinTintHex)),
+                HairTintHex = ReadStrArg(args, "hairTint", ReadStrArg(args, "hairTintHex", current.HairTintHex)),
+                ClothingTintHex = ReadStrArg(args, "clothingTint", ReadStrArg(args, "clothingTintHex", current.ClothingTintHex)),
+                BodyDna = current.BodyDna
+            };
+
+            var applied = GodotCharacterCreatorBridge.ApplyToLiveRig(
+                reqProfile, _actors, _bootFlow?.WorldConfig, _crimsonUi);
+            var realActors = _actors as GodotRealActorSystem;
+            var rigIsFemale = realActors != null && realActors.PlayerIsFemale;
+            var attachedGarments = realActors?.AttachedPlayerGarmentCount ?? 0;
+            var wantFemale = string.Equals(applied.Gender, "Female", StringComparison.OrdinalIgnoreCase);
+            var genderOk = realActors == null || !realActors.PlayerGlbLoaded || rigIsFemale == wantFemale;
+            var ok = !string.IsNullOrWhiteSpace(applied.Name) && genderOk;
+
+            return new PlaytestActionResult
+            {
+                Ok = ok,
+                Action = "apply_creator_profile",
+                Summary = ok
+                    ? $"Applied Creator Rig: {applied.Name} ({applied.Gender}, {applied.OutfitPreset}, {applied.ClothingTintHex}, {attachedGarments} garments)"
+                    : $"Creator profile mismatch: wantFemale={wantFemale} rigIsFemale={rigIsFemale}",
+                Detail = new
+                {
+                    name = applied.Name,
+                    gender = applied.Gender,
+                    rigIsFemale,
+                    outfitPreset = applied.OutfitPreset,
+                    skinTintHex = applied.SkinTintHex,
+                    hairTintHex = applied.HairTintHex,
+                    clothingTintHex = applied.ClothingTintHex,
+                    attachedGarments,
+                    playerGlbLoaded = realActors?.PlayerGlbLoaded ?? false
+                },
+                State = _simHost.GetPlaytestState()
+            };
+        }
+
         private static int CountInventoryItem(List<PlaytestInventoryItemDto> items, string itemId)
         {
             var total = 0;

@@ -23,6 +23,7 @@ namespace Zombera.GodotSpike
         public string HealthState { get; set; } = "Healthy";
         public int ActiveLitFires { get; set; }
         public int NearbyLootCount { get; set; } = -1;
+        public CharacterAppearanceProfile Appearance { get; set; }
     }
 
     public sealed class SavedPieceEntry

@@ -40,6 +40,8 @@ namespace Zombera.GodotSpike
                 "trade_buy_sell" => ExecuteTradeBuySell(args),
                 "wanted_escalate_clear" => ExecuteWantedEscalateClear(args),
                 "squad_order_formation" => ExecuteSquadOrderFormation(args),
+                "rts_move_order" => ExecuteRtsMoveOrder(args),
+                "apply_creator_profile" => ExecuteApplyCreatorProfile(args),
                 "save_and_reload" => ExecuteSaveAndReload(args),
                 _ => ExecuteRawTier1(rawAction, args)
             };
@@ -181,7 +183,8 @@ namespace Zombera.GodotSpike
         private PlaytestActionResult ExecuteSaveAndReload(Dictionary<string, JsonElement> args)
         {
             var slot = ReadStrArg(args, "slot", "save_g6_roundtrip");
-            return GodotPlaytestPersistence.ExecuteSaveAndReloadRoundTrip(_simHost, _crimsonUi, _camera, slot);
+            return GodotPlaytestPersistence.ExecuteSaveAndReloadRoundTrip(
+                _simHost, _crimsonUi, _camera, slot, _actors, _bootFlow?.WorldConfig);
         }
 
         private void TriggerAudioForAction(string action, PlaytestActionResult res)

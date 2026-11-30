@@ -86,6 +86,9 @@ namespace Zombera.GodotSpike
                 return;
             }
 
+            var realActors = _host?.Subsystems?.ActorSystem as GodotRealActorSystem;
+            var profile = realActors?.ActiveAppearanceProfile;
+            var rts = ctrl.RtsOverlay;
             var dto = new
             {
                 ok = true,
@@ -97,7 +100,13 @@ namespace Zombera.GodotSpike
                 litFires = wr.RenderedLitFireCount,
                 containerOpen = wr.IsLootContainerOpen,
                 containerLootCount = wr.RenderedContainerLootCount,
-                surfaceSamplerTriangles = wr.SurfaceSamplerTriangles
+                surfaceSamplerTriangles = wr.SurfaceSamplerTriangles,
+                rtsMarkerActive = rts?.MarkerActive ?? false,
+                rtsTargetX = rts != null ? Math.Round(rts.ActiveTargetXZ.X, 2) : 0.0,
+                rtsTargetZ = rts != null ? Math.Round(rts.ActiveTargetXZ.Y, 2) : 0.0,
+                activeProfileName = profile?.Name ?? "",
+                activeProfileGender = profile?.Gender ?? "",
+                attachedPlayerGarments = realActors?.AttachedPlayerGarmentCount ?? 0
             };
             req.CompleteJson(200, JsonSerializer.Serialize(dto, PlaytestJsonOpts));
         }
@@ -113,7 +122,7 @@ namespace Zombera.GodotSpike
             PlaytestActionRequest actionReq;
             try
             {
-                actionReq = JsonSerializer.Deserialize<PlaytestActionRequest>(req.Body, PlaytestJsonOpts);
+                actionReq = ParsePlaytestActionPayload(req.Body);
             }
             catch (JsonException ex)
             {
@@ -132,6 +141,25 @@ namespace Zombera.GodotSpike
                 ? ctrl.ExecuteBridgePlaytestAction(actionReq)
                 : simHost.ExecutePlaytestAction(actionReq);
             req.CompleteJson(result.Ok ? 200 : 400, JsonSerializer.Serialize(result, PlaytestJsonOpts));
+        }
+
+        private static PlaytestActionRequest ParsePlaytestActionPayload(string body)
+        {
+            var actionReq = JsonSerializer.Deserialize<PlaytestActionRequest>(body, PlaytestJsonOpts);
+            if (actionReq == null) return null;
+            actionReq.Args ??= new System.Collections.Generic.Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return actionReq;
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, "action", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(prop.Name, "args", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!actionReq.Args.ContainsKey(prop.Name))
+                    actionReq.Args[prop.Name] = prop.Value.Clone();
+            }
+            return actionReq;
         }
 
         private static void HandlePlaytestProbe(PendingRequest req, GameSimWorldHost simHost)

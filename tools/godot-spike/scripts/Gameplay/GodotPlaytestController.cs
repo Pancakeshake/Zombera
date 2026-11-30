@@ -27,6 +27,7 @@ namespace Zombera.GodotSpike
         private readonly GodotCrimsonUiController _crimsonUi = new();
         private readonly GodotBootFlowController _bootFlow = new();
         private readonly GodotAudioBridge _audio = new();
+        private readonly GodotRtsCommandOverlay _rtsOverlay = new();
 
         private LoadedWorldSimScene _scene;
         private GameSimWorldHost _simHost;
@@ -53,6 +54,7 @@ namespace Zombera.GodotSpike
         public GodotPlaytestWorldRenderer WorldRenderer => _worldRenderer;
         public GodotCrimsonUiController CrimsonUi => _crimsonUi;
         public GodotAudioBridge AudioBridge => _audio;
+        public GodotRtsCommandOverlay RtsOverlay => _rtsOverlay;
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
 
@@ -73,6 +75,7 @@ namespace Zombera.GodotSpike
             _worldRenderer.SetAnchorXZ(initialXZ);
             BuildGhostPreview(parent);
             _audio.Initialize(parent);
+            _rtsOverlay.Initialize(parent);
             _crimsonUi.Initialize(parent);
             _bootFlow.Initialize(parent, _crimsonUi, _audio);
             WireUiEvents();
@@ -132,6 +135,12 @@ namespace Zombera.GodotSpike
 
             if (!_buildModeActive)
             {
+                if (_crimsonUi.ActivePanelIndex < 0 && _rtsOverlay.TryHandleRightClick(ev, _camera, _physicsNav, SampleWalkableGroundY, out var hitPos))
+                {
+                    _rtsOverlay.IssueMoveOrder(hitPos, "MoveTo", _rtsOverlay.SelectedSquadIndex, _simHost, _audio);
+                    _lastActionToast = $"RTS Move Squad [{_rtsOverlay.SelectedSquadIndex + 1}] -> ({hitPos.X:F0}, {hitPos.Z:F0})";
+                    return;
+                }
                 if (ev is InputEventMouseButton lmb && lmb.Pressed && lmb.ButtonIndex == MouseButton.Left && _crimsonUi.ActivePanelIndex < 0)
                     ExecuteSimplePlaytestAction(_cachedPlaytest?.Combat?.IsMelee == false ? "combat.fire" : "combat.melee");
                 return;
@@ -159,6 +168,7 @@ namespace Zombera.GodotSpike
             if (_buildModeActive) SyncGhostVisualTransform();
             SyncWorldRendererAnchor(frame);
             _worldRenderer.Update(dt);
+            _rtsOverlay.Update(dt);
 
             _playtestAccum += dt;
             if (_playtestAccum >= PlaytestPollIntervalSec)
@@ -189,7 +199,14 @@ namespace Zombera.GodotSpike
         private void HandleKeyPress(Key code)
         {
             if (code >= Key.F1 && code <= Key.F8) { _crimsonUi.TogglePanel((int)(code - Key.F1)); return; }
-            if (code >= Key.Key1 && code <= Key.Key5) { SelectHotbarSlot((int)(code - Key.Key1)); return; }
+            if (code >= Key.Key1 && code <= Key.Key4)
+            {
+                var idx = (int)(code - Key.Key1);
+                _lastActionToast = _rtsOverlay.SelectSquadMember(idx, _crimsonUi, _audio);
+                SelectHotbarSlot(idx);
+                return;
+            }
+            if (code == Key.Key5) { SelectHotbarSlot(4); return; }
 
             switch (code)
             {
@@ -199,7 +216,13 @@ namespace Zombera.GodotSpike
                     else ExecuteSimplePlaytestAction("combat.reload");
                     break;
                 case Key.Tab: if (_buildModeActive) CycleBuildPiece(); break;
-                case Key.Space: ExecuteSimplePlaytestAction("combat.melee"); break;
+                case Key.Space:
+                {
+                    var paused = _crimsonUi.ToggleTacticalPause();
+                    _audio.PlayCue("ui_click");
+                    _lastActionToast = paused ? "Tactical Pause (||)" : "Tactical Resume (1x)";
+                    break;
+                }
                 case Key.F: ExecuteSimplePlaytestAction("inventory.loot"); break;
                 case Key.Q: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.block"); break;
                 case Key.G: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.dodge"); break;

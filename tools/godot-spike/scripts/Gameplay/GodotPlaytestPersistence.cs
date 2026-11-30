@@ -48,7 +48,9 @@ namespace Zombera.GodotSpike
             GameSimWorldHost simHost,
             GodotCrimsonUiController crimsonUi,
             ZomberaCameraController camera,
-            string slotName)
+            string slotName,
+            IGodotActorSystem actors = null,
+            GodotNewWorldConfig worldConfig = null)
         {
             if (simHost == null)
                 return new PlaytestActionResult { Ok = false, Action = "save_and_reload", Summary = "SimHost unavailable" };
@@ -57,9 +59,10 @@ namespace Zombera.GodotSpike
             var beforeTactical = crimsonUi?.CaptureTacticalState() ?? new GodotTacticalSaveState();
             var camXZ = camera != null ? camera.TargetXZ : Vector2.Zero;
             var saved = CaptureRecord(beforeState, beforeTactical, camXZ);
+            saved.Appearance = GodotCharacterCreatorBridge.CaptureActiveProfile(actors, worldConfig);
 
             var path = WriteSaveSlot(saved, slotName);
-            MutateLiveStateForRoundTrip(simHost, crimsonUi, saved);
+            MutateLiveStateForRoundTrip(simHost, crimsonUi, saved, actors, worldConfig);
             var mutatedState = simHost.GetPlaytestState();
             var mutatedTactical = crimsonUi?.CaptureTacticalState() ?? new GodotTacticalSaveState();
 
@@ -67,11 +70,12 @@ namespace Zombera.GodotSpike
             if (loaded == null)
                 return new PlaytestActionResult { Ok = false, Action = "save_and_reload", Summary = $"Failed to deserialize save slot '{path}'" };
 
-            RestoreFromRecord(simHost, crimsonUi, camera, loaded);
+            RestoreFromRecord(simHost, crimsonUi, camera, loaded, actors, worldConfig);
             var restoredState = simHost.GetPlaytestState();
             var restoredTactical = crimsonUi?.CaptureTacticalState() ?? new GodotTacticalSaveState();
+            var restoredAppearance = GodotCharacterCreatorBridge.CaptureActiveProfile(actors, worldConfig);
 
-            return VerifyRestoration(saved, mutatedState, mutatedTactical, restoredState, restoredTactical, path);
+            return VerifyRestoration(saved, mutatedState, mutatedTactical, restoredState, restoredTactical, restoredAppearance, path);
         }
 
         private static string WriteSaveSlot(GodotSurvivalSaveRecord rec, string slotName)
@@ -91,7 +95,8 @@ namespace Zombera.GodotSpike
         }
 
         private static void MutateLiveStateForRoundTrip(
-            GameSimWorldHost simHost, GodotCrimsonUiController crimsonUi, GodotSurvivalSaveRecord saved)
+            GameSimWorldHost simHost, GodotCrimsonUiController crimsonUi, GodotSurvivalSaveRecord saved,
+            IGodotActorSystem actors, GodotNewWorldConfig worldConfig)
         {
             var live = simHost.GetPlaytestState();
             var pieces = live?.Base?.PlacedPieces;
@@ -117,11 +122,24 @@ namespace Zombera.GodotSpike
                     mutatedTac.JobPriorities[0] = (mutatedTac.JobPriorities[0] % 4) + 1;
                 crimsonUi.ApplyTacticalState(mutatedTac);
             }
+
+            if (actors != null && saved.Appearance != null)
+            {
+                var tempProfile = new CharacterAppearanceProfile
+                {
+                    Name = "TempMutated",
+                    Gender = string.Equals(saved.Appearance.Gender, "Female", StringComparison.OrdinalIgnoreCase) ? "Male" : "Female",
+                    OutfitPreset = "Biker Leather",
+                    ClothingTintHex = "#524233"
+                };
+                GodotCharacterCreatorBridge.ApplyToLiveRig(tempProfile, actors, worldConfig, crimsonUi);
+            }
         }
 
         private static void RestoreFromRecord(
             GameSimWorldHost simHost, GodotCrimsonUiController crimsonUi,
-            ZomberaCameraController camera, GodotSurvivalSaveRecord rec)
+            ZomberaCameraController camera, GodotSurvivalSaveRecord rec,
+            IGodotActorSystem actors, GodotNewWorldConfig worldConfig)
         {
             RestoreBuiltPieces(simHost, rec.PlacedPieces);
             RestorePowerNodes(simHost, rec.PowerNodes);
@@ -129,6 +147,8 @@ namespace Zombera.GodotSpike
             RestoreInventoryAndEquipment(simHost, rec);
             RestoreHealth(simHost, rec);
 
+            if (rec.Appearance != null && (actors != null || worldConfig != null))
+                GodotCharacterCreatorBridge.ApplyToLiveRig(rec.Appearance, actors, worldConfig, crimsonUi);
             if (crimsonUi != null && rec.Tactical != null)
                 crimsonUi.ApplyTacticalState(rec.Tactical);
             if (camera != null && rec.Tactical is { HasCameraFocus: true })
@@ -292,7 +312,7 @@ namespace Zombera.GodotSpike
             GodotSurvivalSaveRecord saved,
             PlaytestStateSnapshot mutated, GodotTacticalSaveState mutatedTac,
             PlaytestStateSnapshot restored, GodotTacticalSaveState restoredTac,
-            string savePath)
+            CharacterAppearanceProfile restoredAppearance, string savePath)
         {
             var piecesOk = (restored?.Base?.PlacedPieces?.Count ?? 0) == saved.PlacedPieces.Count;
             var powerOk = (restored?.Base?.PowerNodes?.Count ?? 0) == saved.PowerNodes.Count
@@ -304,37 +324,38 @@ namespace Zombera.GodotSpike
             var formOk = restoredTac.FormationPreset == saved.Tactical.FormationPreset
                 && restoredTac.FormationSpacing == saved.Tactical.FormationSpacing
                 && restoredTac.FormationDoctrine == saved.Tactical.FormationDoctrine;
+            var appearanceOk = saved.Appearance == null || (restoredAppearance != null
+                && string.Equals(restoredAppearance.Name, saved.Appearance.Name, StringComparison.Ordinal)
+                && string.Equals(restoredAppearance.Gender, saved.Appearance.Gender, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(restoredAppearance.OutfitPreset, saved.Appearance.OutfitPreset, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(restoredAppearance.ClothingTintHex, saved.Appearance.ClothingTintHex, StringComparison.OrdinalIgnoreCase));
             var mutatedDiverged = (mutated?.Base?.PlacedPieces?.Count ?? -1) != saved.PlacedPieces.Count
                 || MathF.Abs((mutated?.Health?.Hp ?? 100f) - saved.SquadHp) > 0.5f
                 || mutatedTac.FormationPreset != saved.Tactical.FormationPreset;
 
-            var allOk = piecesOk && powerOk && cropsOk && invOk && healthOk && formOk && mutatedDiverged;
+            var allOk = piecesOk && powerOk && cropsOk && invOk && healthOk && formOk && appearanceOk && mutatedDiverged;
             var summary = allOk
-                ? $"Save/Reload verified 6/6 ({saved.PlacedPieces.Count} pieces, {saved.PowerNodes.Count} power, {CountSavedPlanted(saved.FarmPlots)} crops, {TotalSavedItemCount(saved.InventoryItems)} items, HP {restored.Health.Hp:F0}, Form {restoredTac.FormationPreset})"
-                : $"Save/Reload mismatch: pieces={piecesOk} power={powerOk} crops={cropsOk} inv={invOk} health={healthOk} form={formOk} diverged={mutatedDiverged}";
+                ? $"Save/Reload verified 7/7 ({saved.PlacedPieces.Count} pieces, {saved.PowerNodes.Count} power, {CountSavedPlanted(saved.FarmPlots)} crops, {TotalSavedItemCount(saved.InventoryItems)} items, HP {restored.Health.Hp:F0}, Form {restoredTac.FormationPreset}, Rig {restoredAppearance?.Name})"
+                : $"Save/Reload mismatch: pieces={piecesOk} power={powerOk} crops={cropsOk} inv={invOk} health={healthOk} form={formOk} appearance={appearanceOk} diverged={mutatedDiverged}";
 
             return new PlaytestActionResult
             {
-                Ok = allOk,
-                Action = "save_and_reload",
-                Summary = summary,
+                Ok = allOk, Action = "save_and_reload", Summary = summary,
                 Detail = new
                 {
-                    saveFile = Path.GetFileName(savePath),
-                    mutatedDiverged,
-                    piecesRestored = piecesOk,
-                    powerRestored = powerOk,
-                    cropsRestored = cropsOk,
-                    inventoryRestored = invOk,
-                    healthRestored = healthOk,
-                    formationsRestored = formOk,
+                    saveFile = Path.GetFileName(savePath), mutatedDiverged,
+                    piecesRestored = piecesOk, powerRestored = powerOk, cropsRestored = cropsOk,
+                    inventoryRestored = invOk, healthRestored = healthOk, formationsRestored = formOk,
+                    appearanceRestored = appearanceOk,
                     pieceCount = restored?.Base?.PlacedPieces?.Count ?? 0,
                     powerNodes = restored?.Base?.PowerNodes?.Count ?? 0,
                     plantedCrops = CountPlanted(restored?.Base?.FarmPlots),
                     totalItems = TotalItemCount(restored?.Inventory?.Items),
                     equippedWeapon = restored?.Combat?.EquippedWeaponId ?? "",
                     squadHp = restored?.Health?.Hp ?? 0f,
-                    formationPreset = restoredTac.FormationPreset
+                    formationPreset = restoredTac.FormationPreset,
+                    appearanceName = restoredAppearance?.Name ?? "",
+                    appearanceGender = restoredAppearance?.Gender ?? ""
                 },
                 State = restored
             };

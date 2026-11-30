@@ -62,6 +62,11 @@ namespace Zombera.GodotSpike
         }
 
         public void ApplySurvivorDraft(GodotSurvivorDraft draft) => _characters.ApplySurvivorDraft(draft);
+        public void ApplyAppearanceProfile(CharacterAppearanceProfile profile, GodotSurvivorDraft draft = null) =>
+            _characters.ApplyAppearanceProfile(profile, draft);
+        public CharacterAppearanceProfile ActiveAppearanceProfile => _characters.ActiveAppearanceProfile;
+        public bool PlayerIsFemale => _characters.PlayerIsFemale;
+        public int AttachedPlayerGarmentCount => _characters.AttachedPlayerGarmentCount;
 
         /// <summary>
         /// Exposes any loaded/lazy vehicle ArrayMesh (and exact grounding bottomY/bounds) for

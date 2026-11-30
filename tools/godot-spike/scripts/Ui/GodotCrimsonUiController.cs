@@ -65,8 +65,26 @@ namespace Zombera.GodotSpike
 
         public int ActivePanelIndex => _activePanel;
         public bool IsDeckMinimal => _deckMinimal;
+        public bool IsTacticalPaused => _activeSpeed == 0;
         public GodotTacticalSaveState CaptureTacticalState() => _panels?.CaptureTacticalState();
         public void ApplyTacticalState(GodotTacticalSaveState state) => _panels?.ApplyTacticalState(state);
+
+        public bool ToggleTacticalPause()
+        {
+            SelectTimeSpeed(_activeSpeed == 0 ? 1 : 0);
+            return _activeSpeed == 0;
+        }
+
+        public void UpdateLeadSurvivorProfile(GodotSurvivorDraft draft)
+        {
+            if (draft == null) return;
+            if (_config?.Household != null)
+            {
+                if (_config.Household.Count == 0) _config.Household.Add(draft);
+                else _config.Household[0] = draft;
+            }
+            if (_cards[0]?.NameLbl != null) _cards[0].NameLbl.Text = draft.Name;
+        }
 
         public void Initialize(Node parent)
         {

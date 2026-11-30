@@ -1,13 +1,11 @@
 <#
 .SYNOPSIS
-  Reusable fast Tier-1 live Playtest regression gate under .gpu.lock (G6 Phase 2 Parity).
+  Reusable fast Tier-1 live Playtest regression gate under .gpu.lock (G6 Phase 3 Parity).
   Boots Godot 4.7.2 on 127.0.0.1:<Port>, verifies /health capabilities + /audio/status buses,
-  runs POST /playtest/probe (all 5 UnityCore probes), executes all 16 live Tier-1 survival &
-  RPG actions (place_wall, place_generator, plant_crop, ignite_fire, combat_attack,
-  vehicle_toggle, heal_wound, craft_item, loot_container, extinguish_fire, equip_weapon,
-  npc_talk, trade_buy_sell, wanted_escalate_clear, squad_order_formation, save_and_reload),
-  verifies 3D world visuals via GET /playtest/world-visuals and SFX playback via GET /audio/status,
-  checks runtime logs for WARNING:/ERROR:, optionally captures live proof PNGs, and emits JSON.
+  runs POST /playtest/probe (all 5 UnityCore probes), executes all 18 live Tier-1 survival,
+  RPG, RTS command, and Character Creator rig actions, verifies 3D world visuals + RTS ground
+  marker + live UMA appearance persistence + SFX playback, checks runtime logs for WARNING:/ERROR:,
+  optionally captures live proof PNGs, and emits JSON.
 #>
 [CmdletBinding()]
 param(
@@ -37,7 +35,7 @@ $state = @{
     probeMs = 0.0
     probesPassed = 0
     actionsPassed = 0
-    actionsTotal = 16
+    actionsTotal = 18
     audioBusesReady = $false
     audioStatus = $null
     worldVisuals = $null
@@ -99,7 +97,7 @@ $verifyAction = {
         $initCrafted = [int]$initState.crafting.craftedCount
         $initWeapon = [string]$initState.combat.equippedWeaponId
 
-        # Execute all 16 live Tier-1 survival & RPG actions with concrete state assertions
+        # Execute all 18 live Tier-1 survival, RPG, RTS move, Creator Rig, and persistence actions
         $actionSpecs = @(
             @{ Name = 'place_wall';            Body = '{"action":"place_wall","args":{"pieceId":"wall","tier":1}}' },
             @{ Name = 'place_generator';       Body = '{"action":"place_generator","args":{"kind":"generator"}}' },
@@ -116,6 +114,8 @@ $verifyAction = {
             @{ Name = 'trade_buy_sell';        Body = '{"action":"trade_buy_sell","args":{"itemId":"med_bandage","qty":1}}' },
             @{ Name = 'wanted_escalate_clear'; Body = '{"action":"wanted_escalate_clear","args":{"crime":"Assault"}}' },
             @{ Name = 'squad_order_formation'; Body = '{"action":"squad_order_formation","args":{"order":"Hold"}}' },
+            @{ Name = 'rts_move_order';        Body = '{"action":"rts_move_order","x":3724.5,"z":3312.0,"order":"MoveTo","squadIdx":0}' },
+            @{ Name = 'apply_creator_profile'; Body = '{"action":"apply_creator_profile","name":"Elena Vance","gender":"Female","outfit":"Tactical Vest","skinTint":"#c6926c","hairTint":"#52331f","clothingTint":"#752e2e"}' },
             @{ Name = 'save_and_reload';       Body = '{"action":"save_and_reload","args":{"slot":"save_g6_verify"}}' }
         )
 
@@ -129,7 +129,7 @@ $verifyAction = {
             $state.actionsPassed++
         }
 
-        # Concrete post-action assertions across all 16 Tier-1 survival & RPG systems
+        # Concrete post-action assertions across all 18 Tier-1 systems
         if (@($results['place_wall'].state.base.placedPieces).Count -le $initPieces) { throw "place_wall did not increment placedPieces" }
         if (@($results['place_generator'].state.base.powerNodes).Count -le $initPower) { throw "place_generator did not add power node" }
         $plot2 = @($results['plant_crop'].state.base.farmPlots) | Where-Object { $_.plotId -eq 2 } | Select-Object -First 1
@@ -157,16 +157,24 @@ $verifyAction = {
         if ($null -eq $sqDetail -or [int]$sqDetail.squadCount -lt 1 -or [string]$sqDetail.squadOrder -ne 'Hold') {
             throw "squad_order_formation did not apply live squad command"
         }
+        $rtsDetail = $results['rts_move_order'].detail
+        if ($null -eq $rtsDetail -or -not $rtsDetail.markerActive -or [string]$rtsDetail.order -ne 'MoveTo' -or [math]::Abs([double]$rtsDetail.targetX - 3724.5) -gt 0.2) {
+            throw "rts_move_order did not activate RTS ground marker & move target"
+        }
+        $crDetail = $results['apply_creator_profile'].detail
+        if ($null -eq $crDetail -or [string]$crDetail.name -ne 'Elena Vance' -or [string]$crDetail.gender -ne 'Female' -or [string]$crDetail.clothingTintHex -ne '#752e2e') {
+            throw "apply_creator_profile did not apply live rig profile"
+        }
 
         $srDetail = $results['save_and_reload'].detail
-        if ($null -eq $srDetail -or -not $srDetail.piecesRestored -or -not $srDetail.powerRestored -or -not $srDetail.cropsRestored -or -not $srDetail.inventoryRestored -or -not $srDetail.healthRestored -or -not $srDetail.formationsRestored) {
-            throw "save_and_reload did not verify all 6 restoration categories"
+        if ($null -eq $srDetail -or -not $srDetail.piecesRestored -or -not $srDetail.powerRestored -or -not $srDetail.cropsRestored -or -not $srDetail.inventoryRestored -or -not $srDetail.healthRestored -or -not $srDetail.formationsRestored -or -not $srDetail.appearanceRestored) {
+            throw "save_and_reload did not verify all 7 restoration categories (including CharacterAppearanceProfile)"
         }
         $state.saveReloadVerified = $true
 
         # Verify Godot AudioServer buses & played SFX cues via GET /audio/status
         $audio = Invoke-RestMethod -Uri "$base/audio/status" -Method Get -TimeoutSec 5
-        if ($null -eq $audio -or -not $audio.ok -or -not $audio.audioBusesReady -or [int]$audio.playedSfxCount -lt 16 -or [int]$audio.registeredCues -lt 9) {
+        if ($null -eq $audio -or -not $audio.ok -or -not $audio.audioBusesReady -or [int]$audio.playedSfxCount -lt 18 -or [int]$audio.registeredCues -lt 9) {
             throw "Audio bridge check failed: $($audio | ConvertTo-Json -Compress)"
         }
         $state.audioBusesReady = [bool]$audio.audioBusesReady
@@ -179,10 +187,10 @@ $verifyAction = {
             lastCue = [string]$audio.lastCue
         }
 
-        # Verify 3D world visuals in Godot's scene tree match live Tier-1 state
+        # Verify 3D world visuals + RTS ground marker + restored Character Creator rig in Godot's scene tree
         $vis = Invoke-RestMethod -Uri "$base/playtest/world-visuals" -Method Get -TimeoutSec 5
         if ($null -eq $vis -or -not $vis.ok) { throw "GET /playtest/world-visuals failed" }
-        if ([int]$vis.pieces -lt 1 -or [int]$vis.powerNodes -lt 2 -or [int]$vis.powerLines -lt 1 -or [int]$vis.farmPlots -lt 1 -or [int]$vis.fires -lt 1 -or [int]$vis.litFires -ne 0 -or -not $vis.containerOpen) {
+        if ([int]$vis.pieces -lt 1 -or [int]$vis.powerNodes -lt 2 -or [int]$vis.powerLines -lt 1 -or [int]$vis.farmPlots -lt 1 -or [int]$vis.fires -lt 1 -or [int]$vis.litFires -ne 0 -or -not $vis.containerOpen -or -not $vis.rtsMarkerActive -or [string]$vis.activeProfileName -ne 'Elena Vance') {
             throw "3D world visuals out of sync: $($vis | ConvertTo-Json -Compress)"
         }
         $state.worldVisuals = $vis
@@ -221,6 +229,10 @@ $verifyAction = {
         if (Test-Path -LiteralPath $outLog) { $logText += (Get-Content -LiteralPath $outLog -Raw -ErrorAction SilentlyContinue) + "`n" }
         if (Test-Path -LiteralPath $errLog) { $logText += (Get-Content -LiteralPath $errLog -Raw -ErrorAction SilentlyContinue) }
         $state.runtimeWarnings = ([regex]::Matches($logText, 'WARNING:|ERROR:')).Count
+        if ($state.ok -and $state.runtimeWarnings -gt 0) {
+            $state.ok = $false
+            $state.error = "Detected $($state.runtimeWarnings) Godot runtime warning(s)/error(s)"
+        }
         if ($tempLogs) {
             Remove-Item -LiteralPath $outLog -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $errLog -Force -ErrorAction SilentlyContinue

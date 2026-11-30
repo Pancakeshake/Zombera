@@ -396,8 +396,8 @@ namespace Zombera.GodotSpike
         private void ApplyPlayerDraftFromConfig(GodotNewWorldConfig cfg)
         {
             if (cfg?.Household == null || cfg.Household.Count == 0) return;
-            if (_host?.Subsystems?.ActorSystem is GodotRealActorSystem realActors)
-                realActors.ApplySurvivorDraft(cfg.Household[0]);
+            GodotCharacterCreatorBridge.ApplyDraftToLiveRig(
+                cfg.Household[0], _host?.Subsystems?.ActorSystem, cfg, _hud);
         }
 
         private Vector2 ComputeDeployFocusXZ(GodotNewWorldConfig cfg)

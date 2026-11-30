@@ -47,6 +47,7 @@ namespace Zombera.GodotSpike
             SynthesizeAllCues();
 
             _root = new Node { Name = "GodotAudioBridge" };
+            _root.TreeExiting += Shutdown;
             parent.AddChild(_root);
 
             for (var i = 0; i < SfxPoolSize; i++)
@@ -55,11 +56,27 @@ namespace Zombera.GodotSpike
                 _uiPool[i] = CreatePlayer($"UiPlayer_{i}", "UI", -6f);
 
             _ambiencePlayer = CreatePlayer("AmbienceRainPlayer", "Ambience", -18f);
-            if (_cues.TryGetValue("rain_bed", out var rain))
+            if (!string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase)
+                && _cues.TryGetValue("rain_bed", out var rain))
             {
                 _ambiencePlayer.Stream = rain;
                 _ambiencePlayer.Play();
             }
+        }
+
+        public void Shutdown()
+        {
+            StopAndReleasePlayer(_ambiencePlayer);
+            for (var i = 0; i < SfxPoolSize; i++) StopAndReleasePlayer(_sfxPool[i]);
+            for (var i = 0; i < UiPoolSize; i++) StopAndReleasePlayer(_uiPool[i]);
+            _cues.Clear();
+        }
+
+        private static void StopAndReleasePlayer(AudioStreamPlayer p)
+        {
+            if (p == null || !GodotObject.IsInstanceValid(p)) return;
+            if (p.Playing) p.Stop();
+            p.Stream = null;
         }
 
         public void ApplySettings(GodotSettingsState settings)
