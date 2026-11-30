@@ -51,6 +51,8 @@ namespace Zombera.GodotSpike
 
         public void SetNight(float night) => _mat.SetShaderParameter("night_windows", night);
 
+        public void SetWetness(float wetness) => _mat.SetShaderParameter("rain_wetness", wetness);
+
         public void Update(Vector2 focus, bool force = false)
         {
             if (!force && focus.DistanceSquaredTo(_lastFocus) < RebuildMoveM * RebuildMoveM) return;

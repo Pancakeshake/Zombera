@@ -1,0 +1,162 @@
+// GodotStreetscapeDresser.Carpark.cs — critic DEFECT #3: a real commercial car park.
+// Lays one dark-asphalt apron on the street side of the featured commercial building, paints white
+// bay stripes + a maneuvering aisle, culls trees in its footprint (PlanCommercialCarpark feeds the
+// tree skip in .Load.cs), and parks cars in the marked stalls by reusing ResolveVehicle + AddProp.
+using System;
+using System.Collections.Generic;
+using Godot;
+using ZomberaOrchHub.WorldSim;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotStreetscapeDresser
+    {
+        private const float StallW = 2.6f, StallD = 5.0f, AisleW = 6.0f;
+        private const int StallsPerRow = 5;
+        private const float BaySetback = 2.0f; // gap from building wall to first stalls
+
+        private Vector2 _carparkOrigin;  // apron min corner (world XZ)
+        private Vector2 _carparkAxisU;   // along the stall rows (unit, world)
+        private Vector2 _carparkAxisV;   // building -> road (unit, world)
+        private float _carparkLenU, _carparkLenV;
+        private bool _hasCarpark;
+
+        // Picks the featured commercial building and the street it faces, then sizes an axis-rect apron
+        // between the building wall and that street. Returns the world-AABB footprint for tree culling.
+        private Rect2 PlanCommercialCarpark()
+        {
+            var b = FindCommercialBuilding();
+            if (b == null) return new Rect2();
+            var near = ResidentialPodiumGrader.FindNearestRoad(_scene, b.X, b.Z);
+            if (near == null) return new Rect2();
+            var road = near.Value;
+
+            // V points from the building toward the nearest road, snapped to the dominant world axis so
+            // the apron, stripes and AABB tree-cull all stay axis-aligned.
+            // shortcut: world-axis apron, upgrade to building-yaw-aligned if a shot shows a skewed slab.
+            var toRoad = new Vector2(road.X - b.X, road.Z - b.Z);
+            _carparkAxisV = Math.Abs(toRoad.X) >= Math.Abs(toRoad.Y)
+                ? new Vector2(Math.Sign(toRoad.X), 0f)
+                : new Vector2(0f, Math.Sign(toRoad.Y));
+            if (_carparkAxisV == Vector2.Zero) _carparkAxisV = new Vector2(1f, 0f);
+            _carparkAxisU = new Vector2(-_carparkAxisV.Y, _carparkAxisV.X);
+
+            _carparkLenU = StallsPerRow * StallW;              // row length
+            _carparkLenV = BaySetback + 2f * StallD + AisleW;  // two stall rows + aisle
+            var half = Math.Max(b.Width, b.Depth) * 0.5f;
+            // Start just outside the building wall on the road side.
+            var start = new Vector2(b.X, b.Z) + _carparkAxisV * (half + 1.0f);
+            _carparkOrigin = start - _carparkAxisU * (_carparkLenU * 0.5f);
+            _hasCarpark = true;
+
+            // Four corners -> world AABB for the tree cull.
+            var c0 = _carparkOrigin;
+            var c1 = _carparkOrigin + _carparkAxisU * _carparkLenU;
+            var c2 = c1 + _carparkAxisV * _carparkLenV;
+            var c3 = _carparkOrigin + _carparkAxisV * _carparkLenV;
+            var minX = Math.Min(Math.Min(c0.X, c1.X), Math.Min(c2.X, c3.X));
+            var minZ = Math.Min(Math.Min(c0.Y, c1.Y), Math.Min(c2.Y, c3.Y));
+            var maxX = Math.Max(Math.Max(c0.X, c1.X), Math.Max(c2.X, c3.X));
+            var maxZ = Math.Max(Math.Max(c0.Y, c1.Y), Math.Max(c2.Y, c3.Y));
+            return new Rect2(minX, minZ, maxX - minX, maxZ - minZ);
+        }
+
+        private void RenderCommercialCarpark()
+        {
+            if (!_hasCarpark) return;
+            var cx = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f) + _carparkAxisV * (_carparkLenV * 0.5f);
+            var gy = _ground.Sample(cx.X, cx.Y) + 0.02f; // sit the slab just above terrain to avoid z-fight
+            var rot = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y); // Y-rotation of the +X axis to U
+
+            AddApronSlab(cx, gy, rot);
+            AddBayStripes(gy + 0.01f, rot);
+            ParkCars(gy);
+        }
+
+        private void AddApronSlab(Vector2 center, float y, float rotY)
+        {
+            var mesh = new PlaneMesh { Size = new Vector2(_carparkLenU, _carparkLenV) };
+            mesh.Material = new StandardMaterial3D { AlbedoColor = new Color(0.07f, 0.07f, 0.08f), Roughness = 0.9f };
+            var mi = new MeshInstance3D { Name = "CarparkApron", Mesh = mesh };
+            mi.Transform = new Transform3D(new Basis(Vector3.Up, rotY), new Vector3(center.X, y, center.Y));
+            _root.AddChild(mi);
+        }
+
+        // One white-box MultiMesh for every painted line: each stall divider + a center aisle lane line.
+        private void AddBayStripes(float y, float rotY)
+        {
+            var lines = new List<Vector3>();   // stripe center (world)
+            var lens = new List<float>();      // stripe length along U
+            for (var side = 0; side < 2; side++)
+            {
+                var v = BaySetback + (side == 0 ? StallD * 0.5f : _carparkLenV - BaySetback - StallD * 0.5f);
+                for (var i = 0; i <= StallsPerRow; i++)
+                {
+                    var u = i * StallW;
+                    var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * v;
+                    lines.Add(new Vector3(p.X, y, p.Y));
+                    lens.Add(StallD);
+                }
+            }
+            // Aisle centre line down the middle, running along U.
+            var ac = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f) + _carparkAxisV * (_carparkLenV * 0.5f);
+            lines.Add(new Vector3(ac.X, y, ac.Y));
+            lens.Add(_carparkLenU);
+
+            var box = new BoxMesh { Size = new Vector3(0.12f, 0.02f, 1f) };
+            box.Material = new StandardMaterial3D { AlbedoColor = new Color(0.9f, 0.9f, 0.88f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = box, InstanceCount = lines.Count };
+            var buf = new float[lines.Count * 12];
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var isAisle = i == lines.Count - 1;
+                var basis = new Basis(Vector3.Up, isAisle ? rotY : rotY + Mathf.Pi * 0.5f) * Basis.FromScale(new Vector3(1f, 1f, lens[i]));
+                WriteRow(buf, i * 12, basis, lines[i]);
+            }
+            mm.Buffer = buf;
+            _root.AddChild(new MultiMeshInstance3D { Name = "CarparkStripes", Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
+
+        // Parks one car per stall by reusing the vehicle loader (ResolveVehicle) and prop batching (AddProp).
+        private void ParkCars(float y)
+        {
+            string[] fleet = { "Sedan", "Jeep", "Ute" }; // ResolveVehicle keys off these substrings
+            var faceRow0 = Mathf.Atan2(_carparkAxisV.X, _carparkAxisV.Y);   // nose toward aisle
+            var faceRow1 = faceRow0 + Mathf.Pi;
+            var n = 0;
+            for (var side = 0; side < 2; side++)
+            {
+                var v = BaySetback + (side == 0 ? StallD * 0.5f : _carparkLenV - BaySetback - StallD * 0.5f);
+                var yaw = side == 0 ? faceRow0 : faceRow1;
+                for (var i = 0; i < StallsPerRow; i++)
+                {
+                    var u = (i + 0.5f) * StallW;
+                    var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * v;
+                    var id = ResolveVehicle(fleet[n % fleet.Length], p.X, p.Y);
+                    if (id < 0) continue;
+                    AddProp(id, p.X, y, p.Y, yaw, 1f, 1f, 1f);
+                    n++;
+                }
+            }
+        }
+
+        // Mirrors GodotQaShotPlan.FindCommercial: biggest footprint, commercial-tagged use wins.
+        private WorldSimBuildingMeta FindCommercialBuilding()
+        {
+            var buildings = _scene?.Buildings;
+            if (buildings == null || buildings.Count == 0) return null;
+            WorldSimBuildingMeta best = null;
+            float bestScore = 0f;
+            foreach (var b in buildings)
+            {
+                var use = b.Use ?? "";
+                var commercial = use.Contains("commerc", StringComparison.OrdinalIgnoreCase)
+                              || use.Contains("retail", StringComparison.OrdinalIgnoreCase)
+                              || use.Contains("shop", StringComparison.OrdinalIgnoreCase);
+                var score = b.Width * b.Depth * (commercial ? 100f : 1f);
+                if (score > bestScore) { bestScore = score; best = b; }
+            }
+            return best;
+        }
+    }
+}

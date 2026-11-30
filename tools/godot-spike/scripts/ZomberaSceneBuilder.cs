@@ -120,6 +120,7 @@ namespace Zombera.GodotSpike
             var isDay = _director.IsDay;
             var wetness = weather == WeatherPreset.Storm ? 0.92f : weather == WeatherPreset.Overcast ? 0.25f : 0.0f;
             _terrain?.SetWetness(wetness);
+            _kits?.SetWetness(wetness);
             _kits?.SetNight(isDay ? 0f : 1f);
             _street?.SetWind(weather == WeatherPreset.Storm ? 1f : weather == WeatherPreset.Overcast ? 0.5f : 0.25f);
             if (_roadMat == null) return;

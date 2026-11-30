@@ -50,7 +50,7 @@ void fragment() {
 	float micro = noise2(v_world_pos.xz * 1.4);
 
 	float slope = 1.0 - clamp(v_world_norm.y, 0.0, 1.0);
-	float rock_mask = smoothstep(0.14, 0.36, slope + (mid - 0.5) * 0.08);
+	float rock_mask = smoothstep(0.30, 0.52, slope + (mid - 0.5) * 0.08);
 	float dirt_mask = smoothstep(0.05, 0.18, slope) * (1.0 - rock_mask * 0.7);
 	float shore = shore_bounds.z > 0.0
 		? texture(shore_mask, (v_world_pos.xz - shore_bounds.xy) * shore_bounds.zw).r : 0.0;
@@ -64,8 +64,8 @@ void fragment() {
 	col *= 0.92 + 0.16 * micro;
 
 	// Wet sand: darker and glossier right at the waterline, always; rain wets everything.
-	float wet_sand = sand_mask * smoothstep(0.55, 0.95, shore);
-	float wet = max(wetness * 0.65, wet_sand * 0.8);
+	float wet_sand = sand_mask * smoothstep(0.2, 1.0, shore);
+	float wet = max(wetness * 0.65, wet_sand * 0.45);
 	// Rain puddles collect in flat low-frequency hollows.
 	float hollow = smoothstep(0.52, 0.62, fbm(v_world_pos.xz * 0.045 + 7.3)) * (1.0 - smoothstep(0.015, 0.05, slope));
 	float puddle = wetness * hollow * (1.0 - rock_mask);

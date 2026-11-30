@@ -20,6 +20,7 @@ namespace Zombera.GodotSpike
             // The sim's city centre can sit in bush; town shots frame the densest building cluster instead,
             // action shots (combat, horde) stay on the centre where the sim spawns them, framed above the canopy.
             var t = DensestCluster(buildings, c);
+            var street = FindOpenStreetPoint(host, t);
             var near = FindNearest(buildings, t);
             var big = FindCommercial(buildings, c, 450f);
             var nearPos = PositionOf(buildings, near, t);
@@ -27,14 +28,22 @@ namespace Zombera.GodotSpike
             return new[]
             {
                 new GodotQaShot("01-day-overview", t.X, t.Y, 35f, 42f, 320f, 11f, WeatherPreset.Clear, 0, "", -1),
-                new GodotQaShot("02-street-closeup", nearPos.X + 10f, nearPos.Y, 70f, 14f, 30f, 10f, WeatherPreset.Clear, 0, "", -1),
+                new GodotQaShot("02-street-closeup", nearPos.X + 10f, nearPos.Y, 70f, 12f, 28f, 10f, WeatherPreset.Clear, 0, "", -1),
                 new GodotQaShot("03-commercial-carpark", bigPos.X, bigPos.Y, 20f, 38f, 80f, 13f, WeatherPreset.Clear, 0, "", -1),
                 new GodotQaShot("04-interior-cutaway", nearPos.X, nearPos.Y, 45f, 62f, 24f, 12f, WeatherPreset.Clear, 0, "interior", near),
-                new GodotQaShot("05-combat-action", c.X, c.Y, 120f, 48f, 30f, 15f, WeatherPreset.Overcast, 24, "combat", -1),
+                new GodotQaShot("05-combat-action", street.X, street.Y, 118f, 24f, 13f, 15f, WeatherPreset.Overcast, 24, "combat", -1),
                 new GodotQaShot("06-golden-hour", t.X, t.Y, 250f, 16f, 200f, 17.33f, WeatherPreset.Clear, 0, "", -1),
                 new GodotQaShot("07-storm-rain", t.X, t.Y, 300f, 18f, 110f, 14f, WeatherPreset.Storm, 0, "", -1),
-                new GodotQaShot("08-night-horde-260", c.X, c.Y, 200f, 45f, 90f, 22.5f, WeatherPreset.Clear, 260, "", -1),
+                new GodotQaShot("08-night-horde-260", street.X, street.Y, 200f, 32f, 34f, 22.5f, WeatherPreset.Clear, 260, "", -1),
             };
+        }
+
+        // Nearest paved road point to the town cluster — a clear urban street, not the CityCenter forest.
+        private static Vector2 FindOpenStreetPoint(ZomberaMain host, Vector2 t)
+        {
+            if (host.WorldScene is null) return t;
+            var r = ResidentialPodiumGrader.FindNearestRoad(host.WorldScene, t.X, t.Y);
+            return r is { } road ? new Vector2(road.X, road.Z) : t;
         }
 
         private static Vector2 PositionOf(List<WorldSimBuildingMeta> buildings, int index, Vector2 fallback) =>

@@ -29,6 +29,8 @@ namespace Zombera.GodotSpike
         private readonly Node3D _root;
         private readonly GodotKitLibrary _edge;
         private readonly GodotStreetscapeFields _fields;
+        private readonly LoadedWorldSimScene _scene;
+        private Rect2 _carparkRect; // commercial apron footprint; trees inside are culled. Size==0 when none.
         private readonly GodotCellStreamer _streamer;
         private readonly Dictionary<long, Cell> _cells = new();
         private readonly Dictionary<string, int> _protoByKey = new();
@@ -51,7 +53,10 @@ namespace Zombera.GodotSpike
             _fields = new GodotStreetscapeFields(scene, data.Buildings, worldMax.X, worldMax.Y);
             var t1 = Time.GetTicksMsec();
             _ground = scene.Terrain;
+            _scene = scene;
+            _carparkRect = PlanCommercialCarpark();
             LoadAll(placementsDir);
+            RenderCommercialCarpark();
             foreach (var cell in _cells.Values) cell.Props.Sort((a, b) => a.Proto.CompareTo(b.Proto));
             GD.Print($"[STREET] fields {t1 - t0} ms, load {Time.GetTicksMsec() - t1} ms, props={PropCount} protos={_protos.Count} " +
                      $"cells={_cells.Count} tally={SkippedSummary()}");

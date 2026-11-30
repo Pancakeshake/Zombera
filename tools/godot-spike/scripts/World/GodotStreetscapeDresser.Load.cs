@@ -135,6 +135,7 @@ namespace Zombera.GodotSpike
                 if (proto < 0) { Skip(it.Prefab); continue; }
                 var p = _protos[proto];
                 if (p.IsTree && _fields.RoadEdgeDist(it.X, it.Z) < TreeRoadPadM) { Skip(residential ? "tree-road-pad-city" : "tree-road-pad-wild"); continue; }
+                if (p.IsTree && _carparkRect.HasPoint(new Vector2(it.X, it.Z))) { Skip("tree-carpark"); continue; }
                 float sx = it.Sx, sy = it.Sy, sz = it.Sz;
                 if (p.IsTree && residential) ResidentialTreeScale(it.X, it.Z, p.BaseH, ref sx, ref sy, ref sz);
                 if (p.IsTree && sy * p.BaseH > OpenZoneMaxH) { var k = OpenZoneMaxH / (sy * p.BaseH); sx *= k; sy *= k; sz *= k; }

@@ -136,9 +136,25 @@ namespace Zombera.GodotSpike
             for (var w = 0; w < f.Lines.Count; w++) SnapWire(f.Lines[w], poles, snapGrid, ends, degree, w);
             var alias = DedupePoles(poles, degree);
             for (var i = 0; i < poles.Count; i++)
+                if (alias[i] == i) poles[i] = PushPoleOffRoad(poles[i]);
+            for (var i = 0; i < poles.Count; i++)
                 if (alias[i] == i) AddProp(Resolve(poles[i].Prefab), poles[i].X, _ground.Sample(poles[i].X, poles[i].Z), poles[i].Z, poles[i].Yaw * Deg, poles[i].Sx, poles[i].Sy, poles[i].Sz);
             var spans = new HashSet<long>();
             for (var w = 0; w < f.Lines.Count; w++) AddSpan(f.Lines[w], poles, alias, ends[w * 2], ends[w * 2 + 1], spans);
+        }
+
+        // Critic DEFECT #6: shove a pole out of the carriageway (half-width + 1.5 m verge) along the road normal, so it sits on the verge; wires follow the moved X/Z.
+        private RawItem PushPoleOffRoad(RawItem p)
+        {
+            var near = ResidentialPodiumGrader.FindNearestRoad(_scene, p.X, p.Z);
+            if (near == null) return p;
+            var road = near.Value;
+            var setback = road.HalfWidth + 1.5f;
+            if (road.Dist >= setback) return p;
+            var n = _fields.AwayFromRoad(p.X, p.Z); // unit normal pointing off the road
+            p.X += n.nx * (setback - road.Dist);
+            p.Z += n.nz * (setback - road.Dist);
+            return p;
         }
 
         private static void GridAdd(Dictionary<long, List<int>> grid, float x, float z, float cell, int i)

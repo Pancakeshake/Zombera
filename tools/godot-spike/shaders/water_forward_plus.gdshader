@@ -50,14 +50,14 @@ void fragment() {
 
 	float deep = clamp(thickness / depth_fade, 0.0, 1.0);
 	float foam_noise = noise2(p * 1.7 + vec2(t * 0.4, -t * 0.3));
-	float foam = (1.0 - smoothstep(0.0, foam_width * (0.6 + 0.8 * foam_noise), thickness)) * step(0.02, thickness);
+	float foam = (1.0 - smoothstep(0.0, foam_width * (0.6 + 0.8 * foam_noise), thickness)) * smoothstep(0.0, 0.15, thickness);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
 
 	vec3 col = mix(shallow_color, deep_color, deep);
 	col = mix(col, foam_color, foam * 0.85);
 	ALBEDO = col;
-	ROUGHNESS = mix(0.04, 0.22, rain) + foam * 0.5;
+	ROUGHNESS = mix(0.04, 0.22, rain) + foam * 0.5 + fres * 0.35;
 	METALLIC = 0.0;
-	SPECULAR = 0.6;
+	SPECULAR = 0.6 - fres * 0.3;
 	ALPHA = clamp(mix(0.45, 0.94, deep) + fres * 0.3 + foam * 0.6, 0.0, 1.0);
 }

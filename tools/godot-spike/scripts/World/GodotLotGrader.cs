@@ -9,7 +9,7 @@ using ZomberaOrchHub.WorldSim;
 namespace Zombera.GodotSpike {
     public sealed class GodotLotGrader {
         public const float Stem = 0.62f;     // podium height: graded ground sits this far below the floor
-        private const float ApronM = 12f;    // feathered embankment width; wide enough to blend neighbours
+        private const float ApronM = 18f;    // feathered embankment width; wide enough to blend neighbours
         private const float CellM = 48f;     // spatial bucket; must exceed max lot half-span + apron
 
         private readonly struct Lot {
