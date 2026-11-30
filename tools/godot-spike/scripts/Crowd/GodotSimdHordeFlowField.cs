@@ -35,6 +35,13 @@ namespace Zombera.GodotSpike.Crowd
 
         public int AgentCount => _count;
         public int ObstacleCellCount { get; private set; }
+        public float GoalX { get; private set; }
+        public float GoalZ { get; private set; }
+        public float[] PosX => _posX;
+        public float[] PosZ => _posZ;
+        public float[] VelX => _velX;
+        public float[] VelZ => _velZ;
+        public float[] Speed => _speed;
         public static int SimdWidth => Vector<float>.Count;
         public static bool IsSimdHardwareAccelerated => Vector.IsHardwareAccelerated;
 
@@ -83,6 +90,8 @@ namespace Zombera.GodotSpike.Crowd
 
         public void RebuildFlowField(float goalX, float goalZ)
         {
+            GoalX = goalX;
+            GoalZ = goalZ;
             Array.Fill(_cost, ushort.MaxValue);
             var gx = Math.Clamp((int)((goalX - _originX) * InvCellSize), 0, GridDim - 1);
             var gz = Math.Clamp((int)((goalZ - _originZ) * InvCellSize), 0, GridDim - 1);

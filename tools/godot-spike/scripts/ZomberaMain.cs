@@ -18,6 +18,7 @@ namespace Zombera.GodotSpike
         private readonly ZomberaCameraController _camera = new();
         private readonly ZomberaHud _hud = new();
         private readonly GodotCoopSessionManager _coop = new();
+        private readonly GodotMegaHordeDriver _megaHorde = new();
 
         private GodotSubsystemRegistry _subsystems;
         private GodotRuntimeOptions _options;
@@ -49,6 +50,7 @@ namespace Zombera.GodotSpike
         public Vector2 CityCenter => _cityCenter;
         public GodotSubsystemRegistry Subsystems => _subsystems;
         public GodotCoopSessionManager CoopSession => _coop;
+        public GodotMegaHordeDriver MegaHorde => _megaHorde;
 
         public override void _Ready()
         {
@@ -82,6 +84,7 @@ namespace Zombera.GodotSpike
             _subsystems.CombatSystem.Initialize(this, _paths, _subsystems.ActorSystem, _subsystems.WorldBuilder);
             _subsystems.GameplaySystem.Initialize(this, _worldScene, _simHost, _camera, _subsystems.ActorSystem);
             _coop.Initialize(_simHost);
+            _megaHorde.Initialize(this, _worldScene, _paths, _cityCenter);
 
             if (!string.IsNullOrWhiteSpace(_options.Scenario))
                 SetScenario(_options.Scenario);
@@ -139,6 +142,7 @@ namespace Zombera.GodotSpike
             _subsystems.CombatSystem.Update(_lastFrame, dt);
             _subsystems.GameplaySystem.Update(_lastFrame, dt);
             _coop.Poll(dt, _lastFrame);
+            _megaHorde.Update(dt, _elapsedSec);
             _subsystems.WorldBuilder.ApplyAtmosphere(
                 _lastFrame?.SimHours ?? _simHourOverride, _weather, new Vector3(_camera.TargetXZ.X, focusY, _camera.TargetXZ.Y));
 
@@ -304,6 +308,8 @@ namespace Zombera.GodotSpike
                 (coop.Ok ? "" : $" Error={coop.Error}"));
             var horde = GodotHordeStressBenchmark.Run(_worldScene, _cityCenter, ticksPerTier: 60);
             GD.Print(horde.FormatSmokeLine());
+            var mega = _megaHorde.RunSmokeCheck(1500);
+            GD.Print(mega.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +

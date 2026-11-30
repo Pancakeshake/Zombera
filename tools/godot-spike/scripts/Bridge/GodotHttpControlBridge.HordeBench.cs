@@ -1,5 +1,6 @@
-// GodotHttpControlBridge.HordeBench.cs — G10 HTTP benchmark endpoint (POST /horde/stress-bench)
-// running the zero-GC .NET 10 SIMD horde steering benchmark at 1k, 2.5k, and 5k live zombies.
+// GodotHttpControlBridge.HordeBench.cs — G10 HTTP endpoints for SIMD horde benchmarking
+// (POST /horde/stress-bench) and live opt-in mega-horde MultiMesh control
+// (POST /horde/mega-mode, POST /horde/lure, GET /horde/status).
 
 using System;
 using System.Text.Json;
@@ -11,21 +12,56 @@ namespace Zombera.GodotSpike
     {
         private bool TryHandleHordeBenchRoute(PendingRequest req)
         {
-            if (req.Method != "POST" || req.Path != "/horde/stress-bench")
+            if (!req.Path.StartsWith("/horde/", StringComparison.Ordinal))
                 return false;
 
-            var ticks = 60;
-            var parallel = false;
-            if (!string.IsNullOrWhiteSpace(req.Body))
+            if (req.Method == "POST" && req.Path == "/horde/stress-bench")
             {
-                using var doc = JsonDocument.Parse(req.Body);
-                var root = doc.RootElement;
-                ticks = ReadInt(root, "ticks", 60);
-                parallel = ReadBool(root, "parallel", false);
+                var ticks = 60;
+                var parallel = false;
+                if (!string.IsNullOrWhiteSpace(req.Body))
+                {
+                    using var doc = JsonDocument.Parse(req.Body);
+                    ticks = ReadInt(doc.RootElement, "ticks", 60);
+                    parallel = ReadBool(doc.RootElement, "parallel", false);
+                }
+                var report = GodotHordeStressBenchmark.Run(_host.WorldScene, _host.CityCenter, ticks, parallel);
+                req.CompleteJson(200, JsonSerializer.Serialize(report, CoopJsonOpts));
+                return true;
             }
 
-            var report = GodotHordeStressBenchmark.Run(_host.WorldScene, _host.CityCenter, ticks, parallel);
-            req.CompleteJson(200, JsonSerializer.Serialize(report, CoopJsonOpts));
+            var mega = _host?.MegaHorde;
+            if (mega == null)
+            {
+                req.CompleteJson(503, "{\"ok\":false,\"error\":\"mega horde driver unavailable\"}");
+                return true;
+            }
+
+            if (req.Method == "GET" && req.Path == "/horde/status")
+            {
+                req.CompleteJson(200, JsonSerializer.Serialize(mega.GetStatus(), CoopJsonOpts));
+                return true;
+            }
+
+            if (req.Method == "POST" && req.Path == "/horde/mega-mode")
+            {
+                using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body);
+                var count = ReadInt(doc.RootElement, "count", 1000);
+                req.CompleteJson(200, JsonSerializer.Serialize(mega.SetMegaMode(count), CoopJsonOpts));
+                return true;
+            }
+
+            if (req.Method == "POST" && req.Path == "/horde/lure")
+            {
+                using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body);
+                var r = doc.RootElement;
+                var x = ReadFloat(r, "x", _host.CityCenter.X);
+                var z = ReadFloat(r, "z", _host.CityCenter.Y);
+                req.CompleteJson(200, JsonSerializer.Serialize(mega.TriggerNoiseLure(x, z), CoopJsonOpts));
+                return true;
+            }
+
+            req.CompleteJson(404, "{\"ok\":false,\"error\":\"unknown horde endpoint\"}");
             return true;
         }
     }
