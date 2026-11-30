@@ -20,8 +20,9 @@ namespace Zombera.GodotSpike
         private Vector3[] _lampSources = Array.Empty<Vector3>();
         private float[] _lampD2 = Array.Empty<float>();
         private int[] _lampIdx = Array.Empty<int>();
-        private const int SpillPoolSize = 8;
+        private const int SpillPoolSize = 4;
         private OmniLight3D[] _spill = Array.Empty<OmniLight3D>();
+        private Vector2 _spillFocus = new Vector2(float.MaxValue, float.MaxValue);
         private double[] _spillD2 = Array.Empty<double>();
         private int[] _spillIdx = Array.Empty<int>();
         private ZomberaMain _host;
@@ -56,7 +57,7 @@ namespace Zombera.GodotSpike
             _spill = new OmniLight3D[SpillPoolSize];
             for (var i = 0; i < _spill.Length; i++)
             {
-                _spill[i] = new OmniLight3D { OmniRange = 15f, LightEnergy = 1.7f, LightColor = new Color(1f, 0.74f, 0.45f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+                _spill[i] = new OmniLight3D { OmniRange = 18f, LightEnergy = 2.1f, LightColor = new Color(1f, 0.74f, 0.45f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
                 root.AddChild(_spill[i]);
             }
         }
@@ -76,7 +77,7 @@ namespace Zombera.GodotSpike
             PlaceHeadlights(focus);
             if ((_lampTimer -= dt) > 0) return;
             _lampTimer = LampRefreshS;
-            var n = _lightsOn ? NearestLamps(focus) : 0;
+            var n = _lightsOn ? Math.Min(NearestLamps(focus), 10) : 0;
             for (var i = 0; i < _lamps.Length; i++)
             {
                 _lamps[i].Visible = i < n;
@@ -95,6 +96,10 @@ namespace Zombera.GodotSpike
                 foreach (var s in _spill) s.Visible = false;
                 return;
             }
+            // Only re-pick the nearest shopfronts when the camera moves; a static night shot otherwise
+            // re-sorts all ~20k buildings every 0.4s (~17ms CPU spike driving p99 frame time up).
+            if ((focus - _spillFocus).LengthSquared() <= 8f * 8f) return;
+            _spillFocus = focus;
             if (_spillD2.Length != buildings.Count) { _spillD2 = new double[buildings.Count]; _spillIdx = new int[buildings.Count]; }
             for (var i = 0; i < buildings.Count; i++)
             {
@@ -111,7 +116,10 @@ namespace Zombera.GodotSpike
                 if (i >= n) continue;
                 var b = buildings[_spillIdx[i]];
                 var gy = _ground?.Sample(b.X, b.Z) ?? 0f;
-                _spill[i].Position = new Vector3(b.X, gy + 3.2f, b.Z);
+                // Nudge the warm pool outward toward the street so it washes the sidewalk/crowd, not the wall interior.
+                var toStreet = focus - new Vector2(b.X, b.Z);
+                if (toStreet.LengthSquared() > 0.01f) toStreet = toStreet.Normalized() * 3.5f;
+                _spill[i].Position = new Vector3(b.X + toStreet.X, gy + 3.6f, b.Z + toStreet.Y);
             }
         }
 

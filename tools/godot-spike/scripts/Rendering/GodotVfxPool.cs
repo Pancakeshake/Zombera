@@ -11,7 +11,7 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotVfxPool
     {
         private const int PerKind = 8;
-        private const int DecalCount = 64;
+        private const int DecalCount = 16;
         private const int FlashCount = 8;
         private const int FireCount = 4;
         private const float FireBurnS = 8f;
@@ -90,7 +90,7 @@ namespace Zombera.GodotSpike
             var d = _decals[_nextDecal];
             _nextDecal = (_nextDecal + 1) % _decals.Length;
             d.TextureAlbedo = tex;
-            d.Size = new Vector3(size, 2f, size);
+            d.Size = new Vector3(size, 0.8f, size);
             var yaw = (pos.X * 12.9898f + pos.Z * 78.233f) % Mathf.Tau;
             d.GlobalTransform = new Transform3D(new Basis(Vector3.Up, yaw), pos + new Vector3(0f, 0.5f, 0f));
             d.Visible = true;

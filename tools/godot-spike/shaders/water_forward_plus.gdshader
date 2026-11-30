@@ -56,8 +56,8 @@ void fragment() {
 	vec3 col = mix(shallow_color, deep_color, deep);
 	col = mix(col, foam_color, foam * 0.85);
 	ALBEDO = col;
-	ROUGHNESS = mix(0.04, 0.22, rain) + foam * 0.5 + fres * 0.35;
+	ROUGHNESS = mix(0.04, 0.22, rain) + foam * 0.5 + fres * 0.55;
 	METALLIC = 0.0;
-	SPECULAR = 0.6 - fres * 0.3;
+	SPECULAR = 0.5 - fres * 0.45;
 	ALPHA = clamp(mix(0.45, 0.94, deep) + fres * 0.3 + foam * 0.6, 0.0, 1.0);
 }

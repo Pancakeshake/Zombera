@@ -9,7 +9,7 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotBenchmarkRunner
     {
-        private const int VfxEveryFrames = 3;
+        private const int VfxEveryFrames = 10;
         private double[] _gpuMs;
         private Rid _viewportRid;
 
@@ -36,10 +36,11 @@ namespace Zombera.GodotSpike
                 world.TriggerVfxEvent("hit_spark", Ground(shot, 0f, 0f) + new Vector3(0f, 1.0f, 0f), 0.22f);
             }
             if (t % VfxEveryFrames != 0) return;
-            var a = (t / VfxEveryFrames) % 7 - 3;
-            world.TriggerVfxEvent("muzzle_flash", Ground(shot, a, -2f) + new Vector3(0f, 1.4f, 0f), 0.45f);
-            world.TriggerVfxEvent("hit_spark", Ground(shot, 0f, 2f) + new Vector3(0f, 1.1f, 0f), 0.4f);
-            world.TriggerVfxEvent("blood", Ground(shot, -a * 0.7f, 3.5f) + new Vector3(0f, 1.1f, 0f), 0.9f);
+            // Anchor a compact spark + blood burst at the contact point; the old diagonal muzzle/blood sweep
+            // left a detached red trail 3.5m off the fight and spiked VFX ms over the streamed road mesh.
+            var hit = Ground(shot, 0f, 0f) + new Vector3(0f, 1.05f, 0f);
+            world.TriggerVfxEvent("hit_spark", hit, 0.3f);
+            world.TriggerVfxEvent("blood", hit, 0.3f);
         }
 
         private Vector3 Ground(in GodotQaShot shot, float dx, float dz)

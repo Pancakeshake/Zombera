@@ -167,15 +167,37 @@ namespace Zombera.GodotSpike
                 var x = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(off, 4));
                 var y = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(off + 4, 4)) + 0.08f;
                 var z = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(off + 8, 4));
-                var nx = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(off + 12, 4));
-                var ny = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(off + 16, 4));
-                var nz = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(off + 20, 4));
                 var r = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(off + 24, 4));
                 var g = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(off + 28, 4));
                 var b = BinaryPrimitives.ReadSingleLittleEndian(span.Slice(off + 32, 4));
                 verts[i] = new Vector3(x, y, z);
-                norms[i] = new Vector3(nx, MathF.Abs(ny) < 0.01f ? 1f : ny, nz).Normalized();
+                // Floor dark asphalt so daylight/moonlit road reads above pitch-black; leave bright lane paint/curbs crisp.
+                if (MathF.Max(r, MathF.Max(g, b)) < 0.5f)
+                {
+                    r = MathF.Max(r, 0.16f); g = MathF.Max(g, 0.16f); b = MathF.Max(b, 0.16f);
+                }
                 cols[i] = new Color(r, g, b);
+            }
+
+            // Road strips arrive with mixed winding under CullMode.Disabled; Forward+ then flips the back-facing
+            // triangle normals to -Y (into the earth) so the asphalt renders pitch-black. Re-orient each triangle
+            // to a true upward face, which also discards degenerate acute "folded return" slivers near junctions.
+            for (var t = 0; t + 2 < vertCount; t += 3)
+            {
+                var fn = (verts[t + 1] - verts[t]).Cross(verts[t + 2] - verts[t]);
+                if (fn.Y > 0f)
+                {
+                    (verts[t + 1], verts[t + 2]) = (verts[t + 2], verts[t + 1]);
+                    (cols[t + 1], cols[t + 2]) = (cols[t + 2], cols[t + 1]);
+                    fn = -fn;
+                }
+                var area2 = fn.Length();
+                if (area2 < 1e-3f)
+                {
+                    // Collapse sliver to a point so it drops out instead of folding a hairpin over the approach.
+                    verts[t + 1] = verts[t]; verts[t + 2] = verts[t];
+                }
+                norms[t] = norms[t + 1] = norms[t + 2] = area2 > 1e-6f ? fn.Normalized() : Vector3.Up;
             }
 
             var arrays = new Godot.Collections.Array();
