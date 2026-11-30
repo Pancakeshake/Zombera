@@ -10,6 +10,7 @@ param(
     [string]$Brief = "",
     [string]$BriefFile = "",
     [string]$Model = "opus",
+    [int]$FastVisualFrames = 0,
     [switch]$DryRun,
     [switch]$Force
 )
@@ -52,6 +53,7 @@ $outLog = Join-Path $logRoot "$stamp-$TaskId.stream.jsonl"
 $errLog = Join-Path $logRoot "$stamp-$TaskId.err.log"
 $liveFile = Join-Path $liveDir "$TaskId-live.txt"
 
+$fastVisualNote = if ($FastVisualFrames -gt 0) { "`n6. FAST VISUAL SWEEP (EXP-016 prep): For intermediate visual-only Capture-GodotQaSuite.ps1 iterations, pass -BenchmarkFrames $FastVisualFrames (reserve 120-frame runs for final perf signoff)." } else { '' }
 $fullPrompt = @"
 You are External Claude Marathon Director owning Lane A (World, Kits, Streetscape, Lighting, VFX, QA)
 strictly inside worktree A:\ZomberaTemp\wt-godot-claude (branch godot/claude-world-gfx).
@@ -61,7 +63,7 @@ HARD RULES:
 2. Wrap all real-GPU D3D12 Godot captures with tools/godot-spike/scripts/Acquire-GodotGpuLock.ps1.
 3. Keep all .cs files < 500 lines, 0 warnings, 0 errors.
 4. Update A:\Zombera\artifacts\godot-factory\claude\state.json and commit cleanly on godot/claude-world-gfx when verified.
-5. NON-INTERACTIVE HEADLESS CLI RULE: You are running under claude -p. NEVER launch long commands with run_in_background and end your turn to wait — claude -p exits immediately and kills background jobs! Always execute dotnet build, Capture-GodotQaSuite.ps1, visual checks, and git commit SYNCHRONOUSLY before your final message.
+5. NON-INTERACTIVE HEADLESS CLI RULE: You are running under claude -p. NEVER launch long commands with run_in_background and end your turn to wait — claude -p exits immediately and kills background jobs! Always execute dotnet build, Capture-GodotQaSuite.ps1, visual checks, and git commit SYNCHRONOUSLY before your final message.$fastVisualNote
 
 ASSIGNED TASK ($TaskId):
 $Brief
@@ -80,7 +82,7 @@ if ($DryRun) {
     [ordered]@{
         ok = $true; dryRun = $true; readyToDispatch = $true
         claudeExe = $claudeExe; authEmail = $authJson.email; subscription = $authJson.subscriptionType
-        worktree = $worktree; promptPath = $promptPath; streamLog = $outLog; liveHeartbeat = $liveFile
+        worktree = $worktree; fastVisualFrames = $FastVisualFrames; promptPath = $promptPath; streamLog = $outLog; liveHeartbeat = $liveFile
     } | ConvertTo-Json -Compress
     exit 0
 }

@@ -11,9 +11,11 @@ param(
     [string]$ClaudeRef = "godot/claude-world-gfx",
     [string]$AgyRef = "godot/agy-sim-gameplay",
     [int]$BenchmarkFrames = 120,
+    [int]$FastVisualFrames = 0,
     [int]$Gate = 3,
     [switch]$DryRun,
     [switch]$SkipCritic,
+    [switch]$ForceSmoke,
     [switch]$KeepIntegratedBranch
 )
 
@@ -45,6 +47,9 @@ $dirtyScripts = @(Invoke-Git @('-C', $wt, 'status', '--porcelain', '--', 'tools/
 $claudeSha = Resolve-Sha $ClaudeRef
 $agySha = Resolve-Sha $AgyRef
 
+$effectiveFrames = if ($FastVisualFrames -gt 0) { $FastVisualFrames } else { $BenchmarkFrames }
+$skipSmokeEffective = (-not $ForceSmoke -and $Gate -ge 3)
+
 $cycleParams = [ordered]@{
     Tag = $RoundTag
     Lane = 'integrated'
@@ -54,8 +59,10 @@ $cycleParams = [ordered]@{
     VerifyPlaytest = $true
     AutoIngestCritique = $true
     Gate = $Gate
-    BenchmarkFrames = $BenchmarkFrames
+    BenchmarkFrames = $effectiveFrames
 }
+if ($skipSmokeEffective) { $cycleParams.SkipSmoke = $true }
+if ($ForceSmoke) { $cycleParams.ForceSmoke = $true }
 if (-not $SkipCritic) { $cycleParams.RunCritic = $true }
 
 if ($DryRun) {
@@ -71,6 +78,11 @@ if ($DryRun) {
         dirtyScriptCount = $dirtyScripts.Count
         dirtyScripts = @($dirtyScripts)
         readyToRun = ($dirtyScripts.Count -eq 0)
+        benchmarkFrames = $effectiveFrames
+        fastVisualFrames = $FastVisualFrames
+        skipSmoke = $skipSmokeEffective
+        forceSmoke = [bool]$ForceSmoke
+        smokeMode = $(if ($skipSmokeEffective) { 'inline-qa-verified' } else { 'standalone-headless' })
         skipCritic = [bool]$SkipCritic
         keepIntegratedBranch = [bool]$KeepIntegratedBranch
     } | ConvertTo-Json -Compress -Depth 4

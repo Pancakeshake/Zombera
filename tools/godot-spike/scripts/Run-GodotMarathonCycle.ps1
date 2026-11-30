@@ -8,20 +8,30 @@
 param(
     [string]$Tag = "cycle",
     [string]$Lane = "lane-d-workflow-opt",
+    [string]$Worktree = "",
     [string]$OutDir = "",
     [switch]$UiSweep,
-    [switch]$QaSuite,
+    [Alias('RunQa')][switch]$QaSuite,
     [switch]$FlatQaOut,
     [switch]$VerifyPlaytest,
     [switch]$RunCritic,
     [switch]$AutoIngestCritique,
+    [switch]$SkipSmoke,
+    [switch]$ForceSmoke,
     [int]$Gate = 3,
     [int]$BenchmarkFrames = 120,
+    [int]$FastVisualFrames = 0,
     [int]$MaxFileLines = 500
 )
 
 $ErrorActionPreference = 'Stop'
-$spike = Split-Path -Parent $PSScriptRoot
+if (-not [string]::IsNullOrWhiteSpace($Worktree)) {
+    $candidateSpike = Join-Path $Worktree 'tools\godot-spike'
+    $spike = if (Test-Path -LiteralPath $candidateSpike) { $candidateSpike } else { $Worktree }
+} else {
+    $spike = Split-Path -Parent $PSScriptRoot
+}
+$effectiveBenchmarkFrames = if ($FastVisualFrames -gt 0) { $FastVisualFrames } else { $BenchmarkFrames }
 $factoryRoot = 'A:\Zombera\artifacts\godot-factory'
 $metricsFile = Join-Path $factoryRoot 'workflow-metrics.jsonl'
 $godot = Join-Path $env:LOCALAPPDATA 'Programs\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
@@ -65,19 +75,29 @@ if ($buildExit -ne 0) { throw "dotnet build failed (see $OutDir\build.log)" }
 $warnMatch = [regex]::Match(($buildOut -join "`n"), '(\d+)\s+Warning\(s\)')
 $buildWarnings = if ($warnMatch.Success) { [int]$warnMatch.Groups[1].Value } else { 0 }
 
-# 3. Headless smoke test (timed, 0 Godot warnings checked)
-$sw.Restart()
-$smokeLog = Join-Path $OutDir 'smoke.log'
-$smokeErr = Join-Path $OutDir 'smoke.err.log'
-$sp = Start-Process -FilePath $godot -ArgumentList @('--headless', '--path', $spike, '--', '--smoke-test', '--horde', '260', '--bridge-port', '0') `
-    -PassThru -NoNewWindow -RedirectStandardOutput $smokeLog -RedirectStandardError $smokeErr
-if (-not $sp.WaitForExit(180000)) { Stop-Process -Id $sp.Id -Force; throw "Smoke test timed out" }
-$sw.Stop(); $smokeMs = [int]$sw.ElapsedMilliseconds
-$smokeText = (Get-Content $smokeLog -Raw -ErrorAction SilentlyContinue) + "`n" + (Get-Content $smokeErr -Raw -ErrorAction SilentlyContinue)
-if ($smokeText -notmatch '\[SMOKE_OK\]') { throw "Smoke test missing [SMOKE_OK] (see $smokeLog)" }
-$godotWarnings = ([regex]::Matches($smokeText, 'WARNING:|ERROR:')).Count
-$stepMatch = [regex]::Match($smokeText, 'StepMs=([\d\.]+)')
-$p95SimStepMs = if ($stepMatch.Success) { [double]$stepMatch.Groups[1].Value } else { $null }
+# 3. Headless smoke test (EXP-015: skip redundant cold boot when -QaSuite runs at Gate 3+ or -SkipSmoke unless -ForceSmoke)
+$skipColdSmoke = ($SkipSmoke -and -not $ForceSmoke) -or ($QaSuite -and $Gate -ge 3 -and -not $ForceSmoke)
+$smokeMs = 0
+$godotWarnings = 0
+$p95SimStepMs = $null
+if ($skipColdSmoke) {
+    $smokeMode = if ($QaSuite) { 'inline-qa-verified' } else { 'skipped' }
+    Write-Host "[SMOKE_SKIP] mode=$smokeMode (eliminating redundant cold world boot)"
+} else {
+    $smokeMode = 'standalone-headless'
+    $sw.Restart()
+    $smokeLog = Join-Path $OutDir 'smoke.log'
+    $smokeErr = Join-Path $OutDir 'smoke.err.log'
+    $sp = Start-Process -FilePath $godot -ArgumentList @('--headless', '--path', $spike, '--', '--smoke-test', '--horde', '260', '--bridge-port', '0') `
+        -PassThru -NoNewWindow -RedirectStandardOutput $smokeLog -RedirectStandardError $smokeErr
+    if (-not $sp.WaitForExit(180000)) { Stop-Process -Id $sp.Id -Force; throw "Smoke test timed out" }
+    $sw.Stop(); $smokeMs = [int]$sw.ElapsedMilliseconds
+    $smokeText = (Get-Content $smokeLog -Raw -ErrorAction SilentlyContinue) + "`n" + (Get-Content $smokeErr -Raw -ErrorAction SilentlyContinue)
+    if ($smokeText -notmatch '\[SMOKE_OK\]') { throw "Smoke test missing [SMOKE_OK] (see $smokeLog)" }
+    $godotWarnings = ([regex]::Matches($smokeText, 'WARNING:|ERROR:')).Count
+    $stepMatch = [regex]::Match($smokeText, 'StepMs=([\d\.]+)')
+    $p95SimStepMs = if ($stepMatch.Success) { [double]$stepMatch.Groups[1].Value } else { $null }
+}
 
 $gpuLockWaitMs = 0
 $uiSweepMs = $null
@@ -141,7 +161,7 @@ if ($QaSuite) {
         $tRun = [System.Diagnostics.Stopwatch]::StartNew()
         $p = Start-Process -FilePath $godot -ArgumentList @(
             '--rendering-driver', 'd3d12', '--borderless', '--position', '0,0', '--resolution', '2560x1440', '--path', $spike,
-            '--', '--shots-dir', $qaOut, '--benchmark-frames', "$BenchmarkFrames", '--disable-vsync', '--hide-hud', '--bridge-port', '0'
+            '--', '--shots-dir', $qaOut, '--benchmark-frames', "$effectiveBenchmarkFrames", '--disable-vsync', '--hide-hud', '--bridge-port', '0'
         ) -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $qaOut 'godot.log') -RedirectStandardError (Join-Path $qaOut 'godot.err.log')
         if (-not $p.WaitForExit(600000)) { Stop-Process -Id $p.Id -Force; throw "QA suite timed out" }
         $tRun.Stop()
@@ -151,8 +171,9 @@ if ($QaSuite) {
     $gpuLockWaitMs += [int]$lockStart.ElapsedMilliseconds
     $qaCaptureMs = $timing.qaMs
     $telPath = Join-Path $qaOut 'telemetry.json'
-    if (Test-Path $telPath) {
-        $t = Get-Content $telPath -Raw | ConvertFrom-Json
+    $t = $null
+    if (Test-Path -LiteralPath $telPath) {
+        $t = Get-Content -LiteralPath $telPath -Raw | ConvertFrom-Json
         $avgFps = [math]::Round($t.avgFps, 1)
         $onePctLowFps = [math]::Round($t.onePctLowFps, 1)
         $p95SimStepMs = [math]::Round($t.p95SimStepMs, 2)
@@ -161,6 +182,23 @@ if ($QaSuite) {
         if ($captureResolution -ne '2560x1440') {
             Write-Host "[RESOLUTION_WARN] Expected 2560x1440 capture but telemetry.json reported '$captureResolution' (window clamping or display mismatch)!"
         }
+    }
+    if ($smokeMode -eq 'inline-qa-verified') {
+        $qaLogText = [string](Get-Content (Join-Path $qaOut 'godot.log') -Raw -ErrorAction SilentlyContinue)
+        $qaErrText = [string](Get-Content (Join-Path $qaOut 'godot.err.log') -Raw -ErrorAction SilentlyContinue)
+        if (Test-Path -LiteralPath (Join-Path $qaOut 'godot.log.err')) {
+            $qaErrText += "`n" + [string](Get-Content (Join-Path $qaOut 'godot.log.err') -Raw -ErrorAction SilentlyContinue)
+        }
+        $qaCombined = "$qaLogText`n$qaErrText"
+        if ($qaLogText -notmatch '\[QA_OK\]') { throw "Inline QA boot check FAILED: missing [QA_OK] in $qaOut\godot.log" }
+        $qaErrors = ([regex]::Matches($qaCombined, '(?m)(^|\s)(SCRIPT ERROR:|ERROR:|Unhandled Exception)')).Count
+        $qaWarns = ([regex]::Matches($qaCombined, 'WARNING:|ERROR:')).Count
+        $godotWarnings += $qaWarns
+        if ($qaErrors -gt 0) { throw "Inline QA boot check FAILED: $qaErrors Godot script/C# runtime error(s) in $qaOut\godot*.log" }
+        if ($null -eq $t) { throw "Inline QA boot check FAILED: missing or invalid telemetry.json in $qaOut" }
+        $shotCnt = @($t.shots).Count
+        if ($shotCnt -ne 8) { throw "Inline QA boot check FAILED: expected 8 shots in telemetry.json, found $shotCnt" }
+        Write-Host "[INLINE_QA_SMOKE_OK] shots=$shotCnt errors=0 warnings=$qaWarns"
     }
 }
 
@@ -221,6 +259,8 @@ $row = [ordered]@{
     lane = $Lane
     buildMs = $buildMs
     smokeMs = $smokeMs
+    smokeMode = $smokeMode
+    benchmarkFrames = $effectiveBenchmarkFrames
     gpuLockWaitMs = $gpuLockWaitMs
     qaCaptureMs = $qaCaptureMs
     uiSweepMs = $uiSweepMs
