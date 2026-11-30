@@ -136,12 +136,12 @@ namespace Zombera.GodotSpike
 
         private void BuildMeleeShowcase()
         {
-            _showcaseHeroLocal = new Vector3(-0.75f, 0f, -0.10f);
-            _showcaseTargetLocal = new Vector3(0.58f, 0f, 0.12f);
-            var allyShieldPos = new Vector3(-0.55f, 0f, -1.65f);
-            var allyPolePos = new Vector3(-1.85f, 0f, -2.05f);
-            var zombieBPos = new Vector3(1.38f, 0f, -1.25f);
-            var supinePos = new Vector3(-0.18f, 0f, 1.55f);
+            _showcaseHeroLocal = new Vector3(-0.98f, 0f, -0.18f);
+            _showcaseTargetLocal = new Vector3(0.82f, 0f, 0.16f);
+            var allyShieldPos = new Vector3(-0.90f, 0f, -2.05f);
+            var allyPolePos = new Vector3(-2.35f, 0f, -2.35f);
+            var zombieBPos = new Vector3(1.85f, 0f, -1.55f);
+            var supinePos = new Vector3(-0.15f, 0f, 2.05f);
 
             var heroYaw = FaceYaw(_showcaseHeroLocal, _showcaseTargetLocal);
             _showcaseStruckYaw = FaceYaw(_showcaseTargetLocal, _showcaseHeroLocal);

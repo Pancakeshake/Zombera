@@ -15,11 +15,13 @@ namespace Zombera.GodotSpike
             { "G_Chest_Button_Up_Shirt", "G_Legs_Police_Pants" };
         private static readonly string[] SquadOutfit =
             { "G_Chest_Swat_Armour", "G_Legs_Swat_Pants", "G_Helmet_Swat_Helmet", "G_Cape_Backpack" };
+        // 4 distinct verified male garment silhouettes (headwear, pack, coat, shirt) matching armModes 2..5.
         private static readonly string[][] ZombieOutfits =
         {
-            new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants" },
-            new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants" },
-            new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants" }
+            new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants", "G_Helmet_Camo_Hat" },
+            new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants", "G_Cape_Backpack" },
+            new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants" },
+            new[] { "G_Chest_High_Collared_Jacket", "G_Legs_Leather_Pants", "G_Helmet_Police_Hat" }
         };
 
         private static readonly Vector2[] HordePocketOffsets =
@@ -52,10 +54,10 @@ namespace Zombera.GodotSpike
                     new Color(0.66f, 0.50f, 0.41f), new Color(0.20f, 0.25f, 0.22f),
                     new Color(0.15f, 0.18f, 0.17f), new Color(0.10f, 0.10f, 0.10f), out _);
 
-                // Weathered dark-to-mid tattered zombie clothing (zero pale-white daylight silhouettes).
-                var zSkins = new[] { new Color(0.46f, 0.52f, 0.42f), new Color(0.44f, 0.48f, 0.45f), new Color(0.50f, 0.46f, 0.40f) };
-                var zShirts = new[] { new Color(0.22f, 0.28f, 0.20f), new Color(0.21f, 0.24f, 0.28f), new Color(0.34f, 0.21f, 0.16f) };
-                var zPants = new[] { new Color(0.15f, 0.16f, 0.19f), new Color(0.17f, 0.19f, 0.14f), new Color(0.14f, 0.13f, 0.13f) };
+                // 4 distinct weathered zombie clothing palettes (olive, slate, rust-brown, charcoal-coat).
+                var zSkins = new[] { new Color(0.46f, 0.52f, 0.42f), new Color(0.44f, 0.48f, 0.45f), new Color(0.50f, 0.46f, 0.40f), new Color(0.42f, 0.46f, 0.39f) };
+                var zShirts = new[] { new Color(0.24f, 0.30f, 0.20f), new Color(0.22f, 0.25f, 0.30f), new Color(0.35f, 0.21f, 0.16f), new Color(0.18f, 0.20f, 0.22f) };
+                var zPants = new[] { new Color(0.15f, 0.16f, 0.19f), new Color(0.17f, 0.19f, 0.14f), new Color(0.14f, 0.13f, 0.13f), new Color(0.16f, 0.15f, 0.14f) };
                 var zBoots = new Color(0.10f, 0.09f, 0.09f);
 
                 for (var v = 0; v < ZombieVariantCount; v++)
@@ -190,7 +192,13 @@ namespace Zombera.GodotSpike
             return moved;
         }
 
-        private static int PickVariantIndex(int id) => (int)(HashU(id) % ZombieVariantCount);
+        private static int PickVariantIndex(int id, float wx, float wz)
+        {
+            var cx = (int)MathF.Floor(wx * 0.25f);
+            var cz = (int)MathF.Floor(wz * 0.25f);
+            return (int)(((uint)((cx & 1) + ((cz & 1) << 1)) + HashU(id)) % ZombieVariantCount);
+        }
+
         private static uint HashU(int x) { unchecked { var u = (uint)x * 0x9E3779B1u; u ^= u >> 16; u *= 0x85EBCA6Bu; u ^= u >> 13; return u; } }
         private static float Hash01(int x) => (HashU(x) & 0x00FFFFFFu) / 16777215f;
     }

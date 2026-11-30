@@ -14,9 +14,10 @@ namespace Zombera.GodotSpike
     {
         private const int MaxTier1Peds = 160;
         private const int MaxTier1Squad = 24;
-        private const int ZombieVariantCount = 3;
-        private const int MaxZombiesPerVariant = 200;
+        private const int ZombieVariantCount = 4;
+        private const int MaxZombiesPerVariant = 160;
         private const int MaxTier1Zombies = ZombieVariantCount * MaxZombiesPerVariant;
+        private const int MaxForegroundTracked = 64;
         private const int FloatsPerInstance = 16; // 12 row-major Transform3D + 4 RGBA Color
         private const float HordeGatherRadiusSq = 28f * 28f;
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
@@ -32,6 +33,8 @@ namespace Zombera.GodotSpike
         private readonly CrowdBatch[] _zombieBatches = new CrowdBatch[ZombieVariantCount];
         private readonly float[] _zombieBottomY = new float[ZombieVariantCount];
         private readonly int[] _variantCounts = new int[ZombieVariantCount];
+        private readonly Vector2[] _fgPos = new Vector2[MaxForegroundTracked];
+        private readonly int[] _fgVar = new int[MaxForegroundTracked];
         private readonly List<WorldSimBuildingMeta> _nearbyBuildings = new(32);
 
         private CrowdBatch _pedBatch;
@@ -107,9 +110,10 @@ namespace Zombera.GodotSpike
                 var nearClash = dx * dx + dz * dz < 26f * 26f;
                 var yaw = nearClash ? MathF.Atan2(dx, dz) + (Hash01(p.Id + 5) - 0.5f) * 0.65f : -p.Yaw;
                 var spd = nearClash ? MathF.Max(p.Speed, 2.3f) : p.Speed;
-                var scale = 0.93f + (Math.Abs(p.Id) % 7) * 0.022f;
+                var scaleY = 0.93f + (Math.Abs(p.Id) % 7) * 0.022f;
+                var scaleXZ = 0.94f + (Math.Abs(p.Id * 7 + 3) % 7) * 0.020f;
                 var col = p.Fleeing ? new Color(0.88f, 0.78f, 0.66f) : PickCivilianTint(p.Id);
-                WriteInstance(buf, outIdx++, wx, p.Y, wz, yaw, spd, p.Id, scale, _humanBottomY, terrain, surface, timeSec, col);
+                WriteInstance(buf, outIdx++, wx, p.Y, wz, yaw, spd, p.Id, scaleXZ, scaleY, _humanBottomY, terrain, surface, timeSec, col);
             }
             FlushBatch(_pedBatch, outIdx);
             return outIdx;
@@ -129,7 +133,7 @@ namespace Zombera.GodotSpike
                 if (excluded.Contains(PackKey(roleSquad, s.Id))) continue;
                 var wx = s.X; var wz = s.Z;
                 TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 1.8f, s.Id);
-                WriteInstance(buf, outIdx++, wx, s.Y, wz, -s.Yaw, s.Speed, s.Id, 1f, _humanBottomY, terrain, surface, timeSec, squadCol);
+                WriteInstance(buf, outIdx++, wx, s.Y, wz, -s.Yaw, s.Speed, s.Id, 1f, 1f, _humanBottomY, terrain, surface, timeSec, squadCol);
             }
             FlushBatch(_squadBatch, outIdx);
             return outIdx;
@@ -153,6 +157,7 @@ namespace Zombera.GodotSpike
             }
 
             var written = 0;
+            var fgCount = 0;
             for (var i = 0; i < simCount && written < MaxTier1Zombies; i++)
             {
                 var z = zombies[i];
@@ -160,12 +165,29 @@ namespace Zombera.GodotSpike
                 var wx = z.X; var wz = z.Z;
                 TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 2.0f, z.Id);
                 var dx = focusX - wx; var dz = focusZ - wz;
-                var nearClash = dx * dx + dz * dz < 32f * 32f;
-                var yaw = nearClash ? MathF.Atan2(dx, dz) + (Hash01(z.Id + 11) - 0.5f) * 0.52f : -z.Yaw;
+                var dSq = dx * dx + dz * dz;
+                // Keep ambient zombies outside the 3.4 m central showcase duel ring so they never tangle the hero/target!
+                if (totalTarget < 100 && dSq < 3.4f * 3.4f)
+                {
+                    var ang = dSq > 1e-3f ? MathF.Atan2(-dz, -dx) : Hash01(z.Id) * MathF.PI * 2f;
+                    var r = 3.7f + Hash01(z.Id + 29) * 1.4f;
+                    wx = focusX + MathF.Cos(ang) * r; wz = focusZ + MathF.Sin(ang) * r;
+                    dx = focusX - wx; dz = focusZ - wz; dSq = dx * dx + dz * dz;
+                }
+                var nearClash = dSq < 32f * 32f;
+                var variant = PickVariantIndex(z.Id, wx, wz);
+                if (dSq < 26f * 26f)
+                {
+                    RepelForegroundZombie(ref wx, ref wz, fgCount, z.Id);
+                    variant = PickNonRepeatingNearbyVariant(variant, wx, wz, fgCount);
+                    if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
+                }
+                var yaw = nearClash ? MathF.Atan2(focusX - wx, focusZ - wz) + (Hash01(z.Id + 11) - 0.5f) * 0.56f : -z.Yaw;
                 var spd = nearClash ? MathF.Max(z.Speed, 1.9f + (Math.Abs(z.Id) % 4) * 0.35f) : z.Speed;
                 var chasing = nearClash || string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase);
-                var scale = 0.90f + (Math.Abs(z.Id) % 9) * 0.024f;
-                if (WriteZombieToVariant(PickVariantIndex(z.Id), wx, z.Y, wz, yaw, spd, z.Id, scale, terrain, surface, timeSec, PickHordeZombieTint(z.Id, chasing)))
+                var scaleY = 0.90f + Hash01(z.Id * 13 + 7) * 0.18f;
+                var scaleXZ = 0.92f + Hash01(z.Id * 29 + 3) * 0.16f;
+                if (WriteZombieToVariant(variant, wx, z.Y, wz, yaw, spd, z.Id, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(z.Id, chasing)))
                     written++;
             }
 
@@ -173,8 +195,9 @@ namespace Zombera.GodotSpike
             for (var k = 0; k < remExtra; k++)
             {
                 ComputeOrganicHordeSlot(k, Math.Max(1, remExtra), focusX, focusZ, timeSec, _nearbyBuildings, out var wx, out var wz, out var yaw);
-                var scale = 0.91f + (k % 9) * 0.021f;
-                WriteZombieToVariant(PickVariantIndex(10000 + k), wx, 0f, wz, yaw, 2.3f, 10000 + k, scale, terrain, surface, timeSec, PickHordeZombieTint(10000 + k, (k & 3) == 0));
+                var scaleY = 0.90f + Hash01(k * 17 + 5) * 0.18f;
+                var scaleXZ = 0.92f + Hash01(k * 31 + 11) * 0.16f;
+                WriteZombieToVariant(PickVariantIndex(10000 + k, wx, wz), wx, 0f, wz, yaw, 2.3f, 10000 + k, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(10000 + k, (k & 3) == 0));
             }
             return FlushZombieBatches();
         }
@@ -187,20 +210,52 @@ namespace Zombera.GodotSpike
                 ComputeOrganicHordeSlot(k, clamped, focusX, focusZ, timeSec, _nearbyBuildings, out var wx, out var wz, out var yaw);
                 var chasing = (k % 5) == 0;
                 var speed = chasing ? 3.1f : 1.55f + (k % 5) * 0.28f;
-                var scale = 0.91f + (k % 9) * 0.022f;
-                WriteZombieToVariant(PickVariantIndex(20000 + k), wx, 0f, wz, yaw, speed, 20000 + k, scale, terrain, surface, timeSec, PickHordeZombieTint(k, chasing));
+                var scaleY = 0.90f + Hash01(k * 19 + 3) * 0.18f;
+                var scaleXZ = 0.92f + Hash01(k * 37 + 9) * 0.16f;
+                WriteZombieToVariant(PickVariantIndex(20000 + k, wx, wz), wx, 0f, wz, yaw, speed, 20000 + k, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(k, chasing));
             }
+        }
+
+        private void RepelForegroundZombie(ref float wx, ref float wz, int fgCount, int id)
+        {
+            const float minSep = 1.65f;
+            const float minSepSq = minSep * minSep;
+            for (var i = 0; i < fgCount; i++)
+            {
+                var dx = wx - _fgPos[i].X; var dz = wz - _fgPos[i].Y;
+                var dSq = dx * dx + dz * dz;
+                if (dSq >= minSepSq) continue;
+                var ang = dSq > 1e-4f ? MathF.Atan2(dz, dx) : Hash01(id + i * 19) * MathF.PI * 2f;
+                var push = minSep - MathF.Sqrt(MathF.Max(1e-4f, dSq)) + 0.12f;
+                wx += MathF.Cos(ang) * push; wz += MathF.Sin(ang) * push;
+            }
+        }
+
+        private int PickNonRepeatingNearbyVariant(int preferred, float wx, float wz, int fgCount)
+        {
+            var usedMask = 0;
+            for (var i = 0; i < fgCount; i++)
+            {
+                var dx = wx - _fgPos[i].X; var dz = wz - _fgPos[i].Y;
+                if (dx * dx + dz * dz < 4.5f * 4.5f) usedMask |= 1 << _fgVar[i];
+            }
+            for (var probe = 0; probe < ZombieVariantCount; probe++)
+            {
+                var cand = (preferred + probe) % ZombieVariantCount;
+                if ((usedMask & (1 << cand)) == 0) return cand;
+            }
+            return preferred;
         }
 
         private bool WriteZombieToVariant(
             int variant, float x, float fallbackY, float z, float yaw, float speed,
-            int id, float scale, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec, Color col)
+            int id, float scaleXZ, float scaleY, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec, Color col)
         {
             for (var probe = 0; probe < ZombieVariantCount; probe++)
             {
                 var v = (variant + probe) % ZombieVariantCount;
                 if (_variantCounts[v] >= MaxZombiesPerVariant) continue;
-                WriteInstance(_zombieBatches[v].Buffer, _variantCounts[v]++, x, fallbackY, z, yaw, speed, id, scale, _zombieBottomY[v], terrain, surface, timeSec, col);
+                WriteInstance(_zombieBatches[v].Buffer, _variantCounts[v]++, x, fallbackY, z, yaw, speed, id, scaleXZ, scaleY, _zombieBottomY[v], terrain, surface, timeSec, col);
                 return true;
             }
             return false;
@@ -272,7 +327,7 @@ namespace Zombera.GodotSpike
 
         private static void WriteInstance(
             float[] buf, int idx, float x, float fallbackY, float z, float yaw, float speed, int id,
-            float scale, float bottomY, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec, Color col)
+            float scaleXZ, float scaleY, float bottomY, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec, Color col)
         {
             var groundY = surface != null ? surface.SampleGroundY(terrain, x, z) : (terrain != null ? terrain.Sample(x, z) : fallbackY);
             var moving = speed > 0.15f;
@@ -285,10 +340,10 @@ namespace Zombera.GodotSpike
             var cz = MathF.Cos(swayZ); var sz = MathF.Sin(swayZ);
             var o = idx * FloatsPerInstance;
 
-            buf[o + 0] = cy * cz * scale;  buf[o + 1] = -cy * sz * scale; buf[o + 2] = sy * scale; buf[o + 3] = x;
-            buf[o + 4] = sz * scale;       buf[o + 5] = cz * scale;       buf[o + 6] = 0f;         buf[o + 7] = groundY - bottomY * scale + bobY;
-            buf[o + 8] = -sy * cz * scale; buf[o + 9] = sy * sz * scale;  buf[o + 10] = cy * scale; buf[o + 11] = z;
-            buf[o + 12] = col.R;           buf[o + 13] = col.G;           buf[o + 14] = col.B;     buf[o + 15] = col.A;
+            buf[o + 0] = cy * cz * scaleXZ;  buf[o + 1] = -cy * sz * scaleY; buf[o + 2] = sy * scaleXZ; buf[o + 3] = x;
+            buf[o + 4] = sz * scaleXZ;       buf[o + 5] = cz * scaleY;       buf[o + 6] = 0f;           buf[o + 7] = groundY - bottomY * scaleY + bobY;
+            buf[o + 8] = -sy * cz * scaleXZ; buf[o + 9] = sy * sz * scaleY;  buf[o + 10] = cy * scaleXZ; buf[o + 11] = z;
+            buf[o + 12] = col.R;             buf[o + 13] = col.G;            buf[o + 14] = col.B;       buf[o + 15] = col.A;
         }
 
         private static Color PickHordeZombieTint(int id, bool chasing)

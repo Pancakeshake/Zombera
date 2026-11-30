@@ -20,9 +20,10 @@ namespace Zombera.GodotSpike
         private const float MaxCornerLiftM = 0.45f;
         private const float WallCutHeight = 1.30f;
         private const int MaxRenderedProps = 512;
-        private const int MaxRenderedRoomSlabs = 128;
+        private const int MaxRenderedRoomSlabs = 256;
         private const int MaxRenderedSockets = 32;
         private const int MaxRenderedOccupants = 16;
+        private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
 
         private static readonly string[] CanonicalArchetypes = { "corner-shop", "house-two-storey", "clinic" };
 
@@ -43,6 +44,7 @@ namespace Zombera.GodotSpike
         private MultiMesh _propMesh, _slabMesh, _socketRingMesh, _occupantMesh;
         private bool _occupantIsRealGlb, _forceCutaway;
         private int _forcedMaxFloor, _hiddenBaselineIdx = -1;
+        private float _activeFloorDeckRelY = FloorTopY;
         private Transform3D _savedWallXform, _savedRoofXform;
 
         public int ResolvedPropCount { get; private set; }
@@ -92,15 +94,15 @@ namespace Zombera.GodotSpike
         private void BuildBatchedPools()
         {
             _propMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorFurnitureProps", MaxRenderedProps,
-                new BoxMesh { Size = Vector3.One }, 0.62f, 0.08f, false);
+                new BoxMesh { Size = Vector3.One }, 0.62f, 0.08f, false, true);
             _slabMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorRoomFloorsAndWalls", MaxRenderedRoomSlabs,
-                new BoxMesh { Size = Vector3.One }, 0.85f, 0.0f, false);
+                new BoxMesh { Size = Vector3.One }, 0.85f, 0.0f, false, false);
             _socketRingMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcSockets", MaxRenderedSockets,
-                new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.34f, Height = 0.04f }, 0.35f, 0.1f, true);
+                new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.34f, Height = 0.04f }, 0.35f, 0.1f, true, false);
             var glbHumanoid = GodotGlbMeshExtractor.ExtractStaticHumanoidMesh(_paths?.PlayerGlbPath, 1, out _, out _, out _);
             _occupantIsRealGlb = glbHumanoid != null;
             _occupantMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcOccupants", MaxRenderedOccupants,
-                glbHumanoid ?? (Mesh)new CapsuleMesh { Radius = 0.24f, Height = 1.48f }, 0.78f, 0.0f, false);
+                glbHumanoid ?? (Mesh)new CapsuleMesh { Radius = 0.24f, Height = 1.48f }, 0.78f, 0.0f, false, true);
         }
 
         private void ValidateCanonicalCatalog()
@@ -144,12 +146,61 @@ namespace Zombera.GodotSpike
             var d = Math.Clamp(b.Depth, 9f, 20f);
             var groundY = SampleFootprintMaxTerrain(b.X, b.Z, w * 0.5f, d * 0.5f);
             var groundOrigin = new Vector3(b.X, groundY, b.Z);
-            var floorOrigin = groundOrigin + new Vector3(0f, FloorTopY, 0f);
+            _activeFloorDeckRelY = ResolveActiveFloorDeckRelY(groundOrigin);
+            var floorOrigin = groundOrigin + new Vector3(0f, MathF.Max(FloorTopY, _activeFloorDeckRelY - 0.12f), 0f);
             var rects = BuildRoomRectsForBuilding(b, bp.BuildingId, out var centerXZ, out var storeyH);
             _loader.ResolveBuilding(bp, buildingIdx, floorOrigin, b.YawRad, storeyH, rects, centerXZ, _activeProps, _activeSockets);
 
             BuildCutawayArchitecture(groundOrigin, b.YawRad, w, d, rects, centerXZ, bp.BuildingId);
             UploadActivePropsSocketsAndOccupants(groundOrigin, b.YawRad, w, d, rects, centerXZ, bp.BuildingId);
+        }
+
+        private float ResolveActiveFloorDeckRelY(Vector3 groundOrigin)
+        {
+            if (_world == null || _world.LoadedKitCount <= 0) return FloorTopY;
+            var cut = FindCutawayMeshNode(_interiorsRoot?.GetParent());
+            if (cut == null || cut.Mesh == null) return FloorTopY + 0.135f;
+
+            var cutBaseY = cut.GlobalPosition.Y;
+            var minY = cutBaseY - 0.10f;
+            var maxY = cutBaseY + 0.65f;
+            var bestFloorY = cutBaseY + 0.10f;
+            var foundFloor = false;
+            var xf = cut.GlobalTransform;
+            var isId = xf == Transform3D.Identity;
+
+            for (var s = 0; s < cut.Mesh.GetSurfaceCount(); s++)
+            {
+                if (cut.Mesh is ArrayMesh am && am.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
+                var arr = cut.Mesh.SurfaceGetArrays(s);
+                if (arr == null || arr.Count <= (int)Mesh.ArrayType.Vertex) continue;
+                var verts = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                if (verts == null || verts.Length < 3) continue;
+                var idx = arr.Count > (int)Mesh.ArrayType.Index ? arr[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
+                var hasIdx = idx != null && idx.Length >= 3;
+                var triCount = hasIdx ? idx.Length / 3 : verts.Length / 3;
+                for (var t = 0; t < triCount; t++)
+                {
+                    var i0 = hasIdx ? idx[t * 3] : t * 3; var i1 = hasIdx ? idx[t * 3 + 1] : t * 3 + 1; var i2 = hasIdx ? idx[t * 3 + 2] : t * 3 + 2;
+                    if ((uint)i0 >= (uint)verts.Length || (uint)i1 >= (uint)verts.Length || (uint)i2 >= (uint)verts.Length) continue;
+                    var a = isId ? verts[i0] : xf * verts[i0]; var b = isId ? verts[i1] : xf * verts[i1]; var c = isId ? verts[i2] : xf * verts[i2];
+                    if (MathF.Abs(a.Y - b.Y) > 0.03f || MathF.Abs(a.Y - c.Y) > 0.03f) continue;
+                    if (a.Y < minY || a.Y > maxY) continue;
+                    var area2 = MathF.Abs((b.X - a.X) * (c.Z - a.Z) - (c.X - a.X) * (b.Z - a.Z));
+                    if (area2 < 0.50f) continue;
+                    if (!foundFloor || a.Y > bestFloorY) { bestFloorY = a.Y; foundFloor = true; }
+                }
+            }
+            return bestFloorY - groundOrigin.Y;
+        }
+
+        private static MeshInstance3D FindCutawayMeshNode(Node node)
+        {
+            if (node == null) return null;
+            if (node is MeshInstance3D mi && mi.Mesh != null && mi.Name.ToString().Equals("Cutaway", StringComparison.OrdinalIgnoreCase))
+                return mi;
+            for (var i = 0; i < node.GetChildCount(); i++) { var f = FindCutawayMeshNode(node.GetChild(i)); if (f != null) return f; }
+            return null;
         }
 
         private float SampleFootprintMaxTerrain(float cx, float cz, float hw, float hd)
@@ -173,40 +224,35 @@ namespace Zombera.GodotSpike
             var bRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
             var cursor = 0;
 
-            // 1. Muted warm-concrete foundation slab (inset 0.10 m per side inside kit exterior walls to prevent white skirt rim).
+            // 1. On kit buildings, emit ONLY crisp room-specific floor finish overlays directly on top of the kit deck!
             var hasKit = _world != null && _world.LoadedKitCount > 0;
-            var slabCol = hasKit
-                ? new Color(0.42f, 0.40f, 0.37f)
-                : (archetype == "clinic" ? new Color(0.54f, 0.53f, 0.50f) : new Color(0.48f, 0.44f, 0.39f));
-            var slabH = hasKit ? GradedSlabHeight : MaxSlopeSkirtHeight;
-            var slabW = hasKit ? MathF.Max(1f, w - 0.20f) : (w + 0.12f);
-            var slabD = hasKit ? MathF.Max(1f, d - 0.20f) : (d + 0.12f);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY - slabH * 0.5f, 0f), new Vector3(slabW, slabH, slabD), slabCol);
+            if (hasKit)
+            {
+                EmitFunctionalRoomFloors(ref cursor, bRot, groundOrigin, w, d, rects, centerXZ, archetype);
+                _slabMesh.VisibleInstanceCount = Math.Min(cursor, MaxRenderedRoomSlabs);
+                return;
+            }
 
-            // 2. Functional room floor finishes & area rugs/tile overlays (Floor 0 only).
+            // Procedural fallback shell: foundation slab + room floors + cut-down perimeter walls + trim cap.
+            var slabCol = archetype == "clinic" ? new Color(0.54f, 0.53f, 0.50f) : new Color(0.48f, 0.44f, 0.39f);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY - MaxSlopeSkirtHeight * 0.5f, 0f), new Vector3(w + 0.12f, MaxSlopeSkirtHeight, d + 0.12f), slabCol);
             EmitFunctionalRoomFloors(ref cursor, bRot, groundOrigin, w, d, rects, centerXZ, archetype);
 
-            // 3. Cut-down exterior perimeter walls (1.30 m tall, 1.8 m front doorway gap on -Z) + cut-cap trim.
-            var wallCol = hasKit ? new Color(0.58f, 0.55f, 0.50f) : new Color(0.70f, 0.67f, 0.62f);
+            var wallCol = new Color(0.70f, 0.67f, 0.62f);
             var trimCol = new Color(0.30f, 0.31f, 0.34f);
             var wy = FloorTopY + WallCutHeight * 0.5f;
-            var ew = hasKit ? MathF.Max(1.6f, w - 0.16f) : w;
-            var ed = hasKit ? MathF.Max(1.6f, d - 0.16f) : d;
-            var hw = ew * 0.5f; var hd = ed * 0.5f; var wt = 0.24f;
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, wy, hd - wt * 0.5f), new Vector3(ew, WallCutHeight, wt), wallCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + wt * 0.5f, wy, 0f), new Vector3(wt, WallCutHeight, ed), wallCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - wt * 0.5f, wy, 0f), new Vector3(wt, WallCutHeight, ed), wallCol);
-
-            var segW = MathF.Max(1.0f, (ew - 1.8f) * 0.5f);
+            var hw = w * 0.5f; var hd = d * 0.5f; var wt = 0.24f;
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, wy, hd - wt * 0.5f), new Vector3(w, WallCutHeight, wt), wallCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + wt * 0.5f, wy, 0f), new Vector3(wt, WallCutHeight, d), wallCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - wt * 0.5f, wy, 0f), new Vector3(wt, WallCutHeight, d), wallCol);
+            var segW = MathF.Max(1.0f, (w - 1.8f) * 0.5f);
             EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + segW * 0.5f, wy, -hd + wt * 0.5f), new Vector3(segW, WallCutHeight, wt), wallCol);
             EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - segW * 0.5f, wy, -hd + wt * 0.5f), new Vector3(segW, WallCutHeight, wt), wallCol);
-
             var capY = FloorTopY + WallCutHeight + 0.03f;
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, capY, hd - wt * 0.5f), new Vector3(ew, 0.06f, wt + 0.02f), trimCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + wt * 0.5f, capY, 0f), new Vector3(wt + 0.02f, 0.06f, ed), trimCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - wt * 0.5f, capY, 0f), new Vector3(wt + 0.02f, 0.06f, ed), trimCol);
-            if (!hasKit)
-                EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY + 0.55f, hd * 0.25f), new Vector3(ew * 0.52f, 1.10f, 0.14f), wallCol.Darkened(0.05f));
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, capY, hd - wt * 0.5f), new Vector3(w, 0.06f, wt + 0.02f), trimCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + wt * 0.5f, capY, 0f), new Vector3(wt + 0.02f, 0.06f, d), trimCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - wt * 0.5f, capY, 0f), new Vector3(wt + 0.02f, 0.06f, d), trimCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY + 0.55f, hd * 0.25f), new Vector3(w * 0.52f, 1.10f, 0.14f), wallCol.Darkened(0.05f));
 
             _slabMesh.VisibleInstanceCount = Math.Min(cursor, MaxRenderedRoomSlabs);
         }
@@ -409,15 +455,22 @@ namespace Zombera.GodotSpike
         private Vector3 BuildingOrigin(WorldSimBuildingMeta b) => new(b.X, SampleTerrain(b.X, b.Z), b.Z);
         private float SampleTerrain(float x, float z) => _scene?.Terrain != null ? _scene.Terrain.Sample(x, z) : 0f;
 
-        private static MultiMesh CreateMultiMeshPool(Node3D parent, string name, int capacity, Mesh mesh, float roughness, float metallic, bool emissive)
+        private static MultiMesh CreateMultiMeshPool(
+            Node3D parent, string name, int capacity, Mesh mesh, float roughness, float metallic, bool emissive, bool castShadow)
         {
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = capacity, VisibleInstanceCount = 0, Mesh = mesh };
+            RenderingServer.MultimeshSetCustomAabb(mm.GetRid(), WorldBoundsAabb);
             var mat = new StandardMaterial3D
             {
                 VertexColorUseAsAlbedo = true, Roughness = roughness, Metallic = metallic, EmissionEnabled = emissive,
                 Emission = emissive ? new Color(0.28f, 0.72f, 0.96f) : Colors.Black, EmissionEnergyMultiplier = emissive ? 1.2f : 0f
             };
-            parent.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = mat });
+            parent.AddChild(new MultiMeshInstance3D
+            {
+                Name = name, Multimesh = mm, MaterialOverride = mat,
+                CustomAabb = WorldBoundsAabb, ExtraCullMargin = 16384f, IgnoreOcclusionCulling = true,
+                CastShadow = castShadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off
+            });
             return mm;
         }
     }

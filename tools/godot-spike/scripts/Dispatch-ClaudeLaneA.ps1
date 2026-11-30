@@ -7,13 +7,19 @@
 #>
 param(
     [Parameter(Mandatory = $true)][string]$TaskId,
-    [Parameter(Mandatory = $true)][string]$Brief,
+    [string]$Brief = "",
+    [string]$BriefFile = "",
     [string]$Model = "opus",
     [switch]$DryRun,
     [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not [string]::IsNullOrWhiteSpace($BriefFile)) {
+    if (-not (Test-Path -LiteralPath $BriefFile)) { throw "BriefFile not found: $BriefFile" }
+    $Brief = [IO.File]::ReadAllText($BriefFile, [System.Text.Encoding]::UTF8)
+}
+if ([string]::IsNullOrWhiteSpace($Brief)) { throw "Provide either -Brief or -BriefFile." }
 $claudeExe = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
 $worktree = 'A:\ZomberaTemp\wt-godot-claude'
 $logRoot = 'A:\Zombera\artifacts\godot-factory\claude\dispatches'
@@ -55,7 +61,7 @@ HARD RULES:
 2. Wrap all real-GPU D3D12 Godot captures with tools/godot-spike/scripts/Acquire-GodotGpuLock.ps1.
 3. Keep all .cs files < 500 lines, 0 warnings, 0 errors.
 4. Update A:\Zombera\artifacts\godot-factory\claude\state.json and commit cleanly on godot/claude-world-gfx when verified.
-5. NON-INTERACTIVE HEADLESS CLI RULE: You are running under `claude -p`. NEVER launch long commands with `run_in_background` and end your turn to wait — `claude -p` exits immediately and kills background jobs! Always execute dotnet build, Capture-GodotQaSuite.ps1, visual checks, and git commit SYNCHRONOUSLY before your final message.
+5. NON-INTERACTIVE HEADLESS CLI RULE: You are running under claude -p. NEVER launch long commands with run_in_background and end your turn to wait — claude -p exits immediately and kills background jobs! Always execute dotnet build, Capture-GodotQaSuite.ps1, visual checks, and git commit SYNCHRONOUSLY before your final message.
 
 ASSIGNED TASK ($TaskId):
 $Brief

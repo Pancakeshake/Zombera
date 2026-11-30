@@ -234,8 +234,10 @@ namespace Zombera.GodotSpike
             if (contact.Hit && _vfxCooldown <= 0f)
             {
                 _vfxCooldown = 0.28f;
-                var hitPos = new Vector3(nearest.X, playerPos.Y + 1.05f, nearest.Z);
-                _world?.TriggerVfxEvent("blood", hitPos, 0.25f);
+                var away = new Vector3(nearest.X - playerPos.X, 0f, nearest.Z - playerPos.Z);
+                var awayDir = away.LengthSquared() > 1e-4f ? away.Normalized() : Vector3.Right;
+                var hitPos = new Vector3(nearest.X, playerPos.Y + 0.95f, nearest.Z) + awayDir * 0.38f;
+                _world?.TriggerVfxEvent("blood", hitPos, 0.14f);
             }
 
             _prevLiveBase = curBase;
