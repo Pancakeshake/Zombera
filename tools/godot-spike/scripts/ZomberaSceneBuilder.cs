@@ -23,7 +23,7 @@ namespace Zombera.GodotSpike
         private const float AtmosphereStepH = 0.02f;
         private float _lastSimHours = 10.5f;
         private WeatherPreset _lastWeather = WeatherPreset.Clear;
-        private StandardMaterial3D _roadMat;
+        private ShaderMaterial _roadMat;
         private MeshInstance3D _roadNode;
         private Node3D _roadParent;
         private Vector2 _roadFocusXZ = new Vector2(float.MaxValue, float.MaxValue);
@@ -137,11 +137,7 @@ namespace Zombera.GodotSpike
             _kits?.SetNight(isDay ? 0f : 1f);
             _street?.SetWind(weather == WeatherPreset.Storm ? 1f : weather == WeatherPreset.Overcast ? 0.5f : 0.25f);
             if (_roadMat == null) return;
-            _roadMat.Roughness = Mathf.Lerp(0.84f, 0.22f, wetness);
-            _roadMat.Metallic = Mathf.Lerp(0.02f, 0.14f, wetness);
-            // Wet asphalt: darken/cool the albedo and sharpen the specular so the storm sky reflects off the road.
-            _roadMat.AlbedoColor = new Color(1f, 1f, 1f).Lerp(new Color(0.68f, 0.71f, 0.76f), wetness);
-            _roadMat.MetallicSpecular = Mathf.Lerp(0.5f, 0.65f, wetness);
+            _roadMat.SetShaderParameter("rain_wetness", wetness);
         }
 
         // 2200f = RoadMeshStreamBuilder radius clamp ceiling: covers the whole town so the dense cluster (QA shot target) gets paved streets, not grass.
@@ -212,13 +208,7 @@ namespace Zombera.GodotSpike
             var mesh = new ArrayMesh();
             mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
 
-            _roadMat = new StandardMaterial3D
-            {
-                VertexColorUseAsAlbedo = true,
-                VertexColorIsSrgb = true,
-                Roughness = 0.84f,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled
-            };
+            _roadMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/road_asphalt.gdshader") };
 
             node.Mesh = mesh;
             node.MaterialOverride = _roadMat;

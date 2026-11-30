@@ -79,7 +79,7 @@ namespace Zombera.GodotSpike
             DirectionalShadowBlendSplits = true,
             DirectionalShadowMaxDistance = 300f,
             DirectionalShadowPancakeSize = 20f,
-            ShadowBias = 0.02f, ShadowNormalBias = 2.0f, ShadowBlur = 1.5f,
+            ShadowBias = 0.05f, ShadowNormalBias = 0.8f, ShadowBlur = 1.5f,
             LightVolumetricFogEnergy = 1.6f,
         };
 
@@ -145,7 +145,7 @@ namespace Zombera.GodotSpike
             _env.FogLightColor = storm ? StormFog : col;
             // Night froxel pass is the 08-horde cost: keep volumetric fog only by day or for storm god-rays.
             _env.VolumetricFogEnabled = IsDay || storm;
-        if (!storm && !overcast) { var clr = 1f - 0.7f * sunset; _env.VolumetricFogDensity *= clr * (1f - 0.5f * sunset); _env.FogAerialPerspective = 0.3f * clr; _env.FogDensity *= 1f - 0.55f * sunset; }
+        if (!storm && !overcast) { var clr = 1f - 0.7f * sunset; _env.VolumetricFogDensity *= clr * (1f - 0.5f * sunset); _env.FogAerialPerspective = 0.3f * clr * 0.55f; _env.FogDensity *= 1f - 0.78f * sunset; }
         }
 
         public void Tick(double dt, Vector2 focus)
