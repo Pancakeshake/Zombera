@@ -102,7 +102,7 @@ foreach ($r in $sorted) {
             if ($defs.Count -gt 0) {
                 $topDefs = $defs | Select-Object -First 4
                 foreach ($d in $topDefs) {
-                    Add-Line ("  - `#$($d.id)` [$($d.severity.ToUpper()) / `$($d.lane)`] **$($d.title)** (`$($d.image)`)" -replace '\$`', '`')
+                    Add-Line ('  - `#{0}` [{1} / `{2}`] **{3}** (`{4}`)' -f $d.id, $d.severity.ToUpper(), $d.lane, $d.title, $d.image)
                 }
             }
         } catch {}
