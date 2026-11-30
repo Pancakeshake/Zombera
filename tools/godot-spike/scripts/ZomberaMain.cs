@@ -3,6 +3,7 @@
 // GodotSubsystemBootstrap so Claude (Track A) and Antigravity (Track B) evolve disjointly with zero conflicts.
 
 using System;
+using System.Diagnostics;
 using Godot;
 using ZomberaOrchHub.WorldSim;
 
@@ -36,6 +37,9 @@ namespace Zombera.GodotSpike
         private float? _pendingTargetZ;
         private int _frameCounter;
         private double _smoothedFps = 60.0;
+        private long _worldSimLoadMs;
+        private long _buildWorldMs;
+        private long _simHostMs;
 
         public LoadedWorldSimScene WorldScene => _worldScene;
         public GameSimWorldHost SimHost => _simHost;
@@ -47,20 +51,20 @@ namespace Zombera.GodotSpike
 
         public override void _Ready()
         {
+            var readySw = Stopwatch.StartNew();
+            var stageSw = Stopwatch.StartNew();
             _options = GodotRuntimeOptions.Parse(OS.GetCmdlineUserArgs());
-            if (_options.DisableVsync)
-                DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
-
+            if (_options.DisableVsync) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
             if (_options.HourOverride.HasValue) _simHourOverride = _options.HourOverride.Value;
             if (_options.WeatherOverride.HasValue) _weather = _options.WeatherOverride.Value;
             if (_options.OutbreakOverride.HasValue) _outbreakLevel = _options.OutbreakOverride.Value;
 
             _subsystems = GodotSubsystemBootstrap.CreateDefault();
-            _paths = ZomberaWorldLocator.Resolve(_options.SeedOverride);
-
+            var locateMs = TimeStage(stageSw, () => _paths = ZomberaWorldLocator.Resolve(_options.SeedOverride));
             GD.Print($"[ZomberaGodotSpike] RepoRoot={_paths.RepoRoot} Seed={_paths.SeedLabel} HasWorld={_paths.HasWorldSeed}");
-            _subsystems.WorldBuilder.BuildLightingAndSky(this);
+            var lightingMs = TimeStage(stageSw, () => _subsystems.WorldBuilder.BuildLightingAndSky(this));
 
+            var bootMode = _options.FastPlaytest ? "fast-playtest" : (_paths.HasWorldSeed ? "real-world" : "fallback");
             if (_options.FastPlaytest) LoadFastPlaytestWorld();
             else if (_paths.HasWorldSeed) LoadRealZomberaWorld(_paths);
             else LoadFallbackWorld();
@@ -70,17 +74,15 @@ namespace Zombera.GodotSpike
             if (GodotRuntimeOptions.TryParseCameraSpec(_options.CameraSpec, out var cx, out var cz, out var cyaw, out var cpitch, out var cdist))
                 _camera.ApplyCameraSpec(cx, cz, cyaw, cpitch, cdist);
 
-            _subsystems.ActorSystem.Initialize(this, _paths);
-            if (_options.HordeOverride.HasValue)
-                _subsystems.ActorSystem.ExtraStressZombies = Math.Max(0, _options.HordeOverride.Value);
+            var actorsMs = TimeStage(stageSw, () => {
+                _subsystems.ActorSystem.Initialize(this, _paths);
+                if (_options.HordeOverride.HasValue) _subsystems.ActorSystem.ExtraStressZombies = Math.Max(0, _options.HordeOverride.Value);
+            });
+            var interiorsMs = TimeStage(stageSw, () => _subsystems.InteriorSystem.Initialize(this, _worldScene, _paths, _subsystems.WorldBuilder));
+            var combatMs = TimeStage(stageSw, () => _subsystems.CombatSystem.Initialize(this, _paths, _subsystems.ActorSystem, _subsystems.WorldBuilder));
+            var gameplayMs = TimeStage(stageSw, () => _subsystems.GameplaySystem.Initialize(this, _worldScene, _simHost, _camera, _subsystems.ActorSystem));
 
-            _subsystems.InteriorSystem.Initialize(this, _worldScene, _paths, _subsystems.WorldBuilder);
-            _subsystems.CombatSystem.Initialize(this, _paths, _subsystems.ActorSystem, _subsystems.WorldBuilder);
-            _subsystems.GameplaySystem.Initialize(this, _worldScene, _simHost, _camera, _subsystems.ActorSystem);
-
-            if (!string.IsNullOrWhiteSpace(_options.Scenario))
-                SetScenario(_options.Scenario);
-
+            if (!string.IsNullOrWhiteSpace(_options.Scenario)) SetScenario(_options.Scenario);
             _hud.Initialize(this, _paths.SeedLabel, _subsystems.ActorSystem.PlayerGlbLoaded);
             if (_options.HideHud) _hud.SetVisible(false);
             WireHudEvents();
@@ -88,12 +90,17 @@ namespace Zombera.GodotSpike
             StepSimulation(4);
             _subsystems.WorldBuilder.ApplyAtmosphere(_simHourOverride, _weather, new Vector3(_cityCenter.X, 0f, _cityCenter.Y));
             _subsystems.QaHarness.Initialize(this, _options);
-            if (!_options.SmokeTest && _options.BridgePort > 0)
-                _subsystems.ControlBridge.Start(this, _options.BridgePort);
+            var bridgeMs = TimeStage(stageSw, () => { if (!_options.SmokeTest && _options.BridgePort > 0) _subsystems.ControlBridge.Start(this, _options.BridgePort); });
+            readySw.Stop();
 
-            if (_options.SmokeTest)
-                RunHeadlessSmokeTestAndQuit();
+            GD.Print($"[BOOT_PROFILE] Mode={bootMode} TotalReadyMs={readySw.ElapsedMilliseconds} LocateMs={locateMs} LightingMs={lightingMs} " +
+                $"WorldSimLoadMs={_worldSimLoadMs} BuildWorldMs={_buildWorldMs} SimHostMs={_simHostMs} " +
+                $"ActorsMs={actorsMs} InteriorsMs={interiorsMs} CombatMs={combatMs} GameplayMs={gameplayMs} BridgeMs={bridgeMs}");
+
+            if (_options.SmokeTest) RunHeadlessSmokeTestAndQuit();
         }
+
+        private static long TimeStage(Stopwatch sw, Action step) { sw.Restart(); step(); return sw.ElapsedMilliseconds; }
 
         public override void _ExitTree()
         {
@@ -230,46 +237,38 @@ namespace Zombera.GodotSpike
 
         private void LoadRealZomberaWorld(ZomberaAssetPaths paths)
         {
-            _worldScene = WorldSimSceneLoader.Load(paths.SceneJsonPath, paths.TerrainBinPath);
-            _cityCenter = _subsystems.WorldBuilder.ComputeCityFocus(_worldScene);
-            _subsystems.WorldBuilder.BuildWorld(this, _worldScene, paths, _cityCenter);
-            _simHost = new GameSimWorldHost(paths.SeedLabel, _worldScene);
+            var sw = Stopwatch.StartNew();
+            _worldSimLoadMs = TimeStage(sw, () => _worldScene = WorldSimSceneLoader.Load(paths.SceneJsonPath, paths.TerrainBinPath));
+            _buildWorldMs = TimeStage(sw, () => { _cityCenter = _subsystems.WorldBuilder.ComputeCityFocus(_worldScene); _subsystems.WorldBuilder.BuildWorld(this, _worldScene, paths, _cityCenter); });
+            _simHostMs = TimeStage(sw, () => _simHost = new GameSimWorldHost(paths.SeedLabel, _worldScene));
         }
 
         private void LoadFallbackWorld()
         {
-            var heights = new float[64 * 64];
-            var terrain = new WorldTerrainSampler(heights, 64, 64, 8f, -256f, -256f);
-            _worldScene = new LoadedWorldSimScene { Seed = 1, Terrain = terrain };
-            _cityCenter = Vector2.Zero;
-            _subsystems.WorldBuilder.BuildWorld(this, _worldScene, _paths, Vector2.Zero);
-            _simHost = new GameSimWorldHost("fallback", _worldScene);
+            var sw = Stopwatch.StartNew();
+            _worldSimLoadMs = TimeStage(sw, () => _worldScene = CreateEmptyWorldScene());
+            _buildWorldMs = TimeStage(sw, () => { _cityCenter = Vector2.Zero; _subsystems.WorldBuilder.BuildWorld(this, _worldScene, _paths, Vector2.Zero); });
+            _simHostMs = TimeStage(sw, () => _simHost = new GameSimWorldHost("fallback", _worldScene));
         }
 
         private void LoadFastPlaytestWorld()
         {
-            var heights = new float[64 * 64];
-            var terrain = new WorldTerrainSampler(heights, 64, 64, 8f, -256f, -256f);
-            _worldScene = new LoadedWorldSimScene
-            {
-                Seed = 1,
-                Terrain = terrain,
-                Polylines = new(),
-                RoadGrid = new(),
-                Buildings = new(),
-                Cities = new()
-            };
-            _cityCenter = Vector2.Zero;
-            var ground = new MeshInstance3D
-            {
-                Name = "FastPlaytestGround",
-                Mesh = new PlaneMesh { Size = new Vector2(512f, 512f) },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.24f, 0.30f, 0.21f), Roughness = 0.92f }
-            };
-            AddChild(ground);
-            _simHost = new GameSimWorldHost("fast-playtest", _worldScene);
+            var sw = Stopwatch.StartNew();
+            _worldSimLoadMs = TimeStage(sw, () => _worldScene = CreateEmptyWorldScene());
+            _buildWorldMs = TimeStage(sw, () => {
+                _cityCenter = Vector2.Zero;
+                AddChild(new MeshInstance3D { Name = "FastPlaytestGround", Mesh = new PlaneMesh { Size = new Vector2(512f, 512f) },
+                    MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.24f, 0.30f, 0.21f), Roughness = 0.92f } });
+            });
+            _simHostMs = TimeStage(sw, () => _simHost = new GameSimWorldHost("fast-playtest", _worldScene));
             GD.Print("[ZomberaGodotSpike] FastPlaytestMode=True (skipped heavy world dress)");
         }
+
+        private static LoadedWorldSimScene CreateEmptyWorldScene() => new()
+        {
+            Seed = 1, Terrain = new WorldTerrainSampler(new float[64 * 64], 64, 64, 8f, -256f, -256f),
+            Polylines = new(), RoadGrid = new(), Buildings = new(), Cities = new()
+        };
 
         private void StepSimulation(int ticks)
         {

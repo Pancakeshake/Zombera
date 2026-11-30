@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Automated Bottleneck Ranker & Cumulative Savings Ledger (EXP-017 / EXP-018).
   Reads workflow-metrics.jsonl, workflow-experiments.json, latest integrated telemetry.json
@@ -39,7 +39,7 @@ $buildMs = 0; $smokeMs = 0; $qaCaptureMs = 0; $qaColdBootMs = 0; $qaActiveRender
 $qaPureGpuRenderMs = 0; $qaSettleStreamPngMs = 0; $verifyPlaytestMs = 0; $criticMs = 0; $annotateMs = 0
 $overlappedPostQaMs = 0; $gpuLockWaitMs = 0; $tier1ProbeMs = 0.0; $totalGateMs = 0
 $latestTag = ''; $latestTs = ''; $latestSmokeMode = 'standalone-headless'
-$top3 = @()
+$top3 = @(); $bootProfile = $null
 
 if ($null -ne $latestGate) {
     $latestTag = [string]$latestGate.tag
@@ -82,6 +82,21 @@ if ($null -ne $latestGate) {
         $pf = @(Get-ChildItem -LiteralPath $proofDir -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc)
         if ($pf.Count -ge 2) {
             $verifyPlaytestMs = [int][math]::Round(($pf[$pf.Count - 1].LastWriteTimeUtc - $pf[0].LastWriteTimeUtc).TotalMilliseconds)
+        }
+    }
+
+    # Parse [BOOT_PROFILE] from latest Gate 3 godot.log if present (EXP-021)
+    $godotLogPath = Join-Path $roundDir 'godot.log'
+    if (Test-Path -LiteralPath $godotLogPath) {
+        $bpLine = [System.IO.File]::ReadLines($godotLogPath) | Where-Object { $_ -like '*`[BOOT_PROFILE`]*' -or $_ -match '\[BOOT_PROFILE\]' } | Select-Object -Last 1
+        if ($bpLine) {
+            $bp = [ordered]@{}
+            foreach ($m in [regex]::Matches($bpLine, '([A-Za-z0-9_]+)=([^\s]+)')) {
+                $k = $m.Groups[1].Value; $v = $m.Groups[2].Value
+                $num = 0L
+                if ([long]::TryParse($v, [ref]$num)) { $bp[$k] = $num } else { $bp[$k] = $v }
+            }
+            if ($bp.Count -gt 0) { $bootProfile = $bp }
         }
     }
 
@@ -157,8 +172,8 @@ $topPhase = if ($projTop3.Count -gt 0) { [string]$projTop3[0].phase } elseif ($t
 $topMs = if ($projTop3.Count -gt 0) { [int]$projTop3[0].ms } elseif ($top3.Count -gt 0) { [int]$top3[0].ms } else { 0 }
 $topPct = if ($projTop3.Count -gt 0) { [double]$projTop3[0].pctShare } elseif ($top3.Count -gt 0) { [double]$top3[0].pctShare } else { 0.0 }
 $recMap = @{
-    qaColdBootMs     = 'EXP-020: Eliminate ~86s cold boot in ZomberaSceneBuilder (cache merged kit/edge GLBs to binary .res, stop double-parsing scene.json, and defer far/non-shot tile & street builds) + wire --fast-playtest in ZomberaMain to cut Verify-GodotLivePlaytest cold boot (-59s more!).'
-    verifyPlaytestMs = 'EXP-020: Wire --fast-playtest in ZomberaMain.cs (already plumbed in Verify-GodotLivePlaytest.ps1) to skip 206-GLB world dress so playtest finishes in ~8s inside the 32.8s overlapped critic window.'
+    qaColdBootMs     = 'EXP-022: Binary-cache WorldSimSceneLoader.Load() graded terrain + 17-file RoadNetworkConditioner.Condition() output by (scene.json+terrain.bin mtime/size + version) — measured 74.89s of 93.19s cold boot (80.4%)! Cuts qaColdBootMs 93.2s->~18s (-74s/round, Gate 3 -> ~1.8 min!). Then EXP-023: fix 5x/vertex H() + FindNearestRoad in GodotTerrainAndWaterBuilder/GodotLotGrader.'
+    verifyPlaytestMs = 'EXP-020: Enable -FastPlaytest (--fast-playtest) to keep playtest <=10s hidden inside overlapped parallel critic.'
     qaActiveRenderMs = 'Reduce camera-teleport cell streaming stalls on shots 01/03/04 (37.4s of 48.4s active time) and tighten SettleFrames / async PNG write.'
     criticMs         = 'Optimize parallel Codex critic worker balance or diff-only shot re-critique.'
     buildMs          = 'Incremental dotnet build / split hot UI & world assemblies.'
@@ -188,6 +203,7 @@ $status = [ordered]@{
         verifyPlaytestMs = $verifyPlaytestMs; criticMs = $criticMs; annotateMs = $annotateMs
         overlappedPostQaMs = $overlappedPostQaMs; gpuLockWaitMs = $gpuLockWaitMs; tier1ProbeMs = $tier1ProbeMs
         totalGateMs = $totalGateMs; totalGateSec = [math]::Round($totalGateMs / 1000.0, 2)
+        bootProfile = $bootProfile
     }
     top3Bottlenecks = @($top3)
     projectedNextGate3 = [ordered]@{
