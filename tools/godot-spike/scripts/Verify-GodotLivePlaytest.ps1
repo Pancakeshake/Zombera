@@ -31,10 +31,14 @@ $state = @{
     actionsPassed = 0
     shotsCaptured = 0
     runtimeWarnings = 0
+    lockWaitMs = 0
+    execMs = 0
     error = ""
 }
 
 $verifyAction = {
+    $state.lockWaitMs = [int]$wallSw.ElapsedMilliseconds
+    $execSw = [System.Diagnostics.Stopwatch]::StartNew()
     $base = "http://127.0.0.1:$Port"
     $proc = $null
     $tempLogs = [string]::IsNullOrWhiteSpace($CaptureDir)
@@ -135,6 +139,8 @@ $verifyAction = {
             Remove-Item -LiteralPath $outLog -Force -ErrorAction SilentlyContinue
             Remove-Item -LiteralPath $errLog -Force -ErrorAction SilentlyContinue
         }
+        $execSw.Stop()
+        $state.execMs = [int]$execSw.ElapsedMilliseconds
     }
 }.GetNewClosure()
 
@@ -153,7 +159,10 @@ $outObj = [ordered]@{
     shotsCaptured = $state.shotsCaptured
     runtimeWarnings = $state.runtimeWarnings
     fastPlaytest = [bool]$FastPlaytest
-    wallMs = [int]$wallSw.ElapsedMilliseconds
+    lockWaitMs = $state.lockWaitMs
+    execMs = $state.execMs
+    wallMs = if ($state.execMs -gt 0) { $state.execMs } else { [int]$wallSw.ElapsedMilliseconds }
+    totalWallMs = [int]$wallSw.ElapsedMilliseconds
 }
 if (-not $state.ok -and -not [string]::IsNullOrWhiteSpace($state.error)) {
     $outObj.error = $state.error

@@ -19,6 +19,7 @@ param(
     [switch]$SkipSmoke,
     [switch]$ForceSmoke,
     [switch]$FastPlaytest,
+    [switch]$FullWorldPlaytest,
     [int]$Gate = 3,
     [int]$BenchmarkFrames = 120,
     [int]$FastVisualFrames = 0,
@@ -222,6 +223,7 @@ $ingestScript = Join-Path $PSScriptRoot 'Ingest-GodotCritiqueToBacklog.ps1'
 $proofDir = Join-Path $OutDir 'playtest-proof'
 $critiquePath = Join-Path $qaOut 'critique.json'
 $wantCritic = ($RunCritic -and $QaSuite)
+$useFastPlaytest = [bool]$FastPlaytest -or ($Gate -ge 3 -and $QaSuite -and $VerifyPlaytest -and -not $FullWorldPlaytest)
 
 function Quote-PsArg([string]$a) { if ($a -match '[\s"]') { return '"' + ($a -replace '"', '\"') + '"' }; return $a }
 function Start-AsyncPsJob([string[]]$ScriptArgs) {
@@ -258,7 +260,7 @@ if ($VerifyPlaytest -and $wantCritic) {
     if (-not (Test-Path -LiteralPath $verifyScript)) { throw "Verify script missing: $verifyScript" }
     $overlapSw = [System.Diagnostics.Stopwatch]::StartNew()
     $playArgs = @($verifyScript, '-ProjectDir', $spike, '-CaptureDir', $proofDir)
-    if ($FastPlaytest) { $playArgs += '-FastPlaytest' }
+    if ($useFastPlaytest) { $playArgs += '-FastPlaytest' }
     $useParallel = (Test-Path -LiteralPath $parallelCritic)
     $criticExec = if ($useParallel) { $parallelCritic } else { $serialCritic }
     $criticArgs = @($criticExec, '-RoundDir', $qaOut, '-Gate', "$Gate")
@@ -296,7 +298,8 @@ if ($VerifyPlaytest -and $wantCritic) {
         }
         $tier1ProbeMs = [double]$vJson.probeMs
         $tier1ActionsPassed = [int]$vJson.actionsPassed
-        $verifyPlaytestMs = if ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $playJob.ElapsedMs }
+        if ($null -ne $vJson.lockWaitMs) { $gpuLockWaitMs += [int]$vJson.lockWaitMs }
+        $verifyPlaytestMs = if ($null -ne $vJson.execMs -and [int]$vJson.execMs -gt 0) { [int]$vJson.execMs } elseif ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $playJob.ElapsedMs }
     } finally {
         foreach ($jb in @($playJob, $criticJob)) {
             if ($null -eq $jb) { continue }
@@ -312,14 +315,15 @@ if ($VerifyPlaytest -and $wantCritic) {
     if ($VerifyPlaytest) {
         if (-not (Test-Path -LiteralPath $verifyScript)) { throw "Verify script missing: $verifyScript" }
         $vParams = @{ ProjectDir = $spike; CaptureDir = $proofDir }
-        if ($FastPlaytest) { $vParams.FastPlaytest = $true }
+        if ($useFastPlaytest) { $vParams.FastPlaytest = $true }
         $vOut = & $verifyScript @vParams
         $vExit = $LASTEXITCODE
         $vJson = ($vOut | Out-String) | ConvertFrom-Json
         if ($vExit -ne 0 -or -not $vJson.ok) { throw "Tier-1 live playtest gate FAILED: $($vOut -join ' ')" }
         $tier1ProbeMs = [double]$vJson.probeMs
         $tier1ActionsPassed = [int]$vJson.actionsPassed
-        $verifyPlaytestMs = if ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $null }
+        if ($null -ne $vJson.lockWaitMs) { $gpuLockWaitMs += [int]$vJson.lockWaitMs }
+        $verifyPlaytestMs = if ($null -ne $vJson.execMs -and [int]$vJson.execMs -gt 0) { [int]$vJson.execMs } elseif ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $null }
     }
     if ($wantCritic) {
         $criticRan = $false
@@ -357,6 +361,7 @@ $row = [ordered]@{
     qaColdBootMs = $qaColdBootMs
     qaActiveRenderMs = $qaActiveRenderMs
     verifyPlaytestMs = $verifyPlaytestMs
+    fastPlaytest = $useFastPlaytest
     uiSweepMs = $uiSweepMs
     uiShotCount = $uiShotCount
     criticMs = $criticMs

@@ -108,7 +108,7 @@ if ($null -ne $latestGate) {
 # Promoted experiments ledger & cumulative time savings
 $promotedCount = 0; $allTimeSavedMs = 0.0; $gate3SavedMs = 0.0; $promotedIds = New-Object System.Collections.ArrayList
 $savingsBreakdown = New-Object System.Collections.ArrayList
-$promotedCriticMs = $null; $promotedSmokeMs = $null
+$promotedCriticMs = $null; $promotedSmokeMs = $null; $promotedPlaytestMs = $null
 if (Test-Path -LiteralPath $expsPath) {
     $expDoc = [System.IO.File]::ReadAllText($expsPath) | ConvertFrom-Json
     foreach ($e in @($expDoc.experiments)) {
@@ -118,29 +118,37 @@ if (Test-Path -LiteralPath $expsPath) {
         $m = [string]$e.metric; $base = Safe-Num $e.baselineValue; $meas = Safe-Num $e.measuredValue
         if ($m -like '*Ms' -and $base -gt $meas) {
             $saved = [math]::Round($base - $meas, 2); $allTimeSavedMs += $saved
-            $isGate3 = ($m -in @('criticMs', 'gate3SmokeMs', 'smokeMs', 'qaCaptureMs', 'qaColdBootMs', 'verifyPlaytestMs', 'overlappedPostQaMs', 'postQaOverlapSavedMs', 'buildMs', 'annotateMs', 'readinessCheckMs', 'roundLogUpdateMs'))
+            $isGate3 = ($m -in @('criticMs', 'gate3SmokeMs', 'smokeMs', 'qaCaptureMs', 'qaColdBootMs', 'verifyPlaytestMs', 'fastPlaytestMs', 'overlappedPostQaMs', 'postQaOverlapSavedMs', 'buildMs', 'annotateMs', 'readinessCheckMs', 'roundLogUpdateMs'))
             if ($isGate3) { $gate3SavedMs += $saved }
             if ($m -eq 'criticMs') { $promotedCriticMs = [int]$meas }
             if ($m -in @('gate3SmokeMs', 'smokeMs')) { $promotedSmokeMs = [int]$meas }
+            if ($m -in @('verifyPlaytestMs', 'fastPlaytestMs')) { $promotedPlaytestMs = [int]$meas }
             [void]$savingsBreakdown.Add([ordered]@{ id = [string]$e.id; metric = $m; savedMs = $saved; gate3Phase = $isGate3 })
         }
     }
 }
 
+# Also pick up verified fastPlaytestMs from recent clean workflow-metrics.jsonl runs if not yet promoted
+if ($null -eq $promotedPlaytestMs) {
+    $fastRows = @($metrics | Where-Object { $_.fastPlaytest -eq $true -and (Safe-Num $_.verifyPlaytestMs) -gt 0 -and (Safe-Num $_.tier1ActionsPassed) -ge 7 -and (Safe-Num $_.warnings) -eq 0 })
+    if ($fastRows.Count -gt 0) { $promotedPlaytestMs = [int](Safe-Num $fastRows[$fastRows.Count - 1].verifyPlaytestMs) }
+}
+
 $projSmokeMs = if ($smokeMs -gt 0 -and $null -ne $promotedSmokeMs) { $promotedSmokeMs } else { $smokeMs }
 $projCriticMs = if ($null -ne $promotedCriticMs -and $criticMs -gt $promotedCriticMs) { $promotedCriticMs } else { $criticMs }
-$projPostQaMs = [math]::Max($verifyPlaytestMs, $projCriticMs)
-$projOverlapSavedMs = [math]::Min($verifyPlaytestMs, $projCriticMs)
+$projPlaytestMs = if ($null -ne $promotedPlaytestMs -and $verifyPlaytestMs -gt $promotedPlaytestMs) { $promotedPlaytestMs } else { $verifyPlaytestMs }
+$projPostQaMs = [math]::Max($projPlaytestMs, $projCriticMs)
+$projOverlapSavedMs = [math]::Min($projPlaytestMs, $projCriticMs)
 $projTotalMs = $buildMs + $projSmokeMs + $qaCaptureMs + $projPostQaMs + $gpuLockWaitMs
 $projDenom = if ($projTotalMs -gt 0) { [double]$projTotalMs } else { 1.0 }
 $projPhases = @(
     [pscustomobject]@{ phase = 'qaColdBootMs';     ms = $qaColdBootMs }
-    [pscustomobject]@{ phase = 'verifyPlaytestMs'; ms = $verifyPlaytestMs }
     [pscustomobject]@{ phase = 'qaActiveRenderMs'; ms = $qaActiveRenderMs }
     [pscustomobject]@{ phase = 'buildMs';          ms = $buildMs }
     [pscustomobject]@{ phase = 'smokeMs';          ms = $projSmokeMs }
 )
-if ($projCriticMs -gt $verifyPlaytestMs) { $projPhases += [pscustomobject]@{ phase = 'criticMs'; ms = $projCriticMs } }
+if ($projCriticMs -ge $projPlaytestMs) { $projPhases += [pscustomobject]@{ phase = 'criticMs'; ms = $projCriticMs } }
+else { $projPhases += [pscustomobject]@{ phase = 'verifyPlaytestMs'; ms = $projPlaytestMs } }
 $projTop3 = @($projPhases | Where-Object { $_.ms -gt 0 } | Sort-Object ms -Descending | Select-Object -First 3 | ForEach-Object {
     [ordered]@{ phase = $_.phase; ms = $_.ms; sec = [math]::Round($_.ms / 1000.0, 2); pctShare = [math]::Round(($_.ms * 100.0) / $projDenom, 1) }
 })
@@ -184,6 +192,7 @@ $status = [ordered]@{
     top3Bottlenecks = @($top3)
     projectedNextGate3 = [ordered]@{
         totalGateMs = $projTotalMs; totalGateSec = [math]::Round($projTotalMs / 1000.0, 2)
+        projPlaytestMs = $projPlaytestMs; projCriticMs = $projCriticMs
         overlappedPostQaMs = $projPostQaMs; overlapSavedMs = $projOverlapSavedMs; overlapSavedSec = [math]::Round($projOverlapSavedMs / 1000.0, 2)
         top3Remaining = @($projTop3)
     }

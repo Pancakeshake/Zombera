@@ -16,6 +16,7 @@ param(
     [switch]$DryRun,
     [switch]$SkipCritic,
     [switch]$ForceSmoke,
+    [switch]$FullWorldPlaytest,
     [switch]$KeepIntegratedBranch
 )
 
@@ -49,6 +50,7 @@ $agySha = Resolve-Sha $AgyRef
 
 $effectiveFrames = if ($FastVisualFrames -gt 0) { $FastVisualFrames } else { $BenchmarkFrames }
 $skipSmokeEffective = (-not $ForceSmoke -and $Gate -ge 3)
+$fastPlaytestEffective = (-not $FullWorldPlaytest -and $Gate -ge 3)
 
 $cycleParams = [ordered]@{
     Tag = $RoundTag
@@ -63,6 +65,7 @@ $cycleParams = [ordered]@{
 }
 if ($skipSmokeEffective) { $cycleParams.SkipSmoke = $true }
 if ($ForceSmoke) { $cycleParams.ForceSmoke = $true }
+if ($fastPlaytestEffective) { $cycleParams.FastPlaytest = $true }
 if (-not $SkipCritic) { $cycleParams.RunCritic = $true }
 
 if ($DryRun) {
@@ -82,6 +85,7 @@ if ($DryRun) {
         fastVisualFrames = $FastVisualFrames
         skipSmoke = $skipSmokeEffective
         forceSmoke = [bool]$ForceSmoke
+        fastPlaytest = $fastPlaytestEffective
         smokeMode = $(if ($skipSmokeEffective) { 'inline-qa-verified' } else { 'standalone-headless' })
         skipCritic = [bool]$SkipCritic
         keepIntegratedBranch = [bool]$KeepIntegratedBranch

@@ -25,6 +25,7 @@ namespace Zombera.GodotSpike
         public bool DisableVsync { get; init; }
         public int BridgePort { get; init; } = 8794;
         public bool HideHud { get; init; }
+        public bool FastPlaytest { get; init; }
 
         public static GodotRuntimeOptions Parse(string[] args)
         {
@@ -44,7 +45,8 @@ namespace Zombera.GodotSpike
                 BenchmarkFrames = ParseInt(GetValue(args, "--benchmark-frames")) ?? 0,
                 DisableVsync = HasFlag(args, "--disable-vsync"),
                 BridgePort = ParseInt(GetValue(args, "--bridge-port")) ?? 8794,
-                HideHud = HasFlag(args, "--hide-hud")
+                HideHud = HasFlag(args, "--hide-hud"),
+                FastPlaytest = HasFlag(args, "--fast-playtest")
             };
         }
 

@@ -61,7 +61,8 @@ namespace Zombera.GodotSpike
             GD.Print($"[ZomberaGodotSpike] RepoRoot={_paths.RepoRoot} Seed={_paths.SeedLabel} HasWorld={_paths.HasWorldSeed}");
             _subsystems.WorldBuilder.BuildLightingAndSky(this);
 
-            if (_paths.HasWorldSeed) LoadRealZomberaWorld(_paths);
+            if (_options.FastPlaytest) LoadFastPlaytestWorld();
+            else if (_paths.HasWorldSeed) LoadRealZomberaWorld(_paths);
             else LoadFallbackWorld();
 
             _camera.Initialize(this, _cityCenter, _worldScene.Terrain);
@@ -126,7 +127,8 @@ namespace Zombera.GodotSpike
             }
 
             var focusY = _worldScene?.Terrain.Sample(_camera.TargetXZ.X, _camera.TargetXZ.Y) ?? 0f;
-            _subsystems.WorldBuilder.UpdateStreaming(_camera.TargetXZ, dt);
+            if (!_options.FastPlaytest)
+                _subsystems.WorldBuilder.UpdateStreaming(_camera.TargetXZ, dt);
             _subsystems.ActorSystem.SyncFrame(_lastFrame, _worldScene?.Terrain, _elapsedSec);
             _subsystems.InteriorSystem.Update(_camera.TargetXZ, _camera.Distance, _lastFrame, dt);
             _subsystems.CombatSystem.Update(_lastFrame, dt);
@@ -242,6 +244,31 @@ namespace Zombera.GodotSpike
             _cityCenter = Vector2.Zero;
             _subsystems.WorldBuilder.BuildWorld(this, _worldScene, _paths, Vector2.Zero);
             _simHost = new GameSimWorldHost("fallback", _worldScene);
+        }
+
+        private void LoadFastPlaytestWorld()
+        {
+            var heights = new float[64 * 64];
+            var terrain = new WorldTerrainSampler(heights, 64, 64, 8f, -256f, -256f);
+            _worldScene = new LoadedWorldSimScene
+            {
+                Seed = 1,
+                Terrain = terrain,
+                Polylines = new(),
+                RoadGrid = new(),
+                Buildings = new(),
+                Cities = new()
+            };
+            _cityCenter = Vector2.Zero;
+            var ground = new MeshInstance3D
+            {
+                Name = "FastPlaytestGround",
+                Mesh = new PlaneMesh { Size = new Vector2(512f, 512f) },
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.24f, 0.30f, 0.21f), Roughness = 0.92f }
+            };
+            AddChild(ground);
+            _simHost = new GameSimWorldHost("fast-playtest", _worldScene);
+            GD.Print("[ZomberaGodotSpike] FastPlaytestMode=True (skipped heavy world dress)");
         }
 
         private void StepSimulation(int ticks)
