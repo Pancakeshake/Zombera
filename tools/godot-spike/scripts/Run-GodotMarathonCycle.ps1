@@ -68,7 +68,8 @@ $qaCaptureMs = $null
 $avgFps = $null; $onePctLowFps = $null; $drawCalls = $null; $uiShotCount = 0
 $gpuContenders = @()
 
-# 3b. EXP-005 Pre-Benchmark GPU Contention Guardrail (warn + tag telemetry; never kill user apps)
+# 3b. EXP-005 Background GPU Workload Tagger (stremio-shell is a constant baseline load; never ask to close)
+$stremioActive = $false
 if ($UiSweep -or $QaSuite) {
     $watchList = @('stremio-shell', 'stremio', 'obs64', 'ffmpeg', 'blender', 'unity', 'vlc', 'mpv')
     $found = New-Object System.Collections.ArrayList
@@ -76,11 +77,15 @@ if ($UiSweep -or $QaSuite) {
         $pname = if ($null -ne $proc.ProcessName) { $proc.ProcessName.ToLowerInvariant() } else { '' }
         if ($watchList -contains $pname -and -not $found.Contains($proc.ProcessName)) {
             [void]$found.Add($proc.ProcessName)
+            if ($pname -like 'stremio*') { $stremioActive = $true }
         }
     }
     if ($found.Count -gt 0) {
         $gpuContenders = @($found.ToArray() | Sort-Object)
-        Write-Host "[GPU_CONTENTION_WARN] Active background GPU/video process(es): $($gpuContenders -join ', ') -- 1% low FPS may reflect external contention."
+        $nonStremio = @($gpuContenders | Where-Object { $_.ToLowerInvariant() -notlike 'stremio*' })
+        if ($nonStremio.Count -gt 0) {
+            Write-Host "[GPU_CONTENTION_NOTE] Extra background GPU process(es): $($nonStremio -join ', ')"
+        }
     }
 }
 
@@ -179,9 +184,16 @@ $row = [ordered]@{
     p95SimStepMs = $p95SimStepMs
     drawCalls = $drawCalls
     codexScore = $codexScore
+    stremioActive = $stremioActive
     gpuContenders = @($gpuContenders)
     warnings = ($buildWarnings + $godotWarnings)
 }
 $jsonLine = $row | ConvertTo-Json -Compress
 Add-Content -Path $metricsFile -Value $jsonLine -Encoding utf8
+
+# 8. Auto-refresh visual progress gallery (A:\Zombera\artifacts\godot-factory\ROUND_LOG.md)
+$roundLogScript = Join-Path $PSScriptRoot 'Update-GodotRoundLog.ps1'
+if (Test-Path -LiteralPath $roundLogScript) {
+    & $roundLogScript | Out-Null
+}
 Write-Host $jsonLine
