@@ -108,7 +108,9 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < 6 && dir != null; i++, dir = dir.Parent)
             {
                 if (Directory.Exists(Path.Combine(dir.FullName, "Assets")) &&
-                    Directory.Exists(Path.Combine(dir.FullName, "tools")))
+                    Directory.Exists(Path.Combine(dir.FullName, "tools")) &&
+                    // a git worktree has Assets/tools but not the gitignored world data; keep walking to the main checkout
+                    Directory.Exists(Path.Combine(dir.FullName, "artifacts", "offline-world")))
                 {
                     return dir.FullName;
                 }
