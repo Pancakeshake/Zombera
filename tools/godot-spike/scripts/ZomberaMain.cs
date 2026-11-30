@@ -1,0 +1,300 @@
+// ZomberaMain.cs — Thin frozen Phase 0 entry point for the Godot 4.7.2 (.NET 10 / C#) Zombera Spike.
+// Composes World, Actor, Interior, Combat, Gameplay, QA, and Bridge subsystems through
+// GodotSubsystemBootstrap so Claude (Track A) and Antigravity (Track B) evolve disjointly with zero conflicts.
+
+using System;
+using Godot;
+using ZomberaOrchHub.WorldSim;
+
+namespace Zombera.GodotSpike
+{
+    public partial class ZomberaMain : Node3D
+    {
+        private const float SimStepIntervalSec = 0.05f;
+
+        private readonly ZomberaCameraController _camera = new();
+        private readonly ZomberaHud _hud = new();
+
+        private GodotSubsystemRegistry _subsystems;
+        private GodotRuntimeOptions _options;
+        private ZomberaAssetPaths _paths;
+        private LoadedWorldSimScene _worldScene;
+        private GameSimWorldHost _simHost;
+        private GameSimFrame _lastFrame;
+
+        private Vector2 _cityCenter;
+        private float _simAccum;
+        private float _elapsedSec;
+        private float _hudAccum;
+        private float _simHourOverride = 10.5f;
+        private bool _hourDirty = true;
+        private float _outbreakLevel = 0.18f;
+        private WeatherPreset _weather = WeatherPreset.Clear;
+        private bool _highGfx = true;
+        private bool _paused;
+        private float? _pendingTargetX;
+        private float? _pendingTargetZ;
+        private int _frameCounter;
+        private double _smoothedFps = 60.0;
+
+        public LoadedWorldSimScene WorldScene => _worldScene;
+        public GameSimWorldHost SimHost => _simHost;
+        public GameSimFrame LastFrame => _lastFrame;
+        public ZomberaAssetPaths AssetPaths => _paths;
+        public ZomberaCameraController CameraController => _camera;
+        public Vector2 CityCenter => _cityCenter;
+        public GodotSubsystemRegistry Subsystems => _subsystems;
+
+        public override void _Ready()
+        {
+            _options = GodotRuntimeOptions.Parse(OS.GetCmdlineUserArgs());
+            if (_options.DisableVsync)
+                DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+
+            if (_options.HourOverride.HasValue) _simHourOverride = _options.HourOverride.Value;
+            if (_options.WeatherOverride.HasValue) _weather = _options.WeatherOverride.Value;
+            if (_options.OutbreakOverride.HasValue) _outbreakLevel = _options.OutbreakOverride.Value;
+
+            _subsystems = GodotSubsystemBootstrap.CreateDefault();
+            _paths = ZomberaWorldLocator.Resolve(_options.SeedOverride);
+
+            GD.Print($"[ZomberaGodotSpike] RepoRoot={_paths.RepoRoot} Seed={_paths.SeedLabel} HasWorld={_paths.HasWorldSeed}");
+            _subsystems.WorldBuilder.BuildLightingAndSky(this);
+
+            if (_paths.HasWorldSeed) LoadRealZomberaWorld(_paths);
+            else LoadFallbackWorld();
+
+            _camera.Initialize(this, _cityCenter, _worldScene.Terrain);
+            _camera.GroundClicked += OnGroundClicked;
+            if (GodotRuntimeOptions.TryParseCameraSpec(_options.CameraSpec, out var cx, out var cz, out var cyaw, out var cpitch, out var cdist))
+                _camera.ApplyCameraSpec(cx, cz, cyaw, cpitch, cdist);
+
+            _subsystems.ActorSystem.Initialize(this, _paths);
+            if (_options.HordeOverride.HasValue)
+                _subsystems.ActorSystem.ExtraStressZombies = Math.Max(0, _options.HordeOverride.Value);
+
+            _subsystems.InteriorSystem.Initialize(this, _worldScene, _paths, _subsystems.WorldBuilder);
+            _subsystems.CombatSystem.Initialize(this, _paths, _subsystems.ActorSystem, _subsystems.WorldBuilder);
+            _subsystems.GameplaySystem.Initialize(this, _worldScene, _simHost, _camera, _subsystems.ActorSystem);
+
+            if (!string.IsNullOrWhiteSpace(_options.Scenario))
+                SetScenario(_options.Scenario);
+
+            _hud.Initialize(this, _paths.SeedLabel, _subsystems.ActorSystem.PlayerGlbLoaded);
+            if (_options.HideHud) _hud.SetVisible(false);
+            WireHudEvents();
+
+            StepSimulation(4);
+            _subsystems.WorldBuilder.ApplyAtmosphere(_simHourOverride, _weather, new Vector3(_cityCenter.X, 0f, _cityCenter.Y));
+            _subsystems.QaHarness.Initialize(this, _options);
+            if (!_options.SmokeTest && _options.BridgePort > 0)
+                _subsystems.ControlBridge.Start(this, _options.BridgePort);
+
+            if (_options.SmokeTest)
+                RunHeadlessSmokeTestAndQuit();
+        }
+
+        public override void _ExitTree()
+        {
+            _subsystems?.ControlBridge.Stop();
+        }
+
+        public override void _UnhandledInput(InputEvent @event)
+        {
+            _camera.HandleInput(@event);
+            _subsystems?.GameplaySystem.HandleInput(@event);
+        }
+
+        public override void _Process(double delta)
+        {
+            var dt = (float)delta;
+            if (delta > 0.0001 && delta < 0.25)
+                _smoothedFps = _smoothedFps * 0.90 + (1.0 / delta) * 0.10;
+            _elapsedSec += dt;
+            _camera.Update(dt);
+            _subsystems.ControlBridge.PollMainThread();
+
+            if (!_paused && _simHost != null)
+            {
+                _simAccum += dt;
+                if (_simAccum >= SimStepIntervalSec)
+                {
+                    var ticks = Math.Clamp((int)(_simAccum / SimStepIntervalSec), 1, 4);
+                    _simAccum -= ticks * SimStepIntervalSec;
+                    StepSimulation(ticks);
+                }
+            }
+
+            var focusY = _worldScene?.Terrain.Sample(_camera.TargetXZ.X, _camera.TargetXZ.Y) ?? 0f;
+            _subsystems.WorldBuilder.UpdateStreaming(_camera.TargetXZ, dt);
+            _subsystems.ActorSystem.SyncFrame(_lastFrame, _worldScene?.Terrain, _elapsedSec);
+            _subsystems.InteriorSystem.Update(_camera.TargetXZ, _camera.Distance, _lastFrame, dt);
+            _subsystems.CombatSystem.Update(_lastFrame, dt);
+            _subsystems.GameplaySystem.Update(_lastFrame, dt);
+            _subsystems.WorldBuilder.ApplyAtmosphere(
+                _lastFrame?.SimHours ?? _simHourOverride, _weather, new Vector3(_camera.TargetXZ.X, focusY, _camera.TargetXZ.Y));
+
+            _hudAccum += dt;
+            if (_hudAccum >= 0.15f)
+            {
+                _hudAccum = 0f;
+                _hud.UpdateTelemetry(
+                    _lastFrame, _subsystems.WorldBuilder.RenderedBuildingCount, _subsystems.WorldBuilder.RoadTriangleCount,
+                    _subsystems.ActorSystem.ExtraStressZombies, _weather, _highGfx, _paused, _smoothedFps);
+            }
+
+            _frameCounter++;
+            if (_subsystems.QaHarness.IsActive)
+            {
+                var snap = GetPerfSnapshot();
+                _subsystems.QaHarness.OnFrame(delta, in snap);
+            }
+            else if (!string.IsNullOrEmpty(_options.ScreenshotPath) && _frameCounter == 45)
+            {
+                CaptureViewportPng(_options.ScreenshotPath);
+                GetTree().Quit(0);
+            }
+        }
+
+        public void SetAtmosphereControl(float? simHour, WeatherPreset? weather, float? outbreak)
+        {
+            if (simHour.HasValue) { _simHourOverride = simHour.Value; _hourDirty = true; }
+            if (weather.HasValue) _weather = weather.Value;
+            if (outbreak.HasValue) _outbreakLevel = Math.Clamp(outbreak.Value, 0f, 1f);
+        }
+
+        public void SetCameraControl(float x, float z, float yawDeg, float pitchDeg, float dist) =>
+            _camera.ApplyCameraSpec(x, z, yawDeg, pitchDeg, dist);
+
+        public void SetHordeCount(int count) =>
+            _subsystems.ActorSystem.ExtraStressZombies = Math.Max(0, count);
+
+        public void SetHudVisible(bool visible) => _hud.SetVisible(visible);
+
+        public void SetScenario(string scenarioName)
+        {
+            var y = _worldScene?.Terrain.Sample(_camera.TargetXZ.X, _camera.TargetXZ.Y) ?? 0f;
+            _subsystems.CombatSystem.SetShowcaseScenario(scenarioName, new Vector3(_camera.TargetXZ.X, y, _camera.TargetXZ.Y));
+        }
+
+        public bool CaptureViewportPng(string outputPath)
+        {
+            if (string.IsNullOrWhiteSpace(outputPath)) return false;
+            var dir = System.IO.Path.GetDirectoryName(outputPath);
+            if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+            var img = GetViewport().GetTexture().GetImage();
+            var ok = img != null && img.SavePng(outputPath) == Error.Ok;
+            if (ok) GD.Print($"[SCREENSHOT_OK] {outputPath}");
+            return ok;
+        }
+
+        public GodotPerfSnapshot GetPerfSnapshot()
+        {
+            var fps = _smoothedFps > 1.0 ? _smoothedFps : Engine.GetFramesPerSecond();
+            var vram = (float)(RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) / (1024.0 * 1024.0));
+            var draws = (int)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame);
+            return new GodotPerfSnapshot
+            {
+                SmoothedFps = fps,
+                FrameMs = fps > 0.1 ? 1000.0 / fps : 0.0,
+                SimStepMs = _lastFrame?.StepMs ?? 0.0,
+                FixedTick = _lastFrame?.FixedTick ?? 0L,
+                Buildings = _subsystems.WorldBuilder.RenderedBuildingCount,
+                LoadedKits = _subsystems.WorldBuilder.LoadedKitCount,
+                RoadTris = _subsystems.WorldBuilder.RoadTriangleCount,
+                Cars = _lastFrame?.Cars?.Count ?? 0,
+                LoadedVehicleGlbs = _subsystems.ActorSystem.LoadedVehicleGlbCount,
+                Peds = _lastFrame?.Pedestrians?.Count ?? 0,
+                Zombies = (_lastFrame?.Zombies?.Count ?? 0) + _subsystems.ActorSystem.ExtraStressZombies,
+                Squad = _lastFrame?.Squad?.Count ?? 0,
+                ExtraStressZombies = _subsystems.ActorSystem.ExtraStressZombies,
+                InteriorProps = _subsystems.InteriorSystem.ResolvedPropCount,
+                InteriorSockets = _subsystems.InteriorSystem.ActiveSocketCount,
+                JoltColliders = _subsystems.GameplaySystem.JoltColliderCount,
+                LastNavBakeMs = _subsystems.GameplaySystem.LastNavBakeMs,
+                DrawCalls = draws,
+                VramMb = vram,
+                SimHours = _lastFrame?.SimHours ?? _simHourOverride,
+                ClockText = _lastFrame?.ClockText ?? "08:30",
+                DayNumber = _lastFrame?.DayNumber ?? 1,
+                OutbreakPhase = _lastFrame?.OutbreakPhase ?? "incipient",
+                Weather = _weather,
+                HighGfx = _highGfx,
+                Paused = _paused,
+                SeedLabel = _paths?.SeedLabel ?? "",
+                PlayerGlbLoaded = _subsystems.ActorSystem.PlayerGlbLoaded
+            };
+        }
+
+        private void LoadRealZomberaWorld(ZomberaAssetPaths paths)
+        {
+            _worldScene = WorldSimSceneLoader.Load(paths.SceneJsonPath, paths.TerrainBinPath);
+            _cityCenter = _subsystems.WorldBuilder.ComputeCityFocus(_worldScene);
+            _subsystems.WorldBuilder.BuildWorld(this, _worldScene, paths, _cityCenter);
+            _simHost = new GameSimWorldHost(paths.SeedLabel, _worldScene);
+        }
+
+        private void LoadFallbackWorld()
+        {
+            var heights = new float[64 * 64];
+            var terrain = new WorldTerrainSampler(heights, 64, 64, 8f, -256f, -256f);
+            _worldScene = new LoadedWorldSimScene { Seed = 1, Terrain = terrain };
+            _cityCenter = Vector2.Zero;
+            _subsystems.WorldBuilder.BuildWorld(this, _worldScene, _paths, Vector2.Zero);
+            _simHost = new GameSimWorldHost("fallback", _worldScene);
+        }
+
+        private void StepSimulation(int ticks)
+        {
+            if (_simHost == null) return;
+            var req = new GameSimStepRequest
+            {
+                Ticks = ticks,
+                FocusMode = "camera",
+                FocusX = _camera.TargetXZ.X,
+                FocusZ = _camera.TargetXZ.Y,
+                CamX = _camera.Camera?.GlobalPosition.X ?? _cityCenter.X,
+                CamY = _camera.Camera?.GlobalPosition.Y ?? 80f,
+                CamZ = _camera.Camera?.GlobalPosition.Z ?? _cityCenter.Y,
+                Outbreak = _outbreakLevel,
+                SetHour = _hourDirty ? _simHourOverride : null,
+                PlayerTargetX = _pendingTargetX,
+                PlayerTargetZ = _pendingTargetZ
+            };
+            _hourDirty = false;
+            _pendingTargetX = null;
+            _pendingTargetZ = null;
+            _lastFrame = _simHost.Step(req);
+        }
+
+        private void WireHudEvents()
+        {
+            _hud.TimeOfDayChanged += h => { _simHourOverride = h; _hourDirty = true; };
+            _hud.OutbreakChanged += o => _outbreakLevel = o;
+            _hud.WeatherCycled += () => _weather = (WeatherPreset)(((int)_weather + 1) % 3);
+            _hud.HordeStressToggled += () => _subsystems.ActorSystem.ExtraStressZombies = _subsystems.ActorSystem.ExtraStressZombies > 0 ? 0 : 260;
+            _hud.GraphicsPresetToggled += () => { _highGfx = !_highGfx; _subsystems.WorldBuilder.ApplyGraphicsPreset(_highGfx); };
+            _hud.PauseToggled += () => _paused = !_paused;
+            _hud.JumpCityPressed += () => _camera.JumpTo(_cityCenter);
+        }
+
+        private void OnGroundClicked(float x, float z)
+        {
+            _pendingTargetX = x;
+            _pendingTargetZ = z;
+        }
+
+        private void RunHeadlessSmokeTestAndQuit()
+        {
+            for (var i = 0; i < 5; i++) StepSimulation(2);
+            var s = GetPerfSnapshot();
+            GD.Print(
+                $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
+                $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
+                $"Cars={s.Cars} VehGlbs={s.LoadedVehicleGlbs} Peds={s.Peds} Zombies={s.Zombies} " +
+                $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
+                $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
+            GetTree().Quit(0);
+        }
+    }
+}

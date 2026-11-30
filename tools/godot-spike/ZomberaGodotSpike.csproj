@@ -1,0 +1,17 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Zombera.GodotSpike</RootNamespace>
+    <AssemblyName>ZomberaGodotSpike</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Read-only links to Zombera's existing pure .NET simulation & core libraries (zero Unity deps). -->
+    <ProjectReference Include="..\offline-world\simhost\SimCore.csproj" />
+    <ProjectReference Include="..\orch-hub\src\ZomberaOrchHub.UnityCore\ZomberaOrchHub.UnityCore.csproj" />
+    <ProjectReference Include="..\orch-hub\src\ZomberaOrchHub.WorldSim\ZomberaOrchHub.WorldSim.csproj" />
+  </ItemGroup>
+</Project>
