@@ -12,9 +12,9 @@ namespace Zombera.GodotSpike
 {
     public sealed class GodotCharacterRigPool
     {
-        private const int MaxTier0Slots = 36;
-        private const int PrewarmTier0Slots = 8;
-        private const float Tier0RadiusSq = 45f * 45f;
+        private const int MaxTier0Slots = 12;
+        private const int PrewarmTier0Slots = 6;
+        private const float Tier0RadiusSq = 26f * 26f;
 
         private const int RoleSquad = 1;
         private const int RolePed = 2;

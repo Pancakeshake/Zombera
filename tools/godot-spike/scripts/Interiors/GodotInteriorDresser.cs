@@ -1,7 +1,8 @@
 // GodotInteriorDresser.cs — Track D Walkable Interiors & Typed NPC Sockets renderer for Godot 4.7.2.
-// Loads canonical v22 bindings (171 props, 11 typed NPC sockets across corner-shop, house-two-storey,
-// clinic), triggers roof/upper-storey cutaway at cameraDist < 55m, and renders room slabs/walls,
-// category-coded furniture props, and live NPC socket occupants via batched MultiMeshInstance3D pools.
+// Validates canonical v22 bindings (171 props, 11 typed NPC sockets across corner-shop, house-two-storey,
+// clinic) at startup, triggers roof/shell cutaway strictly when the camera focuses inside a building's
+// footprint (< 55 m), and renders ONLY the active building's grounded Floor-0 architectural slab,
+// cut-down exterior/partition walls, doorway, furniture props, NPC sockets, and grounded occupants.
 
 using System;
 using System.Collections.Generic;
@@ -13,18 +14,19 @@ namespace Zombera.GodotSpike
     public sealed class GodotInteriorDresser : IGodotInteriorSystem
     {
         private const float CutawayTriggerDistanceM = 55f;
-        private const int MaxRenderedProps = 256;
+        private const float FloorTopY = 0.28f;
+        private const float WallCutHeight = 1.30f;
+        private const int MaxRenderedProps = 128;
         private const int MaxRenderedRoomSlabs = 64;
         private const int MaxRenderedSockets = 32;
-        private const int MaxRenderedOccupants = 32;
+        private const int MaxRenderedOccupants = 16;
 
         private static readonly string[] CanonicalArchetypes = { "corner-shop", "house-two-storey", "clinic" };
 
-        private readonly List<GodotResolvedInteriorProp> _resolvedProps = new(256);
-        private readonly List<GodotResolvedNpcSocket> _resolvedSockets = new(32);
-        private readonly List<GodotResolvedInteriorProp> _extraPropsBuffer = new(72);
-        private readonly List<GodotResolvedNpcSocket> _extraSocketsBuffer = new(8);
-        private readonly List<int> _archetypeBuildingIndices = new(3);
+        private readonly List<GodotResolvedInteriorProp> _catalogProps = new(256);
+        private readonly List<GodotResolvedNpcSocket> _catalogSockets = new(32);
+        private readonly List<GodotResolvedInteriorProp> _activeProps = new(96);
+        private readonly List<GodotResolvedNpcSocket> _activeSockets = new(16);
         private readonly Dictionary<string, InteriorRectXZ[]> _roomRectBuffer = new(StringComparer.OrdinalIgnoreCase);
 
         private LoadedWorldSimScene _scene;
@@ -62,14 +64,7 @@ namespace Zombera.GodotSpike
             parent.AddChild(_interiorsRoot);
 
             BuildBatchedPools();
-            ResolveCanonicalBuildings();
-            UploadBatchedPropsAndSockets();
-            var focus = ComputeSceneFocus();
-            if (_archetypeBuildingIndices.Count > 0 && _archetypeBuildingIndices[0] >= 0 && _scene?.Buildings != null)
-            {
-                var b0 = _scene.Buildings[_archetypeBuildingIndices[0]];
-                GD.Print($"[Interiors] Props={ResolvedPropCount} Sockets={ActiveSocketCount} CityFocus=({focus.X:F1},{focus.Y:F1}) SampleBuildingXZ=({b0.X:F1},{b0.Z:F1})");
-            }
+            ValidateCanonicalCatalog();
         }
 
         public void SetCutawayOverride(bool enabled, int maxVisibleFloor = 0)
@@ -82,34 +77,24 @@ namespace Zombera.GodotSpike
         {
             if (_scene?.Buildings == null || _scene.Buildings.Count == 0 || _world == null) return;
 
-            var closestIdx = FindClosestBuildingIndex(focusXZ);
-            var wantCutaway = _forceCutaway || (cameraDist < CutawayTriggerDistanceM && closestIdx >= 0);
+            var closestIdx = FindBuildingContainingFocus(focusXZ);
+            var wantCutaway = (_forceCutaway || cameraDist < CutawayTriggerDistanceM) && closestIdx >= 0;
             if (!wantCutaway)
             {
                 if (_interiorsRoot != null) _interiorsRoot.Visible = false;
                 ClearCutawayIfActive();
-                SyncOccupants(frame, -1);
                 return;
             }
-            if (_interiorsRoot != null) _interiorsRoot.Visible = true;
 
+            if (_interiorsRoot != null) _interiorsRoot.Visible = true;
             if (closestIdx != ActiveCutawayBuildingIndex)
             {
-                if (ActiveCutawayBuildingIndex >= 0)
-                {
-                    _world.SetBuildingRoofCutaway(ActiveCutawayBuildingIndex, -1);
-                    RestoreBaselineShellIfHidden();
-                }
+                ClearCutawayIfActive();
                 ActiveCutawayBuildingIndex = closestIdx;
-                if (closestIdx >= 0)
-                {
-                    _world.SetBuildingRoofCutaway(closestIdx, _forcedMaxFloor);
-                    HideBaselineShellForCutaway(closestIdx);
-                    EnsureBuildingDressedForCutaway(closestIdx);
-                }
+                _world.SetBuildingRoofCutaway(closestIdx, _forcedMaxFloor);
+                HideBaselineShellForCutaway(closestIdx);
+                RenderActiveBuildingCutaway(closestIdx);
             }
-
-            SyncOccupants(frame, ActiveCutawayBuildingIndex);
         }
 
         private void BuildBatchedPools()
@@ -127,69 +112,168 @@ namespace Zombera.GodotSpike
                 occupantGeo, 0.78f, 0.0f, false);
         }
 
-        private void ResolveCanonicalBuildings()
+        private void ValidateCanonicalCatalog()
         {
-            _resolvedProps.Clear();
-            _resolvedSockets.Clear();
-            _archetypeBuildingIndices.Clear();
+            _catalogProps.Clear();
+            _catalogSockets.Clear();
             if (_loader == null || _loader.Blueprints.Count == 0) return;
 
             var focus = ComputeSceneFocus();
-            var usedIndices = new HashSet<int>();
-            var slabCursor = 0;
-
+            var used = new HashSet<int>();
+            var sampleIdx = -1;
             for (var a = 0; a < CanonicalArchetypes.Length; a++)
             {
-                var archetypeId = CanonicalArchetypes[a];
-                if (!_loader.Blueprints.TryGetValue(archetypeId, out var bp)) continue;
-
-                var bIdx = PickBestBuildingForArchetype(archetypeId, focus, usedIndices);
-                if (bIdx >= 0) usedIndices.Add(bIdx);
-                _archetypeBuildingIndices.Add(bIdx);
-                ResolveOneBuildingIntoPools(bp, bIdx, a, ref slabCursor);
+                var arch = CanonicalArchetypes[a];
+                if (!_loader.Blueprints.TryGetValue(arch, out var bp)) continue;
+                var bIdx = PickBestBuildingForArchetype(arch, focus, used);
+                if (bIdx >= 0) { used.Add(bIdx); if (sampleIdx < 0) sampleIdx = bIdx; }
+                var meta = bIdx >= 0 && _scene?.Buildings != null ? _scene.Buildings[bIdx] : null;
+                var origin = meta != null ? BuildingOrigin(meta) : new Vector3(focus.X, SampleTerrain(focus.X, focus.Y), focus.Y);
+                var rects = BuildRoomRectsForBuilding(meta, bp.BuildingId, out var centerXZ, out var storeyH);
+                _loader.ResolveBuilding(bp, bIdx, origin, meta?.YawRad ?? 0f, storeyH, rects, centerXZ, _catalogProps, _catalogSockets);
             }
 
-            _slabMesh.VisibleInstanceCount = Math.Min(slabCursor, MaxRenderedRoomSlabs);
-            ResolvedPropCount = _resolvedProps.Count;
-            ActiveSocketCount = _resolvedSockets.Count;
+            ResolvedPropCount = _catalogProps.Count;
+            ActiveSocketCount = _catalogSockets.Count;
+            if (sampleIdx >= 0 && _scene?.Buildings != null)
+            {
+                var b0 = _scene.Buildings[sampleIdx];
+                GD.Print($"[Interiors] Props={ResolvedPropCount} Sockets={ActiveSocketCount} CityFocus=({focus.X:F1},{focus.Y:F1}) SampleBuildingXZ=({b0.X:F1},{b0.Z:F1})");
+            }
         }
 
-        private void EnsureBuildingDressedForCutaway(int buildingIdx)
+        private void RenderActiveBuildingCutaway(int buildingIdx)
         {
-            if (buildingIdx < 0 || _archetypeBuildingIndices.Contains(buildingIdx)) return;
-            if (_loader == null || _scene?.Buildings == null || buildingIdx >= _scene.Buildings.Count) return;
+            _activeProps.Clear();
+            _activeSockets.Clear();
+            if (_loader == null || _scene?.Buildings == null || buildingIdx < 0 || buildingIdx >= _scene.Buildings.Count) return;
 
             var b = _scene.Buildings[buildingIdx];
             if (!_loader.TryResolveBlueprint(b.Use ?? b.Kind.ToString(), out var bp)) return;
 
-            _extraPropsBuffer.Clear();
-            _extraSocketsBuffer.Clear();
+            var w = Math.Clamp(b.Width, 9f, 20f);
+            var d = Math.Clamp(b.Depth, 9f, 20f);
+            var maxGroundY = SampleFootprintMaxTerrain(b.X, b.Z, w * 0.5f, d * 0.5f);
+            var groundOrigin = new Vector3(b.X, maxGroundY, b.Z);
+            var floorOrigin = groundOrigin + new Vector3(0f, FloorTopY, 0f);
             var rects = BuildRoomRectsForBuilding(b, bp.BuildingId, out var centerXZ, out var storeyH);
-            _loader.ResolveBuilding(bp, buildingIdx, BuildingOrigin(b), b.YawRad, storeyH, rects, centerXZ, _extraPropsBuffer, _extraSocketsBuffer);
-            UploadExtraPropsToTail(_extraPropsBuffer);
+            _loader.ResolveBuilding(bp, buildingIdx, floorOrigin, b.YawRad, storeyH, rects, centerXZ, _activeProps, _activeSockets);
+
+            BuildCutawayArchitecture(groundOrigin, b.YawRad, w, d, rects, centerXZ, bp.BuildingId);
+            UploadActivePropsSocketsAndOccupants(groundOrigin, b.YawRad, w, d);
         }
 
-        private void ResolveOneBuildingIntoPools(GodotBuildingBlueprintDef bp, int bIdx, int slotOrdinal, ref int slabCursor)
+        private float SampleFootprintMaxTerrain(float cx, float cz, float hw, float hd)
         {
-            WorldSimBuildingMeta meta = null;
-            Vector3 origin;
-            float yawRad;
-            if (bIdx >= 0 && _scene?.Buildings != null && bIdx < _scene.Buildings.Count)
+            var y = SampleTerrain(cx, cz);
+            y = MathF.Max(y, SampleTerrain(cx - hw, cz - hd));
+            y = MathF.Max(y, SampleTerrain(cx + hw, cz - hd));
+            y = MathF.Max(y, SampleTerrain(cx - hw, cz + hd));
+            y = MathF.Max(y, SampleTerrain(cx + hw, cz + hd));
+            return y;
+        }
+
+        private void BuildCutawayArchitecture(
+            Vector3 groundOrigin, float yawRad, float w, float d,
+            IReadOnlyDictionary<string, InteriorRectXZ[]> rects, Vector2 centerXZ, string archetype)
+        {
+            var bRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
+            var cursor = 0;
+
+            // 1. Solid raised architectural foundation skirt (top at +FloorTopY, extends 1.2 m down to seal slopes).
+            var slabCol = archetype == "clinic"
+                ? new Color(0.84f, 0.87f, 0.89f)
+                : (archetype == "corner-shop" ? new Color(0.76f, 0.74f, 0.69f) : new Color(0.64f, 0.52f, 0.39f));
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY - 0.60f, 0f), new Vector3(w + 0.2f, 1.20f, d + 0.2f), slabCol);
+
+            // 2. Room floor accent tiles on top of foundation (Floor 0 only).
+            var tileIdx = 0;
+            foreach (var kv in rects)
             {
-                meta = _scene.Buildings[bIdx];
-                origin = BuildingOrigin(meta);
-                yawRad = meta.YawRad;
-            }
-            else
-            {
-                var focus = ComputeSceneFocus();
-                origin = new Vector3(focus.X + (slotOrdinal - 1) * 18f, SampleTerrain(focus.X, focus.Y), focus.Y);
-                yawRad = 0f;
+                if (kv.Key.StartsWith("l1", StringComparison.OrdinalIgnoreCase) || kv.Value.Length == 0) continue;
+                var r = kv.Value[0];
+                var roomCol = (tileIdx++ % 2 == 0) ? slabCol.Lightened(0.06f) : slabCol.Darkened(0.06f);
+                var lc = new Vector3(r.CenterX - centerXZ.X, FloorTopY + 0.015f, -(r.CenterZ - centerXZ.Y));
+                EmitSlab(ref cursor, bRot, groundOrigin, lc, new Vector3(MathF.Max(1f, r.Width - 0.12f), 0.03f, MathF.Max(1f, r.Depth - 0.12f)), roomCol);
             }
 
-            var rects = BuildRoomRectsForBuilding(meta, bp.BuildingId, out var centerXZ, out var storeyH);
-            _loader.ResolveBuilding(bp, bIdx, origin, yawRad, storeyH, rects, centerXZ, _resolvedProps, _resolvedSockets);
-            AddFloorSlabVisuals(origin, yawRad, rects, centerXZ, bp.BuildingId, ref slabCursor);
+            // 3. Cut-down exterior perimeter walls (1.30 m tall, warm plaster, 1.8 m front doorway gap on -Z).
+            var wallCol = new Color(0.84f, 0.81f, 0.76f);
+            var trimCol = new Color(0.32f, 0.33f, 0.36f);
+            var wy = FloorTopY + WallCutHeight * 0.5f;
+            var hw = w * 0.5f;
+            var hd = d * 0.5f;
+            var wt = 0.24f;
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, wy, hd - wt * 0.5f), new Vector3(w, WallCutHeight, wt), wallCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + wt * 0.5f, wy, 0f), new Vector3(wt, WallCutHeight, d), wallCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - wt * 0.5f, wy, 0f), new Vector3(wt, WallCutHeight, d), wallCol);
+
+            // Split front wall with clean 1.8 m doorway opening.
+            var segW = MathF.Max(1.0f, (w - 1.8f) * 0.5f);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + segW * 0.5f, wy, -hd + wt * 0.5f), new Vector3(segW, WallCutHeight, wt), wallCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - segW * 0.5f, wy, -hd + wt * 0.5f), new Vector3(segW, WallCutHeight, wt), wallCol);
+
+            // Dark top cut-cap along perimeter for architectural cutaway readability + 1 interior room divider wall.
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY + WallCutHeight + 0.03f, hd - wt * 0.5f), new Vector3(w, 0.06f, wt + 0.02f), trimCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + wt * 0.5f, FloorTopY + WallCutHeight + 0.03f, 0f), new Vector3(wt + 0.02f, 0.06f, d), trimCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - wt * 0.5f, FloorTopY + WallCutHeight + 0.03f, 0f), new Vector3(wt + 0.02f, 0.06f, d), trimCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY + 0.55f, hd * 0.25f), new Vector3(w * 0.52f, 1.10f, 0.14f), wallCol.Darkened(0.05f));
+
+            _slabMesh.VisibleInstanceCount = Math.Min(cursor, MaxRenderedRoomSlabs);
+        }
+
+        private void EmitSlab(ref int cursor, Basis bRot, Vector3 origin, Vector3 localPos, Vector3 size, Color col)
+        {
+            if (cursor >= MaxRenderedRoomSlabs) return;
+            _slabMesh.SetInstanceTransform(cursor, new Transform3D(bRot * Basis.FromScale(size), origin + bRot * localPos));
+            _slabMesh.SetInstanceColor(cursor, col);
+            cursor++;
+        }
+
+        private void UploadActivePropsSocketsAndOccupants(Vector3 groundOrigin, float yawRad, float w, float d)
+        {
+            var invRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
+            var maxX = w * 0.5f - 0.36f;
+            var maxZ = d * 0.5f - 0.36f;
+
+            var pCount = 0;
+            for (var i = 0; i < _activeProps.Count && pCount < MaxRenderedProps; i++)
+            {
+                var p = _activeProps[i];
+                if (p.FloorLevel > _forcedMaxFloor) continue;
+                var local = invRot * (p.WorldPosition - groundOrigin);
+                var halfSpan = MathF.Max(p.EffectiveSize.X, p.EffectiveSize.Z) * 0.45f;
+                if (MathF.Abs(local.X) + halfSpan > maxX || MathF.Abs(local.Z) + halfSpan > maxZ) continue;
+                var centerPos = p.WorldPosition + new Vector3(0f, p.EffectiveSize.Y * 0.5f, 0f);
+                _propMesh.SetInstanceTransform(pCount, new Transform3D(p.WorldBasis * Basis.FromScale(p.EffectiveSize), centerPos));
+                _propMesh.SetInstanceColor(pCount, PickPropCategoryColor(p.PropKey, p.Role));
+                pCount++;
+            }
+            _propMesh.VisibleInstanceCount = pCount;
+
+            var sCount = 0;
+            var oCount = 0;
+            for (var i = 0; i < _activeSockets.Count && sCount < MaxRenderedSockets; i++)
+            {
+                var s = _activeSockets[i];
+                if (s.FloorLevel > _forcedMaxFloor) continue;
+                var local = invRot * (s.WorldPosition - groundOrigin);
+                if (MathF.Abs(local.X) > maxX - 0.3f || MathF.Abs(local.Z) > maxZ - 0.3f) continue;
+                _socketRingMesh.SetInstanceTransform(sCount, new Transform3D(Basis.Identity, s.WorldPosition + new Vector3(0f, 0.03f, 0f)));
+                var col = _loader.InteractionKinds.TryGetValue(s.RawKind, out var kdef) ? kdef.AccentColor : new Color(0.35f, 0.80f, 0.95f);
+                _socketRingMesh.SetInstanceColor(sCount, col);
+                sCount++;
+
+                if (oCount >= MaxRenderedOccupants) continue;
+                var supine = s.SocketType == GodotInteriorSocketType.Sleep_Supine;
+                var yOff = _occupantIsRealGlb ? (supine ? 0.16f : 0.02f) : (supine ? 0.28f : 0.76f);
+                var basis = supine ? Basis.FromEuler(new Vector3(Mathf.Pi * 0.5f, 0f, 0f)) : Basis.Identity;
+                _occupantMesh.SetInstanceTransform(oCount, new Transform3D(basis, s.WorldPosition + new Vector3(0f, yOff, 0f)));
+                _occupantMesh.SetInstanceColor(oCount, s.Sex == "female" ? new Color(0.56f, 0.40f, 0.44f) : new Color(0.34f, 0.44f, 0.56f));
+                oCount++;
+            }
+            _socketRingMesh.VisibleInstanceCount = sCount;
+            _occupantMesh.VisibleInstanceCount = oCount;
         }
 
         private IReadOnlyDictionary<string, InteriorRectXZ[]> BuildRoomRectsForBuilding(
@@ -228,127 +312,25 @@ namespace Zombera.GodotSpike
             var hd = d * 0.5f;
             if (blueprintId == "corner-shop")
             {
-                _roomRectBuffer["l0_shop_floor"] = new[] { new InteriorRectXZ(0.2f, 0.2f, w - 0.4f, d * 0.68f) };
-                _roomRectBuffer["l0_back_office"] = new[] { new InteriorRectXZ(0.2f, d * 0.70f, hw - 0.3f, d * 0.28f) };
-                _roomRectBuffer["l0_storage"] = new[] { new InteriorRectXZ(hw + 0.1f, d * 0.70f, hw - 0.3f, d * 0.28f) };
+                _roomRectBuffer["l0_shop_floor"] = new[] { new InteriorRectXZ(0.3f, 0.3f, w - 0.6f, d * 0.64f) };
+                _roomRectBuffer["l0_back_office"] = new[] { new InteriorRectXZ(0.3f, d * 0.68f, hw - 0.4f, d * 0.28f) };
+                _roomRectBuffer["l0_storage"] = new[] { new InteriorRectXZ(hw + 0.1f, d * 0.68f, hw - 0.4f, d * 0.28f) };
                 return;
             }
             if (blueprintId == "clinic")
             {
-                _roomRectBuffer["l0_waiting"] = new[] { new InteriorRectXZ(0.2f, 0.2f, hw - 0.3f, hd - 0.3f) };
-                _roomRectBuffer["l0_exam_1"] = new[] { new InteriorRectXZ(hw + 0.1f, 0.2f, hw - 0.3f, hd - 0.3f) };
-                _roomRectBuffer["l0_consult"] = new[] { new InteriorRectXZ(0.2f, hd + 0.1f, hw - 0.3f, hd - 0.3f) };
-                _roomRectBuffer["l0_ward"] = new[] { new InteriorRectXZ(hw + 0.1f, hd + 0.1f, hw - 0.3f, hd - 0.3f) };
+                _roomRectBuffer["l0_waiting"] = new[] { new InteriorRectXZ(0.3f, 0.3f, hw - 0.4f, hd - 0.4f) };
+                _roomRectBuffer["l0_exam_1"] = new[] { new InteriorRectXZ(hw + 0.1f, 0.3f, hw - 0.4f, hd - 0.4f) };
+                _roomRectBuffer["l0_consult"] = new[] { new InteriorRectXZ(0.3f, hd + 0.1f, hw - 0.4f, hd - 0.4f) };
+                _roomRectBuffer["l0_ward"] = new[] { new InteriorRectXZ(hw + 0.1f, hd + 0.1f, hw - 0.4f, hd - 0.4f) };
                 return;
             }
-            _roomRectBuffer["l0_living"] = new[] { new InteriorRectXZ(0.2f, 0.2f, hw - 0.3f, hd - 0.3f) };
-            _roomRectBuffer["l0_kitchen"] = new[] { new InteriorRectXZ(hw + 0.1f, 0.2f, hw - 0.3f, hd - 0.3f) };
-            _roomRectBuffer["l0_dining"] = new[] { new InteriorRectXZ(0.2f, hd + 0.1f, hw - 0.3f, hd - 0.3f) };
-            _roomRectBuffer["l1_bedroom_master"] = new[] { new InteriorRectXZ(0.2f, 0.2f, hw - 0.3f, hd - 0.3f) };
-            _roomRectBuffer["l1_bedroom_guest"] = new[] { new InteriorRectXZ(hw + 0.1f, 0.2f, hw - 0.3f, hd - 0.3f) };
-            _roomRectBuffer["l1_bathroom"] = new[] { new InteriorRectXZ(0.2f, hd + 0.1f, hw * 0.65f, hd * 0.7f) };
-        }
-
-        private void AddFloorSlabVisuals(
-            Vector3 origin, float yawRad, IReadOnlyDictionary<string, InteriorRectXZ[]> rects,
-            Vector2 centerXZ, string archetype, ref int slabCursor)
-        {
-            var bRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
-            var floorCol = archetype == "clinic"
-                ? new Color(0.84f, 0.88f, 0.90f)
-                : (archetype == "corner-shop" ? new Color(0.76f, 0.74f, 0.70f) : new Color(0.66f, 0.54f, 0.40f));
-
-            foreach (var kv in rects)
-            {
-                if (slabCursor >= MaxRenderedRoomSlabs || kv.Value.Length == 0) break;
-                var r = kv.Value[0];
-                var floorIdx = kv.Key.StartsWith("l1", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-                var localCenter = new Vector3(r.CenterX - centerXZ.X, floorIdx * 3.0f + 0.06f, -(r.CenterZ - centerXZ.Y));
-                _slabMesh.SetInstanceTransform(slabCursor, new Transform3D(bRot * Basis.FromScale(new Vector3(r.Width, 0.10f, r.Depth)), origin + bRot * localCenter));
-                _slabMesh.SetInstanceColor(slabCursor, floorCol);
-                slabCursor++;
-            }
-        }
-
-        private void UploadBatchedPropsAndSockets()
-        {
-            var propCount = Math.Min(_resolvedProps.Count, MaxRenderedProps);
-            _propMesh.VisibleInstanceCount = propCount;
-            for (var i = 0; i < propCount; i++) WritePropInstance(i, _resolvedProps[i]);
-
-            var sockCount = Math.Min(_resolvedSockets.Count, MaxRenderedSockets);
-            _socketRingMesh.VisibleInstanceCount = sockCount;
-            for (var i = 0; i < sockCount; i++)
-            {
-                var s = _resolvedSockets[i];
-                _socketRingMesh.SetInstanceTransform(i, new Transform3D(Basis.Identity, s.WorldPosition + new Vector3(0f, 0.03f, 0f)));
-                var col = _loader.InteractionKinds.TryGetValue(s.RawKind, out var kdef) ? kdef.AccentColor : new Color(0.35f, 0.80f, 0.95f);
-                _socketRingMesh.SetInstanceColor(i, col);
-            }
-        }
-
-        private void UploadExtraPropsToTail(List<GodotResolvedInteriorProp> extra)
-        {
-            var write = Math.Min(_resolvedProps.Count, MaxRenderedProps);
-            for (var i = 0; i < extra.Count && write < MaxRenderedProps; i++, write++) WritePropInstance(write, extra[i]);
-            _propMesh.VisibleInstanceCount = write;
-        }
-
-        private void WritePropInstance(int index, GodotResolvedInteriorProp p)
-        {
-            var centerPos = p.WorldPosition + new Vector3(0f, p.EffectiveSize.Y * 0.5f, 0f);
-            _propMesh.SetInstanceTransform(index, new Transform3D(p.WorldBasis * Basis.FromScale(p.EffectiveSize), centerPos));
-            _propMesh.SetInstanceColor(index, PickPropCategoryColor(p.PropKey, p.Role));
-        }
-
-        private void SyncOccupants(GameSimFrame frame, int activeBuildingIdx)
-        {
-            var count = PopulatePeekResidents(frame);
-            if (count == 0 && activeBuildingIdx >= 0) count = PopulateSocketFallbackOccupants();
-            _occupantMesh.VisibleInstanceCount = count;
-        }
-
-        private int PopulatePeekResidents(GameSimFrame frame)
-        {
-            if (frame?.PeekBuildings == null) return 0;
-            var count = 0;
-            for (var bi = 0; bi < frame.PeekBuildings.Count && count < MaxRenderedOccupants; bi++)
-            {
-                var b = frame.PeekBuildings[bi];
-                if (b.Residents == null) continue;
-                var bRot = Basis.FromEuler(new Vector3(0f, -b.Yaw, 0f));
-                var origin = new Vector3(b.X, b.Y, b.Z);
-                for (var ri = 0; ri < b.Residents.Count && count < MaxRenderedOccupants; ri++)
-                {
-                    var r = b.Residents[ri];
-                    var yOff = _occupantIsRealGlb ? 0.04f : 0.74f;
-                    var wPos = origin + bRot * new Vector3(r.LocalX, r.LocalY + yOff, r.LocalZ);
-                    _occupantMesh.SetInstanceTransform(count, new Transform3D(bRot * Basis.FromEuler(new Vector3(0f, -r.LocalYaw, 0f)), wPos));
-                    _occupantMesh.SetInstanceColor(count, r.Sex == "female" ? new Color(0.84f, 0.52f, 0.62f) : new Color(0.36f, 0.62f, 0.86f));
-                    count++;
-                }
-            }
-            return count;
-        }
-
-        private int PopulateSocketFallbackOccupants()
-        {
-            var count = 0;
-            for (var i = 0; i < _resolvedSockets.Count && count < MaxRenderedOccupants; i++)
-            {
-                var s = _resolvedSockets[i];
-                var seated = s.SocketType is GodotInteriorSocketType.Sit_Eat or GodotInteriorSocketType.Sit_WatchTV
-                    or GodotInteriorSocketType.Sit_DeskWork or GodotInteriorSocketType.Waiting_Seated;
-                var supine = s.SocketType == GodotInteriorSocketType.Sleep_Supine;
-                var yOff = _occupantIsRealGlb
-                    ? (supine ? 0.16f : 0.04f)
-                    : (supine ? 0.28f : (seated ? 0.56f : 0.76f));
-                var basis = supine ? Basis.FromEuler(new Vector3(Mathf.Pi * 0.5f, 0f, 0f)) : Basis.Identity;
-                _occupantMesh.SetInstanceTransform(count, new Transform3D(basis, s.WorldPosition + new Vector3(0f, yOff, 0f)));
-                _occupantMesh.SetInstanceColor(count, s.Sex == "female" ? new Color(0.84f, 0.54f, 0.64f) : new Color(0.34f, 0.64f, 0.88f));
-                count++;
-            }
-            return count;
+            _roomRectBuffer["l0_living"] = new[] { new InteriorRectXZ(0.3f, 0.3f, hw - 0.4f, hd - 0.4f) };
+            _roomRectBuffer["l0_kitchen"] = new[] { new InteriorRectXZ(hw + 0.1f, 0.3f, hw - 0.4f, hd - 0.4f) };
+            _roomRectBuffer["l0_dining"] = new[] { new InteriorRectXZ(0.3f, hd + 0.1f, hw - 0.4f, hd - 0.4f) };
+            _roomRectBuffer["l1_bedroom_master"] = new[] { new InteriorRectXZ(0.3f, 0.3f, hw - 0.4f, hd - 0.4f) };
+            _roomRectBuffer["l1_bedroom_guest"] = new[] { new InteriorRectXZ(hw + 0.1f, 0.3f, hw - 0.4f, hd - 0.4f) };
+            _roomRectBuffer["l1_bathroom"] = new[] { new InteriorRectXZ(0.3f, hd + 0.1f, hw * 0.65f, hd * 0.65f) };
         }
 
         private void ClearCutawayIfActive()
@@ -357,6 +339,10 @@ namespace Zombera.GodotSpike
             _world.SetBuildingRoofCutaway(ActiveCutawayBuildingIndex, -1);
             RestoreBaselineShellIfHidden();
             ActiveCutawayBuildingIndex = -1;
+            if (_propMesh != null) _propMesh.VisibleInstanceCount = 0;
+            if (_slabMesh != null) _slabMesh.VisibleInstanceCount = 0;
+            if (_socketRingMesh != null) _socketRingMesh.VisibleInstanceCount = 0;
+            if (_occupantMesh != null) _occupantMesh.VisibleInstanceCount = 0;
         }
 
         private void HideBaselineShellForCutaway(int idx)
@@ -406,18 +392,23 @@ namespace Zombera.GodotSpike
             _hiddenBaselineIdx = -1;
         }
 
-        private int FindClosestBuildingIndex(Vector2 focusXZ)
+        private int FindBuildingContainingFocus(Vector2 focusXZ)
         {
             var bestIdx = -1;
-            const float focusRadiusSq = 22f * 22f;
-            var bestDistSq = focusRadiusSq;
+            var bestDistSq = float.MaxValue;
             var buildings = _scene.Buildings;
             for (var i = 0; i < buildings.Count; i++)
             {
-                var dx = buildings[i].X - focusXZ.X;
-                var dz = buildings[i].Z - focusXZ.Y;
+                var b = buildings[i];
+                var dx = b.X - focusXZ.X;
+                var dz = b.Z - focusXZ.Y;
                 var dSq = dx * dx + dz * dz;
-                if (dSq < bestDistSq) { bestDistSq = dSq; bestIdx = i; }
+                var triggerR = Math.Clamp(MathF.Min(b.Width, b.Depth) * 0.55f, 4.5f, 7.5f);
+                if (dSq <= triggerR * triggerR && dSq < bestDistSq)
+                {
+                    bestDistSq = dSq;
+                    bestIdx = i;
+                }
             }
             return bestIdx;
         }
@@ -441,9 +432,7 @@ namespace Zombera.GodotSpike
         }
 
         private Vector2 ComputeSceneFocus() =>
-            _world != null && _scene != null
-                ? _world.ComputeCityFocus(_scene)
-                : Vector2.Zero;
+            _world != null && _scene != null ? _world.ComputeCityFocus(_scene) : Vector2.Zero;
 
         private Vector3 BuildingOrigin(WorldSimBuildingMeta b) => new(b.X, SampleTerrain(b.X, b.Z), b.Z);
         private float SampleTerrain(float x, float z) => _scene?.Terrain != null ? _scene.Terrain.Sample(x, z) : 0f;

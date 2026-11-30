@@ -78,6 +78,9 @@ namespace Zombera.GodotSpike
             BuildGhostPreview(parent);
 
             _crimsonUi.Initialize(parent);
+            var opts = GodotRuntimeOptions.Parse(OS.GetCmdlineUserArgs());
+            if (opts.HideHud || !string.IsNullOrWhiteSpace(opts.ShotsDir) || opts.BenchmarkFrames > 0)
+                _crimsonUi.SetVisible(false);
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
         }

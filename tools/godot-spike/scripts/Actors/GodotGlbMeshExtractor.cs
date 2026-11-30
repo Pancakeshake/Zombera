@@ -226,25 +226,25 @@ namespace Zombera.GodotSpike
         private static void PoseTPoseArmVertex(ref Vector3 p, ref Vector3 n, int armMode)
         {
             var absX = MathF.Abs(p.X);
-            if (absX < 0.21f || p.Y < 1.15f || p.Y > 1.58f) return;
+            if (absX < 0.24f || p.Y < 0.72f || p.Y > 1.62f) return;
 
             var side = p.X >= 0f ? 1f : -1f;
-            var w = Math.Clamp((absX - 0.21f) / 0.14f, 0f, 1f);
-            var pivot = new Vector3(side * 0.19f, 1.40f, 0f);
+            var w = Math.Clamp((absX - 0.24f) / 0.16f, 0f, 1f);
+            var pivot = new Vector3(side * 0.20f, 1.40f, 0f);
             var rel = p - pivot;
 
             if (armMode == 1)
             {
-                var a = -side * (1.08f * w);
+                var a = -side * (0.42f * w);
                 var c = MathF.Cos(a); var s = MathF.Sin(a);
                 p = pivot + new Vector3(rel.X * c - rel.Y * s, rel.X * s + rel.Y * c, rel.Z);
                 n = new Vector3(n.X * c - n.Y * s, n.X * s + n.Y * c, n.Z).Normalized();
             }
             else if (armMode == 2)
             {
-                var yaw = -side * (1.18f * w);
+                var yaw = -side * (0.95f * w);
                 var cy = MathF.Cos(yaw); var sy = MathF.Sin(yaw);
-                p = pivot + new Vector3(rel.X * cy + rel.Z * sy, rel.Y - 0.12f * w, -rel.X * sy + rel.Z * cy);
+                p = pivot + new Vector3(rel.X * cy + rel.Z * sy, rel.Y + 0.06f * w, -rel.X * sy + rel.Z * cy);
                 n = new Vector3(n.X * cy + n.Z * sy, n.Y, -n.X * sy + n.Z * cy).Normalized();
             }
         }

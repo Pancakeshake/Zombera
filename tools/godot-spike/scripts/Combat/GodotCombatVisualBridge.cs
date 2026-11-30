@@ -35,6 +35,7 @@ namespace Zombera.GodotSpike
         private ZomberaAssetPaths _paths;
         private IGodotActorSystem _actors;
         private IGodotWorldBuilder _world;
+        private WorldTerrainSampler _terrain;
 
         private ImmediateMesh _swingRibbonMesh;
         private ImmediateMesh _trajRibbonMesh;
@@ -67,6 +68,7 @@ namespace Zombera.GodotSpike
             _paths = paths;
             _actors = actors;
             _world = world;
+            _terrain = (parent as ZomberaMain)?.WorldScene?.Terrain;
 
             _combatRoot = new Node3D { Name = "ZomberaCombatVisualBridge" };
             parent.AddChild(_combatRoot);
