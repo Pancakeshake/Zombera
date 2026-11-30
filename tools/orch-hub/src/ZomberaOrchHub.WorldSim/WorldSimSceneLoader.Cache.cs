@@ -24,10 +24,18 @@ namespace ZomberaOrchHub.WorldSim
         private static bool IsWorldSimCacheDisabled() =>
             string.Equals(Environment.GetEnvironmentVariable("ZOMBERA_DISABLE_WORLDSIM_CACHE"), "1", StringComparison.Ordinal);
 
-        private static string ResolveCacheDirectory() =>
-            Directory.Exists(@"A:\ZomberaTemp")
-                ? Path.Combine(@"A:\ZomberaTemp", "worldsim-cache")
+        public static string ResolveCacheDirectory()
+        {
+            var envOverride = Environment.GetEnvironmentVariable("ZOMBERA_WORLDSIM_CACHE_DIR");
+            if (!string.IsNullOrWhiteSpace(envOverride))
+                return envOverride.Trim();
+            if (Directory.Exists(@"A:\ZomberaTemp"))
+                return Path.Combine(@"A:\ZomberaTemp", "worldsim-cache");
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return !string.IsNullOrWhiteSpace(localAppData)
+                ? Path.Combine(localAppData, "Zombera", "worldsim-cache")
                 : Path.Combine(Path.GetTempPath(), "zombera-worldsim-cache");
+        }
 
         private static string ComputeCodeFingerprint()
         {

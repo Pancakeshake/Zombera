@@ -74,7 +74,7 @@ namespace Zombera.GodotSpike
 
             _subsystems = GodotSubsystemBootstrap.CreateDefault();
             var locateMs = TimeStage(stageSw, () => _paths = ZomberaWorldLocator.Resolve(_options.SeedOverride));
-            GD.Print($"[ZomberaGodotSpike] RepoRoot={_paths.RepoRoot} Seed={_paths.SeedLabel} HasWorld={_paths.HasWorldSeed}");
+            GD.Print($"[ZomberaGodotSpike] Mode={(_paths.IsStandalone ? "Standalone" : "Dev")} RepoRoot={_paths.RepoRoot} DataDir={_paths.DataDir} Seed={_paths.SeedLabel} HasWorld={_paths.HasWorldSeed} CacheDir={_paths.WorldSimCacheDir}");
             var lightingMs = TimeStage(stageSw, () => _subsystems.WorldBuilder.BuildLightingAndSky(this));
 
             var bootMode = _options.FastPlaytest ? "fast-playtest" : (_paths.HasWorldSeed ? "real-world" : "fallback");
@@ -359,6 +359,8 @@ namespace Zombera.GodotSpike
             GD.Print(mega.FormatSmokeLine());
             var outbreakTest = _outbreakHeatmap.RunSelfTest(_worldScene);
             GD.Print(outbreakTest.FormatSmokeLine());
+            var pathsTest = ZomberaWorldLocator.RunPathResolutionSelfTest(_paths);
+            GD.Print(pathsTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -366,7 +368,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok ? 0 : 1);
+            GetTree().Quit(coop.Ok && pathsTest.Ok ? 0 : 1);
         }
     }
 }
