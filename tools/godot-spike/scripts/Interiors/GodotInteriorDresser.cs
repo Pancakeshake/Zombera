@@ -96,13 +96,13 @@ namespace Zombera.GodotSpike
             _propMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorFurnitureProps", MaxRenderedProps,
                 new BoxMesh { Size = Vector3.One }, 0.62f, 0.08f, false, true);
             _slabMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorRoomFloorsAndWalls", MaxRenderedRoomSlabs,
-                new BoxMesh { Size = Vector3.One }, 0.85f, 0.0f, false, false);
+                new BoxMesh { Size = Vector3.One }, 0.90f, 0.0f, false, false);
             _socketRingMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcSockets", MaxRenderedSockets,
-                new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.34f, Height = 0.04f }, 0.35f, 0.1f, true, false);
+                new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.34f, Height = 0.04f }, 0.85f, 0.0f, false, false);
             var glbHumanoid = GodotGlbMeshExtractor.ExtractStaticHumanoidMesh(_paths?.PlayerGlbPath, 1, out _, out _, out _);
             _occupantIsRealGlb = glbHumanoid != null;
             _occupantMesh = CreateMultiMeshPool(_interiorsRoot, "InteriorNpcOccupants", MaxRenderedOccupants,
-                glbHumanoid ?? (Mesh)new CapsuleMesh { Radius = 0.24f, Height = 1.48f }, 0.78f, 0.0f, false, true);
+                glbHumanoid ?? (Mesh)new CapsuleMesh { Radius = 0.24f, Height = 1.48f }, 0.82f, 0.0f, false, true);
         }
 
         private void ValidateCanonicalCatalog()
@@ -261,7 +261,7 @@ namespace Zombera.GodotSpike
         {
             if (cursor >= MaxRenderedRoomSlabs) return;
             _slabMesh.SetInstanceTransform(cursor, new Transform3D(bRot * Basis.FromScale(size), origin + bRot * localPos));
-            _slabMesh.SetInstanceColor(cursor, col);
+            _slabMesh.SetInstanceColor(cursor, col.SrgbToLinear());
             cursor++;
         }
 
@@ -304,10 +304,11 @@ namespace Zombera.GodotSpike
                 var yOff = _occupantIsRealGlb ? (supine ? 0.16f : 0.02f) : (supine ? 0.28f : 0.76f);
                 var basis = supine ? Basis.FromEuler(new Vector3(Mathf.Pi * 0.5f, 0f, 0f)) : Basis.Identity;
                 _occupantMesh.SetInstanceTransform(oCount, new Transform3D(basis, s.WorldPosition + new Vector3(0f, yOff, 0f)));
-                _occupantMesh.SetInstanceColor(oCount, s.Sex == "female" ? new Color(0.56f, 0.40f, 0.44f) : new Color(0.34f, 0.44f, 0.56f));
+                var occCol = s.Sex == "female" ? new Color(0.42f, 0.24f, 0.28f) : new Color(0.24f, 0.34f, 0.44f);
+                _occupantMesh.SetInstanceColor(oCount, occCol.SrgbToLinear());
                 oCount++;
             }
-            _socketRingMesh.VisibleInstanceCount = sCount;
+            _socketRingMesh.VisibleInstanceCount = 0;
             _occupantMesh.VisibleInstanceCount = oCount;
         }
 

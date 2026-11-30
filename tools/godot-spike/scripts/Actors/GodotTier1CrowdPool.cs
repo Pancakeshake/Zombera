@@ -14,10 +14,11 @@ namespace Zombera.GodotSpike
     {
         private const int MaxTier1Peds = 160;
         private const int MaxTier1Squad = 24;
-        private const int ZombieVariantCount = 4;
-        private const int MaxZombiesPerVariant = 160;
+        private const int ZombieVariantCount = 6;
+        private const int MaxZombiesPerVariant = 110;
         private const int MaxTier1Zombies = ZombieVariantCount * MaxZombiesPerVariant;
-        private const int MaxForegroundTracked = 64;
+        private const int MaxContactShadows = MaxTier1Peds + MaxTier1Squad + MaxTier1Zombies;
+        private const int MaxForegroundTracked = 96;
         private const int FloatsPerInstance = 16; // 12 row-major Transform3D + 4 RGBA Color
         private const float HordeGatherRadiusSq = 28f * 28f;
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
@@ -39,7 +40,10 @@ namespace Zombera.GodotSpike
 
         private CrowdBatch _pedBatch;
         private CrowdBatch _squadBatch;
+        private CrowdBatch _contactShadowBatch;
         private float _humanBottomY;
+        private int _contactShadowCount;
+        private bool _lastCastDirShadows;
 
         public int ActiveCount { get; private set; }
 
@@ -58,6 +62,15 @@ namespace Zombera.GodotSpike
             _squadBatch = CreateBatch(parent, "Tier1Squad", MaxTier1Squad, squadMesh, civilianMat, true);
             for (var v = 0; v < ZombieVariantCount; v++)
                 _zombieBatches[v] = CreateBatch(parent, $"Tier1Zombies_{(char)('A' + v)}", MaxZombiesPerVariant, zombieMeshes[v], moonlitZombieMat, false);
+
+            var shadowDisc = new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.34f, Height = 0.01f, RadialSegments = 10, Rings = 1 };
+            var shadowMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.04f, 0.04f, 0.05f, 0.56f),
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                Roughness = 1.0f, Metallic = 0.0f
+            };
+            _contactShadowBatch = CreateBatch(parent, "Tier1ContactShadows", MaxContactShadows, shadowDisc, shadowMat, false);
         }
 
         public void SyncAll(
@@ -72,13 +85,26 @@ namespace Zombera.GodotSpike
             float timeSec,
             int extraStressZombies)
         {
+            _contactShadowCount = 0;
             CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 75f, _nearbyBuildings);
             var pedCount = WritePeds(frame.Pedestrians, tier0ActiveKeys, rolePed, frame.FocusX, frame.FocusZ, terrain, surface, timeSec);
             var squadCount = WriteSquad(frame.Squad, tier0ActiveKeys, roleSquad, terrain, surface, timeSec);
             var zombieCount = WriteZombies(
                 frame.Zombies, tier0ActiveKeys, roleZombie,
                 frame.FocusX, frame.FocusZ, terrain, surface, timeSec, extraStressZombies);
+            SyncDirectionalShadowMode(zombieCount <= 65);
+            FlushBatch(_contactShadowBatch, _contactShadowCount);
             ActiveCount = pedCount + squadCount + zombieCount;
+        }
+
+        private void SyncDirectionalShadowMode(bool enableShadows)
+        {
+            if (_lastCastDirShadows == enableShadows) return;
+            _lastCastDirShadows = enableShadows;
+            var mode = enableShadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+            if (_pedBatch?.Instance != null) _pedBatch.Instance.CastShadow = mode;
+            for (var v = 0; v < ZombieVariantCount; v++)
+                if (_zombieBatches[v]?.Instance != null) _zombieBatches[v].Instance.CastShadow = mode;
         }
 
         public static ArrayMesh BuildFallbackBoxHumanoid(out float bottomY)
@@ -174,9 +200,9 @@ namespace Zombera.GodotSpike
                     wx = focusX + MathF.Cos(ang) * r; wz = focusZ + MathF.Sin(ang) * r;
                     dx = focusX - wx; dz = focusZ - wz; dSq = dx * dx + dz * dz;
                 }
-                var nearClash = dSq < 32f * 32f;
+                var nearClash = dSq < 38f * 38f;
                 var variant = PickVariantIndex(z.Id, wx, wz);
-                if (dSq < 26f * 26f)
+                if (nearClash)
                 {
                     RepelForegroundZombie(ref wx, ref wz, fgCount, z.Id);
                     variant = PickNonRepeatingNearbyVariant(variant, wx, wz, fgCount);
@@ -237,7 +263,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < fgCount; i++)
             {
                 var dx = wx - _fgPos[i].X; var dz = wz - _fgPos[i].Y;
-                if (dx * dx + dz * dz < 4.5f * 4.5f) usedMask |= 1 << _fgVar[i];
+                if (dx * dx + dz * dz < 5.5f * 5.5f) usedMask |= 1 << _fgVar[i];
             }
             for (var probe = 0; probe < ZombieVariantCount; probe++)
             {
@@ -325,7 +351,7 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private static void WriteInstance(
+        private void WriteInstance(
             float[] buf, int idx, float x, float fallbackY, float z, float yaw, float speed, int id,
             float scaleXZ, float scaleY, float bottomY, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec, Color col)
         {
@@ -333,8 +359,8 @@ namespace Zombera.GodotSpike
             var moving = speed > 0.15f;
             var freq = moving ? Math.Clamp(speed * 2.1f, 3.8f, 9.2f) : 1.4f;
             var phase = timeSec * freq + (id & 63) * 0.618f;
-            var bobY = moving ? MathF.Abs(MathF.Sin(phase)) * 0.055f : 0f;
-            var swayZ = moving ? MathF.Sin(phase) * 0.058f : 0f;
+            var bobY = moving ? MathF.Abs(MathF.Sin(phase)) * 0.012f : 0f;
+            var swayZ = moving ? MathF.Sin(phase) * 0.022f : 0f;
 
             var cy = MathF.Cos(yaw); var sy = MathF.Sin(yaw);
             var cz = MathF.Cos(swayZ); var sz = MathF.Sin(swayZ);
@@ -344,6 +370,14 @@ namespace Zombera.GodotSpike
             buf[o + 4] = sz * scaleXZ;       buf[o + 5] = cz * scaleY;       buf[o + 6] = 0f;           buf[o + 7] = groundY - bottomY * scaleY + bobY;
             buf[o + 8] = -sy * cz * scaleXZ; buf[o + 9] = sy * sz * scaleY;  buf[o + 10] = cy * scaleXZ; buf[o + 11] = z;
             buf[o + 12] = col.R;             buf[o + 13] = col.G;            buf[o + 14] = col.B;       buf[o + 15] = col.A;
+
+            if (_contactShadowBatch == null || _contactShadowCount >= MaxContactShadows) return;
+            var so = _contactShadowCount++ * FloatsPerInstance;
+            var sb = _contactShadowBatch.Buffer;
+            sb[so + 0] = scaleXZ; sb[so + 1] = 0f; sb[so + 2] = 0f;      sb[so + 3] = x;
+            sb[so + 4] = 0f;      sb[so + 5] = 1f; sb[so + 6] = 0f;      sb[so + 7] = groundY + 0.014f;
+            sb[so + 8] = 0f;      sb[so + 9] = 0f; sb[so + 10] = scaleXZ; sb[so + 11] = z;
+            sb[so + 12] = 1f;     sb[so + 13] = 1f; sb[so + 14] = 1f;    sb[so + 15] = 1f;
         }
 
         private static Color PickHordeZombieTint(int id, bool chasing)

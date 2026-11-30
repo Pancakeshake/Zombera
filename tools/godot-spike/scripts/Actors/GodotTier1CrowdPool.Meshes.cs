@@ -15,13 +15,15 @@ namespace Zombera.GodotSpike
             { "G_Chest_Button_Up_Shirt", "G_Legs_Police_Pants" };
         private static readonly string[] SquadOutfit =
             { "G_Chest_Swat_Armour", "G_Legs_Swat_Pants", "G_Helmet_Swat_Helmet", "G_Cape_Backpack" };
-        // 4 distinct verified male garment silhouettes (headwear, pack, coat, shirt) matching armModes 2..5.
+        // 6 distinct verified male garment silhouettes (headwear, backpack, coats, shirts) matching armModes 2..7.
         private static readonly string[][] ZombieOutfits =
         {
             new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants", "G_Helmet_Camo_Hat" },
             new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants", "G_Cape_Backpack" },
             new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants" },
-            new[] { "G_Chest_High_Collared_Jacket", "G_Legs_Leather_Pants", "G_Helmet_Police_Hat" }
+            new[] { "G_Chest_High_Collared_Jacket", "G_Legs_Leather_Pants", "G_Helmet_Police_Hat" },
+            new[] { "G_Chest_Brown_Leather_Jacket", "G_Legs_Swat_Pants" },
+            new[] { "G_Chest_Fur_Rimmed_Jacket", "G_Legs_Camo_Pants" }
         };
 
         private static readonly Vector2[] HordePocketOffsets =
@@ -54,10 +56,10 @@ namespace Zombera.GodotSpike
                     new Color(0.66f, 0.50f, 0.41f), new Color(0.20f, 0.25f, 0.22f),
                     new Color(0.15f, 0.18f, 0.17f), new Color(0.10f, 0.10f, 0.10f), out _);
 
-                // 4 distinct weathered zombie clothing palettes (olive, slate, rust-brown, charcoal-coat).
-                var zSkins = new[] { new Color(0.46f, 0.52f, 0.42f), new Color(0.44f, 0.48f, 0.45f), new Color(0.50f, 0.46f, 0.40f), new Color(0.42f, 0.46f, 0.39f) };
-                var zShirts = new[] { new Color(0.24f, 0.30f, 0.20f), new Color(0.22f, 0.25f, 0.30f), new Color(0.35f, 0.21f, 0.16f), new Color(0.18f, 0.20f, 0.22f) };
-                var zPants = new[] { new Color(0.15f, 0.16f, 0.19f), new Color(0.17f, 0.19f, 0.14f), new Color(0.14f, 0.13f, 0.13f), new Color(0.16f, 0.15f, 0.14f) };
+                // 6 distinct weathered zombie clothing palettes (olive, slate, rust-brown, charcoal, leather, khaki).
+                var zSkins = new[] { new Color(0.46f, 0.52f, 0.42f), new Color(0.44f, 0.48f, 0.45f), new Color(0.50f, 0.46f, 0.40f), new Color(0.42f, 0.46f, 0.39f), new Color(0.48f, 0.44f, 0.38f), new Color(0.43f, 0.49f, 0.43f) };
+                var zShirts = new[] { new Color(0.24f, 0.30f, 0.20f), new Color(0.22f, 0.25f, 0.30f), new Color(0.35f, 0.21f, 0.16f), new Color(0.18f, 0.20f, 0.22f), new Color(0.28f, 0.20f, 0.15f), new Color(0.26f, 0.28f, 0.23f) };
+                var zPants = new[] { new Color(0.15f, 0.16f, 0.19f), new Color(0.17f, 0.19f, 0.14f), new Color(0.14f, 0.13f, 0.13f), new Color(0.16f, 0.15f, 0.14f), new Color(0.14f, 0.16f, 0.18f), new Color(0.18f, 0.17f, 0.14f) };
                 var zBoots = new Color(0.10f, 0.09f, 0.09f);
 
                 for (var v = 0; v < ZombieVariantCount; v++)

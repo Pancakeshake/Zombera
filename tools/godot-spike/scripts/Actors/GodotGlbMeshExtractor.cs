@@ -375,61 +375,67 @@ namespace Zombera.GodotSpike
 
         private static void PoseHumanoidVertex(ref Vector3 p, ref Vector3 n, int armMode)
         {
-            // 1. Distinct torso hunch, side lean, yaw twist, and stride legs across 4 zombie variants (2..5).
+            // 1. Distinct torso hunch, side tilt, yaw twist, and stride across 6 zombie modes (2..7).
             if (armMode >= 2)
             {
                 if (p.Y < 0.88f)
                 {
                     var lw = Math.Clamp((0.88f - p.Y) / 0.72f, 0f, 1f);
-                    var dir = (armMode == 3 || armMode == 5) ? -1f : 1f;
+                    var dir = (armMode == 3 || armMode == 5 || armMode == 7) ? -1f : 1f;
                     var stride = (p.X >= 0f ? 0.24f : -0.20f) * dir * lw;
-                    p.Z += armMode == 4 ? stride * 0.75f : stride;
-                    if (armMode == 4) { p.Y *= 0.91f; p.Z += MathF.Sin(lw * MathF.PI) * 0.09f; }
-                    else if (armMode == 5) p.X += (p.X >= 0f ? 0.06f : -0.06f) * lw;
+                    p.Z += armMode == 6 ? stride * 1.15f : (armMode == 4 ? stride * 0.65f : stride);
+                    if (armMode == 4) { p.Y *= 0.89f; p.Z += MathF.Sin(lw * MathF.PI) * 0.10f; }
+                    else if (armMode == 5 && p.X < 0f) p.Z -= 0.14f * lw;
                 }
                 else if (p.Y > 0.90f)
                 {
                     var tw = Math.Clamp((p.Y - 0.90f) / 0.76f, 0f, 1f);
-                    var hunchRad = armMode switch { 2 => 0.32f, 3 => 0.28f, 4 => 0.42f, 5 => 0.24f, _ => 0.26f };
-                    RotateAroundX(ref p, ref n, new Vector3(0f, 0.90f, 0f), hunchRad * tw);
-                    if (armMode == 3) RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), 0.28f * tw);
-                    else if (armMode == 4) { p.Y -= 0.10f * tw; RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), -0.14f * tw); }
-                    else if (armMode == 5) { RotateAroundZ(ref p, ref n, new Vector3(0f, 0.90f, 0f), 0.16f * tw); RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), -0.20f * tw); }
+                    var hunch = armMode switch { 2 => 0.22f, 3 => 0.26f, 4 => 0.42f, 5 => 0.24f, 6 => 0.44f, 7 => 0.28f, _ => 0.24f };
+                    RotateAroundX(ref p, ref n, new Vector3(0f, 0.90f, 0f), hunch * tw);
+                    if (armMode == 3) RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), 0.26f * tw);
+                    else if (armMode == 4) { p.Y -= 0.11f * tw; RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), -0.10f * tw); }
+                    else if (armMode == 5) RotateAroundZ(ref p, ref n, new Vector3(0f, 0.90f, 0f), 0.18f * tw);
+                    else if (armMode == 7) RotateAroundZ(ref p, ref n, new Vector3(0f, 0.90f, 0f), -0.16f * tw);
                 }
             }
             else if (armMode == 1 && p.Y < 0.86f)
-            {
-                var lw = Math.Clamp((0.86f - p.Y) / 0.70f, 0f, 1f);
-                p.Z += (p.X >= 0f ? 0.10f : -0.08f) * lw;
-            }
+                p.Z += (p.X >= 0f ? 0.10f : -0.08f) * Math.Clamp((0.86f - p.Y) / 0.70f, 0f, 1f);
 
-            // 2. Strongly differentiated arm silhouettes across modes 2..5 (zero repeated dual-raised-arm clones).
+            // 2. FIRST fold wide 45-deg A-pose arms naturally DOWN & INWARD around Z so zero T/Y-pose wings remain!
             var absX = MathF.Abs(p.X);
-            if (absX < 0.19f || p.Y < 0.56f || p.Y > 1.62f) return;
+            if (absX < 0.18f || p.Y < 0.54f || p.Y > 1.62f) return;
             var side = p.X >= 0f ? 1f : -1f;
-            var w = Math.Clamp((absX - 0.19f) / 0.14f, 0f, 1f);
-            var pivot = new Vector3(side * 0.17f, armMode == 4 ? 1.28f : 1.38f, armMode >= 2 ? 0.10f : 0f);
+            var w = Math.Clamp((absX - 0.18f) / 0.13f, 0f, 1f);
+            var pivot = new Vector3(side * 0.16f, armMode == 4 ? 1.27f : 1.38f, armMode >= 2 ? 0.08f : 0f);
 
-            if (armMode == 1) { RotateAroundX(ref p, ref n, pivot, (side > 0f ? -0.32f : 0.18f) * w); return; }
+            var foldZ = armMode switch
+            {
+                1 => -side * 0.66f * w,
+                2 => -side * 0.68f * w,                                 // Slouched Walker: both arms straight down
+                3 => side > 0f ? -0.68f * w : 0.56f * w,                // Single-Arm Reacher: left down, right folded inward
+                4 => -side * 0.74f * w,                                 // Crouched Stalker: narrow tucked chest
+                5 => side > 0f ? -0.66f * w : 0.70f * w,                // Limping Drag-Leg: left dangling, right close
+                6 => -side * 0.68f * w,                                 // Head-Down Charger: elbows tight against ribs
+                7 => side > 0f ? -0.80f * w : 0.66f * w,                // Wounded Clutch: left wrapped across chest
+                _ => -side * 0.66f * w
+            };
+            RotateAroundZ(ref p, ref n, pivot, foldZ);
+            if (armMode == 1) { RotateAroundX(ref p, ref n, pivot, (side > 0f ? -0.22f : 0.18f) * w); return; }
 
+            // 3. Author 6 unmistakable sagittal forward/back arm silhouettes (zero wide outstretched wings!).
             var pitchX = armMode switch
             {
-                2 => (side > 0f ? -1.32f : 0.42f) * w,   // Variant A: left reaching straight out, right swept back/low
-                3 => (side > 0f ? -0.45f : -1.52f) * w,  // Variant B: right raised high clawing, left tucked across chest
-                4 => (side > 0f ? -0.68f : -0.42f) * w,  // Variant C: low crouched shamble, arms forward-down
-                5 => (side > 0f ? -1.08f : 0.18f) * w,   // Variant D: left sideways-forward reach, right hunched low
-                _ => -0.90f * w
+                2 => (side > 0f ? -0.18f : 0.16f) * w,                  // Slouched Walker: relaxed hanging arms
+                3 => (side > 0f ? 0.12f : -1.28f) * w,                  // Single-Arm Reacher: ONLY right arm straight forward
+                4 => (side > 0f ? -0.56f : -0.44f) * w,                 // Crouched Stalker: tight tucked front
+                5 => (side > 0f ? -0.10f : -0.82f) * w,                 // Limping Drag-Leg: left low dangle, right chest-bent
+                6 => (side > 0f ? -0.64f : 0.48f) * w,                  // Head-Down Charger: tight runner pump
+                7 => (side > 0f ? -0.58f : 0.28f) * w,                  // Wounded Clutch: left clutched, right trailing
+                _ => -0.20f * w
             };
             RotateAroundX(ref p, ref n, pivot, pitchX);
-            var pullInY = armMode switch
-            {
-                2 => side > 0f ? -0.38f * w : 0.18f * w,
-                3 => side > 0f ? -0.78f * w : 0.30f * w,
-                4 => -side * 0.28f * w,
-                5 => side > 0f ? 0.24f * w : 0.10f * w,
-                _ => -side * 0.32f * w
-            };
-            RotateAroundY(ref p, ref n, pivot, pullInY);
+            if (armMode == 7 && side > 0f) RotateAroundY(ref p, ref n, pivot, -0.42f * w);
+            else if (armMode == 4) RotateAroundY(ref p, ref n, pivot, -side * 0.24f * w);
         }
 
         private static void RotateAroundZ(ref Vector3 p, ref Vector3 n, Vector3 pivot, float angle)

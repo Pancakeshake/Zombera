@@ -13,16 +13,16 @@ namespace Zombera.GodotSpike
     {
         private enum RoomFunction { Corridor, Living, BedroomA, BedroomB, Kitchen, Study, Storage, Restroom }
 
-        private static readonly Color WoodEspresso = new(0.24f, 0.16f, 0.11f), WoodWalnut = new(0.32f, 0.21f, 0.14f), WoodOak = new(0.54f, 0.36f, 0.22f);
-        private static readonly Color CounterSlate = new(0.23f, 0.25f, 0.28f), MetalDark = new(0.17f, 0.19f, 0.22f), SteelTrim = new(0.62f, 0.66f, 0.70f);
-        private static readonly Color EntryMatCharcoal = new(0.12f, 0.13f, 0.15f), TerrazzoBase = new(0.65f, 0.67f, 0.69f);
-        private static readonly Color TerrazzoLight = new(0.75f, 0.77f, 0.79f), TerrazzoMid = new(0.57f, 0.60f, 0.64f);
-        private static readonly Color CorridorSlate = new(0.41f, 0.44f, 0.48f), BaseboardDark = new(0.24f, 0.26f, 0.29f);
-        private static readonly Color OfficeCarpetBlue = new(0.25f, 0.36f, 0.48f), StorageConcrete = new(0.46f, 0.48f, 0.50f), RestroomTileBlue = new(0.62f, 0.75f, 0.82f);
-        private static readonly Color SofaCharcoal = new(0.22f, 0.26f, 0.33f), CushionLinen = new(0.84f, 0.81f, 0.75f), LinenWhite = new(0.90f, 0.89f, 0.86f);
-        private static readonly Color DuvetNavy = new(0.20f, 0.31f, 0.45f), CoolerGlass = new(0.22f, 0.38f, 0.48f), PosLedGreen = new(0.18f, 0.82f, 0.42f);
-        private static readonly Color ScreenDark = new(0.10f, 0.14f, 0.20f), StockOlive = new(0.32f, 0.44f, 0.27f), StockCrimson = new(0.68f, 0.17f, 0.16f);
-        private static readonly Color StockWaterBlue = new(0.20f, 0.50f, 0.78f), StockAmber = new(0.76f, 0.54f, 0.18f), CardboardTan = new(0.62f, 0.48f, 0.32f);
+        private static readonly Color WoodEspresso = new(0.24f, 0.16f, 0.11f), WoodWalnut = new(0.32f, 0.21f, 0.14f), WoodOak = new(0.46f, 0.31f, 0.19f);
+        private static readonly Color CounterSlate = new(0.20f, 0.22f, 0.25f), MetalDark = new(0.15f, 0.17f, 0.20f), SteelTrim = new(0.52f, 0.56f, 0.60f);
+        private static readonly Color EntryMatCharcoal = new(0.14f, 0.14f, 0.15f), TerrazzoBase = new(0.32f, 0.31f, 0.29f);
+        private static readonly Color TerrazzoLight = new(0.45f, 0.44f, 0.41f), TerrazzoMid = new(0.36f, 0.36f, 0.34f);
+        private static readonly Color CorridorSlate = new(0.29f, 0.31f, 0.35f), BaseboardDark = new(0.17f, 0.18f, 0.20f);
+        private static readonly Color OfficeCarpetBlue = new(0.24f, 0.30f, 0.38f), StorageConcrete = new(0.32f, 0.33f, 0.32f), RestroomTileBlue = new(0.30f, 0.39f, 0.43f);
+        private static readonly Color SofaCharcoal = new(0.20f, 0.24f, 0.30f), CushionLinen = new(0.68f, 0.65f, 0.60f), LinenWhite = new(0.74f, 0.73f, 0.70f);
+        private static readonly Color DuvetNavy = new(0.18f, 0.27f, 0.39f), CoolerGlass = new(0.18f, 0.32f, 0.42f), PosLedGreen = new(0.16f, 0.74f, 0.36f);
+        private static readonly Color ScreenDark = new(0.10f, 0.13f, 0.18f), StockOlive = new(0.28f, 0.38f, 0.23f), StockCrimson = new(0.58f, 0.15f, 0.14f);
+        private static readonly Color StockWaterBlue = new(0.18f, 0.42f, 0.66f), StockAmber = new(0.64f, 0.45f, 0.16f), CardboardTan = new(0.48f, 0.37f, 0.24f);
 
         private float GetRoomFloorSurfaceY() => _activeFloorDeckRelY + 0.018f;
         private float GetPropFloorBaseY() => _activeFloorDeckRelY + 0.022f;
@@ -99,7 +99,7 @@ namespace Zombera.GodotSpike
                 }
             // Dark charcoal rubber entrance doormat + dark anti-fatigue mat behind the L-shaped checkout counter!
             EmitClampedFloorSlab(ref cursor, bRot, origin, cx, floorY + 0.015f, cz - rd * 0.42f, MathF.Min(1.70f, rw * 0.30f), 0.012f, 0.84f, EntryMatCharcoal, limX, limZ);
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx + rw * 0.25f, floorY + 0.015f, cz + rd * 0.36f, MathF.Min(1.60f, rw * 0.28f), 0.012f, 0.72f, EntryMatCharcoal.Lightened(0.05f), limX, limZ);
+            EmitClampedFloorSlab(ref cursor, bRot, origin, cx + rw * 0.25f, floorY + 0.015f, cz + rd * 0.36f, MathF.Min(1.60f, rw * 0.28f), 0.012f, 0.72f, new Color(0.14f, 0.15f, 0.16f), limX, limZ);
         }
 
         private void EmitCorridorLinoleum(
@@ -479,11 +479,11 @@ namespace Zombera.GodotSpike
 
         private static (Color Floor, Color Carpet) PickRoomFloorColors(RoomFunction fn) => fn switch
         {
-            RoomFunction.Study => (new Color(0.58f, 0.56f, 0.53f), OfficeCarpetBlue),
-            RoomFunction.Living => (new Color(0.54f, 0.40f, 0.27f), new Color(0.54f, 0.22f, 0.20f)),
-            RoomFunction.BedroomA => (new Color(0.46f, 0.35f, 0.25f), new Color(0.28f, 0.38f, 0.48f)),
-            RoomFunction.BedroomB => (new Color(0.58f, 0.46f, 0.33f), new Color(0.32f, 0.44f, 0.35f)),
-            RoomFunction.Kitchen => (new Color(0.68f, 0.70f, 0.68f), Colors.Transparent),
+            RoomFunction.Study => (new Color(0.30f, 0.26f, 0.22f), OfficeCarpetBlue),
+            RoomFunction.Living => (new Color(0.32f, 0.24f, 0.18f), new Color(0.34f, 0.15f, 0.14f)),
+            RoomFunction.BedroomA => (new Color(0.28f, 0.22f, 0.17f), new Color(0.18f, 0.23f, 0.30f)),
+            RoomFunction.BedroomB => (new Color(0.32f, 0.26f, 0.20f), new Color(0.20f, 0.27f, 0.22f)),
+            RoomFunction.Kitchen => (new Color(0.34f, 0.35f, 0.33f), Colors.Transparent),
             _ => (StorageConcrete, Colors.Transparent)
         };
     }
