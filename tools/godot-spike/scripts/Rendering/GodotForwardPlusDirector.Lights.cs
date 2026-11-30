@@ -20,6 +20,10 @@ namespace Zombera.GodotSpike
         private Vector3[] _lampSources = Array.Empty<Vector3>();
         private float[] _lampD2 = Array.Empty<float>();
         private int[] _lampIdx = Array.Empty<int>();
+        private const int SpillPoolSize = 8;
+        private OmniLight3D[] _spill = Array.Empty<OmniLight3D>();
+        private double[] _spillD2 = Array.Empty<double>();
+        private int[] _spillIdx = Array.Empty<int>();
         private ZomberaMain _host;
         private double _lampTimer;
         private bool _lightsOn;
@@ -49,6 +53,12 @@ namespace Zombera.GodotSpike
                 };
                 root.AddChild(_heads[i]);
             }
+            _spill = new OmniLight3D[SpillPoolSize];
+            for (var i = 0; i < _spill.Length; i++)
+            {
+                _spill[i] = new OmniLight3D { OmniRange = 15f, LightEnergy = 1.7f, LightColor = new Color(1f, 0.74f, 0.45f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+                root.AddChild(_spill[i]);
+            }
         }
 
         // Lamp head positions from the streetscape dresser.
@@ -71,6 +81,37 @@ namespace Zombera.GodotSpike
             {
                 _lamps[i].Visible = i < n;
                 if (i < n) _lamps[i].Position = _lampSources[_lampIdx[i]];
+            }
+            PlaceWindowSpill(focus, !IsDay);
+        }
+
+        // Lit windows alone read flat at night; drop a few warm shadowless pools at the
+        // nearest building facades so ground and figures below occupied shopfronts separate.
+        private void PlaceWindowSpill(Vector2 focus, bool lightsOn)
+        {
+            var buildings = _host?.WorldScene?.Buildings;
+            if (!lightsOn || buildings == null || buildings.Count == 0)
+            {
+                foreach (var s in _spill) s.Visible = false;
+                return;
+            }
+            if (_spillD2.Length != buildings.Count) { _spillD2 = new double[buildings.Count]; _spillIdx = new int[buildings.Count]; }
+            for (var i = 0; i < buildings.Count; i++)
+            {
+                var dx = buildings[i].X - focus.X;
+                var dz = buildings[i].Z - focus.Y;
+                _spillD2[i] = dx * dx + dz * dz;
+                _spillIdx[i] = i;
+            }
+            Array.Sort(_spillD2, _spillIdx, 0, buildings.Count);
+            var n = Math.Min(SpillPoolSize, buildings.Count);
+            for (var i = 0; i < _spill.Length; i++)
+            {
+                _spill[i].Visible = i < n;
+                if (i >= n) continue;
+                var b = buildings[_spillIdx[i]];
+                var gy = _ground?.Sample(b.X, b.Z) ?? 0f;
+                _spill[i].Position = new Vector3(b.X, gy + 3.2f, b.Z);
             }
         }
 

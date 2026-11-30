@@ -137,7 +137,7 @@ namespace Zombera.GodotSpike
             _env.VolumetricFogDensity = storm ? 0.012f : overcast ? 0.005f : 0.0022f;
             var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.6f) : NightFog;
             _env.FogLightColor = storm ? StormFog : col;
-        if (!storm && !overcast) { var clr = 1f - 0.7f * sunset; _env.VolumetricFogDensity *= clr; _env.FogAerialPerspective = 0.3f * clr; }
+        if (!storm && !overcast) { var clr = 1f - 0.7f * sunset; _env.VolumetricFogDensity *= clr * (1f - 0.5f * sunset); _env.FogAerialPerspective = 0.3f * clr; _env.FogDensity *= 1f - 0.55f * sunset; }
         }
 
         public void Tick(double dt, Vector2 focus)

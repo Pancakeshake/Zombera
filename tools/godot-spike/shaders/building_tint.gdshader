@@ -36,9 +36,9 @@ void fragment() {
 	rough = mix(rough, 0.12, glass);
 	metal = mix(metal, 0.15, glass);
 	// Rain wets up-facing surfaces (roofs): darker, lower roughness, sky sheen.
-	float roof = clamp(v_up, 0.0, 1.0) * (1.0 - glass);
+	float roof = smoothstep(0.55, 0.8, v_up) * (1.0 - glass);
 	float wet = rain_wetness * roof;
-	albedo *= mix(1.0, 0.7, wet);
+	albedo *= mix(1.0, 0.55, wet);
 	rough = mix(rough, 0.24, wet);
 	ALBEDO = albedo;
 	ROUGHNESS = rough;

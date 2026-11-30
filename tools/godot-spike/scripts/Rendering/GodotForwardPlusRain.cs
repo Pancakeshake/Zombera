@@ -22,7 +22,7 @@ namespace Zombera.GodotSpike
             var streak = new BoxMesh { Size = new Vector3(0.03f, 0.9f, 0.03f) };
             streak.Material = new StandardMaterial3D
             {
-                AlbedoColor = new Color(0.75f, 0.85f, 0.95f, 0.42f),
+                AlbedoColor = new Color(0.45f, 0.52f, 0.60f, 0.23f),
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
             };

@@ -24,6 +24,9 @@ namespace Zombera.GodotSpike
         private float _lastSimHours = 10.5f;
         private WeatherPreset _lastWeather = WeatherPreset.Clear;
         private StandardMaterial3D _roadMat;
+        private MeshInstance3D _roadNode;
+        private Node3D _roadParent;
+        private Vector2 _roadFocusXZ = new Vector2(float.MaxValue, float.MaxValue);
 
         public int RoadTriangleCount { get; private set; }
         public int RoadJunctionCount { get; private set; }
@@ -40,7 +43,9 @@ namespace Zombera.GodotSpike
             _terrain = new GodotTerrainAndWaterBuilder(parent, scene, data);
             _director?.SetGround(scene.Terrain);
             _terrain.Update(focus, buildAll: true);
-            BuildRoadNetworkMesh(parent, scene, focus);
+            _roadParent = parent;
+            _roadNode = BuildRoadNetworkMesh(parent, scene, focus);
+            _roadFocusXZ = focus;
             BuildKitBuildings(parent, scene, paths, data, focus);
             if (_kits == null) BuildCityBuildings(parent, scene, focus);
             if (File.Exists(paths.EdgeKitIndexPath) && data.Buildings.Length > 0)
@@ -68,6 +73,14 @@ namespace Zombera.GodotSpike
             _vfx?.Tick(dt);
             _terrain?.Update(focusXZ);
             _street?.Update(focusXZ);
+            // Roads build once around the city focus (radius 2200m); the dense town sits outside it.
+            // Re-stream the deck around the camera so every anchor stands on asphalt, not bare grass.
+            if ((focusXZ - _roadFocusXZ).LengthSquared() > 450f * 450f)
+            {
+                _roadNode?.Free();
+                _roadNode = BuildRoadNetworkMesh(_roadParent, _scene, focusXZ, 1200f);
+                _roadFocusXZ = focusXZ;
+            }
             if (_kits == null) return;
             _kits.Update(focusXZ);
             RenderedBuildingCount = _kits.RenderedCount;
@@ -177,6 +190,7 @@ namespace Zombera.GodotSpike
             _roadMat = new StandardMaterial3D
             {
                 VertexColorUseAsAlbedo = true,
+                VertexColorIsSrgb = true,
                 Roughness = 0.84f,
                 CullMode = BaseMaterial3D.CullModeEnum.Disabled
             };
