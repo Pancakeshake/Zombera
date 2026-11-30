@@ -39,8 +39,12 @@ namespace Zombera.GodotSpike
         private Vector2 _navCenterXZ;
         private PhysicsRayQueryParameters3D _rayQuery;
         private StandardMaterial3D _barricadeMat;
+        private Func<float, float, float> _modifiedTerrainSampler;
+        private int _baseJoltColliderCount, _editableTerrainColliderCount;
+        private bool _navRebakePending;
+        private Vector2 _pendingNavCenterXZ;
 
-        public int JoltColliderCount { get; private set; }
+        public int JoltColliderCount => _baseJoltColliderCount + _editableTerrainColliderCount;
         public double LastNavBakeMs { get; private set; }
         public int DynamicObstacleCount => _dynamicObstacles.Count;
         public int StairLinkCount { get; private set; }
@@ -67,7 +71,9 @@ namespace Zombera.GodotSpike
             _solidFootprints.Clear();
             _dynamicObstacles.Clear();
             _placedBarricades.Clear();
-            JoltColliderCount = 0;
+            _baseJoltColliderCount = 0;
+            _editableTerrainColliderCount = 0;
+            _navRebakePending = false;
             StairLinkCount = 0;
 
             _root = new Node3D { Name = "PhysicsAndNavRoot" };
@@ -81,6 +87,22 @@ namespace Zombera.GodotSpike
             BuildBuildingColliders(scene, focusXZ);
             BuildNavigationRegion(scene, focusXZ);
             BuildMultiStoreyStairLinks(scene, focusXZ);
+        }
+
+        public void SetModifiedTerrainSampler(Func<float, float, float> sampler) => _modifiedTerrainSampler = sampler;
+
+        public void RequestTerrainNavRebake(Vector2 focusXZ, int editableTerrainColliderCount)
+        {
+            _editableTerrainColliderCount = Math.Max(0, editableTerrainColliderCount);
+            if (_scene == null || _navRegion == null) return;
+            if (_bakeInFlight)
+            {
+                _navRebakePending = true;
+                _pendingNavCenterXZ = focusXZ;
+                return;
+            }
+            _navCenterXZ = focusXZ;
+            BeginAsyncNavigationBake(_scene, focusXZ);
         }
 
         public void UpdateStreaming(Vector2 focusXZ)
@@ -135,7 +157,7 @@ namespace Zombera.GodotSpike
             body.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = _barricadeMat });
             _root.AddChild(body);
             _placedBarricades.Add(body);
-            JoltColliderCount++;
+            _baseJoltColliderCount++;
 
             var hx = size.X * 0.5f + 0.15f;
             var hz = size.Z * 0.5f + 0.15f;
@@ -190,7 +212,7 @@ namespace Zombera.GodotSpike
                 Scale = new Vector3(HeightCellStep, 1f, HeightCellStep)
             });
             _root.AddChild(_terrainBody);
-            JoltColliderCount++;
+            _baseJoltColliderCount++;
         }
 
         private void BuildBuildingColliders(LoadedWorldSimScene scene, Vector2 focusXZ)
@@ -222,7 +244,7 @@ namespace Zombera.GodotSpike
                 group.AddChild(body);
 
                 _solidFootprints.Add(new FootprintBox(b.X, b.Z, w * 0.5f, d * 0.5f, b.YawRad));
-                JoltColliderCount++;
+                _baseJoltColliderCount++;
                 added++;
             }
         }
@@ -288,6 +310,12 @@ namespace Zombera.GodotSpike
                 _navRegion.NavigationMesh = _navMesh;
             }
             _bakeInFlight = false;
+            if (_navRebakePending && _scene != null)
+            {
+                _navRebakePending = false;
+                _navCenterXZ = _pendingNavCenterXZ;
+                BeginAsyncNavigationBake(_scene, _pendingNavCenterXZ);
+            }
         }
 
         private NavigationMeshSourceGeometryData3D BuildSourceGeometry(LoadedWorldSimScene scene, Vector2 focusXZ)
@@ -409,7 +437,7 @@ namespace Zombera.GodotSpike
             return true;
         }
 
-        private static float SampleHeight(WorldTerrainSampler terrain, float x, float z) =>
-            terrain != null ? terrain.Sample(x, z) : 0f;
+        private float SampleHeight(WorldTerrainSampler terrain, float x, float z) =>
+            _modifiedTerrainSampler != null ? _modifiedTerrainSampler(x, z) : (terrain != null ? terrain.Sample(x, z) : 0f);
     }
 }
