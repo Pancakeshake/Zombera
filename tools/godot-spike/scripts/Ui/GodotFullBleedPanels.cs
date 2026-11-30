@@ -5,6 +5,7 @@
 using System;
 using System.Text;
 using Godot;
+using Zombera.GodotSpike.Crowd;
 using ZomberaOrchHub.WorldSim;
 using ZomberaOrchHub.WorldSim.Playtest;
 using CT = Zombera.GodotSpike.GodotCrimsonTheme;
@@ -59,6 +60,9 @@ namespace Zombera.GodotSpike
         private Label _formStatusLbl, _jobsStatusLbl;
         private TextureRect _squadPort;
         private GodotSeedMapControl _seedMap;
+        private GodotOutbreakMapOverlay _outbreakOverlay;
+        private GodotOutbreakHeatmapBridge _outbreakBridge;
+        private Button _heatmapToggleBtn;
         private FormationSandtable _sandtable;
         private ProgressBar _factionBar;
         private StyleBoxFlat _standBg, _standAllyFill, _standNeutralFill, _standHostileFill;
@@ -85,6 +89,7 @@ namespace Zombera.GodotSpike
         }
 
         public void SetDeckClearance(float bottomPx) => OffsetBottom = -(bottomPx + 2f);
+        public void BindOutbreakHeatmap(GodotOutbreakHeatmapBridge bridge) { _outbreakBridge = bridge; _outbreakOverlay?.Bind(_seedMap, bridge); }
 
         public void ShowPanel(int panelIndex)
         {
@@ -203,9 +208,18 @@ namespace Zombera.GodotSpike
             var mid = MakeCol(row, 0, "DEEP-ZOOM VECTOR ATLAS", true);
             var st = new HBoxContainer(); st.AddThemeConstantOverride("separation", 6); mid.AddChild(st);
             MakeCompactRow(st, new[] { "ILLUSTRATED", "TACTICAL", "ATLAS" }, _mapStyleBtns, idx => { if (_seedMap != null) _seedMap.MapStyle = idx; SetActive(_mapStyleBtns, idx); }, 0);
+            _heatmapToggleBtn = CT.MakeCompactButton("OUTBREAK HEATMAP", true, 11, 26);
+            _heatmapToggleBtn.Pressed += () => { if (_outbreakOverlay == null) return; _outbreakOverlay.HeatmapEnabled = !_outbreakOverlay.HeatmapEnabled; CT.ApplyButtonTheme(_heatmapToggleBtn, _outbreakOverlay.HeatmapEnabled, 11, 8, 2); };
+            st.AddChild(_heatmapToggleBtn);
+            var surgeBtn = CT.MakeCompactButton("SIMULATE NOISE SURGE", false, 11, 26);
+            surgeBtn.Pressed += () => { _outbreakBridge?.TriggerNoiseEvent(_outbreakBridge.CenterX + 85f, _outbreakBridge.CenterZ - 65f, 114f, "F4 Tactical Siren", true); _outbreakOverlay?.QueueRedraw(); };
+            st.AddChild(surgeBtn);
             _seedMap = new GodotSeedMapControl { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
             _seedMap.SiteSelected += (name, norm, kind) => _pinInfo = $"{name} ({kind}) @ [{norm.X:F2}, {norm.Y:F2}]";
             _seedMap.LoadSeed(_repoRoot, _seedId); mid.AddChild(_seedMap);
+            _outbreakOverlay = new GodotOutbreakMapOverlay();
+            _seedMap.AddChild(_outbreakOverlay);
+            if (_outbreakBridge != null) _outbreakOverlay.Bind(_seedMap, _outbreakBridge);
             _mapIntel = MakeBody(MakeCol(row, 268, "SECTOR INTEL & WAYPOINT"), true);
             return row;
         }
@@ -376,6 +390,12 @@ namespace Zombera.GodotSpike
             _sb.AppendLine($"Seed: {_seedId} | Sector: {frame?.SettlementName ?? "Pacific Sector"}");
             _sb.AppendLine($"Day {frame?.DayNumber ?? 1} · {frame?.ClockText ?? "08:30"} ({frame?.OutbreakPhase ?? "incipient"})");
             _sb.AppendLine($"Buildings: {frame?.Stats?.TotalBuildings ?? 0} | Residents: {frame?.Stats?.TotalResidents ?? 0}\nJolt: {joltColliders} colliders | Nav Bake: {navBakeMs:F1} ms");
+            if (_outbreakBridge != null)
+            {
+                var ob = _outbreakBridge.GetHeatmapSnapshot();
+                _sb.AppendLine($"\nOUTBREAK (50m GRID): {ob.ActiveCells} hot cells · Peak {(ob.PeakHeat * 100f):F0}% · ~{ob.TotalEstimatedInfected} infected");
+                if (ob.SurgeCount > 0) _sb.AppendLine($"LAST SURGE: {ob.LastSurgeLabel} (#{ob.SurgeCount})");
+            }
             _mapIntel.Text = _sb.ToString();
         }
 

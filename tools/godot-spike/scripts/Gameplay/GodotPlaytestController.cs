@@ -72,6 +72,7 @@ namespace Zombera.GodotSpike
             _crimsonUi.Initialize(parent);
             _bootFlow.Initialize(parent, _crimsonUi);
             var main = parent as ZomberaMain;
+            _crimsonUi.BindOutbreakHeatmap(main?.OutbreakHeatmap);
             _coopLobby.Initialize(parent, main?.CoopSession, () => main?.LastFrame);
             _bootFlow.CoopLobbyRequested += () => _coopLobby.Open();
             WireUiEvents();

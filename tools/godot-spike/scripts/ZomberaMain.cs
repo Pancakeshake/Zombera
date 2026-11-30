@@ -19,6 +19,7 @@ namespace Zombera.GodotSpike
         private readonly ZomberaHud _hud = new();
         private readonly GodotCoopSessionManager _coop = new();
         private readonly GodotMegaHordeDriver _megaHorde = new();
+        private readonly GodotOutbreakHeatmapBridge _outbreakHeatmap = new();
 
         private GodotSubsystemRegistry _subsystems;
         private GodotRuntimeOptions _options;
@@ -51,6 +52,7 @@ namespace Zombera.GodotSpike
         public GodotSubsystemRegistry Subsystems => _subsystems;
         public GodotCoopSessionManager CoopSession => _coop;
         public GodotMegaHordeDriver MegaHorde => _megaHorde;
+        public GodotOutbreakHeatmapBridge OutbreakHeatmap => _outbreakHeatmap;
 
         public override void _Ready()
         {
@@ -85,6 +87,7 @@ namespace Zombera.GodotSpike
             _subsystems.GameplaySystem.Initialize(this, _worldScene, _simHost, _camera, _subsystems.ActorSystem);
             _coop.Initialize(_simHost);
             _megaHorde.Initialize(this, _worldScene, _paths, _cityCenter);
+            _outbreakHeatmap.Initialize(_worldScene, _cityCenter, _megaHorde);
 
             if (!string.IsNullOrWhiteSpace(_options.Scenario))
                 SetScenario(_options.Scenario);
@@ -143,6 +146,7 @@ namespace Zombera.GodotSpike
             _subsystems.GameplaySystem.Update(_lastFrame, dt);
             _coop.Poll(dt, _lastFrame);
             _megaHorde.Update(dt, _elapsedSec);
+            _outbreakHeatmap.Update(dt, _lastFrame);
             _subsystems.WorldBuilder.ApplyAtmosphere(
                 _lastFrame?.SimHours ?? _simHourOverride, _weather, new Vector3(_camera.TargetXZ.X, focusY, _camera.TargetXZ.Y));
 
@@ -310,6 +314,8 @@ namespace Zombera.GodotSpike
             GD.Print(horde.FormatSmokeLine());
             var mega = _megaHorde.RunSmokeCheck(1500);
             GD.Print(mega.FormatSmokeLine());
+            var outbreakTest = _outbreakHeatmap.RunSelfTest(_worldScene);
+            GD.Print(outbreakTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +

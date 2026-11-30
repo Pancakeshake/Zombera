@@ -12,6 +12,9 @@ namespace Zombera.GodotSpike
     {
         private bool TryHandleHordeBenchRoute(PendingRequest req)
         {
+            if (req.Path.StartsWith("/outbreak/", StringComparison.Ordinal))
+                return HandleOutbreakRoute(req);
+
             if (!req.Path.StartsWith("/horde/", StringComparison.Ordinal))
                 return false;
 
@@ -62,6 +65,47 @@ namespace Zombera.GodotSpike
             }
 
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"unknown horde endpoint\"}");
+            return true;
+        }
+
+        private bool HandleOutbreakRoute(PendingRequest req)
+        {
+            var outbreak = _host?.OutbreakHeatmap;
+            if (outbreak == null)
+            {
+                req.CompleteJson(503, "{\"ok\":false,\"error\":\"outbreak heatmap unavailable\"}");
+                return true;
+            }
+
+            if (req.Method == "GET" && req.Path == "/outbreak/heatmap")
+            {
+                req.CompleteJson(200, JsonSerializer.Serialize(outbreak.GetHeatmapSnapshot(), CoopJsonOpts));
+                return true;
+            }
+
+            if (req.Method == "POST" && req.Path == "/outbreak/noise-pulse")
+            {
+                using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body);
+                var r = doc.RootElement;
+                var x = ReadFloat(r, "x", outbreak.CenterX + 80f);
+                var z = ReadFloat(r, "z", outbreak.CenterZ - 60f);
+                var db = ReadFloat(r, "db", 110f);
+                var label = ReadString(r, "label") ?? "Gunfire";
+                var beforeSurges = outbreak.SurgeCount;
+                var ev = outbreak.TriggerNoiseEvent(x, z, db, label, stepImmediately: true);
+                req.CompleteJson(200, JsonSerializer.Serialize(new
+                {
+                    ok = true,
+                    pulse = ev,
+                    surgeTriggered = outbreak.SurgeCount > beforeSurges,
+                    megaHordeGoalX = _host.MegaHorde?.GetStatus().GoalX ?? x,
+                    megaHordeGoalZ = _host.MegaHorde?.GetStatus().GoalZ ?? z,
+                    heatmap = outbreak.GetHeatmapSnapshot()
+                }, CoopJsonOpts));
+                return true;
+            }
+
+            req.CompleteJson(404, "{\"ok\":false,\"error\":\"unknown outbreak endpoint\"}");
             return true;
         }
     }
