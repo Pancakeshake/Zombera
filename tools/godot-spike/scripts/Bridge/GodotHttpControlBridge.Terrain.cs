@@ -27,7 +27,9 @@ namespace Zombera.GodotSpike
             if (req.Method == "POST" && req.Path == "/terrain/undo") { HandleTerrainUndoRedo(req, landscaping, isUndo: true); return true; }
             if (req.Method == "POST" && req.Path == "/terrain/redo") { HandleTerrainUndoRedo(req, landscaping, isUndo: false); return true; }
             if (req.Method == "POST" && req.Path == "/terrain/demo-trench") { HandleTerrainDemoTrench(req, landscaping); return true; }
+            if (req.Method == "POST" && req.Path == "/terrain/fortify-trench") { HandleTerrainFortify(req, landscaping); return true; }
             if (req.Method == "POST" && req.Path == "/terrain/dig-bunker") { HandleTerrainDigBunker(req, landscaping); return true; }
+            if (req.Method == "POST" && req.Path == "/terrain/bunker-roof") { HandleTerrainBunkerRoof(req, landscaping); return true; }
             if (req.Method == "POST" && req.Path == "/terrain/tool") { HandleTerrainTool(req, landscaping); return true; }
             if (req.Method == "GET" && req.Path == "/terrain/export") { req.CompleteJson(200, landscaping.GetTerrainEditsJson()); return true; }
             if (req.Method == "POST" && req.Path == "/terrain/import")
@@ -51,7 +53,9 @@ namespace Zombera.GodotSpike
                 soilDirtUnits = s.SoilDirtUnits, minDeltaY = s.MinDeltaY, maxDeltaY = s.MaxDeltaY,
                 lastRebuildMs = s.LastRebuildMs, navRebakeCount = s.NavRebakeCount,
                 roundTripOk = s.RoundTripOk, undoRedoOk = s.UndoRedoOk, bunkerOk = s.BunkerOk,
+                fortifyOk = s.FortifyOk, bunkerHatchOk = s.BunkerHatchOk, bunkerRoofOpen = s.BunkerRoofOpen,
                 bunkerCount = s.BunkerCount, bunkerColliders = s.BunkerColliders,
+                sandbags = s.Sandbags, duckboards = s.Duckboards, stakes = s.Stakes, moatBasins = s.MoatBasins,
                 canUndo = s.CanUndo, canRedo = s.CanRedo, undoCount = s.UndoCount, redoCount = s.RedoCount,
                 toolActive = s.ToolActive, toolMode = s.ToolMode, brushRadius = s.BrushRadius,
                 editsJsonBytes = s.EditsJsonBytes
@@ -118,6 +122,31 @@ namespace Zombera.GodotSpike
                 rebuildMs = Math.Round(res.RebuildMs, 3), modifiedChunks = s.ModifiedChunks,
                 undoCount = s.UndoCount, redoCount = s.RedoCount
             }));
+        }
+
+        private void HandleTerrainFortify(PendingRequest req, GodotLandscapingController landscaping)
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body);
+            var root = doc.RootElement;
+            var cam = _host.CameraController;
+            var x = ReadFloat(root, "x", cam?.TargetXZ.X ?? _host.CityCenter.X);
+            var z = ReadFloat(root, "z", cam?.TargetXZ.Y ?? _host.CityCenter.Y);
+            var radius = ReadFloat(root, "radius", 13f);
+            var res = landscaping.FortifyTrench(x, z, radius);
+            req.CompleteJson(res.Ok ? 200 : 500, JsonSerializer.Serialize(new
+            {
+                ok = res.Ok, x, z, radius, sandbags = res.Sandbags, duckboards = res.Duckboards,
+                stakes = res.Stakes, moatBasins = res.MoatBasins, colliders = res.Colliders
+            }));
+        }
+
+        private static void HandleTerrainBunkerRoof(PendingRequest req, GodotLandscapingController landscaping)
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(req.Body) ? "{}" : req.Body);
+            var root = doc.RootElement;
+            var open = ReadNullableBool(root, "open") ?? !landscaping.GetStateSnapshot().BunkerRoofOpen;
+            landscaping.SetBunkerRoofCutaway(open);
+            req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, open, bunkerRoofOpen = landscaping.GetStateSnapshot().BunkerRoofOpen }));
         }
 
         private void HandleTerrainDigBunker(PendingRequest req, GodotLandscapingController landscaping)

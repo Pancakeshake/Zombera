@@ -20,6 +20,7 @@ namespace Zombera.GodotSpike
         private readonly Dictionary<(int, int), GodotEditableTerrainChunk> _chunks = new();
         private readonly List<LandscapeTileRecord> _recordScratch = new(8);
         private readonly GodotUndergroundBunkerCarver _bunkers = new();
+        private readonly GodotTrenchFortifier _fortifier = new();
 
         private Node3D _hostRoot, _chunksRoot;
         private WorldTerrainSampler _baseTerrain;
@@ -42,6 +43,7 @@ namespace Zombera.GodotSpike
         public int BunkerCount => _bunkers.BunkerCount;
         public int BunkerColliderCount => _bunkers.TotalJoltColliders;
         public GodotUndergroundBunkerCarver Bunkers => _bunkers;
+        public GodotTrenchFortifier Fortifier => _fortifier;
 
         public event Action<WorldAabb> NavRebakeRequested;
 
@@ -52,6 +54,7 @@ namespace Zombera.GodotSpike
             _chunksRoot = new Node3D { Name = "EditableTerrainChunks" };
             parent.AddChild(_chunksRoot);
             _bunkers.Initialize(parent);
+            _fortifier.Initialize(parent);
             _tileRegistry = new LandscapeTileRegistry(this, _worldSeed);
             _editQueue = new TerrainEditQueue(this);
         }
@@ -95,11 +98,21 @@ namespace Zombera.GodotSpike
         public void ResetAll(bool triggerNavRebake)
         {
             foreach (var kv in _chunks) kv.Value.DisposeNodes();
-            _chunks.Clear(); _tiles.Clear(); _tileRegistry?.Clear(); _bunkers.ClearAll();
+            _chunks.Clear(); _tiles.Clear(); _tileRegistry?.Clear(); _bunkers.ClearAll(); _fortifier.ClearAll();
             GodotEditableTerrainChunk.SyncBaseTerrainCutouts(_hostRoot, _chunks.Values);
             TotalCutM3 = TotalFillM3 = MinDeltaY = MaxDeltaY = 0f; LastRebuildMs = 0.0;
             if (triggerNavRebake) RequestRegionRebake(new WorldAabb(-32f, -10f, -32f, 32f, 40f, 32f));
         }
+
+        public FortifyOutcome FortifyTrench(float cx, float cz, float radius = 13f)
+        {
+            var res = _fortifier.FortifyArea(cx, cz, radius, SampleSurface, SampleModifiedHeight);
+            if (res.Ok) RequestRegionRebake(new WorldAabb(cx - radius, MinDeltaY - 2f, cz - radius, cx + radius, MaxDeltaY + 3f, cz + radius));
+            return res;
+        }
+
+        public void SetBunkerRoofCutaway(bool open) => _bunkers.SetRoofCutaway(open);
+        public void UpdateBunkerProximityCutaway(Vector2 focusXZ, float cameraDist) => _bunkers.UpdateProximityCutaway(focusXZ, cameraDist);
 
         public string GetTerrainEditsJson()
         {

@@ -26,8 +26,15 @@ namespace Zombera.GodotSpike
         public bool RoundTripOk { get; init; }
         public bool UndoRedoOk { get; init; }
         public bool BunkerOk { get; init; }
+        public bool FortifyOk { get; init; }
+        public bool BunkerHatchOk { get; init; }
+        public bool BunkerRoofOpen { get; init; }
         public int BunkerCount { get; init; }
         public int BunkerColliders { get; init; }
+        public int Sandbags { get; init; }
+        public int Duckboards { get; init; }
+        public int Stakes { get; init; }
+        public int MoatBasins { get; init; }
         public bool CanUndo { get; init; }
         public bool CanRedo { get; init; }
         public int UndoCount { get; init; }
@@ -46,7 +53,7 @@ namespace Zombera.GodotSpike
         private GodotPhysicsAndNavSystem _physicsNav;
         private GodotWalkableSurfaceSampler _walkableSurface;
         private WorldTerrainSampler _baseTerrain;
-        private bool _initialized, _lastRoundTripOk, _lastUndoRedoOk, _lastBunkerOk;
+        private bool _initialized, _lastRoundTripOk, _lastUndoRedoOk, _lastBunkerOk, _lastFortifyOk, _lastBunkerHatchOk;
 
         public bool IsInitialized => _initialized;
         public GodotLandscapingSurfaceAdapter Adapter => _adapter;
@@ -72,6 +79,7 @@ namespace Zombera.GodotSpike
 
         public float SampleModifiedHeight(float x, float z) => _adapter.SampleModifiedHeight(x, z);
         public void SetRainWetness(float wetness) => GodotEditableTerrainChunk.SetRainWetness(wetness);
+        public void Update(Vector2 cameraFocusXZ, float cameraDist) { if (_initialized) _adapter.UpdateBunkerProximityCutaway(cameraFocusXZ, cameraDist); }
         public bool HandleInput(InputEvent ev, bool isPlayingState) => _initialized && _sculptTool.HandleInput(ev, isPlayingState);
 
         public TerrainEditOutcome ApplyEdit(string op, float x, float z, float radius, float depth, float yawDeg = 0f)
@@ -100,6 +108,16 @@ namespace Zombera.GodotSpike
             return spec;
         }
 
+        public FortifyOutcome FortifyTrench(float x, float z, float radius = 13f)
+        {
+            if (!_initialized) return default;
+            var res = _adapter.FortifyTrench(x, z, radius);
+            _sculptTool.RefreshUi();
+            return res;
+        }
+
+        public void SetBunkerRoofCutaway(bool open) { if (_initialized) _adapter.SetBunkerRoofCutaway(open); }
+
         public bool Undo() { var ok = _initialized && _adapter.Undo(); if (ok) _sculptTool.RefreshUi(); return ok; }
         public bool Redo() { var ok = _initialized && _adapter.Redo(); if (ok) _sculptTool.RefreshUi(); return ok; }
         public string GetTerrainEditsJson() => _adapter.GetTerrainEditsJson();
@@ -122,7 +140,10 @@ namespace Zombera.GodotSpike
                 SoilDirtUnits = _adapter.SoilDirtUnits, MinDeltaY = MathF.Round(_adapter.MinDeltaY, 3),
                 MaxDeltaY = MathF.Round(_adapter.MaxDeltaY, 3), LastRebuildMs = Math.Round(_adapter.LastRebuildMs, 3),
                 NavRebakeCount = _adapter.NavRebakeCount, RoundTripOk = _lastRoundTripOk, UndoRedoOk = _lastUndoRedoOk,
-                BunkerOk = _lastBunkerOk, BunkerCount = _adapter.BunkerCount, BunkerColliders = _adapter.BunkerColliderCount,
+                BunkerOk = _lastBunkerOk, FortifyOk = _lastFortifyOk, BunkerHatchOk = _lastBunkerHatchOk,
+                BunkerRoofOpen = _adapter.Bunkers.IsRoofOpen, BunkerCount = _adapter.BunkerCount, BunkerColliders = _adapter.BunkerColliderCount,
+                Sandbags = _adapter.Fortifier.SandbagCount, Duckboards = _adapter.Fortifier.DuckboardCount,
+                Stakes = _adapter.Fortifier.StakeCount, MoatBasins = _adapter.Fortifier.MoatBasinCount,
                 CanUndo = _adapter.CanUndo, CanRedo = _adapter.CanRedo, UndoCount = _adapter.UndoCount, RedoCount = _adapter.RedoCount,
                 ToolActive = _sculptTool.IsActive, ToolMode = _sculptTool.ActiveMode, BrushRadius = _sculptTool.BrushRadius,
                 EditsJsonBytes = json.Length
@@ -197,8 +218,20 @@ namespace Zombera.GodotSpike
                 && bunkerRestored && MathF.Abs(SampleModifiedHeight(bunkerX - 1.2f, bunkerZ - 1.5f) - expectedFloorY) < 0.02f;
             _lastBunkerOk = bunkerOk;
 
+            var fort = FortifyTrench(trenchX, trenchZ, 13f);
+            var fortifyOk = fort.Ok && fort.Sandbags > 0 && fort.Duckboards > 0 && fort.Stakes > 0 && fort.MoatBasins > 0 && fort.Colliders > 0;
+            _lastFortifyOk = fortifyOk;
+
+            SetBunkerRoofCutaway(false);
+            var sealedState = !_adapter.Bunkers.IsRoofOpen;
+            SetBunkerRoofCutaway(true);
+            var openState = _adapter.Bunkers.IsRoofOpen;
+            var bunkerHatchOk = sealedState && openState;
+            _lastBunkerHatchOk = bunkerHatchOk;
+
             var pass = digRes.Ok && raiseRes.Ok && digDelta <= -0.80f && raiseDelta >= 0.60f
-                && joltOk && walkableOk && roundTripOk && demoTrenchOk && undoRedoOk && bunkerOk && warmRes.RebuildMs < 1.5;
+                && joltOk && walkableOk && roundTripOk && demoTrenchOk && undoRedoOk
+                && bunkerOk && fortifyOk && bunkerHatchOk && warmRes.RebuildMs < 1.5;
 
             GD.Print(
                 $"[Landscaping] SelfTest={(pass ? "PASS" : "FAIL")} Chunks={_adapter.ModifiedChunkCount} " +
@@ -206,8 +239,9 @@ namespace Zombera.GodotSpike
                 $"DigDelta={digDelta:F3}m RaiseDelta={raiseDelta:+0.000;-0.000}m " +
                 $"RebuildMs={warmRes.RebuildMs:F3} (Raise={raiseRes.RebuildMs:F3}) " +
                 $"JoltOk={joltOk} WalkableOk={walkableOk} RoundTripOk={roundTripOk} " +
-                $"DemoTrenchOk={demoTrenchOk} UndoRedoOk={undoRedoOk} BunkerOk={bunkerOk} Bunkers={_adapter.BunkerCount} " +
-                $"JsonBytes={bunkerSavedJson.Length} NavRebakes={_adapter.NavRebakeCount}");
+                $"DemoTrenchOk={demoTrenchOk} UndoRedoOk={undoRedoOk} BunkerOk={bunkerOk} " +
+                $"FortifyOk={fortifyOk} (Bags={fort.Sandbags},Boards={fort.Duckboards},Stakes={fort.Stakes},Moats={fort.MoatBasins}) " +
+                $"BunkerHatchOk={bunkerHatchOk} JsonBytes={bunkerSavedJson.Length} NavRebakes={_adapter.NavRebakeCount}");
             return pass;
         }
 
@@ -227,7 +261,7 @@ namespace Zombera.GodotSpike
         {
             if (_physicsNav == null) return;
             var center = new Vector2(bounds.MinX + bounds.Width * 0.5f, bounds.MinZ + bounds.Depth * 0.5f);
-            _physicsNav.RequestTerrainNavRebake(center, _adapter.ModifiedChunkCount + _adapter.BunkerColliderCount);
+            _physicsNav.RequestTerrainNavRebake(center, _adapter.ModifiedChunkCount + _adapter.BunkerColliderCount + _adapter.Fortifier.TotalColliders);
         }
     }
 }

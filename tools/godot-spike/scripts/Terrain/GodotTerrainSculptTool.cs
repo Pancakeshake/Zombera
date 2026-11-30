@@ -248,6 +248,8 @@ namespace Zombera.GodotSpike
             _undoBtn.Pressed += PerformUndo; ctrlRow.AddChild(_undoBtn);
             _redoBtn = GodotCrimsonTheme.MakeCompactButton("Redo", false, 12, 24);
             _redoBtn.Pressed += PerformRedo; ctrlRow.AddChild(_redoBtn);
+            var fortBtn = GodotCrimsonTheme.MakeCompactButton("Fortify", false, 12, 24);
+            fortBtn.Pressed += PerformFortify; ctrlRow.AddChild(fortBtn);
 
             var decBtn = GodotCrimsonTheme.MakeCompactButton("R-", false, 12, 24);
             decBtn.Pressed += () => AdjustRadius(-1f); ctrlRow.AddChild(decBtn);
@@ -262,6 +264,12 @@ namespace Zombera.GodotSpike
 
         private void PerformUndo() { if (_landscaping.Undo()) { RebuildBrushRing(); RefreshUi(); } }
         private void PerformRedo() { if (_landscaping.Redo()) { RebuildBrushRing(); RefreshUi(); } }
+        private void PerformFortify()
+        {
+            var pt = _hasHit ? new Vector2(_hitPos.X, _hitPos.Z) : (_camera?.TargetXZ ?? Vector2.Zero);
+            _landscaping.FortifyTrench(pt.X, pt.Y, 13f);
+            RefreshUi();
+        }
         private void AdjustRadius(float delta) { _radius = Math.Clamp(_radius + delta, MinRadius, MaxRadius); RebuildBrushRing(); RefreshUi(); }
 
         private void SelectModeByName(string mode)

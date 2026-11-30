@@ -142,6 +142,7 @@ namespace Zombera.GodotSpike
             _subsystems.WorldBuilder.ApplyAtmosphere(
                 _lastFrame?.SimHours ?? _simHourOverride, _weather, new Vector3(_camera.TargetXZ.X, focusY, _camera.TargetXZ.Y));
             _landscaping.SetRainWetness(_weather == WeatherPreset.Storm ? 0.92f : _weather == WeatherPreset.Overcast ? 0.28f : 0f);
+            _landscaping.Update(_camera.TargetXZ, _camera.Distance);
 
             _hudAccum += dt;
             if (_hudAccum >= 0.15f)

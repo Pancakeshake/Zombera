@@ -20,20 +20,42 @@ namespace Zombera.GodotSpike
         {
             public SavedBunkerDto Spec;
             public Vector4 HoleRect;
-            public Node3D Root;
+            public Node3D Root, RoofGroup;
+            public CollisionShape3D RoofCollider;
+            public bool RoofOpen = true;
             public int ColliderCount;
         }
 
         private readonly List<CarvedBunker> _bunkers = new(MaxBunkers);
         private readonly List<Vector4> _holeRects = new(MaxBunkers);
         private Node3D _root;
-        private StandardMaterial3D _matConcrete, _matFloor, _matTimber, _matSteel, _matCrate, _matLampGlow, _matMed, _matWater;
+        private StandardMaterial3D _matConcrete, _matFloor, _matTimber, _matSteel, _matCrate, _matLampGlow, _matMed, _matWater, _matHazard;
+        private bool? _manualRoofOpenOverride;
 
         public int BunkerCount => _bunkers.Count;
         public int TotalJoltColliders { get; private set; }
         public IReadOnlyList<Vector4> HoleRects => _holeRects;
+        public bool IsRoofOpen => _bunkers.Count > 0 && _bunkers[_bunkers.Count - 1].RoofOpen;
 
         public void Initialize(Node3D parent) { _root = new Node3D { Name = "UndergroundBunkers" }; parent.AddChild(_root); EnsureMaterials(); }
+
+        public void SetRoofCutaway(bool open)
+        {
+            _manualRoofOpenOverride = open;
+            for (var i = 0; i < _bunkers.Count; i++) ApplyRoofState(_bunkers[i], open);
+        }
+
+        public void UpdateProximityCutaway(Vector2 focusXZ, float cameraDist)
+        {
+            if (_manualRoofOpenOverride.HasValue || _bunkers.Count == 0) return;
+            for (var i = 0; i < _bunkers.Count; i++)
+            {
+                var b = _bunkers[i];
+                var dx = focusXZ.X - b.Spec.X; var dz = focusXZ.Y - b.Spec.Z;
+                var open = (dx * dx + dz * dz <= 16f * 16f) && cameraDist < 34f;
+                if (b.RoofOpen != open) ApplyRoofState(b, open);
+            }
+        }
 
         public SavedBunkerDto CarveBunker(
             float x, float z, float surfaceY,
@@ -122,10 +144,50 @@ namespace Zombera.GodotSpike
             BuildStairRamp(root, s, hw, hl, ref colliders);
             BuildTimberFramingAndProps(root, s, hw, hl, ref colliders);
             AddWorklamp(root, s);
+            var (roofGroup, roofCol) = BuildSurfaceRoofAndHatch(root, s, hw, hl, ref colliders);
 
-            _bunkers.Add(new CarvedBunker { Spec = s, HoleRect = hole, Root = root, ColliderCount = colliders });
+            var carved = new CarvedBunker
+            {
+                Spec = s, HoleRect = hole, Root = root, RoofGroup = roofGroup,
+                RoofCollider = roofCol, RoofOpen = true, ColliderCount = colliders
+            };
+            ApplyRoofState(carved, _manualRoofOpenOverride ?? true);
+            _bunkers.Add(carved);
             _holeRects.Add(hole);
             TotalJoltColliders += colliders;
+        }
+
+        private (Node3D Group, CollisionShape3D Col) BuildSurfaceRoofAndHatch(Node3D root, SavedBunkerDto s, float hw, float hl, ref int colliders)
+        {
+            var roof = new Node3D { Name = "BunkerSurfaceRoofHatch" };
+            root.AddChild(roof);
+
+            // Sealed concrete bunker cap flush with terrain rim + Jolt roof collider (disabled in cutaway).
+            var body = new StaticBody3D { Name = "BunkerRoofBody", Position = new Vector3(0f, s.Depth + 0.08f, 0f), CollisionLayer = 3, CollisionMask = 3 };
+            var col = new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(s.Width + 0.34f, 0.24f, s.Length + 0.34f) } };
+            body.AddChild(col);
+            body.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(s.Width + 0.34f, 0.24f, s.Length + 0.34f) }, MaterialOverride = _matConcrete });
+            roof.AddChild(body);
+            colliders++;
+
+            // Hinged ribbed dark-steel cellar hatch door over stairwell + hinges + yellow hazard trim.
+            var hx = hw - 1.32f; var hz = hl - 1.65f; var hy = s.Depth + 0.26f;
+            AddVisualBox(roof, new Vector3(hx, hy, hz), new Vector3(2.25f, 0.12f, 2.65f), _matSteel);
+            AddVisualBox(roof, new Vector3(hx, hy + 0.08f, hz - 0.85f), new Vector3(2.10f, 0.06f, 0.14f), _matSteel);
+            AddVisualBox(roof, new Vector3(hx, hy + 0.08f, hz + 0.85f), new Vector3(2.10f, 0.06f, 0.14f), _matSteel);
+            AddVisualBox(roof, new Vector3(hx - 1.08f, hy + 0.06f, hz), new Vector3(0.18f, 0.10f, 2.35f), _matHazard);
+            // Galvanized steel mushroom air-vent pipe rising cleanly from north-west bunker roof.
+            var vx = -hw + 1.05f; var vz = -hl + 1.05f;
+            roof.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.14f, BottomRadius = 0.14f, Height = 0.96f, RadialSegments = 10 }, MaterialOverride = _matSteel, Position = new Vector3(vx, s.Depth + 0.64f, vz) });
+            roof.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.26f, BottomRadius = 0.28f, Height = 0.14f, RadialSegments = 10 }, MaterialOverride = _matSteel, Position = new Vector3(vx, s.Depth + 1.14f, vz) });
+            return (roof, col);
+        }
+
+        private static void ApplyRoofState(CarvedBunker b, bool open)
+        {
+            b.RoofOpen = open;
+            if (b.RoofGroup != null && GodotObject.IsInstanceValid(b.RoofGroup)) b.RoofGroup.Visible = !open;
+            if (b.RoofCollider != null && GodotObject.IsInstanceValid(b.RoofCollider)) b.RoofCollider.Disabled = open;
         }
 
         private void BuildStairRamp(Node3D root, SavedBunkerDto s, float hw, float hl, ref int colliders)
@@ -236,6 +298,7 @@ namespace Zombera.GodotSpike
             _matCrate = MakeMat(new Color(0.24f, 0.32f, 0.18f), 0.80f, 0.08f);
             _matMed = MakeMat(new Color(0.72f, 0.16f, 0.15f), 0.58f, 0.05f);
             _matWater = MakeMat(new Color(0.14f, 0.40f, 0.72f), 0.42f, 0.06f);
+            _matHazard = MakeMat(new Color(0.84f, 0.62f, 0.12f), 0.55f, 0.15f);
             _matLampGlow = new StandardMaterial3D
             {
                 AlbedoColor = new Color(1.0f, 0.86f, 0.52f), EmissionEnabled = true,
