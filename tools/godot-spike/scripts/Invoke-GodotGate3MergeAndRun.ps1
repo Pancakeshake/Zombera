@@ -79,13 +79,47 @@ function Resolve-WorldLocatorConflict([string]$WorktreeDir) {
     $txt = [System.IO.File]::ReadAllText($full)
     $target = 'Directory.Exists(Path.Combine(dir.FullName, "artifacts", "offline-world"))'
     if ($txt -notlike "*$target*") { return $false }
-    $dual = '(Directory.Exists(Path.Combine(dir.FullName, "artifacts", "orch", "gamesim-assets")) || Directory.Exists(Path.Combine(dir.FullName, "artifacts", "offline-world")))'
+    $dual = '(Directory.Exists(Path.Combine(dir.FullName, "artifacts", "orch", "gamesim-assets")) && Directory.Exists(Path.Combine(dir.FullName, "artifacts", "offline-world")))'
     $txt = $txt.Replace($target, $dual)
     [System.IO.File]::WriteAllText($full, $txt, (New-Object System.Text.UTF8Encoding($false)))
     & git -C $WorktreeDir add -- $rel
     if ($LASTEXITCODE -ne 0) { return $false }
     & git -C $WorktreeDir commit --no-edit
     return ($LASTEXITCODE -eq 0)
+}
+
+function Ensure-CriticRoundDirSupport([string]$WorktreeDir) {
+    $rel = 'tools/godot-spike/scripts/Run-CodexGodotCritic.ps1'
+    $full = Join-Path $WorktreeDir ($rel -replace '/', '\')
+    if (-not (Test-Path -LiteralPath $full)) { return }
+    $txt = [System.IO.File]::ReadAllText($full)
+    if ($txt -like '*$RoundDir*') { return }
+    $txt = $txt.Replace("[int]`$Round = 0,", "[int]`$Round = 0,`r`n    [string]`$RoundDir = '',")
+    $oldBlock = @'
+if ($Round -le 0) {
+    $Round = Get-ChildItem -LiteralPath $factory -Directory -Filter 'round-*' |
+        ForEach-Object { [int]($_.Name -replace '^round-', '') } | Sort-Object -Descending | Select-Object -First 1
+}
+$roundDir = Join-Path $factory ('round-{0:D2}' -f $Round)
+'@.Replace("`r`n", "`n")
+    $newBlock = @'
+if (-not [string]::IsNullOrWhiteSpace($RoundDir)) {
+    $roundDir = $RoundDir
+} else {
+    if ($Round -le 0) {
+        $Round = Get-ChildItem -LiteralPath $factory -Directory -Filter 'round-*' |
+            ForEach-Object { [int]($_.Name -replace '^round-', '') } | Sort-Object -Descending | Select-Object -First 1
+    }
+    $roundDir = Join-Path $factory ('round-{0:D2}' -f $Round)
+}
+'@.Replace("`r`n", "`n")
+    $norm = $txt.Replace("`r`n", "`n")
+    if ($norm -like "*$oldBlock*") {
+        $txt = $norm.Replace($oldBlock, $newBlock).Replace("`n", "`r`n")
+        [System.IO.File]::WriteAllText($full, $txt, (New-Object System.Text.UTF8Encoding($false)))
+        & git -C $WorktreeDir add -- $rel
+        & git -C $WorktreeDir commit -m "chore(godot-qa): support -RoundDir in Run-CodexGodotCritic.ps1 for integrated gate" | Out-Null
+    }
 }
 
 Write-Host "[GATE3_MERGE] Plan: $integratedBranch = $AgyRef ($agySha) + $ClaudeRef ($claudeSha) -> $outDir"
@@ -110,9 +144,11 @@ try {
         }
     }
 
+    Ensure-CriticRoundDirSupport $wt
+    $global:LASTEXITCODE = 0
     $cycleScript = Join-Path $PSScriptRoot 'Run-GodotMarathonCycle.ps1'
     & $cycleScript @cycleParams
-    if ($LASTEXITCODE -ne 0) { throw "Run-GodotMarathonCycle.ps1 failed with exit code $LASTEXITCODE" }
+    if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Run-GodotMarathonCycle.ps1 failed with exit code $LASTEXITCODE" }
 } finally {
     if ($switched -and -not $KeepIntegratedBranch) {
         & git -C $wt checkout $AgyRef 2>$null | Out-Null
