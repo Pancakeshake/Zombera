@@ -165,6 +165,7 @@ namespace Zombera.GodotSpike
             if (req.Method == "POST" && req.Path == "/ui-screen") { HandleUiScreen(req); return; }
             if (TryHandlePlaytestRoute(req)) return;
             if (TryHandleTerrainRoute(req)) return;
+            if (TryHandleFortificationRoute(req)) return;
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"not found\"}");
         }
 
@@ -177,7 +178,9 @@ namespace Zombera.GodotSpike
                 "ui-screen", "playtest/state", "playtest/action", "playtest/probe",
                 "terrain/edit", "terrain/state", "terrain/export", "terrain/import",
                 "terrain/undo", "terrain/redo", "terrain/demo-trench", "terrain/fortify-trench",
-                "terrain/dig-bunker", "terrain/bunker-roof", "terrain/tool"
+                "terrain/dig-bunker", "terrain/bunker-roof", "terrain/tool",
+                "fortification/deploy", "fortification/barricade", "fortification/toggle-power",
+                "fortification/siege-test", "fortification/status"
             };
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port, capabilities = caps }));
         }

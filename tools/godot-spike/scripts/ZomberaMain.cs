@@ -15,6 +15,7 @@ namespace Zombera.GodotSpike
         private readonly ZomberaCameraController _camera = new();
         private readonly ZomberaHud _hud = new();
         private readonly GodotLandscapingController _landscaping = new();
+        private readonly GodotBaseFortificationSystem _fortifications = new();
 
         private GodotSubsystemRegistry _subsystems;
         private GodotRuntimeOptions _options;
@@ -46,6 +47,7 @@ namespace Zombera.GodotSpike
         public Vector2 CityCenter => _cityCenter;
         public GodotSubsystemRegistry Subsystems => _subsystems;
         public GodotLandscapingController Landscaping => _landscaping;
+        public GodotBaseFortificationSystem Fortifications => _fortifications;
 
         public override void _Ready()
         {
@@ -82,6 +84,7 @@ namespace Zombera.GodotSpike
                 this, _worldScene, _camera,
                 (_subsystems.GameplaySystem as GodotPlaytestController)?.PhysicsAndNav,
                 (_subsystems.ActorSystem as GodotRealActorSystem)?.WalkableSurface);
+            _fortifications.Initialize(this, _simHost, _landscaping);
 
             if (!string.IsNullOrWhiteSpace(_options.Scenario))
                 SetScenario(_options.Scenario);
@@ -298,6 +301,7 @@ namespace Zombera.GodotSpike
         {
             for (var i = 0; i < 5; i++) StepSimulation(2);
             _landscaping.RunHeadlessSelfTest(_cityCenter);
+            _fortifications.RunHeadlessSelfTest(_cityCenter);
             var s = GetPerfSnapshot();
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +

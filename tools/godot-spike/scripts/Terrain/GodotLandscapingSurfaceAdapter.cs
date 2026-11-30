@@ -73,6 +73,7 @@ namespace Zombera.GodotSpike
         public void RequestRegionRebake(WorldAabb bounds) { NavRebakeCount++; NavRebakeRequested?.Invoke(bounds); }
         public float SampleModifiedHeight(float worldX, float worldZ) =>
             _bunkers.TrySampleBunkerWalkHeight(worldX, worldZ, out var by) ? by : SampleSurface(worldX, worldZ).Height;
+        public (float Height, float Delta, byte Dirt) SampleSurfaceDetail(float worldX, float worldZ) => SampleSurface(worldX, worldZ);
 
         public bool TryGetChunkAt(float worldX, float worldZ, out GodotEditableTerrainChunk chunk) =>
             _chunks.TryGetValue(
