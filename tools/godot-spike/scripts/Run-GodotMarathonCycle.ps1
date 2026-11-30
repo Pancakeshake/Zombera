@@ -30,13 +30,27 @@ if ([string]::IsNullOrWhiteSpace($OutDir)) {
 }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
-# 1. Static <500L lint gate across all first-party Godot C# files
-$oversized = @()
-Get-ChildItem (Join-Path $spike 'scripts') -Recurse -Filter '*.cs' | ForEach-Object {
-    $lines = (Get-Content $_.FullName | Measure-Object -Line).Lines
-    if ($lines -ge $MaxFileLines) { $oversized += "$($_.Name):${lines}L" }
+# 1. Static architecture guardrails (<500L, 0 UnityEngine, Tier-1 reuse audit)
+$guardScript = Join-Path $PSScriptRoot 'Check-GodotArchitectureGuardrails.ps1'
+$tier1RefCount = 0; $tier1LinkedFiles = 0
+if (Test-Path -LiteralPath $guardScript) {
+    $global:LASTEXITCODE = 0
+    $guardOut = & $guardScript -ProjectDir $spike -MaxLines $MaxFileLines
+    $guardExit = if ($null -eq $LASTEXITCODE) { 0 } else { [int]$LASTEXITCODE }
+    $guardJson = ($guardOut | Out-String) | ConvertFrom-Json
+    $tier1RefCount = [int]$guardJson.Tier1RefCount
+    $tier1LinkedFiles = [int]$guardJson.Tier1LinkedFiles
+    if ($guardExit -ne 0 -or -not $guardJson.Pass) {
+        throw "Architecture guardrails FAILED: oversized=$($guardJson.OversizedFiles -join ',') unity=$($guardJson.UnityViolationFiles -join ',')"
+    }
+} else {
+    $oversized = @()
+    Get-ChildItem (Join-Path $spike 'scripts') -Recurse -Filter '*.cs' | ForEach-Object {
+        $lines = (Get-Content $_.FullName | Measure-Object -Line).Lines
+        if ($lines -ge $MaxFileLines) { $oversized += "$($_.Name):${lines}L" }
+    }
+    if ($oversized.Count -gt 0) { throw "Static <${MaxFileLines}L lint FAILED: $($oversized -join ', ')" }
 }
-if ($oversized.Count -gt 0) { throw "Static <${MaxFileLines}L lint FAILED: $($oversized -join ', ')" }
 
 # 2. dotnet build (timed, 0 warnings enforced)
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -186,6 +200,8 @@ $row = [ordered]@{
     codexScore = $codexScore
     stremioActive = $stremioActive
     gpuContenders = @($gpuContenders)
+    tier1RefCount = $tier1RefCount
+    tier1LinkedFiles = $tier1LinkedFiles
     warnings = ($buildWarnings + $godotWarnings)
 }
 $jsonLine = $row | ConvertTo-Json -Compress

@@ -118,6 +118,12 @@ namespace Zombera.GodotSpike
             TransitionTo(GodotGameScreen.Paused);
         }
 
+        public void EnterPlayingImmediate()
+        {
+            _isLoading = false;
+            TransitionTo(GodotGameScreen.Playing);
+        }
+
         public void SetTimeSpeed(float scale)
         {
             if (IsMenuActive) return;

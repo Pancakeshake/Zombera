@@ -13,7 +13,7 @@ using Godot;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotHttpControlBridge : IGodotControlBridge
+    public sealed partial class GodotHttpControlBridge : IGodotControlBridge
     {
         private const int MaxBodyBytes = 65536;
         private const int MaxRequestsPerFrame = 8;
@@ -163,13 +163,18 @@ namespace Zombera.GodotSpike
             if (req.Method == "POST" && req.Path == "/atmosphere") { HandleAtmosphere(req); return; }
             if (req.Method == "POST" && req.Path == "/scenario") { HandleScenario(req); return; }
             if (req.Method == "POST" && req.Path == "/ui-screen") { HandleUiScreen(req); return; }
+            if (TryHandlePlaytestRoute(req)) return;
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"not found\"}");
         }
 
         private void HandleHealth(PendingRequest req)
         {
             var pid = System.Diagnostics.Process.GetCurrentProcess().Id;
-            var caps = new[] { "health", "state", "screenshot", "camera", "atmosphere", "scenario", "ui-screen" };
+            var caps = new[]
+            {
+                "health", "state", "screenshot", "camera", "atmosphere", "scenario",
+                "ui-screen", "playtest/state", "playtest/action", "playtest/probe"
+            };
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port, capabilities = caps }));
         }
 

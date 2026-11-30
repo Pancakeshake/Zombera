@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
   Headless Antigravity -> External Claude CLI Bridge dispatcher for Godot Marathon Lane A (World/GFX).
-  Uses authenticated claude.exe -p --output-format stream-json strictly inside A:\ZomberaTemp\wt-godot-claude.
-  Refuses to dispatch if wt-godot-claude has active uncommitted work or another running claude.exe CLI session
-  unless -Force is passed. Supports -DryRun for zero-side-effect verification.
+  Uses authenticated claude.exe -p --output-format stream-json strictly inside A:\ZomberaTemp\wt-godot-claude
+  with unbuffered async Process I/O (AutoFlush) + real-time heartbeat in cli-runs/<TaskId>-live.txt.
+  Refuses to dispatch if wt-godot-claude has active uncommitted work unless -Force is passed.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$TaskId,
@@ -17,7 +17,9 @@ $ErrorActionPreference = 'Stop'
 $claudeExe = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
 $worktree = 'A:\ZomberaTemp\wt-godot-claude'
 $logRoot = 'A:\Zombera\artifacts\godot-factory\claude\dispatches'
+$liveDir = 'A:\Zombera\artifacts\godot-factory\claude\cli-runs'
 New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
+New-Item -ItemType Directory -Force -Path $liveDir | Out-Null
 
 if (-not (Test-Path -LiteralPath $claudeExe)) { throw "Claude CLI not found at $claudeExe" }
 if (-not (Test-Path -LiteralPath $worktree)) { throw "Track A worktree missing: $worktree" }
@@ -42,6 +44,7 @@ $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
 $promptPath = Join-Path $logRoot "$stamp-$TaskId.prompt.txt"
 $outLog = Join-Path $logRoot "$stamp-$TaskId.stream.jsonl"
 $errLog = Join-Path $logRoot "$stamp-$TaskId.err.log"
+$liveFile = Join-Path $liveDir "$TaskId-live.txt"
 
 $fullPrompt = @"
 You are External Claude Marathon Director owning Lane A (World, Kits, Streetscape, Lighting, VFX, QA)
@@ -57,37 +60,118 @@ ASSIGNED TASK ($TaskId):
 $Brief
 "@
 
-[IO.File]::WriteAllText($promptPath, $fullPrompt, (New-Object Text.UTF8Encoding($false)))
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[IO.File]::WriteAllText($promptPath, $fullPrompt, $utf8NoBom)
 
 $cliArgs = @(
-    '-p',
-    '--model', $Model,
-    '--output-format', 'stream-json',
-    '--verbose',
+    '-p', '--model', $Model, '--output-format', 'stream-json', '--verbose',
     '--permission-mode', 'bypassPermissions',
-    '--add-dir', $worktree,
-    '--add-dir', 'A:\Zombera\artifacts\godot-factory\claude'
+    '--add-dir', $worktree, '--add-dir', 'A:\Zombera\artifacts\godot-factory\claude'
 )
 
 if ($DryRun) {
     [ordered]@{
         ok = $true; dryRun = $true; readyToDispatch = $true
         claudeExe = $claudeExe; authEmail = $authJson.email; subscription = $authJson.subscriptionType
-        worktree = $worktree; promptPath = $promptPath; streamLog = $outLog
+        worktree = $worktree; promptPath = $promptPath; streamLog = $outLog; liveHeartbeat = $liveFile
     } | ConvertTo-Json -Compress
     exit 0
 }
 
-Push-Location $worktree
+function Format-LiveHeartbeat([string]$JsonLine, [int]$EventCount) {
+    $ts = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+    $evType = 'raw'
+    $detail = ''
+    try {
+        $obj = $JsonLine | ConvertFrom-Json
+        if ($null -ne $obj.type) { $evType = [string]$obj.type }
+        if ($null -ne $obj.subtype) { $evType = "$evType/$($obj.subtype)" }
+        if ($null -ne $obj.message -and $null -ne $obj.message.content) {
+            foreach ($c in @($obj.message.content)) {
+                if ($c.type -eq 'tool_use' -and $null -ne $c.name) { $detail = "tool=$($c.name)"; break }
+                if ($c.type -eq 'text' -and $null -ne $c.text) { $detail = ([string]$c.text -replace '\s+', ' ').Trim(); break }
+            }
+        } elseif ($null -ne $obj.result) {
+            $detail = ([string]$obj.result -replace '\s+', ' ').Trim()
+        }
+    } catch {
+        $detail = ($JsonLine -replace '\s+', ' ').Trim()
+    }
+    if ($detail.Length -gt 140) { $detail = $detail.Substring(0, 140) + '...' }
+    return "[$ts] task=$TaskId events=$EventCount type=$evType $detail".Trim()
+}
+
+$escapedArgs = ($cliArgs | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
+$psi = New-Object System.Diagnostics.ProcessStartInfo
+$psi.FileName = $claudeExe
+$psi.Arguments = $escapedArgs
+$psi.WorkingDirectory = $worktree
+$psi.UseShellExecute = $false
+$psi.CreateNoWindow = $true
+$psi.RedirectStandardInput = $true
+$psi.RedirectStandardOutput = $true
+$psi.RedirectStandardError = $true
+$psi.StandardOutputEncoding = $utf8NoBom
+$psi.StandardErrorEncoding = $utf8NoBom
+
+$proc = New-Object System.Diagnostics.Process
+$proc.StartInfo = $psi
+$outWriter = New-Object System.IO.StreamWriter($outLog, $false, $utf8NoBom)
+$outWriter.AutoFlush = $true
+$errWriter = New-Object System.IO.StreamWriter($errLog, $false, $utf8NoBom)
+$errWriter.AutoFlush = $true
+$eventCount = 0
+
 try {
-    $fullPrompt | & $claudeExe @cliArgs 1> $outLog 2> $errLog
-    $exit = $LASTEXITCODE
+    [IO.File]::WriteAllText($liveFile, "[$( (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') )] task=$TaskId events=0 type=starting model=$Model", $utf8NoBom)
+    [void]$proc.Start()
+    $proc.StandardInput.Write($fullPrompt)
+    $proc.StandardInput.Close()
+
+    $outTask = $proc.StandardOutput.ReadLineAsync()
+    $errTask = $proc.StandardError.ReadLineAsync()
+    $outDone = $false
+    $errDone = $false
+
+    while (-not ($outDone -and $errDone)) {
+        $waitList = New-Object System.Collections.Generic.List[System.Threading.Tasks.Task]
+        if (-not $outDone) { $waitList.Add($outTask) }
+        if (-not $errDone) { $waitList.Add($errTask) }
+        if ($waitList.Count -gt 0) { [void][System.Threading.Tasks.Task]::WaitAny($waitList.ToArray(), 250) }
+
+        if (-not $outDone -and $outTask.IsCompleted) {
+            $line = $outTask.Result
+            if ($null -eq $line) {
+                $outDone = $true
+            } else {
+                $outWriter.WriteLine($line)
+                $eventCount++
+                [IO.File]::WriteAllText($liveFile, (Format-LiveHeartbeat $line $eventCount), $utf8NoBom)
+                $outTask = $proc.StandardOutput.ReadLineAsync()
+            }
+        }
+        if (-not $errDone -and $errTask.IsCompleted) {
+            $eLine = $errTask.Result
+            if ($null -eq $eLine) {
+                $errDone = $true
+            } else {
+                $errWriter.WriteLine($eLine)
+                $errTask = $proc.StandardError.ReadLineAsync()
+            }
+        }
+    }
+
+    $proc.WaitForExit()
+    $exit = $proc.ExitCode
+    [IO.File]::WriteAllText($liveFile, "[$( (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') )] task=$TaskId events=$eventCount type=exited exitCode=$exit", $utf8NoBom)
 } finally {
-    Pop-Location
+    $outWriter.Dispose()
+    $errWriter.Dispose()
+    $proc.Dispose()
 }
 
 [ordered]@{
-    ok = ($exit -eq 0); exitCode = $exit; taskId = $TaskId
-    promptPath = $promptPath; streamLog = $outLog; errLog = $errLog
+    ok = ($exit -eq 0); exitCode = $exit; taskId = $TaskId; events = $eventCount
+    promptPath = $promptPath; streamLog = $outLog; errLog = $errLog; liveHeartbeat = $liveFile
 } | ConvertTo-Json -Compress
 if ($exit -ne 0) { exit $exit }

@@ -1,0 +1,114 @@
+// GodotHttpControlBridge.Playtest.cs — Tier-1 PlaytestHost live HTTP verification endpoints
+// (GET /playtest/state, POST /playtest/action, POST /playtest/probe) marshaled on Godot's
+// main thread to exercise all linked UnityCore & SimCore subsystems live inside Godot.
+
+using System;
+using System.Text.Json;
+using ZomberaOrchHub.WorldSim;
+using ZomberaOrchHub.WorldSim.Playtest;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotHttpControlBridge
+    {
+        private static readonly JsonSerializerOptions PlaytestJsonOpts = new()
+        {
+            PropertyNameCaseInsensitive = true
+        };
+
+        private bool TryHandlePlaytestRoute(PendingRequest req)
+        {
+            if (!req.Path.StartsWith("/playtest/", StringComparison.Ordinal))
+                return false;
+
+            var simHost = _host?.SimHost;
+            if (simHost == null)
+            {
+                req.CompleteJson(503, "{\"ok\":false,\"error\":\"simHost unavailable\"}");
+                return true;
+            }
+
+            if (req.Method == "GET" && req.Path == "/playtest/state")
+            {
+                HandlePlaytestState(req, simHost);
+                return true;
+            }
+            if (req.Method == "POST" && req.Path == "/playtest/action")
+            {
+                HandlePlaytestAction(req, simHost);
+                return true;
+            }
+            if (req.Method == "POST" && req.Path == "/playtest/probe")
+            {
+                HandlePlaytestProbe(req, simHost);
+                return true;
+            }
+
+            req.CompleteJson(404, "{\"ok\":false,\"error\":\"unknown playtest endpoint\"}");
+            return true;
+        }
+
+        private static void HandlePlaytestState(PendingRequest req, GameSimWorldHost simHost)
+        {
+            var state = simHost.GetPlaytestState();
+            req.CompleteJson(200, JsonSerializer.Serialize(state, PlaytestJsonOpts));
+        }
+
+        private static void HandlePlaytestAction(PendingRequest req, GameSimWorldHost simHost)
+        {
+            if (string.IsNullOrWhiteSpace(req.Body))
+            {
+                req.CompleteJson(400, "{\"ok\":false,\"error\":\"missing action payload\"}");
+                return;
+            }
+
+            PlaytestActionRequest actionReq;
+            try
+            {
+                actionReq = JsonSerializer.Deserialize<PlaytestActionRequest>(req.Body, PlaytestJsonOpts);
+            }
+            catch (JsonException ex)
+            {
+                req.CompleteJson(400, JsonSerializer.Serialize(new { ok = false, error = "invalid json: " + ex.Message }));
+                return;
+            }
+
+            if (actionReq == null || string.IsNullOrWhiteSpace(actionReq.Action))
+            {
+                req.CompleteJson(400, "{\"ok\":false,\"error\":\"missing action name\"}");
+                return;
+            }
+
+            var result = simHost.ExecutePlaytestAction(actionReq);
+            req.CompleteJson(result.Ok ? 200 : 400, JsonSerializer.Serialize(result, PlaytestJsonOpts));
+        }
+
+        private static void HandlePlaytestProbe(PendingRequest req, GameSimWorldHost simHost)
+        {
+            PlaytestProbeRequest probeReq;
+            if (string.IsNullOrWhiteSpace(req.Body))
+            {
+                probeReq = new PlaytestProbeRequest { Probe = "full_suite" };
+            }
+            else
+            {
+                try
+                {
+                    probeReq = JsonSerializer.Deserialize<PlaytestProbeRequest>(req.Body, PlaytestJsonOpts)
+                        ?? new PlaytestProbeRequest { Probe = "full_suite" };
+                }
+                catch (JsonException ex)
+                {
+                    req.CompleteJson(400, JsonSerializer.Serialize(new { ok = false, error = "invalid json: " + ex.Message }));
+                    return;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(probeReq.Probe))
+                probeReq.Probe = "full_suite";
+
+            var result = simHost.RunPlaytestProbe(probeReq);
+            req.CompleteJson(result.Ok ? 200 : 500, JsonSerializer.Serialize(result, PlaytestJsonOpts));
+        }
+    }
+}

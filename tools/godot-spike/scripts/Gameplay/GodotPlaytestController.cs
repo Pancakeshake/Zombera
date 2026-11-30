@@ -22,6 +22,7 @@ namespace Zombera.GodotSpike
             { new(3.2f, 2.4f, 0.45f), new(2.6f, 1.35f, 0.65f), new(3.2f, 0.25f, 3.2f), new(2.8f, 3.6f, 2.8f) };
 
         private readonly GodotPhysicsAndNavSystem _physicsNav = new();
+        private readonly GodotPlaytestWorldRenderer _worldRenderer = new();
         private readonly GodotCrimsonUiController _crimsonUi = new();
         private readonly GodotBootFlowController _bootFlow = new();
 
@@ -45,6 +46,7 @@ namespace Zombera.GodotSpike
         public int JoltColliderCount => _physicsNav.JoltColliderCount;
         public double LastNavBakeMs => _physicsNav.LastNavBakeMs;
         public GodotPhysicsAndNavSystem PhysicsAndNav => _physicsNav;
+        public GodotPlaytestWorldRenderer WorldRenderer => _worldRenderer;
         public GodotCrimsonUiController CrimsonUi => _crimsonUi;
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
@@ -58,12 +60,16 @@ namespace Zombera.GodotSpike
             _camera = camera;
             _actors = actors;
 
-            _physicsNav.Initialize(parent, scene, camera != null ? camera.TargetXZ : Vector2.Zero);
+            var initialXZ = camera != null ? camera.TargetXZ : Vector2.Zero;
+            _physicsNav.Initialize(parent, scene, initialXZ);
+            _worldRenderer.Initialize(parent);
+            _worldRenderer.SetAnchorXZ(initialXZ);
             BuildGhostPreview(parent);
             _crimsonUi.Initialize(parent);
             _bootFlow.Initialize(parent, _crimsonUi);
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
+            _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
         }
 
         public bool TrySwitchUiScreen(string screenKey)
@@ -135,12 +141,16 @@ namespace Zombera.GodotSpike
                 _physicsNav.UpdateStreaming(_camera.TargetXZ);
             }
             if (_buildModeActive) SyncGhostVisualTransform();
+            _worldRenderer.Update(dt);
 
             _playtestAccum += dt;
             if (_playtestAccum >= PlaytestPollIntervalSec)
             {
                 _playtestAccum = 0f;
+                if (frame?.Player != null) _worldRenderer.SetAnchorXZ(new Vector2(frame.Player.X, frame.Player.Z));
+                else if (_camera != null) _worldRenderer.SetAnchorXZ(_camera.TargetXZ);
                 _cachedPlaytest = TryFetchPlaytestState();
+                _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
             }
 
             _uiAccum += dt;
@@ -153,13 +163,10 @@ namespace Zombera.GodotSpike
 
         private void EnsurePlayingState()
         {
-            if (!_bootFlow.IsMenuActive) return;
-            if (_bootFlow.CurrentScreen == GodotGameScreen.Paused) { _bootFlow.HandleEscapeKey(); return; }
-            if (_bootFlow.CurrentScreen == GodotGameScreen.Settings || _bootFlow.CurrentScreen == GodotGameScreen.LoadWorld)
-            {
-                _bootFlow.HandleEscapeKey();
-                if (_bootFlow.CurrentScreen == GodotGameScreen.Paused) _bootFlow.HandleEscapeKey();
-            }
+            if (_bootFlow.IsMenuActive)
+                _bootFlow.EnterPlayingImmediate();
+            _cachedPlaytest = TryFetchPlaytestState();
+            _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
         }
 
         private void HandleKeyPress(Key code)
@@ -241,9 +248,43 @@ namespace Zombera.GodotSpike
                 DispatchPlaytest("needs.consume", new Dictionary<string, JsonElement> { ["itemId"] = JsonSerializer.SerializeToElement(item.ItemId) });
         }
 
-        private void ExecuteSimplePlaytestAction(string action)
+        private void ExecuteSimplePlaytestAction(string actionSpec)
         {
-            if (!string.IsNullOrWhiteSpace(action)) DispatchPlaytest(action, null);
+            if (string.IsNullOrWhiteSpace(actionSpec)) return;
+            var sep = actionSpec.IndexOf('|');
+            var action = (sep >= 0 ? actionSpec.Substring(0, sep) : actionSpec).Trim();
+            var arg = sep >= 0 ? actionSpec.Substring(sep + 1).Trim() : "";
+            if (string.IsNullOrEmpty(action)) return;
+            DispatchPlaytest(action, BuildTypedActionArgs(action, arg));
+        }
+
+        private static Dictionary<string, JsonElement> BuildTypedActionArgs(string action, string arg)
+        {
+            return action switch
+            {
+                "inventory.equip" => long.TryParse(arg, out var eqId)
+                    ? Args(("instanceId", eqId)) : Args(("itemId", arg)),
+                "inventory.drop" => Args(("instanceId", long.TryParse(arg, out var drId) ? drId : 0L), ("qty", 1)),
+                "inventory.loot" => Args(("instanceId", long.TryParse(arg, out var ltId) ? ltId : 0L)),
+                "needs.consume" => Args(("itemId", arg)),
+                "craft.station" => Args(("station", arg)),
+                "craft.execute" => Args(("recipeId", arg), ("autoGrant", false)),
+                "power.add" => Args(("kind", string.IsNullOrEmpty(arg) ? "generator" : arg)),
+                "power.toggle" => Args(("nodeId", arg)),
+                "farm.plant" => Args(("cropId", string.IsNullOrEmpty(arg) ? "potato" : arg)),
+                "economy.buy" or "economy.sell" => Args(("itemId", arg), ("qty", 1)),
+                "meta.faction" => Args(("faction", string.IsNullOrEmpty(arg) ? "Ironhaven" : arg), ("delta", 5f)),
+                "wanted.commit" => Args(("crime", string.IsNullOrEmpty(arg) ? "Assault" : arg)),
+                _ => null
+            };
+        }
+
+        private static Dictionary<string, JsonElement> Args(params (string Key, object Val)[] pairs)
+        {
+            var dict = new Dictionary<string, JsonElement>(pairs.Length);
+            for (var i = 0; i < pairs.Length; i++)
+                dict[pairs[i].Key] = JsonSerializer.SerializeToElement(pairs[i].Val);
+            return dict;
         }
 
         private void DispatchPlaytest(string action, Dictionary<string, JsonElement> args)
@@ -252,7 +293,11 @@ namespace Zombera.GodotSpike
             try
             {
                 var res = _simHost.ExecutePlaytestAction(new PlaytestActionRequest { Action = action, Args = args ?? new Dictionary<string, JsonElement>() });
-                if (res?.State != null) _cachedPlaytest = res.State;
+                if (res?.State != null)
+                {
+                    _cachedPlaytest = res.State;
+                    _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
+                }
                 _lastActionToast = string.IsNullOrWhiteSpace(res?.Summary) ? action : res.Summary;
             }
             catch (Exception ex) { _lastActionToast = $"Action {action} failed: {ex.Message}"; }

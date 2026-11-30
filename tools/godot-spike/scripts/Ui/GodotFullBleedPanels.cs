@@ -1,6 +1,6 @@
 // GodotFullBleedPanels.cs — Production edge-to-edge F1-F8 & Trade/Loot Crimson Containment
 // panels filling 100% width/height between Flush Top Command Bar and Bottom Squad Deck.
-// Mirrors docs/agents/ui-toolkit-crimson.md §1.4 with live PlaytestHost + GodotSeedMapControl data.
+// Mirrors docs/agents/ui-toolkit-crimson.md §1.4 with live Tier-1 PlaytestHost & GodotSeedMapControl.
 
 using System;
 using System.Text;
@@ -17,8 +17,8 @@ namespace Zombera.GodotSpike
         {
             "F1 // SQUAD — OPERATOR DOSSIER & 22 STATS", "F2 // INVENTORY — PAPERDOLL & 6x5 PACK",
             "F3 // CRAFTING — PRODUCTION LEDGER", "F4 // WORLD MAP — DEEP-ZOOM SECTOR ATLAS",
-            "F5 // MISSIONS — STAGE OPERATIONS REGISTER", "F6 // FORMATIONS — TACTICAL SANDTABLE",
-            "F7 // JOBS — 11-COL MATRIX & 24H SHIFTS", "F8 // FACTIONS — DIPLOMATIC DOSSIER",
+            "F5 // MISSIONS — OPERATIONS & BASE SYSTEMS", "F6 // FORMATIONS — TACTICAL SANDTABLE",
+            "F7 // JOBS — 11-COL MATRIX & 24H SHIFTS", "F8 // FACTIONS — DIPLOMACY & WANTED",
             "TRADE / LOOT — DUAL 4x3 EXCHANGE"
         };
         private static readonly string[] PaperdollSlots = { "Head", "Torso", "Hands", "Legs", "Feet", "Primary", "Sidearm", "Back" };
@@ -158,10 +158,9 @@ namespace Zombera.GodotSpike
                 r.AddChild(_paperVals[i]); paper.AddChild(r);
             }
             MakeGrid(MakeCol(row, 0, "6x5 FIELD INVENTORY", true), 6, _invBtns, 46, idx => { _selItem = idx; SetActive(_invBtns, idx); RefreshInventory(_lastPlaytest); });
-            var insp = MakeCol(row, 270, "ITEM INSPECTOR");
+            var insp = MakeCol(row, 286, "ITEM INSPECTOR");
             _invInsp = MakeBody(insp, true);
-            var acts = new HBoxContainer(); acts.AddThemeConstantOverride("separation", 6); insp.AddChild(acts);
-            AddAct(acts, "EQUIP / USE", "inventory.equip", true); AddAct(acts, "LOOT [F]", "inventory.loot");
+            BuildInventoryInspectorActions(insp);
             return row;
         }
 
@@ -170,6 +169,8 @@ namespace Zombera.GodotSpike
             var col = MakeFullCol(p, 8);
             var cats = new HBoxContainer(); cats.AddThemeConstantOverride("separation", 6); col.AddChild(cats);
             MakeCompactRow(cats, new[] { "ALL", "WEAPONS", "MEDICAL", "FORTIFY", "SURVIVAL" }, _craftCatBtns, idx => { _selCraftCat = idx; RefreshStaticSelections(); }, 0);
+            BuildCraftingStationBar(col);
+
             var split = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill }; split.AddThemeConstantOverride("separation", 12); col.AddChild(split);
             var ledger = MakeCol(split, 0, "PRODUCTION LEDGER", true);
             for (var i = 0; i < 8; i++)
@@ -178,7 +179,8 @@ namespace Zombera.GodotSpike
                 b.Pressed += () => { _selRecipe = idx; SetActive(_craftRows, idx); RefreshCrafting(_lastPlaytest); }; ledger.AddChild(b); _craftRows[i] = b;
             }
             var det = MakeCol(split, 320, "CRAFT QUEUE & BLUEPRINT DETAIL");
-            _craftDet = MakeBody(det, true); AddAct(det, "CRAFT BLUEPRINT", "craft.execute", true);
+            _craftDet = MakeBody(det, true);
+            AddCallbackBtn(det, "CRAFT SELECTED", ExecuteCraftSelected, true);
             return col;
         }
 
@@ -205,7 +207,11 @@ namespace Zombera.GodotSpike
         {
             var row = MakeFullRow(p, 12);
             MakeRail(MakeCol(row, 320, "STAGE GOALS & SANDBOX CONTRACTS"), Missions, null, _missionBtns, idx => { _selMission = idx; RefreshStaticSelections(); }, 0);
-            _missionLbl = MakeBody(MakeCol(row, 0, "OPERATION BRIEFING, OBJECTIVES & REWARDS", true), true);
+            var rightCol = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
+            rightCol.AddThemeConstantOverride("separation", 10);
+            row.AddChild(rightCol);
+            _missionLbl = MakeBody(MakeCol(rightCol, 0, "OPERATION BRIEFING, OBJECTIVES & REWARDS", true), true);
+            BuildBaseSystemsCard(rightCol);
             return row;
         }
 
@@ -273,7 +279,7 @@ namespace Zombera.GodotSpike
             _factionBar = new ProgressBar { MinValue = -100, MaxValue = 100, Value = 20, ShowPercentage = false, CustomMinimumSize = new Vector2(0, 20) };
             _factionBar.AddThemeStyleboxOverride("background", _standBg); _factionBar.AddThemeStyleboxOverride("fill", _standAllyFill);
             right.AddChild(_factionBar); _factionLbl = MakeBody(right, true);
-            AddAct(right, "DIPLOMATIC FAVOR (+5)", "meta.faction", true);
+            BuildFactionActions(right);
             return row;
         }
 
@@ -281,11 +287,11 @@ namespace Zombera.GodotSpike
         {
             var col = MakeFullCol(p, 8);
             var split = new HBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill }; split.AddThemeConstantOverride("separation", 12); col.AddChild(split);
-            MakeGrid(MakeCol(split, 0, "PLAYER OFFER / PACK (4x3)", true), 4, _offerBtns, 54);
-            MakeGrid(MakeCol(split, 0, "TRADER STOCK / LOOT (4x3)", true), 4, _stockBtns, 54);
-            var foot = new HBoxContainer(); foot.AddThemeConstantOverride("separation", 10); col.AddChild(foot);
+            MakeGrid(MakeCol(split, 0, "PLAYER OFFER / PACK (4x3)", true), 4, _offerBtns, 54, idx => { _selOffer = idx; SetActive(_offerBtns, idx); RefreshTrade(_lastPlaytest); });
+            MakeGrid(MakeCol(split, 0, "TRADER STOCK / LOOT (4x3)", true), 4, _stockBtns, 54, idx => { _selStock = idx; SetActive(_stockBtns, idx); RefreshTrade(_lastPlaytest); });
+            var foot = new HBoxContainer(); foot.AddThemeConstantOverride("separation", 8); col.AddChild(foot);
             _tradeCash = CT.MakeLabel("Squad Cash: $0  |  Trader Reserve: $1500", 13, CT.Bone); _tradeCash.SizeFlagsHorizontal = SizeFlags.ExpandFill; foot.AddChild(_tradeCash);
-            AddAct(foot, "TAKE ALL LOOT", "inventory.loot", true); AddAct(foot, "CONFIRM TRADE", "economy.buy"); AddAct(foot, "REFILL STOCK", "inventory.refill_loot");
+            BuildTradeFooterActions(foot);
             return col;
         }
 
@@ -305,10 +311,11 @@ namespace Zombera.GodotSpike
 
         private void RefreshStaticSelections()
         {
-            SetActive(_squadBtns, _selSquad); SetActive(_craftCatBtns, _selCraftCat); SetActive(_missionBtns, _selMission);
-            SetActive(_formBtns, _selForm); SetActive(_factionBtns, _selFaction); SetActive(_invBtns, _selItem); SetActive(_craftRows, _selRecipe);
+            SetActive(_squadBtns, _selSquad); SetActive(_craftCatBtns, _selCraftCat); SetActive(_craftStationBtns, _selStation);
+            SetActive(_missionBtns, _selMission); SetActive(_formBtns, _selForm); SetActive(_factionBtns, _selFaction);
+            SetActive(_invBtns, _selItem); SetActive(_craftRows, _selRecipe); SetActive(_offerBtns, _selOffer); SetActive(_stockBtns, _selStock);
             SyncSandtable(); RefreshSquad(null, _lastPlaytest); RefreshInventory(_lastPlaytest);
-            RefreshCrafting(_lastPlaytest); RefreshMissions(null, _lastPlaytest); RefreshFactions(_lastPlaytest);
+            RefreshCrafting(_lastPlaytest); RefreshMissions(null, _lastPlaytest); RefreshFactions(_lastPlaytest); RefreshTrade(_lastPlaytest);
         }
 
         private void RefreshSquad(GameSimFrame frame, PlaytestStateSnapshot pt)
@@ -355,6 +362,7 @@ namespace Zombera.GodotSpike
         private void RefreshCrafting(PlaytestStateSnapshot pt)
         {
             var c = pt?.Crafting;
+            SyncActiveCraftStation(c);
             for (var i = 0; i < 8; i++)
             {
                 if (_craftRows[i] == null) continue;
@@ -364,9 +372,10 @@ namespace Zombera.GodotSpike
             }
             if (_craftDet == null) return;
             var sel = c != null && _selRecipe < c.FeaturedRecipes.Count ? c.FeaturedRecipes[_selRecipe] : null;
+            var last = !string.IsNullOrWhiteSpace(c?.LastCraftSummary) ? $"\nLast: {c.LastCraftSummary}" : "";
             _craftDet.Text = sel == null
-                ? $"Station: {c?.ActiveStation ?? "workbench"}\nRecipes: {c?.TotalRecipes ?? 0} | Crafted: {c?.CraftedCount ?? 0}\nSelect a blueprint to inspect inputs."
-                : $"{sel.DisplayName}\nStation: {sel.Station}\nNeeds: {sel.IngredientsText}\nYields: {sel.OutputsText}\nStatus: {(sel.CanCraft ? "READY TO CRAFT" : sel.MissingReason)}";
+                ? $"Station: {c?.ActiveStation ?? "workbench"}\nRecipes: {c?.TotalRecipes ?? 0} | Crafted: {c?.CraftedCount ?? 0}{last}"
+                : $"{sel.DisplayName}\nStation: {sel.Station}\nNeeds: {sel.IngredientsText}\nYields: {sel.OutputsText}\nStatus: {(sel.CanCraft ? "READY TO CRAFT" : sel.MissingReason)}{last}";
         }
 
         private void RefreshWorldMap(GameSimFrame frame, int joltColliders, double navBakeMs)
@@ -382,33 +391,13 @@ namespace Zombera.GodotSpike
 
         private void RefreshMissions(GameSimFrame frame, PlaytestStateSnapshot pt)
         {
-            if (_missionLbl == null) return;
-            _sb.Clear(); _sb.AppendLine($"{Missions[_selMission]}\nStage: {(frame?.OutbreakPhase ?? "incipient").ToUpperInvariant()} · Day {frame?.DayNumber ?? 1}\n\n{MissionBriefs[_selMission]}");
-            _sb.AppendLine($"\nProgress: Fortifications {pt?.Base?.PlacedPieces.Count ?? 0}/4 | Power {pt?.Base?.PowerProducedWatts ?? 0f:F0}W | Cash ${pt?.Inventory?.Cash ?? 0}\nReward: +250 Trade Credits · +15 Enclave Standing · Field Supply Cache");
-            _missionLbl.Text = _sb.ToString();
-        }
-
-        private void RefreshFactions(PlaytestStateSnapshot pt)
-        {
-            var m = pt?.WorldMeta; var name = Factions[_selFaction];
-            var st = m != null && m.FactionStandings.TryGetValue(name, out var s) ? s : (_selFaction == 2 ? -45 : (_selFaction == 3 ? 5 : 25));
-            if (_factionBar != null) { _factionBar.Value = st; _factionBar.AddThemeStyleboxOverride("fill", st >= 20 ? _standAllyFill : (st >= -10 ? _standNeutralFill : _standHostileFill)); }
-            if (_factionLbl == null) return;
-            var tier = st >= 20 ? "ALLIED" : (st >= -10 ? "NEUTRAL" : "HOSTILE");
-            _factionLbl.Text = $"{name.ToUpperInvariant()}  //  {tier}\nStanding: {st:+#;-#;0} / +100  |  Trade: {(st >= -10 ? "OPEN" : "BLOCKED")}\nWanted: {m?.WantedStars ?? 0}* (Heat {m?.WantedHeat ?? 0}) · {m?.WantedDispatchSummary ?? "Clear"}\nPrison: {m?.PrisonStatus ?? "Free"}  |  Trader Reserve: ${m?.TraderCash ?? 1500}";
-        }
-
-        private void RefreshTrade(PlaytestStateSnapshot pt)
-        {
-            var inv = pt?.Inventory;
-            for (var i = 0; i < 12; i++)
+            if (_missionLbl != null)
             {
-                var o = inv != null && i < inv.Items.Count ? $"{ShortLabel(inv.Items[i].DisplayName, 14)}\nx{inv.Items[i].Quantity}" : "---";
-                var s = inv != null && i < inv.NearbyLoot.Count ? $"{ShortLabel(inv.NearbyLoot[i].DisplayName, 14)}\nx{inv.NearbyLoot[i].Quantity}" : "---";
-                if (_offerBtns[i].Text != o) _offerBtns[i].Text = o;
-                if (_stockBtns[i].Text != s) _stockBtns[i].Text = s;
+                _sb.Clear(); _sb.AppendLine($"{Missions[_selMission]}\nStage: {(frame?.OutbreakPhase ?? "incipient").ToUpperInvariant()} · Day {frame?.DayNumber ?? 1}\n\n{MissionBriefs[_selMission]}");
+                _sb.AppendLine($"\nProgress: Fortifications {pt?.Base?.PlacedPieces.Count ?? 0}/4 | Power {pt?.Base?.PowerProducedWatts ?? 0f:F0}W | Cash ${pt?.Inventory?.Cash ?? 0}\nReward: +250 Trade Credits · +15 Enclave Standing · Field Supply Cache");
+                _missionLbl.Text = _sb.ToString();
             }
-            if (_tradeCash != null) _tradeCash.Text = $"Squad Cash: ${inv?.Cash ?? 0}  |  Trader Reserve: ${pt?.WorldMeta?.TraderCash ?? 1500}";
+            RefreshBaseSystemsReadout(pt);
         }
 
         private GodotSurvivorDraft GetDraft(int i)
@@ -420,7 +409,7 @@ namespace Zombera.GodotSpike
         }
 
         private Texture2D LoadPort(string f) => CT.LoadArt(_repoRoot, $"Portraits/{f}");
-        private void AddAct(Control p, string txt, string act, bool pri = false) { var b = CT.MakeCompactButton(txt, pri, 11, 28); b.Pressed += () => ActionRequested?.Invoke(act); p.AddChild(b); }
+        private void AddAct(Control p, string txt, string act, bool pri = false) { var b = CT.MakeCompactButton(txt, pri, 11, 28); b.Pressed += () => EmitAction(act); p.AddChild(b); }
         private void MakeRail(VBoxContainer p, string[] lbls, string[] icons, Button[] dst, Action<int> onPick, int act) { for (var i = 0; i < lbls.Length; i++) { var idx = i; var ico = icons != null ? CT.LoadIcon(_repoRoot, icons[i], 1.0f) : null; var b = CT.MakeNavButton(lbls[i], i == act, ico, 12); b.ClipText = true; b.Pressed += () => onPick(idx); p.AddChild(b); dst[i] = b; } }
         private static void MakeCompactRow(HBoxContainer p, string[] lbls, Button[] dst, Action<int> onPick, int act) { for (var i = 0; i < lbls.Length; i++) { var idx = i; var b = CT.MakeCompactButton(lbls[i], i == act, 11, 26); b.Pressed += () => onPick(idx); p.AddChild(b); dst[i] = b; } }
         private static void MakeGrid(VBoxContainer p, int cols, Button[] dst, int minH, Action<int> onPick = null) { var g = new GridContainer { Columns = cols, SizeFlagsVertical = SizeFlags.ExpandFill }; g.AddThemeConstantOverride("h_separation", 4); g.AddThemeConstantOverride("v_separation", 4); p.AddChild(g); for (var i = 0; i < dst.Length; i++) { var idx = i; var b = CT.MakeCompactButton("---", false, 11, minH); b.ClipText = true; b.SizeFlagsHorizontal = SizeFlags.ExpandFill; if (onPick != null) b.Pressed += () => onPick(idx); g.AddChild(b); dst[i] = b; } }
@@ -460,17 +449,13 @@ namespace Zombera.GodotSpike
 
         public override void _Draw()
         {
-            var sz = Size; var c = sz * 0.5f;
-            DrawRect(new Rect2(Vector2.Zero, sz), CT.Obsidian);
+            var sz = Size; var c = sz * 0.5f; DrawRect(new Rect2(Vector2.Zero, sz), CT.Obsidian);
             var gridCol = new Color(1f, 1f, 1f, 0.13f);
             for (var i = 1; i < 8; i++) DrawLine(new Vector2(sz.X * i / 8f, 0), new Vector2(sz.X * i / 8f, sz.Y), gridCol, 1f);
             for (var i = 1; i < 6; i++) DrawLine(new Vector2(0, sz.Y * i / 6f), new Vector2(sz.X, sz.Y * i / 6f), gridCol, 1f);
-            DrawArc(c, 52f, 0f, Mathf.Tau, 32, CT.HairlineSoft, 1f, true);
-            DrawArc(c, 108f, 0f, Mathf.Tau, 40, CT.HairlineSoft, 1f, true);
+            DrawArc(c, 52f, 0f, Mathf.Tau, 32, CT.HairlineSoft, 1f, true); DrawArc(c, 108f, 0f, Mathf.Tau, 40, CT.HairlineSoft, 1f, true);
             DrawRect(new Rect2(Vector2.Zero, sz), CT.Hairline, false, 1f);
-
-            var pts = Presets[Math.Clamp(Preset, 0, Presets.Length - 1)];
-            var scale = SpacingScales[Math.Clamp(Spacing, 0, 2)];
+            var pts = Presets[Math.Clamp(Preset, 0, Presets.Length - 1)]; var scale = SpacingScales[Math.Clamp(Spacing, 0, 2)];
             for (var i = 1; i < pts.Length; i++) DrawLine(c + pts[0] * scale, c + pts[i] * scale, CT.Hairline, 1.5f, true);
             var font = ThemeDB.FallbackFont;
             if (font != null) DrawString(font, new Vector2(12f, 20f), FacingLabels[Math.Clamp(Facing, 0, 2)], HorizontalAlignment.Left, -1f, 11, CT.CrimsonBright);
