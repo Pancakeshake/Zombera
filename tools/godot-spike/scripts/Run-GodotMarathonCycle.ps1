@@ -18,6 +18,7 @@ param(
     [switch]$AutoIngestCritique,
     [switch]$SkipSmoke,
     [switch]$ForceSmoke,
+    [switch]$FastPlaytest,
     [int]$Gate = 3,
     [int]$BenchmarkFrames = 120,
     [int]$FastVisualFrames = 0,
@@ -210,56 +211,135 @@ if ($QaSuite) {
     }
 }
 
-# 5b. Optional Automated Tier-1 Live Playtest Regression Gate (EXP-007)
+# 5b + 6. Post-QA Playtest Gate & Codex Red-Pen Critic (EXP-019: overlap concurrently when both enabled!)
 $tier1ProbeMs = $null; $tier1ActionsPassed = $null; $verifyPlaytestMs = $null
-if ($VerifyPlaytest) {
-    $verifyScript = Join-Path $PSScriptRoot 'Verify-GodotLivePlaytest.ps1'
-    if (-not (Test-Path -LiteralPath $verifyScript)) { throw "Verify script missing: $verifyScript" }
-    $proofDir = Join-Path $OutDir 'playtest-proof'
-    $vOut = & $verifyScript -ProjectDir $spike -CaptureDir $proofDir
-    $vExit = $LASTEXITCODE
-    $vJson = ($vOut | Out-String) | ConvertFrom-Json
-    if ($vExit -ne 0 -or -not $vJson.ok) { throw "Tier-1 live playtest gate FAILED: $($vOut -join ' ')" }
-    $tier1ProbeMs = [double]$vJson.probeMs
-    $tier1ActionsPassed = [int]$vJson.actionsPassed
-    $verifyPlaytestMs = if ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $null }
+$criticMs = 0; $annotateMs = 0; $codexScore = $null; $overlappedPostQaMs = $null
+$verifyScript = Join-Path $PSScriptRoot 'Verify-GodotLivePlaytest.ps1'
+$parallelCritic = Join-Path $PSScriptRoot 'Run-CodexGodotCriticParallel.ps1'
+$serialCritic = Join-Path $PSScriptRoot 'Run-CodexGodotCritic.ps1'
+$annotateScript = Join-Path $PSScriptRoot 'Annotate-GodotCritique.ps1'
+$ingestScript = Join-Path $PSScriptRoot 'Ingest-GodotCritiqueToBacklog.ps1'
+$proofDir = Join-Path $OutDir 'playtest-proof'
+$critiquePath = Join-Path $qaOut 'critique.json'
+$wantCritic = ($RunCritic -and $QaSuite)
+
+function Quote-PsArg([string]$a) { if ($a -match '[\s"]') { return '"' + ($a -replace '"', '\"') + '"' }; return $a }
+function Start-AsyncPsJob([string[]]$ScriptArgs) {
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = 'powershell.exe'
+    $allArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File') + $ScriptArgs
+    $psi.Arguments = (($allArgs | ForEach-Object { Quote-PsArg $_ }) -join ' ')
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = $utf8; $psi.StandardErrorEncoding = $utf8
+    $p = New-Object System.Diagnostics.Process; $p.StartInfo = $psi
+    $jSw = [System.Diagnostics.Stopwatch]::StartNew()
+    [void]$p.Start()
+    return [pscustomobject]@{ Proc = $p; Sw = $jSw; ElapsedMs = 0; OutTask = $p.StandardOutput.ReadToEndAsync(); ErrTask = $p.StandardError.ReadToEndAsync() }
 }
 
-# 6. Optional Codex Red-Pen Critic (EXP-014 4-worker parallel first, serial fallback) + Annotator
-$criticMs = 0; $annotateMs = 0; $codexScore = $null
-if ($RunCritic -and $QaSuite) {
-    $parallelCritic = Join-Path $PSScriptRoot 'Run-CodexGodotCriticParallel.ps1'
-    $serialCritic = Join-Path $PSScriptRoot 'Run-CodexGodotCritic.ps1'
-    $annotateScript = Join-Path $PSScriptRoot 'Annotate-GodotCritique.ps1'
-    $critiquePath = Join-Path $qaOut 'critique.json'
-    $criticRan = $false
-    if (Test-Path -LiteralPath $parallelCritic) {
-        $sw.Restart()
-        try {
-            & $parallelCritic -RoundDir $qaOut -Gate $Gate | Out-Null
-            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $critiquePath)) { $criticRan = $true }
-        } catch {
-            Write-Host "[CRITIC_FALLBACK] Parallel critic failed ($($_.Exception.Message)); falling back to serial..."
+function Invoke-PostCriticSteps([string]$CritPath, [string]$QaDir, [string]$AnnScript, [string]$IngScript, [bool]$DoIngest, [string]$RunTag) {
+    $aMs = 0; $score = $null
+    if ((Test-Path -LiteralPath $CritPath) -and (Test-Path -LiteralPath $AnnScript)) {
+        $aSw = [System.Diagnostics.Stopwatch]::StartNew()
+        & $AnnScript -RoundDir $QaDir | Out-Null
+        $aSw.Stop(); $aMs = [int]$aSw.ElapsedMilliseconds
+        $score = (Get-Content -LiteralPath $CritPath -Raw | ConvertFrom-Json).overallScore
+    }
+    if ($DoIngest -and (Test-Path -LiteralPath $CritPath) -and (Test-Path -LiteralPath $IngScript)) {
+        $ingestOut = & $IngScript -CritiquePath $CritPath -RoundTag $RunTag
+        Write-Host "[AUTO_INGEST] $($ingestOut -join ' ')"
+    }
+    return [pscustomobject]@{ AnnotateMs = $aMs; Score = $score }
+}
+
+if ($VerifyPlaytest -and $wantCritic) {
+    if (-not (Test-Path -LiteralPath $verifyScript)) { throw "Verify script missing: $verifyScript" }
+    $overlapSw = [System.Diagnostics.Stopwatch]::StartNew()
+    $playArgs = @($verifyScript, '-ProjectDir', $spike, '-CaptureDir', $proofDir)
+    if ($FastPlaytest) { $playArgs += '-FastPlaytest' }
+    $useParallel = (Test-Path -LiteralPath $parallelCritic)
+    $criticExec = if ($useParallel) { $parallelCritic } else { $serialCritic }
+    $criticArgs = @($criticExec, '-RoundDir', $qaOut, '-Gate', "$Gate")
+
+    $playJob = Start-AsyncPsJob $playArgs
+    $criticJob = if (Test-Path -LiteralPath $criticExec) { Start-AsyncPsJob $criticArgs } else { $null }
+    $postCriticDone = $false
+    try {
+        while ($true) {
+            if ($playJob.Proc.HasExited -and $playJob.Sw.IsRunning) { $playJob.Sw.Stop(); $playJob.ElapsedMs = [int]$playJob.Sw.ElapsedMilliseconds }
+            if ($null -ne $criticJob -and $criticJob.Proc.HasExited -and $criticJob.Sw.IsRunning) { $criticJob.Sw.Stop(); $criticJob.ElapsedMs = [int]$criticJob.Sw.ElapsedMilliseconds }
+            if ($null -ne $criticJob -and $criticJob.Proc.HasExited -and -not $postCriticDone) {
+                $criticJob.Proc.WaitForExit()
+                $criticMs = $criticJob.ElapsedMs
+                $cOk = ($criticJob.Proc.ExitCode -eq 0 -and (Test-Path -LiteralPath $critiquePath))
+                if (-not $cOk -and $useParallel -and (Test-Path -LiteralPath $serialCritic)) {
+                    $cErr = ''; try { $cErr = $criticJob.ErrTask.GetAwaiter().GetResult() } catch {}
+                    Write-Host "[CRITIC_FALLBACK] Overlapped parallel critic failed (exit=$($criticJob.Proc.ExitCode)): $cErr; falling back to serial..."
+                    $sw.Restart(); & $serialCritic -RoundDir $qaOut -Gate $Gate | Out-Null; $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
+                }
+                $pc = Invoke-PostCriticSteps $critiquePath $qaOut $annotateScript $ingestScript ([bool]$AutoIngestCritique) $Tag
+                $annotateMs = $pc.AnnotateMs; $codexScore = $pc.Score
+                $postCriticDone = $true
+            }
+            if ($playJob.Proc.HasExited -and ($null -eq $criticJob -or $postCriticDone)) { break }
+            Start-Sleep -Milliseconds 100
         }
-        $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
-    }
-    if (-not $criticRan -and (Test-Path -LiteralPath $serialCritic)) {
-        $sw.Restart()
-        & $serialCritic -RoundDir $qaOut -Gate $Gate | Out-Null
-        $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
-    }
-    if ((Test-Path $critiquePath) -and (Test-Path $annotateScript)) {
-        $sw.Restart()
-        & $annotateScript -RoundDir $qaOut | Out-Null
-        $sw.Stop(); $annotateMs = [int]$sw.ElapsedMilliseconds
-        $codexScore = (Get-Content $critiquePath -Raw | ConvertFrom-Json).overallScore
-    }
-    if ($AutoIngestCritique -and (Test-Path $critiquePath)) {
-        $ingestScript = Join-Path $PSScriptRoot 'Ingest-GodotCritiqueToBacklog.ps1'
-        if (Test-Path $ingestScript) {
-            $ingestOut = & $ingestScript -CritiquePath $critiquePath -RoundTag $Tag
-            Write-Host "[AUTO_INGEST] $($ingestOut -join ' ')"
+        $playJob.Proc.WaitForExit()
+        $vOutTxt = $playJob.OutTask.GetAwaiter().GetResult()
+        $vErrTxt = $playJob.ErrTask.GetAwaiter().GetResult()
+        $vJsonLine = @($vOutTxt -split "`r?`n" | Where-Object { $_.Trim().StartsWith('{') }) | Select-Object -Last 1
+        $vJson = if ($vJsonLine) { $vJsonLine | ConvertFrom-Json } else { $null }
+        if ($playJob.Proc.ExitCode -ne 0 -or $null -eq $vJson -or -not $vJson.ok) {
+            throw "Tier-1 live playtest gate FAILED (exit=$($playJob.Proc.ExitCode)): $vOutTxt $vErrTxt"
         }
+        $tier1ProbeMs = [double]$vJson.probeMs
+        $tier1ActionsPassed = [int]$vJson.actionsPassed
+        $verifyPlaytestMs = if ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $playJob.ElapsedMs }
+    } finally {
+        foreach ($jb in @($playJob, $criticJob)) {
+            if ($null -eq $jb) { continue }
+            try { if (-not $jb.Proc.HasExited) { Stop-Process -Id $jb.Proc.Id -Force -ErrorAction SilentlyContinue } } catch {}
+            try { $jb.Proc.Dispose() } catch {}
+        }
+    }
+    $overlapSw.Stop()
+    $overlappedPostQaMs = [int]$overlapSw.ElapsedMilliseconds
+    $savedOverlap = [math]::Max(0, ($verifyPlaytestMs + $criticMs + $annotateMs) - $overlappedPostQaMs)
+    Write-Host "[POST_QA_OVERLAP] overlappedMs=$overlappedPostQaMs verifyPlaytestMs=$verifyPlaytestMs criticMs=$criticMs annotateMs=$annotateMs savedMs=$savedOverlap"
+} else {
+    if ($VerifyPlaytest) {
+        if (-not (Test-Path -LiteralPath $verifyScript)) { throw "Verify script missing: $verifyScript" }
+        $vParams = @{ ProjectDir = $spike; CaptureDir = $proofDir }
+        if ($FastPlaytest) { $vParams.FastPlaytest = $true }
+        $vOut = & $verifyScript @vParams
+        $vExit = $LASTEXITCODE
+        $vJson = ($vOut | Out-String) | ConvertFrom-Json
+        if ($vExit -ne 0 -or -not $vJson.ok) { throw "Tier-1 live playtest gate FAILED: $($vOut -join ' ')" }
+        $tier1ProbeMs = [double]$vJson.probeMs
+        $tier1ActionsPassed = [int]$vJson.actionsPassed
+        $verifyPlaytestMs = if ($null -ne $vJson.wallMs) { [int]$vJson.wallMs } else { $null }
+    }
+    if ($wantCritic) {
+        $criticRan = $false
+        if (Test-Path -LiteralPath $parallelCritic) {
+            $sw.Restart()
+            try {
+                & $parallelCritic -RoundDir $qaOut -Gate $Gate | Out-Null
+                if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $critiquePath)) { $criticRan = $true }
+            } catch {
+                Write-Host "[CRITIC_FALLBACK] Parallel critic failed ($($_.Exception.Message)); falling back to serial..."
+            }
+            $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
+        }
+        if (-not $criticRan -and (Test-Path -LiteralPath $serialCritic)) {
+            $sw.Restart()
+            & $serialCritic -RoundDir $qaOut -Gate $Gate | Out-Null
+            $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
+        }
+        $pc = Invoke-PostCriticSteps $critiquePath $qaOut $annotateScript $ingestScript ([bool]$AutoIngestCritique) $Tag
+        $annotateMs = $pc.AnnotateMs; $codexScore = $pc.Score
     }
 }
 
@@ -281,6 +361,7 @@ $row = [ordered]@{
     uiShotCount = $uiShotCount
     criticMs = $criticMs
     annotateMs = $annotateMs
+    overlappedPostQaMs = $overlappedPostQaMs
     avgFps = $avgFps
     onePctLowFps = $onePctLowFps
     p95SimStepMs = $p95SimStepMs
@@ -298,9 +379,13 @@ $row = [ordered]@{
 $jsonLine = $row | ConvertTo-Json -Compress
 Add-Content -Path $metricsFile -Value $jsonLine -Encoding utf8
 
-# 8. Auto-refresh visual progress gallery (A:\Zombera\artifacts\godot-factory\ROUND_LOG.md)
+# 8. Auto-refresh visual progress gallery (ROUND_LOG.md) + live bottleneck status
 $roundLogScript = Join-Path $PSScriptRoot 'Update-GodotRoundLog.ps1'
 if (Test-Path -LiteralPath $roundLogScript) {
     & $roundLogScript | Out-Null
+}
+$bottleneckScript = Join-Path $PSScriptRoot 'Get-GodotWorkflowBottlenecks.ps1'
+if (Test-Path -LiteralPath $bottleneckScript) {
+    & $bottleneckScript | Out-Null
 }
 Write-Host $jsonLine

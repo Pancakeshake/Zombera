@@ -37,7 +37,7 @@ $latestGate = if ($gateRows.Count -gt 0) { $gateRows[$gateRows.Count - 1] } else
 
 $buildMs = 0; $smokeMs = 0; $qaCaptureMs = 0; $qaColdBootMs = 0; $qaActiveRenderMs = 0
 $qaPureGpuRenderMs = 0; $qaSettleStreamPngMs = 0; $verifyPlaytestMs = 0; $criticMs = 0; $annotateMs = 0
-$gpuLockWaitMs = 0; $tier1ProbeMs = 0.0; $totalGateMs = 0
+$overlappedPostQaMs = 0; $gpuLockWaitMs = 0; $tier1ProbeMs = 0.0; $totalGateMs = 0
 $latestTag = ''; $latestTs = ''; $latestSmokeMode = 'standalone-headless'
 $top3 = @()
 
@@ -53,6 +53,7 @@ if ($null -ne $latestGate) {
     $gpuLockWaitMs = [int](Safe-Num $latestGate.gpuLockWaitMs)
     $tier1ProbeMs = [math]::Round((Safe-Num $latestGate.tier1ProbeMs), 2)
     $verifyPlaytestMs = [int](Safe-Num $latestGate.verifyPlaytestMs)
+    $overlappedPostQaMs = [int](Safe-Num $latestGate.overlappedPostQaMs)
 
     # Split qaCaptureMs into qaColdBootMs vs qaActiveRenderMs (and pure GPU frames vs settle/stream/PNG)
     $roundDir = Join-Path $FactoryRoot "integrated\$latestTag"
@@ -84,7 +85,8 @@ if ($null -ne $latestGate) {
         }
     }
 
-    $totalGateMs = $buildMs + $smokeMs + $qaCaptureMs + $verifyPlaytestMs + $criticMs + $annotateMs + $gpuLockWaitMs
+    $postQaActualMs = if ($overlappedPostQaMs -gt 0) { $overlappedPostQaMs } else { $verifyPlaytestMs + $criticMs + $annotateMs }
+    $totalGateMs = $buildMs + $smokeMs + $qaCaptureMs + $postQaActualMs + $gpuLockWaitMs
     $denom = if ($totalGateMs -gt 0) { [double]$totalGateMs } else { 1.0 }
     $phases = @(
         [pscustomobject]@{ phase = 'qaColdBootMs';     ms = $qaColdBootMs }
@@ -116,7 +118,7 @@ if (Test-Path -LiteralPath $expsPath) {
         $m = [string]$e.metric; $base = Safe-Num $e.baselineValue; $meas = Safe-Num $e.measuredValue
         if ($m -like '*Ms' -and $base -gt $meas) {
             $saved = [math]::Round($base - $meas, 2); $allTimeSavedMs += $saved
-            $isGate3 = ($m -in @('criticMs', 'gate3SmokeMs', 'smokeMs', 'qaCaptureMs', 'qaColdBootMs', 'verifyPlaytestMs', 'buildMs', 'annotateMs', 'readinessCheckMs', 'roundLogUpdateMs'))
+            $isGate3 = ($m -in @('criticMs', 'gate3SmokeMs', 'smokeMs', 'qaCaptureMs', 'qaColdBootMs', 'verifyPlaytestMs', 'overlappedPostQaMs', 'postQaOverlapSavedMs', 'buildMs', 'annotateMs', 'readinessCheckMs', 'roundLogUpdateMs'))
             if ($isGate3) { $gate3SavedMs += $saved }
             if ($m -eq 'criticMs') { $promotedCriticMs = [int]$meas }
             if ($m -in @('gate3SmokeMs', 'smokeMs')) { $promotedSmokeMs = [int]$meas }
@@ -127,16 +129,18 @@ if (Test-Path -LiteralPath $expsPath) {
 
 $projSmokeMs = if ($smokeMs -gt 0 -and $null -ne $promotedSmokeMs) { $promotedSmokeMs } else { $smokeMs }
 $projCriticMs = if ($null -ne $promotedCriticMs -and $criticMs -gt $promotedCriticMs) { $promotedCriticMs } else { $criticMs }
-$projTotalMs = $buildMs + $projSmokeMs + $qaCaptureMs + $verifyPlaytestMs + $projCriticMs + $annotateMs + $gpuLockWaitMs
+$projPostQaMs = [math]::Max($verifyPlaytestMs, $projCriticMs)
+$projOverlapSavedMs = [math]::Min($verifyPlaytestMs, $projCriticMs)
+$projTotalMs = $buildMs + $projSmokeMs + $qaCaptureMs + $projPostQaMs + $gpuLockWaitMs
 $projDenom = if ($projTotalMs -gt 0) { [double]$projTotalMs } else { 1.0 }
 $projPhases = @(
     [pscustomobject]@{ phase = 'qaColdBootMs';     ms = $qaColdBootMs }
     [pscustomobject]@{ phase = 'verifyPlaytestMs'; ms = $verifyPlaytestMs }
     [pscustomobject]@{ phase = 'qaActiveRenderMs'; ms = $qaActiveRenderMs }
-    [pscustomobject]@{ phase = 'criticMs';         ms = $projCriticMs }
     [pscustomobject]@{ phase = 'buildMs';          ms = $buildMs }
     [pscustomobject]@{ phase = 'smokeMs';          ms = $projSmokeMs }
 )
+if ($projCriticMs -gt $verifyPlaytestMs) { $projPhases += [pscustomobject]@{ phase = 'criticMs'; ms = $projCriticMs } }
 $projTop3 = @($projPhases | Where-Object { $_.ms -gt 0 } | Sort-Object ms -Descending | Select-Object -First 3 | ForEach-Object {
     [ordered]@{ phase = $_.phase; ms = $_.ms; sec = [math]::Round($_.ms / 1000.0, 2); pctShare = [math]::Round(($_.ms * 100.0) / $projDenom, 1) }
 })
@@ -145,8 +149,8 @@ $topPhase = if ($projTop3.Count -gt 0) { [string]$projTop3[0].phase } elseif ($t
 $topMs = if ($projTop3.Count -gt 0) { [int]$projTop3[0].ms } elseif ($top3.Count -gt 0) { [int]$top3[0].ms } else { 0 }
 $topPct = if ($projTop3.Count -gt 0) { [double]$projTop3[0].pctShare } elseif ($top3.Count -gt 0) { [double]$top3[0].pctShare } else { 0.0 }
 $recMap = @{
-    qaColdBootMs     = 'EXP-019: Eliminate ~86s cold boot in ZomberaSceneBuilder (cache merged kit/edge GLBs to binary .res, stop double-parsing scene.json, and defer far/non-shot tile & street builds) + avoid 2nd 86s cold boot in Verify-GodotLivePlaytest via --fast-playtest or single-process QA+playtest.'
-    verifyPlaytestMs = 'EXP-019: Skip full 206-GLB world load during Verify-GodotLivePlaytest (--fast-playtest / --skip-world-dress) or run Tier-1 HTTP probes in the same Godot process before QA exits (saves ~86s/round).'
+    qaColdBootMs     = 'EXP-020: Eliminate ~86s cold boot in ZomberaSceneBuilder (cache merged kit/edge GLBs to binary .res, stop double-parsing scene.json, and defer far/non-shot tile & street builds) + wire --fast-playtest in ZomberaMain to cut Verify-GodotLivePlaytest cold boot (-59s more!).'
+    verifyPlaytestMs = 'EXP-020: Wire --fast-playtest in ZomberaMain.cs (already plumbed in Verify-GodotLivePlaytest.ps1) to skip 206-GLB world dress so playtest finishes in ~8s inside the 32.8s overlapped critic window.'
     qaActiveRenderMs = 'Reduce camera-teleport cell streaming stalls on shots 01/03/04 (37.4s of 48.4s active time) and tighten SettleFrames / async PNG write.'
     criticMs         = 'Optimize parallel Codex critic worker balance or diff-only shot re-critique.'
     buildMs          = 'Incremental dotnet build / split hot UI & world assemblies.'
@@ -174,12 +178,13 @@ $status = [ordered]@{
         qaColdBootMs = $qaColdBootMs; qaActiveRenderMs = $qaActiveRenderMs
         qaPureGpuRenderMs = $qaPureGpuRenderMs; qaSettleStreamPngMs = $qaSettleStreamPngMs
         verifyPlaytestMs = $verifyPlaytestMs; criticMs = $criticMs; annotateMs = $annotateMs
-        gpuLockWaitMs = $gpuLockWaitMs; tier1ProbeMs = $tier1ProbeMs
+        overlappedPostQaMs = $overlappedPostQaMs; gpuLockWaitMs = $gpuLockWaitMs; tier1ProbeMs = $tier1ProbeMs
         totalGateMs = $totalGateMs; totalGateSec = [math]::Round($totalGateMs / 1000.0, 2)
     }
     top3Bottlenecks = @($top3)
     projectedNextGate3 = [ordered]@{
         totalGateMs = $projTotalMs; totalGateSec = [math]::Round($projTotalMs / 1000.0, 2)
+        overlappedPostQaMs = $projPostQaMs; overlapSavedMs = $projOverlapSavedMs; overlapSavedSec = [math]::Round($projOverlapSavedMs / 1000.0, 2)
         top3Remaining = @($projTop3)
     }
     cumulativeSavings = [ordered]@{

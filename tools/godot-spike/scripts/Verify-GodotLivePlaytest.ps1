@@ -10,7 +10,8 @@
 param(
     [string]$ProjectDir = "",
     [int]$Port = 8794,
-    [string]$CaptureDir = ""
+    [string]$CaptureDir = "",
+    [switch]$FastPlaytest
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,6 +49,7 @@ $verifyAction = {
             '--rendering-driver', 'd3d12', '--windowed', '--resolution', '1920x1080',
             '--path', $ProjectDir, '--', '--skip-menu', '--bridge-port', "$Port"
         )
+        if ($FastPlaytest) { $args += '--fast-playtest' }
         $proc = Start-Process -FilePath $godot -ArgumentList $args -PassThru -NoNewWindow `
             -RedirectStandardOutput $outLog -RedirectStandardError $errLog
 
@@ -150,6 +152,7 @@ $outObj = [ordered]@{
     actionsPassed = $state.actionsPassed
     shotsCaptured = $state.shotsCaptured
     runtimeWarnings = $state.runtimeWarnings
+    fastPlaytest = [bool]$FastPlaytest
     wallMs = [int]$wallSw.ElapsedMilliseconds
 }
 if (-not $state.ok -and -not [string]::IsNullOrWhiteSpace($state.error)) {
