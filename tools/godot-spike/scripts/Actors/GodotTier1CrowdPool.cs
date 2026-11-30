@@ -18,7 +18,7 @@ namespace Zombera.GodotSpike
         private const int MaxZombiesPerVariant = 110;
         private const int MaxTier1Zombies = ZombieVariantCount * MaxZombiesPerVariant;
         private const int MaxContactShadows = MaxTier1Peds + MaxTier1Squad + MaxTier1Zombies;
-        private const int MaxForegroundTracked = 96;
+        private const int MaxForegroundTracked = 180;
         private const int FloatsPerInstance = 16; // 12 row-major Transform3D + 4 RGBA Color
         private const float HordeGatherRadiusSq = 28f * 28f;
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
@@ -231,14 +231,25 @@ namespace Zombera.GodotSpike
         private void WriteGatheredHorde(int count, float focusX, float focusZ, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec)
         {
             var clamped = Math.Min(count, MaxTier1Zombies);
+            var fgCount = 0;
             for (var k = 0; k < clamped; k++)
             {
+                var id = 20000 + k;
                 ComputeOrganicHordeSlot(k, clamped, focusX, focusZ, timeSec, _nearbyBuildings, out var wx, out var wz, out var yaw);
+                yaw += (Hash01(id * 23 + 7) - 0.5f) * 0.90f; // +/- 0.45 rad deterministic heading variety.
+                var variant = PickVariantIndex(id, wx, wz);
+                var dx = wx - focusX; var dz = wz - focusZ;
+                if (dx * dx + dz * dz < 34f * 34f)
+                {
+                    RepelForegroundZombie(ref wx, ref wz, fgCount, id);
+                    variant = PickNonRepeatingNearbyVariant(variant, wx, wz, fgCount);
+                    if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
+                }
                 var chasing = (k % 5) == 0;
                 var speed = chasing ? 3.1f : 1.55f + (k % 5) * 0.28f;
                 var scaleY = 0.90f + Hash01(k * 19 + 3) * 0.18f;
                 var scaleXZ = 0.92f + Hash01(k * 37 + 9) * 0.16f;
-                WriteZombieToVariant(PickVariantIndex(20000 + k, wx, wz), wx, 0f, wz, yaw, speed, 20000 + k, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(k, chasing));
+                WriteZombieToVariant(variant, wx, 0f, wz, yaw, speed, id, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(id, chasing));
             }
         }
 
@@ -360,16 +371,28 @@ namespace Zombera.GodotSpike
             var freq = moving ? Math.Clamp(speed * 2.1f, 3.8f, 9.2f) : 1.4f;
             var phase = timeSec * freq + (id & 63) * 0.618f;
             var bobY = moving ? MathF.Abs(MathF.Sin(phase)) * 0.012f : 0f;
-            var swayZ = moving ? MathF.Sin(phase) * 0.022f : 0f;
+            var leanRoll = (Hash01(id * 41 + 13) - 0.5f) * 0.12f; // +/- 0.06 rad individual stance tilt.
+            var swayZ = leanRoll + (moving ? MathF.Sin(phase) * 0.022f : 0f);
+            var pitchX = (Hash01(id * 59 + 17) - 0.5f) * 0.12f;   // +/- 0.06 rad forward/back posture variance.
 
             var cy = MathF.Cos(yaw); var sy = MathF.Sin(yaw);
             var cz = MathF.Cos(swayZ); var sz = MathF.Sin(swayZ);
+            var cx = MathF.Cos(pitchX); var sx = MathF.Sin(pitchX);
             var o = idx * FloatsPerInstance;
 
-            buf[o + 0] = cy * cz * scaleXZ;  buf[o + 1] = -cy * sz * scaleY; buf[o + 2] = sy * scaleXZ; buf[o + 3] = x;
-            buf[o + 4] = sz * scaleXZ;       buf[o + 5] = cz * scaleY;       buf[o + 6] = 0f;           buf[o + 7] = groundY - bottomY * scaleY + bobY;
-            buf[o + 8] = -sy * cz * scaleXZ; buf[o + 9] = sy * sz * scaleY;  buf[o + 10] = cy * scaleXZ; buf[o + 11] = z;
-            buf[o + 12] = col.R;             buf[o + 13] = col.G;            buf[o + 14] = col.B;       buf[o + 15] = col.A;
+            buf[o + 0] = cy * cz * scaleXZ;
+            buf[o + 1] = (-cy * sz * cx + sy * sx) * scaleY;
+            buf[o + 2] = (cy * sz * sx + sy * cx) * scaleXZ;
+            buf[o + 3] = x;
+            buf[o + 4] = sz * scaleXZ;
+            buf[o + 5] = cz * cx * scaleY;
+            buf[o + 6] = -cz * sx * scaleXZ;
+            buf[o + 7] = groundY - bottomY * scaleY + bobY;
+            buf[o + 8] = -sy * cz * scaleXZ;
+            buf[o + 9] = (sy * sz * cx + cy * sx) * scaleY;
+            buf[o + 10] = (-sy * sz * sx + cy * cx) * scaleXZ;
+            buf[o + 11] = z;
+            buf[o + 12] = col.R; buf[o + 13] = col.G; buf[o + 14] = col.B; buf[o + 15] = col.A;
 
             if (_contactShadowBatch == null || _contactShadowCount >= MaxContactShadows) return;
             var so = _contactShadowCount++ * FloatsPerInstance;
@@ -382,16 +405,18 @@ namespace Zombera.GodotSpike
 
         private static Color PickHordeZombieTint(int id, bool chasing)
         {
-            if (chasing) return new Color(0.92f, 0.72f, 0.68f);
-            return (Math.Abs(id) % 6) switch
+            // Wide desaturated coat/jacket variety (cool slate-blue, charcoal, olive drab, muted rust, weathered khaki, deep forest).
+            var idx = (int)(HashU(id * 11 + 5) % 6u);
+            var baseCol = idx switch
             {
-                0 => new Color(0.84f, 0.92f, 0.80f),
-                1 => new Color(0.76f, 0.84f, 0.92f),
-                2 => new Color(0.94f, 0.82f, 0.68f),
-                3 => new Color(0.74f, 0.76f, 0.78f),
-                4 => new Color(0.88f, 0.74f, 0.66f),
-                _ => new Color(0.70f, 0.74f, 0.66f)
+                0 => new Color(0.66f, 0.78f, 0.94f), // Cool slate-blue
+                1 => new Color(0.64f, 0.66f, 0.70f), // Dark charcoal
+                2 => new Color(0.74f, 0.84f, 0.68f), // Olive drab
+                3 => new Color(0.92f, 0.70f, 0.62f), // Muted rust
+                4 => new Color(0.90f, 0.84f, 0.68f), // Weathered khaki
+                _ => new Color(0.62f, 0.76f, 0.66f)  // Deep forest green
             };
+            return chasing ? baseCol.Lerp(new Color(0.92f, 0.68f, 0.64f), 0.25f) : baseCol;
         }
 
         private static Color PickCivilianTint(int id) =>

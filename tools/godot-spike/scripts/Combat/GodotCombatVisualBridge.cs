@@ -158,9 +158,9 @@ namespace Zombera.GodotSpike
 
         private void BuildPreallocatedRibbonMeshes()
         {
-            // Restrained steel-amber blade trail (low emission so actors/weapons stay dominant without bloom blobs).
+            // Razor-thin translucent steel-white tip trail (zero opaque yellow wedge obscuring hero/target).
             _swingRibbonMesh = CreateRibbonNode("CombatSwingRibbon",
-                new Color(0.90f, 0.76f, 0.36f, 0.34f), new Color(0.86f, 0.62f, 0.22f), 0.30f);
+                new Color(0.88f, 0.92f, 0.96f, 0.14f), new Color(0.86f, 0.90f, 0.96f), 0.05f);
             _trajRibbonMesh = CreateRibbonNode("CombatTrajectoryArc",
                 new Color(0.32f, 0.84f, 0.96f, 0.55f), new Color(0.28f, 0.78f, 0.94f), 0.55f);
         }
@@ -236,8 +236,8 @@ namespace Zombera.GodotSpike
                 _vfxCooldown = 0.28f;
                 var away = new Vector3(nearest.X - playerPos.X, 0f, nearest.Z - playerPos.Z);
                 var awayDir = away.LengthSquared() > 1e-4f ? away.Normalized() : Vector3.Right;
-                var hitPos = new Vector3(nearest.X, playerPos.Y + 0.95f, nearest.Z) + awayDir * 0.38f;
-                _world?.TriggerVfxEvent("blood", hitPos, 0.14f);
+                var hitPos = new Vector3(nearest.X, playerPos.Y + 1.30f, nearest.Z) + awayDir * 0.38f;
+                _world?.TriggerVfxEvent("blood", hitPos, 0.10f);
             }
 
             _prevLiveBase = curBase;
@@ -285,8 +285,10 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _arcCount; i++)
             {
                 var idx = (start + i) % MaxArcSamples;
-                _swingRibbonMesh.SurfaceAddVertex(_arcBases[idx]);
-                _swingRibbonMesh.SurfaceAddVertex(_arcTips[idx]);
+                var tip = _arcTips[idx];
+                var inner = tip.Lerp(_arcBases[idx], 0.08f); // Narrow <= 0.08 m tip ribbon strictly outside hero torso.
+                _swingRibbonMesh.SurfaceAddVertex(inner);
+                _swingRibbonMesh.SurfaceAddVertex(tip);
             }
             _swingRibbonMesh.SurfaceEnd();
         }

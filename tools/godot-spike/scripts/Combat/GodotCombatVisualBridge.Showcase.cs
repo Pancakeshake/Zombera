@@ -227,10 +227,10 @@ namespace Zombera.GodotSpike
             var baseYaw = FaceYaw(heroW, targetW);
             var sweep = baseYaw + Mathf.Lerp(-0.78f, 0.62f, phase01);
             var dir = new Vector3(Mathf.Sin(sweep), -0.10f * Mathf.Sin(phase01 * Mathf.Pi), Mathf.Cos(sweep)).Normalized();
-            var b = heroW + new Vector3(0f, 1.16f, 0f) + dir * 0.22f;
-            var t = b + dir * 0.92f;
-            PushArcSample(b, t);
-            RebuildSwingRibbon();
+            var b = heroW + new Vector3(0f, 1.18f, 0f) + dir * 0.24f;
+            var t = b + dir * 0.94f;
+            // Keep melee showcase 100% clear of opaque ribbon wedges so real katana, hands, and struck target read cleanly.
+            _swingRibbonMesh?.ClearSurfaces();
             OrientNodeAlongSegment(_showcaseKatanaWeapon, b, t);
 
             if (_showcaseStruckZombie != null)
