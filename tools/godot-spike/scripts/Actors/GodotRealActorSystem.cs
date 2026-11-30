@@ -54,7 +54,7 @@ namespace Zombera.GodotSpike
                 frame.FocusX = camXZ.X;
                 frame.FocusZ = camXZ.Y;
             }
-            _characters.SyncAll(frame, terrain, timeSec, ExtraStressZombies);
+            _characters.SyncAll(frame, terrain, _host?.WorldScene?.Buildings, timeSec, ExtraStressZombies);
             _vehicles.SyncCars(frame.Cars, terrain);
         }
 

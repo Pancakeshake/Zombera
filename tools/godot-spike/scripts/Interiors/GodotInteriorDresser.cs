@@ -19,7 +19,7 @@ namespace Zombera.GodotSpike
         private const float MaxSlopeSkirtHeight = 0.36f;
         private const float MaxCornerLiftM = 0.45f;
         private const float WallCutHeight = 1.30f;
-        private const int MaxRenderedProps = 256;
+        private const int MaxRenderedProps = 384;
         private const int MaxRenderedRoomSlabs = 128;
         private const int MaxRenderedSockets = 32;
         private const int MaxRenderedOccupants = 16;
@@ -205,7 +205,8 @@ namespace Zombera.GodotSpike
             EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, capY, hd - wt * 0.5f), new Vector3(ew, 0.06f, wt + 0.02f), trimCol);
             EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + wt * 0.5f, capY, 0f), new Vector3(wt + 0.02f, 0.06f, ed), trimCol);
             EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - wt * 0.5f, capY, 0f), new Vector3(wt + 0.02f, 0.06f, ed), trimCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY + 0.55f, hd * 0.25f), new Vector3(ew * 0.52f, 1.10f, 0.14f), wallCol.Darkened(0.05f));
+            if (!hasKit)
+                EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY + 0.55f, hd * 0.25f), new Vector3(ew * 0.52f, 1.10f, 0.14f), wallCol.Darkened(0.05f));
 
             _slabMesh.VisibleInstanceCount = Math.Min(cursor, MaxRenderedRoomSlabs);
         }
@@ -227,21 +228,17 @@ namespace Zombera.GodotSpike
             var maxX = w * 0.5f - 0.36f; var maxZ = d * 0.5f - 0.36f;
 
             var pCount = 0;
-            for (var i = 0; i < _activeProps.Count && pCount < MaxRenderedProps; i++)
+            for (var i = 0; i < _activeProps.Count && pCount < MaxRenderedProps - 8; i++)
             {
                 var p = _activeProps[i];
                 if (p.FloorLevel > _forcedMaxFloor) continue;
                 var local = invRot * (p.WorldPosition - groundOrigin);
                 var halfSpan = MathF.Max(p.EffectiveSize.X, p.EffectiveSize.Z) * 0.45f;
                 if (MathF.Abs(local.X) + halfSpan > maxX || MathF.Abs(local.Z) + halfSpan > maxZ) continue;
-                var centerPos = p.WorldPosition + new Vector3(0f, p.EffectiveSize.Y * 0.5f, 0f);
-                _propMesh.SetInstanceTransform(pCount, new Transform3D(p.WorldBasis * Basis.FromScale(p.EffectiveSize), centerPos));
-                _propMesh.SetInstanceColor(pCount, PickPropCategoryColor(p.PropKey, p.Role));
-                _placedPropLocalXZ[pCount] = new Vector2(local.X, local.Z);
-                pCount++;
+                EmitDetailedCanonicalProp(ref pCount, p, local);
             }
 
-            // Fill every bare Floor-0 room with recognizable functional furniture groupings (respecting walls & doors).
+            // Fill every Floor-0 room with recognizable multi-part furniture groupings (respecting walls & doors).
             EmitSupplementalRoomFurnishing(ref pCount, bRot, groundOrigin, w, d, maxX, maxZ, rects, centerXZ, archetype);
             _propMesh.VisibleInstanceCount = pCount;
 
@@ -411,17 +408,6 @@ namespace Zombera.GodotSpike
         private Vector2 ComputeSceneFocus() => _world != null && _scene != null ? _world.ComputeCityFocus(_scene) : Vector2.Zero;
         private Vector3 BuildingOrigin(WorldSimBuildingMeta b) => new(b.X, SampleTerrain(b.X, b.Z), b.Z);
         private float SampleTerrain(float x, float z) => _scene?.Terrain != null ? _scene.Terrain.Sample(x, z) : 0f;
-
-        private static Color PickPropCategoryColor(string key, string role)
-        {
-            var k = (key ?? "").ToLowerInvariant();
-            if (k.Contains("monitor") || k.Contains("tv") || k.Contains("pos") || k.Contains("register") || k.Contains("computer")) return new Color(0.16f, 0.22f, 0.30f);
-            if (k.Contains("hospital") || k.Contains("clinic") || k.Contains("exam") || k.Contains("fridge") || k.Contains("toilet") || k.Contains("sink")) return new Color(0.90f, 0.92f, 0.94f);
-            if (k.Contains("bed") || k.Contains("sofa") || k.Contains("couch")) return new Color(0.32f, 0.46f, 0.62f);
-            if (k.Contains("counter") || k.Contains("desk") || k.Contains("table") || k.Contains("shelf") || k.Contains("bookcase")) return new Color(0.56f, 0.39f, 0.25f);
-            if (k.Contains("chair") || k.Contains("stool") || k.Contains("bench")) return new Color(0.46f, 0.34f, 0.26f);
-            return (role ?? "").Equals("rug", StringComparison.OrdinalIgnoreCase) ? new Color(0.52f, 0.28f, 0.26f) : new Color(0.62f, 0.60f, 0.56f);
-        }
 
         private static MultiMesh CreateMultiMeshPool(Node3D parent, string name, int capacity, Mesh mesh, float roughness, float metallic, bool emissive)
         {

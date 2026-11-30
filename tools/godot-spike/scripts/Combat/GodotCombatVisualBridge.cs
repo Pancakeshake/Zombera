@@ -233,8 +233,8 @@ namespace Zombera.GodotSpike
             {
                 _vfxCooldown = 0.28f;
                 var hitPos = FromSim(contact.ContactPoint);
-                _world?.TriggerVfxEvent("hit_spark", hitPos, 1.0f);
-                _world?.TriggerVfxEvent("blood", hitPos, 0.9f);
+                _world?.TriggerVfxEvent("hit_spark", hitPos, 0.30f);
+                _world?.TriggerVfxEvent("blood", hitPos, 0.55f);
             }
 
             _prevLiveBase = curBase;

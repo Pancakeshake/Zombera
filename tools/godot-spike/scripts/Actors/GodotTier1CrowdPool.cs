@@ -1,8 +1,7 @@
-// GodotTier1CrowdPool.cs — Batched MultiMeshInstance3D crowd renderer for > 45 m actors
-// (up to 512 zombies including 260+ night horde, 160 civilians, 24 squad) using real dressed
-// humanoid ArrayMeshes (zero CapsuleMesh!), pre-allocated flat float[] buffers uploaded in ONE
-// RenderingServer.MultimeshSetBuffer call per pool (zero per-frame GC), moonlit horde contrast,
-// and automatic street-focused horde gathering around active focusXZ when >= 100 horde active.
+// GodotTier1CrowdPool.cs — Batched MultiMeshInstance3D crowd renderer for > 26 m actors
+// (up to 600 zombies split across 3 posed clothed MultiMesh variants, 160 clothed civilians,
+// 24 SWAT squad) with single-call RenderingServer.MultimeshSetBuffer (zero per-frame GC),
+// world-bounds AABB culling safety, organic street pockets, and storefront footprint clearance.
 
 using System;
 using System.Collections.Generic;
@@ -11,14 +10,15 @@ using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotTier1CrowdPool
+    public sealed partial class GodotTier1CrowdPool
     {
         private const int MaxTier1Peds = 160;
-        private const int MaxTier1Zombies = 512;
         private const int MaxTier1Squad = 24;
+        private const int ZombieVariantCount = 3;
+        private const int MaxZombiesPerVariant = 200;
+        private const int MaxTier1Zombies = ZombieVariantCount * MaxZombiesPerVariant;
         private const int FloatsPerInstance = 16; // 12 row-major Transform3D + 4 RGBA Color
         private const float HordeGatherRadiusSq = 28f * 28f;
-        private const float GoldenAngleRad = 2.39996323f;
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
 
         private sealed class CrowdBatch
@@ -29,11 +29,14 @@ namespace Zombera.GodotSpike
             public float[] Buffer;
         }
 
+        private readonly CrowdBatch[] _zombieBatches = new CrowdBatch[ZombieVariantCount];
+        private readonly float[] _zombieBottomY = new float[ZombieVariantCount];
+        private readonly int[] _variantCounts = new int[ZombieVariantCount];
+        private readonly List<WorldSimBuildingMeta> _nearbyBuildings = new(32);
+
         private CrowdBatch _pedBatch;
         private CrowdBatch _squadBatch;
-        private CrowdBatch _zombieBatch;
         private float _humanBottomY;
-        private float _zombieBottomY;
 
         public int ActiveCount { get; private set; }
 
@@ -41,33 +44,17 @@ namespace Zombera.GodotSpike
             Node3D parent,
             Node3D maleSourceScene,
             ZomberaAssetPaths paths,
-            ShaderMaterial humanMat,
-            ShaderMaterial squadMat,
-            ShaderMaterial zombieMat)
+            GodotGarmentLibrary garments)
         {
-            ArrayMesh humanMesh, zombieMesh;
-            if (maleSourceScene != null)
-            {
-                humanMesh = GodotGlbMeshExtractor.ExtractStaticHumanoidMeshFromScene(maleSourceScene, 1, out _humanBottomY, out _, out _);
-                zombieMesh = GodotGlbMeshExtractor.ExtractStaticHumanoidMeshFromScene(maleSourceScene, 2, out _zombieBottomY, out _, out _);
-            }
-            else
-            {
-                var charPath = !string.IsNullOrEmpty(paths?.PlayerGlbPath) ? paths.PlayerGlbPath : paths?.FemaleGlbPath;
-                humanMesh = GodotGlbMeshExtractor.ExtractStaticHumanoidMesh(charPath, 1, out _humanBottomY, out _, out _);
-                zombieMesh = GodotGlbMeshExtractor.ExtractStaticHumanoidMesh(charPath, 2, out _zombieBottomY, out _, out _);
-            }
+            BuildClothedCrowdMeshes(maleSourceScene, paths, garments, out var humanMesh, out var squadMesh, out var zombieMeshes);
 
-            if (humanMesh == null) humanMesh = BuildFallbackBoxHumanoid(out _humanBottomY);
-            if (zombieMesh == null) zombieMesh = humanMesh;
+            var civilianMat = CreateClothedCrowdMaterial(false);
+            var moonlitZombieMat = CreateClothedCrowdMaterial(true);
 
-            // Moonlit-readable zombie crowd material: cool rim catchlight + subtle ambient floor lift
-            // so 260 humanoid silhouettes read crisply at night without vanishing into dark ground.
-            var moonlitZombieMat = CreateMoonlitZombieMaterial();
-
-            _pedBatch = CreateBatch(parent, "Tier1Civilians", MaxTier1Peds, humanMesh, humanMat);
-            _squadBatch = CreateBatch(parent, "Tier1Squad", MaxTier1Squad, humanMesh, squadMat);
-            _zombieBatch = CreateBatch(parent, "Tier1Zombies", MaxTier1Zombies, zombieMesh, moonlitZombieMat);
+            _pedBatch = CreateBatch(parent, "Tier1Civilians", MaxTier1Peds, humanMesh, civilianMat);
+            _squadBatch = CreateBatch(parent, "Tier1Squad", MaxTier1Squad, squadMesh, civilianMat);
+            for (var v = 0; v < ZombieVariantCount; v++)
+                _zombieBatches[v] = CreateBatch(parent, $"Tier1Zombies_{(char)('A' + v)}", MaxZombiesPerVariant, zombieMeshes[v], moonlitZombieMat);
         }
 
         public void SyncAll(
@@ -77,9 +64,11 @@ namespace Zombera.GodotSpike
             int rolePed,
             int roleZombie,
             WorldTerrainSampler terrain,
+            IReadOnlyList<WorldSimBuildingMeta> buildings,
             float timeSec,
             int extraStressZombies)
         {
+            CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 75f, _nearbyBuildings);
             var pedCount = WritePeds(frame.Pedestrians, tier0ActiveKeys, rolePed, terrain, timeSec);
             var squadCount = WriteSquad(frame.Squad, tier0ActiveKeys, roleSquad, terrain, timeSec);
             var zombieCount = WriteZombies(
@@ -111,8 +100,10 @@ namespace Zombera.GodotSpike
             {
                 var p = peds[i];
                 if (excluded.Contains(PackKey(rolePed, p.Id))) continue;
-                var col = p.Fleeing ? new Color(0.95f, 0.78f, 0.42f) : PickCivilianTint(p.Id);
-                WriteInstance(buf, outIdx++, p.X, p.Y, p.Z, -p.Yaw, p.Speed, p.Id, 1f, _humanBottomY, terrain, timeSec, col);
+                var wx = p.X; var wz = p.Z;
+                TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 1.9f);
+                var col = p.Fleeing ? new Color(1.0f, 0.94f, 0.80f) : PickCivilianTint(p.Id);
+                WriteInstance(buf, outIdx++, wx, p.Y, wz, -p.Yaw, p.Speed, p.Id, 1f, _humanBottomY, terrain, timeSec, col);
             }
             FlushBatch(_pedBatch, outIdx);
             return outIdx;
@@ -125,12 +116,14 @@ namespace Zombera.GodotSpike
             var buf = _squadBatch.Buffer;
             var outIdx = 0;
             var count = squad?.Count ?? 0;
-            var squadCol = new Color(0.38f, 0.78f, 0.98f);
+            var squadCol = new Color(0.95f, 0.98f, 1.0f);
             for (var i = 0; i < count && outIdx < MaxTier1Squad; i++)
             {
                 var s = squad[i];
                 if (excluded.Contains(PackKey(roleSquad, s.Id))) continue;
-                WriteInstance(buf, outIdx++, s.X, s.Y, s.Z, -s.Yaw, s.Speed, s.Id, 1f, _humanBottomY, terrain, timeSec, squadCol);
+                var wx = s.X; var wz = s.Z;
+                TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 1.8f);
+                WriteInstance(buf, outIdx++, wx, s.Y, wz, -s.Yaw, s.Speed, s.Id, 1f, _humanBottomY, terrain, timeSec, squadCol);
             }
             FlushBatch(_squadBatch, outIdx);
             return outIdx;
@@ -140,75 +133,78 @@ namespace Zombera.GodotSpike
             List<GameSimZombieDto> zombies, HashSet<int> excluded, int roleZombie,
             float focusX, float focusZ, WorldTerrainSampler terrain, float timeSec, int extraStressZombies)
         {
-            var buf = _zombieBatch.Buffer;
+            for (var v = 0; v < ZombieVariantCount; v++) _variantCounts[v] = 0;
+
             var simCount = zombies?.Count ?? 0;
             var extra = Math.Min(Math.Max(0, extraStressZombies), MaxTier1Zombies);
             var totalTarget = Math.Min(MaxTier1Zombies, simCount + extra);
 
             var nearFocus = CountSimZombiesNear(zombies, focusX, focusZ);
-            var gatherAroundFocus = totalTarget >= 100 && nearFocus < 40;
-            if (gatherAroundFocus)
+            if (totalTarget >= 100 && nearFocus < 40)
             {
-                var count = WriteGatheredHorde(buf, totalTarget, focusX, focusZ, terrain, timeSec);
-                FlushBatch(_zombieBatch, count);
-                return count;
+                WriteGatheredHorde(totalTarget, focusX, focusZ, terrain, timeSec);
+                return FlushZombieBatches();
             }
 
-            var outIdx = 0;
-            for (var i = 0; i < simCount && outIdx < MaxTier1Zombies; i++)
+            var written = 0;
+            for (var i = 0; i < simCount && written < MaxTier1Zombies; i++)
             {
                 var z = zombies[i];
                 if (excluded.Contains(PackKey(roleZombie, z.Id))) continue;
+                var wx = z.X; var wz = z.Z;
+                TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 2.0f);
                 var chasing = string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase);
-                var col = PickHordeZombieTint(z.Id, chasing);
-                var scale = 0.94f + (Math.Abs(z.Id) % 7) * 0.022f;
-                WriteInstance(buf, outIdx++, z.X, z.Y, z.Z, -z.Yaw, z.Speed, z.Id, scale, _zombieBottomY, terrain, timeSec, col);
+                var scale = 0.92f + (Math.Abs(z.Id) % 9) * 0.02f;
+                if (WriteZombieToVariant(PickVariantIndex(z.Id), wx, z.Y, wz, -z.Yaw, z.Speed, z.Id, scale, terrain, timeSec, PickHordeZombieTint(z.Id, chasing)))
+                    written++;
             }
 
-            var remExtra = Math.Min(Math.Max(0, extraStressZombies), MaxTier1Zombies - outIdx);
+            var remExtra = Math.Min(Math.Max(0, extraStressZombies), MaxTier1Zombies - written);
             for (var k = 0; k < remExtra; k++)
             {
-                ComputeHordeSlot(k, Math.Max(1, remExtra), focusX, focusZ, timeSec, out var wx, out var wz, out var yaw);
-                var col = PickHordeZombieTint(10000 + k, (k & 3) == 0);
-                var scale = 0.94f + (k % 7) * 0.022f;
-                WriteInstance(buf, outIdx++, wx, 0f, wz, yaw, 2.4f, 10000 + k, scale, _zombieBottomY, terrain, timeSec, col);
+                ComputeOrganicHordeSlot(k, Math.Max(1, remExtra), focusX, focusZ, timeSec, _nearbyBuildings, out var wx, out var wz, out var yaw);
+                var scale = 0.91f + (k % 9) * 0.021f;
+                WriteZombieToVariant(PickVariantIndex(10000 + k), wx, 0f, wz, yaw, 2.3f, 10000 + k, scale, terrain, timeSec, PickHordeZombieTint(10000 + k, (k & 3) == 0));
             }
-
-            FlushBatch(_zombieBatch, outIdx);
-            return outIdx;
+            return FlushZombieBatches();
         }
 
-        private int WriteGatheredHorde(
-            float[] buf, int count, float focusX, float focusZ, WorldTerrainSampler terrain, float timeSec)
+        private void WriteGatheredHorde(int count, float focusX, float focusZ, WorldTerrainSampler terrain, float timeSec)
         {
             var clamped = Math.Min(count, MaxTier1Zombies);
             for (var k = 0; k < clamped; k++)
             {
-                ComputeHordeSlot(k, clamped, focusX, focusZ, timeSec, out var wx, out var wz, out var yaw);
+                ComputeOrganicHordeSlot(k, clamped, focusX, focusZ, timeSec, _nearbyBuildings, out var wx, out var wz, out var yaw);
                 var chasing = (k % 5) == 0;
-                var speed = chasing ? 3.1f : 1.75f + (k % 4) * 0.25f;
-                var scale = 0.94f + (k % 7) * 0.024f;
-                var col = PickHordeZombieTint(k, chasing);
-                WriteInstance(buf, k, wx, 0f, wz, yaw, speed, 20000 + k, scale, _zombieBottomY, terrain, timeSec, col);
+                var speed = chasing ? 3.1f : 1.55f + (k % 5) * 0.28f;
+                var scale = 0.91f + (k % 9) * 0.022f;
+                WriteZombieToVariant(PickVariantIndex(20000 + k), wx, 0f, wz, yaw, speed, 20000 + k, scale, terrain, timeSec, PickHordeZombieTint(k, chasing));
             }
-            return clamped;
         }
 
-        private static void ComputeHordeSlot(
-            int k, int total, float focusX, float focusZ, float timeSec,
-            out float wx, out float wz, out float yaw)
+        private bool WriteZombieToVariant(
+            int variant, float x, float fallbackY, float z, float yaw, float speed,
+            int id, float scale, WorldTerrainSampler terrain, float timeSec, Color col)
         {
-            // Organic Fibonacci street-filling cluster (radius 2.5..24.0 m): clear near silhouettes + dense rear horde.
-            var norm = (k + 0.5f) / MathF.Max(1f, total);
-            var radius = 2.5f + MathF.Sqrt(norm) * 21.5f;
-            var theta = k * GoldenAngleRad + MathF.Sin(k * 0.73f) * 0.28f;
-            var drift = MathF.Sin(timeSec * (0.35f + (k % 5) * 0.07f) + k * 0.41f) * 0.45f;
-            var dx = MathF.Cos(theta) * (radius + drift);
-            var dz = MathF.Sin(theta) * (radius + drift) * 0.86f;
-            wx = focusX + dx;
-            wz = focusZ + dz;
-            // Face generally inward/down-street with natural per-zombie heading scatter.
-            yaw = MathF.Atan2(-dx, -dz) + MathF.Sin(k * 1.91f) * 0.42f;
+            for (var probe = 0; probe < ZombieVariantCount; probe++)
+            {
+                var v = (variant + probe) % ZombieVariantCount;
+                if (_variantCounts[v] >= MaxZombiesPerVariant) continue;
+                WriteInstance(_zombieBatches[v].Buffer, _variantCounts[v]++, x, fallbackY, z, yaw, speed, id, scale, _zombieBottomY[v], terrain, timeSec, col);
+                return true;
+            }
+            return false;
+        }
+
+        private int FlushZombieBatches()
+        {
+            var total = 0;
+            for (var v = 0; v < ZombieVariantCount; v++)
+            {
+                FlushBatch(_zombieBatches[v], _variantCounts[v]);
+                total += _variantCounts[v];
+            }
+            return total;
         }
 
         private static int CountSimZombiesNear(List<GameSimZombieDto> zombies, float focusX, float focusZ)
@@ -217,25 +213,11 @@ namespace Zombera.GodotSpike
             var near = 0;
             for (var i = 0; i < zombies.Count; i++)
             {
-                var dx = zombies[i].X - focusX;
-                var dz = zombies[i].Z - focusZ;
+                var dx = zombies[i].X - focusX; var dz = zombies[i].Z - focusZ;
                 if (dx * dx + dz * dz <= HordeGatherRadiusSq) near++;
             }
             return near;
         }
-
-        private static StandardMaterial3D CreateMoonlitZombieMaterial() => new()
-        {
-            VertexColorUseAsAlbedo = true,
-            Roughness = 0.65f,
-            Metallic = 0.04f,
-            RimEnabled = true,
-            Rim = 0.44f,
-            RimTint = 0.35f,
-            EmissionEnabled = true,
-            Emission = new Color(0.11f, 0.14f, 0.16f),
-            EmissionEnergyMultiplier = 0.32f
-        };
 
         private static CrowdBatch CreateBatch(Node3D parent, string name, int capacity, Mesh mesh, Material mat)
         {
@@ -284,10 +266,10 @@ namespace Zombera.GodotSpike
         {
             var groundY = terrain != null ? terrain.Sample(x, z) : fallbackY;
             var moving = speed > 0.15f;
-            var freq = moving ? Math.Clamp(speed * 2.2f, 4.2f, 9.5f) : 1.4f;
+            var freq = moving ? Math.Clamp(speed * 2.1f, 3.8f, 9.2f) : 1.4f;
             var phase = timeSec * freq + (id & 63) * 0.618f;
             var bobY = moving ? MathF.Abs(MathF.Sin(phase)) * 0.055f : 0f;
-            var swayZ = moving ? MathF.Sin(phase) * 0.048f : 0f;
+            var swayZ = moving ? MathF.Sin(phase) * 0.058f : 0f;
 
             var cy = MathF.Cos(yaw); var sy = MathF.Sin(yaw);
             var cz = MathF.Cos(swayZ); var sz = MathF.Sin(swayZ);
@@ -301,23 +283,23 @@ namespace Zombera.GodotSpike
 
         private static Color PickHordeZombieTint(int id, bool chasing)
         {
-            if (chasing) return new Color(0.88f, 0.54f, 0.50f);
+            if (chasing) return new Color(1.0f, 0.84f, 0.80f);
             return (Math.Abs(id) % 5) switch
             {
-                0 => new Color(0.76f, 0.84f, 0.72f), // Pale olive survivor coat
-                1 => new Color(0.68f, 0.78f, 0.88f), // Cool moonlit slate jacket
-                2 => new Color(0.86f, 0.78f, 0.62f), // Worn ochre/tan hoodie
-                3 => new Color(0.82f, 0.85f, 0.82f), // Washed pale hospital grey
-                _ => new Color(0.74f, 0.72f, 0.66f)  // Dust-toned work coat
+                0 => new Color(0.96f, 1.00f, 0.92f),
+                1 => new Color(0.88f, 0.95f, 1.00f),
+                2 => new Color(1.00f, 0.94f, 0.84f),
+                3 => new Color(0.92f, 0.94f, 0.92f),
+                _ => new Color(0.86f, 0.84f, 0.80f)
             };
         }
 
         private static Color PickCivilianTint(int id) =>
             (Math.Abs(id) % 5) switch
             {
-                0 => new Color(0.86f, 0.86f, 0.90f), 1 => new Color(0.82f, 0.76f, 0.70f),
-                2 => new Color(0.72f, 0.82f, 0.88f), 3 => new Color(0.84f, 0.80f, 0.72f),
-                _ => new Color(0.76f, 0.84f, 0.78f)
+                0 => new Color(0.96f, 0.96f, 1.00f), 1 => new Color(1.00f, 0.92f, 0.86f),
+                2 => new Color(0.86f, 0.94f, 1.00f), 3 => new Color(0.96f, 0.94f, 0.86f),
+                _ => new Color(0.90f, 0.96f, 0.90f)
             };
 
         private static int PackKey(int role, int id) => (role << 24) | (id & 0x00FFFFFF);

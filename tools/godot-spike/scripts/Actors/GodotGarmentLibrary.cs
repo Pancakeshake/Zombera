@@ -71,6 +71,14 @@ namespace Zombera.GodotSpike
             return list[Math.Abs(seedIndex) % list.Count];
         }
 
+        public bool TryGetTemplate(bool isFemale, string meshName, out GarmentTemplate tpl)
+        {
+            tpl = null;
+            if (string.IsNullOrWhiteSpace(meshName)) return false;
+            var map = isFemale && _femaleTemplates.Count > 0 ? _femaleTemplates : _maleTemplates;
+            return map.TryGetValue(meshName, out tpl) && tpl?.Mesh != null;
+        }
+
         private static MeshInstance3D CreateGarmentInstance(GarmentTemplate tpl)
         {
             var inst = new MeshInstance3D

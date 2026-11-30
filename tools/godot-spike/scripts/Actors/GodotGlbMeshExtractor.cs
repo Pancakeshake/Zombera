@@ -13,7 +13,9 @@ namespace Zombera.GodotSpike
     {
         private const int MaxMergedSurfaces = 4;
 
-        private readonly record struct SurfacePart(Mesh Mesh, int SurfaceIndex, Transform3D Transform, Material Material);
+        private readonly record struct SurfacePart(
+            Mesh Mesh, int SurfaceIndex, Transform3D Transform, Material Material,
+            Color? BakedColor = null, float OutwardInflateM = 0f);
 
         private sealed class SurfaceBucket
         {
@@ -51,6 +53,45 @@ namespace Zombera.GodotSpike
             var parts = new List<SurfacePart>(16);
             CollectSurfaceParts(root, Transform3D.Identity, parts);
             return parts.Count > 0 ? BuildMergedArrayMesh(parts, armMode, out bottomY, out boundsSize, out primaryMat) : null;
+        }
+
+        public static ArrayMesh ExtractClothedHumanoidMesh(
+            Node3D bodyRoot, GodotGarmentLibrary garments, string[] garmentNames, int armMode,
+            Color skinCol, Color shirtCol, Color pantsCol, Color bootsCol, out float bottomY)
+        {
+            bottomY = 0f;
+            if (bodyRoot == null) return null;
+            var rawBody = new List<SurfacePart>(8);
+            CollectSurfaceParts(bodyRoot, Transform3D.Identity, rawBody);
+            if (rawBody.Count == 0) return null;
+
+            var parts = new List<SurfacePart>(rawBody.Count + 8);
+            for (var i = 0; i < rawBody.Count; i++)
+                parts.Add(rawBody[i] with { BakedColor = skinCol });
+
+            if (garments != null && garmentNames != null)
+            {
+                for (var g = 0; g < garmentNames.Length; g++)
+                {
+                    if (!garments.TryGetTemplate(false, garmentNames[g], out var tpl)) continue;
+                    var col = PickGarmentSlotColor(tpl.MeshName, shirtCol, pantsCol, bootsCol);
+                    var xform = tpl.Skin != null ? Transform3D.Identity : tpl.Transform;
+                    for (var s = 0; s < tpl.Mesh.GetSurfaceCount(); s++)
+                        parts.Add(new SurfacePart(tpl.Mesh, s, xform, tpl.Material, col, 0.008f));
+                }
+            }
+            return BuildMergedArrayMesh(parts, armMode, out bottomY, out _, out _);
+        }
+
+        private static Color PickGarmentSlotColor(string name, Color shirt, Color pants, Color boots)
+        {
+            if (string.IsNullOrEmpty(name)) return shirt;
+            if (name.StartsWith("G_Legs", StringComparison.OrdinalIgnoreCase)) return pants;
+            if (name.StartsWith("G_Feet", StringComparison.OrdinalIgnoreCase)) return boots;
+            if (name.StartsWith("G_Helmet", StringComparison.OrdinalIgnoreCase)) return boots.Lightened(0.10f);
+            if (name.StartsWith("G_Hands", StringComparison.OrdinalIgnoreCase)) return boots.Lightened(0.06f);
+            if (name.StartsWith("G_Cape", StringComparison.OrdinalIgnoreCase)) return new Color(0.24f, 0.27f, 0.22f);
+            return shirt;
         }
 
         public static ArrayMesh ExtractSurfaceRange(ArrayMesh source, int startSurface, int surfaceCount)
@@ -172,7 +213,7 @@ namespace Zombera.GodotSpike
             if (verts == null || verts.Length == 0) return;
 
             var normals = src[(int)Mesh.ArrayType.Normal].AsVector3Array();
-            TransformGeometry(verts, normals, part.Transform, armMode, ref min, ref max);
+            TransformGeometry(verts, normals, part.Transform, armMode, part.OutwardInflateM, ref min, ref max);
 
             var isTrans = false; var hasTex = false;
             var key = armMode != 0 ? "tier1_single" : BuildMaterialKey(part.Material, out isTrans, out hasTex);
@@ -184,7 +225,9 @@ namespace Zombera.GodotSpike
 
             var uvs = src.Count > (int)Mesh.ArrayType.TexUV ? src[(int)Mesh.ArrayType.TexUV].AsVector2Array() : null;
             var uv2s = src.Count > (int)Mesh.ArrayType.TexUV2 ? src[(int)Mesh.ArrayType.TexUV2].AsVector2Array() : null;
-            var cols = src.Count > (int)Mesh.ArrayType.Color ? src[(int)Mesh.ArrayType.Color].AsColorArray() : null;
+            var cols = part.BakedColor.HasValue
+                ? BuildSolidColorArray(verts.Length, part.BakedColor.Value)
+                : (src.Count > (int)Mesh.ArrayType.Color ? src[(int)Mesh.ArrayType.Color].AsColorArray() : null);
             var idx = src.Count > (int)Mesh.ArrayType.Index ? src[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
             AppendGeometryToBucket(b, verts, normals, uvs, uv2s, cols, idx);
         }
@@ -278,8 +321,15 @@ namespace Zombera.GodotSpike
         private static int Q(float v) => (int)MathF.Round(Math.Clamp(v, 0f, 1f) * 12f);
         private static void PadList<T>(List<T> list, int count, T val) { for (var i = list.Count; i < count; i++) list.Add(val); }
 
+        private static Color[] BuildSolidColorArray(int count, Color col)
+        {
+            var arr = new Color[count];
+            for (var i = 0; i < count; i++) arr[i] = col;
+            return arr;
+        }
+
         private static void TransformGeometry(
-            Vector3[] verts, Vector3[] normals, Transform3D xform, int armMode, ref Vector3 min, ref Vector3 max)
+            Vector3[] verts, Vector3[] normals, Transform3D xform, int armMode, float inflateM, ref Vector3 min, ref Vector3 max)
         {
             var isId = xform == Transform3D.Identity;
             var nBasis = isId ? Basis.Identity : xform.Basis.Inverse().Transposed();
@@ -288,7 +338,8 @@ namespace Zombera.GodotSpike
             {
                 var p = isId ? verts[v] : xform * verts[v];
                 var n = hasNorm ? (isId ? normals[v] : (nBasis * normals[v]).Normalized()) : Vector3.Up;
-                if (armMode != 0) PoseTPoseArmVertex(ref p, ref n, armMode);
+                if (inflateM > 0f && hasNorm) p += n * inflateM;
+                if (armMode != 0) PoseHumanoidVertex(ref p, ref n, armMode);
                 verts[v] = p;
                 if (hasNorm) normals[v] = n;
                 if (p.X < min.X) min.X = p.X; if (p.Y < min.Y) min.Y = p.Y; if (p.Z < min.Z) min.Z = p.Z;
@@ -296,26 +347,67 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private static void PoseTPoseArmVertex(ref Vector3 p, ref Vector3 n, int armMode)
+        private static void PoseHumanoidVertex(ref Vector3 p, ref Vector3 n, int armMode)
         {
+            // 1. Subtle torso hunch, yaw twist, and asymmetric foot stride for zombie variants (2, 3, 4).
+            if (armMode >= 2)
+            {
+                if (p.Y < 0.88f)
+                {
+                    var lw = Math.Clamp((0.88f - p.Y) / 0.72f, 0f, 1f);
+                    var dir = armMode == 3 ? -1f : 1f;
+                    var stride = (p.X >= 0f ? 0.13f : -0.11f) * dir * lw;
+                    p.Z += armMode == 4 ? stride * 0.75f : stride;
+                }
+                else if (p.Y > 0.96f)
+                {
+                    var tw = Math.Clamp((p.Y - 0.96f) / 0.74f, 0f, 1f);
+                    p.Z += (armMode == 4 ? 0.15f : 0.08f) * tw;
+                    if (armMode == 4) p.Y -= 0.06f * tw;
+                    if (armMode == 3) RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), 0.14f * tw);
+                }
+            }
+
+            // 2. Natural arm drop & forward reach (eliminating stiff T-pose / chicken-wing elbows).
             var absX = MathF.Abs(p.X);
-            if (absX < 0.24f || p.Y < 0.72f || p.Y > 1.62f) return;
+            if (absX < 0.21f || p.Y < 0.66f || p.Y > 1.62f) return;
             var side = p.X >= 0f ? 1f : -1f;
-            var w = Math.Clamp((absX - 0.24f) / 0.16f, 0f, 1f);
-            var pivot = new Vector3(side * 0.20f, 1.40f, 0f);
-            var rel = p - pivot;
-            if (armMode == 1)
+            var w = Math.Clamp((absX - 0.21f) / 0.17f, 0f, 1f);
+            var pivot = new Vector3(side * 0.18f, 1.40f, 0f);
+
+            var dropZ = armMode switch
             {
-                var a = -side * (0.42f * w); var c = MathF.Cos(a); var s = MathF.Sin(a);
-                p = pivot + new Vector3(rel.X * c - rel.Y * s, rel.X * s + rel.Y * c, rel.Z);
-                n = new Vector3(n.X * c - n.Y * s, n.X * s + n.Y * c, n.Z).Normalized();
-            }
-            else if (armMode == 2)
+                1 => -0.68f * side * w,
+                2 => -0.26f * side * w,
+                3 => (side > 0f ? 0.10f : 0.64f) * w,
+                4 => -0.54f * side * w,
+                _ => -0.45f * side * w
+            };
+            RotateAroundZ(ref p, ref n, pivot, dropZ);
+
+            if (armMode < 2) return;
+            var reachY = armMode switch
             {
-                var yaw = -side * (0.95f * w); var cy = MathF.Cos(yaw); var sy = MathF.Sin(yaw);
-                p = pivot + new Vector3(rel.X * cy + rel.Z * sy, rel.Y + 0.06f * w, -rel.X * sy + rel.Z * cy);
-                n = new Vector3(n.X * cy + n.Z * sy, n.Y, -n.X * sy + n.Z * cy).Normalized();
-            }
+                2 => -side * (1.26f * w),
+                3 => side > 0f ? -1.34f * w : 0.56f * w,
+                4 => -side * (0.92f * w),
+                _ => -side * (1.10f * w)
+            };
+            RotateAroundY(ref p, ref n, pivot, reachY);
+        }
+
+        private static void RotateAroundZ(ref Vector3 p, ref Vector3 n, Vector3 pivot, float angle)
+        {
+            var c = MathF.Cos(angle); var s = MathF.Sin(angle); var r = p - pivot;
+            p = pivot + new Vector3(r.X * c - r.Y * s, r.X * s + r.Y * c, r.Z);
+            n = new Vector3(n.X * c - n.Y * s, n.X * s + n.Y * c, n.Z).Normalized();
+        }
+
+        private static void RotateAroundY(ref Vector3 p, ref Vector3 n, Vector3 pivot, float angle)
+        {
+            var c = MathF.Cos(angle); var s = MathF.Sin(angle); var r = p - pivot;
+            p = pivot + new Vector3(r.X * c + r.Z * s, r.Y, -r.X * s + r.Z * c);
+            n = new Vector3(n.X * c + n.Z * s, n.Y, -n.X * s + n.Z * c).Normalized();
         }
 
         private static void RemapSkeletonTrackPaths(Animation anim, string targetSkeletonPath, Skeleton3D validSkeleton)
