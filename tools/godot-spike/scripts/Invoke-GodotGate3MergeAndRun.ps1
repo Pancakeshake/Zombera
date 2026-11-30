@@ -24,14 +24,24 @@ $factoryRoot = 'A:\Zombera\artifacts\godot-factory'
 $outDir = Join-Path $factoryRoot "integrated\$RoundTag"
 $integratedBranch = 'godot/integrated-gate3'
 
+function Invoke-Git([string[]]$GitArgs) {
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        return (& git @GitArgs 2>&1)
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
 function Resolve-Sha([string]$Ref) {
-    $out = & git -C $wt rev-parse --short $Ref 2>$null
+    $out = Invoke-Git @('-C', $wt, 'rev-parse', '--short', $Ref)
     if ($LASTEXITCODE -ne 0) { throw "Failed to resolve git ref '$Ref' in $wt" }
     return ([string]($out | Select-Object -First 1)).Trim()
 }
 
 # 1. Verify no uncommitted edits in tools/godot-spike/scripts/
-$dirtyScripts = @(& git -C $wt status --porcelain -- tools/godot-spike/scripts/ 2>$null | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+$dirtyScripts = @(Invoke-Git @('-C', $wt, 'status', '--porcelain', '--', 'tools/godot-spike/scripts/') | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 $claudeSha = Resolve-Sha $ClaudeRef
 $agySha = Resolve-Sha $AgyRef
 
@@ -73,7 +83,7 @@ if ($dirtyScripts.Count -gt 0) {
 
 function Resolve-WorldLocatorConflict([string]$WorktreeDir) {
     $rel = 'tools/godot-spike/scripts/ZomberaWorldLocator.cs'
-    & git -C $WorktreeDir checkout --theirs -- $rel
+    $null = Invoke-Git @('-C', $WorktreeDir, 'checkout', '--theirs', '--', $rel)
     if ($LASTEXITCODE -ne 0) { return $false }
     $full = Join-Path $WorktreeDir ($rel -replace '/', '\')
     $txt = [System.IO.File]::ReadAllText($full)
@@ -82,9 +92,9 @@ function Resolve-WorldLocatorConflict([string]$WorktreeDir) {
     $dual = '(Directory.Exists(Path.Combine(dir.FullName, "artifacts", "orch", "gamesim-assets")) && Directory.Exists(Path.Combine(dir.FullName, "artifacts", "offline-world")))'
     $txt = $txt.Replace($target, $dual)
     [System.IO.File]::WriteAllText($full, $txt, (New-Object System.Text.UTF8Encoding($false)))
-    & git -C $WorktreeDir add -- $rel
+    $null = Invoke-Git @('-C', $WorktreeDir, 'add', '--', $rel)
     if ($LASTEXITCODE -ne 0) { return $false }
-    & git -C $WorktreeDir commit --no-edit
+    $null = Invoke-Git @('-C', $WorktreeDir, 'commit', '--no-edit')
     return ($LASTEXITCODE -eq 0)
 }
 
@@ -117,29 +127,29 @@ if (-not [string]::IsNullOrWhiteSpace($RoundDir)) {
     if ($norm -like "*$oldBlock*") {
         $txt = $norm.Replace($oldBlock, $newBlock).Replace("`n", "`r`n")
         [System.IO.File]::WriteAllText($full, $txt, (New-Object System.Text.UTF8Encoding($false)))
-        & git -C $WorktreeDir add -- $rel
-        & git -C $WorktreeDir commit -m "chore(godot-qa): support -RoundDir in Run-CodexGodotCritic.ps1 for integrated gate" | Out-Null
+        $null = Invoke-Git @('-C', $WorktreeDir, 'add', '--', $rel)
+        $null = Invoke-Git @('-C', $WorktreeDir, 'commit', '-m', 'chore(godot-qa): support -RoundDir in Run-CodexGodotCritic.ps1 for integrated gate')
     }
 }
 
 Write-Host "[GATE3_MERGE] Plan: $integratedBranch = $AgyRef ($agySha) + $ClaudeRef ($claudeSha) -> $outDir"
 $switched = $false
 try {
-    & git -C $wt checkout -B $integratedBranch $AgyRef
+    $null = Invoke-Git @('-C', $wt, 'checkout', '-B', $integratedBranch, $AgyRef)
     if ($LASTEXITCODE -ne 0) { throw "git checkout -B $integratedBranch $AgyRef failed" }
     $switched = $true
 
-    & git -C $wt merge $ClaudeRef --no-edit
+    $mergeOut = Invoke-Git @('-C', $wt, 'merge', $ClaudeRef, '--no-edit')
     if ($LASTEXITCODE -ne 0) {
-        $conflicts = @(& git -C $wt diff --name-only --diff-filter=U 2>$null | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-        if ($conflicts.Count -eq 1 -and $conflicts[0].Trim() -eq 'tools/godot-spike/scripts/ZomberaWorldLocator.cs') {
+        $conflicts = @(Invoke-Git @('-C', $wt, 'diff', '--name-only', '--diff-filter=U') | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        if ($conflicts.Count -eq 1 -and ([string]$conflicts[0]).Trim() -eq 'tools/godot-spike/scripts/ZomberaWorldLocator.cs') {
             Write-Host "[GATE3_MERGE] Auto-resolving sole ZomberaWorldLocator.cs conflict (preserving both artifact paths)..."
             if (-not (Resolve-WorldLocatorConflict $wt)) {
-                & git -C $wt merge --abort 2>$null
+                $null = Invoke-Git @('-C', $wt, 'merge', '--abort')
                 throw "Failed to auto-resolve ZomberaWorldLocator.cs conflict; merge aborted."
             }
         } else {
-            & git -C $wt merge --abort 2>$null
+            $null = Invoke-Git @('-C', $wt, 'merge', '--abort')
             throw "Unexpected merge conflict(s): $($conflicts -join ', '); merge aborted."
         }
     }
@@ -151,7 +161,7 @@ try {
     if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Run-GodotMarathonCycle.ps1 failed with exit code $LASTEXITCODE" }
 } finally {
     if ($switched -and -not $KeepIntegratedBranch) {
-        & git -C $wt checkout $AgyRef 2>$null | Out-Null
+        $null = Invoke-Git @('-C', $wt, 'checkout', $AgyRef)
     }
 }
 
