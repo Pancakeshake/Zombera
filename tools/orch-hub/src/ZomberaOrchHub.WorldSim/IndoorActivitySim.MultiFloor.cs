@@ -171,7 +171,8 @@ namespace ZomberaOrchHub.WorldSim
                 var pKey = ((long)lo << 32) | (uint)hi;
                 if (!pairTargets.TryGetValue(pKey, out var shared))
                 {
-                    var picked = PickRealRoom(layout, st.HomeFloor, dto.RoomHint, lo, allowOtherFloor: true);
+                    var pairFloor = layout.Storeys > 1 ? (pairTargets.Count == 0 ? st.HomeFloor : pairTargets.Count % layout.Storeys) : 0;
+                    var picked = PickRealRoom(layout, pairFloor, dto.RoomHint, lo, allowOtherFloor: false);
                     shared = (picked.Level, picked);
                     pairTargets[pKey] = shared;
                 }
@@ -182,16 +183,17 @@ namespace ZomberaOrchHub.WorldSim
 
             // Periodically visit another floor (e.g., ground Lobby / upper rooms) so stair traffic stays naturally alive
             var desiredFloor = st.HomeFloor;
-            if (layout.Storeys > 1 && HashRoll(dto.PersonId, timeSlot + 19) < 28)
-            {
+            if (layout.Storeys > 1 && idx >= layout.Storeys && HashRoll(dto.PersonId, timeSlot + 19) < 28)
                 desiredFloor = (st.HomeFloor + 1 + (HashRoll(dto.PersonId, timeSlot + 31) % Math.Max(1, layout.Storeys - 1))) % layout.Storeys;
-            }
 
-            var room = PickRealRoom(layout, desiredFloor, dto.RoomHint, dto.PersonId, allowOtherFloor: true);
+            var crossFloor = idx >= layout.Storeys && (dto.Activity == "sleeping" || dto.Activity == "cooking");
+            var room = PickRealRoom(layout, desiredFloor, dto.RoomHint, dto.PersonId, allowOtherFloor: crossFloor);
             var ang = ((idx * 2.13f) + (Math.Abs(dto.PersonId) % 11) * 0.57f) % (MathF.PI * 2f);
             var rad = dto.Activity == "sleeping" ? 0f : MathF.Min(room.Width, room.Depth) * 0.22f;
-            var sx = Math.Clamp(room.CenterX + MathF.Cos(ang) * rad, room.MinX + 0.35f, room.MaxX - 0.35f);
-            var sz = Math.Clamp(room.CenterZ + MathF.Sin(ang) * rad, room.MinZ + 0.35f, room.MaxZ - 0.35f);
+            var (rMinX, rMaxX) = room.BestMaxX > room.BestMinX ? (room.BestMinX, room.BestMaxX) : (room.MinX, room.MaxX);
+            var (rMinZ, rMaxZ) = room.BestMaxZ > room.BestMinZ ? (room.BestMinZ, room.BestMaxZ) : (room.MinZ, room.MaxZ);
+            var sx = Math.Clamp(room.CenterX + MathF.Cos(ang) * rad, rMinX + 0.35f, MathF.Max(rMinX + 0.35f, rMaxX - 0.35f));
+            var sz = Math.Clamp(room.CenterZ + MathF.Sin(ang) * rad, rMinZ + 0.35f, MathF.Max(rMinZ + 0.35f, rMaxZ - 0.35f));
             return (room.Level, room, sx, sz, -MathF.Cos(ang), -MathF.Sin(ang));
         }
 
@@ -286,7 +288,7 @@ namespace ZomberaOrchHub.WorldSim
             st.DirZ = faceZ;
 
             // Start ~20% of multi-storey residents actively climbing/descending stairs so stairs are visibly alive!
-            if (layout.Storeys > 1 && ordinal % 5 == 1)
+            if (layout.Storeys > 1 && ordinal >= layout.Storeys && ordinal % 5 == 2)
             {
                 var otherFloor = targetFloor > 0 ? targetFloor - 1 : Math.Min(layout.Storeys - 1, targetFloor + 1);
                 if (otherFloor != targetFloor)

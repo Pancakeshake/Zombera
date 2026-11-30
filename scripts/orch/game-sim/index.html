@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Game Simulation · Grand Orchestrator</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/game-sim/game-sim.css">
+  <link rel="stylesheet" href="/game-sim/unity-hud.css">
+  <link rel="stylesheet" href="/game-sim/unity-hud-menus.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/world-viewer/app/vendor/build/three.module.js",
+      "three/addons/": "/world-viewer/app/vendor/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div class="gs-shell">
+    <header class="gs-topbar">
+      <div class="gs-group">
+        <span class="gs-kicker">Game Sim</span>
+        <select id="gs-seed" class="gs-sel" aria-label="World seed">
+          <option value="seed-1">Seed 1</option>
+          <option value="seed-2">Seed 2</option>
+          <option value="seed-3">Seed 3</option>
+        </select>
+        <select id="gs-site" class="gs-sel gs-site-sel" aria-label="Jump to city or town">
+          <option value="">Jump to site...</option>
+        </select>
+      </div>
+
+      <div class="gs-group">
+        <button type="button" class="gs-btn primary" id="gs-play">Play</button>
+        <button type="button" class="gs-btn" id="gs-step1" title="Advance exactly 1 fixed simulation tick (+0.05s)">+1 Tick</button>
+        <button type="button" class="gs-btn" id="gs-reset">Reset</button>
+        <button type="button" class="gs-btn" id="gs-reload-seed" title="Reload scene.json + terrain.bin from disk while keeping exact camera pose">Reload Seed</button>
+        <div class="gs-seg" id="gs-speeds" role="group" aria-label="Simulation speed">
+          <button type="button" class="gs-seg-btn" data-spd="0.5" aria-pressed="false">0.5x</button>
+          <button type="button" class="gs-seg-btn" data-spd="1" aria-pressed="true">1x</button>
+          <button type="button" class="gs-seg-btn" data-spd="5" aria-pressed="false">5x</button>
+          <button type="button" class="gs-seg-btn" data-spd="20" aria-pressed="false">20x</button>
+          <button type="button" class="gs-seg-btn" data-spd="60" aria-pressed="false">60x</button>
+        </div>
+        <span class="gs-pill ok" id="gs-clock-pill">Day 1 · 08:30 · T#0</span>
+        <span class="gs-hash" id="gs-hash-pill" title="Deterministic FNV-1a state hash for Unity G4/G5 parity">#--------</span>
+      </div>
+
+      <div class="gs-group">
+        <div class="gs-seg" id="gs-view-modes" role="group" aria-label="Viewport mode">
+          <button type="button" class="gs-seg-btn" data-view="3d" aria-pressed="true">3D World</button>
+          <button type="button" class="gs-seg-btn" data-view="split" aria-pressed="false">Split</button>
+          <button type="button" class="gs-seg-btn" data-view="2d" aria-pressed="false">2D Tactical</button>
+        </div>
+        <div class="gs-seg" id="gs-focus-modes" role="group" aria-label="Simulation focus mode">
+          <button type="button" class="gs-seg-btn" data-focus="camera" aria-pressed="true" title="Simulation ring follows camera target">Free Cam</button>
+          <button type="button" class="gs-seg-btn" data-focus="player" aria-pressed="false" title="Click ground or WASD to move virtual player; traffic yields to player">Player</button>
+          <button type="button" class="gs-seg-btn" data-focus="pin" aria-pressed="false" title="Pin focus ring here while flying high to verify LOD swaps">Pin</button>
+        </div>
+        <button type="button" class="gs-btn" id="gs-unity-cam" aria-pressed="false" title="Toggle exact Unity PlayerFollowCamera.cs (MMB/RMB orbit, Wheel zoom, Shift+Wheel tilt, WASD camera-relative)">Unity Cam</button>
+        <button type="button" class="gs-btn primary" id="gs-unity-hud" aria-pressed="false" title="Launch fullscreen Unity WorldHUD & Menus (F1-F8 tabs, B Build Strip, Esc Pause & Settings)">Unity HUD</button>
+        <button type="button" class="gs-btn" id="gs-open-full" title="Open Game Sim in full tab">Full Tab</button>
+        <a class="gs-btn" href="/combat-arena" target="_blank" title="Open 3D Combat Arena (Melee/Ranged Sim &amp; Clip Audit)">Combat Arena</a>
+        <button type="button" class="gs-btn danger" id="gs-close-full" title="Close full tab and return to Orch Game tab" hidden>Close &#10005;</button>
+      </div>
+    </header>
+
+    <div class="gs-workspace">
+      <aside class="gs-left">
+        <section class="gs-box">
+          <div class="gs-head"><span>Scenarios</span><span id="gs-settlement" class="gs-sub">Loading...</span></div>
+          <div class="gs-btn-grid">
+            <button type="button" class="gs-btn" data-scen="day1">Day 1 Calm</button>
+            <button type="button" class="gs-btn" data-scen="rush">08:00 Rush</button>
+            <button type="button" class="gs-btn" data-scen="night">02:00 Night</button>
+            <button type="button" class="gs-btn warn" data-scen="outbreak3">Outbreak D3</button>
+            <button type="button" class="gs-btn danger" data-scen="overrun">Overrun D7</button>
+            <button type="button" class="gs-btn" id="gs-fly-city">Fly City</button>
+          </div>
+        </section>
+
+        <section class="gs-box">
+          <div class="gs-head"><span>Camera</span></div>
+          <div class="gs-btn-grid">
+            <button type="button" class="gs-btn primary" id="gs-cam-street">Street</button>
+            <button type="button" class="gs-btn" id="gs-cam-block">City Block</button>
+            <button type="button" class="gs-btn" id="gs-cam-top">Top-Down</button>
+            <button type="button" class="gs-btn" id="gs-cam-player">To Player</button>
+          </div>
+          <p class="gs-help">Orbit: drag · Pan: right-drag · Fly: WASD/QE · Player mode: click ground or WASD to move virtual player</p>
+        </section>
+
+        <section class="gs-box">
+          <div class="gs-head"><span>Squad Orders</span><select id="gs-formation" class="gs-sel" aria-label="Squad formation">
+            <option value="Wedge">Wedge</option><option value="Line">Line</option><option value="DefensiveCircle">Circle</option><option value="SpearWall">SpearWall</option><option value="DefaultMovement">Grid</option>
+          </select></div>
+          <div class="gs-btn-grid">
+            <button type="button" class="gs-btn primary" data-sq="Follow">Follow</button>
+            <button type="button" class="gs-btn" data-sq="MoveTo">Move Here</button>
+            <button type="button" class="gs-btn" data-sq="Hold">Hold Pos</button>
+            <button type="button" class="gs-btn warn" data-sq="AttackMove">Attack-Move</button>
+          </div>
+        </section>
+
+        <section class="gs-box">
+          <div class="gs-head"><span>Layers &amp; Debug</span></div>
+          <div class="gs-layers">
+            <label><input type="checkbox" id="ly-terrain" checked> Terrain</label>
+            <label><input type="checkbox" id="ly-roads" checked> Roads 3D</label>
+            <label><input type="checkbox" id="ly-road-mesh" checked> Unity Mesh</label>
+            <label><input type="checkbox" id="ly-road-faults" checked> Road Faults</label>
+            <label><input type="checkbox" id="ly-buildings" checked> Buildings</label>
+            <label><input type="checkbox" id="ly-real-bldg" checked> Real Bldg</label>
+            <label><input type="checkbox" id="ly-trees" checked> Trees &amp; Flora</label>
+            <label><input type="checkbox" id="ly-street" checked> Street Props</label>
+            <label><input type="checkbox" id="ly-fences" checked> Fences &amp; Poles</label>
+            <label><input type="checkbox" id="ly-overlays" checked> Water &amp; Rail</label>
+            <label><input type="checkbox" id="ly-cars" checked> Cars</label>
+            <label><input type="checkbox" id="ly-peds" checked> Pedestrians</label>
+            <label><input type="checkbox" id="ly-zombies" checked> Zombies</label>
+            <label><input type="checkbox" id="ly-squad" checked> Squad</label>
+            <label><input type="checkbox" id="ly-interiors" checked> Auto Peek</label>
+            <label><input type="checkbox" id="ly-rings" checked> LOD Rings</label>
+            <label><input type="checkbox" id="ly-nav"> NavMesh ZNM2</label>
+            <label><input type="checkbox" id="ly-cones"> Vision Cones</label>
+          </div>
+        </section>
+
+        <section class="gs-box">
+          <div class="gs-head"><span>Multi-LOD Telemetry</span><span id="gs-fps" class="gs-pill ok">-- fps</span></div>
+          <dl class="gs-kv">
+            <div><dt>Sim Step</dt><dd id="st-step">-</dd></div>
+            <div><dt>Cars (Real/Prx)</dt><dd id="st-cars">-</dd></div>
+            <div><dt>Peds (UMA/Prx)</dt><dd id="st-peds">-</dd></div>
+            <div><dt>Zombies / Squad</dt><dd id="st-zombies">-</dd></div>
+            <div><dt>Turning Queue</dt><dd id="st-turns">-</dd></div>
+            <div><dt>Nav / Doors</dt><dd id="st-nav-doors">-</dd></div>
+            <div><dt>Pop T2/T1/T0</dt><dd id="st-pop">-</dd></div>
+            <div><dt>Cutaways / Data</dt><dd id="st-bldg">-</dd></div>
+            <div><dt>Honks / U-Turns</dt><dd id="st-traffic-ev">-</dd></div>
+            <div><dt>Anim Ctrls</dt><dd id="st-anims">-</dd></div>
+            <div><dt>Baseline Props</dt><dd id="st-dressing">-</dd></div>
+          </dl>
+        </section>
+      </aside>
+
+      <main class="gs-stage view-3d" id="gs-stage">
+        <div class="gs-pane-3d" id="gs-pane-3d">
+          <div id="gs-canvas-3d" class="gs-canvas-host"></div>
+          <div id="gs-status-bar" class="gs-status-bar">Loading world scene...</div>
+          <div id="gs-readout" class="gs-readout">Ready</div>
+        </div>
+        <div class="gs-pane-2d" id="gs-pane-2d">
+          <canvas id="gs-canvas-2d"></canvas>
+          <div class="gs-2d-legend">Click map to move focus / player · Purple=Player · Blue=Cars · Green=Peds · Red=Zombies</div>
+        </div>
+      </main>
+
+      <aside class="gs-right">
+        <div class="gs-seg gs-seg-6" id="gs-insp-tabs" role="tablist" aria-label="Inspector sections">
+          <button type="button" class="gs-seg-btn" data-it="playtest" aria-pressed="true">Playtest</button>
+          <button type="button" class="gs-seg-btn" data-it="systems" aria-pressed="false">Systems</button>
+          <button type="button" class="gs-seg-btn" data-it="roads" aria-pressed="false">Roads</button>
+          <button type="button" class="gs-seg-btn" data-it="entities" aria-pressed="false">Entities</button>
+          <button type="button" class="gs-seg-btn" data-it="tuning" aria-pressed="false">Tuning</button>
+          <button type="button" class="gs-seg-btn" data-it="parity" aria-pressed="false">G1-G6</button>
+        </div>
+        <div id="gs-tab-playtest" class="gs-tab-body"></div>
+        <div id="gs-tab-systems" class="gs-tab-body" hidden></div>
+        <div id="gs-tab-roads" class="gs-tab-body" hidden></div>
+        <div id="gs-tab-entities" class="gs-tab-body" hidden></div>
+        <div id="gs-tab-tuning" class="gs-tab-body" hidden></div>
+        <div id="gs-tab-parity" class="gs-tab-body" hidden></div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module" src="/game-sim/app.js"></script>
+</body>
+</html>

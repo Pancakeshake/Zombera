@@ -50,6 +50,25 @@ namespace ZomberaOrchHub.WorldSim
             return (a * (1f - tx) + b * tx) * (1f - tz) + (c * (1f - tx) + d * tx) * tz;
         }
 
+        // Exact Three.js world-loaders.js triangle mesh surface height (a-c-b / b-c-d) + bilinear max
+        // so road decks never get poked through by convex 10m terrain triangle diagonals!
+        public float SampleSurfaceMax(float x, float z)
+        {
+            if (_heights == null || _heights.Length == 0 || _w < 2 || _h < 2) return 0f;
+            var fx = Math.Clamp((x - _ox) / _cell - 0.5f, 0f, _w - 1.001f);
+            var fz = Math.Clamp((z - _oz) / _cell - 0.5f, 0f, _h - 1.001f);
+            var ix = (int)fx; var iz = (int)fz;
+            var tx = fx - ix; var tz = fz - iz;
+            var r0 = iz * _w; var r1 = (iz + 1) * _w;
+            var a = _heights[r0 + ix]; var b = _heights[r0 + ix + 1];
+            var c = _heights[r1 + ix]; var d = _heights[r1 + ix + 1];
+            var bi = (a * (1f - tx) + b * tx) * (1f - tz) + (c * (1f - tx) + d * tx) * tz;
+            var tri = (tx + tz <= 1f)
+                ? a + (b - a) * tx + (c - a) * tz
+                : d + (c - d) * (1f - tx) + (b - d) * (1f - tz);
+            return MathF.Max(bi, tri);
+        }
+
         public float SampleVec2(Vector2 xz) => Sample(xz.x, xz.y);
     }
 
@@ -98,6 +117,7 @@ namespace ZomberaOrchHub.WorldSim
             var result = new List<RoadPolyline>(256);
             if (Polylines == null || Polylines.Count == 0 || RoadGrid == null) return result;
             var seen = new HashSet<int>();
+            var rPad2 = (radius + 32f) * (radius + 32f);
             var minGx = (int)MathF.Floor((x - radius) / RoadCellSize);
             var maxGx = (int)MathF.Floor((x + radius) / RoadCellSize);
             var minGz = (int)MathF.Floor((z - radius) / RoadCellSize);
@@ -111,7 +131,15 @@ namespace ZomberaOrchHub.WorldSim
                     for (var k = 0; k < bucket.Count; k++)
                     {
                         var idx = bucket[k];
-                        if (seen.Add(idx)) result.Add(Polylines[idx]);
+                        if (!seen.Add(idx)) continue;
+                        var pts = Polylines[idx].pointsXZ;
+                        var hit = false;
+                        for (var p = 0; p < pts.Count; p++)
+                        {
+                            var dx = pts[p].x - x; var dz = pts[p].y - z;
+                            if (dx * dx + dz * dz <= rPad2) { hit = true; break; }
+                        }
+                        if (hit) result.Add(Polylines[idx]);
                     }
                 }
             }
@@ -129,10 +157,10 @@ namespace ZomberaOrchHub.WorldSim
 
             var seed = ReadInt(root, "seed", 1);
             var terrain = ReadTerrain(root, terrainBinPath);
-            var polylines = ReadRoadPolylines(root);
-            var roadGrid = IndexPolylines(polylines);
             var settlements = ReadSettlements(root);
             var buildings = ReadBuildings(root, out var houseRecords);
+            var polylines = RoadNetworkConditioner.Condition(ReadRoadPolylines(root), terrain, buildings);
+            var roadGrid = IndexPolylines(polylines);
 
             var cities = BuildCities(seed, settlements, houseRecords, buildings, out var totalHouseholds, out var totalResidents);
 
@@ -147,6 +175,12 @@ namespace ZomberaOrchHub.WorldSim
                 TotalHouseholds = totalHouseholds,
                 TotalResidents = totalResidents
             };
+        }
+
+        public static List<RoadPolyline> LoadConditionedRoads(JsonElement root, WorldTerrainSampler terrain)
+        {
+            var buildings = ReadBuildings(root, out _);
+            return RoadNetworkConditioner.Condition(ReadRoadPolylines(root), terrain, buildings);
         }
 
         private static Dictionary<long, List<int>> IndexPolylines(List<RoadPolyline> polylines)
@@ -199,6 +233,7 @@ namespace ZomberaOrchHub.WorldSim
             var raw = File.ReadAllBytes(terrainBinPath);
             var heights = new float[w * h];
             Buffer.BlockCopy(raw, 0, heights, 0, Math.Min(raw.Length, heights.Length * 4));
+            TerrainRoadLotGrader.GradeFromSceneJson(root, heights, w, h, cell, ox, oz);
             return new WorldTerrainSampler(heights, w, h, cell, ox, oz);
         }
 

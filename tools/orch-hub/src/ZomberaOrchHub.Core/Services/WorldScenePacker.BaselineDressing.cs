@@ -5,6 +5,8 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
+using Zombera.World.Roads;
+using ZomberaOrchHub.WorldSim;
 
 namespace ZomberaOrchHub.Services;
 
@@ -26,6 +28,8 @@ public sealed partial class WorldScenePacker
         public ConcurrentDictionary<string, (List<DressItem> Items, List<DressPoly> Polys)> TileCache { get; } = new(StringComparer.OrdinalIgnoreCase);
         public int GlobalItemCount { get; set; }
         public int GlobalPolyCount { get; set; }
+        public Dictionary<(int, int), List<(float X, float Z)>> PowerPoleGrid { get; set; } = new();
+        public List<(float X, float Z)> ParkBenchAnchors { get; } = new();
         public DressingSeedIndex(string dir) { PlacementsDir = dir; }
     }
 
@@ -63,7 +67,8 @@ public sealed partial class WorldScenePacker
         }
     }
 
-    public (int Code, object Body) GetBaselineDressing(string seedId, float cx, float cz, float radius)
+    public (int Code, object Body) GetBaselineDressing(
+        string seedId, float cx, float cz, float radius, LoadedWorldSimScene? conditionedScene = null)
     {
         if (!IsValidSeedId(seedId)) return (400, new { ok = false, error = "invalid seed id" });
         var idx = GetOrBuildDressingIndex(seedId);
@@ -72,6 +77,9 @@ public sealed partial class WorldScenePacker
 
         float r = Math.Clamp(radius <= 0 ? 420f : radius, 60f, 900f);
         float r2 = r * r;
+        var powerRoadGrid = BuildLocalRoadFilterGrid(conditionedScene, cx, cz, r + 40f);
+        var bldgFilterGrid = BuildLocalBuildingFilterGrid(conditionedScene, cx, cz, r + 48f);
+        var bldgObbGrid = BuildLocalBuildingObbGrid(conditionedScene, powerRoadGrid, cx, cz, r + 48f);
         int minGx = (int)MathF.Floor((cx - r) / DressingCellM);
         int maxGx = (int)MathF.Floor((cx + r) / DressingCellM);
         int minGz = (int)MathF.Floor((cz - r) / DressingCellM);
@@ -83,14 +91,18 @@ public sealed partial class WorldScenePacker
         const int maxItems = 7500;
         const int maxPolys = 2000;
 
+        ReserveLayer? reserveLayer = conditionedScene != null
+            ? AppendReserveDressing(seedId, conditionedScene, idx, cx, cz, r, r2, outItems, outPolys, seenPolys, maxItems, maxPolys)
+            : null;
+
         for (int gx = minGx; gx <= maxGx && outItems.Count < maxItems; gx++)
         {
             for (int gz = minGz; gz <= maxGz && outItems.Count < maxItems; gz++)
             {
                 if (idx.GlobalItems.TryGetValue((gx, gz), out var list))
-                    AppendItemsInRadius(list, cx, cz, r2, outItems, maxItems);
+                    AppendItemsInRadius(list, cx, cz, r2, outItems, maxItems, powerRoadGrid, bldgFilterGrid, reserveLayer, bldgObbGrid);
                 if (outPolys.Count < maxPolys && idx.GlobalPolys.TryGetValue((gx, gz), out var plist))
-                    AppendPolysInBox(plist, cx - r, cx + r, cz - r, cz + r, seenPolys, outPolys, maxPolys);
+                    AppendPolysInBox(plist, cx - r, cx + r, cz - r, cz + r, seenPolys, outPolys, maxPolys, powerRoadGrid);
             }
         }
 
@@ -99,8 +111,13 @@ public sealed partial class WorldScenePacker
         int minTz = Math.Max(0, (int)MathF.Floor((cz - r) / TileSpanM));
         int maxTz = Math.Min(15, (int)MathF.Floor((cz + r) / TileSpanM));
 
-        string[] tiledPrefixes = ["placements-city-garden", "placements-wilderness-nature", "placements-street-grid"];
-        string[] tiledCats = ["trees", "trees", "streetEdge"];
+        // When conditioned road mesh (ZRM1) is active, integrated curbs/sidewalks replace pre-baked street-grid slabs.
+        string[] tiledPrefixes = conditionedScene != null
+            ? ["placements-city-garden", "placements-wilderness-nature"]
+            : ["placements-city-garden", "placements-wilderness-nature", "placements-street-grid"];
+        string[] tiledCats = conditionedScene != null
+            ? ["trees", "trees"]
+            : ["trees", "trees", "streetEdge"];
 
         for (int tx = minTx; tx <= maxTx; tx++)
         {
@@ -111,9 +128,9 @@ public sealed partial class WorldScenePacker
                     var fn = $"{tiledPrefixes[p]}-{tx}_{tz}.json";
                     var tile = GetOrLoadTile(idx, fn, tiledCats[p]);
                     if (outItems.Count < maxItems && tile.Items.Count > 0)
-                        AppendItemsInRadius(tile.Items, cx, cz, r2, outItems, maxItems);
+                        AppendItemsInRadius(tile.Items, cx, cz, r2, outItems, maxItems, powerRoadGrid, bldgFilterGrid, reserveLayer, bldgObbGrid);
                     if (outPolys.Count < maxPolys && tile.Polys.Count > 0)
-                        AppendPolysInBox(tile.Polys, cx - r, cx + r, cz - r, cz + r, seenPolys, outPolys, maxPolys);
+                        AppendPolysInBox(tile.Polys, cx - r, cx + r, cz - r, cz + r, seenPolys, outPolys, maxPolys, powerRoadGrid);
                 }
             }
         }
@@ -166,8 +183,13 @@ public sealed partial class WorldScenePacker
             var fp = Path.Combine(pDir, file);
             if (!File.Exists(fp)) continue;
             var (items, polys) = ParsePlacementFile(fp, cat);
+            if (string.Equals(cat, "power", StringComparison.Ordinal))
+                (items, polys, idx.PowerPoleGrid) = DeduplicatePowerPolesAndRemapWires(items, polys);
+            bool isParksFile = string.Equals(file, "placements-parks.json", StringComparison.OrdinalIgnoreCase);
             foreach (var it in items)
             {
+                if (isParksFile && it.Prefab.Contains("Bench", StringComparison.OrdinalIgnoreCase))
+                    idx.ParkBenchAnchors.Add((it.X, it.Z));
                 var key = ((int)MathF.Floor(it.X / DressingCellM), (int)MathF.Floor(it.Z / DressingCellM));
                 if (!idx.GlobalItems.TryGetValue(key, out var cell)) idx.GlobalItems[key] = cell = new List<DressItem>(16);
                 cell.Add(it);
@@ -263,33 +285,210 @@ public sealed partial class WorldScenePacker
         return float.IsFinite(f) && f > 0.01f ? f : 1f;
     }
 
-    private static void AppendItemsInRadius(List<DressItem> list, float cx, float cz, float r2, List<object> dst, int cap)
+    private static void AppendItemsInRadius(
+        List<DressItem> list, float cx, float cz, float r2, List<object> dst, int cap,
+        Dictionary<(int, int), List<(float Ax, float Az, float Bx, float Bz, float Hw)>>? powerRoadGrid = null,
+        Dictionary<(int, int), List<(float X, float Z, float Rad)>>? bldgFilterGrid = null,
+        ReserveLayer? reserveLayer = null,
+        Dictionary<(int, int), List<BuildingObbGuard>>? bldgObbGrid = null)
     {
         for (int i = 0; i < list.Count && dst.Count < cap; i++)
         {
             var it = list[i];
             float dx = it.X - cx, dz = it.Z - cz;
             if (dx * dx + dz * dz > r2) continue;
-            dst.Add(new
-            {
-                c = it.Cat, p = it.Prefab,
-                x = MathF.Round(it.X, 2), y = MathF.Round(it.Y, 2), z = MathF.Round(it.Z, 2),
-                yaw = MathF.Round(it.Yaw, 1),
-                sx = MathF.Round(it.Sx, 2), sy = MathF.Round(it.Sy, 2), sz = MathF.Round(it.Sz, 2)
-            });
+            if (powerRoadGrid != null && !IsItemSupportedByConditionedWorld(it, powerRoadGrid, bldgFilterGrid, bldgObbGrid)) continue;
+            if (reserveLayer != null && IsBaselineItemBlockedByReserve(it, reserveLayer)) continue;
+            dst.Add(new { c = it.Cat, p = it.Prefab, x = MathF.Round(it.X, 2), y = MathF.Round(it.Y, 2), z = MathF.Round(it.Z, 2), yaw = MathF.Round(it.Yaw, 1), sx = MathF.Round(it.Sx, 2), sy = MathF.Round(it.Sy, 2), sz = MathF.Round(it.Sz, 2) });
         }
+    }
+
+    private static bool IsItemSupportedByConditionedWorld(
+        DressItem it,
+        Dictionary<(int, int), List<(float Ax, float Az, float Bx, float Bz, float Hw)>> roadGrid,
+        Dictionary<(int, int), List<(float X, float Z, float Rad)>>? bldgGrid,
+        Dictionary<(int, int), List<BuildingObbGuard>>? bldgObbGrid = null)
+    {
+        if (string.Equals(it.Cat, "streetEdge", StringComparison.Ordinal)) return false;
+        if (string.Equals(it.Cat, "power", StringComparison.Ordinal))
+            return IsNearConditionedRoad(it.X, it.Z, 19.0f, roadGrid);
+        if (string.Equals(it.Cat, "parked", StringComparison.Ordinal))
+            return IsParkedCarSupportedByConditionedWorld(it.X, it.Z, roadGrid, bldgGrid)
+                && IsParkedCarClearOfBuildingsStairsAndSidewalks(it, roadGrid, bldgObbGrid);
+        if (string.Equals(it.Cat, "street", StringComparison.Ordinal))
+            return IsStreetPropSupportedByConditionedRoad(it, roadGrid);
+        return true;
+    }
+
+    private static bool IsStreetPropSupportedByConditionedRoad(
+        DressItem it,
+        Dictionary<(int, int), List<(float Ax, float Az, float Bx, float Bz, float Hw)>> roadGrid)
+    {
+        var p = it.Prefab;
+        if (p.Contains("Footpath", StringComparison.OrdinalIgnoreCase)
+            || p.Contains("Kerb", StringComparison.OrdinalIgnoreCase)
+            || p.Contains("DrivewayApron", StringComparison.OrdinalIgnoreCase))
+            return false;
+        bool roadsideOnly = p.Contains("StreetLamp", StringComparison.OrdinalIgnoreCase)
+            || p.Contains("Street_Sign", StringComparison.OrdinalIgnoreCase)
+            || p.Contains("Traffic_Signal", StringComparison.OrdinalIgnoreCase)
+            || p.Contains("Fire_Hydrant", StringComparison.OrdinalIgnoreCase);
+        return !roadsideOnly || IsNearConditionedRoad(it.X, it.Z, 16.0f, roadGrid);
+    }
+
+    private static bool IsParkedCarSupportedByConditionedWorld(
+        float x, float z,
+        Dictionary<(int, int), List<(float Ax, float Az, float Bx, float Bz, float Hw)>> roadGrid,
+        Dictionary<(int, int), List<(float X, float Z, float Rad)>>? bldgGrid) =>
+        IsNearConditionedRoad(x, z, 14.0f, roadGrid) || IsNearConditionedBuilding(x, z, 36.0f, bldgGrid);
+
+    private static Dictionary<(int, int), List<(float X, float Z, float Rad)>>? BuildLocalBuildingFilterGrid(
+        LoadedWorldSimScene? scene, float cx, float cz, float radius)
+    {
+        var bldgs = scene?.Buildings;
+        if (bldgs == null || bldgs.Count == 0) return null;
+        const float cell = 40f;
+        float r2 = radius * radius;
+        var grid = new Dictionary<(int, int), List<(float, float, float)>>(64);
+        for (int i = 0; i < bldgs.Count; i++)
+        {
+            var b = bldgs[i];
+            float dx = b.X - cx, dz = b.Z - cz;
+            if (dx * dx + dz * dz > r2) continue;
+            var key = ((int)MathF.Floor(b.X / cell), (int)MathF.Floor(b.Z / cell));
+            if (!grid.TryGetValue(key, out var bucket)) grid[key] = bucket = new List<(float, float, float)>(8);
+            bucket.Add((b.X, b.Z, 0.5f * MathF.Max(b.Width, b.Depth)));
+        }
+        return grid.Count > 0 ? grid : null;
+    }
+
+    private static bool IsNearConditionedBuilding(
+        float x, float z, float maxClearM,
+        Dictionary<(int, int), List<(float X, float Z, float Rad)>>? grid)
+    {
+        if (grid == null || grid.Count == 0) return false;
+        const float cell = 40f;
+        int gx = (int)MathF.Floor(x / cell), gz = (int)MathF.Floor(z / cell);
+        for (int ox = -1; ox <= 1; ox++)
+        for (int oz = -1; oz <= 1; oz++)
+            if (CellHasBuildingWithin(x, z, gx + ox, gz + oz, maxClearM, grid)) return true;
+        return false;
+    }
+
+    private static bool CellHasBuildingWithin(
+        float x, float z, int cx, int cz, float maxClearM,
+        Dictionary<(int, int), List<(float X, float Z, float Rad)>> grid)
+    {
+        if (!grid.TryGetValue((cx, cz), out var bucket)) return false;
+        for (int k = 0; k < bucket.Count; k++)
+        {
+            var b = bucket[k];
+            float lim = maxClearM + b.Rad;
+            float dx = x - b.X, dz = z - b.Z;
+            if (dx * dx + dz * dz <= lim * lim) return true;
+        }
+        return false;
     }
 
     private static void AppendPolysInBox(
         List<DressPoly> list, float minX, float maxX, float minZ, float maxZ,
-        HashSet<DressPoly> seen, List<object> dst, int cap)
+        HashSet<DressPoly> seen, List<object> dst, int cap,
+        Dictionary<(int, int), List<(float Ax, float Az, float Bx, float Bz, float Hw)>>? powerRoadGrid = null)
     {
         for (int i = 0; i < list.Count && dst.Count < cap; i++)
         {
             var pl = list[i];
             if (pl.MaxX < minX || pl.MinX > maxX || pl.MaxZ < minZ || pl.MinZ > maxZ) continue;
             if (!seen.Add(pl)) continue;
+            if (powerRoadGrid != null && string.Equals(pl.Cat, "streetEdge", StringComparison.Ordinal))
+                continue;
+            if (powerRoadGrid != null && string.Equals(pl.Cat, "power", StringComparison.Ordinal)
+                && !IsPowerPolyNearConditionedRoad(pl.Pts, powerRoadGrid))
+                continue;
             dst.Add(new { c = pl.Cat, p = pl.Prefab, piece = pl.Piece, pts = pl.Pts });
         }
+    }
+
+    private static Dictionary<(int, int), List<(float Ax, float Az, float Bx, float Bz, float Hw)>>? BuildLocalRoadFilterGrid(
+        LoadedWorldSimScene? scene, float cx, float cz, float radius)
+    {
+        if (scene == null) return null;
+        var roads = scene.QueryPolylinesNear(cx, cz, radius);
+        if (roads.Count == 0) return null;
+        var grid = new Dictionary<(int, int), List<(float, float, float, float, float)>>(roads.Count * 4);
+        for (var r = 0; r < roads.Count; r++)
+            IndexRoadIntoFilterGrid(roads[r], grid);
+        return grid;
+    }
+
+    private static void IndexRoadIntoFilterGrid(
+        RoadPolyline rd, Dictionary<(int, int), List<(float, float, float, float, float)>> grid)
+    {
+        var pts = rd.pointsXZ;
+        if (pts == null || pts.Count < 2) return;
+        var hw = MathF.Max(2.4f, rd.widthMeters * 0.5f);
+        for (var i = 1; i < pts.Count; i++)
+            InsertSegIntoFilterGrid(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y, hw, grid);
+    }
+
+    private static void InsertSegIntoFilterGrid(
+        float ax, float az, float bx, float bz, float hw,
+        Dictionary<(int, int), List<(float, float, float, float, float)>> grid)
+    {
+        const float cell = 28f;
+        int x0 = (int)MathF.Floor(MathF.Min(ax, bx) / cell), x1 = (int)MathF.Floor(MathF.Max(ax, bx) / cell);
+        int z0 = (int)MathF.Floor(MathF.Min(az, bz) / cell), z1 = (int)MathF.Floor(MathF.Max(az, bz) / cell);
+        for (int gx = x0; gx <= x1; gx++)
+        for (int gz = z0; gz <= z1; gz++)
+        {
+            if (!grid.TryGetValue((gx, gz), out var bucket)) grid[(gx, gz)] = bucket = new List<(float, float, float, float, float)>(8);
+            bucket.Add((ax, az, bx, bz, hw));
+        }
+    }
+
+    private static bool IsPowerPolyNearConditionedRoad(
+        float[] pts, Dictionary<(int, int), List<(float Ax, float Az, float Bx, float Bz, float Hw)>> grid)
+    {
+        int n = pts.Length / 3;
+        if (n < 2) return false;
+        for (int i = 0; i < n; i++)
+            if (!IsNearConditionedRoad(pts[i * 3], pts[i * 3 + 2], 19.0f, grid)) return false;
+        for (int i = 1; i < n; i++)
+        {
+            float mx = 0.5f * (pts[(i - 1) * 3] + pts[i * 3]);
+            float mz = 0.5f * (pts[(i - 1) * 3 + 2] + pts[i * 3 + 2]);
+            if (!IsNearConditionedRoad(mx, mz, 24.0f, grid)) return false;
+        }
+        return true;
+    }
+
+    private static bool IsNearConditionedRoad(
+        float x, float z, float maxClearM,
+        Dictionary<(int, int), List<(float Ax, float Az, float Bx, float Bz, float Hw)>> grid)
+    {
+        const float cell = 28f;
+        int gx = (int)MathF.Floor(x / cell), gz = (int)MathF.Floor(z / cell);
+        for (int ox = -1; ox <= 1; ox++)
+        for (int oz = -1; oz <= 1; oz++)
+            if (CellHasRoadWithin(x, z, gx + ox, gz + oz, maxClearM, grid)) return true;
+        return false;
+    }
+
+    private static bool CellHasRoadWithin(
+        float x, float z, int cx, int cz, float maxClearM,
+        Dictionary<(int, int), List<(float Ax, float Az, float Bx, float Bz, float Hw)>> grid)
+    {
+        if (!grid.TryGetValue((cx, cz), out var bucket)) return false;
+        for (int k = 0; k < bucket.Count; k++)
+        {
+            var seg = bucket[k];
+            float abx = seg.Bx - seg.Ax, abz = seg.Bz - seg.Az;
+            float l2 = abx * abx + abz * abz;
+            float t = l2 > 1e-5f ? Math.Clamp(((x - seg.Ax) * abx + (z - seg.Az) * abz) / l2, 0f, 1f) : 0f;
+            float dx = x - (seg.Ax + abx * t), dz = z - (seg.Az + abz * t);
+            float lim = maxClearM + seg.Hw;
+            if (dx * dx + dz * dz <= lim * lim) return true;
+        }
+        return false;
     }
 }

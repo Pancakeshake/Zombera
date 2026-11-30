@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using Zombera.World.Roads;
 
 namespace ZomberaOrchHub.Services;
 
@@ -19,8 +20,8 @@ public sealed partial class WorldScenePacker
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(4, 4), (uint)sw);
         BinaryPrimitives.WriteUInt32LittleEndian(buf.AsSpan(8, 4), (uint)sh);
         BinaryPrimitives.WriteSingleLittleEndian(buf.AsSpan(12, 4), cell * step);
-        BinaryPrimitives.WriteSingleLittleEndian(buf.AsSpan(16, 4), ox);
-        BinaryPrimitives.WriteSingleLittleEndian(buf.AsSpan(20, 4), oz);
+        BinaryPrimitives.WriteSingleLittleEndian(buf.AsSpan(16, 4), ox - 0.5f * cell * (step - 1));
+        BinaryPrimitives.WriteSingleLittleEndian(buf.AsSpan(20, 4), oz - 0.5f * cell * (step - 1));
         BinaryPrimitives.WriteSingleLittleEndian(buf.AsSpan(24, 4), minY);
         BinaryPrimitives.WriteSingleLittleEndian(buf.AsSpan(28, 4), maxY);
         BinaryPrimitives.WriteSingleLittleEndian(buf.AsSpan(32, 4), seaLevel);
@@ -64,20 +65,19 @@ public sealed partial class WorldScenePacker
         return (all, major, local);
     }
 
-    private static byte[] BuildRoadRibbonsBin(JsonElement root)
+    private static byte[] BuildRoadRibbonsBin(
+        List<RoadPolyline> roads, float[]? heights, int w, int h, float cell, float ox, float oz)
     {
         var segs = new List<float>(262144);
-        if (root.TryGetProperty("roads", out var roads) && roads.ValueKind == JsonValueKind.Array)
+        for (int r = 0; r < roads.Count; r++)
         {
-            foreach (var rd in roads.EnumerateArray())
-            {
-                if (!rd.TryGetProperty("points", out var pts) || pts.ValueKind != JsonValueKind.Array) continue;
-                int cls = ClassifyRoad(WorldSeedParser.GetStr(rd, "roadClass"));
-                float w = (float)WorldSeedParser.GetDouble(rd, "widthMeters");
-                if (w <= 0.5f) w = cls switch { 0 => 12f, 1 => 9.5f, 2 => 7.5f, _ => 5.5f };
-                float minSq = cls switch { 0 => 4f, 1 => 6f, 2 => 9f, _ => 12f };
-                AppendRoadRibbonPoints(pts, segs, w, cls, minSq);
-            }
+            var rd = roads[r];
+            var pts = rd.pointsXZ;
+            if (pts == null || pts.Count < 2) continue;
+            int cls = ClassifyConditionedRoad(rd);
+            float width = rd.widthMeters > 0.5f ? rd.widthMeters : cls switch { 0 => 12f, 1 => 9.5f, 2 => 7.5f, _ => 5.5f };
+            float minSq = cls switch { 0 => 4f, 1 => 6f, 2 => 9f, _ => 12f };
+            AppendConditionedRoadRibbonPoints(rd, segs, width, cls, minSq, heights, w, h, cell, ox, oz);
         }
 
         int segCount = segs.Count / 8;
@@ -93,18 +93,28 @@ public sealed partial class WorldScenePacker
         return buf;
     }
 
-    private static void AppendRoadRibbonPoints(JsonElement pts, List<float> list, float width, int cls, float minDistSq)
+    private static int ClassifyConditionedRoad(RoadPolyline rd) => rd.roadClass switch
     {
-        int len = pts.GetArrayLength();
+        RoadClass.Highway => 0,
+        RoadClass.Arterial => rd.widthMeters <= 8.2f ? 2 : 1,
+        _ => 3
+    };
+
+    private static void AppendConditionedRoadRibbonPoints(
+        RoadPolyline rd, List<float> list, float width, int cls, float minDistSq,
+        float[]? heights, int w, int h, float cell, float ox, float oz)
+    {
+        var pts = rd.pointsXZ;
+        int len = pts.Count;
         if (len < 2) return;
         float lx = 0, ly = 0, lz = 0;
-        bool hasLast = false;
         for (int i = 0; i < len; i++)
         {
-            var p = pts[i];
-            if (p.ValueKind != JsonValueKind.Array || p.GetArrayLength() < 3) continue;
-            float x = p[0].GetSingle(), y = p[1].GetSingle(), z = p[2].GetSingle();
-            if (!hasLast) { lx = x; ly = y; lz = z; hasLast = true; continue; }
+            float x = pts[i].x, z = pts[i].y;
+            float y = heights != null
+                ? ZomberaOrchHub.WorldSim.TerrainRoadLotGrader.Sample(heights, w, h, cell, ox, oz, x, z)
+                : (rd.profileY != null && i < rd.profileY.Count ? rd.profileY[i] : 0f);
+            if (i == 0) { lx = x; ly = y; lz = z; continue; }
             float dx = x - lx, dz = z - lz;
             if (i != len - 1 && (dx * dx + dz * dz) < minDistSq) continue;
             list.Add(lx); list.Add(ly + 0.14f); list.Add(lz);
@@ -163,7 +173,8 @@ public sealed partial class WorldScenePacker
         _ => 3
     };
 
-    private static byte[] BuildBuildingsBin(JsonElement root, out double[]? focusCenter)
+    private static byte[] BuildBuildingsBin(
+        JsonElement root, float[]? heights, int w, int hGrid, float cell, float ox, float oz, out double[]? focusCenter)
     {
         focusCenter = null;
         if (!root.TryGetProperty("buildings", out var bldgs) || bldgs.ValueKind != JsonValueKind.Array)
@@ -182,15 +193,28 @@ public sealed partial class WorldScenePacker
             float rx = r[0].GetSingle(), rz = r[1].GetSingle(), rw = r[2].GetSingle(), rd = r[3].GetSingle();
             if (rw <= 0.1f || rd <= 0.1f) continue;
             float cx = rx + rw * 0.5f, cz = rz + rd * 0.5f;
-            float y = (float)WorldSeedParser.GetDouble(b, "y");
             float h = (float)Math.Max(2.5, WorldSeedParser.GetDouble(b, "heightMeters"));
             double rawYaw = WorldSeedParser.GetDouble(b, "yaw");
             float yawRad = (float)(Math.Abs(rawYaw) > Math.PI * 2.0 + 0.05 ? rawYaw * Math.PI / 180.0 : rawYaw);
             float dist = WorldSeedParser.GetInt(b, "district");
             float useId = ClassifyBuildingUse(WorldSeedParser.GetStr(b, "use"));
+            float y = (float)WorldSeedParser.GetDouble(b, "y");
             float plinth = (float)Math.Max(0.0, Math.Max(
                 WorldSeedParser.GetDouble(b, "plinthMeters"),
                 WorldSeedParser.GetDouble(b, "footDropMeters")));
+            if (heights != null)
+            {
+                float cy = ZomberaOrchHub.WorldSim.TerrainRoadLotGrader.Sample(heights, w, hGrid, cell, ox, oz, cx, cz);
+                float hw = rw * 0.45f, hd = rd * 0.45f;
+                float y0 = ZomberaOrchHub.WorldSim.TerrainRoadLotGrader.Sample(heights, w, hGrid, cell, ox, oz, cx - hw, cz - hd);
+                float y1 = ZomberaOrchHub.WorldSim.TerrainRoadLotGrader.Sample(heights, w, hGrid, cell, ox, oz, cx + hw, cz - hd);
+                float y2 = ZomberaOrchHub.WorldSim.TerrainRoadLotGrader.Sample(heights, w, hGrid, cell, ox, oz, cx - hw, cz + hd);
+                float y3 = ZomberaOrchHub.WorldSim.TerrainRoadLotGrader.Sample(heights, w, hGrid, cell, ox, oz, cx + hw, cz + hd);
+                float maxY = MathF.Max(cy, MathF.Max(MathF.Max(y0, y1), MathF.Max(y2, y3)));
+                float minY = MathF.Min(cy, MathF.Min(MathF.Min(y0, y1), MathF.Min(y2, y3)));
+                y = maxY;
+                plinth = MathF.Max(0.45f, maxY - minY + 0.4f);
+            }
 
             WriteF(buf, off, cx); WriteF(buf, off + 4, y); WriteF(buf, off + 8, cz);
             WriteF(buf, off + 12, rw); WriteF(buf, off + 16, rd); WriteF(buf, off + 20, h);
@@ -232,7 +256,7 @@ public sealed partial class WorldScenePacker
             _ => 21
         };
 
-    private static byte[] BuildLotsBin(JsonElement root)
+    private static byte[] BuildLotsBin(JsonElement root, float[]? heights, int w, int hGrid, float cell, float ox, float oz)
     {
         if (!root.TryGetProperty("lots", out var lots) || lots.ValueKind != JsonValueKind.Array)
             return CreateEmptyPacked("ZWL1", 5);
@@ -248,8 +272,11 @@ public sealed partial class WorldScenePacker
             if (!l.TryGetProperty("rect", out var r) || r.ValueKind != JsonValueKind.Array || r.GetArrayLength() < 4) continue;
             float rx = r[0].GetSingle(), rz = r[1].GetSingle(), rw = r[2].GetSingle(), rd = r[3].GetSingle();
             if (rw <= 0.1f || rd <= 0.1f) continue;
-            float y = (float)WorldSeedParser.GetDouble(l, "y");
-            WriteF(buf, off, rx + rw * 0.5f); WriteF(buf, off + 4, y); WriteF(buf, off + 8, rz + rd * 0.5f);
+            float cx = rx + rw * 0.5f, cz = rz + rd * 0.5f;
+            float y = heights != null
+                ? ZomberaOrchHub.WorldSim.TerrainRoadLotGrader.Sample(heights, w, hGrid, cell, ox, oz, cx, cz)
+                : (float)WorldSeedParser.GetDouble(l, "y");
+            WriteF(buf, off, cx); WriteF(buf, off + 4, y); WriteF(buf, off + 8, cz);
             WriteF(buf, off + 12, rw); WriteF(buf, off + 16, rd);
             off += 20;
             written++;

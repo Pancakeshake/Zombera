@@ -1,0 +1,132 @@
+{
+  "schema": "orch.control.simulations/1",
+  "version": 1,
+  "simulations": [
+    {
+      "id": "city-layout",
+      "title": "City Layout (Stages 20/21/32/33)",
+      "category": "World & City",
+      "kind": "ps1",
+      "entry": "tools\\offline-world\\city-layout\\Run-CityLayout.ps1",
+      "args": ["-SkipBuild"],
+      "ownerHints": ["tools/offline-world/city-layout/README.md", "docs/world-builder-pipeline.md"]
+    },
+    {
+      "id": "building-lab",
+      "title": "Building Core Tests",
+      "category": "World & City",
+      "kind": "dotnet-test",
+      "entry": "tools\\offline-world\\building-lab\\tests\\BuildingCore.Tests.csproj",
+      "args": ["-c", "Release"],
+      "ownerHints": ["tools/offline-world/building-lab/README.md", "Assets/01_Game/00_Framework/Core/Building/"]
+    },
+    {
+      "id": "world-audit",
+      "title": "Offline World Lint & Audit",
+      "category": "World & City",
+      "kind": "ps1",
+      "entry": "tools\\offline-world\\audit\\run-audit.ps1",
+      "args": [],
+      "ownerHints": ["tools/offline-world/audit/Program.cs"]
+    },
+    {
+      "id": "combat",
+      "title": "Offline Combat Simulation",
+      "category": "Gameplay",
+      "kind": "ps1",
+      "entry": "tools\\offline-combat\\Run-Tests.ps1",
+      "args": [],
+      "ownerHints": ["Assets/01_Game/05_Combat/", "tools/offline-combat/Run-Tests.ps1"]
+    },
+    {
+      "id": "melee",
+      "title": "Offline Melee Simulation",
+      "category": "Gameplay",
+      "kind": "ps1",
+      "entry": "tools\\offline-melee\\Run-Tests.ps1",
+      "args": [],
+      "ownerHints": ["artifacts/_archive/melee/LESSONS-melee.md", "tools/offline-melee/Run-Tests.ps1"]
+    },
+    {
+      "id": "crafting",
+      "title": "Offline Crafting Simulation",
+      "category": "Gameplay",
+      "kind": "ps1",
+      "entry": "tools\\offline-crafting\\Run-Tests.ps1",
+      "args": [],
+      "ownerHints": ["tools/offline-crafting/Run-Tests.ps1"]
+    },
+    {
+      "id": "farming",
+      "title": "Offline Farming Simulation",
+      "category": "Gameplay",
+      "kind": "ps1",
+      "entry": "tools\\offline-farming\\Run-Tests.ps1",
+      "args": [],
+      "ownerHints": ["tools/offline-farming/Run-Tests.ps1"]
+    },
+    {
+      "id": "power",
+      "title": "Offline Power Grid Simulation",
+      "category": "Gameplay",
+      "kind": "ps1",
+      "entry": "tools\\offline-power\\Run-Tests.ps1",
+      "args": [],
+      "ownerHints": ["tools/offline-power/Run-Tests.ps1"]
+    },
+    {
+      "id": "sfx",
+      "title": "Offline SFX Pipeline Tests",
+      "category": "Gameplay",
+      "kind": "ps1",
+      "entry": "tools\\offline-sfx\\Run-All.ps1",
+      "args": [],
+      "ownerHints": ["tools/offline-sfx/Run-All.ps1"]
+    },
+    {
+      "id": "specialities",
+      "title": "Offline Specialities Tests",
+      "category": "Gameplay",
+      "kind": "ps1",
+      "entry": "tools\\offline-specialities\\Run-Tests.ps1",
+      "args": [],
+      "ownerHints": ["tools/offline-specialities/Run-Tests.ps1"]
+    },
+    {
+      "id": "logic-tests",
+      "title": "Core Logic Tests",
+      "category": "Core & Perf",
+      "kind": "ps1",
+      "entry": "tools\\offline\\logic-tests\\Run-All.ps1",
+      "args": [],
+      "ownerHints": ["tools/offline/logic-tests/Run-All.ps1"]
+    },
+    {
+      "id": "hand-pose",
+      "title": "Hand-Pose Tests",
+      "category": "Core & Perf",
+      "kind": "ps1",
+      "entry": "tools\\offline\\hand-pose-tests\\Run-All.ps1",
+      "args": [],
+      "ownerHints": ["docs/hand-pose-layer.md", "tools/offline/hand-pose-tests/Run-All.ps1"]
+    },
+    {
+      "id": "loadflow",
+      "title": "Loadflow Frame-Pace Gate",
+      "category": "Core & Perf",
+      "kind": "ps1",
+      "entry": "tools\\offline-loadflow\\framepace\\Run-Gate.ps1",
+      "args": [],
+      "ownerHints": ["docs/load-time-budget.md", "tools/offline-loadflow/framepace/Run-Gate.ps1"]
+    },
+    {
+      "id": "loading-video",
+      "title": "Loading Video Gate",
+      "category": "Core & Perf",
+      "kind": "ps1",
+      "entry": "tools\\offline-loadingvideo\\Run-Gate.ps1",
+      "args": [],
+      "ownerHints": ["tools/offline-loadingvideo/Run-Gate.ps1"]
+    }
+  ]
+}

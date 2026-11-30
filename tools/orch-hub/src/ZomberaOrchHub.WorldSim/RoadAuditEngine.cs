@@ -84,7 +84,8 @@ namespace ZomberaOrchHub.WorldSim
             for (var i = 0; i < localRoads.Count; i++)
                 AuditPolyline(localRoads[i], scene.Terrain, bldgGrid, focusX, focusZ, r2, rpt, faultBuckets);
 
-            AuditTrafficGraph(localRoads, scene.Terrain, rpt, faultBuckets);
+            var graphRoads = FilterBoundarySlicedContinuations(scene.Polylines, localRoads, focusX, focusZ, radius);
+            AuditTrafficGraph(graphRoads, scene.Terrain, rpt, faultBuckets);
 
             var faults = new List<RoadFaultDto>(faultBuckets.Values);
             faults.Sort((a, b) =>
@@ -298,6 +299,85 @@ namespace ZomberaOrchHub.WorldSim
             pen += MathF.Min(20f, (r.OrphanLanes / lanes) * 140f);
             pen += MathF.Min(15f, r.BuildingOverlaps * 1.5f);
             return Math.Clamp((int)MathF.Round(100f - pen), 0, 100);
+        }
+
+        private static List<RoadPolyline> FilterBoundarySlicedContinuations(
+            List<RoadPolyline> allRoads, List<RoadPolyline> localRoads, float fx, float fz, float radius)
+        {
+            if (allRoads == null || allRoads.Count <= localRoads.Count || localRoads.Count < 4) return localRoads;
+            var globalComp = ComputeEndpointComponentRoots(allRoads);
+            var localComp = ComputeEndpointComponentRoots(localRoads);
+            var focusPt = new Vector2(fx, fz);
+            var mainLocal = FindFocusMainRoadIdx(localRoads, focusPt);
+            var mainGlobal = FindFocusMainRoadIdx(allRoads, focusPt);
+            if (mainLocal < 0 || mainGlobal < 0) return localRoads;
+
+            var mainLocalRoot = localComp[mainLocal];
+            var mainGlobalRoot = globalComp[mainGlobal];
+            var globalIdxByRef = new Dictionary<RoadPolyline, int>(allRoads.Count);
+            for (var i = 0; i < allRoads.Count; i++) globalIdxByRef[allRoads[i]] = i;
+
+            var kept = new List<RoadPolyline>(localRoads.Count);
+            var rimDist = MathF.Max(60f, radius - 35f);
+            for (var i = 0; i < localRoads.Count; i++)
+            {
+                var rd = localRoads[i];
+                if (localComp[i] == mainLocalRoot) { kept.Add(rd); continue; }
+                var inMainGlobal = globalIdxByRef.TryGetValue(rd, out var gi) && globalComp[gi] == mainGlobalRoot;
+                if (inMainGlobal && RoadReachesAuditRim(rd, focusPt, rimDist)) continue;
+                kept.Add(rd);
+            }
+            return kept.Count > 0 ? kept : localRoads;
+        }
+
+        private static int[] ComputeEndpointComponentRoots(List<RoadPolyline> roads)
+        {
+            var n = roads.Count;
+            var parent = new int[n];
+            for (var i = 0; i < n; i++) parent[i] = i;
+            int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+            void Union(int a, int b) { a = Find(a); b = Find(b); if (a != b) parent[b] = a; }
+
+            var cellOwner = new Dictionary<long, int>(n * 2);
+            for (var i = 0; i < n; i++)
+            {
+                var pts = roads[i].pointsXZ;
+                if (pts == null || pts.Count < 2) continue;
+                LinkEndpoint(pts[0], i, cellOwner, Union);
+                LinkEndpoint(pts[^1], i, cellOwner, Union);
+            }
+            for (var i = 0; i < n; i++) parent[i] = Find(i);
+            return parent;
+        }
+
+        private static void LinkEndpoint(Vector2 p, int idx, Dictionary<long, int> owner, Action<int, int> union)
+        {
+            var gx = (int)MathF.Round(p.x / 2.2f);
+            var gz = (int)MathF.Round(p.y / 2.2f);
+            var key = CellKey(gx, gz);
+            if (owner.TryGetValue(key, out var first)) union(first, idx);
+            else owner[key] = idx;
+        }
+
+        private static int FindFocusMainRoadIdx(List<RoadPolyline> roads, Vector2 focus)
+        {
+            var best = -1; var bestD2 = float.MaxValue;
+            for (var i = 0; i < roads.Count; i++)
+            {
+                var pts = roads[i].pointsXZ;
+                if (pts == null || pts.Count < 2) continue;
+                var d2 = (pts[pts.Count / 2] - focus).sqrMagnitude;
+                if (d2 < bestD2) { bestD2 = d2; best = i; }
+            }
+            return best;
+        }
+
+        private static bool RoadReachesAuditRim(RoadPolyline rd, Vector2 focus, float rimDist)
+        {
+            var pts = rd.pointsXZ;
+            if (pts == null || pts.Count < 2) return false;
+            var r2 = rimDist * rimDist;
+            return (pts[0] - focus).sqrMagnitude >= r2 || (pts[^1] - focus).sqrMagnitude >= r2;
         }
 
         private static long CellKey(int gx, int gz) => ((long)gx << 32) | (uint)gz;

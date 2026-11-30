@@ -25,6 +25,8 @@ namespace Zombera.World.Roads
     /// </summary>
     public static class ProceduralDrivewayPlacer
     {
+        private const float MaxDrivewaySegmentMeters = 2.0f;
+
         public static int PlaceDriveways(
             Transform parent,
             IReadOnlyList<LotDrivewayRequest> requests,
@@ -43,7 +45,7 @@ namespace Zombera.World.Roads
 
             var drivewaysRoot = EnsureChildFolder(parent, ProceduralRoadNetworkNames.Driveways);
             var placed = 0;
-            var polyline = new List<Vector2>(2);
+            var polyline = new List<Vector2>(12);
             var sampleHeight = surfaceLiftMeters > 0f
                 ? (Func<Vector2, float>)(xz => resolveHeight(xz) + surfaceLiftMeters)
                 : resolveHeight;
@@ -55,12 +57,16 @@ namespace Zombera.World.Roads
                     continue;
 
                 var span = request.DoorPointXZ - request.StreetPointXZ;
-                if (span.sqrMagnitude < 0.25f)
+                var length = span.magnitude;
+                if (length < 0.5f)
                     continue;
 
+                // Subdivide driveways into <= 2 m terrain-conforming stations so hillside driveways
+                // neither float across concave yards nor clip beneath convex terrain crests.
+                var steps = Mathf.Max(1, Mathf.CeilToInt(length / MaxDrivewaySegmentMeters));
                 polyline.Clear();
-                polyline.Add(request.StreetPointXZ);
-                polyline.Add(request.DoorPointXZ);
+                for (var s = 0; s <= steps; s++)
+                    polyline.Add(Vector2.Lerp(request.StreetPointXZ, request.DoorPointXZ, (float)s / steps));
 
                 var mesh = RoadMeshBuilder.BuildStripMeshWithHeightSampler(
                     polyline, request.WidthMeters, sampleHeight);

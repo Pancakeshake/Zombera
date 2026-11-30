@@ -16,6 +16,7 @@ namespace ZomberaOrchHub.WorldSim
         public string Label = "Room";
         public int Level;
         public float MinX, MinZ, MaxX, MaxZ;
+        public float BestMinX, BestMinZ, BestMaxX, BestMaxZ;
         public float CenterX, CenterZ, Width, Depth;
     }
 
@@ -76,9 +77,13 @@ namespace ZomberaOrchHub.WorldSim
         public int Storeys = 1;
         public float StoreyHeight = 3.0f;
         public float MinX, MaxX, MinZ, MaxZ;
+        public float KitWidth, KitDepth, KitHeight;
         public float Width => MathF.Max(1f, MaxX - MinX);
         public float Depth => MathF.Max(1f, MaxZ - MinZ);
         public float Height => MathF.Max(2.8f, Storeys * StoreyHeight);
+        public float MatchWidth => KitWidth > 0.1f ? KitWidth : Width;
+        public float MatchDepth => KitDepth > 0.1f ? KitDepth : Depth;
+        public float MatchHeight => KitHeight > 0.1f ? KitHeight : Height;
         public float CenterX => 0.5f * (MinX + MaxX);
         public float CenterZ => 0.5f * (MinZ + MaxZ);
         public List<IndoorLevelDef> Levels = new();
@@ -151,6 +156,8 @@ namespace ZomberaOrchHub.WorldSim
             ["town hall"] = new[] { "town-hall", "community-hall", "courthouse" },
             ["library"] = new[] { "library" },
             ["hospital"] = new[] { "hospital" },
+            ["park"] = new[] { "garden-shed", "carport-store", "house-tiny" },
+            ["water tower"] = new[] { "substation-building", "grain-store", "water-treatment" },
             ["other"] = new[] { "house-cottage", "corner-shop", "warehouse" }
         };
 
@@ -183,6 +190,7 @@ namespace ZomberaOrchHub.WorldSim
             if (string.IsNullOrWhiteSpace(layoutsDir) || !Directory.Exists(layoutsDir)) return lib;
             foreach (var file in Directory.GetFiles(layoutsDir, "*.json"))
             {
+                if (file.EndsWith(".meta.json", StringComparison.OrdinalIgnoreCase)) continue;
                 try
                 {
                     var def = ParseLayoutFile(file);
@@ -191,7 +199,44 @@ namespace ZomberaOrchHub.WorldSim
                 }
                 catch { /* skip malformed layout file */ }
             }
+            lib.ApplyKitIndexDimensions(layoutsDir);
             return lib;
+        }
+
+        private void ApplyKitIndexDimensions(string layoutsDir)
+        {
+            var kitPath = ResolveKitIndexPath(layoutsDir);
+            if (string.IsNullOrEmpty(kitPath) || !File.Exists(kitPath)) return;
+            try
+            {
+                using var fs = File.OpenRead(kitPath);
+                using var doc = JsonDocument.Parse(fs);
+                if (doc.RootElement.ValueKind != JsonValueKind.Array) return;
+                foreach (var it in doc.RootElement.EnumerateArray())
+                {
+                    if (!it.TryGetProperty("name", out var nEl) || nEl.ValueKind != JsonValueKind.String) continue;
+                    var name = (nEl.GetString() ?? "").Trim();
+                    if (string.IsNullOrEmpty(name) || !_byName.TryGetValue(name, out var def)) continue;
+                    var w = it.TryGetProperty("width", out var wE) && wE.ValueKind == JsonValueKind.Number ? (float)Math.Round(wE.GetDouble(), 2) : 0f;
+                    var d = it.TryGetProperty("depth", out var dE) && dE.ValueKind == JsonValueKind.Number ? (float)Math.Round(dE.GetDouble(), 2) : 0f;
+                    var h = it.TryGetProperty("height", out var hE) && hE.ValueKind == JsonValueKind.Number ? (float)Math.Round(hE.GetDouble(), 2) : 0f;
+                    if (w > 0.1f && d > 0.1f && h > 0.1f) { def.KitWidth = w; def.KitDepth = d; def.KitHeight = h; }
+                }
+            }
+            catch { /* non-fatal: fall back to JSON bounds */ }
+        }
+
+        private static string ResolveKitIndexPath(string layoutsDir)
+        {
+            var env = Environment.GetEnvironmentVariable("ZOMBERA_WB_PAR");
+            if (!string.IsNullOrWhiteSpace(env)) { var p = Path.Combine(env, "viewer-current", "kit", "index.json"); if (File.Exists(p)) return p; }
+            for (var dir = new DirectoryInfo(layoutsDir); dir != null; dir = dir.Parent)
+            {
+                var sib = Path.Combine(dir.FullName, "ZomberaTemp", "wb-par", "viewer-current", "kit", "index.json");
+                if (File.Exists(sib)) return sib;
+            }
+            const string fb = @"A:\ZomberaTemp\wb-par\viewer-current\kit\index.json";
+            return File.Exists(fb) ? fb : "";
         }
 
         public IndoorLayoutDef MatchForBuilding(WorldSimBuildingMeta b)
@@ -204,30 +249,23 @@ namespace ZomberaOrchHub.WorldSim
 
             var aspect = MathF.Max(0.2f, b.Width) / MathF.Max(0.2f, b.Depth);
             var area = MathF.Max(4f, b.Width * b.Depth);
-            var scored = new List<(string Name, float Score)>(pool.Count);
+            var scored = new List<(string Name, float Score, int Order)>(pool.Count);
             var best = float.PositiveInfinity;
-
             for (var i = 0; i < pool.Count; i++)
             {
                 if (!_byName.TryGetValue(pool[i], out var e)) continue;
-                var eAspect = e.Width / MathF.Max(0.2f, e.Depth);
-                var eArea = MathF.Max(4f, e.Width * e.Depth);
-                var s = MathF.Abs(MathF.Log(aspect / eAspect))
-                    + 0.55f * MathF.Abs(MathF.Log(MathF.Max(2.5f, b.Height) / MathF.Max(2.5f, e.Height)))
-                    + 0.22f * MathF.Abs(MathF.Log(area / eArea));
+                var s = MathF.Abs(MathF.Log(aspect / (e.MatchWidth / MathF.Max(0.2f, e.MatchDepth))))
+                    + 0.55f * MathF.Abs(MathF.Log(MathF.Max(2.5f, b.Height) / MathF.Max(2.5f, e.MatchHeight)))
+                    + 0.22f * MathF.Abs(MathF.Log(area / MathF.Max(4f, e.MatchWidth * e.MatchDepth)));
                 if (s < best) best = s;
-                scored.Add((e.Name, s));
+                scored.Add((e.Name, s, i));
             }
             if (scored.Count == 0) return null;
-            var band = new List<(string Name, float Score)>(4);
-            for (var i = 0; i < scored.Count; i++)
-            {
-                if (scored[i].Score <= best + 0.38f) band.Add(scored[i]);
-            }
-            band.Sort((a, c) => a.Score.CompareTo(c.Score));
+            var band = new List<(string Name, float Score, int Order)>(4);
+            for (var i = 0; i < scored.Count; i++) if (scored[i].Score <= best + 0.38f) band.Add(scored[i]);
+            band.Sort((a, c) => { var cmp = a.Score.CompareTo(c.Score); return cmp != 0 ? cmp : a.Order.CompareTo(c.Order); });
             if (band.Count > 4) band.RemoveRange(4, band.Count - 4);
-            var idx = (int)(SpatialHash(b.X, b.Z) % (uint)band.Count);
-            return Get(band[idx].Name);
+            return Get(band[(int)(SpatialHash(b.X, b.Z) % (uint)band.Count)].Name);
         }
 
         private List<string> CandidatePoolFor(string useName, float w, float d, float h)
@@ -245,7 +283,7 @@ namespace ZomberaOrchHub.WorldSim
                 if (h >= 50f) { key = "office_tall"; patterns = TallOff; }
                 else if (h >= 20f) { key = "office_mid"; patterns = MidOff; }
             }
-            if (patterns == null || patterns.Length == 0) return new List<string>();
+            if (patterns == null || patterns.Length == 0) patterns = KitByUse["other"];
             lock (_expandedCache)
             {
                 if (!_expandedCache.TryGetValue(key, out var list))
@@ -253,6 +291,7 @@ namespace ZomberaOrchHub.WorldSim
                     list = ExpandNames(patterns);
                     if (list.Count == 0 && useName == "house") list = ExpandNames(KitByUse["house"]);
                     if (list.Count == 0 && useName == "office") list = ExpandNames(KitByUse["office"]);
+                    if (list.Count == 0) list = ExpandNames(KitByUse["other"]);
                     _expandedCache[key] = list;
                 }
                 return list;
@@ -261,13 +300,15 @@ namespace ZomberaOrchHub.WorldSim
 
         private List<string> ExpandNames(string[] patterns)
         {
+            var sortedKeys = new List<string>(_byName.Keys);
+            sortedKeys.Sort(StringComparer.OrdinalIgnoreCase);
             var outList = new List<string>(16);
             foreach (var pat in patterns)
             {
                 if (pat.EndsWith('*'))
                 {
                     var pre = pat[..^1];
-                    foreach (var k in _byName.Keys)
+                    foreach (var k in sortedKeys)
                         if (k.StartsWith(pre, StringComparison.OrdinalIgnoreCase)) outList.Add(k);
                 }
                 else if (_byName.ContainsKey(pat))
@@ -275,7 +316,6 @@ namespace ZomberaOrchHub.WorldSim
                     outList.Add(pat);
                 }
             }
-            outList.Sort(StringComparer.OrdinalIgnoreCase);
             return outList;
         }
 
@@ -314,15 +354,15 @@ namespace ZomberaOrchHub.WorldSim
             using var doc = JsonDocument.Parse(fs);
             var root = doc.RootElement;
 
-            var name = root.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String
-                ? idEl.GetString()
-                : Path.GetFileNameWithoutExtension(file);
+            // Always key by canonical filename slug (e.g. "house-cottage", "gas-station", "police")
+            // to match WorldScenePacker.BuildingKit.cs, /api/buildings/{id}/layout, and building-kit-matcher.js.
+            var name = Path.GetFileNameWithoutExtension(file);
             var storeyH = root.TryGetProperty("storeyHeight", out var shEl) && shEl.ValueKind == JsonValueKind.Number
                 ? Math.Clamp((float)shEl.GetDouble(), 2.2f, 6.0f) : 3.0f;
 
             var def = new IndoorLayoutDef
             {
-                Name = name ?? Path.GetFileNameWithoutExtension(file),
+                Name = name,
                 StoreyHeight = storeyH,
                 MinX = float.PositiveInfinity, MaxX = float.NegativeInfinity,
                 MinZ = float.PositiveInfinity, MaxZ = float.NegativeInfinity
@@ -371,6 +411,7 @@ namespace ZomberaOrchHub.WorldSim
                 if (!rEl.TryGetProperty("rects", out var rectsEl) || rectsEl.ValueKind != JsonValueKind.Array) continue;
                 float rMinX = float.PositiveInfinity, rMinZ = float.PositiveInfinity, rMaxX = float.NegativeInfinity, rMaxZ = float.NegativeInfinity;
                 float bestArea = -1f, bestCx = 0f, bestCz = 0f, bestW = 2f, bestD = 2f;
+                float bMinX = 0f, bMinZ = 0f, bMaxX = 2f, bMaxZ = 2f;
 
                 foreach (var rc in rectsEl.EnumerateArray())
                 {
@@ -384,7 +425,7 @@ namespace ZomberaOrchHub.WorldSim
                     if (loX < def.MinX) def.MinX = loX; if (hiX > def.MaxX) def.MaxX = hiX;
                     if (loZ < def.MinZ) def.MinZ = loZ; if (hiZ > def.MaxZ) def.MaxZ = hiZ;
                     var a = (hiX - loX) * (hiZ - loZ);
-                    if (a > bestArea) { bestArea = a; bestCx = 0.5f * (loX + hiX); bestCz = 0.5f * (loZ + hiZ); bestW = hiX - loX; bestD = hiZ - loZ; }
+                    if (a > bestArea) { bestArea = a; bestCx = 0.5f * (loX + hiX); bestCz = 0.5f * (loZ + hiZ); bestW = hiX - loX; bestD = hiZ - loZ; bMinX = loX; bMinZ = loZ; bMaxX = hiX; bMaxZ = hiZ; }
                 }
                 if (bestArea <= 0f) continue;
 
@@ -395,6 +436,7 @@ namespace ZomberaOrchHub.WorldSim
                 {
                     Id = id, Type = type, Label = label, Level = lvl.Level,
                     MinX = rMinX, MinZ = rMinZ, MaxX = rMaxX, MaxZ = rMaxZ,
+                    BestMinX = bMinX, BestMinZ = bMinZ, BestMaxX = bMaxX, BestMaxZ = bMaxZ,
                     CenterX = bestCx, CenterZ = bestCz, Width = MathF.Max(0.8f, bestW), Depth = MathF.Max(0.8f, bestD)
                 });
             }

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Combat Arena · Zombera Orch Sim</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/combat-arena/combat-arena.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/world-viewer/app/vendor/build/three.module.js",
+      "three/addons/": "/world-viewer/app/vendor/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div class="ca-shell">
+    <header class="ca-topbar">
+      <div class="ca-group">
+        <span class="ca-kicker">Combat Arena</span>
+        <select id="ca-scenario" class="ca-sel" aria-label="Combat Scenario">
+          <option value="1v1_katana_vs_zombie">1v1 Katana vs Zombie (Lv50)</option>
+          <option value="1v1_2h_knockdown">1v1 2H Knockdown vs Zombie</option>
+          <option value="1v1_human_duel">1v1 Human Duel (Shield vs Polearm)</option>
+          <option value="1v10_crowd_lv100">1v10 Crowd (Lv100 Kenshi)</option>
+          <option value="1v20_kenshi_lv100">1v20 Horde (Lv100 Kenshi)</option>
+          <option value="zombie_grab_rescue">Zombie Grab + Squad Rescue</option>
+          <option value="combined_arms_choke">Combined Arms Choke (Guns+Melee+Grenade)</option>
+          <option value="squad_phalanx_vs_horde">Squad Phalanx vs Horde (5v16 SPW)</option>
+          <option value="squad_circle_surrounded">Squad Circle Surrounded (4v16 CIR)</option>
+          <option value="squad_4v4_raider_brawl">Squad 4v4 Raider Brawl (WDG vs Line)</option>
+          <option value="mounted_couched_lance_pass">Mounted Couched Lance (Horse+Moto+Car)</option>
+          <option value="car_window_melee_driveby">Car Window Lean-Out Melee Drive-By</option>
+          <option value="passenger_bow_and_gun_driveby">Passenger Bow &amp; AR Drive-By (Jeep)</option>
+          <option value="prone_marksman_firing">Prone Marksman Firing (Low Hurtbox)</option>
+          <option value="rooftop_downward_defense">Rooftop Downward Defense (+5.5m Parapet)</option>
+          <option value="clip_audit">Clip &amp; Grip Audit (All 92 Clips)</option>
+        </select>
+        <input id="ca-seed" class="ca-input" type="number" value="42" min="1" max="99999" title="Deterministic RNG seed">
+        <button id="ca-reset" class="ca-btn primary" type="button">Reset</button>
+      </div>
+
+      <div class="ca-group">
+        <button id="ca-play" class="ca-btn primary" type="button">Play</button>
+        <button id="ca-step1" class="ca-btn" type="button" title="Step exactly 1 tick (30 Hz)">+1f</button>
+        <button id="ca-step5" class="ca-btn" type="button" title="Step 5 ticks (+0.17s)">+5f</button>
+        <div class="ca-seg" id="ca-speeds">
+          <button type="button" class="ca-seg-btn" data-spd="0.2" aria-pressed="false">0.2x</button>
+          <button type="button" class="ca-seg-btn" data-spd="0.5" aria-pressed="false">0.5x</button>
+          <button type="button" class="ca-seg-btn" data-spd="1" aria-pressed="true">1x</button>
+          <button type="button" class="ca-seg-btn" data-spd="2" aria-pressed="false">2x</button>
+        </div>
+        <span id="ca-tick-pill" class="ca-pill">F#0 · 0.00s</span>
+      </div>
+
+      <div class="ca-group">
+        <div class="ca-seg" id="ca-cams">
+          <button type="button" class="ca-seg-btn" data-cam="broadcast" aria-pressed="true">3/4 Broadcast</button>
+          <button type="button" class="ca-seg-btn" data-cam="closeup" aria-pressed="false">Close-Up</button>
+          <button type="button" class="ca-seg-btn" data-cam="side" aria-pressed="false">Side</button>
+          <button type="button" class="ca-seg-btn" data-cam="rts" aria-pressed="false">RTS</button>
+        </div>
+        <label class="ca-chk"><input id="ca-debug" type="checkbox" checked> Traces &amp; Capsules</label>
+        <button id="ca-batch" class="ca-btn warn" type="button">Run Kenshi Matrix</button>
+        <a class="ca-btn" href="/game-sim">Game Sim</a>
+      </div>
+    </header>
+
+    <main class="ca-main">
+      <div id="ca-viewport" class="ca-viewport">
+        <div id="ca-hud-stamp" class="ca-hud-stamp">Loading UMA + Combat Clips...</div>
+        <div id="ca-oracle-strip" class="ca-oracle-strip">Oracles: pending</div>
+      </div>
+
+      <aside class="ca-sidebar" id="ca-sidebar">
+        <section class="ca-card">
+          <div class="ca-card-head"><span>Clip Inspector</span><span id="ca-clip-count" class="ca-sub">0 clips</span></div>
+          <select id="ca-clip-select" class="ca-sel ca-full"></select>
+          <div class="ca-row">
+            <input id="ca-clip-scrub" type="range" min="0" max="100" value="0" class="ca-range">
+            <span id="ca-clip-pct" class="ca-mono">0%</span>
+          </div>
+          <div id="ca-clip-meta" class="ca-meta">Select a clip in clip_audit mode to inspect retargeting &amp; weapon grip.</div>
+        </section>
+
+        <section class="ca-card">
+          <div class="ca-card-head"><span>Fighters</span><span id="ca-winner" class="ca-sub">Active</span></div>
+          <div id="ca-fighters" class="ca-list"></div>
+        </section>
+
+        <section class="ca-card">
+          <div class="ca-card-head"><span>Combat Events</span><span id="ca-event-count" class="ca-sub">0</span></div>
+          <div id="ca-events" class="ca-events"></div>
+        </section>
+
+        <section class="ca-card" id="ca-matrix-card" hidden>
+          <div class="ca-card-head"><span>Kenshi Skill Matrix</span><span class="ca-sub">Solo Win %</span></div>
+          <pre id="ca-matrix-out" class="ca-pre"></pre>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <script type="module" src="/combat-arena/combat-arena.js"></script>
+</body>
+</html>

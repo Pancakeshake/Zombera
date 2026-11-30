@@ -23,7 +23,7 @@ namespace ZomberaOrchHub.WorldSim.Playtest
         public float AgilityLevel { get; set; } = 5f;
     }
 
-    public sealed class PlaytestCombatModule
+    public sealed partial class PlaytestCombatModule
     {
         private readonly UnityLoadedCatalog _catalog;
         private readonly PlaytestInventoryModule _inv;
@@ -92,7 +92,8 @@ namespace ZomberaOrchHub.WorldSim.Playtest
             var w = _inv.GetActiveWeapon();
             var rec = w != null && w.BloomRecoveryDegreesPerSecond > 0f ? w.BloomRecoveryDegreesPerSecond : 8f;
             _bloom.Decay(dtSeconds, rec);
-            _stamina = MathF.Min(100f, _stamina + dtSeconds * 6f);
+            TickDefense(dtSeconds);
+            _stamina = MathF.Min(100f, _stamina + dtSeconds * (_isBlocking ? 0f : 6f));
             foreach (var (_, reload) in _reloads)
                 if (reload.IsReloading && reload.Tick(_simSeconds))
                     _lastSummary = "Reload complete";
@@ -356,6 +357,10 @@ namespace ZomberaOrchHub.WorldSim.Playtest
                 HitsLanded = _hitsLanded,
                 Kills = _kills,
                 Stamina = MathF.Round(_stamina, 1),
+                IsBlocking = _isBlocking,
+                InParryWindow = IsInParryWindow,
+                ParriesLanded = _parriesLanded,
+                DodgesPerformed = _dodgesPerformed,
                 LastActionSummary = _lastSummary,
                 SkillLevels = new Dictionary<string, float>(_skillLevels),
                 SkillXp = new Dictionary<string, float>(_skillXp)

@@ -25,6 +25,7 @@ namespace Zombera.World.Roads
             FlattenOrganicStreets(streets, width);
             CutBlocksAgainstStreets(streets);
             ConnectStreetComponents(streets, water, width);
+            CleanOrganicMacroTopology(streets);
             CutBlocksAgainstStreets(streets);
         }
 

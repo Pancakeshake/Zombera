@@ -277,7 +277,7 @@ namespace ZomberaOrchHub.WorldSim
 
                 var wantPeek = autoPeek && dCam2 <= peek2 && peekOut.Count < 5;
                 var snap = BuildBuildingSnapshot(bi, simHours, outbreak, camX, camZ, wantPeek, wantPeek ? "interior" : "data");
-                if (snap == null || snap.OccupantCount == 0) continue;
+                if (snap == null || (!wantPeek && snap.OccupantCount == 0)) continue;
 
                 nearbyOut.Add(snap);
                 if (wantPeek) { peekOut.Add(snap); _activeTrackedBuildings.Add(bi); }

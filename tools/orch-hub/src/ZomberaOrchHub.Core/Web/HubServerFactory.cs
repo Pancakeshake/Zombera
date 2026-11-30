@@ -59,6 +59,7 @@ public static class HubServerFactory
         builder.Services.AddSingleton<WorldScenePacker>();
         builder.Services.AddSingleton<WorldSimService>();
         builder.Services.AddSingleton<GameSimService>();
+        builder.Services.AddSingleton<CombatArenaService>();
         builder.Services.AddSingleton<FlowNotesService>();
         builder.Services.AddSingleton<AntigravityChatBridgeService>();
         builder.Services.AddSingleton<PrototypeGeneratorService>();
@@ -87,6 +88,7 @@ public static class HubServerFactory
         WorldEndpoints.Map(app);
         WorldSimEndpoints.Map(app);
         GameSimEndpoints.Map(app);
+        CombatArenaEndpoints.Map(app);
         FlowNotesEndpoints.Map(app);
         AntigravityChatEndpoints.Map(app);
         PrototypeEndpoints.Map(app);

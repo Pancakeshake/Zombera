@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>World 3D Viewer &amp; Prop Filler · Grand Orchestrator</title>
+  <link rel="stylesheet" href="viewer.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/build/three.module.js",
+      "three/addons/": "./vendor/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div class="wv-shell">
+    <header class="wv-topbar">
+      <div class="wv-title-group">
+        <span class="wv-kicker">World / 3D Viewer</span>
+        <select id="wv-seed-select" class="wv-select" aria-label="World seed">
+          <option value="seed-1">Seed 1</option>
+          <option value="seed-2">Seed 2</option>
+          <option value="seed-3">Seed 3</option>
+        </select>
+        <span class="wv-pill" id="wv-load-pill">Starting...</span>
+      </div>
+
+      <div class="wv-seg" id="wv-terrain-modes" role="group" aria-label="Terrain display mode">
+        <button type="button" class="wv-seg-btn" data-mode="painted" aria-pressed="true">Painted</button>
+        <button type="button" class="wv-seg-btn" data-mode="heat" aria-pressed="false">Slope Heat</button>
+        <button type="button" class="wv-seg-btn" data-mode="topo" aria-pressed="false">Topo</button>
+        <button type="button" class="wv-seg-btn" data-mode="wire" aria-pressed="false">Wire</button>
+      </div>
+
+      <div class="wv-top-actions">
+        <select id="wv-quality-select" class="wv-select" aria-label="Terrain resolution">
+          <option value="4">LAN Fast 201px</option>
+          <option value="2" selected>Fast 401px</option>
+          <option value="1">Hi-Res 801px</option>
+        </select>
+        <select id="wv-site-jump" class="wv-select wv-site-sel" aria-label="Jump to world site">
+          <option value="">Jump to site...</option>
+        </select>
+        <button type="button" class="wv-btn" id="wv-open-game-tab" title="Jump to the dedicated Game Simulation tab at this location">Open in Game Tab &#8599;</button>
+        <button type="button" class="wv-btn primary" id="wv-save-props" title="Save placed props to Hub">Save Props</button>
+        <button type="button" class="wv-btn" id="wv-export-props" title="Download placed props JSON">Export JSON</button>
+        <button type="button" class="wv-btn danger" id="wv-close-fulltab" title="Close full tab and return to World &amp; Seeds" hidden>Close &#10005;</button>
+      </div>
+    </header>
+
+    <div class="wv-workspace">
+      <aside class="wv-left">
+        <section class="wv-box">
+          <div class="wv-box-head"><span>World Layers</span><span id="wv-layer-summary" class="wv-sub"></span></div>
+          <div class="wv-layers">
+            <label><input type="checkbox" id="tg-terrain" checked> Terrain</label>
+            <label><input type="checkbox" id="tg-water" checked> Water</label>
+            <label><input type="checkbox" id="tg-roads" checked> Roads</label>
+            <label><input type="checkbox" id="tg-buildings" checked> Buildings</label>
+            <label><input type="checkbox" id="tg-real-buildings" checked> Real Layouts</label>
+            <label><input type="checkbox" id="tg-lots"> Lots (lazy)</label>
+            <label><input type="checkbox" id="tg-waterways" checked> Rivers &amp; Lakes</label>
+            <label><input type="checkbox" id="tg-infra" checked> Bridges &amp; Rail</label>
+            <label><input type="checkbox" id="tg-sites" checked> Site Markers</label>
+            <label><input type="checkbox" id="tg-props" checked> Placed Props</label>
+          </div>
+          <div class="wv-lod-row">
+            <div class="wv-box-head"><span>Real Bldg Radius</span><b id="wv-lod-val">420 m</b></div>
+            <input type="range" id="wv-lod-radius" min="150" max="900" step="30" value="420" aria-label="Real building zoom radius">
+            <div class="wv-sub" id="wv-lod-status">Zoom in closer for real layouts</div>
+          </div>
+        </section>
+
+        <section class="wv-box">
+          <div class="wv-box-head"><span>Camera</span></div>
+          <div class="wv-btn-row">
+            <button type="button" class="wv-btn primary" id="wv-cam-street" title="Zoom to street level to see real building layouts">Street Zoom</button>
+            <button type="button" class="wv-btn" id="wv-cam-city">City Focus</button>
+            <button type="button" class="wv-btn" id="wv-cam-all">Whole Map</button>
+            <button type="button" class="wv-btn" id="wv-cam-top">Top-Down</button>
+          </div>
+          <p class="wv-help">Drag orbit · Right-drag pan · Wheel zoom · WASD fly · Q/E down/up · Shift fast</p>
+        </section>
+
+        <section class="wv-box">
+          <div class="wv-box-head"><span>Performance</span><span id="wv-fps" class="wv-badge ok">-- fps</span></div>
+          <dl class="wv-kv">
+            <div><dt>First paint</dt><dd id="wv-stat-first">-</dd></div>
+            <div><dt>Draw calls</dt><dd id="wv-stat-calls">-</dd></div>
+            <div><dt>World tris</dt><dd id="wv-stat-wtris">-</dd></div>
+            <div><dt>Real bldgs</dt><dd id="wv-stat-real">0</dd></div>
+            <div><dt>Kit meshes</dt><dd id="wv-stat-kits">0</dd></div>
+            <div><dt>Prop insts</dt><dd id="wv-stat-pinst">0</dd></div>
+            <div><dt>Prop tris</dt><dd id="wv-stat-ptris">0</dd></div>
+          </dl>
+        </section>
+
+        <section class="wv-box wv-placed-box">
+          <div class="wv-box-head"><span>Placed In World</span><span id="wv-placed-total" class="wv-sub">0</span></div>
+          <div id="wv-placed-list" class="wv-placed-list">
+            <div class="wv-empty">Select props on the right to place or auto-fill.</div>
+          </div>
+        </section>
+      </aside>
+
+      <main class="wv-viewport-wrap">
+        <div id="wv-canvas-host" class="wv-canvas-host"></div>
+        <div id="wv-progress-bar" class="wv-progress-bar">
+          <span class="wv-dot"></span>
+          <span id="wv-progress-text">Loading world manifest...</span>
+        </div>
+        <div id="wv-mode-banner" class="wv-mode-banner" hidden></div>
+        <div id="wv-readout" class="wv-readout">Move cursor over terrain · Orbit mode</div>
+        <div id="wv-bldg-chip" class="wv-bldg-chip" hidden>
+          <span id="wv-bldg-chip-txt"></span>
+          <a id="wv-bldg-chip-link" href="/building-viewer/" target="_blank" rel="noopener">Open Layout</a>
+        </div>
+      </main>
+
+      <aside class="wv-right">
+        <section class="wv-box">
+          <div class="wv-box-head"><span>Tool Mode</span><span id="wv-active-prop-lbl" class="wv-sub">none selected</span></div>
+          <div class="wv-seg wv-seg-full" id="wv-tool-modes" role="group" aria-label="Placement tool mode">
+            <button type="button" class="wv-seg-btn" data-tool="orbit" aria-pressed="true">Orbit</button>
+            <button type="button" class="wv-seg-btn" data-tool="place" aria-pressed="false">Click Place</button>
+            <button type="button" class="wv-seg-btn" data-tool="brush" aria-pressed="false">Brush</button>
+            <button type="button" class="wv-seg-btn" data-tool="erase" aria-pressed="false">Erase</button>
+          </div>
+          <div class="wv-inline-ctrl">
+            <label>Scale <input type="number" id="wv-place-scale" min="0.2" max="10" step="0.1" value="1.0"></label>
+            <label>Yaw° <input type="number" id="wv-place-yaw" min="0" max="359" step="15" value="0"></label>
+            <label class="wv-chk"><input type="checkbox" id="wv-rand-yaw" checked> Rand Yaw</label>
+          </div>
+        </section>
+
+        <section class="wv-box">
+          <div class="wv-box-head"><span>Selected Props to Fill</span><span id="wv-palette-count" class="wv-sub">0 selected</span></div>
+          <div id="wv-palette-chips" class="wv-chips">
+            <span class="wv-empty">Click "+ Fill" on props below to build a fill set.</span>
+          </div>
+          <div class="wv-fill-grid">
+            <label>Zone
+              <select id="wv-fill-zone" class="wv-select">
+                <option value="camera">Around Camera</option>
+                <option value="roads">Along Nearest Roads</option>
+                <option value="buildings">Near Buildings / Lots</option>
+                <option value="terrain">Open Terrain (Slope-Safe)</option>
+              </select>
+            </label>
+            <label>Count <input type="number" id="wv-fill-count" min="1" max="500" step="5" value="40"></label>
+            <label>Radius (m) <input type="number" id="wv-fill-radius" min="25" max="1200" step="25" value="180"></label>
+            <label>Spacing (m) <input type="number" id="wv-fill-spacing" min="2" max="80" step="2" value="12"></label>
+          </div>
+          <div class="wv-btn-row">
+            <button type="button" class="wv-btn primary" id="wv-run-fill">Fill Selected Props</button>
+            <button type="button" class="wv-btn" id="wv-undo-props" disabled>Undo</button>
+            <button type="button" class="wv-btn danger" id="wv-clear-props">Clear</button>
+          </div>
+          <div id="wv-fill-status" class="wv-sub"></div>
+        </section>
+
+        <section class="wv-box wv-catalog-box">
+          <div class="wv-box-head"><span>Prop Catalogue (Game-Ready)</span><span id="wv-cat-count" class="wv-sub">Loading...</span></div>
+          <div class="wv-cat-filters">
+            <input type="search" id="wv-prop-search" placeholder="Search 2,453 props (tree, lamp, bench, car...)" aria-label="Search props">
+            <div class="wv-cat-row">
+              <select id="wv-prop-cat" class="wv-select" aria-label="Prop category"><option value="all">All categories</option></select>
+              <select id="wv-prop-rule" class="wv-select" aria-label="1000/m triangle rule">
+                <option value="all">All 1000/m</option>
+                <option value="pass">Pass (&lt;=1000/m)</option>
+                <option value="stretch">Stretch</option>
+                <option value="over">Over budget</option>
+              </select>
+            </div>
+          </div>
+          <div id="wv-prop-list" class="wv-prop-list"></div>
+          <div class="wv-cat-pager">
+            <button type="button" class="wv-btn" id="wv-prop-prev" disabled>Prev</button>
+            <span id="wv-prop-page" class="wv-sub">Page 1</span>
+            <button type="button" class="wv-btn" id="wv-prop-next" disabled>Next</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/asset-viewer/viewport-engine.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

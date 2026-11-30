@@ -124,7 +124,8 @@ namespace Zombera.World.Roads
             for (var a = 0; a < areasRoot.childCount; a++)
             {
                 var area = areasRoot.GetChild(a);
-                var lotsRoot = area.Find("Lots");
+                var lotsRoot = area.Find(CityPrefabResidentialLotBuilder.DistrictLotsContainerName)
+                               ?? area.Find("Lots");
                 if (lotsRoot == null)
                     continue;
 

@@ -10,6 +10,7 @@ namespace Zombera.World.City
     {
         private const float FloorClearance = 0.08f;
         private const float MaximumCutOrFill = 1.25f;
+        private const float MaximumReliefForTerrace = 4.2f;
         private const float ApproachGrade = 0.12f;
         private const float MaximumRoadReach = 35f;
         private const float RoadBedClearance = 0.3f;
@@ -91,7 +92,17 @@ namespace Zombera.World.City
             }
             minimum = high + FloorClearance - MaximumCutOrFill;
             maximum = low + FloorClearance + MaximumCutOrFill;
-            return !float.IsNaN(minimum) && !float.IsInfinity(minimum) && minimum <= maximum;
+            if (float.IsNaN(minimum) || float.IsInfinity(minimum))
+                return false;
+            // On steep hillside lots (2.5m..4.2m relief across footprint), bench cleanly at mid-slope
+            // rather than abandoning lot grading completely (per-texel cut/fill clamp still holds in ApplyPatch).
+            if (minimum > maximum)
+            {
+                if (high - low > MaximumReliefForTerrace)
+                    return false;
+                minimum = maximum = (low + high) * 0.5f + FloorClearance;
+            }
+            return true;
         }
 
         private bool TryResolveFrontage(Vector2 door, Vector2 street, out Vector2 edge, out float distance)

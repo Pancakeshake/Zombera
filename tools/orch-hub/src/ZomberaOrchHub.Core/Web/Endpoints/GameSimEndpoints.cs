@@ -20,7 +20,7 @@ public static class GameSimEndpoints
             ServeStatic(ctx, svc.ResolveGameSimAsset(file), maxAgeSec: 3600));
 
         app.MapGet("/api/game-sim/vehicles/{file}", (string file, HttpContext ctx, GameSimService svc) =>
-            ServeStatic(ctx, svc.ResolveVehicleGlb(file), maxAgeSec: 3600));
+            ServeStatic(ctx, svc.ResolveVehicleGlb(ResolveVehicleGlbAlias(file)), maxAgeSec: 3600));
 
         app.MapPost("/api/game-sim/{seedId}/step", async (
             string seedId, HttpContext ctx, GameSimService svc, CancellationToken ct) =>
@@ -119,6 +119,29 @@ public static class GameSimEndpoints
         });
 
         GameSimPlaytestEndpoints.Map(app);
+    }
+
+    private static readonly Dictionary<string, string> VehicleGlbAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["svp_sedan.glb"] = "svp_sedan1.glb",
+        ["svp_pickup.glb"] = "svp_jeep4.glb",
+        ["svp_van.glb"] = "svp_microbus1.glb",
+        ["svp_car.glb"] = "svp_car1.glb",
+        ["svp_jeep.glb"] = "svp_jeep1.glb",
+        ["svp_suv.glb"] = "svp_jeep2.glb",
+        ["svp_sportcar.glb"] = "svp_sportcar1.glb",
+        ["svp_microbus.glb"] = "svp_microbus1.glb",
+        ["svp_truck.glb"] = "svp_truck1.glb",
+        ["svp_specialcar.glb"] = "svp_specialcar1.glb",
+        ["mil_car.glb"] = "mil_car1.glb",
+        ["mil_truck.glb"] = "mil_militarytruck1.glb",
+        ["mil_tank.glb"] = "mil_tank1.glb"
+    };
+
+    public static string ResolveVehicleGlbAlias(string? file)
+    {
+        var clean = (file ?? "").Trim();
+        return VehicleGlbAliases.TryGetValue(clean, out var mapped) ? mapped : clean;
     }
 
     private static IResult ServeStatic(HttpContext ctx, StaticFileResult res, int maxAgeSec)

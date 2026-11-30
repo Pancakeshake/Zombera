@@ -173,6 +173,19 @@ namespace ZomberaOrchHub.WorldSim.Playtest
                     EnqueueFx(res.Fx);
                     return (res.Ok, res.Summary, res.Detail);
                 }
+                case "combat.block":
+                {
+                    var res = _combat.SetBlocking(GetBool(a, "active", true), px, py, pz, pyaw, targets, _lastTick, NextFxId);
+                    EnqueueFx(res.Fx);
+                    return (res.Ok, res.Summary, res.Detail);
+                }
+                case "combat.dodge":
+                {
+                    var yaw = a.ContainsKey("yaw") ? GetFloat(a, "yaw", pyaw) : pyaw;
+                    var res = _combat.PerformDodge(px, py, pz, yaw, _lastTick, NextFxId);
+                    EnqueueFx(res.Fx);
+                    return (res.Ok, res.Summary, res.Detail);
+                }
                 case "combat.stance":
                     _combat.SetStance(GetStr(a, "stance", null), a.ContainsKey("aiming") ? GetBool(a, "aiming") : null);
                     return (true, $"Updated stance/ADS", null);

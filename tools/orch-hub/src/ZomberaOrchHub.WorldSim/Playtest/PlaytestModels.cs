@@ -113,6 +113,10 @@ namespace ZomberaOrchHub.WorldSim.Playtest
         public int HitsLanded { get; set; }
         public int Kills { get; set; }
         public float Stamina { get; set; } = 100f;
+        public bool IsBlocking { get; set; }
+        public bool InParryWindow { get; set; }
+        public int ParriesLanded { get; set; }
+        public int DodgesPerformed { get; set; }
         public string LastActionSummary { get; set; } = "Ready";
         public Dictionary<string, float> SkillLevels { get; set; } = new();
         public Dictionary<string, float> SkillXp { get; set; } = new();

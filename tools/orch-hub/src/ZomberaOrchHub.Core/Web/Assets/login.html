@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zombera Grand Orchestrator — Team Hub Login</title>
+<link rel="icon" type="image/svg+xml" href="/hub/icon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<style>
+  :root{--bg:#0b0e15;--panel:#131722;--card:#181d2b;--border:#2a3144;--ink:#eef1f8;--muted:#949db2;--purple:#a78bfa;--accent:#7c3aed;--red:#f87171;--green:#34d399}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;
+    font-family:"Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);
+    background-color:var(--bg);background-image:radial-gradient(rgba(148,163,184,.14) 1.1px,transparent 1.1px);background-size:22px 22px}
+  .card{width:100%;max-width:410px;background:var(--panel);border:1px solid var(--border);border-radius:16px;
+    padding:28px 26px;box-shadow:0 24px 64px rgba(0,0,0,.55)}
+  .brand{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+  .brand img{width:34px;height:34px;border-radius:9px}
+  .brand h1{margin:0;font-size:18px;font-weight:700;letter-spacing:.01em}
+  .sub{margin:0 0 22px;font-size:13px;color:var(--muted);line-height:1.45}
+  label{display:block;font-size:11.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
+  input{width:100%;padding:10px 12px;border-radius:9px;border:1px solid var(--border);background:var(--card);
+    color:var(--ink);font:inherit;font-size:14px}
+  input:focus{outline:2px solid var(--purple);outline-offset:1px;border-color:var(--purple)}
+  button{width:100%;margin-top:20px;padding:11px 16px;border:0;border-radius:10px;cursor:pointer;
+    background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff;font:inherit;font-size:14px;font-weight:700}
+  button:hover{filter:brightness(1.08)}
+  button:disabled{opacity:.55;cursor:not-allowed}
+  .err{margin-top:12px;min-height:18px;font-size:12.5px;color:var(--red)}
+  .hint{margin-top:16px;padding-top:14px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted);line-height:1.5}
+</style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">
+      <img src="/hub/icon.svg" alt="">
+      <h1>Grand Orchestrator Hub</h1>
+    </div>
+    <p class="sub">Sign in with your teammate display name and studio passcode to join the live LAN workspace.</p>
+    <form id="login-form" autocomplete="on">
+      <label for="display-name">Your display name</label>
+      <input id="display-name" name="displayName" type="text" maxlength="32" placeholder="e.g. Alex, Sam, Cody" required autofocus>
+      <label for="passcode">Studio passcode</label>
+      <input id="passcode" name="passcode" type="password" maxlength="64" placeholder="Ask host tray → LAN Access" required>
+      <button type="submit" id="submit-btn">Join Studio Hub</button>
+      <div class="err" id="err-box" role="alert"></div>
+    </form>
+    <div class="hint">Your display name stamps decisions, chat messages, and bug annotations so the team knows who sent what.</div>
+  </main>
+<script>
+(function(){
+  var form = document.getElementById("login-form");
+  var nameIn = document.getElementById("display-name");
+  var passIn = document.getElementById("passcode");
+  var errBox = document.getElementById("err-box");
+  var btn = document.getElementById("submit-btn");
+  try { var saved = localStorage.getItem("orchHubDisplayName"); if (saved) { nameIn.value = saved; } } catch (e) { }
+  form.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    errBox.textContent = "";
+    var name = String(nameIn.value || "").trim();
+    var pass = String(passIn.value || "").trim();
+    if (!name || !pass) { errBox.textContent = "Enter both your display name and studio passcode."; return; }
+    btn.disabled = true;
+    fetch("/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ displayName: name, passcode: pass })
+    }).then(function(r){ return r.json().then(function(j){ return { ok: r.ok && j && j.ok, data: j }; }); })
+      .then(function(res){
+        btn.disabled = false;
+        if (!res.ok) { errBox.textContent = (res.data && res.data.error) || "Invalid passcode."; return; }
+        try { localStorage.setItem("orchHubDisplayName", name); } catch (e) { }
+        window.location.replace("/#chat");
+      }).catch(function(){
+        btn.disabled = false;
+        errBox.textContent = "Could not reach the hub server.";
+      });
+  });
+})();
+</script>
+</body>
+</html>

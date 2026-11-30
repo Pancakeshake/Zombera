@@ -71,7 +71,9 @@ public sealed partial class GameSimService
         if (string.IsNullOrEmpty(clean) || clean.Contains("..", StringComparison.Ordinal)
             || clean.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0)
             return new(false, 400, "game-sim: invalid asset name", null, null, null);
-        if (!clean.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))
+        var isGlb = clean.EndsWith(".glb", StringComparison.OrdinalIgnoreCase);
+        var isJson = clean.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
+        if (!isGlb && !isJson)
             return new(false, 403, "game-sim: asset type not allowed", null, null, null);
         var root = Path.Combine(_options.Config.RepoRoot, "artifacts", "orch", "gamesim-assets");
         var full = Path.GetFullPath(Path.Combine(root, clean));
@@ -79,7 +81,7 @@ public sealed partial class GameSimService
             return new(false, 404, "game-sim: asset not found", null, null, null);
         var fi = new FileInfo(full);
         var etag = "\"" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{fi.Length}:{fi.LastWriteTimeUtc.Ticks}")))[..16] + "\"";
-        return new(true, 200, null, "model/gltf-binary", full, etag);
+        return new(true, 200, null, isGlb ? "model/gltf-binary" : "application/json; charset=utf-8", full, etag);
     }
 
     public StaticFileResult ResolveVehicleGlb(string? fileName)
@@ -329,6 +331,9 @@ public sealed partial class GameSimService
         var sha = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)))[..12].ToLowerInvariant();
         return new { ok = true, seedId, contentHash = sha, tuning };
     }
+
+    public LoadedWorldSimScene? GetConditionedScene(string seedId) =>
+        IsValidSeedId(seedId) ? TryGetOrCreate(seedId)?.Scene : null;
 
     private GameSimWorldHost? TryGetOrCreate(string seedId)
     {

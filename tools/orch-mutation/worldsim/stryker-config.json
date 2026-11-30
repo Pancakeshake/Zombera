@@ -1,0 +1,17 @@
+{
+  "stryker-config": {
+    "project": "sut/OrchMutation.WorldSim.csproj",
+    "test-projects": ["tests/OrchMutation.WorldSim.Tests.csproj"],
+    "mutate": [
+      "**/TerrainRoadLotGrader.SpireSmoothing.cs",
+      "**/RoadMeshStreamBuilder.AcuteForks.cs",
+      "**/RoadNetworkConditioner.Grading.cs"
+    ],
+    "mutation-level": "Standard",
+    "reporters": ["progress", "json", "cleartext"],
+    "concurrency": 6,
+    "coverage-analysis": "perTest",
+    "thresholds": { "high": 85, "low": 70, "break": 0 },
+    "disable-bail": true
+  }
+}

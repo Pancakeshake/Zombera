@@ -30,22 +30,14 @@ namespace Zombera.World.Roads
                 var p = samples[i];
                 var wpos = new Vector3(p.x, 0f, p.y);
 
-                Vector3 tangent = i switch
-                {
-                    0 => (ToV3(samples[1]) - ToV3(samples[0])).normalized,
-                    _ when i == samples.Count - 1 => (ToV3(samples[i]) - ToV3(samples[^2])).normalized,
-                    _ => (ToV3(samples[i + 1]) - ToV3(samples[i - 1])).normalized
-                };
-
-                if (tangent.sqrMagnitude < 0.0001f) tangent = Vector3.forward;
-
-                var right = Vector3.Cross(Vector3.up, tangent).normalized;
-                var leftOffset = -right * half;
-                var rightOffset = right * half;
-
-                var y = terrain.SampleHeight(wpos) + originY + 0.15f;
-                var left = new Vector3(wpos.x + leftOffset.x, y, wpos.z + leftOffset.z);
-                var rightV = new Vector3(wpos.x + rightOffset.x, y, wpos.z + rightOffset.z);
+                ComputeClampedStripEdges(samples, i, half, out var leftOff, out var rightOff);
+                var leftXZ = p + leftOff;
+                var rightXZ = p + rightOff;
+                var yCenter = terrain.SampleHeight(wpos) + originY + 0.15f;
+                var yL = Mathf.Max(yCenter, terrain.SampleHeight(new Vector3(leftXZ.x, 0f, leftXZ.y)) + originY + 0.12f);
+                var yR = Mathf.Max(yCenter, terrain.SampleHeight(new Vector3(rightXZ.x, 0f, rightXZ.y)) + originY + 0.12f);
+                var left = new Vector3(leftXZ.x, yL, leftXZ.y);
+                var rightV = new Vector3(rightXZ.x, yR, rightXZ.y);
 
                 if (i > 0) u += Vector2.Distance(samples[i - 1], p) / totalLen;
 
@@ -60,17 +52,8 @@ namespace Zombera.World.Roads
             for (var i = 0; i < samples.Count - 1; i++)
             {
                 var i0 = i * 2;
-                var i1 = i0 + 1;
-                var i2 = i0 + 2;
-                var i3 = i0 + 3;
-
-                tris.Add(i0);
-                tris.Add(i2);
-                tris.Add(i1);
-
-                tris.Add(i2);
-                tris.Add(i3);
-                tris.Add(i1);
+                AddUpwardTriangle(verts, tris, i0, i0 + 2, i0 + 1);
+                AddUpwardTriangle(verts, tris, i0 + 2, i0 + 3, i0 + 1);
             }
 
             var mesh = new Mesh { name = "RoadStrip" };
@@ -81,6 +64,28 @@ namespace Zombera.World.Roads
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        private static void ComputeClampedStripEdges(
+            List<Vector2> samples, int i, float half, out Vector2 leftOff, out Vector2 rightOff)
+        {
+            var p = samples[i];
+            var tangent = i switch
+            {
+                0 => (ToV3(samples[1]) - ToV3(samples[0])).normalized,
+                _ when i == samples.Count - 1 => (ToV3(samples[i]) - ToV3(samples[^2])).normalized,
+                _ => (ToV3(samples[i + 1]) - ToV3(samples[i - 1])).normalized
+            };
+            if (tangent.sqrMagnitude < 0.0001f) tangent = Vector3.forward;
+            var right = Vector3.Cross(Vector3.up, tangent).normalized;
+            var right2 = new Vector2(right.x, right.z);
+            var dIn = i > 0 ? (p - samples[i - 1]).normalized : new Vector2(tangent.x, tangent.z);
+            var dOut = i < samples.Count - 1 ? (samples[i + 1] - p).normalized : new Vector2(tangent.x, tangent.z);
+            var lenIn = i > 0 ? Vector2.Distance(samples[i - 1], p) : float.MaxValue;
+            var lenOut = i < samples.Count - 1 ? Vector2.Distance(p, samples[i + 1]) : float.MaxValue;
+            var pinch = MiterPinch(dIn, dOut);
+            leftOff = ClampMiterStep(ClampMiterStep(-right2 * (half * pinch), dIn, lenIn), dOut, lenOut);
+            rightOff = ClampMiterStep(ClampMiterStep(right2 * (half * pinch), dIn, lenIn), dOut, lenOut);
         }
 
         private static Vector3 ToV3(Vector2 xz) => new Vector3(xz.x, 0f, xz.y);
@@ -161,23 +166,11 @@ namespace Zombera.World.Roads
                 var p = samples[i];
                 var wpos = new Vector3(p.x, 0f, p.y);
 
-                Vector3 tangent = i switch
-                {
-                    0 => (ToV3(samples[1]) - ToV3(samples[0])).normalized,
-                    _ when i == samples.Count - 1 => (ToV3(samples[i]) - ToV3(samples[^2])).normalized,
-                    _ => (ToV3(samples[i + 1]) - ToV3(samples[i - 1])).normalized
-                };
-
-                if (tangent.sqrMagnitude < 0.0001f) tangent = Vector3.forward;
-
-                var right = Vector3.Cross(Vector3.up, tangent).normalized;
-                var leftOffset = -right * half;
-                var rightOffset = right * half;
-
+                ComputeClampedStripEdges(samples, i, half, out var leftOff, out var rightOff);
                 var y = SampleClosestMarkerHeight(sourceMarkers, wpos);
 
-                var left = new Vector3(wpos.x + leftOffset.x, y, wpos.z + leftOffset.z);
-                var rightV = new Vector3(wpos.x + rightOffset.x, y, wpos.z + rightOffset.z);
+                var left = new Vector3(wpos.x + leftOff.x, y, wpos.z + leftOff.y);
+                var rightV = new Vector3(wpos.x + rightOff.x, y, wpos.z + rightOff.y);
 
                 if (i > 0) u += Vector2.Distance(samples[i - 1], p) / totalLen;
 
@@ -192,12 +185,8 @@ namespace Zombera.World.Roads
             for (var i = 0; i < samples.Count - 1; i++)
             {
                 var i0 = i * 2;
-                var i1 = i0 + 1;
-                var i2 = i0 + 2;
-                var i3 = i0 + 3;
-
-                tris.Add(i0); tris.Add(i2); tris.Add(i1);
-                tris.Add(i2); tris.Add(i3); tris.Add(i1);
+                AddUpwardTriangle(verts, tris, i0, i0 + 2, i0 + 1);
+                AddUpwardTriangle(verts, tris, i0 + 2, i0 + 3, i0 + 1);
             }
 
             var mesh = new Mesh { name = "SidewalkStrip" };

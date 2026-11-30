@@ -42,10 +42,31 @@ namespace Zombera.World.City
         /// </summary>
         public readonly bool RampAlongX;
 
+        /// <summary>
+        ///     True when the crossing was constructed from a real driveway rect and therefore carries
+        ///     the exact street-edge midpoint and outward unit direction across the sidewalk band.
+        /// </summary>
+        public readonly bool HasStreetEdge;
+
+        /// <summary>Midpoint of the driveway's street-facing edge (lot boundary before outward reach).</summary>
+        public readonly Vector2 StreetEdgeCenterXZ;
+
+        /// <summary>Unit vector pointing from the lot edge outward across the sidewalk toward the carriageway.</summary>
+        public readonly Vector2 OutwardDirXZ;
+
         public SidewalkDrivewayCrossing(Rect boundsXZ, bool rampAlongX)
+            : this(boundsXZ, rampAlongX, false, boundsXZ.center, rampAlongX ? Vector2.down : Vector2.left)
+        {
+        }
+
+        public SidewalkDrivewayCrossing(
+            Rect boundsXZ, bool rampAlongX, bool hasStreetEdge, Vector2 streetEdgeCenterXZ, Vector2 outwardDirXZ)
         {
             BoundsXZ = boundsXZ;
             RampAlongX = rampAlongX;
+            HasStreetEdge = hasStreetEdge;
+            StreetEdgeCenterXZ = streetEdgeCenterXZ;
+            OutwardDirXZ = outwardDirXZ.sqrMagnitude > 1e-6f ? outwardDirXZ.normalized : Vector2.up;
         }
 
         /// <summary>
@@ -61,22 +82,40 @@ namespace Zombera.World.City
         public static SidewalkDrivewayCrossing FromDrivewayRect(Rect drivewayRect, bool rampAlongX, float intoLotSign)
         {
             var rect = drivewayRect;
+            Vector2 edgeCenter;
+            Vector2 outwardDir;
             if (rampAlongX)
             {
                 if (intoLotSign >= 0f)
+                {
+                    edgeCenter = new Vector2(drivewayRect.center.x, drivewayRect.yMin);
+                    outwardDir = Vector2.down;
                     rect.yMin -= OutwardReachMeters;
+                }
                 else
+                {
+                    edgeCenter = new Vector2(drivewayRect.center.x, drivewayRect.yMax);
+                    outwardDir = Vector2.up;
                     rect.yMax += OutwardReachMeters;
+                }
             }
             else
             {
                 if (intoLotSign >= 0f)
+                {
+                    edgeCenter = new Vector2(drivewayRect.xMin, drivewayRect.center.y);
+                    outwardDir = Vector2.left;
                     rect.xMin -= OutwardReachMeters;
+                }
                 else
+                {
+                    edgeCenter = new Vector2(drivewayRect.xMax, drivewayRect.center.y);
+                    outwardDir = Vector2.right;
                     rect.xMax += OutwardReachMeters;
+                }
             }
 
-            return new SidewalkDrivewayCrossing(rect, rampAlongX);
+            return new SidewalkDrivewayCrossing(rect, rampAlongX, true, edgeCenter, outwardDir);
         }
     }
 }

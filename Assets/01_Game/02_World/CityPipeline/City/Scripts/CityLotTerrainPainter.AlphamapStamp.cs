@@ -188,9 +188,15 @@ namespace Zombera.World.City
 
         private static void StampZoneIntoAlphamaps(ZoneStampContext ctx, PendingZonePaint zone)
         {
+            // Guarantee crisp narrow lot paths (e.g. 1.2m door footpaths on a 1.96m alphamap grid)
+            // span at least 1.05 texels so they never vanish between alphamap texel centres.
+            var stampZone = zone;
+            if (zone.Sharp && !zone.HardErase && zone.Rect.width > 0.1f && zone.Rect.height > 0.1f)
+                stampZone.Rect = EnsureMinimumTexelCapture(zone.Rect, ctx.Grid);
+
             var expandedRect = Rect.MinMaxRect(
-                zone.Rect.xMin - zone.Blend, zone.Rect.yMin - zone.Blend,
-                zone.Rect.xMax + zone.Blend, zone.Rect.yMax + zone.Blend);
+                stampZone.Rect.xMin - stampZone.Blend, stampZone.Rect.yMin - stampZone.Blend,
+                stampZone.Rect.xMax + stampZone.Blend, stampZone.Rect.yMax + stampZone.Blend);
 
             if (!TryBuildSampleRegion(expandedRect.xMin, expandedRect.xMax,
                     ctx.Grid.Origin.x, ctx.Grid.Size.x, ctx.Grid.Width, out var ax, out var aw))
@@ -199,7 +205,18 @@ namespace Zombera.World.City
                     ctx.Grid.Origin.z, ctx.Grid.Size.z, ctx.Grid.Height, out var az, out var ah))
                 return;
 
-            StampZonePixels(ctx, zone, ax, aw, az, ah);
+            StampZonePixels(ctx, stampZone, ax, aw, az, ah);
+        }
+
+        private static Rect EnsureMinimumTexelCapture(Rect rect, AlphamapGrid grid)
+        {
+            var minW = grid.Width > 1 ? (grid.Size.x / (grid.Width - 1)) * 1.05f : 0f;
+            var minH = grid.Height > 1 ? (grid.Size.z / (grid.Height - 1)) * 1.05f : 0f;
+            var w = Mathf.Max(rect.width, minW);
+            var h = Mathf.Max(rect.height, minH);
+            if (w <= rect.width && h <= rect.height) return rect;
+            var c = rect.center;
+            return Rect.MinMaxRect(c.x - w * 0.5f, c.y - h * 0.5f, c.x + w * 0.5f, c.y + h * 0.5f);
         }
 
         private static void StampZonePixels(

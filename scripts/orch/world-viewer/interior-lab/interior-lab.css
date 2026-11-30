@@ -1,0 +1,84 @@
+/* interior-lab.css - Dark studio workbench styles for Zombera Interior Lab (Stage I1) */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%; height: 100%; overflow: hidden;
+  background: #0b1018; color: #e2e8f0;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 13px;
+}
+
+.il-shell { display: flex; flex-direction: column; width: 100%; height: 100%; }
+
+.il-topbar {
+  height: 46px; padding: 0 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  background: #131b29; border-bottom: 1px solid #243044;
+  flex-shrink: 0;
+}
+.il-group { display: flex; align-items: center; gap: 8px; }
+.il-kicker {
+  font-weight: 700; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: #60a5fa; padding-right: 6px; border-right: 1px solid #2a3950;
+}
+
+.il-sel, .il-btn, .il-seg-btn {
+  background: #1c273a; color: #f1f5f9; border: 1px solid #334560;
+  border-radius: 5px; padding: 5px 10px; font-size: 12px; cursor: pointer;
+}
+.il-sel:hover, .il-btn:hover, .il-seg-btn:hover { background: #26354d; }
+.il-btn.primary { background: #2563eb; border-color: #3b82f6; font-weight: 600; }
+.il-btn.primary:hover { background: #1d4ed8; }
+
+.il-seg { display: inline-flex; gap: 2px; background: #0f1623; padding: 2px; border-radius: 6px; border: 1px solid #243044; }
+.il-seg-btn { border: none; background: transparent; padding: 4px 9px; border-radius: 4px; }
+.il-seg-btn[aria-pressed="true"] { background: #2563eb; color: #fff; font-weight: 600; }
+
+.il-pill {
+  font-family: Consolas, monospace; font-size: 11px;
+  padding: 4px 10px; border-radius: 999px;
+  background: #0f172a; border: 1px solid #2b3c56; color: #93c5fd;
+}
+.il-chk { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #cbd5e1; cursor: pointer; }
+
+.il-main { display: flex; flex: 1; min-height: 0; }
+.il-viewport { flex: 1; position: relative; min-width: 0; background: #111722; }
+.il-viewport canvas { display: block; width: 100%; height: 100%; }
+
+.il-sidebar {
+  width: 296px; flex-shrink: 0;
+  background: #101723; border-left: 1px solid #223047;
+  padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+}
+
+.il-card {
+  background: #162030; border: 1px solid #25344d; border-radius: 7px; padding: 10px;
+}
+.il-card-head {
+  font-weight: 700; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: #93c5fd; margin-bottom: 8px;
+}
+
+.il-kv-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 3px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.10);
+  font-size: 12px;
+}
+.il-kv-row:last-child { border-bottom: none; }
+.il-kv-row b { font-family: Consolas, monospace; color: #e2e8f0; }
+.il-kv-row b.ok { color: #4ade80; }
+.il-kv-row b.bad { color: #f87171; }
+
+.il-anchor-list { display: flex; flex-direction: column; gap: 5px; }
+.il-anchor-btn {
+  text-align: left; background: #1b273b; color: #e2e8f0;
+  border: 1px solid #2b3d59; border-radius: 5px; padding: 6px 8px;
+  font-size: 11px; font-family: Consolas, monospace; cursor: pointer;
+}
+.il-anchor-btn:hover { background: #263854; border-color: #60a5fa; }
+
+.il-help { font-size: 11px; color: #94a3b8; line-height: 1.45; }
+
+/* Full-bleed crisp headless capture mode */
+body.clean-capture .il-topbar,
+body.clean-capture .il-sidebar { display: none !important; }
+body.clean-capture .il-viewport { width: 100vw; height: 100vh; }

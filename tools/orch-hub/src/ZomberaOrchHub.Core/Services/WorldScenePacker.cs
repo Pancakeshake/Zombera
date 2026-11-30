@@ -68,7 +68,9 @@ public sealed partial class WorldScenePacker
     public bool InvalidateSeed(string seedId)
     {
         if (string.IsNullOrWhiteSpace(seedId)) return false;
-        return _cache.TryRemove(seedId.Trim(), out _);
+        var key = seedId.Trim();
+        _reserveCache.TryRemove(key, out _);
+        return _cache.TryRemove(key, out _);
     }
 
     public StaticFileResult ResolveAppFile(string? relPath)
@@ -217,6 +219,7 @@ public sealed partial class WorldScenePacker
         var rawHeights = File.ReadAllBytes(terrainBinPath);
         var heights = new float[w * h];
         Buffer.BlockCopy(rawHeights, 0, heights, 0, Math.Min(rawHeights.Length, heights.Length * 4));
+        var graded = ZomberaOrchHub.WorldSim.TerrainRoadLotGrader.GradeFromSceneJson(root, heights, w, h, cell, ox, oz);
 
         byte[]? waterMask = null;
         if (root.TryGetProperty("water", out var waterEl) && waterEl.TryGetProperty("data", out var wData) && wData.ValueKind == JsonValueKind.String)
@@ -228,9 +231,11 @@ public sealed partial class WorldScenePacker
         var terrainFast = BuildTerrainBin(heights, waterMask, w, h, cell, ox, oz, minY, maxY, seaLevel, step: 2);
         var terrainFull = BuildTerrainBin(heights, waterMask, w, h, cell, ox, oz, minY, maxY, seaLevel, step: 1);
         var (roadsBin, roadsMajorBin, roadsLocalBin) = BuildRoadsBins(root);
-        var roadsRibbonsBin = BuildRoadRibbonsBin(root);
-        var buildingsBin = BuildBuildingsBin(root, out var bldgCenter);
-        var lotsBin = BuildLotsBin(root);
+        var terrainSampler = new ZomberaOrchHub.WorldSim.WorldTerrainSampler(heights, w, h, cell, ox, oz);
+        var conditionedRoads = ZomberaOrchHub.WorldSim.WorldSimSceneLoader.LoadConditionedRoads(root, terrainSampler);
+        var roadsRibbonsBin = BuildRoadRibbonsBin(conditionedRoads, graded ? heights : null, w, h, cell, ox, oz);
+        var buildingsBin = BuildBuildingsBin(root, graded ? heights : null, w, h, cell, ox, oz, out var bldgCenter);
+        var lotsBin = BuildLotsBin(root, graded ? heights : null, w, h, cell, ox, oz);
         var overlays = BuildOverlays(root);
         sw.Stop();
 
@@ -267,8 +272,9 @@ public sealed partial class WorldScenePacker
             }
         };
 
-        var etag = "\"" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stamp)))[..16] + "\"";
-        return new PackedSeedScene(stamp, etag, manifest, overlays, terrainLan, terrainFast, terrainFull, roadsBin, roadsMajorBin, roadsLocalBin, roadsRibbonsBin, buildingsBin, lotsBin);
+        var etag = "\"" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stamp + ":v2-cond")))[..16] + "\"";
+        var waterGrid = new SeedWaterGrid(waterMask, w, h, cell, ox, oz, seaLevel);
+        return new PackedSeedScene(stamp, etag, manifest, overlays, terrainLan, terrainFast, terrainFull, roadsBin, roadsMajorBin, roadsLocalBin, roadsRibbonsBin, buildingsBin, lotsBin, waterGrid);
     }
 
     private static object BuildOverlays(JsonElement root) => new
@@ -324,6 +330,8 @@ public sealed partial class WorldScenePacker
             ? el.Clone()
             : JsonDocument.Parse("[]").RootElement.Clone();
 
+    private sealed record SeedWaterGrid(byte[]? Mask, int W, int H, float Cell, float Ox, float Oz, float SeaLevel);
+
     private sealed record PackedSeedScene(
         string Stamp,
         string ETag,
@@ -337,5 +345,6 @@ public sealed partial class WorldScenePacker
         byte[] RoadsLocalBin,
         byte[] RoadsRibbonsBin,
         byte[] BuildingsBin,
-        byte[] LotsBin);
+        byte[] LotsBin,
+        SeedWaterGrid Water);
 }

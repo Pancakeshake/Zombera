@@ -1,0 +1,16 @@
+{
+  "name": "orch-mutation-js-oracles",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync-sut": "node sync-sut.mjs",
+    "test": "node sync-sut.mjs && vitest run",
+    "mutate": "node sync-sut.mjs && stryker run"
+  },
+  "devDependencies": {
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "vitest": "^3.2.4"
+  }
+}

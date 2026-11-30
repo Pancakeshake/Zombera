@@ -1,0 +1,19 @@
+{
+  "stryker-config": {
+    "project": "sut/OrchMutation.Combat.csproj",
+    "test-projects": ["tests/OrchMutation.Combat.Tests.csproj"],
+    "mutate": [
+      "**/BodyZoneContact.cs",
+      "**/MeleeActionRules.cs",
+      "**/MeleeActionRules.Resolution.cs",
+      "**/SwingTraceLibrary.cs",
+      "**/CombatArenaSim.Combat.cs"
+    ],
+    "mutation-level": "Standard",
+    "reporters": ["progress", "json", "cleartext"],
+    "concurrency": 6,
+    "coverage-analysis": "perTest",
+    "thresholds": { "high": 85, "low": 70, "break": 0 },
+    "disable-bail": true
+  }
+}

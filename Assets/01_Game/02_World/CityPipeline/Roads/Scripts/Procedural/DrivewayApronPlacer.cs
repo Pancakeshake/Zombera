@@ -26,6 +26,9 @@ namespace Zombera.World.Roads
     /// </remarks>
     public static partial class DrivewayApronPlacer
     {
+        private const float ApronHalfDepthMeters = 1.25f;
+        private const float MaxTerrainPitchDegrees = 18f;
+
         /// <summary>
         ///     Places one apron per request. Returns how many were placed.
         /// </summary>
@@ -59,16 +62,15 @@ namespace Zombera.World.Roads
                     continue;
 
                 var centre = request.StreetPointXZ;
+                var forwardXZ = span.normalized;
                 var y = resolveHeight(centre) + surfaceLiftMeters;
 
                 var go = new GameObject("Apron_Lot_" + request.LotId);
                 go.transform.SetParent(root, false);
                 // Position on the street point, then turn so the slab's depth runs along the
-                // driveway. LookRotation needs a forward of non-zero length, which the
-                // sqrMagnitude guard above has already established.
+                // driveway and pitches smoothly to match hillside ground slope.
                 go.transform.position = new Vector3(centre.x, y, centre.y);
-                go.transform.rotation = Quaternion.LookRotation(
-                    new Vector3(span.x, 0f, span.y).normalized, Vector3.up);
+                go.transform.rotation = ComputeGroundAlignedRotation(centre, forwardXZ, resolveHeight);
 
                 var mf = go.AddComponent<MeshFilter>();
                 mf.sharedMesh = apronMesh;
@@ -136,26 +138,32 @@ namespace Zombera.World.Roads
 
             for (var i = 0; i < crossings.Count; i++)
             {
-                var rect = crossings[i].BoundsXZ;
+                var crossing = crossings[i];
+                var rect = crossing.BoundsXZ;
                 if (rect.width < 0.5f || rect.height < 0.5f)
                     continue;
 
-                // The long axis is the ramp; the short axis is the opening. Deciding by size
-                // rather than by the crossing's rampAlongX flag, because that flag has been
-                // misread both ways in this pipeline and the rect's own dimensions cannot lie.
-                var rampAlongX = rect.width >= rect.height;
-                var centre = rect.center;
-                var y = resolveHeight(centre) + surfaceLiftMeters;
+                Vector2 centre;
+                Vector2 forwardXZ;
+                if (crossing.HasStreetEdge)
+                {
+                    // Place the 3.0 x 2.5 m apron flush against the lot street edge, spanning the
+                    // 2.5 m sidewalk band outward instead of drifting with OutwardReachMeters = 8 m.
+                    forwardXZ = crossing.OutwardDirXZ;
+                    centre = crossing.StreetEdgeCenterXZ + forwardXZ * ApronHalfDepthMeters;
+                }
+                else
+                {
+                    var rampAlongX = rect.width >= rect.height;
+                    centre = rect.center;
+                    forwardXZ = rampAlongX ? Vector2.right : Vector2.up;
+                }
 
+                var y = resolveHeight(centre) + surfaceLiftMeters;
                 var go = new GameObject("Apron_" + i);
                 go.transform.SetParent(root, false);
                 go.transform.position = new Vector3(centre.x, y, centre.y);
-                // The mesh is authored 3.0 wide (X) by 2.5 deep (Z). Rotating so its Z runs
-                // along the ramp puts the width across the opening, which is the orientation
-                // the apron is cut for.
-                go.transform.rotation = rampAlongX
-                    ? Quaternion.Euler(0f, 90f, 0f)
-                    : Quaternion.identity;
+                go.transform.rotation = ComputeGroundAlignedRotation(centre, forwardXZ, resolveHeight);
 
                 var mf = go.AddComponent<MeshFilter>();
                 mf.sharedMesh = apronMesh;
@@ -165,6 +173,19 @@ namespace Zombera.World.Roads
             }
 
             return placed;
+        }
+
+        private static Quaternion ComputeGroundAlignedRotation(
+            Vector2 centre, Vector2 forwardXZ, System.Func<Vector2, float> resolveHeight)
+        {
+            var dir = forwardXZ.sqrMagnitude > 1e-6f ? forwardXZ.normalized : Vector2.up;
+            var yBack = resolveHeight(centre - dir * ApronHalfDepthMeters);
+            var yFront = resolveHeight(centre + dir * ApronHalfDepthMeters);
+            var slope = (yFront - yBack) / (ApronHalfDepthMeters * 2f);
+            var maxTan = Mathf.Tan(MaxTerrainPitchDegrees * Mathf.Deg2Rad);
+            var dy = Mathf.Clamp(slope, -maxTan, maxTan);
+            var forward3 = new Vector3(dir.x, dy, dir.y).normalized;
+            return Quaternion.LookRotation(forward3, Vector3.up);
         }
     }
 }

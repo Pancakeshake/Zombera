@@ -1,0 +1,86 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["overallScore", "readyToRotate", "summary", "defects"],
+  "properties": {
+    "overallScore": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "readyToRotate": {
+      "type": "boolean"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "defects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "image",
+          "severity",
+          "category",
+          "lane",
+          "tileIndex",
+          "bboxNorm1000",
+          "title",
+          "detail",
+          "suggestedFix"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "image": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["critical", "major", "minor"]
+          },
+          "category": {
+            "type": "string"
+          },
+          "lane": {
+            "type": "string",
+            "enum": [
+              "lane-a-prop-catalog",
+              "lane-b-layout-solver",
+              "lane-c-npc-interactions",
+              "lane-d-lighting-framing"
+            ]
+          },
+          "tileIndex": {
+            "type": "integer",
+            "minimum": -1,
+            "maximum": 7
+          },
+          "bboxNorm1000": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "suggestedFix": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["overallScore", "readyToRotate", "summary", "defects"],
+  "properties": {
+    "overallScore": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "readyToRotate": {
+      "type": "boolean"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "defects": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "image",
+          "severity",
+          "category",
+          "lane",
+          "bboxNorm1000",
+          "title",
+          "detail",
+          "suggestedFix"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "image": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["critical", "major", "minor"]
+          },
+          "category": {
+            "type": "string"
+          },
+          "lane": {
+            "type": "string",
+            "enum": [
+              "lane-a-roads",
+              "lane-b-lots-dressing",
+              "lane-c-atmosphere-traffic",
+              "lane-d-unity-pipeline"
+            ]
+          },
+          "bboxNorm1000": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "minItems": 4,
+            "maxItems": 4
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "suggestedFix": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

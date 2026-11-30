@@ -1,0 +1,19 @@
+{
+  "stryker-config": {
+    "project": "sut/OrchMutation.OrchCore.csproj",
+    "test-projects": ["tests/OrchMutation.OrchCore.Tests.csproj"],
+    "mutate": [
+      "**/OrchFleetHoldService.cs",
+      "**/OrchFleetHoldService.Store.cs",
+      "**/PresenceAndLockService.cs",
+      "**/OrchMediaService.cs",
+      "**/GameSimEndpoints.cs{6082..7764}"
+    ],
+    "mutation-level": "Standard",
+    "reporters": ["progress", "json", "cleartext"],
+    "concurrency": 6,
+    "coverage-analysis": "perTest",
+    "thresholds": { "high": 85, "low": 70, "break": 0 },
+    "disable-bail": true
+  }
+}

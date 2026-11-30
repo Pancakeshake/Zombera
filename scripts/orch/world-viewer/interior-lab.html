@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Interior Layouts &amp; Prop Interactions Lab · Zombera</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./interior-lab/interior-lab.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/world-viewer/app/vendor/build/three.module.js",
+      "three/addons/": "/world-viewer/app/vendor/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div class="il-shell">
+    <header class="il-topbar">
+      <div class="il-group">
+        <span class="il-kicker">Interior Lab · I1</span>
+        <select id="il-building-sel" class="il-sel" aria-label="Building Layout">
+          <option value="corner-shop">corner-shop (Retail + Flat)</option>
+          <option value="house-two-storey">house-two-storey (Residential)</option>
+          <option value="clinic">clinic (Civic / Medical / Office)</option>
+          <option value="cafe">cafe (Hospitality Fallback)</option>
+          <option value="house-cottage">house-cottage (Cottage Fallback)</option>
+          <option value="office">office (Workspace Fallback)</option>
+        </select>
+        <div id="il-floor-btns" class="il-seg" role="group" aria-label="Floor Slice"></div>
+        <span id="il-status-pill" class="il-pill">Initializing...</span>
+      </div>
+
+      <div class="il-group">
+        <button id="il-cam-overview" class="il-btn primary" type="button">Overview</button>
+        <button id="il-cam-topdown" class="il-btn" type="button">Top-Down</button>
+        <label class="il-chk"><input id="il-tg-labels" type="checkbox" checked> NPC Badges</label>
+        <label class="il-chk"><input id="il-tg-debug" type="checkbox"> Anchor Gizmos</label>
+      </div>
+    </header>
+
+    <main class="il-main">
+      <div id="il-viewport" class="il-viewport"></div>
+      <aside class="il-sidebar">
+        <section class="il-card">
+          <div class="il-card-head">Hard Geometric Oracles</div>
+          <div id="il-oracles">Loading...</div>
+        </section>
+        <section class="il-card">
+          <div class="il-card-head">NPC Interaction Anchors</div>
+          <div id="il-anchors" class="il-anchor-list"></div>
+        </section>
+        <section class="il-card">
+          <div class="il-card-head">Controls</div>
+          <p class="il-help">Left-drag orbit · Right-drag pan · Scroll zoom · Click any Interaction Anchor above to snap a 3/4 close-up.</p>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/asset-viewer/viewport-engine.js"></script>
+  <script type="module" src="./interior-lab/interior-lab.js"></script>
+</body>
+</html>

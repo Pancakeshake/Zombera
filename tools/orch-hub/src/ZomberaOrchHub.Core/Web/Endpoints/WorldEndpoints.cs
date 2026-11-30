@@ -77,13 +77,13 @@ public static class WorldEndpoints
         app.MapGet("/api/world/viewer/{seedId}/terrain.png", (string seedId, HttpContext ctx, WorldScenePacker packer) =>
             ServeStatic(ctx, packer.ResolveSeedTerrainPng(seedId), maxAgeSec: 300));
 
-        app.MapGet("/api/world/viewer/{seedId}/dressing", (string seedId, HttpContext ctx, WorldScenePacker packer) =>
+        app.MapGet("/api/world/viewer/{seedId}/dressing", (string seedId, HttpContext ctx, WorldScenePacker packer, GameSimService gameSim) =>
         {
             float.TryParse(ctx.Request.Query["cx"], out var cx);
             float.TryParse(ctx.Request.Query["cz"], out var cz);
             float.TryParse(ctx.Request.Query["r"], out var r);
             ctx.Response.Headers.CacheControl = "private, max-age=30";
-            var (code, body) = packer.GetBaselineDressing(seedId, cx, cz, r);
+            var (code, body) = packer.GetBaselineDressing(seedId, cx, cz, r, gameSim.GetConditionedScene(seedId));
             return Results.Json(body, statusCode: code);
         });
 
@@ -103,6 +103,12 @@ public static class WorldEndpoints
         {
             ctx.Response.Headers.CacheControl = "private, max-age=30";
             return Results.Json(packer.GetBuildingKitIndex(buildings));
+        });
+
+        app.MapGet("/api/world/building-kit/shells", (HttpContext ctx, WorldScenePacker packer) =>
+        {
+            ctx.Response.Headers.CacheControl = "private, max-age=60";
+            return Results.Json(packer.GetBuildingShellCatalog());
         });
 
         app.MapGet("/api/world/viewer/{seedId}/custom-props", (string seedId, HttpContext ctx, WorldScenePacker packer) =>

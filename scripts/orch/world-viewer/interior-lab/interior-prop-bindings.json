@@ -1,0 +1,2432 @@
+{
+  "schemaVersion": 22,
+  "description": "Curated verified game-ready prop catalog, typed InteractionAnchor schemas, and deterministic room-dressing blueprints for Zombera Interior Lab (Stage I1 Round 25). Unity C# portable.",
+  "interactionKinds": {
+    "BehindCounter_Clerk": {
+      "clip": "IdleTalk",
+      "posture": "standing_clerk",
+      "label": "Clerk (Behind Counter)",
+      "accent": "#38bdf8",
+      "clearanceBox": [
+        0.55,
+        1.78,
+        0.55
+      ],
+      "outfitPreset": "shop_clerk"
+    },
+    "BehindCounter_Receptionist": {
+      "clip": "IdleTalk",
+      "posture": "standing_reception",
+      "label": "Receptionist",
+      "accent": "#2dd4bf",
+      "clearanceBox": [
+        0.55,
+        1.78,
+        0.55
+      ],
+      "outfitPreset": "clinic_staff"
+    },
+    "FrontCounter_Customer": {
+      "clip": "Idle",
+      "posture": "standing_checkout",
+      "label": "Customer",
+      "accent": "#fbbf24",
+      "clearanceBox": [
+        0.55,
+        1.78,
+        0.55
+      ],
+      "outfitPreset": "civilian_a"
+    },
+    "Browse_Shelf": {
+      "clip": "Idle",
+      "posture": "standing_browse",
+      "label": "Browsing Shelf",
+      "accent": "#a78bfa",
+      "clearanceBox": [
+        0.55,
+        1.78,
+        0.55
+      ],
+      "outfitPreset": "civilian_b"
+    },
+    "Sleep_Supine": {
+      "clip": "RestSupine",
+      "posture": "supine",
+      "label": "Sleeping (Supine)",
+      "accent": "#818cf8",
+      "clearanceBox": [
+        0.75,
+        0.45,
+        1.85
+      ],
+      "outfitPreset": "sleep_lounge"
+    },
+    "Sit_WatchTV": {
+      "clip": "SitIdle",
+      "posture": "seated_tv",
+      "label": "Watching TV",
+      "accent": "#4ade80",
+      "clearanceBox": [
+        0.6,
+        1.35,
+        0.72
+      ],
+      "outfitPreset": "casual_home"
+    },
+    "Sit_Eat": {
+      "clip": "SitIdle",
+      "posture": "seated_eat",
+      "label": "Dining",
+      "accent": "#fb923c",
+      "clearanceBox": [
+        0.55,
+        1.35,
+        0.65
+      ],
+      "outfitPreset": "home_diner"
+    },
+    "Sit_DeskWork": {
+      "clip": "SitIdle",
+      "posture": "seated_desk",
+      "label": "Desk Work",
+      "accent": "#60a5fa",
+      "clearanceBox": [
+        0.58,
+        1.35,
+        0.68
+      ],
+      "outfitPreset": "office_worker"
+    },
+    "Waiting_Seated": {
+      "clip": "SitIdle",
+      "posture": "seated",
+      "label": "Waiting Patient",
+      "accent": "#f472b6",
+      "clearanceBox": [
+        0.6,
+        1.35,
+        0.72
+      ],
+      "outfitPreset": "clinic_patient"
+    }
+  },
+  "props": {
+    "shop_counter": {
+      "id": "furniture-tables-cornerofficedesk",
+      "role": "counter",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "modestyFront": true,
+      "yawOffsetDeg": 0,
+      "scaleX": 0.88,
+      "scaleY": 1.24,
+      "scaleZ": 0.88,
+      "fallbackSize": [
+        1.62,
+        0.92,
+        0.79
+      ],
+      "anchors": [
+        {
+          "kind": "BehindCounter_Clerk",
+          "localPos": [
+            -0.02,
+            0,
+            -0.69
+          ],
+          "localYawDeg": 0,
+          "sex": "female"
+        },
+        {
+          "kind": "FrontCounter_Customer",
+          "localPos": [
+            -0.11,
+            0,
+            0.69
+          ],
+          "localYawDeg": 180,
+          "sex": "male"
+        }
+      ]
+    },
+    "cash_register": {
+      "id": "supermarket-shopfittings-checkoutregistersystem",
+      "role": "tabletop",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.71,
+        0.4,
+        0.52
+      ]
+    },
+    "pos_terminal": {
+      "id": "supermarket-misc-postouchterminal",
+      "role": "pos",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "screenUi": "pos_checkout",
+      "fallbackSize": [
+        0.4,
+        0.56,
+        0.36
+      ]
+    },
+    "shop_shelf_grocery": {
+      "id": "shopfittings-storage-grocerygondolashelf",
+      "role": "shelf",
+      "alignMode": "wideX",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        1.52,
+        2.2,
+        0.64
+      ]
+    },
+    "shop_shelf_assorted": {
+      "id": "supermarket-storage-assortedgoodsshelf",
+      "role": "shelf",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        1.2,
+        2.1,
+        0.45
+      ],
+      "anchors": [
+        {
+          "kind": "Browse_Shelf",
+          "localPos": [
+            0,
+            0,
+            0.72
+          ],
+          "localYawDeg": 180,
+          "sex": "male"
+        }
+      ]
+    },
+    "shop_shelf_bagged": {
+      "id": "supermarket-storage-baggedgoodsshelf",
+      "role": "shelf",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        1.2,
+        2.1,
+        0.45
+      ]
+    },
+    "shop_shelf_beverages": {
+      "id": "supermarket-storage-beveragejarshelf",
+      "role": "shelf",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        1.2,
+        2.1,
+        0.45
+      ]
+    },
+    "shop_drinks_stand": {
+      "id": "supermarket-misc-marketstanddrinks",
+      "role": "shelf",
+      "alignMode": "wideX",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        1.11,
+        1.56,
+        0.45
+      ]
+    },
+    "shop_can_display": {
+      "id": "supermarket-misc-freestandingcandisplay",
+      "role": "shelf",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.77,
+        1.56,
+        0.42
+      ]
+    },
+    "shop_multideck_cooler": {
+      "id": "shopfittings-appliances-multideckcanfridge",
+      "role": "cooler",
+      "alignMode": "wideX",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        2,
+        2.38,
+        0.64
+      ]
+    },
+    "shop_single_cooler": {
+      "id": "supermarket-doors-singledoordisplaycooler",
+      "role": "cooler",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "screenUi": "beverage_cooler",
+      "fallbackSize": [
+        0.57,
+        1.7,
+        0.43
+      ]
+    },
+    "bed_double": {
+      "id": "furniture-beds-bed04",
+      "role": "bed",
+      "alignMode": "longZ",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "crispHeadboard": true,
+      "fallbackSize": [
+        1.81,
+        1.04,
+        2.22
+      ],
+      "anchors": [
+        {
+          "kind": "Sleep_Supine",
+          "localPos": [
+            0,
+            0,
+            0.04
+          ],
+          "localYawDeg": 0,
+          "sex": "female"
+        }
+      ]
+    },
+    "bed_queen": {
+      "id": "furniture-beds-bed04",
+      "role": "bed",
+      "alignMode": "longZ",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "scaleX": 0.76,
+      "crispHeadboard": true,
+      "fallbackSize": [
+        1.37,
+        1.04,
+        2.22
+      ],
+      "anchors": [
+        {
+          "kind": "Sleep_Supine",
+          "localPos": [
+            0,
+            0,
+            0.04
+          ],
+          "localYawDeg": 0,
+          "sex": "female"
+        }
+      ]
+    },
+    "bed_single": {
+      "id": "furniture-beds-bed05",
+      "role": "bed",
+      "alignMode": "longZ",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        1.28,
+        1.01,
+        2.24
+      ],
+      "anchors": [
+        {
+          "kind": "Sleep_Supine",
+          "localPos": [
+            0,
+            0,
+            0.04
+          ],
+          "localYawDeg": 0,
+          "sex": "male"
+        }
+      ]
+    },
+    "nightstand": {
+      "id": "furniture-misc-darkwoodnightstand",
+      "role": "table",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.54,
+        0.54,
+        0.44
+      ]
+    },
+    "nightstand_slim": {
+      "id": "furniture-misc-darkwoodnightstand",
+      "role": "table",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "scaleX": 0.78,
+      "fallbackSize": [
+        0.42,
+        0.54,
+        0.44
+      ]
+    },
+    "bedside_lamp": {
+      "id": "lighting-tables-beigetablelamp",
+      "role": "tabletop",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "scaleY": 0.72,
+      "fallbackSize": [
+        0.4,
+        0.5,
+        0.4
+      ]
+    },
+    "wardrobe_oak": {
+      "id": "furniture-storage-oakwardrobe",
+      "role": "wardrobe",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        2.4,
+        2.04,
+        0.68
+      ]
+    },
+    "wardrobe_compact": {
+      "id": "furniture-storage-darkwoodwardrobe-008",
+      "role": "wardrobe",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.94,
+        1,
+        0.44
+      ]
+    },
+    "sofa_3seat": {
+      "id": "furniture-seating-trackarmsofa",
+      "role": "sofa",
+      "alignMode": "wideX",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "scaleY": 1.08,
+      "scaleZ": 0.82,
+      "fallbackSize": [
+        2.46,
+        0.85,
+        0.75
+      ],
+      "anchors": [
+        {
+          "kind": "Sit_WatchTV",
+          "localPos": [
+            0,
+            0,
+            -0.14
+          ],
+          "localYawDeg": 0,
+          "sex": "male"
+        }
+      ]
+    },
+    "sofa_2seat": {
+      "id": "furniture-seating-greyfabricsofa-011",
+      "role": "sofa",
+      "alignMode": "wideX",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        2.1,
+        0.91,
+        0.91
+      ],
+      "anchors": [
+        {
+          "kind": "Waiting_Seated",
+          "localPos": [
+            0,
+            0,
+            0.18
+          ],
+          "localYawDeg": 0,
+          "sex": "male"
+        }
+      ]
+    },
+    "armchair": {
+      "id": "furniture-seating-armchairwoodarm",
+      "role": "chair",
+      "alignMode": "wideX",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.73,
+        1.1,
+        0.76
+      ]
+    },
+    "media_console": {
+      "id": "furniture-misc-lowmediaconsole",
+      "role": "console",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        2.41,
+        0.44,
+        0.54
+      ]
+    },
+    "tv_oled": {
+      "id": "electronics-electronics-lgoled65tv",
+      "role": "tv",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "screenUi": "oled_tv",
+      "fallbackSize": [
+        1.53,
+        0.93,
+        0.28
+      ]
+    },
+    "coffee_table": {
+      "id": "furniture-tables-coffeetablewhitetop",
+      "role": "table",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        1,
+        0.4,
+        1
+      ]
+    },
+    "area_rug": {
+      "id": "furniture-decor-blackarearug",
+      "role": "rug",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "scaleX": 1.25,
+      "scaleZ": 1.25,
+      "fallbackSize": [
+        2.0,
+        0.04,
+        1.75
+      ]
+    },
+    "area_rug_small": {
+      "id": "furniture-decor-blackarearug",
+      "role": "rug",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "scaleX": 0.72,
+      "scaleZ": 0.64,
+      "fallbackSize": [
+        1.15,
+        0.04,
+        0.9
+      ]
+    },
+    "floor_lamp": {
+      "id": "lighting-lighting-arcdrumfloorlamp",
+      "role": "lamp",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.98,
+        1.6,
+        0.32
+      ]
+    },
+    "kitchen_counter": {
+      "id": "shopfittings-tables-barprepcounter",
+      "role": "counter",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        2.02,
+        0.92,
+        0.63
+      ]
+    },
+    "fridge": {
+      "id": "kitchenappliances-cabinets-refrigerator07",
+      "role": "appliance",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.8,
+        1.42,
+        0.71
+      ]
+    },
+    "oven": {
+      "id": "kitchenappliances-cabinets-kitchenoven07",
+      "role": "appliance",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "scaleY": 1.22,
+      "fallbackSize": [
+        0.66,
+        0.85,
+        0.47
+      ]
+    },
+    "kitchen_sink": {
+      "id": "kitchenappliances-cabinets-sink03",
+      "role": "appliance",
+      "alignMode": "wideX",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.77,
+        1.15,
+        0.54
+      ]
+    },
+    "dining_table": {
+      "id": "furniture-tables-squarelegdiningtable",
+      "role": "dining_table",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        1.82,
+        0.8,
+        1.02
+      ]
+    },
+    "dining_plate": {
+      "id": "food-food-applesliceplate",
+      "role": "tabletop",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.24,
+        0.09,
+        0.24
+      ]
+    },
+    "dining_bread": {
+      "id": "food-misc-baguetteboard",
+      "role": "tabletop",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.24,
+        0.08,
+        0.36
+      ]
+    },
+    "dining_coffee": {
+      "id": "kitchenappliances-misc-blackcoffeeserverset",
+      "role": "tabletop",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.38,
+        0.24,
+        0.21
+      ]
+    },
+    "dining_chair": {
+      "id": "furniture-seating-woodendiningchair",
+      "role": "chair",
+      "alignMode": "longZ",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.39,
+        0.86,
+        0.45
+      ],
+      "anchors": [
+        {
+          "kind": "Sit_Eat",
+          "localPos": [
+            0,
+            0,
+            0.08
+          ],
+          "localYawDeg": 0,
+          "sex": "female"
+        }
+      ]
+    },
+    "clinic_reception": {
+      "id": "furniture-tables-curveddeskpedestal",
+      "role": "counter",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 180,
+      "fallbackSize": [
+        2.24,
+        0.8,
+        1.23
+      ],
+      "anchors": [
+        {
+          "kind": "BehindCounter_Receptionist",
+          "localPos": [
+            0,
+            0,
+            -0.94
+          ],
+          "localYawDeg": 0,
+          "sex": "female"
+        },
+        {
+          "kind": "FrontCounter_Customer",
+          "localPos": [
+            0,
+            0,
+            1.02
+          ],
+          "localYawDeg": 180,
+          "sex": "male"
+        }
+      ]
+    },
+    "office_desk": {
+      "id": "furniture-tables-adjustablelegdesk",
+      "role": "desk",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        1.7,
+        0.76,
+        0.78
+      ]
+    },
+    "office_desk_compact": {
+      "id": "furniture-tables-deskcircularcutout",
+      "role": "desk",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        1.6,
+        0.81,
+        0.8
+      ]
+    },
+    "office_chair": {
+      "id": "furniture-seating-blackarmrestswivelchair",
+      "role": "chair",
+      "alignMode": "wideX",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.61,
+        0.93,
+        0.56
+      ],
+      "anchors": [
+        {
+          "kind": "Sit_DeskWork",
+          "localPos": [
+            0,
+            0,
+            0.08
+          ],
+          "localYawDeg": 0,
+          "sex": "male"
+        }
+      ]
+    },
+    "monitor": {
+      "id": "computerequipment-electronics-monitorblackroundbase",
+      "role": "monitor",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.52,
+        0.42,
+        0.24
+      ]
+    },
+    "keyboard_mouse": {
+      "id": "electronics-misc-keyboardmousesetblack",
+      "role": "tabletop",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.5,
+        0.03,
+        0.21
+      ]
+    },
+    "desk_lamp": {
+      "id": "officeequipment-tables-architectdesklamp",
+      "role": "tabletop",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.64,
+        0.52,
+        0.19
+      ]
+    },
+    "bookcase": {
+      "id": "furniture-storage-tallopenbookcase",
+      "role": "shelf",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        1.56,
+        1.64,
+        0.3
+      ]
+    },
+    "exam_bed": {
+      "id": "medical-beds-hospitalbedmetal",
+      "role": "bed",
+      "alignMode": "longZ",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        1.05,
+        0.91,
+        2.31
+      ],
+      "anchors": [
+        {
+          "kind": "Sleep_Supine",
+          "localPos": [
+            0,
+            0,
+            0.04
+          ],
+          "localYawDeg": 0,
+          "sex": "male"
+        }
+      ]
+    },
+    "medical_trolley": {
+      "id": "medical-misc-instrumenttrolley",
+      "role": "table",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.77,
+        0.75,
+        0.44
+      ]
+    },
+    "vitals_monitor": {
+      "id": "medical-electronics-vitalsignsmonitor",
+      "role": "vitals",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "screenUi": "vitals_ecg",
+      "fallbackSize": [
+        0.38,
+        0.39,
+        0.24
+      ]
+    },
+    "iv_pole": {
+      "id": "medical-misc-ivpole",
+      "role": "medical",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.43,
+        1.66,
+        0.43
+      ]
+    },
+    "iv_pole_occupied": {
+      "id": "medical-misc-ivpole",
+      "role": "medical",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "stripIdleIvLoop": true,
+      "fallbackSize": [
+        0.43,
+        1.66,
+        0.43
+      ]
+    },
+    "anesthesia_cart": {
+      "id": "medical-misc-anesthesiacart",
+      "role": "medical",
+      "alignMode": "wideX",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        1.22,
+        1.71,
+        0.77
+      ]
+    },
+    "toilet": {
+      "id": "bathroom-toilets-toilet",
+      "role": "fixture",
+      "alignMode": "longZ",
+      "backHigh": true,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.36,
+        0.77,
+        0.59
+      ]
+    },
+    "washbasin": {
+      "id": "bathroom-fixtures-washbasin01",
+      "role": "fixture",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.74,
+        0.3,
+        0.5
+      ]
+    },
+    "storage_boxes": {
+      "id": "decor-storage-storageboxstack",
+      "role": "storage",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.96,
+        0.75,
+        0.74
+      ]
+    },
+    "potted_plant": {
+      "id": "decor-planters-callablackbowlplanter",
+      "role": "decor",
+      "alignMode": "wideX",
+      "backHigh": false,
+      "yawOffsetDeg": 0,
+      "fallbackSize": [
+        0.71,
+        0.95,
+        0.8
+      ]
+    }
+  },
+  "buildingBlueprints": {
+    "corner-shop": {
+      "defaultFloor": 0,
+      "rooms": {
+        "l0_shop": [
+          {
+            "id": "shop_main_counter",
+            "prop": "shop_counter",
+            "lx": 2.45,
+            "lz": 6.15,
+            "face": "S",
+            "spawnAnchors": true,
+            "children": [
+              {
+                "prop": "cash_register",
+                "localOffset": [
+                  -0.32,
+                  0,
+                  -0.1
+                ],
+                "localYawDeg": 176
+              },
+              {
+                "prop": "pos_terminal",
+                "localOffset": [
+                  0.05,
+                  0,
+                  0.15
+                ],
+                "localYawDeg": 10
+              }
+            ]
+          },
+          {
+            "id": "shop_cooler_1",
+            "prop": "shop_multideck_cooler",
+            "wallSnap": "E",
+            "along": 5.55,
+            "face": "W"
+          },
+          {
+            "id": "shop_cooler_4",
+            "prop": "shop_single_cooler",
+            "wallSnap": "E",
+            "along": 7.22,
+            "face": "W"
+          },
+          {
+            "id": "shop_cooler_2",
+            "prop": "shop_single_cooler",
+            "wallSnap": "E",
+            "along": 3.45,
+            "face": "W"
+          },
+          {
+            "id": "shop_cooler_3",
+            "prop": "shop_single_cooler",
+            "wallSnap": "E",
+            "along": 2.55,
+            "face": "W",
+            "screenUi": "beverage_cooler_dairy"
+          },
+          {
+            "id": "shop_aisle_grocery",
+            "prop": "shop_shelf_assorted",
+            "lx": 5.8,
+            "lz": 3.05,
+            "face": "W",
+            "spawnAnchors": true,
+            "browseCues": true
+          },
+          {
+            "id": "shop_aisle_assorted",
+            "prop": "shop_shelf_beverages",
+            "lx": 5.8,
+            "lz": 4.75,
+            "face": "W"
+          },
+          {
+            "id": "shop_aisle_bagged",
+            "prop": "shop_shelf_bagged",
+            "lx": 6.45,
+            "lz": 4.75,
+            "face": "E"
+          },
+          {
+            "id": "shop_aisle_drinks",
+            "prop": "shop_drinks_stand",
+            "lx": 2.05,
+            "lz": 2.45,
+            "face": "E"
+          },
+          {
+            "id": "shop_plant",
+            "prop": "potted_plant",
+            "lx": 8.2,
+            "lz": 1.15,
+            "face": "W",
+            "retailCrateDisplay": true
+          }
+        ],
+        "l0_counter": [],
+        "l0_stock": [
+          {
+            "id": "stock_shelf",
+            "prop": "shop_shelf_beverages",
+            "wallSnap": "E",
+            "along": 12.25,
+            "face": "W"
+          },
+          {
+            "id": "stock_boxes",
+            "prop": "storage_boxes",
+            "lx": 1.4,
+            "lz": 12.3,
+            "face": "E"
+          }
+        ],
+        "l0_office": [
+          {
+            "id": "shop_mgr_desk",
+            "prop": "office_desk_compact",
+            "lx": 7.65,
+            "lz": 12.65,
+            "face": "S",
+            "children": [
+              {
+                "prop": "monitor",
+                "localOffset": [
+                  0,
+                  0,
+                  -0.14
+                ],
+                "localYawDeg": 0,
+                "screenUi": "clinic_schedule"
+              },
+              {
+                "prop": "keyboard_mouse",
+                "localOffset": [
+                  -0.02,
+                  0,
+                  0.24
+                ],
+                "localYawDeg": 0
+              },
+              {
+                "prop": "desk_lamp",
+                "localOffset": [
+                  0.46,
+                  0,
+                  -0.1
+                ],
+                "localYawDeg": -25
+              }
+            ]
+          },
+          {
+            "id": "shop_mgr_chair",
+            "prop": "office_chair",
+            "pairTo": "shop_mgr_desk",
+            "pairMode": "chairInFront",
+            "spawnAnchors": false
+          },
+          {
+            "id": "shop_mgr_bookcase",
+            "prop": "bookcase",
+            "wallSnap": "E",
+            "along": 12.2,
+            "face": "W",
+            "dressBookcase": true
+          }
+        ],
+        "l0_wc": [
+          {
+            "id": "shop_wc_toilet",
+            "prop": "toilet",
+            "wallSnap": "E",
+            "along": 12.4,
+            "face": "W"
+          }
+        ],
+        "l1_living": [
+          {
+            "id": "flat_console",
+            "prop": "media_console",
+            "wallSnap": "E",
+            "along": 3.8,
+            "face": "W",
+            "children": [
+              {
+                "prop": "tv_oled",
+                "localOffset": [
+                  0,
+                  0,
+                  0
+                ],
+                "localYawDeg": 0
+              }
+            ]
+          },
+          {
+            "id": "flat_sofa",
+            "prop": "sofa_3seat",
+            "lx": 2.25,
+            "lz": 3.8,
+            "face": "E",
+            "pairTarget": "flat_console"
+          },
+          {
+            "id": "flat_coffee",
+            "prop": "coffee_table",
+            "lx": 3.8,
+            "lz": 3.8,
+            "face": "E"
+          }
+        ],
+        "l1_bedroom_1": [
+          {
+            "id": "flat_bed_1",
+            "prop": "bed_double",
+            "wallSnap": "N",
+            "along": 2.9,
+            "face": "S"
+          },
+          {
+            "id": "flat_ns_1",
+            "prop": "nightstand",
+            "wallSnap": "N",
+            "along": 4.35,
+            "face": "S",
+            "children": [
+              {
+                "prop": "bedside_lamp",
+                "localOffset": [
+                  0,
+                  0,
+                  0
+                ],
+                "localYawDeg": 0
+              }
+            ]
+          }
+        ],
+        "l1_bedroom_2": [
+          {
+            "id": "flat_bed_2",
+            "prop": "bed_single",
+            "wallSnap": "E",
+            "along": 12.25,
+            "face": "W"
+          }
+        ],
+        "l1_kitchen": [
+          {
+            "id": "flat_fridge",
+            "prop": "fridge",
+            "wallSnap": "E",
+            "along": 1.35,
+            "face": "W"
+          },
+          {
+            "id": "flat_counter",
+            "prop": "kitchen_counter",
+            "wallSnap": "E",
+            "along": 3.35,
+            "face": "W",
+            "dressKitchen": true
+          }
+        ]
+      }
+    },
+    "house-two-storey": {
+      "defaultFloor": 0,
+      "rooms": {
+        "l0_living": [
+          {
+            "id": "lr_console",
+            "prop": "media_console",
+            "wallSnap": "E",
+            "rectIdx": 0,
+            "along": 8.25,
+            "face": "W",
+            "children": [
+              {
+                "prop": "tv_oled",
+                "localOffset": [
+                  0,
+                  0,
+                  0.02
+                ],
+                "localYawDeg": 0
+              }
+            ]
+          },
+          {
+            "id": "lr_rug",
+            "prop": "area_rug",
+            "lx": 11.45,
+            "lz": 8.25,
+            "face": "E"
+          },
+          {
+            "id": "lr_coffee",
+            "prop": "coffee_table",
+            "lx": 11.45,
+            "lz": 8.25,
+            "face": "E"
+          },
+          {
+            "id": "lr_sofa",
+            "prop": "sofa_3seat",
+            "wallSnap": "W",
+            "rectIdx": 0,
+            "along": 8.25,
+            "wallPad": 0.2,
+            "face": "E",
+            "pairTarget": "lr_console",
+            "spawnAnchors": true
+          },
+          {
+            "id": "lr_nook_rug",
+            "prop": "area_rug_small",
+            "lx": 15.8,
+            "lz": 12.05,
+            "face": "W",
+            "rugColor": "#a88368"
+          },
+          {
+            "id": "lr_armchair",
+            "prop": "armchair",
+            "lx": 16.12,
+            "lz": 12.12,
+            "face": "W",
+            "yawOffsetDeg": 38
+          },
+          {
+            "id": "lr_side_table",
+            "prop": "nightstand",
+            "lx": 16.36,
+            "lz": 11.12,
+            "face": "W"
+          },
+          {
+            "id": "lr_lamp",
+            "prop": "floor_lamp",
+            "lx": 16.34,
+            "lz": 13.02,
+            "face": "S"
+          },
+          {
+            "id": "lr_plant",
+            "prop": "potted_plant",
+            "lx": 13.08,
+            "lz": 13.42,
+            "face": "S"
+          }
+        ],
+        "l0_dining": [
+          {
+            "id": "din_table",
+            "prop": "dining_table",
+            "lx": 7.52,
+            "lz": 11.88,
+            "face": "S",
+            "children": [
+              {
+                "prop": "dining_plate",
+                "localOffset": [
+                  0.28,
+                  0,
+                  -0.30
+                ],
+                "localYawDeg": 0,
+                "plateVariant": "eaten_entree"
+              },
+              {
+                "prop": "dining_bread",
+                "localOffset": [
+                  -0.32,
+                  0,
+                  0.06
+                ],
+                "localYawDeg": 12
+              },
+              {
+                "prop": "dining_coffee",
+                "localOffset": [
+                  -0.62,
+                  0,
+                  0.16
+                ],
+                "localYawDeg": -20
+              },
+              {
+                "prop": "dining_plate",
+                "localOffset": [
+                  -0.44,
+                  0,
+                  0.32
+                ],
+                "localYawDeg": 0,
+                "plateVariant": "ceramic_bowl"
+              }
+            ]
+          },
+          {
+            "id": "din_chair_n1",
+            "prop": "dining_chair",
+            "pairTo": "din_table",
+            "pairMode": "diningSide",
+            "side": "N",
+            "alongOff": -0.44
+          },
+          {
+            "id": "din_chair_n2",
+            "prop": "dining_chair",
+            "pairTo": "din_table",
+            "pairMode": "diningSide",
+            "side": "N",
+            "alongOff": 0.28,
+            "spawnAnchors": true
+          },
+          {
+            "id": "din_chair_s1",
+            "prop": "dining_chair",
+            "pairTo": "din_table",
+            "pairMode": "diningSide",
+            "side": "S",
+            "alongOff": -0.44
+          },
+          {
+            "id": "din_chair_s2",
+            "prop": "dining_chair",
+            "pairTo": "din_table",
+            "pairMode": "diningSide",
+            "side": "S",
+            "alongOff": 0.44
+          }
+        ],
+        "l0_kitchen": [
+          {
+            "id": "kit_oven",
+            "prop": "oven",
+            "wallSnap": "W",
+            "wallPad": 0.06,
+            "along": 10.78,
+            "face": "E"
+          },
+          {
+            "id": "kit_counter",
+            "prop": "kitchen_counter",
+            "wallSnap": "W",
+            "wallPad": 0.06,
+            "along": 12.24,
+            "face": "E",
+            "dressKitchen": true
+          },
+          {
+            "id": "kit_l_prep",
+            "prop": "kitchen_counter",
+            "wallSnap": "N",
+            "wallPad": 0.06,
+            "along": 1.15,
+            "face": "S",
+            "dressPrepCabinet": true
+          },
+          {
+            "id": "kit_fridge",
+            "prop": "fridge",
+            "wallSnap": "S",
+            "wallPad": 0.06,
+            "along": 3.25,
+            "face": "N"
+          }
+        ],
+        "l0_office": [
+          {
+            "id": "study_desk",
+            "prop": "office_desk",
+            "lx": 15.25,
+            "lz": 9.1,
+            "face": "S",
+            "children": [
+              {
+                "prop": "monitor",
+                "localOffset": [
+                  0,
+                  0,
+                  -0.14
+                ],
+                "localYawDeg": 0,
+                "screenUi": "clinic_schedule"
+              },
+              {
+                "prop": "keyboard_mouse",
+                "localOffset": [
+                  -0.02,
+                  0,
+                  0.24
+                ],
+                "localYawDeg": 0
+              },
+              {
+                "prop": "desk_lamp",
+                "localOffset": [
+                  0.5,
+                  0,
+                  -0.1
+                ],
+                "localYawDeg": -25
+              }
+            ]
+          },
+          {
+            "id": "study_chair",
+            "prop": "office_chair",
+            "pairTo": "study_desk",
+            "pairMode": "chairInFront"
+          },
+          {
+            "id": "study_bookcase",
+            "prop": "bookcase",
+            "wallSnap": "W",
+            "along": 8.2,
+            "face": "E",
+            "dressBookcase": true
+          }
+        ],
+        "l0_powder": [
+          {
+            "id": "pow_toilet",
+            "prop": "toilet",
+            "wallSnap": "W",
+            "along": 8.6,
+            "face": "E"
+          }
+        ],
+        "l0_garage": [
+          {
+            "id": "gar_workbench",
+            "prop": "office_desk",
+            "wallSnap": "W",
+            "wallPad": 0.08,
+            "along": 2.05,
+            "face": "E"
+          },
+          {
+            "id": "gar_boxes",
+            "prop": "storage_boxes",
+            "wallSnap": "W",
+            "wallPad": 0.08,
+            "along": 3.65,
+            "face": "E"
+          },
+          {
+            "id": "gar_rack",
+            "prop": "bookcase",
+            "wallSnap": "E",
+            "wallPad": 0.08,
+            "along": 2.3,
+            "face": "W",
+            "dressBookcase": true
+          },
+          {
+            "id": "gar_cabinet",
+            "prop": "wardrobe_compact",
+            "wallSnap": "E",
+            "wallPad": 0.08,
+            "along": 3.68,
+            "face": "W"
+          }
+        ],
+        "l0_laundry": [
+          {
+            "id": "lnd_counter",
+            "prop": "kitchen_counter",
+            "wallSnap": "S",
+            "wallPad": 0.06,
+            "along": 2.11,
+            "face": "N"
+          },
+          {
+            "id": "lnd_boxes",
+            "prop": "storage_boxes",
+            "lx": 1.65,
+            "lz": 8.05,
+            "face": "N"
+          }
+        ],
+        "l0_pantry": [
+          {
+            "id": "pan_shelf_s",
+            "prop": "bookcase",
+            "wallSnap": "S",
+            "wallPad": 0.06,
+            "along": 4.75,
+            "face": "N",
+            "dressBookcase": true
+          },
+          {
+            "id": "pan_shelf_w",
+            "prop": "shop_shelf_assorted",
+            "wallSnap": "W",
+            "wallPad": 0.06,
+            "along": 8.15,
+            "face": "E"
+          },
+          {
+            "id": "pan_boxes",
+            "prop": "storage_boxes",
+            "wallSnap": "E",
+            "wallPad": 0.06,
+            "along": 8.1,
+            "face": "W"
+          }
+        ],
+        "l1_main_bedroom": [
+          {
+            "id": "mb_bed",
+            "prop": "bed_queen",
+            "wallSnap": "E",
+            "along": 12.68,
+            "face": "W",
+            "spawnAnchors": true
+          },
+          {
+            "id": "mb_ns_bedside",
+            "prop": "nightstand_slim",
+            "wallSnap": "E",
+            "wallPad": 0.10,
+            "along": 13.68,
+            "face": "W",
+            "children": [
+              {
+                "prop": "bedside_lamp",
+                "localOffset": [
+                  0,
+                  0,
+                  0
+                ],
+                "localYawDeg": 0
+              }
+            ]
+          },
+          {
+            "id": "mb_plant",
+            "prop": "potted_plant",
+            "lx": 6.65,
+            "lz": 13.35,
+            "face": "E"
+          },
+          {
+            "id": "mb_wardrobe",
+            "prop": "wardrobe_compact",
+            "wallSnap": "S",
+            "along": 8.75,
+            "face": "N"
+          }
+        ],
+        "l1_ensuite": [
+          {
+            "id": "ens_toilet",
+            "prop": "toilet",
+            "wallSnap": "W",
+            "along": 8.2,
+            "face": "E"
+          },
+          {
+            "id": "ens_basin",
+            "prop": "washbasin",
+            "wallSnap": "S",
+            "along": 7.8,
+            "face": "N"
+          }
+        ],
+        "l1_robe": [
+          {
+            "id": "robe_wardrobe",
+            "prop": "wardrobe_compact",
+            "wallSnap": "E",
+            "along": 8.75,
+            "face": "W"
+          },
+          {
+            "id": "robe_dresser",
+            "prop": "nightstand",
+            "wallSnap": "S",
+            "along": 9.65,
+            "face": "N"
+          }
+        ],
+        "l1_bedroom_2": [
+          {
+            "id": "b2_bed",
+            "prop": "bed_single",
+            "wallSnap": "W",
+            "wallPad": 0.08,
+            "along": 3.12,
+            "face": "E",
+            "bedPalette": "terracotta"
+          },
+          {
+            "id": "b2_ns",
+            "prop": "nightstand_slim",
+            "wallSnap": "W",
+            "wallPad": 0.08,
+            "along": 4.18,
+            "face": "E",
+            "children": [
+              {
+                "prop": "bedside_lamp",
+                "localOffset": [
+                  0,
+                  0,
+                  0
+                ],
+                "localYawDeg": 0
+              }
+            ]
+          },
+          {
+            "id": "b2_wardrobe",
+            "prop": "wardrobe_compact",
+            "wallSnap": "N",
+            "wallPad": 0.08,
+            "along": 15.85,
+            "face": "S"
+          },
+          {
+            "id": "b2_plant",
+            "prop": "potted_plant",
+            "lx": 16.38,
+            "lz": 2.68,
+            "face": "W"
+          },
+          {
+            "id": "b2_rug",
+            "prop": "area_rug_small",
+            "lx": 15.8,
+            "lz": 4.82,
+            "face": "E",
+            "rugColor": "#b46b4b"
+          }
+        ],
+        "l1_bedroom_3": [
+          {
+            "id": "b3_bed",
+            "prop": "bed_single",
+            "wallSnap": "S",
+            "wallPad": 0.08,
+            "along": 16.16,
+            "face": "N",
+            "bedPalette": "sage"
+          },
+          {
+            "id": "b3_ns",
+            "prop": "nightstand_slim",
+            "wallSnap": "S",
+            "wallPad": 0.08,
+            "along": 15.1,
+            "face": "N",
+            "children": [
+              {
+                "prop": "bedside_lamp",
+                "localOffset": [
+                  0,
+                  0,
+                  0
+                ],
+                "localYawDeg": 0
+              }
+            ]
+          },
+          {
+            "id": "b3_bookcase",
+            "prop": "bookcase",
+            "wallSnap": "N",
+            "wallPad": 0.08,
+            "along": 15.95,
+            "face": "S",
+            "dressBookcase": true
+          },
+          {
+            "id": "b3_chair",
+            "prop": "armchair",
+            "lx": 14.28,
+            "lz": 9.36,
+            "face": "S"
+          },
+          {
+            "id": "b3_rug",
+            "prop": "area_rug_small",
+            "lx": 14.68,
+            "lz": 8.05,
+            "face": "N",
+            "rugColor": "#758b76"
+          }
+        ],
+        "l1_bedroom_4": [
+          {
+            "id": "b4_bed",
+            "prop": "bed_single",
+            "wallSnap": "E",
+            "wallPad": 0.08,
+            "along": 13.16,
+            "face": "W",
+            "bedPalette": "navy"
+          },
+          {
+            "id": "b4_desk",
+            "prop": "office_desk_compact",
+            "wallSnap": "S",
+            "wallPad": 0.08,
+            "along": 15.95,
+            "face": "N",
+            "children": [
+              {
+                "prop": "desk_lamp",
+                "localOffset": [
+                  0.44,
+                  0,
+                  -0.1
+                ],
+                "localYawDeg": -25
+              }
+            ]
+          },
+          {
+            "id": "b4_chair",
+            "prop": "dining_chair",
+            "pairTo": "b4_desk",
+            "pairMode": "chairInFront"
+          },
+          {
+            "id": "b4_rug",
+            "prop": "area_rug_small",
+            "lx": 14.85,
+            "lz": 11.62,
+            "face": "W",
+            "rugColor": "#3b5675"
+          }
+        ],
+        "l1_lounge": [
+          {
+            "id": "up_sofa",
+            "prop": "sofa_2seat",
+            "wallSnap": "N",
+            "along": 10,
+            "face": "S"
+          },
+          {
+            "id": "up_bookcase",
+            "prop": "bookcase",
+            "wallSnap": "S",
+            "along": 10.08,
+            "face": "N",
+            "dressOfficeBookcase": true
+          },
+          {
+            "id": "up_rug",
+            "prop": "area_rug_small",
+            "lx": 10,
+            "lz": 5.75,
+            "face": "S",
+            "rugColor": "#6e7a86"
+          }
+        ],
+        "l1_family_bathroom": [
+          {
+            "id": "f_toilet",
+            "prop": "toilet",
+            "wallSnap": "W",
+            "along": 6.4,
+            "face": "E"
+          }
+        ]
+      }
+    },
+    "clinic": {
+      "defaultFloor": 0,
+      "rooms": {
+        "l0_reception": [
+          {
+            "id": "cl_rec_desk",
+            "prop": "clinic_reception",
+            "lx": 14.55,
+            "lz": 8.35,
+            "face": "W",
+            "spawnAnchors": true,
+            "children": [
+              {
+                "prop": "monitor",
+                "localOffset": [
+                  0.64,
+                  0,
+                  0
+                ],
+                "localYawDeg": 180,
+                "screenUi": "clinic_reception"
+              },
+              {
+                "prop": "pos_terminal",
+                "localOffset": [
+                  -0.58,
+                  0,
+                  0
+                ],
+                "localYawDeg": 180
+              }
+            ]
+          },
+          {
+            "id": "cl_wait_sofa",
+            "prop": "sofa_2seat",
+            "wallSnap": "S",
+            "along": 12.1,
+            "face": "N",
+            "spawnAnchors": true
+          },
+          {
+            "id": "cl_wait_table",
+            "prop": "coffee_table",
+            "lx": 14.15,
+            "lz": 6.65,
+            "face": "N"
+          },
+          {
+            "id": "cl_wait_plant",
+            "prop": "potted_plant",
+            "lx": 15.18,
+            "lz": 6.55,
+            "face": "S"
+          }
+        ],
+        "l0_consult_1": [
+          {
+            "id": "c1_exam_bed",
+            "prop": "exam_bed",
+            "wallSnap": "E",
+            "along": 14.35,
+            "face": "W",
+            "spawnAnchors": true
+          },
+          {
+            "id": "c1_trolley",
+            "prop": "medical_trolley",
+            "wallSnap": "N",
+            "along": 2.25,
+            "face": "S",
+            "children": [
+              {
+                "prop": "vitals_monitor",
+                "localOffset": [
+                  0,
+                  0,
+                  0
+                ],
+                "localYawDeg": 0
+              }
+            ]
+          },
+          {
+            "id": "c1_iv",
+            "prop": "iv_pole_occupied",
+            "lx": 3.1,
+            "lz": 13.38,
+            "face": "W"
+          }
+        ],
+        "l0_consult_2": [
+          {
+            "id": "c2_exam_bed",
+            "prop": "exam_bed",
+            "wallSnap": "E",
+            "along": 14.35,
+            "face": "W"
+          },
+          {
+            "id": "c2_trolley",
+            "prop": "medical_trolley",
+            "lx": 6.25,
+            "lz": 13.1,
+            "face": "N",
+            "children": [
+              {
+                "prop": "vitals_monitor",
+                "localOffset": [
+                  0,
+                  0,
+                  0
+                ],
+                "localYawDeg": 0
+              }
+            ]
+          },
+          {
+            "id": "c2_stool",
+            "prop": "office_chair",
+            "lx": 5.05,
+            "lz": 15.15,
+            "face": "E"
+          },
+          {
+            "id": "c2_lamp",
+            "prop": "floor_lamp",
+            "wallSnap": "N",
+            "wallPad": 0.08,
+            "along": 6.4,
+            "face": "S"
+          },
+          {
+            "id": "c2_cabinet",
+            "prop": "wardrobe_compact",
+            "wallSnap": "W",
+            "wallPad": 0.06,
+            "along": 13.85,
+            "face": "E"
+          },
+          {
+            "id": "c2_iv",
+            "prop": "iv_pole",
+            "lx": 7.35,
+            "lz": 13.15,
+            "face": "W"
+          }
+        ],
+        "l0_consult_3": [
+          {
+            "id": "c3_rug",
+            "prop": "area_rug_small",
+            "lx": 10.1,
+            "lz": 14.2,
+            "face": "W",
+            "rugColor": "#6e869c"
+          },
+          {
+            "id": "c3_desk",
+            "prop": "office_desk",
+            "lx": 10.55,
+            "lz": 14.2,
+            "face": "W",
+            "children": [
+              {
+                "prop": "monitor",
+                "localOffset": [
+                  0.32,
+                  0,
+                  -0.14
+                ],
+                "localYawDeg": 0,
+                "screenUi": "clinic_schedule"
+              },
+              {
+                "prop": "monitor",
+                "localOffset": [
+                  -0.32,
+                  0,
+                  -0.14
+                ],
+                "localYawDeg": 0,
+                "screenUi": "clinic_reception"
+              },
+              {
+                "prop": "keyboard_mouse",
+                "localOffset": [
+                  0,
+                  0,
+                  0.22
+                ],
+                "localYawDeg": 0
+              },
+              {
+                "prop": "desk_lamp",
+                "localOffset": [
+                  0.52,
+                  0,
+                  -0.06
+                ],
+                "localYawDeg": -25
+              }
+            ]
+          },
+          {
+            "id": "c3_doc_chair",
+            "prop": "office_chair",
+            "lx": 11.42,
+            "lz": 14.2,
+            "face": "W"
+          },
+          {
+            "id": "c3_pat_chair",
+            "prop": "armchair",
+            "lx": 9.25,
+            "lz": 14.2,
+            "face": "E"
+          },
+          {
+            "id": "c3_bookcase",
+            "prop": "bookcase",
+            "wallSnap": "N",
+            "wallPad": 0.06,
+            "along": 10.25,
+            "face": "S",
+            "dressBookcase": true
+          },
+          {
+            "id": "c3_cabinet",
+            "prop": "wardrobe_compact",
+            "wallSnap": "W",
+            "wallPad": 0.06,
+            "along": 14.2,
+            "face": "E"
+          }
+        ],
+        "l0_consult_4": [
+          {
+            "id": "c4_exam_bed",
+            "prop": "exam_bed",
+            "wallSnap": "E",
+            "along": 14.35,
+            "face": "W"
+          },
+          {
+            "id": "c4_bookcase",
+            "prop": "bookcase",
+            "wallSnap": "W",
+            "wallPad": 0.06,
+            "along": 14.55,
+            "face": "E",
+            "dressBookcase": true
+          },
+          {
+            "id": "c4_boxes",
+            "prop": "storage_boxes",
+            "wallSnap": "N",
+            "wallPad": 0.08,
+            "along": 13.05,
+            "face": "S"
+          },
+          {
+            "id": "c4_table",
+            "prop": "nightstand",
+            "wallSnap": "N",
+            "wallPad": 0.06,
+            "along": 14.55,
+            "face": "S"
+          },
+          {
+            "id": "c4_trolley",
+            "prop": "medical_trolley",
+            "lx": 14.25,
+            "lz": 13.15,
+            "face": "N",
+            "children": [
+              {
+                "prop": "vitals_monitor",
+                "localOffset": [
+                  0,
+                  0,
+                  0
+                ],
+                "localYawDeg": 0
+              }
+            ]
+          },
+          {
+            "id": "c4_iv",
+            "prop": "iv_pole",
+            "lx": 15.35,
+            "lz": 13.15,
+            "face": "W"
+          }
+        ],
+        "l0_treatment": [
+          {
+            "id": "tr_bed",
+            "prop": "exam_bed",
+            "wallSnap": "W",
+            "along": 7.8,
+            "face": "E"
+          },
+          {
+            "id": "tr_cart",
+            "prop": "anesthesia_cart",
+            "wallSnap": "S",
+            "along": 2.35,
+            "face": "N"
+          }
+        ],
+        "l0_manager": [
+          {
+            "id": "mgr_desk",
+            "prop": "office_desk",
+            "lx": 16.95,
+            "lz": 14.65,
+            "face": "E",
+            "children": [
+              {
+                "prop": "monitor",
+                "localOffset": [
+                  0,
+                  0,
+                  -0.14
+                ],
+                "localYawDeg": 0,
+                "screenUi": "clinic_schedule"
+              },
+              {
+                "prop": "keyboard_mouse",
+                "localOffset": [
+                  -0.02,
+                  0,
+                  0.24
+                ],
+                "localYawDeg": 0
+              },
+              {
+                "prop": "desk_lamp",
+                "localOffset": [
+                  0.5,
+                  0,
+                  -0.1
+                ],
+                "localYawDeg": -25
+              }
+            ]
+          },
+          {
+            "id": "mgr_chair",
+            "prop": "office_chair",
+            "pairTo": "mgr_desk",
+            "pairMode": "chairInFront",
+            "spawnAnchors": true
+          },
+          {
+            "id": "mgr_bookcase",
+            "prop": "bookcase",
+            "wallSnap": "E",
+            "along": 14.55,
+            "face": "W",
+            "dressBookcase": true
+          }
+        ],
+        "l0_staff_room": [
+          {
+            "id": "st_fridge",
+            "prop": "fridge",
+            "wallSnap": "E",
+            "along": 14.8,
+            "face": "W"
+          },
+          {
+            "id": "st_table",
+            "prop": "coffee_table",
+            "lx": 20.4,
+            "lz": 13.7,
+            "face": "S"
+          },
+          {
+            "id": "st_chair",
+            "prop": "dining_chair",
+            "lx": 20.4,
+            "lz": 14.6,
+            "face": "S"
+          }
+        ],
+        "l0_nurses": [
+          {
+            "id": "ns_desk",
+            "prop": "office_desk_compact",
+            "lx": 20.5,
+            "lz": 8.4,
+            "face": "N",
+            "children": [
+              {
+                "prop": "monitor",
+                "localOffset": [
+                  0,
+                  0,
+                  -0.12
+                ],
+                "localYawDeg": 0,
+                "screenUi": "clinic_schedule"
+              },
+              {
+                "prop": "keyboard_mouse",
+                "localOffset": [
+                  -0.02,
+                  0,
+                  0.24
+                ],
+                "localYawDeg": 0
+              }
+            ]
+          },
+          {
+            "id": "ns_chair",
+            "prop": "office_chair",
+            "pairTo": "ns_desk",
+            "pairMode": "chairInFront"
+          }
+        ],
+        "l0_records": [
+          {
+            "id": "rec_shelf_1",
+            "prop": "bookcase",
+            "wallSnap": "W",
+            "along": 7.8,
+            "face": "E",
+            "dressBookcase": true
+          },
+          {
+            "id": "rec_shelf_2",
+            "prop": "bookcase",
+            "wallSnap": "E",
+            "along": 7.8,
+            "face": "W",
+            "dressBookcase": true
+          }
+        ],
+        "l0_accessible_wc": [
+          {
+            "id": "wc_acc_t",
+            "prop": "toilet",
+            "wallSnap": "W",
+            "along": 1.4,
+            "face": "E"
+          },
+          {
+            "id": "wc_acc_b",
+            "prop": "washbasin",
+            "wallSnap": "N",
+            "along": 1.85,
+            "face": "S"
+          },
+          {
+            "id": "wc_acc_cab",
+            "prop": "wardrobe_compact",
+            "wallSnap": "N",
+            "along": 0.65,
+            "face": "S"
+          }
+        ],
+        "l0_cleaner": [
+          {
+            "id": "cln_shelf",
+            "prop": "bookcase",
+            "wallSnap": "N",
+            "along": 1.75,
+            "face": "S",
+            "dressBookcase": true
+          },
+          {
+            "id": "cln_boxes",
+            "prop": "storage_boxes",
+            "lx": 0.75,
+            "lz": 3.65,
+            "face": "E"
+          },
+          {
+            "id": "cln_trolley",
+            "prop": "medical_trolley",
+            "wallSnap": "S",
+            "along": 2.1,
+            "face": "N"
+          }
+        ],
+        "l0_patient_wc": [
+          {
+            "id": "pwc_toilet",
+            "prop": "toilet",
+            "wallSnap": "E",
+            "along": 0.72,
+            "face": "W"
+          },
+          {
+            "id": "pwc_basin",
+            "prop": "washbasin",
+            "wallSnap": "N",
+            "along": 6.35,
+            "face": "S"
+          },
+          {
+            "id": "pwc_cab",
+            "prop": "nightstand",
+            "wallSnap": "N",
+            "along": 7.45,
+            "face": "S"
+          }
+        ],
+        "l0_staff_wc": [
+          {
+            "id": "swc_toilet",
+            "prop": "toilet",
+            "wallSnap": "E",
+            "along": 2.75,
+            "face": "W"
+          },
+          {
+            "id": "swc_basin",
+            "prop": "washbasin",
+            "wallSnap": "S",
+            "along": 6.35,
+            "face": "N"
+          },
+          {
+            "id": "swc_cab",
+            "prop": "wardrobe_compact",
+            "wallSnap": "N",
+            "along": 6.8,
+            "face": "S"
+          }
+        ],
+        "l0_store": [
+          {
+            "id": "st_shelf",
+            "prop": "bookcase",
+            "wallSnap": "N",
+            "along": 6.95,
+            "face": "S",
+            "dressBookcase": true
+          },
+          {
+            "id": "st_boxes",
+            "prop": "storage_boxes",
+            "lx": 7.25,
+            "lz": 4.65,
+            "face": "W"
+          },
+          {
+            "id": "st_iv",
+            "prop": "iv_pole",
+            "lx": 6.2,
+            "lz": 4.5,
+            "face": "N"
+          }
+        ],
+        "l0_pathology": [
+          {
+            "id": "path_bench",
+            "prop": "office_desk",
+            "wallSnap": "E",
+            "along": 8.3,
+            "face": "W",
+            "children": [
+              {
+                "prop": "vitals_monitor",
+                "localOffset": [
+                  0,
+                  0,
+                  -0.05
+                ],
+                "localYawDeg": 0
+              },
+              {
+                "prop": "desk_lamp",
+                "localOffset": [
+                  0.5,
+                  0,
+                  -0.1
+                ],
+                "localYawDeg": -25
+              }
+            ]
+          },
+          {
+            "id": "path_chair",
+            "prop": "dining_chair",
+            "lx": 17.4,
+            "lz": 8.3,
+            "face": "E"
+          },
+          {
+            "id": "path_fridge",
+            "prop": "fridge",
+            "wallSnap": "S",
+            "along": 17.15,
+            "face": "N"
+          }
+        ]
+      }
+    }
+  }
+}
