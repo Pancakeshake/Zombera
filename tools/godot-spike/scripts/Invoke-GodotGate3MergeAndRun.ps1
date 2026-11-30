@@ -102,16 +102,15 @@ function Ensure-CriticRoundDirSupport([string]$WorktreeDir) {
     $rel = 'tools/godot-spike/scripts/Run-CodexGodotCritic.ps1'
     $full = Join-Path $WorktreeDir ($rel -replace '/', '\')
     if (-not (Test-Path -LiteralPath $full)) { return }
-    $txt = [System.IO.File]::ReadAllText($full)
-    if ($txt -like '*$RoundDir*') { return }
-    $txt = $txt.Replace("[int]`$Round = 0,", "[int]`$Round = 0,`r`n    [string]`$RoundDir = '',")
-    $oldBlock = @'
-if ($Round -le 0) {
-    $Round = Get-ChildItem -LiteralPath $factory -Directory -Filter 'round-*' |
-        ForEach-Object { [int]($_.Name -replace '^round-', '') } | Sort-Object -Descending | Select-Object -First 1
-}
-$roundDir = Join-Path $factory ('round-{0:D2}' -f $Round)
-'@.Replace("`r`n", "`n")
+    if ((Get-Command -Name $full).Parameters.ContainsKey('RoundDir')) { return }
+
+    $norm = [System.IO.File]::ReadAllText($full).Replace("`r`n", "`n")
+    $paramRegex = '(\[int\]\$Round\s*=\s*0,)'
+    $blockRegex = '(?s)if\s*\(\$Round\s*-le\s*0\)\s*\{.*?\}\s*\$roundDir\s*=\s*Join-Path[^\r\n]+'
+    if (-not [regex]::IsMatch($norm, $paramRegex) -or -not [regex]::IsMatch($norm, $blockRegex)) {
+        throw "Ensure-CriticRoundDirSupport: expected patterns not found in $full"
+    }
+
     $newBlock = @'
 if (-not [string]::IsNullOrWhiteSpace($RoundDir)) {
     $roundDir = $RoundDir
@@ -122,14 +121,17 @@ if (-not [string]::IsNullOrWhiteSpace($RoundDir)) {
     }
     $roundDir = Join-Path $factory ('round-{0:D2}' -f $Round)
 }
-'@.Replace("`r`n", "`n")
-    $norm = $txt.Replace("`r`n", "`n")
-    if ($norm -like "*$oldBlock*") {
-        $txt = $norm.Replace($oldBlock, $newBlock).Replace("`n", "`r`n")
-        [System.IO.File]::WriteAllText($full, $txt, (New-Object System.Text.UTF8Encoding($false)))
-        $null = Invoke-Git @('-C', $WorktreeDir, 'add', '--', $rel)
-        $null = Invoke-Git @('-C', $WorktreeDir, 'commit', '-m', 'chore(godot-qa): support -RoundDir in Run-CodexGodotCritic.ps1 for integrated gate')
+'@.Replace("`r`n", "`n").TrimEnd()
+
+    $patched = [regex]::Replace($norm, $paramRegex, "`$1`n    [string]`$`$RoundDir = '',", 1)
+    $patched = [regex]::Replace($patched, $blockRegex, $newBlock.Replace('$', '$$'), 1).Replace("`n", "`r`n")
+    [System.IO.File]::WriteAllText($full, $patched, (New-Object System.Text.UTF8Encoding($false)))
+
+    if (-not (Get-Command -Name $full).Parameters.ContainsKey('RoundDir')) {
+        throw "Ensure-CriticRoundDirSupport: -RoundDir verification FAILED after patching $full"
     }
+    $null = Invoke-Git @('-C', $WorktreeDir, 'add', '--', $rel)
+    $null = Invoke-Git @('-C', $WorktreeDir, 'commit', '-m', 'chore(godot-qa): support -RoundDir in Run-CodexGodotCritic.ps1 for integrated gate')
 }
 
 Write-Host "[GATE3_MERGE] Plan: $integratedBranch = $AgyRef ($agySha) + $ClaudeRef ($claudeSha) -> $outDir"

@@ -131,6 +131,7 @@ if ($UiSweep) {
 
 # 5. Full 2560x1440 8-shot benchmark under .gpu.lock (requires GodotBenchmarkRunner on branch)
 $qaOut = if ($FlatQaOut) { $OutDir } else { Join-Path $OutDir 'qa-suite' }
+$captureResolution = $null
 if ($QaSuite) {
     New-Item -ItemType Directory -Force -Path $qaOut | Out-Null
     $lockStart = [System.Diagnostics.Stopwatch]::StartNew()
@@ -139,7 +140,7 @@ if ($QaSuite) {
         $lockStart.Stop()
         $tRun = [System.Diagnostics.Stopwatch]::StartNew()
         $p = Start-Process -FilePath $godot -ArgumentList @(
-            '--rendering-driver', 'd3d12', '--path', $spike, '--resolution', '2560x1440',
+            '--rendering-driver', 'd3d12', '--borderless', '--position', '0,0', '--resolution', '2560x1440', '--path', $spike,
             '--', '--shots-dir', $qaOut, '--benchmark-frames', "$BenchmarkFrames", '--disable-vsync', '--hide-hud', '--bridge-port', '0'
         ) -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $qaOut 'godot.log') -RedirectStandardError (Join-Path $qaOut 'godot.err.log')
         if (-not $p.WaitForExit(600000)) { Stop-Process -Id $p.Id -Force; throw "QA suite timed out" }
@@ -156,6 +157,10 @@ if ($QaSuite) {
         $onePctLowFps = [math]::Round($t.onePctLowFps, 1)
         $p95SimStepMs = [math]::Round($t.p95SimStepMs, 2)
         $drawCalls = [int]$t.drawCalls
+        $captureResolution = if ($null -ne $t.resolution) { [string]$t.resolution } else { '' }
+        if ($captureResolution -ne '2560x1440') {
+            Write-Host "[RESOLUTION_WARN] Expected 2560x1440 capture but telemetry.json reported '$captureResolution' (window clamping or display mismatch)!"
+        }
     }
 }
 
@@ -213,6 +218,7 @@ $row = [ordered]@{
     onePctLowFps = $onePctLowFps
     p95SimStepMs = $p95SimStepMs
     drawCalls = $drawCalls
+    captureResolution = $captureResolution
     codexScore = $codexScore
     stremioActive = $stremioActive
     gpuContenders = @($gpuContenders)

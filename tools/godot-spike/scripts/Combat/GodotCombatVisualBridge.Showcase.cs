@@ -130,18 +130,18 @@ namespace Zombera.GodotSpike
             _showcaseStruckYaw = FaceYaw(_showcaseTargetLocal, _showcaseHeroLocal);
 
             _showcaseKatanaWeapon = AddShowcaseActor("PlayerKatana", _showcaseHeroLocal,
-                new Color(0.24f, 0.40f, 0.58f), false, "katana", heroYaw, 0.15f, 0f, out _);
+                new Color(0.204f, 0.227f, 0.251f), new Color(0.14f, 0.16f, 0.19f), false, "katana", heroYaw, 0.15f, 0f, out _);
             AddShowcaseActor("FrontShieldAlly", allyShieldPos,
-                new Color(0.28f, 0.38f, 0.48f), false, "shield", FaceYaw(allyShieldPos, zombieBPos), 0.08f, 0f, out _);
+                new Color(0.294f, 0.341f, 0.267f), new Color(0.22f, 0.20f, 0.16f), false, "shield", FaceYaw(allyShieldPos, zombieBPos), 0.08f, 0f, out _);
             _showcasePolearmWeapon = AddShowcaseActor("SecondRankPolearm", allyPolePos,
-                new Color(0.30f, 0.42f, 0.34f), false, "polearm", FaceYaw(allyPolePos, zombieBPos), 0.08f, 0f, out _);
+                new Color(0.239f, 0.306f, 0.369f), new Color(0.16f, 0.17f, 0.19f), false, "polearm", FaceYaw(allyPolePos, zombieBPos), 0.08f, 0f, out _);
 
             AddShowcaseActor("StandingZombieA", _showcaseTargetLocal,
-                new Color(0.54f, 0.44f, 0.36f), false, null, _showcaseStruckYaw, -0.26f, 0.14f, out _showcaseStruckZombie);
+                new Color(0.26f, 0.30f, 0.24f), new Color(0.18f, 0.16f, 0.14f), false, null, _showcaseStruckYaw, -0.26f, 0.14f, out _showcaseStruckZombie);
             AddShowcaseActor("StandingZombieB", zombieBPos,
-                new Color(0.42f, 0.50f, 0.34f), false, null, FaceYaw(zombieBPos, allyShieldPos), 0.12f, 0f, out _);
+                new Color(0.29f, 0.26f, 0.22f), new Color(0.15f, 0.17f, 0.20f), false, null, FaceYaw(zombieBPos, allyShieldPos), 0.12f, 0f, out _);
             AddShowcaseActor("SupineKnockdownZombie", supinePos,
-                new Color(0.46f, 0.38f, 0.34f), true, null, 0.55f, 0f, 0f, out _);
+                new Color(0.24f, 0.27f, 0.29f), new Color(0.14f, 0.15f, 0.17f), true, null, 0.55f, 0f, 0f, out _);
 
             TickShowcaseScenario(0.56f);
         }
@@ -164,7 +164,7 @@ namespace Zombera.GodotSpike
             _showcaseRoot.AddChild(_showcasePolearmWeapon);
 
             var zPos = new Vector3(1.85f, 0f, 0.35f);
-            AddShowcaseActor("RoadsideZombie", zPos, new Color(0.44f, 0.52f, 0.38f), false, null, FaceYaw(zPos, Vector3.Zero), 0.10f, 0f, out _);
+            AddShowcaseActor("RoadsideZombie", zPos, new Color(0.26f, 0.30f, 0.24f), new Color(0.17f, 0.16f, 0.14f), false, null, FaceYaw(zPos, Vector3.Zero), 0.10f, 0f, out _);
             TickShowcaseScenario(0.50f);
         }
 
@@ -188,9 +188,9 @@ namespace Zombera.GodotSpike
             var zPos = new Vector3(0.5f, 0f, 0.35f);
             var pronePos = new Vector3(-2.4f, 0f, -0.6f);
             var roofPos = new Vector3(0.8f, 5.5f, -2.75f);
-            AddShowcaseActor("ProneMarksman", pronePos, new Color(0.24f, 0.56f, 0.74f), true, "rifle", FaceYaw(pronePos, zPos), 0f, 0f, out _);
-            _showcasePolearmWeapon = AddShowcaseActor("RooftopOverwatch", roofPos, new Color(0.22f, 0.62f, 0.52f), false, "polearm", FaceYaw(roofPos, zPos), 0.10f, 0f, out _);
-            AddShowcaseActor("StreetZombieBelow", zPos, new Color(0.46f, 0.54f, 0.38f), false, null, FaceYaw(zPos, roofPos), 0.12f, 0f, out _);
+            AddShowcaseActor("ProneMarksman", pronePos, new Color(0.22f, 0.27f, 0.30f), new Color(0.16f, 0.17f, 0.18f), true, "rifle", FaceYaw(pronePos, zPos), 0f, 0f, out _);
+            _showcasePolearmWeapon = AddShowcaseActor("RooftopOverwatch", roofPos, new Color(0.25f, 0.31f, 0.26f), new Color(0.18f, 0.17f, 0.15f), false, "polearm", FaceYaw(roofPos, zPos), 0.10f, 0f, out _);
+            AddShowcaseActor("StreetZombieBelow", zPos, new Color(0.27f, 0.29f, 0.23f), new Color(0.16f, 0.15f, 0.14f), false, null, FaceYaw(zPos, roofPos), 0.12f, 0f, out _);
             TickShowcaseScenario(0.50f);
         }
 
@@ -305,7 +305,7 @@ namespace Zombera.GodotSpike
         }
 
         private Node3D AddShowcaseActor(
-            string name, Vector3 localPos, Color col, bool supine, string weaponKey,
+            string name, Vector3 localPos, Color jacketCol, Color pantsCol, bool supine, string weaponKey,
             float yawRad, float pitchTiltRad, float rollTiltRad, out Node3D actorRoot)
         {
             var isZombie = name.IndexOf("Zombie", StringComparison.OrdinalIgnoreCase) >= 0;
@@ -327,22 +327,73 @@ namespace Zombera.GodotSpike
                 Position = new Vector3(localPos.X, groundRelY, localPos.Z),
                 Rotation = supine ? new Vector3(0f, yawRad, 0f) : new Vector3(pitchTiltRad, yawRad, rollTiltRad)
             };
-            root.AddChild(new MeshInstance3D
+            var skinCol = isZombie ? new Color(0.36f, 0.41f, 0.34f) : new Color(0.55f, 0.42f, 0.34f);
+            var body = new MeshInstance3D
             {
                 Mesh = mesh,
                 Position = supine ? new Vector3(0f, 0.16f, 0f) : (isRealGlb ? Vector3.Zero : new Vector3(0f, 0.85f, 0f)),
                 Rotation = supine ? new Vector3(-Mathf.Pi * 0.5f, 0f, 0f) : Vector3.Zero,
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = col, Roughness = isZombie ? 0.78f : 0.70f, Metallic = 0.04f }
-            });
+                MaterialOverride = new StandardMaterial3D { AlbedoColor = skinCol, Roughness = isZombie ? 0.86f : 0.82f, Metallic = 0.0f }
+            };
+            root.AddChild(body);
+            if (isRealGlb) AttachWeatheredGarments(body, jacketCol, pantsCol, isZombie, name.Contains("Shield"));
+            if (isZombie && supine)
+                root.AddChild(new MeshInstance3D
+                {
+                    Mesh = new CylinderMesh { TopRadius = 0.58f, BottomRadius = 0.62f, Height = 0.02f, RadialSegments = 10 },
+                    Position = new Vector3(0f, 0.02f, -0.95f),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.24f, 0.05f, 0.06f), Roughness = 0.42f }
+                });
             _showcaseRoot.AddChild(root);
             actorRoot = root;
 
             if (string.IsNullOrEmpty(weaponKey)) return null;
             _weaponPaths.TryGetValue(weaponKey, out var path);
-            var weaponNode = LoadOptionalGlb(path, new Vector3(0.06f, 0.95f, 0.06f), new Color(0.84f, 0.86f, 0.90f));
+            var weaponNode = LoadOptionalGlb(path, new Vector3(0.05f, 0.96f, 0.05f), new Color(0.76f, 0.79f, 0.84f));
+            StyleShowcaseWeapon(weaponNode, weaponKey);
             weaponNode.Position = supine ? new Vector3(0.22f, 0.28f, 0.45f) : new Vector3(0.26f, 1.08f, 0.42f);
             root.AddChild(weaponNode);
             return weaponNode;
+        }
+
+        private static void AttachWeatheredGarments(Node3D body, Color jacketCol, Color pantsCol, bool isZombie, bool hasHelmet)
+        {
+            var jacketMat = new StandardMaterial3D { AlbedoColor = jacketCol, Roughness = 0.82f, Metallic = 0.03f };
+            var pantsMat = new StandardMaterial3D { AlbedoColor = pantsCol, Roughness = 0.86f, Metallic = 0.02f };
+            var bootMat = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.11f, 0.10f), Roughness = 0.78f, Metallic = 0.05f };
+            var headMat = new StandardMaterial3D { AlbedoColor = hasHelmet ? new Color(0.20f, 0.24f, 0.19f) : new Color(0.14f, 0.12f, 0.11f), Roughness = hasHelmet ? 0.62f : 0.88f };
+
+            body.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.46f, 0.56f, 0.28f) }, Position = new Vector3(0f, 1.18f, 0f), MaterialOverride = jacketMat });
+            body.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.40f, 0.24f, 0.26f) }, Position = new Vector3(0f, 0.82f, 0f), MaterialOverride = pantsMat });
+            for (var s = -1; s <= 1; s += 2)
+            {
+                body.AddChild(new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.095f, BottomRadius = 0.082f, Height = 0.58f, RadialSegments = 8 }, Position = new Vector3(s * 0.11f, 0.48f, 0f), MaterialOverride = pantsMat });
+                body.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.12f, 0.16f, 0.22f) }, Position = new Vector3(s * 0.11f, 0.09f, 0.03f), MaterialOverride = bootMat });
+            }
+            if (!isZombie)
+                body.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = hasHelmet ? 0.135f : 0.118f, Height = hasHelmet ? 0.16f : 0.14f }, Position = new Vector3(0f, 1.66f, -0.01f), MaterialOverride = headMat });
+            else
+                body.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.24f, 0.22f, 0.30f) }, Position = new Vector3(0.05f, 1.20f, 0.01f), MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.28f, 0.06f, 0.07f), Roughness = 0.45f } });
+        }
+
+        private static void StyleShowcaseWeapon(Node3D node, string weaponKey)
+        {
+            if (node == null) return;
+            var mat = weaponKey switch
+            {
+                "katana" => new StandardMaterial3D { AlbedoColor = new Color(0.76f, 0.79f, 0.84f), Metallic = 0.85f, Roughness = 0.22f },
+                "shield" => new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.19f, 0.13f), Metallic = 0.18f, Roughness = 0.78f },
+                "polearm" => new StandardMaterial3D { AlbedoColor = new Color(0.32f, 0.24f, 0.16f), Metallic = 0.22f, Roughness = 0.68f },
+                _ => new StandardMaterial3D { AlbedoColor = new Color(0.20f, 0.21f, 0.23f), Metallic = 0.62f, Roughness = 0.42f }
+            };
+            ApplyWeaponMaterialRecursive(node, mat);
+        }
+
+        private static void ApplyWeaponMaterialRecursive(Node node, Material mat)
+        {
+            if (node is MeshInstance3D mi) mi.MaterialOverride = mat;
+            for (var i = 0; i < node.GetChildCount(); i++) ApplyWeaponMaterialRecursive(node.GetChild(i), mat);
         }
 
         private static float FaceYaw(Vector3 from, Vector3 to) => MathF.Atan2(to.X - from.X, to.Z - from.Z);

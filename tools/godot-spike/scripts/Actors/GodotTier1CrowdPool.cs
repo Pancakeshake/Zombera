@@ -17,9 +17,9 @@ namespace Zombera.GodotSpike
         private const int MaxTier1Zombies = 512;
         private const int MaxTier1Squad = 24;
         private const int FloatsPerInstance = 16; // 12 row-major Transform3D + 4 RGBA Color
-        private const float CrowdCullRangeM = 420f;
         private const float HordeGatherRadiusSq = 28f * 28f;
         private const float GoldenAngleRad = 2.39996323f;
+        private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
 
         private sealed class CrowdBatch
         {
@@ -198,9 +198,9 @@ namespace Zombera.GodotSpike
             int k, int total, float focusX, float focusZ, float timeSec,
             out float wx, out float wz, out float yaw)
         {
-            // Organic Fibonacci street-filling cluster (radius 3.2..25.5 m): clear near silhouettes + dense rear horde.
+            // Organic Fibonacci street-filling cluster (radius 2.5..24.0 m): clear near silhouettes + dense rear horde.
             var norm = (k + 0.5f) / MathF.Max(1f, total);
-            var radius = 3.2f + MathF.Sqrt(norm) * 22.3f;
+            var radius = 2.5f + MathF.Sqrt(norm) * 21.5f;
             var theta = k * GoldenAngleRad + MathF.Sin(k * 0.73f) * 0.28f;
             var drift = MathF.Sin(timeSec * (0.35f + (k % 5) * 0.07f) + k * 0.41f) * 0.45f;
             var dx = MathF.Cos(theta) * (radius + drift);
@@ -245,16 +245,22 @@ namespace Zombera.GodotSpike
                 UseColors = true, UseCustomData = false,
                 InstanceCount = capacity, VisibleInstanceCount = 0, Mesh = mesh
             };
+            var rid = mm.GetRid();
+            RenderingServer.MultimeshSetCustomAabb(rid, WorldBoundsAabb);
             var mmi = new MultiMeshInstance3D
             {
                 Name = name, Multimesh = mm,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.On,
-                ExtraCullMargin = 0f, VisibilityRangeEnd = CrowdCullRangeM, Visible = false
+                CustomAabb = WorldBoundsAabb,
+                ExtraCullMargin = 16384f,
+                VisibilityRangeEnd = 0f,
+                IgnoreOcclusionCulling = true,
+                Visible = false
             };
             if (mat != null) mmi.MaterialOverride = mat;
             parent.AddChild(mmi);
 
-            return new CrowdBatch { MultiMesh = mm, Instance = mmi, Rid = mm.GetRid(), Buffer = new float[capacity * FloatsPerInstance] };
+            return new CrowdBatch { MultiMesh = mm, Instance = mmi, Rid = rid, Buffer = new float[capacity * FloatsPerInstance] };
         }
 
         private static void FlushBatch(CrowdBatch batch, int activeCount)

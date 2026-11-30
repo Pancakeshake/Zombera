@@ -173,34 +173,39 @@ namespace Zombera.GodotSpike
             var bRot = Basis.FromEuler(new Vector3(0f, -yawRad, 0f));
             var cursor = 0;
 
-            // 1. Crisp architectural foundation slab (0.32 m on graded kits / 0.36 m max skirt, top at +FloorTopY).
-            var slabCol = archetype == "clinic"
-                ? new Color(0.84f, 0.87f, 0.89f)
-                : (archetype == "corner-shop" ? new Color(0.76f, 0.74f, 0.69f) : new Color(0.64f, 0.52f, 0.39f));
-            var slabH = (_world != null && _world.LoadedKitCount > 0) ? GradedSlabHeight : MaxSlopeSkirtHeight;
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY - slabH * 0.5f, 0f), new Vector3(w + 0.12f, slabH, d + 0.12f), slabCol);
+            // 1. Muted warm-concrete foundation slab (inset 0.10 m per side inside kit exterior walls to prevent white skirt rim).
+            var hasKit = _world != null && _world.LoadedKitCount > 0;
+            var slabCol = hasKit
+                ? new Color(0.42f, 0.40f, 0.37f)
+                : (archetype == "clinic" ? new Color(0.54f, 0.53f, 0.50f) : new Color(0.48f, 0.44f, 0.39f));
+            var slabH = hasKit ? GradedSlabHeight : MaxSlopeSkirtHeight;
+            var slabW = hasKit ? MathF.Max(1f, w - 0.20f) : (w + 0.12f);
+            var slabD = hasKit ? MathF.Max(1f, d - 0.20f) : (d + 0.12f);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY - slabH * 0.5f, 0f), new Vector3(slabW, slabH, slabD), slabCol);
 
             // 2. Functional room floor finishes & area rugs/tile overlays (Floor 0 only).
             EmitFunctionalRoomFloors(ref cursor, bRot, groundOrigin, w, d, rects, centerXZ, archetype);
 
             // 3. Cut-down exterior perimeter walls (1.30 m tall, 1.8 m front doorway gap on -Z) + cut-cap trim.
-            var wallCol = new Color(0.84f, 0.81f, 0.76f);
-            var trimCol = new Color(0.32f, 0.33f, 0.36f);
+            var wallCol = hasKit ? new Color(0.58f, 0.55f, 0.50f) : new Color(0.70f, 0.67f, 0.62f);
+            var trimCol = new Color(0.30f, 0.31f, 0.34f);
             var wy = FloorTopY + WallCutHeight * 0.5f;
-            var hw = w * 0.5f; var hd = d * 0.5f; var wt = 0.24f;
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, wy, hd - wt * 0.5f), new Vector3(w, WallCutHeight, wt), wallCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + wt * 0.5f, wy, 0f), new Vector3(wt, WallCutHeight, d), wallCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - wt * 0.5f, wy, 0f), new Vector3(wt, WallCutHeight, d), wallCol);
+            var ew = hasKit ? MathF.Max(1.6f, w - 0.16f) : w;
+            var ed = hasKit ? MathF.Max(1.6f, d - 0.16f) : d;
+            var hw = ew * 0.5f; var hd = ed * 0.5f; var wt = 0.24f;
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, wy, hd - wt * 0.5f), new Vector3(ew, WallCutHeight, wt), wallCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + wt * 0.5f, wy, 0f), new Vector3(wt, WallCutHeight, ed), wallCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - wt * 0.5f, wy, 0f), new Vector3(wt, WallCutHeight, ed), wallCol);
 
-            var segW = MathF.Max(1.0f, (w - 1.8f) * 0.5f);
+            var segW = MathF.Max(1.0f, (ew - 1.8f) * 0.5f);
             EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + segW * 0.5f, wy, -hd + wt * 0.5f), new Vector3(segW, WallCutHeight, wt), wallCol);
             EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - segW * 0.5f, wy, -hd + wt * 0.5f), new Vector3(segW, WallCutHeight, wt), wallCol);
 
             var capY = FloorTopY + WallCutHeight + 0.03f;
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, capY, hd - wt * 0.5f), new Vector3(w, 0.06f, wt + 0.02f), trimCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + wt * 0.5f, capY, 0f), new Vector3(wt + 0.02f, 0.06f, d), trimCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - wt * 0.5f, capY, 0f), new Vector3(wt + 0.02f, 0.06f, d), trimCol);
-            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY + 0.55f, hd * 0.25f), new Vector3(w * 0.52f, 1.10f, 0.14f), wallCol.Darkened(0.05f));
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, capY, hd - wt * 0.5f), new Vector3(ew, 0.06f, wt + 0.02f), trimCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(-hw + wt * 0.5f, capY, 0f), new Vector3(wt + 0.02f, 0.06f, ed), trimCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(hw - wt * 0.5f, capY, 0f), new Vector3(wt + 0.02f, 0.06f, ed), trimCol);
+            EmitSlab(ref cursor, bRot, groundOrigin, new Vector3(0f, FloorTopY + 0.55f, hd * 0.25f), new Vector3(ew * 0.52f, 1.10f, 0.14f), wallCol.Darkened(0.05f));
 
             _slabMesh.VisibleInstanceCount = Math.Min(cursor, MaxRenderedRoomSlabs);
         }
