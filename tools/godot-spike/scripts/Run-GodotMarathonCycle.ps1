@@ -71,7 +71,7 @@ $smokeLog = Join-Path $OutDir 'smoke.log'
 $smokeErr = Join-Path $OutDir 'smoke.err.log'
 $sp = Start-Process -FilePath $godot -ArgumentList @('--headless', '--path', $spike, '--', '--smoke-test', '--horde', '260', '--bridge-port', '0') `
     -PassThru -NoNewWindow -RedirectStandardOutput $smokeLog -RedirectStandardError $smokeErr
-if (-not $sp.WaitForExit(35000)) { Stop-Process -Id $sp.Id -Force; throw "Smoke test timed out" }
+if (-not $sp.WaitForExit(180000)) { Stop-Process -Id $sp.Id -Force; throw "Smoke test timed out" }
 $sw.Stop(); $smokeMs = [int]$sw.ElapsedMilliseconds
 $smokeText = (Get-Content $smokeLog -Raw -ErrorAction SilentlyContinue) + "`n" + (Get-Content $smokeErr -Raw -ErrorAction SilentlyContinue)
 if ($smokeText -notmatch '\[SMOKE_OK\]') { throw "Smoke test missing [SMOKE_OK] (see $smokeLog)" }

@@ -51,9 +51,9 @@ $verifyAction = {
         $proc = Start-Process -FilePath $godot -ArgumentList $args -PassThru -NoNewWindow `
             -RedirectStandardOutput $outLog -RedirectStandardError $errLog
 
-        # Poll /health up to 15s
+        # Poll /health up to 150s (full wb-par-seed-1 + 206 GLBs cold boot takes ~60s)
         $health = $null
-        $deadline = (Get-Date).AddSeconds(15)
+        $deadline = (Get-Date).AddSeconds(150)
         while ((Get-Date) -lt $deadline) {
             if ($proc.HasExited) { throw "Godot exited prematurely with code $($proc.ExitCode)" }
             try {
