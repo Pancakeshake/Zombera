@@ -63,14 +63,32 @@ namespace Zombera.GodotSpike
             for (var v = 0; v < ZombieVariantCount; v++)
                 _zombieBatches[v] = CreateBatch(parent, $"Tier1Zombies_{(char)('A' + v)}", MaxZombiesPerVariant, zombieMeshes[v], moonlitZombieMat, false);
 
-            var shadowDisc = new CylinderMesh { TopRadius = 0.34f, BottomRadius = 0.34f, Height = 0.01f, RadialSegments = 10, Rings = 1 };
+            var shadowQuad = new PlaneMesh { Size = new Vector2(0.58f, 0.58f) };
             var shadowMat = new StandardMaterial3D
             {
-                AlbedoColor = new Color(0.04f, 0.04f, 0.05f, 0.56f),
+                AlbedoTexture = CreateSoftRadialShadowTexture(),
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                Roughness = 1.0f, Metallic = 0.0f
+                DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
             };
-            _contactShadowBatch = CreateBatch(parent, "Tier1ContactShadows", MaxContactShadows, shadowDisc, shadowMat, false);
+            _contactShadowBatch = CreateBatch(parent, "Tier1ContactShadows", MaxContactShadows, shadowQuad, shadowMat, false);
+        }
+
+        private static ImageTexture CreateSoftRadialShadowTexture()
+        {
+            const int size = 32;
+            var img = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
+            var half = (size - 1) * 0.5f;
+            for (var y = 0; y < size; y++)
+                for (var x = 0; x < size; x++)
+                {
+                    var nx = (x - half) / half; var ny = (y - half) / half;
+                    var r2 = nx * nx + ny * ny;
+                    var a = r2 >= 1f ? 0f : MathF.Exp(-r2 * 4.5f) * 0.44f;
+                    img.SetPixel(x, y, new Color(0.03f, 0.03f, 0.04f, a));
+                }
+            return ImageTexture.CreateFromImage(img);
         }
 
         public void SyncAll(
@@ -92,8 +110,10 @@ namespace Zombera.GodotSpike
             var zombieCount = WriteZombies(
                 frame.Zombies, tier0ActiveKeys, roleZombie,
                 frame.FocusX, frame.FocusZ, terrain, surface, timeSec, extraStressZombies);
-            SyncDirectionalShadowMode(zombieCount <= 65);
-            FlushBatch(_contactShadowBatch, _contactShadowCount);
+            var useDirShadows = zombieCount <= 65;
+            SyncDirectionalShadowMode(useDirShadows);
+            // Hide contact-shadow quads when real directional shadows are active (zero duplicate ground polygons!).
+            FlushBatch(_contactShadowBatch, useDirShadows ? 0 : _contactShadowCount);
             ActiveCount = pedCount + squadCount + zombieCount;
         }
 
