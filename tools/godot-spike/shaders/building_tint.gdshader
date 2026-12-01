@@ -64,11 +64,11 @@ void fragment() {
 	vec3 cut_em = vec3(0.0);
 	if (clip_y < 9000.0) {
 		float cut_wall = (1.0 - glass) * (1.0 - smoothstep(0.65, 0.85, v_up));
-		albedo = mix(albedo, max(albedo, vec3(0.24, 0.225, 0.205)), cut_wall * 0.85);
-		float cut_rim = smoothstep(clip_y - 0.09, clip_y - 0.01, v_world_y) * (1.0 - glass);
-		albedo = mix(albedo, vec3(0.72, 0.69, 0.64), cut_rim);
+		albedo = mix(albedo, max(albedo, vec3(0.29, 0.275, 0.255)), cut_wall * 0.90);
+		float cut_rim = smoothstep(clip_y - 0.08, clip_y - 0.01, v_world_y) * (1.0 - glass);
+		albedo = mix(albedo, vec3(0.76, 0.73, 0.68), cut_rim);
 		rough = mix(rough, 0.78, cut_rim);
-		cut_em = vec3(0.14, 0.135, 0.125) * cut_rim + vec3(0.038, 0.036, 0.034) * cut_wall;
+		cut_em = vec3(0.16, 0.155, 0.145) * cut_rim + vec3(0.052, 0.049, 0.046) * cut_wall;
 	}
 	// Rain wets up-facing surfaces (roofs): darker, lower roughness, sky sheen.
 	float roof = smoothstep(0.55, 0.8, v_up) * (1.0 - glass);

@@ -10,7 +10,7 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotKitBuildingStreamer
     {
         private const float FloorHeightM = 3.1f;
-        private const float CutawayWaistHeightM = 1.48f; // above desks/shelves (~1.2 m), cleanly cuts obscuring 2.85 m partitions
+        private const float CutawayWaistHeightM = 1.28f; // cleanly above desks/counters (~1.1 m), opens all right-hand tiled rooms
 
         // sceneBuildingIndex indexes LoadedWorldSimScene.Buildings; int.MaxValue or a negative index restores.
         public void SetRoofCutaway(LoadedWorldSimScene scene, int sceneBuildingIndex, int maxVisibleFloor)

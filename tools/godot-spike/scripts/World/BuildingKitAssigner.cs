@@ -28,7 +28,7 @@ namespace Zombera.GodotSpike
         private const float RoadCorridorOutsideAsphaltM = 2.61f;
         private const float ForecourtPullbackM = 3.80f;
         // Alternating 1-storey infill, 2-storey retail, and 3-storey anchor vertical rhythm along commercial strips.
-        private static readonly float[] CommercialTierScales = { 0.78f, 1.05f, 1.48f };
+        private static readonly float[] CommercialTierScales = { 0.76f, 1.06f, 1.55f };
 
         public static KitAssignment[] Assign(SceneBuildingRec[] buildings, IReadOnlyList<KitEntry> kits,
             LoadedWorldSimScene scene)
@@ -153,6 +153,8 @@ namespace Zombera.GodotSpike
 
             // Keep carpark-featured forecourt buildings at calm 2-storey Tier 1 so they never loom over the lot.
             var effectiveTier = hasForecourt ? 1 : heightTier;
+            if (!isDetachedRes && !hasForecourt && b.District != 0 && b.H < BuildingKitMatcher.TowerMinH)
+                ApplyCommercialMassingRhythm(in b, effectiveTier, yawOff, ref wMod, ref dMod);
             var hMod = ComputeHeightMod(in b, effectiveTier);
             if (hasKit)
             {
@@ -249,6 +251,23 @@ namespace Zombera.GodotSpike
             else if (sz > sx * maxRatio) dMod = MathF.Max(0.72f, dMod * (sx * maxRatio / sz));
         }
 
+        // Break up uniform commercial avenue envelopes: slightly wider Tier-2 anchor corners, recessed Tier-0 infill depths.
+        private static void ApplyCommercialMassingRhythm(
+            in SceneBuildingRec b, int heightTier, float yawOff, ref float wMod, ref float dMod)
+        {
+            var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
+            if (heightTier == 2 && b.W < 24f && b.D < 24f)
+            {
+                if (qt) dMod = MathF.Min(1.10f, dMod * 1.07f);
+                else wMod = MathF.Min(1.10f, wMod * 1.07f);
+            }
+            else if (heightTier == 0 && b.UseId == 0)
+            {
+                if (qt) wMod = MathF.Max(0.82f, wMod * 0.85f);
+                else dMod = MathF.Max(0.82f, dMod * 0.85f);
+            }
+        }
+
         // Normalize commercial kit height around the parcel's tiered target height (1-, 2-, or 3-storey urban rhythm).
         private static float NormalizeCommercialHeightMod(
             in SceneBuildingRec b, in KitEntry kit, float yawOff, float wMod, float dMod, float baseMod, int heightTier)
@@ -258,9 +277,9 @@ namespace Zombera.GodotSpike
             var sx = ((qt ? b.D : b.W) * wMod) / MathF.Max(0.5f, kit.Width);
             var sz = ((qt ? b.W : b.D) * dMod) / MathF.Max(0.5f, kit.Depth);
             var naturalH = kit.Height * (sx + sz) * 0.5f;
-            var tierMaxH = heightTier == 2 ? 14.8f : heightTier == 1 ? 10.6f : 6.4f;
-            var targetH = Math.Clamp(b.H * baseMod, 4.3f, tierMaxH);
-            return Math.Clamp(targetH / MathF.Max(2.5f, naturalH), 0.55f, 1.68f);
+            var tierMaxH = heightTier == 2 ? 15.6f : heightTier == 1 ? 10.6f : 6.2f;
+            var targetH = Math.Clamp(b.H * baseMod, 4.2f, tierMaxH);
+            return Math.Clamp(targetH / MathF.Max(2.5f, naturalH), 0.54f, 1.75f);
         }
 
         private static float StretchRatio(float a, float b)
