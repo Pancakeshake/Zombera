@@ -10,6 +10,17 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotStreetscapeDresser
     {
+        // Angle only the first avenue van ~25 deg toward the curb so it reads as one interrupted mid-delivery
+        // (its pallet/crates + orange cones complete the scene); every later van parks straight along the bay.
+        private bool _avenueDeliveryStaged;
+
+        private Vector3 FirstVanAngledAxis(Vector3 wRight, Vector3 wOut)
+        {
+            if (_avenueDeliveryStaged) return wRight;
+            _avenueDeliveryStaged = true;
+            return (wRight - wOut * 0.46f).Normalized();
+        }
+
         private void PlaceCurbDeliveryVan(float x, float roadY, float z, Vector3 forwardAxis)
         {
             int proto = ResolveCurbVanProto(x, z);
@@ -40,35 +51,14 @@ namespace Zombera.GodotSpike
             vehicleAnchors.Add(new Vector2(ox, oz));
         }
 
-        // R31-C4 02 #3: a real delivery van staged +8.5 m down-curb (into the right/foreground) from MARKET's
-        // entrance, facing parallel to the curb, with a crate stack + 2 cones at its rear doors so the near-field
-        // curbside reads as an active storefront loading bay. Doorway/steps stay clear; clear of 05's combat center.
-        // R34-C4 02 #3: fill the vacant NEAR market bay with one low abandoned sedan shifted ~6 m from MARKET
-        // toward CAFE (-wRight — the on-camera direction in 02-street-closeup; +wRight is behind that camera),
-        // leaving the doorway, travel lane and 05's central duel clear.
-        private void StageMarketNearBaySedan(
-            float cx, float cz, float bayOut, Vector3 wRight, Vector3 wOut,
-            float townX, float townZ, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
-        {
-            const float nearCurb = 6.0f; // ~6 m from MARKET toward CAFE (-wRight), inside the 3.3 m yellow bay
-            float sx = cx + wOut.X * bayOut - wRight.X * nearCurb;
-            float sz = cz + wOut.Z * bayOut - wRight.Z * nearCurb;
-            float dtx = sx - townX, dtz = sz - townZ;
-            if (dtx * dtx + dtz * dtz < 10f * 10f) return; // keep 05's central melee duel unobstructed
-            if (HasAnchorWithin(vehicleAnchors, sx, sz, 6f) || InDriveway(sx, sz)) return;
-            float roadY = SampleNearestRoadDeckY(sx, sz);
-            PlaceCurbParkedSedan(sx, roadY, sz, wRight); // low sedan profile â never blocks the entrance or produce displays
-            EmitTrafficCone(cx, roadY, cz, bayOut + 1.08f, -(nearCurb - 2.35f), wRight, wOut, buf); // orange cone on the MARKET-side approach
-            vehicleAnchors.Add(new Vector2(sx, sz));
-        }
-
+        // R35-C3 02 #4: one readable delivery van squarely in 02's lower-right foreground bay (+wRight, past
+        // MARKET's entrance steps), with spilled produce crates and a displaced red-handled metal handcart tipped
+        // right behind its rear bumper. The near/central bay next to MARKET's steps is left clean and open.
         private void StageMarketLoadingBay(
-
             float cx, float cz, float bayOut, Vector3 wRight, Vector3 wOut,
             float townX, float townZ, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
         {
-            StageMarketNearBaySedan(cx, cz, bayOut, wRight, wOut, townX, townZ, vehicleAnchors, buf);
-            const float downCurb = 8.5f; // +7..10 m down-curb from the entrance, keeping the through-lane clear
+            const float downCurb = 8.5f; // +7..10 m down-curb into 02's lower-right foreground bay; through-lane stays clear
             float vanX = cx + wOut.X * bayOut + wRight.X * downCurb;
             float vanZ = cz + wOut.Z * bayOut + wRight.Z * downCurb;
             float dtx = vanX - townX, dtz = vanZ - townZ;
@@ -77,6 +67,7 @@ namespace Zombera.GodotSpike
             float roadY = SampleNearestRoadDeckY(vanX, vanZ);
             PlaceCurbDeliveryVan(vanX, roadY, vanZ, wRight);
             EmitSlattedCargoCluster(cx, roadY, cz, bayOut - 0.20f, downCurb - 2.6f, wRight, wOut, withTarp: false, buf);
+            EmitShoppingCart(cx, roadY, cz, bayOut + 0.30f, downCurb - 3.6f, -0.55f, wRight, wOut, buf); // displaced red-handled metal handcart
             EmitTrafficCone(cx, roadY, cz, bayOut + 1.05f, downCurb - 3.3f, wRight, wOut, buf);
             EmitTrafficCone(cx, roadY, cz, bayOut + 1.05f, downCurb - 1.9f, wRight, wOut, buf);
             vehicleAnchors.Add(new Vector2(vanX, vanZ));

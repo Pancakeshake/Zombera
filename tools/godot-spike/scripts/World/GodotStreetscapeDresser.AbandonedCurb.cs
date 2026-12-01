@@ -51,7 +51,7 @@ namespace Zombera.GodotSpike
             int mode = wordIdx == 2 ? 0 : wordIdx == 5 ? 1 : (vehicleAnchors.Count % 3);
             if (mode == 0)
             {
-                PlaceCurbDeliveryVan(bayX, roadY, bayZ, wRight);
+                PlaceCurbDeliveryVan(bayX, roadY, bayZ, FirstVanAngledAxis(wRight, wOut));
                 EmitSlattedCargoCluster(cx, roadY, cz, bayOut, -3.35f, wRight, wOut, withTarp: true, buf);
                 EmitTrafficCone(cx, roadY, cz, bayOut + 1.24f, -4.25f, wRight, wOut, buf);
                 EmitTrafficCone(cx, roadY, cz, bayOut + 1.24f, -1.65f, wRight, wOut, buf);
