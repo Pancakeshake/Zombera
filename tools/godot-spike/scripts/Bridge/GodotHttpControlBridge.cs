@@ -168,6 +168,7 @@ namespace Zombera.GodotSpike
             if (TryHandleFortificationRoute(req)) return;
             if (TryHandleCoopRoute(req)) return;
             if (TryHandleHordeBenchRoute(req)) return;
+            if (TryHandleEventsRoute(req)) return;
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"not found\"}");
         }
 
@@ -186,7 +187,8 @@ namespace Zombera.GodotSpike
                 "coop/status", "coop/host", "coop/join", "coop/leave", "coop/self-test",
                 "coop/stress-test", "coop/mods",
                 "horde/stress-bench", "horde/mega-mode", "horde/lure", "horde/status",
-                "outbreak/heatmap", "outbreak/noise-pulse"
+                "outbreak/heatmap", "outbreak/noise-pulse",
+                "events/feed", "events/trigger"
             };
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port, capabilities = caps }));
         }

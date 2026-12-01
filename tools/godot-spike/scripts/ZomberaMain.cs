@@ -23,6 +23,7 @@ namespace Zombera.GodotSpike
         private readonly GodotCoopSessionManager _coop = new();
         private readonly GodotMegaHordeDriver _megaHorde = new();
         private readonly GodotOutbreakHeatmapBridge _outbreakHeatmap = new();
+        private readonly GodotWorldEventDirector _worldEvents = new();
 
         private GodotSubsystemRegistry _subsystems;
         private GodotRuntimeOptions _options;
@@ -41,6 +42,7 @@ namespace Zombera.GodotSpike
         private WeatherPreset _weather = WeatherPreset.Clear;
         private bool _highGfx = true;
         private bool _paused;
+        private bool _hudVisible = true;
         private float? _pendingTargetX;
         private float? _pendingTargetZ;
         private int _frameCounter;
@@ -61,6 +63,9 @@ namespace Zombera.GodotSpike
         public GodotCoopSessionManager CoopSession => _coop;
         public GodotMegaHordeDriver MegaHorde => _megaHorde;
         public GodotOutbreakHeatmapBridge OutbreakHeatmap => _outbreakHeatmap;
+        public GodotWorldEventDirector WorldEvents => _worldEvents;
+        public bool IsHudVisible => _hudVisible;
+        public bool IsQaHudHidden => _options != null && (_options.HideHud || !string.IsNullOrWhiteSpace(_options.ShotsDir) || _options.BenchmarkFrames > 0);
 
         public override void _Ready()
         {
@@ -103,11 +108,15 @@ namespace Zombera.GodotSpike
                 _coop.Initialize(_simHost);
                 _megaHorde.Initialize(this, _worldScene, _paths, _cityCenter);
                 _outbreakHeatmap.Initialize(_worldScene, _cityCenter, _megaHorde);
+                _worldEvents.Initialize(
+                    this, _worldScene, _simHost, _outbreakHeatmap, _fortifications,
+                    (_subsystems.ActorSystem as GodotRealActorSystem)?.WalkableSurface,
+                    _cityCenter, w => SetAtmosphereControl(null, w, null));
             });
 
             if (!string.IsNullOrWhiteSpace(_options.Scenario)) SetScenario(_options.Scenario);
             _hud.Initialize(this, _paths.SeedLabel, _subsystems.ActorSystem.PlayerGlbLoaded);
-            if (_options.HideHud) _hud.SetVisible(false);
+            if (_options.HideHud) SetHudVisible(false);
             WireHudEvents();
 
             StepSimulation(4);
@@ -169,6 +178,7 @@ namespace Zombera.GodotSpike
             _coop.Poll(dt, _lastFrame);
             _megaHorde.Update(dt, _elapsedSec);
             _outbreakHeatmap.Update(dt, _lastFrame);
+            _worldEvents.Update(dt, _lastFrame, _weather, w => SetAtmosphereControl(null, w, null));
             _subsystems.WorldBuilder.ApplyAtmosphere(
                 _lastFrame?.SimHours ?? _simHourOverride, _weather, new Vector3(_camera.TargetXZ.X, focusY, _camera.TargetXZ.Y));
             _landscaping.SetRainWetness(_weather == WeatherPreset.Storm ? 0.92f : _weather == WeatherPreset.Overcast ? 0.28f : 0f);
@@ -209,7 +219,7 @@ namespace Zombera.GodotSpike
         public void SetHordeCount(int count) =>
             _subsystems.ActorSystem.ExtraStressZombies = Math.Max(0, count);
 
-        public void SetHudVisible(bool visible) => _hud.SetVisible(visible);
+        public void SetHudVisible(bool visible) { _hudVisible = visible; _hud.SetVisible(visible); }
 
         public void SetScenario(string scenarioName)
         {
@@ -361,6 +371,8 @@ namespace Zombera.GodotSpike
             GD.Print(outbreakTest.FormatSmokeLine());
             var pathsTest = ZomberaWorldLocator.RunPathResolutionSelfTest(_paths);
             GD.Print(pathsTest.FormatSmokeLine());
+            var eventsTest = _worldEvents.RunHeadlessSelfTest();
+            GD.Print(eventsTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -368,7 +380,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok && pathsTest.Ok ? 0 : 1);
+            GetTree().Quit(coop.Ok && pathsTest.Ok && eventsTest.Ok ? 0 : 1);
         }
     }
 }

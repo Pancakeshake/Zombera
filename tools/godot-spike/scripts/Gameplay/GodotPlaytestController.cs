@@ -30,6 +30,8 @@ namespace Zombera.GodotSpike
         private readonly GodotRtsCommandOverlay _rtsOverlay = new();
         private readonly GodotMountedDrivingController _driveCtrl = new();
         private readonly GodotCoopLobbyOverlay _coopLobby = new();
+        private readonly GodotRadioFeedWidget _radioFeed = new();
+        private ZomberaMain _hostMain;
 
         private LoadedWorldSimScene _scene;
         private GameSimWorldHost _simHost;
@@ -83,8 +85,10 @@ namespace Zombera.GodotSpike
             _crimsonUi.Initialize(parent);
             _bootFlow.Initialize(parent, _crimsonUi, _audio);
             var main = parent as ZomberaMain;
+            _hostMain = main;
             _crimsonUi.BindOutbreakHeatmap(main?.OutbreakHeatmap);
             _coopLobby.Initialize(parent, main?.CoopSession, () => main?.LastFrame);
+            _radioFeed.Initialize(parent, main?.WorldEvents);
             _bootFlow.CoopLobbyRequested += () => _coopLobby.Open();
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
@@ -183,6 +187,8 @@ namespace Zombera.GodotSpike
         {
             _bootFlow.Update(dt);
             _coopLobby.Tick(dt);
+            var showRadio = !_bootFlow.IsMenuActive && !_coopLobby.IsOpen && _crimsonUi.ActivePanelIndex < 0 && (_hostMain == null || !_hostMain.IsQaHudHidden);
+            _radioFeed.Refresh(dt, showRadio);
             if (_bootFlow.IsMenuActive) return;
 
             if (_camera != null)
@@ -268,6 +274,7 @@ namespace Zombera.GodotSpike
                         _lastActionToast = _driveCtrl.ToggleHeadlights(_audio) ? "Headlights: ON" : "Headlights: OFF";
                     break;
                 case Key.H: if (!_buildModeActive) ExecuteSimplePlaytestAction("health.heal|bandage"); break;
+                case Key.J: _radioFeed.Toggle(); break;
                 case Key.V: ToggleCameraMode(); break;
                 case Key.T: _crimsonUi.ToggleTradePanel(); break;
                 case Key.Escape:
