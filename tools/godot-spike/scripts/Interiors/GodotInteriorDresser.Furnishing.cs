@@ -74,8 +74,12 @@ namespace Zombera.GodotSpike
             ref int cursor, Basis bRot, Vector3 origin, float cx, float cz, float rw, float rd,
             float floorY, float limX, float limZ)
         {
-            var x0 = MathF.Max(-limX, cx - rw * 0.5f); var x1 = MathF.Min(limX, cx + rw * 0.5f);
-            var z0 = MathF.Max(-limZ, cz - rd * 0.5f); var z1 = MathF.Min(limZ, cz + rd * 0.5f);
+            var minX = _hasKitBounds ? MathF.Max(-limX, _kitMinX + 0.34f) : -limX + 0.08f;
+            var maxX = _hasKitBounds ? MathF.Min(limX, _kitMaxX - 0.34f) : limX - 0.08f;
+            var minZ = _hasKitBounds ? MathF.Max(-limZ, _kitMinZ + 0.34f) : -limZ + 0.08f;
+            var maxZ = _hasKitBounds ? MathF.Min(limZ, _kitMaxZ - 0.34f) : limZ - 0.08f;
+            var x0 = MathF.Max(minX, cx - rw * 0.5f); var x1 = MathF.Min(maxX, cx + rw * 0.5f);
+            var z0 = MathF.Max(minZ, cz - rd * 0.5f); var z1 = MathF.Min(maxZ, cz + rd * 0.5f);
             var cw = x1 - x0; var cd = z1 - z0;
             if (cw >= 0.4f && cd >= 0.4f)
             {
@@ -119,8 +123,12 @@ namespace Zombera.GodotSpike
             ref int cursor, Basis bRot, Vector3 origin, float lx, float ly, float lz,
             float sx, float sy, float sz, Color col, float limX, float limZ)
         {
-            var x0 = MathF.Max(-limX, lx - sx * 0.5f); var x1 = MathF.Min(limX, lx + sx * 0.5f);
-            var z0 = MathF.Max(-limZ, lz - sz * 0.5f); var z1 = MathF.Min(limZ, lz + sz * 0.5f);
+            var minX = _hasKitBounds ? MathF.Max(-limX, _kitMinX + 0.28f) : -limX;
+            var maxX = _hasKitBounds ? MathF.Min(limX, _kitMaxX - 0.28f) : limX;
+            var minZ = _hasKitBounds ? MathF.Max(-limZ, _kitMinZ + 0.28f) : -limZ;
+            var maxZ = _hasKitBounds ? MathF.Min(limZ, _kitMaxZ - 0.28f) : limZ;
+            var x0 = MathF.Max(minX, lx - sx * 0.5f); var x1 = MathF.Min(maxX, lx + sx * 0.5f);
+            var z0 = MathF.Max(minZ, lz - sz * 0.5f); var z1 = MathF.Min(maxZ, lz + sz * 0.5f);
             if (x1 - x0 < 0.06f || z1 - z0 < 0.06f) return;
             EmitSlab(ref cursor, bRot, origin, new Vector3((x0 + x1) * 0.5f, ly, (z0 + z1) * 0.5f), new Vector3(x1 - x0, sy, z1 - z0), col);
         }
