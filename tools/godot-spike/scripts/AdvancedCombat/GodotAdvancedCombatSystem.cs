@@ -22,7 +22,6 @@ namespace Zombera.GodotSpike
         private static readonly Color ColRocket = new(0.32f, 0.38f, 0.28f);
         private static readonly Color ColGrenade = new(0.24f, 0.32f, 0.22f);
         private static readonly Color ColBlastFire = new(1.00f, 0.48f, 0.12f);
-        private static readonly Color ColBearTrap = new(0.34f, 0.36f, 0.40f);
         private static readonly Color ColSpikeBoard = new(0.56f, 0.40f, 0.24f);
         private static readonly Color ColMine = new(0.72f, 0.18f, 0.16f);
         private static readonly Color ColTinCan = new(0.78f, 0.80f, 0.84f);
@@ -62,10 +61,7 @@ namespace Zombera.GodotSpike
 
             _root = new Node3D { Name = "AdvancedCombatVisuals" };
             host.AddChild(_root);
-            _arrowMm = CreatePool("AdvCombatArrows", MaxArrows, 0.55f);
-            _explosiveMm = CreatePool("AdvCombatExplosives", MaxExplosives + MaxBlastRings, 0.45f);
-            _trapMm = CreatePool("AdvCombatTraps", MaxTraps, 0.65f);
-            _casingMm = CreatePool("AdvCombatShellCasings", MaxShellCasings, 0.30f);
+            InitializeVfxPools();
             InitializeBoughtWeapons(host);
         }
 
@@ -75,6 +71,7 @@ namespace Zombera.GodotSpike
             StepArrows(step);
             StepExplosives(step);
             StepBlastRings(step);
+            StepVfxParticles(step);
             StepTraps(step);
             StepShield(step);
             FlushMultiMeshes();
@@ -175,6 +172,7 @@ namespace Zombera.GodotSpike
 
             _blasts[_blastCursor] = new BlastRingRecord { Active = true, Pos = blastPos, AgeSec = 0f, MaxRadiusM = blastRadiusM };
             _blastCursor = (_blastCursor + 1) % MaxBlastRings;
+            TriggerBlastFlashAndSparks(blastPos, blastRadiusM);
             _host?.OutbreakHeatmap?.TriggerNoiseEvent(blastPos.X, blastPos.Z, 122f, "Explosive Blast", stepImmediately: false);
             _host?.Subsystems?.WorldBuilder?.TriggerVfxEvent("explosion", blastPos, Math.Clamp(blastRadiusM / 6f, 0.8f, 2f));
             PlayCue("gunshot", blastPos);
@@ -250,7 +248,9 @@ namespace Zombera.GodotSpike
                 _shield.BlockStamina = MathF.Max(0f, _shield.BlockStamina - 6f);
                 _shield.TotalParries++;
                 _shield.LastStaggerTriggered = true;
-                PlayCue("build_place", ResolvePlayerPos());
+                var pPos = ResolvePlayerPos();
+                SpawnShieldSparks(pPos, isParry: true);
+                PlayCue("build_place", pPos);
                 return 0f;
             }
             if (_shield.BlockStamina >= 10f)
@@ -258,7 +258,9 @@ namespace Zombera.GodotSpike
                 blocked = true;
                 _shield.BlockStamina = MathF.Max(0f, _shield.BlockStamina - 16f);
                 _shield.TotalBlocks++;
-                PlayCue("melee_hit", ResolvePlayerPos());
+                var pPos = ResolvePlayerPos();
+                SpawnShieldSparks(pPos, isParry: false);
+                PlayCue("melee_hit", pPos);
                 return rawDamage * (1f - ShieldParryState.BlockMitigation);
             }
             _shield.ShieldActive = false;
@@ -268,12 +270,13 @@ namespace Zombera.GodotSpike
         public void DropSpentCasing(Vector3 pos, ShellCasingCaliber caliber)
         {
             var gy = SampleGroundY(pos.X, pos.Z);
-            var jitterX = ((_casingCursor * 37) % 19 - 9) * 0.035f;
-            var jitterZ = ((_casingCursor * 53) % 19 - 9) * 0.035f;
+            var jitterX = ((_casingCursor * 37) % 19 - 9) * 0.028f;
+            var jitterZ = ((_casingCursor * 53) % 19 - 9) * 0.028f;
+            var pileLift = ((_casingCursor / 24) % 3) * 0.006f;
             _casings[_casingCursor] = new ShellCasingRecord
             {
                 Active = true,
-                Pos = new Vector3(pos.X + jitterX, gy + 0.02f, pos.Z + jitterZ),
+                Pos = new Vector3(pos.X + jitterX, gy + 0.009f + pileLift, pos.Z + jitterZ),
                 YawRad = (_casingCursor * 1.13f) % Mathf.Tau,
                 Caliber = caliber
             };
@@ -284,8 +287,10 @@ namespace Zombera.GodotSpike
         public void Dispose()
         {
             ClearPools();
+            DisposeBoughtWeapons();
             if (_root != null && GodotObject.IsInstanceValid(_root)) { _root.GetParent()?.RemoveChild(_root); _root.QueueFree(); }
-            _root = null; _arrowMm = null; _explosiveMm = null; _trapMm = null; _casingMm = null;
+            _root = null; _arrowMm = null; _arrowStreakMm = null; _explosiveMm = null; _shockwaveMm = null;
+            _fireballMm = null; _sparkMm = null; _trapMm = null; _casingMm = null; _blastLight = null;
         }
 
         private void StepArrows(float dt)
@@ -360,72 +365,11 @@ namespace Zombera.GodotSpike
             else _shield.BlockStamina = MathF.Min(ShieldParryState.MaxStamina, _shield.BlockStamina + 18f * dt);
         }
 
-        private void FlushMultiMeshes()
-        {
-            if (_arrowMm == null) return;
-            int ac = 0, ec = 0, tc = 0, cc = 0;
-            for (var i = 0; i < MaxArrows; i++)
-            {
-                if (!_arrows[i].Active) continue;
-                var basis = Basis.LookingAt(_arrows[i].Dir.LengthSquared() > 1e-4f ? _arrows[i].Dir : Vector3.Forward, Vector3.Up) * Basis.FromScale(new Vector3(0.03f, 0.03f, _arrows[i].IsCrossbow ? 0.52f : 0.78f));
-                _arrowMm.SetInstanceTransform(ac, new Transform3D(basis, _arrows[i].Pos));
-                _arrowMm.SetInstanceColor(ac++, (_arrows[i].IsCrossbow ? ColBoltSteel : ColArrowWood).SrgbToLinear());
-            }
-            for (var i = 0; i < MaxExplosives; i++)
-            {
-                if (!_explosives[i].Active) continue;
-                var sc = _explosives[i].IsRpg ? new Vector3(0.10f, 0.10f, 0.58f) : new Vector3(0.14f, 0.16f, 0.14f);
-                _explosiveMm.SetInstanceTransform(ec, new Transform3D(Basis.FromScale(sc), _explosives[i].Pos));
-                _explosiveMm.SetInstanceColor(ec++, (_explosives[i].IsRpg ? ColRocket : ColGrenade).SrgbToLinear());
-            }
-            for (var i = 0; i < MaxBlastRings; i++)
-            {
-                if (!_blasts[i].Active) continue;
-                var r = MathF.Max(0.5f, _blasts[i].MaxRadiusM * (_blasts[i].AgeSec / 0.55f));
-                _explosiveMm.SetInstanceTransform(ec, new Transform3D(Basis.FromScale(new Vector3(r * 2f, 0.35f, r * 2f)), _blasts[i].Pos));
-                _explosiveMm.SetInstanceColor(ec++, ColBlastFire.SrgbToLinear());
-            }
-            for (var i = 0; i < MaxTraps; i++)
-            {
-                if (!_traps[i].Active) continue;
-                var (sc, col) = _traps[i].Kind switch
-                {
-                    DeployedTrapKind.BearTrap => (new Vector3(0.45f, 0.08f, 0.45f), ColBearTrap),
-                    DeployedTrapKind.SpikedBoard => (new Vector3(0.95f, 0.12f, 0.40f), ColSpikeBoard),
-                    DeployedTrapKind.TripwireMine => (new Vector3(0.28f, 0.16f, 0.28f), ColMine),
-                    _ => (new Vector3(0.32f, 0.18f, 0.18f), ColTinCan)
-                };
-                _trapMm.SetInstanceTransform(tc, new Transform3D(Basis.FromScale(sc), _traps[i].Pos));
-                _trapMm.SetInstanceColor(tc++, col.SrgbToLinear());
-            }
-            for (var i = 0; i < MaxShellCasings; i++)
-            {
-                if (!_casings[i].Active) continue;
-                var isShot = _casings[i].Caliber == ShellCasingCaliber.Shotgun12ga;
-                var rot = Basis.FromEuler(new Vector3(0f, _casings[i].YawRad, 0f)) * Basis.FromScale(isShot ? new Vector3(0.025f, 0.025f, 0.07f) : new Vector3(0.015f, 0.015f, 0.045f));
-                _casingMm.SetInstanceTransform(cc, new Transform3D(rot, _casings[i].Pos));
-                _casingMm.SetInstanceColor(cc++, (isShot ? ColShotgunHull : ColBrass).SrgbToLinear());
-            }
-            _arrowMm.VisibleInstanceCount = ac; _explosiveMm.VisibleInstanceCount = ec;
-            _trapMm.VisibleInstanceCount = tc; _casingMm.VisibleInstanceCount = cc;
-        }
-
-        private MultiMesh CreatePool(string name, int cap, float rough)
-        {
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, InstanceCount = cap, VisibleInstanceCount = 0, Mesh = new BoxMesh { Size = Vector3.One } };
-            _root.AddChild(new MultiMeshInstance3D
-            {
-                Name = name, Multimesh = mm, CustomAabb = WorldBoundsAabb,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                MaterialOverride = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = rough }
-            });
-            return mm;
-        }
-
         private void ClearPools()
         {
-            Array.Clear(_arrows); Array.Clear(_explosives); Array.Clear(_blasts); Array.Clear(_traps); Array.Clear(_casings);
-            ActiveCasingCount = 0; ActiveTrapCount = 0; ActiveArrowCount = 0; _casingCursor = 0;
+            Array.Clear(_arrows); Array.Clear(_explosives); Array.Clear(_blasts); Array.Clear(_traps); Array.Clear(_casings); Array.Clear(_sparks);
+            ActiveCasingCount = 0; ActiveTrapCount = 0; ActiveArrowCount = 0; ActiveSparkCount = 0; _casingCursor = 0; _sparkCursor = 0; _blastFlashTimer = 0f;
+            if (_blastLight != null) _blastLight.Visible = false;
         }
 
         private float SampleGroundY(float x, float z) => _host?.WorldScene?.Terrain?.Sample(x, z) ?? 0f;

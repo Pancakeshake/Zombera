@@ -22,11 +22,24 @@ namespace Zombera.GodotSpike
 
         partial void InputParityG51(InputEvent @event, bool isPlaying, ref bool handled)
         {
-            if (!isPlaying || handled || @event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.Space })
+            if (!isPlaying || handled || @event is not InputEventKey { Pressed: true, Echo: false } key)
                 return;
 
-            if (_traversalVehicles.TryHandleSpaceVaultOrClimb(ResolveG51PlayerPos(), ResolveG51Forward()))
+            var pos = ResolveG51PlayerPos();
+            if (key.Keycode == Key.Space && _traversalVehicles.TryHandleSpaceVaultOrClimb(pos, ResolveG51Forward()))
+            {
                 handled = true;
+            }
+            else if (key.Keycode == Key.H && _traversalVehicles.TryHandleHotwireKey(pos, mechanicsSkill: 35))
+            {
+                handled = true;
+            }
+            else if (key.Keycode == Key.W && key.AltPressed)
+            {
+                int scrap = 6;
+                if (_traversalVehicles.TryWeldNextArmorOnNearest(pos, ref scrap, smithingSkill: 35))
+                    handled = true;
+            }
         }
 
         partial void SmokeParityG51(ref bool allOk)

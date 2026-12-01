@@ -12,16 +12,18 @@ namespace Zombera.GodotSpike
         public string ArenaScenarioKey { get; }
         public int SurvivorSkillLevel { get; }
         public int EnemyCount { get; }
+        public string TacticalTag { get; }
 
         public CombatDojoPreset(
             string presetId, string displayName, string arenaScenarioKey,
-            int survivorSkillLevel, int enemyCount)
+            int survivorSkillLevel, int enemyCount, string tacticalTag = "")
         {
             PresetId = presetId;
             DisplayName = displayName;
             ArenaScenarioKey = arenaScenarioKey;
             SurvivorSkillLevel = survivorSkillLevel;
             EnemyCount = enemyCount;
+            TacticalTag = tacticalTag ?? "";
         }
     }
 
