@@ -75,6 +75,11 @@ namespace Zombera.GodotSpike
                 if (_propLibrary.TryEnqueueProp(p.PropId, worldPos, p.WorldBasis, targetSize, p.PropYawOffsetDeg))
                 {
                     RecordPlacedFootprint(local.X, local.Z);
+                    var keyLower = $"{p.PropKey} {p.Role}".ToLowerInvariant();
+                    if (keyLower.Contains("shelf") || keyLower.Contains("gondola"))
+                        EmitRealShelfStockDressings(ref pCount, p.WorldBasis, worldPos, targetSize, local, _shelfCategorySeq++);
+                    else if (keyLower.Contains("counter") || keyLower.Contains("checkout"))
+                        EmitCheckoutPosDetailOverlay(ref pCount, p.WorldBasis, worldPos, targetSize, local);
                     _realPropsMatched++;
                     continue;
                 }
@@ -184,7 +189,7 @@ namespace Zombera.GodotSpike
         }
 
         private bool TryFurnishRetailHallReal(
-            int canonicalCount, Basis bRot, Vector3 origin,
+            ref int pCount, int canonicalCount, Basis bRot, Vector3 origin,
             float cx, float cz, float rw, float rd, float maxX, float maxZ)
         {
             if (_propLibrary.AvailableGlbCount == 0) return false;
@@ -198,11 +203,20 @@ namespace Zombera.GodotSpike
                 (leftX, rowZ1, 0), (leftX, rowZ2, 1), (rightX, rowZ1, 2), (rightX, rowZ2, 3)
             };
             for (var i = 0; i < slots.Length; i++)
+            {
+                var yaw = (i & 1) == 0 ? 0f : 180f;
+                var sz = new Vector3(shelfW, 1.54f, 0.58f);
                 if (!HasPropNear(canonicalCount, slots[i].Item1, slots[i].Item2, 1.15f)
                     && TryEmitRealPropInRoom(RetailShelfKeys[slots[i].Item3], bRot, origin,
-                        slots[i].Item1, 0f, slots[i].Item2, (i & 1) == 0 ? 0f : 180f,
-                        new Vector3(shelfW, 1.54f, 0.58f), cx, cz, rw, rd, maxX, maxZ))
+                        slots[i].Item1, 0f, slots[i].Item2, yaw, sz, cx, cz, rw, rd, maxX, maxZ))
+                {
+                    var placedLocal = _placedFootprintCount > 0 ? _placedPropLocalXZ[_placedFootprintCount - 1] : new Vector2(slots[i].Item1, slots[i].Item2);
+                    var wPos = origin + bRot * new Vector3(placedLocal.X, GetPropFloorBaseY(), placedLocal.Y);
+                    var b = yaw > 1f ? bRot * Basis.FromEuler(new Vector3(0f, Mathf.Pi, 0f)) : bRot;
+                    EmitRealShelfStockDressings(ref pCount, b, wPos, sz, new Vector3(placedLocal.X, 0f, placedLocal.Y), _shelfCategorySeq++);
                     placed++;
+                }
+            }
 
             var backZ = cz - rd * 0.42f;
             if (!HasPropNear(canonicalCount, leftX, backZ, 0.95f)
@@ -220,11 +234,15 @@ namespace Zombera.GodotSpike
                     new Vector3(1.18f, 1.48f, 0.54f), cx, cz, rw, rd, maxX, maxZ))
                 placed++;
 
+            var counterSz = new Vector3(MathF.Min(1.85f, rw * 0.34f), 1.04f, 0.80f);
             if (!HasPropNear(canonicalCount, rightX, frontZ, 1.25f)
                 && TryEmitRealPropInRoom("shop_counter", bRot, origin, rightX, 0f, frontZ, 180f,
-                    new Vector3(MathF.Min(1.85f, rw * 0.34f), 1.04f, 0.80f), cx, cz, rw, rd, maxX, maxZ))
+                    counterSz, cx, cz, rw, rd, maxX, maxZ))
             {
                 placed++;
+                var cLocal = _placedFootprintCount > 0 ? _placedPropLocalXZ[_placedFootprintCount - 1] : new Vector2(rightX, frontZ);
+                var cPos = origin + bRot * new Vector3(cLocal.X, GetPropFloorBaseY(), cLocal.Y);
+                EmitCheckoutPosDetailOverlay(ref pCount, bRot * Basis.FromEuler(new Vector3(0f, Mathf.Pi, 0f)), cPos, counterSz, new Vector3(cLocal.X, 0f, cLocal.Y));
                 TryEmitRealPropInRoom("cash_register", bRot, origin, rightX - 0.28f, 0.94f, frontZ, 180f,
                     new Vector3(0.68f, 0.42f, 0.52f), cx, cz, rw, rd, maxX, maxZ);
                 TryEmitRealPropInRoom("pos_terminal", bRot, origin, rightX + 0.32f, 0.94f, frontZ, 180f,
