@@ -148,9 +148,9 @@ namespace Zombera.GodotSpike
             if (frame.Count > 0) AddBoxPool("ShopDoorFrame", frame, new Color(0.80f, 0.82f, 0.86f), 0.26f, 0.85f, null, 0f);
             if (glass.Count > 0) _shopDoorGlassMat = AddBoxPool("ShopDoorGlass", glass, new Color(0.36f, 0.46f, 0.56f), 0.12f, 0.48f, new Color(1f, 0.78f, 0.48f), 0.16f);
             if (step.Count > 0) AddBoxPool("ShopStep", step, new Color(0.52f, 0.50f, 0.48f), 0.88f, 0f, null, 0f);
-            if (sidewalk.Count > 0) AddBoxPool("ShopSidewalk", sidewalk, new Color(0.66f, 0.64f, 0.61f), 0.92f, 0f, null, 0f);
-            if (kerb.Count > 0) AddBoxPool("ShopKerb", kerb, new Color(0.45f, 0.44f, 0.42f), 0.90f, 0f, null, 0f);
-            if (plinth.Count > 0) AddBoxPool("ShopPlinth", plinth, new Color(0.32f, 0.31f, 0.30f), 0.94f, 0f, null, 0f);
+            if (sidewalk.Count > 0) AddBoxPool("ShopSidewalk", sidewalk, new Color(0.68f, 0.66f, 0.63f), 0.92f, 0f, null, 0f);
+            if (kerb.Count > 0) AddBoxPool("ShopKerb", kerb, new Color(0.50f, 0.49f, 0.47f), 0.90f, 0f, null, 0f);
+            if (plinth.Count > 0) AddBoxPool("ShopPlinth", plinth, new Color(0.46f, 0.44f, 0.41f), 0.92f, 0f, null, 0f);
             if (win.Count > 0)
             {
                 _shopWindowGlowMat = AddColoredPool("ShopWindowGlow", win, winCol, 0f, null, 0.12f, 0.50f);

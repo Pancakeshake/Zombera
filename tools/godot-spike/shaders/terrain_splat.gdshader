@@ -1,5 +1,5 @@
 // terrain_splat.gdshader — procedural terrain splat: multi-octave biome grass (dry pasture / lush meadow / verge
-// soil), crisper triplanar rock strata on slopes, wet sand + rain puddle glints along water. far_ground discards.
+// soil), crisper triplanar rock strata on slopes, high-altitude alpine crags/treeline, wet sand + rain puddle glints.
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 uniform vec3 grass_color_a : source_color = vec3(0.19, 0.27, 0.14);
@@ -8,6 +8,8 @@ uniform vec3 grass_dry : source_color = vec3(0.42, 0.40, 0.19);
 uniform vec3 grass_lush : source_color = vec3(0.13, 0.25, 0.10);
 uniform vec3 dirt_color : source_color = vec3(0.32, 0.26, 0.19);
 uniform vec3 rock_color : source_color = vec3(0.34, 0.34, 0.36);
+uniform vec3 alpine_treeline : source_color = vec3(0.16, 0.22, 0.14);
+uniform vec3 alpine_rock : source_color = vec3(0.26, 0.27, 0.30);
 uniform vec3 sand_color : source_color = vec3(0.46, 0.42, 0.31);
 uniform float wetness : hint_range(0.0, 1.0) = 0.0;
 uniform sampler2D shore_mask : filter_linear, repeat_disable;
@@ -28,14 +30,13 @@ float triplanar_rock(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.
 void vertex() { v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_norm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
 
 void fragment() {
-	if (far_ground) {
-		vec2 uv = (v_world_pos.xz - near_bounds.xy) * near_bounds.zw;
-		vec2 pad = vec2(16.0) * near_bounds.zw;
-		float inside = min(
-			min(texture(near_cells, uv + vec2(pad.x, 0.0)).r, texture(near_cells, uv - vec2(pad.x, 0.0)).r),
-			min(texture(near_cells, uv + vec2(0.0, pad.y)).r, texture(near_cells, uv - vec2(0.0, pad.y)).r));
-		if (inside > 0.5) discard;
-	}
+	// EXP-053: 4-tap 16 m inward erosion using explicit LOD 0 so FarGround cleanly underlaps near tile borders.
+	vec2 nuv = (v_world_pos.xz - near_bounds.xy) * near_bounds.zw;
+	vec2 npad = vec2(16.0) * near_bounds.zw;
+	float n_in = min(
+		min(textureLod(near_cells, nuv + vec2(npad.x, 0.0), 0.0).r, textureLod(near_cells, nuv - vec2(npad.x, 0.0), 0.0).r),
+		min(textureLod(near_cells, nuv + vec2(0.0, npad.y), 0.0).r, textureLod(near_cells, nuv - vec2(0.0, npad.y), 0.0).r));
+	if (far_ground && n_in > 0.5) discard;
 	float macro = fbm(mod(v_world_pos.xz, 256.0) * 0.018);
 	float biome = fbm(mod(v_world_pos.xz, 256.0) * 0.006 + 11.3);
 	float mid = fbm(mod(v_world_pos.xz, 256.0) * 0.11);
@@ -58,19 +59,12 @@ void fragment() {
 	float bands = triplanar_rock(mod(v_world_pos, 256.0) * 2.7, v_world_norm);
 	vec3 rock = rock_color * (0.60 + 0.55 * strata + 0.20 * bands * bands);
 	col = mix(col, rock, rock_mask);
-	// High-altitude alpine crag strata & forest-line mottling so distant 4-8 km peaks read as weathered ridges, not smooth mounds.
-	float alpine = smoothstep(65.0, 145.0, v_world_pos.y);
-	if (alpine > 0.001) {
-		vec2 w_alp = mod(v_world_pos.xz, 256.0);
-		float y_alp = mod(v_world_pos.y, 256.0);
-		float crag = fbm(vec2(w_alp.x * 0.025 + w_alp.y * 0.018, y_alp * 0.085));
-		float mottle = fbm(w_alp * 0.022 + vec2(31.7, -19.4));
-		vec3 treeline = vec3(0.14, 0.20, 0.13) * (0.72 + 0.50 * mottle);
-		vec3 peak_rock = vec3(0.24, 0.25, 0.28) * (0.55 + 0.65 * crag + 0.25 * bands);
-		float crag_mask = smoothstep(0.28, 0.68, alpine * 0.75 + slope * 1.15 + (crag - 0.5) * 0.35);
-		vec3 alpine_col = mix(treeline, peak_rock, crag_mask);
-		col = mix(col, alpine_col, alpine * 0.88);
-	}
+	// High-altitude alpine crag strata & treeline mottling strictly above town plateau (y > 185 m, source_color linear).
+	float alpine = smoothstep(185.0, 320.0, v_world_pos.y);
+	vec3 treeline = alpine_treeline * (0.72 + 0.50 * biome);
+	vec3 peak_rock = alpine_rock * (0.55 + 0.60 * strata + 0.28 * bands);
+	float crag_mask = smoothstep(0.28, 0.68, alpine * 0.75 + slope * 1.15 + (strata - 0.5) * 0.35);
+	col = mix(col, mix(treeline, peak_rock, crag_mask), alpine * 0.88);
 	col = mix(col, sand_color * (0.9 + 0.2 * micro), sand_mask * (1.0 - rock_mask));
 	col *= 0.92 + 0.16 * micro;
 	// Wet sand: darker and glossier at the waterline, always; rain wets everything.

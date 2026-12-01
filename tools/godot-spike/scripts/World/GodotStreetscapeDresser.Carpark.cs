@@ -97,10 +97,10 @@ namespace Zombera.GodotSpike
                 float dU1 = dU0 + DrivewayWidthM;
                 float dV0 = _carparkLenV - 0.12f;
                 float dV1 = _carparkLenV + driveLen;
-                AddConformedQuad("CarparkDriveway", dU0, dU1, dV0, dV1, 4, 4, 0.095f, lotMat);
+                AddConformedQuad("CarparkDriveway", dU0, dU1, dV0, dV1, 4, 4, 0.18f, lotMat);
                 // Crisp concrete dropped-kerb side edging framing the driveway crossing over the grass verge.
-                AddConformedQuad("CarparkDriveKerbL", dU0 - 0.32f, dU0, dV0 + 0.10f, dV1 - 0.12f, 2, 4, 0.105f, kerbMat);
-                AddConformedQuad("CarparkDriveKerbR", dU1, dU1 + 0.32f, dV0 + 0.10f, dV1 - 0.12f, 2, 4, 0.105f, kerbMat);
+                AddConformedQuad("CarparkDriveKerbL", dU0 - 0.32f, dU0, dV0 + 0.10f, dV1 - 0.12f, 2, 4, 0.19f, kerbMat);
+                AddConformedQuad("CarparkDriveKerbR", dU1, dU1 + 0.32f, dV0 + 0.10f, dV1 - 0.12f, 2, 4, 0.19f, kerbMat);
             }
 
             var rot = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y);
@@ -213,7 +213,7 @@ namespace Zombera.GodotSpike
                     if (!IsVehicleProto(p.Proto)) continue;
                     float dx = p.X - bx, dz = p.Z - bz;
                     if (dx * dx + dz * dz > clearRadiusSq) continue;
-                    if (_fields.RoadEdgeDist(p.X, p.Z) <= 0.35f) continue; // keep legitimate street-parked cars
+                    if (IsRoadsideCar(p.X, p.Z)) continue; // keep legitimate street-parked cars
                     if (IsInsideCarparkApron(p.X, p.Z, ApronCarMarginM)) continue;
                     cell.Props.RemoveAt(i);
                     PropCount--;
@@ -225,6 +225,12 @@ namespace Zombera.GodotSpike
                 Skip($"carpark-grass-cars:{removed}");
                 GD.Print($"[CARPARK] removedOffRoadGrassCars={removed}");
             }
+        }
+
+        private bool IsRoadsideCar(float x, float z)
+        {
+            if (_fields != null) return _fields.RoadEdgeDist(x, z) <= 0.35f;
+            return ResidentialPodiumGrader.FindNearestRoad(_scene, x, z) is { } r && r.Dist <= r.HalfWidth + 0.35f;
         }
 
         private bool IsVehicleProto(int protoIdx) =>

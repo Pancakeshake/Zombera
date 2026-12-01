@@ -131,12 +131,12 @@ namespace Zombera.GodotSpike
                 if (y > 2.5f)
                 {
                     // Skip isolated inland drainage speckles & steep hillside cells that fragment across dry meadows (01-day eastern field).
-                    if (CountWetNeighbors8(gx, gz) < 3) continue;
+                    if (CountWetNeighbors8(gx, gz) < 4) continue;
                     float t00 = _scene.Terrain.Sample(ax, az), t10 = _scene.Terrain.Sample(bx, az);
                     float t01 = _scene.Terrain.Sample(ax, bz), t11 = _scene.Terrain.Sample(bx, bz);
                     float minC = MathF.Min(MathF.Min(t00, t10), MathF.Min(t01, t11));
                     float maxC = MathF.Max(MathF.Max(t00, t10), MathF.Max(t01, t11));
-                    if (maxC - minC > 1.0f) continue;
+                    if (maxC - minC > 0.70f) continue;
                     Vector3 aa = new(ax, MathF.Min(y, t00 + 0.10f), az), ba = new(bx, MathF.Min(y, t10 + 0.10f), az);
                     Vector3 ab = new(ax, MathF.Min(y, t01 + 0.10f), bz), bb = new(bx, MathF.Min(y, t11 + 0.10f), bz);
                     verts.Add(aa); verts.Add(ba); verts.Add(ab);
