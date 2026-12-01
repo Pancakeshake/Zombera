@@ -74,10 +74,9 @@ void sky() {
 	col = mix(col, cloud_base * 0.8, virga * 0.5);
 
 	col += vec3(0.55, 0.57, 0.62) * flash_boost * (0.4 + belly);
-	// Silver-pewter glow band (y=0.005..0.055) so the far ridge reads against a brighter horizon strip; zero at y<=0.005 keeps the seamless join.
-	float ridge_glow = smoothstep(0.005, 0.030, EYEDIR.y) * (1.0 - smoothstep(0.030, 0.055, EYEDIR.y));
-	col = mix(col, vec3(0.70, 0.73, 0.78), ridge_glow * 0.35);
-	// Seamless horizon: match horizon_color below EYEDIR.y = 0.02 so no dark slit shows.
-	col = mix(horizon_color, col, smoothstep(-0.02, 0.02, EYEDIR.y));
+	// Roll the dark slate-indigo thunderheads organically down into horizon_color (matches StormFog)
+	// with a noise-modulated falloff: no straight bright stripe, no dark horizon seam. up=0 -> horizon_color.
+	float horizon_fall = smoothstep(0.0, 0.22 + 0.12 * low, up);
+	col = mix(horizon_color, col, horizon_fall);
 	COLOR = col;
 }
