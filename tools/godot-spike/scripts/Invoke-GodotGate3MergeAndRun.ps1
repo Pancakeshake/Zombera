@@ -31,7 +31,8 @@ function Invoke-Git([string[]]$GitArgs) {
     $prev = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        return (& git @GitArgs 2>&1)
+        $fastArgs = @('-c', 'core.autocrlf=false', '-c', 'core.fscache=true') + $GitArgs
+        return (& git @fastArgs 2>&1)
     } finally {
         $ErrorActionPreference = $prev
     }
@@ -43,8 +44,37 @@ function Resolve-Sha([string]$Ref) {
     return ([string]($out | Select-Object -First 1)).Trim()
 }
 
-# 1. Verify no uncommitted edits in tools/godot-spike/scripts/
-$dirtyScripts = @(Invoke-Git @('-C', $wt, 'status', '--porcelain', '--', 'tools/godot-spike/scripts/') | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+function Inspect-DirtyScripts([string]$RepoDir, [switch]$AutoCleanCrlf) {
+    $porcelain = @(Invoke-Git @('-C', $RepoDir, 'status', '--porcelain', '--', 'tools/godot-spike/scripts/') | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    if ($porcelain.Count -eq 0) { return [pscustomobject]@{ RealDirty = @(); CrlfOnly = @() } }
+    $realDiffSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($d in @(Invoke-Git @('-C', $RepoDir, 'diff', '--ignore-cr-at-eol', '--name-only', '--', 'tools/godot-spike/scripts/'))) {
+        $t = ([string]$d).Trim(); if ($t -ne '') { [void]$realDiffSet.Add($t) }
+    }
+    $realDirty = New-Object System.Collections.ArrayList
+    $crlfOnly = New-Object System.Collections.ArrayList
+    foreach ($line in $porcelain) {
+        $xy = if ($line.Length -ge 2) { $line.Substring(0, 2) } else { '??' }
+        $rel = if ($line.Length -gt 3) { $line.Substring(3).Trim().Trim('"') } else { $line.Trim() }
+        if ($xy -eq '??' -or $xy[0] -ne ' ') {
+            [void]$realDirty.Add($line)
+        } elseif ($realDiffSet.Contains($rel)) {
+            [void]$realDirty.Add($line)
+        } else {
+            [void]$crlfOnly.Add($rel)
+        }
+    }
+    if ($AutoCleanCrlf -and $crlfOnly.Count -gt 0) {
+        foreach ($cf in $crlfOnly) { $null = Invoke-Git @('-C', $RepoDir, 'checkout', '--', $cf) }
+        Write-Host "[GATE3_MERGE] Auto-cleaned $($crlfOnly.Count) CRLF-only file(s): $($crlfOnly -join ', ')"
+    }
+    return [pscustomobject]@{ RealDirty = @($realDirty.ToArray()); CrlfOnly = @($crlfOnly.ToArray()) }
+}
+
+# 1. Verify no real uncommitted edits in tools/godot-spike/scripts/ (ignore/auto-clean pure CRLF flips)
+$dirtyInspect = Inspect-DirtyScripts $wt -AutoCleanCrlf:(-not $DryRun)
+$dirtyScripts = @($dirtyInspect.RealDirty)
+$crlfOnlyScripts = @($dirtyInspect.CrlfOnly)
 $claudeSha = Resolve-Sha $ClaudeRef
 $agySha = Resolve-Sha $AgyRef
 
@@ -53,15 +83,8 @@ $skipSmokeEffective = (-not $ForceSmoke -and $Gate -ge 3)
 $fastPlaytestEffective = (-not $FullWorldPlaytest -and $Gate -ge 3)
 
 $cycleParams = [ordered]@{
-    Tag = $RoundTag
-    Lane = 'integrated'
-    OutDir = $outDir
-    QaSuite = $true
-    FlatQaOut = $true
-    VerifyPlaytest = $true
-    AutoIngestCritique = $true
-    Gate = $Gate
-    BenchmarkFrames = $effectiveFrames
+    Tag = $RoundTag; Lane = 'integrated'; OutDir = $outDir; QaSuite = $true; FlatQaOut = $true
+    VerifyPlaytest = $true; AutoIngestCritique = $true; Gate = $Gate; BenchmarkFrames = $effectiveFrames
 }
 if ($skipSmokeEffective) { $cycleParams.SkipSmoke = $true }
 if ($ForceSmoke) { $cycleParams.ForceSmoke = $true }
@@ -70,25 +93,15 @@ if (-not $SkipCritic) { $cycleParams.RunCritic = $true }
 
 if ($DryRun) {
     [ordered]@{
-        ok = $true
-        dryRun = $true
-        roundTag = $RoundTag
-        worktree = $wt
-        agyRef = $AgyRef; agySha = $agySha
-        claudeRef = $ClaudeRef; claudeSha = $claudeSha
-        integratedBranch = $integratedBranch
-        outDir = $outDir
-        dirtyScriptCount = $dirtyScripts.Count
-        dirtyScripts = @($dirtyScripts)
-        readyToRun = ($dirtyScripts.Count -eq 0)
-        benchmarkFrames = $effectiveFrames
-        fastVisualFrames = $FastVisualFrames
-        skipSmoke = $skipSmokeEffective
-        forceSmoke = [bool]$ForceSmoke
-        fastPlaytest = $fastPlaytestEffective
+        ok = $true; dryRun = $true; roundTag = $RoundTag; worktree = $wt
+        agyRef = $AgyRef; agySha = $agySha; claudeRef = $ClaudeRef; claudeSha = $claudeSha
+        integratedBranch = $integratedBranch; outDir = $outDir
+        dirtyScriptCount = $dirtyScripts.Count; dirtyScripts = @($dirtyScripts)
+        crlfOnlyCount = $crlfOnlyScripts.Count; crlfOnlyScripts = @($crlfOnlyScripts)
+        readyToRun = ($dirtyScripts.Count -eq 0); benchmarkFrames = $effectiveFrames; fastVisualFrames = $FastVisualFrames
+        skipSmoke = $skipSmokeEffective; forceSmoke = [bool]$ForceSmoke; fastPlaytest = $fastPlaytestEffective
         smokeMode = $(if ($skipSmokeEffective) { 'inline-qa-verified' } else { 'standalone-headless' })
-        skipCritic = [bool]$SkipCritic
-        keepIntegratedBranch = [bool]$KeepIntegratedBranch
+        skipCritic = [bool]$SkipCritic; keepIntegratedBranch = [bool]$KeepIntegratedBranch
     } | ConvertTo-Json -Compress -Depth 4
     exit 0
 }
@@ -159,20 +172,29 @@ if (-not [string]::IsNullOrWhiteSpace($RoundDir)) {
     if (-not (Get-Command -Name $full).Parameters.ContainsKey('RoundDir')) {
         throw "Ensure-CriticRoundDirSupport: -RoundDir verification FAILED after patching $full"
     }
-    $null = Invoke-Git @('-C', $WorktreeDir, 'add', '--', $rel)
-    $null = Invoke-Git @('-C', $WorktreeDir, 'commit', '-m', 'chore(godot-qa): support -RoundDir in Run-CodexGodotCritic.ps1 for integrated gate')
+    if ($KeepIntegratedBranch) {
+        $null = Invoke-Git @('-C', $WorktreeDir, 'add', '--', $rel)
+        $null = Invoke-Git @('-C', $WorktreeDir, 'commit', '-m', 'chore(godot-qa): support -RoundDir in Run-CodexGodotCritic.ps1 for integrated gate')
+    }
 }
 
 Write-Host "[GATE3_MERGE] Plan: $integratedBranch = $AgyRef ($agySha) + $ClaudeRef ($claudeSha) -> $outDir"
 $switched = $false
 try {
     $mergeSw = [System.Diagnostics.Stopwatch]::StartNew()
+    $stepSw = [System.Diagnostics.Stopwatch]::StartNew()
     $null = Invoke-Git @('-C', $wt, 'checkout', '-B', $integratedBranch, $AgyRef)
     if ($LASTEXITCODE -ne 0) { throw "git checkout -B $integratedBranch $AgyRef failed" }
     $switched = $true
+    $checkoutMs = [int]$stepSw.ElapsedMilliseconds
 
+    $stepSw.Restart()
     $mergeOut = Invoke-Git @('-C', $wt, 'merge', $ClaudeRef, '--no-edit')
-    if ($LASTEXITCODE -ne 0) {
+    $mergeExit = $LASTEXITCODE
+    $mergeCmdMs = [int]$stepSw.ElapsedMilliseconds
+    $resolveMs = 0
+    if ($mergeExit -ne 0) {
+        $stepSw.Restart()
         $conflicts = @(Invoke-Git @('-C', $wt, 'diff', '--name-only', '--diff-filter=U') | ForEach-Object { ([string]$_).Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
         $allowed = @('tools/godot-spike/scripts/ZomberaWorldLocator.cs', 'tools/godot-spike/shaders/terrain_splat.gdshader')
         $unknown = @($conflicts | Where-Object { $allowed -notcontains $_ })
@@ -199,16 +221,19 @@ try {
             $null = Invoke-Git @('-C', $wt, 'merge', '--abort')
             throw "Unexpected merge conflict(s): $($conflicts -join ', '); merge aborted."
         }
+        $resolveMs = [int]$stepSw.ElapsedMilliseconds
     }
 
+    $stepSw.Restart()
     Ensure-CriticRoundDirSupport $wt
     $qaTuneScript = Join-Path $PSScriptRoot 'Ensure-Gate3QaTuning.ps1'
     if (Test-Path -LiteralPath $qaTuneScript) {
-        $qtOut = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $qaTuneScript -WorktreeDir $wt | Out-String).Trim()
+        $qtOut = (& $qaTuneScript -WorktreeDir $wt -NoCommit:(-not $KeepIntegratedBranch) | Out-String).Trim()
         Write-Host "[GATE3_QA_TUNE] $qtOut"
     }
+    $tuneMs = [int]$stepSw.ElapsedMilliseconds
     $mergeSw.Stop()
-    Write-Host "[GATE3_MERGE_TIME] mergeMs=$($mergeSw.ElapsedMilliseconds)"
+    Write-Host "[GATE3_MERGE_TIME] mergeMs=$($mergeSw.ElapsedMilliseconds) checkoutMs=$checkoutMs mergeCmdMs=$mergeCmdMs resolveMs=$resolveMs tuneMs=$tuneMs"
     $priorityScript = Join-Path $PSScriptRoot 'Set-GodotContenderPriority.ps1'
     $priorityLowered = $false
     if (Test-Path -LiteralPath $priorityScript) {
@@ -232,6 +257,7 @@ try {
         } catch {}
     }
     if ($switched -and -not $KeepIntegratedBranch) {
+        $null = Invoke-Git @('-C', $wt, 'checkout', '--', 'tools/godot-spike/scripts/Qa/', 'tools/godot-spike/scripts/Run-CodexGodotCritic.ps1')
         $null = Invoke-Git @('-C', $wt, 'checkout', $AgyRef)
     }
 }
