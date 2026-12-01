@@ -43,10 +43,31 @@ namespace Zombera.GodotSpike
         // R31-C4 02 #3: a real delivery van staged +8.5 m down-curb (into the right/foreground) from MARKET's
         // entrance, facing parallel to the curb, with a crate stack + 2 cones at its rear doors so the near-field
         // curbside reads as an active storefront loading bay. Doorway/steps stay clear; clear of 05's combat center.
-        private void StageMarketLoadingBay(
+        // R33-C4 02 #4: fill the vacant NEAR market bay (just right of MARKET's entrance steps) with one low
+        // abandoned sedan so its silhouette breaks up the asphalt while leaving the doorway, travel lane and
+        // 05's central duel clear. Its anchor suppresses the +8.5 m van in the same bay (no nose-to-tail clip).
+        private void StageMarketNearBaySedan(
             float cx, float cz, float bayOut, Vector3 wRight, Vector3 wOut,
             float townX, float townZ, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
         {
+            const float nearCurb = 7.0f; // +5.5..8.0 m toward the lower-right foreground, inside the 3.3 m yellow bay
+            float sx = cx + wOut.X * bayOut + wRight.X * nearCurb;
+            float sz = cz + wOut.Z * bayOut + wRight.Z * nearCurb;
+            float dtx = sx - townX, dtz = sz - townZ;
+            if (dtx * dtx + dtz * dtz < 10f * 10f) return; // keep 05's central melee duel unobstructed
+            if (HasAnchorWithin(vehicleAnchors, sx, sz, 6f) || InDriveway(sx, sz)) return;
+            float roadY = SampleNearestRoadDeckY(sx, sz);
+            PlaceCurbParkedSedan(sx, roadY, sz, wRight); // low sedan profile â never blocks the entrance or produce displays
+            EmitTrafficCone(cx, roadY, cz, bayOut + 1.08f, nearCurb - 2.35f, wRight, wOut, buf); // orange cone at the rear bumper
+            vehicleAnchors.Add(new Vector2(sx, sz));
+        }
+
+        private void StageMarketLoadingBay(
+
+            float cx, float cz, float bayOut, Vector3 wRight, Vector3 wOut,
+            float townX, float townZ, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
+        {
+            StageMarketNearBaySedan(cx, cz, bayOut, wRight, wOut, townX, townZ, vehicleAnchors, buf);
             const float downCurb = 8.5f; // +7..10 m down-curb from the entrance, keeping the through-lane clear
             float vanX = cx + wOut.X * bayOut + wRight.X * downCurb;
             float vanZ = cz + wOut.Z * bayOut + wRight.Z * downCurb;
