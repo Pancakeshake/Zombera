@@ -134,14 +134,15 @@ namespace Zombera.GodotSpike
             var origin = new Vector3(b.Cx + a.OffsetX, roofY, b.Cz + a.OffsetZ);
             var sideSign = ((i & 1) == 0) ? 1f : -1f;
 
-            // Full-span 0.78 inset on rectangular kits breaks up dark flat roof wells from 320 m overview;
-            // recessed-corner L-kits (including clinic/bank-2/post-office/hardware-store) stay safely at 0.45.
-            var isRecessed = BuildingKitMatcher.KitSilhouetteFamily(e.Name) == "recessed_corner"
-                             || e.Name.Equals("clinic", StringComparison.OrdinalIgnoreCase)
-                             || e.Name.Equals("bank-2", StringComparison.OrdinalIgnoreCase)
-                             || e.Name.Equals("post-office", StringComparison.OrdinalIgnoreCase)
-                             || e.Name.Equals("hardware-store", StringComparison.OrdinalIgnoreCase);
-            var inset = isRecessed ? 0.45f : 0.78f;
+            // Full-span 0.84 inset on rectangular commercial kits breaks up dark flat roof wells from 320 m overview;
+            // only deep L-cutout kits (clinic/hardware-store/bank-2/post-office/pharmacy/bottle-shop) stay safely inset.
+            var isDeepCutout = e.Name.Equals("clinic", StringComparison.OrdinalIgnoreCase)
+                               || e.Name.Equals("hardware-store", StringComparison.OrdinalIgnoreCase)
+                               || e.Name.Equals("bank-2", StringComparison.OrdinalIgnoreCase)
+                               || e.Name.Equals("post-office", StringComparison.OrdinalIgnoreCase)
+                               || e.Name.Equals("pharmacy", StringComparison.OrdinalIgnoreCase)
+                               || e.Name.Equals("bottle-shop", StringComparison.OrdinalIgnoreCase);
+            var inset = isDeepCutout ? 0.50f : 0.84f;
             var safeW = effW * inset;
             var safeD = effD * inset;
             var masonryTone = PickMasonryTone(i);
@@ -150,7 +151,7 @@ namespace Zombera.GodotSpike
 
             var slot = ((a.RoofVariant % BuildingKitMatcher.CommercialRoofVariants) + BuildingKitMatcher.CommercialRoofVariants)
                        % BuildingKitMatcher.CommercialRoofVariants;
-            EmitRoofArchetype(slot, b.UseId == 0 && !isRecessed, origin, rot, effW, effD, safeW, safeD, wallH, sideSign, masonryTone, metalTone, cladTone);
+            EmitRoofArchetype(slot, b.UseId == 0 && !isDeepCutout, origin, rot, effW, effD, safeW, safeD, wallH, sideSign, masonryTone, metalTone, cladTone);
         }
 
         private void EmitRoofArchetype(
@@ -158,24 +159,26 @@ namespace Zombera.GodotSpike
             float effW, float effD, float safeW, float safeD, float wallH, float sideSign,
             Color masonryTone, Color metalTone, Color cladTone)
         {
+            var isLongDeck = MathF.Max(effW, effD) >= 24f;
             switch (slot)
             {
-                case 0: // Multi-bay twin pitched / gable sawtooth commercial roof crown
+                case 0: // Full-span twin pitched commercial gables
                     EmitTwinGableCrown(origin, rot, safeW, safeD, sideSign, cladTone, metalTone);
                     break;
-                case 1: // Stepped upper-storey setback penthouse tower + dark-blue solar panel terrace
-                    EmitSteppedSetbackAndSolar(origin, rot, safeW, safeD, sideSign, masonryTone, metalTone);
+                case 1: // Pitched-cap stepped setback tower + louvered enclosure + framed solar panel terrace
+                    EmitSteppedSetbackAndSolar(origin, rot, safeW, safeD, sideSign, masonryTone, metalTone, cladTone);
                     break;
-                case 2: // Bold +2.35 m stepped entrance parapet tower + sloped skillion wing + framed portico canopy
-                    EmitHeritagePedimentAndCanopy(allowEntranceCanopy, origin, rot, effW, effD, safeW, safeD, wallH, sideSign, masonryTone, metalTone, cladTone);
+                case 2: // Louvered silver-cap plant room + stair-access bulkhead (long decks) or ribbed skillion wing + portico
+                    EmitHeritagePedimentAndCanopy(allowEntranceCanopy, isLongDeck, origin, rot, effW, effD, safeW, safeD, wallH, sideSign, metalTone, cladTone);
                     break;
-                case 3: // Asymmetric monopitch / skillion roof pavilion + rooftop water tank
-                    EmitSkillionPavilion(origin, rot, safeW, safeD, sideSign, cladTone, metalTone);
+                case 3: // Open mechanical HVAC equipment deck (long decks) or standing-seam sloped skillion roof (shops)
+                    if (isLongDeck) EmitOpenMechanicalDeck(origin, rot, effW, effD, sideSign, metalTone);
+                    else EmitSkillionPavilion(origin, rot, safeW, safeD, sideSign, cladTone, metalTone);
                     break;
-                case 4: // Twin sawtooth clerestory monitor sheds + compact smoked-glass daylight strip
+                case 4: // Full-span twin sawtooth clerestory monitor sheds + smoked-glass daylight strip
                     EmitSawtoothMonitors(origin, rot, safeW, safeD, sideSign, cladTone, metalTone);
                     break;
-                default: // Pitched hipped-monitor roof pavilion + tall comms mast + condenser
+                default: // Full-span pitched hipped-gable roof pavilion + tall comms mast
                     EmitPitchedPavilionAndMast(origin, rot, safeW, safeD, sideSign, masonryTone, cladTone, metalTone);
                     break;
             }
@@ -194,31 +197,35 @@ namespace Zombera.GodotSpike
         }
 
         private void EmitSteppedSetbackAndSolar(
-            Vector3 origin, Basis rot, float safeW, float safeD, float sideSign, Color masonryTone, Color metalTone)
+            Vector3 origin, Basis rot, float safeW, float safeD, float sideSign,
+            Color masonryTone, Color metalTone, Color cladTone)
         {
-            // Tall full-storey upper setback tower (~2.85 m) creating strong stepped skyline contrast even at 320 m.
-            var tw = MathF.Min(safeW * 0.86f, 10.6f);
-            var td = MathF.Min(safeD * 0.58f, 7.6f);
+            // Stepped upper setback tower capped with a pitched gable roof so even slot 1 has a crisp 3D roofline at 320 m.
+            var tw = MathF.Min(safeW * 0.84f, 10.6f);
+            var td = MathF.Min(safeD * 0.56f, 7.6f);
             var tz = -safeD * 0.20f;
-            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * safeW * 0.08f, 1.42f, tz), new Vector3(tw, 2.84f, td), masonryTone);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.08f, 2.90f, tz), new Vector3(tw + 0.30f, 0.18f, td + 0.30f), new Color(0.74f, 0.76f, 0.79f));
-            AddLocalBox(_skylightBoxes, origin, rot, new Vector3(sideSign * safeW * 0.08f, 1.92f, tz + td * 0.50f), new Vector3(tw * 0.74f, 0.70f, 0.12f), new Color(0.24f, 0.32f, 0.40f));
+            var tx = sideSign * safeW * 0.06f;
+            var capH = Math.Clamp(td * 0.26f, 1.35f, 2.15f);
+            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(tx, 1.25f, tz), new Vector3(tw, 2.50f, td), masonryTone);
+            AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(tx, 2.50f + capH * 0.5f, tz), new Vector3(tw + 0.34f, capH, td + 0.34f), cladTone);
+            AddLocalBox(_skylightBoxes, origin, rot, new Vector3(tx, 1.72f, tz + td * 0.50f), new Vector3(tw * 0.72f, 0.64f, 0.12f), new Color(0.24f, 0.32f, 0.40f));
 
-            // Photovoltaic solar panel rows on the lower front roof terrace.
+            // Framed dark-blue photovoltaic solar panel rows on the lower front roof terrace.
             var solarBlue = new Color(0.14f, 0.20f, 0.31f);
             var bankW = MathF.Min(safeW * 0.84f, 9.2f);
             var bankD = MathF.Min(safeD * 0.22f, 1.55f);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.24f, safeD * 0.30f), new Vector3(bankW, 0.12f, bankD), solarBlue);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.24f, safeD * 0.08f), new Vector3(bankW * 0.88f, 0.12f, bankD), solarBlue);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.18f, safeD * 0.30f), new Vector3(bankW + 0.20f, 0.12f, bankD + 0.14f), metalTone);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.26f, safeD * 0.30f), new Vector3(bankW, 0.10f, bankD), solarBlue);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 0.26f, safeD * 0.08f), new Vector3(bankW * 0.86f, 0.10f, bankD), solarBlue);
         }
 
         private void EmitHeritagePedimentAndCanopy(
-            bool allowCanopy, Vector3 origin, Basis rot, float effW, float effD, float safeW, float safeD,
-            float wallH, float sideSign, Color masonryTone, Color metalTone, Color cladTone)
+            bool allowCanopy, bool isLongDeck, Vector3 origin, Basis rot, float effW, float effD, float safeW, float safeD,
+            float wallH, float sideSign, Color metalTone, Color cladTone)
         {
-            // Recessed brushed-aluminum louvered mechanical penthouse (0.95 m back from street parapet, silver drip cap).
-            var plantW = MathF.Min(allowCanopy ? effW * 0.33f : safeW * 0.56f, 6.2f);
-            var plantD = MathF.Min(allowCanopy ? effD * 0.33f : safeD * 0.52f, 5.4f);
+            // Recessed brushed-aluminum louvered mechanical penthouse (1.05 m back from street parapet, silver drip cap).
+            var plantW = MathF.Min(allowCanopy ? effW * 0.33f : safeW * 0.52f, 6.2f);
+            var plantD = MathF.Min(allowCanopy ? effD * 0.33f : safeD * 0.48f, 5.4f);
             var plantH = 1.74f;
             var plantX = allowCanopy ? sideSign * (effW * 0.5f - plantW * 0.5f - 1.10f) : sideSign * (safeW * 0.18f);
             var plantZ = allowCanopy ? (effD * 0.5f - plantD * 0.5f - 1.05f) : (safeD * 0.14f);
@@ -227,27 +234,33 @@ namespace Zombera.GodotSpike
             var grilleDark = new Color(0.18f, 0.20f, 0.23f);
 
             AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(plantX, plantH * 0.5f, plantZ), new Vector3(plantW, plantH, plantD), shellCol);
-            // Crisp narrow projecting silver metal flashing drip cap (+0.10 m overhang, 0.09 m tall).
             AddLocalBox(_hvacBoxes, origin, rot, new Vector3(plantX, plantH + 0.045f, plantZ), new Vector3(plantW + 0.22f, 0.09f, plantD + 0.22f), silverFlash);
             EmitLouverPanel(origin, rot, plantX, plantZ, plantW, plantD, plantH, sideSign, grilleDark, silverFlash);
 
-            // Compact rooftop HVAC exhaust fan beside the louvered plant enclosure.
             AddLocalBox(_hvacBoxes, origin, rot, new Vector3(plantX - sideSign * (plantW * 0.5f + 0.85f), 0.38f, plantZ), new Vector3(1.15f, 0.76f, 1.15f), metalTone);
             AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(plantX - sideSign * (plantW * 0.5f + 0.85f), 0.80f, plantZ), new Vector3(0.72f, 0.12f, 0.72f), grilleDark);
 
-            // Sweeping sloped skillion roof wing over the opposite half for unmistakable silhouette contrast.
-            var wingW = MathF.Min(safeW * 0.64f, effW - plantW - 1.8f);
-            var wingD = MathF.Min(safeD * 0.88f, 10.2f);
-            if (wingW >= 3.2f)
+            if (isLongDeck)
             {
-                var wingX = -sideSign * (allowCanopy ? (effW * 0.5f - wingW * 0.5f - 0.95f) : safeW * 0.22f);
-                var wingRot = sideSign > 0f ? rot : rot * new Basis(Vector3.Up, MathF.PI);
-                var wingZ = sideSign > 0f ? -safeD * 0.06f : safeD * 0.06f;
-                AddLocalBox(_monopitchPrisms, origin, wingRot, new Vector3(sideSign > 0f ? wingX : -wingX, 1.05f, wingZ), new Vector3(wingW, 2.10f, wingD), cladTone);
+                // Detailed stair-access bulkhead with recessed steel door, concrete surround, rain hood & vent stacks (no blank slab!).
+                EmitStairAccessBulkhead(origin, rot, effW, effD, sideSign, silverFlash, grilleDark, metalTone);
+            }
+            else
+            {
+                // Ribbed sweeping skillion wing over the opposite half of compact/corner shops.
+                var wingW = MathF.Min(safeW * 0.62f, effW - plantW - 1.8f);
+                var wingD = MathF.Min(safeD * 0.88f, 10.2f);
+                if (wingW >= 3.2f)
+                {
+                    var wingX = -sideSign * (allowCanopy ? (effW * 0.5f - wingW * 0.5f - 0.95f) : safeW * 0.22f);
+                    var wingRot = sideSign > 0f ? rot : rot * new Basis(Vector3.Up, MathF.PI);
+                    var wingZ = sideSign > 0f ? -safeD * 0.06f : safeD * 0.06f;
+                    AddLocalBox(_monopitchPrisms, origin, wingRot, new Vector3(sideSign > 0f ? wingX : -wingX, 1.05f, wingZ), new Vector3(wingW, 2.10f, wingD), cladTone);
+                }
             }
 
-            // Framed entrance portico & recessed entry bay aligned directly under the street-side bay.
-            if (allowCanopy && wallH >= 4.2f)
+            // Framed entrance portico & recessed entry bay aligned directly under the street-side bay (compact corner shops).
+            if (allowCanopy && !isLongDeck && wallH >= 4.2f)
             {
                 var canopyH = 3.15f;
                 var canopyY = -(wallH - canopyH);
@@ -259,6 +272,58 @@ namespace Zombera.GodotSpike
                 AddLocalBox(_hvacBoxes, origin, rot, new Vector3(plantX - canopyW * 0.44f, canopyY - canopyH * 0.5f, wallOut + 1.44f), new Vector3(0.20f, canopyH, 0.20f), metalTone * 0.75f);
                 AddLocalBox(_hvacBoxes, origin, rot, new Vector3(plantX + canopyW * 0.44f, canopyY - canopyH * 0.5f, wallOut + 1.44f), new Vector3(0.20f, canopyH, 0.20f), metalTone * 0.75f);
             }
+        }
+
+        // Architectural rooftop stair-access bulkhead: recessed dark-steel service door, concrete surround, rain hood, flashing & vents.
+        private void EmitStairAccessBulkhead(
+            Vector3 origin, Basis rot, float effW, float effD, float sideSign,
+            Color silverFlash, Color darkSteel, Color metalTone)
+        {
+            var bx = -sideSign * MathF.Min(effW * 0.24f, 5.2f);
+            var bz = -MathF.Min(effD * 0.10f, 1.6f);
+            const float bw = 3.8f, bh = 2.45f, bd = 3.1f;
+            var concrete = new Color(0.60f, 0.58f, 0.55f);
+            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(bx, bh * 0.5f, bz), new Vector3(bw, bh, bd), concrete);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(bx, bh + 0.05f, bz), new Vector3(bw + 0.22f, 0.10f, bd + 0.22f), silverFlash);
+            // Recessed dark-steel service door + pale concrete surround + projecting corrugated metal rain hood facing the roof deck.
+            var faceZ = bz + bd * 0.50f;
+            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(bx, 1.12f, faceZ + 0.04f), new Vector3(1.38f, 2.24f, 0.10f), new Color(0.70f, 0.68f, 0.65f));
+            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(bx, 1.05f, faceZ + 0.09f), new Vector3(1.04f, 2.06f, 0.08f), darkSteel);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(bx, 2.24f, faceZ + 0.42f), new Vector3(1.64f, 0.14f, 0.86f), silverFlash);
+            // Pair of galvanized vent stacks with dark rain caps beside the bulkhead.
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(bx + sideSign * 2.55f, 0.62f, bz - 0.65f), new Vector3(0.42f, 1.24f, 0.42f), metalTone);
+            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(bx + sideSign * 2.55f, 1.28f, bz - 0.65f), new Vector3(0.56f, 0.10f, 0.56f), darkSteel);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(bx + sideSign * 2.55f, 0.48f, bz + 0.55f), new Vector3(0.36f, 0.96f, 0.36f), metalTone * 0.92f);
+            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(bx + sideSign * 2.55f, 1.00f, bz + 0.55f), new Vector3(0.48f, 0.10f, 0.48f), darkSteel);
+        }
+
+        // Open rooftop mechanical equipment deck for long flat commercial roofs (twin chillers + galvanized duct trunk + pipe rack).
+        private void EmitOpenMechanicalDeck(
+            Vector3 origin, Basis rot, float effW, float effD, float sideSign, Color metalTone)
+        {
+            var silver = new Color(0.70f, 0.73f, 0.76f);
+            var darkGrille = new Color(0.18f, 0.20f, 0.23f);
+            var alongX = effW >= effD;
+            var dRot = alongX ? rot : rot * new Basis(Vector3.Up, MathF.PI * 0.5f);
+            var longSpan = MathF.Max(effW, effD);
+            var shortSpan = MathF.Min(effW, effD);
+            var trunkLen = MathF.Min(longSpan * 0.52f, 12.5f);
+
+            // Twin brushed-steel HVAC chiller units with recessed dark top fan shrouds.
+            for (var c = 0; c < 2; c++)
+            {
+                var cx = (c == 0 ? -1f : 1f) * MathF.Min(longSpan * 0.18f, 4.4f);
+                var cz = sideSign * MathF.Min(shortSpan * 0.16f, 2.2f);
+                AddLocalBox(_hvacBoxes, origin, dRot, new Vector3(cx, 0.56f, cz), new Vector3(2.35f, 1.12f, 1.75f), metalTone);
+                AddLocalBox(_penthouseBoxes, origin, dRot, new Vector3(cx - 0.52f, 1.16f, cz), new Vector3(0.86f, 0.10f, 1.12f), darkGrille);
+                AddLocalBox(_penthouseBoxes, origin, dRot, new Vector3(cx + 0.52f, 1.16f, cz), new Vector3(0.86f, 0.10f, 1.12f), darkGrille);
+            }
+            // Long galvanized exhaust duct trunk + parallel pipe rack rails + small service hatch.
+            var ductZ = -sideSign * MathF.Min(shortSpan * 0.15f, 2.0f);
+            AddLocalBox(_hvacBoxes, origin, dRot, new Vector3(0f, 0.44f, ductZ), new Vector3(trunkLen, 0.58f, 0.72f), silver);
+            AddLocalBox(_hvacBoxes, origin, dRot, new Vector3(0f, 0.28f, ductZ - sideSign * 0.95f), new Vector3(trunkLen * 0.85f, 0.14f, 0.14f), metalTone * 0.88f);
+            AddLocalBox(_hvacBoxes, origin, dRot, new Vector3(0f, 0.28f, ductZ - sideSign * 1.32f), new Vector3(trunkLen * 0.85f, 0.14f, 0.14f), metalTone * 0.88f);
+            AddLocalBox(_penthouseBoxes, origin, dRot, new Vector3(trunkLen * 0.48f + 1.1f, 0.26f, 0f), new Vector3(1.25f, 0.52f, 1.25f), new Color(0.46f, 0.48f, 0.50f));
         }
 
         // Crisp horizontal brushed-aluminum louver vent slats on front (+Z) & outer side (±X) faces of rooftop plant rooms.

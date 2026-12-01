@@ -251,24 +251,21 @@ namespace Zombera.GodotSpike
             else if (sz > sx * maxRatio) dMod = MathF.Max(0.72f, dMod * (sx * maxRatio / sz));
         }
 
-        // Break up uniform commercial avenue envelopes: alternating frontage widths (keeping signs inside walls) + recessed non-sign depths.
+        // Break up uniform commercial avenue envelopes: narrow infill (0.82x) vs wide anchor (1.22x) + recessed non-sign depths.
         private static void ApplyCommercialMassingRhythm(
             in SceneBuildingRec b, int heightTier, float yawOff, ref float wMod, ref float dMod)
         {
             var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
             var h = BuildingKitMatcher.SpatialHash(b.Cx * 2.13 + 7.3, b.Cz * 1.77 - 15.1);
-            var wJitter = 0.86f + ((h & 0xFFu) / 255f) * 0.28f; // 0.86..1.14 keeps Shopfronts.cs signs (<=0.82*wide) cleanly on wall
+            var tierWidthBias = heightTier == 2 ? 1.18f : heightTier == 0 ? 0.83f : 1.00f;
+            var wJitter = tierWidthBias * (0.95f + ((h & 0xFFu) / 255f) * 0.10f);
+            var minW = b.UseId == 0 ? 0.78f : 0.82f; // >= 0.82 keeps Shopfronts.cs signs (<= 0.82*wide) cleanly on wall
             if (b.W < 24f && b.D < 24f)
             {
-                if (qt) dMod = Math.Clamp(dMod * wJitter, 0.84f, 1.14f);
-                else wMod = Math.Clamp(wMod * wJitter, 0.84f, 1.14f);
+                if (qt) dMod = Math.Clamp(dMod * wJitter, minW, 1.22f);
+                else wMod = Math.Clamp(wMod * wJitter, minW, 1.22f);
             }
-            if (heightTier == 2 && b.W < 24f && b.D < 24f)
-            {
-                if (qt) dMod = MathF.Min(1.16f, dMod * 1.06f);
-                else wMod = MathF.Min(1.16f, wMod * 1.06f);
-            }
-            else if (heightTier == 0 && b.UseId == 0)
+            if (heightTier == 0 && b.UseId == 0)
             {
                 if (qt) wMod = MathF.Max(0.76f, wMod * 0.80f);
                 else dMod = MathF.Max(0.76f, dMod * 0.80f);
