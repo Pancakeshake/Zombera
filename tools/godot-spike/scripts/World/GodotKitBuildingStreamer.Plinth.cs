@@ -43,12 +43,15 @@ namespace Zombera.GodotSpike
         private void AddPlinth(int i)
         {
             ref var b = ref _recs[i];
-            var top = _assign[i].FloorY + 0.05f;
-            var rot = new Basis(Vector3.Up, b.YawRad);
-            float hw = MathF.Max(1f, b.W * 0.5f), hd = MathF.Max(1f, b.D * 0.5f);
+            ref readonly var a = ref _assign[i];
+            var top = a.FloorY + 0.05f;
+            var rot = new Basis(Vector3.Up, b.YawRad + a.YawOffsetRad);
+            var quarterTurn = MathF.Abs(MathF.Sin(a.YawOffsetRad)) > 0.5f;
+            float hw = MathF.Max(1f, (quarterTurn ? b.D : b.W) * a.WidthMod * 0.5f);
+            float hd = MathF.Max(1f, (quarterTurn ? b.W : b.D) * a.DepthMod * 0.5f);
             var h = PlinthStem + PlinthEmbed;   // graded lot: short podium stem wall under every building
             var basis = rot * Basis.FromScale(new Vector3(hw * 2f * 0.98f, h, hd * 2f * 0.98f));
-            _plinths.Add(new Transform3D(basis, new Vector3(b.Cx, top - h * 0.5f, b.Cz)));
+            _plinths.Add(new Transform3D(basis, new Vector3(b.Cx + a.OffsetX, top - h * 0.5f, b.Cz + a.OffsetZ)));
         }
     }
 }

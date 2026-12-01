@@ -48,9 +48,14 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < lib.Count; i++) _perKit[i] = new List<int>(64);
             _shellPool = NewPool("Shells", BuildShellBox());
             InitPlinths(scene.Terrain);
+            InitRoofDetails();
         }
 
-        public void SetNight(float night) => _mat.SetShaderParameter("night_windows", night);
+        public void SetNight(float night)
+        {
+            _mat.SetShaderParameter("night_windows", night);
+            SetRoofDetailsNight(night);
+        }
 
         public void SetWetness(float wetness) => _mat.SetShaderParameter("rain_wetness", wetness);
 
@@ -63,6 +68,7 @@ namespace Zombera.GodotSpike
             for (var k = 0; k < _perKit.Length; k++) rendered += FillKitPool(k);
             WriteInstances(_shellPool.Multimesh, _shell, ShellTransform);
             WritePlinths();
+            WriteRoofDetails();
             RenderedCount = rendered + _shell.Count;
         }
 
@@ -133,20 +139,26 @@ namespace Zombera.GodotSpike
         private Transform3D KitTransform(int i)
         {
             ref readonly var b = ref _recs[i];
-            var e = _lib.Entries[_assign[i].Kit];
-            var sx = b.W / MathF.Max(0.1f, e.Width);
-            var sz = b.D / MathF.Max(0.1f, e.Depth);
-            var sy = (sx + sz) * 0.5f * _assign[i].HeightMod;
-            var basis = new Basis(Vector3.Up, b.YawRad + MathF.PI) * Basis.FromScale(new Vector3(sx, sy, sz));
-            return new Transform3D(basis, new Vector3(b.Cx, _assign[i].FloorY, b.Cz));
+            ref readonly var a = ref _assign[i];
+            var e = _lib.Entries[a.Kit];
+            var quarterTurn = MathF.Abs(MathF.Sin(a.YawOffsetRad)) > 0.5f;
+            var targetW = (quarterTurn ? b.D : b.W) * a.WidthMod;
+            var targetD = (quarterTurn ? b.W : b.D) * a.DepthMod;
+            var sx = targetW / MathF.Max(0.1f, e.Width);
+            var sz = targetD / MathF.Max(0.1f, e.Depth);
+            var sy = (sx + sz) * 0.5f * a.HeightMod;
+            var basis = new Basis(Vector3.Up, b.YawRad + MathF.PI + a.YawOffsetRad) * Basis.FromScale(new Vector3(sx, sy, sz));
+            return new Transform3D(basis, new Vector3(b.Cx + a.OffsetX, a.FloorY, b.Cz + a.OffsetZ));
         }
 
         private Transform3D ShellTransform(int i)
         {
             ref readonly var b = ref _recs[i];
-            var h = Math.Clamp(b.H * _assign[i].HeightMod, 3f, 160f);
-            var basis = new Basis(Vector3.Up, b.YawRad) * Basis.FromScale(new Vector3(MathF.Max(2f, b.W), h, MathF.Max(2f, b.D)));
-            return new Transform3D(basis, new Vector3(b.Cx, _assign[i].FloorY, b.Cz));
+            ref readonly var a = ref _assign[i];
+            var h = Math.Clamp(b.H * a.HeightMod, 3f, 160f);
+            var basis = new Basis(Vector3.Up, b.YawRad + a.YawOffsetRad) *
+                        Basis.FromScale(new Vector3(MathF.Max(2f, b.W * a.WidthMod), h, MathF.Max(2f, b.D * a.DepthMod)));
+            return new Transform3D(basis, new Vector3(b.Cx + a.OffsetX, a.FloorY, b.Cz + a.OffsetZ));
         }
     }
 }

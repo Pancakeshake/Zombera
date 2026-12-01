@@ -15,6 +15,11 @@ namespace Zombera.GodotSpike
         private static readonly Color LowSunFog = new(0.93f, 0.70f, 0.48f);
         private static readonly Color NightFog = new(0.06f, 0.08f, 0.13f);
         private static readonly Color StormFog = new(0.46f, 0.48f, 0.50f);
+        private static readonly Color DayAmbient = new(0.30f, 0.36f, 0.46f);
+        private static readonly Color GoldenAmbient = new(0.48f, 0.41f, 0.44f);
+        private static readonly Color NightAmbient = new(0.19f, 0.23f, 0.33f);
+        private static readonly Color DaySkyGround = new(0.20f, 0.21f, 0.18f);
+        private static readonly Color GoldenSkyGround = new(0.38f, 0.31f, 0.24f);
 
         private readonly Godot.Environment _env;
         private readonly PhysicalSkyMaterial _sky;
@@ -106,9 +111,12 @@ namespace Zombera.GodotSpike
             if (IsDay) AimSun(h, elev, sunset, dim);
             else AimMoon(dim);
             ApplyFog(sunset, weather);
-            _env.AmbientLightSkyContribution = IsDay ? 0.85f + 0.20f * sunset : 0f;
-            // Golden-hour fill: lift ambient +25% so foreground shaded facades/streets separate from the long shadows.
-            _env.AmbientLightEnergy = IsDay ? 1f + 2.23f * sunset : 1f; // warmer indirect sky fill on golden-hour shaded facades
+            _sky.GroundColor = IsDay ? DaySkyGround.Lerp(GoldenSkyGround, sunset) : new Color(0.08f, 0.09f, 0.12f);
+            _env.AmbientLightColor = IsDay ? DayAmbient.Lerp(GoldenAmbient, sunset) : NightAmbient;
+            // Blend sky contribution with warm-cool indirect twilight fill so golden-hour shadowed foreground walls stay crisp.
+            _env.AmbientLightSkyContribution = IsDay ? Mathf.Lerp(0.84f, 0.54f, sunset) : 0f;
+            _env.AmbientLightEnergy = IsDay ? Mathf.Lerp(1.05f, 2.35f, sunset) : 1.28f;
+            _env.SdfgiEnergy = IsDay ? 1.0f + 0.35f * sunset : 1.05f;
             _rain.Emitting = _splash.Emitting = weather == WeatherPreset.Storm;
         }
 
@@ -118,16 +126,16 @@ namespace Zombera.GodotSpike
             var yaw = Mathf.Lerp(-120f, 120f, Mathf.Clamp((h - 6f) / 12f, 0f, 1f));
             _sun.RotationDegrees = new Vector3(pitch, yaw, 0f);
             _sun.LightColor = new Color(1f, 0.96f, 0.88f).Lerp(new Color(1f, 0.58f, 0.30f), sunset * 0.75f);
-            _sunEnergy = Mathf.Lerp(0.6f, 2.0f, Mathf.Clamp(elev, 0f, 1f)) * dim;
+            _sunEnergy = Mathf.Lerp(1.15f, 2.05f, Mathf.Clamp(elev, 0f, 1f)) * dim;
             _sun.LightEnergy = _sunEnergy;
         }
 
-        // Moonlight: cool, low, from a fixed high angle so night horde scenes keep readable ground shadows.
+        // Moonlight: cool, low, angled across street facades so night horde shoulders & far-side silhouettes separate cleanly.
         private void AimMoon(float dim)
         {
-            _sun.RotationDegrees = new Vector3(-48f, 35f, 0f);
-            _sun.LightColor = new Color(0.58f, 0.68f, 0.95f);
-            _sunEnergy = 0.55f * dim;
+            _sun.RotationDegrees = new Vector3(-42f, -52f, 0f);
+            _sun.LightColor = new Color(0.62f, 0.72f, 0.96f);
+            _sunEnergy = 0.68f * dim;
             // Night moon shadows: 2 splits / 160m is plenty for the horde and far cheaper than the day 4-split 300m cascade.
             _sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
             _sun.DirectionalShadowMaxDistance = 160f;

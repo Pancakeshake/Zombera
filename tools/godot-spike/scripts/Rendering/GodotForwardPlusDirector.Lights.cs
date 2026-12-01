@@ -20,7 +20,7 @@ namespace Zombera.GodotSpike
         private Vector3[] _lampSources = Array.Empty<Vector3>();
         private float[] _lampD2 = Array.Empty<float>();
         private int[] _lampIdx = Array.Empty<int>();
-        private const int SpillPoolSize = 1;
+        private const int SpillPoolSize = 2;
         private OmniLight3D[] _spill = Array.Empty<OmniLight3D>();
         private OmniLight3D _rearPool;
         private OmniLight3D _frontPool;
@@ -41,7 +41,7 @@ namespace Zombera.GodotSpike
             {
                 _lamps[i] = new OmniLight3D
                 {
-                    OmniRange = 18f, LightEnergy = 2.4f, LightColor = new Color(1f, 0.78f, 0.52f),
+                    OmniRange = 22f, LightEnergy = 2.7f, LightColor = new Color(1f, 0.78f, 0.52f),
                     LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false,
                 };
                 root.AddChild(_lamps[i]);
@@ -59,7 +59,7 @@ namespace Zombera.GodotSpike
             _spill = new OmniLight3D[SpillPoolSize];
             for (var i = 0; i < _spill.Length; i++)
             {
-                _spill[i] = new OmniLight3D { OmniRange = 15f, LightEnergy = 2.2f, LightColor = new Color(1f, 0.74f, 0.45f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+                _spill[i] = new OmniLight3D { OmniRange = 23f, LightEnergy = 2.65f, LightColor = new Color(1f, 0.76f, 0.48f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
                 root.AddChild(_spill[i]);
             }
         }
@@ -79,41 +79,57 @@ namespace Zombera.GodotSpike
             PlaceHeadlights(focus);
             if ((_lampTimer -= dt) > 0) return;
             _lampTimer = LampRefreshS;
-            var n = _lightsOn ? Math.Min(NearestLamps(focus), 3) : 0;
+            // Strictly <= 6 active night OmniLights: 2 lamps + 2 cross-street shop-window spills + rear/front rim pools.
+            var n = _lightsOn ? Math.Min(NearestLamps(focus), 2) : 0;
+            var secondIdx = n > 1 ? PickSpacedLampIndex(n) : 1;
             for (var i = 0; i < _lamps.Length; i++)
             {
                 _lamps[i].Visible = i < n;
-                if (i < n) _lamps[i].Position = _lampSources[_lampIdx[i]];
+                if (i == 0 && n > 0) _lamps[i].Position = _lampSources[_lampIdx[0]];
+                else if (i == 1 && n > 1) _lamps[i].Position = _lampSources[_lampIdx[secondIdx]];
             }
             PlaceWindowSpill(focus, !IsDay);
             if (_rearPool == null && _lamps.Length > 0 && _lamps[0] != null) {
-            	_rearPool = new OmniLight3D { OmniRange = 18f, LightEnergy = 1.5f, LightColor = new Color(0.95f, 0.80f, 0.62f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
-            	_lamps[0].GetParent().AddChild(_rearPool);
-                _frontPool = new OmniLight3D { OmniRange = 18f, LightEnergy = 1.8f, LightColor = new Color(0.98f, 0.86f, 0.66f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+                _rearPool = new OmniLight3D { OmniRange = 24f, LightEnergy = 2.25f, LightColor = new Color(0.90f, 0.84f, 0.76f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+                _lamps[0].GetParent().AddChild(_rearPool);
+                _frontPool = new OmniLight3D { OmniRange = 22f, LightEnergy = 2.05f, LightColor = new Color(0.98f, 0.86f, 0.68f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
                 _lamps[0].GetParent().AddChild(_frontPool);
             }
             if (_rearPool != null) {
-            	_rearPool.Visible = _lightsOn && n > 0;
-            if (_frontPool != null) _frontPool.Visible = _lightsOn && n > 0;
-            	if (_lightsOn && n > 0) {
-            		var far = new Vector2(_lampSources[_lampIdx[n - 1]].X, _lampSources[_lampIdx[n - 1]].Z);
-            		var rdir = far - focus;
-            		rdir = rdir.LengthSquared() > 0.01f ? rdir.Normalized() : new Vector2(0f, 1f);
-            		var rp = focus + rdir * 24f;
-            		var ry = (_ground?.Sample(rp.X, rp.Y) ?? 0f) + 3.2f;
-            		_rearPool.Position = new Vector3(rp.X, ry, rp.Y);
-                // one shadowless low pool on the near-camera roadway so foreground zombie limbs separate from the asphalt
-                var camV = _host?.CameraController?.Camera?.GlobalPosition ?? Vector3.Zero;
-                var toCam = new Vector2(camV.X, camV.Z) - focus;
-                toCam = toCam.LengthSquared() > 0.01f ? toCam.Normalized() : new Vector2(0f, -1f);
-                var fp = focus + toCam * 16f; var fy = (_ground?.Sample(fp.X, fp.Y) ?? 0f) + 4.0f;
-                if (_frontPool != null) _frontPool.Position = new Vector3(fp.X, fy, fp.Y);
-            	}
+                _rearPool.Visible = _lightsOn && n > 0;
+                if (_frontPool != null) _frontPool.Visible = _lightsOn && n > 0;
+                if (_lightsOn && n > 0) {
+                    var far = new Vector2(_lampSources[_lampIdx[secondIdx < _lampIdx.Length ? secondIdx : 0]].X, _lampSources[_lampIdx[secondIdx < _lampIdx.Length ? secondIdx : 0]].Z);
+                    var rdir = far - focus;
+                    rdir = rdir.LengthSquared() > 0.01f ? rdir.Normalized() : new Vector2(0f, 1f);
+                    var camV = _host?.CameraController?.Camera?.GlobalPosition ?? Vector3.Zero;
+                    var toCam = new Vector2(camV.X, camV.Z) - focus;
+                    toCam = toCam.LengthSquared() > 0.01f ? toCam.Normalized() : new Vector2(0f, -1f);
+                    var leftSide = new Vector2(toCam.Y, -toCam.X);
+                    var rp = focus + rdir * 22f + leftSide * 5.5f;
+                    var ry = (_ground?.Sample(rp.X, rp.Y) ?? 0f) + 3.8f;
+                    _rearPool.Position = new Vector3(rp.X, ry, rp.Y);
+                    var fp = focus + toCam * 16f;
+                    var fy = (_ground?.Sample(fp.X, fp.Y) ?? 0f) + 4.0f;
+                    if (_frontPool != null) _frontPool.Position = new Vector3(fp.X, fy, fp.Y);
+                }
             }
         }
 
-        // Lit windows alone read flat at night; drop a few warm shadowless pools at the
-        // nearest building facades so ground and figures below occupied shopfronts separate.
+        private int PickSpacedLampIndex(int activeCount)
+        {
+            if (activeCount < 2 || _lampSources.Length < 2) return 0;
+            var p0 = _lampSources[_lampIdx[0]];
+            var limit = Math.Min(_lampSources.Length, 10);
+            for (var i = 1; i < limit; i++)
+            {
+                if (_lampSources[_lampIdx[i]].DistanceSquaredTo(p0) >= 16f * 16f) return i;
+            }
+            return 1;
+        }
+
+        // Lit windows alone read flat at night; drop two warm shadowless bounce pools on opposite
+        // sides of the street so both right and left commercial shopfronts & far-side zombies separate.
         private void PlaceWindowSpill(Vector2 focus, bool lightsOn)
         {
             var buildings = _host?.WorldScene?.Buildings;
@@ -135,18 +151,46 @@ namespace Zombera.GodotSpike
                 _spillIdx[i] = i;
             }
             Array.Sort(_spillD2, _spillIdx, 0, buildings.Count);
-            var n = Math.Min(SpillPoolSize, buildings.Count);
-            for (var i = 0; i < _spill.Length; i++)
+            var picked0 = _spillIdx[0];
+            var picked1 = PickOppositeStreetBuilding(buildings, focus, picked0);
+            PlaceSpillAtBuilding(_spill[0], buildings[picked0], focus);
+            if (_spill.Length > 1)
             {
-                _spill[i].Visible = i < n;
-                if (i >= n) continue;
-                var b = buildings[_spillIdx[i]];
-                var gy = _ground?.Sample(b.X, b.Z) ?? 0f;
-                // Nudge the warm pool outward toward the street so it washes the sidewalk/crowd, not the wall interior.
-                var toStreet = focus - new Vector2(b.X, b.Z);
-                if (toStreet.LengthSquared() > 0.01f) toStreet = toStreet.Normalized() * (Mathf.Max(b.Width, b.Depth) * 0.5f + 3.2f);
-                _spill[i].Position = new Vector3(b.X + toStreet.X, gy + 4.8f, b.Z + toStreet.Y);
+                if (picked1 >= 0) PlaceSpillAtBuilding(_spill[1], buildings[picked1], focus);
+                else _spill[1].Visible = false;
             }
+        }
+
+        private int PickOppositeStreetBuilding(System.Collections.Generic.IReadOnlyList<WorldSimBuildingMeta> buildings, Vector2 focus, int firstIdx)
+        {
+            if (buildings.Count < 2) return -1;
+            var b0 = buildings[firstIdx];
+            var dir0 = new Vector2(b0.X - focus.X, b0.Z - focus.Y);
+            dir0 = dir0.LengthSquared() > 0.01f ? dir0.Normalized() : Vector2.Right;
+            var searchMax = Math.Min(buildings.Count, 24);
+            var fallback = _spillIdx[1];
+            for (var k = 1; k < searchMax; k++)
+            {
+                var idx = _spillIdx[k];
+                var b = buildings[idx];
+                var d = new Vector2(b.X - focus.X, b.Z - focus.Y);
+                if (d.LengthSquared() < 9f) continue;
+                var nd = d.Normalized();
+                if (nd.Dot(dir0) < -0.25f) return idx;
+                if (fallback == _spillIdx[1] && (new Vector2(b.X - b0.X, b.Z - b0.Z)).LengthSquared() >= 18f * 18f)
+                    fallback = idx;
+            }
+            return fallback;
+        }
+
+        private void PlaceSpillAtBuilding(OmniLight3D light, WorldSimBuildingMeta b, Vector2 focus)
+        {
+            var gy = _ground?.Sample(b.X, b.Z) ?? 0f;
+            var toStreet = focus - new Vector2(b.X, b.Z);
+            if (toStreet.LengthSquared() > 0.01f)
+                toStreet = toStreet.Normalized() * (Mathf.Max(b.Width, b.Depth) * 0.5f + 3.6f);
+            light.Position = new Vector3(b.X + toStreet.X, gy + 4.4f, b.Z + toStreet.Y);
+            light.Visible = true;
         }
 
         private int NearestLamps(Vector2 focus)
