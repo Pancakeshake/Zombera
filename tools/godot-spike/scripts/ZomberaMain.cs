@@ -24,6 +24,7 @@ namespace Zombera.GodotSpike
         private readonly GodotMegaHordeDriver _megaHorde = new();
         private readonly GodotOutbreakHeatmapBridge _outbreakHeatmap = new();
         private readonly GodotWorldSaveArchive _worldSaveArchive = new();
+        private readonly GodotWorldEventDirector _worldEvents = new();
         private GodotTacticalMinimap _tacticalMinimap;
         private GodotCompassBarWidget _compassBar;
 
@@ -44,6 +45,7 @@ namespace Zombera.GodotSpike
         private WeatherPreset _weather = WeatherPreset.Clear;
         private bool _highGfx = true;
         private bool _paused;
+        private bool _hudVisible = true;
         private float? _pendingTargetX;
         private float? _pendingTargetZ;
         private int _frameCounter;
@@ -65,10 +67,13 @@ namespace Zombera.GodotSpike
         public GodotMegaHordeDriver MegaHorde => _megaHorde;
         public GodotOutbreakHeatmapBridge OutbreakHeatmap => _outbreakHeatmap;
         public GodotWorldSaveArchive WorldSaveArchive => _worldSaveArchive;
+        public GodotWorldEventDirector WorldEvents => _worldEvents;
         public GodotTacticalMinimap TacticalMinimap => _tacticalMinimap;
         public GodotCompassBarWidget CompassBar => _compassBar;
         public WeatherPreset CurrentWeather => _weather;
         public bool HideHud => _options?.HideHud == true;
+        public bool IsHudVisible => _hudVisible;
+        public bool IsQaHudHidden => _options != null && (_options.HideHud || !string.IsNullOrWhiteSpace(_options.ShotsDir) || _options.BenchmarkFrames > 0);
 
         public override void _Ready()
         {
@@ -82,7 +87,7 @@ namespace Zombera.GodotSpike
 
             _subsystems = GodotSubsystemBootstrap.CreateDefault();
             var locateMs = TimeStage(stageSw, () => _paths = ZomberaWorldLocator.Resolve(_options.SeedOverride));
-            GD.Print($"[ZomberaGodotSpike] RepoRoot={_paths.RepoRoot} Seed={_paths.SeedLabel} HasWorld={_paths.HasWorldSeed}");
+            GD.Print($"[ZomberaGodotSpike] Mode={(_paths.IsStandalone ? "Standalone" : "Dev")} RepoRoot={_paths.RepoRoot} DataDir={_paths.DataDir} Seed={_paths.SeedLabel} HasWorld={_paths.HasWorldSeed} CacheDir={_paths.WorldSimCacheDir}");
             var lightingMs = TimeStage(stageSw, () => _subsystems.WorldBuilder.BuildLightingAndSky(this));
 
             var bootMode = _options.FastPlaytest ? "fast-playtest" : (_paths.HasWorldSeed ? "real-world" : "fallback");
@@ -116,11 +121,15 @@ namespace Zombera.GodotSpike
                 _tacticalMinimap.Initialize(this);
                 _compassBar = new GodotCompassBarWidget();
                 _compassBar.Initialize(this);
+                _worldEvents.Initialize(
+                    this, _worldScene, _simHost, _outbreakHeatmap, _fortifications,
+                    (_subsystems.ActorSystem as GodotRealActorSystem)?.WalkableSurface,
+                    _cityCenter, w => SetAtmosphereControl(null, w, null));
             });
 
             if (!string.IsNullOrWhiteSpace(_options.Scenario)) SetScenario(_options.Scenario);
             _hud.Initialize(this, _paths.SeedLabel, _subsystems.ActorSystem.PlayerGlbLoaded);
-            if (_options.HideHud) _hud.SetVisible(false);
+            if (_options.HideHud) SetHudVisible(false);
             WireHudEvents();
 
             StepSimulation(4);
@@ -183,6 +192,7 @@ namespace Zombera.GodotSpike
             _coop.Poll(dt, _lastFrame);
             _megaHorde.Update(dt, _elapsedSec);
             _outbreakHeatmap.Update(dt, _lastFrame);
+            _worldEvents.Update(dt, _lastFrame, _weather, w => SetAtmosphereControl(null, w, null));
             _subsystems.WorldBuilder.ApplyAtmosphere(
                 _lastFrame?.SimHours ?? _simHourOverride, _weather, new Vector3(_camera.TargetXZ.X, focusY, _camera.TargetXZ.Y));
             _landscaping.SetRainWetness(_weather == WeatherPreset.Storm ? 0.92f : _weather == WeatherPreset.Overcast ? 0.28f : 0f);
@@ -225,7 +235,7 @@ namespace Zombera.GodotSpike
         public void SetHordeCount(int count) =>
             _subsystems.ActorSystem.ExtraStressZombies = Math.Max(0, count);
 
-        public void SetHudVisible(bool visible) => _hud.SetVisible(visible);
+        public void SetHudVisible(bool visible) { _hudVisible = visible; _hud.SetVisible(visible); }
 
         public void SetScenario(string scenarioName)
         {
@@ -392,6 +402,12 @@ namespace Zombera.GodotSpike
                 GD.Print(barsReport.FormatSmokeLine());
                 unitBarsOk = barsReport.Ok;
             }
+            var pathsTest = ZomberaWorldLocator.RunPathResolutionSelfTest(_paths);
+            GD.Print(pathsTest.FormatSmokeLine());
+            var eventsTest = _worldEvents.RunHeadlessSelfTest();
+            GD.Print(eventsTest.FormatSmokeLine());
+            var diagTest = (_subsystems.GameplaySystem as GodotPlaytestController)?.DiagHelp.RunHeadlessSelfTest();
+            if (diagTest != null) GD.Print(diagTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -399,7 +415,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk ? 0 : 1);
+            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && eventsTest.Ok && (diagTest?.Ok != false) ? 0 : 1);
         }
     }
 }

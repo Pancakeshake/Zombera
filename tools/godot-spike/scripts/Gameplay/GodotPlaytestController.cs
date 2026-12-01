@@ -32,6 +32,8 @@ namespace Zombera.GodotSpike
         private readonly GodotCoopLobbyOverlay _coopLobby = new();
         private readonly GodotCombatFeedback3D _combatFeedback = new();
         private readonly GodotSquadFormationVisuals _squadVisuals = new();
+        private readonly GodotRadioFeedWidget _radioFeed = new();
+        private readonly GodotDiagnosticsAndHelpOverlay _diagHelp = new();
 
         private ZomberaMain _main;
         private LoadedWorldSimScene _scene;
@@ -64,6 +66,7 @@ namespace Zombera.GodotSpike
         public GodotNewWorldConfig WorldConfig => _bootFlow.WorldConfig;
         public GodotCombatFeedback3D CombatFeedback => _combatFeedback;
         public GodotSquadFormationVisuals SquadVisuals => _squadVisuals;
+        public GodotDiagnosticsAndHelpOverlay DiagHelp => _diagHelp;
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
         public bool IsMenuActive => _bootFlow.IsMenuActive;
@@ -97,6 +100,8 @@ namespace Zombera.GodotSpike
             InitializeUnitBars(parent, hideHud);
             _crimsonUi.BindOutbreakHeatmap(_main?.OutbreakHeatmap);
             _coopLobby.Initialize(parent, _main?.CoopSession, () => _main?.LastFrame);
+            _radioFeed.Initialize(parent, _main?.WorldEvents);
+            _diagHelp.Initialize(parent, _main);
             _bootFlow.CoopLobbyRequested += () => _coopLobby.Open();
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
@@ -104,64 +109,11 @@ namespace Zombera.GodotSpike
             _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene);
         }
 
-        public bool TrySwitchUiScreen(string screenKey)
-        {
-            if (string.IsNullOrWhiteSpace(screenKey)) return false;
-            var key = screenKey.Trim().ToLowerInvariant();
-            if (key == "coop_lobby" || key == "coop")
-            {
-                EnsurePlayingState();
-                _crimsonUi.ClosePanel();
-                _coopLobby.Open();
-                return true;
-            }
-            _coopLobby.Close();
-            if (key == "pause")
-            {
-                _crimsonUi.ClosePanel();
-                _bootFlow.OpenPauseMenu();
-                return true;
-            }
-            if (key == "load_save" || key == "load")
-            {
-                _crimsonUi.ClosePanel();
-                _bootFlow.OpenLoadSaveBrowser(true);
-                return true;
-            }
-            if (key == "creator")
-            {
-                _crimsonUi.ClosePanel();
-                _bootFlow.OpenCharacterCreator();
-                return true;
-            }
-            if (key == "hud" || key == "close")
-            {
-                EnsurePlayingState();
-                _crimsonUi.SetVisible(true);
-                _crimsonUi.ClosePanel();
-                return true;
-            }
-            if (key == "trade")
-            {
-                EnsurePlayingState();
-                _crimsonUi.SetVisible(true);
-                if (_crimsonUi.ActivePanelIndex != 8) _crimsonUi.ToggleTradePanel();
-                return true;
-            }
-            if (key.Length >= 2 && key[0] == 'f' && int.TryParse(key.Substring(1), out var fn) && fn >= 1 && fn <= 8)
-            {
-                EnsurePlayingState();
-                _crimsonUi.SetVisible(true);
-                if (_crimsonUi.ActivePanelIndex != fn - 1) _crimsonUi.TogglePanel(fn - 1);
-                return true;
-            }
-            return false;
-        }
-
         public void HandleInput(InputEvent ev)
         {
             if (ev is InputEventKey key && key.Pressed && !key.Echo)
             {
+                if (_diagHelp.HandleKey(key.Keycode)) return;
                 if (key.Keycode == Key.F9) { _coopLobby.Toggle(); return; }
                 if (_coopLobby.IsOpen) { if (key.Keycode == Key.Escape) _coopLobby.Close(); return; }
                 if (_bootFlow.IsMenuActive)
@@ -201,6 +153,9 @@ namespace Zombera.GodotSpike
         {
             _bootFlow.Update(dt);
             _coopLobby.Tick(dt);
+            _diagHelp.Update(dt, _main?.IsQaHudHidden == true);
+            var showRadio = !_bootFlow.IsMenuActive && !_coopLobby.IsOpen && !_diagHelp.IsControlsOpen && _crimsonUi.ActivePanelIndex < 0 && (_main == null || !_main.IsQaHudHidden);
+            _radioFeed.Refresh(dt, showRadio);
             if (_bootFlow.IsMenuActive)
             {
                 _audio.Spatial3D?.UpdateEngine(false, false, Vector3.Zero, 0f, dt);
@@ -218,6 +173,7 @@ namespace Zombera.GodotSpike
             if (_buildModeActive) SyncGhostVisualTransform();
             SyncWorldRendererAnchor(frame);
             var anchorXZ = ResolveActionAnchorXZ();
+            _main?.WorldEvents?.UpdateProximityPrompts(anchorXZ, showRadio);
             var anchorYaw = _actors?.PlayerRoot != null ? _actors.PlayerRoot.Rotation.Y : (_camera != null ? _camera.YawRad + Mathf.Pi : 0f);
             _driveCtrl.SyncMountState(_cachedPlaytest?.WorldMeta, anchorXZ, anchorYaw, SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y));
             if (_camera != null) _camera.SuppressWasdPan = _driveCtrl.IsActive;
@@ -290,7 +246,14 @@ namespace Zombera.GodotSpike
                     _lastActionToast = paused ? "Tactical Pause (||)" : "Tactical Resume (1x)";
                     break;
                 }
-                case Key.F: ExecuteSimplePlaytestAction("inventory.loot"); break;
+                case Key.F:
+                    if (_main?.WorldEvents?.TryClaimNearestSupplyDrop(ResolveActionAnchorXZ(), _audio, out var dropToast) == true)
+                    {
+                        _lastActionToast = dropToast;
+                        _cachedPlaytest = TryFetchPlaytestState();
+                    }
+                    else ExecuteSimplePlaytestAction("inventory.loot");
+                    break;
                 case Key.Q: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.block"); break;
                 case Key.G: if (!_buildModeActive) ExecuteSimplePlaytestAction("combat.dodge"); break;
                 case Key.E: if (!_buildModeActive) ExecuteSimplePlaytestAction("vehicle.enter"); break;
@@ -301,6 +264,7 @@ namespace Zombera.GodotSpike
                         _lastActionToast = _driveCtrl.ToggleHeadlights(_audio) ? "Headlights: ON" : "Headlights: OFF";
                     break;
                 case Key.H: if (!_buildModeActive) ExecuteSimplePlaytestAction("health.heal|bandage"); break;
+                case Key.J: _radioFeed.Toggle(); break;
                 case Key.V: ToggleCameraMode(); break;
                 case Key.U: _lastActionToast = ToggleUnitBars(); break;
                 case Key.T: _crimsonUi.ToggleTradePanel(); break;

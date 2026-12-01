@@ -362,6 +362,61 @@ namespace Zombera.GodotSpike
             };
         }
 
+        public bool TrySwitchUiScreen(string screenKey)
+        {
+            if (string.IsNullOrWhiteSpace(screenKey)) return false;
+            var key = screenKey.Trim().ToLowerInvariant();
+            if (_diagHelp.TryHandleUiScreen(key, EnsurePlayingState, _crimsonUi.ClosePanel)) return true;
+            if (key == "coop_lobby" || key == "coop")
+            {
+                EnsurePlayingState();
+                _crimsonUi.ClosePanel();
+                _coopLobby.Open();
+                return true;
+            }
+            _coopLobby.Close();
+            if (key == "pause")
+            {
+                _crimsonUi.ClosePanel();
+                _bootFlow.OpenPauseMenu();
+                return true;
+            }
+            if (key == "load_save" || key == "load")
+            {
+                _crimsonUi.ClosePanel();
+                _bootFlow.OpenLoadSaveBrowser(true);
+                return true;
+            }
+            if (key == "creator")
+            {
+                _crimsonUi.ClosePanel();
+                _bootFlow.OpenCharacterCreator();
+                return true;
+            }
+            if (key == "hud" || key == "close")
+            {
+                EnsurePlayingState();
+                _crimsonUi.SetVisible(true);
+                _crimsonUi.ClosePanel();
+                return true;
+            }
+            if (key == "trade")
+            {
+                EnsurePlayingState();
+                _crimsonUi.SetVisible(true);
+                if (_crimsonUi.ActivePanelIndex != 8) _crimsonUi.ToggleTradePanel();
+                return true;
+            }
+            if (key.Length >= 2 && key[0] == 'f' && int.TryParse(key.Substring(1), out var fn) && fn >= 1 && fn <= 8)
+            {
+                EnsurePlayingState();
+                _crimsonUi.SetVisible(true);
+                if (_crimsonUi.ActivePanelIndex != fn - 1) _crimsonUi.TogglePanel(fn - 1);
+                return true;
+            }
+            return false;
+        }
+
         private static int CountInventoryItem(List<PlaytestInventoryItemDto> items, string itemId)
         {
             var total = 0;

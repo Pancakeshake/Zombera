@@ -4,6 +4,9 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <Product>Zombera</Product>
+    <Version>0.15.0</Version>
     <RootNamespace>Zombera.GodotSpike</RootNamespace>
     <AssemblyName>ZomberaGodotSpike</AssemblyName>
   </PropertyGroup>

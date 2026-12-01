@@ -93,9 +93,11 @@ namespace Zombera.GodotSpike
 
         public static string ResolveToolkitRoot(string repoRoot)
         {
+            var resolved = ZomberaWorldLocator.ResolveUiToolkitDir(repoRoot);
+            if (!string.IsNullOrEmpty(resolved)) return resolved;
             var root = string.IsNullOrWhiteSpace(repoRoot) ? @"A:\Zombera" : repoRoot;
             var p = Path.Combine(root, "Assets", "01_Game", "08_UI", "Toolkit");
-            return Directory.Exists(p) ? p : @"A:\Zombera\Assets\01_Game\08_UI\Toolkit";
+            return Directory.Exists(p) ? p : "";
         }
 
         public static Texture2D LoadArt(string repoRoot, string relativePath)

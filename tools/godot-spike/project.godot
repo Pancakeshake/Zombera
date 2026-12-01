@@ -12,6 +12,7 @@ config_version=5
 
 config/name="Zombera Godot 4 Spike"
 config/description="Godot 4.7.2 (.NET / C# / Forward+) vertical slice running Zombera.Sim + UnityCore + WorldSim directly in-process."
+config/version="0.15.0"
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
@@ -31,6 +32,8 @@ project/assembly_name="ZomberaGodotSpike"
 
 [rendering]
 
+renderer/rendering_method="forward_plus"
+rendering_device/driver.windows="d3d12"
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 anti_aliasing/quality/msaa_3d=1
 anti_aliasing/quality/screen_space_aa=1
