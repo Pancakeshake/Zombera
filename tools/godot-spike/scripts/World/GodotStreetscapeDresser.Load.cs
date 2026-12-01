@@ -328,6 +328,44 @@ namespace Zombera.GodotSpike
         private bool Clear(float x, float z) =>
             _fields.RoadEdgeDist(x, z) >= TreeRoadPadM && !_carparkRect.HasPoint(new Vector2(x, z)) && !_fields.InsideBuilding(x, z, 0.5f);
 
+        private static readonly float[] YardTreeLats = { -0.85f, 0f, 0.85f };
+
+        // R36-C4 Defect #2: scatter 2-4 varied-scale broadleaf shade trees into the rear yards of ~45% of
+        // detached residential lots near the town center, reusing the street-tree pool (zero new draw calls).
+        private void AddResidentialYardTrees()
+        {
+            if (_scene?.Buildings == null || _ground == null || _fields == null) return;
+            int hubIdx = GodotQaShotPlan.FindCutaway(_scene.Buildings, _focus);
+            var hub = hubIdx < 0 ? _focus : new Vector2(_scene.Buildings[hubIdx].X, _scene.Buildings[hubIdx].Z);
+            const float maxDist2 = 450f * 450f;
+            int proto = EnsureWildBroadleafProto();
+            foreach (var b in _scene.Buildings)
+            {
+                if (!IsDetachedResidentialHouse(b, hub, maxDist2)) continue;
+                if (Hash2(b.X * 0.37f, b.Z * 0.37f) > 0.45f) continue; // alternate ~45% of lots
+                EmitYardTreeCluster(b.X, b.Z, b.YawRad, b.Depth * 0.5f + 2.4f, b.Width * 0.5f + 1.2f, proto);
+            }
+        }
+
+        // Ring of candidate yard-tree spots at the lot's two depth-ends and side corners; the road-distance
+        // filter drops the street-facing side, leaving rear-boundary and garden-corner trees. Both _fields
+        // checks keep every tree >= 2.2 m clear of buildings and >= 2.5 m off roads.
+        private void EmitYardTreeCluster(float bx, float bz, float yaw, float outD, float latW, int proto)
+        {
+            float c = MathF.Cos(yaw), s = MathF.Sin(yaw);
+            int placed = 0;
+            for (int end = -1; end <= 1; end += 2)
+                foreach (float lat in YardTreeLats)
+                {
+                    if (placed >= 4) return;
+                    float x = bx + c * (end * outD) - s * (lat * latW);
+                    float z = bz + s * (end * outD) + c * (lat * latW);
+                    if (_fields.InsideBuilding(x, z, 2.2f) || _fields.RoadEdgeDist(x, z) < 2.5f) continue;
+                    EmitWildTree(x, z, proto, false);
+                    placed++;
+                }
+        }
+
         private void EmitWildTree(float jx, float jz, int proto, bool roadside)
         {
             var p = _protos[proto];

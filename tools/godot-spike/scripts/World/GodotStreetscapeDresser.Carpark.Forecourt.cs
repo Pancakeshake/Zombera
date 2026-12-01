@@ -37,7 +37,8 @@ namespace Zombera.GodotSpike
             // Weathered warm-grey urban concrete (never blows out stark white under midday sun).
             var plazaMat = new StandardMaterial3D { AlbedoColor = new Color(0.49f, 0.48f, 0.45f), Roughness = 0.93f };
             var runnerMat = new StandardMaterial3D { AlbedoColor = new Color(0.42f, 0.41f, 0.38f), Roughness = 0.94f };
-            var jointMat = new StandardMaterial3D { AlbedoColor = new Color(0.28f, 0.27f, 0.25f), Roughness = 0.96f };
+            // Soft cohesive mid-warm-gray joint (never stark thin black) so joints read as clean strips, not aliased strokes.
+            var jointMat = new StandardMaterial3D { AlbedoColor = new Color(0.56f, 0.55f, 0.53f), Roughness = 0.96f };
             float lift0 = ApronLiftM + 0.03f;
             float lift1 = SidewalkOverpassLiftM - 0.02f;
 
@@ -121,7 +122,7 @@ namespace Zombera.GodotSpike
                 float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.014f;
                 var p = _carparkOrigin + _carparkAxisU * ((uMin + uMax) * 0.5f) + _carparkAxisV * v;
                 joints.Add(new Transform3D(
-                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.06f, 0.016f, (uMax - uMin) - 0.2f)),
+                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.10f, 0.016f, (uMax - uMin) - 0.2f)),
                     new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift, p.Y)));
             }
             AddBoxMultiMesh("CornerShopWalkJoints", joints, jointMat, false);
@@ -170,7 +171,7 @@ namespace Zombera.GodotSpike
                 float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.014f;
                 var p = _carparkOrigin + _carparkAxisU * ((u0 + u1) * 0.5f) + _carparkAxisV * v;
                 joints.Add(new Transform3D(
-                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.06f, 0.016f, (u1 - u0) - 0.2f)),
+                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.10f, 0.016f, (u1 - u0) - 0.2f)),
                     new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift, p.Y)));
             }
 
@@ -183,13 +184,13 @@ namespace Zombera.GodotSpike
                 float segU0 = MathF.Min(linkU0, uCenter), segU1 = MathF.Max(linkU1, uCenter);
                 var pc = _carparkOrigin + _carparkAxisU * ((segU0 + segU1) * 0.5f) + _carparkAxisV * vPath;
                 joints.Add(new Transform3D(
-                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.07f, 0.016f, segU1 - segU0)),
+                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.11f, 0.016f, segU1 - segU0)),
                     new Vector3(pc.X, _ground.Sample(pc.X, pc.Y) + liftP, pc.Y)));
                 for (float u = linkU0 + 1.6f; u < linkU1 - 0.8f; u += 1.8f)
                 {
                     var pl = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vPath;
                     joints.Add(new Transform3D(
-                        new Basis(Vector3.Up, rotV) * Basis.FromScale(new Vector3(0.06f, 0.016f, linkV1 - linkV0 - 0.1f)),
+                        new Basis(Vector3.Up, rotV) * Basis.FromScale(new Vector3(0.10f, 0.016f, linkV1 - linkV0 - 0.1f)),
                         new Vector3(pl.X, _ground.Sample(pl.X, pl.Y) + lift0 + 0.014f, pl.Y)));
                 }
             }
@@ -208,7 +209,7 @@ namespace Zombera.GodotSpike
                 float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.014f;
                 var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * vm;
                 dst.Add(new Transform3D(
-                    new Basis(Vector3.Up, rotV) * Basis.FromScale(new Vector3(0.06f, 0.016f, segLen + 0.04f)),
+                    new Basis(Vector3.Up, rotV) * Basis.FromScale(new Vector3(0.10f, 0.016f, segLen + 0.04f)),
                     new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift, p.Y)));
             }
         }
