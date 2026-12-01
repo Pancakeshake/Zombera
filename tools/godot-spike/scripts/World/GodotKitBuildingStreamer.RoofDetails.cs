@@ -135,15 +135,17 @@ namespace Zombera.GodotSpike
             var sideSign = ((i & 1) == 0) ? 1f : -1f;
 
             // Inset safe bounds keep all 3D crowns strictly grounded even on L-shaped / recessed-corner kits.
-            var safeW = effW * 0.58f;
-            var safeD = effD * 0.58f;
+            var isRecessed = BuildingKitMatcher.KitSilhouetteFamily(e.Name) == "recessed_corner";
+            var inset = isRecessed ? 0.44f : 0.58f;
+            var safeW = effW * inset;
+            var safeD = effD * inset;
             var masonryTone = PickMasonryTone(i);
             var metalTone = PickMetalTone(i);
             var cladTone = PickRoofCladTone(i);
 
             var slot = ((a.RoofVariant % BuildingKitMatcher.CommercialRoofVariants) + BuildingKitMatcher.CommercialRoofVariants)
                        % BuildingKitMatcher.CommercialRoofVariants;
-            EmitRoofArchetype(slot, b.UseId == 0, origin, rot, effW, effD, safeW, safeD, wallH, sideSign, masonryTone, metalTone, cladTone);
+            EmitRoofArchetype(slot, b.UseId == 0 && !isRecessed, origin, rot, effW, effD, safeW, safeD, wallH, sideSign, masonryTone, metalTone, cladTone);
         }
 
         private void EmitRoofArchetype(
@@ -209,24 +211,33 @@ namespace Zombera.GodotSpike
             bool allowCanopy, Vector3 origin, Basis rot, float effW, float effD, float safeW, float safeD,
             float wallH, float sideSign, Color masonryTone, Color metalTone)
         {
-            // Raised stepped false-front heritage parapet pediment cleanly inset from perimeter corners.
-            var pedZ = safeD * 0.62f;
-            var pedW = MathF.Min(safeW * 1.15f, 11.5f);
-            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.48f, pedZ), new Vector3(pedW, 0.96f, 0.55f), masonryTone);
-            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 1.12f, pedZ), new Vector3(pedW * 0.46f, 0.68f, 0.62f), masonryTone * 1.06f);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 1.50f, pedZ), new Vector3(pedW * 0.50f, 0.14f, 0.74f), metalTone * 0.82f);
+            // Bold asymmetric L-stepped parapet bay (+1.72 m above roofline) paired with a lower flanking step (+0.85 m).
+            var pedZ = safeD * 0.68f;
+            var pedW = MathF.Min(safeW * 1.18f, 12.2f);
+            var bayW = pedW * 0.46f;
+            var bayX = sideSign * (pedW * 0.24f);
+            var darkTrim = new Color(0.24f, 0.26f, 0.29f);
+            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.44f, pedZ), new Vector3(pedW, 0.88f, 0.62f), masonryTone);
+            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(bayX, 1.02f, pedZ), new Vector3(bayW, 1.72f, 0.72f), masonryTone * 1.08f);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(bayX, 1.94f, pedZ), new Vector3(bayW + 0.24f, 0.16f, 0.88f), darkTrim);
+            AddLocalBox(_skylightBoxes, origin, rot, new Vector3(bayX, 1.38f, pedZ + 0.36f), new Vector3(bayW * 0.66f, 0.44f, 0.10f), new Color(0.24f, 0.31f, 0.38f));
 
             var bw = MathF.Min(3.2f, safeW * 0.42f);
             var bd = MathF.Min(3.4f, safeD * 0.42f);
-            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * safeW * 0.24f, 0.92f, -safeD * 0.24f), new Vector3(bw, 1.84f, bd), masonryTone * 0.92f);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.26f, 0.34f, -safeD * 0.08f), new Vector3(1.15f, 0.68f, 1.15f), metalTone);
+            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.24f, 0.92f, -safeD * 0.24f), new Vector3(bw, 1.84f, bd), masonryTone * 0.90f);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * safeW * 0.26f, 0.34f, -safeD * 0.14f), new Vector3(1.15f, 0.68f, 1.15f), metalTone);
 
-            // Projecting cantilevered entrance visor on non-Shopfront commercial blocks for street-level architectural depth.
+            // Matching framed entrance canopy & recessed entry bay aligned directly under the stepped parapet bay.
             if (allowCanopy && wallH >= 4.2f)
             {
-                var canopyY = -(wallH - 3.05f);
-                var canopyW = MathF.Min(effW * 0.34f, 4.4f);
-                AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, canopyY, effD * 0.5f + 0.42f), new Vector3(canopyW, 0.24f, 1.10f), metalTone * 0.78f);
+                var canopyH = 3.05f;
+                var canopyY = -(wallH - canopyH);
+                var canopyW = MathF.Min(bayW, 4.8f);
+                var wallOut = effD * 0.5f;
+                AddLocalBox(_hvacBoxes, origin, rot, new Vector3(bayX, canopyY, wallOut + 0.68f), new Vector3(canopyW, 0.28f, 1.48f), darkTrim);
+                AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(bayX, canopyY - 1.45f, wallOut + 0.06f), new Vector3(canopyW * 0.76f, 2.75f, 0.16f), new Color(0.18f, 0.20f, 0.24f));
+                AddLocalBox(_hvacBoxes, origin, rot, new Vector3(bayX - canopyW * 0.44f, canopyY - canopyH * 0.5f, wallOut + 1.24f), new Vector3(0.16f, canopyH, 0.16f), metalTone * 0.75f);
+                AddLocalBox(_hvacBoxes, origin, rot, new Vector3(bayX + canopyW * 0.44f, canopyY - canopyH * 0.5f, wallOut + 1.24f), new Vector3(0.16f, canopyH, 0.16f), metalTone * 0.75f);
             }
         }
 
