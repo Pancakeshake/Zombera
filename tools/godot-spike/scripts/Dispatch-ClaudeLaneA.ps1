@@ -53,7 +53,9 @@ if (-not $authJson.loggedIn) { throw "Claude CLI is not signed in. Run: & '$clau
 $cliHelpTxt = (& $claudeExe --help 2>&1) -join "`n"
 $cliSupportsEffort = ($cliHelpTxt -match '--effort\b')
 $effortApplied = (-not [string]::IsNullOrWhiteSpace($Effort) -and $cliSupportsEffort)
-$briefNumberedItems = ([regex]::Matches($Brief, '(?m)^\s*\d+[\.\)]\s+')).Count
+$verifMatch = [regex]::Match($Brief, '(?mi)^##\s*Verification\b')
+$briefFixBody = if ($verifMatch.Success) { $Brief.Substring(0, $verifMatch.Index) } else { $Brief }
+$briefNumberedItems = ([regex]::Matches($briefFixBody, '(?m)^\s*\d+[\.\)]\s+')).Count
 if ($briefNumberedItems -gt 4) {
     Write-Host "[LANE_A_BRIEF_WARN] Brief has $briefNumberedItems numbered items (> 4). 3-fix briefs hit 100% first-pass commit rate and avoid thinking stalls."
 }
@@ -202,7 +204,7 @@ if ($dirty.Count -gt 0 -and -not $Force) {
     if ($DryRun) {
         [ordered]@{
             ok = $true; dryRun = $true; readyToDispatch = $false; reason = $msg
-            authEmail = $authJson.email; dirtyCount = $dirty.Count
+            authEmail = $authJson.email; worktree = $worktree; zeroGpu = [bool]$ZeroGpu; dirtyCount = $dirty.Count
             effort = $Effort; cliSupportsEffort = $cliSupportsEffort; effortApplied = $effortApplied
             noEditFastFailMinutes = $NoEditFastFailMinutes; briefNumberedItems = $briefNumberedItems
             worktreeHasHttpQaPlan = $hasHttpQaPlan; visualCheckMode = $visualCheckMode
@@ -227,7 +229,7 @@ if ($DryRun) {
     [ordered]@{
         ok = $true; dryRun = $true; readyToDispatch = $true
         claudeExe = $claudeExe; authEmail = $authJson.email; subscription = $authJson.subscriptionType
-        worktree = $worktree; fastVisualFrames = $visualCheckFrames
+        worktree = $worktree; zeroGpu = [bool]$ZeroGpu; fastVisualFrames = $visualCheckFrames
         effort = $Effort; cliSupportsEffort = $cliSupportsEffort; effortApplied = $effortApplied
         noEditFastFailMinutes = $NoEditFastFailMinutes; briefNumberedItems = $briefNumberedItems
         worktreeHasHttpQaPlan = $hasHttpQaPlan; visualCheckMode = $visualCheckMode
@@ -432,7 +434,7 @@ DO NOT add new features, DO NOT launch Godot or capture screenshots, and DO NOT 
     $streamMB = [math]::Round($streamBytes / 1048576.0, 2)
     try {
         $metricRow = ([ordered]@{
-            taskId = $TaskId; model = $Model; effort = $Effort; effortApplied = $effortApplied
+            taskId = $TaskId; model = $Model; effort = $Effort; effortApplied = $effortApplied; worktree = $worktree; zeroGpu = [bool]$ZeroGpu
             startedUtc = $startedUtc; finishedUtc = $finishedUtc
             durationSec = $durationSec; firstEditSec = $firstEditSec; thinkingTokensMax = $thinkingTokensMax
             events = $eventCount; streamMB = $streamMB; briefNumberedItems = $briefNumberedItems
@@ -450,7 +452,7 @@ DO NOT add new features, DO NOT launch Godot or capture screenshots, and DO NOT 
 [ordered]@{
     ok = ($exit -eq 0 -and -not $timedOut); exitCode = $exit; timedOut = $timedOut; timeoutReason = $timeoutReason
     autoSalvageCommit = $AutoSalvageCommit; salvaged = $salvaged; salvageSha = $salvageSha; salvageDurationSec = $salvageDurationSec
-    taskId = $TaskId; effort = $Effort; effortApplied = $effortApplied; events = $eventCount; durationSec = $durationSec
+    taskId = $TaskId; worktree = $worktree; zeroGpu = [bool]$ZeroGpu; effort = $Effort; effortApplied = $effortApplied; events = $eventCount; durationSec = $durationSec
     firstEditSec = $firstEditSec; thinkingTokensMax = $thinkingTokensMax; briefNumberedItems = $briefNumberedItems; streamMB = $streamMB
     workpackInjected = $workpackInjected; workpackPath = $workpackPath; workpackLines = $workpackLines
     dirtyFiles = $dirtyFileCount; maxMinutes = $MaxMinutes; noEditFastFailMinutes = $NoEditFastFailMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
