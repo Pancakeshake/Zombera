@@ -25,6 +25,7 @@ namespace Zombera.GodotSpike
 
         private void AddDriveway(float x, float z)
         {
+            if (_fields == null) return;
             var (nx, nz) = _fields.AwayFromRoad(x, z);
             var key = GridKey(x, z, DriveCellM);
             if (!_driveways.TryGetValue(key, out var list)) _driveways[key] = list = new List<Vector4>(2);
