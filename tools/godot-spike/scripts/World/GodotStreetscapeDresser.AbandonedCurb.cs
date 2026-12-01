@@ -1,8 +1,7 @@
-// GodotStreetscapeDresser.AbandonedCurb.cs — R27-A2 authentic abandoned curbside street life &
-// wide-boulevard road markings: stranded delivery vans (headlights/mirrors/hubcaps/ajar rear doors),
-// weathered parked sedans, slatted timber shipping crates, folded olive/slate canvas tarps, true
-// 3-tier tapered reflective traffic cones, metallic wire-frame shopping carts, plus boulevard
-// double-yellow dividers, 2-lane-per-side markings, and continuous urban concrete sidewalk aprons.
+// GodotStreetscapeDresser.AbandonedCurb.cs — R29-C4 authentic abandoned curbside street life,
+// bold lit-sidewalk doorway prop storytelling (HARDWARE/TOOLS/BAKERY/CHEMIST/CLINIC), wide-boulevard
+// road markings, architectural concrete sidewalk retaining walls + beveled coping caps + galvanized
+// guardrails on >0.35m drop-offs, and GLB-backed curbside delivery vans/sedans (.AbandonedCurb.Vehicles.cs).
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -38,31 +37,29 @@ namespace Zombera.GodotSpike
             if (vehicleAnchors.Count >= 22 || roadHalfW < 3.7f || wallToRoadEdge < 1.1f || wide < 6.0f) return;
             // Keep CAFE/DELI directly behind 05-combat-action's central duel clean of extra parked vehicles
             if ((wordIdx == 3 || wordIdx == 6) && dTownSq < 34f * 34f) return;
-            float bayOut = wallToRoadEdge + (roadHalfW >= 7.5f ? 1.72f : 1.32f); // squarely inside 3.3m or 2.45m parking bay
+            float bayOut = wallToRoadEdge + (roadHalfW >= 7.5f ? 1.72f : 1.32f);
             float bayX = cx + wOut.X * bayOut, bayZ = cz + wOut.Z * bayOut;
             if (HasAnchorWithin(vehicleAnchors, bayX, bayZ, 13.5f) || InDriveway(bayX, bayZ)) return;
 
             float roadY = SampleNearestRoadDeckY(bayX, bayZ);
-            // Guarantee authentic stranded vehicles right along 07 #16 (BAKERY=van, CHEMIST=low sedan) & alternate along strip
+            // Real GLB vehicles: svp_microbus1..5 delivery vans & svp_sedan1..5 curb sedans (eliminates 08 #16 blockout van!)
             int mode = wordIdx == 2 ? 0 : wordIdx == 5 ? 1 : (vehicleAnchors.Count % 3);
             if (mode == 0)
             {
-                EmitDeliveryVan(cx, roadY, cz, bayOut, wRight, wOut, buf);
-                EmitSlattedCargoCluster(cx, roadY, cz, bayOut, -3.15f, wRight, wOut, withTarp: true, buf);
-                EmitTrafficCone(cx, roadY, cz, bayOut + 0.78f, -4.15f, wRight, wOut, buf);
-                EmitTrafficCone(cx, roadY, cz, bayOut + 0.92f, -1.65f, wRight, wOut, buf);
-                EmitTrafficCone(cx, roadY, cz, bayOut + 0.74f, 2.75f, wRight, wOut, buf);
+                PlaceCurbDeliveryVan(bayX, roadY, bayZ, wRight);
+                EmitSlattedCargoCluster(cx, roadY, cz, bayOut, -3.35f, wRight, wOut, withTarp: true, buf);
+                EmitTrafficCone(cx, roadY, cz, bayOut + 1.24f, -4.25f, wRight, wOut, buf);
+                EmitTrafficCone(cx, roadY, cz, bayOut + 1.24f, -1.65f, wRight, wOut, buf);
+                EmitTrafficCone(cx, roadY, cz, bayOut + 1.22f, 2.95f, wRight, wOut, buf);
             }
             else if (mode == 1)
             {
-                Color bodyCol = wordIdx == 5 ? new Color(0.24f, 0.32f, 0.42f) : new Color(0.56f, 0.59f, 0.62f);
-                EmitParkedSedan(cx, roadY, cz, bayOut, wRight, wOut, bodyCol, buf);
-                EmitSlattedCrate(cx, roadY, cz, bayOut - 0.35f, -2.95f, 0.68f, 0.52f, 0.56f, wRight, wOut, buf);
-                EmitTrafficCone(cx, roadY, cz, bayOut + 0.76f, -3.55f, wRight, wOut, buf);
-                EmitTrafficCone(cx, roadY, cz, bayOut + 0.72f, 2.65f, wRight, wOut, buf);
-                // On wide 20m boulevard outside CHEMIST, also tuck a silver sedan into the opposite curbside bay (02 foreground scale!)
+                PlaceCurbParkedSedan(bayX, roadY, bayZ, wRight);
+                EmitSlattedCrate(cx, roadY, cz, bayOut - 0.35f, -3.05f, 0.68f, 0.52f, 0.56f, wRight, wOut, buf);
+                EmitTrafficCone(cx, roadY, cz, bayOut + 1.16f, -3.65f, wRight, wOut, buf);
+                EmitTrafficCone(cx, roadY, cz, bayOut + 1.14f, 2.75f, wRight, wOut, buf);
                 if (wordIdx == 5 && roadHalfW >= 7.5f)
-                    TryStageOppositeBaySedan(cx, cz, wallToRoadEdge + roadHalfW * 2f - 1.72f, wRight, wOut, townX, townZ, vehicleAnchors, buf);
+                    TryStageOppositeBaySedan(cx, cz, wallToRoadEdge + roadHalfW * 2f - 1.72f, wRight, wOut, townX, townZ, vehicleAnchors);
             }
             else
             {
@@ -73,20 +70,6 @@ namespace Zombera.GodotSpike
                 EmitTrafficCone(cx, roadY, cz, bayOut + 0.74f, 2.15f, wRight, wOut, buf);
             }
             vehicleAnchors.Add(new Vector2(bayX, bayZ));
-        }
-
-        private void TryStageOppositeBaySedan(
-            float cx, float cz, float oppOut, Vector3 wRight, Vector3 wOut, float townX, float townZ,
-            List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
-        {
-            float ox = cx + wOut.X * oppOut, oz = cz + wOut.Z * oppOut;
-            float dtx = ox - townX, dtz = oz - townZ;
-            if (dtx * dtx + dtz * dtz < 18f * 18f) return;
-            if (HasAnchorWithin(vehicleAnchors, ox, oz, 13.5f) || InDriveway(ox, oz)) return;
-            if (_fields != null && _fields.InsideBuilding(ox, oz, 1.8f)) return;
-            float oppY = SampleNearestRoadDeckY(ox, oz);
-            EmitParkedSedan(ox, oppY, oz, 0f, -wRight, -wOut, new Color(0.56f, 0.60f, 0.64f), buf);
-            vehicleAnchors.Add(new Vector2(ox, oz));
         }
 
         private static bool HasAnchorWithin(List<Vector2> anchors, float x, float z, float minSep)
@@ -100,217 +83,188 @@ namespace Zombera.GodotSpike
             return false;
         }
 
-        // Weathered boxy delivery van with cab, tinted windshield, headlights, grille, side mirrors, hubcaps & ajar rear door.
-        private static void EmitDeliveryVan(float cx, float y, float cz, float bayOut, Vector3 r, Vector3 o, ShopfrontBuffers buf)
-        {
-            var vanBody = new Color(0.84f, 0.83f, 0.79f);
-            var trimDark = new Color(0.24f, 0.27f, 0.31f);
-            var rustBand = new Color(0.42f, 0.28f, 0.20f);
-            var cabGlass = new Color(0.10f, 0.15f, 0.21f);
-            var tire = new Color(0.10f, 0.11f, 0.12f);
-            var hub = new Color(0.68f, 0.70f, 0.73f);
-
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 3.45f, 1.76f, 1.98f, 1.24f, bayOut, -0.55f), vanBody);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 3.48f, 0.22f, 2.00f, 0.50f, bayOut, -0.55f), rustBand);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 3.30f, 0.08f, 1.84f, 2.14f, bayOut, -0.55f), vanBody.Darkened(0.08f));
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 1.40f, 1.38f, 1.90f, 1.05f, bayOut, 1.78f), vanBody.Darkened(0.05f));
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.44f, 0.56f, 1.72f, 1.38f, bayOut, 2.26f), cabGlass);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.78f, 0.50f, 1.94f, 1.38f, bayOut, 1.66f), cabGlass);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.12f, 0.30f, 1.08f, 0.74f, bayOut, 2.46f), trimDark);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.20f, 0.22f, 1.96f, 0.44f, bayOut, 2.48f), tire);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.22f, 0.16f, 1.96f, 0.40f, bayOut, -2.30f), trimDark);
-            for (int sz = -1; sz <= 1; sz += 2)
-            {
-                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.10f, 0.16f, 0.28f, 0.76f, bayOut + sz * 0.68f, 2.47f), new Color(0.94f, 0.90f, 0.74f));
-                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.08f, 0.18f, 0.26f, 0.70f, bayOut + sz * 0.72f, -2.30f), new Color(0.76f, 0.20f, 0.14f));
-                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.10f, 0.22f, 0.18f, 1.32f, bayOut + sz * 1.06f, 2.02f), tire);
-                for (int wx = -1; wx <= 1; wx += 2)
-                {
-                    float wl = wx > 0 ? 1.72f : -1.55f;
-                    AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.68f, 0.68f, 0.28f, 0.34f, bayOut + sz * 0.88f, wl), tire);
-                    AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.34f, 0.34f, 0.31f, 0.34f, bayOut + sz * 0.88f, wl), hub);
-                }
-            }
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.86f, 1.58f, 0.09f, 1.18f, bayOut - 0.92f, -2.62f), vanBody.Darkened(0.09f));
-        }
-
-        // Low-profile weathered urban sedan parked parallel in curbside bay (keeps shop windows unobstructed in 02!).
-        private static void EmitParkedSedan(float cx, float y, float cz, float bayOut, Vector3 r, Vector3 o, Color paint, ShopfrontBuffers buf)
-        {
-            var glass = new Color(0.10f, 0.14f, 0.19f);
-            var tire = new Color(0.10f, 0.11f, 0.12f);
-            var hub = new Color(0.68f, 0.70f, 0.72f);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 4.36f, 0.64f, 1.84f, 0.58f, bayOut, 0f), paint);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 2.18f, 0.52f, 1.64f, 1.14f, bayOut, -0.14f), paint.Lightened(0.04f));
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 1.96f, 0.40f, 1.68f, 1.12f, bayOut, -0.14f), glass);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 2.24f, 0.38f, 1.48f, 1.11f, bayOut, -0.14f), glass);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.18f, 0.22f, 1.86f, 0.40f, bayOut, 2.20f), tire);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.18f, 0.22f, 1.86f, 0.40f, bayOut, -2.20f), tire);
-            for (int sz = -1; sz <= 1; sz += 2)
-            {
-                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.08f, 0.14f, 0.30f, 0.64f, bayOut + sz * 0.62f, 2.19f), new Color(0.92f, 0.88f, 0.74f));
-                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.08f, 0.14f, 0.32f, 0.64f, bayOut + sz * 0.62f, -2.19f), new Color(0.72f, 0.16f, 0.14f));
-                for (int wx = -1; wx <= 1; wx += 2)
-                {
-                    float wl = wx * 1.34f;
-                    AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.60f, 0.60f, 0.26f, 0.30f, bayOut + sz * 0.84f, wl), tire);
-                    AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.30f, 0.30f, 0.29f, 0.30f, bayOut + sz * 0.84f, wl), hub);
-                }
-            }
-        }
-
-        // Authentic weathered-timber slatted wooden shipping crate (dark core + corner posts + horizontal rails — zero solid blocks!).
-        private static void EmitSlattedCrate(float cx, float y, float cz, float outM, float lat, float w, float h, float d, Vector3 r, Vector3 o, ShopfrontBuffers buf)
-        {
-            var darkCore = new Color(0.28f, 0.21f, 0.14f);
-            var pineA = new Color(0.55f, 0.43f, 0.29f);
-            var pineB = new Color(0.47f, 0.36f, 0.24f);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, w - 0.06f, h - 0.04f, d - 0.06f, h * 0.5f, outM, lat), darkCore);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, w, 0.08f, d, 0.04f, outM, lat), pineB);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, w, 0.08f, d, h * 0.50f, outM, lat), pineA);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, w, 0.08f, d, h - 0.04f, outM, lat), pineB);
-            for (int sx = -1; sx <= 1; sx += 2)
-                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.07f, h, d + 0.01f, h * 0.5f, outM, lat + sx * (w * 0.5f - 0.035f)), pineA);
-        }
-
-        private static void EmitSlattedCargoCluster(float cx, float y, float cz, float bayOut, float lat, Vector3 r, Vector3 o, bool withTarp, ShopfrontBuffers buf)
-        {
-            var palletWood = new Color(0.44f, 0.33f, 0.20f);
-            // Wooden pallet with visible fork runners + deck slats
-            for (int k = -1; k <= 1; k++)
-                AddPropBox(buf, WallBox(cx, y, cz, r, o, 1.24f, 0.07f, 0.14f, 0.035f, bayOut - 0.18f + k * 0.42f, lat), palletWood.Darkened(0.12f));
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 1.28f, 0.04f, 1.04f, 0.09f, bayOut - 0.18f, lat), palletWood);
-            EmitSlattedCrate(cx, y + 0.11f, cz, bayOut - 0.30f, lat - 0.24f, 0.66f, 0.54f, 0.58f, r, o, buf);
-            EmitSlattedCrate(cx, y + 0.11f, cz, bayOut + 0.12f, lat + 0.30f, 0.54f, 0.42f, 0.48f, r, o, buf);
-            if (withTarp)
-            {
-                // Muted weathered olive/slate folded canvas tarp draped naturally over pallet (ZERO neon blue!)
-                AddPropBox(buf, WallBox(cx, y + 0.65f, cz, r, o, 0.78f, 0.09f, 0.68f, 0.045f, bayOut - 0.26f, lat - 0.18f), new Color(0.32f, 0.37f, 0.34f));
-                AddPropBox(buf, WallBox(cx, y + 0.44f, cz, r, o, 0.68f, 0.38f, 0.06f, 0.0f, bayOut + 0.07f, lat - 0.18f), new Color(0.25f, 0.30f, 0.28f));
-            }
-        }
-
-        // True 3-tier tapered safety traffic cone on wide dark-rubber base with crisp white reflective collar band.
-        private static void EmitTrafficCone(float cx, float y, float cz, float outM, float lat, Vector3 r, Vector3 o, ShopfrontBuffers buf)
-        {
-            var coneCol = new Color(0.84f, 0.36f, 0.10f);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.36f, 0.04f, 0.36f, 0.02f, outM, lat), new Color(0.11f, 0.12f, 0.13f));
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.22f, 0.20f, 0.22f, 0.14f, outM, lat), coneCol);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.15f, 0.20f, 0.15f, 0.34f, outM, lat), coneCol);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.165f, 0.09f, 0.165f, 0.36f, outM, lat), new Color(0.92f, 0.92f, 0.90f));
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.08f, 0.18f, 0.08f, 0.53f, outM, lat), coneCol);
-        }
-
-        // Metallic wire-frame shopping cart (thin chrome perimeter rails, dark casters & red push handle — zero solid blocks!).
-        private static void EmitShoppingCart(float cx, float y, float cz, float outM, float lat, float yawRad, Vector3 r, Vector3 o, ShopfrontBuffers buf)
-        {
-            float c = MathF.Cos(yawRad), s = MathF.Sin(yawRad);
-            var rRot = r * c + o * s;
-            var oRot = -r * s + o * c;
-            float ax = cx + o.X * outM + r.X * lat, az = cz + o.Z * outM + r.Z * lat;
-            var chrome = new Color(0.72f, 0.75f, 0.78f);
-            var darkRail = new Color(0.24f, 0.26f, 0.29f);
-            var wheel = new Color(0.11f, 0.12f, 0.13f);
-
-            for (int lx = -1; lx <= 1; lx += 2)
-                for (int lz = -1; lz <= 1; lz += 2)
-                {
-                    AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.10f, 0.10f, 0.06f, 0.05f, lz * 0.22f, lx * 0.34f), wheel);
-                    AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.035f, 0.74f, 0.035f, 0.48f, lz * 0.24f, lx * 0.36f), chrome);
-                }
-            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.74f, 0.035f, 0.48f, 0.16f, 0f, 0f), darkRail);
-            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.76f, 0.04f, 0.50f, 0.46f, 0f, 0f), chrome);
-            for (int lz = -1; lz <= 1; lz += 2)
-                AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.76f, 0.04f, 0.035f, 0.84f, lz * 0.24f, 0f), chrome);
-            for (int lx = -1; lx <= 1; lx += 2)
-                AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.035f, 0.04f, 0.50f, 0.84f, 0f, lx * 0.37f), chrome);
-            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.055f, 0.06f, 0.52f, 0.94f, 0f, -0.40f), new Color(0.76f, 0.18f, 0.15f));
-        }
-
-        private static void EmitMarketCartCluster(float cx, float y, float cz, float wide, float cartOut, Vector3 r, Vector3 o, ShopfrontBuffers buf)
-        {
-            float baseLat = MathF.Min(wide * 0.34f, 2.85f);
-            EmitShoppingCart(cx, y, cz, cartOut, baseLat, -0.26f, r, o, buf);
-            EmitShoppingCart(cx, y, cz, cartOut - 0.14f, baseLat + 0.92f, 0.18f, r, o, buf);
-            EmitShoppingCart(cx, y, cz, cartOut + 0.08f, -baseLat, 0.62f, r, o, buf);
-            EmitSlattedCrate(cx, y, cz, cartOut - 0.28f, -baseLat - 0.92f, 0.64f, 0.44f, 0.48f, r, o, buf);
-            EmitSlattedCrate(cx, y, cz, cartOut - 0.12f, baseLat - 0.92f, 0.54f, 0.38f, 0.44f, r, o, buf);
-        }
-
-        private static void EmitCurbDumpster(float cx, float y, float cz, float outM, float lat, Vector3 r, Vector3 o, ShopfrontBuffers buf)
-        {
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 1.48f, 1.04f, 1.00f, 0.52f, outM, lat), new Color(0.16f, 0.28f, 0.21f));
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 1.54f, 0.10f, 1.06f, 1.08f, outM, lat), new Color(0.11f, 0.12f, 0.13f));
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 1.52f, 0.12f, 1.04f, 0.42f, outM, lat), new Color(0.12f, 0.22f, 0.17f));
-        }
-
-        // R28-A2 (07 #15): Shop-specific doorway delivery/evacuation props directly on the concrete pavement (out = 0.75..1.85m),
-        // keeping doors 100% passable while bringing interrupted commercial trade right onto BAKERY/HARDWARE/CHEMIST doorways!
+        // R29-C4 (07 #13): Signature storefront prop clusters pushed out onto lit wet concrete (1.45..2.35m from wall,
+        // clear of awning shadow and doorways) so HARDWARE/TOOLS/BAKERY/CHEMIST/CLINIC read boldly from 45m elevated cameras.
         private static void EmitEntranceDeliveryProps(
             float cx, float walkY, float cz, float wide, float maxWalkOut,
             Vector3 wRight, Vector3 wOut, int wordIdx, in ShopArchetype arch, ShopfrontBuffers buf)
         {
-            if (wide < 5.4f || maxWalkOut < 1.85f) return;
-            float doorSide = MathF.Min(wide * 0.25f, arch.DoorWidth * 0.5f + 0.94f);
-            float outNear = MathF.Min(1.22f, maxWalkOut - 0.55f);
-            float outMid = MathF.Min(1.62f, maxWalkOut - 0.35f);
+            if (wide < 5.0f || maxWalkOut < 1.75f) return;
+            float doorSide = MathF.Min(wide * 0.28f, arch.DoorWidth * 0.5f + 1.04f);
+            float outOuter = Math.Clamp(maxWalkOut - 0.34f, 1.85f, 2.35f);
+            if (outOuter > maxWalkOut - 0.24f) outOuter = MathF.Max(1.45f, maxWalkOut - 0.24f);
+            float outInner = Math.Clamp(outOuter - 0.42f, 1.45f, 1.92f);
 
-            // Dark rubber commercial welcome mat right at base of storefront entrance
-            AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, MathF.Min(1.45f, arch.DoorWidth), 0.025f, 0.64f, 0.014f, MathF.Min(1.52f, maxWalkOut - 0.42f), 0f), new Color(0.16f, 0.17f, 0.18f));
+            AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, MathF.Min(1.50f, arch.DoorWidth), 0.025f, 0.68f, 0.014f, MathF.Min(1.56f, maxWalkOut - 0.40f), 0f), new Color(0.16f, 0.17f, 0.18f));
 
-            if (wordIdx == 2 || wordIdx == 7) // BAKERY & HARDWARE — stacked slatted delivery crates, hand-truck dolly & burlap flour/supply sacks!
-            {
-                EmitSlattedCrate(cx, walkY, cz, outNear, -doorSide, 0.66f, 0.48f, 0.52f, wRight, wOut, buf);
-                EmitSlattedCrate(cx, walkY + 0.48f, cz, outNear - 0.04f, -doorSide + 0.06f, 0.52f, 0.38f, 0.44f, wRight, wOut, buf);
-                EmitDeliveryHandTruck(cx, walkY, cz, outMid, -doorSide - 0.54f, wRight, wOut, buf);
-                // Plump stacked tan/cream canvas flour & supply sacks leaning beside the opposite side of entrance
-                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.52f, 0.30f, 0.36f, 0.15f, outNear, doorSide), new Color(0.74f, 0.67f, 0.52f));
-                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.46f, 0.26f, 0.32f, 0.41f, outNear - 0.03f, doorSide + 0.04f), new Color(0.68f, 0.61f, 0.46f));
-                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.40f, 0.44f, 0.30f, 0.22f, outNear + 0.06f, doorSide + 0.48f), new Color(0.70f, 0.63f, 0.48f));
-            }
-            else if (wordIdx == 5 || wordIdx == 1) // CHEMIST & CLINIC — displaced angled pharmacy display stand, spilled med cartons & upright trash bin!
-            {
-                EmitDisplacedPharmacyStand(cx, walkY, cz, outMid, -doorSide - 0.10f, 0.36f, wRight, wOut, arch.AwningA, buf);
-                // Spilled white-and-teal medical supply cartons beside the displaced stand
-                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.48f, 0.34f, 0.40f, 0.17f, outNear, -doorSide + 0.58f), new Color(0.84f, 0.86f, 0.88f));
-                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.49f, 0.08f, 0.41f, 0.24f, outNear, -doorSide + 0.58f), new Color(0.18f, 0.46f, 0.72f));
-                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.38f, 0.24f, 0.32f, 0.12f, outMid + 0.12f, -doorSide + 0.46f), new Color(0.74f, 0.76f, 0.78f));
-                // Upright dark commercial trash bin flanking the opposite side of entrance
-                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.48f, 0.82f, 0.48f, 0.41f, outMid, doorSide), new Color(0.20f, 0.22f, 0.25f));
-                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.52f, 0.10f, 0.52f, 0.86f, outMid, doorSide), new Color(0.32f, 0.34f, 0.37f));
-            }
+            if (wordIdx == 7 || wordIdx == 4)
+                EmitHardwareEntranceProps(cx, walkY, cz, doorSide, outInner, outOuter, wRight, wOut, buf);
+            else if (wordIdx == 2)
+                EmitBakeryEntranceProps(cx, walkY, cz, doorSide, outInner, outOuter, wRight, wOut, buf);
+            else if (wordIdx == 5 || wordIdx == 1)
+                EmitPharmacyEntranceProps(cx, walkY, cz, doorSide, outInner, outOuter, wRight, wOut, buf);
         }
 
-        private static void EmitDeliveryHandTruck(float cx, float y, float cz, float outM, float lat, Vector3 r, Vector3 o, ShopfrontBuffers buf)
+        // HARDWARE / TOOLS: 0.95x0.85x0.85m pine pallet/crates + bright red-steel hand-truck dolly + leaning conduit pipes & sawhorse.
+        private static void EmitHardwareEntranceProps(
+            float cx, float y, float cz, float doorSide, float outInner, float outOuter, Vector3 r, Vector3 o, ShopfrontBuffers buf)
         {
-            var redSteel = new Color(0.68f, 0.18f, 0.15f);
-            var wheel = new Color(0.11f, 0.12f, 0.13f);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.42f, 0.04f, 0.32f, 0.04f, outM + 0.12f, lat), new Color(0.24f, 0.26f, 0.28f));
+            var palletWood = new Color(0.56f, 0.44f, 0.27f);
+            for (int k = -1; k <= 1; k++)
+                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.98f, 0.08f, 0.14f, 0.04f, outOuter + k * 0.34f, -doorSide), palletWood.Darkened(0.12f));
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 1.00f, 0.04f, 0.88f, 0.10f, outOuter, -doorSide), palletWood);
+            EmitSlattedCrate(cx, y + 0.12f, cz, outOuter, -doorSide, 0.95f, 0.46f, 0.85f, r, o, buf);
+            EmitSlattedCrate(cx, y + 0.58f, cz, outOuter - 0.05f, -doorSide + 0.08f, 0.66f, 0.36f, 0.62f, r, o, buf);
+            EmitDeliveryHandTruck(cx, y, cz, outOuter + 0.06f, -doorSide - 0.80f, r, o, buf);
+
+            // Opposite flank: pale-pine carpenter's sawhorse + orange toolbox + leaning galvanized conduit pipes
+            var pine = new Color(0.74f, 0.61f, 0.41f);
+            var steel = new Color(0.73f, 0.76f, 0.80f);
+            float shLat = doorSide + 0.14f;
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 1.08f, 0.10f, 0.12f, 0.78f, outOuter, shLat), pine);
             for (int sx = -1; sx <= 1; sx += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                    AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.07f, 0.80f, 0.07f, 0.39f, outOuter + sz * 0.20f, shLat + sx * 0.44f), pine.Darkened(0.10f));
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.48f, 0.22f, 0.24f, 0.94f, outOuter, shLat - 0.16f), new Color(0.84f, 0.34f, 0.10f));
+
+            // 4 leaning galvanized steel conduit pipes resting against the sawhorse
+            var leanUp = (Vector3.Up * 0.88f - o * 0.47f).Normalized();
+            var leanOut = (o * 0.88f + Vector3.Up * 0.47f).Normalized();
+            for (int p = 0; p < 4; p++)
             {
-                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.04f, 1.16f, 0.04f, 0.62f, outM - 0.04f, lat + sx * 0.18f), redSteel);
-                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.08f, 0.22f, 0.22f, 0.11f, outM - 0.12f, lat + sx * 0.22f), wheel);
+                float latP = shLat + 0.58f + p * 0.085f;
+                var origin = new Vector3(cx + o.X * outInner + r.X * latP, y + 0.68f, cz + o.Z * outInner + r.Z * latP);
+                AddPropBox(buf, new Transform3D(new Basis(r * 0.055f, leanUp * 1.48f, leanOut * 0.055f), origin), steel);
             }
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.40f, 0.05f, 0.05f, 1.18f, outM - 0.06f, lat), redSteel);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.38f, 0.05f, 0.04f, 0.54f, outM - 0.03f, lat), redSteel);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.36f, 0.42f, 0.28f, 0.27f, outM + 0.12f, lat), new Color(0.64f, 0.50f, 0.32f));
         }
 
-        private static void EmitDisplacedPharmacyStand(
-            float cx, float y, float cz, float outM, float lat, float yawRad, Vector3 r, Vector3 o, Color accentCol, ShopfrontBuffers buf)
+        // BAKERY: 0.85m cream/tan bread tray stack + bold cream-framed angled chalkboard A-frame + 2 bistro chairs (1 tipped!).
+        private static void EmitBakeryEntranceProps(
+            float cx, float y, float cz, float doorSide, float outInner, float outOuter, Vector3 r, Vector3 o, ShopfrontBuffers buf)
+        {
+            var trayCream = new Color(0.88f, 0.82f, 0.68f);
+            var trayTan = new Color(0.76f, 0.67f, 0.50f);
+            var trayGap = new Color(0.32f, 0.24f, 0.16f);
+            for (int t = 0; t < 4; t++)
+            {
+                float ty = t * 0.21f;
+                float latJ = -doorSide + (t == 3 ? 0.05f : 0f);
+                AddPropBox(buf, WallBox(cx, y + ty, cz, r, o, 0.72f, 0.15f, 0.54f, 0.09f, outOuter, latJ), trayGap);
+                AddPropBox(buf, WallBox(cx, y + ty, cz, r, o, 0.78f, 0.06f, 0.60f, 0.03f, outOuter, latJ), (t & 1) == 0 ? trayCream : trayTan);
+                AddPropBox(buf, WallBox(cx, y + ty, cz, r, o, 0.78f, 0.06f, 0.60f, 0.17f, outOuter, latJ), (t & 1) == 0 ? trayTan : trayCream);
+            }
+            AddPropBox(buf, WallBox(cx, y + 0.84f, cz, r, o, 0.56f, 0.08f, 0.42f, 0.04f, outOuter, -doorSide + 0.05f), new Color(0.76f, 0.50f, 0.22f));
+
+            // Bold cream-framed angled sidewalk A-frame chalkboard menu sign
+            EmitBakeryChalkboardSign(cx, y, cz, outOuter, doorSide - 0.12f, -0.36f, r, o, buf);
+
+            // Two dark-framed bistro chairs: one upright beside chalkboard, one tipped over on its side!
+            var iron = new Color(0.18f, 0.19f, 0.22f);
+            var oak = new Color(0.66f, 0.46f, 0.26f);
+            EmitCafeChair(cx, y, cz, r, o, outInner, doorSide + 0.76f, iron, oak, buf);
+            EmitTippedBistroChair(cx, y, cz, outInner + 0.16f, -doorSide - 0.84f, 0.48f, r, o, iron, oak, buf);
+        }
+
+        private static void EmitBakeryChalkboardSign(
+            float cx, float y, float cz, float outM, float lat, float yawRad, Vector3 r, Vector3 o, ShopfrontBuffers buf)
         {
             float c = MathF.Cos(yawRad), s = MathF.Sin(yawRad);
             var rRot = r * c + o * s;
             var oRot = -r * s + o * c;
             float ax = cx + o.X * outM + r.X * lat, az = cz + o.Z * outM + r.Z * lat;
-            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.68f, 1.06f, 0.14f, 0.54f, 0f, 0f), new Color(0.20f, 0.24f, 0.30f));
-            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.58f, 0.88f, 0.17f, 0.56f, 0f, 0f), new Color(0.88f, 0.90f, 0.92f));
-            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.58f, 0.18f, 0.18f, 0.88f, 0f, 0f), accentCol);
-            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.28f, 0.09f, 0.19f, 0.54f, 0f, 0f), new Color(0.78f, 0.14f, 0.14f));
-            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.09f, 0.28f, 0.19f, 0.54f, 0f, 0f), new Color(0.78f, 0.14f, 0.14f));
+            var cream = new Color(0.90f, 0.86f, 0.76f);
+            var slate = new Color(0.14f, 0.15f, 0.18f);
+            var chalk = new Color(0.92f, 0.90f, 0.84f);
+            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.76f, 1.12f, 0.16f, 0.56f, 0f, 0f), cream);
+            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.62f, 0.88f, 0.19f, 0.58f, 0f, 0f), slate);
+            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.50f, 0.11f, 0.21f, 0.88f, 0f, 0f), new Color(0.84f, 0.58f, 0.18f));
+            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.44f, 0.055f, 0.21f, 0.68f, 0f, 0f), chalk);
+            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.36f, 0.05f, 0.21f, 0.54f, 0f, -0.04f), chalk);
+            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.40f, 0.05f, 0.21f, 0.40f, 0f, 0.02f), chalk);
         }
 
-        // Boulevard 20m painted markings: double-yellow center refuge median + dashed white lane dividers (zero plank wear quads!).
+        private static void EmitTippedBistroChair(
+            float cx, float y, float cz, float outM, float lat, float yawRad, Vector3 r, Vector3 o, Color frame, Color seat, ShopfrontBuffers buf)
+        {
+            float c = MathF.Cos(yawRad), s = MathF.Sin(yawRad);
+            var rRot = r * c + o * s;
+            var oRot = -r * s + o * c;
+            // Rotated ~85 deg onto its side on the wet concrete: chair's old +Y lies along rRot!
+            var sideUp = oRot;
+            var sideRight = Vector3.Up;
+            var sideOut = rRot;
+            float ax = cx + o.X * outM + r.X * lat, az = cz + o.Z * outM + r.Z * lat;
+            AddPropBox(buf, new Transform3D(new Basis(sideRight * 0.44f, sideUp * 0.44f, sideOut * 0.07f), new Vector3(ax, y + 0.22f, az)), seat);
+            AddPropBox(buf, new Transform3D(new Basis(sideRight * 0.38f, sideUp * 0.38f, sideOut * 0.42f), new Vector3(ax - rRot.X * 0.22f, y + 0.20f, az - rRot.Z * 0.22f)), frame);
+            AddPropBox(buf, new Transform3D(new Basis(sideRight * 0.44f, sideUp * 0.07f, sideOut * 0.46f), new Vector3(ax + rRot.X * 0.24f, y + 0.24f, az + rRot.Z * 0.24f)), frame);
+        }
+
+        // CHEMIST / CLINIC: 1.15m displaced/overturned white-and-teal A-frame sign with bold red cross + spilled med boxes.
+        private static void EmitPharmacyEntranceProps(
+            float cx, float y, float cz, float doorSide, float outInner, float outOuter, Vector3 r, Vector3 o, ShopfrontBuffers buf)
+        {
+            EmitOverturnedPharmacySign(cx, y, cz, outOuter, -doorSide - 0.08f, 0.42f, r, o, buf);
+
+            var boxWhite = new Color(0.90f, 0.92f, 0.94f);
+            var boxTeal = new Color(0.14f, 0.58f, 0.64f);
+            var redCross = new Color(0.86f, 0.12f, 0.12f);
+            // Spilled white-and-teal medical supply boxes on both flanks (clear of entrance!)
+            EmitMedSupplyBox(cx, y, cz, outInner, -doorSide + 0.72f, 0.56f, 0.38f, 0.46f, r, o, boxWhite, boxTeal, redCross, buf);
+            EmitMedSupplyBox(cx, y + 0.38f, cz, outInner - 0.04f, -doorSide + 0.76f, 0.40f, 0.26f, 0.34f, r, o, boxWhite, boxTeal, redCross, buf);
+            EmitMedSupplyBox(cx, y, cz, outOuter + 0.04f, doorSide - 0.08f, 0.52f, 0.34f, 0.44f, r, o, boxWhite, boxTeal, redCross, buf);
+            EmitMedSupplyBox(cx, y, cz, outInner - 0.06f, doorSide + 0.58f, 0.42f, 0.28f, 0.36f, r, o, boxWhite, boxTeal, redCross, buf);
+
+            // Dark upright commercial waste bin flanking outer side
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.50f, 0.86f, 0.50f, 0.43f, outOuter, doorSide + 0.68f), new Color(0.20f, 0.22f, 0.25f));
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.54f, 0.10f, 0.54f, 0.90f, outOuter, doorSide + 0.68f), new Color(0.32f, 0.34f, 0.37f));
+        }
+
+        private static void EmitMedSupplyBox(
+            float cx, float y, float cz, float outM, float lat, float w, float h, float d, Vector3 r, Vector3 o,
+            Color white, Color teal, Color red, ShopfrontBuffers buf)
+        {
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, w, h, d, h * 0.5f, outM, lat), white);
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, w + 0.015f, h * 0.24f, d + 0.015f, h * 0.70f, outM, lat), teal);
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, w * 0.36f, 0.04f, d * 0.14f, h + 0.015f, outM, lat), red);
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, w * 0.14f, 0.04f, d * 0.36f, h + 0.015f, outM, lat), red);
+        }
+
+        private static void EmitOverturnedPharmacySign(
+            float cx, float y, float cz, float outM, float lat, float yawRad, Vector3 r, Vector3 o, ShopfrontBuffers buf)
+        {
+            float c = MathF.Cos(yawRad), s = MathF.Sin(yawRad);
+            var rRot = r * c + o * s;
+            var oRot = -r * s + o * c;
+            // Displaced & knocked askew (~48 deg tilt) so bright white/teal face + bold red cross catch elevated camera light!
+            var tiltUp = (Vector3.Up * 0.67f + oRot * 0.74f).Normalized();
+            var tiltOut = (oRot * 0.67f - Vector3.Up * 0.74f).Normalized();
+            float ax = cx + o.X * outM + r.X * lat, az = cz + o.Z * outM + r.Z * lat;
+            var boardCenter = new Vector3(ax, y + 0.42f, az);
+            AddPropBox(buf, new Transform3D(new Basis(rRot * 0.82f, tiltUp * 1.15f, tiltOut * 0.12f), boardCenter), new Color(0.18f, 0.24f, 0.28f));
+            AddPropBox(buf, new Transform3D(new Basis(rRot * 0.74f, tiltUp * 1.02f, tiltOut * 0.15f), boardCenter), new Color(0.93f, 0.95f, 0.97f));
+            AddPropBox(buf, new Transform3D(new Basis(rRot * 0.74f, tiltUp * 0.22f, tiltOut * 0.17f), boardCenter + tiltUp * 0.38f), new Color(0.14f, 0.58f, 0.64f));
+            AddPropBox(buf, new Transform3D(new Basis(rRot * 0.44f, tiltUp * 0.14f, tiltOut * 0.18f), boardCenter - tiltUp * 0.04f), new Color(0.86f, 0.12f, 0.12f));
+            AddPropBox(buf, new Transform3D(new Basis(rRot * 0.14f, tiltUp * 0.44f, tiltOut * 0.18f), boardCenter - tiltUp * 0.04f), new Color(0.86f, 0.12f, 0.12f));
+        }
+
+        private static void EmitDeliveryHandTruck(float cx, float y, float cz, float outM, float lat, Vector3 r, Vector3 o, ShopfrontBuffers buf)
+        {
+            var redSteel = new Color(0.80f, 0.18f, 0.14f);
+            var wheel = new Color(0.11f, 0.12f, 0.13f);
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.50f, 0.05f, 0.38f, 0.045f, outM + 0.14f, lat), new Color(0.24f, 0.26f, 0.28f));
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.05f, 1.24f, 0.05f, 0.64f, outM - 0.05f, lat + sx * 0.21f), redSteel);
+                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.10f, 0.26f, 0.26f, 0.13f, outM - 0.14f, lat + sx * 0.25f), wheel);
+            }
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.48f, 0.06f, 0.06f, 1.25f, outM - 0.07f, lat), redSteel);
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.44f, 0.06f, 0.05f, 0.60f, outM - 0.04f, lat), redSteel);
+            // Strapped supply box resting on dolly toe plate
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.44f, 0.52f, 0.36f, 0.33f, outM + 0.14f, lat), new Color(0.70f, 0.56f, 0.36f));
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.46f, 0.06f, 0.39f, 0.34f, outM + 0.14f, lat), new Color(0.16f, 0.18f, 0.20f));
+        }
+
+        // Boulevard 20m painted markings: double-yellow center refuge median + dashed white lane dividers.
         private void EmitBoulevardMedianAndLaneLines(
             float cx, float cz, float deckY, float rx, float rz, Vector3 rightVec, Vector3 upVec, Vector3 fwdVec,
             float len3D, float travelHalf, int k, List<Transform3D> fogXf, List<Color> fogCol)
@@ -342,7 +296,9 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // Continuous weathered warm-grey concrete urban sidewalk behind curbstone (so white crosswalks pop brighter than every sidewalk!).
+        // R29-C4 (02 #4): Continuous concrete urban sidewalk + weathered light-grey architectural concrete retaining wall,
+        // projecting pale beveled concrete coping cap (+0.06m overhang, 0.10m tall), and galvanized-steel pedestrian
+        // guardrail (0.98m top rail + 0.50m mid rail + posts every 2.0m) whenever drop > 0.35m!
         private void EmitUrbanSidewalkApron(
             float cx, float cz, float rx, float rz, int side, float hw, float curbTop, int k,
             Vector3 rightVec, Vector3 upVec, Vector3 fwdVec, float len3D, List<Transform3D> curbXf, List<Color> curbCol)
@@ -353,10 +309,63 @@ namespace Zombera.GodotSpike
             float apronOff = hw + (wideOk ? 1.50f : 0.88f);
             float ax = cx + rx * (side * apronOff), az = cz + rz * (side * apronOff);
             if (InDriveway(ax, az) || (_fields != null && _fields.InsideBuilding(ax, az, 0.15f))) return;
+
             float ag = _ground.Sample(ax, az);
-            float top = Mathf.Max(curbTop - 0.015f, ag + 0.385f), bot = ag - 0.18f;
-            curbXf.Add(RoadStrip(ax, (top + bot) * 0.5f, az, rightVec, upVec, fwdVec, apronW, top - bot, len3D + 0.06f));
+            float top = Mathf.Max(curbTop - 0.015f, ag + 0.385f);
+            float outerOff = apronOff + apronW * 0.5f;
+            float ox = cx + rx * (side * outerOff), oz = cz + rz * (side * outerOff);
+            float ox2 = cx + rx * (side * (outerOff + 0.45f)), oz2 = cz + rz * (side * (outerOff + 0.45f));
+            float outerG = Mathf.Min(_ground.Sample(ox, oz), _ground.Sample(ox2, oz2));
+            float drop = top - outerG;
+            float bot = Mathf.Min(ag, outerG) - 0.35f;
+
+            // Top concrete paving slab (0.20m thick)
+            float slabBot = Mathf.Max(bot, top - 0.20f);
+            curbXf.Add(RoadStrip(ax, (top + slabBot) * 0.5f, az, rightVec, upVec, fwdVec, apronW, top - slabBot, len3D + 0.06f));
             curbCol.Add(((k + (side > 0 ? 1 : 0)) & 1) == 0 ? new Color(0.50f, 0.49f, 0.46f) : new Color(0.46f, 0.45f, 0.43f));
+
+            // Weathered light-grey architectural concrete retaining wall beneath paving down into ground (zero pitch-black drop!)
+            float wallTop = top - 0.14f;
+            if (wallTop > bot + 0.04f)
+            {
+                curbXf.Add(RoadStrip(ax, (wallTop + bot) * 0.5f, az, rightVec, upVec, fwdVec, apronW, wallTop - bot, len3D + 0.06f));
+                curbCol.Add(new Color(0.56f, 0.55f, 0.52f));
+            }
+
+            // Projecting pale beveled concrete coping cap along outer pedestrian edge (+0.06m overhang, 0.10m tall)
+            bool edgeFree = !InDriveway(ox, oz) && (_fields == null || !_fields.InsideBuilding(ox, oz, 0.06f));
+            if (!edgeFree) return;
+
+            float capOff = outerOff - 0.06f; // width 0.24m -> outer face overhangs +0.06m beyond outerOff
+            float capX = cx + rx * (side * capOff), capZ = cz + rz * (side * capOff);
+            var copingCol = new Color(0.66f, 0.65f, 0.62f);
+            curbXf.Add(RoadStrip(capX, top - 0.03f, capZ, rightVec, upVec, fwdVec, 0.24f, 0.10f, len3D + 0.06f));
+            curbCol.Add(copingCol);
+            curbXf.Add(RoadStrip(cx + rx * (side * (outerOff - 0.07f)), top - 0.10f, cz + rz * (side * (outerOff - 0.07f)), rightVec, upVec, fwdVec, 0.18f, 0.04f, len3D + 0.06f));
+            curbCol.Add(copingCol.Darkened(0.06f));
+
+            if (drop > 0.35f)
+                EmitSidewalkGuardrail(cx + rx * (side * (outerOff - 0.08f)), top, cz + rz * (side * (outerOff - 0.08f)), rightVec, upVec, fwdVec, len3D, curbXf, curbCol);
+        }
+
+        private static void EmitSidewalkGuardrail(
+            float rx0, float topY, float rz0, Vector3 rightVec, Vector3 upVec, Vector3 fwdVec,
+            float len3D, List<Transform3D> xf, List<Color> col)
+        {
+            var steelDark = new Color(0.24f, 0.26f, 0.29f);
+            var steelCap = new Color(0.32f, 0.35f, 0.38f);
+            xf.Add(RoadStrip(rx0, topY + 0.98f, rz0, rightVec, upVec, fwdVec, 0.06f, 0.055f, len3D + 0.06f));
+            col.Add(steelCap);
+            xf.Add(RoadStrip(rx0, topY + 0.50f, rz0, rightVec, upVec, fwdVec, 0.045f, 0.045f, len3D + 0.06f));
+            col.Add(steelDark);
+            int posts = Math.Max(1, (int)MathF.Round(len3D / 2.0f));
+            for (int p = 0; p < posts; p++)
+            {
+                float along = posts == 1 ? 0f : -len3D * 0.5f + ((p + 0.5f) / posts) * len3D;
+                float px = rx0 + fwdVec.X * along, py = topY + fwdVec.Y * along, pz = rz0 + fwdVec.Z * along;
+                xf.Add(RoadStrip(px, py + 0.51f, pz, rightVec, upVec, fwdVec, 0.055f, 1.02f, 0.055f));
+                col.Add(steelDark);
+            }
         }
 
         // Periodic urban curbside street furniture (red fire hydrant, blue mailbox, green street bin) behind the raised curb.
