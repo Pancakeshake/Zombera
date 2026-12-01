@@ -26,55 +26,29 @@ namespace Zombera.GodotSpike
         private MultiMeshInstance3D _monopitchPool;
         private StandardMaterial3D _skylightMat;
 
+        private static StandardMaterial3D VertexColorMat(float rough, float metal) => new()
+        {
+            VertexColorUseAsAlbedo = true, AlbedoColor = Colors.White, Roughness = rough, Metallic = metal,
+        };
+
         private void InitRoofDetails()
         {
-            var masonryMat = new StandardMaterial3D
-            {
-                VertexColorUseAsAlbedo = true,
-                AlbedoColor = Colors.White,
-                Roughness = 0.86f,
-                Metallic = 0.05f,
-            };
-            var metalMat = new StandardMaterial3D
-            {
-                VertexColorUseAsAlbedo = true,
-                AlbedoColor = Colors.White,
-                Roughness = 0.44f,
-                Metallic = 0.40f,
-            };
-            var roofCladMat = new StandardMaterial3D
-            {
-                VertexColorUseAsAlbedo = true,
-                AlbedoColor = Colors.White,
-                Roughness = 0.54f,
-                Metallic = 0.26f,
-            };
-            _skylightMat = new StandardMaterial3D
-            {
-                VertexColorUseAsAlbedo = true,
-                AlbedoColor = Colors.White,
-                Roughness = 0.16f,
-                Metallic = 0.25f,
-                EmissionEnabled = true,
-                Emission = new Color(1.0f, 0.78f, 0.46f),
-                EmissionEnergyMultiplier = 0.02f,
-            };
+            _skylightMat = VertexColorMat(0.16f, 0.25f);
+            _skylightMat.EmissionEnabled = true;
+            _skylightMat.Emission = new Color(1.0f, 0.78f, 0.46f);
+            _skylightMat.EmissionEnergyMultiplier = 0.02f;
 
-            _penthousePool = NewRoofDetailPool("RoofPenthouses", new BoxMesh { Size = Vector3.One }, masonryMat);
-            _hvacPool = NewRoofDetailPool("RoofHvac", new BoxMesh { Size = Vector3.One }, metalMat);
+            _penthousePool = NewRoofDetailPool("RoofPenthouses", new BoxMesh { Size = Vector3.One }, VertexColorMat(0.86f, 0.05f));
+            _hvacPool = NewRoofDetailPool("RoofHvac", new BoxMesh { Size = Vector3.One }, VertexColorMat(0.44f, 0.40f));
             _skylightPool = NewRoofDetailPool("RoofSkylights", new BoxMesh { Size = Vector3.One }, _skylightMat);
+            var roofCladMat = VertexColorMat(0.54f, 0.26f);
             _pitchedRoofPool = NewRoofDetailPool("RoofPitchedCrowns", new PrismMesh { LeftToRight = 0.5f, Size = Vector3.One }, roofCladMat);
             _monopitchPool = NewRoofDetailPool("RoofMonopitchCrowns", new PrismMesh { LeftToRight = 0.15f, Size = Vector3.One }, roofCladMat);
         }
 
         private MultiMeshInstance3D NewRoofDetailPool(string name, Mesh mesh, Material mat)
         {
-            var mm = new MultiMesh
-            {
-                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
-                UseColors = true,
-                Mesh = mesh,
-            };
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh };
             var node = new MultiMeshInstance3D { Name = name, Multimesh = mm, MaterialOverride = mat };
             _root.AddChild(node);
             return node;
@@ -82,8 +56,7 @@ namespace Zombera.GodotSpike
 
         private void SetRoofDetailsNight(float night)
         {
-            if (_skylightMat != null)
-                _skylightMat.EmissionEnergyMultiplier = Mathf.Lerp(0.02f, 1.25f, Math.Clamp(night, 0f, 1f));
+            if (_skylightMat != null) _skylightMat.EmissionEnergyMultiplier = Mathf.Lerp(0.02f, 1.25f, Math.Clamp(night, 0f, 1f));
         }
 
         private void WriteRoofDetails()
@@ -115,7 +88,7 @@ namespace Zombera.GodotSpike
             ref readonly var a = ref _assign[i];
             if (b.District == 0 || a.Kit < 0) return;
             if (b.UseId is 4 or 8 or 19 or 20) return;
-            if (b.W < 6.0f || b.D < 6.0f || b.H < 3.6f || b.H > 32f) return;
+            if (b.W < 4.5f || b.D < 4.5f || b.H < 3.6f || b.H > 32f) return;
 
             var e = _lib.Entries[a.Kit];
             if (BuildingKitMatcher.IsGabledKitName(e.Name) ||
@@ -134,8 +107,6 @@ namespace Zombera.GodotSpike
             var origin = new Vector3(b.Cx + a.OffsetX, roofY, b.Cz + a.OffsetZ);
             var sideSign = ((i & 1) == 0) ? 1f : -1f;
 
-            // Full-span 0.84 inset on rectangular commercial kits breaks up dark flat roof wells from 320 m overview;
-            // deep L-cutout kits stay safely inset (0.48 on deepest clinic/hardware-store, 0.56 on others) to prevent overhang.
             var isClinicCutout = e.Name.Equals("clinic", StringComparison.OrdinalIgnoreCase)
                                  || e.Name.Equals("hardware-store", StringComparison.OrdinalIgnoreCase);
             var isDeepCutout = isClinicCutout
@@ -143,16 +114,95 @@ namespace Zombera.GodotSpike
                                || e.Name.Equals("post-office", StringComparison.OrdinalIgnoreCase)
                                || e.Name.Equals("pharmacy", StringComparison.OrdinalIgnoreCase)
                                || e.Name.Equals("bottle-shop", StringComparison.OrdinalIgnoreCase);
-            var inset = isClinicCutout ? 0.48f : isDeepCutout ? 0.56f : 0.84f;
-            var safeW = effW * inset;
-            var safeD = effD * inset;
             var masonryTone = PickMasonryTone(i);
             var metalTone = PickMetalTone(i);
             var cladTone = PickRoofCladTone(i);
 
+            // Deep L-cutout clinic/hardware kits get a compact grounded rear skylight pavilion (>= 2 m clear inside all parapets).
+            if (isClinicCutout)
+            {
+                EmitClinicCutoutMonitor(origin, rot, effW, effD, sideSign, masonryTone, metalTone);
+                return;
+            }
+
             var slot = ((a.RoofVariant % BuildingKitMatcher.CommercialRoofVariants) + BuildingKitMatcher.CommercialRoofVariants)
                        % BuildingKitMatcher.CommercialRoofVariants;
-            EmitRoofArchetype(slot, b.UseId == 0 && !isDeepCutout, isDeepCutout, origin, rot, effW, effD, safeW, safeD, wallH, sideSign, masonryTone, metalTone, cladTone);
+            // Narrow Main Avenue stores (10.3x18.6, 7.7x14.0, 5.7x10.2) get full-well 92% 3D roofs capping dark inset flat wells!
+            if (b.UseId != 0 && !isDeepCutout && MathF.Min(effW, effD) <= 14.0f)
+            {
+                EmitHighStreetAvenueRoof(slot, origin, rot, effW, effD, sideSign, masonryTone, metalTone, cladTone);
+                return;
+            }
+
+            var inset = isDeepCutout ? 0.60f : 0.84f;
+            EmitRoofArchetype(slot, b.UseId == 0 && !isDeepCutout, isDeepCutout, origin, rot, effW, effD, effW * inset, effD * inset, wallH, sideSign, masonryTone, metalTone, cladTone);
+        }
+
+        // Compact grounded skylight monitor resting squarely on solid masonry curb walls well inside CLINIC's 4 parapets.
+        private void EmitClinicCutoutMonitor(
+            Vector3 origin, Basis rot, float effW, float effD, float sideSign, Color masonryTone, Color metalTone)
+        {
+            var pw = MathF.Min(effW * 0.34f, 6.8f);
+            var pd = MathF.Min(effD * 0.32f, 5.6f);
+            var baseH = 1.15f;
+            var capH = 0.92f;
+            var silver = new Color(0.75f, 0.77f, 0.80f);
+            var dark = new Color(0.22f, 0.24f, 0.27f);
+            // Solid masonry supporting curb + flush-fitted low pitched monitor (ZERO overhanging eaves!).
+            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, baseH * 0.5f, 0f), new Vector3(pw, baseH, pd), masonryTone);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, baseH + 0.05f, 0f), new Vector3(pw + 0.08f, 0.10f, pd + 0.08f), silver);
+            AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(0f, baseH + 0.10f + capH * 0.5f, 0f), new Vector3(pw, capH, pd), new Color(0.34f, 0.38f, 0.43f));
+            AddLocalBox(_skylightBoxes, origin, rot, new Vector3(0f, baseH * 0.65f, pd * 0.50f + 0.02f), new Vector3(pw * 0.66f, 0.34f, 0.06f), new Color(0.26f, 0.34f, 0.42f));
+            // Pair of low compact HVAC condensers tucked squarely beside the monitor inside the solid roof well.
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * (pw * 0.5f + 1.15f), 0.34f, -0.55f), new Vector3(1.15f, 0.68f, 1.05f), metalTone);
+            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * (pw * 0.5f + 1.15f), 0.71f, -0.55f), new Vector3(0.74f, 0.08f, 0.68f), dark);
+        }
+
+        // Full-well (92%) 3D architectural rooflines capping Main Avenue stores so consecutive shops never repeat flat wells at 320 m.
+        private void EmitHighStreetAvenueRoof(
+            int slot, Vector3 origin, Basis rot, float effW, float effD, float sideSign,
+            Color masonryTone, Color metalTone, Color cladTone)
+        {
+            var fw = effW * 0.92f;
+            var fd = effD * 0.92f;
+            var silver = new Color(0.76f, 0.78f, 0.81f);
+            switch (slot)
+            {
+                case 0: // Full-footprint pitched heritage gable roof completely capping the inset well
+                {
+                    var rh = Math.Clamp(MathF.Min(fw, fd) * 0.32f, 2.75f, 3.85f);
+                    AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(0f, rh * 0.5f, 0f), new Vector3(fw, rh, fd), cladTone);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, rh + 0.04f, 0f), new Vector3(0.18f, 0.10f, fd + 0.06f), silver);
+                    break;
+                }
+                case 1: // Stepped upper setback penthouse with tall gable crown + bright framed solar terrace
+                    EmitSteppedSetbackAndSolar(origin, rot, fw * 0.96f, fd * 0.96f, sideSign, masonryTone, metalTone, cladTone);
+                    break;
+                case 2: // Full-span steep monopitch / skillion roof completely capping the dark roof well
+                {
+                    var mh = Math.Clamp(MathF.Min(fw, fd) * 0.30f, 2.55f, 3.55f);
+                    var pRot = sideSign > 0f ? rot : rot * new Basis(Vector3.Up, MathF.PI);
+                    AddLocalBox(_monopitchPrisms, origin, pRot, new Vector3(0f, mh * 0.5f, 0f), new Vector3(fw, mh, fd), cladTone);
+                    AddLocalBox(_hvacBoxes, origin, pRot, new Vector3(-fw * 0.35f, mh + 0.04f, 0f), new Vector3(0.18f, 0.10f, fd + 0.06f), silver);
+                    break;
+                }
+                case 3: // Full-span twin sawtooth clerestory sheds with smoked-glass daylight strips
+                    EmitSawtoothMonitors(origin, rot, fw * 0.95f, fd * 0.95f, sideSign, cladTone, metalTone);
+                    break;
+                case 4: // Raised mansard / hip-monitor crown (1.35 m masonry attic + 2.35 m pitched cap)
+                {
+                    var capH = Math.Clamp(MathF.Min(fw, fd) * 0.24f, 2.15f, 2.95f);
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.68f, 0f), new Vector3(fw * 0.96f, 1.36f, fd * 0.96f), masonryTone);
+                    AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(0f, 1.36f + capH * 0.5f, 0f), new Vector3(fw, capH, fd), cladTone);
+                    break;
+                }
+                default: // Stepped front false-front parapet pediment + twin louvered mechanicals + tall comms mast
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.85f, fd * 0.42f), new Vector3(fw * 0.96f, 1.70f, 0.72f), masonryTone * 1.06f);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 1.76f, fd * 0.42f), new Vector3(fw * 0.98f, 0.12f, 0.84f), silver);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.22f, 0.52f, -fd * 0.12f), new Vector3(1.85f, 1.04f, 1.55f), metalTone);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * fw * 0.24f, 1.75f, -fd * 0.22f), new Vector3(0.16f, 3.50f, 0.16f), silver);
+                    break;
+            }
         }
 
         private void EmitRoofArchetype(
@@ -407,34 +457,16 @@ namespace Zombera.GodotSpike
             AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * safeW * 0.30f, 0.36f, safeD * 0.28f), new Vector3(1.25f, 0.72f, 1.05f), metalTone);
         }
 
-        private static Color PickMasonryTone(int i) => (i % 4) switch
-        {
-            0 => new Color(0.56f, 0.36f, 0.28f), // heritage terracotta brick
-            1 => new Color(0.60f, 0.53f, 0.44f), // warm sandstone
-            2 => new Color(0.38f, 0.42f, 0.46f), // slate masonry
-            _ => new Color(0.45f, 0.48f, 0.42f), // weathered sage concrete
-        };
+        private static readonly Color[] MasonryTones = { new(0.56f, 0.36f, 0.28f), new(0.60f, 0.53f, 0.44f), new(0.38f, 0.42f, 0.46f), new(0.45f, 0.48f, 0.42f) };
+        private static readonly Color[] MetalTones = { new(0.54f, 0.57f, 0.61f), new(0.32f, 0.38f, 0.45f), new(0.44f, 0.46f, 0.48f) };
+        private static readonly Color[] RoofCladTones = { new(0.48f, 0.27f, 0.22f), new(0.32f, 0.40f, 0.48f), new(0.52f, 0.55f, 0.58f), new(0.28f, 0.39f, 0.32f) };
 
-        private static Color PickMetalTone(int i) => (i % 3) switch
-        {
-            0 => new Color(0.54f, 0.57f, 0.61f), // galvanized zinc
-            1 => new Color(0.32f, 0.38f, 0.45f), // blue-slate steel
-            _ => new Color(0.44f, 0.46f, 0.48f), // matte duct steel
-        };
+        private static Color PickMasonryTone(int i) => MasonryTones[i % MasonryTones.Length];
+        private static Color PickMetalTone(int i) => MetalTones[i % MetalTones.Length];
+        private static Color PickRoofCladTone(int i) => RoofCladTones[i % RoofCladTones.Length];
 
-        private static Color PickRoofCladTone(int i) => (i % 4) switch
-        {
-            0 => new Color(0.48f, 0.27f, 0.22f), // heritage red-oxide corrugated iron
-            1 => new Color(0.32f, 0.40f, 0.48f), // oxidized slate-blue metal
-            2 => new Color(0.52f, 0.55f, 0.58f), // weathered galvanized zinc
-            _ => new Color(0.28f, 0.39f, 0.32f), // deep heritage corrugated green
-        };
-
-        private static void AddLocalBox(List<RoofBox> dst, Vector3 origin, Basis rot, Vector3 localPos, Vector3 size, Color srgb)
-        {
-            var xform = new Transform3D(rot * Basis.FromScale(size), origin + rot * localPos);
-            dst.Add(new RoofBox(xform, srgb));
-        }
+        private static void AddLocalBox(List<RoofBox> dst, Vector3 origin, Basis rot, Vector3 localPos, Vector3 size, Color srgb) =>
+            dst.Add(new RoofBox(new Transform3D(rot * Basis.FromScale(size), origin + rot * localPos), srgb));
 
         private static void FlushRoofPool(MultiMesh mm, List<RoofBox> boxes)
         {
