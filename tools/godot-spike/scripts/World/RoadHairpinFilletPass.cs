@@ -9,7 +9,7 @@ using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
-    public static class RoadHairpinFilletPass
+    public static partial class RoadHairpinFilletPass
     {
         private const float AcuteDotThreshold = -0.45f;
         private const float EndpointMergeTolM = 2.5f;
@@ -35,12 +35,13 @@ namespace Zombera.GodotSpike
             if (scene?.Polylines == null || scene.Polylines.Count == 0) return 0;
             _maxCutM = 0f;
             var joinFix = FilletAcuteJoins(scene);
+            var stubFix = FilletShortBridgeHairpins(scene);
             var tipFix = 0;
             for (var i = 0; i < scene.Polylines.Count; i++)
                 tipFix += FilletAcuteInteriorVertices(scene.Polylines[i], scene.Terrain);
-            var total = joinFix + tipFix;
+            var total = joinFix + stubFix + tipFix;
             if (total > 0)
-                GD.Print($"[ROAD_HAIRPIN] Filleted {joinFix} joins + {tipFix} tips " +
+                GD.Print($"[ROAD_HAIRPIN] Filleted {joinFix} joins + {stubFix} stubs + {tipFix} tips " +
                          $"(maxCut {_maxCutM:F1} m) remainingAcute={CountAcuteBends(scene)}");
             return total;
         }
@@ -104,11 +105,9 @@ namespace Zombera.GodotSpike
                 var pts = roads[i]?.pointsXZ;
                 if (pts == null || pts.Count < 2) continue;
                 var p0 = new Vector2(pts[0].x, pts[0].y);
-                var p1 = new Vector2(pts[1].x, pts[1].y);
                 var pe = new Vector2(pts[^1].x, pts[^1].y);
-                var pp = new Vector2(pts[^2].x, pts[^2].y);
-                AddEp(i, false, p0, p1 - p0);
-                AddEp(i, true, pe, pp - pe);
+                AddEp(i, false, p0, MacroOutDir(roads[i], false));
+                AddEp(i, true, pe, MacroOutDir(roads[i], true));
             }
             return clusters;
         }
