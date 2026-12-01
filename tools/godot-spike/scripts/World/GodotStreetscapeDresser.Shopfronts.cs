@@ -41,12 +41,12 @@ namespace Zombera.GodotSpike
                 _shopUpperWinMat.EmissionEnergyMultiplier = trueNight ? 0.56f : 0.0f;
             }
             if (_shopUpperTrimMat != null)
-                _shopUpperTrimMat.EmissionEnergyMultiplier = trueNight ? 0.28f : 0.0f;
+                _shopUpperTrimMat.EmissionEnergyMultiplier = trueNight ? 0.30f : 0.0f;
             if (_shopWindowGlowMat != null)
             {
                 _shopWindowGlowMat.AlbedoColor = night ? new Color(0.92f, 0.80f, 0.62f, 1.0f) : Colors.White;
-                _shopWindowGlowMat.Roughness = night ? 0.12f : 0.08f;
-                _shopWindowGlowMat.Metallic = 0.35f;
+                _shopWindowGlowMat.Roughness = night ? 0.10f : 0.05f;
+                _shopWindowGlowMat.Metallic = 0.25f;
                 _shopWindowGlowMat.EmissionEnergyMultiplier = night ? 0.24f : 0.0f;
             }
         }
@@ -71,6 +71,7 @@ namespace Zombera.GodotSpike
             var doorLiteXf = new List<Transform3D>(128);
             var doorLiteCol = new List<Color>(128);
             var up = new UpperAndShowcaseBuffers();
+            var stock = new MarketStockBuffers();
             var heightTiers = ComputeCommercialHeightTiers(_scene.Buildings);
             var abandonedAnchors = new List<Vector2>(16);
             var cartAnchors = new List<Vector2>(8);
@@ -119,6 +120,7 @@ namespace Zombera.GodotSpike
 
                     bool isFront = i == door;
                     bool isSide = !isFront && w.wide >= bigWide - 0.5f && w.wide >= 10f;
+                    TryEmitGroundedUpperWindowRow(b, heightTiers[bIdx], cx, Mathf.Min(gy, centerGround), cz, w.wide, wRight, wOut, isFront, townX, townZ, buf, up);
                     if (!isFront && !isSide) continue;
 
                     int word = signSeq++ % tex.Length;
@@ -139,13 +141,12 @@ namespace Zombera.GodotSpike
 
                     float awnAttachY = Mathf.Min(2.74f, signY - signH * 0.5f - 0.16f);
                     EmitSlopedAwning(cx, gy, cz, wRight, wOut, signW + 0.24f, awnDepth, awnAttachY, in arch, buf);
-                    TryEmitGroundedUpperWindowRow(b, heightTiers[bIdx], cx, Mathf.Min(gy, centerGround), cz, w.wide, wRight, wOut, isFront, townX, townZ, buf, up);
                     if (!isFront) continue;
 
                     EmitBusinessEntrance(cx, gy, cz, wRight, wOut, word, in arch, buf);
                     EmitBrightEntranceOverlay(cx, gy, cz, wRight, wOut, in arch, buf, doorLiteXf, doorLiteCol);
                     EmitBusinessDisplayWindows(cx, gy, cz, w.wide, wRight, wOut, word, in arch, buf);
-                    EmitShowcaseWarmBackingAndProduce(cx, gy, cz, w.wide, wRight, wOut, word, in arch, buf, up);
+                    EmitShowcaseWarmBackingAndProduce(cx, gy, cz, w.wide, wRight, wOut, word, in arch, buf, up, stock);
                     float wallToRoadEdge = (rdx * nx + rdz * nz) - road.HalfWidth - w.half;
                     EmitLowSidewalkAndStairs(cx, gy, cz, w.wide, wallToRoadEdge, wRight, wOut, word, in arch, buf);
                     TryStageAbandonedCurbsideVignette(cx, cz, w.wide, wallToRoadEdge, road.HalfWidth, wRight, wOut, word, townX, townZ, abandonedAnchors, cartAnchors, buf);
@@ -153,8 +154,8 @@ namespace Zombera.GodotSpike
                 AddRoofDetails(buf.Roof, b);
             }
 
-            GD.Print($"[SHOPFRONTS] placedSigns={buf.Plaque.Count} windows={buf.Glass.Count} upperBays={up.UpperWin.Count} showcaseBack={up.ShowcaseBack.Count} roofs={buf.Roof.Count} abandonedVignettes={abandonedAnchors.Count}");
-            FlushShopfrontPools(buf, signQuads, tex, doorLiteXf, doorLiteCol, up);
+            GD.Print($"[SHOPFRONTS] placedSigns={buf.Plaque.Count} windows={buf.Glass.Count} upperBays={up.UpperWin.Count} produceSpheres={stock.Spheres.Count} bottles={stock.Cylinders.Count} roofs={buf.Roof.Count} abandonedVignettes={abandonedAnchors.Count}");
+            FlushShopfrontPools(buf, signQuads, tex, doorLiteXf, doorLiteCol, up, stock);
         }
 
         // R29-C4 (05 #9): Crisp pale cream/brushed-aluminum outer door frame + center mullion, warm amber backlit
@@ -217,7 +218,7 @@ namespace Zombera.GodotSpike
 
         private void FlushShopfrontPools(
             ShopfrontBuffers buf, List<Transform3D>[] signQuads, Texture2D[] tex,
-            List<Transform3D> doorLiteXf, List<Color> doorLiteCol, UpperAndShowcaseBuffers up)
+            List<Transform3D> doorLiteXf, List<Color> doorLiteCol, UpperAndShowcaseBuffers up, MarketStockBuffers stock)
         {
             if (buf.Plaque.Count == 0 && buf.Sidewalk.Count == 0) return;
             if (buf.Plaque.Count > 0) AddColoredPool("ShopSigns", buf.Plaque, buf.PlaqueCol, rough: 0.62f);
@@ -236,11 +237,12 @@ namespace Zombera.GodotSpike
                 _shopShowcaseBackMat = AddColoredPool("ShopShowcaseBacking", up.ShowcaseBack, up.ShowcaseBackCol, emissionE: 0.10f, emission: new Color(0.72f, 0.64f, 0.52f), rough: 0.78f, metal: 0.04f);
             if (up.UpperWin.Count > 0)
             {
-                _shopUpperWinMat = AddChunkedColoredPool("ShopUpperFloorWindows", up.UpperWin, up.UpperWinCol, emissionE: 0.0f, emission: new Color(0.94f, 0.70f, 0.36f), rough: 0.08f, metal: 0.35f, visibleM: 260f);
+                _shopUpperWinMat = AddColoredPool("ShopUpperFloorWindows", up.UpperWin, up.UpperWinCol, emissionE: 0.0f, emission: new Color(0.94f, 0.70f, 0.36f), rough: 0.08f, metal: 0.35f);
                 _shopUpperWinMat.AlbedoColor = new Color(0.14f, 0.20f, 0.28f);
             }
             if (up.UpperTrim.Count > 0)
-                _shopUpperTrimMat = AddChunkedColoredPool("ShopUpperTrim", up.UpperTrim, up.UpperTrimCol, emissionE: 0.0f, emission: new Color(0.38f, 0.31f, 0.22f), rough: 0.78f, metal: 0.08f, visibleM: 260f);
+                _shopUpperTrimMat = AddColoredPool("ShopUpperTrim", up.UpperTrim, up.UpperTrimCol, emissionE: 0.0f, emission: new Color(0.40f, 0.32f, 0.22f), rough: 0.78f, metal: 0.08f);
+            FlushMarketStockPools(stock);
             if (buf.Glass.Count > 0) _shopWindowGlowMat = AddColoredGlassPool("ShopWindowGlow", buf.Glass, buf.GlassCol);
             if (buf.Step.Count > 0) AddColoredPool("ShopStep", buf.Step, buf.StepCol, rough: 0.86f);
             if (buf.Sidewalk.Count > 0) AddBoxPool("ShopSidewalk", buf.Sidewalk, new Color(0.52f, 0.51f, 0.48f), 0.92f, 0f, null, 0f);
@@ -475,7 +477,7 @@ namespace Zombera.GodotSpike
                 AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
-                Roughness = 0.08f, Metallic = 0.35f, MetallicSpecular = 0.95f,
+                Roughness = 0.05f, Metallic = 0.25f, MetallicSpecular = 0.95f,
                 EmissionEnabled = true, Emission = new Color(1f, 0.78f, 0.46f), EmissionEnergyMultiplier = 0.0f
             };
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = new BoxMesh { Size = Vector3.One, Material = mat }, InstanceCount = xforms.Count };
