@@ -35,7 +35,9 @@ namespace Zombera.GodotSpike
                 return;
             }
 
-            if (vehicleAnchors.Count >= 14 || roadHalfW < 3.7f || wallToRoadEdge < 1.1f || wide < 6.0f) return;
+            if (vehicleAnchors.Count >= 22 || roadHalfW < 3.7f || wallToRoadEdge < 1.1f || wide < 6.0f) return;
+            // Keep CAFE/DELI directly behind 05-combat-action's central duel clean of extra parked vehicles
+            if ((wordIdx == 3 || wordIdx == 6) && dTownSq < 34f * 34f) return;
             float bayOut = wallToRoadEdge + (roadHalfW >= 7.5f ? 1.72f : 1.32f); // squarely inside 3.3m or 2.45m parking bay
             float bayX = cx + wOut.X * bayOut, bayZ = cz + wOut.Z * bayOut;
             if (HasAnchorWithin(vehicleAnchors, bayX, bayZ, 13.5f) || InDriveway(bayX, bayZ)) return;
@@ -242,64 +244,105 @@ namespace Zombera.GodotSpike
             AddPropBox(buf, WallBox(cx, y, cz, r, o, 1.52f, 0.12f, 1.04f, 0.42f, outM, lat), new Color(0.12f, 0.22f, 0.17f));
         }
 
-        // Boulevard 20m markings: double-yellow center median + dashed white lane dividers + tire-wear paths per lane.
-        private void EmitRoadLaneAndMedianMarkings(
-            float cx, float cz, float deckY, float rx, float rz, Vector3 rightVec, Vector3 upVec, Vector3 fwdVec,
-            float len3D, float travelHalf, bool isBoulevard, int k,
-            List<Transform3D> fogXf, List<Color> fogCol, List<Transform3D> trackXf, List<Color> trackCol)
+        // R28-A2 (07 #15): Shop-specific doorway delivery/evacuation props directly on the concrete pavement (out = 0.75..1.85m),
+        // keeping doors 100% passable while bringing interrupted commercial trade right onto BAKERY/HARDWARE/CHEMIST doorways!
+        private static void EmitEntranceDeliveryProps(
+            float cx, float walkY, float cz, float wide, float maxWalkOut,
+            Vector3 wRight, Vector3 wOut, int wordIdx, in ShopArchetype arch, ShopfrontBuffers buf)
         {
-            var colWear = new Color(0.10f, 0.105f, 0.12f, 0.38f);
-            if (isBoulevard)
+            if (wide < 5.4f || maxWalkOut < 1.85f) return;
+            float doorSide = MathF.Min(wide * 0.25f, arch.DoorWidth * 0.5f + 0.94f);
+            float outNear = MathF.Min(1.22f, maxWalkOut - 0.55f);
+            float outMid = MathF.Min(1.62f, maxWalkOut - 0.35f);
+
+            // Dark rubber commercial welcome mat right at base of storefront entrance
+            AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, MathF.Min(1.45f, arch.DoorWidth), 0.025f, 0.64f, 0.014f, MathF.Min(1.52f, maxWalkOut - 0.42f), 0f), new Color(0.16f, 0.17f, 0.18f));
+
+            if (wordIdx == 2 || wordIdx == 7) // BAKERY & HARDWARE — stacked slatted delivery crates, hand-truck dolly & burlap flour/supply sacks!
             {
-                var colYellow = new Color(0.88f, 0.66f, 0.14f);
-                var colMask = new Color(0.25f, 0.26f, 0.28f);
-                var colDash = new Color(0.86f, 0.86f, 0.82f);
-                float cy = Mathf.Max(_ground.Sample(cx, cz) + 0.20f, deckY);
-                fogXf.Add(RoadStrip(cx, cy + 0.018f, cz, rightVec, upVec, fwdVec, 0.90f, 0.018f, len3D + 0.06f));
-                fogCol.Add(colMask);
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    float yx = cx + rx * (side * 0.44f), yz = cz + rz * (side * 0.44f);
-                    fogXf.Add(RoadStrip(yx, cy + 0.026f, yz, rightVec, upVec, fwdVec, 0.13f, 0.022f, len3D + 0.06f));
-                    fogCol.Add(colYellow);
-                    float laneMid = (0.50f + travelHalf) * 0.5f;
-                    if ((k & 1) == 0)
-                    {
-                        float lx = cx + rx * (side * laneMid), lz = cz + rz * (side * laneMid);
-                        float ly = Mathf.Max(_ground.Sample(lx, lz) + 0.20f, deckY) + 0.024f;
-                        fogXf.Add(RoadStrip(lx, ly, lz, rightVec, upVec, fwdVec, 0.12f, 0.022f, MathF.Min(2.15f, len3D * 0.75f)));
-                        fogCol.Add(colDash);
-                    }
-                    float innerC = (0.50f + laneMid) * 0.5f, outerC = (laneMid + travelHalf) * 0.5f;
-                    float[] wheelOffs = { innerC - 0.62f, innerC + 0.62f, outerC - 0.62f, outerC + 0.62f };
-                    for (var w = 0; w < wheelOffs.Length; w++)
-                    {
-                        float wx = cx + rx * (side * wheelOffs[w]), wz = cz + rz * (side * wheelOffs[w]);
-                        float wy = Mathf.Max(_ground.Sample(wx, wz) + 0.20f, deckY) + 0.014f;
-                        trackXf.Add(RoadStrip(wx, wy, wz, rightVec, upVec, fwdVec, 0.62f, 0.018f, len3D + 0.04f));
-                        trackCol.Add(colWear);
-                    }
-                }
-                if ((k & 1) == 0)
-                {
-                    fogXf.Add(RoadStrip(cx, cy + 0.025f, cz, rightVec, upVec, fwdVec, 0.72f, 0.020f, 0.22f));
-                    fogCol.Add(colYellow);
-                }
+                EmitSlattedCrate(cx, walkY, cz, outNear, -doorSide, 0.66f, 0.48f, 0.52f, wRight, wOut, buf);
+                EmitSlattedCrate(cx, walkY + 0.48f, cz, outNear - 0.04f, -doorSide + 0.06f, 0.52f, 0.38f, 0.44f, wRight, wOut, buf);
+                EmitDeliveryHandTruck(cx, walkY, cz, outMid, -doorSide - 0.54f, wRight, wOut, buf);
+                // Plump stacked tan/cream canvas flour & supply sacks leaning beside the opposite side of entrance
+                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.52f, 0.30f, 0.36f, 0.15f, outNear, doorSide), new Color(0.74f, 0.67f, 0.52f));
+                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.46f, 0.26f, 0.32f, 0.41f, outNear - 0.03f, doorSide + 0.04f), new Color(0.68f, 0.61f, 0.46f));
+                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.40f, 0.44f, 0.30f, 0.22f, outNear + 0.06f, doorSide + 0.48f), new Color(0.70f, 0.63f, 0.48f));
             }
-            else if (travelHalf >= 2.0f)
+            else if (wordIdx == 5 || wordIdx == 1) // CHEMIST & CLINIC — displaced angled pharmacy display stand, spilled med cartons & upright trash bin!
             {
-                float[] laneOffs = { -travelHalf * 0.72f, -travelHalf * 0.34f, travelHalf * 0.34f, travelHalf * 0.72f };
-                for (var w = 0; w < laneOffs.Length; w++)
-                {
-                    float wx = cx + rx * laneOffs[w], wz = cz + rz * laneOffs[w];
-                    float wy = Mathf.Max(_ground.Sample(wx, wz) + 0.20f, deckY) + 0.012f;
-                    trackXf.Add(RoadStrip(wx, wy, wz, rightVec, upVec, fwdVec, 0.66f, 0.018f, len3D + 0.04f));
-                    trackCol.Add(colWear);
-                }
+                EmitDisplacedPharmacyStand(cx, walkY, cz, outMid, -doorSide - 0.10f, 0.36f, wRight, wOut, arch.AwningA, buf);
+                // Spilled white-and-teal medical supply cartons beside the displaced stand
+                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.48f, 0.34f, 0.40f, 0.17f, outNear, -doorSide + 0.58f), new Color(0.84f, 0.86f, 0.88f));
+                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.49f, 0.08f, 0.41f, 0.24f, outNear, -doorSide + 0.58f), new Color(0.18f, 0.46f, 0.72f));
+                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.38f, 0.24f, 0.32f, 0.12f, outMid + 0.12f, -doorSide + 0.46f), new Color(0.74f, 0.76f, 0.78f));
+                // Upright dark commercial trash bin flanking the opposite side of entrance
+                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.48f, 0.82f, 0.48f, 0.41f, outMid, doorSide), new Color(0.20f, 0.22f, 0.25f));
+                AddPropBox(buf, WallBox(cx, walkY, cz, wRight, wOut, 0.52f, 0.10f, 0.52f, 0.86f, outMid, doorSide), new Color(0.32f, 0.34f, 0.37f));
             }
         }
 
-        // Continuous warm-concrete urban boulevard sidewalk apron behind curbstone (kills green verge in 02 & unifies 04 #9!).
+        private static void EmitDeliveryHandTruck(float cx, float y, float cz, float outM, float lat, Vector3 r, Vector3 o, ShopfrontBuffers buf)
+        {
+            var redSteel = new Color(0.68f, 0.18f, 0.15f);
+            var wheel = new Color(0.11f, 0.12f, 0.13f);
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.42f, 0.04f, 0.32f, 0.04f, outM + 0.12f, lat), new Color(0.24f, 0.26f, 0.28f));
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.04f, 1.16f, 0.04f, 0.62f, outM - 0.04f, lat + sx * 0.18f), redSteel);
+                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.08f, 0.22f, 0.22f, 0.11f, outM - 0.12f, lat + sx * 0.22f), wheel);
+            }
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.40f, 0.05f, 0.05f, 1.18f, outM - 0.06f, lat), redSteel);
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.38f, 0.05f, 0.04f, 0.54f, outM - 0.03f, lat), redSteel);
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.36f, 0.42f, 0.28f, 0.27f, outM + 0.12f, lat), new Color(0.64f, 0.50f, 0.32f));
+        }
+
+        private static void EmitDisplacedPharmacyStand(
+            float cx, float y, float cz, float outM, float lat, float yawRad, Vector3 r, Vector3 o, Color accentCol, ShopfrontBuffers buf)
+        {
+            float c = MathF.Cos(yawRad), s = MathF.Sin(yawRad);
+            var rRot = r * c + o * s;
+            var oRot = -r * s + o * c;
+            float ax = cx + o.X * outM + r.X * lat, az = cz + o.Z * outM + r.Z * lat;
+            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.68f, 1.06f, 0.14f, 0.54f, 0f, 0f), new Color(0.20f, 0.24f, 0.30f));
+            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.58f, 0.88f, 0.17f, 0.56f, 0f, 0f), new Color(0.88f, 0.90f, 0.92f));
+            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.58f, 0.18f, 0.18f, 0.88f, 0f, 0f), accentCol);
+            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.28f, 0.09f, 0.19f, 0.54f, 0f, 0f), new Color(0.78f, 0.14f, 0.14f));
+            AddPropBox(buf, WallBox(ax, y, az, rRot, oRot, 0.09f, 0.28f, 0.19f, 0.54f, 0f, 0f), new Color(0.78f, 0.14f, 0.14f));
+        }
+
+        // Boulevard 20m painted markings: double-yellow center refuge median + dashed white lane dividers (zero plank wear quads!).
+        private void EmitBoulevardMedianAndLaneLines(
+            float cx, float cz, float deckY, float rx, float rz, Vector3 rightVec, Vector3 upVec, Vector3 fwdVec,
+            float len3D, float travelHalf, int k, List<Transform3D> fogXf, List<Color> fogCol)
+        {
+            var colYellow = new Color(0.88f, 0.66f, 0.14f);
+            var colMask = new Color(0.25f, 0.26f, 0.28f);
+            var colDash = new Color(0.90f, 0.90f, 0.87f);
+            float cy = Mathf.Max(_ground.Sample(cx, cz) + 0.20f, deckY);
+            fogXf.Add(RoadStrip(cx, cy + 0.018f, cz, rightVec, upVec, fwdVec, 0.90f, 0.018f, len3D + 0.06f));
+            fogCol.Add(colMask);
+            float laneMid = (0.50f + travelHalf) * 0.5f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float yx = cx + rx * (side * 0.44f), yz = cz + rz * (side * 0.44f);
+                fogXf.Add(RoadStrip(yx, cy + 0.026f, yz, rightVec, upVec, fwdVec, 0.13f, 0.022f, len3D + 0.06f));
+                fogCol.Add(colYellow);
+                if ((k & 1) == 0)
+                {
+                    float lx = cx + rx * (side * laneMid), lz = cz + rz * (side * laneMid);
+                    float ly = Mathf.Max(_ground.Sample(lx, lz) + 0.20f, deckY) + 0.024f;
+                    fogXf.Add(RoadStrip(lx, ly, lz, rightVec, upVec, fwdVec, 0.12f, 0.022f, MathF.Min(2.15f, len3D * 0.75f)));
+                    fogCol.Add(colDash);
+                }
+            }
+            if ((k & 1) == 0)
+            {
+                fogXf.Add(RoadStrip(cx, cy + 0.025f, cz, rightVec, upVec, fwdVec, 0.72f, 0.020f, 0.22f));
+                fogCol.Add(colYellow);
+            }
+        }
+
+        // Continuous weathered warm-grey concrete urban sidewalk behind curbstone (so white crosswalks pop brighter than every sidewalk!).
         private void EmitUrbanSidewalkApron(
             float cx, float cz, float rx, float rz, int side, float hw, float curbTop, int k,
             Vector3 rightVec, Vector3 upVec, Vector3 fwdVec, float len3D, List<Transform3D> curbXf, List<Color> curbCol)
@@ -313,7 +356,7 @@ namespace Zombera.GodotSpike
             float ag = _ground.Sample(ax, az);
             float top = Mathf.Max(curbTop - 0.015f, ag + 0.385f), bot = ag - 0.18f;
             curbXf.Add(RoadStrip(ax, (top + bot) * 0.5f, az, rightVec, upVec, fwdVec, apronW, top - bot, len3D + 0.06f));
-            curbCol.Add(((k + (side > 0 ? 1 : 0)) & 1) == 0 ? new Color(0.74f, 0.72f, 0.68f) : new Color(0.70f, 0.68f, 0.64f));
+            curbCol.Add(((k + (side > 0 ? 1 : 0)) & 1) == 0 ? new Color(0.50f, 0.49f, 0.46f) : new Color(0.46f, 0.45f, 0.43f));
         }
 
         // Periodic urban curbside street furniture (red fire hydrant, blue mailbox, green street bin) behind the raised curb.
@@ -398,18 +441,36 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private void AddRoadWearTrackPool(string name, List<Transform3D> xforms, List<Color> cols)
+        private bool IsInsideIntersectingRoad(Zombera.World.Roads.RoadPolyline selfRoad, float x, float z)
         {
-            var mat = new StandardMaterial3D
+            var near = _scene.QueryPolylinesNear(x, z, 14f);
+            if (near == null) return false;
+            for (var i = 0; i < near.Count; i++)
             {
-                AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
-                Roughness = 0.56f, Metallic = 0.04f
-            };
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = new BoxMesh { Size = Vector3.One, Material = mat }, InstanceCount = xforms.Count };
-            for (var i = 0; i < xforms.Count; i++) { mm.SetInstanceTransform(i, xforms[i]); mm.SetInstanceColor(i, cols[i].SrgbToLinear()); }
-            _root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+                var other = near[i];
+                if (ReferenceEquals(other, selfRoad) || other?.pointsXZ == null) continue;
+                float ohw = (other.widthMeters > 0f ? other.widthMeters * 0.5f : 3.5f) + 0.65f;
+                float ohw2 = ohw * ohw;
+                var opts = other.pointsXZ;
+                for (var s = 0; s + 1 < opts.Count; s++)
+                {
+                    if (DistSqToSeg2D(x, z, opts[s].x, opts[s].y, opts[s + 1].x, opts[s + 1].y) < ohw2)
+                        return true;
+                }
+            }
+            return false;
         }
+
+        private static float DistSqToSeg2D(float px, float pz, float ax, float az, float bx, float bz)
+        {
+            float sx = bx - ax, sz = bz - az;
+            float l2 = sx * sx + sz * sz;
+            float t = l2 > 1e-6f ? Math.Clamp(((px - ax) * sx + (pz - az) * sz) / l2, 0f, 1f) : 0f;
+            float dx = px - (ax + sx * t), dz = pz - (az + sz * t);
+            return dx * dx + dz * dz;
+        }
+
+        private static Transform3D RoadStrip(float x, float y, float z, Vector3 right, Vector3 up, Vector3 fwd, float w, float h, float len) =>
+            new(new Basis(right * w, up * MathF.Max(0.01f, h), fwd * len), new Vector3(x, y, z));
     }
 }
