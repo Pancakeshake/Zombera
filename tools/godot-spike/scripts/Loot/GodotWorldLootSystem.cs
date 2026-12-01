@@ -41,6 +41,7 @@ namespace Zombera.GodotSpike
         private readonly ItemInstanceIdAllocator _ids = new(50000);
         private readonly List<ItemInstance> _scratchRemoved = new(16);
         private readonly List<string> _scratchGarments = new(8);
+        private readonly GodotLootContainerVisuals _visuals = new();
 
         private ZomberaMain _host;
         private ItemCatalog _catalog;
@@ -52,6 +53,7 @@ namespace Zombera.GodotSpike
         private int _lastSyncedPropCount = -1;
 
         public ItemCatalog Catalog => _catalog;
+        public GodotLootContainerVisuals Visuals => _visuals;
         public int ContainerCount => _containers.Count;
         public IReadOnlyList<WorldLootContainer> Containers => _containers;
         public WorldLootContainer OpenContainer =>
@@ -69,11 +71,18 @@ namespace Zombera.GodotSpike
 
             _factory = new ItemFactory(_catalog, _ids);
             _tables = GodotLootTableCatalog.BuildLootTableSet();
+            _visuals.Initialize(host);
             SeedRoadsideAndDistrictContainers();
         }
 
         public void Update(float dt)
         {
+            var p = _host?.LastFrame?.Player;
+            var fx = p?.X ?? _host?.CameraController?.TargetXZ.X ?? _host?.CityCenter.X ?? 0f;
+            var fz = p?.Z ?? _host?.CameraController?.TargetXZ.Y ?? _host?.CityCenter.Y ?? 0f;
+            var fy = p?.Y ?? _host?.WorldScene?.Terrain?.Sample(fx, fz) ?? 0f;
+            _visuals.Update(dt, new Vector3(fx, fy, fz), _containers, _openContainerId);
+
             if (_host?.Subsystems?.InteriorSystem is not GodotInteriorDresser dresser) return;
             var bldgIdx = dresser.ActiveCutawayBuildingIndex;
             var props = dresser.ActiveProps;
@@ -112,6 +121,7 @@ namespace Zombera.GodotSpike
             if (string.IsNullOrWhiteSpace(containerId) || !_byId.TryGetValue(containerId, out var entry)) return null;
             EnsureGenerated(entry);
             _openContainerId = entry.Id;
+            _visuals.MarkContainerOpened(entry.Id);
             PlayAudioCue("loot_open", entry.WorldPos);
             return entry;
         }
@@ -344,6 +354,7 @@ namespace Zombera.GodotSpike
         {
             if (!_byId.Remove(id, out var entry)) return;
             _containers.Remove(entry);
+            _visuals.ClearContainerState(id);
             if (_openContainerId == id) _openContainerId = null;
         }
 

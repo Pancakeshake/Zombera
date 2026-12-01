@@ -12,12 +12,12 @@ namespace Zombera.GodotSpike
 {
     public sealed record LootSelfTestResult(
         bool Ok, int Tables, int ContainersTested, int ItemsRolled,
-        int CorpseGarments, bool TakeTransferOk, bool TheftOk, bool SaveRoundTripOk)
+        int CorpseGarments, bool TakeTransferOk, bool TheftOk, bool SaveRoundTripOk, bool VisualsOk = true)
     {
         public string FormatSmokeLine() =>
             $"[LootSystem] SelfTest={(Ok ? "PASS" : "FAIL")} Tables={Tables} Containers={ContainersTested} " +
             $"ItemsRolled={ItemsRolled} CorpseGarments={CorpseGarments} TakeTransferOk={TakeTransferOk} " +
-            $"TheftOk={TheftOk} SaveRoundTripOk={SaveRoundTripOk}";
+            $"TheftOk={TheftOk} SaveRoundTripOk={SaveRoundTripOk} VisualsOk={VisualsOk}";
     }
 
     public sealed partial class GodotWorldLootSystem
@@ -93,11 +93,22 @@ namespace Zombera.GodotSpike
             var saveRoundTripOk = testCorpse.Container.Contents.Count == 0
                 && testCrate.Container.Contents.Count == expectedRemaining && expectedRemaining > 0;
 
+            // Prove grounded rarity rim shimmer + hinged lid-open state visual feedback on nearby containers.
+            var visPos = new Vector3(4f, 0f, 4f);
+            _visuals.Update(0.05f, visPos, _containers, openContainerId: null);
+            var closedOk = _visuals.VisibleRimCount > 0 && _visuals.ShimmeringUnopenedCount > 0 && _visuals.GetLidAngleRad(testCrate.Id) < 0.10f;
+            OpenContainerById(testCrate.Id);
+            for (var s = 0; s < 10; s++) _visuals.Update(0.06f, visPos, _containers, _openContainerId);
+            var lidOpenedOk = _visuals.GetLidAngleRad(testCrate.Id) > 0.90f
+                && GodotLootContainerVisuals.ClassifyRarity(testCrate) == LootVisualRarity.Standard;
+            CloseOpenContainer();
+            var visualsOk = closedOk && lidOpenedOk;
+
             RemoveContainer(testCorpse.Id);
             RemoveContainer(testCrate.Id);
 
-            var ok = allRolled && corpseGarments >= 2 && takeTransferOk && theftOk && saveRoundTripOk;
-            return new LootSelfTestResult(ok, tables.Count, specs.Length, totalItems, corpseGarments, takeTransferOk, theftOk, saveRoundTripOk);
+            var ok = allRolled && corpseGarments >= 2 && takeTransferOk && theftOk && saveRoundTripOk && visualsOk;
+            return new LootSelfTestResult(ok, tables.Count, specs.Length, totalItems, corpseGarments, takeTransferOk, theftOk, saveRoundTripOk, visualsOk);
         }
 
         private void SeedRoadsideAndDistrictContainers()
