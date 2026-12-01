@@ -51,12 +51,20 @@ namespace Zombera.GodotSpike
             var emptyTrigger = FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: false);
             var reloadStarted = emptyTrigger.ReloadTriggered || TryReload();
             var elapsed = 0f;
-            while (slot.Reload.IsReloading && elapsed < slot.Profile.ReloadSec + 0.5f) { Tick(0.10f); elapsed += 0.10f; }
-            var refilled = !slot.Reload.IsReloading && slot.Magazine.Rounds == slot.Profile.MagSize && slot.Magazine.Reserve < reserveBefore;
+            var sawMidReloadProgress = false;
+            while (slot.Reload.IsReloading && elapsed < slot.Profile.ReloadSec + 0.5f)
+            {
+                Tick(0.10f);
+                elapsed += 0.10f;
+                var prog = slot.Reload.Progress01(_clockSec);
+                if (slot.Reload.IsReloading && prog > 0.05f && prog < 0.95f) sawMidReloadProgress = true;
+            }
+            var refilled = !slot.Reload.IsReloading && !_vfx.IsReloadIndicatorActive
+                && slot.Magazine.Rounds == slot.Profile.MagSize && slot.Magazine.Reserve < reserveBefore;
 
             _slots[_equippedIdx] = new WeaponSlot(slot.Profile, initialRounds: 0, initialReserve: 0);
             var dryRes = FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: false);
-            return bloomGrew && reloadStarted && refilled && dryRes.DryClick && !dryRes.Fired;
+            return bloomGrew && reloadStarted && sawMidReloadProgress && refilled && dryRes.DryClick && !dryRes.Fired;
         }
 
         private (int Pellets, bool TracersOk) TestShotgunSpreadAndTracers(Vector3 origin)
@@ -87,9 +95,15 @@ namespace Zombera.GodotSpike
             _coverSlabs.Clear();
             var dir = Vector3.Right;
 
+            var burstsBefore = _vfx.PenetrationVfx.TotalPenetrationBursts;
             _coverSlabs.Add(new BallisticCoverSlab(origin + dir * 4f, new Vector3(0.20f, 2.0f, 3.0f), CoverMaterialKind.WoodFence));
             var woodScale = FireSingleStraightAndMeasureDamageScale(origin, dir, FirearmArchetypeId.Glock9mm, 4);
             var woodOk = woodScale > 0.60f && woodScale < 0.70f;
+
+            _coverSlabs.Clear();
+            _coverSlabs.Add(new BallisticCoverSlab(origin + dir * 4f, new Vector3(0.12f, 2.0f, 3.0f), CoverMaterialKind.SheetMetal));
+            var metalScale = FireSingleStraightAndMeasureDamageScale(origin, dir, FirearmArchetypeId.Ar15_556, 4);
+            var metalOk = metalScale > 0.50f && metalScale < 0.60f;
 
             _coverSlabs.Clear();
             var bldgIdx = _host?.WorldScene?.Buildings != null && _host.WorldScene.Buildings.Count > 0 ? 0 : -1;
@@ -97,8 +111,13 @@ namespace Zombera.GodotSpike
             var bldgHitsBefore = TotalBuildingWallHits;
             var pistolConcrete = FireSingleStraightAndMeasureDamageScale(origin, dir, FirearmArchetypeId.Glock9mm, 4);
             var rifleConcrete = FireSingleStraightAndMeasureDamageScale(origin, dir, FirearmArchetypeId.HuntingRifle308, 4);
+            _vfx.PenetrationVfx.Tick(0.05f);
+            var penVfxOk = _vfx.PenetrationVfx.TotalPenetrationBursts >= burstsBefore + 4
+                && _vfx.PenetrationVfx.ActiveDebrisCount > 0
+                && _vfx.PenetrationVfx.IsShadowless;
 
-            return woodOk && pistolConcrete <= 0.001f && rifleConcrete > 0.35f && rifleConcrete < 0.50f && (bldgIdx < 0 || TotalBuildingWallHits > bldgHitsBefore);
+            return woodOk && metalOk && pistolConcrete <= 0.001f && rifleConcrete > 0.35f && rifleConcrete < 0.50f
+                && penVfxOk && (bldgIdx < 0 || TotalBuildingWallHits > bldgHitsBefore);
         }
 
         private bool TestSuppressedVsRifleNoiseAggro(Vector3 origin)
