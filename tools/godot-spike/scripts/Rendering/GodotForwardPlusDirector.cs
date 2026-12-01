@@ -23,6 +23,7 @@ namespace Zombera.GodotSpike
 
         private readonly Godot.Environment _env;
         private readonly PhysicalSkyMaterial _sky;
+        private readonly ShaderMaterial _stormSky;
         private readonly DirectionalLight3D _sun;
         private readonly GpuParticles3D _rain;
         private readonly GpuParticles3D _splash;
@@ -42,6 +43,7 @@ namespace Zombera.GodotSpike
                 RayleighCoefficient = 2f, MieCoefficient = 0.004f, Turbidity = 5f, SunDiskScale = 1.2f,
                 GroundColor = new Color(0.16f, 0.17f, 0.14f),
             };
+            _stormSky = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/sky_storm_clouds.gdshader") };
             _env = BuildEnvironment(new Sky { SkyMaterial = _sky });
             parent.AddChild(new WorldEnvironment { Name = "WorldEnvironment", Environment = _env });
             _sun = BuildSun();
@@ -111,13 +113,14 @@ namespace Zombera.GodotSpike
             if (IsDay) AimSun(h, elev, sunset, dim);
             else AimMoon(dim);
             ApplyFog(sunset, weather);
+            _env.Sky.SkyMaterial = weather == WeatherPreset.Storm ? _stormSky : _sky;
             _sky.GroundColor = weather == WeatherPreset.Storm
                 ? StormFog * 0.85f
                 : (IsDay ? DaySkyGround.Lerp(GoldenSkyGround, sunset) : new Color(0.08f, 0.09f, 0.12f));
             _env.AmbientLightColor = IsDay ? DayAmbient.Lerp(GoldenAmbient, sunset) : NightAmbient;
             // Blend sky contribution with warm-cool indirect twilight fill so golden-hour shadowed foreground walls stay crisp.
             _env.AmbientLightSkyContribution = IsDay ? Mathf.Lerp(0.84f, 0.54f, sunset) : 0f;
-            _env.AmbientLightEnergy = IsDay ? Mathf.Lerp(1.05f, 2.35f, sunset) : 1.28f;
+            _env.AmbientLightEnergy = IsDay ? Mathf.Lerp(1.05f, 1.85f, sunset) : 0.95f;
             _env.SdfgiEnergy = IsDay ? 1.0f + 0.35f * sunset : 1.05f;
             _rain.Emitting = _splash.Emitting = weather == WeatherPreset.Storm;
         }
@@ -127,8 +130,9 @@ namespace Zombera.GodotSpike
             var pitch = Mathf.Lerp(-8f, -68f, Mathf.Clamp(elev, 0f, 1f));
             var yaw = Mathf.Lerp(-120f, 120f, Mathf.Clamp((h - 6f) / 12f, 0f, 1f));
             _sun.RotationDegrees = new Vector3(pitch, yaw, 0f);
-            _sun.LightColor = new Color(1f, 0.96f, 0.88f).Lerp(new Color(1f, 0.58f, 0.30f), sunset * 0.75f);
-            _sunEnergy = Mathf.Lerp(1.15f, 2.05f, Mathf.Clamp(elev, 0f, 1f)) * dim;
+            _sun.LightColor = new Color(1f, 0.96f, 0.88f).Lerp(new Color(1f, 0.56f, 0.26f), sunset * 0.82f);
+            // Richer golden key so sun-facing ridge slopes model warm against cool slate shadows instead of flat fill.
+            _sunEnergy = Mathf.Lerp(1.15f, 2.05f, Mathf.Clamp(elev, 0f, 1f)) * (1f + 0.3f * sunset) * dim;
             _sun.LightEnergy = _sunEnergy;
         }
 
@@ -137,7 +141,7 @@ namespace Zombera.GodotSpike
         {
             _sun.RotationDegrees = new Vector3(-42f, -52f, 0f);
             _sun.LightColor = new Color(0.62f, 0.72f, 0.96f);
-            _sunEnergy = 0.68f * dim;
+            _sunEnergy = 0.46f * dim;
             // Night moon shadows: 2 splits / 160m is plenty for the horde and far cheaper than the day 4-split 300m cascade.
             _sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
             _sun.DirectionalShadowMaxDistance = 160f;
@@ -149,18 +153,22 @@ namespace Zombera.GodotSpike
         {
             var storm = weather == WeatherPreset.Storm;
             var overcast = weather == WeatherPreset.Overcast;
-            var clearDayFog = Mathf.Lerp(0.00021f, 0.00048f, sunset); // crisp foreground town while dissolving 4.5-8 km perimeter peaks into golden haze
-            _env.FogDensity = storm ? 0.0022f : overcast ? 0.0018f : (IsDay ? clearDayFog : 0.0022f);
+            // Thin base fog so distant ridges stay crisp; warm valley haze is carried by the height layer below.
+            var clearDayFog = Mathf.Lerp(0.00018f, 0.00020f, sunset);
+            _env.FogDensity = storm ? 0.00125f : overcast ? 0.0018f : (IsDay ? clearDayFog : 0.0022f);
             _env.VolumetricFogDensity = storm ? 0.0025f : overcast ? 0.005f : (IsDay ? Mathf.Lerp(0.0006f, 0.00032f, sunset) : 0.0022f);
             var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.72f) : NightFog;
             _env.FogLightColor = storm ? StormFog : col;
-            _env.FogSkyAffect = storm ? 0.92f : overcast ? 0.70f : 0.35f;
+            _env.FogSkyAffect = storm ? 0.42f : overcast ? 0.70f : 0.35f;
+            // Height-stratified mist: luscious warm amber on the valley floor, upper ridges (y>140m) stand clear above it.
+            _env.FogHeight = storm ? 165f : 115f;
+            _env.FogHeightDensity = storm ? 0.0038f : (IsDay ? Mathf.Lerp(0.0012f, 0.0042f, sunset) : 0.0015f);
             // Night froxel pass is the 08-horde cost: keep volumetric fog only by day or for storm god-rays.
             _env.VolumetricFogEnabled = IsDay || storm;
             if (!storm && !overcast)
             {
-                _env.FogAerialPerspective = IsDay ? Mathf.Lerp(0.28f, 0.74f, sunset) : 0.22f;
-                _env.FogSunScatter = IsDay ? Mathf.Lerp(0.25f, 0.64f, sunset) : 0.10f;
+                _env.FogAerialPerspective = IsDay ? Mathf.Lerp(0.28f, 0.36f, sunset) : 0.22f;
+                _env.FogSunScatter = IsDay ? Mathf.Lerp(0.25f, 0.32f, sunset) : 0.10f;
             }
         }
 
@@ -187,6 +195,7 @@ namespace Zombera.GodotSpike
             var k = (float)Math.Max(0.0, _flash / FlashS);
             _env.BackgroundEnergyMultiplier = 1f + k * 4f;
             _sun.LightEnergy = _sunEnergy + k * 5f;
+            _stormSky.SetShaderParameter("flash_boost", k);
         }
 
         public void Strike()

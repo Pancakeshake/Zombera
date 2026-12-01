@@ -189,7 +189,8 @@ namespace Zombera.GodotSpike
             var toStreet = focus - new Vector2(b.X, b.Z);
             if (toStreet.LengthSquared() > 0.01f)
                 toStreet = toStreet.Normalized() * (Mathf.Max(b.Width, b.Depth) * 0.5f + 3.6f);
-            light.Position = new Vector3(b.X + toStreet.X, gy + 4.4f, b.Z + toStreet.Y);
+            // Pool sits low near the road so the pavement under the horde catches the warm amber spill the zombies reflect.
+            light.Position = new Vector3(b.X + toStreet.X, gy + 3.6f, b.Z + toStreet.Y);
             light.Visible = true;
         }
 
