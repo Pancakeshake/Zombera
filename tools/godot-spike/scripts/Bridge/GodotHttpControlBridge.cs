@@ -172,6 +172,7 @@ namespace Zombera.GodotSpike
             if (TryHandleSaveArchiveRoute(req)) return;
             if (TryHandleEventsRoute(req)) return;
             if (TryHandleDestructionRoute(req)) return;
+            if (TryHandleLootRoute(req)) return;
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"not found\"}");
         }
 
@@ -193,7 +194,8 @@ namespace Zombera.GodotSpike
                 "outbreak/heatmap", "outbreak/noise-pulse",
                 "world/save", "world/load", "world/saves", "world/delete",
                 "events/feed", "events/trigger", "events/claim-drop",
-                "destruction/state", "destruction/damage", "destruction/evict", "destruction/clear"
+                "destruction/state", "destruction/damage", "destruction/evict", "destruction/clear",
+                "loot/state", "loot/open", "loot/take-all"
             };
             req.CompleteJson(200, JsonSerializer.Serialize(new { ok = true, engine = "godot-4.7.2", pid, port = _port, capabilities = caps }));
         }

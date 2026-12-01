@@ -1,0 +1,356 @@
+// GodotWorldLootSystem.cs — Milestone G27 real Tier-1 Zombera.Inventory & Zombera.Economy
+// world loot manager: lazily generates deterministic seeded container contents via
+// ContainerLootGenerator + CorpseLootPlanner, enforces TheftRules & LootTheftRules,
+// transfers items into live GameSimWorldHost player inventory, and persists via LootContainerSaveDataV1.
+
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using Godot;
+using Zombera.Economy;
+using Zombera.Inventory;
+using ZomberaOrchHub.WorldSim;
+using ZomberaOrchHub.WorldSim.Playtest;
+
+namespace Zombera.GodotSpike
+{
+    public sealed class WorldLootContainer
+    {
+        public string Id = "";
+        public string DisplayName = "";
+        public string RoomType = "";
+        public string ArchetypeKey = "";
+        public ContainerKind Kind = ContainerKind.Crate;
+        public Vector3 WorldPos;
+        public int BuildingIndex = -1;
+        public ItemOwner Owner = ItemOwner.None;
+        public TheftDecision TheftDecision = TheftDecision.NotTheft;
+        public ItemContainer Container;
+        public bool LootGenerated;
+        public bool IsCorpse;
+        public bool CorpseIsMilitary;
+        public int CorpseVictimPersonId = -1;
+    }
+
+    public sealed partial class GodotWorldLootSystem
+    {
+        public const float DefaultInteractRadiusM = 3.5f;
+
+        private readonly Dictionary<string, WorldLootContainer> _byId = new(StringComparer.Ordinal);
+        private readonly List<WorldLootContainer> _containers = new(64);
+        private readonly ItemInstanceIdAllocator _ids = new(50000);
+        private readonly List<ItemInstance> _scratchRemoved = new(16);
+        private readonly List<string> _scratchGarments = new(8);
+
+        private ZomberaMain _host;
+        private ItemCatalog _catalog;
+        private ItemFactory _factory;
+        private LootTableSet _tables;
+        private string _openContainerId;
+        private uint _worldSeed = 1u;
+        private int _lastSyncedBuildingIdx = -2;
+        private int _lastSyncedPropCount = -1;
+
+        public ItemCatalog Catalog => _catalog;
+        public int ContainerCount => _containers.Count;
+        public IReadOnlyList<WorldLootContainer> Containers => _containers;
+        public WorldLootContainer OpenContainer =>
+            !string.IsNullOrEmpty(_openContainerId) && _byId.TryGetValue(_openContainerId, out var c) ? c : null;
+
+        public void Initialize(ZomberaMain host)
+        {
+            _host = host;
+            _worldSeed = unchecked((uint)(host?.WorldScene?.Seed ?? 1));
+            var repoRoot = host?.AssetPaths?.RepoRoot ?? @"A:\Zombera";
+            var loaded = UnityAssetCatalogLoader.Load(repoRoot);
+            _catalog = loaded.ItemCatalog;
+            GodotLootTableCatalog.EnsureLootItemsRegistered(_catalog);
+            host?.SimHost?.AttachPlaytestCatalog(loaded);
+
+            _factory = new ItemFactory(_catalog, _ids);
+            _tables = GodotLootTableCatalog.BuildLootTableSet();
+            SeedRoadsideAndDistrictContainers();
+        }
+
+        public void Update(float dt)
+        {
+            if (_host?.Subsystems?.InteriorSystem is not GodotInteriorDresser dresser) return;
+            var bldgIdx = dresser.ActiveCutawayBuildingIndex;
+            var props = dresser.ActiveProps;
+            if (bldgIdx < 0 || props == null || props.Count == 0) return;
+            if (bldgIdx == _lastSyncedBuildingIdx && props.Count == _lastSyncedPropCount) return;
+
+            _lastSyncedBuildingIdx = bldgIdx;
+            _lastSyncedPropCount = props.Count;
+            SyncInteriorBuildingProps(bldgIdx, props);
+        }
+
+        public WorldLootContainer FindNearestContainer(Vector3 playerPos, float maxDist = DefaultInteractRadiusM)
+        {
+            WorldLootContainer best = null;
+            var bestSq = maxDist * maxDist;
+            for (var i = 0; i < _containers.Count; i++)
+            {
+                var c = _containers[i];
+                if (MathF.Abs(c.WorldPos.Y - playerPos.Y) > 4.5f) continue;
+                var dx = c.WorldPos.X - playerPos.X;
+                var dz = c.WorldPos.Z - playerPos.Z;
+                var dSq = dx * dx + dz * dz;
+                if (dSq <= bestSq) { bestSq = dSq; best = c; }
+            }
+            return best;
+        }
+
+        public WorldLootContainer OpenNearestContainer(Vector3 playerPos, float maxDist = DefaultInteractRadiusM)
+        {
+            var nearest = FindNearestContainer(playerPos, maxDist);
+            return nearest != null ? OpenContainerById(nearest.Id) : null;
+        }
+
+        public WorldLootContainer OpenContainerById(string containerId)
+        {
+            if (string.IsNullOrWhiteSpace(containerId) || !_byId.TryGetValue(containerId, out var entry)) return null;
+            EnsureGenerated(entry);
+            _openContainerId = entry.Id;
+            PlayAudioCue("loot_open", entry.WorldPos);
+            return entry;
+        }
+
+        public void CloseOpenContainer() => _openContainerId = null;
+
+        public bool TakeItem(string containerId, int itemIndex, out string toast)
+        {
+            toast = "";
+            if (string.IsNullOrWhiteSpace(containerId) || !_byId.TryGetValue(containerId, out var entry))
+            { toast = "Container not found"; return false; }
+
+            EnsureGenerated(entry);
+            var contents = entry.Container.Contents;
+            if (itemIndex < 0 || itemIndex >= contents.Count)
+            { toast = "Item slot empty"; return false; }
+
+            var inst = contents[itemIndex];
+            var defName = _catalog.TryGet(inst.DefId, out var def) ? def.DisplayName : inst.DefId;
+            if (!TryTransferItemToPlayer(entry, inst, out var transferErr))
+            { toast = transferErr; return false; }
+
+            _scratchRemoved.Clear();
+            entry.Container.TryRemoveInstance(inst.InstanceId, inst.Quantity, _scratchRemoved);
+            var prefix = entry.TheftDecision.IsTheft ? "[STOLEN] " : "";
+            toast = $"{prefix}+{inst.Quantity} {defName}";
+            EmitLootFeedback(entry.WorldPos, $"+{inst.Quantity} {defName}");
+            PlayAudioCue("ui_click", entry.WorldPos);
+            return true;
+        }
+
+        public int TakeAll(string containerId, out string toast)
+        {
+            toast = "";
+            if (string.IsNullOrWhiteSpace(containerId) || !_byId.TryGetValue(containerId, out var entry))
+            { toast = "Container not found"; return 0; }
+
+            EnsureGenerated(entry);
+            var takenCount = 0;
+            var totalQty = 0;
+            for (var i = entry.Container.Contents.Count - 1; i >= 0; i--)
+            {
+                var inst = entry.Container.Contents[i];
+                if (!TryTransferItemToPlayer(entry, inst, out _)) continue;
+                _scratchRemoved.Clear();
+                if (entry.Container.TryRemoveInstance(inst.InstanceId, inst.Quantity, _scratchRemoved))
+                {
+                    takenCount++;
+                    totalQty += inst.Quantity;
+                }
+            }
+
+            if (takenCount <= 0)
+            {
+                toast = entry.Container.Contents.Count == 0 ? $"{entry.DisplayName} is empty" : "Inventory full";
+                return 0;
+            }
+            var tag = entry.TheftDecision.IsTheft ? "[STOLEN] " : "";
+            toast = $"{tag}Looted {takenCount} stack(s) ({totalQty} items) from {entry.DisplayName}";
+            EmitLootFeedback(entry.WorldPos, $"+{totalQty} LOOTED");
+            PlayAudioCue("loot_open", entry.WorldPos);
+            return takenCount;
+        }
+
+        public WorldLootContainer SpawnCorpseLoot(int entityId, Vector3 pos, bool isMilitary = false, bool ownerDeadOrTurned = true)
+        {
+            var id = $"corpse:{entityId}";
+            if (_byId.TryGetValue(id, out var existing)) return existing;
+            var theft = LootTheftRules.Decide(entityId, "", ownerDeadOrTurned);
+            var owner = ownerDeadOrTurned ? ItemOwner.None : ItemOwner.Person(entityId);
+            return RegisterContainer(
+                id, isMilitary ? "Military Corpse" : "Zombie Corpse",
+                ContainerKind.Corpse, "corpse", isMilitary ? "police" : "zombie",
+                pos, -1, owner, theft, isCorpse: true, isMilitary: isMilitary, victimPersonId: entityId);
+        }
+
+        public List<LootContainerSaveDataV1> CaptureSaveData()
+        {
+            var list = new List<LootContainerSaveDataV1>();
+            for (var i = 0; i < _containers.Count; i++)
+            {
+                var c = _containers[i];
+                if (!c.LootGenerated) continue;
+                var rec = new LootContainerSaveDataV1
+                {
+                    containerId = c.Id,
+                    position = new V1Position { x = c.WorldPos.X, y = c.WorldPos.Y, z = c.WorldPos.Z },
+                    lootGenerated = true,
+                    itemIds = new List<string>(c.Container.Contents.Count),
+                    quantities = new List<int>(c.Container.Contents.Count)
+                };
+                for (var j = 0; j < c.Container.Contents.Count; j++)
+                {
+                    rec.itemIds.Add(c.Container.Contents[j].DefId);
+                    rec.quantities.Add(c.Container.Contents[j].Quantity);
+                }
+                list.Add(rec);
+            }
+            return list;
+        }
+
+        public void RestoreSaveData(List<LootContainerSaveDataV1> saved)
+        {
+            if (saved == null) return;
+            for (var i = 0; i < saved.Count; i++)
+            {
+                var rec = saved[i];
+                if (rec == null || string.IsNullOrWhiteSpace(rec.containerId)) continue;
+                if (!_byId.TryGetValue(rec.containerId, out var entry))
+                {
+                    var pos = rec.position != null ? new Vector3(rec.position.x, rec.position.y, rec.position.z) : Vector3.Zero;
+                    entry = RegisterContainer(
+                        rec.containerId, "Saved Container", ContainerKind.Crate, "stockroom", "warehouse",
+                        pos, -1, ItemOwner.None, TheftDecision.NotTheft);
+                }
+
+                _scratchRemoved.Clear();
+                entry.Container.RemoveAll(_scratchRemoved);
+                entry.LootGenerated = rec.lootGenerated;
+                if (!rec.lootGenerated || rec.itemIds == null) continue;
+
+                var count = Math.Min(rec.itemIds.Count, rec.quantities?.Count ?? 0);
+                for (var j = 0; j < count; j++)
+                {
+                    var itemId = rec.itemIds[j];
+                    var qty = Math.Max(1, rec.quantities[j]);
+                    if (!_catalog.TryGet(itemId, out _)) continue;
+                    entry.Container.TryAdd(_factory.Create(itemId, qty), out _);
+                }
+            }
+        }
+
+        private void EnsureGenerated(WorldLootContainer entry)
+        {
+            if (entry == null || entry.LootGenerated) return;
+            var stage = ResolveOutbreakStage();
+            var ctx = new LootRollContext(
+                entry.Id, entry.Kind, entry.RoomType, "", entry.ArchetypeKey,
+                stage, wealthTier: entry.Kind == ContainerKind.Locker ? 3 : 2, _worldSeed);
+            ContainerLootGenerator.Generate(entry.Container, in ctx, _tables, _factory, null);
+            if (entry.IsCorpse)
+            {
+                _scratchGarments.Clear();
+                CorpseLootPlanner.CopyGarmentDefIds(
+                    _catalog, GodotLootTableCatalog.BuildCorpseOutfit(entry.CorpseIsMilitary),
+                    entry.Container.Contents, _scratchGarments);
+                for (var i = 0; i < _scratchGarments.Count; i++)
+                    entry.Container.TryAdd(_factory.Create(_scratchGarments[i], 1), out _);
+            }
+            entry.LootGenerated = true;
+        }
+
+        private void SyncInteriorBuildingProps(int bldgIdx, IReadOnlyList<GodotResolvedInteriorProp> props)
+        {
+            var bldgs = _host?.WorldScene?.Buildings;
+            var use = (bldgs != null && bldgIdx >= 0 && bldgIdx < bldgs.Count) ? bldgs[bldgIdx].Use : "";
+            for (var i = 0; i < props.Count; i++)
+            {
+                var p = props[i];
+                if (!GodotLootTableCatalog.TryClassifyInteriorProp(p, use, out var spec)) continue;
+                var id = $"bldg:{bldgIdx}:prop:{p.Id}:{i}";
+                if (_byId.ContainsKey(id)) continue;
+                var (owner, theft) = EvaluateBuildingOwnership(bldgIdx, spec.IsShopOwned);
+                RegisterContainer(id, spec.DisplayName, spec.Kind, spec.RoomType, spec.ArchetypeKey, p.WorldPosition, bldgIdx, owner, theft);
+            }
+        }
+
+        private (ItemOwner Owner, TheftDecision Theft) EvaluateBuildingOwnership(int bldgIdx, bool isShop)
+        {
+            var activeStart = _host?.GameStartApplier?.ActiveGameStart;
+            if (activeStart != null && activeStart.OwnsHome && activeStart.OwnedBuildingIndex == bldgIdx)
+                return (ItemOwner.Player, TheftRules.Decide(ItemOwner.Player, false));
+
+            var stage = ResolveOutbreakStage();
+            var abandoned = stage == OutbreakStage.Collapse;
+            if (isShop)
+            {
+                var owner = abandoned ? ItemOwner.None : ItemOwner.Faction("traders");
+                return (owner, TheftRules.Decide(owner, abandoned));
+            }
+            var houseOwner = ItemOwner.Household($"house:{bldgIdx}");
+            return (houseOwner, TheftRules.Decide(houseOwner, residentsAllDeadOrTurned: stage != OutbreakStage.PreOutbreak));
+        }
+
+        private OutbreakStage ResolveOutbreakStage()
+        {
+            var phase = (_host?.LastFrame?.OutbreakPhase ?? "outbreak").ToLowerInvariant();
+            if (phase.Contains("collapse") || phase.Contains("apocalypse") || phase.Contains("overrun")) return OutbreakStage.Collapse;
+            if (phase.Contains("pre") || phase.Contains("incipient")) return OutbreakStage.PreOutbreak;
+            return OutbreakStage.Outbreak;
+        }
+
+        private bool TryTransferItemToPlayer(WorldLootContainer entry, ItemInstance inst, out string error)
+        {
+            error = "";
+            var sim = _host?.SimHost;
+            if (sim == null) return true;
+            var res = sim.ExecutePlaytestAction(new PlaytestActionRequest
+            {
+                Action = "inventory.give",
+                Args = new Dictionary<string, JsonElement>
+                {
+                    ["itemId"] = JsonSerializer.SerializeToElement(inst.DefId),
+                    ["qty"] = JsonSerializer.SerializeToElement(inst.Quantity),
+                    ["stolen"] = JsonSerializer.SerializeToElement(entry.TheftDecision.IsTheft)
+                }
+            });
+            if (res == null || !res.Ok) { error = res?.Summary ?? "Carry weight limit reached"; return false; }
+            return true;
+        }
+
+        private WorldLootContainer RegisterContainer(
+            string id, string displayName, ContainerKind kind, string roomType, string archetypeKey,
+            Vector3 worldPos, int bldgIdx, ItemOwner owner, TheftDecision theft,
+            bool isCorpse = false, bool isMilitary = false, int victimPersonId = -1)
+        {
+            var c = new ItemContainer(id, owner, new WeightCapacity(() => 120f), _ids, _catalog);
+            var entry = new WorldLootContainer
+            {
+                Id = id, DisplayName = displayName, Kind = kind, RoomType = roomType, ArchetypeKey = archetypeKey,
+                WorldPos = worldPos, BuildingIndex = bldgIdx, Owner = owner, TheftDecision = theft,
+                Container = c, IsCorpse = isCorpse, CorpseIsMilitary = isMilitary, CorpseVictimPersonId = victimPersonId
+            };
+            _byId[id] = entry;
+            _containers.Add(entry);
+            return entry;
+        }
+
+        private void RemoveContainer(string id)
+        {
+            if (!_byId.Remove(id, out var entry)) return;
+            _containers.Remove(entry);
+            if (_openContainerId == id) _openContainerId = null;
+        }
+
+        private void PlayAudioCue(string cue, Vector3 pos) =>
+            (_host?.Subsystems?.GameplaySystem as GodotPlaytestController)?.AudioBridge?.PlaySpatialCue(cue, pos);
+
+        private void EmitLootFeedback(Vector3 pos, string text) =>
+            (_host?.Subsystems?.GameplaySystem as GodotPlaytestController)?.CombatFeedback?.SpawnLootOrCraft(pos + new Vector3(0f, 1.35f, 0f), text);
+    }
+}

@@ -51,6 +51,7 @@ namespace Zombera.GodotSpike
         public int ResolvedPropCount { get; private set; }
         public int ActiveSocketCount { get; private set; }
         public int ActiveCutawayBuildingIndex { get; private set; } = -1;
+        public IReadOnlyList<GodotResolvedInteriorProp> ActiveProps => _activeProps;
 
         public void Initialize(Node3D parent, LoadedWorldSimScene scene, ZomberaAssetPaths paths, IGodotWorldBuilder world)
         {
