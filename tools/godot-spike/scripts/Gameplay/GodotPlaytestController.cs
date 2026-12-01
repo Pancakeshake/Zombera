@@ -91,6 +91,7 @@ namespace Zombera.GodotSpike
             var hideHud = _main?.HideHud == true;
             _combatFeedback.Initialize(parent, hideHud);
             _squadVisuals.Initialize(parent, hideHud);
+            InitializeUnitBars(parent, hideHud);
             _crimsonUi.BindOutbreakHeatmap(_main?.OutbreakHeatmap);
             _coopLobby.Initialize(parent, _main?.CoopSession, () => _main?.LastFrame);
             _bootFlow.CoopLobbyRequested += () => _coopLobby.Open();
@@ -196,6 +197,7 @@ namespace Zombera.GodotSpike
                 _audio.Spatial3D?.UpdateEngine(false, false, Vector3.Zero, 0f, dt);
                 _combatFeedback.SetHidden(true);
                 _squadVisuals.SetHidden(true);
+                _unitBars.SetHidden(true);
                 return;
             }
 
@@ -219,6 +221,7 @@ namespace Zombera.GodotSpike
             _combatFeedback.SetHidden(hideOverlay);
             _combatFeedback.Update(dt);
             _squadVisuals.Update(frame, _rtsOverlay.SelectedSquadIndex, SampleWalkableGroundY, hideOverlay, dt);
+            UpdateUnitBars(frame, hideOverlay, dt);
             var soundPos = new Vector3(anchorXZ.X, SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y) + 1.2f, anchorXZ.Y);
             _audio.Spatial3D?.UpdateWorldSoundscape(frame, soundPos, _main != null ? _main.CurrentWeather : WeatherPreset.Clear, _driveCtrl, dt);
 
@@ -290,6 +293,7 @@ namespace Zombera.GodotSpike
                     break;
                 case Key.H: if (!_buildModeActive) ExecuteSimplePlaytestAction("health.heal|bandage"); break;
                 case Key.V: ToggleCameraMode(); break;
+                case Key.U: _lastActionToast = ToggleUnitBars(); break;
                 case Key.T: _crimsonUi.ToggleTradePanel(); break;
                 case Key.Escape:
                     if (_buildModeActive) SetBuildMode(false);

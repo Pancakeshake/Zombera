@@ -362,11 +362,15 @@ namespace Zombera.GodotSpike
             var outbreakTest = _outbreakHeatmap.RunSelfTest(_worldScene);
             GD.Print(outbreakTest.FormatSmokeLine());
             var combatFbOk = true;
+            var unitBarsOk = true;
             if (_subsystems.GameplaySystem is GodotPlaytestController playtestCtrl)
             {
                 var fbReport = playtestCtrl.RunCombatFeedbackSelfTest(_cityCenter);
                 GD.Print(fbReport.FormatSmokeLine());
                 combatFbOk = fbReport.Ok;
+                var barsReport = playtestCtrl.RunUnitBarsSelfTest(_cityCenter);
+                GD.Print(barsReport.FormatSmokeLine());
+                unitBarsOk = barsReport.Ok;
             }
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
@@ -375,7 +379,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok && combatFbOk ? 0 : 1);
+            GetTree().Quit(coop.Ok && combatFbOk && unitBarsOk ? 0 : 1);
         }
     }
 }

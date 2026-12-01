@@ -232,10 +232,23 @@ namespace Zombera.GodotSpike
             {
                 case "combat_attack" or "combat.melee" or "combat.fire":
                     EmitCombatAttackPopup(headPos, res);
+                    _unitBars.TriggerLeaderAction(res.State?.Combat?.IsMelee == true ? "STRIKE" : "FIRING", 1.8f, new Color(0.98f, 0.44f, 0.24f, 0.96f));
+                    break;
+                case "combat.block":
+                    _combatFeedback.SpawnDefense(headPos + new Vector3(1.5f, 0.2f, 0f), blocked: true);
+                    _unitBars.TriggerLeaderAction("BLOCKING", 1.6f, new Color(0.45f, 0.78f, 0.98f, 0.96f));
+                    break;
+                case "combat.dodge":
+                    _combatFeedback.SpawnDefense(headPos + new Vector3(1.5f, 0.2f, 0f), blocked: false);
+                    _unitBars.TriggerLeaderAction("DODGING", 1.2f, new Color(0.75f, 0.86f, 0.96f, 0.96f));
+                    break;
+                case "combat.reload":
+                    _unitBars.TriggerLeaderAction("RELOADING", 1.8f, new Color(0.98f, 0.78f, 0.24f, 0.96f));
                     break;
                 case "heal_wound" or "health.heal":
                     _combatFeedback.SpawnHeal(headPos + new Vector3(-2.3f, 0.1f, -0.6f), "+35 HP BANDAGED");
                     _combatFeedback.SpawnHeal(headPos + new Vector3(-2.4f, 1.15f, -0.4f), "BLEED STOPPED");
+                    _unitBars.TriggerLeaderAction("BANDAGING", 2.0f, new Color(0.22f, 0.92f, 0.54f, 0.96f));
                     break;
                 case "loot_container" or "inventory.loot":
                     _combatFeedback.SpawnLootOrCraft(headPos + new Vector3(1.4f, 0.2f, -0.8f), "+1 Bandage");

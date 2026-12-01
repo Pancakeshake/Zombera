@@ -117,7 +117,11 @@ namespace Zombera.GodotSpike
                 totalCombatPopups = ctrl.CombatFeedback?.TotalPopupsSpawned ?? 0,
                 squadRingsVisible = ctrl.SquadVisuals?.VisibleRingCount ?? 0,
                 formationPreviewActive = ctrl.SquadVisuals?.FormationPreviewActive ?? false,
-                activeFormation = ctrl.SquadVisuals?.ActiveFormation ?? ""
+                activeFormation = ctrl.SquadVisuals?.ActiveFormation ?? "",
+                squadBarsVisible = ctrl.UnitBars?.ActiveSquadBarCount ?? 0,
+                enemyBarsVisible = ctrl.UnitBars?.ActiveEnemyBarCount ?? 0,
+                actionBarActive = ctrl.UnitBars?.ActionBarActive ?? false,
+                showUnitBars = ctrl.UnitBars?.ShowUnitBars ?? false
             };
             req.CompleteJson(200, JsonSerializer.Serialize(dto, PlaytestJsonOpts));
         }

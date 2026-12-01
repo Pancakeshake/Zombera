@@ -15,6 +15,30 @@ namespace Zombera.GodotSpike
         private static readonly string[] SimFormationsByPreset =
             { "DefensiveCircle", "Spread", "Wedge", "DefensiveCircle", "SpearWall" };
 
+        private readonly GodotUnitHealthBars3D _unitBars = new();
+        public GodotUnitHealthBars3D UnitBars => _unitBars;
+
+        private void InitializeUnitBars(Godot.Node3D parent, bool hideHud) => _unitBars.Initialize(parent, hideHud);
+
+        private void UpdateUnitBars(GameSimFrame frame, bool hideOverlay, float dt)
+        {
+            _unitBars.SetHidden(hideOverlay);
+            _unitBars.Update(frame, _cachedPlaytest, _camera?.Camera, SampleWalkableGroundY, hideOverlay, dt);
+        }
+
+        public string ToggleUnitBars()
+        {
+            _unitBars.ShowUnitBars = !_unitBars.ShowUnitBars;
+            _audio.PlayCue("ui_click");
+            return _unitBars.ShowUnitBars ? "Unit Health Bars: ON" : "Unit Health Bars: OFF";
+        }
+
+        public UnitBarsSelfTestReport RunUnitBarsSelfTest(Godot.Vector2 centerXZ)
+        {
+            var anchor = new Godot.Vector3(centerXZ.X, SampleWalkableGroundY(centerXZ.X, centerXZ.Y), centerXZ.Y);
+            return _unitBars.RunHeadlessSelfTest(anchor);
+        }
+
         private PlaytestActionResult ExecuteNpcTalk(Dictionary<string, JsonElement> args)
         {
             var speaker = ReadStrArg(args, "speaker", "Mara Chen");
