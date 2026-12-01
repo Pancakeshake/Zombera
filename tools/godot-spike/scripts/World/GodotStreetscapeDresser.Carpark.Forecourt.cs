@@ -64,6 +64,95 @@ namespace Zombera.GodotSpike
                 lift0 + 0.008f, lift1 + 0.008f, runnerMat);
             AddPlazaExpansionJoints(u0, u1, vPorch, vWalkOut, lift0, lift1, linkU0, linkU1, linkV0, linkV1, hasLink, uCenter, jointMat);
             AddPlazaStreetFurniture(u0, u1, vPorch, vWalkOut, lift0, lift1, uCenter, kerbMat);
+            RenderCornerShopEntranceWalkway(nb, nbU, plazaMat, runnerMat, jointMat, kerbMat);
+        }
+
+        // Pave the front entrance landing & 3.4 m jointed walkway for the adjacent corner storefront so its
+        // projecting entrance canopy connects cleanly onto the public street sidewalk (zero grass gap).
+        private void RenderCornerShopEntranceWalkway(
+            WorldSimBuildingMeta blueShop, float blueU, Material plazaMat, Material runnerMat, Material jointMat, Material kerbMat)
+        {
+            var corner = FindAdjacentCornerShop(blueShop, blueU);
+            if (corner == null) return;
+
+            var rel = new Vector2(corner.X, corner.Z) - _carparkOrigin;
+            float cU = rel.Dot(_carparkAxisU);
+            float cV = rel.Dot(_carparkAxisV);
+            SelectBuildingAlignedAxes(corner, _carparkAxisV, out _, out _, out var cHalfV);
+            float cHalfU = MathF.Abs(cHalfV - corner.Width * 0.5f) < 0.05f ? corner.Depth * 0.5f : corner.Width * 0.5f;
+
+            float vFront = cV + cHalfV - 0.15f;
+            float vWalkOut = _carparkWalkInV + 0.60f;
+            if (vWalkOut - vFront < 1.0f) return;
+
+            float uMin = cU - cHalfU + 0.40f;
+            float uMax = cU + cHalfU - 0.40f;
+            float lift0 = ApronLiftM + 0.03f;
+            float lift1 = SidewalkOverpassLiftM - 0.02f;
+            float vLandEnd = MathF.Min(vWalkOut - 0.35f, vFront + 2.45f);
+
+            // Continuous weathered-concrete entrance landing spanning beneath both porch and projecting dark canopy.
+            AddConformedQuad("CornerShopLanding", uMin, uMax, vFront - 0.25f, vLandEnd, 4, 3, lift0, plazaMat);
+            AddConformedQuad("CornerShopLandKerb", uMin, uMax, vLandEnd, vLandEnd + 0.20f, 4, 1, lift0 + 0.012f, kerbMat);
+
+            // Wide 3.6 m paved pedestrian approach running straight from beneath the projecting canopy to the street sidewalk.
+            float canopyU = blueU < 0f ? Mathf.Lerp(uMin, uMax, 0.28f) : Mathf.Lerp(uMin, uMax, 0.72f);
+            float wU0 = Math.Clamp(canopyU - 1.85f, uMin, uMax - 3.2f);
+            float wU1 = wU0 + 3.70f;
+            float wV0 = vLandEnd - 0.15f;
+            AddRampedWalkwayQuad("CornerShopWalkway", wU0, wU1, wV0, vWalkOut, lift0, lift1, plazaMat);
+            AddRampedWalkwayQuad("CornerShopWalkRunner", wU0 + 0.45f, wU1 - 0.45f, wV0, vWalkOut - 0.08f, lift0 + 0.008f, lift1 + 0.008f, runnerMat);
+            AddRampedWalkwayQuad("CornerShopWalkKerbL", wU0 - 0.22f, wU0, wV0, vWalkOut - 0.25f, lift0 + 0.012f, lift1 + 0.010f, kerbMat);
+            AddRampedWalkwayQuad("CornerShopWalkKerbR", wU1, wU1 + 0.22f, wV0, vWalkOut - 0.25f, lift0 + 0.012f, lift1 + 0.010f, kerbMat);
+
+            AddCornerWalkwayJoints(uMin, uMax, vFront, vLandEnd, wU0, wU1, wV0, vWalkOut, lift0, lift1, jointMat);
+        }
+
+        private void AddCornerWalkwayJoints(
+            float uMin, float uMax, float vFront, float vLandEnd,
+            float wU0, float wU1, float wV0, float vWalkOut, float lift0, float lift1, Material jointMat)
+        {
+            var joints = new List<Transform3D>(20);
+            float rotU = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y);
+            float rotV = rotU + Mathf.Pi * 0.5f;
+            for (float u = uMin + 2.2f; u < uMax - 1.2f; u += 2.4f)
+            {
+                var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * ((vFront + vLandEnd) * 0.5f);
+                joints.Add(new Transform3D(
+                    new Basis(Vector3.Up, rotV) * Basis.FromScale(new Vector3(0.06f, 0.016f, vLandEnd - vFront)),
+                    new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift0 + 0.014f, p.Y)));
+            }
+            float spanV = MathF.Max(0.5f, vWalkOut - wV0);
+            for (float v = wV0 + 1.4f; v < vWalkOut - 0.6f; v += 1.8f)
+            {
+                float tv = Math.Clamp((v - wV0) / spanV, 0f, 1f);
+                float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.014f;
+                var p = _carparkOrigin + _carparkAxisU * ((wU0 + wU1) * 0.5f) + _carparkAxisV * v;
+                joints.Add(new Transform3D(
+                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.06f, 0.016f, wU1 - wU0 - 0.1f)),
+                    new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift, p.Y)));
+            }
+            AddBoxMultiMesh("CornerShopWalkJoints", joints, jointMat, false);
+        }
+
+        private WorldSimBuildingMeta FindAdjacentCornerShop(WorldSimBuildingMeta blueShop, float blueU)
+        {
+            if (_scene?.Buildings == null || _carparkBuilding == null) return null;
+            float sideSign = blueU < 0f ? -1f : 1f;
+            WorldSimBuildingMeta best = null;
+            float bestScore = float.MaxValue;
+            foreach (var b in _scene.Buildings)
+            {
+                if (ReferenceEquals(b, _carparkBuilding) || ReferenceEquals(b, blueShop) || IsShopfront(b.Use)) continue;
+                var rel = new Vector2(b.X - _carparkBuilding.X, b.Z - _carparkBuilding.Z);
+                float signedU = rel.Dot(_carparkAxisU) * sideSign;
+                float signedV = rel.Dot(_carparkAxisV);
+                if (signedU < 28f || signedU > 52f || signedV < -6f || signedV > 18f) continue;
+                // Prefer the front-most corner storefront closest to the street sidewalk.
+                float score = signedU - signedV * 1.5f;
+                if (score < bestScore) { bestScore = score; best = b; }
+            }
+            return best;
         }
 
         private void AddPlazaExpansionJoints(
