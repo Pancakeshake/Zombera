@@ -419,7 +419,7 @@ namespace Zombera.GodotSpike
             var bobY = moving ? MathF.Abs(MathF.Sin(phase)) * 0.012f : 0f;
             var leanRoll = (Hash01(id * 41 + 13) - 0.5f) * 0.12f; // +/- 0.06 rad individual stance tilt.
             var swayZ = leanRoll + (moving ? MathF.Sin(phase) * 0.022f : 0f);
-            var pitchX = (Hash01(id * 59 + 17) - 0.5f) * 0.12f;   // +/- 0.06 rad forward/back posture variance.
+            var pitchX = (Hash01(id * 59 + 17) - 0.5f) * 0.12f + (moving ? 0.045f : 0f);   // +/- 0.06 rad posture variance; moving actors lean ~2.6 deg into travel (yaw already faces travel) for a directional stagger read. shortcut: constant forward bias, not a per-hit knockback impulse (no hit-event source in this showcase crowd).
 
             var cy = MathF.Cos(yaw); var sy = MathF.Sin(yaw);
             var cz = MathF.Cos(swayZ); var sz = MathF.Sin(swayZ);
