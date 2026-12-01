@@ -14,11 +14,11 @@ namespace Zombera.GodotSpike
     {
         private const int MaxTier1Peds = 160;
         private const int MaxTier1Squad = 24;
-        private const int ZombieVariantCount = 8;
-        private const int MaxZombiesPerVariant = 85;
+        private const int ZombieVariantCount = GodotGlbMeshExtractor.ZombiePoseVariantCount;
+        private const int MaxZombiesPerVariant = 68;
         private const int MaxTier1Zombies = ZombieVariantCount * MaxZombiesPerVariant;
         private const int MaxContactShadows = MaxTier1Peds + MaxTier1Squad + MaxTier1Zombies;
-        private const int MaxForegroundTracked = 180;
+        private const int MaxForegroundTracked = 260;
         private const int FloatsPerInstance = 16; // 12 row-major Transform3D + 4 RGBA Color
         private const float HordeGatherRadiusSq = 28f * 28f;
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
@@ -34,6 +34,7 @@ namespace Zombera.GodotSpike
         private readonly CrowdBatch[] _zombieBatches = new CrowdBatch[ZombieVariantCount];
         private readonly float[] _zombieBottomY = new float[ZombieVariantCount];
         private readonly int[] _variantCounts = new int[ZombieVariantCount];
+        private readonly float[] _nearestVarDistSq = new float[ZombieVariantCount];
         private readonly Vector2[] _fgPos = new Vector2[MaxForegroundTracked];
         private readonly int[] _fgVar = new int[MaxForegroundTracked];
         private readonly List<WorldSimBuildingMeta> _nearbyBuildings = new(32);
@@ -294,7 +295,7 @@ namespace Zombera.GodotSpike
                 var chasing = (k % 5) == 0;
                 var speed = chasing ? 3.1f : 1.55f + (k % 5) * 0.28f;
                 var scaleY = 0.90f + Hash01(k * 19 + 3) * 0.18f;
-                var scaleXZ = 0.92f + Hash01(k * 37 + 9) * 0.16f;
+                var scaleXZ = 0.90f + Hash01(k * 37 + 9) * 0.18f;
                 WriteZombieToVariant(variant, wx, 0f, wz, yaw, speed, id, scaleXZ, scaleY, terrain, surface, timeSec, PickHordeZombieTint(id, chasing));
             }
         }
@@ -316,18 +317,24 @@ namespace Zombera.GodotSpike
 
         private int PickNonRepeatingNearbyVariant(int preferred, float wx, float wz, int fgCount)
         {
-            var usedMask = 0;
+            for (var v = 0; v < ZombieVariantCount; v++) _nearestVarDistSq[v] = 1e9f;
             for (var i = 0; i < fgCount; i++)
             {
                 var dx = wx - _fgPos[i].X; var dz = wz - _fgPos[i].Y;
-                if (dx * dx + dz * dz < 5.5f * 5.5f) usedMask |= 1 << _fgVar[i];
+                var dSq = dx * dx + dz * dz;
+                var v = _fgVar[i];
+                if (dSq < _nearestVarDistSq[v]) _nearestVarDistSq[v] = dSq;
             }
+            var best = preferred;
+            var bestDistSq = -1f;
             for (var probe = 0; probe < ZombieVariantCount; probe++)
             {
                 var cand = (preferred + probe) % ZombieVariantCount;
-                if ((usedMask & (1 << cand)) == 0) return cand;
+                if (_variantCounts[cand] >= MaxZombiesPerVariant) continue;
+                var dSq = _nearestVarDistSq[cand];
+                if (dSq > bestDistSq) { bestDistSq = dSq; best = cand; }
             }
-            return preferred;
+            return best;
         }
 
         private bool WriteZombieToVariant(
@@ -414,12 +421,12 @@ namespace Zombera.GodotSpike
         {
             var groundY = surface != null ? surface.SampleGroundY(terrain, x, z) : (terrain != null ? terrain.Sample(x, z) : fallbackY);
             var moving = speed > 0.15f;
-            var freq = moving ? Math.Clamp(speed * 2.1f, 3.8f, 9.2f) : 1.4f;
-            var phase = timeSec * freq + (id & 63) * 0.618f;
-            var bobY = moving ? MathF.Abs(MathF.Sin(phase)) * 0.012f : 0f;
-            var leanRoll = (Hash01(id * 41 + 13) - 0.5f) * 0.12f; // +/- 0.06 rad individual stance tilt.
-            var swayZ = leanRoll + (moving ? MathF.Sin(phase) * 0.022f : 0f);
-            var pitchX = (Hash01(id * 59 + 17) - 0.5f) * 0.12f + (moving ? 0.045f : 0f);   // +/- 0.06 rad posture variance; moving actors lean ~2.6 deg into travel (yaw already faces travel) for a directional stagger read. shortcut: constant forward bias, not a per-hit knockback impulse (no hit-event source in this showcase crowd).
+            var freq = moving ? Math.Clamp(speed * (1.85f + Hash01(id * 23 + 9) * 0.55f), 3.4f, 9.6f) : 1.4f;
+            var phase = timeSec * freq + Hash01(id * 73 + 29) * MathF.Tau;
+            var bobY = moving ? MathF.Abs(MathF.Sin(phase)) * 0.024f : 0f;
+            var leanRoll = (Hash01(id * 41 + 13) - 0.5f) * 0.38f; // +/- 11 deg base stance roll (+/- 14 deg with stride sway).
+            var swayZ = leanRoll + (moving ? MathF.Sin(phase) * 0.055f : 0f);
+            var pitchX = (Hash01(id * 59 + 17) - 0.5f) * 0.40f + (moving ? 0.055f + MathF.Sin(phase * 2f) * 0.035f : 0f); // +/- 14 deg torso pitch variety.
 
             var cy = MathF.Cos(yaw); var sy = MathF.Sin(yaw);
             var cz = MathF.Cos(swayZ); var sz = MathF.Sin(swayZ);

@@ -15,29 +15,34 @@ namespace Zombera.GodotSpike
             { "G_Chest_Button_Up_Shirt", "G_Legs_Police_Pants" };
         private static readonly string[] SquadOutfit =
             { "G_Chest_Swat_Armour", "G_Legs_Swat_Pants", "G_Helmet_Swat_Helmet", "G_Cape_Backpack" };
-        // 8 lightweight everyday civilian zombie silhouettes (4 Male + 4 Female, 2 parts + optional hair, zero tactical gear).
+        // 10 distinct everyday civilian zombie silhouettes (5 Male + 5 Female, zero duplicate poses,
+        // armMode 2..11 covering shamblers, hunchers, sprinters, limpers, high-reachers, backward staggerers & crawlers).
         private readonly record struct ZombieVariantSpec(
             string CacheKey, bool IsFemale, int ArmMode, string[] Outfits,
             Color Skin, Color Shirt, Color Pants, Color? Hair);
 
         private static readonly ZombieVariantSpec[] ZombieVariants =
         {
-            new("zomb_v5_m0", false, 2, new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants" },
+            new("zomb_v6_m0", false,  2, new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants" },
                 new(0.46f, 0.51f, 0.42f), new(0.36f, 0.19f, 0.18f), new(0.16f, 0.18f, 0.22f), new Color(0.18f, 0.14f, 0.11f)),
-            new("zomb_v5_m1", false, 3, new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants" },
+            new("zomb_v6_m1", false,  3, new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants" },
                 new(0.44f, 0.48f, 0.44f), new(0.22f, 0.29f, 0.37f), new(0.28f, 0.26f, 0.21f), new Color(0.14f, 0.14f, 0.14f)),
-            new("zomb_v5_m2", false, 4, new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants" },
+            new("zomb_v6_m2", false,  4, new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants" },
                 new(0.49f, 0.46f, 0.40f), new(0.26f, 0.31f, 0.22f), new(0.17f, 0.17f, 0.16f), null),
-            new("zomb_v5_m3", false, 5, new[] { "G_Chest_White_Shirt", "G_Legs_Gym_Shorts" },
+            new("zomb_v6_m3", false,  5, new[] { "G_Chest_White_Shirt", "G_Legs_Gym_Shorts" },
                 new(0.43f, 0.47f, 0.40f), new(0.46f, 0.44f, 0.39f), new(0.16f, 0.19f, 0.25f), new Color(0.34f, 0.26f, 0.18f)),
-            new("zomb_v5_f0", true,  6, new[] { "G_Chest_Button_Up_Shirt", "G_Legs_Denim_Shorts" },
+            new("zomb_v6_m4", false,  6, new[] { "G_Chest_Button_Up_Shirt", "G_Legs_Leather_Pants" },
+                new(0.45f, 0.49f, 0.41f), new(0.38f, 0.30f, 0.18f), new(0.15f, 0.15f, 0.17f), new Color(0.24f, 0.18f, 0.14f)),
+            new("zomb_v6_f0", true,   7, new[] { "G_Chest_Button_Up_Shirt", "G_Legs_Denim_Shorts" },
                 new(0.47f, 0.50f, 0.43f), new(0.21f, 0.32f, 0.31f), new(0.20f, 0.25f, 0.32f), new Color(0.28f, 0.14f, 0.11f)),
-            new("zomb_v5_f1", true,  7, new[] { "G_Chest_Brown_Leather_Jacket", "G_Legs_Leather_Pants" },
+            new("zomb_v6_f1", true,   8, new[] { "G_Chest_Brown_Leather_Jacket", "G_Legs_Leather_Pants" },
                 new(0.45f, 0.46f, 0.41f), new(0.32f, 0.22f, 0.16f), new(0.15f, 0.15f, 0.16f), new Color(0.22f, 0.15f, 0.11f)),
-            new("zomb_v5_f2", true,  2, new[] { "G_Chest_Plaid_Jacket", "G_Legs_Suit_Pants" },
+            new("zomb_v6_f2", true,   9, new[] { "G_Chest_Plaid_Jacket", "G_Legs_Suit_Pants" },
                 new(0.48f, 0.47f, 0.42f), new(0.40f, 0.33f, 0.19f), new(0.16f, 0.18f, 0.23f), new Color(0.46f, 0.39f, 0.26f)),
-            new("zomb_v5_f3", true,  3, new[] { "G_Chest_Singlet_Shirt", "G_Legs_Camo_Pants" },
-                new(0.43f, 0.49f, 0.42f), new(0.34f, 0.22f, 0.25f), new(0.20f, 0.22f, 0.18f), new Color(0.12f, 0.11f, 0.11f))
+            new("zomb_v6_f3", true,  10, new[] { "G_Chest_Singlet_Shirt", "G_Legs_Camo_Pants" },
+                new(0.43f, 0.49f, 0.42f), new(0.34f, 0.22f, 0.25f), new(0.20f, 0.22f, 0.18f), new Color(0.12f, 0.11f, 0.11f)),
+            new("zomb_v6_f4", true,  11, new[] { "G_Chest_Denim_Jacket", "G_Legs_Police_Pants" },
+                new(0.46f, 0.48f, 0.43f), new(0.24f, 0.31f, 0.38f), new(0.18f, 0.19f, 0.21f), new Color(0.36f, 0.21f, 0.14f))
         };
 
         private static readonly Vector2[] HordePocketOffsets =
@@ -156,9 +161,10 @@ namespace Zombera.GodotSpike
                 TryPushOutsideBuildings(nearbyBuildings, ref wx, ref wz, 2.2f, k * 97 + 13, 7.5f);
 
             var u3 = Hash01(k * 89 + 41);
+            var u4 = Hash01(k * 131 + 17);
             var inward = MathF.Atan2(focusX - wx, focusZ - wz);
-            var scatter = (u3 - 0.5f) * 1.70f;
-            yaw = (k % 3 == 0) ? (inward + scatter * 0.45f) : (inward + scatter);
+            var scatter = (u3 - 0.5f) * 2.55f; // Wide +/- 73 deg organic milling & flanking headings
+            yaw = (k % 4 == 0) ? (u4 * MathF.Tau) : (inward + scatter);
         }
 
         public static void CollectNearbyBuildings(

@@ -1,6 +1,6 @@
-// GodotCombatVisualBridge.ImpactJuice.cs — Lane A21 pooled zero-GC metallic/bone melee impact
-// spark bursts (CastShadow = Off, .SrgbToLinear() inline) + deterministic 1 -> 2 -> 3 melee combo
-// cadence tracker with finisher impulse & expiry reset.
+// GodotCombatVisualBridge.ImpactJuice.cs — Pooled zero-GC melee radial slash-impact sparks
+// + fine arterial mist droplets (CastShadow = Off, .SrgbToLinear() inline), deterministic
+// 1 -> 2 -> 3 melee combo cadence tracker, and flush directional showcase impact rigs.
 
 using System;
 using Godot;
@@ -68,6 +68,7 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotCombatVisualBridge
     {
         public const int MaxMeleeSparks = 64;
+        public const int MaxMeleeMist = 96;
 
         private struct MeleeSparkParticle
         {
@@ -78,18 +79,24 @@ namespace Zombera.GodotSpike
         }
 
         private static readonly Aabb SparkWorldAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
-        private static readonly Color ColMetalSparkHot = new(1.00f, 0.94f, 0.62f, 1.00f);
-        private static readonly Color ColMetalSparkAmber = new(1.00f, 0.58f, 0.16f, 0.94f);
-        private static readonly Color ColBoneChip = new(0.92f, 0.87f, 0.74f, 0.92f);
-        private static readonly Color ColFinisherCrimson = new(0.96f, 0.22f, 0.26f, 0.96f);
+        private static readonly Color ColMetalSparkHot = new(1.00f, 0.94f, 0.68f, 0.96f);
+        private static readonly Color ColMetalSparkAmber = new(0.98f, 0.62f, 0.20f, 0.90f);
+        private static readonly Color ColBoneChip = new(0.90f, 0.85f, 0.72f, 0.88f);
+        private static readonly Color ColFinisherCrimson = new(0.92f, 0.22f, 0.24f, 0.92f);
+        private static readonly Color ColMistArterial = new(0.42f, 0.045f, 0.052f, 0.86f);
+        private static readonly Color ColMistDark = new(0.24f, 0.028f, 0.034f, 0.80f);
 
         private readonly MeleeSparkParticle[] _meleeSparks = new MeleeSparkParticle[MaxMeleeSparks];
+        private readonly MeleeSparkParticle[] _meleeMist = new MeleeSparkParticle[MaxMeleeMist];
         private readonly MeleeComboCadenceTracker _comboTracker = new();
         private MultiMesh _meleeSparkMm;
+        private MultiMesh _meleeMistMm;
         private int _meleeSparkCursor;
+        private int _meleeMistCursor;
         private float _lastHitImpulseMps;
 
         public int ActiveMeleeSparkCount { get; private set; }
+        public int ActiveMeleeMistCount { get; private set; }
         public int CurrentComboStep => _comboTracker.CurrentStep;
         public float CurrentComboMultiplier => _comboTracker.CurrentMultiplier;
         public float LastHitImpulseMps => _lastHitImpulseMps;
@@ -97,13 +104,23 @@ namespace Zombera.GodotSpike
         private void InitializeMeleeImpactJuice()
         {
             if (_combatRoot == null || _meleeSparkMm != null) return;
+            _meleeSparkMm = CreateImpactParticleBatch(
+                "CombatMeleeImpactSparksMM", MaxMeleeSparks,
+                new BoxMesh { Size = new Vector3(0.014f, 0.014f, 0.13f) }, additive: true);
+            _meleeMistMm = CreateImpactParticleBatch(
+                "CombatMeleeBloodMistMM", MaxMeleeMist,
+                new BoxMesh { Size = new Vector3(0.020f, 0.015f, 0.068f) }, additive: false);
+        }
+
+        private MultiMesh CreateImpactParticleBatch(string name, int capacity, Mesh mesh, bool additive)
+        {
             var mm = new MultiMesh
             {
                 TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
                 UseColors = true,
-                InstanceCount = MaxMeleeSparks,
+                InstanceCount = capacity,
                 VisibleInstanceCount = 0,
-                Mesh = new BoxMesh { Size = new Vector3(0.024f, 0.024f, 0.18f) }
+                Mesh = mesh
             };
             RenderingServer.MultimeshSetCustomAabb(mm.GetRid(), SparkWorldAabb);
             var mat = new StandardMaterial3D
@@ -111,19 +128,19 @@ namespace Zombera.GodotSpike
                 VertexColorUseAsAlbedo = true,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+                BlendMode = additive ? BaseMaterial3D.BlendModeEnum.Add : BaseMaterial3D.BlendModeEnum.Mix,
                 DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
                 CullMode = BaseMaterial3D.CullModeEnum.Disabled
             };
             _combatRoot.AddChild(new MultiMeshInstance3D
             {
-                Name = "CombatMeleeImpactSparksMM",
+                Name = name,
                 Multimesh = mm,
                 CustomAabb = SparkWorldAabb,
                 MaterialOverride = mat,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
             });
-            _meleeSparkMm = mm;
+            return mm;
         }
 
         public MeleeComboHitInfo TriggerMeleeImpactJuice(Vector3 hitPos, Vector3 awayDir, bool metallicHit)
@@ -131,56 +148,106 @@ namespace Zombera.GodotSpike
             var info = _comboTracker.RegisterHit();
             _lastHitImpulseMps = info.HitImpulseMps;
             var dir = awayDir.LengthSquared() > 1e-4f ? awayDir.Normalized() : Vector3.Right;
-            var burstCount = info.IsFinisher ? 14 : (info.ComboStep == 2 ? 9 : 6);
+            var tangent = new Vector3(-dir.Z, 0f, dir.X);
+            var burstCount = info.IsFinisher ? 12 : (info.ComboStep == 2 ? 8 : 6);
 
             for (var i = 0; i < burstCount; i++)
             {
-                var spreadYaw = (i - (burstCount - 1) * 0.5f) * 0.34f + (_meleeSparkCursor % 5) * 0.08f;
+                var spreadYaw = (i - (burstCount - 1) * 0.5f) * 0.34f + (_meleeSparkCursor % 5) * 0.07f;
                 var launchDir = dir.Rotated(Vector3.Up, spreadYaw);
-                var speed = (info.IsFinisher ? 5.8f : 3.8f) + (i % 4) * 1.15f;
-                var lift = (info.IsFinisher ? 3.2f : 1.9f) + (i % 3) * 0.9f;
+                var speed = (info.IsFinisher ? 4.4f : 2.9f) + (i % 4) * 0.75f;
+                var lift = (info.IsFinisher ? 1.8f : 1.0f) + (i % 3) * 0.45f;
                 var col = ResolveSparkColor(metallicHit, info.IsFinisher, i);
-                var sc = info.IsFinisher ? 1.25f : 0.92f;
-                SpawnMeleeSpark(hitPos, new Vector3(launchDir.X * speed, lift, launchDir.Z * speed), info.IsFinisher ? 0.34f : 0.24f, sc, col);
+                var sc = (info.IsFinisher ? 1.05f : 0.78f) * (0.75f + (i % 3) * 0.18f);
+                SpawnMeleeSpark(hitPos, new Vector3(launchDir.X * speed, lift, launchDir.Z * speed), info.IsFinisher ? 0.28f : 0.20f, sc, col);
             }
-
+            EmitRadialSlashMist(hitPos, tangent, dir, info.IsFinisher ? 10 : 7);
             return info;
+        }
+
+        private void TriggerShowcaseSlashImpact(Vector3 contactPos, Vector3 slashTangent, Vector3 awayDir)
+        {
+            var dir = awayDir.LengthSquared() > 1e-4f ? awayDir.Normalized() : Vector3.Right;
+            var tan = slashTangent.LengthSquared() > 1e-4f ? slashTangent.Normalized() : new Vector3(-dir.Z, 0f, dir.X);
+
+            // Tight horizontal/diagonal steel slash sparks anchored directly at weapon-torso contact (zero vertical column).
+            for (var i = 0; i < 6; i++)
+            {
+                var fan = (i - 2.5f) * 0.28f + ((_meleeSparkCursor % 3) - 1) * 0.09f;
+                var outDir = (tan * MathF.Cos(fan) + dir * (0.55f + 0.35f * MathF.Sin(fan))).Normalized();
+                var speed = 1.45f + (i % 4) * 0.52f;
+                var lift = -0.18f + (i % 3) * 0.32f;
+                var sc = 0.55f + (i % 3) * 0.22f;
+                var jitter = tan * ((i - 2.5f) * 0.025f) + new Vector3(0f, (i % 2 == 0 ? 0.02f : -0.02f), 0f);
+                SpawnMeleeSpark(contactPos + jitter, new Vector3(outDir.X * speed, lift, outDir.Z * speed), 0.16f + (i % 3) * 0.04f, sc, (i & 1) == 0 ? ColMetalSparkHot : ColMetalSparkAmber);
+            }
+            EmitRadialSlashMist(contactPos, tan, dir, 9);
+        }
+
+        private void EmitRadialSlashMist(Vector3 contactPos, Vector3 tangent, Vector3 awayDir, int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var u = (i + 0.5f) / MathF.Max(1f, count) - 0.5f;
+                var yaw = u * 1.45f + (((_meleeMistCursor * 17 + i * 31) & 7) - 3.5f) * 0.08f;
+                var outDir = (awayDir * 0.72f + tangent * (MathF.Sin(yaw) * 0.95f)).Normalized();
+                var speed = 1.15f + ((i * 5 + _meleeMistCursor) % 5) * 0.42f;
+                var lift = -0.25f + (i % 4) * 0.26f;
+                var sc = 0.48f + ((i * 3 + _meleeMistCursor) % 4) * 0.22f;
+                var offset = tangent * (u * 0.10f) + new Vector3(0f, ((i % 3) - 1) * 0.03f, 0f);
+                var col = (i & 1) == 0 ? ColMistArterial : ColMistDark;
+                SpawnMeleeMist(contactPos + offset, new Vector3(outDir.X * speed, lift, outDir.Z * speed), 0.15f + (i % 4) * 0.035f, sc, col);
+            }
+        }
+
+        private void ClearMeleeImpactJuice()
+        {
+            Array.Clear(_meleeSparks, 0, MaxMeleeSparks);
+            Array.Clear(_meleeMist, 0, MaxMeleeMist);
+            ActiveMeleeSparkCount = 0;
+            ActiveMeleeMistCount = 0;
+            if (_meleeSparkMm != null) _meleeSparkMm.VisibleInstanceCount = 0;
+            if (_meleeMistMm != null) _meleeMistMm.VisibleInstanceCount = 0;
         }
 
         private void StepMeleeImpactJuice(float dt)
         {
             _comboTracker.Tick(dt);
-            if (_meleeSparkMm == null) return;
+            ActiveMeleeSparkCount = StepParticlePool(_meleeSparks, _meleeSparkMm, dt, gravity: 7.5f, bounce: 0.25f);
+            ActiveMeleeMistCount = StepParticlePool(_meleeMist, _meleeMistMm, dt, gravity: 5.2f, bounce: 0.05f);
+        }
 
+        private int StepParticlePool(MeleeSparkParticle[] pool, MultiMesh mm, float dt, float gravity, float bounce)
+        {
+            if (mm == null) return 0;
             var vis = 0;
-            for (var i = 0; i < MaxMeleeSparks; i++)
+            for (var i = 0; i < pool.Length; i++)
             {
-                ref var s = ref _meleeSparks[i];
+                ref var s = ref pool[i];
                 if (!s.Active) continue;
                 s.AgeSec += dt;
                 if (s.AgeSec >= s.MaxAgeSec) { s.Active = false; continue; }
 
-                s.Vel.Y -= 11.5f * dt;
+                s.Vel.Y -= gravity * dt;
                 s.Pos += s.Vel * dt;
-                var groundY = (_terrain?.Sample(s.Pos.X, s.Pos.Z) ?? 0f) + 0.03f;
+                var groundY = (_terrain?.Sample(s.Pos.X, s.Pos.Z) ?? 0f) + 0.025f;
                 if (s.Pos.Y < groundY)
                 {
                     s.Pos.Y = groundY;
-                    s.Vel.Y = MathF.Abs(s.Vel.Y) * 0.30f;
-                    s.Vel.X *= 0.65f;
-                    s.Vel.Z *= 0.65f;
+                    s.Vel.Y = MathF.Abs(s.Vel.Y) * bounce;
+                    s.Vel.X *= 0.55f;
+                    s.Vel.Z *= 0.55f;
                 }
 
                 var fade = 1f - Math.Clamp(s.AgeSec / MathF.Max(0.05f, s.MaxAgeSec), 0f, 1f);
-                var lookDir = s.Vel.LengthSquared() > 0.04f ? s.Vel.Normalized() : Vector3.Up;
+                var lookDir = s.Vel.LengthSquared() > 0.04f ? s.Vel.Normalized() : Vector3.Right;
                 var look = Basis.LookingAt(lookDir, MathF.Abs(lookDir.Y) > 0.92f ? Vector3.Right : Vector3.Up);
-                var c = new Color(s.Color.R * fade, s.Color.G * fade, s.Color.B * fade, fade);
-                _meleeSparkMm.SetInstanceTransform(vis, new Transform3D(look * Basis.FromScale(Vector3.One * s.Scale), s.Pos));
-                _meleeSparkMm.SetInstanceColor(vis++, c.SrgbToLinear());
+                var c = new Color(s.Color.R * (0.45f + 0.55f * fade), s.Color.G * (0.45f + 0.55f * fade), s.Color.B * (0.45f + 0.55f * fade), s.Color.A * fade);
+                mm.SetInstanceTransform(vis, new Transform3D(look * Basis.FromScale(Vector3.One * (s.Scale * (0.55f + 0.45f * fade))), s.Pos));
+                mm.SetInstanceColor(vis++, c.SrgbToLinear());
             }
-
-            ActiveMeleeSparkCount = vis;
-            _meleeSparkMm.VisibleInstanceCount = vis;
+            mm.VisibleInstanceCount = vis;
+            return vis;
         }
 
         private void SpawnMeleeSpark(Vector3 pos, Vector3 vel, float maxAgeSec, float scale, Color col)
@@ -192,11 +259,103 @@ namespace Zombera.GodotSpike
             _meleeSparkCursor = (_meleeSparkCursor + 1) % MaxMeleeSparks;
         }
 
+        private void SpawnMeleeMist(Vector3 pos, Vector3 vel, float maxAgeSec, float scale, Color col)
+        {
+            _meleeMist[_meleeMistCursor] = new MeleeSparkParticle
+            {
+                Active = true, Pos = pos, Vel = vel, AgeSec = 0f, MaxAgeSec = maxAgeSec, Scale = scale, Color = col
+            };
+            _meleeMistCursor = (_meleeMistCursor + 1) % MaxMeleeMist;
+        }
+
         private static Color ResolveSparkColor(bool metallic, bool isFinisher, int idx)
         {
             if (isFinisher && (idx % 3 == 0)) return ColFinisherCrimson;
             if (metallic) return (idx & 1) == 0 ? ColMetalSparkHot : ColMetalSparkAmber;
             return (idx & 1) == 0 ? ColBoneChip : ColMetalSparkAmber;
+        }
+
+        private static Node3D CreateShowcaseSlashImpactRig(string name, bool isSpear)
+        {
+            var burst = new Node3D { Name = name };
+            var bloodMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.34f, 0.032f, 0.038f, 0.90f),
+                Roughness = 0.48f,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha
+            };
+            var sparkMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(1.00f, 0.88f, 0.56f, 0.92f),
+                EmissionEnabled = true,
+                Emission = new Color(0.96f, 0.68f, 0.28f),
+                EmissionEnergyMultiplier = 0.85f,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
+            };
+
+            // Fan fine directional droplets & tapered metallic spark needles horizontally across the contact point (zero vertical marbles).
+            var dropletPts = isSpear
+                ? new[] { new Vector3(0.03f, 0.02f, 0.04f), new Vector3(-0.05f, 0.04f, -0.02f), new Vector3(0.07f, 0.06f, -0.04f), new Vector3(-0.04f, 0.08f, 0.05f) }
+                : new[] { new Vector3(0.05f, 0.01f, 0.03f), new Vector3(-0.07f, 0.03f, -0.02f), new Vector3(0.11f, -0.02f, 0.05f), new Vector3(-0.09f, 0.04f, 0.04f), new Vector3(0.04f, -0.04f, -0.05f) };
+            for (var i = 0; i < dropletPts.Length; i++)
+            {
+                var p = dropletPts[i];
+                var len = 0.038f + (i % 3) * 0.016f;
+                var w = 0.011f + (i % 2) * 0.005f;
+                burst.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(w, len, w) },
+                    Position = p,
+                    Rotation = new Vector3(0.35f * (i - 2), i * 0.85f, 1.15f + (i % 3) * 0.24f),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    MaterialOverride = bloodMat
+                });
+            }
+
+            var sparkCount = isSpear ? 3 : 4;
+            for (var i = 0; i < sparkCount; i++)
+            {
+                var ang = (i - (sparkCount - 1) * 0.5f) * 0.55f;
+                burst.AddChild(new MeshInstance3D
+                {
+                    Mesh = new BoxMesh { Size = new Vector3(0.007f, 0.085f + (i % 2) * 0.035f, 0.007f) },
+                    Position = new Vector3(MathF.Cos(ang) * 0.07f, 0.02f * (i % 2 == 0 ? 1f : -1f), MathF.Sin(ang) * 0.06f),
+                    Rotation = new Vector3(0.22f * ang, ang, 1.35f + ang * 0.4f),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    MaterialOverride = sparkMat
+                });
+            }
+            return burst;
+        }
+
+        private static void AddOrganicGroundedBlood(Node3D host, Vector3 localCenter, bool isSupine)
+        {
+            if (host == null) return;
+            var bloodMat = new StandardMaterial3D { AlbedoColor = new Color(0.20f, 0.028f, 0.034f), Roughness = 0.34f, Metallic = 0.04f };
+            var mainR = isSupine ? 0.42f : 0.21f;
+            host.AddChild(new MeshInstance3D
+            {
+                Mesh = new CylinderMesh { TopRadius = mainR, BottomRadius = mainR + 0.02f, Height = 0.009f, RadialSegments = 12 },
+                Position = new Vector3(localCenter.X, 0.011f, localCenter.Z),
+                Rotation = new Vector3(0f, isSupine ? 0.42f : -0.35f, 0f),
+                Scale = new Vector3(1.22f, 1f, 0.78f),
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                MaterialOverride = bloodMat
+            });
+            var drops = isSupine
+                ? new[] { new Vector3(-0.30f, 0.009f, 0.18f), new Vector3(0.32f, 0.009f, -0.14f), new Vector3(0.14f, 0.009f, 0.28f) }
+                : new[] { new Vector3(-0.20f, 0.009f, 0.13f), new Vector3(0.22f, 0.009f, 0.16f), new Vector3(-0.11f, 0.009f, -0.18f) };
+            for (var i = 0; i < drops.Length; i++)
+                host.AddChild(new MeshInstance3D
+                {
+                    Mesh = new CylinderMesh { TopRadius = 0.055f + (i % 2) * 0.028f, BottomRadius = 0.065f + (i % 2) * 0.028f, Height = 0.008f, RadialSegments = 8 },
+                    Position = localCenter + drops[i],
+                    Scale = new Vector3(1.30f, 1f, 0.72f),
+                    Rotation = new Vector3(0f, i * 1.1f, 0f),
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                    MaterialOverride = bloodMat
+                });
         }
     }
 }
