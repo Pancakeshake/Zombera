@@ -53,10 +53,10 @@ $buildMs = 0
 if (-not $SkipBuild) {
     $csproj = Join-Path $spike 'ZomberaGodotSpike.csproj'
     $bSw = [System.Diagnostics.Stopwatch]::StartNew()
-    $bOut = & dotnet build $csproj -c Debug --no-restore --nologo --verbosity minimal 2>&1
+    $bOut = & dotnet build $csproj -c Debug --no-restore -m -p:BuildInParallel=true --nologo --verbosity minimal 2>&1
     $bExit = $LASTEXITCODE
     if ($bExit -ne 0 -and (($bOut -join "`n") -match 'NETSDK1004|project\.assets\.json|NuGet|restore')) {
-        $bOut = & dotnet build $csproj -c Debug --nologo --verbosity minimal 2>&1
+        $bOut = & dotnet build $csproj -c Debug -m -p:BuildInParallel=true --nologo --verbosity minimal 2>&1
         $bExit = $LASTEXITCODE
     }
     $bSw.Stop(); $buildMs = [int]$bSw.ElapsedMilliseconds

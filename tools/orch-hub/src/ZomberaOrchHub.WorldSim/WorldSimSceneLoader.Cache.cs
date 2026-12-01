@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -37,37 +38,82 @@ namespace ZomberaOrchHub.WorldSim
                 : Path.Combine(Path.GetTempPath(), "zombera-worldsim-cache");
         }
 
-        private static string ComputeCodeFingerprint()
+        private static string ResolveThisSourceDir([CallerFilePath] string callerPath = "") =>
+            string.IsNullOrWhiteSpace(callerPath) ? null : Path.GetDirectoryName(callerPath);
+
+        private static string LocateWorldSimSourceDir()
+        {
+            var direct = ResolveThisSourceDir();
+            if (!string.IsNullOrWhiteSpace(direct) && Directory.Exists(direct)) return direct;
+            foreach (var seed in new[] { Path.GetDirectoryName(typeof(WorldSimSceneLoader).Assembly.Location), Environment.CurrentDirectory, AppContext.BaseDirectory })
+            {
+                if (string.IsNullOrWhiteSpace(seed)) continue;
+                var dir = new DirectoryInfo(seed);
+                for (var depth = 0; depth < 12 && dir != null; depth++, dir = dir.Parent)
+                {
+                    var cand = Path.Combine(dir.FullName, "tools", "orch-hub", "src", "ZomberaOrchHub.WorldSim");
+                    if (Directory.Exists(cand)) return cand;
+                }
+            }
+            return null;
+        }
+
+        private static string ComputeCodeFingerprint(out string fpSource)
         {
             try
             {
-                var dir = new DirectoryInfo(Path.GetDirectoryName(typeof(WorldSimSceneLoader).Assembly.Location) ?? "");
-                for (var depth = 0; depth < 7 && dir != null; depth++, dir = dir.Parent)
+                var srcDir = LocateWorldSimSourceDir();
+                if (!string.IsNullOrEmpty(srcDir))
                 {
-                    var srcDir = Path.Combine(dir.FullName, "tools", "orch-hub", "src", "ZomberaOrchHub.WorldSim");
-                    if (!Directory.Exists(srcDir)) continue;
                     var files = new List<string>(24);
-                    foreach (var pat in new[] { "WorldSimSceneLoader*.cs", "TerrainRoadLotGrader*.cs", "RoadNetworkConditioner*.cs" }) files.AddRange(Directory.GetFiles(srcDir, pat));
-                    if (files.Count == 0) break;
-                    files.Sort(StringComparer.OrdinalIgnoreCase);
-                    using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                    foreach (var f in files) sha.AppendData(File.ReadAllBytes(f));
-                    return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+                    foreach (var pat in new[] { "WorldSimSceneLoader*.cs", "TerrainRoadLotGrader*.cs", "RoadNetworkConditioner*.cs" })
+                    {
+                        foreach (var f in Directory.GetFiles(srcDir, pat))
+                        {
+                            if (!f.EndsWith(".Cache.cs", StringComparison.OrdinalIgnoreCase))
+                                files.Add(f);
+                        }
+                    }
+                    if (files.Count > 0)
+                    {
+                        files.Sort(StringComparer.OrdinalIgnoreCase);
+                        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                        foreach (var f in files) AppendNormalizedUtf8(sha, f);
+                        var hex = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+                        fpSource = $"source:{files.Count}:{hex.Substring(0, 8)}";
+                        return hex;
+                    }
                 }
             }
             catch { }
-            return typeof(WorldSimSceneLoader).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+            var mvid = typeof(WorldSimSceneLoader).Assembly.ManifestModule.ModuleVersionId.ToString("N");
+            fpSource = $"mvid:{mvid.Substring(0, 8)}";
+            return mvid;
         }
 
-        private static bool TryComputeCacheKey(string sceneJsonPath, string terrainBinPath, out string keyHash, out string cachePath)
+        private static void AppendNormalizedUtf8(IncrementalHash sha, string filePath)
         {
-            keyHash = null; cachePath = null;
+            var bytes = File.ReadAllBytes(filePath);
+            // Strip CR (0x0D) so CRLF vs LF across git worktrees/branches yields identical fingerprints.
+            var start = 0;
+            for (var i = 0; i < bytes.Length; i++)
+            {
+                if (bytes[i] != 0x0D) continue;
+                if (i > start) sha.AppendData(bytes, start, i - start);
+                start = i + 1;
+            }
+            if (start < bytes.Length) sha.AppendData(bytes, start, bytes.Length - start);
+        }
+
+        private static bool TryComputeCacheKey(string sceneJsonPath, string terrainBinPath, out string keyHash, out string cachePath, out string fpSource)
+        {
+            keyHash = null; cachePath = null; fpSource = "";
             if (IsWorldSimCacheDisabled() || string.IsNullOrWhiteSpace(sceneJsonPath) || string.IsNullOrWhiteSpace(terrainBinPath)) return false;
             if (!File.Exists(sceneJsonPath) || !File.Exists(terrainBinPath)) return false;
 
             var sInfo = new FileInfo(sceneJsonPath);
             var tInfo = new FileInfo(terrainBinPath);
-            var codeFp = ComputeCodeFingerprint();
+            var codeFp = ComputeCodeFingerprint(out fpSource);
             var payload = string.Join("|", CacheVersionTag,
                 Path.GetFullPath(sceneJsonPath).ToLowerInvariant(), sInfo.Length, sInfo.LastWriteTimeUtc.Ticks,
                 Path.GetFullPath(terrainBinPath).ToLowerInvariant(), tInfo.Length, tInfo.LastWriteTimeUtc.Ticks, codeFp);
@@ -81,7 +127,7 @@ namespace ZomberaOrchHub.WorldSim
             out LoadedWorldSimScene scene, out string keyHash, out string cachePath)
         {
             scene = null;
-            if (!TryComputeCacheKey(sceneJsonPath, terrainBinPath, out keyHash, out cachePath) || !File.Exists(cachePath))
+            if (!TryComputeCacheKey(sceneJsonPath, terrainBinPath, out keyHash, out cachePath, out var fpSource) || !File.Exists(cachePath))
                 return false;
 
             var sw = Stopwatch.StartNew();
@@ -103,7 +149,7 @@ namespace ZomberaOrchHub.WorldSim
                     Buildings = buildings, Cities = cities, TotalHouseholds = totalHouseholds, TotalResidents = totalResidents
                 };
                 sw.Stop();
-                Console.WriteLine($"[WorldSimCache] HIT {Path.GetFileName(cachePath)} ({fs.Length / 1048576.0:F2} MB) in {sw.ElapsedMilliseconds} ms (roads={polylines.Count} bldgs={buildings.Count} cities={cities.Count})");
+                Console.WriteLine($"[WorldSimCache] HIT {Path.GetFileName(cachePath)} ({fs.Length / 1048576.0:F2} MB) in {sw.ElapsedMilliseconds} ms (fp={fpSource} roads={polylines.Count} bldgs={buildings.Count} cities={cities.Count})");
                 return true;
             }
             catch { scene = null; return false; }

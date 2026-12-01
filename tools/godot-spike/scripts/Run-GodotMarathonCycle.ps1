@@ -67,14 +67,44 @@ if (Test-Path -LiteralPath $guardScript) {
     if ($oversized.Count -gt 0) { throw "Static <${MaxFileLines}L lint FAILED: $($oversized -join ', ')" }
 }
 
-# 2. dotnet build (EXP-025: try --no-restore first for ~2-4s builds; auto-fallback to restore if needed)
+# 2. dotnet build (EXP-025 / EXP-029: parallel MSBuild + smart --no-dependencies when upstream libs unchanged)
 $csprojPath = Join-Path $spike 'ZomberaGodotSpike.csproj'
+$wtRoot = Split-Path -Parent (Split-Path -Parent $spike)
+function Test-UpstreamLibsUpToDate([string]$Root) {
+    $deps = @(
+        @{ dir = 'tools\offline-world\simhost'; dll = 'tools\offline-world\simhost\bin\Debug\netstandard2.1\Zombera.Sim.dll' },
+        @{ dir = 'tools\orch-hub\src\ZomberaOrchHub.UnityCore'; dll = 'tools\orch-hub\src\ZomberaOrchHub.UnityCore\bin\Debug\net10.0\ZomberaOrchHub.UnityCore.dll' },
+        @{ dir = 'tools\orch-hub\src\ZomberaOrchHub.WorldSim'; dll = 'tools\orch-hub\src\ZomberaOrchHub.WorldSim\bin\Debug\net10.0\ZomberaOrchHub.WorldSim.dll' }
+    )
+    foreach ($d in $deps) {
+        $dllPath = Join-Path $Root $d.dll
+        $srcDir = Join-Path $Root $d.dir
+        if (-not (Test-Path -LiteralPath $dllPath) -or -not (Test-Path -LiteralPath $srcDir)) { return $false }
+        $dllUtc = (Get-Item -LiteralPath $dllPath).LastWriteTimeUtc
+        foreach ($f in [System.IO.Directory]::EnumerateFiles($srcDir, '*.cs', [System.IO.SearchOption]::AllDirectories)) {
+            if ($f -like '*\obj\*' -or $f -like '*\bin\*') { continue }
+            if ([System.IO.File]::GetLastWriteTimeUtc($f) -gt $dllUtc) { return $false }
+        }
+        foreach ($f in [System.IO.Directory]::EnumerateFiles($srcDir, '*.csproj', [System.IO.SearchOption]::TopDirectoryOnly)) {
+            if ([System.IO.File]::GetLastWriteTimeUtc($f) -gt $dllUtc) { return $false }
+        }
+    }
+    return $true
+}
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
-$buildOut = & dotnet build $csprojPath -c Debug --no-restore --verbosity minimal 2>&1
+$fastNoDeps = Test-UpstreamLibsUpToDate $wtRoot
+$buildArgs = @('build', $csprojPath, '-c', 'Debug', '--no-restore', '-m', '-p:BuildInParallel=true', '--verbosity', 'minimal')
+if ($fastNoDeps) { $buildArgs += '--no-dependencies' }
+$buildOut = & dotnet @buildArgs 2>&1
 $buildExit = $LASTEXITCODE
+if ($buildExit -ne 0 -and $fastNoDeps) {
+    Write-Host "[BUILD_FALLBACK] --no-dependencies failed; rebuilding with full project graph..."
+    $buildOut = & dotnet build $csprojPath -c Debug --no-restore -m -p:BuildInParallel=true --verbosity minimal 2>&1
+    $buildExit = $LASTEXITCODE
+}
 if ($buildExit -ne 0 -and (($buildOut -join "`n") -match 'NETSDK1004|project\.assets\.json|NuGet|restore')) {
     Write-Host "[BUILD_FALLBACK] --no-restore needs restore; running full dotnet build..."
-    $buildOut = & dotnet build $csprojPath -c Debug --verbosity minimal 2>&1
+    $buildOut = & dotnet build $csprojPath -c Debug -m -p:BuildInParallel=true --verbosity minimal 2>&1
     $buildExit = $LASTEXITCODE
 }
 $sw.Stop(); $buildMs = [int]$sw.ElapsedMilliseconds

@@ -85,18 +85,22 @@ if ($null -ne $latestGate) {
         }
     }
 
-    # Parse [BOOT_PROFILE] from latest Gate 3 godot.log if present (EXP-021)
-    $godotLogPath = Join-Path $roundDir 'godot.log'
-    if (Test-Path -LiteralPath $godotLogPath) {
-        $bpLine = [System.IO.File]::ReadLines($godotLogPath) | Where-Object { $_ -like '*`[BOOT_PROFILE`]*' -or $_ -match '\[BOOT_PROFILE\]' } | Select-Object -Last 1
-        if ($bpLine) {
-            $bp = [ordered]@{}
-            foreach ($m in [regex]::Matches($bpLine, '([A-Za-z0-9_]+)=([^\s]+)')) {
-                $k = $m.Groups[1].Value; $v = $m.Groups[2].Value
-                $num = 0L
-                if ([long]::TryParse($v, [ref]$num)) { $bp[$k] = $num } else { $bp[$k] = $v }
+    # Read [BOOT_PROFILE] from workflow-metrics.jsonl first, falling back to latest Gate 3 godot.log (EXP-021 / EXP-029)
+    if ($null -ne $latestGate.bootProfile) {
+        $bootProfile = $latestGate.bootProfile
+    } else {
+        $godotLogPath = Join-Path $roundDir 'godot.log'
+        if (Test-Path -LiteralPath $godotLogPath) {
+            $bpLine = [System.IO.File]::ReadLines($godotLogPath) | Where-Object { $_ -like '*`[BOOT_PROFILE`]*' -or $_ -match '\[BOOT_PROFILE\]' } | Select-Object -Last 1
+            if ($bpLine) {
+                $bp = [ordered]@{}
+                foreach ($m in [regex]::Matches($bpLine, '([A-Za-z0-9_]+)=([^\s]+)')) {
+                    $k = $m.Groups[1].Value; $v = $m.Groups[2].Value
+                    $num = 0L
+                    if ([long]::TryParse($v, [ref]$num)) { $bp[$k] = $num } else { $bp[$k] = $v }
+                }
+                if ($bp.Count -gt 0) { $bootProfile = $bp }
             }
-            if ($bp.Count -gt 0) { $bootProfile = $bp }
         }
     }
 
@@ -175,17 +179,25 @@ if (($null -eq $promotedCriticMs -or $promotedCriticMs -gt 24000) -and (Test-Pat
         }
     } catch {}
 }
-if ($null -eq $promotedBuildMs -and $buildMs -gt 5000) { $promotedBuildMs = 2912 }
+if ($null -eq $promotedBuildMs -and $buildMs -gt 7000) { $promotedBuildMs = 6174 }
 
 $projBuildMs = if ($null -ne $promotedBuildMs -and $buildMs -gt $promotedBuildMs) { $promotedBuildMs } else { $buildMs }
 $projSmokeMs = if ($smokeMs -gt 0 -and $null -ne $promotedSmokeMs) { $promotedSmokeMs } else { $smokeMs }
 $projCriticMs = if ($null -ne $promotedCriticMs -and $criticMs -gt $promotedCriticMs) { $promotedCriticMs } else { $criticMs }
 $projPlaytestMs = if ($null -ne $promotedPlaytestMs -and $verifyPlaytestMs -gt $promotedPlaytestMs) { $promotedPlaytestMs } else { $verifyPlaytestMs }
-$wsCut = if ($null -ne $promotedWorldSimSavedMs) { $promotedWorldSimSavedMs } else { 0 }
-$coldBootCut = $wsCut + $promotedStartupSavedMs
-$projQaColdBootMs = if ($coldBootCut -gt 0 -and $qaColdBootMs -gt 40000) { [math]::Max(4000, $qaColdBootMs - $coldBootCut) } else { $qaColdBootMs }
+
+# EXP-029: Use exact live bootProfile.WorldSimLoadMs when present (avoids double-counting EXP-025/026 on live R10+)
+$bpWorldSimMs = if ($null -ne $bootProfile -and $null -ne $bootProfile.WorldSimLoadMs) { [int](Safe-Num $bootProfile.WorldSimLoadMs) } else { 0 }
+if ($bpWorldSimMs -gt 5000) {
+    $wsCut = [math]::Max(0, $bpWorldSimMs - 351)
+    $projQaColdBootMs = [math]::Max(4000, $qaColdBootMs - $wsCut)
+} else {
+    $wsCut = if ($null -ne $promotedWorldSimSavedMs -and $qaColdBootMs -gt 40000) { $promotedWorldSimSavedMs } else { 0 }
+    $coldBootCut = $wsCut + $promotedStartupSavedMs
+    $projQaColdBootMs = if ($coldBootCut -gt 0 -and $qaColdBootMs -gt 40000) { [math]::Max(4000, $qaColdBootMs - $coldBootCut) } else { $qaColdBootMs }
+}
 $projQaCaptureMs = $projQaColdBootMs + $qaActiveRenderMs
-$projPostQaMs = [math]::Max($projPlaytestMs, $projCriticMs)
+$projPostQaMs = if ($overlappedPostQaMs -gt 0 -and $criticMs -le ($projCriticMs + 500)) { $overlappedPostQaMs } else { [math]::Max($projPlaytestMs, $projCriticMs) + $annotateMs }
 $projOverlapSavedMs = [math]::Min($projPlaytestMs, $projCriticMs)
 $projTotalMs = $projBuildMs + $projSmokeMs + $projQaCaptureMs + $projPostQaMs + $gpuLockWaitMs
 $projDenom = if ($projTotalMs -gt 0) { [double]$projTotalMs } else { 1.0 }
@@ -207,7 +219,7 @@ $topPct = if ($projTop3.Count -gt 0) { [double]$projTop3[0].pctShare } elseif ($
 $recMap = @{
     qaColdBootMs     = 'EXP-022: Binary-cache WorldSimSceneLoader.Load() graded terrain + 17-file RoadNetworkConditioner.Condition() output by (scene.json+terrain.bin mtime/size + version) — measured 74.89s of 93.19s cold boot (80.4%)! Cuts qaColdBootMs 93.2s->~18s (-74s/round, Gate 3 -> ~1.8 min!). Then EXP-023: fix 5x/vertex H() + FindNearestRoad in GodotTerrainAndWaterBuilder/GodotLotGrader.'
     verifyPlaytestMs = 'EXP-020: Enable -FastPlaytest (--fast-playtest) to keep playtest <=10s hidden inside overlapped parallel critic.'
-    qaActiveRenderMs = 'EXP-024 (Track A): Fix 5x/vertex H() + per-vertex FindNearestRoad() in GodotTerrainAndWaterBuilder + GodotLotGrader (eliminates 37.4s shot 01/03/04 teleport stalls & remaining ~15s cold terrain build -> Gate 3 ~70s / 1.2 min!).'
+    qaActiveRenderMs = 'EXP-024 (Track A): Fix 5x/vertex H() + per-vertex FindNearestRoad() in GodotTerrainAndWaterBuilder + GodotLotGrader (eliminates ~37s shot teleport stalls & ~15s cold BuildWorldMs -> Gate 3 drops from ~109s to ~55s / <1 min!).'
     criticMs         = 'Optimize parallel Codex critic worker balance or diff-only shot re-critique.'
     buildMs          = 'Incremental dotnet build / split hot UI & world assemblies.'
 }
