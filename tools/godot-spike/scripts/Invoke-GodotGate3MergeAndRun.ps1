@@ -219,7 +219,7 @@ try {
     if ($mergeExit -ne 0) {
         $stepSw.Restart()
         $conflicts = @(Invoke-Git @('-C', $wt, 'diff', '--name-only', '--diff-filter=U') | ForEach-Object { ([string]$_).Trim() } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-        $allowed = @('tools/godot-spike/scripts/ZomberaWorldLocator.cs', 'tools/godot-spike/shaders/terrain_splat.gdshader')
+        $allowed = @('tools/godot-spike/scripts/ZomberaWorldLocator.cs', 'tools/godot-spike/shaders/terrain_splat.gdshader', 'tools/godot-spike/scripts/ZomberaEntityRenderer.cs')
         $unknown = @($conflicts | Where-Object { $allowed -notcontains $_ })
         if ($conflicts.Count -gt 0 -and $unknown.Count -eq 0) {
             $okAll = $true
@@ -230,6 +230,10 @@ try {
                 } elseif ($c -eq 'tools/godot-spike/shaders/terrain_splat.gdshader') {
                     Write-Host "[GATE3_MERGE] Auto-resolving terrain_splat.gdshader (Track A shader + G8 editable_chunk_rects cutout)..."
                     if (-not (Resolve-TerrainSplatConflict $wt)) { $okAll = $false }
+                } elseif ($c -eq 'tools/godot-spike/scripts/ZomberaEntityRenderer.cs') {
+                    Write-Host "[GATE3_MERGE] Auto-resolving ZomberaEntityRenderer.cs (Track B superset: SrgbToLinear + ContactShadowMM)..."
+                    $null = Invoke-Git @('-C', $wt, 'checkout', '--ours', '--', $c); $null = Invoke-Git @('-C', $wt, 'add', $c)
+                    if ($LASTEXITCODE -ne 0) { $okAll = $false }
                 }
             }
             if ($okAll) {
