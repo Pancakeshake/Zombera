@@ -1,0 +1,144 @@
+// GodotFirearmsBallisticsSystem.SelfTest.cs — Headless smoke verification for Milestone G35:
+// Glock bloom/reload/dry-click, Shotgun 8-pellet spread + tracers, Wood/Concrete penetration +
+// G24 building wall damage, and Suppressed (18m) vs Rifle (140m) acoustic horde aggro ratio.
+
+using System;
+using Godot;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotFirearmsBallisticsSystem
+    {
+        public BallisticsSelfTestResult RunHeadlessSelfTest()
+        {
+            if (_slots == null) return new BallisticsSelfTestResult(false, 0, false, false, false, 0, false);
+
+            var savedIdx = _equippedIdx;
+            var savedClock = _clockSec;
+            var cx = _host?.CityCenter.X ?? 0f;
+            var cz = _host?.CityCenter.Y ?? 0f;
+            var baseOrigin = new Vector3(cx, SampleGroundY(cx, cz) + 1.35f, cz);
+
+            var reloadOk = TestGlockBloomAndReload(baseOrigin);
+            var (shotgunPellets, tracersOk) = TestShotgunSpreadAndTracers(baseOrigin);
+            var penetrationOk = TestCoverPenetrationAndBuildingDamage(baseOrigin);
+            var noiseRatioOk = TestSuppressedVsRifleNoiseAggro(baseOrigin);
+
+            _coverSlabs.Clear();
+            _syntheticZombies.Clear();
+            Array.Clear(_projectiles, 0, MaxProjectiles);
+            ActiveProjectileCount = 0;
+            _vfx.ClearTransientPools();
+            ResetAllSlots();
+            _equippedIdx = savedIdx;
+            _clockSec = savedClock;
+
+            var ok = FirearmBallisticsCatalog.WeaponCount == 5 && tracersOk && reloadOk && penetrationOk && shotgunPellets == 8 && noiseRatioOk;
+            return new BallisticsSelfTestResult(ok, FirearmBallisticsCatalog.WeaponCount, tracersOk, reloadOk, penetrationOk, shotgunPellets, noiseRatioOk);
+        }
+
+        private bool TestGlockBloomAndReload(Vector3 origin)
+        {
+            EquipWeapon(FirearmArchetypeId.Glock9mm);
+            var slot = _slots[_equippedIdx];
+            var r0 = FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: false);
+            var bloomAfter1 = slot.Bloom.Degrees;
+            var r1 = FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: false);
+            var bloomGrew = r0.Fired && r1.Fired && slot.Bloom.Degrees > bloomAfter1 && bloomAfter1 > 0.5f;
+
+            while (!slot.Magazine.IsEmpty) FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: false);
+            var reserveBefore = slot.Magazine.Reserve;
+            var emptyTrigger = FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: false);
+            var reloadStarted = emptyTrigger.ReloadTriggered || TryReload();
+            var elapsed = 0f;
+            while (slot.Reload.IsReloading && elapsed < slot.Profile.ReloadSec + 0.5f) { Tick(0.10f); elapsed += 0.10f; }
+            var refilled = !slot.Reload.IsReloading && slot.Magazine.Rounds == slot.Profile.MagSize && slot.Magazine.Reserve < reserveBefore;
+
+            _slots[_equippedIdx] = new WeaponSlot(slot.Profile, initialRounds: 0, initialReserve: 0);
+            var dryRes = FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: false);
+            return bloomGrew && reloadStarted && refilled && dryRes.DryClick && !dryRes.Fired;
+        }
+
+        private (int Pellets, bool TracersOk) TestShotgunSpreadAndTracers(Vector3 origin)
+        {
+            Array.Clear(_projectiles, 0, MaxProjectiles);
+            _vfx.ClearTransientPools();
+            EquipWeapon(FirearmArchetypeId.PumpShotgun12ga);
+            // Fire above roofline so nearby downtown buildings do not prematurely stop pellets during spread check.
+            var clearOrigin = origin + new Vector3(0f, 24f, 0f);
+            var res = FireShot(clearOrigin, Vector3.Forward, forceNoJam: true, injectNoise: false);
+            StepProjectiles(0.015f);
+            _vfx.Update(0.01f, CurrentConeHalfAngleDeg, CurrentProfile.ShortTag, CurrentMagazine.Rounds, CurrentMagazine.Capacity, CurrentMagazine.Reserve, false, 0f, false, false);
+
+            var uniqueDirs = 0;
+            var firstVel = Vector3.Zero;
+            for (var i = 0; i < MaxProjectiles; i++)
+            {
+                if (!_projectiles[i].Active) continue;
+                if (firstVel == Vector3.Zero) { firstVel = _projectiles[i].Vel; uniqueDirs++; }
+                else if (_projectiles[i].Vel.DistanceSquaredTo(firstVel) > 1e-2f) uniqueDirs++;
+            }
+            var tracersOk = _vfx.ActiveTracerCount >= 8 && _vfx.ActiveCasingCount >= 1 && uniqueDirs >= 7 && _vfx.ReticleReady;
+            return (res.PelletsSpawned, tracersOk);
+        }
+
+        private bool TestCoverPenetrationAndBuildingDamage(Vector3 origin)
+        {
+            _coverSlabs.Clear();
+            var dir = Vector3.Right;
+
+            _coverSlabs.Add(new BallisticCoverSlab(origin + dir * 4f, new Vector3(0.20f, 2.0f, 3.0f), CoverMaterialKind.WoodFence));
+            var woodScale = FireSingleStraightAndMeasureDamageScale(origin, dir, FirearmArchetypeId.Glock9mm, 4);
+            var woodOk = woodScale > 0.60f && woodScale < 0.70f;
+
+            _coverSlabs.Clear();
+            var bldgIdx = _host?.WorldScene?.Buildings != null && _host.WorldScene.Buildings.Count > 0 ? 0 : -1;
+            _coverSlabs.Add(new BallisticCoverSlab(origin + dir * 4f, new Vector3(0.25f, 2.5f, 3.0f), CoverMaterialKind.ConcreteWall, bldgIdx));
+            var bldgHitsBefore = TotalBuildingWallHits;
+            var pistolConcrete = FireSingleStraightAndMeasureDamageScale(origin, dir, FirearmArchetypeId.Glock9mm, 4);
+            var rifleConcrete = FireSingleStraightAndMeasureDamageScale(origin, dir, FirearmArchetypeId.HuntingRifle308, 4);
+
+            return woodOk && pistolConcrete <= 0.001f && rifleConcrete > 0.35f && rifleConcrete < 0.50f && (bldgIdx < 0 || TotalBuildingWallHits > bldgHitsBefore);
+        }
+
+        private bool TestSuppressedVsRifleNoiseAggro(Vector3 origin)
+        {
+            _syntheticZombies.Clear();
+            _syntheticZombies.Add(origin + new Vector3(12f, 0f, 0f));
+            _syntheticZombies.Add(origin + new Vector3(38f, 0f, 0f));
+            _syntheticZombies.Add(origin + new Vector3(85f, 0f, 0f));
+            _syntheticZombies.Add(origin + new Vector3(128f, 0f, 0f));
+            _noiseThrottle.Reset();
+
+            EquipWeapon(FirearmArchetypeId.Suppressed22);
+            var sup = FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: true);
+            _clockSec += 1.0;
+
+            EquipWeapon(FirearmArchetypeId.HuntingRifle308);
+            var heatBefore = _host?.OutbreakHeatmap?.NoiseEvents.Count ?? 0;
+            var rifle = FireShot(origin, Vector3.Forward, forceNoJam: true, injectNoise: true);
+            var heatAfter = _host?.OutbreakHeatmap?.NoiseEvents.Count ?? 0;
+
+            var ratio = sup.NoiseRadiusM > 0.1f ? rifle.NoiseRadiusM / sup.NoiseRadiusM : 0f;
+            return MathF.Abs(sup.NoiseRadiusM - 18f) < 0.1f && MathF.Abs(rifle.NoiseRadiusM - 140f) < 0.1f
+                && ratio > 7.0f && sup.AlertedZombies < rifle.AlertedZombies
+                && (_host?.OutbreakHeatmap == null || heatAfter >= heatBefore);
+        }
+
+        private float FireSingleStraightAndMeasureDamageScale(Vector3 origin, Vector3 dir, FirearmArchetypeId id, int steps)
+        {
+            Array.Clear(_projectiles, 0, MaxProjectiles);
+            SpawnProjectile(origin, dir.Normalized(), FirearmBallisticsCatalog.For(id));
+            var idx = (_projCursor - 1 + MaxProjectiles) % MaxProjectiles;
+            for (var s = 0; s < steps; s++) StepProjectiles(0.01f);
+            return _projectiles[idx].Active ? _projectiles[idx].DamageScale : 0f;
+        }
+
+        private void ResetAllSlots()
+        {
+            for (var i = 0; i < _slots.Length; i++) _slots[i] = new WeaponSlot(FirearmBallisticsCatalog.All[i]);
+            _noiseThrottle.Reset();
+            DryClickCount = 0; _dryFlashTimer = 0f;
+        }
+    }
+}
