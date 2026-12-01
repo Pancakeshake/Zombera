@@ -324,12 +324,14 @@ $invScriptPath = Join-Path $PSScriptRoot 'Verify-GodotVisualInvariants.ps1'
 $mergeScriptPath = Join-Path $PSScriptRoot 'Invoke-GodotGate3MergeAndRun.ps1'
 $criticParPath = Join-Path $PSScriptRoot 'Run-CodexGodotCriticParallel.ps1'
 $fastShotPath = Join-Path $PSScriptRoot 'Capture-GodotSingleShotFast.ps1'
+$workpackPath = Join-Path $PSScriptRoot 'Build-GodotLaneAWorkpack.ps1'
 $hasVisualInvGate = (Test-Path -LiteralPath $invScriptPath)
 $hasPerfRegGuard = (Test-Path -LiteralPath $mergeScriptPath) -and ([System.IO.File]::ReadAllText($mergeScriptPath) -match 'gate3-baseline\.json')
 $criticParTxt = if (Test-Path -LiteralPath $criticParPath) { [System.IO.File]::ReadAllText($criticParPath) } else { '' }
 $hasDeltaCritic = ($criticParTxt -match 'DELTA ANCHOR')
 $hasStreamCritic = ($criticParTxt -match '\$CaptureDoneFile')
 $hasFastShotPreflight = (Test-Path -LiteralPath $fastShotPath) -and ([System.IO.File]::ReadAllText($fastShotPath) -match 'http_qa_plan_not_present_in_worktree')
+$hasLaneAWorkpack = (Test-Path -LiteralPath $workpackPath)
 
 $laneADispatchGuard = [ordered]@{
     maxMinutes = $guardMaxMin
@@ -350,6 +352,7 @@ $autonomyGuards = [ordered]@{
     streamingCriticPipeline = $hasStreamCritic
     fastShotCapabilityGuard = $hasFastShotPreflight
     e2eBottleneckTelemetry = $true
+    laneAContextWorkpack = $hasLaneAWorkpack
 }
 
 $sw.Stop()
