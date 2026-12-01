@@ -23,6 +23,13 @@ namespace Zombera.GodotSpike
             Update(_lastFocus, force: true);
         }
 
+        // G24 destructible-buildings hook: hide/show a static kit building when a proxy takes it over or is cleared.
+        public void SetProxyExcluded(int buildingIndex, bool excluded)
+        {
+            if (!(excluded ? _proxyExcluded.Add(buildingIndex) : _proxyExcluded.Remove(buildingIndex))) return;
+            Update(_lastFocus, force: true);
+        }
+
         private void ShowCut(int i, int maxVisibleFloor)
         {
             var mesh = _lib.Full(_assign[i].Kit);

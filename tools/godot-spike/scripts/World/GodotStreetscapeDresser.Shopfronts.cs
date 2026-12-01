@@ -38,8 +38,14 @@ namespace Zombera.GodotSpike
         private void RenderShopfronts()
         {
             if (_scene?.Buildings == null) return;
+            var tex = WordTextures;
+            var signQuads = new List<Transform3D>[tex.Length];
+            for (var q = 0; q < tex.Length; q++) signQuads[q] = new List<Transform3D>();
+            // Exact shot-04 cutaway building (DensestCluster -> FindNearest, same as GodotQaShotPlan), not a fixed XZ.
+            int cutIdx = GodotQaShotPlan.FindCutaway(_scene.Buildings, _focus);
+            float cutX = 0f, cutZ = 0f; bool hasCut = cutIdx >= 0;
+            if (hasCut) { var cb = _scene.Buildings[cutIdx]; cutX = cb.X; cutZ = cb.Z; }
             var plaque = new List<Transform3D>(); var plaqueCol = new List<Color>();
-            var trim = new List<Transform3D>();
             var accent = new List<Transform3D>(); var accentCol = new List<Color>();
             var awning = new List<Transform3D>(); var awningCol = new List<Color>();
             var frame = new List<Transform3D>();
@@ -50,7 +56,7 @@ namespace Zombera.GodotSpike
             var roof = new List<Transform3D>();
             foreach (var b in _scene.Buildings)
             {
-                if ((b.X - 5120.9f) * (b.X - 5120.9f) + (b.Z - 5233.4f) * (b.Z - 5233.4f) < 28f * 28f) continue; // leave the cutaway supermarket clear
+                if (hasCut && (b.X - cutX) * (b.X - cutX) + (b.Z - cutZ) * (b.Z - cutZ) < 24f * 24f) continue; // keep the shot-04 cutaway supermarket & its neighbours clear
                 if (!IsShopfront(b.Use)) continue;
                 if (b.Width < 4f || b.Depth < 4f) continue;
                 var near = ResidentialPodiumGrader.FindNearestRoad(_scene, b.X, b.Z);
@@ -107,22 +113,10 @@ namespace Zombera.GodotSpike
                         float signW = w.wide * (0.58f + 0.24f * h1) * scale; // varied width per unit
                         float signY = Mathf.Clamp(b.Height - (0.55f + 0.5f * h1), 2.75f, 4.10f);
                         plaque.Add(Box(signW, 0.78f + 0.4f * h1, 0.22f, signY, 0.34f)); plaqueCol.Add(col); // proud of the kit facade
-                        switch (idx % 3) // vary the sign trim so adjacent tenants read distinctly
-                        {
-                            case 0: // left emblem block + dual stacked text bars
-                                trim.Add(Box(0.30f, 0.30f, 0.06f, signY, 0.53f, -signW * 0.32f));
-                                trim.Add(Box(signW * 0.44f, 0.10f, 0.05f, signY + 0.09f, 0.52f, signW * 0.14f));
-                                trim.Add(Box(signW * 0.44f, 0.10f, 0.05f, signY - 0.09f, 0.52f, signW * 0.14f));
-                                break;
-                            case 1: // centered bold title bar + accent underline
-                                trim.Add(Box(signW * 0.72f, 0.26f, 0.06f, signY + 0.05f, 0.53f));
-                                trim.Add(Box(signW * 0.50f, 0.07f, 0.05f, signY - 0.22f, 0.52f));
-                                break;
-                            default: // split two-word bars
-                                trim.Add(Box(signW * 0.34f, 0.24f, 0.06f, signY, 0.53f, -signW * 0.22f));
-                                trim.Add(Box(signW * 0.34f, 0.24f, 0.06f, signY, 0.53f, signW * 0.22f));
-                                break;
-                        }
+                        // Crisp textured wordmark quad covering the board front (replaces fake cream lettering bars).
+                        int word = idx % tex.Length;
+                        var qbasis = new Basis(wRight * signW, Vector3.Up * (0.78f + 0.4f * h1), wOut);
+                        signQuads[word].Add(new Transform3D(qbasis, new Vector3(cx + nx * 0.47f, gy + signY, cz + nz * 0.47f)));
                         accent.Add(Box(signW * 0.92f, 0.08f, 0.04f, signY - 0.52f, 0.48f)); accentCol.Add(awnCol); // accent trim stripe
                         awning.Add(Box(signW + 0.2f, 0.13f, awnDepth, Mathf.Min(2.75f, signY - 0.75f), 0.5f * awnDepth)); awningCol.Add(awnCol);
                     }
@@ -144,9 +138,9 @@ namespace Zombera.GodotSpike
                             for (int p = 0; p < panes; p++)
                             {
                                 float lat = flankCenter + (p - (panes - 1) * 0.5f) * (paneW + paneGap);
-                                win.Add(Box(paneW, 1.4f, 0.04f, 1.35f, 0.085f, lat));
+                                win.Add(Box(paneW, 1.4f, 0.04f, 1.35f, 0.05f, lat)); // recessed close to the facade
                                 var tone = ShopWindowTones[(idx + p + (s > 0 ? 1 : 0)) % ShopWindowTones.Length];
-                                winCol.Add(tone * 0.5f); // low daytime albedo; night emission adds the glow
+                                winCol.Add(tone * 0.24f); // deep muted glass by day; night emission adds the glow
                             }
                         }
                     }
@@ -160,14 +154,15 @@ namespace Zombera.GodotSpike
             GD.Print($"[SHOPFRONTS] placedSigns={plaque.Count} windows={win.Count} roofs={roof.Count}");
             if (plaque.Count == 0) return;
             AddColoredPool("ShopSigns", plaque, plaqueCol);
-            AddBoxPool("ShopSignTrim", trim, new Color(0.86f, 0.86f, 0.82f), 0.6f, 0f, null, 0f);
+            for (var w = 0; w < tex.Length; w++)
+                if (signQuads[w].Count > 0) AddSignPool($"ShopWord{w}", signQuads[w], tex[w]);
             AddColoredPool("ShopSignAccent", accent, accentCol);
             AddColoredPool("ShopAwnings", awning, awningCol);
             AddBoxPool("ShopDoorFrame", frame, new Color(0.16f, 0.17f, 0.19f), 0.5f, 0.55f, null, 0f);
             AddBoxPool("ShopDoorGlass", glass, new Color(0.14f, 0.18f, 0.22f), 0.2f, 0.1f, new Color(1f, 0.82f, 0.5f), 0.18f);
             AddBoxPool("ShopStep", step, new Color(0.22f, 0.22f, 0.21f), 0.9f, 0f, null, 0f);
-            if (sidewalk.Count > 0) AddBoxPool("ShopSidewalk", sidewalk, new Color(0.50f, 0.49f, 0.46f), 0.92f, 0f, null, 0f);
-            if (win.Count > 0) AddColoredPool("ShopWindowGlow", win, winCol, 0.35f, new Color(1f, 0.85f, 0.6f));
+            if (sidewalk.Count > 0) AddBoxPool("ShopSidewalk", sidewalk, new Color(0.62f, 0.60f, 0.57f), 0.92f, 0f, null, 0f);
+            if (win.Count > 0) AddColoredPool("ShopWindowGlow", win, winCol, 0.22f, new Color(1f, 0.85f, 0.6f), 0.15f, 0.25f);
             if (roof.Count > 0) AddBoxPool("ShopRoofKit", roof, new Color(0.34f, 0.35f, 0.37f), 0.7f, 0.2f, null, 0f);
         }
 
@@ -176,8 +171,7 @@ namespace Zombera.GodotSpike
         private void AddRoofDetails(List<Transform3D> roof, WorldSimBuildingMeta b)
         {
             if (b.Height > 5.2f) return;
-            // Skip the cutaway supermarket so no rooftop HVAC/sidewalk overlaps 04-interior-cutaway.
-            if (new Vector2(b.X - 5120.9f, b.Z - 5233.4f).Length() < 12f) return;
+            // The RenderShopfronts loop already skips cutaway-area buildings before calling this, so no HVAC floats on 04.
             float cg = _ground.Sample(b.X, b.Z);
             float roofTop = Mathf.Min(b.Height, 4.1f); // real 1-storey flat-roof kit top, not the data Height
             float roofY = Mathf.Min(b.Y != 0f ? b.Y : cg, cg + 0.62f) + roofTop;
@@ -216,9 +210,21 @@ namespace Zombera.GodotSpike
             _root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         }
 
-        private void AddColoredPool(string name, List<Transform3D> xforms, List<Color> cols, float emissionE = 0f, Color? emission = null)
+        private void AddSignPool(string name, List<Transform3D> xforms, Texture2D tex)
         {
-            var mat = new StandardMaterial3D { AlbedoColor = new Color(1f, 1f, 1f), Roughness = 0.75f, VertexColorUseAsAlbedo = true };
+            var mat = new StandardMaterial3D
+            {
+                AlbedoTexture = tex, Roughness = 0.55f, Metallic = 0f,
+                TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest, // crisp bitmap lettering
+            };
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = new QuadMesh { Size = Vector2.One, Material = mat }, InstanceCount = xforms.Count };
+            for (var i = 0; i < xforms.Count; i++) mm.SetInstanceTransform(i, xforms[i]);
+            _root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
+
+        private void AddColoredPool(string name, List<Transform3D> xforms, List<Color> cols, float emissionE = 0f, Color? emission = null, float rough = 0.75f, float metal = 0f)
+        {
+            var mat = new StandardMaterial3D { AlbedoColor = new Color(1f, 1f, 1f), Roughness = rough, Metallic = metal, VertexColorUseAsAlbedo = true };
             if (emissionE > 0f) { mat.EmissionEnabled = true; mat.Emission = emission ?? new Color(1f, 0.85f, 0.6f); mat.EmissionEnergyMultiplier = emissionE; }
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = new BoxMesh { Size = Vector3.One, Material = mat }, InstanceCount = xforms.Count };
             for (var i = 0; i < xforms.Count; i++) { mm.SetInstanceTransform(i, xforms[i]); mm.SetInstanceColor(i, cols[i].SrgbToLinear()); }

@@ -86,6 +86,8 @@ namespace Zombera.GodotSpike
             RenderedBuildingCount = _kits.RenderedCount;
         }
 
+        public void SetBuildingProxyExcluded(int buildingIndex, bool excluded) => _kits?.SetProxyExcluded(buildingIndex, excluded);
+
         public void SetBuildingRoofCutaway(int buildingIndex, int maxVisibleFloor) =>
             _kits?.SetRoofCutaway(_scene, buildingIndex, maxVisibleFloor);
         public void TriggerVfxEvent(string kind, Vector3 worldPos, float scale = 1f) => _vfx?.Trigger(kind, worldPos, scale);

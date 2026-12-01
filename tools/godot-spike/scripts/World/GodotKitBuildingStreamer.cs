@@ -27,6 +27,7 @@ namespace Zombera.GodotSpike
         private readonly MultiMeshInstance3D _shellPool;
         private Vector2 _lastFocus = new(float.MaxValue, float.MaxValue);
         private int _cutIndex = -1;
+        private readonly HashSet<int> _proxyExcluded = new(); // G24: kit buildings hidden because a destructible proxy owns them
         private MeshInstance3D _cutNode;
 
         public int RenderedCount { get; private set; }
@@ -71,7 +72,7 @@ namespace Zombera.GodotSpike
             _shell.Clear();
             for (var i = 0; i < _recs.Length; i++)
             {
-                if (i == _cutIndex) continue;
+                if (i == _cutIndex || _proxyExcluded.Contains(i)) continue;
                 float dx = _recs[i].Cx - focus.X, dz = _recs[i].Cz - focus.Y;
                 var d2 = dx * dx + dz * dz;
                 if (d2 > ShellRadiusM * ShellRadiusM) continue;

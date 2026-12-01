@@ -56,7 +56,7 @@ namespace Zombera.GodotSpike
             _carparkOrigin = start - _carparkAxisU * (_carparkLenU * 0.5f);
             _hasCarpark = true;
             _carparkDriveLen = Mathf.Max(0f,
-                toRoad.Dot(_carparkAxisV) - road.HalfWidth - Mathf.Max(minOffset, half + 1.0f - overshoot) - _carparkLenV);
+                toRoad.Dot(_carparkAxisV) - road.HalfWidth - Mathf.Max(minOffset, half + 1.0f - overshoot) - _carparkLenV - 2.2f); // stop short of the road edge stripe
 
             // Four corners -> world AABB for the tree cull.
             var c0 = _carparkOrigin;
@@ -82,7 +82,7 @@ namespace Zombera.GodotSpike
             {
                 var driveMid = _carparkLenV + _carparkDriveLen * 0.5f;
                 var cut = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f) + _carparkAxisV * driveMid;
-                AddApronSlab(cut, new Vector2(5.0f, _carparkDriveLen + 0.6f), _ground.Sample(cut.X, cut.Y) + 0.015f, rot);
+                AddApronSlab(cut, new Vector2(5.0f, _carparkDriveLen), _ground.Sample(cut.X, cut.Y) + 0.015f, rot); // no road-side overhang
             }
             AddBayStripes(gy + 0.01f, rot);
             ParkCars(gy);

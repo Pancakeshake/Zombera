@@ -82,6 +82,13 @@ namespace Zombera.GodotSpike
             return best;
         }
 
+        // Index of shot 04's cutaway building: the one nearest the densest cluster, exactly as Build() picks `near`.
+        public static int FindCutaway(List<WorldSimBuildingMeta> buildings, Vector2 focus)
+        {
+            if (buildings == null || buildings.Count == 0) return -1;
+            return FindNearest(buildings, DensestCluster(buildings, focus));
+        }
+
         private static bool IsCommercial(string use) =>
             !string.IsNullOrEmpty(use)
             && (use.Contains("commerc", StringComparison.OrdinalIgnoreCase)
