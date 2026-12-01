@@ -364,6 +364,7 @@ $cycleScriptTxt = if (Test-Path -LiteralPath $cycleScriptPath) { [System.IO.File
 $hasIncrementalNoDeps = ($mergeScriptTxt -match 'noDepsEligible') -and ($cycleScriptTxt -match '--no-dependencies')
 $hasAlwaysWorkpackMetrics = ($cycleScriptTxt -match 'PLAYTEST_GATE_FAIL') -and ($cycleScriptTxt -match 'playtestOk\s*=') -and ($mergeScriptTxt -match 'GATE3_DEFERRED_FAIL')
 $hasFleetAutoMerger = (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Merge-GodotMarathonFleet.ps1') -PathType Leaf)
+$hasCrashFailFast = ($cycleScriptTxt -match 'Wait-GodotQaWithCrashFailFast') -and ($mergeScriptTxt -match 'GATE3_PREFLIGHT_ABORT')
 $hardwareTuningWarnings = if (Get-Command Get-GodotHostHardwareWarnings -ErrorAction SilentlyContinue) { Get-GodotHostHardwareWarnings } else { $null }
 $hasAsymRefResize = ($criticParTxt -match '\$RefUploadMaxWidth')
 $hasFastShotPreflight = (Test-Path -LiteralPath $fastShotPath) -and ([System.IO.File]::ReadAllText($fastShotPath) -match 'http_qa_plan_not_present_in_worktree')
@@ -423,6 +424,7 @@ $autonomyGuards = [ordered]@{
     multiWorktreeClaudeDispatch = $hasMultiWorktreeDispatch
     alwaysWriteWorkpackAndMetrics = $hasAlwaysWorkpackMetrics
     fleetAutoMergerReady = $hasFleetAutoMerger
+    godotCrashFailFastReady = $hasCrashFailFast
 }
 
 $wtSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
