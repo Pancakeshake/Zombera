@@ -31,6 +31,7 @@ namespace Zombera.GodotSpike
         private readonly GodotMountedDrivingController _driveCtrl = new();
         private readonly GodotCoopLobbyOverlay _coopLobby = new();
         private readonly GodotRadioFeedWidget _radioFeed = new();
+        private readonly GodotDiagnosticsAndHelpOverlay _diagHelp = new();
         private ZomberaMain _hostMain;
 
         private LoadedWorldSimScene _scene;
@@ -60,6 +61,7 @@ namespace Zombera.GodotSpike
         public GodotAudioBridge AudioBridge => _audio;
         public GodotRtsCommandOverlay RtsOverlay => _rtsOverlay;
         public GodotMountedDrivingController DriveController => _driveCtrl;
+        public GodotDiagnosticsAndHelpOverlay DiagHelp => _diagHelp;
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
         public bool IsMenuActive => _bootFlow.IsMenuActive;
@@ -89,6 +91,7 @@ namespace Zombera.GodotSpike
             _crimsonUi.BindOutbreakHeatmap(main?.OutbreakHeatmap);
             _coopLobby.Initialize(parent, main?.CoopSession, () => main?.LastFrame);
             _radioFeed.Initialize(parent, main?.WorldEvents);
+            _diagHelp.Initialize(parent, main);
             _bootFlow.CoopLobbyRequested += () => _coopLobby.Open();
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
@@ -100,6 +103,7 @@ namespace Zombera.GodotSpike
         {
             if (string.IsNullOrWhiteSpace(screenKey)) return false;
             var key = screenKey.Trim().ToLowerInvariant();
+            if (_diagHelp.TryHandleUiScreen(key, EnsurePlayingState, _crimsonUi.ClosePanel)) return true;
             if (key == "coop_lobby" || key == "coop")
             {
                 EnsurePlayingState();
@@ -148,6 +152,7 @@ namespace Zombera.GodotSpike
         {
             if (ev is InputEventKey key && key.Pressed && !key.Echo)
             {
+                if (_diagHelp.HandleKey(key.Keycode)) return;
                 if (key.Keycode == Key.F9) { _coopLobby.Toggle(); return; }
                 if (_coopLobby.IsOpen) { if (key.Keycode == Key.Escape) _coopLobby.Close(); return; }
                 if (_bootFlow.IsMenuActive)
@@ -187,7 +192,8 @@ namespace Zombera.GodotSpike
         {
             _bootFlow.Update(dt);
             _coopLobby.Tick(dt);
-            var showRadio = !_bootFlow.IsMenuActive && !_coopLobby.IsOpen && _crimsonUi.ActivePanelIndex < 0 && (_hostMain == null || !_hostMain.IsQaHudHidden);
+            _diagHelp.Update(dt, _hostMain?.IsQaHudHidden == true);
+            var showRadio = !_bootFlow.IsMenuActive && !_coopLobby.IsOpen && !_diagHelp.IsControlsOpen && _crimsonUi.ActivePanelIndex < 0 && (_hostMain == null || !_hostMain.IsQaHudHidden);
             _radioFeed.Refresh(dt, showRadio);
             if (_bootFlow.IsMenuActive) return;
 

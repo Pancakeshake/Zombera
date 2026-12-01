@@ -373,6 +373,8 @@ namespace Zombera.GodotSpike
             GD.Print(pathsTest.FormatSmokeLine());
             var eventsTest = _worldEvents.RunHeadlessSelfTest();
             GD.Print(eventsTest.FormatSmokeLine());
+            var diagTest = (_subsystems.GameplaySystem as GodotPlaytestController)?.DiagHelp.RunHeadlessSelfTest();
+            if (diagTest != null) GD.Print(diagTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -380,7 +382,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok && pathsTest.Ok && eventsTest.Ok ? 0 : 1);
+            GetTree().Quit(coop.Ok && pathsTest.Ok && eventsTest.Ok && (diagTest?.Ok != false) ? 0 : 1);
         }
     }
 }
