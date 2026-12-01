@@ -136,9 +136,10 @@ namespace Zombera.GodotSpike
             }
             else if (!IsDay)
             {
-                _skyFill.LightColor = new Color(0.52f, 0.60f, 0.74f);
-                _skyFill.LightEnergy = 0.22f;
-                _skyFill.RotationDegrees = new Vector3(-22f, 128f, 0f);
+                _skyFill.LightColor = new Color(0.56f, 0.68f, 0.88f);
+                _skyFill.LightEnergy = 0.30f;
+                // Travel from camera-left/street sky toward the upper-right building face + its front corner at ~40 deg incidence.
+                _skyFill.RotationDegrees = new Vector3(-40f, 212f, 0f);
             }
             ApplyFog(sunset, weather);
             _env.Sky.SkyMaterial = weather == WeatherPreset.Storm ? _stormSky : _sky;
@@ -148,7 +149,7 @@ namespace Zombera.GodotSpike
             _env.AmbientLightColor = IsDay ? DayAmbient.Lerp(GoldenAmbient, sunset) : NightAmbient;
             // Golden hour drops the anti-solar sky override to 0 and lifts cool sky bounce so shaded vertical house
             // walls separate from yards and the boundary wall while sunlit roofs stay golden (not blown out).
-            _env.AmbientLightSkyContribution = IsDay ? Mathf.Lerp(0.84f, 0.0f, sunset) : 0f;
+            _env.AmbientLightSkyContribution = IsDay ? Mathf.Lerp(0.84f, 0.0f, sunset) : 0.05f;
             _env.AmbientLightEnergy = IsDay ? Mathf.Lerp(1.05f, 2.45f, sunset) : 1.32f;
             // Golden sunlight bouncing off the sunlit street lifts shadowed foreground facades off the dark yards.
             _env.SdfgiBounceFeedback = 0.82f;
