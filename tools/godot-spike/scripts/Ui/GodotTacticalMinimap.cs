@@ -43,6 +43,7 @@ namespace Zombera.GodotSpike
         private int _zoomIdx = 1;
         private bool _userEnabled = true;
         private Vector2 _centerXZ, _cacheCenterXZ = new(float.NaN, float.NaN);
+        private Vector2? _ownedHomeXZ;
         private float _cacheZoomM = -1f, _accumSec, _pulseSec, _playerYawRad;
 
         public bool IsUserEnabled => _userEnabled;
@@ -67,6 +68,7 @@ namespace Zombera.GodotSpike
         }
 
         public void SetEnabled(bool enabled) { _userEnabled = enabled; SyncVisibility(); }
+        public void SetOwnedHomeMarker(Vector2? worldXZ) { _ownedHomeXZ = worldXZ; _canvas?.QueueRedraw(); }
 
         public bool HandleInput(InputEvent ev, bool isPlayingState)
         {
@@ -326,6 +328,12 @@ namespace Zombera.GodotSpike
                 c.DrawCircle(p, 2.4f, ColBunker);
             }
             for (var i = 0; i < _floodPts.Count; i++) { var p = WorldToMap(_floodPts[i].X, _floodPts[i].Y); c.DrawCircle(p, 2.8f, ColFlood); }
+            if (_ownedHomeXZ.HasValue)
+            {
+                var hp = WorldToMap(_ownedHomeXZ.Value.X, _ownedHomeXZ.Value.Y);
+                c.DrawRect(new Rect2(hp.X - 4.5f, hp.Y - 4.5f, 9f, 9f), ColPlayer, false, 1.8f);
+                c.DrawCircle(hp, 2.6f, ColBase);
+            }
 
             var rts = (_host?.Subsystems?.GameplaySystem as GodotPlaytestController)?.RtsOverlay;
             if (rts is not { MarkerActive: true }) return;

@@ -25,6 +25,7 @@ namespace Zombera.GodotSpike
         private readonly GodotOutbreakHeatmapBridge _outbreakHeatmap = new();
         private readonly GodotWorldSaveArchive _worldSaveArchive = new();
         private readonly GodotWorldEventDirector _worldEvents = new();
+        private readonly GodotGameStartApplier _gameStartApplier = new();
         private GodotTacticalMinimap _tacticalMinimap;
         private GodotCompassBarWidget _compassBar;
 
@@ -68,6 +69,7 @@ namespace Zombera.GodotSpike
         public GodotOutbreakHeatmapBridge OutbreakHeatmap => _outbreakHeatmap;
         public GodotWorldSaveArchive WorldSaveArchive => _worldSaveArchive;
         public GodotWorldEventDirector WorldEvents => _worldEvents;
+        public GodotGameStartApplier GameStartApplier => _gameStartApplier;
         public GodotTacticalMinimap TacticalMinimap => _tacticalMinimap;
         public GodotCompassBarWidget CompassBar => _compassBar;
         public WeatherPreset CurrentWeather => _weather;
@@ -80,6 +82,12 @@ namespace Zombera.GodotSpike
             var readySw = Stopwatch.StartNew();
             var stageSw = Stopwatch.StartNew();
             _options = GodotRuntimeOptions.Parse(OS.GetCmdlineUserArgs());
+            if (_options.GameStartsLab)
+            {
+                _paths = ZomberaWorldLocator.Resolve(_options.SeedOverride);
+                RunGameStartsLabAndQuit(readySw);
+                return;
+            }
             if (_options.DisableVsync) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
             if (_options.HourOverride.HasValue) _simHourOverride = _options.HourOverride.Value;
             if (_options.WeatherOverride.HasValue) _weather = _options.WeatherOverride.Value;
@@ -108,6 +116,7 @@ namespace Zombera.GodotSpike
             var combatMs = TimeStage(stageSw, () => _subsystems.CombatSystem.Initialize(this, _paths, _subsystems.ActorSystem, _subsystems.WorldBuilder));
             var gameplayMs = TimeStage(stageSw, () => {
                 _worldSaveArchive.Initialize(this);
+                _gameStartApplier.Initialize(this);
                 _subsystems.GameplaySystem.Initialize(this, _worldScene, _simHost, _camera, _subsystems.ActorSystem);
                 _landscaping.Initialize(
                     this, _worldScene, _camera,
@@ -165,6 +174,7 @@ namespace Zombera.GodotSpike
 
         public override void _Process(double delta)
         {
+            if (_subsystems == null) return;
             var dt = (float)delta;
             if (delta > 0.0001 && delta < 0.25)
                 _smoothedFps = _smoothedFps * 0.90 + (1.0 / delta) * 0.10;
@@ -357,6 +367,30 @@ namespace Zombera.GodotSpike
             _pendingTargetZ = z;
         }
 
+        public ResolvedGameStart ApplyNewWorldGameStart(GodotNewWorldConfig cfg)
+        {
+            var resolved = GodotGameStartContract.Resolve(cfg, _worldScene);
+            return _gameStartApplier.Apply(resolved, this, _subsystems?.GameplaySystem as GodotPlaytestController);
+        }
+
+        private void RunGameStartsLabAndQuit(Stopwatch readySw)
+        {
+            SetProcess(false);
+            var loadSw = Stopwatch.StartNew();
+            _worldScene = _paths.HasWorldSeed
+                ? WorldSimSceneLoader.Load(_paths.SceneJsonPath, _paths.TerrainBinPath)
+                : CreateEmptyWorldScene();
+            loadSw.Stop();
+            var rep = GodotGameStartsLab.RunAndWriteReports(_worldScene, _options.GameStartsLabOut, _paths.SeedLabel);
+            readySw.Stop();
+            GD.Print(
+                $"[GAME_STARTS_LAB] Verdict={(rep.Ok ? "PASS" : "FAIL")} Combos={rep.CombosPassed}/{rep.CombosTotal} " +
+                $"Assertions={rep.AssertionsPassed}/{rep.AssertionsTotal} DistinctLocations={rep.DistinctLocations} " +
+                $"MinSepM={rep.MinPairwiseLocationDistM.ToString("F1", CultureInfo.InvariantCulture)} " +
+                $"SceneLoadMs={loadSw.ElapsedMilliseconds} LabMs={rep.ElapsedMs} TotalMs={readySw.ElapsedMilliseconds}");
+            GetTree().Quit(rep.Ok ? 0 : 1);
+        }
+
         private void RunHeadlessSmokeTestAndQuit()
         {
             for (var i = 0; i < 5; i++) StepSimulation(2);
@@ -400,6 +434,8 @@ namespace Zombera.GodotSpike
             GD.Print(eventsTest.FormatSmokeLine());
             var diagTest = (_subsystems.GameplaySystem as GodotPlaytestController)?.DiagHelp.RunHeadlessSelfTest();
             if (diagTest != null) GD.Print(diagTest.FormatSmokeLine());
+            var startsTest = GodotGameStartsLab.RunSmokeSelfTest(_worldScene, _paths.SeedLabel);
+            GD.Print(startsTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -407,7 +443,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && eventsTest.Ok && (diagTest?.Ok != false) ? 0 : 1);
+            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && eventsTest.Ok && (diagTest?.Ok != false) && startsTest.Ok ? 0 : 1);
         }
     }
 }
