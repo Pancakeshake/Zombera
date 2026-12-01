@@ -159,8 +159,7 @@ if (Test-Path -LiteralPath 'A:\ZomberaTemp\worldsim-cache') {
     if ($promotedStartupSavedMs -eq 0 -and @(Get-ChildItem -LiteralPath 'A:\ZomberaTemp\worldsim-cache' -Filter '*.res' -File -ErrorAction SilentlyContinue).Count -gt 0) {
         $promotedStartupSavedMs = 1105
     }
-    $hasExp026Boot = (@($promotedIds) -contains 'EXP-026')
-    if (-not $hasExp026Boot -and $promotedStartupSavedMs -lt 1954) {
+    if ($promotedStartupSavedMs -lt 1954) {
         $hasScn = @(Get-ChildItem -LiteralPath 'A:\ZomberaTemp\worldsim-cache' -Filter 'scene-*.scn' -File -ErrorAction SilentlyContinue).Count -gt 0
         $hasYaml = @(Get-ChildItem -LiteralPath 'A:\ZomberaTemp\worldsim-cache' -Filter 'unity-yaml-*.json' -File -ErrorAction SilentlyContinue).Count -gt 0
         if ($hasScn -and $hasYaml) { $promotedStartupSavedMs = 1954 }
@@ -224,6 +223,22 @@ if ($dispatches.Count -gt 0) {
     $dispatchStats.latestExitCode = [int]$lastD.exitCode
 }
 
+$fastLoop = $null
+$fastBenchPath = Join-Path $FactoryRoot 'agy\exp027-fastshot-bench.json'
+if (Test-Path -LiteralPath $fastBenchPath) {
+    try {
+        $fb = [System.IO.File]::ReadAllText($fastBenchPath) | ConvertFrom-Json
+        $fastLoop = [ordered]@{
+            fastSingleShotMs = [int](Safe-Num $fb.fastSingleShotMs)
+            fastTwoShotMs = [int](Safe-Num $fb.fastTwoShotMs)
+            fastTwoShotWithBuildMs = [int](Safe-Num $fb.fastTwoShotWithBuildMs)
+            perShotMs = [int](Safe-Num $fb.perShotMs)
+            resolution = [string]$fb.resolution
+            speedupVsCold95s = [math]::Round(95000.0 / [math]::Max(1.0, (Safe-Num $fb.fastTwoShotMs)), 1)
+        }
+    } catch {}
+}
+
 $sw.Stop()
 $status = [ordered]@{
     schema = 'zombera-godot-workflow-optimizer-status/2'
@@ -254,6 +269,7 @@ $status = [ordered]@{
         breakdown = @($savingsBreakdown.ToArray())
     }
     laneADispatches = $dispatchStats
+    fastInnerLoop = $fastLoop
     nextTarget = [ordered]@{
         phase = $topPhase; remainingMs = $topMs; remainingSec = [math]::Round($topMs / 1000.0, 2)
         pctOfNextGate3 = $topPct; recommendation = $recAction

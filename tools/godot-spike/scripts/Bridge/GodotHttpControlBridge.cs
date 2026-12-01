@@ -168,6 +168,7 @@ namespace Zombera.GodotSpike
             if (TryHandleFortificationRoute(req)) return;
             if (TryHandleCoopRoute(req)) return;
             if (TryHandleHordeBenchRoute(req)) return;
+            if (TryHandleQaShotsRoute(req)) return;
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"not found\"}");
         }
 
@@ -177,7 +178,7 @@ namespace Zombera.GodotSpike
             var caps = new[]
             {
                 "health", "state", "screenshot", "camera", "atmosphere", "scenario",
-                "ui-screen", "playtest/state", "playtest/action", "playtest/probe", "audio/status",
+                "ui-screen", "qa/plan", "qa/cutaway", "playtest/state", "playtest/action", "playtest/probe", "audio/status",
                 "terrain/edit", "terrain/state", "terrain/export", "terrain/import",
                 "terrain/undo", "terrain/redo", "terrain/demo-trench", "terrain/fortify-trench",
                 "terrain/dig-bunker", "terrain/bunker-roof", "terrain/tool",

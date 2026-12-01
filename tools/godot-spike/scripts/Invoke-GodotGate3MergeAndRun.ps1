@@ -118,9 +118,10 @@ function Ensure-CriticRoundDirSupport([string]$WorktreeDir) {
     $rel = 'tools/godot-spike/scripts/Run-CodexGodotCritic.ps1'
     $full = Join-Path $WorktreeDir ($rel -replace '/', '\')
     if (-not (Test-Path -LiteralPath $full)) { return }
-    if ((Get-Command -Name $full).Parameters.ContainsKey('RoundDir')) { return }
+    $rawTxt = [System.IO.File]::ReadAllText($full)
+    if ($rawTxt -match '\[string\]\$RoundDir\b') { return }
 
-    $norm = [System.IO.File]::ReadAllText($full).Replace("`r`n", "`n")
+    $norm = $rawTxt.Replace("`r`n", "`n")
     $paramRegex = '(\[int\]\$Round\s*=\s*0,)'
     $blockRegex = '(?s)if\s*\(\$Round\s*-le\s*0\)\s*\{.*?\}\s*\$roundDir\s*=\s*Join-Path[^\r\n]+'
     if (-not [regex]::IsMatch($norm, $paramRegex) -or -not [regex]::IsMatch($norm, $blockRegex)) {
@@ -153,6 +154,7 @@ if (-not [string]::IsNullOrWhiteSpace($RoundDir)) {
 Write-Host "[GATE3_MERGE] Plan: $integratedBranch = $AgyRef ($agySha) + $ClaudeRef ($claudeSha) -> $outDir"
 $switched = $false
 try {
+    $mergeSw = [System.Diagnostics.Stopwatch]::StartNew()
     $null = Invoke-Git @('-C', $wt, 'checkout', '-B', $integratedBranch, $AgyRef)
     if ($LASTEXITCODE -ne 0) { throw "git checkout -B $integratedBranch $AgyRef failed" }
     $switched = $true
@@ -173,6 +175,8 @@ try {
     }
 
     Ensure-CriticRoundDirSupport $wt
+    $mergeSw.Stop()
+    Write-Host "[GATE3_MERGE_TIME] mergeMs=$($mergeSw.ElapsedMilliseconds)"
     $global:LASTEXITCODE = 0
     $cycleScript = Join-Path $PSScriptRoot 'Run-GodotMarathonCycle.ps1'
     & $cycleScript @cycleParams
@@ -186,8 +190,4 @@ try {
 $readyScript = Join-Path $PSScriptRoot 'Check-GodotGateReadiness.ps1'
 if (Test-Path -LiteralPath $readyScript) {
     & $readyScript -PrintShotTable
-}
-$bottleneckScript = Join-Path $PSScriptRoot 'Get-GodotWorkflowBottlenecks.ps1'
-if (Test-Path -LiteralPath $bottleneckScript) {
-    & $bottleneckScript | Out-Null
 }

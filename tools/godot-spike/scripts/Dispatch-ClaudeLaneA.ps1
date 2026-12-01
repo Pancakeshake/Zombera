@@ -65,7 +65,7 @@ HARD RULES:
 3. Keep all .cs files < 500 lines, 0 warnings, 0 errors.
 4. Update A:\Zombera\artifacts\godot-factory\claude\state.json and commit cleanly on godot/claude-world-gfx when verified.
 5. NON-INTERACTIVE HEADLESS CLI RULE: You are running under claude -p. NEVER launch long commands with run_in_background and end your turn to wait — claude -p exits immediately and kills background jobs! Always execute dotnet build, Capture-GodotQaSuite.ps1, visual checks, and git commit SYNCHRONOUSLY before your final message.
-6. FAST INTERMEDIATE VISUAL CHECKS (EXP-016): ALWAYS pass -Frames $visualCheckFrames (~25 s vs 145 s, ~6x faster) to Capture-GodotQaSuite.ps1 for any intermediate visual-check captures (e.g., round-NN-check), and run -Frames 120 ONLY ONCE on your final pre-commit capture!
+6. FAST INTERMEDIATE VISUAL CHECKS (EXP-016 / EXP-027): For quick 1–3 shot checks (e.g. shots 02, 03, 08), PREFER tools/godot-spike/scripts/Capture-GodotSingleShotFast.ps1 -Shots 02,03,08 -OutDir <dir> (~5–8 s warm HTTP vs ~95 s cold per check, 15x+ faster!). When you need all 8 shots for an intermediate check, pass -Frames $visualCheckFrames to Capture-GodotQaSuite.ps1 (~25 s vs 145 s), and run -Frames 120 ONLY ONCE on your final pre-commit capture!
 
 ASSIGNED TASK ($TaskId):
 $Brief
