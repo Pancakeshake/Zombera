@@ -139,13 +139,13 @@ namespace Zombera.GodotSpike
         {
             var storm = weather == WeatherPreset.Storm;
             var overcast = weather == WeatherPreset.Overcast;
-            _env.FogDensity = storm ? 0.0022f : overcast ? 0.0018f : (IsDay ? 0.0013f : 0.0022f);
+            _env.FogDensity = storm ? 0.0022f : overcast ? 0.0018f : (IsDay ? 0.0006f : 0.0022f);
             _env.VolumetricFogDensity = storm ? 0.0025f : overcast ? 0.005f : (IsDay ? 0.0013f : 0.0022f);
             var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.6f) : NightFog;
             _env.FogLightColor = storm ? StormFog : col;
             // Night froxel pass is the 08-horde cost: keep volumetric fog only by day or for storm god-rays.
             _env.VolumetricFogEnabled = IsDay || storm;
-        if (!storm && !overcast) { var clr = 1f - 0.7f * sunset; _env.VolumetricFogDensity *= clr * (1f - 0.5f * sunset); _env.FogAerialPerspective = 0.3f * clr * 0.55f; _env.FogDensity *= 1f - 0.78f * sunset; }
+        if (!storm && !overcast) { var clr = 1f - 0.7f * sunset; _env.VolumetricFogDensity *= clr * (1f - 0.5f * sunset); _env.FogAerialPerspective = 0.3f * clr * 0.55f; _env.FogDensity *= 1f - 0.78f * sunset; _env.FogSunScatter = 0.25f * (1f - 0.65f * sunset); }
         }
 
         public void Tick(double dt, Vector2 focus)

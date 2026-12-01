@@ -21,13 +21,20 @@ namespace Zombera.GodotSpike
                 var y = tt.Sample(sx, sz);
                 return g == null ? y : g.Grade(sx, sz, y);
             }
+            // EXP-024: sample H() once per vertex into an (n+2)x(n+2) padded grid (1-ring border gives
+            // seam-exact edge normals) instead of 5x per vertex -> ~5x fewer Grade()/road scans per build.
+            var m = n + 2;
+            var pad = new float[m * m];
+            for (var pz = 0; pz < m; pz++)
+            for (var px = 0; px < m; px++)
+                pad[pz * m + px] = H(t, grader, x0 + (px - 1) * step, z0 + (pz - 1) * step);
             for (var gz = 0; gz < n; gz++)
             for (var gx = 0; gx < n; gx++)
             {
-                float x = x0 + gx * step, z = z0 + gz * step;
-                verts[gz * n + gx] = new Vector3(x, H(t, grader, x, z) + yOffset, z);
-                var dx = H(t, grader, x + step, z) - H(t, grader, x - step, z);
-                var dz = H(t, grader, x, z + step) - H(t, grader, x, z - step);
+                int pc = (gz + 1) * m + (gx + 1);
+                verts[gz * n + gx] = new Vector3(x0 + gx * step, pad[pc] + yOffset, z0 + gz * step);
+                var dx = pad[pc + 1] - pad[pc - 1];
+                var dz = pad[pc + m] - pad[pc - m];
                 normals[gz * n + gx] = new Vector3(-dx, 2f * step, -dz).Normalized();
             }
             // gate3-r10 #2: soften abrupt rectangular bank shelves. Blur interior heights only; the
