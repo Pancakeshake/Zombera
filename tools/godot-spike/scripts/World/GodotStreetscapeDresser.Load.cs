@@ -138,9 +138,34 @@ namespace Zombera.GodotSpike
                 if (p.IsTree && _carparkRect.HasPoint(new Vector2(it.X, it.Z))) { Skip("tree-carpark"); continue; }
                 float sx = it.Sx, sy = it.Sy, sz = it.Sz;
                 if (p.IsTree && residential) ResidentialTreeScale(it.X, it.Z, p.BaseH, ref sx, ref sy, ref sz);
+                if (p.IsTree)
+                {
+                    var dx = it.X - _lastTree.X; var dz = it.Z - _lastTree.Z;
+                    if (dx * dx + dz * dz < 36f && Hash2(it.Z * 1.7f, it.X * 1.3f) < 0.12f) { Skip("tree-thin-dense"); continue; }
+                    _lastTree = new Vector3(it.X, 0f, it.Z);
+                    TreeSilhouette(it.X, it.Z, ref sx, ref sy, ref sz);
+                }
                 if (p.IsTree && sy * p.BaseH > OpenZoneMaxH) { var k = OpenZoneMaxH / (sy * p.BaseH); sx *= k; sy *= k; sz *= k; }
                 AddProp(proto, it.X, it.Y, it.Z, it.Yaw * Deg, sx, sy, sz);
             }
+        }
+
+        private Vector3 _lastTree = new(1e9f, 0f, 1e9f);
+
+        // Break the flat repeated canopy: a deterministic silhouette tier (tall slender spire / rounded broadleaf /
+        // compact sapling) with per-placement height (0.72x-1.42x) and crown-aspect (0.82x-1.25x) jitter.
+        private void TreeSilhouette(float x, float z, ref float sx, ref float sy, ref float sz)
+        {
+            var tier = Hash2(x * 0.7f + 3.1f, z * 0.7f - 2.2f);
+            var hJit = Hash2(x * 1.9f - 5.0f, z * 2.3f + 4.0f);
+            var aJit = Hash2(x * 2.7f + 1.3f, z * 1.1f - 6.6f);
+            float hMul, wMul;
+            if (tier < 0.34f) { hMul = 1.18f + 0.24f * hJit; wMul = 0.82f + 0.10f * aJit; }      // slender eucalypt/conifer
+            else if (tier < 0.80f) { hMul = 0.90f + 0.26f * hJit; wMul = 1.02f + 0.23f * aJit; } // rounded broadleaf
+            else { hMul = 0.72f + 0.16f * hJit; wMul = 0.90f + 0.20f * aJit; }                    // compact sapling
+            sy *= hMul;
+            sx *= wMul;
+            sz *= wMul;
         }
 
         // Viewer rule: a tree next to a house stands 0.96–1.30x the house height, clamped to 4.65–8.05 m.
