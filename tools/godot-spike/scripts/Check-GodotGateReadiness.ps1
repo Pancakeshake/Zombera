@@ -80,7 +80,7 @@ if (Test-Path -LiteralPath $intDir) {
             $score = [double]$c.overallScore
             $defs = if ($null -ne $c.defects) { @($c.defects) } else { @() }
             $criticals = @($defs | Where-Object { $_.severity -eq 'critical' }).Count
-            $visualPass = ($score -ge 85.0 -and $criticals -eq 0)
+            $visualPass = ($score -ge 95.0 -and $criticals -eq 0)
             foreach ($ss in @($c.shotScores)) { if ($null -ne $ss.image) { $scoreByImg[[string]$ss.image] = $ss.score } }
             foreach ($df in $defs) {
                 if ($null -ne $df.image) {

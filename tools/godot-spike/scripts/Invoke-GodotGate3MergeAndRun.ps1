@@ -269,7 +269,7 @@ if ($null -ne $readyObj -and $null -ne $readyObj.latestGate3) {
         [System.IO.File]::WriteAllText($basePath, ($baseDoc | ConvertTo-Json -Depth 4), $utf8NoBom)
         Write-Host "[GATE3_BASELINE] Promoted $RoundTag (claude=$claudeSha avg=$($g3.avgFps) 1%low=$($g3.onePctLow) score=$($g3.score))"
 
-        if ($scoreNum -lt 85.0) {
+        if ($scoreNum -lt 95.0) {
             $critPath = Join-Path $outDir 'critique.json'
             $weakTxt = '- Inspect weakest shots from latest Gate 3 critique.'
             if (Test-Path -LiteralPath $critPath) {

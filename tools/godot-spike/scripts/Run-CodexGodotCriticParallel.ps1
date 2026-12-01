@@ -123,7 +123,7 @@ for ($w = 0; $w -lt $wCount; $w++) {
     $cursor += $take
 }
 
-$passScore = if ($Gate -ge 3) { 85 } else { 70 }
+$passScore = if ($Gate -ge 3) { 95 } else { 70 }
 $tempBase = if ($env:LOCALAPPDATA -and (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Temp'))) { Join-Path $env:LOCALAPPDATA 'Temp' } else { [System.IO.Path]::GetTempPath() }
 $scratchDir = Join-Path $tempBase ("codex-godot-par-" + [Guid]::NewGuid().ToString('N').Substring(0, 10))
 $emptyCwd = Join-Path $scratchDir 'cwd'
