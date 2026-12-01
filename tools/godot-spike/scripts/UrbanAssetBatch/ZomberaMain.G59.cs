@@ -31,6 +31,7 @@ namespace Zombera.GodotSpike
         partial void DisposeParityG59()
         {
             _urbanPacks.Dispose();
+            GodotPackGlbCache.ClearCache();
         }
     }
 }

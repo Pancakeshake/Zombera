@@ -16,6 +16,14 @@ namespace Zombera.GodotSpike
         private static readonly Color ColGuardrail = new(0.72f, 0.75f, 0.78f);
         private static readonly Color ColWireLive = new(0.14f, 0.15f, 0.17f);
         private static readonly Color ColWireDead = new(0.24f, 0.20f, 0.18f);
+        private static readonly string[] ContainerGlbCandidates =
+            { "containers/ship_container_orange.glb", "containers/ship_container_blue.glb", "containers/ship_container_red.glb" };
+        private static readonly string[] RoadblockGlbCandidates =
+            { "road_props/sm_roadblock01.glb", "road_props/sm_roadblock02.glb" };
+        private static readonly string[] TrafficConeGlbCandidates =
+            { "road_props/sm_trafficcone.glb", "road_props/sm_trashbinbase.glb" };
+
+        public int RealPackPropInstances { get; private set; }
 
         private void BuildBatchedVisuals(Node3D parent)
         {
@@ -32,6 +40,78 @@ namespace Zombera.GodotSpike
             PopulateSignsAndGuardrailsMultiMesh();
             PopulatePoisMultiMesh();
             RebuildPowerWireMultiMesh();
+            PopulateRealUrbanPackProps();
+        }
+
+        private void PopulateRealUrbanPackProps()
+        {
+            RealPackPropInstances = 0;
+            if (_root == null || _signals.Count == 0) return;
+            var paths = _host?.AssetPaths;
+
+            var containerAsset = GodotPackGlbCache.TryLoadFirstExisting("urban-packs", ContainerGlbCandidates, paths);
+            if (containerAsset.HasValue)
+            {
+                var maxContainers = Math.Min(10, _signals.Count);
+                var mm = GodotPackGlbCache.CreateGroundedBatch(_root, "G55_ShipContainersGlb", containerAsset.Value, maxContainers, out _);
+                var scale = GodotPackGlbCache.ComputeUniformHeightScale(containerAsset.Value.Bounds, 2.55f);
+                var step = Math.Max(1, _signals.Count / maxContainers);
+                var count = 0;
+                for (var i = 0; i < _signals.Count && count < maxContainers; i += step)
+                {
+                    var j = _signals[i];
+                    var px = j.PosXZ.X + ((count & 1) == 0 ? 15.5f : -15.5f);
+                    var pz = j.PosXZ.Y + ((count & 2) == 0 ? 13.5f : -13.5f);
+                    var yaw = (count & 1) == 0 ? 0f : MathF.PI * 0.5f;
+                    var xf = new Transform3D(Basis.FromEuler(new Vector3(0f, yaw, 0f)) * Basis.FromScale(scale),
+                        new Vector3(px, SampleGroundY(px, pz), pz));
+                    mm.SetInstanceTransform(count++, xf);
+                }
+                mm.VisibleInstanceCount = count;
+                RealPackPropInstances += count;
+            }
+
+            var blockAsset = GodotPackGlbCache.TryLoadFirstExisting("urban-packs", RoadblockGlbCandidates, paths);
+            if (blockAsset.HasValue)
+            {
+                var maxBlocks = Math.Min(16, _signals.Count);
+                var mm = GodotPackGlbCache.CreateGroundedBatch(_root, "G55_RoadblocksGlb", blockAsset.Value, maxBlocks, out _);
+                var scale = GodotPackGlbCache.ComputeUniformHeightScale(blockAsset.Value.Bounds, 1.05f);
+                var count = 0;
+                for (var i = 0; i < _signals.Count && count < maxBlocks; i++)
+                {
+                    var j = _signals[i];
+                    var px = j.PosXZ.X + 7.2f;
+                    var pz = j.PosXZ.Y - 7.2f;
+                    var xf = new Transform3D(Basis.FromEuler(new Vector3(0f, i * 0.5f, 0f)) * Basis.FromScale(scale),
+                        new Vector3(px, SampleGroundY(px, pz), pz));
+                    mm.SetInstanceTransform(count++, xf);
+                }
+                mm.VisibleInstanceCount = count;
+                RealPackPropInstances += count;
+            }
+
+            var coneAsset = GodotPackGlbCache.TryLoadFirstExisting("urban-packs", TrafficConeGlbCandidates, paths);
+            if (coneAsset.HasValue)
+            {
+                var maxCones = Math.Min(24, _signs.Count);
+                if (maxCones > 0)
+                {
+                    var mm = GodotPackGlbCache.CreateGroundedBatch(_root, "G55_RoadConesGlb", coneAsset.Value, maxCones, out _);
+                    var scale = GodotPackGlbCache.ComputeUniformHeightScale(coneAsset.Value.Bounds, 0.72f);
+                    var count = 0;
+                    for (var i = 0; i < _signs.Count && count < maxCones; i += Math.Max(1, _signs.Count / maxCones))
+                    {
+                        var s = _signs[i];
+                        var px = s.PosXZ.X + 0.9f;
+                        var pz = s.PosXZ.Y + 0.9f;
+                        var xf = new Transform3D(Basis.FromScale(scale), new Vector3(px, SampleGroundY(px, pz), pz));
+                        mm.SetInstanceTransform(count++, xf);
+                    }
+                    mm.VisibleInstanceCount = count;
+                    RealPackPropInstances += count;
+                }
+            }
         }
 
         private void RefreshSignalLampMultiMesh()

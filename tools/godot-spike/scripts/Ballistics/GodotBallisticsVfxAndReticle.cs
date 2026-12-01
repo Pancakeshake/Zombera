@@ -5,6 +5,7 @@
 using System;
 using Godot;
 using Zombera.Combat.Firearms;
+using Zombera.GodotSpike.ShadersVfx;
 using CT = Zombera.GodotSpike.GodotCrimsonTheme;
 
 namespace Zombera.GodotSpike
@@ -17,19 +18,28 @@ namespace Zombera.GodotSpike
         private static readonly Color ColTracer = new(1.00f, 0.86f, 0.44f, 1.0f);
         private static readonly Color ColCasing = new(0.84f, 0.67f, 0.25f, 1.0f);
         private static readonly Color ColSpark = new(1.00f, 0.56f, 0.18f, 1.0f);
-        private static readonly Color ColDecalWood = new(0.11f, 0.08f, 0.06f, 1.0f);
-        private static readonly Color ColDecalConcrete = new(0.14f, 0.14f, 0.16f, 1.0f);
+        private static readonly Color ColDecalWood = new(0.14f, 0.10f, 0.07f, 0.94f);
+        private static readonly Color ColDecalMetal = new(0.18f, 0.20f, 0.23f, 0.96f);
+        private static readonly Color ColDecalConcrete = new(0.14f, 0.14f, 0.16f, 0.94f);
+        private static readonly Color ColDecalGeneric = new(0.12f, 0.12f, 0.13f, 0.94f);
+        private static readonly string[] DecalSurfaceKeys = { "concrete", "metal", "wood", "generic" };
+        private const int DecalSurfaceCount = 4;
+        private const int PerSurfaceDecalCap = 64;
 
         private readonly TracerSegment[] _tracers = new TracerSegment[PoolCapacity];
         private readonly ShellCasingParticle[] _casings = new ShellCasingParticle[PoolCapacity];
         private readonly ImpactSparkParticle[] _sparks = new ImpactSparkParticle[PoolCapacity];
         private readonly BulletDecalEntry[] _decals = new BulletDecalEntry[PoolCapacity];
+        private readonly MultiMesh[] _decalPools = new MultiMesh[DecalSurfaceCount];
+        private readonly MultiMeshInstance3D[] _decalPoolNodes = new MultiMeshInstance3D[DecalSurfaceCount];
+        private readonly bool[] _decalPoolTextured = new bool[DecalSurfaceCount];
+        private readonly int[] _decalVisScratch = new int[DecalSurfaceCount];
 
         private ZomberaMain _host;
         private Node3D _vfxRoot;
         private OmniLight3D _muzzleLight;
         private MeshInstance3D _muzzleQuad;
-        private MultiMesh _tracerMm, _casingMm, _sparkMm, _decalMm;
+        private MultiMesh _tracerMm, _casingMm, _sparkMm;
         private BallisticsReticleOverlay _reticle;
         private int _tracerCursor, _casingCursor, _sparkCursor, _decalCursor;
         private float _muzzleFlashTimer;
@@ -40,6 +50,7 @@ namespace Zombera.GodotSpike
         public int ActiveSparkCount { get; private set; }
         public int ActiveDecalCount { get; private set; }
         public bool ReticleReady => _reticle != null;
+        public bool WarFxBound { get; private set; }
 
         public void Initialize(ZomberaMain host)
         {
@@ -48,8 +59,31 @@ namespace Zombera.GodotSpike
             _tracerMm = BuildPoolMultiMesh("BallisticsTracers", new BoxMesh { Size = new Vector3(0.032f, 0.032f, 1.0f) }, true, 2.4f);
             _casingMm = BuildPoolMultiMesh("BallisticsCasings", new CylinderMesh { TopRadius = 0.008f, BottomRadius = 0.008f, Height = 0.030f, RadialSegments = 6, Rings = 1 }, false, 0f);
             _sparkMm = BuildPoolMultiMesh("BallisticsSparks", new BoxMesh { Size = new Vector3(0.028f, 0.028f, 0.20f) }, true, 2.2f);
-            _decalMm = BuildPoolMultiMesh("BallisticsDecals", new BoxMesh { Size = new Vector3(0.11f, 0.11f, 0.015f) }, false, 0f);
+            BuildBulletHolePools();
+            if (host?.ShadersVfx != null) BindShaderVfxSuite(host.ShadersVfx);
             MountReticle(host);
+        }
+
+        public void BindShaderVfxSuite(GodotShaderVfxSuite suite)
+        {
+            if (WarFxBound || suite == null || _vfxRoot == null) return;
+            var muzzleMat = suite.CreateVefectsFlipbookMaterial("muzzleflash");
+            if (_muzzleQuad != null && muzzleMat?.Shader != null)
+            {
+                _muzzleQuad.Mesh = new QuadMesh { Size = new Vector2(0.58f, 0.58f) };
+                _muzzleQuad.MaterialOverride = muzzleMat;
+            }
+            for (var s = 0; s < DecalSurfaceCount; s++)
+            {
+                if (_decalPoolNodes[s] == null) continue;
+                var holeMat = suite.CreateBulletHoleMaterial(DecalSurfaceKeys[s]);
+                if (holeMat == null) continue;
+                holeMat.VertexColorUseAsAlbedo = true;
+                _decalPoolNodes[s].MaterialOverride = holeMat;
+                _decalPoolTextured[s] = holeMat.AlbedoTexture != null;
+            }
+            WarFxBound = true;
+            _decalsDirty = true;
         }
 
         public void TriggerMuzzleFlash(Vector3 muzzlePos, bool suppressed)
@@ -91,6 +125,7 @@ namespace Zombera.GodotSpike
             float dt, float coneDeg, string weaponTag, int magRounds, int magCapacity,
             int reserve, bool isReloading, float reloadProgress01, bool isJammed, bool dryFlash)
         {
+            if (!WarFxBound && _host?.ShadersVfx != null) BindShaderVfxSuite(_host.ShadersVfx);
             TickMuzzleFlash(dt); TickTracers(dt); TickCasings(dt); TickSparks(dt);
             if (_decalsDirty) FlushDecals();
             if (_reticle == null) return;
@@ -107,7 +142,7 @@ namespace Zombera.GodotSpike
             if (_tracerMm != null) _tracerMm.VisibleInstanceCount = 0;
             if (_casingMm != null) _casingMm.VisibleInstanceCount = 0;
             if (_sparkMm != null) _sparkMm.VisibleInstanceCount = 0;
-            if (_decalMm != null) _decalMm.VisibleInstanceCount = 0;
+            for (var s = 0; s < DecalSurfaceCount; s++) if (_decalPools[s] != null) _decalPools[s].VisibleInstanceCount = 0;
             if (_muzzleLight != null) _muzzleLight.Visible = false;
             if (_muzzleQuad != null) _muzzleQuad.Visible = false;
         }
@@ -250,20 +285,70 @@ namespace Zombera.GodotSpike
             ActiveSparkCount = vis; _sparkMm.VisibleInstanceCount = vis;
         }
 
+        private void BuildBulletHolePools()
+        {
+            var quad = new QuadMesh { Size = new Vector2(0.16f, 0.16f) };
+            for (var s = 0; s < DecalSurfaceCount; s++)
+            {
+                var mm = new MultiMesh
+                {
+                    TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                    UseColors = true, InstanceCount = PerSurfaceDecalCap, VisibleInstanceCount = 0, Mesh = quad
+                };
+                var mat = new StandardMaterial3D
+                {
+                    VertexColorUseAsAlbedo = true, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                    DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                    CullMode = BaseMaterial3D.CullModeEnum.Disabled, Roughness = s == 1 ? 0.42f : 0.86f
+                };
+                var mmi = new MultiMeshInstance3D
+                {
+                    Name = $"BallisticsBulletHoles_{DecalSurfaceKeys[s]}", Multimesh = mm,
+                    MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+                };
+                _vfxRoot.AddChild(mmi);
+                _decalPools[s] = mm; _decalPoolNodes[s] = mmi; _decalPoolTextured[s] = false;
+            }
+        }
+
         private void FlushDecals()
         {
             _decalsDirty = false;
-            var vis = 0;
+            Array.Clear(_decalVisScratch, 0, DecalSurfaceCount);
+            var totalVis = 0;
             for (var i = 0; i < PoolCapacity; i++)
             {
                 if (!_decals[i].Active) continue;
-                var col = _decals[i].Material == CoverMaterialKind.ConcreteWall ? ColDecalConcrete : ColDecalWood;
-                _decalMm.SetInstanceTransform(vis, new Transform3D(AlignZBasis(_decals[i].Normal).Scaled(Vector3.One * _decals[i].Scale), _decals[i].Pos));
-                _decalMm.SetInstanceColor(vis, col.SrgbToLinear());
-                vis++;
+                var slot = ResolveDecalSurfaceSlot(_decals[i].Material);
+                var mm = _decalPools[slot];
+                var vis = _decalVisScratch[slot];
+                if (mm == null || vis >= PerSurfaceDecalCap) continue;
+                var col = _decalPoolTextured[slot] ? Colors.White : ResolveFallbackDecalColor(_decals[i].Material);
+                mm.SetInstanceTransform(vis, new Transform3D(AlignZBasis(_decals[i].Normal).Scaled(Vector3.One * _decals[i].Scale), _decals[i].Pos));
+                mm.SetInstanceColor(vis, col.SrgbToLinear());
+                _decalVisScratch[slot] = vis + 1;
+                totalVis++;
             }
-            ActiveDecalCount = vis; _decalMm.VisibleInstanceCount = vis;
+            for (var s = 0; s < DecalSurfaceCount; s++)
+                if (_decalPools[s] != null) _decalPools[s].VisibleInstanceCount = _decalVisScratch[s];
+            ActiveDecalCount = totalVis;
         }
+
+        private static int ResolveDecalSurfaceSlot(CoverMaterialKind mat) => mat switch
+        {
+            CoverMaterialKind.ConcreteWall => 0,
+            CoverMaterialKind.SheetMetal => 1,
+            CoverMaterialKind.WoodFence => 2,
+            _ => 3
+        };
+
+        private static Color ResolveFallbackDecalColor(CoverMaterialKind mat) => mat switch
+        {
+            CoverMaterialKind.ConcreteWall => ColDecalConcrete,
+            CoverMaterialKind.SheetMetal => ColDecalMetal,
+            CoverMaterialKind.WoodFence => ColDecalWood,
+            _ => ColDecalGeneric
+        };
 
         private static Basis AlignZBasis(Vector3 forward)
         {

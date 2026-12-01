@@ -13,6 +13,8 @@ namespace Zombera.GodotSpike
             ShadersVfx = new GodotShaderVfxSuite();
             ShadersVfx.Initialize(AssetPaths);
             ShadersVfx.UpdateFromWorld(0f, CurrentWeather, WeatherWater, ResolveActiveSimHour());
+            FireSystem?.VfxPool?.BindShaderVfxSuite(ShadersVfx);
+            Ballistics?.Vfx?.BindShaderVfxSuite(ShadersVfx);
         }
 
         partial void TickParityG48(float dt)
