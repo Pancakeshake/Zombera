@@ -259,10 +259,23 @@ namespace Zombera.GodotSpike
                 formations.RunHeadlessFormationCheck(anchor, out ringCount, out pipCount, out formOk);
             }
 
+            // Prove melee 1 -> 2 -> 3 combo cadence, finisher impulse & window expiry reset
+            var comboTracker = new MeleeComboCadenceTracker();
+            var h1 = comboTracker.RegisterHit();
+            comboTracker.Tick(0.45f);
+            var h2 = comboTracker.RegisterHit();
+            comboTracker.Tick(0.45f);
+            var h3 = comboTracker.RegisterHit();
+            comboTracker.Tick(0.80f);
+            var comboOk = h1.ComboStep == 1 && h2.ComboStep == 2 && h3.ComboStep == 3
+                && h3.IsFinisher && h3.DamageMult >= 1.45f && h3.HitImpulseMps >= 6.0f
+                && h2.DamageMult > h1.DamageMult && h3.DamageMult > h2.DamageMult
+                && comboTracker.CurrentStep == 0;
+
             ClearAll();
             SetHidden(prevHidden);
 
-            var ok = PoolSize == MaxPoolSize && spawned == 6 && activeMid == 6 && activeEnd == 0 && formOk && ringCount == 4 && pipCount == 4;
+            var ok = PoolSize == MaxPoolSize && spawned == 6 && activeMid == 6 && activeEnd == 0 && formOk && comboOk && ringCount == 4 && pipCount == 4;
             return new CombatFeedbackSelfTestReport(ok, PoolSize, spawned, ringCount, pipCount);
         }
 
