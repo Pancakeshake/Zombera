@@ -1,8 +1,8 @@
-// GodotStreetscapeDresser.Carpark.cs — Track A R23a production commercial car park:
-// sizes the dark-asphalt apron strictly inside off-road space (single-row when shallow so zero
-// asphalt or aisle stripe pokes into the road), lays a terrain-conforming 5.5 m paved driveway
-// crossing the green grass verge flush to the kerb, removes stray grass-parked rear cars near
-// the lot, and parks vehicles strictly inside marked asphalt stalls with >= 0.8 m margin.
+// GodotStreetscapeDresser.Carpark.cs — Track A R24-A1 commercial car park:
+// aligns the paved dark-asphalt lot flush with the commercial facade and street kerb, provides a
+// generous maneuvering forecourt in front of 5 marked stalls with concrete wheel-stops and yellow
+// keep-clear entry markings, and bridges cleanly OVER the raised sidewalk + green verge (+0.31 m)
+// via a pole-clear 6.8 m dropped-kerb driveway with flared concrete apron wings and entry arrows.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -12,17 +12,25 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotStreetscapeDresser
     {
-        private const float StallW = 2.6f, StallD = 5.0f, AisleW = 6.0f;
+        private const float StallW = 2.65f, StallD = 4.30f, AisleW = 5.60f;
+        private const float ApronSidePad = 0.90f;
         private const int StallsPerRow = 5;
-        private const float DrivewayWidthM = 5.5f;
-        private const float ApronCarMarginM = 0.85f;
+        private const float DrivewayWidthM = 6.80f;
+        private const float ApronCarMarginM = 0.80f;
+        // RoadMeshStreamBuilder strip outside carriageway HalfWidth: curb (0.28) + verge (0.88) + sidewalk (1.45) = 2.61 m.
+        private const float RoadCorridorOutsideAsphaltM = 2.61f;
+        private const float ApronLiftM = 0.10f;
+        private const float SidewalkOverpassLiftM = 0.385f; // clears ZomberaRoads sidewalk + verge (~0.31 m) cleanly
+        private const float RoadShoulderLiftM = 0.215f;     // blends flush onto ZomberaRoads asphalt (~0.18..0.20 m)
 
         private WorldSimBuildingMeta _carparkBuilding;
         private Vector2 _carparkOrigin;  // apron min corner (world XZ)
-        private Vector2 _carparkAxisU;   // along the stall rows (unit, world)
-        private Vector2 _carparkAxisV;   // building -> road (unit, world)
+        private Vector2 _carparkAxisU;   // along stall rows (parallel to facade & road)
+        private Vector2 _carparkAxisV;   // building -> road normal (unit, world)
         private float _carparkLenU, _carparkLenV;
-        private float _carparkDriveLen;
+        private float _carparkWalkInV;   // v at inner edge of roadside grey sidewalk
+        private float _carparkKerbV;     // v at carriageway kerb face
+        private float _carparkDriveEndV; // v reaching cleanly into the road shoulder
         private bool _carparkSingleRow;
         private bool _hasCarpark;
 
@@ -35,47 +43,60 @@ namespace Zombera.GodotSpike
             var road = near.Value;
 
             var toRoad = new Vector2(road.X - b.X, road.Z - b.Z);
-            _carparkAxisV = Math.Abs(toRoad.X) >= Math.Abs(toRoad.Y)
-                ? new Vector2(Math.Sign(toRoad.X), 0f)
-                : new Vector2(0f, Math.Sign(toRoad.Y));
-            if (_carparkAxisV == Vector2.Zero) _carparkAxisV = new Vector2(1f, 0f);
-            _carparkAxisU = new Vector2(-_carparkAxisV.Y, _carparkAxisV.X);
+            SelectBuildingAlignedAxes(b, toRoad, out _carparkAxisU, out _carparkAxisV, out var halfV);
 
-            // Exact half-extent of the rotated building along V so the apron starts flush outside the wall.
-            float cosY = MathF.Cos(b.YawRad), sinY = MathF.Sin(b.YawRad);
-            float halfV = 0.5f * (MathF.Abs(cosY * _carparkAxisV.X - sinY * _carparkAxisV.Y) * b.Width
-                                + MathF.Abs(sinY * _carparkAxisV.X + cosY * _carparkAxisV.Y) * b.Depth);
-            float startDist = halfV + 0.8f;
-            float distToRoadKerb = MathF.Max(startDist + 7.0f, toRoad.Dot(_carparkAxisV) - road.HalfWidth);
-            float totalGap = distToRoadKerb - startDist;
+            float startDist = halfV + 0.18f;
+            float distToAsphalt = MathF.Max(startDist + 7.2f, toRoad.Dot(_carparkAxisV) - road.HalfWidth);
+            float totalToAsphalt = distToAsphalt - startDist;
+            float totalToWalkIn = MathF.Max(5.8f, totalToAsphalt - RoadCorridorOutsideAsphaltM);
 
-            // Leave >= 2.2 m for the green grass verge crossed by a dedicated paved driveway apron.
-            const float vergePadM = 2.2f;
-            float availLotV = MathF.Max(StallD + 1.8f, totalGap - vergePadM);
-            _carparkLenU = StallsPerRow * StallW;
-
-            if (availLotV < 2f * StallD + AisleW)
+            _carparkLenU = StallsPerRow * StallW + 2f * ApronSidePad;
+            if (totalToWalkIn < 2f * StallD + AisleW)
             {
                 _carparkSingleRow = true;
-                _carparkLenV = Math.Clamp(availLotV, StallD + 2.0f, StallD + 4.2f);
+                _carparkLenV = Math.Clamp(totalToWalkIn + 0.12f, StallD + 2.4f, 11.5f);
             }
             else
             {
                 _carparkSingleRow = false;
-                _carparkLenV = 2f * StallD + AisleW + 1.2f;
+                _carparkLenV = 2f * StallD + AisleW + 1.0f;
             }
+
+            _carparkWalkInV = MathF.Max(_carparkLenV - 0.12f, totalToWalkIn);
+            _carparkKerbV = MathF.Max(_carparkWalkInV + 1.8f, totalToAsphalt - 0.15f);
+            _carparkDriveEndV = totalToAsphalt + 1.10f;
 
             var start = new Vector2(b.X, b.Z) + _carparkAxisV * startDist;
             _carparkOrigin = start - _carparkAxisU * (_carparkLenU * 0.5f);
-            _carparkDriveLen = MathF.Max(1.4f, totalGap - _carparkLenV + 0.15f);
             _carparkBuilding = b;
             _hasCarpark = true;
 
-            // Register driveway corridor so LoadAll keeps fences clear of the commercial entry apron.
-            var driveMid = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f) + _carparkAxisV * (_carparkLenV + _carparkDriveLen * 0.5f);
+            var driveMid = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f)
+                         + _carparkAxisV * ((_carparkWalkInV + _carparkKerbV) * 0.5f);
             AddDriveway(driveMid.X, driveMid.Y);
 
-            return ComputeCarparkWorldAabb(_carparkLenV + _carparkDriveLen);
+            return ComputeCarparkWorldAabb(_carparkDriveEndV);
+        }
+
+        private static void SelectBuildingAlignedAxes(
+            WorldSimBuildingMeta b, Vector2 toRoad, out Vector2 axisU, out Vector2 axisV, out float halfV)
+        {
+            float c = MathF.Cos(b.YawRad), s = MathF.Sin(b.YawRad);
+            var localX = new Vector2(c, -s);
+            var localZ = new Vector2(s, c);
+            float dotX = toRoad.Dot(localX), dotZ = toRoad.Dot(localZ);
+            if (MathF.Abs(dotX) >= MathF.Abs(dotZ))
+            {
+                axisV = dotX >= 0f ? localX : -localX;
+                halfV = b.Width * 0.5f;
+            }
+            else
+            {
+                axisV = dotZ >= 0f ? localZ : -localZ;
+                halfV = b.Depth * 0.5f;
+            }
+            if (axisV.LengthSquared() < 0.01f) axisV = new Vector2(0f, 1f);
+            axisU = new Vector2(-axisV.Y, axisV.X);
         }
 
         private void RenderCommercialCarpark()
@@ -83,44 +104,162 @@ namespace Zombera.GodotSpike
             if (!_hasCarpark) return;
             CleanGrassParkedCarsNearCarpark();
 
-            var lotMat = new StandardMaterial3D { AlbedoColor = new Color(0.13f, 0.13f, 0.14f), Roughness = 0.90f };
-            var kerbMat = new StandardMaterial3D { AlbedoColor = new Color(0.62f, 0.60f, 0.57f), Roughness = 0.88f };
+            var lotMat = new StandardMaterial3D { AlbedoColor = new Color(0.20f, 0.20f, 0.22f), Roughness = 0.88f };
+            var kerbMat = new StandardMaterial3D { AlbedoColor = new Color(0.68f, 0.66f, 0.63f), Roughness = 0.86f };
 
-            // Terrain-conforming dark asphalt carpark apron (never sinks under grass or pokes into the road).
-            AddConformedQuad("CarparkApron", 0f, _carparkLenU, 0f, _carparkLenV, 6, 5, 0.07f, lotMat);
+            // Terrain-conforming dark asphalt carpark apron flush with the commercial wall and sidewalk edge.
+            AddConformedQuad("CarparkApron", 0f, _carparkLenU, 0f, _carparkLenV, 6, 5, ApronLiftM, lotMat);
 
-            // Clip driveway far edge cleanly onto the road kerb shoulder so zero green sliver interrupts entry.
-            float driveLen = ClampDrivewayToKerb(_carparkDriveLen + 0.35f);
-            if (driveLen >= 0.6f)
+            float driveCenterU = ChooseClearDrivewayCenterU();
+            float dU0 = driveCenterU - DrivewayWidthM * 0.5f;
+            float dU1 = driveCenterU + DrivewayWidthM * 0.5f;
+            float dV0 = MathF.Max(StallD + 0.45f, _carparkLenV - 1.65f);
+            float dV1 = ClampDrivewayToRoadShoulder(driveCenterU, _carparkDriveEndV);
+
+            AddApronCurbs(dU0, dU1, kerbMat);
+            if (dV1 > _carparkLenV + 0.6f)
             {
-                float dU0 = (_carparkLenU - DrivewayWidthM) * 0.5f;
-                float dU1 = dU0 + DrivewayWidthM;
-                float dV0 = _carparkLenV - 0.12f;
-                float dV1 = _carparkLenV + driveLen;
-                AddConformedQuad("CarparkDriveway", dU0, dU1, dV0, dV1, 4, 4, 0.18f, lotMat);
-                // Crisp concrete dropped-kerb side edging framing the driveway crossing over the grass verge.
-                AddConformedQuad("CarparkDriveKerbL", dU0 - 0.32f, dU0, dV0 + 0.10f, dV1 - 0.12f, 2, 4, 0.19f, kerbMat);
-                AddConformedQuad("CarparkDriveKerbR", dU1, dU1 + 0.32f, dV0 + 0.10f, dV1 - 0.12f, 2, 4, 0.19f, kerbMat);
+                const float asphaltFlare = 0.55f;
+                AddRampedDrivewayMesh("CarparkDriveway", dU0, dU1, -asphaltFlare, asphaltFlare, dV0, dV1, dV0, dV1, 0f, lotMat);
+                // Flared light-concrete dropped-kerb wings hugging the 6.8->7.9 m splayed entrance mouth.
+                float flareV0 = _carparkWalkInV - 0.20f;
+                float flareV1 = MathF.Min(dV1 - 0.15f, _carparkKerbV + 0.45f);
+                AddRampedDrivewayMesh("CarparkDriveFlareL", dU0 - 0.44f, dU0, -(asphaltFlare + 0.46f), -asphaltFlare, flareV0, flareV1, dV0, dV1, 0.016f, kerbMat);
+                AddRampedDrivewayMesh("CarparkDriveFlareR", dU1, dU1 + 0.44f, asphaltFlare, asphaltFlare + 0.46f, flareV0, flareV1, dV0, dV1, 0.016f, kerbMat);
             }
 
-            var rot = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y);
-            AddBayStripes(rot);
+            var rotU = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y);
+            AddBayStripesAndWheelStops(rotU, kerbMat);
+            AddEntryMarkings(rotU, driveCenterU, dU0, dU1, dV1);
             int parked = ParkCars();
-            GD.Print($"[CARPARK] singleRow={_carparkSingleRow} apron={_carparkLenU:F1}x{_carparkLenV:F1}m drive={driveLen:F1}m parked={parked}");
+            GD.Print($"[CARPARK] singleRow={_carparkSingleRow} apron={_carparkLenU:F1}x{_carparkLenV:F1}m drive={dV1 - _carparkLenV:F1}m centerU={driveCenterU:F1} parked={parked}");
         }
 
-        private float ClampDrivewayToKerb(float rawLen)
+        private void AddApronCurbs(float dU0, float dU1, Material kerbMat)
         {
-            var uMid = _carparkLenU * 0.5f;
-            float len = rawLen;
-            for (var step = 0; step < 6 && len > 0.6f; step++)
+            const float curbW = 0.24f;
+            const float curbLift = ApronLiftM + 0.032f;
+            AddConformedQuad("CarparkCurbL", -curbW, 0.02f, 0f, _carparkLenV, 2, 4, curbLift, kerbMat);
+            AddConformedQuad("CarparkCurbR", _carparkLenU - 0.02f, _carparkLenU + curbW, 0f, _carparkLenV, 2, 4, curbLift, kerbMat);
+            if (dU0 > 0.6f)
+                AddConformedQuad("CarparkCurbFrontL", 0f, dU0, _carparkLenV - 0.24f, _carparkLenV + 0.02f, 3, 2, curbLift, kerbMat);
+            if (_carparkLenU - dU1 > 0.6f)
+                AddConformedQuad("CarparkCurbFrontR", dU1, _carparkLenU, _carparkLenV - 0.24f, _carparkLenV + 0.02f, 3, 2, curbLift, kerbMat);
+        }
+
+        // Shift driveway entrance clear of any verge utility pole/lamp while keeping wires intact.
+        private float ChooseClearDrivewayCenterU()
+        {
+            float minC = DrivewayWidthM * 0.5f + 0.35f;
+            float maxC = _carparkLenU - DrivewayWidthM * 0.5f - 0.35f;
+            float defC = _carparkLenU * 0.5f;
+            if (minC >= maxC) return defC;
+
+            float bestC = defC;
+            float bestScore = ScoreDrivewayCenter(defC);
+            if (bestScore <= 0.01f) return defC;
+            for (var s = 0; s <= 12; s++)
             {
-                var farPt = _carparkOrigin + _carparkAxisU * uMid + _carparkAxisV * (_carparkLenV + len);
-                if (ResidentialPodiumGrader.FindNearestRoad(_scene, farPt.X, farPt.Y) is { } fr && fr.Dist < fr.HalfWidth - 0.15f)
-                    len -= (fr.HalfWidth - 0.15f - fr.Dist);
+                float c = Mathf.Lerp(minC, maxC, s / 12f);
+                float score = ScoreDrivewayCenter(c) + MathF.Abs(c - defC) * 0.02f;
+                if (score >= bestScore) continue;
+                bestScore = score;
+                bestC = c;
+            }
+            return bestC;
+        }
+
+        private float ScoreDrivewayCenter(float centerU)
+        {
+            float uMin = centerU - DrivewayWidthM * 0.5f - 0.55f;
+            float uMax = centerU + DrivewayWidthM * 0.5f + 0.55f;
+            float vMin = _carparkWalkInV - 0.4f;
+            float vMax = _carparkKerbV + 0.6f;
+            float penalty = 0f;
+            foreach (var cell in _cells.Values)
+            {
+                for (var i = 0; i < cell.Props.Count; i++)
+                {
+                    var p = cell.Props[i];
+                    if (!IsVergeObstacleProto(p.Proto)) continue;
+                    var rel = new Vector2(p.X, p.Z) - _carparkOrigin;
+                    float u = rel.Dot(_carparkAxisU), v = rel.Dot(_carparkAxisV);
+                    if (u >= uMin && u <= uMax && v >= vMin && v <= vMax)
+                        penalty += 10f - MathF.Abs(u - centerU);
+                }
+            }
+            return penalty;
+        }
+
+        private bool IsVergeObstacleProto(int protoIdx)
+        {
+            if (protoIdx < 0 || protoIdx >= _protos.Count) return false;
+            var n = _protos[protoIdx].Name;
+            return n.Contains("pole", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("lamp", StringComparison.OrdinalIgnoreCase)
+                || n.Contains("hydrant", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Extend driveway cleanly into the outer road lane shoulder while staying >= 1.65 m clear of the road centerline.
+        private float ClampDrivewayToRoadShoulder(float uCenter, float rawEndV)
+        {
+            float endV = rawEndV;
+            for (var step = 0; step < 6 && endV > _carparkLenV + 0.6f; step++)
+            {
+                var farPt = _carparkOrigin + _carparkAxisU * uCenter + _carparkAxisV * endV;
+                if (ResidentialPodiumGrader.FindNearestRoad(_scene, farPt.X, farPt.Y) is not { } fr) break;
+                float minCenterDist = MathF.Max(1.65f, fr.HalfWidth - 1.15f);
+                if (fr.Dist < minCenterDist) endV -= (minCenterDist - fr.Dist);
                 else break;
             }
-            return MathF.Max(0f, len);
+            return MathF.Max(_carparkLenV + 0.6f, endV);
+        }
+
+        private float DrivewayLiftAt(float v, float vStart, float vEnd)
+        {
+            if (v <= _carparkWalkInV)
+            {
+                float t = Math.Clamp((v - vStart) / MathF.Max(0.25f, _carparkWalkInV - vStart), 0f, 1f);
+                return Mathf.Lerp(ApronLiftM + 0.016f, SidewalkOverpassLiftM, t * t * (3f - 2f * t));
+            }
+            if (v <= _carparkKerbV) return SidewalkOverpassLiftM;
+            float td = Math.Clamp((v - _carparkKerbV) / MathF.Max(0.25f, vEnd - _carparkKerbV), 0f, 1f);
+            return Mathf.Lerp(SidewalkOverpassLiftM, RoadShoulderLiftM, td);
+        }
+
+        private void AddRampedDrivewayMesh(
+            string name, float u0, float u1, float flareLeft, float flareRight,
+            float v0, float v1, float rampV0, float rampV1, float extraLift, Material mat)
+        {
+            const int segU = 4, segV = 8;
+            var st = new SurfaceTool();
+            st.Begin(Mesh.PrimitiveType.Triangles);
+            var grid = new Vector3[segU + 1, segV + 1];
+            float rampSpan = MathF.Max(0.25f, rampV1 - rampV0);
+            for (var iv = 0; iv <= segV; iv++)
+            {
+                float v = Mathf.Lerp(v0, v1, iv / (float)segV);
+                float ft = Math.Clamp((v - rampV0) / rampSpan, 0f, 1f);
+                ft *= ft;
+                float rowU0 = u0 + flareLeft * ft;
+                float rowU1 = u1 + flareRight * ft;
+                float lift = DrivewayLiftAt(v, rampV0, rampV1) + extraLift;
+                for (var iu = 0; iu <= segU; iu++)
+                {
+                    float u = Mathf.Lerp(rowU0, rowU1, iu / (float)segU);
+                    var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * v;
+                    grid[iu, iv] = new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift, p.Y);
+                }
+            }
+            for (var iu = 0; iu < segU; iu++)
+            for (var iv = 0; iv < segV; iv++)
+            {
+                EmitUpTri(st, grid[iu, iv], grid[iu + 1, iv], grid[iu + 1, iv + 1]);
+                EmitUpTri(st, grid[iu, iv], grid[iu + 1, iv + 1], grid[iu, iv + 1]);
+            }
+            var mesh = st.Commit();
+            mesh.SurfaceSetMaterial(0, mat);
+            _root.AddChild(new MeshInstance3D { Name = name, Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         }
 
         private void AddConformedQuad(
@@ -157,45 +296,6 @@ namespace Zombera.GodotSpike
             st.SetNormal(Vector3.Up); st.AddVertex(a);
             st.SetNormal(Vector3.Up); st.AddVertex(b);
             st.SetNormal(Vector3.Up); st.AddVertex(c);
-        }
-
-        // White bay stripes strictly inside the asphalt apron; zero aisle line on single-row shallow lots.
-        private void AddBayStripes(float rotY)
-        {
-            var lines = new List<Vector3>();
-            var lens = new List<float>();
-            var isAisleFlags = new List<bool>();
-            int rowCount = _carparkSingleRow ? 1 : 2;
-            for (var side = 0; side < rowCount; side++)
-            {
-                float v = side == 0 ? 0.45f + StallD * 0.5f : _carparkLenV - 0.45f - StallD * 0.5f;
-                for (var i = 0; i <= StallsPerRow; i++)
-                {
-                    var p = _carparkOrigin + _carparkAxisU * (i * StallW) + _carparkAxisV * v;
-                    lines.Add(new Vector3(p.X, _ground.Sample(p.X, p.Y) + 0.088f, p.Y));
-                    lens.Add(StallD - 0.25f);
-                    isAisleFlags.Add(false);
-                }
-            }
-            if (!_carparkSingleRow)
-            {
-                var ac = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f) + _carparkAxisV * (_carparkLenV * 0.5f);
-                lines.Add(new Vector3(ac.X, _ground.Sample(ac.X, ac.Y) + 0.088f, ac.Y));
-                lens.Add(_carparkLenU - 0.6f);
-                isAisleFlags.Add(true);
-            }
-
-            var box = new BoxMesh { Size = new Vector3(0.12f, 0.02f, 1f) };
-            box.Material = new StandardMaterial3D { AlbedoColor = new Color(0.9f, 0.9f, 0.88f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = box, InstanceCount = lines.Count };
-            var buf = new float[lines.Count * 12];
-            for (var i = 0; i < lines.Count; i++)
-            {
-                var basis = new Basis(Vector3.Up, isAisleFlags[i] ? rotY : rotY + Mathf.Pi * 0.5f) * Basis.FromScale(new Vector3(1f, 1f, lens[i]));
-                WriteRow(buf, i * 12, basis, lines[i]);
-            }
-            mm.Buffer = buf;
-            _root.AddChild(new MultiMeshInstance3D { Name = "CarparkStripes", Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         }
 
         // Remove any off-road grass/foliage-parked vehicles near the featured commercial lot (e.g. rear grass row).
@@ -254,17 +354,17 @@ namespace Zombera.GodotSpike
             var n = 0;
             for (var side = 0; side < rowCount; side++)
             {
-                float v = side == 0 ? 0.45f + StallD * 0.5f : _carparkLenV - 0.45f - StallD * 0.5f;
+                float v = side == 0 ? 0.22f + StallD * 0.5f : _carparkLenV - 0.22f - StallD * 0.5f;
                 var yaw = side == 0 ? faceRow0 : faceRow1;
                 for (var i = 0; i < StallsPerRow; i++)
                 {
-                    float u = (i + 0.5f) * StallW;
+                    float u = ApronSidePad + (i + 0.5f) * StallW;
                     var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * v;
                     if (!IsInsideCarparkApron(p.X, p.Y, ApronCarMarginM)) continue;
                     if (NearOtherBuilding(p.X, p.Y)) continue;
                     var id = ResolveVehicle(fleet[n % fleet.Length], p.X, p.Y);
                     if (id < 0) continue;
-                    AddProp(id, p.X, _ground.Sample(p.X, p.Y) + 0.07f, p.Y, yaw, 1f, 1f, 1f);
+                    AddProp(id, p.X, _ground.Sample(p.X, p.Y) + ApronLiftM, p.Y, yaw, 1f, 1f, 1f);
                     n++;
                 }
             }

@@ -15,6 +15,39 @@ namespace Zombera.GodotSpike
         public const float TowerMinH = 14.5f;
         private const int TowerTintBase = 7;
         private const int TintCount = 6;
+        private const float MaxGabledAspectStretch = 1.35f;
+
+        // Articulated flat-roof / parapet commercial & mixed-use kits for commercial-district lots.
+        private static readonly string[] CommercialLongFlat =
+        {
+            "office", "apartment", "hotel", "diner", "bank", "gun-store", "clinic",
+            "bus-depot-office", "pub", "clothing-shop", "mechanic", "post-office",
+            "bank-2", "vet-clinic", "restaurant",
+        };
+
+        private static readonly string[] CommercialCompactFlat =
+        {
+            "bottle-shop", "pharmacy", "dental-surgery", "bakery", "cafe", "butcher",
+            "newsagent", "corner-shop", "clothing-shop", "clinic", "bank", "bank-2",
+            "bus-depot-office", "post-office", "restaurant", "neighbourhood-bar",
+            "pub", "diner", "vet-clinic",
+        };
+
+        private static readonly string[] ResidentialLongBlock =
+        {
+            "apartment", "apartment-2", "townhouse-*", "semi-detached-pair",
+        };
+
+        public static bool IsGabledKitName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            return name.StartsWith("house-", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("townhouse-", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("semi-detached", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("shed", StringComparison.OrdinalIgnoreCase)
+                || name.Contains("barn", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("church", StringComparison.OrdinalIgnoreCase);
+        }
 
         public static int UseIdOf(string use)
         {
@@ -36,17 +69,45 @@ namespace Zombera.GodotSpike
         private static long JsRound(double v) => (long)Math.Floor(v + 0.5);
 
         public static List<string> CandidatePoolFor(string useName, float w, float d, float h,
+            IReadOnlyList<KitEntry> kits, Dictionary<string, List<string>> cache) =>
+            CandidatePoolForBuilding(useName, 0, w, d, h, kits, cache);
+
+        public static List<string> CandidatePoolForBuilding(string useName, int district, float w, float d, float h,
             IReadOnlyList<KitEntry> kits, Dictionary<string, List<string>> cache)
         {
-            var (key, patterns) = PatternsFor(useName, w, d, h);
+            var (key, patterns) = PatternsForBuilding(useName, district, w, d, h);
             if (cache.TryGetValue(key, out var cached)) return cached;
             var list = ExpandNames(patterns, kits);
+            if (list.Count == 0 && district != 0) list = ExpandNames(CommercialCompactFlat, kits);
             if (list.Count == 0 && useName == "house") list = ExpandNames(KitByUse["house"], kits);
             if (list.Count == 0 && useName == "office") list = ExpandNames(KitByUse["office"], kits);
             if (list.Count == 0) list = ExpandNames(KitByUse["other"], kits);
             for (var i = 0; list.Count == 0 && i < kits.Count && i < 8; i++) list.Add(kits[i].Name);
             cache[key] = list;
             return list;
+        }
+
+        private static (string, string[]) PatternsForBuilding(string useName, int district, float w, float d, float h)
+        {
+            var longSide = MathF.Max(w, d);
+            var shortSide = MathF.Max(1f, MathF.Min(w, d));
+            var ratio = longSide / shortSide;
+
+            // Commercial / mixed-use districts never stretch tiny gabled cottages over large/long footprints.
+            if (district != 0 && (useName == "house" || useName == "other"))
+            {
+                if (h >= 40f) return ("house_tall", TallRes);
+                if (h >= TowerMinH) return ("house_mid", MidRes);
+                return longSide >= 22f || ratio >= 1.45f
+                    ? ("comm_long_flat", CommercialLongFlat)
+                    : ("comm_compact_flat", CommercialCompactFlat);
+            }
+            if (district != 0 && (useName == "store" || useName == "office") && h < TowerMinH && longSide >= 24f && ratio >= 1.55f)
+                return ("comm_long_flat", CommercialLongFlat);
+            if (district == 0 && useName == "house" && h < TowerMinH && longSide >= 24f && ratio >= 1.75f)
+                return ("res_long_block", ResidentialLongBlock);
+
+            return PatternsFor(useName, w, d, h);
         }
 
         private static (string, string[]) PatternsFor(string useName, float w, float d, float h)
@@ -97,6 +158,7 @@ namespace Zombera.GodotSpike
             Dictionary<string, KitEntry> byName, float w, float d, float h, out double best)
         {
             var aspect = w / Math.Max(d, 0.2);
+            var elongated = Math.Max(w, d) / Math.Max(1.0, Math.Min(w, d)) > 1.30;
             var area = Math.Max(4.0, w * d);
             best = double.PositiveInfinity;
             var scored = new List<(string, double)>(list.Count);
@@ -105,7 +167,15 @@ namespace Zombera.GodotSpike
                 if (!byName.TryGetValue(name, out var e)) continue;
                 var eAspect = e.Width / Math.Max(e.Depth, 0.2);
                 var eArea = Math.Max(4.0, e.Width * e.Depth);
-                var s = Math.Abs(Math.Log(aspect / eAspect))
+                var directErr = Math.Abs(Math.Log(aspect / eAspect));
+                var rotErr = Math.Abs(Math.Log(aspect * eAspect));
+                var aspectErr = elongated ? Math.Min(directErr, rotErr + 0.03) : directErr;
+                var stretch = Math.Exp(aspectErr);
+                var gablePenalty = IsGabledKitName(name) && stretch > MaxGabledAspectStretch
+                    ? 2.2 * (stretch - MaxGabledAspectStretch)
+                    : 0.0;
+                var s = aspectErr
+                        + gablePenalty
                         + 0.55 * Math.Abs(Math.Log(Math.Max(2.5, h) / Math.Max(2.5, e.Height)))
                         + 0.22 * Math.Abs(Math.Log(area / eArea));
                 scored.Add((name, s));
