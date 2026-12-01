@@ -279,48 +279,52 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // R32-A2 (08 #13): Crisp 0.26m-tall bright light-concrete perimeter curb wall (0.84) wrapping a 5-segment rounded
-        // semi-circular curb-return nose, clearly distinct weathered pale-concrete deck (0.62) recessed 0.03m inside the lip,
-        // subtle reflective white/amber nose curb band facing oncoming lanes, and flush pale-concrete dropped pedestrian ramp!
+        // R33-A2 (08 #13): Medium-dark textured concrete interior top (0.30 — unmistakably darker than 0.92 white zebra paint
+        // yet lighter than dark night asphalt), crisp 0.28m-tall bright light-concrete perimeter curb face (0.86) wrapping a
+        // 5-segment rounded nose, plus dark 0.14m grounded ambient-occlusion contact-shadow skirt along the asphalt base!
         private void EmitPedestrianRefugeIsland(
             in BoulevardCrossing c,
             List<Transform3D> curbXf, List<Color> curbCol, List<Transform3D> grateXf, List<Color> grateCol)
         {
-            var brightCurb = new Color(0.84f, 0.83f, 0.79f);
-            var paleDeck = new Color(0.62f, 0.61f, 0.58f);
-            var rampConc = new Color(0.66f, 0.65f, 0.62f);
+            var brightCurb = new Color(0.86f, 0.85f, 0.80f);
+            var medDarkDeck = new Color(0.30f, 0.29f, 0.28f);
+            var rampConc = new Color(0.34f, 0.33f, 0.32f);
+            var aoSkirt = new Color(0.04f, 0.04f, 0.05f);
             var noseWhite = new Color(0.94f, 0.94f, 0.91f);
             var noseAmber = new Color(0.92f, 0.72f, 0.16f);
             float cg = _ground.Sample(c.Cx, c.Cz);
-            float curbTop = Mathf.Max(cg + 0.46f, c.DeckY + 0.26f), bot = c.DeckY - 0.06f;
+            float curbTop = Mathf.Max(cg + 0.48f, c.DeckY + 0.28f), bot = c.DeckY - 0.06f;
             float curbH = curbTop - bot;
-            float deckTop = curbTop - 0.030f; // 3cm recessed pale-concrete interior deck cleanly framed by 0.26m bright curb lip
+            float deckTop = curbTop - 0.035f; // 3.5cm recessed medium-dark top cleanly framed by 0.28m bright perimeter curb
             float deckH = deckTop - bot;
 
             for (int end = -1; end <= 1; end += 2)
             {
-                // Flush pale-concrete 2-step dropped pedestrian ramp [1.65 .. 2.30m] descending smoothly to asphalt grade
+                // Flush medium-dark concrete 2-step dropped pedestrian ramp [1.65 .. 2.30m] framed by low bright curb tapers
                 float r1x = c.Cx + c.Fwd.X * (end * 1.80f), r1z = c.Cz + c.Fwd.Z * (end * 1.80f);
-                curbXf.Add(RoadStrip(r1x, c.DeckY + 0.022f, r1z, c.Right, c.Up, c.Fwd, 1.46f, 0.044f, 0.34f));
+                curbXf.Add(RoadStrip(r1x, c.DeckY + 0.022f, r1z, c.Right, c.Up, c.Fwd, 1.44f, 0.044f, 0.34f));
                 curbCol.Add(rampConc);
                 float r2x = c.Cx + c.Fwd.X * (end * 2.14f), r2z = c.Cz + c.Fwd.Z * (end * 2.14f);
-                float r2Top = c.DeckY + 0.125f;
-                curbXf.Add(RoadStrip(r2x, (r2Top + bot) * 0.5f, r2z, c.Right, c.Up, c.Fwd, 1.56f, r2Top - bot, 0.36f));
+                float r2Top = c.DeckY + 0.135f;
+                curbXf.Add(RoadStrip(r2x, (r2Top + bot) * 0.5f, r2z, c.Right, c.Up, c.Fwd, 1.48f, r2Top - bot, 0.36f));
                 curbCol.Add(rampConc);
 
-                // Distinct pale-concrete island top deck [2.32 .. 3.66m] framed by 0.26m-tall bright light-concrete side curbs
+                // Medium-dark concrete island top deck [2.32 .. 3.66m] + 0.28m bright side curbs + 0.14m grounded AO shadow skirt
                 float mx = c.Cx + c.Fwd.X * (end * 2.98f), mz = c.Cz + c.Fwd.Z * (end * 2.98f);
                 curbXf.Add(RoadStrip(mx, (deckTop + bot) * 0.5f, mz, c.Right, c.Up, c.Fwd, 1.44f, deckH, 1.38f));
-                curbCol.Add(paleDeck);
+                curbCol.Add(medDarkDeck);
                 for (int side = -1; side <= 1; side += 2)
                 {
                     float sx = mx + c.Right.X * (side * 0.80f), sz = mz + c.Right.Z * (side * 0.80f);
                     curbXf.Add(RoadStrip(sx, (curbTop + bot) * 0.5f, sz, c.Right, c.Up, c.Fwd, 0.24f, curbH, 1.48f));
                     curbCol.Add(brightCurb);
+                    float ax = mx + c.Right.X * (side * 0.99f), az = mz + c.Right.Z * (side * 0.99f);
+                    curbXf.Add(RoadStrip(ax, c.DeckY + 0.008f, az, c.Right, c.Up, c.Fwd, 0.16f, 0.016f, 1.62f));
+                    curbCol.Add(aoSkirt);
                 }
 
-                // 5-segment rounded semi-circular curb-return bullnose with recessed pale-concrete interior & reflective nose band
-                EmitRoundedRefugeNose(in c, end, curbTop, deckTop, bot, curbH, deckH, brightCurb, paleDeck, noseWhite, noseAmber, curbXf, curbCol);
+                // 5-segment rounded semi-circular curb-return bullnose with medium-dark deck, bright curb & AO base skirt
+                EmitRoundedRefugeNose(in c, end, curbTop, deckTop, bot, curbH, deckH, brightCurb, medDarkDeck, aoSkirt, noseWhite, noseAmber, curbXf, curbCol);
 
                 // Slim reflective yellow/black keep-right bollard mounted cleanly on the rounded bullnose
                 float bx = c.Cx + c.Fwd.X * (end * 3.92f), bz = c.Cz + c.Fwd.Z * (end * 3.92f);
@@ -330,7 +334,7 @@ namespace Zombera.GodotSpike
 
         private static void EmitRoundedRefugeNose(
             in BoulevardCrossing c, int end, float curbTop, float deckTop, float bot, float curbH, float deckH,
-            Color brightCurb, Color paleDeck, Color noseWhite, Color noseAmber,
+            Color brightCurb, Color medDarkDeck, Color aoSkirt, Color noseWhite, Color noseAmber,
             List<Transform3D> curbXf, List<Color> curbCol)
         {
             float[] noseAlong = { 3.74f, 3.94f, 4.13f, 4.30f, 4.46f };
@@ -340,10 +344,13 @@ namespace Zombera.GodotSpike
             {
                 float nx = c.Cx + c.Fwd.X * (end * noseAlong[s]), nz = c.Cz + c.Fwd.Z * (end * noseAlong[s]);
                 float outerW = noseWidth[s], innerW = outerW - 0.44f;
+                // Grounded 0.14m dark ambient-occlusion contact-shadow skirt wrapping the outer asphalt curb base
+                curbXf.Add(RoadStrip(nx, c.DeckY + 0.008f, nz, c.Right, c.Up, c.Fwd, outerW + 0.28f, 0.016f, noseLen[s] + 0.14f));
+                curbCol.Add(aoSkirt);
                 if (innerW > 0.24f)
                 {
                     curbXf.Add(RoadStrip(nx, (deckTop + bot) * 0.5f, nz, c.Right, c.Up, c.Fwd, innerW, deckH, noseLen[s]));
-                    curbCol.Add(paleDeck);
+                    curbCol.Add(medDarkDeck);
                     float curbOff = (innerW + 0.22f) * 0.5f;
                     curbXf.Add(RoadStrip(nx - c.Right.X * curbOff, (curbTop + bot) * 0.5f, nz - c.Right.Z * curbOff, c.Right, c.Up, c.Fwd, 0.22f, curbH, noseLen[s] + 0.02f));
                     curbCol.Add(brightCurb);
@@ -357,7 +364,7 @@ namespace Zombera.GodotSpike
                 }
                 if (s >= 2)
                 {
-                    curbXf.Add(RoadStrip(nx, c.DeckY + 0.16f, nz, c.Right, c.Up, c.Fwd, outerW + 0.03f, 0.07f, noseLen[s] + 0.03f));
+                    curbXf.Add(RoadStrip(nx, c.DeckY + 0.17f, nz, c.Right, c.Up, c.Fwd, outerW + 0.03f, 0.07f, noseLen[s] + 0.03f));
                     curbCol.Add((s & 1) == 0 ? noseWhite : noseAmber);
                 }
             }

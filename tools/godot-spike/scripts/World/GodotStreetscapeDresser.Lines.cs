@@ -70,8 +70,8 @@ namespace Zombera.GodotSpike
                 var lastB = Vector3.Zero;
                 float lastLevelY = float.MinValue;
                 for (var i = 1; i < run.Points.Length; i++)
-                    LayFenceSegment(style, SnapFenceCorner(run.Points[i - 1], cornerGrid), SnapFenceCorner(run.Points[i], cornerGrid), piece, cornerGrid, ref lastKept, ref lastB, ref lastLevelY);
-                if (lastKept) AddCappedFencePost(style, lastB, lastLevelY, lastLevelY, cornerGrid);
+                    LayFenceSegment(style, SnapFenceCorner(run.Points[i - 1], cornerGrid), SnapFenceCorner(run.Points[i], cornerGrid), piece, cornerGrid, i > 1, ref lastKept, ref lastB, ref lastLevelY);
+                if (lastKept) AddCappedFencePost(style, lastB, lastLevelY, lastLevelY, cornerGrid, isCornerPier: true);
             }
         }
 
@@ -90,33 +90,35 @@ namespace Zombera.GodotSpike
             return pt;
         }
 
-        // R32-A2 (04 #6): Single continuous post buried -0.45m into terrain and crowned +0.10m above BOTH meeting panels' tops!
-        private void AddCappedFencePost(int style, Vector3 groundPt, float prevLevelY, float curLevelY, Dictionary<long, List<Vector3>> grid)
+        // R33-A2 (04 #7): Continuous buried post (-0.45m -> +0.10m above BOTH panels); solid 0.30m corner/end pier + 0.34m cap!
+        private void AddCappedFencePost(int style, Vector3 groundPt, float prevLevelY, float curLevelY, Dictionary<long, List<Vector3>> grid, bool isCornerPier)
         {
             float maxLevel = MathF.Max(prevLevelY, curLevelY);
             float topBaseY = maxLevel > -1e8f ? MathF.Max(groundPt.Y, maxLevel) : groundPt.Y;
             float botY = groundPt.Y - 0.45f;
             float topY = topBaseY + _fenceStyles[style].H + 0.10f;
-            AddProp(_fenceStyles[style].Post, groundPt.X, (botY + topY) * 0.5f, groundPt.Z, 0f, 0.22f, topY - botY, 0.22f);
-            AddProp(FencePostCapProto(), groundPt.X, topY + 0.035f, groundPt.Z, 0f, 0.26f, 0.07f, 0.26f);
+            float pw = isCornerPier ? 0.30f : 0.22f;
+            float cw = isCornerPier ? 0.34f : 0.26f;
+            AddProp(_fenceStyles[style].Post, groundPt.X, (botY + topY) * 0.5f, groundPt.Z, 0f, pw, topY - botY, pw);
+            AddProp(FencePostCapProto(), groundPt.X, topY + 0.035f, groundPt.Z, 0f, cw, 0.07f, cw);
             var key = GridKey(groundPt.X, groundPt.Z, 2f);
             if (!grid.TryGetValue(key, out var list)) grid[key] = list = new List<Vector3>(2);
             if (list.Count < 4) list.Add(groundPt);
         }
 
-        private void LayFenceSegment(int style, Vector3 a, Vector3 b, float piece, Dictionary<long, List<Vector3>> grid, ref bool lastKept, ref Vector3 lastB, ref float lastLevelY)
+        private void LayFenceSegment(int style, Vector3 a, Vector3 b, float piece, Dictionary<long, List<Vector3>> grid, bool isSegCorner, ref bool lastKept, ref Vector3 lastB, ref float lastLevelY)
         {
             var len = new Vector2(b.X - a.X, b.Z - a.Z).Length();
             if (len < 1.0f)
             {
-                if (lastKept) { AddCappedFencePost(style, lastB, lastLevelY, lastLevelY, grid); lastKept = false; lastLevelY = float.MinValue; }
+                if (lastKept) { AddCappedFencePost(style, lastB, lastLevelY, lastLevelY, grid, isCornerPier: true); lastKept = false; lastLevelY = float.MinValue; }
                 return;
             }
             var n = Math.Max(1, (int)MathF.Round(len / MathF.Max(1.0f, piece)));
             if (len / n < 1.0f) n = Math.Max(1, (int)MathF.Floor(len / 1.0f));
             var panelLen = len / n;
             float dx = (b.X - a.X) / len, dz = (b.Z - a.Z) / len;
-            float inset = MathF.Min(0.11f, panelLen * 0.18f); // encapsulates 0.18m panel & 0.22m rail completely inside 0.22m square post!
+            float inset = MathF.Min(0.13f, panelLen * 0.18f); // encapsulates 0.18m panel & rail cleanly inside 0.30m corner piers!
             for (var k = 0; k < n; k++)
             {
                 var pa = a.Lerp(b, (float)k / n);
@@ -125,11 +127,12 @@ namespace Zombera.GodotSpike
                 var gaPt = new Vector3(pa.X, ga, pa.Z);
                 var gbPt = new Vector3(pb.X, gb, pb.Z);
                 var keep = KeepPanel(gaPt, gbPt, panelLen);
-                if (!keep && lastKept) { AddCappedFencePost(style, lastB, lastLevelY, lastLevelY, grid); lastLevelY = float.MinValue; }
+                if (!keep && lastKept) { AddCappedFencePost(style, lastB, lastLevelY, lastLevelY, grid, isCornerPier: true); lastLevelY = float.MinValue; }
                 if (keep)
                 {
                     float levelY = MathF.Min(ga, gb);
-                    AddCappedFencePost(style, gaPt, lastKept ? lastLevelY : levelY, levelY, grid);
+                    bool pier = !lastKept || (k == 0 && isSegCorner);
+                    AddCappedFencePost(style, gaPt, lastKept ? lastLevelY : levelY, levelY, grid, pier);
                     Skip("kept-fence-panel");
                     var inA = new Vector3(pa.X + dx * inset, levelY, pa.Z + dz * inset);
                     var inB = new Vector3(pb.X - dx * inset, levelY, pb.Z - dz * inset);
@@ -354,6 +357,7 @@ namespace Zombera.GodotSpike
             }
 
             if (hasCrossing) EmitStorefrontBoulevardCrossing(in crossing, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
+            EmitResidentialPathsAndDriveways(townAnchor, curbXf, curbCol);
 
             if (fogXf.Count > 0) AddColoredPool("RoadEdgeFogLines", fogXf, fogCol, rough: 0.78f);
             if (curbXf.Count > 0) AddColoredPool("RoadCurbsAndGutters", curbXf, curbCol, rough: 0.90f);
