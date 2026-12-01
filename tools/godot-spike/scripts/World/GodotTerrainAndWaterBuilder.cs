@@ -115,7 +115,7 @@ namespace Zombera.GodotSpike
             _root.AddChild(new MeshInstance3D
             {
                 Name = "FarGround",
-                Mesh = BuildTerrainGrid(_scene.Terrain, 0f, 0f, MathF.Ceiling(size / FarStepM) * FarStepM, FarStepM, -0.35f),
+                Mesh = SculptFarPeaks(BuildTerrainGrid(_scene.Terrain, 0f, 0f, MathF.Ceiling(size / FarStepM) * FarStepM, FarStepM, -0.35f)),
                 MaterialOverride = _farMat,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             });
@@ -156,6 +156,48 @@ namespace Zombera.GodotSpike
             var bytes = new byte[w * h];
             for (var i = 0; i < bytes.Length; i++) bytes[i] = (byte)Math.Clamp((int)(f[i] * 255f), 0, 255);
             return ImageTexture.CreateFromImage(Image.CreateFromData(w, h, false, Image.Format.R8, bytes));
+        }
+
+        // R34-C1: sculpt dramatic multi-scale geological relief into the far-ground mountain skyline only.
+        // An asymmetric secondary shoulder/spur ridge plus broad eroded radial gullies break the smooth dome
+        // silhouette. Displacement fades to 0 below 210 m via smoothstep(210,290) so lowland towns, roads and
+        // valleys never shift; only moved verts get recomputed normals, leaving lowland shading untouched.
+        private static ArrayMesh SculptFarPeaks(ArrayMesh src)
+        {
+            var arrays = src.SurfaceGetArrays(0);
+            var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var normals = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+            var indices = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+            var moved = new bool[verts.Length];
+            for (var i = 0; i < verts.Length; i++)
+            {
+                float t = Math.Clamp((verts[i].Y - 210f) / 80f, 0f, 1f);
+                float w = t * t * (3f - 2f * t);
+                if (w <= 0f) continue;
+                verts[i].Y += ShoulderGully(verts[i].X, verts[i].Z) * w;
+                moved[i] = true;
+            }
+            var acc = new Vector3[verts.Length];
+            for (var i = 0; i < indices.Length; i += 3)
+            {
+                int a = indices[i], b = indices[i + 1], c = indices[i + 2];
+                var n = (verts[b] - verts[a]).Cross(verts[c] - verts[a]);
+                acc[a] += n; acc[b] += n; acc[c] += n;
+            }
+            for (var i = 0; i < verts.Length; i++)
+                if (moved[i] && acc[i].LengthSquared() > 0f) normals[i] = acc[i].Normalized();
+            return MakeMesh(verts, normals, indices);
+        }
+
+        // ~ -49..+29 m of relief on high peaks: an asymmetric spur on a 60-degree axis plus downward-cut ridged gullies.
+        private static float ShoulderGully(float x, float z)
+        {
+            float sa = x * 0.50f - z * 0.866f;
+            float shoulder = (Noise2(sa * (1f / 820f), (x + z) * (1f / 1050f)) - 0.42f) * 50f;
+            float g0 = 1f - MathF.Abs(Noise2(x * (1f / 300f), z * (1f / 300f)) * 2f - 1f);
+            float g1 = 1f - MathF.Abs(Noise2(x * (1f / 150f), z * (1f / 150f)) * 2f - 1f);
+            float gully = -(g0 * g0 * 0.6f + g1 * g1 * 0.4f) * 28f;
+            return shoulder + gully;
         }
     }
 }

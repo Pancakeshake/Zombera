@@ -61,7 +61,12 @@ void fragment() {
 	if (far_ground) {
 		float alp = smoothstep(140.0, 310.0, v_world_pos.y);
 		float lit = clamp(dot(normalize(v_world_norm), normalize(vec3(0.45, 0.78, 0.35))), 0.0, 1.0);
-		vec3 fcol = mix(far_forest, mix(far_shadow, far_sunlit, lit), alp);
+		// R34-C1: broad wrapped macro relief so sculpted shoulders catch the low golden-hour sun and gullies sink into blue haze.
+		vec2 fw = mod(v_world_pos.xz, 256.0) * (1.0 / 256.0);
+		float macro = fbm_tile(fw, vec2(1.0));
+		float ridge_lit = clamp(lit * mix(0.80, 1.20, macro), 0.0, 1.0);
+		vec3 fcol = mix(far_forest, mix(far_shadow, far_sunlit, ridge_lit), alp);
+		fcol = mix(fcol, rock_color, alp * macro * 0.18);
 		fcol *= mix(1.0, 0.68, wetness * 0.65);
 		ALBEDO = fcol;
 		ROUGHNESS = mix(0.90, 0.55, wetness * 0.65);
