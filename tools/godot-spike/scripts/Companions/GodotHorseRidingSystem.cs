@@ -29,6 +29,7 @@ namespace Zombera.GodotSpike
         private readonly List<int> _cooldownKeyBuf = new(16);
         private readonly List<TrampleHitEvent> _recentTramples = new(8);
         private readonly Node3D[] _legPivots = new Node3D[4];
+        private readonly GodotMountedGaitHud _gaitHud = new();
 
         private ZomberaMain _host;
         private Node3D _root;
@@ -58,7 +59,9 @@ namespace Zombera.GodotSpike
             var center = ResolveSpawnAnchor(host);
             InitHorseState(ActiveHorse, center.X, SampleGroundY(center.X, center.Y), center.Y, 35f);
             BuildHorseVisuals(host);
+            _gaitHud.Initialize(host);
             SyncVisualTransform(0f);
+            _gaitHud.Sync(ActiveHorse, host);
         }
 
         public void Update(float dt)
@@ -69,6 +72,7 @@ namespace Zombera.GodotSpike
             if (ActiveHorse.IsMounted) StepMountedHorse(clampedDt);
             else StepIdleHorse(clampedDt);
             SyncVisualTransform(clampedDt);
+            _gaitHud.Sync(ActiveHorse, _host);
             UpdateHorseAudio(clampedDt);
         }
 
@@ -121,7 +125,7 @@ namespace Zombera.GodotSpike
             ActiveHorse.Health = ActiveHorse.SimHealth.Current;
         }
 
-        public void Dispose() { _root?.QueueFree(); _root = null; _bodyRig = null; _dustMesh = null; _host = null; }
+        public void Dispose() { _gaitHud.Dispose(); _root?.QueueFree(); _root = null; _bodyRig = null; _dustMesh = null; _host = null; }
 
         public void RunSelfTest(out bool gaitsOk, out bool saddlebagOk, out float mountedBonus, out bool trampleOk)
         {
