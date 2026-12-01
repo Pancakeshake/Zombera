@@ -253,6 +253,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         streetCacheWildcardHashGuard = ($streetCacheTxt -match 'GodotStreetscapeDresser\*\.cs') -and ($streetCacheTxt -match 'Directory\.GetFiles') -and ($streetCacheTxt -match 'ProjectSettings\.GlobalizePath') -and ($streetCacheTxt -match 'CombineWildcardStreetFingerprint') -and ($qaTuneTxt -match 'SetCutawaySuppressed') -and ($invScriptTxt -match 'street_cache_wildcard_hash')
         # EXP-064 per-shot 1-time transient host-GPU 500 MHz throttle re-warmup guard (45f boost retry, bounded <= ~2s)
         perShotThrottleRewarmupGuard = ($qaTuneTxt -match 'TryStartThrottleRewarmup') -and ($qaTuneTxt -match 'QA_GPU_REWARMUP') -and ($qaTuneTxt -match 'ThrottleRewarmupFrames\s*=\s*45') -and ($qaTuneTxt -match '_throttleRetryUsedForShot') -and ($qaTuneTxt -match 'perShotThrottleRewarmupPatched') -and ($invScriptTxt -match 'per_shot_throttle_rewarmup_guard')
+        # EXP-065 run-level bimodal host-contention fast-path (skip redundant retries) + honest unthrottledGpuP50Ms / unthrottledAvgFps telemetry
+        hostBimodalFastPathGuard = ($qaTuneTxt -match '_hostBimodalContentionDetected') -and ($qaTuneTxt -match 'QA_HOST_BIMODAL_FASTPATH') -and ($qaTuneTxt -match 'unthrottledGpuP50Ms') -and ($qaTuneTxt -match 'unthrottledAvgFps') -and ($qaTuneTxt -match 'hostBimodalFastPathPatched') -and ($invScriptTxt -match 'host_bimodal_fastpath_guard')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }

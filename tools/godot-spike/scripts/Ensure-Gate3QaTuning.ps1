@@ -50,7 +50,7 @@ if (Test-Path -LiteralPath $runnerFull) {
     if ($norm -notmatch 'MaxGpuWobbleSettleFrames') {
         $norm = $norm.Replace(
             'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot',
-            'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot' + "`n        " + 'private const int MaxGpuWobbleSettleFrames = 240; // cap non-streaming GPU wobble wait (EXP-047)' + "`n        " + 'private const int ThrottleRewarmupFrames = 45; // EXP-064: continuous GPU frames to nudge AMD out of 500 MHz' + "`n        " + 'private const int ThrottleRewarmupMaxSettleFrames = 75; // EXP-064: bound retry settle strictly <= ~2s' + "`n        " + 'private int _lastSettleFrames; private bool _lastSettleStable; private double _lastSettleMinGpu, _lastSettleMaxGpu;' + "`n        " + 'private double _settleElapsedSec; private int _measureLeadSkipped;' + "`n        " + 'private bool _throttleRetryUsedForShot; private bool _inThrottleRewarmup;'
+            'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot' + "`n        " + 'private const int MaxGpuWobbleSettleFrames = 240; // cap non-streaming GPU wobble wait (EXP-047)' + "`n        " + 'private const int ThrottleRewarmupFrames = 45; // EXP-064: continuous GPU frames to nudge AMD out of 500 MHz' + "`n        " + 'private const int ThrottleRewarmupMaxSettleFrames = 75; // EXP-064: bound retry settle strictly <= ~2s' + "`n        " + 'private int _lastSettleFrames; private bool _lastSettleStable; private double _lastSettleMinGpu, _lastSettleMaxGpu;' + "`n        " + 'private double _settleElapsedSec; private int _measureLeadSkipped;' + "`n        " + 'private bool _throttleRetryUsedForShot; private bool _inThrottleRewarmup; private bool _hostBimodalContentionDetected;'
         )
         $settleReplacement = @'
                     _settleElapsedSec += delta;
@@ -141,13 +141,30 @@ if (Test-Path -LiteralPath $runnerFull) {
         $finishRx = '(?s)(            var shot = _shots\[_shotIndex\];\n            var file = shot\.Name \+ "\.png";\n)(            var captured = _host\.CaptureViewportPng\(Path\.Combine\(_outDir, file\)\);\n)(.*?)(            var start = _sampleCount - _measureFrames;\n            _stats\[_shotIndex\] = Summarize\(shot\.Name, captured \? file : "", start, _measureFrames, snapshot\)\n                with \{ VfxSpikeMs = VfxSpikeMs\(shot, start, _measureFrames\) \};)'
         $mFin = [regex]::Match($norm, $finishRx)
         $sidecarMethod = @'
-        // EXP-064: Per-shot 1-time transient AMD 500 MHz throttle re-warmup guard (bounded <= ~2s overhead).
+        // EXP-064/065: Per-shot 1-time transient AMD 500 MHz throttle re-warmup guard + run-level bimodal host-contention fast-path.
         private bool TryStartThrottleRewarmup(in GodotQaShot shot, int start, in ShotStats st, in GodotPerfSnapshot snapshot)
         {
-            if (_throttleRetryUsedForShot || snapshot.DrawCalls >= 2000) return false;
-            var gpuSum = 0.0; var gpuCount = 0;
-            for (var gi = start; gi < start + _measureFrames && gi < _gpuMs.Length; gi++)
-                if (_gpuMs[gi] > 0.0) { gpuSum += _gpuMs[gi]; gpuCount++; }
+            if (_hostBimodalContentionDetected || snapshot.DrawCalls >= 2000) return false;
+            var end = Math.Min(_gpuMs.Length, start + _measureFrames);
+            double gpuSum = 0.0, minGpu = _lastSettleMinGpu > 0.0 ? _lastSettleMinGpu : double.MaxValue, maxGpu = _lastSettleMaxGpu;
+            var gpuCount = 0;
+            for (var gi = start; gi < end; gi++)
+            {
+                var g = _gpuMs[gi];
+                if (g <= 0.0) continue;
+                gpuSum += g; gpuCount++;
+                if (g < minGpu) minGpu = g;
+                if (g > maxGpu) maxGpu = g;
+            }
+            if (_throttleRetryUsedForShot)
+            {
+                if (minGpu < 13.5 && maxGpu > 21.0)
+                {
+                    _hostBimodalContentionDetected = true;
+                    GD.Print($"[QA_HOST_BIMODAL_FASTPATH] Persistent host GPU P-state wobble detected (min={minGpu:F1}ms max={maxGpu:F1}ms); skipping redundant retries on remaining shots");
+                }
+                return false;
+            }
             var avgGpuMs = gpuCount > 0 ? gpuSum / gpuCount : 0.0;
             if (st.OnePctLowFps >= 48.0 && avgGpuMs <= 18.0) return false;
             GD.Print($"[QA_GPU_REWARMUP] shot={shot.Name} prevAvgFps={st.AvgFps:F1} prevOnePctLow={st.OnePctLowFps:F1} avgGpuMs={avgGpuMs:F2} gpuP99={st.GpuP99Ms:F2} -> retrying after {ThrottleRewarmupFrames}f boost warmup");
@@ -162,8 +179,30 @@ if (Test-Path -LiteralPath $runnerFull) {
             return true;
         }
 
-        // EXP-057/059b: Atomic per-shot telemetry sidecar written BEFORE CaptureViewportPng so streamed Codex
-        // workers receive live avgFps, onePctLowFps, gpuP99Ms, vfxSpikeMs, drawCalls, zombies & host GPU throttle context.
+        // EXP-065: Honest unthrottled GPU p50 & implied FPS when bimodal host contention (<15ms alongside >21ms spikes) is present.
+        private void ComputeUnthrottledMetrics(int start, int count, out double unthrottledGpuP50Ms, out double unthrottledAvgFps)
+        {
+            var end = Math.Min(_gpuMs.Length, start + count);
+            int valid = 0, fast = 0, spikes = 0;
+            for (var gi = start; gi < end; gi++)
+            {
+                var g = _gpuMs[gi];
+                if (g <= 0.0) continue;
+                valid++; fast += g < 15.0 ? 1 : 0; spikes += g > 21.0 ? 1 : 0;
+            }
+            if (valid == 0) { unthrottledGpuP50Ms = 0.0; unthrottledAvgFps = 0.0; return; }
+            var filterFast = spikes > 0 && fast * 100 >= valid * 15;
+            var n = 0;
+            for (var gi = start; gi < end; gi++)
+                if (_gpuMs[gi] > 0.0 && (!filterFast || _gpuMs[gi] < 15.0)) _scratch[n++] = _gpuMs[gi];
+            Array.Sort(_scratch, 0, n);
+            var p50 = n > 0 ? _scratch[n / 2] : 0.0;
+            unthrottledGpuP50Ms = Math.Round(p50, 2);
+            unthrottledAvgFps = p50 > 0.1 ? Math.Round(1000.0 / p50, 1) : 0.0;
+        }
+
+        // EXP-057/059b/065: Atomic per-shot telemetry sidecar written BEFORE CaptureViewportPng so streamed Codex
+        // workers receive live avgFps, onePctLowFps, gpuP99Ms, unthrottledGpuP50Ms, vfxSpikeMs & host GPU throttle context.
         private void WriteShotTelemetrySidecar(in ShotStats st)
         {
             try
@@ -176,6 +215,7 @@ if (Test-Path -LiteralPath $runnerFull) {
                     if (_gpuMs[gi] > 0.0 && _gpuMs[gi] < gpuBoostMin) gpuBoostMin = _gpuMs[gi];
                 if (gpuBoostMin >= double.MaxValue) gpuBoostMin = 0.0;
                 var gpuOsc = st.GpuP99Ms > 20.0 && gpuBoostMin > 0.0 && gpuBoostMin < 11.0;
+                ComputeUnthrottledMetrics(start, end - start, out var unthrottledGpuP50Ms, out var unthrottledAvgFps);
                 var sidecar = new
                 {
                     schema = "zombera-godot-shot-telemetry/1",
@@ -187,6 +227,9 @@ if (Test-Path -LiteralPath $runnerFull) {
                     settleOk = _lastSettleStable,
                     gpuBoostMinMs = Math.Round(gpuBoostMin, 2),
                     gpuOscillationDetected = gpuOsc,
+                    hostBimodalContentionDetected = _hostBimodalContentionDetected,
+                    unthrottledGpuP50Ms = unthrottledGpuP50Ms,
+                    unthrottledAvgFps = unthrottledAvgFps,
                     throttleRewarmupRetried = _throttleRetryUsedForShot,
                     avgFps = st.AvgFps, avgFrameMs = st.AvgFrameMs, p99FrameMs = st.P99FrameMs,
                     onePctLowFps = st.OnePctLowFps, maxFrameMs = st.MaxFrameMs, p95SimStepMs = st.P95SimStepMs,
@@ -221,6 +264,7 @@ if (Test-Path -LiteralPath $runnerFull) {
         $shotTelemetryPatched = $true
     }
     $perShotThrottleRewarmupPatched = ($norm -match 'TryStartThrottleRewarmup') -and ($norm -match 'QA_GPU_REWARMUP') -and ($norm -match 'ThrottleRewarmupFrames') -and ($norm -match '_throttleRetryUsedForShot\s*=\s*false;')
+    $hostBimodalFastPathPatched = ($norm -match '_hostBimodalContentionDetected') -and ($norm -match 'QA_HOST_BIMODAL_FASTPATH') -and ($norm -match 'unthrottledGpuP50Ms') -and ($norm -match 'unthrottledAvgFps')
 
     if ($norm -ne $orig) {
         [System.IO.File]::WriteAllText($runnerFull, $norm.Replace("`n", "`r`n"), $utf8NoBom)
@@ -394,7 +438,7 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         foreach ($rel in $changed) { $null = & git -C $WorktreeDir add -- $rel 2>&1 }
-        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047/056/057/058/061/063/064 QA tuning, GPU warmup, cutaway suppress & throttle re-warmup' 2>&1
+        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047/056/057/058/061/063/064/065 QA tuning, bimodal fast-path & unthrottled telemetry' 2>&1
     } finally { $ErrorActionPreference = $prevEap }
 }
 
@@ -405,4 +449,5 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     vfxBimodalGuardPatched = $vfxBimodalGuardPatched; shotTelemetryPatched = $shotTelemetryPatched
     cutawayRestorePatched = $cutawayRestorePatched; cutawaySuppressPatched = $cutawaySuppressPatched
     gpuClockWarmupPatched = $gpuClockWarmupPatched; perShotThrottleRewarmupPatched = $perShotThrottleRewarmupPatched
+    hostBimodalFastPathPatched = $hostBimodalFastPathPatched
 } | ConvertTo-Json -Compress
