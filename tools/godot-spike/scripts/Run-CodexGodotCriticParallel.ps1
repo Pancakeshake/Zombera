@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   4-Worker Parallel Codex Red-Pen Visual QA Critic (EXP-014 / EXP-026).
   Partitions round screenshots evenly across parallel `codex exec` workers, downscales
@@ -11,6 +11,7 @@
 param(
     [int]$Round = 0,
     [string]$RoundDir = '',
+    [string]$PrevRoundDir = '',
     [string]$Model = 'gpt-6.2-astra',
     [ValidateSet('low', 'medium', 'high')][string]$Effort = 'medium',
     [int]$Gate = 3,
@@ -49,6 +50,55 @@ if (-not $codex) { $codex = (Get-Command codex -ErrorAction Stop).Source }
 $telObj = $null
 $telemetryPath = Join-Path $roundDirPath 'telemetry.json'
 if (Test-Path -LiteralPath $telemetryPath) { try { $telObj = Get-Content -LiteralPath $telemetryPath -Raw | ConvertFrom-Json } catch {} }
+
+# EXP-032 Upgrade #4: Delta-Anchored Critic — auto-discover previous gate-3-r<N-1> critique.json when omitted
+$resolvedPrevDir = ''; $prevRoundTag = ''; $prevScoreByImg = @{}; $prevDefsByImg = @{}
+if (-not [string]::IsNullOrWhiteSpace($PrevRoundDir) -and (Test-Path -LiteralPath (Join-Path $PrevRoundDir 'critique.json'))) {
+    $resolvedPrevDir = $PrevRoundDir
+} else {
+    $leaf = Split-Path -Leaf $roundDirPath
+    $parentDir = Split-Path -Parent $roundDirPath
+    $mPrev = [regex]::Match($leaf, '^(gate-3-r)(\d+)$')
+    if ($mPrev.Success -and $parentDir) {
+        $curNum = [int]$mPrev.Groups[2].Value
+        for ($n = $curNum - 1; $n -ge 1; $n--) {
+            $cand = Join-Path $parentDir ("$($mPrev.Groups[1].Value)$n")
+            if (Test-Path -LiteralPath (Join-Path $cand 'critique.json')) { $resolvedPrevDir = $cand; break }
+        }
+    }
+}
+if ($resolvedPrevDir -ne '') {
+    try {
+        $prevRoundTag = Split-Path -Leaf $resolvedPrevDir
+        $pc = [System.IO.File]::ReadAllText((Join-Path $resolvedPrevDir 'critique.json')) | ConvertFrom-Json
+        foreach ($ss in @($pc.shotScores)) {
+            if ($null -ne $ss -and -not [string]::IsNullOrWhiteSpace($ss.image)) {
+                $prevScoreByImg[[string]$ss.image] = [ordered]@{ score = [int]$ss.score; verdict = [string]$ss.verdict }
+            }
+        }
+        foreach ($df in @($pc.defects)) {
+            if ($null -ne $df -and -not [string]::IsNullOrWhiteSpace($df.image)) {
+                $k = [string]$df.image
+                if (-not $prevDefsByImg.ContainsKey($k)) { $prevDefsByImg[$k] = New-Object System.Collections.ArrayList }
+                [void]$prevDefsByImg[$k].Add("[$(([string]$df.severity).ToUpperInvariant())] $($df.title)")
+            }
+        }
+    } catch { $resolvedPrevDir = ''; $prevRoundTag = '' }
+}
+$deltaAnchored = ($prevScoreByImg.Count -gt 0)
+
+function Build-WorkerDeltaContext([string[]]$shotFiles) {
+    if (-not $deltaAnchored) { return '' }
+    $lines = New-Object System.Collections.ArrayList
+    foreach ($sf in $shotFiles) {
+        if (-not $prevScoreByImg.ContainsKey($sf) -and -not $prevDefsByImg.ContainsKey($sf)) { continue }
+        $scTxt = if ($prevScoreByImg.ContainsKey($sf)) { "prevScore=$($prevScoreByImg[$sf].score)/100" } else { 'prevScore=n/a' }
+        $defTxt = if ($prevDefsByImg.ContainsKey($sf)) { ($prevDefsByImg[$sf].ToArray() -join '; ') } else { 'none listed' }
+        [void]$lines.Add("- ${sf}: $scTxt | prior defects: $defTxt")
+    }
+    if ($lines.Count -eq 0) { return '' }
+    return "`n## Prior Round Baseline ($prevRoundTag)`n" + ($lines -join "`n") + "`n"
+}
 
 function Quote-Arg([string]$a) { if ($a -match '[\s"]') { return '"' + ($a -replace '"', '\"') + '"' }; return $a }
 function Clamp-Int([int]$v, [int]$lo, [int]$hi) { if ($v -lt $lo) { return $lo }; if ($v -gt $hi) { return $hi }; return $v }
@@ -148,6 +198,8 @@ try {
         $shotFiles = @($batch | ForEach-Object { $_.Name })
         $manifest = ($shotFiles | ForEach-Object { "- $_" }) -join "`n"
         $telJson = Build-WorkerTelemetry $telObj $shotFiles
+        $deltaBlock = Build-WorkerDeltaContext $shotFiles
+        $deltaRule = if ($deltaBlock -ne '') { "`n6. DELTA ANCHOR: Compare directly against the prior round's listed score and defects for each shot; keep score stable (within +/-2 pts) unless a listed defect visibly improved, was fixed, or visibly regressed, and mention prior defect status in your shot verdict." } else { '' }
         $maxDefs = [math]::Max(3, $batch.Count * 2)
 
         $prompt = @"
@@ -168,11 +220,10 @@ RULES:
 2. 'image' is the exact attached file name. 'bboxNorm1000' is [x1,y1,x2,y2] in 0..1000 tightly around the defect.
 3. Report 2-$maxDefs highest-impact real defects across ONLY the attached screenshot(s). Do not invent defects in clean images.
 4. Score every attached shot 0-100 in shotScores, and set overallScore to their mean.
-5. readyForGate is true only with 0 critical defects and overallScore >= $passScore.
+5. readyForGate is true only with 0 critical defects and overallScore >= $passScore.$deltaRule
 
 ## Attached screenshots (in attachment order)
-$manifest
-
+$manifest$deltaBlock
 ## Telemetry (overall + assigned shots)
 ``````json
 $telJson
@@ -285,6 +336,7 @@ $telJson
     $totalSw.Stop()
     [ordered]@{
         ok = $true; round = $Round; roundDir = $roundDirPath; critiquePath = $targetCritiquePath
+        deltaAnchored = $deltaAnchored; prevRoundDir = $resolvedPrevDir; prevRoundTag = $prevRoundTag
         model = $Model; effort = $Effort; workers = $wCount; uploadMaxWidth = $UploadMaxWidth; prepUploadMs = $prepUploadMs; uploadKb = [math]::Round($uploadBytesTotal / 1024.0, 1)
         elapsedMs = [int]$totalSw.ElapsedMilliseconds; workerTimesMs = @($workerTimes.ToArray()); shotCount = $mergedShots.Count
         overallScore = $avgScore; readyForGate = $ready; critical = $nCrit; major = $nMaj; minor = $nMin; summary = $summary

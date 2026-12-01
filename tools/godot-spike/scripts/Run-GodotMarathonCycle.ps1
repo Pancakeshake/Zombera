@@ -67,6 +67,25 @@ if (Test-Path -LiteralPath $guardScript) {
     if ($oversized.Count -gt 0) { throw "Static <${MaxFileLines}L lint FAILED: $($oversized -join ', ')" }
 }
 
+# 1b. Pre-commit visual & shader invariants check (EXP-032 Upgrade #2: non-blocking telemetry + warning)
+$invScript = Join-Path $PSScriptRoot 'Verify-GodotVisualInvariants.ps1'
+$visualInvariantsOk = $true; $visualInvariantFailures = @()
+if (Test-Path -LiteralPath $invScript) {
+    try {
+        $invOut = & $invScript -Worktree $spike
+        $invJson = ($invOut | Out-String) | ConvertFrom-Json
+        $visualInvariantsOk = [bool]$invJson.ok
+        $visualInvariantFailures = @($invJson.failures)
+        if (-not $visualInvariantsOk) {
+            Write-Host "[VISUAL_INVARIANTS_WARN] $($visualInvariantFailures.Count) static invariant violation(s): $($visualInvariantFailures -join ' | ')"
+        } else {
+            Write-Host "[VISUAL_INVARIANTS_OK] static checks passed ($($invJson.computeMs)ms)"
+        }
+    } catch {
+        Write-Host "[VISUAL_INVARIANTS_WARN] Checker error: $($_.Exception.Message)"
+    }
+}
+
 # 2. dotnet build (EXP-025 / EXP-029 / EXP-030: parallel MSBuild + content-hash --no-dependencies for Track-A-only merges)
 $csprojPath = Join-Path $spike 'ZomberaGodotSpike.csproj'
 $wtRoot = Split-Path -Parent (Split-Path -Parent $spike)
@@ -266,6 +285,14 @@ if ($QaSuite) {
         if ($shotCnt -ne 8) { throw "Inline QA boot check FAILED: expected 8 shots in telemetry.json, found $shotCnt" }
         Write-Host "[INLINE_QA_SMOKE_OK] shots=$shotCnt errors=0 warnings=$qaWarns"
     }
+    if ((Test-Path -LiteralPath $invScript) -and (Test-Path -LiteralPath (Join-Path $qaOut 'godot.log'))) {
+        try {
+            $rtInv = ((& $invScript -Worktree $spike -LogPath (Join-Path $qaOut 'godot.log') | Out-String) | ConvertFrom-Json)
+            $visualInvariantsOk = [bool]$rtInv.ok
+            $visualInvariantFailures = @($rtInv.failures)
+            if (-not $visualInvariantsOk) { Write-Host "[VISUAL_INVARIANTS_WARN] runtime+static ($($visualInvariantFailures.Count)): $($visualInvariantFailures -join ' | ')" }
+        } catch {}
+    }
 }
 
 # 5b + 6. Post-QA Playtest Gate & Codex Red-Pen Critic (EXP-019: overlap concurrently when both enabled!)
@@ -453,6 +480,8 @@ $row = [ordered]@{
     tier1ActionsPassed = $tier1ActionsPassed
     tier1ActionsTotal = $tier1ActionsTotal
     bootProfile = $bootProfile
+    visualInvariantsOk = $visualInvariantsOk
+    visualInvariantFailures = @($visualInvariantFailures)
     warnings = ($buildWarnings + $godotWarnings)
 }
 $jsonLine = $row | ConvertTo-Json -Depth 4 -Compress

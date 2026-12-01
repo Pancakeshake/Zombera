@@ -298,7 +298,8 @@ namespace Zombera.GodotSpike
                 var local = invRot * (s.WorldPosition - groundOrigin);
                 if (MathF.Abs(local.X) > maxX - 0.3f || MathF.Abs(local.Z) > maxZ - 0.3f) continue;
                 _socketRingMesh.SetInstanceTransform(sCount, new Transform3D(Basis.Identity, s.WorldPosition + new Vector3(0f, 0.03f, 0f)));
-                _socketRingMesh.SetInstanceColor(sCount, _loader.InteractionKinds.TryGetValue(s.RawKind, out var kdef) ? kdef.AccentColor : new Color(0.35f, 0.80f, 0.95f));
+                var sockCol = _loader.InteractionKinds.TryGetValue(s.RawKind, out var kdef) ? kdef.AccentColor : new Color(0.35f, 0.80f, 0.95f);
+                _socketRingMesh.SetInstanceColor(sCount, sockCol.SrgbToLinear());
                 sCount++;
 
                 if (oCount >= MaxRenderedOccupants) continue;

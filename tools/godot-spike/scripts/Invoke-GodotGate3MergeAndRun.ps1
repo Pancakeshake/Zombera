@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   One-command Gate 3 R2+ merge, benchmark, live playtest verification, and readiness pipeline (EXP-009).
   Merges Track A (godot/claude-world-gfx) onto Track B (godot/agy-sim-gameplay) on branch
@@ -215,6 +215,112 @@ try {
 }
 
 $readyScript = Join-Path $PSScriptRoot 'Check-GodotGateReadiness.ps1'
+$readyObj = $null
 if (Test-Path -LiteralPath $readyScript) {
-    & $readyScript -PrintShotTable
+    $readyLines = @(& $readyScript -PrintShotTable)
+    foreach ($rl in $readyLines) { Write-Host $rl }
+    $jsonLine = @($readyLines | Where-Object { ([string]$_).Trim().StartsWith('{') } | Select-Object -Last 1)
+    if ($jsonLine.Count -gt 0) { try { $readyObj = ($jsonLine[0] | ConvertFrom-Json) } catch {} }
+}
+
+# EXP-032 Upgrade #3: Perf-Regression Hold, gate3-baseline.json tracking, & auto-next-brief.md generation
+if ($null -ne $readyObj -and $null -ne $readyObj.latestGate3) {
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    $g3 = $readyObj.latestGate3
+    $basePath = Join-Path $factoryRoot 'gate3-baseline.json'
+    $autoBriefDir = Join-Path $factoryRoot 'claude\dispatches'
+    $autoBriefPath = Join-Path $autoBriefDir 'auto-next-brief.md'
+    New-Item -ItemType Directory -Force -Path $autoBriefDir | Out-Null
+
+    $prevBase = $null
+    if (Test-Path -LiteralPath $basePath) { try { $prevBase = [System.IO.File]::ReadAllText($basePath) | ConvertFrom-Json } catch {} }
+    $lastGoodRound = if ($null -ne $prevBase -and $null -ne $prevBase.lastGoodGate3Round) { [string]$prevBase.lastGoodGate3Round } else { '' }
+    $lastGoodSha   = if ($null -ne $prevBase -and $null -ne $prevBase.lastGoodGate3Sha)   { [string]$prevBase.lastGoodGate3Sha }   else { '' }
+    $perfReg = [bool]$g3.perfRegression
+    $scoreNum = if ($null -ne $g3.score) { [double]$g3.score } else { 0.0 }
+    $nowIso = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+
+    if (-not $perfReg) {
+        $lastGoodRound = $RoundTag; $lastGoodSha = $claudeSha
+        $baseDoc = [ordered]@{
+            schema = 'zombera-godot-gate3-baseline/1'; updatedUtc = $nowIso
+            promoted = $true; perfRegression = $false
+            lastGoodGate3Round = $lastGoodRound; lastGoodGate3Sha = $lastGoodSha
+            lastAttemptedRound = $RoundTag; agySha = $agySha
+            avgFps = $g3.avgFps; onePctLow = $g3.onePctLow; score = $g3.score; gateBar = $g3.gateBar
+        }
+        [System.IO.File]::WriteAllText($basePath, ($baseDoc | ConvertTo-Json -Depth 4), $utf8NoBom)
+        Write-Host "[GATE3_BASELINE] Promoted $RoundTag (claude=$claudeSha avg=$($g3.avgFps) 1%low=$($g3.onePctLow) score=$($g3.score))"
+
+        if ($scoreNum -lt 85.0) {
+            $critPath = Join-Path $outDir 'critique.json'
+            $weakTxt = '- Inspect weakest shots from latest Gate 3 critique.'
+            if (Test-Path -LiteralPath $critPath) {
+                $cr = [System.IO.File]::ReadAllText($critPath) | ConvertFrom-Json
+                $w2 = @($cr.shotScores | Sort-Object score | Select-Object -First 2)
+                if ($w2.Count -gt 0) {
+                    $weakTxt = ($w2 | ForEach-Object { "- **$($_.image)** ($($_.score)/100): $($_.verdict)" }) -join "`n"
+                }
+            }
+            $blTxt = '- Check artifacts/godot-factory/backlog.json for open Track A P0/P1 defects.'
+            $blPath = Join-Path $factoryRoot 'backlog.json'
+            if (Test-Path -LiteralPath $blPath) {
+                $bl = [System.IO.File]::ReadAllText($blPath) | ConvertFrom-Json
+                $topOpen = @($bl.items | Where-Object { $_.status -notin @('done', 'closed') -and ([string]$_.lane -like '*a-*' -or [string]$_.lane -like '*world*') } | Select-Object -First 3)
+                if ($topOpen.Count -gt 0) {
+                    $blTxt = ($topOpen | ForEach-Object { "- [$($_.priority)] **$($_.id)**: $($_.title)" }) -join "`n"
+                }
+            }
+            $visBrief = @"
+# Auto-Generated Next Visual Polish Brief (After $RoundTag — Score $($g3.score)/100, Perf PASS)
+Generated: $nowIso | Last Good Baseline: $lastGoodRound ($lastGoodSha)
+
+## Focus on the 2 Weakest Shots First
+$weakTxt
+
+## Top Open Track A Backlog Items
+$blTxt
+
+## Verification Workflow
+1. Use `tools/godot-spike/scripts/Capture-GodotSingleShotFast.ps1 -Shots <2 weakest ids> -OutDir <dir>` (~5-6 s) to iterate visually.
+2. Run `Verify-GodotVisualInvariants.ps1 -Worktree A:\ZomberaTemp\wt-godot-claude` before committing.
+3. Commit cleanly on `godot/claude-world-gfx` and let `Invoke-GodotGate3MergeAndRun.ps1` measure official Gate 3 perf.
+"@
+            [System.IO.File]::WriteAllText($autoBriefPath, $visBrief, $utf8NoBom)
+            Write-Host "[AUTO_NEXT_BRIEF] Wrote 2-shot visual brief -> $autoBriefPath"
+        }
+    } else {
+        $baseDoc = [ordered]@{
+            schema = 'zombera-godot-gate3-baseline/1'; updatedUtc = $nowIso
+            promoted = $false; perfRegression = $true
+            lastGoodGate3Round = $lastGoodRound; lastGoodGate3Sha = $lastGoodSha
+            lastAttemptedRound = $RoundTag; attemptedClaudeSha = $claudeSha; agySha = $agySha
+            avgFps = $g3.avgFps; onePctLow = $g3.onePctLow; score = $g3.score
+            offendingShots = @($g3.offendingShots); perfRegressionSummary = [string]$g3.perfRegressionSummary
+        }
+        [System.IO.File]::WriteAllText($basePath, ($baseDoc | ConvertTo-Json -Depth 4), $utf8NoBom)
+        $diffStat = if ($lastGoodSha -ne '') { (Invoke-Git @('-C', $wt, 'diff', '--stat', "$lastGoodSha..$ClaudeRef")) -join "`n" } else { '(no prior baseline SHA recorded yet)' }
+        $perfBrief = @"
+# P0 PERF REGRESSION HOLD — Fix Before Any Visual Polish ($RoundTag NOT PROMOTED)
+Generated: $nowIso | Preserved Last Good Baseline: $lastGoodRound ($lastGoodSha) | Regressed SHA: $claudeSha
+
+## Regression Summary
+$($g3.perfRegressionSummary)
+
+## Offending Shots
+$(($g3.offendingShots | ForEach-Object { "- $_" }) -join "`n")
+
+## Diff Since Last Good Baseline ($lastGoodSha..$claudeSha)
+``````
+$diffStat
+``````
+
+## Required Action
+1. Diagnose and revert/optimize the perf-regressing change (check OmniLight cap <= 6, shader texture/loop cost, and draw-call spikes).
+2. Run `Verify-GodotVisualInvariants.ps1 -Worktree A:\ZomberaTemp\wt-godot-claude` and `Capture-GodotSingleShotFast.ps1` on the offending shot(s).
+3. Commit cleanly on `godot/claude-world-gfx` for immediate Gate 3 re-verification.
+"@
+        [System.IO.File]::WriteAllText($autoBriefPath, $perfBrief, $utf8NoBom)
+        Write-Host "[GATE3_HOLD] PERF_REGRESSION detected! Preserved lastGood=$lastGoodRound ($lastGoodSha); wrote P0 fix brief -> $autoBriefPath"
+    }
 }

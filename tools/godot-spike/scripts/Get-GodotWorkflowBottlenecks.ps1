@@ -256,7 +256,7 @@ if (Test-Path -LiteralPath $fastBenchPath) {
 }
 
 $dispatchScriptPath = Join-Path $PSScriptRoot 'Dispatch-ClaudeLaneA.ps1'
-$guardMaxMin = 25; $guardIdleMin = 15; $hasAntiPoll = $false; $hasFastShotRule = $false
+$guardMaxMin = 25; $guardIdleMin = 15; $hasAntiPoll = $false; $hasFastShotRule = $false; $hasAutoSalvage = $false
 if (Test-Path -LiteralPath $dispatchScriptPath) {
     $dTxt = [System.IO.File]::ReadAllText($dispatchScriptPath)
     $mMax = [regex]::Match($dTxt, '\[int\]\$MaxMinutes\s*=\s*(\d+)')
@@ -265,15 +265,30 @@ if (Test-Path -LiteralPath $dispatchScriptPath) {
     if ($mIdle.Success) { $guardIdleMin = [int]$mIdle.Groups[1].Value }
     $hasAntiPoll = ($dTxt -match 'NEVER POLL OR WAIT FOR BACKGROUND PROCESSES')
     $hasFastShotRule = ($dTxt -match 'Capture-GodotSingleShotFast\.ps1')
+    $hasAutoSalvage = ($dTxt -match '\$AutoSalvageCommit')
 }
+$invScriptPath = Join-Path $PSScriptRoot 'Verify-GodotVisualInvariants.ps1'
+$mergeScriptPath = Join-Path $PSScriptRoot 'Invoke-GodotGate3MergeAndRun.ps1'
+$criticParPath = Join-Path $PSScriptRoot 'Run-CodexGodotCriticParallel.ps1'
+$hasVisualInvGate = (Test-Path -LiteralPath $invScriptPath)
+$hasPerfRegGuard = (Test-Path -LiteralPath $mergeScriptPath) -and ([System.IO.File]::ReadAllText($mergeScriptPath) -match 'gate3-baseline\.json')
+$hasDeltaCritic = (Test-Path -LiteralPath $criticParPath) -and ([System.IO.File]::ReadAllText($criticParPath) -match 'DELTA ANCHOR')
+
 $laneADispatchGuard = [ordered]@{
     maxMinutes = $guardMaxMin
     idleBashLimitMinutes = $guardIdleMin
     antiBlenderPollRule = $hasAntiPoll
     fastSingleShotRule = $hasFastShotRule
+    watchdogAutoSalvage = $hasAutoSalvage
     fastSingleShotMs = $(if ($null -ne $fastLoop) { $fastLoop.fastSingleShotMs } else { $null })
     fastTwoShotMs = $(if ($null -ne $fastLoop) { $fastLoop.fastTwoShotMs } else { $null })
     fastSingleShotTool = 'Capture-GodotSingleShotFast.ps1'
+}
+$autonomyGuards = [ordered]@{
+    visualInvariantsGate = $hasVisualInvGate
+    watchdogAutoSalvage = $hasAutoSalvage
+    perfRegressionGuard = $hasPerfRegGuard
+    deltaAnchoredCritic = $hasDeltaCritic
 }
 
 $sw.Stop()
@@ -307,6 +322,7 @@ $status = [ordered]@{
     }
     laneADispatches = $dispatchStats
     laneADispatchGuard = $laneADispatchGuard
+    autonomyGuards = $autonomyGuards
     fastInnerLoop = $fastLoop
     nextTarget = [ordered]@{
         phase = $topPhase; remainingMs = $topMs; remainingSec = [math]::Round($topMs / 1000.0, 2)

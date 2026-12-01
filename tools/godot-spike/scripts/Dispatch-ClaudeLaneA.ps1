@@ -15,6 +15,7 @@ param(
     [int]$MaxMinutes = 25,
     [int]$IdleBashLimitMinutes = 15,
     [int]$HeartbeatSeconds = 60,
+    [bool]$AutoSalvageCommit = $true,
     [switch]$DryRun,
     [switch]$Force
 )
@@ -87,6 +88,7 @@ HARD RULES:
 5. NON-INTERACTIVE HEADLESS CLI RULE: You are running under claude -p. NEVER launch long commands with run_in_background and end your turn to wait — claude -p exits immediately and kills background jobs! Always execute dotnet build, Capture-GodotQaSuite.ps1, visual checks, and git commit SYNCHRONOUSLY before your final message.
 6. FAST INTERMEDIATE VISUAL CHECKS (EXP-016 / EXP-027): For quick 1-3 shot checks (e.g. shots 02, 03, 08), PREFER tools/godot-spike/scripts/Capture-GodotSingleShotFast.ps1 -Shots 02,03,08 -OutDir <dir> (~5-8 s warm HTTP vs ~95 s cold per check, 15x+ faster!). When you need all 8 shots for an intermediate check, pass -Frames $visualCheckFrames to Capture-GodotQaSuite.ps1 (~25 s vs 145 s), and run -Frames 120 ONLY ONCE on your final pre-commit capture!
 7. NEVER POLL OR WAIT FOR BACKGROUND PROCESSES (EXP-028): NEVER poll, sleep, ping-sleep, or wait for external background processes (blender, stremio-shell, Unity, etc.) to go idle — Blender CPU bakes and stremio-shell run 24/7 on this PC. Tag background contention honestly and commit immediately once build + visual check pass; official perf is measured by Invoke-GodotGate3MergeAndRun.ps1. Watchdog enforces a hard $MaxMinutes-minute wall-clock limit and $IdleBashLimitMinutes-minute no-edit loop kill.
+8. PRE-COMMIT VISUAL & SHADER INVARIANTS (EXP-032): Before committing shader, MultiMesh, or lighting edits, run `powershell -NoProfile -ExecutionPolicy Bypass -File A:\ZomberaTemp\wt-godot-agy\tools\godot-spike\scripts\Verify-GodotVisualInvariants.ps1 -Worktree A:\ZomberaTemp\wt-godot-claude` (checks float32 world-coord wrapping in `.gdshader`, `.SrgbToLinear()` on MultiMesh `SetInstanceColor`, and active night OmniLight cap <= 6).
 
 ASSIGNED TASK ($TaskId):
 $Brief
@@ -104,7 +106,7 @@ if ($dirty.Count -gt 0 -and -not $Force) {
             ok = $true; dryRun = $true; readyToDispatch = $false; reason = $msg
             authEmail = $authJson.email; dirtyCount = $dirty.Count
             maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
-            antiBlenderPollRule = $true; promptPath = $promptPath
+            autoSalvageCommit = $AutoSalvageCommit; antiBlenderPollRule = $true; promptPath = $promptPath
         } | ConvertTo-Json -Compress
         exit 0
     }
@@ -123,7 +125,8 @@ if ($DryRun) {
         claudeExe = $claudeExe; authEmail = $authJson.email; subscription = $authJson.subscriptionType
         worktree = $worktree; fastVisualFrames = $visualCheckFrames
         maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
-        heartbeatSeconds = $HeartbeatSeconds; antiBlenderPollRule = $true
+        heartbeatSeconds = $HeartbeatSeconds; autoSalvageCommit = $AutoSalvageCommit
+        antiBlenderPollRule = $true; visualInvariantsRule = $true
         dispatchMetricsPath = $dispatchMetricsPath; promptPath = $promptPath
         streamLog = $outLog; liveHeartbeat = $liveFile
     } | ConvertTo-Json -Compress
@@ -240,9 +243,53 @@ try {
     } else {
         try { [void]$proc.WaitForExit(3000) } catch {}
     }
+
+    # EXP-032 Upgrade #3: Watchdog Auto-Salvage Commit (90s bounded commit-only pass if dirty Track A edits exist)
+    $salvaged = $false; $salvageSha = ''; $salvageDurationSec = 0.0
+    $postDirty = @(Get-DirtyTrackAFiles $worktree | Where-Object { $_ -match 'tools/godot-spike/' })
+    $dirtyFileCount = $postDirty.Count
+    if ($timedOut -and $AutoSalvageCommit -and $postDirty.Count -gt 0) {
+        $beforeHead = ([string](& git -C $worktree rev-parse --short HEAD 2>$null | Select-Object -First 1)).Trim()
+        Write-Host "[LANE_A_SALVAGE] Launching bounded 90s commit-only salvage pass for $($postDirty.Count) dirty file(s)..."
+        $salvagePrompt = @"
+WATCHDOG SALVAGE COMMIT PASS (HARD 90s LIMIT) inside A:\ZomberaTemp\wt-godot-claude (branch godot/claude-world-gfx).
+DO NOT add new features, DO NOT launch Godot or capture screenshots, and DO NOT sleep or poll any process.
+1. Run: dotnet build tools/godot-spike/ZomberaGodotSpike.csproj -c Debug --no-restore --nologo --verbosity minimal
+2. If build exits 0 with 0 errors: stage ONLY modified/new Track A files under tools/godot-spike/ (never bin/, obj/, or Unity Assets/) and run git commit with a concise message describing the completed changes from task '$TaskId'.
+3. If build fails: fix ONLY the compile error quickly or exit without committing broken code.
+"@
+        $salPsi = New-Object System.Diagnostics.ProcessStartInfo
+        $salPsi.FileName = $claudeExe; $salPsi.Arguments = $escapedArgs; $salPsi.WorkingDirectory = $worktree
+        $salPsi.UseShellExecute = $false; $salPsi.CreateNoWindow = $true
+        $salPsi.RedirectStandardInput = $true; $salPsi.RedirectStandardOutput = $true; $salPsi.RedirectStandardError = $true
+        $salSw = [System.Diagnostics.Stopwatch]::StartNew()
+        $salProc = New-Object System.Diagnostics.Process; $salProc.StartInfo = $salPsi
+        try {
+            [void]$salProc.Start()
+            $salProc.StandardInput.Write($salvagePrompt); $salProc.StandardInput.Close()
+            $salOutT = $salProc.StandardOutput.ReadToEndAsync(); $salErrT = $salProc.StandardError.ReadToEndAsync()
+            if (-not $salProc.WaitForExit(90000)) {
+                Stop-ProcessTree $salProc.Id
+                try { [void]$salProc.WaitForExit(2000) } catch {}
+            }
+            $afterHead = ([string](& git -C $worktree rev-parse --short HEAD 2>$null | Select-Object -First 1)).Trim()
+            if (-not [string]::IsNullOrEmpty($afterHead) -and $afterHead -ne $beforeHead) {
+                $salvaged = $true; $salvageSha = $afterHead
+                Write-Host "[LANE_A_SALVAGE] SUCCESS committed $beforeHead -> $afterHead"
+            } else {
+                Write-Host "[LANE_A_SALVAGE] No new commit produced (HEAD remained $beforeHead)"
+            }
+        } catch {
+            Write-Host "[LANE_A_SALVAGE] Salvage pass error: $($_.Exception.Message)"
+        } finally {
+            $salSw.Stop(); $salvageDurationSec = [math]::Round($salSw.Elapsed.TotalSeconds, 2)
+            try { $salProc.Dispose() } catch {}
+        }
+    }
+
     $finishedUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-    $termType = if ($timedOut) { "timed_out/$timeoutReason" } else { 'exited' }
-    [IO.File]::WriteAllText($liveFile, "[$finishedUtc] task=$TaskId events=$eventCount type=$termType exitCode=$exit", $utf8NoBom)
+    $termType = if ($timedOut) { $(if ($salvaged) { "timed_out_salvaged/$timeoutReason" } else { "timed_out/$timeoutReason" }) } else { 'exited' }
+    [IO.File]::WriteAllText($liveFile, "[$finishedUtc] task=$TaskId events=$eventCount type=$termType exitCode=$exit salvaged=$salvaged", $utf8NoBom)
 } finally {
     $dispatchSw.Stop()
     $finishedUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -253,6 +300,7 @@ try {
             taskId = $TaskId; model = $Model; startedUtc = $startedUtc; finishedUtc = $finishedUtc
             durationSec = $durationSec; events = $eventCount; streamMB = $streamMB
             exitCode = $exit; timedOut = $timedOut; timeoutReason = $timeoutReason
+            autoSalvageCommit = $AutoSalvageCommit; salvaged = $salvaged; salvageSha = $salvageSha; salvageDurationSec = $salvageDurationSec
             maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
             fastVisualFrames = $visualCheckFrames
         } | ConvertTo-Json -Compress)
@@ -263,6 +311,7 @@ try {
 
 [ordered]@{
     ok = ($exit -eq 0 -and -not $timedOut); exitCode = $exit; timedOut = $timedOut; timeoutReason = $timeoutReason
+    autoSalvageCommit = $AutoSalvageCommit; salvaged = $salvaged; salvageSha = $salvageSha; salvageDurationSec = $salvageDurationSec
     taskId = $TaskId; events = $eventCount; durationSec = $durationSec; streamMB = $streamMB
     dirtyFiles = $dirtyFileCount; maxMinutes = $MaxMinutes; idleBashLimitMinutes = $IdleBashLimitMinutes
     fastVisualFrames = $visualCheckFrames; dispatchMetricsPath = $dispatchMetricsPath
