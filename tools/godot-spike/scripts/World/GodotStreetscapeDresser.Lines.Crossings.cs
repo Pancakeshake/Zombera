@@ -1,9 +1,4 @@
-// GodotStreetscapeDresser.Lines.Crossings.cs — R30-A2 urban crossing sculpting & forensic switchback pole rescue:
-// 1) Deadlock-free 4-pass 95m switchback pole snapper breaking multi-pole off-road V-spikes (forensically verified
-//    on (1487.3,4545.9) 34.5deg tip + intermediate poles (1448.7,4548.4) & (1452.2,4524.9) -> kills 01 #2!),
-// 2) Crown-conforming flush road-paint helper & crossing-zone double-yellow/parking-bay suppression,
-// 3) Sculpted 0.22m-tall bright-curbed, dark-recessed chamfered bullnose pedestrian refuge islands flanking a
-//    clear 3.4m pedestrian cut-through channel + dual 3.0m curb bulb-outs & zebra stripes (kills 08 #13 & 02 #5!).
+// GodotStreetscapeDresser.Lines.Crossings.cs — Urban crossing sculpting, 95m switchback pole rescue, and seamless carpark kerb crossover.
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -17,26 +12,20 @@ namespace Zombera.GodotSpike
             public readonly float Cx, Cz, DeckY, Hw;
             public readonly Vector3 Right, Up, Fwd;
             public BoulevardCrossing(float cx, float cz, float deckY, float hw, Vector3 r, Vector3 u, Vector3 f)
-            {
-                Cx = cx; Cz = cz; DeckY = deckY; Hw = hw; Right = r; Up = u; Fwd = f;
-            }
+            { Cx = cx; Cz = cz; DeckY = deckY; Hw = hw; Right = r; Up = u; Fwd = f; }
         }
 
         private static bool IsInsideCrossingZone(float x, float z, in BoulevardCrossing c, float halfAlongM, float halfAcrossM)
         {
             float dx = x - c.Cx, dz = z - c.Cz;
-            float along = MathF.Abs(dx * c.Fwd.X + dz * c.Fwd.Z);
-            if (along > halfAlongM) return false;
-            float across = MathF.Abs(dx * c.Right.X + dz * c.Right.Z);
-            return across <= halfAcrossM;
+            if (MathF.Abs(dx * c.Fwd.X + dz * c.Fwd.Z) > halfAlongM) return false;
+            return MathF.Abs(dx * c.Right.X + dz * c.Right.Z) <= halfAcrossM;
         }
 
-        // Tightly flush road-paint Y following ZomberaRoads' crown (crisp above convex road crests in 02 #3, below actor boots in 05).
         private float RoadPaintY(float x, float z, float deckY, float absOff, float hw)
         {
             float u = hw > 0.1f ? Math.Clamp(absOff / hw, 0f, 1f) : 0f;
-            float surfaceY = deckY - 0.020f * (u * u);
-            return Mathf.Max(_ground.Sample(x, z) + 0.195f, surfaceY) + 0.014f;
+            return Mathf.Max(_ground.Sample(x, z) + 0.195f, deckY - 0.020f * (u * u)) + 0.014f;
         }
 
         private bool IsSegNearCarparkMouth(float ax, float az, float bx, float bz, float driveCenterU)
@@ -58,8 +47,9 @@ namespace Zombera.GodotSpike
                 && v >= _carparkWalkInV - 1.5f && v <= _carparkDriveEndV + padV;
         }
 
-        // R35-A3 (03 #7): Flush kerb-terminated 7.0m dropped-kerb driveway apron (zero road-lane dark strip/cliff),
-        // unified flared pale-concrete kerb return wings across all footpath-to-kerb slices, and dashed pedestrian strips!
+        // R36-A3 (03 #6): Replaces dark untextured CarparkDriveway with one seamless world-space road_asphalt.gdshader ramp
+        // (exact street asphalt tone/grain/+Y normal, CastShadow=Off, feathered cleanly below ZomberaRoads -> ZERO dark strip!),
+        // framed by solid 3D flared concrete curb return wings and dashed light-concrete pedestrian continuity strips!
         private void EmitCarparkDroppedKerbApron(
             float driveU, List<Transform3D> curbXf, List<Color> curbCol, List<Transform3D> fogXf, List<Color> fogCol)
         {
@@ -68,54 +58,91 @@ namespace Zombera.GodotSpike
             var fwdFlat = new Vector3(_carparkAxisV.X, 0f, _carparkAxisV.Y).Normalized();
             var kerbMid = _carparkOrigin + _carparkAxisU * driveU + _carparkAxisV * _carparkKerbV;
             float kerbRoadY = SampleNearestRoadDeckY(kerbMid.X, kerbMid.Y);
-            float vStart = _carparkLenV - 0.70f, vEnd = _carparkKerbV + 0.28f;
-            const int slices = 6;
-            const float apronW = DrivewayWidthM;
-            var apronCol = new Color(0.22f, 0.22f, 0.24f);
-            var wingCol = new Color(0.68f, 0.66f, 0.63f);
+            float rampV0 = _carparkWalkInV - 0.40f, flareV0 = MathF.Max(StallD + 0.45f, _carparkLenV - 1.65f);
+            float dV1 = ClampDrivewayToRoadShoulder(driveU, _carparkDriveEndV);
+            BuildSeamlessCarparkDrivewayMesh(driveU, rampV0, flareV0, dV1, kerbRoadY);
 
-            for (var i = 0; i < slices; i++)
+            // Solid 3D pale-concrete curb return wings hugging the flared footpath-to-kerb sides seamlessly (zero road boxes!)
+            float wStart = _carparkWalkInV - 0.10f, wEnd = _carparkKerbV + 0.24f;
+            var wingCol = new Color(0.68f, 0.66f, 0.63f);
+            for (var i = 0; i < 5; i++)
             {
-                float v0 = Mathf.Lerp(vStart, vEnd, (float)i / slices), v1 = Mathf.Lerp(vStart, vEnd, (i + 1f) / slices);
+                float v0 = Mathf.Lerp(wStart, wEnd, i / 5f), v1 = Mathf.Lerp(wStart, wEnd, (i + 1f) / 5f), vm = (v0 + v1) * 0.5f;
+                float ft = Math.Clamp((vm - flareV0) / MathF.Max(0.25f, dV1 - flareV0), 0f, 1f);
+                float halfW = DrivewayWidthM * 0.5f + 0.55f * (ft * ft);
                 var p0 = _carparkOrigin + _carparkAxisU * driveU + _carparkAxisV * v0;
                 var p1 = _carparkOrigin + _carparkAxisU * driveU + _carparkAxisV * v1;
-                float y0 = CarparkApronTopY(p0.X, p0.Y, v0, vStart, vEnd, kerbRoadY), y1 = CarparkApronTopY(p1.X, p1.Y, v1, vStart, vEnd, kerbRoadY);
+                float y0 = CarparkApronTopY(p0.X, p0.Y, v0, rampV0, dV1, kerbRoadY), y1 = CarparkApronTopY(p1.X, p1.Y, v1, rampV0, dV1, kerbRoadY);
                 var fwd3D = new Vector3(p1.X - p0.X, y1 - y0, p1.Y - p0.Y);
-                float len3D = MathF.Max(0.1f, fwd3D.Length());
-                fwd3D /= len3D;
+                float len3D = MathF.Max(0.1f, fwd3D.Length()); fwd3D /= len3D;
                 var upVec = fwd3D.Cross(rightVec).Normalized();
-                float mx = (p0.X + p1.X) * 0.5f, mz = (p0.Y + p1.Y) * 0.5f, topY = (y0 + y1) * 0.5f, botY = _ground.Sample(mx, mz) - 0.16f;
-                float tFlare = Math.Clamp((((v0 + v1) * 0.5f) - _carparkWalkInV) / MathF.Max(0.2f, vEnd - _carparkWalkInV), 0f, 1f);
-                float sliceW = apronW + 0.56f * (tFlare * tFlare);
-                curbXf.Add(RoadStrip(mx, (topY + botY) * 0.5f, mz, rightVec, upVec, fwd3D, sliceW, topY - botY, len3D + 0.04f)); curbCol.Add(apronCol);
-                if (i < 1) continue;
+                float mx = (p0.X + p1.X) * 0.5f, mz = (p0.Y + p1.Y) * 0.5f, wTop = (y0 + y1) * 0.5f + 0.022f, botY = _ground.Sample(mx, mz) - 0.16f;
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    float wx = mx + _carparkAxisU.X * (side * (sliceW * 0.5f + 0.13f)), wz = mz + _carparkAxisU.Y * (side * (sliceW * 0.5f + 0.13f)), wTop = topY + 0.022f;
+                    float wx = mx + _carparkAxisU.X * (side * (halfW + 0.13f)), wz = mz + _carparkAxisU.Y * (side * (halfW + 0.13f));
                     curbXf.Add(RoadStrip(wx, (wTop + botY) * 0.5f, wz, rightVec, upVec, fwd3D, 0.26f, wTop - botY, len3D + 0.04f)); curbCol.Add(wingCol);
                 }
             }
 
-            // Two subtle dashed light-concrete pedestrian-route continuity strips along exact sidewalk edges (no road-lane dash!)
+            // Two subtle dashed light-concrete pedestrian-route continuity strips along exact sidewalk edges
             var pedCol = new Color(0.68f, 0.67f, 0.64f);
             float[] borderVs = { _carparkWalkInV + 0.16f, _carparkWalkInV + 1.44f };
             for (var b = 0; b < borderVs.Length; b++)
             for (var d = 0; d < 6; d++)
             {
                 var dp = _carparkOrigin + _carparkAxisU * (driveU - 2.80f + d * 1.12f) + _carparkAxisV * borderVs[b];
-                float dy = CarparkApronTopY(dp.X, dp.Y, borderVs[b], vStart, vEnd, kerbRoadY) + 0.010f;
+                float dy = CarparkApronTopY(dp.X, dp.Y, borderVs[b], rampV0, dV1, kerbRoadY) + 0.012f;
                 fogXf.Add(RoadStrip(dp.X, dy, dp.Y, rightVec, Vector3.Up, fwdFlat, 0.70f, 0.014f, 0.14f)); fogCol.Add(pedCol);
             }
         }
 
+        private void BuildSeamlessCarparkDrivewayMesh(float driveU, float rampV0, float flareV0, float dV1, float kerbRoadY)
+        {
+            var driveNode = _root?.GetNodeOrNull<MeshInstance3D>("CarparkDriveway");
+            if (driveNode == null || dV1 <= rampV0 + 0.4f) return;
+            const int segU = 6, segV = 10;
+            float dU0 = driveU - DrivewayWidthM * 0.5f, dU1 = driveU + DrivewayWidthM * 0.5f;
+            var grid = new Vector3[segU + 1, segV + 1];
+            for (var iv = 0; iv <= segV; iv++)
+            {
+                float v = Mathf.Lerp(rampV0, dV1, iv / (float)segV);
+                float ft = Math.Clamp((v - flareV0) / MathF.Max(0.25f, dV1 - flareV0), 0f, 1f); ft *= ft;
+                for (var iu = 0; iu <= segU; iu++)
+                {
+                    var p = _carparkOrigin + _carparkAxisU * Mathf.Lerp(dU0 - 0.55f * ft, dU1 + 0.55f * ft, iu / (float)segU) + _carparkAxisV * v;
+                    grid[iu, iv] = new Vector3(p.X, CarparkApronTopY(p.X, p.Y, v, rampV0, dV1, kerbRoadY), p.Y);
+                }
+            }
+            var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
+            var roadCol = new Color(0.255f, 0.260f, 0.274f);
+            for (var iu = 0; iu < segU; iu++)
+            for (var iv = 0; iv < segV; iv++)
+            {
+                EmitAsphaltTri(st, grid[iu, iv], grid[iu + 1, iv], grid[iu + 1, iv + 1], roadCol);
+                EmitAsphaltTri(st, grid[iu, iv], grid[iu + 1, iv + 1], grid[iu, iv + 1], roadCol);
+            }
+            var mesh = st.Commit();
+            var shader = GD.Load<Shader>("res://shaders/road_asphalt.gdshader");
+            mesh.SurfaceSetMaterial(0, shader != null ? (Material)new ShaderMaterial { Shader = shader } : new StandardMaterial3D { AlbedoColor = roadCol, Roughness = 0.88f });
+            driveNode.Mesh = mesh;
+            driveNode.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+        }
+
+        private static void EmitAsphaltTri(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Color col)
+        {
+            if ((b - a).Cross(c - a).Y > 0f) (b, c) = (c, b);
+            st.SetColor(col); st.SetNormal(Vector3.Up); st.AddVertex(a);
+            st.SetColor(col); st.SetNormal(Vector3.Up); st.AddVertex(b);
+            st.SetColor(col); st.SetNormal(Vector3.Up); st.AddVertex(c);
+        }
+
         private float CarparkApronTopY(float x, float z, float v, float vStart, float vEnd, float kerbRoadY)
         {
-            float g = _ground.Sample(x, z), crown = Mathf.Max(g + 0.405f, kerbRoadY + 0.190f);
-            if (v < _carparkWalkInV) { float t = Math.Clamp((v - vStart) / MathF.Max(0.2f, _carparkWalkInV - vStart), 0f, 1f); return Mathf.Lerp(g + 0.110f, crown, t * t * (3f - 2f * t)); }
-            float rampStart = _carparkKerbV - 0.45f;
-            if (v <= rampStart) return crown;
-            float tr = Math.Clamp((v - rampStart) / MathF.Max(0.2f, vEnd - rampStart), 0f, 1f);
-            return Mathf.Lerp(crown, kerbRoadY + 0.003f, tr * tr * (3f - 2f * tr));
+            float g = _ground.Sample(x, z), crown = Mathf.Max(g + SidewalkOverpassLiftM + 0.004f, kerbRoadY + 0.174f);
+            if (v < _carparkWalkInV) { float t = Math.Clamp((v - vStart) / MathF.Max(0.2f, _carparkWalkInV - vStart), 0f, 1f); return Mathf.Lerp(g + ApronLiftM + 0.008f, crown, t * t * (3f - 2f * t)); }
+            if (v <= _carparkKerbV) return crown;
+            float tr = Math.Clamp((v - _carparkKerbV) / MathF.Max(0.25f, vEnd - _carparkKerbV), 0f, 1f);
+            return Mathf.Lerp(crown, Mathf.Min(g + RoadShoulderLiftM - 0.018f, kerbRoadY - 0.015f), tr);
         }
 
         private void EmitCurbsideBayMarkings(
@@ -141,7 +168,6 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // Wide-radius (95m) paved road query — catches switchback poles cut back up to 56m by RoadHairpinFilletPass!
         private ResidentialPodiumGrader.NearRoad? FindNearestPavedRoad(float x, float z, float radiusM)
         {
             var roads = _scene?.QueryPolylinesNear(x, z, radiusM);
@@ -156,22 +182,16 @@ namespace Zombera.GodotSpike
                 float hw = road.widthMeters > 0f ? road.widthMeters * 0.5f : 3.5f;
                 for (var i = 0; i + 1 < pts.Count; i++)
                 {
-                    float sx = pts[i + 1].x - pts[i].x, sz = pts[i + 1].y - pts[i].y;
-                    float l2 = sx * sx + sz * sz;
+                    float sx = pts[i + 1].x - pts[i].x, sz = pts[i + 1].y - pts[i].y, l2 = sx * sx + sz * sz;
                     float t = l2 > 1e-4f ? Math.Clamp(((x - pts[i].x) * sx + (z - pts[i].y) * sz) / l2, 0f, 1f) : 0f;
-                    float rx = pts[i].x + sx * t, rz = pts[i].y + sz * t;
-                    float d2 = (x - rx) * (x - rx) + (z - rz) * (z - rz);
+                    float rx = pts[i].x + sx * t, rz = pts[i].y + sz * t, d2 = (x - rx) * (x - rx) + (z - rz) * (z - rz);
                     if (d2 >= bestD2) continue;
-                    bestD2 = d2;
-                    best = new ResidentialPodiumGrader.NearRoad(rx, rz, MathF.Sqrt(d2), hw);
+                    bestD2 = d2; best = new ResidentialPodiumGrader.NearRoad(rx, rz, MathF.Sqrt(d2), hw);
                 }
             }
             return best;
         }
 
-        // R30-A2 (01 #2): Deadlock-free 4-pass 95m switchback pole snapper — snaps sharp hairpin V-tips (dot > 0.30,
-        // e.g. (1487.3,4545.9) at 34.5deg) directly onto their chord's rounded road outer verge on pass 1, then pulls
-        // intermediate off-road leg poles ((1448.7,4548.4) & (1452.2,4524.9)) onto the rounded bend on passes 2-4!
         private void SnapOrphanSwitchbackPoles(List<RawItem> poles, int[] alias, int[] ends)
         {
             var adj = new Dictionary<int, List<int>>();
@@ -189,8 +209,7 @@ namespace Zombera.GodotSpike
             for (var pass = 0; pass < 4; pass++)
             {
                 int passHits = 0;
-                foreach (var kv in adj)
-                    if (TrySnapOrphanPole(poles, kv.Key, kv.Value)) passHits++;
+                foreach (var kv in adj) if (TrySnapOrphanPole(poles, kv.Key, kv.Value)) passHits++;
                 snapped += passHits;
                 if (passHits == 0) break;
             }
@@ -206,7 +225,6 @@ namespace Zombera.GodotSpike
             var road = near.Value;
             float edgeDist = road.Dist - road.HalfWidth;
             if (edgeDist <= 4.5f) return false;
-
             int roadNbrs = 0;
             for (var i = 0; i < nbrs.Count; i++)
             {
@@ -215,21 +233,11 @@ namespace Zombera.GodotSpike
                 if (nn != null && nn.Value.Dist - nn.Value.HalfWidth <= 10.0f) roadNbrs++;
             }
             EvalPoleGeometry(poles, p, road.Dist, nbrs, out bool acuteCorner, out bool sharpHairpin, out bool protrudesChord, out bool midNearRoad, out var chordAnchor, out var chordMidPt);
-            bool isOrphan = (roadNbrs >= 2 && edgeDist > 5.5f)
-                || (roadNbrs >= 1 && (acuteCorner || protrudesChord))
-                || ((midNearRoad || sharpHairpin) && protrudesChord);
-            if (!isOrphan) return false;
-
-            // For deep hairpin V-spikes (dot > 0.30), anchor onto the chord midpoint's road (the exact rounded U-turn curve!)
+            if (!((roadNbrs >= 2 && edgeDist > 5.5f) || (roadNbrs >= 1 && (acuteCorner || protrudesChord)) || ((midNearRoad || sharpHairpin) && protrudesChord))) return false;
             var targetRoad = (sharpHairpin && chordAnchor.HasValue) ? chordAnchor.Value : road;
-            float refX = (sharpHairpin && chordAnchor.HasValue) ? chordMidPt.X : p.X;
-            float refZ = (sharpHairpin && chordAnchor.HasValue) ? chordMidPt.Y : p.Z;
-            float dx = refX - targetRoad.X, dz = refZ - targetRoad.Z;
-            float d = MathF.Sqrt(dx * dx + dz * dz);
-            float inv = 1f / MathF.Max(0.01f, d);
-            float target = targetRoad.HalfWidth + 1.85f;
-            p.X = targetRoad.X + dx * inv * target;
-            p.Z = targetRoad.Z + dz * inv * target;
+            float refX = (sharpHairpin && chordAnchor.HasValue) ? chordMidPt.X : p.X, refZ = (sharpHairpin && chordAnchor.HasValue) ? chordMidPt.Y : p.Z;
+            float dx = refX - targetRoad.X, dz = refZ - targetRoad.Z, inv = 1f / MathF.Max(0.01f, MathF.Sqrt(dx * dx + dz * dz)), target = targetRoad.HalfWidth + 1.85f;
+            p.X = targetRoad.X + dx * inv * target; p.Z = targetRoad.Z + dz * inv * target;
             poles[k] = p;
             return true;
         }
@@ -420,7 +428,6 @@ namespace Zombera.GodotSpike
             crossing = default;
             var near = _scene?.QueryPolylinesNear(townAnchor.X, townAnchor.Y, 120f);
             if (near == null) return false;
-
             Zombera.World.Roads.RoadPolyline bestRoad = null;
             float bestD2 = float.MaxValue, bestArc = 0f, hw = 0f;
             for (var r = 0; r < near.Count; r++)
@@ -433,19 +440,15 @@ namespace Zombera.GodotSpike
                 for (var s = 0; s + 1 < road.pointsXZ.Count; s++)
                 {
                     var a = road.pointsXZ[s]; var b = road.pointsXZ[s + 1];
-                    float sx = b.x - a.x, sz = b.y - a.y, l2 = sx * sx + sz * sz;
-                    float segLen = MathF.Sqrt(l2);
+                    float sx = b.x - a.x, sz = b.y - a.y, l2 = sx * sx + sz * sz, segLen = MathF.Sqrt(l2);
                     float t = l2 > 1e-4f ? Math.Clamp(((townAnchor.X - a.x) * sx + (townAnchor.Y - a.y) * sz) / l2, 0f, 1f) : 0f;
-                    float px = a.x + sx * t, pz = a.y + sz * t;
-                    float d2 = (townAnchor.X - px) * (townAnchor.X - px) + (townAnchor.Y - pz) * (townAnchor.Y - pz);
+                    float px = a.x + sx * t, pz = a.y + sz * t, d2 = (townAnchor.X - px) * (townAnchor.X - px) + (townAnchor.Y - pz) * (townAnchor.Y - pz);
                     if (d2 < bestD2) { bestD2 = d2; bestRoad = road; bestArc = cum + t * segLen; hw = rhw; }
                     cum += segLen;
                 }
             }
             if (bestRoad == null || !SamplePolylineAtArc(bestRoad, bestArc, out _, out _, out _, out var baseFwd)) return false;
-
             float dirSign = (baseFwd.X * -0.530f + baseFwd.Z * -0.848f) >= 0f ? 1f : -1f;
-            // R31-A2 (05 #9): shifted to +19.5m away from 05's right edge (+10.5m) while keeping 08's crossing & refuge island cleanly framed!
             float[] offsets = { 19.5f, 21.5f, 17.5f };
             for (var i = 0; i < offsets.Length; i++)
             {
@@ -453,8 +456,7 @@ namespace Zombera.GodotSpike
                 if (IsInsideIntersectingRoad(bestRoad, cx, cz)) continue;
                 if (dirSign < 0f) fwdVec = -fwdVec;
                 var rightVec = new Vector3(fwdVec.Z, 0f, -fwdVec.X).Normalized();
-                var upVec = fwdVec.Cross(rightVec).Normalized();
-                crossing = new BoulevardCrossing(cx, cz, deckY, hw, rightVec, upVec, fwdVec);
+                crossing = new BoulevardCrossing(cx, cz, deckY, hw, rightVec, fwdVec.Cross(rightVec).Normalized(), fwdVec);
                 return true;
             }
             return false;
@@ -478,8 +480,7 @@ namespace Zombera.GodotSpike
                     float t = Math.Clamp((targetArc - cum) / segLen, 0f, 1f);
                     x = a.x + sx * t; z = a.y + sz * t;
                     float g0 = _ground.Sample(a.x, a.y), g1 = _ground.Sample(b.x, b.y);
-                    float y0 = hasProf ? Mathf.Max(g0, road.profileY[s]) : g0;
-                    float y1 = hasProf ? Mathf.Max(g1, road.profileY[s + 1]) : g1;
+                    float y0 = hasProf ? Mathf.Max(g0, road.profileY[s]) : g0, y1 = hasProf ? Mathf.Max(g1, road.profileY[s + 1]) : g1;
                     float pY = hasProf ? Mathf.Lerp(road.profileY[s], road.profileY[s + 1], t) : _ground.Sample(x, z);
                     deckY = Mathf.Max(_ground.Sample(x, z), pY) + 0.215f;
                     fwd3D = new Vector3(sx, y1 - y0, sz).Normalized();
