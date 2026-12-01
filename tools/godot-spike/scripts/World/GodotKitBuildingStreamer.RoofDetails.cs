@@ -116,18 +116,17 @@ namespace Zombera.GodotSpike
             var isDeepCutout = isClinicCutout || isRecessedFamily
                                || e.Name.Equals("bank-2", StringComparison.OrdinalIgnoreCase)
                                || e.Name.Equals("post-office", StringComparison.OrdinalIgnoreCase);
-            var masonryTone = PickMasonryTone(i);
-            var metalTone = PickMetalTone(i);
-            var cladTone = PickRoofCladTone(i);
+            var slot = ((a.RoofVariant % BuildingKitMatcher.CommercialRoofVariants) + BuildingKitMatcher.CommercialRoofVariants)
+                       % BuildingKitMatcher.CommercialRoofVariants;
+            var masonryTone = PickMasonryTone(i, slot);
+            var metalTone = PickMetalTone(i, slot);
+            var cladTone = PickRoofCladTone(i, slot);
             var minDim = MathF.Min(effW, effD);
             var maxDim = MathF.Max(effW, effD);
 
-            var slot = ((a.RoofVariant % BuildingKitMatcher.CommercialRoofVariants) + BuildingKitMatcher.CommercialRoofVariants)
-                       % BuildingKitMatcher.CommercialRoofVariants;
-
             // Large deep L-cutout / recessed-corner kits (and any large 20x17m store in slot 3 like 03's CLINIC) get a compact
             // grounded skylight pavilion (>= 2.2 m clear inside ALL FOUR parapets, ZERO overhanging eaves!).
-            if (isClinicCutout || (isDeepCutout && minDim >= 14.8f) || (b.UseId != 0 && minDim >= 14.8f && maxDim <= 25.0f && slot == 3))
+            if (((isClinicCutout || isDeepCutout) && minDim >= 14.8f) || (b.UseId != 0 && minDim >= 14.8f && maxDim <= 25.0f && slot == 3))
             {
                 EmitClinicCutoutMonitor(origin, rot, effW, effD, sideSign, masonryTone, metalTone);
                 return;
@@ -136,7 +135,7 @@ namespace Zombera.GodotSpike
             // Compact Main Avenue shops (NW & SE sides, including b.UseId == 0, Min <= 14.5m & Max <= 24m) get bold 3D roofs!
             if (minDim <= 14.5f && maxDim <= 24.0f)
             {
-                var coverScale = isDeepCutout ? 0.72f : 0.92f;
+                var coverScale = isDeepCutout ? 0.86f : 0.94f;
                 EmitHighStreetAvenueRoof(slot, origin, rot, effW * coverScale, effD * coverScale, sideSign, masonryTone, metalTone, cladTone);
                 return;
             }
@@ -200,12 +199,16 @@ namespace Zombera.GodotSpike
                     AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(0f, 1.36f + capH * 0.5f, 0f), new Vector3(fw, capH, fd), cladTone);
                     break;
                 }
-                default: // Stepped front false-front parapet pediment + twin louvered mechanicals + tall comms mast
-                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.85f, fd * 0.42f), new Vector3(fw * 0.96f, 1.70f, 0.72f), masonryTone * 1.06f);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, 1.76f, fd * 0.42f), new Vector3(fw * 0.98f, 0.12f, 0.84f), silver);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(-sideSign * fw * 0.22f, 0.52f, -fd * 0.12f), new Vector3(1.85f, 1.04f, 1.55f), metalTone);
-                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * fw * 0.24f, 1.75f, -fd * 0.22f), new Vector3(0.16f, 3.50f, 0.16f), silver);
+                default: // Cross-ridge transverse pitched gable pavilion + masonry attic + silver ridge cap + comms mast
+                {
+                    var xh = Math.Clamp(MathF.Min(fw, fd) * 0.28f, 2.35f, 3.25f);
+                    var rot90 = rot * new Basis(Vector3.Up, MathF.PI * 0.5f);
+                    AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, 0.48f, 0f), new Vector3(fw * 0.90f, 0.96f, fd * 0.90f), masonryTone);
+                    AddLocalBox(_pitchedPrisms, origin, rot90, new Vector3(0f, 0.96f + xh * 0.5f, 0f), new Vector3(fd * 0.94f, xh, fw * 0.92f), cladTone);
+                    AddLocalBox(_hvacBoxes, origin, rot90, new Vector3(0f, 0.96f + xh + 0.04f, 0f), new Vector3(0.18f, 0.10f, fw * 0.94f), silver);
+                    AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * fw * 0.28f, 1.90f, -fd * 0.26f), new Vector3(0.16f, 3.40f, 0.16f), silver);
                     break;
+                }
             }
         }
 
@@ -275,11 +278,11 @@ namespace Zombera.GodotSpike
             Color masonryTone, Color metalTone, Color cladTone)
         {
             // Stepped upper setback tower capped with a pitched gable roof so even slot 1 has a crisp 3D roofline at 320 m.
-            var tw = MathF.Min(safeW * 0.84f, 10.6f);
-            var td = MathF.Min(safeD * 0.56f, 7.6f);
-            var tz = -safeD * 0.20f;
-            var tx = sideSign * safeW * 0.06f;
-            var capH = Math.Clamp(td * 0.26f, 1.35f, 2.15f);
+            var tw = MathF.Min(safeW * 0.88f, 11.2f);
+            var td = MathF.Min(safeD * 0.62f, 8.2f);
+            var tz = -safeD * 0.18f;
+            var tx = sideSign * safeW * 0.05f;
+            var capH = Math.Clamp(td * 0.28f, 1.65f, 2.35f);
             AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(tx, 1.25f, tz), new Vector3(tw, 2.50f, td), masonryTone);
             AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(tx, 2.50f + capH * 0.5f, tz), new Vector3(tw + 0.34f, capH, td + 0.34f), cladTone);
             AddLocalBox(_skylightBoxes, origin, rot, new Vector3(tx, 1.72f, tz + td * 0.50f), new Vector3(tw * 0.72f, 0.64f, 0.12f), new Color(0.24f, 0.32f, 0.40f));
@@ -463,11 +466,11 @@ namespace Zombera.GodotSpike
 
         private static readonly Color[] MasonryTones = { new(0.56f, 0.36f, 0.28f), new(0.60f, 0.53f, 0.44f), new(0.38f, 0.42f, 0.46f), new(0.45f, 0.48f, 0.42f) };
         private static readonly Color[] MetalTones = { new(0.54f, 0.57f, 0.61f), new(0.32f, 0.38f, 0.45f), new(0.44f, 0.46f, 0.48f) };
-        private static readonly Color[] RoofCladTones = { new(0.48f, 0.27f, 0.22f), new(0.32f, 0.40f, 0.48f), new(0.52f, 0.55f, 0.58f), new(0.28f, 0.39f, 0.32f) };
+        private static readonly Color[] RoofCladTones = { new(0.52f, 0.27f, 0.21f), new(0.30f, 0.39f, 0.48f), new(0.55f, 0.57f, 0.60f), new(0.26f, 0.38f, 0.31f), new(0.54f, 0.41f, 0.25f), new(0.24f, 0.27f, 0.31f) };
 
-        private static Color PickMasonryTone(int i) => MasonryTones[i % MasonryTones.Length];
-        private static Color PickMetalTone(int i) => MetalTones[i % MetalTones.Length];
-        private static Color PickRoofCladTone(int i) => RoofCladTones[i % RoofCladTones.Length];
+        private static Color PickMasonryTone(int i, int slot) => MasonryTones[(i + slot) % MasonryTones.Length];
+        private static Color PickMetalTone(int i, int slot) => MetalTones[(i + slot) % MetalTones.Length];
+        private static Color PickRoofCladTone(int i, int slot) => RoofCladTones[(slot + (i / 3)) % RoofCladTones.Length];
 
         private static void AddLocalBox(List<RoofBox> dst, Vector3 origin, Basis rot, Vector3 localPos, Vector3 size, Color srgb) =>
             dst.Add(new RoofBox(new Transform3D(rot * Basis.FromScale(size), origin + rot * localPos), srgb));

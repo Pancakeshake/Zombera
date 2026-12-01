@@ -67,8 +67,8 @@ namespace Zombera.GodotSpike
             RenderCornerShopEntranceWalkway(nb, nbU, plazaMat, runnerMat, jointMat, kerbMat);
         }
 
-        // Pave the front entrance landing & 3.4 m jointed walkway for the adjacent corner storefront so its
-        // projecting entrance canopy connects cleanly onto the public street sidewalk (zero grass gap).
+        // Pave one unified flush weathered-concrete forecourt plaza for the adjacent corner storefront so its
+        // entrance connects cleanly to the public street sidewalk with a straight unbroken kerb (zero stepped edge).
         private void RenderCornerShopEntranceWalkway(
             WorldSimBuildingMeta blueShop, float blueU, Material plazaMat, Material runnerMat, Material jointMat, Material kerbMat)
         {
@@ -82,56 +82,46 @@ namespace Zombera.GodotSpike
             float cHalfU = MathF.Abs(cHalfV - corner.Width * 0.5f) < 0.05f ? corner.Depth * 0.5f : corner.Width * 0.5f;
 
             float vFront = cV + cHalfV - 0.15f;
-            float vWalkOut = _carparkWalkInV + 0.65f;
+            float vWalkOut = _carparkWalkInV + 0.55f;
             if (vWalkOut - vFront < 0.8f) return;
 
-            float uMin = cU - cHalfU + 0.30f;
-            float uMax = cU + cHalfU - 0.30f;
-            float lift0 = ApronLiftM + 0.045f;
-            float lift1 = SidewalkOverpassLiftM - 0.015f;
-            // Extend 3.25 m inward under the wall/plinth & dark portico canopy so even 2.75 m inward setbacks never expose grass.
+            float uMin = cU - cHalfU + 0.35f;
+            float uMax = cU + cHalfU - 0.35f;
+            float lift0 = ApronLiftM + 0.03f;
+            float lift1 = SidewalkOverpassLiftM - 0.02f;
+            // Extend 3.25 m inward under the wall/plinth & canopy, then ramp full-width straight out to the street sidewalk.
             float vLandStart = vFront - 3.25f;
-            float vLandEnd = MathF.Min(vWalkOut - 0.30f, vFront + 2.55f);
+            float vRampStart = vFront - 0.60f;
+            AddConformedQuad("CornerShopLanding", uMin, uMax, vLandStart, vRampStart + 0.08f, 4, 3, lift0, plazaMat);
+            AddRampedWalkwayQuad("CornerShopForecourt", uMin, uMax, vRampStart, vWalkOut, lift0, lift1, plazaMat);
+            AddRampedWalkwayQuad("CornerShopKerbL", uMin - 0.24f, uMin, vRampStart, vWalkOut - 0.25f, lift0 + 0.012f, lift1 + 0.010f, kerbMat);
+            AddRampedWalkwayQuad("CornerShopKerbR", uMax, uMax + 0.24f, vRampStart, vWalkOut - 0.25f, lift0 + 0.012f, lift1 + 0.010f, kerbMat);
 
-            // Continuous weathered-concrete entrance landing spanning cleanly under both porch and projecting dark canopy.
-            AddConformedQuad("CornerShopLanding", uMin, uMax, vLandStart, vLandEnd, 4, 4, lift0, plazaMat);
-            AddConformedQuad("CornerShopLandKerb", uMin, uMax, vLandEnd, vLandEnd + 0.20f, 4, 1, lift0 + 0.012f, kerbMat);
-
-            // Wide 4.2 m paved pedestrian approach running seamlessly from under the dark canopy onto the public street sidewalk.
             float canopyU = blueU < 0f ? Mathf.Lerp(uMin, uMax, 0.27f) : Mathf.Lerp(uMin, uMax, 0.73f);
-            float wU0 = Math.Clamp(canopyU - 2.10f, uMin, uMax - 3.8f);
-            float wU1 = wU0 + 4.20f;
-            float wV0 = vLandEnd - 0.35f;
-            AddRampedWalkwayQuad("CornerShopWalkway", wU0, wU1, wV0, vWalkOut, lift0, lift1, plazaMat);
-            AddRampedWalkwayQuad("CornerShopWalkRunner", wU0 + 0.50f, wU1 - 0.50f, vLandStart + 1.2f, vWalkOut - 0.06f, lift0 + 0.008f, lift1 + 0.008f, runnerMat);
-            AddRampedWalkwayQuad("CornerShopWalkKerbL", wU0 - 0.22f, wU0, wV0 + 0.20f, vWalkOut - 0.25f, lift0 + 0.012f, lift1 + 0.010f, kerbMat);
-            AddRampedWalkwayQuad("CornerShopWalkKerbR", wU1, wU1 + 0.22f, wV0 + 0.20f, vWalkOut - 0.25f, lift0 + 0.012f, lift1 + 0.010f, kerbMat);
-
-            AddCornerWalkwayJoints(uMin, uMax, MathF.Max(vLandStart + 1.2f, vFront - 0.9f), vLandEnd, wU0, wU1, wV0, vWalkOut, lift0, lift1, jointMat);
+            float rU0 = Math.Clamp(canopyU - 1.45f, uMin + 0.60f, uMax - 3.50f);
+            float rU1 = rU0 + 2.90f;
+            AddRampedWalkwayQuad("CornerShopWalkRunner", rU0, rU1, vRampStart + 0.06f, vWalkOut - 0.08f, lift0 + 0.008f, lift1 + 0.008f, runnerMat);
+            AddCornerWalkwayJoints(uMin, uMax, rU0, rU1, vRampStart, vWalkOut, lift0, lift1, jointMat);
         }
 
         private void AddCornerWalkwayJoints(
-            float uMin, float uMax, float vFront, float vLandEnd,
-            float wU0, float wU1, float wV0, float vWalkOut, float lift0, float lift1, Material jointMat)
+            float uMin, float uMax, float rU0, float rU1, float vStart, float vEnd, float lift0, float lift1, Material jointMat)
         {
-            var joints = new List<Transform3D>(20);
+            var joints = new List<Transform3D>(28);
             float rotU = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y);
             float rotV = rotU + Mathf.Pi * 0.5f;
+            float spanV = MathF.Max(0.5f, vEnd - vStart);
             for (float u = uMin + 2.2f; u < uMax - 1.2f; u += 2.4f)
+                AppendSlopedJointLine(joints, u, vStart + 0.15f, vEnd - 0.20f, lift0, lift1, vStart, spanV, rotV);
+            AppendSlopedJointLine(joints, rU0, vStart + 0.10f, vEnd - 0.15f, lift0, lift1, vStart, spanV, rotV);
+            AppendSlopedJointLine(joints, rU1, vStart + 0.10f, vEnd - 0.15f, lift0, lift1, vStart, spanV, rotV);
+            for (float v = vStart + 2.0f; v < vEnd - 0.7f; v += 2.4f)
             {
-                var p = _carparkOrigin + _carparkAxisU * u + _carparkAxisV * ((vFront + vLandEnd) * 0.5f);
-                joints.Add(new Transform3D(
-                    new Basis(Vector3.Up, rotV) * Basis.FromScale(new Vector3(0.06f, 0.016f, vLandEnd - vFront)),
-                    new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift0 + 0.014f, p.Y)));
-            }
-            float spanV = MathF.Max(0.5f, vWalkOut - wV0);
-            for (float v = wV0 + 1.4f; v < vWalkOut - 0.6f; v += 1.8f)
-            {
-                float tv = Math.Clamp((v - wV0) / spanV, 0f, 1f);
+                float tv = Math.Clamp((v - vStart) / spanV, 0f, 1f);
                 float lift = Mathf.Lerp(lift0, lift1, tv * tv) + 0.014f;
-                var p = _carparkOrigin + _carparkAxisU * ((wU0 + wU1) * 0.5f) + _carparkAxisV * v;
+                var p = _carparkOrigin + _carparkAxisU * ((uMin + uMax) * 0.5f) + _carparkAxisV * v;
                 joints.Add(new Transform3D(
-                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.06f, 0.016f, wU1 - wU0 - 0.1f)),
+                    new Basis(Vector3.Up, rotU) * Basis.FromScale(new Vector3(0.06f, 0.016f, (uMax - uMin) - 0.2f)),
                     new Vector3(p.X, _ground.Sample(p.X, p.Y) + lift, p.Y)));
             }
             AddBoxMultiMesh("CornerShopWalkJoints", joints, jointMat, false);

@@ -252,19 +252,19 @@ namespace Zombera.GodotSpike
             else if (sz > sx * maxRatio) dMod = MathF.Max(0.72f, dMod * (sx * maxRatio / sz));
         }
 
-        // Break up uniform commercial avenue envelopes: narrow infill (0.74..0.82x) vs wide anchor (1.28x) + recessed depths.
+        // Break up uniform commercial avenue envelopes: narrow infill (0.72..0.82x) vs wide anchor (1.30x) + recessed depths.
         private static void ApplyCommercialMassingRhythm(
             in SceneBuildingRec b, int heightTier, float yawOff, ref float wMod, ref float dMod)
         {
             var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
             var h = BuildingKitMatcher.SpatialHash(b.Cx * 2.13 + 7.3, b.Cz * 1.77 - 15.1);
-            var tierWidthBias = heightTier == 2 ? 1.26f : heightTier == 0 ? 0.76f : 1.02f;
+            var tierWidthBias = heightTier == 2 ? 1.28f : heightTier == 0 ? 0.76f : 1.02f;
             var wJitter = tierWidthBias * (0.96f + ((h & 0xFFu) / 255f) * 0.08f);
             var minW = b.UseId == 0 ? 0.72f : 0.82f; // >= 0.82 keeps Shopfronts.cs signs (<= 0.82*wide) cleanly on wall
             if (b.W < 24f && b.D < 24f)
             {
-                if (qt) dMod = Math.Clamp(dMod * wJitter, minW, 1.28f);
-                else wMod = Math.Clamp(wMod * wJitter, minW, 1.28f);
+                if (qt) dMod = Math.Clamp(dMod * wJitter, minW, 1.30f);
+                else wMod = Math.Clamp(wMod * wJitter, minW, 1.30f);
             }
             if (heightTier == 0 && b.UseId == 0)
             {
@@ -300,8 +300,9 @@ namespace Zombera.GodotSpike
         {
             var h0 = BuildingKitMatcher.SpatialHash(b.Cx * 1.37 + 19.1, b.Cz * 1.53 - 23.7);
             var h1 = BuildingKitMatcher.SpatialHash(b.Cx * 2.11 - 41.3, b.Cz * 0.97 + 13.9);
-            wMod = 0.88f + ((h0 & 0xFFu) / 255f) * 0.24f;
-            dMod = 0.90f + (((h0 >> 8) & 0xFFu) / 255f) * 0.20f;
+            // Varied 0.72..0.94x house footprints free generous lawns & let L-/T-wings project cleanly inside each parcel.
+            wMod = 0.72f + ((h0 & 0xFFu) / 255f) * 0.22f;
+            dMod = 0.72f + (((h0 >> 8) & 0xFFu) / 255f) * 0.18f;
 
             var aspect = b.W / MathF.Max(0.5f, b.D);
             var rotSlot = (int)((h1 >> 4) & 3u);
@@ -312,9 +313,9 @@ namespace Zombera.GodotSpike
             var grpX = MathF.Floor(b.Cx / 26f);
             var grpZ = MathF.Floor(b.Cz / 26f);
             var gh = BuildingKitMatcher.SpatialHash(grpX * 31.7, grpZ * 47.3);
-            var groupBias = ((gh & 0xFFu) / 255f - 0.5f) * 1.4f;
-            var lotJitter = (((h1 >> 12) & 0xFFu) / 255f - 0.5f) * 1.0f;
-            var setback = Math.Clamp(groupBias + lotJitter, -1.2f, 1.2f);
+            var groupBias = ((gh & 0xFFu) / 255f - 0.5f) * 2.0f;
+            var lotJitter = (((h1 >> 12) & 0xFFu) / 255f - 0.5f) * 1.4f;
+            var setback = Math.Clamp(groupBias + lotJitter, -1.5f, 1.5f);
 
             var dirX = MathF.Sin(b.YawRad);
             var dirZ = MathF.Cos(b.YawRad);
@@ -322,7 +323,7 @@ namespace Zombera.GodotSpike
             {
                 var movingTowardRoad = ((r.X - b.Cx) * dirX + (r.Z - b.Cz) * dirZ) * setback > 0f;
                 var clearM = r.Dist - r.HalfWidth - MathF.Max(b.W, b.D) * 0.5f;
-                if (movingTowardRoad && clearM < 2.4f) setback = -setback;
+                if (movingTowardRoad && clearM < 2.6f) setback = -setback;
             }
             offX = dirX * setback;
             offZ = dirZ * setback;
