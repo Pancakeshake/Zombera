@@ -97,14 +97,14 @@ function Test-PngReady([System.IO.FileInfo]$Fi, [long]$NowMs, [hashtable]$ObsMap
     finally { if ($null -ne $fs) { $fs.Dispose() } }
 }
 
-# EXP-053: Preserve all completed streaming shot critiques (5+) and rescue only the 1..3 failed shots
-# with a calm 2w/1w delta-anchored retry at 120s timeout (never discard completed shots for a 400s serial fallback!).
+# EXP-053/055: Preserve all completed streaming shot critiques (5+) and rescue only the 1..3 failed shots
+# with a calm 2w/1w delta-anchored retry at 150s timeout + 1500ms stagger (never discard completed shots for a serial fallback!).
 function Invoke-CriticPartialRescue(
     [System.Collections.ArrayList]$FailedFiles,
     [System.Collections.ArrayList]$JobsList,
     [scriptblock]$StartWorkerSb,
     [int]$RescueWorkers = 2,
-    [int]$RescueTimeoutSec = 120
+    [int]$RescueTimeoutSec = 150
 ) {
     $stillFailed = New-Object System.Collections.ArrayList
     $rescued = 0
@@ -119,7 +119,7 @@ function Invoke-CriticPartialRescue(
             $rj = & $StartWorkerSb @($fi) 99
             [void]$JobsList.Add($rj)
             [void]$active.Add($rj)
-            if ($queue.Count -gt 0) { Start-Sleep -Milliseconds 750 }
+            if ($queue.Count -gt 0) { Start-Sleep -Milliseconds 1500 }
         }
         $nextActive = New-Object System.Collections.ArrayList
         foreach ($rj in $active) {

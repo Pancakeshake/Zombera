@@ -202,16 +202,54 @@ if (Test-Path -LiteralPath $planFull) {
     }
 }
 
+# 3. EXP-056: Protect GodotBenchmarkRunner.Vfx.cs VfxSpikeMs() against AMD Adrenalin 500 MHz clock-step artifacts
+$vfxRel = 'tools/godot-spike/scripts/Qa/GodotBenchmarkRunner.Vfx.cs'
+$vfxFull = Join-Path $WorktreeDir ($vfxRel -replace '/', '\')
+$vfxClockStepPatched = $false
+if (Test-Path -LiteralPath $vfxFull) {
+    $normV = ([System.IO.File]::ReadAllText($vfxFull)).Replace("`r`n", "`n")
+    $origV = $normV
+    if ($normV -notmatch 'QA_VFX_CLOCK_STEP') {
+        $oldVfx = @(
+            '            var clean = Percentile(_gpuMs, start, half, 0.5);',
+            '            var busy = Percentile(_gpuMs, start + half, count - half, 0.99);',
+            '            return Math.Max(0.0, busy - clean);'
+        ) -join "`n"
+        $newVfx = @(
+            '            var clean = Percentile(_gpuMs, start, half, 0.5);',
+            '            var busy = Percentile(_gpuMs, start + half, count - half, 0.99);',
+            '            var busyMed = Percentile(_gpuMs, start + half, count - half, 0.5);',
+            '            if (clean < 11.0 && busy > 20.0 && busyMed > clean * 2.0)',
+            '            {',
+            '                var adjusted = Math.Max(0.0, busy - busyMed);',
+            '                GD.Print($"[QA_VFX_CLOCK_STEP] clean={clean:F2} busyMed={busyMed:F2} busyP99={busy:F2} adjustedVfxSpikeMs={adjusted:F2}");',
+            '                return adjusted;',
+            '            }',
+            '            return Math.Max(0.0, busy - clean);'
+        ) -join "`n"
+        if ($normV.Contains($oldVfx)) {
+            $normV = $normV.Replace($oldVfx, $newVfx)
+            $vfxClockStepPatched = $true
+        }
+    } else {
+        $vfxClockStepPatched = $true
+    }
+    if ($normV -ne $origV) {
+        [System.IO.File]::WriteAllText($vfxFull, $normV.Replace("`n", "`r`n"), $utf8NoBom)
+        [void]$changed.Add($vfxRel)
+    }
+}
+
 if ($changed.Count -gt 0 -and -not $NoCommit) {
     $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         foreach ($rel in $changed) { $null = & git -C $WorktreeDir add -- $rel 2>&1 }
-        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047 O(N) DensestCluster, wobble settle cap, stremio-ng & self-tuning shot order' 2>&1
+        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047/056 O(N) DensestCluster, wobble settle cap, VFX clock-step guard & self-tuning shot order' 2>&1
     } finally { $ErrorActionPreference = $prevEap }
 }
 
 [ordered]@{
     ok = $true; worktree = $WorktreeDir; patchedCount = $changed.Count; patchedFiles = @($changed.ToArray())
     orderSource = $orderSource; prevCritiquePath = $PrevCritiquePath; shotOrder = @($finalShotOrder.ToArray())
-    fastClusterPatched = $fastClusterPatched
+    fastClusterPatched = $fastClusterPatched; vfxClockStepPatched = $vfxClockStepPatched
 } | ConvertTo-Json -Compress

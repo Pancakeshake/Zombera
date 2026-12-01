@@ -181,6 +181,7 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
     $playtestPath   = Join-Path $ScriptsDir 'Verify-GodotLivePlaytest.ps1'
     $kitCachePath   = Join-Path $ScriptsDir 'WorldCache\GodotKitAssignDiskCache.cs'
     $terrainFastPath = Join-Path $ScriptsDir 'Ensure-Gate3TerrainFast.ps1'
+    $cycleHelpersPath = Join-Path $ScriptsDir 'GodotCycleHelpers.ps1'
 
     $invScriptTxt   = if (Test-Path -LiteralPath $invScriptPath)   { [System.IO.File]::ReadAllText($invScriptPath) }   else { '' }
     $mergeScriptTxt = if (Test-Path -LiteralPath $mergeScriptPath) { [System.IO.File]::ReadAllText($mergeScriptPath) } else { '' }
@@ -191,6 +192,7 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
     $playtestTxt    = if (Test-Path -LiteralPath $playtestPath)    { [System.IO.File]::ReadAllText($playtestPath) }    else { '' }
     $kitCacheTxt    = if (Test-Path -LiteralPath $kitCachePath)    { [System.IO.File]::ReadAllText($kitCachePath) }    else { '' }
     $terrainFastTxt = if (Test-Path -LiteralPath $terrainFastPath) { [System.IO.File]::ReadAllText($terrainFastPath) } else { '' }
+    $cycleHelpersTxt = if (Test-Path -LiteralPath $cycleHelpersPath) { [System.IO.File]::ReadAllText($cycleHelpersPath) } else { '' }
 
     $laneADispatchGuard = [ordered]@{
         maxMinutes = $guardMaxMin; idleBashLimitMinutes = $guardIdleMin
@@ -229,8 +231,10 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         oneCommandFleetGate3Ready = (Test-Path -LiteralPath $fleetGate3Path -PathType Leaf) -and ([System.IO.File]::ReadAllText($fleetGate3Path) -match 'Merge-GodotMarathonFleet\.ps1')
         liveParityHealthVerified = ($playtestTxt -match '/parity/health') -and ($playtestTxt -match 'audioClipsTotal') -and ($playtestTxt -match 'parityHealth\s*=')
         diagnosticWarningFilterClean = ($invScriptTxt -match 'ignoredQaDiagWarnings') -and ($cycleScriptTxt -match 'qaWarnFiltered')
-        criticPartialPreservationReady = ($criticParTxt -match 'Invoke-CriticPartialRescue') -and ($criticParTxt -match 'WorkerTimeoutSeconds\s*=\s*90')
+        criticPartialPreservationReady = ($criticParTxt -match 'Invoke-CriticPartialRescue') -and ($criticParTxt -match 'WorkerTimeoutSeconds\s*=\s*(90|120)')
         kitCacheV2FullTransformReady = ($kitCacheTxt -match 'FormatVersion\s*=\s*2') -and ($kitCacheTxt -match '\bWidthMod\b') -and ($kitCacheTxt -match '\bDepthMod\b') -and ($kitCacheTxt -match '\bRoofVariant\b') -and ($kitCacheTxt -match 'HasValidScales') -and ($terrainFastTxt -match '\bWidthMod\b') -and ($terrainFastTxt -match 'unknownFields')
+        # EXP-055 critic_delta_anchor_fallback + EXP-056 vfx_clock_step_guard
+        criticDeltaAnchorAndVfxClockGuard = ($criticParTxt -match 'LaunchStaggerMs\s*=\s*1500') -and ($criticParTxt -match 'TimeoutSeconds\s*=\s*300') -and ($criticParTxt -match 'WorkerTimeoutSeconds\s*=\s*120') -and ($criticParTxt -match '-RescueTimeoutSec\s+150') -and ($mergeScriptTxt -match 'StreamWorkers\s*=\s*4') -and ($cycleHelpersTxt -match 'Ensure-SerialCriticDeltaAnchor') -and ($cycleHelpersTxt -match 'TimeoutSeconds\s*=\s*300') -and ($qaTuneTxt -match 'QA_VFX_CLOCK_STEP')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }
