@@ -6,7 +6,8 @@ param(
     [string]$Seed = "wb-par-seed-1",
     [string]$Resolution = "1920x1080",
     [int]$Port = 8794,
-    [switch]$StartInMenu
+    [switch]$StartInMenu,
+    [switch]$Detached
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,7 +26,11 @@ if ([string]::IsNullOrWhiteSpace($Worktree)) {
     $ProjectDir = Join-Path $Worktree 'tools\godot-spike'
 }
 
-$godot = Join-Path $env:LOCALAPPDATA 'Programs\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
+$godotBin = if ($Detached) { 'Godot_v4.7.2-stable_mono_win64.exe' } else { 'Godot_v4.7.2-stable_mono_win64_console.exe' }
+$godot = Join-Path $env:LOCALAPPDATA "Programs\Godot\Godot_v4.7.2-stable_mono_win64\$godotBin"
+if (-not (Test-Path -LiteralPath $godot)) {
+    $godot = Join-Path $env:LOCALAPPDATA 'Programs\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe'
+}
 if (-not (Test-Path -LiteralPath $godot)) { throw "Godot 4.7.2 Mono executable not found: $godot" }
 
 $inboxDir = 'A:\Zombera\artifacts\godot-factory\user-redpen-inbox'
@@ -53,6 +58,7 @@ Write-Host "--------------------------------------------------------------------
 Write-Host "  [WASD]        Pan / Move            [RMB]         Look / RTS Move" -ForegroundColor Cyan
 Write-Host "  [V]           Free-Cam / Follow     [B]           Base Build Mode" -ForegroundColor Cyan
 Write-Host "  [F9] / [F12]  OPEN RED-PEN QA UI    [Ctrl+S]      Save Marked Issue" -ForegroundColor Green
+Write-Host "  [X]           Demolish Nearest Bldg [J]           EBS Radio Feed" -ForegroundColor Cyan
 Write-Host "  [F10]         Controls Reference    [F11]         Live FPS/Perf Strip" -ForegroundColor Cyan
 Write-Host "  [Shift+F9]    Co-op Lobby           [Esc]         Cancel / Pause Menu" -ForegroundColor Cyan
 Write-Host "------------------------------------------------------------------------" -ForegroundColor DarkGray
@@ -60,6 +66,27 @@ Write-Host "  After marking issues, triage & dispatch to AI lanes via:" -Foregro
 Write-Host "  powershell -File tools\godot-spike\scripts\Triage-UserRedPenInbox.ps1" -ForegroundColor White
 Write-Host "========================================================================" -ForegroundColor Red
 Write-Host ""
+
+if ($Detached) {
+    $quotedArgs = ($args | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
+    $tn = "ZomberaGodotRedPenPlaytest_$Port"
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    & schtasks /Delete /TN $tn /F 2>$null | Out-Null
+    & schtasks /Create /TN $tn /TR "`"$godot`" $quotedArgs" /SC ONCE /ST 23:59 /IT /F 2>&1 | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        & schtasks /Run /TN $tn 2>&1 | Out-Null
+        Start-Sleep -Milliseconds 1200
+        & schtasks /Delete /TN $tn /F 2>$null | Out-Null
+        $ErrorActionPreference = $prevEap
+        Write-Host "[LAUNCHED_INTERACTIVE] Zombera Godot 4.7.2 Red-Pen Playtest started on desktop (bridge :$Port)." -ForegroundColor Green
+        exit 0
+    }
+    $ErrorActionPreference = $prevEap
+    Start-Process -FilePath $godot -ArgumentList $args -WorkingDirectory $ProjectDir
+    Write-Host "[LAUNCHED] Zombera Godot 4.7.2 Red-Pen Playtest started (bridge :$Port)." -ForegroundColor Green
+    exit 0
+}
 
 & $godot @args
 exit $LASTEXITCODE
