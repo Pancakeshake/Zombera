@@ -166,7 +166,10 @@ if (Test-Path -LiteralPath $signAtlasFile -PathType Leaf) {
 if (-not [string]::IsNullOrWhiteSpace($LogPath)) {
     if (Test-Path -LiteralPath $LogPath) {
         $logTxt = [System.IO.File]::ReadAllText($LogPath)
-        $warnCount = ([regex]::Matches($logTxt, '(?m)(^|\s)(WARNING:|ERROR:|SCRIPT ERROR:)')).Count
+        # EXP-052: Exclude our own harness diagnostic line ("[QA] WARNING: background GPU apps...") from Godot engine warnings
+        $filteredLogTxt = [regex]::Replace($logTxt, '(?m)^\[QA\]\s+WARNING:\s+background GPU apps[^\r\n]*\r?\n?', '')
+        $warnCount = ([regex]::Matches($filteredLogTxt, '(?m)(^|\s)(WARNING:|ERROR:|SCRIPT ERROR:)')).Count
+        $diagBgWarnCount = ([regex]::Matches($logTxt, '(?m)^\[QA\]\s+WARNING:\s+background GPU apps')).Count
         $shopOk = $true; $placedSigns = $null
         $mShop = [regex]::Match($logTxt, '\[SHOPFRONTS\][^\r\n]*(?:placedSigns|signs)\s*=\s*(\d+)')
         if ($mShop.Success) {
@@ -181,7 +184,7 @@ if (-not [string]::IsNullOrWhiteSpace($LogPath)) {
         }
         [void]$checks.Add([ordered]@{
             name = 'runtime_log'; ok = ($warnCount -eq 0 -and $shopOk); logPath = $LogPath
-            warnings = $warnCount; placedSigns = $placedSigns
+            warnings = $warnCount; ignoredQaDiagWarnings = $diagBgWarnCount; placedSigns = $placedSigns
         })
     } else {
         [void]$failures.Add("[RUNTIME_LOG] LogPath not found: $LogPath")

@@ -27,8 +27,9 @@ param(
     [int]$RefUploadJpegQuality = 80,
     [bool]$AttachPrevImage = $true,
     [int]$TimeoutSeconds = 180,
-    [int]$WorkerTimeoutSeconds = 75,
+    [int]$WorkerTimeoutSeconds = 55,
     [int]$MaxWorkerRetries = 1,
+    [int]$LaunchStaggerMs = 750,
     [switch]$DryRun
 )
 
@@ -299,7 +300,7 @@ try {
     if ($streamMode) {
         $seenNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
         $readyQueue = New-Object System.Collections.Queue
-        $doneGraceScans = 0
+        $doneGraceScans = 0; $lastLaunchMs = -1L
         while ($true) {
             $nowMs = [long]$totalSw.ElapsedMilliseconds
             if ($totalSw.Elapsed.TotalSeconds -ge $StreamWatchdogSeconds) { throw "Streaming Codex critic exceeded ${StreamWatchdogSeconds}s watchdog" }
@@ -335,10 +336,12 @@ try {
                 if (Test-PngReady $fi $nowMs $pngObs) { [void]$seenNames.Add($fi.Name); $readyQueue.Enqueue([pscustomobject]@{ Fi = $fi; Attempt = 1 }) }
             }
             while ($activeCount -lt $wCount -and $readyQueue.Count -gt 0) {
+                $launchNowMs = [long]$totalSw.ElapsedMilliseconds
+                if ($LaunchStaggerMs -gt 0 -and $lastLaunchMs -ge 0 -and ($launchNowMs - $lastLaunchMs) -lt $LaunchStaggerMs) { break }
                 $qItem = $readyQueue.Dequeue()
                 if ($qItem.Attempt -eq 1) { Prepare-UploadFiles @($qItem.Fi) }
                 $job = Start-CriticWorker @($qItem.Fi) $qItem.Attempt
-                [void]$jobs.Add($job); $activeCount++
+                [void]$jobs.Add($job); $activeCount++; $lastLaunchMs = [long]$totalSw.ElapsedMilliseconds
                 if ($qItem.Attempt -eq 1) { $streamedShots++ }
                 if ($firstWorkerStartMs -lt 0) { $firstWorkerStartMs = $job.StartedAtMs }
                 if ($captureDoneSeenAtMs -lt 0 -and $qItem.Attempt -eq 1) { $streamedBeforeDone++ }

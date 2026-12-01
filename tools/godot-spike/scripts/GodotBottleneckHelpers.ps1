@@ -180,6 +180,7 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
     $fleetGate3Path = Join-Path $ScriptsDir 'Run-GodotFleetAndGate3.ps1'
     $playtestPath   = Join-Path $ScriptsDir 'Verify-GodotLivePlaytest.ps1'
 
+    $invScriptTxt   = if (Test-Path -LiteralPath $invScriptPath)   { [System.IO.File]::ReadAllText($invScriptPath) }   else { '' }
     $mergeScriptTxt = if (Test-Path -LiteralPath $mergeScriptPath) { [System.IO.File]::ReadAllText($mergeScriptPath) } else { '' }
     $criticParTxt   = if (Test-Path -LiteralPath $criticParPath)   { [System.IO.File]::ReadAllText($criticParPath) }   else { '' }
     $cycleScriptTxt = if (Test-Path -LiteralPath $cycleScriptPath) { [System.IO.File]::ReadAllText($cycleScriptPath) } else { '' }
@@ -223,6 +224,7 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         godotCrashFailFastReady = ($cycleScriptTxt -match 'Wait-GodotQaWithCrashFailFast') -and ($mergeScriptTxt -match 'GATE3_PREFLIGHT_ABORT')
         oneCommandFleetGate3Ready = (Test-Path -LiteralPath $fleetGate3Path -PathType Leaf) -and ([System.IO.File]::ReadAllText($fleetGate3Path) -match 'Merge-GodotMarathonFleet\.ps1')
         liveParityHealthVerified = ($playtestTxt -match '/parity/health') -and ($playtestTxt -match 'audioClipsTotal') -and ($playtestTxt -match 'parityHealth\s*=')
+        diagnosticWarningFilterClean = ($invScriptTxt -match 'ignoredQaDiagWarnings') -and ($cycleScriptTxt -match 'qaWarnFiltered')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }
