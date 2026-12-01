@@ -35,7 +35,9 @@ namespace Zombera.GodotSpike
             }
 
             if (vehicleAnchors.Count >= 22 || roadHalfW < 3.7f || wallToRoadEdge < 1.1f || wide < 6.0f) return;
-            // Keep CAFE/DELI directly behind 05-combat-action's central duel clean of extra parked vehicles
+            // R32-C4 02 #3: CAFE (wordIdx 3) gets its own near-side curb-bay van — fills 02's empty near field.
+            if (wordIdx == 3) { StageCafeCurbBay(cx, cz, wallToRoadEdge, roadHalfW, wRight, wOut, townX, townZ, vehicleAnchors, buf); return; }
+            // Keep DELI directly behind 05-combat-action's central duel clean of extra parked vehicles
             if ((wordIdx == 3 || wordIdx == 6) && dTownSq < 34f * 34f) return;
             float bayOut = wallToRoadEdge + (roadHalfW >= 7.5f ? 1.72f : 1.32f);
             float bayX = cx + wOut.X * bayOut, bayZ = cz + wOut.Z * bayOut;

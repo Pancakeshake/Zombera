@@ -61,6 +61,30 @@ namespace Zombera.GodotSpike
             vehicleAnchors.Add(new Vector2(vanX, vanZ));
         }
 
+        // R32-C4 02 #3: a real delivery van seated squarely in CAFE's own near-side curb bay — ~3.2 m out from
+        // the curb face, parallel to the bay line, only ~2 m down-curb so it reads as "directly outside CAFE".
+        // Held strictly >= 7.5 m off the road centerline (pulled in or skipped on narrow roads) so 05's central
+        // melee duel and the through travel lane stay 100% clear. A tilted crate + 2 cones sit at the rear bumper.
+        private void StageCafeCurbBay(
+            float cx, float cz, float wallToRoadEdge, float roadHalfW, Vector3 wRight, Vector3 wOut,
+            float townX, float townZ, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
+        {
+            float maxOut = wallToRoadEdge + roadHalfW - 7.5f; // never within 7.5 m of the centerline (keeps 05 clear)
+            float bayOut = MathF.Min(wallToRoadEdge + 3.2f, maxOut);
+            if (bayOut < wallToRoadEdge + 1.2f) return; // road too narrow to seat the van clear of the duel lane
+            const float downCurb = 2.0f; // barely down-curb so the van sits squarely outside CAFE's frontage
+            float vanX = cx + wOut.X * bayOut + wRight.X * downCurb;
+            float vanZ = cz + wOut.Z * bayOut + wRight.Z * downCurb;
+            if (HasAnchorWithin(vehicleAnchors, vanX, vanZ, 10f) || InDriveway(vanX, vanZ)) return;
+            if (_fields != null && _fields.InsideBuilding(vanX, vanZ, 1.8f)) return;
+            float roadY = SampleNearestRoadDeckY(vanX, vanZ);
+            PlaceCurbDeliveryVan(vanX, roadY, vanZ, wRight);
+            EmitSlattedCrate(cx, roadY, cz, bayOut - 0.20f, downCurb - 2.6f, 0.62f, 0.54f, 0.58f, wRight, wOut, buf);
+            EmitTrafficCone(cx, roadY, cz, bayOut + 1.05f, downCurb - 3.3f, wRight, wOut, buf);
+            EmitTrafficCone(cx, roadY, cz, bayOut + 1.05f, downCurb - 1.9f, wRight, wOut, buf);
+            vehicleAnchors.Add(new Vector2(vanX, vanZ));
+        }
+
         private int ResolveCurbVanProto(float x, float z)
         {
             int start = (int)(Hash2(x, z) * 5f) % 5;
