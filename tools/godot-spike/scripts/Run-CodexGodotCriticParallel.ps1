@@ -201,7 +201,7 @@ function Start-CriticWorker([System.IO.FileInfo[]]$Batch, [int]$Attempt = 1) {
         }
     }
     $manifest = $manifestLines.ToArray() -join "`n"
-    $telJson = Build-WorkerTelemetry $telObj $shotFiles
+    $telJson = Build-WorkerTelemetry $telObj $shotFiles $roundDirPath
     $deltaBlock = Build-WorkerDeltaContext $shotFiles
     $deltaRule = if ($deltaBlock -ne '') { "`n6. DELTA ANCHOR: Compare each CURRENT shot directly against its prior round baseline/reference; keep score stable (within +/-2 pts) unless a listed defect visibly improved, was fixed, or visibly regressed, and mention prior defect status in your shot verdict." } else { '' }
     $maxDefs = [math]::Max(3, $Batch.Count * 2)

@@ -79,6 +79,68 @@ if (Test-Path -LiteralPath $runnerFull) {
             "            _phase = Phase.Done;`n            _host.FlushPendingPngSaves();`n            WriteTelemetry();"
         )
     }
+    $shotTelemetryPatched = $false
+    if ($norm -notmatch 'WriteShotTelemetrySidecar') {
+        $oldFinish = @(
+            '            var shot = _shots[_shotIndex];',
+            '            var file = shot.Name + ".png";',
+            '            var captured = _host.CaptureViewportPng(Path.Combine(_outDir, file));',
+            '            if (shot.CutawayBuilding >= 0)',
+            '                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(shot.CutawayBuilding, int.MaxValue);',
+            '            var start = _sampleCount - _measureFrames;',
+            '            _stats[_shotIndex] = Summarize(shot.Name, captured ? file : "", start, _measureFrames, snapshot)',
+            '                with { VfxSpikeMs = VfxSpikeMs(shot, start, _measureFrames) };'
+        ) -join "`n"
+        $newFinish = @(
+            '            var shot = _shots[_shotIndex];',
+            '            var file = shot.Name + ".png";',
+            '            var start = _sampleCount - _measureFrames;',
+            '            _stats[_shotIndex] = Summarize(shot.Name, file, start, _measureFrames, snapshot)',
+            '                with { VfxSpikeMs = VfxSpikeMs(shot, start, _measureFrames) };',
+            '            WriteShotTelemetrySidecar(in _stats[_shotIndex]);',
+            '            var captured = _host.CaptureViewportPng(Path.Combine(_outDir, file));',
+            '            if (!captured) _stats[_shotIndex] = _stats[_shotIndex] with { File = "" };',
+            '            if (shot.CutawayBuilding >= 0)',
+            '                _host.Subsystems.WorldBuilder.SetBuildingRoofCutaway(shot.CutawayBuilding, int.MaxValue);'
+        ) -join "`n"
+        $sidecarMethod = @'
+        // EXP-057: Atomic per-shot telemetry sidecar written BEFORE CaptureViewportPng so streamed Codex
+        // workers receive live avgFps, onePctLowFps, gpuP99Ms, vfxSpikeMs, drawCalls & zombies immediately.
+        private void WriteShotTelemetrySidecar(in ShotStats st)
+        {
+            try
+            {
+                var size = _host.GetViewport().GetVisibleRect().Size;
+                var sidecar = new
+                {
+                    schema = "zombera-godot-shot-telemetry/1",
+                    name = st.Name, file = st.File, frames = st.Frames,
+                    resolution = $"{(int)size.X}x{(int)size.Y}",
+                    adapter = RenderingServer.GetVideoAdapterName(),
+                    driver = RenderingServer.GetCurrentRenderingDriverName(),
+                    avgFps = st.AvgFps, avgFrameMs = st.AvgFrameMs, p99FrameMs = st.P99FrameMs,
+                    onePctLowFps = st.OnePctLowFps, maxFrameMs = st.MaxFrameMs, p95SimStepMs = st.P95SimStepMs,
+                    gpuP99Ms = st.GpuP99Ms, vfxSpikeMs = st.VfxSpikeMs,
+                    drawCalls = st.DrawCalls, vramMb = st.VramMb, buildings = st.Buildings, zombies = st.Zombies,
+                };
+                var opts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+                var dst = Path.Combine(_outDir, st.Name + ".telemetry.json");
+                var tmp = dst + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(sidecar, opts));
+                File.Move(tmp, dst, true);
+            }
+            catch (Exception ex) { GD.PrintErr($"[QA_SHOT_TELEM_WARN] {st.Name}: {ex.Message}"); }
+        }
+
+        private void WriteTelemetry()
+'@.Replace("`r`n", "`n").TrimEnd("`n")
+        if ($norm.Contains($oldFinish) -and $norm.Contains('        private void WriteTelemetry()')) {
+            $norm = $norm.Replace($oldFinish, $newFinish).Replace('        private void WriteTelemetry()', $sidecarMethod)
+            $shotTelemetryPatched = $true
+        }
+    } else {
+        $shotTelemetryPatched = $true
+    }
 
     if ($norm -ne $orig) {
         [System.IO.File]::WriteAllText($runnerFull, $norm.Replace("`n", "`r`n"), $utf8NoBom)
@@ -252,4 +314,5 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     ok = $true; worktree = $WorktreeDir; patchedCount = $changed.Count; patchedFiles = @($changed.ToArray())
     orderSource = $orderSource; prevCritiquePath = $PrevCritiquePath; shotOrder = @($finalShotOrder.ToArray())
     fastClusterPatched = $fastClusterPatched; vfxClockStepPatched = $vfxClockStepPatched
+    shotTelemetryPatched = $shotTelemetryPatched
 } | ConvertTo-Json -Compress

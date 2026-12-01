@@ -162,6 +162,21 @@ if (Test-Path -LiteralPath $signAtlasFile -PathType Leaf) {
     [void]$checks.Add([ordered]@{ name = 'sign_atlas_bounds'; ok = $true; present = $false; note = 'GodotStreetscapeDresser.SignAtlas.cs not on this branch' })
 }
 
+# 3c. Static Per-Shot Stream Telemetry Wiring Check (EXP-057)
+$qaTuneInv = Join-Path $scriptsDir 'Ensure-Gate3QaTuning.ps1'
+$critHelpInv = Join-Path $scriptsDir 'GodotCriticHelpers.ps1'
+$critParInv = Join-Path $scriptsDir 'Run-CodexGodotCriticParallel.ps1'
+if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralPath $critHelpInv -PathType Leaf) -and (Test-Path -LiteralPath $critParInv -PathType Leaf)) {
+    $qtT = [System.IO.File]::ReadAllText($qaTuneInv)
+    $chT = [System.IO.File]::ReadAllText($critHelpInv)
+    $cpT = [System.IO.File]::ReadAllText($critParInv)
+    $pstOk = ($qtT -match 'WriteShotTelemetrySidecar') -and ($qtT -match '\.telemetry\.json') -and ($chT -match 'Load-ShotTelemetrySidecar') -and ($cpT -match 'Build-WorkerTelemetry\s+\$telObj\s+\$shotFiles\s+\$roundDirPath')
+    if (-not $pstOk) { [void]$failures.Add('[PER_SHOT_TELEMETRY] Missing EXP-057 per-shot .telemetry.json writer/consumer wiring') }
+    [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $pstOk; present = $true })
+} else {
+    [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+}
+
 # 4. Optional Runtime Log Check (-LogPath)
 if (-not [string]::IsNullOrWhiteSpace($LogPath)) {
     if (Test-Path -LiteralPath $LogPath) {
