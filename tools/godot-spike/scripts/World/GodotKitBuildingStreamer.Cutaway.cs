@@ -2,6 +2,7 @@
 // interior mesh clipped above a floor) and the unit shell box used for distant buildings.
 
 using System;
+using System.Collections.Generic;
 using Godot;
 using ZomberaOrchHub.WorldSim;
 
@@ -11,6 +12,8 @@ namespace Zombera.GodotSpike
     {
         private const float FloorHeightM = 3.1f;
         private const float CutawayWaistHeightM = 1.28f; // cleanly above desks/counters (~1.1 m), opens all right-hand tiled rooms
+        private const float GroundFloorMaxModelY = 2.60f; // strips 3.00..3.50 m street-side canopies & upper slabs cleanly
+        private readonly Dictionary<int, ArrayMesh> _cutMeshes = new();
 
         // sceneBuildingIndex indexes LoadedWorldSimScene.Buildings; int.MaxValue or a negative index restores.
         public void SetRoofCutaway(LoadedWorldSimScene scene, int sceneBuildingIndex, int maxVisibleFloor)
@@ -33,17 +36,59 @@ namespace Zombera.GodotSpike
 
         private void ShowCut(int i, int maxVisibleFloor)
         {
-            var mesh = _lib.Full(_assign[i].Kit);
-            if (mesh == null) return;
+            var kitIdx = _assign[i].Kit;
+            var fullMesh = _lib.Full(kitIdx);
+            if (fullMesh == null) return;
             var floors = Math.Max(1, _recs[i].Floors);
-            var storey = MathF.Max(2.6f, MathF.Min(FloorHeightM * KitTransform(i).Basis.Scale.Y, _recs[i].H / floors));
-            _cutNode = new MeshInstance3D { Name = "Cutaway", Mesh = mesh, MaterialOverride = _mat, Transform = KitTransform(i) };
+            var visibleFloor = Math.Clamp(maxVisibleFloor, 0, floors - 1);
+            var xform = KitTransform(i);
+            var sy = MathF.Max(0.20f, xform.Basis.Scale.Y);
+            var storey = MathF.Max(2.6f, MathF.Min(FloorHeightM * sy, _recs[i].H / floors));
+            var cutMesh = visibleFloor == 0 ? GetGroundFloorCutawayMesh(kitIdx, fullMesh) : fullMesh;
+
+            _cutNode = new MeshInstance3D { Name = "Cutaway", Mesh = cutMesh, MaterialOverride = _mat, Transform = xform };
             _root.AddChild(_cutNode);
             var tint = BuildingKitMatcher.ResolveWallTint(_assign[i].Tint);
             _cutNode.SetInstanceShaderParameter("tint_override", new Vector3(tint.R, tint.G, tint.B));
-            var visibleFloor = Math.Clamp(maxVisibleFloor, 0, floors - 1);
-            var clip = _assign[i].FloorY + visibleFloor * storey + CutawayWaistHeightM;
+            // Clamp clip_y strictly below any low 2.50..3.00 m street-side awning overhang even on small-sy kits.
+            var cutH = MathF.Max(0.76f, MathF.Min(CutawayWaistHeightM, sy * 2.40f));
+            var clip = _assign[i].FloorY + visibleFloor * storey + cutH;
             _cutNode.SetInstanceShaderParameter("clip_y", clip);
+        }
+
+        // Strip all triangles starting >= 2.60 m model space (3.00..3.50 m street-side canopy roofs & upper floor slabs)
+        // while keeping 100% of ground-floor slabs, walls, windows & doors intact for InteriorDresser & clip_y.
+        private Mesh GetGroundFloorCutawayMesh(int kitIdx, Mesh src)
+        {
+            if (_cutMeshes.TryGetValue(kitIdx, out var cached)) return cached;
+            if (src.GetSurfaceCount() <= 0) return src;
+            var arrays = src.SurfaceGetArrays(0);
+            if (arrays == null || arrays.Count <= (int)Mesh.ArrayType.Index) return src;
+            var verts = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var idx = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+            if (verts == null || idx == null || idx.Length < 3) return src;
+
+            var kept = new List<int>(idx.Length);
+            for (var t = 0; t + 2 < idx.Length; t += 3)
+            {
+                int a = idx[t], b = idx[t + 1], c = idx[t + 2];
+                float minY = MathF.Min(verts[a].Y, MathF.Min(verts[b].Y, verts[c].Y));
+                if (minY >= GroundFloorMaxModelY) continue;
+                kept.Add(a); kept.Add(b); kept.Add(c);
+            }
+            if (kept.Count == 0 || kept.Count == idx.Length) return src;
+
+            var filtered = new Godot.Collections.Array();
+            filtered.Resize((int)Mesh.ArrayType.Max);
+            filtered[(int)Mesh.ArrayType.Vertex] = verts;
+            filtered[(int)Mesh.ArrayType.Normal] = arrays[(int)Mesh.ArrayType.Normal];
+            filtered[(int)Mesh.ArrayType.Color] = arrays[(int)Mesh.ArrayType.Color];
+            filtered[(int)Mesh.ArrayType.TexUV] = arrays[(int)Mesh.ArrayType.TexUV];
+            filtered[(int)Mesh.ArrayType.Index] = kept.ToArray();
+            var dst = new ArrayMesh();
+            dst.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, filtered);
+            _cutMeshes[kitIdx] = dst;
+            return dst;
         }
 
         private int FindRecord(float x, float z)

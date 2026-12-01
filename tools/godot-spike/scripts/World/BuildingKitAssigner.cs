@@ -29,6 +29,24 @@ namespace Zombera.GodotSpike
         private const float ForecourtPullbackM = 3.80f;
         // Bold 1-storey infill (0.58x), 2-storey retail (1.14x), and 3-storey corner anchor (1.85x) skyline stepping.
         private static readonly float[] CommercialTierScales = { 0.58f, 1.14f, 1.85f };
+        private static LoadedWorldSimScene _cutCacheScene;
+        private static Vector2 _cutCachePos;
+        private static bool _cutCacheHas;
+
+        private static bool IsCutawayBuilding(LoadedWorldSimScene scene, float cx, float cz)
+        {
+            if (scene?.Buildings == null) return false;
+            if (!ReferenceEquals(_cutCacheScene, scene))
+            {
+                _cutCacheScene = scene;
+                int ci = GodotQaShotPlan.FindCutaway(scene.Buildings, Vector2.Zero);
+                _cutCacheHas = ci >= 0;
+                _cutCachePos = _cutCacheHas ? new Vector2(scene.Buildings[ci].X, scene.Buildings[ci].Z) : Vector2.Zero;
+            }
+            if (!_cutCacheHas) return false;
+            float dx = cx - _cutCachePos.X, dz = cz - _cutCachePos.Y;
+            return dx * dx + dz * dz < 16f;
+        }
 
         public static KitAssignment[] Assign(SceneBuildingRec[] buildings, IReadOnlyList<KitEntry> kits,
             LoadedWorldSimScene scene)
@@ -126,6 +144,7 @@ namespace Zombera.GodotSpike
             courtDepthM = 0f;
             facesWidthAxis = false;
             if (district == 0 || useId != 1 || h >= BuildingKitMatcher.TowerMinH || scene == null) return false;
+            if (IsCutawayBuilding(scene, cx, cz)) return false;
             float maxDim = MathF.Max(w, d), minDim = MathF.Min(w, d);
             if (maxDim < 15.5f || minDim > 13.5f) return false;
             var hash = BuildingKitMatcher.SpatialHash(cx * 1.93 + 31.7, cz * 2.17 - 19.3);
@@ -227,16 +246,17 @@ namespace Zombera.GodotSpike
             };
         }
 
-        // Pick 1-, 2-, or 3-storey commercial height tier while forbidding consecutive 13.6 m avenue neighbors from matching height.
+        // Pick 1-, 2-, or 3-storey commercial height tier: guarantees alternating LOW 1-storey vs tall 2/3-storey rhythm along NW/SE strips.
         private static int PickCommercialHeightTier(float cx, float cz, int index, int[] nearbyTierCounts, int nearestTier)
         {
-            var start = (int)((BuildingKitMatcher.SpatialHash(cx * 1.47 - 19.3, cz * 1.83 + 27.1) + (uint)index) % 3u);
+            var stride = (int)MathF.Floor(cz / 13.5f) + (int)MathF.Floor(cx / 35f);
+            var start = ((stride % 3) + 3) % 3;
             var bestTier = start;
-            var bestPenalty = nearbyTierCounts[start] + (start == nearestTier ? 10 : 0);
+            var bestPenalty = nearbyTierCounts[start] + (start == nearestTier ? 12 : 0) + (nearestTier >= 1 && start >= 1 ? 5 : 0);
             for (var step = 1; step < 3; step++)
             {
                 var cand = (start + step) % 3;
-                var penalty = nearbyTierCounts[cand] + (cand == nearestTier ? 10 : 0);
+                var penalty = nearbyTierCounts[cand] + (cand == nearestTier ? 12 : 0) + (nearestTier >= 1 && cand >= 1 ? 5 : 0);
                 if (penalty >= bestPenalty) continue;
                 bestPenalty = penalty; bestTier = cand;
             }
@@ -287,15 +307,15 @@ namespace Zombera.GodotSpike
             else if (sz > sx * maxRatio) dMod = MathF.Max(0.72f, dMod * (sx * maxRatio / sz));
         }
 
-        // Break up uniform commercial avenue envelopes: narrow infill (0.72..0.82x) vs wide anchor (1.34x) + recessed depths.
+        // Break up uniform commercial avenue envelopes: LOW 1-storey wide retail pavilions (1.32..1.38x) vs SLIM tall towers (0.84..0.92x).
         private static void ApplyCommercialMassingRhythm(
             in SceneBuildingRec b, int heightTier, float yawOff, ref float wMod, ref float dMod)
         {
             var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
             var h = BuildingKitMatcher.SpatialHash(b.Cx * 2.13 + 7.3, b.Cz * 1.77 - 15.1);
-            var wJitter = (heightTier == 2 ? 1.32f : heightTier == 0 ? 0.78f : 1.02f) * (0.96f + ((h & 0xFFu) / 255f) * 0.08f);
+            var wJitter = (heightTier == 0 ? 1.35f : heightTier == 2 ? 0.87f : 1.06f) * (0.96f + ((h & 0xFFu) / 255f) * 0.08f);
             var minW = b.UseId == 0 ? 0.72f : 0.82f; // >= 0.82 keeps Shopfronts.cs signs (<= 0.82*wide) cleanly on wall
-            if (b.W < 24f && b.D < 24f) { if (qt) dMod = Math.Clamp(dMod * wJitter, minW, 1.34f); else wMod = Math.Clamp(wMod * wJitter, minW, 1.34f); }
+            if (b.W < 24f && b.D < 24f) { if (qt) dMod = Math.Clamp(dMod * wJitter, minW, 1.38f); else wMod = Math.Clamp(wMod * wJitter, minW, 1.38f); }
             if (heightTier == 0 && b.UseId == 0) { if (qt) wMod = MathF.Max(0.70f, wMod * 0.76f); else dMod = MathF.Max(0.70f, dMod * 0.76f); }
         }
 
