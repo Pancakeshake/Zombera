@@ -152,7 +152,7 @@ namespace Zombera.GodotSpike
             PlaceSpillAtBuilding(_spill[0], buildings[picked0], focus);
             if (_spill.Length > 1)
             {
-                if (picked1 >= 0) PlaceSpillAtBuilding(_spill[1], buildings[picked1], focus);
+                if (picked1 >= 0) PlaceSpillAtBuilding(_spill[1], buildings[picked1], focus, 6.8f);
                 else _spill[1].Visible = false;
             }
         }
@@ -179,14 +179,20 @@ namespace Zombera.GodotSpike
             return fallback;
         }
 
-        private void PlaceSpillAtBuilding(OmniLight3D light, WorldSimBuildingMeta b, Vector2 focus)
+        private void PlaceSpillAtBuilding(OmniLight3D light, WorldSimBuildingMeta b, Vector2 focus, float yOff = 3.6f)
         {
             var gy = _ground?.Sample(b.X, b.Z) ?? 0f;
             var toStreet = focus - new Vector2(b.X, b.Z);
             if (toStreet.LengthSquared() > 0.01f)
                 toStreet = toStreet.Normalized() * (Mathf.Max(b.Width, b.Depth) * 0.5f + 3.6f);
+            if (yOff > 3.6f)
+            {
+                // Elevated warm-amber awning spill: lifts the right-hand boulevard facade so upper storefront bays separate.
+                light.OmniRange = 54f; light.OmniAttenuation = 1.35f;
+                light.LightEnergy = 2.6f; light.LightColor = new Color(0.95f, 0.78f, 0.54f);
+            }
             // Pool sits low near the road so the pavement under the horde catches the warm amber spill the zombies reflect.
-            light.Position = new Vector3(b.X + toStreet.X, gy + 3.6f, b.Z + toStreet.Y);
+            light.Position = new Vector3(b.X + toStreet.X, gy + yOff, b.Z + toStreet.Y);
             light.Visible = true;
         }
 
