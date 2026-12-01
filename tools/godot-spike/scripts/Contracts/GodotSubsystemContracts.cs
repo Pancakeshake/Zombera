@@ -144,6 +144,7 @@ namespace Zombera.GodotSpike
         void ApplyAtmosphere(float simHours, WeatherPreset weather, Vector3? focusPos = null);
         void ApplyGraphicsPreset(bool highQuality);
         void SetBuildingRoofCutaway(int buildingIndex, int maxVisibleFloor);
+        void SetBuildingProxyExcluded(int buildingIndex, bool excluded) { }
         void TriggerVfxEvent(string kind, Vector3 worldPos, float scale = 1f);
     }
 

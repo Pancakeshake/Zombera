@@ -34,6 +34,7 @@ namespace Zombera.GodotSpike
         private readonly Dictionary<string, InteriorRectXZ[]> _roomRectBuffer = new(StringComparer.OrdinalIgnoreCase);
         private readonly Vector2[] _placedPropLocalXZ = new Vector2[MaxRenderedProps];
 
+        private ZomberaMain _host;
         private LoadedWorldSimScene _scene;
         private ZomberaAssetPaths _paths;
         private IGodotWorldBuilder _world;
@@ -53,6 +54,7 @@ namespace Zombera.GodotSpike
 
         public void Initialize(Node3D parent, LoadedWorldSimScene scene, ZomberaAssetPaths paths, IGodotWorldBuilder world)
         {
+            _host = parent as ZomberaMain;
             _scene = scene; _paths = paths; _world = world;
             _layouts = IndoorLayoutLibrary.Shared;
             _loader = GodotInteriorBindingsLoader.LoadFromFile(paths?.InteriorBindingsPath);
@@ -68,11 +70,19 @@ namespace Zombera.GodotSpike
             _forcedMaxFloor = Math.Max(0, maxVisibleFloor);
         }
 
+        public void ReleaseCutawayForDestruction(int buildingIdx)
+        {
+            if (ActiveCutawayBuildingIndex != buildingIdx) return;
+            if (_interiorsRoot != null) _interiorsRoot.Visible = false;
+            ClearCutawayIfActive();
+        }
+
         public void Update(Vector2 focusXZ, float cameraDist, GameSimFrame frame, float dt)
         {
             if (_scene?.Buildings == null || _scene.Buildings.Count == 0 || _world == null) return;
             var closestIdx = FindBuildingContainingFocus(focusXZ);
-            var wantCutaway = (_forceCutaway || cameraDist < CutawayTriggerDistanceM) && closestIdx >= 0;
+            var damaged = closestIdx >= 0 && _host?.DestructibleBuildings?.IsBuildingDamaged(closestIdx) == true;
+            var wantCutaway = !damaged && (_forceCutaway || cameraDist < CutawayTriggerDistanceM) && closestIdx >= 0;
             if (!wantCutaway)
             {
                 if (_interiorsRoot != null) _interiorsRoot.Visible = false;

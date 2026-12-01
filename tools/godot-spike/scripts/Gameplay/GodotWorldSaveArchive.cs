@@ -207,6 +207,7 @@ namespace Zombera.GodotSpike
                 HeatCells = _host.OutbreakHeatmap?.ExportHeatGrid() ?? Array.Empty<float>()
             };
 
+            var damagedBuildings = _host.DestructibleBuildings?.CaptureSaveStates() ?? new List<BuildingDestructionState>();
             var perf = _host.GetPerfSnapshot();
             var summary = new WorldSaveSummaryDto
             {
@@ -220,7 +221,8 @@ namespace Zombera.GodotSpike
                 Floodlights = _host.Fortifications?.FloodlightCount ?? 0,
                 Barricades = _host.Fortifications?.BarricadeCount ?? 0,
                 OutbreakPeakHeat = outbreakState.PeakHeat,
-                OutbreakActiveCells = outbreakState.ActiveCells
+                OutbreakActiveCells = outbreakState.ActiveCells,
+                DamagedBuildings = damagedBuildings.Count
             };
 
             return new GodotWorldSaveDocument
@@ -231,7 +233,7 @@ namespace Zombera.GodotSpike
                 Day = Math.Max(1, perf.DayNumber), Clock = string.IsNullOrWhiteSpace(perf.ClockText) ? "10:30" : perf.ClockText,
                 Weather = perf.Weather.ToString().ToLowerInvariant(), SimHours = perf.SimHours,
                 Summary = summary, Playtest = survival, TerrainJson = terrainJson,
-                Fortifications = fortState, Outbreak = outbreakState
+                Fortifications = fortState, Outbreak = outbreakState, DamagedBuildings = damagedBuildings
             };
         }
 
@@ -250,6 +252,8 @@ namespace Zombera.GodotSpike
                 _host.Fortifications?.RestoreState(doc.Fortifications);
             if (doc.Outbreak?.HeatCells != null && doc.Outbreak.HeatCells.Length > 0)
                 _host.OutbreakHeatmap?.ImportHeatGrid(doc.Outbreak.HeatCells, doc.Outbreak.SurgeCount, doc.Outbreak.LastSurgeLabel);
+            if (doc.DamagedBuildings != null)
+                _host.DestructibleBuildings?.RestoreSaveStates(doc.DamagedBuildings);
 
             var weather = doc.Weather?.ToLowerInvariant() switch
             {
