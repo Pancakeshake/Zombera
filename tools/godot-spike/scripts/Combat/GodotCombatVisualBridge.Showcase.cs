@@ -258,12 +258,12 @@ namespace Zombera.GodotSpike
                 poleW.Y = SampleWalkableY(poleW.X, poleW.Z, poleW.Y); zBW.Y = SampleWalkableY(zBW.X, zBW.Z, zBW.Y);
                 var pDir = new Vector3(zBW.X - poleW.X, 0f, zBW.Z - poleW.Z).Normalized();
                 var pulse = Mathf.Clamp(1f - Mathf.Abs(phase01 - 0.55f) * 3.0f, 0f, 1f);
-                // Anchor polearm physically through SecondRankPolearm's braced grip straight into StandingZombieB's upper sternum
-                // (polearm.glb measured bounds: butt Y=-0.40 m, grip origin Y=0.00 m, spearhead tip Y=+1.51 m).
+                // Anchor sculpted oak+steel polearm physically through SecondRankPolearm's braced grip straight INTO StandingZombieB's upper sternum
+                // (local bounds: butt Y=-0.44 m, grip Y=0, brass collar Y=+1.16 m, steel leaf spearhead Y=+1.18..+1.62 m -> penetrates cleanly through chestEntry!).
                 var handW = ResolvePolearmHandWorldPos(_showcasePoleSkeleton, poleW + new Vector3(0f, 1.09f, 0f) + pDir * 0.22f);
                 var chestEntry = new Vector3(zBW.X + pDir.X * (0.14f + 0.03f * pulse), zBW.Y + 1.23f, zBW.Z + pDir.Z * (0.14f + 0.03f * pulse));
                 var spearAxis = (chestEntry - handW).Normalized();
-                var poleOrigin = chestEntry - spearAxis * 1.47f;
+                var poleOrigin = chestEntry - spearAxis * 1.44f;
                 OrientNodeAlongSegment(_showcasePolearmWeapon, poleOrigin, chestEntry);
                 if (_showcaseStruckZombieB != null)
                     _showcaseStruckZombieB.Rotation = new Vector3(-(0.22f + 0.12f * pulse), _showcaseZombieBYaw, 0.06f + 0.08f * pulse);

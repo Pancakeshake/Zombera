@@ -13,8 +13,8 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotInteriorDresser
     {
+        private const float CutawayDoorHeightM = 1.22f;
         private static readonly Color DoorCasingCream = new(0.86f, 0.83f, 0.76f);
-        private static readonly Color DoorCasingShadow = new(0.72f, 0.69f, 0.63f);
         private static readonly Color DoorLeafOak = new(0.46f, 0.30f, 0.18f);
         private static readonly Color DoorPanelRecess = new(0.27f, 0.16f, 0.10f);
         private static readonly Color DoorBrassLever = new(0.92f, 0.77f, 0.34f);
@@ -65,10 +65,10 @@ namespace Zombera.GodotSpike
         {
             var xf = cut.GlobalTransform;
             var isId = xf == Transform3D.Identity;
-            var minIntX = _hasKitBounds ? _kitMinX + 0.36f : -(w * 0.5f - 0.36f);
-            var maxIntX = _hasKitBounds ? _kitMaxX - 0.36f : (w * 0.5f - 0.36f);
-            var minIntZ = _hasKitBounds ? _kitMinZ + 0.36f : -(d * 0.5f - 0.36f);
-            var maxIntZ = _hasKitBounds ? _kitMaxZ - 0.36f : (d * 0.5f - 0.36f);
+            var minIntX = _hasKitBounds ? _kitMinX + 0.44f : -(w * 0.5f - 0.44f);
+            var maxIntX = _hasKitBounds ? _kitMaxX - 0.44f : (w * 0.5f - 0.44f);
+            var minIntZ = _hasKitBounds ? _kitMinZ + 0.44f : -(d * 0.5f - 0.44f);
+            var maxIntZ = _hasKitBounds ? _kitMaxZ - 0.44f : (d * 0.5f - 0.44f);
             var yLo = floorY - 0.30f;
             var yHi = floorY + 2.55f;
 
@@ -194,57 +194,54 @@ namespace Zombera.GodotSpike
             ref int pCount, Basis bRot, Vector3 origin, in DetectedDoor door, float floorY, bool swingAjar, float swingSide)
         {
             var doorW = Math.Clamp(door.Width, 0.78f, 1.80f);
-            var doorH = Math.Clamp(door.MaxY - MathF.Max(floorY, door.MinY), 1.88f, 2.24f);
+            // Strictly clamp every cutaway door & side jamb to <= 1.22 m (below the 1.28 m wall cut plane; zero header/lintel!).
+            var doorH = Math.Clamp(door.MaxY - MathF.Max(floorY, door.MinY), 1.05f, CutawayDoorHeightM);
             var wallT = MathF.Max(0.14f, door.Thickness);
             var frameDepth = wallT + 0.095f;
             var doorYaw = door.AlongX ? 0f : Mathf.Pi * 0.5f;
             var doorBasis = bRot * Basis.FromEuler(new Vector3(0f, doorYaw, 0f));
             var baseWorld = origin + bRot * new Vector3(door.CenterX, floorY, door.CenterZ);
 
-            // 1. Contrasting pale cream painted door jambs + protruding header architrave casing (both sides).
+            // 1. Contrasting pale cream painted side door jambs strictly flush within the 1.22 m cutaway slice (no top lintel!).
             const float jambW = 0.095f;
-            const float headH = 0.115f;
-            EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(-(doorW * 0.5f + jambW * 0.36f), doorH * 0.5f, 0f), new Vector3(jambW, doorH + 0.04f, frameDepth), DoorCasingCream);
-            EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(doorW * 0.5f + jambW * 0.36f, doorH * 0.5f, 0f), new Vector3(jambW, doorH + 0.04f, frameDepth), DoorCasingCream);
-            EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, doorH + headH * 0.42f, 0f), new Vector3(doorW + jambW * 2.0f, headH, frameDepth + 0.03f), DoorCasingCream);
-            EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, doorH - 0.015f, 0f), new Vector3(doorW + 0.02f, 0.036f, wallT + 0.04f), DoorCasingShadow);
+            EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(-(doorW * 0.5f + jambW * 0.36f), doorH * 0.5f, 0f), new Vector3(jambW, doorH, frameDepth), DoorCasingCream);
+            EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(doorW * 0.5f + jambW * 0.36f, doorH * 0.5f, 0f), new Vector3(jambW, doorH, frameDepth), DoorCasingCream);
 
             // 2. Grounded oak + brushed-steel floor threshold saddle strip across the doorway.
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, 0.011f, 0f), new Vector3(doorW + 0.06f, 0.020f, wallT + 0.30f), DoorThresholdOak);
             EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, 0.018f, 0f), new Vector3(doorW - 0.04f, 0.010f, 0.075f), DoorThresholdMetal);
 
-            // 3. Recessed two-panel molding & brushed-brass lever handles on BOTH door faces.
+            // 3. Cutaway-height oak door leaf, lower recessed panel molding & brushed-brass lever handles on BOTH door faces.
             var faceZ = wallT * 0.5f + 0.014f;
+            var leafH = doorH - 0.02f;
             var panelW = MathF.Max(0.42f, doorW - 0.24f);
             for (var s = -1; s <= 1; s += 2)
             {
                 var fz = s * faceZ;
                 if (swingAjar)
                 {
-                    EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, doorH * 0.50f, fz), new Vector3(doorW - 0.08f, doorH - 0.08f, 0.020f), DoorOpenReveal);
+                    EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, leafH * 0.50f, fz), new Vector3(doorW - 0.08f, leafH, 0.020f), DoorOpenReveal);
                     continue;
                 }
-                EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, doorH * 0.50f, fz), new Vector3(doorW - 0.06f, doorH - 0.06f, 0.018f), DoorLeafOak);
-                EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, doorH * 0.72f, fz + s * 0.010f), new Vector3(panelW, doorH * 0.32f, 0.012f), DoorPanelRecess);
-                EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, doorH * 0.27f, fz + s * 0.010f), new Vector3(panelW, doorH * 0.32f, 0.012f), DoorPanelRecess);
-                EmitDoorHandlePair(ref pCount, doorBasis, baseWorld, doorW * 0.36f, 0.98f, fz + s * 0.018f, s);
+                EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, leafH * 0.50f, fz), new Vector3(doorW - 0.06f, leafH, 0.018f), DoorLeafOak);
+                EmitDoorBox(ref pCount, doorBasis, baseWorld, new Vector3(0f, leafH * 0.38f, fz + s * 0.010f), new Vector3(panelW, leafH * 0.52f, 0.012f), DoorPanelRecess);
+                EmitDoorHandlePair(ref pCount, doorBasis, baseWorld, doorW * 0.36f, 0.95f, fz + s * 0.018f, s);
             }
 
-            if (swingAjar) EmitAjarSwungDoorLeaf(ref pCount, doorBasis, baseWorld, doorW, doorH, wallT, swingSide);
+            if (swingAjar) EmitAjarSwungDoorLeaf(ref pCount, doorBasis, baseWorld, doorW, leafH, wallT, swingSide);
         }
 
         private void EmitAjarSwungDoorLeaf(
-            ref int pCount, Basis doorBasis, Vector3 baseWorld, float doorW, float doorH, float wallT, float swingSide)
+            ref int pCount, Basis doorBasis, Vector3 baseWorld, float doorW, float leafH, float wallT, float swingSide)
         {
             var leafW = MathF.Min(0.94f, doorW - 0.06f);
             var hingeLocal = new Vector3(-doorW * 0.48f, 0f, swingSide * (wallT * 0.5f + 0.02f));
             var hingeWorld = baseWorld + doorBasis * hingeLocal;
             var swingBasis = doorBasis * Basis.FromEuler(new Vector3(0f, -swingSide * 0.64f, 0f)); // ~37 deg ajar
-            EmitDoorBox(ref pCount, swingBasis, hingeWorld, new Vector3(leafW * 0.5f, doorH * 0.49f, 0f), new Vector3(leafW, doorH - 0.04f, 0.052f), DoorLeafOak);
-            EmitDoorBox(ref pCount, swingBasis, hingeWorld, new Vector3(leafW * 0.5f, doorH * 0.72f, swingSide * 0.026f), new Vector3(leafW * 0.72f, doorH * 0.30f, 0.012f), DoorPanelRecess);
-            EmitDoorBox(ref pCount, swingBasis, hingeWorld, new Vector3(leafW * 0.5f, doorH * 0.27f, swingSide * 0.026f), new Vector3(leafW * 0.72f, doorH * 0.30f, 0.012f), DoorPanelRecess);
-            EmitDoorHandlePair(ref pCount, swingBasis, hingeWorld, leafW * 0.84f, 0.98f, swingSide * 0.036f, swingSide);
-            EmitDoorHandlePair(ref pCount, swingBasis, hingeWorld, leafW * 0.84f, 0.98f, -swingSide * 0.036f, -swingSide);
+            EmitDoorBox(ref pCount, swingBasis, hingeWorld, new Vector3(leafW * 0.5f, leafH * 0.50f, 0f), new Vector3(leafW, leafH, 0.052f), DoorLeafOak);
+            EmitDoorBox(ref pCount, swingBasis, hingeWorld, new Vector3(leafW * 0.5f, leafH * 0.38f, swingSide * 0.026f), new Vector3(leafW * 0.72f, leafH * 0.50f, 0.012f), DoorPanelRecess);
+            EmitDoorHandlePair(ref pCount, swingBasis, hingeWorld, leafW * 0.84f, 0.95f, swingSide * 0.036f, swingSide);
+            EmitDoorHandlePair(ref pCount, swingBasis, hingeWorld, leafW * 0.84f, 0.95f, -swingSide * 0.036f, -swingSide);
         }
 
         private void EmitDoorHandlePair(

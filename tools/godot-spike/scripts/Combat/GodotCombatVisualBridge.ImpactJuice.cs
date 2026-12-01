@@ -419,44 +419,36 @@ namespace Zombera.GodotSpike
             _swingRibbonMesh.SurfaceEnd();
         }
 
-        // Substantial warm-oak & brushed-steel leaf spear (local Y=-0.44..+1.53 m, grip origin Y=0, CastShadow=Off, 3 surfaces)
-        // so the right-hand polearm thrust reads clearly as wood+steel at 13 m instead of a thin dark wire/tether.
+        // Substantial warm-oak & brushed-steel leaf spear (local Y=-0.44..+1.62 m, grip origin Y=0, CastShadow=Off, 3 surfaces).
+        // Uses 100% native AppendFrom primitives (zero mixed raw AddVertex!) so the broad gleaming steel spearhead ALWAYS renders cleanly!
         private static Node3D CreateSubstantialShowcasePolearm()
         {
             var root = new Node3D { Name = "SculptedOakSteelPolearm" };
             var oakMat = new StandardMaterial3D { AlbedoColor = new Color(0.56f, 0.37f, 0.20f), Roughness = 0.66f, Metallic = 0.04f };
-            var brassMat = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.70f, 0.30f), Roughness = 0.28f, Metallic = 0.80f };
-            var steelMat = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.89f, 0.94f), Roughness = 0.22f, Metallic = 0.86f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+            var brassMat = new StandardMaterial3D { AlbedoColor = new Color(0.88f, 0.72f, 0.30f), Roughness = 0.26f, Metallic = 0.80f };
+            var steelMat = new StandardMaterial3D
+            {
+                AlbedoColor = new Color(0.95f, 0.96f, 1.00f), Roughness = 0.22f, Metallic = 0.80f,
+                EmissionEnabled = true, Emission = new Color(0.75f, 0.80f, 0.90f), EmissionEnergyMultiplier = 0.16f
+            };
             var stWood = new SurfaceTool(); stWood.Begin(Mesh.PrimitiveType.Triangles);
-            stWood.AppendFrom(new CylinderMesh { TopRadius = 0.032f, BottomRadius = 0.035f, Height = 1.56f, RadialSegments = 10 }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 0.34f, 0f)));
+            stWood.AppendFrom(new CylinderMesh { TopRadius = 0.033f, BottomRadius = 0.035f, Height = 1.60f, RadialSegments = 10 }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 0.36f, 0f)));
             root.AddChild(new MeshInstance3D { Name = "PolearmOakShaft", Mesh = stWood.Commit(), MaterialOverride = oakMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
 
             var stBrass = new SurfaceTool(); stBrass.Begin(Mesh.PrimitiveType.Triangles);
-            stBrass.AppendFrom(new CylinderMesh { TopRadius = 0.046f, BottomRadius = 0.042f, Height = 0.11f, RadialSegments = 10 }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 1.12f, 0f)));
+            stBrass.AppendFrom(new CylinderMesh { TopRadius = 0.046f, BottomRadius = 0.042f, Height = 0.11f, RadialSegments = 10 }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 1.16f, 0f)));
             stBrass.AppendFrom(new CylinderMesh { TopRadius = 0.038f, BottomRadius = 0.038f, Height = 0.07f, RadialSegments = 8 }, 0, new Transform3D(Basis.Identity, new Vector3(0f, -0.44f, 0f)));
             root.AddChild(new MeshInstance3D { Name = "PolearmBrassFittings", Mesh = stBrass.Commit(), MaterialOverride = brassMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
 
-            // Broad faceted leaf spearhead (wide along local Z = world-up in OrientNodeAlongSegment so full 12.4 cm blade faces camera!) + steel cross-lug.
+            // Broad gleaming brushed-steel diamond leaf spearhead (Y=1.18..1.62 m, 13.6 cm wide along local Z facing camera!) + steel cross-lug.
             var stSteel = new SurfaceTool(); stSteel.Begin(Mesh.PrimitiveType.Triangles);
-            stSteel.AppendFrom(new BoxMesh { Size = new Vector3(0.036f, 0.032f, 0.175f) }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 1.15f, 0f)));
-            AppendFacetedLeafBlade(stSteel, 1.16f, 1.30f, 1.53f, 0.062f, 0.020f);
-            stSteel.GenerateNormals();
+            var flatDiamond = Basis.FromScale(new Vector3(0.34f, 1.0f, 1.0f));
+            stSteel.AppendFrom(new BoxMesh { Size = new Vector3(0.038f, 0.032f, 0.175f) }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 1.19f, 0f)));
+            stSteel.AppendFrom(new CylinderMesh { TopRadius = 0.068f, BottomRadius = 0.036f, Height = 0.10f, RadialSegments = 4 }, 0, new Transform3D(flatDiamond, new Vector3(0f, 1.24f, 0f)));
+            stSteel.AppendFrom(new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.068f, Height = 0.34f, RadialSegments = 4 }, 0, new Transform3D(flatDiamond, new Vector3(0f, 1.46f, 0f)));
             root.AddChild(new MeshInstance3D { Name = "PolearmSteelHead", Mesh = stSteel.Commit(), MaterialOverride = steelMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
             return root;
         }
-
-        private static void AppendFacetedLeafBlade(SurfaceTool st, float baseY, float midY, float tipY, float halfWidthZ, float halfThickX)
-        {
-            var bot = new Vector3(0f, baseY, 0f); var tip = new Vector3(0f, tipY, 0f);
-            var nTop = new Vector3(0f, midY, halfWidthZ); var nBot = new Vector3(0f, midY, -halfWidthZ);
-            var ridgeP = new Vector3(halfThickX, midY, 0f); var ridgeN = new Vector3(-halfThickX, midY, 0f);
-            AddBladeTri(st, bot, nTop, ridgeP); AddBladeTri(st, ridgeP, nTop, tip);
-            AddBladeTri(st, bot, ridgeP, nBot); AddBladeTri(st, ridgeP, tip, nBot);
-            AddBladeTri(st, bot, ridgeN, nTop); AddBladeTri(st, ridgeN, tip, nTop);
-            AddBladeTri(st, bot, nBot, ridgeN); AddBladeTri(st, ridgeN, nBot, tip);
-        }
-
-        private static void AddBladeTri(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c) { st.AddVertex(a); st.AddVertex(b); st.AddVertex(c); }
 
         private void CullShowcaseIntrudingVehicles(Vector3 anchor, float minDistM)
         {
