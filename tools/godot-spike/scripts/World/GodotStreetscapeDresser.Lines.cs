@@ -331,78 +331,98 @@ namespace Zombera.GodotSpike
                 fwd3D /= len3D;
                 var rightVec = new Vector3(rx, 0f, rz);
                 var upVec = fwd3D.Cross(rightVec).Normalized(); // det(rightVec, upVec, fwd3D) = +1
-                float deckY = (y0 + y1) * 0.5f + 0.08f;
-
+                float centerG = (y0 + y1) * 0.5f;
                 EmitRoadStepDetails(
-                    selfRoad, cx, cz, deckY, rx, rz, rightVec, upVec, fwd3D, len3D, hw, k, accumDist, stepLen,
+                    selfRoad, cx, cz, centerG, rx, rz, rightVec, upVec, fwd3D, len3D, hw, k, accumDist, stepLen,
                     fogXf, fogCol, curbXf, curbCol, grateXf, grateCol, trackXf, trackCol);
                 accumDist += stepLen;
             }
         }
 
         private void EmitRoadStepDetails(
-            Zombera.World.Roads.RoadPolyline selfRoad, float cx, float cz, float deckY, float rx, float rz,
+            Zombera.World.Roads.RoadPolyline selfRoad, float cx, float cz, float centerG, float rx, float rz,
             Vector3 rightVec, Vector3 upVec, Vector3 fwdVec, float len3D, float hw, int k, float accumDist, float stepLen,
             List<Transform3D> fogXf, List<Color> fogCol, List<Transform3D> curbXf, List<Color> curbCol,
             List<Transform3D> grateXf, List<Color> grateCol, List<Transform3D> trackXf, List<Color> trackCol)
         {
-            var colFog = new Color(0.84f, 0.84f, 0.80f);
-            var colGutter = new Color(0.32f, 0.33f, 0.35f);
-            var colCurbA = new Color(0.74f, 0.73f, 0.69f);
+            var colFog = new Color(0.86f, 0.86f, 0.82f);
+            var colGutter = new Color(0.28f, 0.29f, 0.31f);
+            var colCurbA = new Color(0.75f, 0.74f, 0.70f);
             var colCurbB = new Color(0.68f, 0.67f, 0.63f);
-            var colWear = new Color(0.14f, 0.145f, 0.16f, 0.22f);
+            var colWear = new Color(0.11f, 0.115f, 0.13f, 0.34f);
+            bool hasParkingBay = hw >= 4.2f;
+            float travelHalf = hasParkingBay ? hw - 2.35f : hw;
 
-            if (hw >= 3.2f)
+            // Unmistakable dual dark tire-wear tracks centered inside each travel lane (sits cleanly above +0.22m road deck)
+            if (travelHalf >= 2.1f)
             {
-                float[] laneOffs = { -hw * 0.64f, -hw * 0.34f, hw * 0.34f, hw * 0.64f };
+                float[] laneOffs = { -travelHalf * 0.72f, -travelHalf * 0.34f, travelHalf * 0.34f, travelHalf * 0.72f };
                 for (var w = 0; w < laneOffs.Length; w++)
                 {
                     float wx = cx + rx * laneOffs[w], wz = cz + rz * laneOffs[w];
-                    float wy = _ground.Sample(wx, wz) + 0.095f;
-                    trackXf.Add(RoadStrip(wx, wy, wz, rightVec, upVec, fwdVec, 0.54f, 0.016f, len3D));
+                    float wy = Mathf.Max(_ground.Sample(wx, wz), centerG - 0.02f) + 0.244f;
+                    trackXf.Add(RoadStrip(wx, wy, wz, rightVec, upVec, fwdVec, 0.62f, 0.020f, len3D));
                     trackCol.Add(colWear);
                 }
             }
 
-            int drainSlot = (int)MathF.Floor(accumDist / 18f);
-            int prevSlot = (int)MathF.Floor((accumDist - stepLen) / 18f);
+            int drainSlot = (int)MathF.Floor(accumDist / 18f), prevDrain = (int)MathF.Floor((accumDist - stepLen) / 18f);
+            int bayTickSlot = (int)MathF.Floor(accumDist / 6.5f), prevBayTick = (int)MathF.Floor((accumDist - stepLen) / 6.5f);
             for (int side = -1; side <= 1; side += 2)
             {
                 float fx = cx + rx * (side * (hw - 0.36f)), fz = cz + rz * (side * (hw - 0.36f));
                 if (IsInsideIntersectingRoad(selfRoad, fx, fz)) continue;
-                float fy = _ground.Sample(fx, fz) + 0.098f;
-                fogXf.Add(RoadStrip(fx, fy, fz, rightVec, upVec, fwdVec, 0.13f, 0.016f, len3D + 0.06f));
+                float fy = Mathf.Max(_ground.Sample(fx, fz), centerG - 0.02f) + 0.256f;
+                fogXf.Add(RoadStrip(fx, fy, fz, rightVec, upVec, fwdVec, 0.14f, 0.026f, len3D + 0.06f));
                 fogCol.Add(colFog);
 
+                // Wide commercial avenue: crisp parallel-parking bay boundary line (~2.35m inboard) + 6.5m stall T-ticks
+                if (hasParkingBay)
+                {
+                    float px = cx + rx * (side * (hw - 2.35f)), pz = cz + rz * (side * (hw - 2.35f));
+                    float py = Mathf.Max(_ground.Sample(px, pz), centerG - 0.02f) + 0.256f;
+                    fogXf.Add(RoadStrip(px, py, pz, rightVec, upVec, fwdVec, 0.11f, 0.024f, len3D + 0.06f));
+                    fogCol.Add(colFog);
+                    if (bayTickSlot != prevBayTick)
+                    {
+                        float tx2 = cx + rx * (side * (hw - 1.98f)), tz2 = cz + rz * (side * (hw - 1.98f));
+                        fogXf.Add(RoadStrip(tx2, py, tz2, rightVec, upVec, fwdVec, 0.74f, 0.024f, 0.11f));
+                        fogCol.Add(colFog);
+                    }
+                }
+
+                // Dark shadowed drainage gutter channel (+0.275m) + raised pale-concrete curb (+0.36m capping +0.31m green verge!)
                 float gx = cx + rx * (side * (hw - 0.14f)), gz = cz + rz * (side * (hw - 0.14f));
-                float gy = _ground.Sample(gx, gz) + 0.094f;
-                curbXf.Add(RoadStrip(gx, gy, gz, rightVec, upVec, fwdVec, 0.34f, 0.022f, len3D + 0.06f));
+                float gRaw = _ground.Sample(gx, gz);
+                float gTop = Mathf.Max(gRaw, centerG) + 0.275f, gBot = gRaw - 0.08f;
+                curbXf.Add(RoadStrip(gx, (gTop + gBot) * 0.5f, gz, rightVec, upVec, fwdVec, 0.40f, gTop - gBot, len3D + 0.06f));
                 curbCol.Add(colGutter);
 
-                float kx = cx + rx * (side * (hw + 0.09f)), kz = cz + rz * (side * (hw + 0.09f));
+                float kx = cx + rx * (side * (hw + 0.16f)), kz = cz + rz * (side * (hw + 0.16f));
                 if (!InDriveway(kx, kz) && (_fields == null || !_fields.InsideBuilding(kx, kz, 0.15f)))
                 {
                     float kg = _ground.Sample(kx, kz);
-                    float curbTop = Mathf.Max(kg + 0.21f, deckY + 0.13f);
-                    float curbBot = kg - 0.18f;
-                    curbXf.Add(RoadStrip(kx, (curbTop + curbBot) * 0.5f, kz, rightVec, upVec, fwdVec, 0.24f, curbTop - curbBot, len3D + 0.06f));
+                    float curbTop = Mathf.Max(kg + 0.36f, centerG + 0.35f), curbBot = kg - 0.18f;
+                    curbXf.Add(RoadStrip(kx, (curbTop + curbBot) * 0.5f, kz, rightVec, upVec, fwdVec, 0.40f, curbTop - curbBot, len3D + 0.06f));
                     curbCol.Add(((k + (side > 0 ? 1 : 0)) & 1) == 0 ? colCurbA : colCurbB);
                 }
 
-                if (drainSlot != prevSlot && (drainSlot & 1) == (side > 0 ? 1 : 0))
-                    EmitStormDrainGrate(gx, gy + 0.014f, gz, rightVec, upVec, fwdVec, grateXf, grateCol);
+                if (drainSlot != prevDrain && (drainSlot & 1) == (side > 0 ? 1 : 0))
+                {
+                    EmitStormDrainGrate(gx, gTop + 0.012f, gz, rightVec, upVec, fwdVec, grateXf, grateCol);
+                    EmitCurbStreetFixture(cx + rx * (side * (hw + 0.58f)), cz + rz * (side * (hw + 0.58f)), centerG, drainSlot, rightVec, upVec, fwdVec, grateXf, grateCol);
+                }
             }
 
-            int mhSlot = (int)MathF.Floor(accumDist / 34f);
-            int prevMh = (int)MathF.Floor((accumDist - stepLen) / 34f);
+            int mhSlot = (int)MathF.Floor(accumDist / 34f), prevMh = (int)MathF.Floor((accumDist - stepLen) / 34f);
             if (mhSlot != prevMh && hw >= 3.2f)
             {
-                float mx2 = cx + rx * (hw * 0.38f), mz2 = cz + rz * (hw * 0.38f);
-                float my2 = _ground.Sample(mx2, mz2) + 0.098f;
-                grateXf.Add(RoadStrip(mx2, my2, mz2, rightVec, upVec, fwdVec, 0.74f, 0.020f, 0.74f));
-                grateCol.Add(new Color(0.18f, 0.19f, 0.21f));
-                grateXf.Add(RoadStrip(mx2, my2 + 0.008f, mz2, rightVec, upVec, fwdVec, 0.58f, 0.016f, 0.58f));
-                grateCol.Add(new Color(0.28f, 0.29f, 0.31f));
+                float mx2 = cx + rx * (travelHalf * 0.42f), mz2 = cz + rz * (travelHalf * 0.42f);
+                float my2 = Mathf.Max(_ground.Sample(mx2, mz2), centerG - 0.02f) + 0.258f;
+                grateXf.Add(RoadStrip(mx2, my2, mz2, rightVec, upVec, fwdVec, 0.76f, 0.026f, 0.76f));
+                grateCol.Add(new Color(0.16f, 0.17f, 0.19f));
+                grateXf.Add(RoadStrip(mx2, my2 + 0.010f, mz2, rightVec, upVec, fwdVec, 0.58f, 0.020f, 0.58f));
+                grateCol.Add(new Color(0.28f, 0.30f, 0.33f));
             }
         }
 
