@@ -224,7 +224,9 @@ namespace Zombera.GodotSpike
             st.AddChild(surgeBtn);
             _seedMap = new GodotSeedMapControl { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill };
             _seedMap.SiteSelected += (name, norm, kind) => _pinInfo = $"{name} ({kind}) @ [{norm.X:F2}, {norm.Y:F2}]";
-            _seedMap.LoadSeed(_repoRoot, _seedId); mid.AddChild(_seedMap);
+            BuildMapLayerToggleRow(mid);
+            _seedMap.LoadSeed(_repoRoot, _seedId, _liveHost?.WorldScene); mid.AddChild(_seedMap);
+            ApplyLiveWorldBindingToMap();
             _outbreakOverlay = new GodotOutbreakMapOverlay();
             _seedMap.AddChild(_outbreakOverlay);
             if (_outbreakBridge != null) _outbreakOverlay.Bind(_seedMap, _outbreakBridge);
@@ -392,6 +394,7 @@ namespace Zombera.GodotSpike
 
         private void RefreshWorldMap(GameSimFrame frame, int joltColliders, double navBakeMs)
         {
+            SyncLiveWorldMapMarkers(frame);
             if (_mapIntel == null) return;
             _sb.Clear(); _sb.AppendLine($"WAYPOINT: {_pinInfo}");
             if (!string.IsNullOrEmpty(_seedMap?.CountsText)) _sb.AppendLine(_seedMap.CountsText);

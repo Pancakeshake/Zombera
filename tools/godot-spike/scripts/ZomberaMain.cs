@@ -467,6 +467,8 @@ namespace Zombera.GodotSpike
             GD.Print(destructTest.FormatSmokeLine());
             var lootTest = _worldLoot.RunHeadlessSelfTest();
             GD.Print(lootTest.FormatSmokeLine());
+            var mapRoutesTest = GodotSeedMapControl.RunHeadlessSelfTest(_paths?.RepoRoot ?? @"A:\Zombera", _paths?.SeedLabel ?? "wb-par-seed-1", _worldScene);
+            GD.Print(mapRoutesTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -474,7 +476,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && kitCacheTest.Ok && terrainFastTest.Ok && eventsTest.Ok && destructTest.Ok && lootTest.Ok && (diagTest?.Ok != false) && startsTest.Ok && redPenTest.Ok ? 0 : 1);
+            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk && pathsTest.Ok && streetCacheTest.Ok && kitCacheTest.Ok && terrainFastTest.Ok && eventsTest.Ok && destructTest.Ok && lootTest.Ok && mapRoutesTest.Ok && (diagTest?.Ok != false) && startsTest.Ok && redPenTest.Ok ? 0 : 1);
         }
     }
 }

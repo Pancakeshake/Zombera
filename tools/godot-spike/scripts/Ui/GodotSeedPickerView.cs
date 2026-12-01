@@ -4,6 +4,7 @@
 
 using System;
 using Godot;
+using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
@@ -20,12 +21,14 @@ namespace Zombera.GodotSpike
 
         private readonly Button[] _seedBtns = new Button[PresetSeeds.Length];
         private readonly Button[] _styleBtns = new Button[MapStyleLabels.Length];
+        private readonly Button[] _layerBtns = new Button[GodotSeedMapControl.LayerLabels.Length];
         private readonly Button[] _escalationBtns = new Button[EscalationModes.Length];
         private readonly Button[] _densityBtns = new Button[DensityModes.Length];
         private readonly Button[] _scarcityBtns = new Button[ScarcityModes.Length];
         private readonly Random _rng = new();
 
-        private string _repoRoot = "";
+        private string _repoRoot = "", _liveSeedLabel = "seed-1";
+        private LoadedWorldSimScene _liveScene;
         private GodotNewWorldConfig _config;
         private GodotSeedMapControl _map;
         private GridContainer _sitesGrid;
@@ -57,6 +60,18 @@ namespace Zombera.GodotSpike
             SelectScarcity(Math.Max(0, Array.IndexOf(ScarcityModes, _config.LootScarcity)));
             SelectMapStyle(0);
             if (string.IsNullOrWhiteSpace(_config.SeedId)) _config.SeedId = PresetSeeds[0];
+        }
+
+        public void BindLiveWorld(LoadedWorldSimScene scene, string liveSeedLabel)
+        {
+            _liveScene = scene;
+            _liveSeedLabel = string.IsNullOrWhiteSpace(liveSeedLabel) ? "seed-1" : liveSeedLabel;
+            if (_mapLoaded && _map != null && scene != null
+                && GodotTopographicMapCache.NormalizeSeedId(_config?.SeedId) == GodotTopographicMapCache.NormalizeSeedId(_liveSeedLabel))
+            {
+                _map.BindLiveWorldScene(scene);
+                _countsPill.Text = $"{_config.SeedId.ToUpperInvariant()}  //  {_map.CountsText}  ·  Scroll Zoom · Drag Pan · Click Pin";
+            }
         }
 
         public void EnsureMapLoaded()
@@ -204,7 +219,19 @@ namespace Zombera.GodotSpike
             topBar.AddChild(resetBtn);
             host.AddChild(topBar);
 
-            var countsCard = new PanelContainer { AnchorTop = 1f, AnchorBottom = 1f, OffsetLeft = 12, OffsetBottom = -12, OffsetTop = -44, OffsetRight = 450 };
+            var layerBar = new HBoxContainer { Position = new Vector2(12, 46) };
+            layerBar.AddThemeConstantOverride("separation", 5);
+            for (var i = 0; i < GodotSeedMapControl.LayerLabels.Length; i++)
+            {
+                var idx = i;
+                var btn = GodotCrimsonTheme.MakeCompactButton(GodotSeedMapControl.LayerLabels[i], true, 10, 24);
+                btn.Pressed += () => { var on = _map.ToggleLayer(idx); GodotCrimsonTheme.ApplyButtonTheme(btn, on, 10, 8, 3); };
+                _layerBtns[i] = btn;
+                layerBar.AddChild(btn);
+            }
+            host.AddChild(layerBar);
+
+            var countsCard = new PanelContainer { AnchorTop = 1f, AnchorBottom = 1f, OffsetLeft = 12, OffsetBottom = -12, OffsetTop = -44, OffsetRight = 560 };
             countsCard.AddThemeStyleboxOverride("panel", GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.PanelDeep, GodotCrimsonTheme.Hairline, 1, 2, 12, 6, 3));
             _countsPill = GodotCrimsonTheme.MakeLabel("LOADING CARTOGRAPHY...", 12, GodotCrimsonTheme.Bone);
             countsCard.AddChild(_countsPill);
@@ -239,7 +266,9 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _seedBtns.Length; i++)
                 GodotCrimsonTheme.ApplyButtonTheme(_seedBtns[i], PresetSeeds[i].Equals(seedId, StringComparison.OrdinalIgnoreCase), 11, 8, 4);
 
-            _map.LoadSeed(_repoRoot, seedId);
+            var matchLive = _liveScene != null
+                && GodotTopographicMapCache.NormalizeSeedId(seedId) == GodotTopographicMapCache.NormalizeSeedId(_liveSeedLabel);
+            _map.LoadSeed(_repoRoot, seedId, matchLive ? _liveScene : null);
             _countsPill.Text = $"{seedId.ToUpperInvariant()}  //  {_map.CountsText}  ·  Scroll Zoom · Drag Pan · Click Pin";
             RebuildQuickSites();
             if (_map.Sites.Count > 0) OnMapSiteSelected(_map.Sites[0].Name, new Vector2(_map.Sites[0].NormX, _map.Sites[0].NormZ), _map.Sites[0].Type);

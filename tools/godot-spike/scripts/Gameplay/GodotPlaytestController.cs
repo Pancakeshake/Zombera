@@ -103,6 +103,7 @@ namespace Zombera.GodotSpike
             _squadVisuals.Initialize(parent, hideHud);
             InitializeUnitBars(parent, hideHud);
             _crimsonUi.BindOutbreakHeatmap(_main?.OutbreakHeatmap);
+            _crimsonUi.BindLiveWorld(_main);
             _coopLobby.Initialize(parent, _main?.CoopSession, () => _main?.LastFrame);
             _radioFeed.Initialize(parent, _main?.WorldEvents);
             _diagHelp.Initialize(parent, _main);

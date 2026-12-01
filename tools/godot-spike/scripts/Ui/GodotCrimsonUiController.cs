@@ -70,6 +70,7 @@ namespace Zombera.GodotSpike
         public GodotTacticalSaveState CaptureTacticalState() => _panels?.CaptureTacticalState();
         public void ApplyTacticalState(GodotTacticalSaveState state) => _panels?.ApplyTacticalState(state);
         public void BindOutbreakHeatmap(GodotOutbreakHeatmapBridge bridge) => _panels?.BindOutbreakHeatmap(bridge);
+        public void BindLiveWorld(ZomberaMain host) => _panels?.BindLiveWorld(host);
 
         public bool ToggleTacticalPause()
         {

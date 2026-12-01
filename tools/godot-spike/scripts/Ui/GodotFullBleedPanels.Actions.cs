@@ -20,10 +20,49 @@ namespace Zombera.GodotSpike
         private static readonly string[] DoctrineLabels = { "HOLD", "DEFEND", "ENGAGE" };
 
         private readonly Button[] _craftStationBtns = new Button[4];
+        private readonly Button[] _mapLayerBtns = new Button[GodotSeedMapControl.LayerLabels.Length];
+        private ZomberaMain _liveHost;
         private int _selStation;
         private int _selOffer;
         private int _selStock;
         private Label _baseSystemsLbl;
+
+        public void BindLiveWorld(ZomberaMain host)
+        {
+            _liveHost = host;
+            ApplyLiveWorldBindingToMap();
+        }
+
+        private void ApplyLiveWorldBindingToMap()
+        {
+            if (_seedMap == null || _liveHost == null) return;
+            var p = _liveHost.LastFrame?.Player;
+            Vector2? playerXZ = p != null ? new Vector2(p.X, p.Z) : null;
+            _seedMap.BindLiveWorldScene(_liveHost.WorldScene, _liveHost.GameStartApplier?.ActiveGameStart, playerXZ);
+            SyncSiteIndex();
+        }
+
+        private void SyncLiveWorldMapMarkers(GameSimFrame frame)
+        {
+            if (_seedMap == null) return;
+            Vector2? playerXZ = frame?.Player != null ? new Vector2(frame.Player.X, frame.Player.Z) : null;
+            _seedMap.UpdateLiveMarkers(_liveHost?.GameStartApplier?.ActiveGameStart, playerXZ);
+        }
+
+        private void BuildMapLayerToggleRow(VBoxContainer mid)
+        {
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 5);
+            for (var i = 0; i < GodotSeedMapControl.LayerLabels.Length; i++)
+            {
+                var idx = i;
+                var b = CT.MakeCompactButton(GodotSeedMapControl.LayerLabels[i], true, 10, 24);
+                b.Pressed += () => { if (_seedMap == null) return; var on = _seedMap.ToggleLayer(idx); CT.ApplyButtonTheme(b, on, 10, 8, 2); };
+                _mapLayerBtns[i] = b;
+                row.AddChild(b);
+            }
+            mid.AddChild(row);
+        }
 
         public GodotTacticalSaveState CaptureTacticalState()
         {

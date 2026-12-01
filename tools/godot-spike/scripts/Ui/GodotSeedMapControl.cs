@@ -1,32 +1,61 @@
-// GodotSeedMapControl.cs — Reusable custom-drawn (_Draw) interactive vector world map
-// shared by Step 02 (GodotSeedPickerView) and F4 WORLD MAP. Zero per-frame allocations in _Draw().
+// GodotSeedMapControl.cs — Reusable custom-drawn (_Draw) interactive pad-free topographic
+// & full-route vector atlas shared by Step 02 (GodotSeedPickerView) and [F4] WORLD MAP.
+// Zero per-frame allocations in _Draw(). Live world routes, rail, sea lanes & drawing live in .Routes.cs.
 
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using Godot;
+using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
     public readonly record struct SeedSiteEntry(string Name, string Type, float NormX, float NormZ);
 
+    public readonly record struct WorldMapRoutesSelfTestResult(
+        bool Ok, string ReliefSource, string CanonicalSeed, int Highways, int TownRoads,
+        int Railways, int Ports, int SeaLanes, int Bridges, int Tunnels, bool HillshadeOk)
+    {
+        public string FormatSmokeLine() =>
+            $"[WorldMapRoutes] SelfTest={(Ok ? "PASS" : "FAIL")} Relief={ReliefSource} Seed={CanonicalSeed} " +
+            $"Highways={Highways} TownRoads={TownRoads} Rail={Railways} Ports={Ports} SeaLanes={SeaLanes} " +
+            $"Bridges={Bridges} Tunnels={Tunnels} HillshadeOk={HillshadeOk}";
+    }
+
     public sealed partial class GodotSeedMapControl : Control
     {
-        private readonly record struct PolylineRecord(int Start, int Count, bool IsHighway, float Width);
+        public static readonly string[] LayerLabels = { "ROADS", "RAIL", "PORTS & SEA", "BRIDGES", "TOWNS" };
+
+        private readonly record struct PolylineRecord(int Start, int Count, byte Tier, float Width); // 0=local, 1=arterial, 2=highway
         private readonly record struct LakeRecord(float Cx, float Cz, float Rx, float Rz);
         private readonly record struct SegmentRecord(float X1, float Z1, float X2, float Z2, bool IsBridge);
+        private readonly record struct PortEntry(string Name, float NormX, float NormZ);
 
-        private readonly List<SeedSiteEntry> _sites = new(24);
-        private readonly List<PolylineRecord> _roads = new(64);
+        private readonly List<SeedSiteEntry> _sites = new(64);
+        private readonly List<PolylineRecord> _roads = new(4096);
         private readonly List<PolylineRecord> _rivers = new(16);
+        private readonly List<PolylineRecord> _railways = new(16);
+        private readonly List<PolylineRecord> _seaLanes = new(12);
         private readonly List<LakeRecord> _lakes = new(8);
-        private readonly List<SegmentRecord> _crossings = new(16);
+        private readonly List<SegmentRecord> _crossings = new(48);
+        private readonly List<PortEntry> _ports = new(12);
+        private readonly List<Vector2> _railStations = new(16);
+        private readonly List<Rect2> _labelBoxes = new(64);
         private readonly Vector2[] _scratchLine = new Vector2[512];
+        private readonly bool[] _layers = { true, true, true, true, true };
 
         private Vector2[] _roadPts = Array.Empty<Vector2>();
         private Vector2[] _riverPts = Array.Empty<Vector2>();
+        private Vector2[] _railPts = Array.Empty<Vector2>();
+        private Vector2[] _seaPts = Array.Empty<Vector2>();
+        private float[] _jsonElev = Array.Empty<float>();
+        private int _jsonElevRes;
+        private float _worldW = 12000f, _worldH = 12000f;
         private Texture2D _reliefTex;
+        private LoadedWorldSimScene _liveScene;
+        private ResolvedGameStart _liveGameStart;
+        private Vector2? _livePlayerXZ;
         private int _mapStyle;
         private float _zoom = 1.0f, _pulseAccum, _pulsePhase;
         private Vector2 _panOffset = Vector2.Zero, _dragStartPos;
@@ -35,6 +64,8 @@ namespace Zombera.GodotSpike
         public event Action<string, Vector2, string> SiteSelected;
 
         public string ActiveSeedId { get; private set; } = "seed-1";
+        public string CanonicalSeedId { get; private set; } = "seed-1";
+        public string ReliefSourceKind { get; private set; } = "none";
         public string SelectedSiteName { get; private set; } = "";
         public Vector2 SelectedNormXZ { get; private set; } = new(0.5f, 0.5f);
         public string CountsText { get; private set; } = "";
@@ -49,14 +80,57 @@ namespace Zombera.GodotSpike
             MouseDefaultCursorShape = CursorShape.PointingHand;
         }
 
-        public void LoadSeed(string repoRoot, string seedId)
+        public bool IsLayerEnabled(int layerIdx) => layerIdx >= 0 && layerIdx < _layers.Length && _layers[layerIdx];
+
+        public bool ToggleLayer(int layerIdx)
+        {
+            if (layerIdx < 0 || layerIdx >= _layers.Length) return false;
+            _layers[layerIdx] = !_layers[layerIdx];
+            QueueRedraw();
+            return _layers[layerIdx];
+        }
+
+        public void LoadSeed(string repoRoot, string seedId, LoadedWorldSimScene liveScene = null)
         {
             ActiveSeedId = string.IsNullOrWhiteSpace(seedId) ? "seed-1" : seedId.Trim();
-            _reliefTex = GodotCrimsonTheme.LoadArt(repoRoot, $"SeedMaps/{ActiveSeedId}-relief.png");
-            ParseSeedJson(Path.Combine(GodotCrimsonTheme.ResolveToolkitRoot(repoRoot), "Art", "SeedMaps", $"{ActiveSeedId}.json"));
+            CanonicalSeedId = GodotTopographicMapCache.NormalizeSeedId(ActiveSeedId);
+            var relief = GodotTopographicMapCache.LoadPadFreeRelief(repoRoot, ActiveSeedId);
+            _reliefTex = relief.Texture;
+            ReliefSourceKind = relief.SourceKind;
+            _liveScene = liveScene;
+
+            ClearAllRouteData();
+            if (liveScene != null) BuildFromLiveWorldScene(liveScene);
+            else ParseSeedJson(GodotTopographicMapCache.ResolveSeedJsonPath(repoRoot, ActiveSeedId));
+
+            BuildDerivedRailAndMaritimeNetworks();
+            UpdateCountsText();
             ResetView();
             if (_sites.Count > 0) { SelectedSiteName = _sites[0].Name; SelectedNormXZ = new Vector2(_sites[0].NormX, _sites[0].NormZ); }
             QueueRedraw();
+        }
+
+        public void BindLiveWorldScene(LoadedWorldSimScene scene, ResolvedGameStart gameStart = null, Vector2? playerXZ = null)
+        {
+            _liveGameStart = gameStart;
+            _livePlayerXZ = playerXZ;
+            if (scene != null && !ReferenceEquals(_liveScene, scene))
+            {
+                _liveScene = scene;
+                ClearAllRouteData();
+                BuildFromLiveWorldScene(scene);
+                BuildDerivedRailAndMaritimeNetworks();
+                UpdateCountsText();
+                if (_sites.Count > 0) { SelectedSiteName = _sites[0].Name; SelectedNormXZ = new Vector2(_sites[0].NormX, _sites[0].NormZ); }
+            }
+            QueueRedraw();
+        }
+
+        public void UpdateLiveMarkers(ResolvedGameStart gameStart, Vector2? playerXZ)
+        {
+            _liveGameStart = gameStart;
+            _livePlayerXZ = playerXZ;
+            if (IsVisibleInTree()) QueueRedraw();
         }
 
         public void ResetView() { _zoom = 1.0f; _panOffset = Vector2.Zero; QueueRedraw(); }
@@ -97,6 +171,27 @@ namespace Zombera.GodotSpike
                 ClampPan();
                 QueueRedraw();
             }
+        }
+
+        public override void _Draw()
+        {
+            DrawRect(new Rect2(Vector2.Zero, Size), _mapStyle == 2 ? new Color(0.14f, 0.13f, 0.11f) : GodotCrimsonTheme.Obsidian, true);
+            var rect = ComputeMapRect();
+            if (_reliefTex != null)
+            {
+                var tint = _mapStyle == 1 ? new Color(0.42f, 0.48f, 0.56f) : (_mapStyle == 2 ? new Color(0.95f, 0.90f, 0.78f) : Colors.White);
+                DrawTextureRect(_reliefTex, rect, false, tint);
+            }
+            DrawWaterLayer(rect);
+            if (_layers[2]) DrawSeaLanesAndPorts(rect);
+            if (_layers[0]) DrawRoadNetwork(rect);
+            if (_layers[1]) DrawRailwayNetwork(rect);
+            if (_layers[3]) DrawCrossings(rect);
+            if (_layers[4]) DrawSitesAndLabels(rect);
+            DrawLiveGameplayMarkers(rect);
+            DrawSelectedPin(rect);
+            DrawLegendOverlay();
+            DrawRect(rect, GodotCrimsonTheme.Hairline, false, 1f);
         }
 
         private void HandleMouseButton(InputEventMouseButton mb)
@@ -144,77 +239,14 @@ namespace Zombera.GodotSpike
             QueueRedraw();
         }
 
-        public override void _Draw()
+        private void ClearAllRouteData()
         {
-            DrawRect(new Rect2(Vector2.Zero, Size), _mapStyle == 2 ? new Color(0.14f, 0.13f, 0.11f) : GodotCrimsonTheme.Obsidian, true);
-            var rect = ComputeMapRect();
-            if (_reliefTex != null)
-            {
-                var tint = _mapStyle == 1 ? new Color(0.36f, 0.42f, 0.50f) : (_mapStyle == 2 ? new Color(0.95f, 0.90f, 0.78f) : Colors.White);
-                DrawTextureRect(_reliefTex, rect, false, tint);
-            }
-            DrawWaterAndRoads(rect);
-            DrawCrossingsAndSites(rect);
-            DrawSelectedPin(rect);
-            DrawRect(rect, GodotCrimsonTheme.Hairline, false, 1f);
-        }
-
-        private void DrawWaterAndRoads(Rect2 rect)
-        {
-            var waterCol = _mapStyle == 1 ? new Color(0.18f, 0.36f, 0.54f, 0.85f) : new Color(0.24f, 0.46f, 0.64f, 0.88f);
-            for (var i = 0; i < _lakes.Count; i++)
-                DrawCircle(NormToScreen(rect, _lakes[i].Cx, _lakes[i].Cz), MathF.Max(3f, _lakes[i].Rx * rect.Size.X * 0.48f), waterCol);
-
-            var riverW = Math.Clamp(2.0f * MathF.Sqrt(_zoom), 1.6f, 5.5f);
-            for (var i = 0; i < _rivers.Count; i++) DrawCachedPolyline(rect, _riverPts, _rivers[i], waterCol, riverW);
-
-            var hwyCol = _mapStyle == 1 ? GodotCrimsonTheme.CrimsonBright : new Color(0.92f, 0.66f, 0.26f, 0.94f);
-            var artCol = _mapStyle == 2 ? new Color(0.36f, 0.28f, 0.20f, 0.85f) : new Color(0.84f, 0.82f, 0.76f, 0.78f);
-            for (var i = 0; i < _roads.Count; i++)
-            {
-                var r = _roads[i];
-                DrawCachedPolyline(rect, _roadPts, r, r.IsHighway ? hwyCol : artCol, Math.Clamp((r.IsHighway ? 2.4f : 1.3f) * MathF.Sqrt(_zoom), 1.1f, 5.0f));
-            }
-        }
-
-        private void DrawCrossingsAndSites(Rect2 rect)
-        {
-            for (var i = 0; i < _crossings.Count; i++)
-            {
-                var s = _crossings[i];
-                DrawLine(NormToScreen(rect, s.X1, s.Z1), NormToScreen(rect, s.X2, s.Z2), s.IsBridge ? GodotCrimsonTheme.AmberWarn : new Color(0.55f, 0.82f, 0.92f, 0.85f), 2.2f, true);
-            }
-
-            var font = ThemeDB.FallbackFont;
-            var labelCol = _mapStyle == 2 ? new Color(0.12f, 0.10f, 0.08f) : GodotCrimsonTheme.Bone;
-            for (var i = 0; i < _sites.Count; i++)
-            {
-                var s = _sites[i];
-                var pt = NormToScreen(rect, s.NormX, s.NormZ);
-                var radius = s.Type == "Metropolis" ? 6.5f : (s.Type == "City" ? 5.2f : (s.Type == "Town" ? 4.0f : 3.2f));
-                DrawCircle(pt, radius + 1.5f, GodotCrimsonTheme.Obsidian);
-                DrawCircle(pt, radius, s.Type == "Landmark" ? GodotCrimsonTheme.AmberWarn : GodotCrimsonTheme.Bone);
-                if (font != null) DrawString(font, pt + new Vector2(radius + 4f, 4f), s.Name, HorizontalAlignment.Left, -1f, 11, labelCol);
-            }
-        }
-
-        private void DrawSelectedPin(Rect2 rect)
-        {
-            var pt = NormToScreen(rect, SelectedNormXZ.X, SelectedNormXZ.Y);
-            DrawArc(pt, 10f + 4.5f * MathF.Sin(_pulsePhase), 0f, Mathf.Tau, 28, GodotCrimsonTheme.CrimsonBright, 2.0f, true);
-            DrawArc(pt, 5.5f, 0f, Mathf.Tau, 20, Colors.White, 1.5f, true);
-            DrawLine(pt + new Vector2(-15f, 0f), pt + new Vector2(-7f, 0f), GodotCrimsonTheme.CrimsonBright, 1.8f, true);
-            DrawLine(pt + new Vector2(7f, 0f), pt + new Vector2(15f, 0f), GodotCrimsonTheme.CrimsonBright, 1.8f, true);
-            DrawLine(pt + new Vector2(0f, -15f), pt + new Vector2(0f, -7f), GodotCrimsonTheme.CrimsonBright, 1.8f, true);
-            DrawLine(pt + new Vector2(0f, 7f), pt + new Vector2(0f, 15f), GodotCrimsonTheme.CrimsonBright, 1.8f, true);
-        }
-
-        private void DrawCachedPolyline(Rect2 rect, Vector2[] pts, PolylineRecord rec, Color col, float width)
-        {
-            var n = Math.Min(rec.Count, _scratchLine.Length);
-            if (n < 2) return;
-            for (var i = 0; i < n; i++) _scratchLine[i] = NormToScreen(rect, pts[rec.Start + i].X, pts[rec.Start + i].Y);
-            DrawPolyline(_scratchLine.AsSpan(0, n), col, width, true);
+            _sites.Clear(); _roads.Clear(); _rivers.Clear(); _lakes.Clear(); _crossings.Clear();
+            _railways.Clear(); _seaLanes.Clear(); _ports.Clear(); _railStations.Clear();
+            _roadPts = Array.Empty<Vector2>(); _riverPts = Array.Empty<Vector2>();
+            _railPts = Array.Empty<Vector2>(); _seaPts = Array.Empty<Vector2>();
+            _jsonElev = Array.Empty<float>(); _jsonElevRes = 0;
+            _worldW = 12000f; _worldH = 12000f;
         }
 
         private Rect2 ComputeMapRect()
@@ -228,54 +260,83 @@ namespace Zombera.GodotSpike
 
         private void ParseSeedJson(string jsonPath)
         {
-            _sites.Clear(); _roads.Clear(); _rivers.Clear(); _lakes.Clear(); _crossings.Clear();
-            _roadPts = Array.Empty<Vector2>(); _riverPts = Array.Empty<Vector2>();
-            CountsText = ActiveSeedId.ToUpperInvariant();
-            if (!File.Exists(jsonPath)) return;
-
+            if (string.IsNullOrEmpty(jsonPath) || !File.Exists(jsonPath)) return;
             using var doc = JsonDocument.Parse(File.ReadAllText(jsonPath));
             var root = doc.RootElement;
-            var w = MathF.Max(1f, ReadF(root, "worldW", 12000f));
-            var h = MathF.Max(1f, ReadF(root, "worldH", 12000f));
-            if (root.TryGetProperty("counts", out var cnt))
-                CountsText = $"{ReadInt(cnt, "cities")} Cities · {ReadInt(cnt, "towns")} Towns · {ReadInt(cnt, "buildings"):N0} Buildings";
+            _worldW = MathF.Max(1f, ReadF(root, "worldW", 12000f));
+            _worldH = MathF.Max(1f, ReadF(root, "worldH", 12000f));
             if (root.TryGetProperty("sites", out var sitesEl))
                 foreach (var s in sitesEl.EnumerateArray())
-                    _sites.Add(new SeedSiteEntry(ReadStr(s, "n", "Site"), ReadStr(s, "t", "Town"), ReadF(s, "x", 0f) / w, ReadF(s, "z", 0f) / h));
+                    _sites.Add(new SeedSiteEntry(ReadStr(s, "n", "Site"), ReadStr(s, "t", "Town"), ReadF(s, "x", 0f) / _worldW, ReadF(s, "z", 0f) / _worldH));
 
-            _roadPts = ParsePolylines(root, "roads", w, h, _roads);
-            _riverPts = ParsePolylines(root, "rivers", w, h, _rivers);
-            ParseLakesAndCrossings(root, w, h);
+            var roadFlat = new List<Vector2>(2048);
+            ParseJsonRoadsAndStreets(root, roadFlat);
+            _roadPts = roadFlat.ToArray();
+            _riverPts = ParseSimplePolylines(root, "rivers", _rivers);
+            ParseLakesCrossingsAndElev(root);
         }
 
-        private static Vector2[] ParsePolylines(JsonElement root, string prop, float w, float h, List<PolylineRecord> outRecs)
+        private void ParseJsonRoadsAndStreets(JsonElement root, List<Vector2> flat)
+        {
+            if (root.TryGetProperty("roads", out var roadsEl))
+            {
+                foreach (var item in roadsEl.EnumerateArray())
+                {
+                    if (!item.TryGetProperty("p", out var pArr) || pArr.ValueKind != JsonValueKind.Array) continue;
+                    var start = flat.Count;
+                    for (var i = 0; i + 1 < pArr.GetArrayLength(); i += 2)
+                        flat.Add(new Vector2(pArr[i].GetSingle() / _worldW, pArr[i + 1].GetSingle() / _worldH));
+                    if (flat.Count - start >= 2)
+                        _roads.Add(new PolylineRecord(start, flat.Count - start, (byte)(ReadStr(item, "c", "") == "H" ? 2 : 1), ReadF(item, "w", 6f)));
+                }
+            }
+            if (!root.TryGetProperty("streets", out var stEl)) return;
+            foreach (var s in stEl.EnumerateArray())
+            {
+                if (s.ValueKind != JsonValueKind.Array || s.GetArrayLength() < 4) continue;
+                var start = flat.Count;
+                flat.Add(new Vector2(s[0].GetSingle() / _worldW, s[1].GetSingle() / _worldH));
+                flat.Add(new Vector2(s[2].GetSingle() / _worldW, s[3].GetSingle() / _worldH));
+                _roads.Add(new PolylineRecord(start, 2, 0, s.GetArrayLength() >= 5 ? s[4].GetSingle() : 6f));
+            }
+        }
+
+        private Vector2[] ParseSimplePolylines(JsonElement root, string prop, List<PolylineRecord> outRecs)
         {
             if (!root.TryGetProperty(prop, out var arr)) return Array.Empty<Vector2>();
-            var flat = new List<Vector2>(512);
+            var flat = new List<Vector2>(256);
             foreach (var item in arr.EnumerateArray())
             {
                 if (!item.TryGetProperty("p", out var pArr) || pArr.ValueKind != JsonValueKind.Array) continue;
                 var start = flat.Count;
-                for (var i = 0; i + 1 < pArr.GetArrayLength(); i += 2) flat.Add(new Vector2(pArr[i].GetSingle() / w, pArr[i + 1].GetSingle() / h));
-                if (flat.Count - start >= 2) outRecs.Add(new PolylineRecord(start, flat.Count - start, ReadStr(item, "c", "") == "H", ReadF(item, "w", 6f)));
+                for (var i = 0; i + 1 < pArr.GetArrayLength(); i += 2)
+                    flat.Add(new Vector2(pArr[i].GetSingle() / _worldW, pArr[i + 1].GetSingle() / _worldH));
+                if (flat.Count - start >= 2) outRecs.Add(new PolylineRecord(start, flat.Count - start, 0, ReadF(item, "w", 6f)));
             }
             return flat.ToArray();
         }
 
-        private void ParseLakesAndCrossings(JsonElement root, float w, float h)
+        private void ParseLakesCrossingsAndElev(JsonElement root)
         {
             if (root.TryGetProperty("lakes", out var lakesEl))
                 foreach (var lk in lakesEl.EnumerateArray())
-                    _lakes.Add(new LakeRecord(ReadF(lk, "cx", 0f) / w, ReadF(lk, "cz", 0f) / h, ReadF(lk, "bw", 400f) / w, ReadF(lk, "bh", 400f) / h));
-            ParseSegments(root, "tunnels", w, h, false);
-            ParseSegments(root, "crossings", w, h, true);
+                    _lakes.Add(new LakeRecord(ReadF(lk, "cx", 0f) / _worldW, ReadF(lk, "cz", 0f) / _worldH, ReadF(lk, "bw", 400f) / _worldW, ReadF(lk, "bh", 400f) / _worldH));
+            ParseSegments(root, "tunnels", false);
+            ParseSegments(root, "crossings", true);
+            _jsonElevRes = ReadInt(root, "elevRes");
+            if (_jsonElevRes > 2 && root.TryGetProperty("elev", out var elevEl) && elevEl.ValueKind == JsonValueKind.Array)
+            {
+                _jsonElev = new float[elevEl.GetArrayLength()];
+                var idx = 0;
+                foreach (var v in elevEl.EnumerateArray()) _jsonElev[idx++] = v.GetSingle();
+            }
         }
 
-        private void ParseSegments(JsonElement root, string prop, float w, float h, bool isBridge)
+        private void ParseSegments(JsonElement root, string prop, bool isBridge)
         {
             if (!root.TryGetProperty(prop, out var arr)) return;
             foreach (var s in arr.EnumerateArray())
-                _crossings.Add(new SegmentRecord(ReadF(s, "x1", 0f) / w, ReadF(s, "z1", 0f) / h, ReadF(s, "x2", 0f) / w, ReadF(s, "z2", 0f) / h, isBridge));
+                _crossings.Add(new SegmentRecord(ReadF(s, "x1", 0f) / _worldW, ReadF(s, "z1", 0f) / _worldH, ReadF(s, "x2", 0f) / _worldW, ReadF(s, "z2", 0f) / _worldH, isBridge));
         }
 
         private static string ReadStr(JsonElement e, string k, string d) => e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? d : d;
