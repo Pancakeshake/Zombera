@@ -320,7 +320,7 @@ if (Test-Path -LiteralPath $fastBenchPath) {
 }
 
 $dispatchScriptPath = Join-Path $PSScriptRoot 'Dispatch-ClaudeLaneA.ps1'
-$guardMaxMin = 25; $guardIdleMin = 15; $hasAntiPoll = $false; $hasFastShotRule = $false; $hasAutoSalvage = $false; $hasDynamicRule6 = $false; $hasWorkpackAutoInject = $false; $hasThinkingStallFastFail = $false
+$guardMaxMin = 25; $guardIdleMin = 15; $hasAntiPoll = $false; $hasFastShotRule = $false; $hasAutoSalvage = $false; $hasDynamicRule6 = $false; $hasWorkpackAutoInject = $false; $hasThinkingStallFastFail = $false; $hasMultiWorktreeDispatch = $false
 if (Test-Path -LiteralPath $dispatchScriptPath) {
     $dTxt = [System.IO.File]::ReadAllText($dispatchScriptPath)
     $mMax = [regex]::Match($dTxt, '\[int\]\$MaxMinutes\s*=\s*(\d+)')
@@ -333,6 +333,7 @@ if (Test-Path -LiteralPath $dispatchScriptPath) {
     $hasDynamicRule6 = ($dTxt -match 'Test-WorktreeHasHttpQaPlan')
     $hasWorkpackAutoInject = ($dTxt -match '\$WorkpackFile') -and ($dTxt -match 'Auto-Injected Lane A Workpack')
     $hasThinkingStallFastFail = ($dTxt -match '\$NoEditFastFailMinutes') -and ($dTxt -match 'thinking_stall_no_edits_')
+    $hasMultiWorktreeDispatch = ($dTxt -match '\[string\]\$Worktree\b') -and ($dTxt -match '\[switch\]\$ZeroGpu\b') -and ($dTxt -match 'zeroGpu\s*=')
 }
 $invScriptPath = Join-Path $PSScriptRoot 'Verify-GodotVisualInvariants.ps1'
 $mergeScriptPath = Join-Path $PSScriptRoot 'Invoke-GodotGate3MergeAndRun.ps1'
@@ -414,7 +415,23 @@ $autonomyGuards = [ordered]@{
     incrementalNoDepsBuild = $hasIncrementalNoDeps
     userRedPenFixedArchive = $hasUserRedPenFixed
     thinkingStallFastFail = $hasThinkingStallFastFail
+    multiWorktreeClaudeDispatch = $hasMultiWorktreeDispatch
 }
+
+$wtSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($d in $dispatches) {
+    $wp = $d.PSObject.Properties['worktree']
+    $wVal = if ($null -ne $wp -and -not [string]::IsNullOrWhiteSpace([string]$wp.Value)) { [string]$wp.Value } else { 'A:\ZomberaTemp\wt-godot-claude' }
+    [void]$wtSet.Add($wVal)
+}
+$liveDirPath = Join-Path $FactoryRoot 'claude\cli-runs'
+$activeLiveRuns = 0; $liveCutoff = (Get-Date).AddMinutes(-5)
+if (Test-Path -LiteralPath $liveDirPath) {
+    foreach ($lf in @(Get-ChildItem -LiteralPath $liveDirPath -Filter '*-live.txt' -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $liveCutoff })) {
+        if (([System.IO.File]::ReadAllText($lf.FullName)) -notmatch 'type=(exited|timed_out)') { $activeLiveRuns++ }
+    }
+}
+$claudeMultiLane = [ordered]@{ totalDispatches = $dispatches.Count; distinctWorktrees = $wtSet.Count; activeLiveRuns = $activeLiveRuns; avgDurationSec = $dispatchStats.avgDurationSec }
 
 $sw.Stop()
 $status = [ordered]@{
@@ -424,6 +441,7 @@ $status = [ordered]@{
     hostHardware = $hostHardware
     e2eRoundMin = $e2eRoundMin
     laneAWarmup = $laneAWarmup
+    claudeMultiLane = $claudeMultiLane
     userRedPenInbox = $userRedPenInbox
     latestGate3 = [ordered]@{
         tag = $latestTag; tsUtc = $latestTs; smokeMode = $latestSmokeMode
