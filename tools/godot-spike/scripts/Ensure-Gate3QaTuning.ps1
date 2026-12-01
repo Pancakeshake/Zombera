@@ -39,7 +39,7 @@ if (Test-Path -LiteralPath $runnerFull) {
         )
         $norm = $norm.Replace(
             'if (_phaseFrame >= MaxSettleFrames || (_phaseFrame >= SettleFrames && !StreamingBusy() && GpuStable()))',
-            'var minSettle = (_shotIndex < 2 || _shots[_shotIndex].ExtraZombies >= 100) ? TeleportSettleFrames : NonTeleportSettleFrames;' + "`n                    " + 'if (_phaseFrame >= MaxSettleFrames || (_phaseFrame >= minSettle && !StreamingBusy() && GpuStable()))'
+            'var minSettle = (_shotIndex < 2 || _shots[_shotIndex].Horde >= 100) ? TeleportSettleFrames : NonTeleportSettleFrames;' + "`n                    " + 'if (_phaseFrame >= MaxSettleFrames || (_phaseFrame >= minSettle && !StreamingBusy() && GpuStable()))'
         )
     }
     if ($norm -notmatch 'FlushPendingPngSaves\(\)') {
