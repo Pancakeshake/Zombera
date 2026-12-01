@@ -1,6 +1,7 @@
 // GodotWalkableSurfaceSampler.cs — Zero-GC 4 m XZ spatial hash grid over the rendered
-// RoadNetwork/ZomberaRoads mesh triangles with exact 2D barycentric height sampling.
-// Auto-refreshes when road mesh RID, surface count, or AABB changes on streaming updates.
+// RoadNetwork/ZomberaRoads mesh triangles plus road-marking MultiMesh paint strips
+// (RoadEdgeFogLines, CarparkStripes, CarparkYellowMarkings, CarparkEntryArrow) with exact
+// 2D barycentric height sampling and elevated-paint clearance nudging for actors.
 
 using System;
 using System.Collections.Generic;
@@ -13,20 +14,31 @@ namespace Zombera.GodotSpike
     {
         private const float InvCellSize = 0.25f;
         private const float BaryEps = -1e-4f;
+        private const float PaintGridPad = 1.05f;
+        private const float MaxPaintHalfHeight = 0.08f;
+
+        private static readonly float[] NudgeRadii = { 1.55f, 2.45f, 3.40f };
+        private static readonly float[] NudgeAngleOffsets = { 0f, 0.7854f, -0.7854f, 1.5708f, -1.5708f, 2.3562f, -2.3562f, 3.1416f };
 
         private struct RoadTri { public float Ax, Ay, Az, Bx, By, Bz, Cx, Cy, Cz; }
+        private struct PaintStrip { public float Cx, Cy, Cz, Ux, Uz, Vx, Vz, HalfW, HalfL, SlopeU, SlopeV; }
 
         private readonly List<RoadTri> _tris = new(4096);
         private readonly Dictionary<long, List<int>> _grid = new(2048);
+        private readonly List<PaintStrip> _paintStrips = new(2048);
+        private readonly Dictionary<long, List<int>> _paintGrid = new(1024);
+        private readonly List<MultiMeshInstance3D> _paintNodes = new(6);
 
         private MeshInstance3D _roadNode;
         private Rid _cachedMeshRid;
-        private int _cachedSurfaceCount = -1, _scanThrottle;
+        private int _cachedSurfaceCount = -1, _scanThrottle, _paintScanThrottle;
+        private ulong _cachedPaintSig;
+        private bool _hasFogLines;
         private Aabb _cachedAabb;
         private Transform3D _cachedXform;
         private Func<float, float, float> _modifiedTerrainSampler;
 
-        public int IndexedTriangleCount => _tris.Count;
+        public int IndexedTriangleCount => _tris.Count + _paintStrips.Count;
 
         public void SetModifiedTerrainSampler(Func<float, float, float> sampler) => _modifiedTerrainSampler = sampler;
 
@@ -36,6 +48,55 @@ namespace Zombera.GodotSpike
         public void SyncFromRoot(Node3D worldRoot)
         {
             if (worldRoot == null) return;
+            SyncRoadMesh(worldRoot);
+            SyncPaintNodes(worldRoot);
+        }
+
+        public float SampleGroundY(WorldTerrainSampler terrain, float x, float z)
+        {
+            var roadY = SampleRoadOnlyY(terrain, x, z);
+            if (TrySamplePaintTopY(x, z, 0.08f, roadY - 0.05f, roadY + 0.08f, out var py) && py + 0.010f > roadY)
+                return py + 0.010f;
+            return roadY;
+        }
+
+        public float SampleActorGroundY(WorldTerrainSampler terrain, float x, float z)
+        {
+            var roadY = SampleRoadOnlyY(terrain, x, z);
+            if (TrySamplePaintTopY(x, z, 0.42f, roadY - 0.06f, roadY + 0.55f, out var py) && py + 0.014f > roadY)
+                return py + 0.014f;
+            return roadY;
+        }
+
+        public bool TryNudgeOffElevatedPaint(
+            WorldTerrainSampler terrain, IReadOnlyList<WorldSimBuildingMeta> buildings,
+            Vector2[] occupied, int occupiedCount, ref float wx, ref float wz,
+            float focusX, float focusZ, float minFocusRadius, float elevatedThreshold = 0.025f)
+        {
+            if (_paintStrips.Count == 0) return false;
+            var roadY = SampleRoadOnlyY(terrain, wx, wz);
+            if (!TrySamplePaintTopY(wx, wz, 0.95f, roadY + elevatedThreshold, roadY + 0.65f, out _)) return false;
+
+            var toFx = focusX - wx; var toFz = focusZ - wz;
+            var baseAng = toFx * toFx + toFz * toFz > 1e-4f ? MathF.Atan2(toFz, toFx) : 0f;
+            for (var rIdx = 0; rIdx < NudgeRadii.Length; rIdx++)
+            {
+                var dist = NudgeRadii[rIdx];
+                for (var aIdx = 0; aIdx < NudgeAngleOffsets.Length; aIdx++)
+                {
+                    var ang = baseAng + NudgeAngleOffsets[aIdx];
+                    var cx = wx + MathF.Cos(ang) * dist;
+                    var cz = wz + MathF.Sin(ang) * dist;
+                    if (!IsClearPaintCandidate(terrain, buildings, occupied, occupiedCount, cx, cz, focusX, focusZ, minFocusRadius)) continue;
+                    wx = cx; wz = cz;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void SyncRoadMesh(Node3D worldRoot)
+        {
             if (_roadNode == null || !GodotObject.IsInstanceValid(_roadNode) || _roadNode.Mesh == null)
             {
                 if (_scanThrottle++ % 15 != 0 && _roadNode == null && _scanThrottle > 2) return;
@@ -52,7 +113,51 @@ namespace Zombera.GodotSpike
             RebuildSpatialGrid(mesh, xform, surfCount);
         }
 
-        public float SampleGroundY(WorldTerrainSampler terrain, float x, float z)
+        private void SyncPaintNodes(Node3D worldRoot)
+        {
+            var needScan = !_hasFogLines || _paintNodes.Count == 0 || HasInvalidPaintNode();
+            if (needScan)
+            {
+                var tick = _paintScanThrottle++;
+                var stride = _paintNodes.Count == 0 ? 10 : 30;
+                if (tick > 2 && tick % stride != 0) return;
+                _paintNodes.Clear();
+                _hasFogLines = false;
+                CollectPaintMultiMeshes(worldRoot, _paintNodes);
+                for (var i = 0; i < _paintNodes.Count; i++)
+                    if (_paintNodes[i].Name.ToString().Equals("RoadEdgeFogLines", StringComparison.OrdinalIgnoreCase)) _hasFogLines = true;
+            }
+
+            var sig = ComputePaintSignature();
+            if (sig == _cachedPaintSig) return;
+            _cachedPaintSig = sig;
+            RebuildPaintGrid();
+        }
+
+        private bool HasInvalidPaintNode()
+        {
+            for (var i = 0; i < _paintNodes.Count; i++)
+                if (!GodotObject.IsInstanceValid(_paintNodes[i]) || _paintNodes[i].Multimesh == null) return true;
+            return false;
+        }
+
+        private ulong ComputePaintSignature()
+        {
+            var h = 14695981039346656037UL ^ (ulong)_paintNodes.Count;
+            for (var i = 0; i < _paintNodes.Count; i++)
+            {
+                var node = _paintNodes[i];
+                var mm = node.Multimesh;
+                var o = node.GlobalTransform.Origin;
+                h = (h ^ mm.GetRid().Id) * 1099511628211UL;
+                h = (h ^ (ulong)(uint)mm.InstanceCount) * 1099511628211UL;
+                h = (h ^ (ulong)(uint)(mm.VisibleInstanceCount + 2)) * 1099511628211UL;
+                h = (h ^ (ulong)(uint)BitConverter.SingleToInt32Bits(o.X + o.Y * 3.1f + o.Z * 7.3f)) * 1099511628211UL;
+            }
+            return h;
+        }
+
+        private float SampleRoadOnlyY(WorldTerrainSampler terrain, float x, float z)
         {
             var baseY = SampleModifiedHeight(terrain, x, z);
             if (_tris.Count == 0) return baseY;
@@ -65,6 +170,94 @@ namespace Zombera.GodotSpike
                 if (TryEvalBarycentricY(in t, x, z, out var y) && y > bestY) bestY = y;
             }
             return bestY;
+        }
+
+        private bool TrySamplePaintTopY(float x, float z, float pad, float minY, float maxY, out float bestY)
+        {
+            bestY = float.NegativeInfinity;
+            if (_paintStrips.Count == 0) return false;
+            if (!_paintGrid.TryGetValue(PackCell((int)MathF.Floor(x * InvCellSize), (int)MathF.Floor(z * InvCellSize)), out var cell)) return false;
+
+            var found = false;
+            for (var i = 0; i < cell.Count; i++)
+            {
+                var s = _paintStrips[cell[i]];
+                var dx = x - s.Cx; var dz = z - s.Cz;
+                var du = dx * s.Ux + dz * s.Uz;
+                if (MathF.Abs(du) > s.HalfW + pad) continue;
+                var dv = dx * s.Vx + dz * s.Vz;
+                if (MathF.Abs(dv) > s.HalfL + pad) continue;
+                var y = s.Cy + Math.Clamp(du, -s.HalfW, s.HalfW) * s.SlopeU + Math.Clamp(dv, -s.HalfL, s.HalfL) * s.SlopeV;
+                if (y < minY || y > maxY || y <= bestY) continue;
+                bestY = y; found = true;
+            }
+            return found;
+        }
+
+        private bool IsClearPaintCandidate(
+            WorldTerrainSampler terrain, IReadOnlyList<WorldSimBuildingMeta> buildings,
+            Vector2[] occupied, int occupiedCount, float cx, float cz, float focusX, float focusZ, float minFocusRadius)
+        {
+            if (minFocusRadius > 0f && (cx - focusX) * (cx - focusX) + (cz - focusZ) * (cz - focusZ) < minFocusRadius * minFocusRadius) return false;
+            if (IsInsideAnyBuilding(buildings, cx, cz, 1.9f)) return false;
+            if (IsNearOccupied(occupied, occupiedCount, cx, cz, 1.85f)) return false;
+            var candRoadY = SampleRoadOnlyY(terrain, cx, cz);
+            return !TrySamplePaintTopY(cx, cz, 0.95f, candRoadY - 0.15f, candRoadY + 0.65f, out _);
+        }
+
+        private void RebuildPaintGrid()
+        {
+            _paintStrips.Clear();
+            foreach (var kv in _paintGrid) kv.Value.Clear();
+            for (var i = 0; i < _paintNodes.Count; i++) IndexPaintMultiMesh(_paintNodes[i]);
+        }
+
+        private void IndexPaintMultiMesh(MultiMeshInstance3D node)
+        {
+            var mm = node.Multimesh;
+            if (mm == null || mm.InstanceCount <= 0) return;
+            var count = mm.VisibleInstanceCount >= 0 ? Math.Min(mm.VisibleInstanceCount, mm.InstanceCount) : mm.InstanceCount;
+            var nodeXform = node.GlobalTransform;
+            var isId = nodeXform == Transform3D.Identity;
+            for (var i = 0; i < count; i++)
+            {
+                var xf = isId ? mm.GetInstanceTransform(i) : nodeXform * mm.GetInstanceTransform(i);
+                TryIndexPaintBox(in xf);
+            }
+        }
+
+        private void TryIndexPaintBox(in Transform3D xf)
+        {
+            var hy = xf.Basis.Y * 0.5f;
+            if (hy.LengthSquared() > MaxPaintHalfHeight * MaxPaintHalfHeight) return;
+            var hx = xf.Basis.X * 0.5f;
+            var hz = xf.Basis.Z * 0.5f;
+            var w = MathF.Sqrt(hx.X * hx.X + hx.Z * hx.Z);
+            var l = MathF.Sqrt(hz.X * hz.X + hz.Z * hz.Z);
+            if (w < 1e-3f || l < 1e-3f) return;
+
+            var top = xf.Origin + (hy.Y >= 0f ? hy : -hy);
+            var idx = _paintStrips.Count;
+            _paintStrips.Add(new PaintStrip
+            {
+                Cx = top.X, Cy = top.Y, Cz = top.Z,
+                Ux = hx.X / w, Uz = hx.Z / w, Vx = hz.X / l, Vz = hz.Z / l,
+                HalfW = w, HalfL = l, SlopeU = hx.Y / w, SlopeV = hz.Y / l
+            });
+
+            var ex = MathF.Abs(hx.X) + MathF.Abs(hz.X) + PaintGridPad;
+            var ez = MathF.Abs(hx.Z) + MathF.Abs(hz.Z) + PaintGridPad;
+            var minX = (int)MathF.Floor((top.X - ex) * InvCellSize);
+            var maxX = (int)MathF.Floor((top.X + ex) * InvCellSize);
+            var minZ = (int)MathF.Floor((top.Z - ez) * InvCellSize);
+            var maxZ = (int)MathF.Floor((top.Z + ez) * InvCellSize);
+            for (var cx = minX; cx <= maxX; cx++)
+                for (var cz = minZ; cz <= maxZ; cz++)
+                {
+                    var key = PackCell(cx, cz);
+                    if (!_paintGrid.TryGetValue(key, out var list)) { list = new List<int>(8); _paintGrid[key] = list; }
+                    list.Add(idx);
+                }
         }
 
         private void RebuildSpatialGrid(Mesh mesh, Transform3D xform, int surfCount)
@@ -127,6 +320,49 @@ namespace Zombera.GodotSpike
             y = w * t.Ay + v * t.By + u * t.Cy;
             return true;
         }
+
+        private static bool IsInsideAnyBuilding(IReadOnlyList<WorldSimBuildingMeta> buildings, float x, float z, float padM)
+        {
+            if (buildings == null || buildings.Count == 0) return false;
+            for (var i = 0; i < buildings.Count; i++)
+            {
+                var b = buildings[i];
+                var hw = MathF.Max(2.5f, b.Width * 0.5f) + padM;
+                var hd = MathF.Max(2.5f, b.Depth * 0.5f) + padM;
+                var dx = x - b.X; var dz = z - b.Z;
+                var c = MathF.Cos(b.YawRad); var s = MathF.Sin(b.YawRad);
+                if (MathF.Abs(dx * c - dz * s) < hw && MathF.Abs(dx * s + dz * c) < hd) return true;
+            }
+            return false;
+        }
+
+        private static bool IsNearOccupied(Vector2[] occupied, int count, float x, float z, float minSep)
+        {
+            if (occupied == null || count <= 0) return false;
+            var sepSq = minSep * minSep;
+            for (var i = 0; i < count; i++)
+            {
+                var dx = x - occupied[i].X; var dz = z - occupied[i].Y;
+                if (dx * dx + dz * dz < sepSq) return true;
+            }
+            return false;
+        }
+
+        private static void CollectPaintMultiMeshes(Node node, List<MultiMeshInstance3D> dst)
+        {
+            if (node is MultiMeshInstance3D mmi && mmi.Multimesh != null && IsRoadPaintNodeName(mmi.Name.ToString()))
+                dst.Add(mmi);
+            for (var i = 0; i < node.GetChildCount(); i++) CollectPaintMultiMeshes(node.GetChild(i), dst);
+        }
+
+        private static bool IsRoadPaintNodeName(string n) =>
+            n.Equals("RoadEdgeFogLines", StringComparison.OrdinalIgnoreCase)
+            || n.Equals("CarparkStripes", StringComparison.OrdinalIgnoreCase)
+            || n.Equals("CarparkYellowMarkings", StringComparison.OrdinalIgnoreCase)
+            || n.Equals("CarparkEntryArrow", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("FogLine", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("RoadPaint", StringComparison.OrdinalIgnoreCase)
+            || n.Contains("RoadMarking", StringComparison.OrdinalIgnoreCase);
 
         private static MeshInstance3D FindRoadMeshNode(Node node)
         {

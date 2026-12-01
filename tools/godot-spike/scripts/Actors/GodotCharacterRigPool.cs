@@ -433,6 +433,7 @@ namespace Zombera.GodotSpike
         {
             var cx = cand.X; var cz = cand.Z;
             GodotTier1CrowdPool.TryPushOutsideBuildings(_nearbyBuildings, ref cx, ref cz, 2.0f, cand.Key);
+            surface?.TryNudgeOffElevatedPaint(terrain, _nearbyBuildings, null, 0, ref cx, ref cz, cx, cz, 0f, 0.055f);
             var y = SampleWalkableY(terrain, surface, cx, cz, cand.Y);
             slot.Root.GlobalPosition = new Vector3(cx, y, cz);
             slot.Root.Rotation = new Vector3(0f, -cand.Yaw, 0f);
@@ -484,7 +485,7 @@ namespace Zombera.GodotSpike
         };
 
         private static float SampleWalkableY(WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float x, float z, float fallbackY) =>
-            surface != null ? surface.SampleGroundY(terrain, x, z) : (terrain != null ? terrain.Sample(x, z) : fallbackY);
+            surface != null ? surface.SampleActorGroundY(terrain, x, z) : (terrain != null ? terrain.Sample(x, z) : fallbackY);
 
         private static int PackKey(int role, int id) => (role << 24) | (id & 0x00FFFFFF);
         private static float DistSq(float x1, float z1, float x2, float z2) { var dx = x1 - x2; var dz = z1 - z2; return dx * dx + dz * dz; }

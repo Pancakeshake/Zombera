@@ -77,7 +77,7 @@ namespace Zombera.GodotSpike
         }
 
         private float SampleWalkableY(float x, float z, float fallbackY = 0f) =>
-            _surface != null ? _surface.SampleGroundY(_terrain, x, z) : (_terrain != null ? _terrain.Sample(x, z) : fallbackY);
+            _surface != null ? _surface.SampleActorGroundY(_terrain, x, z) : (_terrain != null ? _terrain.Sample(x, z) : fallbackY);
 
         private Vector3 ResolveCurrentFocusAnchor(Vector3 fallback)
         {

@@ -165,6 +165,7 @@ namespace Zombera.GodotSpike
                 if (excluded.Contains(PackKey(rolePed, p.Id))) continue;
                 var wx = p.X; var wz = p.Z;
                 TryPushOutsideBuildings(_nearbyBuildings, ref wx, ref wz, 1.9f, p.Id);
+                surface?.TryNudgeOffElevatedPaint(terrain, _nearbyBuildings, null, 0, ref wx, ref wz, focusX, focusZ, 0f, 0.055f);
                 var dx = wx - focusX; var dz = wz - focusZ;
                 var nearClash = dx * dx + dz * dz < 26f * 26f;
                 var yaw = nearClash ? MathF.Atan2(dx, dz) + (Hash01(p.Id + 5) - 0.5f) * 0.65f : -p.Yaw;
@@ -238,6 +239,7 @@ namespace Zombera.GodotSpike
                 if (nearClash)
                 {
                     RepelForegroundZombie(ref wx, ref wz, fgCount, z.Id, totalTarget < 100 ? 2.4f : 1.65f);
+                    if (totalTarget < 100) surface?.TryNudgeOffElevatedPaint(terrain, _nearbyBuildings, _fgPos, fgCount, ref wx, ref wz, focusX, focusZ, 6.6f, 0.005f);
                     variant = PickNonRepeatingNearbyVariant(variant, wx, wz, fgCount);
                     if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
                 }
@@ -266,6 +268,7 @@ namespace Zombera.GodotSpike
                         wx = focusX + MathF.Cos(ang) * r; wz = focusZ + MathF.Sin(ang) * r;
                     }
                     RepelForegroundZombie(ref wx, ref wz, fgCount, id, 2.4f);
+                    surface?.TryNudgeOffElevatedPaint(terrain, _nearbyBuildings, _fgPos, fgCount, ref wx, ref wz, focusX, focusZ, 6.6f, 0.005f);
                     variant = PickNonRepeatingNearbyVariant(variant, wx, wz, fgCount);
                     if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
                     yaw = MathF.Atan2(focusX - wx, focusZ - wz) + (Hash01(id * 29 + 17) - 0.5f) * 0.92f;
@@ -292,6 +295,7 @@ namespace Zombera.GodotSpike
                 if (dx * dx + dz * dz < 34f * 34f)
                 {
                     RepelForegroundZombie(ref wx, ref wz, fgCount, id);
+                    surface?.TryNudgeOffElevatedPaint(terrain, _nearbyBuildings, _fgPos, fgCount, ref wx, ref wz, focusX, focusZ, 0f, 0.055f);
                     variant = PickNonRepeatingNearbyVariant(variant, wx, wz, fgCount);
                     if (fgCount < MaxForegroundTracked) { _fgPos[fgCount] = new Vector2(wx, wz); _fgVar[fgCount] = variant; fgCount++; }
                 }
@@ -424,7 +428,7 @@ namespace Zombera.GodotSpike
             float[] buf, int idx, float x, float fallbackY, float z, float yaw, float speed, int id,
             float scaleXZ, float scaleY, float bottomY, WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, float timeSec, Color col)
         {
-            var groundY = surface != null ? surface.SampleGroundY(terrain, x, z) : (terrain != null ? terrain.Sample(x, z) : fallbackY);
+            var groundY = surface != null ? surface.SampleActorGroundY(terrain, x, z) : (terrain != null ? terrain.Sample(x, z) : fallbackY);
             var moving = speed > 0.15f;
             var freq = moving ? Math.Clamp(speed * (1.85f + Hash01(id * 23 + 9) * 0.55f), 3.4f, 9.6f) : 1.4f;
             var phase = timeSec * freq + Hash01(id * 73 + 29) * MathF.Tau;
@@ -445,7 +449,7 @@ namespace Zombera.GodotSpike
             buf[o + 4] = sz * scaleXZ;
             buf[o + 5] = cz * cx * scaleY;
             buf[o + 6] = -cz * sx * scaleXZ;
-            buf[o + 7] = groundY - bottomY * scaleY + bobY;
+            buf[o + 7] = groundY - bottomY * scaleY + (MathF.Abs(sx) * 0.18f + MathF.Abs(sz) * 0.10f) * scaleXZ + bobY;
             buf[o + 8] = -sy * cz * scaleXZ;
             buf[o + 9] = (sy * sz * cx + cy * sx) * scaleY;
             buf[o + 10] = (-sy * sz * sx + cy * cx) * scaleXZ;
