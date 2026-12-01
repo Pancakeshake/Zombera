@@ -167,7 +167,7 @@ function Test-PngReady([System.IO.FileInfo]$Fi, [long]$NowMs, [hashtable]$ObsMap
     if (-not $ObsMap.ContainsKey($key)) { $ObsMap[$key] = @{ Size = $len; FirstMs = $NowMs }; return $false }
     $rec = $ObsMap[$key]
     if ($rec.Size -ne $len) { $rec.Size = $len; $rec.FirstMs = $NowMs; return $false }
-    if (($NowMs - $rec.FirstMs) -lt 300) { return $false }
+    if (($NowMs - $rec.FirstMs) -lt 150) { return $false }
     $fs = $null
     try {
         $fs = [System.IO.File]::Open($Fi.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)

@@ -20,6 +20,7 @@ param(
     [int]$Gate = 3,
     [int]$Workers = 4,
     [int]$StreamWorkers = 0,
+    [int]$MinStreamingWorkers = 6,
     [string]$OutCritiquePath = '',
     [int]$UploadMaxWidth = 1280,
     [int]$UploadJpegQuality = 92,
@@ -30,6 +31,7 @@ param(
     [int]$WorkerTimeoutSeconds = 120,
     [int]$MaxWorkerRetries = 1,
     [int]$LaunchStaggerMs = 1500,
+    [int]$StreamLaunchStaggerMs = 400,
     [switch]$DryRun
 )
 
@@ -85,11 +87,13 @@ function Build-WorkerDeltaContext([string[]]$shotFiles) {
 }
 
 $passScore = if ($Gate -ge 3) { 95 } else { 70 }
-$resolvedStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } else { 4 }
+$resolvedStreamWorkers = if ($StreamWorkers -gt 0) { [math]::Max($StreamWorkers, $MinStreamingWorkers) } else { $MinStreamingWorkers }
+$effectiveLaunchStaggerMs = if ($streamMode) { $StreamLaunchStaggerMs } else { $LaunchStaggerMs }
 if ($DryRun -and [string]::IsNullOrWhiteSpace($OutCritiquePath) -and -not $streamMode) {
     [ordered]@{
         ok = $true; dryRun = $true; roundDir = $roundDirPath; model = $Model; effort = $Effort; gate = $Gate; passScoreBar = $passScore
-        workers = $Workers; streamWorkers = $resolvedStreamWorkers; workerTimeoutSeconds = $WorkerTimeoutSeconds; maxWorkerRetries = $MaxWorkerRetries
+        workers = $Workers; streamWorkers = $resolvedStreamWorkers; effectiveLaunchStaggerMs = $effectiveLaunchStaggerMs; streamLaunchStaggerMs = $StreamLaunchStaggerMs
+        workerTimeoutSeconds = $WorkerTimeoutSeconds; maxWorkerRetries = $MaxWorkerRetries
         deltaAnchored = $deltaAnchored; prevRoundDir = $resolvedPrevDir; prevRoundTag = $prevRoundTag
         uploadMaxWidth = $UploadMaxWidth; refUploadMaxWidth = $RefUploadMaxWidth
     } | ConvertTo-Json -Depth 4 -Compress
@@ -308,7 +312,7 @@ try {
             }
             while ($activeCount -lt $wCount -and $readyQueue.Count -gt 0) {
                 $launchNowMs = [long]$totalSw.ElapsedMilliseconds
-                if ($LaunchStaggerMs -gt 0 -and $lastLaunchMs -ge 0 -and ($launchNowMs - $lastLaunchMs) -lt $LaunchStaggerMs) { break }
+                if ($effectiveLaunchStaggerMs -gt 0 -and $lastLaunchMs -ge 0 -and ($launchNowMs - $lastLaunchMs) -lt $effectiveLaunchStaggerMs) { break }
                 $qItem = $readyQueue.Dequeue()
                 if ($qItem.Attempt -eq 1) { Prepare-UploadFiles @($qItem.Fi) }
                 $job = Start-CriticWorker @($qItem.Fi) $qItem.Attempt
@@ -319,11 +323,11 @@ try {
                 if ($activeCount -gt $maxConcurrentSeen) { $maxConcurrentSeen = $activeCount }
             }
             if ($doneExists) {
-                if ($readyQueue.Count -eq 0 -and $activeCount -eq 0 -and ($nowMs - $captureDoneSeenAtMs) -ge 900) {
-                    $doneGraceScans++; if ($doneGraceScans -ge 2) { break }
+                if ($readyQueue.Count -eq 0 -and $activeCount -eq 0 -and ($nowMs - $captureDoneSeenAtMs) -ge 400) {
+                    $doneGraceScans++; if ($doneGraceScans -ge 1) { break }
                 } else { $doneGraceScans = 0 }
             }
-            Start-Sleep -Milliseconds $PollIntervalMs
+            Start-Sleep -Milliseconds ([math]::Min($PollIntervalMs, 100))
         }
         if ($failedShotFiles.Count -gt 0) {
             $completedOk = @($jobs | Where-Object { -not $_.Aborted }).Count
@@ -456,7 +460,7 @@ try {
         streamMode = $streamMode; streamedShots = $streamedShots; streamedBeforeDone = $streamedBeforeDone; retriedShots = $retriedShots
         overlapSavedMs = $overlapSavedMs; postCaptureTailMs = $postCaptureTailMs; maxConcurrentWorkers = $maxConcurrentSeen
         deltaAnchored = $deltaAnchored; prevRoundDir = $resolvedPrevDir; prevRoundTag = $prevRoundTag; passScoreBar = $passScore
-        model = $Model; effort = $Effort; workers = $wCount; streamWorkers = $resolvedStreamWorkers
+        model = $Model; effort = $Effort; workers = $wCount; streamWorkers = $resolvedStreamWorkers; effectiveLaunchStaggerMs = $effectiveLaunchStaggerMs
         workerTimeoutSeconds = $WorkerTimeoutSeconds; maxWorkerRetries = $MaxWorkerRetries
         slowestShot = $(if ($null -ne $slowestTiming) { $slowestTiming.image } else { '' })
         uploadMaxWidth = $UploadMaxWidth; uploadJpegQuality = $UploadJpegQuality; currUploadSize = $currUploadSize; currUploadKb = [math]::Round($currUploadBytes / 1024.0, 1)

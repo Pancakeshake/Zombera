@@ -376,6 +376,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         unthrottledPerfAuditGuard = ($mergeScriptTxt -match 'Resolve-Gate3EffectivePerfAudit') -and ($mergeScriptTxt -match 'gate3-status\.json') -and ($invScriptTxt -match 'unthrottled_perf_audit_guard') -and ((Get-Command Resolve-Gate3EffectivePerfAudit -ErrorAction SilentlyContinue) -ne $null)
         # EXP-067 bimodal settle fast-cap (22f on shots 1-7 once host bimodal contention is proven -> saves ~24s/round)
         bimodalSettleFastCapGuard = ($qaTuneTxt -match 'BimodalFastSettleFrames\s*=\s*22') -and ($qaTuneTxt -match '_hostBimodalContentionDetected\s*&&\s*_shotIndex\s*>\s*0') -and ($qaTuneTxt -match 'bimodalSettleFastCapPatched') -and ($invScriptTxt -match 'bimodal_settle_fast_cap_guard')
+        # EXP-068 streaming critic tail optimization (6w min streaming concurrency + 400ms stream stagger + multi-round/defect-weighted heavy-first shot ordering)
+        streamCriticTailOptGuard = ($criticParTxt -match 'StreamLaunchStaggerMs\s*=\s*400') -and ($criticParTxt -match 'MinStreamingWorkers\s*=\s*6') -and ($criticParTxt -match '\$effectiveLaunchStaggerMs') -and ($qaTuneTxt -match 'streamTimingsWeighted') -and ($qaTuneTxt -match 'defectWeightByShot') -and ($invScriptTxt -match 'stream_critic_tail_opt_guard')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }
