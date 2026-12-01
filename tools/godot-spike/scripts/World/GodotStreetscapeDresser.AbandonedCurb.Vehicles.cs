@@ -51,19 +51,21 @@ namespace Zombera.GodotSpike
             vehicleAnchors.Add(new Vector2(ox, oz));
         }
 
-        // R35-C3 02 #4: one readable delivery van squarely in 02's lower-right foreground bay (+wRight, past
-        // MARKET's entrance steps), with spilled produce crates and a displaced red-handled metal handcart tipped
-        // right behind its rear bumper. The near/central bay next to MARKET's steps is left clean and open.
+        // R36-C2 02 #4: one readable delivery van squarely in MARKET's lower-right foreground bay (+wRight, right of
+        // its central entrance steps), with spilled produce crates and a displaced red-handled metal handcart right
+        // behind its loading rear. Held >= 7.5 m off the road centerline (like CAFE) so 05's central duel stays clear.
         private void StageMarketLoadingBay(
-            float cx, float cz, float bayOut, Vector3 wRight, Vector3 wOut,
+            float cx, float cz, float wallToRoadEdge, float roadHalfW, Vector3 wRight, Vector3 wOut,
             float townX, float townZ, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
         {
-            const float downCurb = 8.5f; // +7..10 m down-curb into 02's lower-right foreground bay; through-lane stays clear
+            float maxOut = wallToRoadEdge + roadHalfW - 7.5f; // never within 7.5 m of the centerline (keeps 05 clear)
+            float bayOut = MathF.Min(wallToRoadEdge + (roadHalfW >= 7.5f ? 1.72f : 1.32f), maxOut);
+            if (bayOut < wallToRoadEdge + 1.2f) return; // road too narrow to seat the van clear of the duel lane
+            const float downCurb = 4.6f; // right of MARKET's steps toward 02's lower-right; steps + CAFE-side bay stay clear
             float vanX = cx + wOut.X * bayOut + wRight.X * downCurb;
             float vanZ = cz + wOut.Z * bayOut + wRight.Z * downCurb;
-            float dtx = vanX - townX, dtz = vanZ - townZ;
-            if (dtx * dtx + dtz * dtz < 18f * 18f) return; // keep clear of 05's combat center
             if (HasAnchorWithin(vehicleAnchors, vanX, vanZ, 10f) || InDriveway(vanX, vanZ)) return;
+            if (_fields != null && _fields.InsideBuilding(vanX, vanZ, 1.8f)) return;
             float roadY = SampleNearestRoadDeckY(vanX, vanZ);
             PlaceCurbDeliveryVan(vanX, roadY, vanZ, wRight);
             EmitSlattedCargoCluster(cx, roadY, cz, bayOut - 0.20f, downCurb - 2.6f, wRight, wOut, withTarp: false, buf);
@@ -109,7 +111,7 @@ namespace Zombera.GodotSpike
                     continue;
                 }
                 var mesh = LoadMergedGlb(Path.Combine(_vehiclesDir ?? "", id + ".glb"));
-                int proto = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 450f, BaseH = 2.0f });
+                int proto = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 650f, BaseH = 2.0f });
                 _protoByKey[id] = proto;
                 if (proto >= 0) return proto;
             }
@@ -132,7 +134,7 @@ namespace Zombera.GodotSpike
             {
                 Name = key,
                 Mesh = mesh,
-                VisibleM = 450f,
+                VisibleM = 650f,
                 BaseH = isVan ? 2.0f : 1.35f,
             });
         }

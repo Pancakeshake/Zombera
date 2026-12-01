@@ -215,7 +215,7 @@ namespace Zombera.GodotSpike
             var id = family + (1 + (int)(Hash2(x, z) * 5f) % 5);
             if (_protoByKey.TryGetValue(id, out var cached)) return cached;
             var mesh = LoadMergedGlb(Path.Combine(_vehiclesDir ?? "", id + ".glb"));
-            return _protoByKey[id] = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 185f, BaseH = 1.5f });
+            return _protoByKey[id] = mesh == null ? -1 : AddProto(new ProtoMesh { Name = id, Mesh = mesh, VisibleM = 650f, BaseH = 1.5f });
         }
 
         private static ArrayMesh LoadMergedGlb(string path)
@@ -255,7 +255,7 @@ namespace Zombera.GodotSpike
             var panelMat = new StandardMaterial3D { AlbedoColor = new Color(col.R, col.G, col.B, alpha), Roughness = 0.8f, CullMode = alpha < 1f ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back };
             if (alpha < 1f) panelMat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
             var postMat = new StandardMaterial3D { AlbedoColor = prefab.Contains("Paling") ? new Color(0.36f, 0.27f, 0.18f) : new Color(0.42f, 0.43f, 0.44f), Roughness = 0.6f };
-            var post = AddProto(new ProtoMesh { Name = "FencePost_" + prefab, Mesh = new BoxMesh { Size = Vector3.One, Material = postMat }, VisibleM = 200f, BaseH = 1f });
+            var post = AddProto(new ProtoMesh { Name = "FencePost_" + prefab, Mesh = new BoxMesh { Size = Vector3.One, Material = postMat }, VisibleM = 650f, BaseH = 1f });
             _fenceStyles.Add(new FenceStyleDef { Name = prefab, H = h, Panel = CapPanelMesh(panelMat), Post = post });
             return _fenceStyles.Count - 1;
         }
@@ -272,7 +272,7 @@ namespace Zombera.GodotSpike
         {
             if (_fencePostCap >= 0) return _fencePostCap;
             var cap = new StandardMaterial3D { AlbedoColor = new Color(0.76f, 0.73f, 0.67f), Roughness = 0.85f, ResourceName = "FenceCap" };
-            _fencePostCap = AddProto(new ProtoMesh { Name = "FenceCap", Mesh = new BoxMesh { Size = Vector3.One, Material = cap }, VisibleM = 200f, BaseH = 1f });
+            _fencePostCap = AddProto(new ProtoMesh { Name = "FenceCap", Mesh = new BoxMesh { Size = Vector3.One, Material = cap }, VisibleM = 650f, BaseH = 1f });
             return _fencePostCap;
         }
         private int _fencePostCap = -1;
@@ -326,7 +326,7 @@ namespace Zombera.GodotSpike
                     WriteRow(buf, j++ * 12, basis, (p.A + p.B) * 0.5f + new Vector3(0f, def.H * 0.5f, 0f));
                 }
                 var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = def.Panel, InstanceCount = count, Buffer = buf };
-                node.AddChild(NewPool("Fence_" + def.Name, mm, new ProtoMesh { VisibleM = 200f }));
+                node.AddChild(NewPool("Fence_" + def.Name, mm, new ProtoMesh { VisibleM = 650f }));
             }
         }
 
