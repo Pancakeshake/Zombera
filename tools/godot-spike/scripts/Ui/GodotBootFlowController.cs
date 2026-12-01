@@ -319,19 +319,22 @@ namespace Zombera.GodotSpike
             var inMenu = next != GodotGameScreen.Playing;
 
             _menuLayer.Visible = inMenu;
+            if (next == GodotGameScreen.MainMenu) _mainMenu.EnsureArtLoaded();
             _mainMenu.Visible = next == GodotGameScreen.MainMenu;
+            if (next == GodotGameScreen.NewWorldScenario) _scenarioView.EnsureArtLoaded();
             _scenarioView.Visible = next == GodotGameScreen.NewWorldScenario;
             if (next == GodotGameScreen.NewWorldSeed) _seedView.EnsureMapLoaded();
             _seedView.Visible = next == GodotGameScreen.NewWorldSeed;
             if (next == GodotGameScreen.CharacterCreator) _creatorView.EnsurePreviewLoaded();
             _creatorView.Visible = next == GodotGameScreen.CharacterCreator;
+            if (next == GodotGameScreen.Settings) _settingsView.EnsureArtLoaded();
             _settingsView.Visible = next == GodotGameScreen.Settings;
             _pauseAndLoad.Visible = next is GodotGameScreen.Paused or GodotGameScreen.LoadWorld or GodotGameScreen.LoadingWorld;
 
             if (_hud != null)
             {
                 var opts = GodotRuntimeOptions.Parse(OS.GetCmdlineUserArgs());
-                var hideForQa = opts.HideHud || !string.IsNullOrWhiteSpace(opts.ShotsDir) || opts.BenchmarkFrames > 0;
+                var hideForQa = opts.HideHud || opts.SmokeTest || !string.IsNullOrWhiteSpace(opts.ShotsDir) || opts.BenchmarkFrames > 0;
                 _hud.SetVisible(!inMenu && !hideForQa);
             }
 

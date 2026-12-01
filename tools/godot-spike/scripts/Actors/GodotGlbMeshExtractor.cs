@@ -30,12 +30,13 @@ namespace Zombera.GodotSpike
         public static Node3D LoadScene(string glbPath)
         {
             if (string.IsNullOrWhiteSpace(glbPath) || !File.Exists(glbPath)) return null;
+            if (TryLoadCachedScene(glbPath, out var cachedScene, out var cachePath)) return cachedScene;
             var doc = new GltfDocument();
             var state = new GltfState();
             var err = doc.AppendFromFile(glbPath, state);
             if (err != Error.Ok) { GD.PushWarning($"[GodotGlbMeshExtractor] AppendFromFile failed ({err}): {glbPath}"); return null; }
             var generated = doc.GenerateScene(state);
-            if (generated is Node3D root3D) return root3D;
+            if (generated is Node3D root3D) { SaveCachedScene(root3D, cachePath); return root3D; }
             generated?.Free();
             return null;
         }

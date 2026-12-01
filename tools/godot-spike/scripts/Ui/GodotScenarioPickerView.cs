@@ -59,6 +59,7 @@ namespace Zombera.GodotSpike
         private TextureRect _backdrop;
         private Label _heroTitle, _heroDesc, _heroMeta;
         private int _selectedScenario, _selectedWealth = 1, _selectedLocation;
+        private bool _artLoaded;
 
         public void Initialize(string repoRoot, GodotNewWorldConfig config)
         {
@@ -71,8 +72,7 @@ namespace Zombera.GodotSpike
             bg.SetAnchorsPreset(LayoutPreset.FullRect);
             AddChild(bg);
 
-            _backdrop = GodotCrimsonTheme.CreateFullBleedBackdrop(
-                this, GodotCrimsonTheme.LoadArt(_repoRoot, $"Scenarios/{Scenarios[0].ArtFile}"), "ScenarioBackdrop");
+            _backdrop = GodotCrimsonTheme.CreateFullBleedBackdrop(this, null, "ScenarioBackdrop");
             GodotCrimsonTheme.CreateLeftScrim(this, 0.90f, 0.46f);
 
             var rootVBox = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
@@ -239,6 +239,13 @@ namespace Zombera.GodotSpike
             SelectScenario(scenIdx >= 0 ? scenIdx : 0);
         }
 
+        public void EnsureArtLoaded()
+        {
+            if (_artLoaded) return;
+            _artLoaded = true;
+            _backdrop.Texture = GodotCrimsonTheme.LoadArt(_repoRoot, $"Scenarios/{Scenarios[_selectedScenario].ArtFile}");
+        }
+
         private void SelectScenario(int idx)
         {
             _selectedScenario = Math.Clamp(idx, 0, Scenarios.Length - 1);
@@ -248,7 +255,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _scenarioBtns.Length; i++)
                 GodotCrimsonTheme.ApplyButtonTheme(_scenarioBtns[i], i == _selectedScenario, 13, 12, 6);
 
-            _backdrop.Texture = GodotCrimsonTheme.LoadArt(_repoRoot, $"Scenarios/{s.ArtFile}");
+            if (_artLoaded) _backdrop.Texture = GodotCrimsonTheme.LoadArt(_repoRoot, $"Scenarios/{s.ArtFile}");
             RebuildHouseholdForScenario(s);
             RefreshHeroCopy();
         }

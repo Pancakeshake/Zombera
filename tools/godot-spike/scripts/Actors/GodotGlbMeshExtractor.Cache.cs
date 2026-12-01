@@ -50,7 +50,9 @@ namespace Zombera.GodotSpike
             if (res == null || string.IsNullOrEmpty(cachePath)) return;
             var dir = Path.GetDirectoryName(cachePath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            var tmpPath = $"{cachePath}.{System.Environment.ProcessId}.{Guid.NewGuid():N}.tmp.res";
+            var ext = Path.GetExtension(cachePath);
+            if (string.IsNullOrEmpty(ext)) ext = ".res";
+            var tmpPath = $"{cachePath}.{System.Environment.ProcessId}.{Guid.NewGuid():N}.tmp{ext}";
             try
             {
                 if (ResourceSaver.Save(res, tmpPath) == Error.Ok && File.Exists(tmpPath))
@@ -58,6 +60,43 @@ namespace Zombera.GodotSpike
                 else if (File.Exists(tmpPath)) File.Delete(tmpPath);
             }
             catch { try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { } }
+        }
+
+        private static bool TryLoadCachedScene(string glbPath, out Node3D sceneRoot, out string cachePath)
+        {
+            sceneRoot = null;
+            var resPath = ResolveGlbCachePath("scene", glbPath, "scn-v1");
+            cachePath = !string.IsNullOrEmpty(resPath) ? Path.ChangeExtension(resPath, ".scn") : null;
+            if (string.IsNullOrEmpty(cachePath) || !File.Exists(cachePath)) return false;
+            try
+            {
+                var packed = ResourceLoader.Load<PackedScene>(cachePath, "", ResourceLoader.CacheMode.Ignore);
+                if (packed != null && packed.Instantiate() is Node3D root3D) { sceneRoot = root3D; return true; }
+            }
+            catch { }
+            return false;
+        }
+
+        private static void SaveCachedScene(Node3D root3D, string cachePath)
+        {
+            if (root3D == null || string.IsNullOrEmpty(cachePath)) return;
+            try
+            {
+                AssignOwnerRecursive(root3D, root3D);
+                var packed = new PackedScene();
+                if (packed.Pack(root3D) == Error.Ok) SaveCachedResource(packed, cachePath);
+            }
+            catch { }
+        }
+
+        private static void AssignOwnerRecursive(Node node, Node owner)
+        {
+            for (var i = 0; i < node.GetChildCount(); i++)
+            {
+                var ch = node.GetChild(i);
+                ch.Owner = owner;
+                AssignOwnerRecursive(ch, owner);
+            }
         }
 
         private static bool TryLoadCachedMesh(
@@ -96,6 +135,44 @@ namespace Zombera.GodotSpike
             {
                 if (mesh.SurfaceGetMaterial(s) is StandardMaterial3D std) { primaryMat = std; break; }
             }
+        }
+
+        public static ArrayMesh GetOrBuildClothedCrowdMesh(
+            string bodyGlbPath, string garmentsGlbPath, string variantKey, Func<ArrayMesh> build, out float bottomY)
+        {
+            bottomY = 0f;
+            var gStamp = !string.IsNullOrWhiteSpace(garmentsGlbPath) && File.Exists(garmentsGlbPath)
+                ? $"{new FileInfo(garmentsGlbPath).Length}:{new FileInfo(garmentsGlbPath).LastWriteTimeUtc.Ticks}" : "nogarm";
+            var cachePath = ResolveGlbCachePath("crowd", bodyGlbPath, $"{variantKey}|{gStamp}");
+            if (!string.IsNullOrEmpty(cachePath))
+            {
+                if (MemMeshCache.TryGetValue(cachePath, out var mem) && mem != null)
+                {
+                    bottomY = mem.GetAabb().Position.Y;
+                    return mem;
+                }
+                if (File.Exists(cachePath))
+                {
+                    try
+                    {
+                        var loaded = ResourceLoader.Load<ArrayMesh>(cachePath, "", ResourceLoader.CacheMode.Ignore);
+                        if (loaded != null && loaded.GetSurfaceCount() > 0)
+                        {
+                            MemMeshCache[cachePath] = loaded;
+                            bottomY = loaded.GetAabb().Position.Y;
+                            return loaded;
+                        }
+                    }
+                    catch { }
+                }
+            }
+            var built = build();
+            if (built != null)
+            {
+                bottomY = built.GetAabb().Position.Y;
+                if (!string.IsNullOrEmpty(cachePath)) { MemMeshCache[cachePath] = built; SaveCachedResource(built, cachePath); }
+            }
+            return built;
         }
     }
 }

@@ -12,11 +12,14 @@ namespace Zombera.GodotSpike
     {
         private static readonly float[] GlitchIntervals = { 5.4f, 6.6f, 5.8f, 6.9f };
 
+        private string _repoRoot = "";
+        private TextureRect _peaceBackdrop;
         private TextureRect _nightmareOverlay;
         private Button _continueBtn;
         private Button _newWorldBtn;
 
         private bool _hasExistingSave;
+        private bool _artLoaded;
         private bool _glitchActive;
         private float _glitchTimer;
         private float _glitchElapsed;
@@ -104,8 +107,17 @@ namespace Zombera.GodotSpike
             SetOverlayAlpha(Math.Clamp(envelope * flicker * 0.85f, 0f, 0.85f));
         }
 
+        public void EnsureArtLoaded()
+        {
+            if (_artLoaded) return;
+            _artLoaded = true;
+            if (_peaceBackdrop != null) _peaceBackdrop.Texture = GodotCrimsonTheme.LoadArt(_repoRoot, "MainMenu/main_peace.jpg");
+            if (_nightmareOverlay != null) _nightmareOverlay.Texture = GodotCrimsonTheme.LoadArt(_repoRoot, "MainMenu/main_nightmare.jpg");
+        }
+
         private void BuildBackdrop(string repoRoot)
         {
+            _repoRoot = repoRoot ?? "";
             var baseFill = new ColorRect
             {
                 Name = "ObsidianFill",
@@ -115,11 +127,8 @@ namespace Zombera.GodotSpike
             baseFill.SetAnchorsPreset(LayoutPreset.FullRect);
             AddChild(baseFill);
 
-            var peaceTex = GodotCrimsonTheme.LoadArt(repoRoot, "MainMenu/main_peace.jpg");
-            GodotCrimsonTheme.CreateFullBleedBackdrop(this, peaceTex, "PeaceBackdrop");
-
-            var nightmareTex = GodotCrimsonTheme.LoadArt(repoRoot, "MainMenu/main_nightmare.jpg");
-            _nightmareOverlay = GodotCrimsonTheme.CreateFullBleedBackdrop(this, nightmareTex, "NightmareOverlay");
+            _peaceBackdrop = GodotCrimsonTheme.CreateFullBleedBackdrop(this, null, "PeaceBackdrop");
+            _nightmareOverlay = GodotCrimsonTheme.CreateFullBleedBackdrop(this, null, "NightmareOverlay");
             _nightmareOverlay.Modulate = new Color(1f, 1f, 1f, 0f);
             _lastOverlayAlpha = 0f;
 

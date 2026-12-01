@@ -1,8 +1,10 @@
 <#
 .SYNOPSIS
-  4-Worker Parallel Codex Red-Pen Visual QA Critic (EXP-014).
-  Partitions round screenshots evenly across parallel `codex exec` workers, filters
-  per-worker telemetry, and deterministically merges results into exact critique.json schema.
+  4-Worker Parallel Codex Red-Pen Visual QA Critic (EXP-014 / EXP-026).
+  Partitions round screenshots evenly across parallel `codex exec` workers, downscales
+  temp upload copies to 1280px JPEG (q=92) with effort=medium (keeping native 2560x1440
+  PNGs untouched for annotation), filters per-worker telemetry, and deterministically
+  merges results into exact critique.json schema.
   Windows PowerShell 5.1 compatible.
 #>
 [CmdletBinding()]
@@ -10,10 +12,12 @@ param(
     [int]$Round = 0,
     [string]$RoundDir = '',
     [string]$Model = 'gpt-6.2-astra',
-    [ValidateSet('low', 'medium', 'high')][string]$Effort = 'high',
+    [ValidateSet('low', 'medium', 'high')][string]$Effort = 'medium',
     [int]$Gate = 3,
     [int]$Workers = 4,
     [string]$OutCritiquePath = '',
+    [int]$UploadMaxWidth = 1280,
+    [int]$UploadJpegQuality = 92,
     [int]$TimeoutSeconds = 180
 )
 
@@ -70,10 +74,73 @@ for ($w = 0; $w -lt $wCount; $w++) {
 }
 
 $passScore = if ($Gate -ge 3) { 85 } else { 70 }
-$scratchDir = Join-Path ([System.IO.Path]::GetTempPath()) ("codex-godot-par-" + [Guid]::NewGuid().ToString('N').Substring(0, 10))
+$tempBase = if ($env:LOCALAPPDATA -and (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Temp'))) { Join-Path $env:LOCALAPPDATA 'Temp' } else { [System.IO.Path]::GetTempPath() }
+$scratchDir = Join-Path $tempBase ("codex-godot-par-" + [Guid]::NewGuid().ToString('N').Substring(0, 10))
 $emptyCwd = Join-Path $scratchDir 'cwd'
 New-Item -ItemType Directory -Force -Path $emptyCwd | Out-Null
 $jobs = New-Object System.Collections.ArrayList
+
+# Optional parallel JPEG downscaling of temp upload copies (EXP-026; native 2560x1440 PNGs stay untouched!)
+$attachByName = @{}; $canonByStem = @{}; $prepUploadMs = 0; $uploadBytesTotal = 0L
+foreach ($im in $images) {
+    $attachByName[$im.Name] = $im.FullName
+    $canonByStem[[System.IO.Path]::GetFileNameWithoutExtension($im.Name)] = $im.Name
+    $uploadBytesTotal += $im.Length
+}
+if ($UploadMaxWidth -gt 0) {
+    $prepSw = [System.Diagnostics.Stopwatch]::StartNew()
+    $uploadDir = Join-Path $scratchDir 'upload'
+    New-Item -ItemType Directory -Force -Path $uploadDir | Out-Null
+    Add-Type -AssemblyName System.Drawing
+    $cacheDir = Join-Path $tempBase 'zombera-annotator'
+    New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+    $dsDll = Join-Path $cacheDir 'zombera-godot-downscaler-v1.dll'
+    if (-not ([System.Management.Automation.PSTypeName]'ZomberaDownscaler').Type) {
+        if (Test-Path -LiteralPath $dsDll) { try { Add-Type -Path $dsDll } catch { Remove-Item -LiteralPath $dsDll -Force -ErrorAction SilentlyContinue } }
+        if (-not ([System.Management.Automation.PSTypeName]'ZomberaDownscaler').Type) {
+            $dsCs = @'
+using System; using System.Drawing; using System.Drawing.Drawing2D; using System.Drawing.Imaging; using System.Linq; using System.Threading.Tasks;
+public static class ZomberaDownscaler {
+    public static void ResizeJpegAll(string[] srcs, string[] dsts, int maxW, long quality) {
+        var enc = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
+        Parallel.For(0, srcs.Length, i => {
+            using (var src = Image.FromFile(srcs[i])) {
+                int w = src.Width > maxW ? maxW : src.Width;
+                int h = Math.Max(1, (int)Math.Round(src.Height * ((double)w / src.Width)));
+                using (var bmp = new Bitmap(w, h, PixelFormat.Format24bppRgb))
+                using (var g = Graphics.FromImage(bmp))
+                using (var ep = new EncoderParameters(1)) {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.CompositingMode = CompositingMode.SourceCopy;
+                    g.DrawImage(src, 0, 0, w, h);
+                    ep.Param[0] = new EncoderParameter(Encoder.Quality, quality);
+                    bmp.Save(dsts[i], enc, ep);
+                }
+            }
+        });
+    }
+}
+'@
+            $tmpDll = Join-Path $cacheDir ("ds-" + [Guid]::NewGuid().ToString('N').Substring(0, 8) + ".dll")
+            $prevT = $env:TEMP; $prevTmp = $env:TMP
+            try { $env:TEMP = $cacheDir; $env:TMP = $cacheDir; Add-Type -TypeDefinition $dsCs -ReferencedAssemblies @('System.Drawing.dll', 'System.Core.dll') -OutputAssembly $tmpDll -ErrorAction Stop }
+            finally { $env:TEMP = $prevT; $env:TMP = $prevTmp }
+            try { if (-not (Test-Path -LiteralPath $dsDll)) { Copy-Item -LiteralPath $tmpDll -Destination $dsDll -Force -ErrorAction SilentlyContinue } } catch {}
+            $loadDll = if (Test-Path -LiteralPath $dsDll) { $dsDll } else { $tmpDll }
+            Add-Type -Path $loadDll
+            Remove-Item -LiteralPath $tmpDll -Force -ErrorAction SilentlyContinue
+        }
+    }
+    $srcArr = [string[]]@($images | ForEach-Object { $_.FullName })
+    $dstArr = [string[]]@($images | ForEach-Object { Join-Path $uploadDir ([System.IO.Path]::GetFileNameWithoutExtension($_.Name) + '.jpg') })
+    [ZomberaDownscaler]::ResizeJpegAll($srcArr, $dstArr, $UploadMaxWidth, [long](Clamp-Int $UploadJpegQuality 50 100))
+    $uploadBytesTotal = 0L
+    for ($k = 0; $k -lt $images.Count; $k++) {
+        $attachByName[$images[$k].Name] = $dstArr[$k]
+        $uploadBytesTotal += (Get-Item -LiteralPath $dstArr[$k]).Length
+    }
+    $prepSw.Stop(); $prepUploadMs = [int]$prepSw.ElapsedMilliseconds
+}
 
 try {
     for ($w = 0; $w -lt $batches.Count; $w++) {
@@ -117,7 +184,7 @@ $telJson
         foreach ($a in @('exec', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules',
             '-C', $emptyCwd, '-s', 'read-only', '-c', 'approval_policy=never', '-c', 'project_doc_max_bytes=0',
             '-c', "model_reasoning_effort=$Effort", '-m', $Model, '--output-schema', $schemaPath, '-o', $outJson)) { [void]$argList.Add($a) }
-        foreach ($img in $batch) { [void]$argList.Add('-i'); [void]$argList.Add($img.FullName) }
+        foreach ($img in $batch) { [void]$argList.Add('-i'); [void]$argList.Add($attachByName[$img.Name]) }
         [void]$argList.Add('-')
 
         $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -162,16 +229,20 @@ $telJson
         $wj = Get-Content -LiteralPath $j.OutJson -Raw -Encoding UTF8 | ConvertFrom-Json
         foreach ($ss in @($wj.shotScores)) {
             if ($null -eq $ss -or [string]::IsNullOrWhiteSpace($ss.image)) { continue }
-            $shotMap[[string]$ss.image] = [ordered]@{ image = [string]$ss.image; score = (Clamp-Int ([int]$ss.score) 0 100); verdict = [string]$ss.verdict }
+            $stem = [System.IO.Path]::GetFileNameWithoutExtension([string]$ss.image)
+            $imgKey = if ($canonByStem.ContainsKey($stem)) { $canonByStem[$stem] } else { [string]$ss.image }
+            $shotMap[$imgKey] = [ordered]@{ image = $imgKey; score = (Clamp-Int ([int]$ss.score) 0 100); verdict = [string]$ss.verdict }
         }
         foreach ($df in @($wj.defects)) {
             if ($null -eq $df -or [string]::IsNullOrWhiteSpace($df.image)) { continue }
+            $stem = [System.IO.Path]::GetFileNameWithoutExtension([string]$df.image)
+            $imgKey = if ($canonByStem.ContainsKey($stem)) { $canonByStem[$stem] } else { [string]$df.image }
             $sev = ([string]$df.severity).Trim().ToLowerInvariant()
             $rank = if ($sev -eq 'critical') { 0 } elseif ($sev -eq 'major') { 1 } else { 2 }
             $bb = @($df.bboxNorm1000 | ForEach-Object { Clamp-Int ([int]$_) 0 1000 })
             if ($bb.Count -ne 4) { $bb = @(0, 0, 1000, 1000) }
             [void]$allDefects.Add([pscustomobject]@{
-                Rank = $rank; Image = [string]$df.image; Severity = $sev; Lane = [string]$df.lane
+                Rank = $rank; Image = $imgKey; Severity = $sev; Lane = [string]$df.lane
                 Bbox = $bb; Title = [string]$df.title; Detail = [string]$df.detail; Fix = [string]$df.suggestedFix
             })
         }
@@ -214,8 +285,8 @@ $telJson
     $totalSw.Stop()
     [ordered]@{
         ok = $true; round = $Round; roundDir = $roundDirPath; critiquePath = $targetCritiquePath
-        model = $Model; workers = $wCount; elapsedMs = [int]$totalSw.ElapsedMilliseconds
-        workerTimesMs = @($workerTimes.ToArray()); shotCount = $mergedShots.Count
+        model = $Model; effort = $Effort; workers = $wCount; uploadMaxWidth = $UploadMaxWidth; prepUploadMs = $prepUploadMs; uploadKb = [math]::Round($uploadBytesTotal / 1024.0, 1)
+        elapsedMs = [int]$totalSw.ElapsedMilliseconds; workerTimesMs = @($workerTimes.ToArray()); shotCount = $mergedShots.Count
         overallScore = $avgScore; readyForGate = $ready; critical = $nCrit; major = $nMaj; minor = $nMin; summary = $summary
     } | ConvertTo-Json -Depth 4
 } finally {

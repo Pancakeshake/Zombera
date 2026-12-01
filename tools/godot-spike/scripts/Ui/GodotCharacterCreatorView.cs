@@ -71,6 +71,7 @@ namespace Zombera.GodotSpike
             if (_previewLoaded) return;
             _previewLoaded = true;
             _garments.Initialize(_paths);
+            RebuildRosterDock();
             LoadSelectedMemberIntoUi(true);
         }
 
@@ -304,7 +305,8 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _config.Household.Count; i++)
             {
                 var idx = i; var d = _config.Household[i];
-                var btn = GodotCrimsonTheme.MakeNavButton(d.Name, i == _selectedMember, GodotCrimsonTheme.LoadArt(_repoRoot, $"Portraits/{d.PortraitFile}"), 11);
+                var port = _previewLoaded ? GodotCrimsonTheme.LoadArt(_repoRoot, $"Portraits/{d.PortraitFile}") : null;
+                var btn = GodotCrimsonTheme.MakeNavButton(d.Name, i == _selectedMember, port, 11);
                 btn.CustomMinimumSize = new Vector2(126, 62);
                 btn.Pressed += () => { _selectedMember = idx; RebuildRosterDock(); LoadSelectedMemberIntoUi(false); };
                 _rosterRow.AddChild(btn);

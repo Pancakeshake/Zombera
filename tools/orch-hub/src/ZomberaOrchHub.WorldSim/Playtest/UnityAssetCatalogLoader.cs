@@ -17,7 +17,7 @@ using Zombera.Wanted;
 
 namespace ZomberaOrchHub.WorldSim.Playtest
 {
-    public static class UnityAssetCatalogLoader
+    public static partial class UnityAssetCatalogLoader
     {
         private static readonly Regex GuidRx = new(@"guid:\s*([0-9a-f]{32})", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         private static readonly string[] AssetScanRoots =
@@ -30,15 +30,7 @@ namespace ZomberaOrchHub.WorldSim.Playtest
         public static UnityLoadedCatalog Load(string repoRoot)
         {
             var root = string.IsNullOrWhiteSpace(repoRoot) ? @"A:\Zombera" : repoRoot;
-            var guidToPath = BuildGuidIndex(root);
-            var rawItems = new List<(UnityItemAssetDto Item, string WeaponGuid, string ArmorGuid)>();
-            var weaponsByPath = new Dictionary<string, (UnityWeaponAssetDto Weapon, string MeleeGuid)>(StringComparer.OrdinalIgnoreCase);
-            var meleeByPath = new Dictionary<string, UnityMeleeWeaponAssetDto>(StringComparer.OrdinalIgnoreCase);
-            var armorsByPath = new Dictionary<string, UnityArmorAssetDto>(StringComparer.OrdinalIgnoreCase);
-
-            ScanYamlAssets(root, rawItems, weaponsByPath, meleeByPath, armorsByPath);
-            var (itemsById, weaponsById, weaponsByItemId, armorsById, armorsByItemId) =
-                LinkAssetGraphs(guidToPath, rawItems, weaponsByPath, meleeByPath, armorsByPath);
+            var (itemsById, weaponsById, weaponsByItemId, armorsById, armorsByItemId) = LoadOrScanYamlGraphs(root);
 
             var recipes = LoadRecipeCatalog(root);
             var crops = LoadCropCatalog(root);

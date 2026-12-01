@@ -39,22 +39,30 @@ namespace Zombera.GodotSpike
             Node3D maleSourceScene, ZomberaAssetPaths paths, GodotGarmentLibrary garments,
             out ArrayMesh humanMesh, out ArrayMesh squadMesh, out ArrayMesh[] zombieMeshes)
         {
-            var body = maleSourceScene ?? GodotGlbMeshExtractor.LoadScene(
-                !string.IsNullOrEmpty(paths?.PlayerGlbPath) ? paths.PlayerGlbPath : paths?.FemaleGlbPath);
-            var ownedBody = maleSourceScene == null && body != null;
+            var bodyGlb = !string.IsNullOrEmpty(paths?.PlayerGlbPath) ? paths.PlayerGlbPath : paths?.FemaleGlbPath;
+            var garmGlb = paths?.MaleGarmentsGlbPath;
+            Node3D body = maleSourceScene;
+            var ownedBody = false;
+            Node3D GetBody()
+            {
+                if (body == null) { body = GodotGlbMeshExtractor.LoadScene(bodyGlb); ownedBody = body != null; }
+                return body;
+            }
             zombieMeshes = new ArrayMesh[ZombieVariantCount];
 
             try
             {
-                humanMesh = GodotGlbMeshExtractor.ExtractClothedHumanoidMesh(
-                    body, garments, CivilianOutfit, 1,
-                    new Color(0.66f, 0.50f, 0.41f), new Color(0.28f, 0.33f, 0.39f),
-                    new Color(0.16f, 0.18f, 0.22f), new Color(0.11f, 0.10f, 0.10f), out _humanBottomY);
+                humanMesh = GodotGlbMeshExtractor.GetOrBuildClothedCrowdMesh(bodyGlb, garmGlb, "civ_v1", () =>
+                    GodotGlbMeshExtractor.ExtractClothedHumanoidMesh(
+                        GetBody(), garments, CivilianOutfit, 1,
+                        new Color(0.66f, 0.50f, 0.41f), new Color(0.28f, 0.33f, 0.39f),
+                        new Color(0.16f, 0.18f, 0.22f), new Color(0.11f, 0.10f, 0.10f), out _), out _humanBottomY);
 
-                squadMesh = GodotGlbMeshExtractor.ExtractClothedHumanoidMesh(
-                    body, garments, SquadOutfit, 1,
-                    new Color(0.66f, 0.50f, 0.41f), new Color(0.20f, 0.25f, 0.22f),
-                    new Color(0.15f, 0.18f, 0.17f), new Color(0.10f, 0.10f, 0.10f), out _);
+                squadMesh = GodotGlbMeshExtractor.GetOrBuildClothedCrowdMesh(bodyGlb, garmGlb, "squad_v1", () =>
+                    GodotGlbMeshExtractor.ExtractClothedHumanoidMesh(
+                        GetBody(), garments, SquadOutfit, 1,
+                        new Color(0.66f, 0.50f, 0.41f), new Color(0.20f, 0.25f, 0.22f),
+                        new Color(0.15f, 0.18f, 0.17f), new Color(0.10f, 0.10f, 0.10f), out _), out _);
 
                 // 6 distinct weathered zombie clothing palettes (olive, slate, rust-brown, charcoal, leather, khaki).
                 var zSkins = new[] { new Color(0.46f, 0.52f, 0.42f), new Color(0.44f, 0.48f, 0.45f), new Color(0.50f, 0.46f, 0.40f), new Color(0.42f, 0.46f, 0.39f), new Color(0.48f, 0.44f, 0.38f), new Color(0.43f, 0.49f, 0.43f) };
@@ -64,9 +72,11 @@ namespace Zombera.GodotSpike
 
                 for (var v = 0; v < ZombieVariantCount; v++)
                 {
-                    zombieMeshes[v] = GodotGlbMeshExtractor.ExtractClothedHumanoidMesh(
-                        body, garments, ZombieOutfits[v], 2 + v,
-                        zSkins[v], zShirts[v], zPants[v], zBoots, out _zombieBottomY[v]);
+                    var idx = v;
+                    zombieMeshes[v] = GodotGlbMeshExtractor.GetOrBuildClothedCrowdMesh(bodyGlb, garmGlb, $"zomb_v1_{idx}", () =>
+                        GodotGlbMeshExtractor.ExtractClothedHumanoidMesh(
+                            GetBody(), garments, ZombieOutfits[idx], 2 + idx,
+                            zSkins[idx], zShirts[idx], zPants[idx], zBoots, out _), out _zombieBottomY[v]);
                 }
             }
             finally { if (ownedBody) body.Free(); }

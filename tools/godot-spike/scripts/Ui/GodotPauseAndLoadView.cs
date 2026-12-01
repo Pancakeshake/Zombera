@@ -52,14 +52,16 @@ namespace Zombera.GodotSpike
         private readonly List<BrowserEntry> _entries = new(16);
         private readonly List<Button> _entryButtons = new(16);
 
+        private string _repoRoot = "";
         private Control _pauseView, _loadView, _loadingView;
+        private TextureRect _pauseArt, _loadArt, _loadingArt;
         private Label _pauseMetaLabel, _saveToastLabel, _loadCountLabel;
         private VBoxContainer _slotListBox;
         private Button _loadSelectedBtn, _deleteSaveBtn;
         private Label _loadingTitleLabel, _loadingStageLabel, _loadingPctLabel;
         private ProgressBar _loadingBar;
         private int _selectedIndex = -1;
-        private bool _loadReturnToPause;
+        private bool _loadReturnToPause, _artLoaded;
 
         public event Action ResumeRequested;
         public event Action SaveRequested;
@@ -75,15 +77,14 @@ namespace Zombera.GodotSpike
 
         public void Initialize(string repoRoot)
         {
+            _repoRoot = repoRoot ?? "";
             Name = "PauseAndLoadView";
             SetAnchorsPreset(LayoutPreset.FullRect);
             MouseFilter = MouseFilterEnum.Ignore;
 
-            var safehouseTex = GodotCrimsonTheme.LoadArt(repoRoot, "Pause/pause_01_safehouse.jpg");
-            var peaceTex = GodotCrimsonTheme.LoadArt(repoRoot, "MainMenu/main_peace.jpg");
-            BuildPauseView(safehouseTex);
-            BuildLoadView(safehouseTex);
-            BuildLoadingView(peaceTex);
+            BuildPauseView(null);
+            BuildLoadView(null);
+            BuildLoadingView(null);
             HideAll();
         }
 
@@ -200,8 +201,20 @@ namespace Zombera.GodotSpike
             _saveToastLabel.AddThemeColorOverride("font_color", isError ? GodotCrimsonTheme.CrimsonBright : GodotCrimsonTheme.HpGood);
         }
 
+        private void EnsureArtLoaded()
+        {
+            if (_artLoaded) return;
+            _artLoaded = true;
+            var safehouseTex = GodotCrimsonTheme.LoadArt(_repoRoot, "Pause/pause_01_safehouse.jpg");
+            var peaceTex = GodotCrimsonTheme.LoadArt(_repoRoot, "MainMenu/main_peace.jpg");
+            if (_pauseArt != null) _pauseArt.Texture = safehouseTex;
+            if (_loadArt != null) _loadArt.Texture = safehouseTex;
+            if (_loadingArt != null) _loadingArt.Texture = peaceTex;
+        }
+
         private void SetActiveSubView(Control target)
         {
+            EnsureArtLoaded();
             Visible = true;
             _pauseView.Visible = target == _pauseView;
             _loadView.Visible = target == _loadView;
@@ -210,7 +223,7 @@ namespace Zombera.GodotSpike
 
         private void BuildPauseView(Texture2D safehouseTex)
         {
-            _pauseView = CreateSubRoot("PauseView", safehouseTex, 0.84f, 0.38f);
+            _pauseView = CreateSubRoot("PauseView", safehouseTex, 0.84f, 0.38f, out _pauseArt);
             var card = AddGlassCard(_pauseView, "PauseCard", 0.5f, 0.5f, 64f, 444f, -255f, 255f, GodotCrimsonTheme.Crimson);
             var box = CreateVBox(card, 10);
             box.AddChild(GodotCrimsonTheme.MakeLabel("PAUSED", 30, GodotCrimsonTheme.Bone));
@@ -235,7 +248,7 @@ namespace Zombera.GodotSpike
 
         private void BuildLoadView(Texture2D safehouseTex)
         {
-            _loadView = CreateSubRoot("LoadWorldView", safehouseTex, 0.88f, 0.44f);
+            _loadView = CreateSubRoot("LoadWorldView", safehouseTex, 0.88f, 0.44f, out _loadArt);
             var panel = AddGlassCard(_loadView, "LoadBrowserCard", 0f, 1f, 64f, 804f, 48f, -48f, GodotCrimsonTheme.Hairline);
             var root = CreateVBox(panel, 10);
 
@@ -273,7 +286,8 @@ namespace Zombera.GodotSpike
             var fill = new ColorRect { Color = GodotCrimsonTheme.Obsidian, MouseFilter = MouseFilterEnum.Ignore };
             fill.SetAnchorsPreset(LayoutPreset.FullRect);
             _loadingView.AddChild(fill);
-            GodotCrimsonTheme.CreateFullBleedBackdrop(_loadingView, peaceTex, "LoadingArt").Modulate = new Color(0.25f, 0.25f, 0.28f, 1f);
+            _loadingArt = GodotCrimsonTheme.CreateFullBleedBackdrop(_loadingView, peaceTex, "LoadingArt");
+            _loadingArt.Modulate = new Color(0.25f, 0.25f, 0.28f, 1f);
 
             var block = new VBoxContainer { Name = "LoadingProgressBlock", AnchorLeft = 0f, AnchorRight = 0.56f, AnchorTop = 1f, AnchorBottom = 1f, OffsetLeft = 64f, OffsetTop = -146f, OffsetBottom = -48f };
             block.AddThemeConstantOverride("separation", 8);
@@ -369,12 +383,12 @@ namespace Zombera.GodotSpike
                 LoadSlotRequested?.Invoke(_entries[_selectedIndex].SeedId, _entries[_selectedIndex].SaveFile);
         }
 
-        private Control CreateSubRoot(string name, Texture2D bg, float leftA, float midA)
+        private Control CreateSubRoot(string name, Texture2D bg, float leftA, float midA, out TextureRect artRect)
         {
             var c = new Control { Name = name, MouseFilter = MouseFilterEnum.Stop };
             c.SetAnchorsPreset(LayoutPreset.FullRect);
             AddChild(c);
-            GodotCrimsonTheme.CreateFullBleedBackdrop(c, bg, name + "Art");
+            artRect = GodotCrimsonTheme.CreateFullBleedBackdrop(c, bg, name + "Art");
             GodotCrimsonTheme.CreateLeftScrim(c, leftA, midA);
             return c;
         }

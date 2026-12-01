@@ -33,6 +33,9 @@ namespace Zombera.GodotSpike
         private readonly Button[] _tabButtons = new Button[6];
         private readonly VBoxContainer[] _tabPages = new VBoxContainer[6];
 
+        private string _repoRoot = "";
+        private TextureRect _backdrop;
+        private bool _artLoaded;
         private GodotSettingsState _draft = new();
         private int _activeTab;
         private bool _suppressCallbacks;
@@ -93,12 +96,20 @@ namespace Zombera.GodotSpike
             _suppressCallbacks = false;
         }
 
+        public void EnsureArtLoaded()
+        {
+            if (_artLoaded) return;
+            _artLoaded = true;
+            if (_backdrop != null) _backdrop.Texture = GodotCrimsonTheme.LoadArt(_repoRoot, "MainMenu/main_peace.jpg");
+        }
+
         private void BuildBackdrop(string repoRoot)
         {
+            _repoRoot = repoRoot ?? "";
             var fill = new ColorRect { Color = GodotCrimsonTheme.Obsidian, MouseFilter = MouseFilterEnum.Ignore };
             fill.SetAnchorsPreset(LayoutPreset.FullRect);
             AddChild(fill);
-            GodotCrimsonTheme.CreateFullBleedBackdrop(this, GodotCrimsonTheme.LoadArt(repoRoot, "MainMenu/main_peace.jpg"), "SettingsBackdrop");
+            _backdrop = GodotCrimsonTheme.CreateFullBleedBackdrop(this, null, "SettingsBackdrop");
             GodotCrimsonTheme.CreateLeftScrim(this, 0.90f, 0.45f);
         }
 

@@ -48,7 +48,7 @@ namespace Zombera.GodotSpike
         private GodotNewWorldConfig _config = new();
         private int _activePanel = -1, _selectedSlot, _selectedBuild = 1, _activeSpeed = 1, _cDay = -1;
         private int _cHpInt = -1, _cMag = -1, _cCap = -1, _cRes = -1, _cWanted = -1;
-        private bool _deckMinimal, _lastBuildMode, _lastHpLow, _cMelee, _cInVeh, _cHorse;
+        private bool _deckMinimal, _lastBuildMode, _lastHpLow, _cMelee, _cInVeh, _cHorse, _hudArtLoaded;
 
         private sealed class PortraitCard
         {
@@ -93,7 +93,7 @@ namespace Zombera.GodotSpike
         public void Initialize(Node parent)
         {
             _hpGoodFill = MakeFill(CT.HpGood); _hpLowFill = MakeFill(CT.Crimson);
-            _layer = new CanvasLayer { Name = "CrimsonContainmentUi", Layer = 2 }; parent.AddChild(_layer);
+            _layer = new CanvasLayer { Name = "CrimsonContainmentUi", Layer = 2, Visible = false }; parent.AddChild(_layer);
             _root = new Control { Name = "CrimsonRoot", MouseFilter = Control.MouseFilterEnum.Ignore };
             _root.SetAnchorsPreset(Control.LayoutPreset.FullRect); _layer.AddChild(_root);
 
@@ -109,12 +109,12 @@ namespace Zombera.GodotSpike
             _repoRoot = string.IsNullOrWhiteSpace(repoRoot) ? @"A:\Zombera" : repoRoot;
             _seedId = string.IsNullOrWhiteSpace(seedId) ? "seed-1" : seedId;
             _config = config ?? new GodotNewWorldConfig();
-            ApplyTopNavIcons();
-            RefreshPortraitCardsStatic();
+            _hudArtLoaded = false; if (_layer != null && _layer.Visible) EnsureHudArtLoaded();
             _panels?.Initialize(_repoRoot, _seedId, _config);
         }
 
-        public void SetVisible(bool visible) { if (_layer != null) _layer.Visible = visible; }
+        public void SetVisible(bool visible) { if (_layer != null) _layer.Visible = visible; if (visible) EnsureHudArtLoaded(); }
+        private void EnsureHudArtLoaded() { if (_hudArtLoaded) return; _hudArtLoaded = true; ApplyTopNavIcons(); RefreshPortraitCardsStatic(); }
 
         public void TogglePanel(int index)
         {

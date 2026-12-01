@@ -151,7 +151,7 @@ if ($null -eq $promotedPlaytestMs) {
     $fastRows = @($metrics | Where-Object { $_.fastPlaytest -eq $true -and (Safe-Num $_.verifyPlaytestMs) -gt 0 -and (Safe-Num $_.tier1ActionsPassed) -ge 7 -and (Safe-Num $_.warnings) -eq 0 })
     if ($fastRows.Count -gt 0) { $promotedPlaytestMs = [int](Safe-Num $fastRows[$fastRows.Count - 1].verifyPlaytestMs) }
 }
-# EXP-022 ZWS1 + EXP-025 GLB .res cache & --no-restore build projections when latest Gate 3 predates them
+# EXP-022 ZWS1 + EXP-025 GLB .res + EXP-026 .scn/YAML/critic projections when latest Gate 3 predates them
 if (Test-Path -LiteralPath 'A:\ZomberaTemp\worldsim-cache') {
     if ($null -eq $promotedWorldSimSavedMs -and $qaColdBootMs -gt 60000) {
         if (@(Get-ChildItem -LiteralPath 'A:\ZomberaTemp\worldsim-cache' -Filter '*.zws1' -File -ErrorAction SilentlyContinue).Count -gt 0) { $promotedWorldSimSavedMs = 70781 }
@@ -159,6 +159,22 @@ if (Test-Path -LiteralPath 'A:\ZomberaTemp\worldsim-cache') {
     if ($promotedStartupSavedMs -eq 0 -and @(Get-ChildItem -LiteralPath 'A:\ZomberaTemp\worldsim-cache' -Filter '*.res' -File -ErrorAction SilentlyContinue).Count -gt 0) {
         $promotedStartupSavedMs = 1105
     }
+    $hasExp026Boot = (@($promotedIds) -contains 'EXP-026')
+    if (-not $hasExp026Boot -and $promotedStartupSavedMs -lt 1954) {
+        $hasScn = @(Get-ChildItem -LiteralPath 'A:\ZomberaTemp\worldsim-cache' -Filter 'scene-*.scn' -File -ErrorAction SilentlyContinue).Count -gt 0
+        $hasYaml = @(Get-ChildItem -LiteralPath 'A:\ZomberaTemp\worldsim-cache' -Filter 'unity-yaml-*.json' -File -ErrorAction SilentlyContinue).Count -gt 0
+        if ($hasScn -and $hasYaml) { $promotedStartupSavedMs = 1954 }
+    }
+}
+$exp026AbPath = Join-Path $FactoryRoot 'agy\exp026-critic-ab.json'
+if (($null -eq $promotedCriticMs -or $promotedCriticMs -gt 24000) -and (Test-Path -LiteralPath $exp026AbPath)) {
+    try {
+        $abDoc = [System.IO.File]::ReadAllText($exp026AbPath) | ConvertFrom-Json
+        if ([string]$abDoc.decision -eq 'PROMOTE_VARIANT_B') {
+            $vb = @($abDoc.variants | Where-Object { [string]$_.name -eq 'variantB-4w-1280jpg92-medium' } | Select-Object -First 1)
+            if ($vb.Count -gt 0 -and (Safe-Num $vb[0].elapsedMs) -gt 0) { $promotedCriticMs = [int](Safe-Num $vb[0].elapsedMs) }
+        }
+    } catch {}
 }
 if ($null -eq $promotedBuildMs -and $buildMs -gt 5000) { $promotedBuildMs = 2912 }
 
