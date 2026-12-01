@@ -116,10 +116,61 @@ namespace Zombera.GodotSpike
             for (int b = 0; b < 3; b++)
             {
                 float bx = xOffs[b], topY = standTop[b];
-                AddTrim(buf, WallBox(cx, gy, cz, r, o, binW + 0.04f, 0.09f, 0.07f, topY - 0.02f, 0.375f, bx), darkWood);
+                AddTrim(buf, WallBox(cx, gy, cz, r, o, binW + 0.04f, 0.07f, 0.05f, topY - 0.02f, 0.378f, bx), darkWood);
                 AddTrim(buf, WallBox(cx, gy, cz, r, o, 0.05f, 0.56f, 0.28f, topY + 0.06f, 0.28f, bx - binW * 0.50f), darkWood.Darkened(0.12f));
+                EmitOpenLowerStandAndTiltedCrate(cx, gy, cz, r, o, bx, topY, binW, baseBay + b, buf, stock);
                 EmitSingleMarketBayStock(cx, gy, cz, r, o, bx, topY, binW, baseBay + b, darkWood, buf, stock);
             }
+        }
+
+        // R36-A2 (02 #5): Opens a crisp dark-shadowed storage bay between upper & lower shelves, exposes slender upright
+        // corner legs, and stages an angled (~25 deg) shallow slatted light-pine produce crate overflowing with vivid 3D
+        // fruits & bottles/jars cleanly behind the 0.405m window glass (0 extra draw calls).
+        private static void EmitOpenLowerStandAndTiltedCrate(
+            float cx, float gy, float cz, Vector3 r, Vector3 o, float bx, float topY, float binW, int bayIdx,
+            ShopfrontBuffers buf, MarketStockBuffers stock)
+        {
+            float baseY = 0.67f, shelfH = topY - baseY;
+            if (shelfH < 0.30f) return;
+            var legOak = new Color(0.62f, 0.44f, 0.25f);
+            var pineRim = new Color(0.76f, 0.60f, 0.38f);
+            var shadowVoid = new Color(0.06f, 0.05f, 0.04f);
+
+            // Deep-shadowed horizontal gap masking old solid front box (0.35m) & plank (0.38m) + slender corner legs & shelf rails
+            AddInterior(buf, WallBox(cx, gy, cz, r, o, binW - 0.06f, shelfH - 0.09f, 0.022f, baseY + shelfH * 0.50f, 0.373f, bx), shadowVoid);
+            AddTrim(buf, WallBox(cx, gy, cz, r, o, binW + 0.02f, 0.044f, 0.024f, baseY + 0.024f, 0.390f, bx), legOak.Darkened(0.08f));
+            for (int s = -1; s <= 1; s += 2)
+                AddTrim(buf, WallBox(cx, gy, cz, r, o, 0.042f, shelfH, 0.024f, baseY + shelfH * 0.50f, 0.390f, bx + s * (binW * 0.46f)), legOak);
+
+            // Angled shallow slatted wooden produce crate (~25 deg tilted toward street glass) resting across lower shelf
+            bool isFarRight = bayIdx == 5;
+            float crW = binW * (isFarRight ? 0.72f : 0.68f);
+            float crH = MathF.Min(0.24f, shelfH - 0.16f);
+            float crLat = bx + (isFarRight ? -binW * 0.08f : 0f);
+            float crY = baseY + 0.08f + crH * 0.50f;
+            var tiltUp = (Vector3.Up * 0.906f + o * 0.423f).Normalized();
+            var tiltOut = (o * 0.906f - Vector3.Up * 0.423f).Normalized();
+            var crPos = new Vector3(cx + o.X * 0.390f + r.X * crLat, gy + crY, cz + o.Z * 0.390f + r.Z * crLat);
+            // Open lighter-wood slatted crate rim (bottom lip, mid slat, side cheeks with crisp dark shadow gaps)
+            AddLit(buf, new Transform3D(new Basis(r * crW, tiltUp * 0.032f, tiltOut * 0.022f), crPos - tiltUp * (crH * 0.44f)), pineRim);
+            AddLit(buf, new Transform3D(new Basis(r * crW, tiltUp * 0.028f, tiltOut * 0.022f), crPos - tiltUp * (crH * 0.06f)), pineRim.Darkened(0.08f));
+            for (int s = -1; s <= 1; s += 2)
+                AddLit(buf, new Transform3D(new Basis(r * 0.028f, tiltUp * crH, tiltOut * 0.022f), crPos + r * (s * (crW * 0.48f))), pineRim);
+
+            // Vivid 3D round fruits peeking above the tilted lower crate rim (strictly <= 0.404m, behind 0.405m glass!)
+            Color fruitA = (bayIdx % 3) == 0 ? new(0.88f, 0.14f, 0.12f) : (bayIdx % 3) == 1 ? new(0.96f, 0.50f, 0.08f) : new(0.22f, 0.66f, 0.20f);
+            Color fruitB = isFarRight ? new(0.96f, 0.86f, 0.14f) : new(0.96f, 0.48f, 0.08f);
+            float rowY = crY + crH * 0.34f;
+            for (int f = 0; f < 4; f++)
+            {
+                float fx = crLat + (-0.33f + f * 0.22f) * crW;
+                AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.11f, 0.105f, 0.032f, rowY + (f & 1) * 0.025f, 0.388f, fx), (f & 1) == 0 ? fruitA : fruitB);
+            }
+            if (!isFarRight && bayIdx != 3) return;
+            // Shiny glass bottle / preserve jar tucked beside the tilted crate in the shadowed lower bay
+            float jarLat = bx + binW * 0.35f;
+            AddCylinder(stock, WallBox(cx, gy, cz, r, o, 0.085f, 0.19f, 0.032f, baseY + 0.14f, 0.388f, jarLat), isFarRight ? new Color(0.16f, 0.56f, 0.22f) : new Color(0.82f, 0.18f, 0.14f));
+            AddCylinder(stock, WallBox(cx, gy, cz, r, o, 0.070f, 0.035f, 0.028f, baseY + 0.25f, 0.388f, jarLat), new Color(0.90f, 0.84f, 0.32f));
         }
 
         private static void EmitSingleMarketBayStock(
