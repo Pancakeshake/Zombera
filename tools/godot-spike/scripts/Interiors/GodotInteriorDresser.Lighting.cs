@@ -54,10 +54,10 @@ namespace Zombera.GodotSpike
                 _indoorLights[i] = light;
             }
 
-            _entryApron = CreateWalkwaySlab("CutawayConcreteApron", new Color(0.55f, 0.55f, 0.52f), 0.90f);
-            _entryLanding = CreateWalkwaySlab("CutawayEntryLanding", new Color(0.60f, 0.59f, 0.56f), 0.86f);
-            _entryCurb = CreateWalkwaySlab("CutawayConcreteCurb", new Color(0.45f, 0.45f, 0.43f), 0.92f);
-            _entrySideWalk = CreateWalkwaySlab("CutawaySideApproachWalk", new Color(0.57f, 0.57f, 0.54f), 0.90f);
+            _entryApron = CreateWalkwaySlab("CutawayConcreteApron", new Color(0.42f, 0.41f, 0.39f), 0.92f);
+            _entryLanding = CreateWalkwaySlab("CutawayEntryLanding", new Color(0.44f, 0.43f, 0.41f), 0.90f);
+            _entryCurb = CreateWalkwaySlab("CutawayConcreteCurb", new Color(0.38f, 0.38f, 0.36f), 0.92f);
+            _entrySideWalk = CreateWalkwaySlab("CutawaySideApproachWalk", new Color(0.43f, 0.42f, 0.40f), 0.92f);
             BuildSalesFloorTiledOverlayNode();
         }
 
@@ -203,11 +203,39 @@ namespace Zombera.GodotSpike
             // so it meets the sidewalk cleanly and never protrudes under the sidewalk onto the green verge/asphalt (04 #9).
             var apronDepth = Math.Clamp(roadDistFromWall - bestHalfW - 2.65f, 1.15f, 3.8f);
             var apronNormal = wallEdge + sign * (apronDepth * 0.5f - 0.04f);
+            var outerNormal = wallEdge + sign * apronDepth;
+            var outerEdgeY = MathF.Max(
+                SampleLocalY(groundOrigin, bRot, useZFace, faceCenter, outerNormal),
+                MathF.Max(
+                    SampleLocalY(groundOrigin, bRot, useZFace, faceCenter - faceSpan * 0.45f, outerNormal),
+                    SampleLocalY(groundOrigin, bRot, useZFace, faceCenter + faceSpan * 0.45f, outerNormal)));
 
-            PlaceSlopedWalkwaySlab(_entryApron, groundOrigin, bRot, useZFace, sign, faceCenter, apronNormal, faceSpan, apronDepth, 0.56f, 0.14f);
-            PlaceSlopedWalkwaySlab(_entryLanding, groundOrigin, bRot, useZFace, sign, faceCenter, wallEdge + sign * MathF.Min(0.62f, apronDepth * 0.45f), MathF.Min(3.6f, faceSpan * 0.45f), MathF.Min(1.24f, apronDepth * 0.90f), 0.58f, 0.16f);
+            // On uphill boulevard-embankment lots (outerEdgeY > floor + 0.35m), NEVER hoist a wide cream apron up to the road:
+            // hide _entryApron and show only a compact ground-level stone entry step (2.4m x 1.1m) flush at floor level (kills 04 #9!).
+            if (outerEdgeY > groundOrigin.Y + 0.35f)
+            {
+                _entryApron.Visible = false;
+                PlaceGroundedEntryLanding(_entryLanding, groundOrigin, bRot, useZFace, faceCenter, wallEdge + sign * 0.52f, MathF.Min(2.4f, faceSpan * 0.40f), 1.10f);
+            }
+            else
+            {
+                PlaceSlopedWalkwaySlab(_entryApron, groundOrigin, bRot, useZFace, sign, faceCenter, apronNormal, faceSpan, apronDepth, 0.32f, 0.04f);
+                PlaceSlopedWalkwaySlab(_entryLanding, groundOrigin, bRot, useZFace, sign, faceCenter, wallEdge + sign * MathF.Min(0.58f, apronDepth * 0.45f), MathF.Min(2.8f, faceSpan * 0.40f), MathF.Min(1.12f, apronDepth * 0.85f), 0.34f, 0.06f);
+            }
             if (_entryCurb != null) _entryCurb.Visible = false;
             if (_entrySideWalk != null) _entrySideWalk.Visible = false;
+        }
+
+        private void PlaceGroundedEntryLanding(
+            MeshInstance3D slab, Vector3 groundOrigin, Basis bRot, bool useZFace, float alongOff, float normalOff, float span, float depth)
+        {
+            if (slab == null) return;
+            var wPos = groundOrigin + bRot * (useZFace ? new Vector3(alongOff, 0f, normalOff) : new Vector3(normalOff, 0f, alongOff));
+            var topY = groundOrigin.Y + MathF.Max(0.03f, _activeFloorDeckRelY * 0.25f);
+            const float h = 0.22f;
+            var scale = useZFace ? new Vector3(span, h, depth) : new Vector3(depth, h, span);
+            slab.GlobalTransform = new Transform3D(bRot * Basis.FromScale(scale), new Vector3(wPos.X, topY - h * 0.5f, wPos.Z));
+            slab.Visible = true;
         }
 
         private void PlaceSlopedWalkwaySlab(
@@ -222,16 +250,16 @@ namespace Zombera.GodotSpike
             var pWR = SampleLocalY(groundOrigin, bRot, useZFace, alongOff + hs, normalOff - sign * hd);
             var pRL = SampleLocalY(groundOrigin, bRot, useZFace, alongOff - hs, normalOff + sign * hd);
             var pRR = SampleLocalY(groundOrigin, bRot, useZFace, alongOff + hs, normalOff + sign * hd);
-            var yWall = MathF.Max(MathF.Max(pWL, pWR), groundOrigin.Y + 0.02f);
-            var yRoad = MathF.Max(pRL, pRR);
+            var yWall = MathF.Min(MathF.Max(pWL, pWR), groundOrigin.Y + 0.14f);
+            var yRoad = MathF.Min(MathF.Max(pRL, pRR), groundOrigin.Y + 0.18f);
             var yLeft = (pWL + pRL) * 0.5f; var yRight = (pWR + pRR) * 0.5f;
-            var depthSlope = Math.Clamp(MathF.Atan2(yRoad - yWall, MathF.Max(1.0f, depth)), -0.10f, 0.10f);
-            var spanSlope = Math.Clamp(MathF.Atan2(yRight - yLeft, MathF.Max(1.5f, span)), -0.08f, 0.08f);
+            var depthSlope = Math.Clamp(MathF.Atan2(yRoad - yWall, MathF.Max(1.0f, depth)), -0.08f, 0.08f);
+            var spanSlope = Math.Clamp(MathF.Atan2(yRight - yLeft, MathF.Max(1.5f, span)), -0.06f, 0.06f);
 
             var slopeRot = useZFace
                 ? Basis.FromEuler(new Vector3(-sign * depthSlope, 0f, spanSlope))
                 : Basis.FromEuler(new Vector3(-spanSlope, 0f, sign * depthSlope));
-            var topY = MathF.Max(SampleTerrain(wPos.X, wPos.Z), MathF.Max(yWall, yRoad)) + liftY;
+            var topY = MathF.Min(groundOrigin.Y + 0.14f, MathF.Max(groundOrigin.Y, MathF.Max(yWall, SampleTerrain(wPos.X, wPos.Z)))) + liftY;
             var scale = useZFace ? new Vector3(span, height, depth) : new Vector3(depth, height, span);
             slab.GlobalTransform = new Transform3D(bRot * slopeRot * Basis.FromScale(scale), new Vector3(wPos.X, topY - height * 0.5f, wPos.Z));
             slab.Visible = true;
