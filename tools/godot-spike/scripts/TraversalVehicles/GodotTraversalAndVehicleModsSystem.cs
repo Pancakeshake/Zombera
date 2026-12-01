@@ -23,7 +23,7 @@ namespace Zombera.GodotSpike
         public const float SteeringWheelRadiusM = 0.18f;
 
         private const int XpRingCapacity = 16;
-        private const int ArmorPoolCapacity = 64;
+        private const int ArmorPoolCapacity = 128;
         private const float SameLinkXpCooldownSec = 60.0f;
 
         private readonly Dictionary<(int cx, int cz), List<TraversalLink>> _spatialGrid = new();
@@ -57,6 +57,7 @@ namespace Zombera.GodotSpike
                 _root = new Node3D { Name = "G51TraversalVehicles" };
                 host.AddChild(_root);
                 _armorMm = BuildArmorMultiMeshPool();
+                InitializeTraversalAndHotwireVisuals();
             }
 
             SeedDefaultLinksAndVehicles(cityCenter);
@@ -70,6 +71,7 @@ namespace Zombera.GodotSpike
             _vehicles.Clear();
             _xpRingCount = 0;
             _xpRingNext = 0;
+            DisposeTraversalAndHotwireVisuals();
             if (_root != null && GodotObject.IsInstanceValid(_root)) _root.QueueFree();
             _root = null;
             _armorMm = null;
@@ -101,11 +103,16 @@ namespace Zombera.GodotSpike
         {
             float cx = center.X;
             float cz = center.Y;
-            RegisterFenceVault(new Vector3(cx + 6f, 0f, cz + 2f), new Vector3(cx + 8.2f, 0f, cz + 2f), 1.15f);
-            RegisterBrokenWindow(new Vector3(cx + 12f, 0f, cz + 4f), new Vector3(cx + 13.8f, 0f, cz + 4f), hasGlassRisk: true);
-            RegisterLadder(new Vector3(cx + 15f, 0f, cz + 6f), heightM: 3.6f);
-            RegisterVehicle("veh_sedan_01", new Vector3(cx + 4f, 0f, cz - 8f), isLocked: true, hasKey: false);
-            RegisterVehicle("veh_pickup_02", new Vector3(cx - 8f, 0f, cz - 6f), isLocked: true, hasKey: false);
+            float SampleY(float x, float z) => _host?.WorldScene?.Terrain?.Sample(x, z) ?? 0f;
+            RegisterFenceVault(new Vector3(cx + 6f, SampleY(cx + 6f, cz + 2f), cz + 2f), new Vector3(cx + 8.2f, SampleY(cx + 8.2f, cz + 2f), cz + 2f), 1.15f);
+            RegisterBrokenWindow(new Vector3(cx + 12f, SampleY(cx + 12f, cz + 4f), cz + 4f), new Vector3(cx + 13.8f, SampleY(cx + 13.8f, cz + 4f), cz + 4f), hasGlassRisk: true);
+            RegisterLadder(new Vector3(cx + 15f, SampleY(cx + 15f, cz + 6f), cz + 6f), heightM: 3.6f);
+            RegisterVehicle("veh_sedan_01", new Vector3(cx + 4f, SampleY(cx + 4f, cz - 8f), cz - 8f), isLocked: true, hasKey: false);
+            RegisterVehicle("veh_pickup_02", new Vector3(cx - 8f, SampleY(cx - 8f, cz - 6f), cz - 6f), isLocked: false, hasKey: true, yawRad: 0.35f);
+            var seedScrap = 10;
+            WeldArmorPlate("veh_pickup_02", VehicleArmorSlot.FrontRamBumper, ref seedScrap, 35);
+            WeldArmorPlate("veh_pickup_02", VehicleArmorSlot.DoorPlates, ref seedScrap, 35);
+            _linkVisualsDirty = true;
         }
 
         public TraversalLink RegisterFenceVault(Vector3 sideA, Vector3 sideB, float heightM = 1.15f)
@@ -162,6 +169,7 @@ namespace Zombera.GodotSpike
             _linksById[link.LinkId] = link;
             AddToSpatialCell(link.Start, link);
             AddToSpatialCell(link.End, link);
+            _linkVisualsDirty = true;
             return link;
         }
 
@@ -321,6 +329,7 @@ namespace Zombera.GodotSpike
             _simClockSec += clampedDt;
             TickTraversals(clampedDt);
             TickHotwires(clampedDt, actorPos, actorDamaged);
+            SyncLiveTraversalAndHotwireVisuals(clampedDt);
             if (_armorDirty && _armorMm != null) RebuildArmorMultiMesh();
         }
 
@@ -343,16 +352,31 @@ namespace Zombera.GodotSpike
             for (int i = 0; i < finished.Count; i++) _activeTraversals.Remove(finished[i]);
         }
 
-        private static Vector3 EvaluateTraversalPosition(ActiveTraversalState st)
-        {
-            float t = st.Progress01;
-            if (st.Link.Kind == TraversalLinkKind.LadderClimb)
-                return st.FromPos.Lerp(st.ToPos, t);
+        private static Vector3 EvaluateTraversalPosition(ActiveTraversalState st) =>
+            EvaluateTraversalPositionAt(st, st.Progress01);
 
-            Vector3 p = st.FromPos.Lerp(st.ToPos, t);
-            float arcH = st.Link.Kind == TraversalLinkKind.FenceVault
-                ? st.Link.HeightM * 0.65f + 0.35f
-                : st.Link.HeightM * 0.55f + 0.15f;
+        private static Vector3 EvaluateTraversalPositionAt(ActiveTraversalState st, float rawT)
+        {
+            float t = Mathf.Clamp(rawT, 0f, 1f);
+            if (st.Link.Kind == TraversalLinkKind.LadderClimb)
+            {
+                var pLad = st.FromPos.Lerp(st.ToPos, t);
+                float rungSway = Mathf.Sin(t * Mathf.Max(2f, st.Link.HeightM * 2.5f) * Mathf.Pi) * 0.04f * Mathf.Sin(t * Mathf.Pi);
+                pLad.X += rungSway;
+                return pLad;
+            }
+
+            float smoothT = t * t * (3f - 2f * t);
+            Vector3 p = st.FromPos.Lerp(st.ToPos, smoothT);
+            if (st.Link.Kind == TraversalLinkKind.BrokenWindowClimb)
+            {
+                float sillH = st.Link.HeightM * 0.68f;
+                float envelope = t < 0.30f ? (t / 0.30f) : (t > 0.72f ? (1f - t) / 0.28f : 1f);
+                p.Y += Mathf.Clamp(envelope, 0f, 1f) * sillH;
+                return p;
+            }
+
+            float arcH = st.Link.HeightM * 0.72f + 0.36f;
             p.Y += Mathf.Sin(t * Mathf.Pi) * arcH;
             return p;
         }

@@ -32,52 +32,89 @@ namespace Zombera.GodotSpike
 
         private static readonly CombatDojoPreset[] BuiltInPresets =
         {
-            new("1v1_Katana", "1v1 Katana Duel", "1v1_katana_vs_zombie", 45, 1),
-            new("1v3_Outnumbered", "1v3 Outnumbered Trial", "solo_kenshi_1v3", 55, 3),
-            new("Mounted_Lance_Joust", "Mounted Lance Joust", "mounted_couched_lance_pass", 60, 2),
-            new("Hill_HighGround_Duel", "High Ground Rooftop Duel", "rooftop_downward_defense", 50, 3),
-            new("Lv1_vs_Lv80_Kenshi", "Lv1 vs Lv80 Kenshi Gap", "1v1_human_duel", 80, 1)
+            new("1v1_Katana", "1v1 Duel", "1v1_katana_vs_zombie", 45, 1, "Balanced 1v1 Katana"),
+            new("Squad_vs_Horde", "Squad vs Horde", "solo_kenshi_1v3", 55, 3, "Outnumbered Horde Defense"),
+            new("Mounted_Lance_Joust", "Mounted Lance Charge", "mounted_couched_lance_pass", 60, 2, "Gallop Kinetic Couched Lance"),
+            new("Hill_HighGround_Duel", "Hill Elevation", "rooftop_downward_defense", 50, 3, "High Ground +18% Damage"),
+            new("Shield_Wall", "Shield Wall", "1v1_human_duel", 80, 1, "Heavy Guard & Parry Discipline")
         };
 
         private readonly HorseTuning _horseTuning = new();
         private readonly SwingTraceSet _traces = SwingTraceSet.CreateDefaultFallback();
         private readonly Dictionary<string, CombatDojoPreset> _presetsById = new(StringComparer.Ordinal);
 
+        private ZomberaMain _host;
         private LanceState _lanceState;
         private float _lanceDurability = 100.0f;
+        private float _hitStopTimerSec;
+        private int _selectedPresetIndex;
+        private int _totalCouchedHits;
         private bool _couchedStanceActive;
+        private ElevationCombatModifier _liveElevation = new(0f, 1f, 1f, 1f, false, false);
         private ExtendedAnimCatalogSummary _animCatalog;
 
         public IReadOnlyList<CombatDojoPreset> Presets => BuiltInPresets;
+        public int SelectedPresetIndex => _selectedPresetIndex;
+        public CombatDojoPreset ActivePreset => BuiltInPresets[_selectedPresetIndex];
         public bool IsCouchedStanceActive => _couchedStanceActive;
         public float LanceDurability => _lanceDurability;
         public float LanceRecouchRemainingSec => _lanceState.ReCouchRemaining;
+        public float HitStopRemainingSec => _hitStopTimerSec;
+        public int TotalCouchedHits => _totalCouchedHits;
+        public ElevationCombatModifier LiveElevation => _liveElevation;
         public ExtendedAnimCatalogSummary AnimCatalog => _animCatalog;
 
         public GodotCombatDojoAndLanceSystem()
         {
             for (int i = 0; i < BuiltInPresets.Length; i++)
                 _presetsById[BuiltInPresets[i].PresetId] = BuiltInPresets[i];
+            _presetsById["1v3_Outnumbered"] = BuiltInPresets[1];
+            _presetsById["Lv1_vs_Lv80_Kenshi"] = BuiltInPresets[4];
         }
 
-        public void Initialize(string repoRoot = null)
+        public void Initialize(string repoRoot = null, ZomberaMain host = null)
         {
+            _host = host;
             _lanceState = default;
             _lanceDurability = 100.0f;
+            _hitStopTimerSec = 0f;
             _couchedStanceActive = false;
             _animCatalog = ScanOrLoadExtendedAnimCatalog(forceRescan: false, repoRootOverride: repoRoot);
+            InitializeDojoVisualsAndHud(host);
         }
 
         public void Dispose()
         {
             _couchedStanceActive = false;
+            _hitStopTimerSec = 0f;
+            DisposeDojoVisualsAndHud();
+            _host = null;
+        }
+
+        public void SelectPreset(int index) =>
+            _selectedPresetIndex = ((index % BuiltInPresets.Length) + BuiltInPresets.Length) % BuiltInPresets.Length;
+
+        public CombatDojoPreset CyclePreset()
+        {
+            SelectPreset(_selectedPresetIndex + 1);
+            return ActivePreset;
+        }
+
+        public DojoDuelResult RunActivePreset(int maxTicks = 240, ulong seed = 5601)
+        {
+            var res = RunDojoDuel(ActivePreset.PresetId, maxTicks, seed);
+            NotifyDojoDuelBanner(ActivePreset, res);
+            return res;
         }
 
         public void Tick(float dt, float liveMountSpeedMps, bool liveMounted, bool lanceEquipped = true, bool blockHeld = false)
         {
-            _lanceState.Tick(Mathf.Max(0f, dt));
+            var clampedDt = Mathf.Max(0f, dt);
+            if (_hitStopTimerSec > 0f) _hitStopTimerSec = Mathf.Max(0f, _hitStopTimerSec - clampedDt);
+            _lanceState.Tick(clampedDt);
             bool canCouch = liveMounted && LanceRules.CanBeginCouch(lanceEquipped, blockHeld, _lanceState.IsCouchReady, _horseTuning);
             _couchedStanceActive = canCouch && liveMountSpeedMps >= CouchedGallopMinSpeedMps && _lanceDurability > 0f;
+            SyncDojoVisualsAndHud(clampedDt, liveMountSpeedMps, liveMounted);
         }
 
         // --- 1. Orch Combat Arena Dojo Runner (Tier-1 Zombera.Sim CombatArenaSim) ---
@@ -170,6 +207,9 @@ namespace Zombera.GodotSpike
 
             _lanceDurability = Mathf.Max(0f, _lanceDurability - LanceDurabilityWearPerHit);
             _lanceState.OnHit(_horseTuning);
+            _hitStopTimerSec = 0.075f;
+            _totalCouchedHits++;
+            TriggerCouchedLanceImpactFx(impactDamage, speedMps, unhorsed);
             return new CouchedLanceHitResult(true, speedMps, impactDamage, dmgMult, knockback, unhorsed, _lanceDurability);
         }
 

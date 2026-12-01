@@ -13,7 +13,7 @@ namespace Zombera.GodotSpike
 
         partial void InitParityG56()
         {
-            _combatDojo.Initialize(_paths?.RepoRoot);
+            _combatDojo.Initialize(_paths?.RepoRoot, this);
         }
 
         partial void TickParityG56(float dt)
@@ -30,8 +30,16 @@ namespace Zombera.GodotSpike
                 return;
             if (key.Keycode == Key.L && key.CtrlPressed)
             {
-                var duel = _combatDojo.RunDojoDuel("1v1_Katana", maxTicks: 240);
-                GD.Print($"[CombatDojo] QuickDuel={duel.PresetId} Winner={duel.Winner} Ticks={duel.Ticks} DPS={duel.Dps:F1}");
+                if (key.ShiftPressed)
+                {
+                    var next = _combatDojo.CyclePreset();
+                    GD.Print($"[CombatDojo] SelectedPreset={next.PresetId} ({next.DisplayName})");
+                }
+                else
+                {
+                    var duel = _combatDojo.RunActivePreset(maxTicks: 240);
+                    GD.Print($"[CombatDojo] QuickDuel={duel.PresetId} Winner={duel.Winner} Ticks={duel.Ticks} DPS={duel.Dps:F1}");
+                }
                 handled = true;
             }
         }
