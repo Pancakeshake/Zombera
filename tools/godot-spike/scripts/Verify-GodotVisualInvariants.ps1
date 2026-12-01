@@ -173,8 +173,12 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     $pstOk = ($qtT -match 'WriteShotTelemetrySidecar') -and ($qtT -match '\.telemetry\.json') -and ($chT -match 'Load-ShotTelemetrySidecar') -and ($cpT -match 'Build-WorkerTelemetry\s+\$telObj\s+\$shotFiles\s+\$roundDirPath')
     if (-not $pstOk) { [void]$failures.Add('[PER_SHOT_TELEMETRY] Missing EXP-057 per-shot .telemetry.json writer/consumer wiring') }
     [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $pstOk; present = $true })
+    $bimOk = ($qtT -match 'QA_VFX_BIMODAL_GUARD') -and ($qtT -match 'cleanP99\s*>\s*cleanMed\s*\*\s*1\.5') -and ($qtT -match 'busyP99\s*-\s*cleanP99')
+    if (-not $bimOk) { [void]$failures.Add('[BIMODAL_VFX_GUARD] Missing EXP-058 bimodal AMD clock oscillation guard in Ensure-Gate3QaTuning.ps1') }
+    [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $bimOk; present = $true })
 } else {
     [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
 
 # 4. Optional Runtime Log Check (-LogPath)
