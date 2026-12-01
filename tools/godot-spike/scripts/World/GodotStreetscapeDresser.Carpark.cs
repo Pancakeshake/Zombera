@@ -19,6 +19,7 @@ namespace Zombera.GodotSpike
         private Vector2 _carparkAxisU;   // along the stall rows (unit, world)
         private Vector2 _carparkAxisV;   // building -> road (unit, world)
         private float _carparkLenU, _carparkLenV;
+        private float _carparkDriveLen;
         private bool _hasCarpark;
 
         // Picks the featured commercial building and the street it faces, then sizes an axis-rect apron
@@ -54,6 +55,8 @@ namespace Zombera.GodotSpike
             var start = new Vector2(b.X, b.Z) + _carparkAxisV * Mathf.Max(minOffset, half + 1.0f - overshoot);
             _carparkOrigin = start - _carparkAxisU * (_carparkLenU * 0.5f);
             _hasCarpark = true;
+            _carparkDriveLen = Mathf.Max(0f,
+                toRoad.Dot(_carparkAxisV) - road.HalfWidth - Mathf.Max(minOffset, half + 1.0f - overshoot) - _carparkLenV);
 
             // Four corners -> world AABB for the tree cull.
             var c0 = _carparkOrigin;
@@ -75,8 +78,12 @@ namespace Zombera.GodotSpike
             var rot = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y); // Y-rotation of the +X axis to U
 
             AddApronSlab(cx, new Vector2(_carparkLenU, _carparkLenV), gy, rot);
-            var cut = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f) + _carparkAxisV * (_carparkLenV + 4.0f);
-            AddApronSlab(cut, new Vector2(5.0f, 9.0f), _ground.Sample(cut.X, cut.Y) + 0.015f, rot);
+            if (_carparkDriveLen > 0.5f) // bridge lot-edge to the near road curb only, never across the road
+            {
+                var driveMid = _carparkLenV + _carparkDriveLen * 0.5f;
+                var cut = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f) + _carparkAxisV * driveMid;
+                AddApronSlab(cut, new Vector2(5.0f, _carparkDriveLen + 0.6f), _ground.Sample(cut.X, cut.Y) + 0.015f, rot);
+            }
             AddBayStripes(gy + 0.01f, rot);
             ParkCars(gy);
         }

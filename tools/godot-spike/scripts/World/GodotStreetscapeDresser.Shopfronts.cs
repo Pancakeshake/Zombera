@@ -50,6 +50,7 @@ namespace Zombera.GodotSpike
             var roof = new List<Transform3D>();
             foreach (var b in _scene.Buildings)
             {
+                if ((b.X - 5120.9f) * (b.X - 5120.9f) + (b.Z - 5233.4f) * (b.Z - 5233.4f) < 28f * 28f) continue; // leave the cutaway supermarket clear
                 if (!IsShopfront(b.Use)) continue;
                 if (b.Width < 4f || b.Depth < 4f) continue;
                 var near = ResidentialPodiumGrader.FindNearestRoad(_scene, b.X, b.Z);
@@ -106,7 +107,22 @@ namespace Zombera.GodotSpike
                         float signW = w.wide * (0.58f + 0.24f * h1) * scale; // varied width per unit
                         float signY = Mathf.Clamp(b.Height - (0.55f + 0.5f * h1), 2.75f, 4.10f);
                         plaque.Add(Box(signW, 0.78f + 0.4f * h1, 0.22f, signY, 0.34f)); plaqueCol.Add(col); // proud of the kit facade
-                        trim.Add(Box(signW * 0.78f, 0.30f, 0.05f, signY, 0.52f)); // cream lettering bar, stands off the signboard
+                        switch (idx % 3) // vary the sign trim so adjacent tenants read distinctly
+                        {
+                            case 0: // left emblem block + dual stacked text bars
+                                trim.Add(Box(0.30f, 0.30f, 0.06f, signY, 0.53f, -signW * 0.32f));
+                                trim.Add(Box(signW * 0.44f, 0.10f, 0.05f, signY + 0.09f, 0.52f, signW * 0.14f));
+                                trim.Add(Box(signW * 0.44f, 0.10f, 0.05f, signY - 0.09f, 0.52f, signW * 0.14f));
+                                break;
+                            case 1: // centered bold title bar + accent underline
+                                trim.Add(Box(signW * 0.72f, 0.26f, 0.06f, signY + 0.05f, 0.53f));
+                                trim.Add(Box(signW * 0.50f, 0.07f, 0.05f, signY - 0.22f, 0.52f));
+                                break;
+                            default: // split two-word bars
+                                trim.Add(Box(signW * 0.34f, 0.24f, 0.06f, signY, 0.53f, -signW * 0.22f));
+                                trim.Add(Box(signW * 0.34f, 0.24f, 0.06f, signY, 0.53f, signW * 0.22f));
+                                break;
+                        }
                         accent.Add(Box(signW * 0.92f, 0.08f, 0.04f, signY - 0.52f, 0.48f)); accentCol.Add(awnCol); // accent trim stripe
                         awning.Add(Box(signW + 0.2f, 0.13f, awnDepth, Mathf.Min(2.75f, signY - 0.75f), 0.5f * awnDepth)); awningCol.Add(awnCol);
                     }
@@ -134,10 +150,10 @@ namespace Zombera.GodotSpike
                             }
                         }
                     }
-                    // Solid grounded weathered-concrete apron + two descending steps to the street verge.
-                    sidewalk.Add(Box(w.wide + 2.0f, 1.15f, 2.6f, -0.52f, 1.3f));
-                    sidewalk.Add(Box(w.wide + 1.2f, 0.9f, 0.6f, -0.72f, 2.8f));
-                    sidewalk.Add(Box(w.wide + 1.0f, 1.1f, 0.6f, -0.95f, 3.4f));
+                    // Solid grounded weathered-concrete apron + a compact door-width entry step pair.
+                    sidewalk.Add(Box(w.wide + 2.0f, 1.05f, 2.2f, -0.50f, 1.1f));
+                    sidewalk.Add(Box(2.4f, 0.55f, 0.55f, -0.35f, 2.45f));
+                    sidewalk.Add(Box(2.4f, 0.45f, 0.55f, -0.50f, 3.00f));
                 }
                 AddRoofDetails(roof, b);
             }
