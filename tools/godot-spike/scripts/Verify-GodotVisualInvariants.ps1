@@ -294,6 +294,15 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     $vcOk = ($qtT -match 'ClusterPercentile') -and ($qtT -match '15\.5') -and ($qtT -match 'vfxClusterMatchedPatched')
     if (-not $vcOk) { [void]$failures.Add('[VFX_CLUSTER_MATCHED_BIMODAL] Missing EXP-070 cluster-matched bimodal VFX spike filter in Ensure-Gate3QaTuning.ps1') }
     [void]$checks.Add([ordered]@{ name = 'vfx_cluster_matched_bimodal_guard'; ok = $vcOk; present = $true })
+    $rcInv = Join-Path $scriptsDir 'Ensure-Gate3RoadCache.ps1'
+    if (Test-Path -LiteralPath $rcInv -PathType Leaf) {
+        $rcT = [System.IO.File]::ReadAllText($rcInv)
+        $kmOk = ($rcT -match 'WarmKitExteriorDiskCache') -and ($rcT -match 'SaveKitExteriorDiskCache') -and ($rcT -match 'kit-mesh-res') -and ($rcT -match 'GodotKitLibrary\.cs') -and ($rcT -match 'ResourceLoader\.Load<ArrayMesh>') -and ($rcT -match 'ResourceSaver\.Save')
+        if (-not $kmOk) { [void]$failures.Add('[KIT_MESH_RES_CACHE] Missing EXP-071 GodotKitLibrary exterior .res binary disk cache in Ensure-Gate3RoadCache.ps1') }
+        [void]$checks.Add([ordered]@{ name = 'kit_mesh_res_disk_cache_guard'; ok = $kmOk; present = $true })
+    } else {
+        [void]$checks.Add([ordered]@{ name = 'kit_mesh_res_disk_cache_guard'; ok = $true; present = $false; note = 'Ensure-Gate3RoadCache.ps1 not on this branch' })
+    }
 } else {
     [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
@@ -307,6 +316,7 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     [void]$checks.Add([ordered]@{ name = 'bimodal_settle_fast_cap_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'stream_critic_tail_opt_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'vfx_cluster_matched_bimodal_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'kit_mesh_res_disk_cache_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
 
 # 3d. Guard #43: BuildingKitAssigner.cs zkit1 cache injection line headroom (<=455L unpatched, <=500L patched)

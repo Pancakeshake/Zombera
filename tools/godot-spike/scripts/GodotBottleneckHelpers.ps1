@@ -299,6 +299,7 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
     $kitCachePath   = Join-Path $ScriptsDir 'WorldCache\GodotKitAssignDiskCache.cs'
     $terrainFastPath = Join-Path $ScriptsDir 'Ensure-Gate3TerrainFast.ps1'
     $streetCachePath = Join-Path $ScriptsDir 'Ensure-Gate3StreetCache.ps1'
+    $roadCachePath   = Join-Path $ScriptsDir 'Ensure-Gate3RoadCache.ps1'
     $cycleHelpersPath = Join-Path $ScriptsDir 'GodotCycleHelpers.ps1'
     $criticHelpersPath = Join-Path $ScriptsDir 'GodotCriticHelpers.ps1'
 
@@ -312,6 +313,7 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
     $kitCacheTxt    = if (Test-Path -LiteralPath $kitCachePath)    { [System.IO.File]::ReadAllText($kitCachePath) }    else { '' }
     $terrainFastTxt = if (Test-Path -LiteralPath $terrainFastPath) { [System.IO.File]::ReadAllText($terrainFastPath) } else { '' }
     $streetCacheTxt = if (Test-Path -LiteralPath $streetCachePath) { [System.IO.File]::ReadAllText($streetCachePath) } else { '' }
+    $roadCacheTxt   = if (Test-Path -LiteralPath $roadCachePath)   { [System.IO.File]::ReadAllText($roadCachePath) }   else { '' }
     $cycleHelpersTxt = if (Test-Path -LiteralPath $cycleHelpersPath) { [System.IO.File]::ReadAllText($cycleHelpersPath) } else { '' }
     $criticHelpersTxt = if (Test-Path -LiteralPath $criticHelpersPath) { [System.IO.File]::ReadAllText($criticHelpersPath) } else { '' }
 
@@ -382,6 +384,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         kitAssignerCacheHeadroomGuard = ($invScriptTxt -match 'kit_assigner_cache_headroom_guard') -and ($invScriptTxt -match 'KIT_ASSIGNER_HEADROOM') -and ($invScriptTxt -match '\b455\b') -and ($qaTuneTxt -match 'BimodalFastSettleFrames\s*=\s*14') -and ($qaTuneTxt -match 'TeleportSettleFrames\s*=\s*26') -and ($qaTuneTxt -match 'earlyBimodalWarmup')
         # Guard #44 + EXP-070: Cluster-matched bimodal VFX spike filter (fast <15.5ms vs throttled >=15.5ms, never mixes P-state clusters)
         vfxClusterMatchedBimodalGuard = ($qaTuneTxt -match 'ClusterPercentile') -and ($qaTuneTxt -match '15\.5') -and ($qaTuneTxt -match 'vfxClusterMatchedPatched') -and ($invScriptTxt -match 'vfx_cluster_matched_bimodal_guard')
+        # Guard #45 + EXP-071: GodotKitLibrary Exterior .res Binary Mesh Disk Cache (105 GLBs / 64.5 MB) + BuildWorld sub-phase profiler
+        kitMeshResDiskCacheGuard = ($roadCacheTxt -match 'WarmKitExteriorDiskCache') -and ($roadCacheTxt -match 'SaveKitExteriorDiskCache') -and ($roadCacheTxt -match 'kit-mesh-res') -and ($roadCacheTxt -match 'GodotKitLibrary\.cs') -and ($roadCacheTxt -match 'BUILD_WORLD_PROFILE') -and ($invScriptTxt -match 'kit_mesh_res_disk_cache_guard')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }
