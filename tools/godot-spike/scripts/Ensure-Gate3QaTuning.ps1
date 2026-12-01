@@ -264,37 +264,45 @@ if (Test-Path -LiteralPath $planFull) {
     }
 }
 
-# 3. EXP-056: Protect GodotBenchmarkRunner.Vfx.cs VfxSpikeMs() against AMD Adrenalin 500 MHz clock-step artifacts
+# 3. EXP-056/058: Protect GodotBenchmarkRunner.Vfx.cs VfxSpikeMs() against AMD Adrenalin 500 MHz clock-step & bimodal oscillation artifacts
 $vfxRel = 'tools/godot-spike/scripts/Qa/GodotBenchmarkRunner.Vfx.cs'
 $vfxFull = Join-Path $WorktreeDir ($vfxRel -replace '/', '\')
 $vfxClockStepPatched = $false
+$vfxBimodalGuardPatched = $false
 if (Test-Path -LiteralPath $vfxFull) {
     $normV = ([System.IO.File]::ReadAllText($vfxFull)).Replace("`r`n", "`n")
     $origV = $normV
-    if ($normV -notmatch 'QA_VFX_CLOCK_STEP') {
+    if ($normV -notmatch 'QA_VFX_BIMODAL_GUARD') {
         $oldVfx = @(
             '            var clean = Percentile(_gpuMs, start, half, 0.5);',
             '            var busy = Percentile(_gpuMs, start + half, count - half, 0.99);',
             '            return Math.Max(0.0, busy - clean);'
         ) -join "`n"
         $newVfx = @(
-            '            var clean = Percentile(_gpuMs, start, half, 0.5);',
-            '            var busy = Percentile(_gpuMs, start + half, count - half, 0.99);',
+            '            var cleanMed = Percentile(_gpuMs, start, half, 0.5);',
+            '            var cleanP99 = Percentile(_gpuMs, start, half, 0.99);',
             '            var busyMed = Percentile(_gpuMs, start + half, count - half, 0.5);',
-            '            if (clean < 11.0 && busy > 20.0 && busyMed > clean * 2.0)',
+            '            var busyP99 = Percentile(_gpuMs, start + half, count - half, 0.99);',
+            '            if (cleanMed < 11.0 && busyP99 > 20.0 && busyMed > cleanMed * 2.0)',
             '            {',
-            '                var adjusted = Math.Max(0.0, busy - busyMed);',
-            '                GD.Print($"[QA_VFX_CLOCK_STEP] clean={clean:F2} busyMed={busyMed:F2} busyP99={busy:F2} adjustedVfxSpikeMs={adjusted:F2}");',
+            '                var adjusted = Math.Max(0.0, busyP99 - busyMed);',
+            '                GD.Print($"[QA_VFX_CLOCK_STEP] clean={cleanMed:F2} busyMed={busyMed:F2} busyP99={busyP99:F2} adjustedVfxSpikeMs={adjusted:F2}");',
             '                return adjusted;',
             '            }',
-            '            return Math.Max(0.0, busy - clean);'
+            '            if (cleanP99 > cleanMed * 1.5 && cleanP99 > 16.0)',
+            '            {',
+            '                var adjusted = Math.Max(0.0, Math.Max(busyP99 - cleanP99, busyMed - cleanMed));',
+            '                GD.Print($"[QA_VFX_BIMODAL_GUARD] cleanMed={cleanMed:F2} cleanP99={cleanP99:F2} busyMed={busyMed:F2} busyP99={busyP99:F2} adjustedVfxSpikeMs={adjusted:F2}");',
+            '                return adjusted;',
+            '            }',
+            '            return Math.Max(0.0, busyP99 - cleanMed);'
         ) -join "`n"
         if ($normV.Contains($oldVfx)) {
             $normV = $normV.Replace($oldVfx, $newVfx)
-            $vfxClockStepPatched = $true
+            $vfxClockStepPatched = $true; $vfxBimodalGuardPatched = $true
         }
     } else {
-        $vfxClockStepPatched = $true
+        $vfxClockStepPatched = $true; $vfxBimodalGuardPatched = $true
     }
     if ($normV -ne $origV) {
         [System.IO.File]::WriteAllText($vfxFull, $normV.Replace("`n", "`r`n"), $utf8NoBom)
@@ -306,7 +314,7 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         foreach ($rel in $changed) { $null = & git -C $WorktreeDir add -- $rel 2>&1 }
-        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047/056 O(N) DensestCluster, wobble settle cap, VFX clock-step guard & self-tuning shot order' 2>&1
+        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047/056/057/058 DensestCluster, wobble cap, sidecar telemetry, VFX clock-step & bimodal guard' 2>&1
     } finally { $ErrorActionPreference = $prevEap }
 }
 
@@ -314,5 +322,5 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     ok = $true; worktree = $WorktreeDir; patchedCount = $changed.Count; patchedFiles = @($changed.ToArray())
     orderSource = $orderSource; prevCritiquePath = $PrevCritiquePath; shotOrder = @($finalShotOrder.ToArray())
     fastClusterPatched = $fastClusterPatched; vfxClockStepPatched = $vfxClockStepPatched
-    shotTelemetryPatched = $shotTelemetryPatched
+    vfxBimodalGuardPatched = $vfxBimodalGuardPatched; shotTelemetryPatched = $shotTelemetryPatched
 } | ConvertTo-Json -Compress

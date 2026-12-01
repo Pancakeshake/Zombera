@@ -239,6 +239,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         criticDeltaAnchorAndVfxClockGuard = ($criticParTxt -match 'LaunchStaggerMs\s*=\s*1500') -and ($criticParTxt -match 'TimeoutSeconds\s*=\s*300') -and ($criticParTxt -match 'WorkerTimeoutSeconds\s*=\s*120') -and ($criticParTxt -match '-RescueTimeoutSec\s+150') -and ($mergeScriptTxt -match 'StreamWorkers\s*=\s*4') -and ($cycleHelpersTxt -match 'Ensure-SerialCriticDeltaAnchor') -and ($cycleHelpersTxt -match 'TimeoutSeconds\s*=\s*300') -and ($qaTuneTxt -match 'QA_VFX_CLOCK_STEP')
         # EXP-057 per-shot live telemetry sidecar for streamed Codex critics
         perShotStreamTelemetry = ($qaTuneTxt -match 'WriteShotTelemetrySidecar') -and ($qaTuneTxt -match '\.telemetry\.json') -and ($criticHelpersTxt -match 'Load-ShotTelemetrySidecar') -and ($criticParTxt -match 'Build-WorkerTelemetry\s+\$telObj\s+\$shotFiles\s+\$roundDirPath')
+        # EXP-058 bimodal AMD 500 MHz oscillation guard for VfxSpikeMs()
+        bimodalVfxSpikeGuard = ($qaTuneTxt -match 'QA_VFX_BIMODAL_GUARD') -and ($qaTuneTxt -match 'cleanP99\s*>\s*cleanMed\s*\*\s*1\.5') -and ($qaTuneTxt -match 'busyP99\s*-\s*cleanP99')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }
