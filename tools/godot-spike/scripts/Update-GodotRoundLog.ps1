@@ -213,7 +213,7 @@ if ($loaded.Count -gt 0) {
             $nc = @($defs | Where-Object { $_.severity -eq 'critical' }).Count
             $sc = [double]$d.Crit.overallScore
             $scoreStr = "**$sc/100**"; $critStr = [string]$nc
-            $visPass = ($sc -ge 85.0 -and $nc -eq 0)
+            $visPass = ($sc -ge 95.0 -and $nc -eq 0)
         }
         $gate = if ($perfPass -and $visPass) { '**GATE PASS**' } elseif ($perfPass) { '**PERF PASS** / VISUAL HOLD' } else { 'HOLD' }
         Add-Line "| ``$($d.Round.Name)`` | $scoreStr | $critStr | $avgStr | $lowStr | $simStr | $vfxStr | $gate |"

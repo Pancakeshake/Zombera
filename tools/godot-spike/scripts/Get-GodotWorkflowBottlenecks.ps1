@@ -272,7 +272,9 @@ $mergeScriptPath = Join-Path $PSScriptRoot 'Invoke-GodotGate3MergeAndRun.ps1'
 $criticParPath = Join-Path $PSScriptRoot 'Run-CodexGodotCriticParallel.ps1'
 $hasVisualInvGate = (Test-Path -LiteralPath $invScriptPath)
 $hasPerfRegGuard = (Test-Path -LiteralPath $mergeScriptPath) -and ([System.IO.File]::ReadAllText($mergeScriptPath) -match 'gate3-baseline\.json')
-$hasDeltaCritic = (Test-Path -LiteralPath $criticParPath) -and ([System.IO.File]::ReadAllText($criticParPath) -match 'DELTA ANCHOR')
+$criticParTxt = if (Test-Path -LiteralPath $criticParPath) { [System.IO.File]::ReadAllText($criticParPath) } else { '' }
+$hasDeltaCritic = ($criticParTxt -match 'DELTA ANCHOR')
+$hasStreamCritic = ($criticParTxt -match '\$CaptureDoneFile')
 
 $laneADispatchGuard = [ordered]@{
     maxMinutes = $guardMaxMin
@@ -289,6 +291,7 @@ $autonomyGuards = [ordered]@{
     watchdogAutoSalvage = $hasAutoSalvage
     perfRegressionGuard = $hasPerfRegGuard
     deltaAnchoredCritic = $hasDeltaCritic
+    streamingCriticPipeline = $hasStreamCritic
 }
 
 $sw.Stop()
