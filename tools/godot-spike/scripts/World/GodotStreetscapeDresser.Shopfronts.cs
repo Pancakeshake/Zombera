@@ -24,21 +24,33 @@ namespace Zombera.GodotSpike
             new(0.36f, 0.40f, 0.46f), // slate charcoal
         };
 
+        // Crisp sky-reflective architectural glass tints (0.42-0.66 sRGB) so daylight display panes reflect sky, never black voids.
         private static readonly Color[] ShopWindowTones =
         {
-            new(0.95f, 0.78f, 0.52f), // warm amber
-            new(0.90f, 0.82f, 0.55f), // dim golden
-            new(0.88f, 0.90f, 0.86f), // cool soft ivory
-            new(0.78f, 0.84f, 0.74f), // muted sage
+            new(0.46f, 0.56f, 0.66f), // sky-slate glass
+            new(0.42f, 0.52f, 0.60f), // cool storefront reflection
+            new(0.50f, 0.58f, 0.64f), // bright daylight sky glint
+            new(0.44f, 0.54f, 0.58f), // subtle teal-slate glass
         };
 
         private StandardMaterial3D _shopDoorGlassMat, _shopWindowGlowMat;
 
-        // Keep subtle warm threshold glow even in daylight so recessed doorways read crisply under awnings.
+        // Daylight: crisp sky-reflective architectural glass (zero flat tan emission). Night/storm: warm glowing interiors.
         public void SetNightShopGlow(bool night)
         {
-            if (_shopDoorGlassMat != null) _shopDoorGlassMat.EmissionEnergyMultiplier = night ? 0.85f : 0.24f;
-            if (_shopWindowGlowMat != null) _shopWindowGlowMat.EmissionEnergyMultiplier = night ? 0.50f : 0.04f;
+            if (_shopDoorGlassMat != null)
+            {
+                _shopDoorGlassMat.Roughness = night ? 0.20f : 0.12f;
+                _shopDoorGlassMat.Metallic = night ? 0.22f : 0.48f;
+                _shopDoorGlassMat.EmissionEnergyMultiplier = night ? 0.85f : 0.16f;
+            }
+            if (_shopWindowGlowMat != null)
+            {
+                _shopWindowGlowMat.AlbedoColor = night ? new Color(0.76f, 0.64f, 0.48f) : Colors.White;
+                _shopWindowGlowMat.Roughness = night ? 0.22f : 0.12f;
+                _shopWindowGlowMat.Metallic = night ? 0.20f : 0.50f;
+                _shopWindowGlowMat.EmissionEnergyMultiplier = night ? 0.72f : 0.0f;
+            }
         }
 
         private void RenderShopfronts()
@@ -134,17 +146,17 @@ namespace Zombera.GodotSpike
             if (accent.Count > 0) AddColoredPool("ShopSignAccent", accent, accentCol);
             if (awning.Count > 0) AddColoredPool("ShopAwnings", awning, awningCol);
             if (frame.Count > 0) AddBoxPool("ShopDoorFrame", frame, new Color(0.80f, 0.82f, 0.86f), 0.26f, 0.85f, null, 0f);
-            if (glass.Count > 0) _shopDoorGlassMat = AddBoxPool("ShopDoorGlass", glass, new Color(0.18f, 0.23f, 0.28f), 0.08f, 0.30f, new Color(1f, 0.78f, 0.48f), 0.24f);
+            if (glass.Count > 0) _shopDoorGlassMat = AddBoxPool("ShopDoorGlass", glass, new Color(0.36f, 0.46f, 0.56f), 0.12f, 0.48f, new Color(1f, 0.78f, 0.48f), 0.16f);
             if (step.Count > 0) AddBoxPool("ShopStep", step, new Color(0.52f, 0.50f, 0.48f), 0.88f, 0f, null, 0f);
             if (sidewalk.Count > 0) AddBoxPool("ShopSidewalk", sidewalk, new Color(0.66f, 0.64f, 0.61f), 0.92f, 0f, null, 0f);
             if (kerb.Count > 0) AddBoxPool("ShopKerb", kerb, new Color(0.45f, 0.44f, 0.42f), 0.90f, 0f, null, 0f);
             if (plinth.Count > 0) AddBoxPool("ShopPlinth", plinth, new Color(0.32f, 0.31f, 0.30f), 0.94f, 0f, null, 0f);
             if (win.Count > 0)
             {
-                _shopWindowGlowMat = AddColoredPool("ShopWindowGlow", win, winCol, 0f, null, 0.08f, 0.35f);
+                _shopWindowGlowMat = AddColoredPool("ShopWindowGlow", win, winCol, 0f, null, 0.12f, 0.50f);
                 _shopWindowGlowMat.EmissionEnabled = true;
-                _shopWindowGlowMat.Emission = new Color(1f, 0.74f, 0.42f);
-                _shopWindowGlowMat.EmissionEnergyMultiplier = 0.04f;
+                _shopWindowGlowMat.Emission = new Color(1f, 0.76f, 0.44f);
+                _shopWindowGlowMat.EmissionEnergyMultiplier = 0.0f;
             }
             if (roof.Count > 0) AddBoxPool("ShopRoofKit", roof, new Color(0.34f, 0.35f, 0.37f), 0.7f, 0.2f, null, 0f);
         }
@@ -224,7 +236,7 @@ namespace Zombera.GodotSpike
                     float lat = flankCenter + (p - (panes - 1) * 0.5f) * (paneW + paneGap);
                     win.Add(WallBox(cx, gy, cz, wRight, wOut, paneW, 1.4f, 0.04f, 1.35f, 0.05f, lat));
                     var tone = ShopWindowTones[(paletteIdx + p + (s > 0 ? 1 : 0)) % ShopWindowTones.Length];
-                    winCol.Add(tone * 0.30f);
+                    winCol.Add(tone);
                 }
             }
         }
