@@ -19,6 +19,8 @@ param(
     [int]$HeartbeatSeconds = 60,
     [bool]$AutoSalvageCommit = $true,
     [string]$WorkpackFile = "",
+    [string]$Worktree = "A:\ZomberaTemp\wt-godot-claude",
+    [switch]$ZeroGpu,
     [switch]$NoAutoWorkpack,
     [switch]$DryRun,
     [switch]$Force
@@ -31,7 +33,10 @@ if (-not [string]::IsNullOrWhiteSpace($BriefFile)) {
 }
 if ([string]::IsNullOrWhiteSpace($Brief)) { throw "Provide either -Brief or -BriefFile." }
 $claudeExe = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
-$worktree = 'A:\ZomberaTemp\wt-godot-claude'
+$worktree = $Worktree
+$branchName = ([string](& git -C $worktree rev-parse --abbrev-ref HEAD 2>$null | Select-Object -First 1)).Trim()
+if ([string]::IsNullOrWhiteSpace($branchName)) { $branchName = 'godot/claude-world-gfx' }
+$isTrackA = ($worktree -ieq 'A:\ZomberaTemp\wt-godot-claude')
 $logRoot = 'A:\Zombera\artifacts\godot-factory\claude\dispatches'
 $liveDir = 'A:\Zombera\artifacts\godot-factory\claude\cli-runs'
 $dispatchMetricsPath = 'A:\Zombera\artifacts\godot-factory\claude\dispatch-metrics.jsonl'
@@ -154,18 +159,33 @@ $outLog = Join-Path $logRoot "$stamp-$TaskId.stream.jsonl"
 $errLog = Join-Path $logRoot "$stamp-$TaskId.err.log"
 $liveFile = Join-Path $liveDir "$TaskId-live.txt"
 
+$gpuRuleText = if ($ZeroGpu) {
+    "2. STRICTLY ZERO-GPU MODE: The user is actively playing Godot live on desktop right now. NEVER launch windowed Godot, NEVER capture screenshots, and NEVER acquire .gpu.lock! Verify strictly via dotnet build + Check-GodotArchitectureGuardrails.ps1 + Godot --headless -- --smoke-test ONLY."
+} else {
+    "2. Wrap all real-GPU D3D12 Godot captures with tools/godot-spike/scripts/Acquire-GodotGpuLock.ps1."
+}
+$commitRuleText = if ($isTrackA) {
+    "4. Update A:\Zombera\artifacts\godot-factory\claude\state.json and commit cleanly on $branchName when verified."
+} else {
+    "4. Commit cleanly on $branchName inside $worktree when verified (do NOT modify claude\state.json or any other worktree)."
+}
+$roleTitle = if ($isTrackA) {
+    "You are External Claude Marathon Director owning Lane A (World, Kits, Streetscape, Lighting, VFX, QA)`nstrictly inside worktree $worktree (branch $branchName)."
+} else {
+    "You are External Claude CLI Parity Engineer owning task $TaskId`nstrictly inside worktree $worktree (branch $branchName)."
+}
+
 $fullPrompt = @"
-You are External Claude Marathon Director owning Lane A (World, Kits, Streetscape, Lighting, VFX, QA)
-strictly inside worktree A:\ZomberaTemp\wt-godot-claude (branch godot/claude-world-gfx).
+$roleTitle
 
 HARD RULES:
 1. NEVER edit Unity Assets/, ProjectSettings/, or A:\ZomberaTemp\wt-godot-agy.
-2. Wrap all real-GPU D3D12 Godot captures with tools/godot-spike/scripts/Acquire-GodotGpuLock.ps1.
+$gpuRuleText
 3. Keep all .cs files < 500 lines, 0 warnings, 0 errors.
-4. Update A:\Zombera\artifacts\godot-factory\claude\state.json and commit cleanly on godot/claude-world-gfx when verified.
-5. NON-INTERACTIVE HEADLESS CLI RULE: You are running under claude -p. NEVER launch long commands with run_in_background and end your turn to wait — claude -p exits immediately and kills background jobs! Always execute dotnet build, Capture-GodotQaSuite.ps1, visual checks, and git commit SYNCHRONOUSLY before your final message.
+$commitRuleText
+5. NON-INTERACTIVE HEADLESS CLI RULE: You are running under claude -p. NEVER launch long commands with run_in_background and end your turn to wait — claude -p exits immediately and kills background jobs! Always execute dotnet build, verification, and git commit SYNCHRONOUSLY before your final message.
 $rule6Text
-7. NEVER POLL OR WAIT FOR BACKGROUND PROCESSES (EXP-028): NEVER poll, sleep, ping-sleep, or wait for external background processes (blender, stremio-shell, Unity, etc.) to go idle — Blender CPU bakes and stremio-shell run 24/7 on this PC. Tag background contention honestly and commit immediately once build + visual check pass; official perf is measured by Invoke-GodotGate3MergeAndRun.ps1. Watchdog enforces a hard $MaxMinutes-minute wall-clock limit and $IdleBashLimitMinutes-minute no-edit loop kill.
+7. NEVER POLL OR WAIT FOR BACKGROUND PROCESSES (EXP-028): NEVER poll, sleep, or wait for external background processes. Watchdog enforces a hard $MaxMinutes-minute wall-clock limit and $NoEditFastFailMinutes-minute no-edit kill.
 $rule8Text
 
 ASSIGNED TASK ($TaskId):
