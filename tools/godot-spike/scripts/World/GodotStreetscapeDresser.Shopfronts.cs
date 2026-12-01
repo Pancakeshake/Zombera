@@ -140,8 +140,8 @@ namespace Zombera.GodotSpike
             if (buf.Glass.Count > 0)
                 _shopWindowGlowMat = AddColoredGlassPool("ShopWindowGlow", buf.Glass, buf.GlassCol);
             if (buf.Step.Count > 0) AddColoredPool("ShopStep", buf.Step, buf.StepCol, rough: 0.86f);
-            if (buf.Sidewalk.Count > 0) AddBoxPool("ShopSidewalk", buf.Sidewalk, new Color(0.75f, 0.73f, 0.69f), 0.90f, 0f, null, 0f);
-            if (buf.Kerb.Count > 0) AddBoxPool("ShopKerb", buf.Kerb, new Color(0.56f, 0.55f, 0.52f), 0.88f, 0f, null, 0f);
+            if (buf.Sidewalk.Count > 0) AddBoxPool("ShopSidewalk", buf.Sidewalk, new Color(0.50f, 0.49f, 0.46f), 0.92f, 0f, null, 0f);
+            if (buf.Kerb.Count > 0) AddBoxPool("ShopKerb", buf.Kerb, new Color(0.44f, 0.43f, 0.41f), 0.90f, 0f, null, 0f);
             if (buf.Plinth.Count > 0) AddColoredPool("ShopPlinth", buf.Plinth, buf.PlinthCol, rough: 0.88f);
             if (buf.Props.Count > 0) AddColoredPool("ShopSidewalkProps", buf.Props, buf.PropsCol, rough: 0.78f, metal: 0.12f);
             if (buf.Roof.Count > 0) AddBoxPool("ShopRoofKit", buf.Roof, new Color(0.36f, 0.37f, 0.39f), 0.72f, 0.22f, null, 0f);
@@ -215,6 +215,7 @@ namespace Zombera.GodotSpike
             }
 
             EmitBusinessSidewalkProps(cx, walkTop, cz, wide, walkMid, wRight, wOut, wordIdx, in arch, buf);
+            EmitEntranceDeliveryProps(cx, walkTop, cz, wide, maxWalkOut, wRight, wOut, wordIdx, in arch, buf);
         }
 
         private static (float nx, float nz, float half, float wide)[] BuildWalls(WorldSimBuildingMeta b)
