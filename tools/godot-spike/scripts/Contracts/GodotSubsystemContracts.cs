@@ -28,6 +28,7 @@ namespace Zombera.GodotSpike
         public bool FastPlaytest { get; init; }
         public bool GameStartsLab { get; init; }
         public string GameStartsLabOut { get; init; } = "";
+        public bool RedPenMode { get; init; }
 
         public static GodotRuntimeOptions Parse(string[] args)
         {
@@ -50,7 +51,8 @@ namespace Zombera.GodotSpike
                 HideHud = HasFlag(args, "--hide-hud"),
                 FastPlaytest = HasFlag(args, "--fast-playtest"),
                 GameStartsLab = HasFlag(args, "--game-starts-lab"),
-                GameStartsLabOut = GetValue(args, "--game-starts-lab-out") ?? ""
+                GameStartsLabOut = GetValue(args, "--game-starts-lab-out") ?? "",
+                RedPenMode = HasFlag(args, "--redpen-mode")
             };
         }
 

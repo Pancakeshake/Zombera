@@ -34,6 +34,7 @@ namespace Zombera.GodotSpike
         private readonly GodotSquadFormationVisuals _squadVisuals = new();
         private readonly GodotRadioFeedWidget _radioFeed = new();
         private readonly GodotDiagnosticsAndHelpOverlay _diagHelp = new();
+        private readonly GodotRedPenOverlay _redPen = new();
 
         private ZomberaMain _main;
         private LoadedWorldSimScene _scene;
@@ -67,6 +68,7 @@ namespace Zombera.GodotSpike
         public GodotCombatFeedback3D CombatFeedback => _combatFeedback;
         public GodotSquadFormationVisuals SquadVisuals => _squadVisuals;
         public GodotDiagnosticsAndHelpOverlay DiagHelp => _diagHelp;
+        public GodotRedPenOverlay RedPen => _redPen;
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
         public bool IsMenuActive => _bootFlow.IsMenuActive;
@@ -102,6 +104,7 @@ namespace Zombera.GodotSpike
             _coopLobby.Initialize(parent, _main?.CoopSession, () => _main?.LastFrame);
             _radioFeed.Initialize(parent, _main?.WorldEvents);
             _diagHelp.Initialize(parent, _main);
+            _redPen.Initialize(parent, _main, _audio, _main?.RedPenMode == true);
             _bootFlow.CoopLobbyRequested += () => _coopLobby.Open();
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
@@ -111,6 +114,8 @@ namespace Zombera.GodotSpike
 
         public void HandleInput(InputEvent ev)
         {
+            if (ev is InputEventKey rpKey && _redPen.HandleKeyInput(rpKey)) return;
+            if (_redPen.IsOpen) return;
             if (ev is InputEventKey key && key.Pressed && !key.Echo)
             {
                 if (_diagHelp.HandleKey(key.Keycode)) return;
@@ -153,6 +158,7 @@ namespace Zombera.GodotSpike
         {
             _bootFlow.Update(dt);
             _coopLobby.Tick(dt);
+            _redPen.Tick(dt);
             _diagHelp.Update(dt, _main?.IsQaHudHidden == true);
             var showRadio = !_bootFlow.IsMenuActive && !_coopLobby.IsOpen && !_diagHelp.IsControlsOpen && _crimsonUi.ActivePanelIndex < 0 && (_main == null || !_main.IsQaHudHidden);
             _radioFeed.Refresh(dt, showRadio);
