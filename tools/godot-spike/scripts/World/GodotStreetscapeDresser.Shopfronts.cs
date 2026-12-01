@@ -78,7 +78,7 @@ namespace Zombera.GodotSpike
                 float awnDepth = 0.75f + 0.5f * Hash2(b.Z, b.X);
                 float bigWide = Mathf.Max(b.Width, b.Depth);
                 bool lit = Hash2(b.X * 1.7f, b.Z * 2.3f) > 0.5f; // ~half the units get a lit interior display
-                float centerGround = -_ground.Sample(b.X, b.Z);
+                float centerGround = _ground.Sample(b.X, b.Z);
                 for (var i = 0; i < 4; i++)
                 {
                     var w = walls[i];
@@ -160,7 +160,9 @@ namespace Zombera.GodotSpike
         private void AddRoofDetails(List<Transform3D> roof, WorldSimBuildingMeta b)
         {
             if (b.Height > 5.2f) return;
-            float cg = -_ground.Sample(b.X, b.Z);
+            // Skip the cutaway supermarket so no rooftop HVAC/sidewalk overlaps 04-interior-cutaway.
+            if (new Vector2(b.X - 5120.9f, b.Z - 5233.4f).Length() < 12f) return;
+            float cg = _ground.Sample(b.X, b.Z);
             float roofTop = Mathf.Min(b.Height, 4.1f); // real 1-storey flat-roof kit top, not the data Height
             float roofY = Mathf.Min(b.Y != 0f ? b.Y : cg, cg + 0.62f) + roofTop;
             float u0 = Mathf.Cos(b.YawRad), u1 = -Mathf.Sin(b.YawRad);
