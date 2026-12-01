@@ -55,8 +55,11 @@ namespace Zombera.GodotSpike
 
         private MultiMesh _mm;
         private MultiMeshInstance3D _mmNode;
+        private GodotWaypointBreadcrumbChevrons _waypointChevrons;
         private LoadedWorldSimScene _scene;
         private long _buildMs;
+
+        public GodotWaypointBreadcrumbChevrons WaypointChevrons => _waypointChevrons;
 
         public int PortCount { get; private set; }
         public int PierCount { get; private set; }
@@ -84,14 +87,24 @@ namespace Zombera.GodotSpike
             BuildInterCityRailway(scene.Terrain);
             BuildBridgesAndTunnelPortals(scene.Terrain);
             UploadMultiMesh(parent);
+            MountWaypointChevrons(parent, scene.Terrain);
             sw.Stop();
             _buildMs = sw.ElapsedMilliseconds;
+        }
+
+        private void MountWaypointChevrons(Node3D parent, WorldTerrainSampler terrain)
+        {
+            if (_waypointChevrons != null && GodotObject.IsInstanceValid(_waypointChevrons)) return;
+            _waypointChevrons = new GodotWaypointBreadcrumbChevrons();
+            parent.AddChild(_waypointChevrons);
+            _waypointChevrons.Bind(parent as ZomberaMain, terrain);
         }
 
         public RouteLandmarksSelfTestResult RunHeadlessSelfTest()
         {
             var mmOk = _mm != null && _mmNode != null && GodotObject.IsInstanceValid(_mmNode) && _mm.VisibleInstanceCount == _items.Count;
-            var ok = mmOk && PortCount >= 2 && PierCount >= 2 && ContainerCount >= 4
+            var chevronsOk = _waypointChevrons == null || _waypointChevrons.RunHeadlessSelfCheck(Vector2.Zero, new Vector2(85f, 65f));
+            var ok = mmOk && chevronsOk && PortCount >= 2 && PierCount >= 2 && ContainerCount >= 4
                 && RailSegmentCount >= 12 && StationCount >= 2 && BridgeCount >= 3 && TunnelPortalCount >= 6;
             return new RouteLandmarksSelfTestResult(
                 ok, PortCount, PierCount, ContainerCount, RailSegmentCount,

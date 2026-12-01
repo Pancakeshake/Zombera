@@ -86,6 +86,7 @@ namespace Zombera.GodotSpike
             ScanWeaponGlbs(paths?.CombatAssetsDir);
             LoadCombatAnimCatalog(paths?.CombatAssetsDir);
             BuildPreallocatedRibbonMeshes();
+            InitializeMeleeImpactJuice();
             TryMountDefaultPlayerWeapon();
         }
 
@@ -95,6 +96,7 @@ namespace Zombera.GodotSpike
 
             if (!_playerWeaponMounted) TryMountDefaultPlayerWeapon();
             if (_vfxCooldown > 0f) _vfxCooldown -= dt;
+            StepMeleeImpactJuice(Math.Clamp(dt, 0f, 0.1f));
 
             if (!string.IsNullOrEmpty(_activeShowcase))
             {
@@ -237,7 +239,8 @@ namespace Zombera.GodotSpike
                 var away = new Vector3(nearest.X - playerPos.X, 0f, nearest.Z - playerPos.Z);
                 var awayDir = away.LengthSquared() > 1e-4f ? away.Normalized() : Vector3.Right;
                 var hitPos = new Vector3(nearest.X, playerPos.Y + 1.24f, nearest.Z) + awayDir * 0.04f;
-                _world?.TriggerVfxEvent("blood", hitPos, 0.10f);
+                var combo = TriggerMeleeImpactJuice(hitPos, awayDir, metallicHit: contact.Zone == BodyZone.Head || nearest.Health > 75f);
+                _world?.TriggerVfxEvent("blood", hitPos, combo.IsFinisher ? 0.16f : 0.10f);
             }
 
             _prevLiveBase = curBase;
