@@ -259,5 +259,211 @@ namespace Zombera.GodotSpike
                 prev = p;
             }
         }
+
+        // R24-C2: Urban street-scale markings & edge termination along paved town roads near focus:
+        // crisp solid white fog lines, dark shadowed concrete drainage gutters, raised pale-concrete curbs,
+        // periodic cast-iron storm drain grates + manholes, and subtle translucent dual tire-wear tracks.
+        private void RenderUrbanRoadEdgeDetails()
+        {
+            if (_scene?.Polylines == null || _ground == null) return;
+            const float radiusM = 360f;
+            float r2 = radiusM * radiusM;
+
+            var fogXf = new List<Transform3D>(1024); var fogCol = new List<Color>(1024);
+            var curbXf = new List<Transform3D>(2048); var curbCol = new List<Color>(2048);
+            var grateXf = new List<Transform3D>(512); var grateCol = new List<Color>(512);
+            var trackXf = new List<Transform3D>(1024); var trackCol = new List<Color>(1024);
+
+            for (var rIdx = 0; rIdx < _scene.Polylines.Count; rIdx++)
+            {
+                var road = _scene.Polylines[rIdx];
+                if (road == null || road.isDirtTrack || road.pointsXZ == null || road.pointsXZ.Count < 2) continue;
+                float hw = road.widthMeters > 0f ? road.widthMeters * 0.5f : 3.5f;
+                if (hw < 2.6f) continue;
+
+                var pts = road.pointsXZ;
+                var mid = pts[pts.Count / 2];
+                float fdx = mid.x - _focus.X, fdz = mid.y - _focus.Y;
+                if (fdx * fdx + fdz * fdz > (radiusM + 140f) * (radiusM + 140f)) continue;
+
+                float accumDist = 0f;
+                for (var s = 0; s + 1 < pts.Count; s++)
+                {
+                    var a = pts[s]; var b = pts[s + 1];
+                    float mx = (a.x + b.x) * 0.5f, mz = (a.y + b.y) * 0.5f;
+                    float dxF = mx - _focus.X, dzF = mz - _focus.Y;
+                    if (dxF * dxF + dzF * dzF > r2) continue;
+                    EmitRoadEdgeSegment(road, a.x, a.y, b.x, b.y, hw, ref accumDist, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol, trackXf, trackCol);
+                }
+            }
+
+            if (fogXf.Count > 0) AddColoredPool("RoadEdgeFogLines", fogXf, fogCol, rough: 0.78f);
+            if (curbXf.Count > 0) AddColoredPool("RoadCurbsAndGutters", curbXf, curbCol, rough: 0.88f);
+            if (grateXf.Count > 0) AddColoredPool("RoadStormDrainGrates", grateXf, grateCol, rough: 0.42f, metal: 0.62f);
+            if (trackXf.Count > 0) AddRoadWearTrackPool("RoadTireWearTracks", trackXf, trackCol);
+            GD.Print($"[ROAD_DETAIL] fogLines={fogXf.Count} curbsGutters={curbXf.Count} grates={grateXf.Count} tracks={trackXf.Count}");
+        }
+
+        private void EmitRoadEdgeSegment(
+            Zombera.World.Roads.RoadPolyline selfRoad, float ax, float az, float bx, float bz, float hw, ref float accumDist,
+            List<Transform3D> fogXf, List<Color> fogCol, List<Transform3D> curbXf, List<Color> curbCol,
+            List<Transform3D> grateXf, List<Color> grateCol, List<Transform3D> trackXf, List<Color> trackCol)
+        {
+            float dx = bx - ax, dz = bz - az;
+            float segLen = MathF.Sqrt(dx * dx + dz * dz);
+            if (segLen < 0.8f) return;
+            float tx = dx / segLen, tz = dz / segLen;
+            float rx = tz, rz = -tx; // right-handed perpendicular: det(right, up, fwd) = +1
+            int steps = Math.Max(1, (int)MathF.Ceiling(segLen / 3.2f));
+            float stepLen = segLen / steps;
+
+            for (var k = 0; k < steps; k++)
+            {
+                float tA = (float)k / steps, tB = (k + 1f) / steps;
+                float x0 = ax + dx * tA, z0 = az + dz * tA;
+                float x1 = ax + dx * tB, z1 = az + dz * tB;
+                float cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f;
+                if (IsInsideIntersectingRoad(selfRoad, cx, cz)) { accumDist += stepLen; continue; }
+
+                float y0 = _ground.Sample(x0, z0), y1 = _ground.Sample(x1, z1);
+                var fwd3D = new Vector3(x1 - x0, y1 - y0, z1 - z0);
+                float len3D = MathF.Max(0.1f, fwd3D.Length());
+                fwd3D /= len3D;
+                var rightVec = new Vector3(rx, 0f, rz);
+                var upVec = fwd3D.Cross(rightVec).Normalized(); // det(rightVec, upVec, fwd3D) = +1
+                float deckY = (y0 + y1) * 0.5f + 0.08f;
+
+                EmitRoadStepDetails(
+                    selfRoad, cx, cz, deckY, rx, rz, rightVec, upVec, fwd3D, len3D, hw, k, accumDist, stepLen,
+                    fogXf, fogCol, curbXf, curbCol, grateXf, grateCol, trackXf, trackCol);
+                accumDist += stepLen;
+            }
+        }
+
+        private void EmitRoadStepDetails(
+            Zombera.World.Roads.RoadPolyline selfRoad, float cx, float cz, float deckY, float rx, float rz,
+            Vector3 rightVec, Vector3 upVec, Vector3 fwdVec, float len3D, float hw, int k, float accumDist, float stepLen,
+            List<Transform3D> fogXf, List<Color> fogCol, List<Transform3D> curbXf, List<Color> curbCol,
+            List<Transform3D> grateXf, List<Color> grateCol, List<Transform3D> trackXf, List<Color> trackCol)
+        {
+            var colFog = new Color(0.84f, 0.84f, 0.80f);
+            var colGutter = new Color(0.32f, 0.33f, 0.35f);
+            var colCurbA = new Color(0.74f, 0.73f, 0.69f);
+            var colCurbB = new Color(0.68f, 0.67f, 0.63f);
+            var colWear = new Color(0.14f, 0.145f, 0.16f, 0.22f);
+
+            if (hw >= 3.2f)
+            {
+                float[] laneOffs = { -hw * 0.64f, -hw * 0.34f, hw * 0.34f, hw * 0.64f };
+                for (var w = 0; w < laneOffs.Length; w++)
+                {
+                    float wx = cx + rx * laneOffs[w], wz = cz + rz * laneOffs[w];
+                    float wy = _ground.Sample(wx, wz) + 0.095f;
+                    trackXf.Add(RoadStrip(wx, wy, wz, rightVec, upVec, fwdVec, 0.54f, 0.016f, len3D));
+                    trackCol.Add(colWear);
+                }
+            }
+
+            int drainSlot = (int)MathF.Floor(accumDist / 18f);
+            int prevSlot = (int)MathF.Floor((accumDist - stepLen) / 18f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float fx = cx + rx * (side * (hw - 0.36f)), fz = cz + rz * (side * (hw - 0.36f));
+                if (IsInsideIntersectingRoad(selfRoad, fx, fz)) continue;
+                float fy = _ground.Sample(fx, fz) + 0.098f;
+                fogXf.Add(RoadStrip(fx, fy, fz, rightVec, upVec, fwdVec, 0.13f, 0.016f, len3D + 0.06f));
+                fogCol.Add(colFog);
+
+                float gx = cx + rx * (side * (hw - 0.14f)), gz = cz + rz * (side * (hw - 0.14f));
+                float gy = _ground.Sample(gx, gz) + 0.094f;
+                curbXf.Add(RoadStrip(gx, gy, gz, rightVec, upVec, fwdVec, 0.34f, 0.022f, len3D + 0.06f));
+                curbCol.Add(colGutter);
+
+                float kx = cx + rx * (side * (hw + 0.09f)), kz = cz + rz * (side * (hw + 0.09f));
+                if (!InDriveway(kx, kz) && (_fields == null || !_fields.InsideBuilding(kx, kz, 0.15f)))
+                {
+                    float kg = _ground.Sample(kx, kz);
+                    float curbTop = Mathf.Max(kg + 0.21f, deckY + 0.13f);
+                    float curbBot = kg - 0.18f;
+                    curbXf.Add(RoadStrip(kx, (curbTop + curbBot) * 0.5f, kz, rightVec, upVec, fwdVec, 0.24f, curbTop - curbBot, len3D + 0.06f));
+                    curbCol.Add(((k + (side > 0 ? 1 : 0)) & 1) == 0 ? colCurbA : colCurbB);
+                }
+
+                if (drainSlot != prevSlot && (drainSlot & 1) == (side > 0 ? 1 : 0))
+                    EmitStormDrainGrate(gx, gy + 0.014f, gz, rightVec, upVec, fwdVec, grateXf, grateCol);
+            }
+
+            int mhSlot = (int)MathF.Floor(accumDist / 34f);
+            int prevMh = (int)MathF.Floor((accumDist - stepLen) / 34f);
+            if (mhSlot != prevMh && hw >= 3.2f)
+            {
+                float mx2 = cx + rx * (hw * 0.38f), mz2 = cz + rz * (hw * 0.38f);
+                float my2 = _ground.Sample(mx2, mz2) + 0.098f;
+                grateXf.Add(RoadStrip(mx2, my2, mz2, rightVec, upVec, fwdVec, 0.74f, 0.020f, 0.74f));
+                grateCol.Add(new Color(0.18f, 0.19f, 0.21f));
+                grateXf.Add(RoadStrip(mx2, my2 + 0.008f, mz2, rightVec, upVec, fwdVec, 0.58f, 0.016f, 0.58f));
+                grateCol.Add(new Color(0.28f, 0.29f, 0.31f));
+            }
+        }
+
+        private static void EmitStormDrainGrate(
+            float x, float y, float z, Vector3 right, Vector3 up, Vector3 fwd, List<Transform3D> xf, List<Color> col)
+        {
+            xf.Add(RoadStrip(x, y, z, right, up, fwd, 0.42f, 0.022f, 0.82f));
+            col.Add(new Color(0.11f, 0.12f, 0.14f));
+            var barCol = new Color(0.30f, 0.32f, 0.35f);
+            for (var b = -2; b <= 2; b++)
+            {
+                float off = b * 0.15f;
+                xf.Add(RoadStrip(x + fwd.X * off, y + fwd.Y * off + 0.010f, z + fwd.Z * off, right, up, fwd, 0.36f, 0.014f, 0.055f));
+                col.Add(barCol);
+            }
+        }
+
+        private bool IsInsideIntersectingRoad(Zombera.World.Roads.RoadPolyline selfRoad, float x, float z)
+        {
+            var near = _scene.QueryPolylinesNear(x, z, 14f);
+            if (near == null) return false;
+            for (var i = 0; i < near.Count; i++)
+            {
+                var other = near[i];
+                if (ReferenceEquals(other, selfRoad) || other?.pointsXZ == null) continue;
+                float ohw = (other.widthMeters > 0f ? other.widthMeters * 0.5f : 3.5f) + 0.65f;
+                float ohw2 = ohw * ohw;
+                var opts = other.pointsXZ;
+                for (var s = 0; s + 1 < opts.Count; s++)
+                {
+                    if (DistSqToSeg2D(x, z, opts[s].x, opts[s].y, opts[s + 1].x, opts[s + 1].y) < ohw2)
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private static float DistSqToSeg2D(float px, float pz, float ax, float az, float bx, float bz)
+        {
+            float sx = bx - ax, sz = bz - az;
+            float l2 = sx * sx + sz * sz;
+            float t = l2 > 1e-6f ? Math.Clamp(((px - ax) * sx + (pz - az) * sz) / l2, 0f, 1f) : 0f;
+            float dx = px - (ax + sx * t), dz = pz - (az + sz * t);
+            return dx * dx + dz * dz;
+        }
+
+        private static Transform3D RoadStrip(float x, float y, float z, Vector3 right, Vector3 up, Vector3 fwd, float w, float h, float len) =>
+            new(new Basis(right * w, up * MathF.Max(0.01f, h), fwd * len), new Vector3(x, y, z));
+
+        private void AddRoadWearTrackPool(string name, List<Transform3D> xforms, List<Color> cols)
+        {
+            var mat = new StandardMaterial3D
+            {
+                AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true,
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                Roughness = 0.56f, Metallic = 0.04f
+            };
+            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = new BoxMesh { Size = Vector3.One, Material = mat }, InstanceCount = xforms.Count };
+            for (var i = 0; i < xforms.Count; i++) { mm.SetInstanceTransform(i, xforms[i]); mm.SetInstanceColor(i, cols[i].SrgbToLinear()); }
+            _root.AddChild(new MultiMeshInstance3D { Name = name, Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
     }
 }
