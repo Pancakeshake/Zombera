@@ -49,13 +49,31 @@ namespace Zombera.GodotSpike
                 var rd = MathF.Min(r.Depth - 0.16f, d - 0.56f);
                 if (rw < 0.75f || rd < 0.75f) continue;
 
-                if (rw >= 4.4f && rd >= 3.6f) { EmitSalesFloorTerrazzo(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
-                if (fn == RoomFunction.Corridor) { EmitCorridorLinoleum(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
-                if (fn == RoomFunction.Restroom) { EmitRestroomBlueTiles(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ); continue; }
+                if (rw >= 4.4f && rd >= 3.6f)
+                {
+                    EmitSalesFloorTerrazzo(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
+                    EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
+                    continue;
+                }
+                if (fn == RoomFunction.Corridor)
+                {
+                    EmitCorridorLinoleum(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
+                    EmitCorridorRunnerDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
+                    EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
+                    continue;
+                }
+                if (fn == RoomFunction.Restroom)
+                {
+                    EmitRestroomBlueTiles(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
+                    EmitRestroomMatDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
+                    EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
+                    continue;
+                }
                 if (fn == RoomFunction.Storage)
                 {
                     EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY, lcz, rw, 0.016f, rd, StorageConcrete, limX, limZ);
-                    EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY + 0.008f, lcz, rw * 0.86f, 0.010f, rd * 0.86f, StorageConcrete.Darkened(0.08f), limX, limZ);
+                    EmitStorageTrimDetail(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
+                    EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
                     continue;
                 }
 
@@ -67,6 +85,7 @@ namespace Zombera.GodotSpike
                     EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY + 0.008f, lcz, cw, 0.010f, cd, carpetCol.Darkened(0.18f), limX, limZ);
                     EmitClampedFloorSlab(ref cursor, bRot, origin, lcx, floorY + 0.013f, lcz, cw - 0.18f, 0.009f, cd - 0.18f, carpetCol, limX, limZ);
                 }
+                EmitRoomPerimeterBaseboards(ref cursor, bRot, origin, lcx, lcz, rw, rd, floorY, limX, limZ);
             }
         }
 
@@ -87,11 +106,7 @@ namespace Zombera.GodotSpike
                 EmitSlab(ref cursor, bRot, origin, new Vector3(midX, floorY, midZ), new Vector3(cw, 0.014f, cd), TerrazzoLight);
                 PlaceSalesFloorTiledOverlay(bRot, origin, new Vector3(midX, floorY + 0.011f, midZ), cw, cd);
             }
-            // Dark charcoal rubber entrance doormat (with ribbed insert) + checkout anti-fatigue mat.
-            var matW = MathF.Min(1.72f, rw * 0.30f);
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, floorY + 0.018f, cz - rd * 0.42f, matW, 0.010f, 0.84f, EntryMatCharcoal, limX, limZ);
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx, floorY + 0.021f, cz - rd * 0.42f, matW - 0.14f, 0.007f, 0.70f, ConveyorRubber, limX, limZ);
-            EmitClampedFloorSlab(ref cursor, bRot, origin, cx + rw * 0.25f, floorY + 0.018f, cz + rd * 0.36f, MathF.Min(1.60f, rw * 0.28f), 0.010f, 0.70f, ConveyorRubber, limX, limZ);
+            EmitEntranceWelcomeMatDetail(ref cursor, bRot, origin, cx, cz, rw, rd, floorY, limX, limZ);
         }
 
         private void EmitCorridorLinoleum(
@@ -201,10 +216,13 @@ namespace Zombera.GodotSpike
 
                 if (rw >= 4.4f && rd >= 3.6f)
                 {
-                    if (!TryFurnishRetailHallReal(canonicalCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ))
+                    if (!TryFurnishRetailHallReal(ref pCount, canonicalCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ))
                         FurnishMainRetailHall(ref pCount, canonicalCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
+                    EmitRetailProduceAndEndcapCrates(ref pCount, _placedFootprintCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
                     continue;
                 }
+                if (fn == RoomFunction.Study)
+                    EmitBackOfficeAccentDetails(ref pCount, _placedFootprintCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ);
                 if (CountExistingProps(canonicalCount, lcx, lcz, rw, rd) >= 5) continue;
                 if (!TryFurnishZoneReal(bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, fn))
                     FurnishZone(ref pCount, bRot, origin, lcx, lcz, rw, rd, maxX, maxZ, fn);
@@ -409,8 +427,8 @@ namespace Zombera.GodotSpike
 
         private static (Color Floor, Color Carpet) PickRoomFloorColors(RoomFunction fn) => fn switch
         {
-            RoomFunction.Study => (new Color(0.38f, 0.30f, 0.21f), OfficeCarpetBlue),
-            RoomFunction.Living => (new Color(0.34f, 0.25f, 0.18f), new Color(0.34f, 0.15f, 0.14f)),
+            RoomFunction.Study => (new Color(0.45f, 0.34f, 0.22f), OfficeCarpetBlue),
+            RoomFunction.Living => (new Color(0.36f, 0.26f, 0.18f), new Color(0.34f, 0.15f, 0.14f)),
             RoomFunction.BedroomA => (new Color(0.31f, 0.24f, 0.17f), new Color(0.18f, 0.23f, 0.30f)),
             RoomFunction.BedroomB => (new Color(0.34f, 0.27f, 0.20f), new Color(0.20f, 0.27f, 0.22f)),
             RoomFunction.Kitchen => (new Color(0.38f, 0.39f, 0.37f), Colors.Transparent),

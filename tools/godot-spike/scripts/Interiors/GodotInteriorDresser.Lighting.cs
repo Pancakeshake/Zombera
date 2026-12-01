@@ -33,12 +33,12 @@ namespace Zombera.GodotSpike
 
             var lightSpecs = new (string Name, Color Col, float Energy, float Range)[]
             {
-                ("CutawayAisleLightA", new Color(1.00f, 0.94f, 0.84f), 2.30f, 11.5f),
-                ("CutawayAisleLightB", new Color(1.00f, 0.93f, 0.82f), 1.95f, 10.5f),
-                ("CutawayRearStockLight", new Color(1.00f, 0.94f, 0.85f), 2.75f, 10.5f),
-                ("CutawayRearCenterLight", new Color(1.00f, 0.93f, 0.82f), 2.85f, 10.5f),
-                ("CutawayRearOfficeLight", new Color(1.00f, 0.92f, 0.80f), 2.95f, 11.0f),
-                ("CutawayRightAlcoveLight", new Color(1.00f, 0.94f, 0.84f), 3.35f, 10.5f)
+                ("CutawayAisleLightA", new Color(1.00f, 0.95f, 0.86f), 2.25f, 11.5f),
+                ("CutawayAisleLightB", new Color(1.00f, 0.94f, 0.84f), 1.95f, 10.5f),
+                ("CutawayRearStockLight", new Color(1.00f, 0.93f, 0.82f), 2.70f, 10.5f),
+                ("CutawayRearCenterLight", new Color(1.00f, 0.91f, 0.78f), 2.85f, 10.8f),
+                ("CutawayRearOfficeLight", new Color(1.00f, 0.90f, 0.76f), 3.05f, 11.2f),
+                ("CutawayRightAlcoveLight", new Color(0.96f, 0.94f, 0.88f), 3.25f, 10.5f)
             };
 
             for (var i = 0; i < _indoorLights.Length; i++)
