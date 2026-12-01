@@ -359,7 +359,9 @@ $hasStreamCritic = ($criticParTxt -match '\$CaptureDoneFile')
 $hasEightWayStream = ($criticParTxt -match 'Clamp-Int \$effectiveReqWorkers 1 8')
 $hasPerWorkerTimeoutRetry = ($criticParTxt -match '\$WorkerTimeoutSeconds') -and ($criticParTxt -match 'STREAM_CRITIC_RETRY')
 $cycleScriptPath = Join-Path $PSScriptRoot 'Run-GodotMarathonCycle.ps1'
-$hasIncrementalNoDeps = ($mergeScriptTxt -match 'noDepsEligible') -and (Test-Path -LiteralPath $cycleScriptPath) -and ([System.IO.File]::ReadAllText($cycleScriptPath) -match '--no-dependencies')
+$cycleScriptTxt = if (Test-Path -LiteralPath $cycleScriptPath) { [System.IO.File]::ReadAllText($cycleScriptPath) } else { '' }
+$hasIncrementalNoDeps = ($mergeScriptTxt -match 'noDepsEligible') -and ($cycleScriptTxt -match '--no-dependencies')
+$hasAlwaysWorkpackMetrics = ($cycleScriptTxt -match 'PLAYTEST_GATE_FAIL') -and ($cycleScriptTxt -match 'playtestOk\s*=') -and ($mergeScriptTxt -match 'GATE3_DEFERRED_FAIL')
 $hasAsymRefResize = ($criticParTxt -match '\$RefUploadMaxWidth')
 $hasFastShotPreflight = (Test-Path -LiteralPath $fastShotPath) -and ([System.IO.File]::ReadAllText($fastShotPath) -match 'http_qa_plan_not_present_in_worktree')
 $hasLaneAWorkpack = (Test-Path -LiteralPath $workpackPath)
@@ -416,6 +418,7 @@ $autonomyGuards = [ordered]@{
     userRedPenFixedArchive = $hasUserRedPenFixed
     thinkingStallFastFail = $hasThinkingStallFastFail
     multiWorktreeClaudeDispatch = $hasMultiWorktreeDispatch
+    alwaysWriteWorkpackAndMetrics = $hasAlwaysWorkpackMetrics
 }
 
 $wtSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)

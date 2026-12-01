@@ -111,8 +111,8 @@ function Stop-AsyncPsJob([object]$Job) {
     try { if ($null -ne $Job.Proc) { $Job.Proc.Dispose() } } catch {}
 }
 
-function Invoke-PostCriticSteps([string]$CritPath, [string]$QaDir, [string]$AnnScript, [string]$IngScript, [bool]$DoIngest, [string]$RunTag) {
-    $aMs = 0; $score = $null
+function Invoke-PostCriticSteps([string]$CritPath, [string]$QaDir, [string]$AnnScript, [string]$IngScript, [bool]$DoIngest, [string]$RunTag, [string]$WorkpackScript = '') {
+    $aMs = 0; $score = $null; $wpPath = ''; $wpLines = 0
     if ((Test-Path -LiteralPath $CritPath) -and (Test-Path -LiteralPath $AnnScript)) {
         $aSw = [System.Diagnostics.Stopwatch]::StartNew()
         & $AnnScript -RoundDir $QaDir | Out-Null
@@ -123,11 +123,28 @@ function Invoke-PostCriticSteps([string]$CritPath, [string]$QaDir, [string]$AnnS
         $ingestOut = & $IngScript -CritiquePath $CritPath -RoundTag $RunTag
         Write-Host "[AUTO_INGEST] $($ingestOut -join ' ')"
     }
-    return [pscustomobject]@{ AnnotateMs = $aMs; Score = $score }
+    if ([string]::IsNullOrWhiteSpace($WorkpackScript)) {
+        $WorkpackScript = Join-Path (Split-Path -Parent $AnnScript) 'Build-GodotLaneAWorkpack.ps1'
+    }
+    if ((Test-Path -LiteralPath $CritPath) -and -not [string]::IsNullOrWhiteSpace($WorkpackScript) -and (Test-Path -LiteralPath $WorkpackScript)) {
+        $wpTarget = Join-Path $QaDir 'lane-a-workpack.md'
+        try {
+            $wpRaw = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $WorkpackScript -RoundDir $QaDir -OutPath $wpTarget | Out-String).Trim()
+            $wpIdx = $wpRaw.IndexOf('{')
+            $wpObj = if ($wpIdx -ge 0) { $wpRaw.Substring($wpIdx) | ConvertFrom-Json } else { $null }
+            if ($LASTEXITCODE -eq 0 -and $null -ne $wpObj -and $wpObj.ok -and (Test-Path -LiteralPath $wpTarget)) {
+                $wpPath = $wpTarget; $wpLines = [int]$wpObj.lineCount
+                Write-Host "[AUTO_WORKPACK] Built $wpTarget (lines=$wpLines defects=$($wpObj.defectCount) owners=$($wpObj.ownerFileCount) invFail=$($wpObj.invariantFailures))"
+            }
+        } catch {
+            Write-Host "[AUTO_WORKPACK_WARN] Workpack build failed: $($_.Exception.Message)"
+        }
+    }
+    return [pscustomobject]@{ AnnotateMs = $aMs; Score = $score; WorkpackPath = $wpPath; WorkpackLines = $wpLines }
 }
 
 function Get-GpuContenders() {
-    $watchList = @('stremio-shell', 'stremio', 'obs64', 'ffmpeg', 'blender', 'unity', 'vlc', 'mpv')
+    $watchList = @('stremio-shell', 'stremio-shell-ng', 'stremio-runtime', 'stremio', 'obs64', 'obs32', 'ffmpeg', 'blender', 'unity', 'vlc', 'mpv')
     $found = New-Object System.Collections.ArrayList
     $stremio = $false
     foreach ($proc in @(Get-Process -ErrorAction SilentlyContinue)) {
