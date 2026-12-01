@@ -231,6 +231,7 @@ namespace Zombera.GodotSpike
             if (ok)
             {
                 _squadVisuals.NotifySquadSelected(squadIdx);
+                _squadVisuals.NotifyWaypointPulse(new Godot.Vector3(tx, ty, tz), leadOrder.Contains("Attack", StringComparison.OrdinalIgnoreCase));
                 var yaw = MathF.Atan2(tx - anchor.X, tz - anchor.Y);
                 _squadVisuals.ActivateFormationPreview(
                     _squadVisuals.ActiveFormation, leadOrder, new Godot.Vector3(tx, ty, tz), yaw, 3.0f, SampleWalkableGroundY);
