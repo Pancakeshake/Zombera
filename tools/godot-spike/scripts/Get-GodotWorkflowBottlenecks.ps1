@@ -14,6 +14,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
+$cycleHelpersPath = Join-Path $PSScriptRoot 'GodotCycleHelpers.ps1'; if (Test-Path -LiteralPath $cycleHelpersPath) { . $cycleHelpersPath }
 if ([string]::IsNullOrWhiteSpace($OutPath)) { $OutPath = Join-Path $FactoryRoot 'workflow-optimizer-status.json' }
 $metricsPath = Join-Path $FactoryRoot 'workflow-metrics.jsonl'
 $expsPath = Join-Path $FactoryRoot 'workflow-experiments.json'
@@ -362,6 +363,8 @@ $cycleScriptPath = Join-Path $PSScriptRoot 'Run-GodotMarathonCycle.ps1'
 $cycleScriptTxt = if (Test-Path -LiteralPath $cycleScriptPath) { [System.IO.File]::ReadAllText($cycleScriptPath) } else { '' }
 $hasIncrementalNoDeps = ($mergeScriptTxt -match 'noDepsEligible') -and ($cycleScriptTxt -match '--no-dependencies')
 $hasAlwaysWorkpackMetrics = ($cycleScriptTxt -match 'PLAYTEST_GATE_FAIL') -and ($cycleScriptTxt -match 'playtestOk\s*=') -and ($mergeScriptTxt -match 'GATE3_DEFERRED_FAIL')
+$hasFleetAutoMerger = (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Merge-GodotMarathonFleet.ps1') -PathType Leaf)
+$hardwareTuningWarnings = if (Get-Command Get-GodotHostHardwareWarnings -ErrorAction SilentlyContinue) { Get-GodotHostHardwareWarnings } else { $null }
 $hasAsymRefResize = ($criticParTxt -match '\$RefUploadMaxWidth')
 $hasFastShotPreflight = (Test-Path -LiteralPath $fastShotPath) -and ([System.IO.File]::ReadAllText($fastShotPath) -match 'http_qa_plan_not_present_in_worktree')
 $hasLaneAWorkpack = (Test-Path -LiteralPath $workpackPath)
@@ -419,6 +422,7 @@ $autonomyGuards = [ordered]@{
     thinkingStallFastFail = $hasThinkingStallFastFail
     multiWorktreeClaudeDispatch = $hasMultiWorktreeDispatch
     alwaysWriteWorkpackAndMetrics = $hasAlwaysWorkpackMetrics
+    fleetAutoMergerReady = $hasFleetAutoMerger
 }
 
 $wtSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
@@ -442,6 +446,7 @@ $status = [ordered]@{
     generatedUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     computeMs = [int]$sw.ElapsedMilliseconds
     hostHardware = $hostHardware
+    hardwareTuningWarnings = $hardwareTuningWarnings
     e2eRoundMin = $e2eRoundMin
     laneAWarmup = $laneAWarmup
     claudeMultiLane = $claudeMultiLane
