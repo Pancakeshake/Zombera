@@ -91,16 +91,17 @@ namespace Zombera.GodotSpike
                 for (var x = 0; x < dim; x++)
                 {
                     var cx = x / cellPx; var lx = x % cellPx;
-                    var isGrout = lx <= 2 || ly <= 2 || lx == cellPx - 1 || ly == cellPx - 1;
-                    var isBevel = !isGrout && (lx == 3 || ly == 3 || lx == cellPx - 2 || ly == cellPx - 2);
-                    if (isGrout) { img.SetPixel(x, y, new Color(0.30f, 0.30f, 0.28f)); continue; }
-                    var checker = ((cx + cy) & 1) == 0 ? 0.042f : -0.042f;
-                    var speck = (((x * 37 + y * 91) ^ (x * 13 - y * 29)) & 15) * (0.022f / 15f) - 0.011f;
-                    var delta = cellShade[cy * cells + cx] + checker + speck + (isBevel ? -0.045f : 0f);
+                    // Tight architectural ceramic grout joint (~1.7 cm at 0.55 m tile pitch) in soft warm-alabaster so details pop cleanly!
+                    var isGrout = lx == 0 || ly == 0 || lx == cellPx - 1 || ly == cellPx - 1;
+                    var isBevel = !isGrout && (lx == 1 || ly == 1 || lx == cellPx - 2 || ly == cellPx - 2);
+                    if (isGrout) { img.SetPixel(x, y, new Color(0.64f, 0.63f, 0.60f)); continue; }
+                    var checker = ((cx + cy) & 1) == 0 ? 0.016f : -0.016f;
+                    var speck = (((x * 37 + y * 91) ^ (x * 13 - y * 29)) & 15) * (0.016f / 15f) - 0.008f;
+                    var delta = cellShade[cy * cells + cx] * 0.55f + checker + speck + (isBevel ? -0.014f : 0f);
                     img.SetPixel(x, y, new Color(
-                        Math.Clamp(0.68f + delta, 0.52f, 0.78f),
-                        Math.Clamp(0.67f + delta, 0.51f, 0.77f),
-                        Math.Clamp(0.63f + delta, 0.48f, 0.73f)));
+                        Math.Clamp(0.75f + delta, 0.64f, 0.83f),
+                        Math.Clamp(0.74f + delta, 0.63f, 0.82f),
+                        Math.Clamp(0.71f + delta, 0.60f, 0.79f)));
                 }
             }
             img.GenerateMipmaps();

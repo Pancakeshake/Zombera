@@ -16,7 +16,7 @@ namespace Zombera.GodotSpike
         private static readonly Color WoodEspresso = new(0.24f, 0.16f, 0.11f), WoodWalnut = new(0.32f, 0.21f, 0.14f), WoodOak = new(0.46f, 0.31f, 0.19f);
         private static readonly Color CounterSlate = new(0.24f, 0.27f, 0.31f), GondolaSteel = new(0.29f, 0.314f, 0.345f), MetalDark = new(0.20f, 0.22f, 0.25f), SteelTrim = new(0.38f, 0.42f, 0.46f);
         private static readonly Color EntryMatCharcoal = new(0.14f, 0.14f, 0.15f), TerrazzoBase = new(0.32f, 0.31f, 0.29f);
-        private static readonly Color TerrazzoLight = new(0.45f, 0.44f, 0.41f), TerrazzoMid = new(0.36f, 0.36f, 0.34f);
+        private static readonly Color TerrazzoLight = new(0.79f, 0.78f, 0.75f), TerrazzoMid = new(0.68f, 0.67f, 0.64f);
         private static readonly Color CorridorSlate = new(0.29f, 0.31f, 0.35f), BaseboardDark = new(0.17f, 0.18f, 0.20f);
         private static readonly Color OfficeCarpetBlue = new(0.24f, 0.30f, 0.38f), StorageConcrete = new(0.32f, 0.33f, 0.32f), RestroomTileBlue = new(0.30f, 0.39f, 0.43f);
         private static readonly Color SofaCharcoal = new(0.20f, 0.24f, 0.30f), CushionLinen = new(0.68f, 0.65f, 0.60f), LinenWhite = new(0.74f, 0.73f, 0.70f);

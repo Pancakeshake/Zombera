@@ -13,6 +13,7 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotCharacterRigPool
     {
         private const int MaxTier0Slots = 10;
+        private const int MaxShowcaseTier0Zombies = 6;
         private const int PrewarmTier0Slots = 6;
         private const float Tier0RadiusSq = 28f * 28f;
         private const int RoleSquad = 1, RolePed = 2, RoleZombie = 3;
@@ -363,11 +364,12 @@ namespace Zombera.GodotSpike
             ref int count, int key, int role, float distSq, bool isFemale,
             float x, float y, float z, float yaw, float speed, bool fastFlag)
         {
+            var slotLimit = SuppressTier0ForShowcase ? MaxShowcaseTier0Zombies : MaxTier0Slots;
             var slotIdx = count;
-            if (count >= MaxTier0Slots)
+            if (count >= slotLimit)
             {
                 var worstIdx = 0; var worstDist = _candidates[0].DistSq;
-                for (var i = 1; i < MaxTier0Slots; i++)
+                for (var i = 1; i < slotLimit; i++)
                     if (_candidates[i].DistSq > worstDist) { worstDist = _candidates[i].DistSq; worstIdx = i; }
                 if (distSq >= worstDist) return;
                 slotIdx = worstIdx;
