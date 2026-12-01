@@ -83,12 +83,15 @@ namespace Zombera.GodotSpike
             BuildDefaultNpcRoster();
             SpawnSixRoamingPatrols();
             BuildPatrolMultiMesh(host);
+            InitializeOutpostGuardsAndTorches(host);
             SyncDynamicPatrolMultiMesh();
+            SyncAnimatedGuardsAndTorches(new Vector3(cityCenter.X, SampleTerrainY(cityCenter.X, cityCenter.Y), cityCenter.Y));
         }
 
         public void Dispose()
         {
             DisposeMilitaryOutpostProps();
+            DisposeOutpostGuardsAndTorches();
             if (_outpostNode != null && GodotObject.IsInstanceValid(_outpostNode)) _outpostNode.QueueFree();
             if (_patrolNode != null && GodotObject.IsInstanceValid(_patrolNode)) _patrolNode.QueueFree();
             _outpostNode = null; _outpostMm = null;
@@ -126,8 +129,10 @@ namespace Zombera.GodotSpike
             var playerXZ = new Vector2(playerPos.X, playerPos.Z);
             PollLootTheft(worldLoot, playerPos);
             TickPatrols(dt, playerXZ);
+            TickOutpostGuards(dt, playerXZ);
             TickWantedAndPrison(dt, playerXZ);
             SyncDynamicPatrolMultiMesh();
+            SyncAnimatedGuardsAndTorches(playerPos);
         }
 
         public void ReportTheftFromLoot(WorldLootContainer entry, Vector3 pos)
@@ -376,6 +381,14 @@ namespace Zombera.GodotSpike
                 _simHost.ExecutePlaytestAction(req);
             }
             catch { /* Optional sync when PlaytestHost not warmed */ }
+        }
+
+        public bool TrySpendCash(int amount)
+        {
+            var cost = Math.Max(0, amount);
+            if (GetPlayerCash() < cost) return false;
+            SpendCash(cost);
+            return true;
         }
 
         private int GetPlayerCash() => Math.Max(_localCashBalance, _simHost?.GetPlaytestState()?.Inventory?.Cash ?? 0);

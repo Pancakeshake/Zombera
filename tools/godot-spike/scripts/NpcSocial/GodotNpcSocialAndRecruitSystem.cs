@@ -61,6 +61,62 @@ namespace Zombera.GodotSpike.NpcSocial
         public ProceduralNpcRecord GetNpc(string npcId) =>
             !string.IsNullOrEmpty(npcId) && _byId.TryGetValue(npcId, out var r) ? r : null;
 
+        public ProceduralNpcRecord FindNearestNpc(Vector3 playerPos, float maxDistM = 18f)
+        {
+            ProceduralNpcRecord best = null;
+            var bestSq = maxDistM * maxDistM;
+            for (var i = 0; i < _roster.Count; i++)
+            {
+                var r = _roster[i];
+                var dx = r.WorldPos.X - playerPos.X;
+                var dz = r.WorldPos.Z - playerPos.Z;
+                var dSq = dx * dx + dz * dz;
+                if (dSq <= bestSq) { bestSq = dSq; best = r; }
+            }
+            return best;
+        }
+
+        public ProceduralNpcRecord FindBestNpcForFaction(string factionId)
+        {
+            for (var i = 0; i < _roster.Count; i++)
+                if (string.Equals(_roster[i].FactionId, factionId, StringComparison.OrdinalIgnoreCase) && !_roster[i].Hostile)
+                    return _roster[i];
+            return _roster.Count > 0 ? _roster[0] : null;
+        }
+
+        public int PreviewCheckChancePct(string npcId, SocialCheckKind checkKind, int playerLeadershipSkill)
+        {
+            var npc = GetNpc(npcId);
+            if (npc == null) return 0;
+            var day = Math.Max(0, (_host?.LastFrame?.DayNumber ?? 1) - 1);
+            var ctx = SocialCheckContext.Create(npc.Profile, npc.SocialState, day);
+            var skill = Math.Clamp(playerLeadershipSkill, 1, 100);
+            ctx = ctx.WithTalkerSkills(skill, skill, Math.Max(1, skill - 5), Math.Max(1, skill));
+            ctx.RepeatCountToday = npc.ChecksToday;
+            ctx.FactionStanding = _host?.FactionsWanted?.GetReputation(npc.FactionId) ?? 0;
+            ctx.WantedStars = _host?.FactionsWanted?.WantedState?.WantedLevel ?? 0;
+            ctx.HasCurrency = true;
+            var check = SocialCheckModel.Resolve(in ctx, _options[checkKind], new FixedRollSocialRandom(0.5f));
+            return Math.Clamp(check.Chance, 5, 95);
+        }
+
+        public CrowdTalkBubble EmitReactionCrowdTalk(ProceduralNpcRecord npc, string text, CrowdTalkTopic topic = CrowdTalkTopic.Ambient)
+        {
+            if (npc == null || string.IsNullOrWhiteSpace(text)) return null;
+            var slot = _bubbles[_bubbleWriteIdx];
+            slot.Id = ++_nextBubbleId;
+            slot.NpcId = npc.NpcId;
+            slot.SpeakerName = npc.FullName;
+            slot.Topic = topic;
+            slot.Text = text;
+            slot.SpeakerPos = npc.WorldPos;
+            slot.MaxTtlSec = DefaultBubbleTtlSec;
+            slot.RemainingSec = DefaultBubbleTtlSec;
+            slot.Active = true;
+            _bubbleWriteIdx = (_bubbleWriteIdx + 1) % MaxBubbles;
+            return slot;
+        }
+
         public void Tick(float dt)
         {
             if (dt <= 0f) return;
@@ -188,7 +244,9 @@ namespace Zombera.GodotSpike.NpcSocial
             return dest.Count;
         }
 
-        public NpcSocialSelfTestResult RunHeadlessSelfTest()
+        public NpcSocialSelfTestResult RunHeadlessSelfTest(
+            GodotCrowdTalkOverlay crowdTalkUi = null,
+            GodotNpcSocialOverlay socialUi = null)
         {
             // 1. Verify 24 distinct procedural profiles with unique names, traits & backstories
             var uniqueNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -219,15 +277,31 @@ namespace Zombera.GodotSpike.NpcSocial
             var jobsAfter = _host?.SquadJobs?.MemberCount ?? 0;
             var recruitOk = rec.Success && targetA.Recruited && (_host?.SquadJobs == null || jobsAfter > jobsBefore);
 
-            // 4. Contextual Ambient CrowdTalk across weather/surge/wanted/blackout topics
+            // 4. Contextual Ambient CrowdTalk + screen-projected tag fade & Crimson social modal wiring
             var bStorm = EmitContextualCrowdTalk(CrowdTalkTopic.StormWeather, 2);
             var bSurge = EmitContextualCrowdTalk(CrowdTalkTopic.OutbreakSurge, 3);
             var bBounty = EmitContextualCrowdTalk(CrowdTalkTopic.WantedBounty, 4);
             var bPower = EmitContextualCrowdTalk(CrowdTalkTopic.PowerShutoff, 5);
             var activeList = new List<CrowdTalkBubble>(8);
             var activeCount = CopyActiveBubbles(activeList);
+            var fadeNear = GodotCrowdTalkOverlay.ComputeTagAlpha(15f, 3.0f, DefaultBubbleTtlSec);
+            var fadeMid = GodotCrowdTalkOverlay.ComputeTagAlpha(54f, 3.0f, DefaultBubbleTtlSec);
+            var fadeFar = GodotCrowdTalkOverlay.ComputeTagAlpha(75f, 3.0f, DefaultBubbleTtlSec);
+            var uiOk = fadeNear > 0.9f && fadeMid > 0.1f && fadeMid < fadeNear && fadeFar == 0f;
+            if (crowdTalkUi != null)
+            {
+                crowdTalkUi.Update(0.05f, isPlaying: true, hideHud: false);
+                uiOk &= crowdTalkUi.RenderedSurvivorParts >= RosterCount * 4;
+            }
+            if (socialUi != null)
+            {
+                var opened = socialUi.OpenForFaction(FactionRoster.Traders);
+                var uiCheck = socialUi.RunSocialCheck(SocialCheckKind.Persuasion, forcedRoll01: 0.08f);
+                socialUi.Close();
+                uiOk &= opened && uiCheck.Success && !socialUi.IsOpen;
+            }
             var crowdTalkOk = bStorm != null && bSurge != null && bBounty != null && bPower != null
-                && activeCount >= 4 && MathF.Abs(bStorm.RemainingSec - DefaultBubbleTtlSec) < 0.05f;
+                && activeCount >= 4 && MathF.Abs(bStorm.RemainingSec - DefaultBubbleTtlSec) < 0.05f && uiOk;
 
             // Reset test mutations cleanly
             GenerateProceduralRoster((ulong)Math.Max(1, _host?.WorldScene?.Seed ?? 1));

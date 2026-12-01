@@ -16,14 +16,19 @@ namespace Zombera.GodotSpike
             var outpostsOk = _outposts.Count == 4 && _outpostMm != null && _outpostMm.VisibleInstanceCount > 0;
             var basePatrols = CountBasePatrols();
             var p0Before = _patrols.Count > 0 ? _patrols[0].PositionXZ : Vector2.Zero;
+            var g0Before = _outpostGuards.Count > 0 ? _outpostGuards[0].PositionXZ : Vector2.Zero;
             for (var i = 0; i < 8; i++) Tick(0.25f, new Vector3(_cityCenter.X, 0f, _cityCenter.Y));
             var patrolsMoved = _patrols.Count >= 6 && (_patrols[0].PositionXZ - p0Before).Length() > 0.25f;
+            var guardsOk = _outpostGuards.Count == 16
+                && (_outpostGuards[0].PositionXZ - g0Before).Length() > 0.2f
+                && _guardPartsMm != null && _guardPartsMm.VisibleInstanceCount > 0
+                && _torchPositions.Count == 12 && AllTorchLightsShadowless();
 
             var dlgOk = RunDialogueSelfTest(overlay);
-            var wantedOk = RunWantedSelfTest();
-            var bailOk = RunArrestAndBailSelfTest();
+            var wantedOk = RunWantedSelfTest(overlay);
+            var bailOk = RunArrestAndBailSelfTest(overlay);
 
-            var ok = outpostsOk && basePatrols == 6 && patrolsMoved && dlgOk && wantedOk && bailOk;
+            var ok = outpostsOk && basePatrols == 6 && patrolsMoved && guardsOk && dlgOk && wantedOk && bailOk;
             return new FactionsWantedSelfTestResult(ok, _outposts.Count, basePatrols, dlgOk, wantedOk, bailOk);
         }
 
@@ -44,7 +49,7 @@ namespace Zombera.GodotSpike
             return step1.Success && step2.Success;
         }
 
-        private bool RunWantedSelfTest()
+        private bool RunWantedSelfTest(GodotNpcDialogueOverlay overlay)
         {
             PayBail(allowCredit: true);
             if (!LootTheftRules.Decide(42, "", false).IsTheft) return false;
@@ -52,12 +57,17 @@ namespace Zombera.GodotSpike
             ReportCrime(CrimeKind.Assault, "SelfTest assault", _cityCenter);
             ReportCrime(CrimeKind.AssaultPolice, "SelfTest officer assault", _cityCenter);
             Tick(0.2f, new Vector3(_cityCenter.X, 0f, _cityCenter.Y));
-            return _wanted.WantedLevel >= 3 && _wanted.ResponseTier >= WantedResponseTier.SWAT && _wanted.ActiveResponseUnits > 0;
+            var midOk = _wanted.WantedLevel >= 3 && _wanted.ResponseTier >= WantedResponseTier.SWAT && _wanted.ActiveResponseUnits > 0;
+            ReportCrime(CrimeKind.Murder, "SelfTest max escalation", _cityCenter);
+            ReportCrime(CrimeKind.AssaultPolice, "SelfTest 5-star surge", _cityCenter);
+            overlay?.UpdateHud(0.1f, new Vector3(_cityCenter.X, 0f, _cityCenter.Y), isPlaying: true, hideHud: false);
+            return midOk && _wanted.WantedLevel == 5 && _wanted.ResponseTier == WantedResponseTier.NationalGuard;
         }
 
-        private bool RunArrestAndBailSelfTest()
+        private bool RunArrestAndBailSelfTest(GodotNpcDialogueOverlay overlay)
         {
             var arrested = SurrenderOrArrest(60f);
+            overlay?.UpdateHud(0.1f, new Vector3(_cityCenter.X, 0f, _cityCenter.Y), isPlaying: true, hideHud: false);
             var booked = _wanted.IsImprisoned && _prisonBook.Count > 0;
             var bailed = PayBail(allowCredit: true);
             return arrested && booked && bailed && !_wanted.IsImprisoned && _wanted.WantedLevel == 0 && _wanted.BountyAmount == 0;
@@ -139,20 +149,34 @@ namespace Zombera.GodotSpike
             var cx = op.CenterXZ.X;
             var cz = op.CenterXZ.Y;
             var y = SampleTerrainY(cx, cz);
-            var poleCol = new Color(0.38f, 0.40f, 0.44f);
+            var poleCol = new Color(0.36f, 0.38f, 0.42f);
+            var ironCol = new Color(0.20f, 0.21f, 0.24f);
+            var trimCol = op.FactionId == FactionRoster.Bandits ? new Color(0.92f, 0.78f, 0.20f) : new Color(0.90f, 0.89f, 0.84f);
 
-            // Banner pole + faction banner flag (always shown as faction beacon above military GLB outpost)
-            AddStaticBox(new Vector3(cx + 0.4f, y + 2.8f, cz - 3.6f), new Vector3(0.16f, 5.6f, 0.16f), poleCol);
-            AddStaticBox(new Vector3(cx + 1.45f, y + 4.8f, cz - 3.6f), new Vector3(2.0f, 1.15f, 0.10f), op.BannerColor);
-            // Checkpoint striped barrier bar
+            // Tall faction banner flagpole + pedestal (animated swaying banner cloth emitted in OutpostGuards)
+            AddStaticBox(new Vector3(cx + 0.4f, y + 0.25f, cz - 3.6f), new Vector3(0.75f, 0.50f, 0.75f), ironCol);
+            AddStaticBox(new Vector3(cx + 0.4f, y + 2.95f, cz - 3.6f), new Vector3(0.16f, 5.9f, 0.16f), poleCol);
+
+            // Checkpoint striped barrier bar + twin faction gate pennant posts
             AddStaticBox(new Vector3(cx, y + 1.15f, cz + 5.2f), new Vector3(4.2f, 0.16f, 0.16f), op.BannerColor);
-            // Glowing campfire ring (stone border, charred logs, warm ember core)
+            AddStaticBox(new Vector3(cx - 2.35f, y + 1.05f, cz + 5.35f), new Vector3(0.16f, 2.1f, 0.16f), ironCol);
+            AddStaticBox(new Vector3(cx + 2.35f, y + 1.05f, cz + 5.35f), new Vector3(0.16f, 2.1f, 0.16f), ironCol);
+            AddStaticBox(new Vector3(cx - 2.35f, y + 1.45f, cz + 5.15f), new Vector3(0.10f, 0.85f, 0.48f), op.BannerColor);
+            AddStaticBox(new Vector3(cx + 2.35f, y + 1.45f, cz + 5.15f), new Vector3(0.10f, 0.85f, 0.48f), op.BannerColor);
+            AddStaticBox(new Vector3(cx - 2.35f, y + 1.45f, cz + 5.10f), new Vector3(0.12f, 0.18f, 0.44f), trimCol);
+            AddStaticBox(new Vector3(cx + 2.35f, y + 1.45f, cz + 5.10f), new Vector3(0.12f, 0.18f, 0.44f), trimCol);
+
+            // Watch-torch brazier post beside central flagpole (dynamic flame core emitted in OutpostGuards)
+            AddStaticBox(new Vector3(cx + 0.4f, y + 1.05f, cz - 2.55f), new Vector3(0.18f, 2.1f, 0.18f), ironCol);
+            AddStaticBox(new Vector3(cx + 0.4f, y + 2.10f, cz - 2.55f), new Vector3(0.42f, 0.22f, 0.42f), ironCol);
+
+            // Campfire ring (stone border + charred logs; animated flickering flame emitted in OutpostGuards)
             var fx = op.CampfirePos.X;
             var fy = op.CampfirePos.Y;
             var fz = op.CampfirePos.Z;
             AddStaticBox(new Vector3(fx, fy + 0.16f, fz), new Vector3(1.55f, 0.32f, 1.55f), new Color(0.30f, 0.29f, 0.28f));
             AddStaticBox(new Vector3(fx, fy + 0.28f, fz), new Vector3(0.95f, 0.22f, 0.25f), new Color(0.20f, 0.14f, 0.10f));
-            AddStaticBox(new Vector3(fx, fy + 0.42f, fz), new Vector3(0.65f, 0.38f, 0.65f), new Color(0.98f, 0.48f, 0.14f));
+            AddStaticBox(new Vector3(fx, fy + 0.28f, fz), new Vector3(0.25f, 0.22f, 0.95f), new Color(0.18f, 0.12f, 0.09f));
         }
 
         private void AddStaticBox(Vector3 center, Vector3 size, Color col)
@@ -226,28 +250,14 @@ namespace Zombera.GodotSpike
 
         private void EmitPatrolVisual(RoamingPatrolSquad sq)
         {
+            if (!sq.IsCruiser) return; // Foot patrol squads render articulated with carried weapons in OutpostGuards.cs
             var rot = new Basis(Vector3.Up, sq.YawRad);
             var col = FactionRoster.GetBannerColor(sq.FactionId);
-            if (sq.IsCruiser)
-            {
-                var y = SampleTerrainY(sq.PositionXZ.X, sq.PositionXZ.Y);
-                var bodyCol = sq.IsResponseUnit ? new Color(0.12f, 0.14f, 0.18f) : col.Darkened(0.25f);
-                PushDynBox(rot, new Vector3(sq.PositionXZ.X, y + 0.85f, sq.PositionXZ.Y), new Vector3(2.1f, 1.35f, 4.4f), bodyCol);
-                var lightCol = ((int)(_simClockSec * 4f) % 2 == 0) ? new Color(0.95f, 0.16f, 0.20f) : new Color(0.18f, 0.52f, 0.98f);
-                PushDynBox(rot, new Vector3(sq.PositionXZ.X, y + 1.68f, sq.PositionXZ.Y), new Vector3(1.1f, 0.22f, 0.35f), sq.FactionId == FactionRoster.Government ? lightCol : col);
-                return;
-            }
-            var cos = MathF.Cos(sq.YawRad);
-            var sin = MathF.Sin(sq.YawRad);
-            for (var m = 0; m < sq.MemberOffsets.Length; m++)
-            {
-                var off = sq.MemberOffsets[m];
-                var wx = sq.PositionXZ.X + off.X * cos + off.Y * sin;
-                var wz = sq.PositionXZ.Y - off.X * sin + off.Y * cos;
-                var y = SampleTerrainY(wx, wz);
-                PushDynBox(rot, new Vector3(wx, y + 0.92f, wz), new Vector3(0.62f, 1.55f, 0.45f), col);
-                PushDynBox(rot, new Vector3(wx, y + 1.85f, wz), new Vector3(0.42f, 0.34f, 0.42f), new Color(0.84f, 0.72f, 0.62f));
-            }
+            var y = SampleTerrainY(sq.PositionXZ.X, sq.PositionXZ.Y);
+            var bodyCol = sq.IsResponseUnit ? new Color(0.12f, 0.14f, 0.18f) : col.Darkened(0.25f);
+            PushDynBox(rot, new Vector3(sq.PositionXZ.X, y + 0.85f, sq.PositionXZ.Y), new Vector3(2.1f, 1.35f, 4.4f), bodyCol);
+            var lightCol = ((int)(_simClockSec * 4f) % 2 == 0) ? new Color(0.95f, 0.16f, 0.20f) : new Color(0.18f, 0.52f, 0.98f);
+            PushDynBox(rot, new Vector3(sq.PositionXZ.X, y + 1.68f, sq.PositionXZ.Y), new Vector3(1.1f, 0.22f, 0.35f), sq.FactionId == FactionRoster.Government ? lightCol : col);
         }
 
         private void PushDynBox(Basis rot, Vector3 pos, Vector3 size, Color col)
