@@ -193,11 +193,13 @@ if ($QaSuite) {
         $lockStart = [System.Diagnostics.Stopwatch]::StartNew(); $timing = @{ qaMs = 0 }
         $qaAction = {
             $lockStart.Stop(); $tRun = [System.Diagnostics.Stopwatch]::StartNew()
+            $qaLogPath = Join-Path $qaOut 'godot.log'
+            $qaErrPath = Join-Path $qaOut 'godot.err.log'
             $p = Start-Process -FilePath $godot -ArgumentList @(
                 '--rendering-driver', 'd3d12', '--borderless', '--position', '0,0', '--resolution', '2560x1440', '--path', $spike,
                 '--', '--shots-dir', $qaOut, '--benchmark-frames', "$effectiveBenchmarkFrames", '--disable-vsync', '--hide-hud', '--bridge-port', '0'
-            ) -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $qaOut 'godot.log') -RedirectStandardError (Join-Path $qaOut 'godot.err.log')
-            if (-not $p.WaitForExit(600000)) { Stop-Process -Id $p.Id -Force; throw "QA suite timed out" }
+            ) -PassThru -NoNewWindow -RedirectStandardOutput $qaLogPath -RedirectStandardError $qaErrPath
+            $null = Wait-GodotQaWithCrashFailFast -Proc $p -ErrLogPath $qaErrPath -OutLogPath $qaLogPath -QaOutDir $qaOut -MaxTimeoutSeconds 600 -CrashGraceSeconds 10 -PollMs 2000
             $tRun.Stop(); $timing.qaMs = [int]$tRun.ElapsedMilliseconds
         }.GetNewClosure()
         & $lockScript -Owner "marathon-$Tag-qa" -Action $qaAction -TimeoutSeconds 900

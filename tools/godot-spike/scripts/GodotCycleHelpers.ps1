@@ -105,10 +105,83 @@ function Start-AsyncPsJob([string[]]$ScriptArgs) {
     }
 }
 
+function Stop-ProcessTree([int]$RootId) {
+    if ($RootId -le 0) { return }
+    try {
+        $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $RootId" -Property ProcessId -ErrorAction SilentlyContinue)
+        foreach ($c in $children) {
+            $cid = [int]$c.ProcessId
+            if ($cid -gt 0 -and $cid -ne $RootId) { Stop-ProcessTree $cid }
+        }
+    } catch {}
+    try { Stop-Process -Id $RootId -Force -ErrorAction SilentlyContinue } catch {}
+}
+
 function Stop-AsyncPsJob([object]$Job) {
     if ($null -eq $Job) { return }
-    try { if ($null -ne $Job.Proc -and -not $Job.Proc.HasExited) { Stop-Process -Id $Job.Proc.Id -Force -ErrorAction SilentlyContinue } } catch {}
+    try { if ($null -ne $Job.Proc -and -not $Job.Proc.HasExited) { Stop-ProcessTree ([int]$Job.Proc.Id) } } catch {}
     try { if ($null -ne $Job.Proc) { $Job.Proc.Dispose() } } catch {}
+}
+
+function Read-SharedLogText([string]$Path) {
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+    $fs = $null; $sr = $null
+    try {
+        $fs = New-Object System.IO.FileStream($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true)
+        return $sr.ReadToEnd()
+    } catch { return '' }
+    finally {
+        if ($null -ne $sr) { try { $sr.Dispose() } catch {} }
+        if ($null -ne $fs) { try { $fs.Dispose() } catch {} }
+    }
+}
+
+function Wait-GodotQaWithCrashFailFast(
+    [System.Diagnostics.Process]$Proc,
+    [string]$ErrLogPath,
+    [string]$OutLogPath,
+    [string]$QaOutDir,
+    [int]$MaxTimeoutSeconds = 600,
+    [int]$CrashGraceSeconds = 10,
+    [int]$PollMs = 2000
+) {
+    $sw = [System.Diagnostics.Stopwatch]::StartNew()
+    $crashPattern = '(?m)(ERROR:\s*System\.[A-Za-z0-9_.]+Exception|Unhandled\s+[Ee]xception|System\.(?:IndexOutOfRange|NullReference|TypeInitialization|InvalidOperation|ArgumentOutOfRange)Exception|SCRIPT ERROR:[^\r\n]*Exception)'
+    $crashFirstSeenUtc = $null
+    $pngCountAtCrash = 0
+    $crashSnippet = ''
+    while (-not $Proc.HasExited) {
+        if ($sw.Elapsed.TotalSeconds -ge $MaxTimeoutSeconds) {
+            Stop-ProcessTree ([int]$Proc.Id)
+            throw "QA suite timed out after ${MaxTimeoutSeconds}s"
+        }
+        $pngCount = 0
+        if (-not [string]::IsNullOrWhiteSpace($QaOutDir) -and (Test-Path -LiteralPath $QaOutDir -PathType Container)) {
+            $pngCount = @(Get-ChildItem -LiteralPath $QaOutDir -Filter '*.png' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '*-annotated.png' }).Count
+        }
+        $errTxt = Read-SharedLogText $ErrLogPath
+        $outTxt = Read-SharedLogText $OutLogPath
+        $combined = if ($errTxt.Length -gt 0 -and $outTxt.Length -gt 0) { "$errTxt`n$outTxt" } elseif ($errTxt.Length -gt 0) { $errTxt } else { $outTxt }
+        $m = if ($combined.Length -gt 0) { [regex]::Match($combined, $crashPattern) } else { [System.Text.RegularExpressions.Match]::Empty }
+        if ($m.Success) {
+            if ($null -eq $crashFirstSeenUtc) {
+                $crashFirstSeenUtc = [DateTime]::UtcNow
+                $pngCountAtCrash = $pngCount
+                $tailStart = [math]::Max(0, $m.Index)
+                $snippetLines = @(($combined.Substring($tailStart) -split "`r?`n") | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 8)
+                $crashSnippet = ($snippetLines -join ' | ')
+                if ($crashSnippet.Length -gt 600) { $crashSnippet = $crashSnippet.Substring(0, 600) + '...' }
+                Write-Host "[QA_CRASH_DETECTED] Fatal C# exception detected at $([int]$sw.Elapsed.TotalSeconds)s (pngs=$pngCount); failing fast in ${CrashGraceSeconds}s if capture stalls..."
+            } elseif ($pngCount -le $pngCountAtCrash -and ([DateTime]::UtcNow - $crashFirstSeenUtc).TotalSeconds -ge $CrashGraceSeconds) {
+                Stop-ProcessTree ([int]$Proc.Id)
+                throw "[QA_CRASH_FAILFAST] Godot threw unhandled exception (pngs=$pngCount stalled >=${CrashGraceSeconds}s at t=$([int]$sw.Elapsed.TotalSeconds)s): $crashSnippet"
+            }
+        }
+        [void]$Proc.WaitForExit($PollMs)
+    }
+    $sw.Stop()
+    return [int]$sw.ElapsedMilliseconds
 }
 
 function Invoke-PostCriticSteps([string]$CritPath, [string]$QaDir, [string]$AnnScript, [string]$IngScript, [bool]$DoIngest, [string]$RunTag, [string]$WorkpackScript = '') {
