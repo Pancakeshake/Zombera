@@ -52,6 +52,7 @@ namespace Zombera.GodotSpike
             _showcaseAnchor = ResolveCurrentFocusAnchor(anchorPos);
             _showcaseClock = 0f; _showcaseBurstCooldown = 0f; _arcCount = 0; _arcHead = 0; _hasPrevLive = false;
             ClearChildren(_showcaseRoot);
+            ClearShowcaseContactShadows();
             ClearMeleeImpactJuice();
             _showcaseMountedWeapon = null; _showcasePolearmWeapon = null; _showcaseKatanaWeapon = null;
             _showcaseStruckZombie = null; _showcaseStruckZombieB = null; _showcasePoleSkeleton = null;
@@ -115,7 +116,10 @@ namespace Zombera.GodotSpike
             ClearMeleeImpactJuice();
             RegroundShowcaseActors();
             if (_activeShowcase == "melee")
+            {
                 UploadBatchedShowcaseBlood(_showcaseAnchor + _showcaseTargetLocal, _showcaseAnchor + _showcaseZombieBLocal, _showcaseAnchor + _showcaseSupineLocal);
+                UploadBatchedShowcaseContactShadows();
+            }
         }
 
         private void RegroundShowcaseActors()
@@ -280,6 +284,7 @@ namespace Zombera.GodotSpike
                 var pulse = Mathf.Clamp(1f - Mathf.Abs(phase01 - 0.55f) * 3.0f, 0f, 1f);
                 _showcaseStruckZombie.Rotation = new Vector3(-(0.13f + 0.06f * pulse), _showcaseStruckYaw, 0.05f + 0.06f * pulse);
             }
+            UploadBatchedShowcaseContactShadows();
 
             _ = BodyZoneContact.TestSweptWeaponAgainstDefender(
                 ToSim(b), ToSim(t), ToSim(b), ToSim(t), false, ToSim(targetW), false, 0f, 1f);
@@ -370,11 +375,13 @@ namespace Zombera.GodotSpike
                 }
             }
 
-            if (dressedRig != null && supine) DisableShadowCastingRecursive(dressedRig);
+            var shadowMode = supine ? GeometryInstance3D.ShadowCastingSetting.Off : GeometryInstance3D.ShadowCastingSetting.On;
+            SetShadowCastingRecursive(root, shadowMode);
+            RegisterShowcaseShadowActor(root, supine);
 
             if (string.IsNullOrEmpty(weaponKey)) return null;
             var weaponNode = CreateShowcaseWeapon(weaponKey);
-            DisableShadowCastingRecursive(weaponNode);
+            SetShadowCastingRecursive(weaponNode, shadowMode);
             weaponNode.Position = supine ? new Vector3(0.22f, 0.28f, 0.45f)
                 : (weaponKey == "shield" ? new Vector3(-0.30f, 0.94f, 0.34f) : new Vector3(0.26f, 1.08f, 0.42f));
             if (weaponKey == "shield")
@@ -453,12 +460,6 @@ namespace Zombera.GodotSpike
                     if (mi.GetActiveMaterial(s) is StandardMaterial3D sm && sm.EmissionEnabled)
                     { var clone = (StandardMaterial3D)sm.Duplicate(); clone.EmissionEnabled = false; mi.SetSurfaceOverrideMaterial(s, clone); }
             for (var i = 0; i < node.GetChildCount(); i++) StripWeaponEmission(node.GetChild(i));
-        }
-
-        private static void DisableShadowCastingRecursive(Node node)
-        {
-            if (node is GeometryInstance3D gi) gi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
-            for (var i = 0; i < node.GetChildCount(); i++) DisableShadowCastingRecursive(node.GetChild(i));
         }
 
         private static float FaceYaw(Vector3 from, Vector3 to) => MathF.Atan2(to.X - from.X, to.Z - from.Z);

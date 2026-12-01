@@ -100,6 +100,7 @@ namespace Zombera.GodotSpike
             _meleeMistMm = CreateImpactParticleBatch("CombatMeleeBloodMistMM", MaxMeleeMist, new BoxMesh { Size = new Vector3(0.020f, 0.015f, 0.068f) }, false, true);
             _showcaseBloodMm = CreateImpactParticleBatch("ShowcaseBloodPuddlesMM", MaxShowcaseBloodPuddles, new CylinderMesh { TopRadius = 0.50f, BottomRadius = 0.54f, Height = 0.010f, RadialSegments = 12 }, false, false);
             _showcaseFleckMm = CreateImpactParticleBatch("ShowcaseImpactFlecksMM", MaxShowcaseFlecks, new BoxMesh { Size = Vector3.One }, false, true);
+            InitializeShowcaseContactShadows();
         }
 
         private MultiMesh CreateImpactParticleBatch(string name, int capacity, Mesh mesh, bool additive, bool unshaded)
@@ -196,6 +197,7 @@ namespace Zombera.GodotSpike
             if (_meleeMistMm != null) _meleeMistMm.VisibleInstanceCount = 0;
             if (_showcaseBloodMm != null) _showcaseBloodMm.VisibleInstanceCount = 0;
             if (_showcaseFleckMm != null) _showcaseFleckMm.VisibleInstanceCount = 0;
+            if (_showcaseShadowMm != null) _showcaseShadowMm.VisibleInstanceCount = 0;
         }
 
         private void StepMeleeImpactJuice(float dt)
@@ -428,12 +430,12 @@ namespace Zombera.GodotSpike
             };
             var stWood = new SurfaceTool(); stWood.Begin(Mesh.PrimitiveType.Triangles);
             stWood.AppendFrom(new CylinderMesh { TopRadius = 0.033f, BottomRadius = 0.035f, Height = 1.60f, RadialSegments = 10 }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 0.36f, 0f)));
-            root.AddChild(new MeshInstance3D { Name = "PolearmOakShaft", Mesh = stWood.Commit(), MaterialOverride = oakMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            root.AddChild(new MeshInstance3D { Name = "PolearmOakShaft", Mesh = stWood.Commit(), MaterialOverride = oakMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
 
             var stBrass = new SurfaceTool(); stBrass.Begin(Mesh.PrimitiveType.Triangles);
             stBrass.AppendFrom(new CylinderMesh { TopRadius = 0.046f, BottomRadius = 0.042f, Height = 0.11f, RadialSegments = 10 }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 1.16f, 0f)));
             stBrass.AppendFrom(new CylinderMesh { TopRadius = 0.038f, BottomRadius = 0.038f, Height = 0.07f, RadialSegments = 8 }, 0, new Transform3D(Basis.Identity, new Vector3(0f, -0.44f, 0f)));
-            root.AddChild(new MeshInstance3D { Name = "PolearmBrassFittings", Mesh = stBrass.Commit(), MaterialOverride = brassMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            root.AddChild(new MeshInstance3D { Name = "PolearmBrassFittings", Mesh = stBrass.Commit(), MaterialOverride = brassMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
 
             // Broad gleaming brushed-steel diamond leaf spearhead (Y=1.18..1.62 m, 13.6 cm wide along local Z facing camera!) + steel cross-lug.
             var stSteel = new SurfaceTool(); stSteel.Begin(Mesh.PrimitiveType.Triangles);
@@ -441,7 +443,7 @@ namespace Zombera.GodotSpike
             stSteel.AppendFrom(new BoxMesh { Size = new Vector3(0.038f, 0.032f, 0.175f) }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 1.19f, 0f)));
             stSteel.AppendFrom(new CylinderMesh { TopRadius = 0.068f, BottomRadius = 0.036f, Height = 0.10f, RadialSegments = 4 }, 0, new Transform3D(flatDiamond, new Vector3(0f, 1.24f, 0f)));
             stSteel.AppendFrom(new CylinderMesh { TopRadius = 0.004f, BottomRadius = 0.068f, Height = 0.34f, RadialSegments = 4 }, 0, new Transform3D(flatDiamond, new Vector3(0f, 1.46f, 0f)));
-            root.AddChild(new MeshInstance3D { Name = "PolearmSteelHead", Mesh = stSteel.Commit(), MaterialOverride = steelMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            root.AddChild(new MeshInstance3D { Name = "PolearmSteelHead", Mesh = stSteel.Commit(), MaterialOverride = steelMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.On });
             return root;
         }
 
