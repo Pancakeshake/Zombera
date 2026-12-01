@@ -14,10 +14,13 @@ namespace Zombera.GodotSpike.ShadersVfx
 
     public sealed record ShaderVfxSelfTestResult(
         bool Pass, int ShadersLoaded, bool AllLoadedOk, int VefectsTextures, int WarFxTextureCount,
-        int KriptoFxTextures, int TerrainTextures, bool UniformSyncOk, bool BulletHolesOk)
+        int KriptoFxTextures, int TerrainTextures, bool UniformSyncOk, bool BulletHolesOk,
+        int ProShadersReady, int WarFxBulletHolesReady, int VefectsFlipbooksReady)
     {
         public string FormatSmokeLine() =>
-            $"[ShadersVfx] SelfTest={(Pass ? "PASS" : "FAIL")} Shaders={ShadersLoaded} AllLoadedOk={AllLoadedOk} VefectsTextures={VefectsTextures} WarFxTextureCount={WarFxTextureCount} UniformSyncOk={UniformSyncOk}";
+            $"[ShadersVfx] SelfTest={(Pass ? "PASS" : "FAIL")} Shaders={ShadersLoaded} AllLoadedOk={AllLoadedOk} " +
+            $"VefectsTextures={VefectsTextures} WarFxTextureCount={WarFxTextureCount} UniformSyncOk={UniformSyncOk} " +
+            $"ProShadersReady={ProShadersReady} WarFxBulletHolesReady={WarFxBulletHolesReady} VefectsFlipbooksReady={VefectsFlipbooksReady}";
     }
 
     public sealed class GodotShaderVfxSuite : IDisposable
@@ -38,13 +41,20 @@ namespace Zombera.GodotSpike.ShadersVfx
 
         private bool _initialized;
         private float _simTime;
+        private int _proShadersReady;
 
         public float Wetness { get; private set; }
         public float SnowAmount { get; private set; }
         public float NightIntensity { get; private set; }
         public Vector2 WindDir { get; private set; } = new(0.8f, 0.6f);
         public int LoadedShaderCount => _shaders.Count;
+        public int ProShadersReady => _proShadersReady;
+        public bool AllProShadersReady => _proShadersReady == ShaderPaths.Length;
         public int WarFxTextureCount => _catalog.WarFxTextures.Count;
+        public int WarFxBulletHolesReady => _catalog.VerifiedBulletHoleSurfaceCount;
+        public bool AllWarFxBulletHolesReady => _catalog.VerifiedBulletHoleSurfaceCount >= GodotVfxAssetCatalog.RequiredBulletHoleSurfaces.Length;
+        public int VefectsFlipbooksReady => _catalog.VerifiedFlipbookCategoryCount;
+        public GodotVfxAssetCatalog AssetCatalog => _catalog;
         public IReadOnlyList<string> VefectsTextures => _catalog.VefectsTextures;
         public IReadOnlyList<string> KriptoFxTextures => _catalog.KriptoFxTextures;
         public IReadOnlyList<string> WarFxTextures => _catalog.WarFxTextures;
@@ -201,12 +211,19 @@ namespace Zombera.GodotSpike.ShadersVfx
 
             var uniformSyncOk = VerifyUniformSync(terrainMat, roadMat, buildingMat, waterMat, fireMat, muzzleMat);
             var bulletHolesOk = VerifyBulletHoleMaterials();
+            var flipbooksOk = VerifyFlipbookPresets();
             var texturesOk = _catalog.VefectsTextures.Count > 0 && _catalog.WarFxTextures.Count > 0;
-            var pass = allLoaded && texturesOk && uniformSyncOk && bulletHolesOk;
+            var proReady = ProShadersReady;
+            var holesReady = WarFxBulletHolesReady;
+            var flipsReady = VefectsFlipbooksReady;
+            var pass = allLoaded && proReady == ShaderPaths.Length &&
+                       holesReady == GodotVfxAssetCatalog.RequiredBulletHoleSurfaces.Length &&
+                       flipsReady >= 4 && texturesOk && uniformSyncOk && bulletHolesOk && flipbooksOk;
 
             return new ShaderVfxSelfTestResult(
                 pass, _shaders.Count, allLoaded, _catalog.VefectsTextures.Count, _catalog.WarFxTextures.Count,
-                _catalog.KriptoFxTextures.Count, _catalog.TerrainTextures.Count, uniformSyncOk, bulletHolesOk);
+                _catalog.KriptoFxTextures.Count, _catalog.TerrainTextures.Count, uniformSyncOk, bulletHolesOk,
+                proReady, holesReady, flipsReady);
         }
 
         public void Dispose()
@@ -215,6 +232,7 @@ namespace Zombera.GodotSpike.ShadersVfx
             _tracked.Clear();
             _catalog.Dispose();
             _shaders.Clear();
+            _proShadersReady = 0;
             _initialized = false;
         }
 
@@ -253,6 +271,19 @@ namespace Zombera.GodotSpike.ShadersVfx
             return true;
         }
 
+        private bool VerifyFlipbookPresets()
+        {
+            var validCount = 0;
+            foreach (var category in GodotVfxAssetCatalog.CoreFlipbookCategories)
+            {
+                var mat = CreateVefectsFlipbookMaterial(category);
+                if (mat.Shader == null || mat.GetShaderParameter("fps").AsSingle() <= 0f) return false;
+                var path = mat.HasMeta("source_texture") ? mat.GetMeta("source_texture").AsString() : "";
+                if (!string.IsNullOrEmpty(path) && File.Exists(path)) validCount++;
+            }
+            return validCount >= 4;
+        }
+
         private void LoadAllShaders()
         {
             _shaders.Clear();
@@ -266,16 +297,21 @@ namespace Zombera.GodotSpike.ShadersVfx
                 }
                 if (shader != null) _shaders[slot] = shader;
             }
+            _proShadersReady = CountValidProShaders();
+        }
+
+        private int CountValidProShaders()
+        {
+            var count = 0;
+            foreach (var (slot, _) in ShaderPaths)
+                if (_shaders.TryGetValue(slot, out var shader) && ValidateShaderCode(shader)) count++;
+            return count;
         }
 
         private bool ValidateAllShadersLoaded()
         {
-            if (_shaders.Count != ShaderPaths.Length) return false;
-            foreach (var (slot, _) in ShaderPaths)
-            {
-                if (!_shaders.TryGetValue(slot, out var shader) || !ValidateShaderCode(shader)) return false;
-            }
-            return true;
+            _proShadersReady = CountValidProShaders();
+            return _shaders.Count == ShaderPaths.Length && _proShadersReady == ShaderPaths.Length;
         }
 
         private static bool ValidateShaderCode(Shader shader)
