@@ -1,9 +1,9 @@
 // GodotSpatialAudio3D.cs — Native Godot 4.7 spatial 3D soundscape companion wired into
 // GodotAudioBridge and its 4-bus AudioServer mixer (Master, SFX, Ambience, UI):
-// - 8 pooled AudioStreamPlayer3D emitters (SFX bus, MaxDistance 45m, inverse-square attenuation)
-// - Weather-driven PCM16 pink-noise ambient loop (Ambience bus: Clear / Overcast / Storm)
+// - 8 pooled AudioStreamPlayer3D emitters with per-cue distance/rolloff/filter attenuation
+// - Weather-driven PCM16 pink-noise ambient loop with smooth -6 dB indoor cutaway muffling
 // - Live 3D vehicle engine RPM hum (0.75x -> 2.10x pitch scaling with speedKmh)
-// - Footstep cadence & nearby zombie groan ambience, with leak-free Shutdown on TreeExiting.
+// - Footstep cadence & nearby zombie groan ambience, zero-GC Update & leak-free Shutdown.
 
 using System;
 using System.Collections.Generic;
@@ -16,13 +16,15 @@ namespace Zombera.GodotSpike
     {
         private const int SampleRateHz = 22050;
         private const int SpatialPoolSize = 8;
-        private const float MaxSpatialDistanceM = 45f;
+        private const float DefaultMaxSpatialDistanceM = 48f;
         private const float MinEnginePitch = 0.75f;
         private const float MaxEnginePitch = 2.10f;
+        public const float IndoorWeatherMuffleDb = -6.0f;
 
         private readonly Dictionary<string, AudioStreamWav> _cues = new(StringComparer.OrdinalIgnoreCase);
         private readonly AudioStreamPlayer3D[] _pool = new AudioStreamPlayer3D[SpatialPoolSize];
 
+        private ZomberaMain _mainHost;
         private Node3D _root;
         private AudioStreamPlayer _weatherPlayer;
         private AudioStreamPlayer3D _enginePlayer;
@@ -32,10 +34,12 @@ namespace Zombera.GodotSpike
         private bool _isHeadless;
         private bool _engineActive;
         private bool _footstepParity;
+        private bool _isIndoors;
         private int _poolCursor;
         private int _playedSpatialCount;
         private string _activeWeatherAmbience = "clear_breeze";
         private float _weatherVolumeDb = -26.0f;
+        private float _indoorMuffleDb;
         private float _weatherPitch = 0.85f;
         private float _enginePitchScale = MinEnginePitch;
         private float _engineVolumeDb = -15.0f;
@@ -48,10 +52,18 @@ namespace Zombera.GodotSpike
         public string ActiveWeatherAmbience => _activeWeatherAmbience;
         public bool EngineActive => _engineActive;
         public float EnginePitchScale => _enginePitchScale;
+        public bool IsIndoors => _isIndoors;
+        public float IndoorMuffleDb => _indoorMuffleDb;
+        public float EffectiveWeatherVolumeDb => _weatherVolumeDb + _indoorMuffleDb;
 
-        public void Initialize(Node parent)
+        public event Action<WeatherPreset, bool> OnWeatherOrIndoorChanged;
+        private WeatherPreset _lastNotifiedWeather = (WeatherPreset)255;
+        private bool _lastNotifiedIndoors;
+
+        public void Initialize(Node parent, ZomberaMain mainHost = null)
         {
             if (parent == null || _root != null) return;
+            _mainHost = mainHost ?? parent.GetParent() as ZomberaMain;
             _isHeadless = string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase);
 
             SynthesizeSpatialCues();
@@ -60,9 +72,12 @@ namespace Zombera.GodotSpike
             parent.AddChild(_root);
 
             for (var i = 0; i < SpatialPoolSize; i++)
-                _pool[i] = CreateSpatialPlayer($"SpatialSfx3D_{i}", "SFX", -3.0f, 4.5f);
+                _pool[i] = CreateSpatialPlayer($"SpatialSfx3D_{i}", "SFX", -3.0f, 4.8f);
 
-            _enginePlayer = CreateSpatialPlayer("VehicleEngine3D", "SFX", -14.0f, 6.0f);
+            _enginePlayer = CreateSpatialPlayer("VehicleEngine3D", "SFX", -14.0f, 6.5f);
+            _enginePlayer.MaxDistance = 68f;
+            _enginePlayer.AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance;
+
             _weatherPlayer = new AudioStreamPlayer
             {
                 Name = "WeatherAmbienceLoop",
@@ -89,7 +104,11 @@ namespace Zombera.GodotSpike
             _engineLoop = null;
             _engineActive = false;
             _enginePitchScale = MinEnginePitch;
+            _isIndoors = false;
+            _indoorMuffleDb = 0f;
         }
+
+        public void SetIndoorState(bool isIndoors) => _isIndoors = isIndoors;
 
         public bool PlaySpatialCue(string cueName, Vector3 worldPos, float pitchScale = 1.0f)
         {
@@ -101,7 +120,13 @@ namespace Zombera.GodotSpike
             _poolCursor = (_poolCursor + 1) % SpatialPoolSize;
             if (player == null || !GodotObject.IsInstanceValid(player)) return false;
 
+            var prof = GodotAudioSemanticCatalog.GetSpatialProfile(key);
             player.GlobalPosition = worldPos;
+            player.MaxDistance = prof.MaxDistanceM;
+            player.UnitSize = prof.UnitSizeM;
+            player.AttenuationModel = prof.AttenuationModel;
+            player.AttenuationFilterCutoffHz = _isIndoors ? MathF.Min(prof.CutoffHz, 2600f) : prof.CutoffHz;
+            player.VolumeDb = prof.BaseVolumeDb + (_isIndoors ? -2.0f : 0f);
             player.PitchScale = Math.Clamp(pitchScale, 0.5f, 2.0f);
             player.Stream = stream;
             if (!_isHeadless) player.Play();
@@ -121,11 +146,23 @@ namespace Zombera.GodotSpike
 
             _activeWeatherAmbience = label;
             var blend = dt > 0f ? 1f - MathF.Exp(-2.5f * Math.Clamp(dt, 0.001f, 0.5f)) : 1f;
+            var muffleBlend = dt > 0f ? 1f - MathF.Exp(-5.5f * Math.Clamp(dt, 0.001f, 0.5f)) : 1f;
+            var targetMuffle = _isIndoors ? IndoorWeatherMuffleDb : 0f;
+            var shelteredPitch = _isIndoors ? targetPitch * 0.94f : targetPitch;
+
             _weatherVolumeDb += (targetDb - _weatherVolumeDb) * blend;
-            _weatherPitch += (targetPitch - _weatherPitch) * blend;
+            _indoorMuffleDb += (targetMuffle - _indoorMuffleDb) * muffleBlend;
+            _weatherPitch += (shelteredPitch - _weatherPitch) * blend;
+
+            if (weather != _lastNotifiedWeather || _isIndoors != _lastNotifiedIndoors)
+            {
+                _lastNotifiedWeather = weather;
+                _lastNotifiedIndoors = _isIndoors;
+                OnWeatherOrIndoorChanged?.Invoke(weather, _isIndoors);
+            }
 
             if (_weatherPlayer == null || !GodotObject.IsInstanceValid(_weatherPlayer)) return;
-            _weatherPlayer.VolumeDb = _weatherVolumeDb;
+            _weatherPlayer.VolumeDb = _weatherVolumeDb + _indoorMuffleDb;
             _weatherPlayer.PitchScale = _weatherPitch;
             if (!_isHeadless && !_weatherPlayer.Playing && _weatherLoop != null)
             {
@@ -175,6 +212,8 @@ namespace Zombera.GodotSpike
             float dt)
         {
             if (_root == null || dt <= 0f) return;
+            var cutawayIdx = _mainHost?.Subsystems?.InteriorSystem?.ActiveCutawayBuildingIndex ?? -1;
+            _isIndoors = cutawayIdx >= 0;
             UpdateWeather(weather, dt);
 
             var driving = drive != null && drive.IsActive;
@@ -230,8 +269,10 @@ namespace Zombera.GodotSpike
                 Bus = bus,
                 VolumeDb = volumeDb,
                 UnitSize = unitSize,
-                MaxDistance = MaxSpatialDistanceM,
-                AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseSquareDistance
+                MaxDistance = DefaultMaxSpatialDistanceM,
+                AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseSquareDistance,
+                AttenuationFilterCutoffHz = 5200f,
+                AttenuationFilterDb = -18f
             };
             _root.AddChild(p);
             return p;
@@ -261,6 +302,7 @@ namespace Zombera.GodotSpike
             _cues["loot_open"] = BuildImpactSweep(0.18f, 280f, 460f, 0.14f, 0.32f, 806);
             _cues["fire_extinguish"] = BuildTransientNoise(0.28f, 0.42f, 6.5f, 807);
             _cues["hoof_step"] = BuildImpactSweep(0.12f, 200f, 95f, 0.30f, 0.36f, 808);
+            GodotAudioSemanticCatalog.RegisterExtendedProceduralCues(_cues);
             _weatherLoop = BuildPinkNoiseLoop(1.6f, 0.22f, 901);
             _engineLoop = BuildEngineHumLoop(1.0f, 0.28f, 902);
         }
@@ -321,7 +363,6 @@ namespace Zombera.GodotSpike
 
         private static AudioStreamWav BuildPinkNoiseLoop(float sec, float gain, int seed)
         {
-            // Paul Kellet 3-pole pink-noise approximation with crossfaded seamless loop edges.
             var count = Math.Max(512, (int)(SampleRateHz * sec));
             var raw = new float[count];
             var rng = new Random(seed);
@@ -340,11 +381,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < count; i++)
             {
                 var sample = raw[i];
-                if (i < fade)
-                {
-                    var w = (float)i / fade;
-                    sample = sample * w + raw[count - fade + i] * (1f - w);
-                }
+                if (i < fade) { var w = (float)i / fade; sample = sample * w + raw[count - fade + i] * (1f - w); }
                 WritePcm16(pcm, i, sample * gain);
             }
             return WrapWav(pcm, true, count);
@@ -352,7 +389,6 @@ namespace Zombera.GodotSpike
 
         private static AudioStreamWav BuildEngineHumLoop(float sec, float gain, int seed)
         {
-            // Exact integer-cycle harmonic engine idle hum (58 Hz base) for click-free looping.
             var cycles = Math.Max(24, (int)MathF.Round(58f * sec));
             var count = Math.Max(512, (int)(SampleRateHz * (cycles / 58f)));
             var pcm = new byte[count * 2];
@@ -379,13 +415,9 @@ namespace Zombera.GodotSpike
 
         private static AudioStreamWav WrapWav(byte[] pcm, bool loop, int sampleCount) => new()
         {
-            Format = AudioStreamWav.FormatEnum.Format16Bits,
-            MixRate = SampleRateHz,
-            Stereo = false,
+            Format = AudioStreamWav.FormatEnum.Format16Bits, MixRate = SampleRateHz, Stereo = false,
             LoopMode = loop ? AudioStreamWav.LoopModeEnum.Forward : AudioStreamWav.LoopModeEnum.Disabled,
-            LoopBegin = 0,
-            LoopEnd = loop ? sampleCount : 0,
-            Data = pcm
+            LoopBegin = 0, LoopEnd = loop ? sampleCount : 0, Data = pcm
         };
     }
 }
