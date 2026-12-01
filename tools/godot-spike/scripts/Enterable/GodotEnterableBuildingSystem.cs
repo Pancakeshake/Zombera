@@ -20,6 +20,7 @@ namespace Zombera.GodotSpike
         public const int MaxActiveProxies = 4;
         private const float CellSizeM = 48f;
         private const float DoorSwingSpeedRad = 7.5f;
+        private const float CutawayBlendSpeed = 6.5f;
 
         private readonly Dictionary<long, List<int>> _spatialGrid = new(2048);
         private readonly Dictionary<int, EnterableBuildingProxy> _activeByIdx = new(8);
@@ -56,6 +57,7 @@ namespace Zombera.GodotSpike
                 RefreshProximity(playerPos);
             }
             UpdateDoorAnimations(dt);
+            _visuals.TickEffects(dt);
             _visuals.SyncProxies(_activeList);
         }
 
@@ -241,6 +243,9 @@ namespace Zombera.GodotSpike
             PlayCue("melee_hit", win.WorldPos);
             _host?.OutbreakHeatmap?.TriggerNoiseEvent(win.WorldPos.X, win.WorldPos.Z, 96f, "Window Shatter", stepImmediately: true);
             _host?.Subsystems?.WorldBuilder?.TriggerVfxEvent("glass_shatter", win.WorldPos + Vector3.Up * 1.1f, 1f);
+            var wRot = Basis.FromEuler(new Vector3(0f, -proxy.YawRad + win.LocalYawRad, 0f));
+            var shardOrigin = win.WorldPos + Vector3.Up * (win.SillY + win.HeightM * 0.45f);
+            _visuals.SpawnGlassShatterBurst(shardOrigin, wRot * Vector3.Back, win.WidthM, win.WorldPos.Y);
             _noiseEventsEmitted++;
             toast = "Window smashed! (96 dB noise · glass shards)";
             SaveSnapshot(proxy);
@@ -370,10 +375,14 @@ namespace Zombera.GodotSpike
 
         private void UpdateDoorAnimations(float dt)
         {
-            var step = Math.Clamp(dt, 0f, 0.1f) * DoorSwingSpeedRad;
+            var clampedDt = Math.Clamp(dt, 0f, 0.1f);
+            var step = clampedDt * DoorSwingSpeedRad;
+            var cutStep = clampedDt * CutawayBlendSpeed;
             for (var i = 0; i < _activeList.Count; i++)
             {
-                var doors = _activeList[i].Doors;
+                var p = _activeList[i];
+                p.CutawayBlend = Mathf.MoveToward(p.CutawayBlend, p.RoofCutawayActive ? 1f : 0f, cutStep);
+                var doors = p.Doors;
                 for (var j = 0; j < doors.Count; j++)
                     doors[j].CurrentAngleRad = Mathf.MoveToward(doors[j].CurrentAngleRad, doors[j].TargetAngleRad, step);
             }

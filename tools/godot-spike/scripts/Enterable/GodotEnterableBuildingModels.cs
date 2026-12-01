@@ -77,6 +77,7 @@ namespace Zombera.GodotSpike
         public float DepthM;
         public float HeightM;
         public bool RoofCutawayActive;
+        public float CutawayBlend;
         public bool InteriorLootSeeded;
         public bool OwnedByPlayer;
         public readonly List<EnterableDoorRecord> Doors = new(2);
@@ -115,11 +116,12 @@ namespace Zombera.GodotSpike
 
     public sealed record EnterableBuildingsSelfTestResult(
         bool Ok, int Buildings, bool CutawayOk, bool DoorStatesOk,
-        bool BarricadeOk, bool WindowSmashOk, bool EvictOk)
+        bool BarricadeOk, bool WindowSmashOk, bool EvictOk,
+        bool PlanksOk = true, bool ShardBurstOk = true)
     {
         public string FormatSmokeLine() =>
             $"[EnterableBldgs] SelfTest={(Ok ? "PASS" : "FAIL")} Buildings={Buildings} " +
             $"CutawayOk={CutawayOk} DoorStatesOk={DoorStatesOk} BarricadeOk={BarricadeOk} " +
-            $"WindowSmashOk={WindowSmashOk} EvictOk={EvictOk}";
+            $"WindowSmashOk={WindowSmashOk} EvictOk={EvictOk} PlanksOk={PlanksOk} ShardBurstOk={ShardBurstOk}";
     }
 }

@@ -51,6 +51,9 @@ namespace Zombera.GodotSpike
 
         public bool IsGraceExpired(float nowSec) =>
             IsDisconnected && (nowSec - DisconnectedAtSec) >= GraceWindowSec;
+
+        public float RemainingGraceSec(float nowSec) =>
+            IsDisconnected ? Mathf.Max(0f, GraceWindowSec - (nowSec - DisconnectedAtSec)) : 0f;
     }
 
     public sealed class SimSpeedVote
@@ -107,10 +110,11 @@ namespace Zombera.GodotSpike
         public readonly bool SpeedVoteOk;
         public readonly int Keybinds;
         public readonly bool RemapSaveOk;
+        public readonly bool HudWidgetsOk;
 
         public CoopResilienceSelfTestResult(
             bool ok, bool leasesLocksOk, bool reconnectOk, bool aoiFilterOk,
-            bool speedVoteOk, int keybinds, bool remapSaveOk)
+            bool speedVoteOk, int keybinds, bool remapSaveOk, bool hudWidgetsOk = true)
         {
             Ok = ok;
             LeasesLocksOk = leasesLocksOk;
@@ -119,11 +123,12 @@ namespace Zombera.GodotSpike
             SpeedVoteOk = speedVoteOk;
             Keybinds = keybinds;
             RemapSaveOk = remapSaveOk;
+            HudWidgetsOk = hudWidgetsOk;
         }
 
         public string FormatSmokeLine() =>
             $"[CoopResilience] SelfTest={(Ok ? "PASS" : "FAIL")} LeasesLocksOk={LeasesLocksOk} " +
             $"ReconnectOk={ReconnectOk} AoiFilterOk={AoiFilterOk} SpeedVoteOk={SpeedVoteOk} " +
-            $"Keybinds={Keybinds} RemapSaveOk={RemapSaveOk}";
+            $"Keybinds={Keybinds} RemapSaveOk={RemapSaveOk} HudWidgetsOk={HudWidgetsOk}";
     }
 }

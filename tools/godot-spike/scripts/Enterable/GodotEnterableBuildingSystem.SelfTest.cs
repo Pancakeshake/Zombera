@@ -22,11 +22,13 @@ namespace Zombera.GodotSpike
             var insidePos = new Vector3(b.X, by, b.Z);
 
             RefreshProximity(insidePos);
+            UpdateDoorAnimations(0.10f);
             var hasProxy = _activeByIdx.TryGetValue(probeIdx, out var proxy) && _activeList.Count <= MaxActiveProxies;
-            var cutawayOk = hasProxy && proxy.RoofCutawayActive && proxy.InteriorLootSeeded;
+            var cutawayOk = hasProxy && proxy.RoofCutawayActive && proxy.CutawayBlend > 0.25f && proxy.InteriorLootSeeded;
 
             var doorStatesOk = false;
             var barricadeOk = false;
+            var planksOk = false;
             if (hasProxy && proxy.Doors.Count > 0)
             {
                 var d = proxy.Doors[0];
@@ -41,17 +43,23 @@ namespace Zombera.GodotSpike
                 InteractDoor(proxy, d, true, out _); // Lock
                 for (var k = 0; k < 4; k++) InteractDoor(proxy, d, true, out _); // 4 planks
                 var fullBarricade = d.State == EnterableDoorState.Barricaded && d.PlankCount == 4;
+                _visuals.SyncProxies(_activeList);
+                planksOk = _visuals.LastPlankDetailCount >= 14; // 4 planks * 3 (board + 2 nails) + diagonal brace + nail
                 var breached = false;
                 for (var h = 0; h < 6 && !breached; h++) ApplyZombieDamageToDoor(proxy, d, 65f, out breached);
                 barricadeOk = fullBarricade && breached && d.PlankCount == 0 && d.State == EnterableDoorState.Broken;
             }
 
             var windowSmashOk = false;
+            var shardBurstOk = false;
             if (hasProxy && proxy.Windows.Count > 0)
             {
                 var w = proxy.Windows[0];
                 var preNoise = _noiseEventsEmitted;
+                var preShards = _visuals.TotalShardsSpawned;
                 SmashWindow(proxy, w, out _);
+                _visuals.TickEffects(0.05f);
+                shardBurstOk = _visuals.TotalShardsSpawned >= preShards + 18 && _visuals.ActiveShardCount >= 18;
                 var smashed = w.State == EnterableWindowState.Smashed && w.GlassShardDanger && _noiseEventsEmitted > preNoise;
                 InteractWindow(proxy, w, true, out _);
                 windowSmashOk = smashed && w.State == EnterableWindowState.Barricaded && !w.GlassShardDanger && w.PlankCount == 1;
@@ -60,10 +68,12 @@ namespace Zombera.GodotSpike
             RefreshProximity(insidePos + new Vector3(120f, 0f, 120f));
             var evictOk = _activeList.Count == 0 && ActiveCutawayCount == 0;
             _persisted.Remove(probeIdx);
+            _visuals.ResetEffects();
             _visuals.SyncProxies(_activeList);
 
-            var ok = cutawayOk && doorStatesOk && barricadeOk && windowSmashOk && evictOk;
-            return new EnterableBuildingsSelfTestResult(ok, buildings.Count, cutawayOk, doorStatesOk, barricadeOk, windowSmashOk, evictOk);
+            var ok = cutawayOk && doorStatesOk && barricadeOk && windowSmashOk && evictOk && planksOk && shardBurstOk;
+            return new EnterableBuildingsSelfTestResult(
+                ok, buildings.Count, cutawayOk, doorStatesOk, barricadeOk, windowSmashOk, evictOk, planksOk, shardBurstOk);
         }
 
         private void SaveSnapshot(EnterableBuildingProxy p)

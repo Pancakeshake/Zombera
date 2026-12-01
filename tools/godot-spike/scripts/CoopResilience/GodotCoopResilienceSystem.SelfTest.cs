@@ -16,10 +16,11 @@ namespace Zombera.GodotSpike
             bool aoiFilterOk = VerifyAoiZombieFiltering();
             bool speedVoteOk = VerifySpeedAndPauseVoting();
             bool remapSaveOk = VerifyKeybindRemapAndPersistence(out int keybindCount);
-            bool ok = leasesLocksOk && reconnectOk && aoiFilterOk && speedVoteOk && remapSaveOk && keybindCount >= 24;
+            bool hudWidgetsOk = VerifyCoopHudAndKeybindsUi();
+            bool ok = leasesLocksOk && reconnectOk && aoiFilterOk && speedVoteOk && remapSaveOk && hudWidgetsOk && keybindCount >= 25;
 
             return new CoopResilienceSelfTestResult(
-                ok, leasesLocksOk, reconnectOk, aoiFilterOk, speedVoteOk, keybindCount, remapSaveOk);
+                ok, leasesLocksOk, reconnectOk, aoiFilterOk, speedVoteOk, keybindCount, remapSaveOk, hudWidgetsOk);
         }
 
         private static bool VerifyLeasesAndLocks()
@@ -149,6 +150,49 @@ namespace Zombera.GodotSpike
 
             try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
             return swappedClean && roundTripOk && resetOk;
+        }
+
+        private static bool VerifyCoopHudAndKeybindsUi()
+        {
+            var sim = new GodotCoopResilienceSystem();
+            sim.Initialize();
+            var p2 = sim.RegisterPeer(2, new Vector2(12f, 0f));
+
+            var zombies = new Vector2[40];
+            for (int i = 0; i < zombies.Length; i++) zombies[i] = new Vector2(i * 8f, 0f);
+            sim.FilterZombiesForPeer(1, zombies, new List<int>(32));
+
+            var pill = new GodotCoopStatusHudPill();
+            pill.Initialize(null, sim);
+            bool roleAndAoiOk = pill.RolePingText.Contains("HOST") && pill.AoiSummaryText.StartsWith("AOI ") && !pill.GraceBarVisible;
+
+            sim.MarkPeerDisconnected(2, graceWindowSec: 45.0f);
+            sim.Tick(5.0f);
+            pill.RefreshNow();
+            bool graceShownOk = pill.GraceBarVisible && pill.GraceRemainingSec > 39f && pill.GraceRemainingSec <= 40.5f;
+
+            sim.TryReconnectPeer(p2.ReconnectToken, newPeerId: 2, out _);
+            sim.CastSpeedVote(1, 0.0f);
+            pill.RefreshNow();
+            bool reconnectAndVoteOk = !pill.GraceBarVisible && pill.SpeedVoteText == "PAUSED";
+            pill.Free();
+
+            string uiTempPath = @"A:\ZomberaTemp\worldsim-cache\keybinds-ui-selftest-g57.json";
+            var kbSvc = new GodotKeybindRemappingService(uiTempPath);
+            var panel = new GodotKeybindsUiPanel();
+            panel.Initialize(null, kbSvc);
+            panel.Open();
+            panel.BeginCapture("BuildMode");
+            bool captured = panel.ApplyCapturedKey(Key.V);
+            bool swapOk = captured && kbSvc.GetBoundKey("BuildMode") == Key.V && kbSvc.GetBoundKey("Takedown") == Key.B;
+            bool rowsOk = panel.RowCount == 25 && panel.IsOpen && panel.StatusBannerText.Contains("swapped");
+            panel.ResetAllToDefaults();
+            bool resetOk = kbSvc.GetBoundKey("BuildMode") == Key.B && kbSvc.GetBoundKey("Takedown") == Key.V;
+            panel.Close();
+            panel.Free();
+            try { if (File.Exists(uiTempPath)) File.Delete(uiTempPath); } catch { }
+
+            return roleAndAoiOk && graceShownOk && reconnectAndVoteOk && rowsOk && swapOk && resetOk;
         }
     }
 }

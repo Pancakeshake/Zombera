@@ -29,9 +29,42 @@ namespace Zombera.GodotSpike
 
         public float EffectiveSimScale { get; private set; } = 1.0f;
         public SimSpeedVote CurrentSpeedVote => _speedVote;
+        public AoiFilterResult LastAoiFilter { get; private set; }
         public int ActiveLeaseCount => _leasesByUnit.Count;
         public int ActiveLockCount => _locksByResource.Count;
         public int ConnectedPeerCount => CountConnectedPeers();
+
+        public bool TryGetActiveReconnectGrace(out int peerId, out float remainingSec, out float windowSec)
+        {
+            peerId = 0;
+            remainingSec = 0f;
+            windowSec = PeerReconnectSession.DefaultGraceWindowSec;
+            bool found = false;
+            float bestRemaining = float.MaxValue;
+            foreach (var kv in _sessionsByPeer)
+            {
+                var s = kv.Value;
+                if (!s.IsDisconnected || s.IsGraceExpired(_clockSec)) continue;
+                float rem = s.RemainingGraceSec(_clockSec);
+                if (rem < bestRemaining)
+                {
+                    bestRemaining = rem;
+                    peerId = s.PeerId;
+                    remainingSec = rem;
+                    windowSec = s.GraceWindowSec;
+                    found = true;
+                }
+            }
+            return found;
+        }
+
+        public string FormatSpeedVoteChip()
+        {
+            if (EffectiveSimScale <= 0.01f) return "PAUSED";
+            if (EffectiveSimScale >= 3.5f) return "4x";
+            if (EffectiveSimScale >= 1.75f) return "2x";
+            return _speedVote.UnanimousRequired ? "1x VOTE" : "1x";
+        }
 
         public void Initialize()
         {
@@ -276,7 +309,9 @@ namespace Zombera.GodotSpike
                 else far++;
                 relevantIndicesOut?.Add(i);
             }
-            return new AoiFilterResult(zombiePositionsXZ.Length, near, mid, far, culled);
+            var res = new AoiFilterResult(zombiePositionsXZ.Length, near, mid, far, culled);
+            LastAoiFilter = res;
+            return res;
         }
 
         // --- Co-op Speed / Pause Voting (Any-Peer Pause, Unanimous 2x/4x) ---
