@@ -279,57 +279,87 @@ namespace Zombera.GodotSpike
             }
         }
 
-        // R31-A2 (08 #15): Curved/beveled curb-return refuge island nose facing oncoming traffic + smooth dropped pedestrian
-        // ramp sloping cleanly flush down to road asphalt level aligned with zebra stripes (ZERO flat yellow square inset!).
+        // R32-A2 (08 #13): Crisp 0.26m-tall bright light-concrete perimeter curb wall (0.84) wrapping a 5-segment rounded
+        // semi-circular curb-return nose, clearly distinct weathered pale-concrete deck (0.62) recessed 0.03m inside the lip,
+        // subtle reflective white/amber nose curb band facing oncoming lanes, and flush pale-concrete dropped pedestrian ramp!
         private void EmitPedestrianRefugeIsland(
             in BoulevardCrossing c,
             List<Transform3D> curbXf, List<Color> curbCol, List<Transform3D> grateXf, List<Color> grateCol)
         {
-            var brightCurb = new Color(0.60f, 0.59f, 0.56f);
-            var darkTop = new Color(0.36f, 0.35f, 0.34f);
-            var rampConc = new Color(0.46f, 0.45f, 0.43f);
+            var brightCurb = new Color(0.84f, 0.83f, 0.79f);
+            var paleDeck = new Color(0.62f, 0.61f, 0.58f);
+            var rampConc = new Color(0.66f, 0.65f, 0.62f);
+            var noseWhite = new Color(0.94f, 0.94f, 0.91f);
+            var noseAmber = new Color(0.92f, 0.72f, 0.16f);
             float cg = _ground.Sample(c.Cx, c.Cz);
-            float curbTop = Mathf.Max(cg + 0.40f, c.DeckY + 0.20f), bot = c.DeckY - 0.06f;
+            float curbTop = Mathf.Max(cg + 0.46f, c.DeckY + 0.26f), bot = c.DeckY - 0.06f;
             float curbH = curbTop - bot;
-            float deckTop = curbTop - 0.025f;
+            float deckTop = curbTop - 0.030f; // 3cm recessed pale-concrete interior deck cleanly framed by 0.26m bright curb lip
             float deckH = deckTop - bot;
 
             for (int end = -1; end <= 1; end += 2)
             {
-                // Smooth 2-step flush concrete pedestrian dropped-curb ramp [1.65 .. 2.35m] sloping down to asphalt grade!
+                // Flush pale-concrete 2-step dropped pedestrian ramp [1.65 .. 2.30m] descending smoothly to asphalt grade
                 float r1x = c.Cx + c.Fwd.X * (end * 1.80f), r1z = c.Cz + c.Fwd.Z * (end * 1.80f);
-                curbXf.Add(RoadStrip(r1x, c.DeckY + 0.018f, r1z, c.Right, c.Up, c.Fwd, 1.44f, 0.036f, 0.36f));
+                curbXf.Add(RoadStrip(r1x, c.DeckY + 0.022f, r1z, c.Right, c.Up, c.Fwd, 1.46f, 0.044f, 0.34f));
                 curbCol.Add(rampConc);
-                float r2x = c.Cx + c.Fwd.X * (end * 2.16f), r2z = c.Cz + c.Fwd.Z * (end * 2.16f);
-                float r2Top = c.DeckY + 0.105f;
-                curbXf.Add(RoadStrip(r2x, (r2Top + bot) * 0.5f, r2z, c.Right, c.Up, c.Fwd, 1.56f, r2Top - bot, 0.38f));
+                float r2x = c.Cx + c.Fwd.X * (end * 2.14f), r2z = c.Cz + c.Fwd.Z * (end * 2.14f);
+                float r2Top = c.DeckY + 0.125f;
+                curbXf.Add(RoadStrip(r2x, (r2Top + bot) * 0.5f, r2z, c.Right, c.Up, c.Fwd, 1.56f, r2Top - bot, 0.36f));
                 curbCol.Add(rampConc);
 
-                // Recessed dark brushed-concrete island body [2.35 .. 3.70m] framed by raised beveled bright side curbs
-                float mx = c.Cx + c.Fwd.X * (end * 3.02f), mz = c.Cz + c.Fwd.Z * (end * 3.02f);
-                curbXf.Add(RoadStrip(mx, (deckTop + bot) * 0.5f, mz, c.Right, c.Up, c.Fwd, 1.38f, deckH, 1.38f));
-                curbCol.Add(darkTop);
+                // Distinct pale-concrete island top deck [2.32 .. 3.66m] framed by 0.26m-tall bright light-concrete side curbs
+                float mx = c.Cx + c.Fwd.X * (end * 2.98f), mz = c.Cz + c.Fwd.Z * (end * 2.98f);
+                curbXf.Add(RoadStrip(mx, (deckTop + bot) * 0.5f, mz, c.Right, c.Up, c.Fwd, 1.44f, deckH, 1.38f));
+                curbCol.Add(paleDeck);
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    float sx = mx + c.Right.X * (side * 0.78f), sz = mz + c.Right.Z * (side * 0.78f);
-                    curbXf.Add(RoadStrip(sx, (curbTop + bot) * 0.5f, sz, c.Right, c.Up, c.Fwd, 0.22f, curbH, 1.50f));
+                    float sx = mx + c.Right.X * (side * 0.80f), sz = mz + c.Right.Z * (side * 0.80f);
+                    curbXf.Add(RoadStrip(sx, (curbTop + bot) * 0.5f, sz, c.Right, c.Up, c.Fwd, 0.24f, curbH, 1.48f));
                     curbCol.Add(brightCurb);
                 }
 
-                // 3-tier smoothly curved/beveled curb-return bullnose facing oncoming traffic [3.70 .. 4.70m]
-                float n1x = c.Cx + c.Fwd.X * (end * 3.92f), n1z = c.Cz + c.Fwd.Z * (end * 3.92f);
-                curbXf.Add(RoadStrip(n1x, (curbTop + bot) * 0.5f, n1z, c.Right, c.Up, c.Fwd, 1.44f, curbH, 0.44f));
-                curbCol.Add(brightCurb);
-                float n2x = c.Cx + c.Fwd.X * (end * 4.28f), n2z = c.Cz + c.Fwd.Z * (end * 4.28f);
-                curbXf.Add(RoadStrip(n2x, (curbTop - 0.02f + bot) * 0.5f, n2z, c.Right, c.Up, c.Fwd, 1.00f, curbH - 0.02f, 0.34f));
-                curbCol.Add(brightCurb);
-                float n3x = c.Cx + c.Fwd.X * (end * 4.56f), n3z = c.Cz + c.Fwd.Z * (end * 4.56f);
-                curbXf.Add(RoadStrip(n3x, (curbTop - 0.05f + bot) * 0.5f, n3z, c.Right, c.Up, c.Fwd, 0.54f, curbH - 0.05f, 0.26f));
-                curbCol.Add(brightCurb);
+                // 5-segment rounded semi-circular curb-return bullnose with recessed pale-concrete interior & reflective nose band
+                EmitRoundedRefugeNose(in c, end, curbTop, deckTop, bot, curbH, deckH, brightCurb, paleDeck, noseWhite, noseAmber, curbXf, curbCol);
 
-                // Slim reflective yellow/black keep-right bollard mounted cleanly on the curved nose
+                // Slim reflective yellow/black keep-right bollard mounted cleanly on the rounded bullnose
                 float bx = c.Cx + c.Fwd.X * (end * 3.92f), bz = c.Cz + c.Fwd.Z * (end * 3.92f);
-                EmitPedestrianBollard(bx, curbTop + 0.004f, bz, c.Right, c.Up, c.Fwd, yellowRefuge: true, grateXf, grateCol);
+                EmitPedestrianBollard(bx, deckTop + 0.004f, bz, c.Right, c.Up, c.Fwd, yellowRefuge: true, grateXf, grateCol);
+            }
+        }
+
+        private static void EmitRoundedRefugeNose(
+            in BoulevardCrossing c, int end, float curbTop, float deckTop, float bot, float curbH, float deckH,
+            Color brightCurb, Color paleDeck, Color noseWhite, Color noseAmber,
+            List<Transform3D> curbXf, List<Color> curbCol)
+        {
+            float[] noseAlong = { 3.74f, 3.94f, 4.13f, 4.30f, 4.46f };
+            float[] noseWidth = { 1.82f, 1.66f, 1.42f, 1.08f, 0.66f };
+            float[] noseLen = { 0.22f, 0.21f, 0.20f, 0.19f, 0.18f };
+            for (var s = 0; s < noseAlong.Length; s++)
+            {
+                float nx = c.Cx + c.Fwd.X * (end * noseAlong[s]), nz = c.Cz + c.Fwd.Z * (end * noseAlong[s]);
+                float outerW = noseWidth[s], innerW = outerW - 0.44f;
+                if (innerW > 0.24f)
+                {
+                    curbXf.Add(RoadStrip(nx, (deckTop + bot) * 0.5f, nz, c.Right, c.Up, c.Fwd, innerW, deckH, noseLen[s]));
+                    curbCol.Add(paleDeck);
+                    float curbOff = (innerW + 0.22f) * 0.5f;
+                    curbXf.Add(RoadStrip(nx - c.Right.X * curbOff, (curbTop + bot) * 0.5f, nz - c.Right.Z * curbOff, c.Right, c.Up, c.Fwd, 0.22f, curbH, noseLen[s] + 0.02f));
+                    curbCol.Add(brightCurb);
+                    curbXf.Add(RoadStrip(nx + c.Right.X * curbOff, (curbTop + bot) * 0.5f, nz + c.Right.Z * curbOff, c.Right, c.Up, c.Fwd, 0.22f, curbH, noseLen[s] + 0.02f));
+                    curbCol.Add(brightCurb);
+                }
+                else
+                {
+                    curbXf.Add(RoadStrip(nx, (curbTop + bot) * 0.5f, nz, c.Right, c.Up, c.Fwd, outerW, curbH, noseLen[s] + 0.02f));
+                    curbCol.Add(brightCurb);
+                }
+                if (s >= 2)
+                {
+                    curbXf.Add(RoadStrip(nx, c.DeckY + 0.16f, nz, c.Right, c.Up, c.Fwd, outerW + 0.03f, 0.07f, noseLen[s] + 0.03f));
+                    curbCol.Add((s & 1) == 0 ? noseWhite : noseAmber);
+                }
             }
         }
 
