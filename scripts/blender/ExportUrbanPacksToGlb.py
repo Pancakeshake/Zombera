@@ -62,32 +62,34 @@ def find_diffuse_texture(search_dirs, keywords):
     return cands[0][1] if cands else None
 
 
+def cap_and_pack(im, max_dim=512):
+    if im is None: return
+    try:
+        w, h = im.size[0], im.size[1]
+        if max(w, h) > max_dim and w > 0 and h > 0:
+            s = max_dim / float(max(w, h))
+            im.scale(max(16, int(w * s)), max(16, int(h * s)))
+        im.pack()
+    except Exception: pass
+
+
 def ensure_textures(mesh_objs, forced_tex, fallback_tex):
     has_tex, cache = False, {}
     def load_img(path):
-        if not path or not os.path.exists(path):
-            return None
+        if not path or not os.path.exists(path): return None
         if path not in cache:
-            im = bpy.data.images.load(path, check_existing=True)
-            try: im.pack()
-            except Exception: pass
-            cache[path] = im
+            im = bpy.data.images.load(path, check_existing=True); cap_and_pack(im); cache[path] = im
         return cache[path]
     for obj in mesh_objs:
-        if not obj.data.materials:
-            obj.data.materials.append(bpy.data.materials.new(name=f"Mat_{obj.name}"))
+        if not obj.data.materials: obj.data.materials.append(bpy.data.materials.new(name=f"Mat_{obj.name}"))
         for mat in obj.data.materials:
-            if not mat:
-                continue
-            if not getattr(mat, "node_tree", None):
-                mat.use_nodes = True
+            if not mat: continue
+            if not getattr(mat, "node_tree", None): mat.use_nodes = True
             nt, linked = mat.node_tree, False
             if not forced_tex:
                 for node in nt.nodes:
                     if node.type == "TEX_IMAGE" and node.image is not None:
-                        try: node.image.pack()
-                        except Exception: pass
-                        linked = has_tex = True
+                        cap_and_pack(node.image); linked = has_tex = True
             im = load_img(forced_tex or (None if linked else fallback_tex))
             if im:
                 nt.nodes.clear()
