@@ -308,10 +308,11 @@ namespace Zombera.GodotSpike
             const float cb = 0.5299f, sb = -0.8480f;  // -58 deg
             float bx = wx * cb - wz * sb, bz = wx * sb + wz * cb;
             float ripple = (ValueNoise(ax, az, 95f) - 0.5f) * 0.22f + (ValueNoise(bx, bz, 55f) - 0.5f) * 0.16f;
-            // Cross-slope valley carving: 35-65 m grassy glades cut straight DOWN across both horizontal ridge
-            // strips (06 #10), so no long parallel tree band can climb the right ridge. fbm (m) jitters their edges.
-            float cwave = 0.5f + 0.5f * MathF.Sin(wx * 0.022f + wz * 0.008f + 1.8f * m);
-            float crossBand = cwave * cwave;  // squared: ~55-85 m clearings cut cleanly through BOTH ribbons, leaving interconnected patches (06 #11)
+            // Isotropic domain-warped lobe, not a directional sine plane-wave (the old cwave struck two
+            // parallel diagonal ribbons up the right ridge, 06 #10): clearings now carve irregular cross-slope
+            // patches of varied width that break both bands and bridge the central open gap (06 #9/#11).
+            float cwave = ValueNoise(wx + ripple * 170f, wz - (m - 0.5f) * 130f, 92f);
+            float crossBand = cwave * cwave;  // squared, still [0,1]: budget-neutral clearings, now warped so they never align into a stripe
             return Mathf.Clamp((m + ripple) * crossBand, 0f, 1f);
         }
 
