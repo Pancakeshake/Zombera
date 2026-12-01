@@ -39,6 +39,15 @@ namespace Zombera.GodotSpike
             return Mathf.Max(_ground.Sample(x, z) + 0.195f, surfaceY) + 0.014f;
         }
 
+        private bool IsSegNearCarparkMouth(float ax, float az, float bx, float bz, float driveCenterU)
+        {
+            var mid = _carparkOrigin + _carparkAxisU * driveCenterU + _carparkAxisV * _carparkKerbV;
+            float sx = bx - ax, sz = bz - az, l2 = sx * sx + sz * sz;
+            float t = l2 > 1e-4f ? Math.Clamp(((mid.X - ax) * sx + (mid.Y - az) * sz) / l2, 0f, 1f) : 0f;
+            float px = ax + sx * t - mid.X, pz = az + sz * t - mid.Y;
+            return px * px + pz * pz <= 144f;
+        }
+
         private bool IsInCarparkDrivewayMouth(float x, float z, float driveCenterU, float padU, float padV)
         {
             if (!_hasCarpark) return false;
@@ -49,8 +58,8 @@ namespace Zombera.GodotSpike
                 && v >= _carparkWalkInV - 1.5f && v <= _carparkDriveEndV + padV;
         }
 
-        // R34-A2 (03 #5): Continuous weathered-charcoal 6.4m dropped-kerb driveway apron (+2.2cm cleanly ABOVE footpath/verge),
-        // sloped 0.22m pale-concrete kerb return wings, and subtle dashed light-concrete pedestrian-route continuity strips!
+        // R35-A3 (03 #7): Flush kerb-terminated 7.0m dropped-kerb driveway apron (zero road-lane dark strip/cliff),
+        // unified flared pale-concrete kerb return wings across all footpath-to-kerb slices, and dashed pedestrian strips!
         private void EmitCarparkDroppedKerbApron(
             float driveU, List<Transform3D> curbXf, List<Color> curbCol, List<Transform3D> fogXf, List<Color> fogCol)
         {
@@ -59,11 +68,11 @@ namespace Zombera.GodotSpike
             var fwdFlat = new Vector3(_carparkAxisV.X, 0f, _carparkAxisV.Y).Normalized();
             var kerbMid = _carparkOrigin + _carparkAxisU * driveU + _carparkAxisV * _carparkKerbV;
             float kerbRoadY = SampleNearestRoadDeckY(kerbMid.X, kerbMid.Y);
-            float vStart = _carparkLenV - 0.70f, vEnd = _carparkDriveEndV + 0.60f;
+            float vStart = _carparkLenV - 0.70f, vEnd = _carparkKerbV + 0.28f;
             const int slices = 6;
-            const float apronW = 6.40f;
-            var apronCol = new Color(0.24f, 0.24f, 0.26f);
-            var wingCol = new Color(0.70f, 0.69f, 0.66f);
+            const float apronW = DrivewayWidthM;
+            var apronCol = new Color(0.22f, 0.22f, 0.24f);
+            var wingCol = new Color(0.68f, 0.66f, 0.63f);
 
             for (var i = 0; i < slices; i++)
             {
@@ -76,37 +85,37 @@ namespace Zombera.GodotSpike
                 fwd3D /= len3D;
                 var upVec = fwd3D.Cross(rightVec).Normalized();
                 float mx = (p0.X + p1.X) * 0.5f, mz = (p0.Y + p1.Y) * 0.5f, topY = (y0 + y1) * 0.5f, botY = _ground.Sample(mx, mz) - 0.16f;
-                curbXf.Add(RoadStrip(mx, (topY + botY) * 0.5f, mz, rightVec, upVec, fwd3D, apronW, topY - botY, len3D + 0.05f)); curbCol.Add(apronCol);
-                if (i < 1 || i > 4) continue;
+                float tFlare = Math.Clamp((((v0 + v1) * 0.5f) - _carparkWalkInV) / MathF.Max(0.2f, vEnd - _carparkWalkInV), 0f, 1f);
+                float sliceW = apronW + 0.56f * (tFlare * tFlare);
+                curbXf.Add(RoadStrip(mx, (topY + botY) * 0.5f, mz, rightVec, upVec, fwd3D, sliceW, topY - botY, len3D + 0.04f)); curbCol.Add(apronCol);
+                if (i < 1) continue;
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    float wx = mx + _carparkAxisU.X * (side * (apronW * 0.5f + 0.11f)), wz = mz + _carparkAxisU.Y * (side * (apronW * 0.5f + 0.11f)), wTop = topY + 0.028f;
-                    curbXf.Add(RoadStrip(wx, (wTop + botY) * 0.5f, wz, rightVec, upVec, fwd3D, 0.22f, wTop - botY, len3D + 0.05f)); curbCol.Add(wingCol);
+                    float wx = mx + _carparkAxisU.X * (side * (sliceW * 0.5f + 0.13f)), wz = mz + _carparkAxisU.Y * (side * (sliceW * 0.5f + 0.13f)), wTop = topY + 0.022f;
+                    curbXf.Add(RoadStrip(wx, (wTop + botY) * 0.5f, wz, rightVec, upVec, fwd3D, 0.26f, wTop - botY, len3D + 0.04f)); curbCol.Add(wingCol);
                 }
             }
 
-            // Two subtle dashed light-concrete pedestrian-route continuity strips along exact sidewalk edges + white road guide dash
+            // Two subtle dashed light-concrete pedestrian-route continuity strips along exact sidewalk edges (no road-lane dash!)
             var pedCol = new Color(0.68f, 0.67f, 0.64f);
             float[] borderVs = { _carparkWalkInV + 0.16f, _carparkWalkInV + 1.44f };
             for (var b = 0; b < borderVs.Length; b++)
             for (var d = 0; d < 6; d++)
             {
-                var dp = _carparkOrigin + _carparkAxisU * (driveU - 2.55f + d * 1.02f) + _carparkAxisV * borderVs[b];
+                var dp = _carparkOrigin + _carparkAxisU * (driveU - 2.80f + d * 1.12f) + _carparkAxisV * borderVs[b];
                 float dy = CarparkApronTopY(dp.X, dp.Y, borderVs[b], vStart, vEnd, kerbRoadY) + 0.010f;
-                fogXf.Add(RoadStrip(dp.X, dy, dp.Y, rightVec, Vector3.Up, fwdFlat, 0.66f, 0.014f, 0.14f)); fogCol.Add(pedCol);
+                fogXf.Add(RoadStrip(dp.X, dy, dp.Y, rightVec, Vector3.Up, fwdFlat, 0.70f, 0.014f, 0.14f)); fogCol.Add(pedCol);
             }
-            var gPt = _carparkOrigin + _carparkAxisU * driveU + _carparkAxisV * (_carparkKerbV + 0.55f);
-            float gY = CarparkApronTopY(gPt.X, gPt.Y, _carparkKerbV + 0.55f, vStart, vEnd, kerbRoadY) + 0.010f;
-            fogXf.Add(RoadStrip(gPt.X, gY, gPt.Y, rightVec, Vector3.Up, fwdFlat, 0.18f, 0.014f, 0.85f)); fogCol.Add(new Color(0.92f, 0.92f, 0.89f));
         }
 
         private float CarparkApronTopY(float x, float z, float v, float vStart, float vEnd, float kerbRoadY)
         {
-            float g = _ground.Sample(x, z), crown = Mathf.Max(g + 0.425f, kerbRoadY + 0.210f);
-            if (v < _carparkWalkInV) { float t = Math.Clamp((v - vStart) / MathF.Max(0.2f, _carparkWalkInV - vStart), 0f, 1f); return Mathf.Lerp(g + 0.14f, crown, t * t * (3f - 2f * t)); }
-            if (v <= _carparkKerbV) return crown;
-            float tr = Math.Clamp((v - _carparkKerbV) / MathF.Max(0.2f, vEnd - _carparkKerbV), 0f, 1f);
-            return Mathf.Lerp(crown, kerbRoadY + 0.015f, tr * tr * (3f - 2f * tr));
+            float g = _ground.Sample(x, z), crown = Mathf.Max(g + 0.405f, kerbRoadY + 0.190f);
+            if (v < _carparkWalkInV) { float t = Math.Clamp((v - vStart) / MathF.Max(0.2f, _carparkWalkInV - vStart), 0f, 1f); return Mathf.Lerp(g + 0.110f, crown, t * t * (3f - 2f * t)); }
+            float rampStart = _carparkKerbV - 0.45f;
+            if (v <= rampStart) return crown;
+            float tr = Math.Clamp((v - rampStart) / MathF.Max(0.2f, vEnd - rampStart), 0f, 1f);
+            return Mathf.Lerp(crown, kerbRoadY + 0.003f, tr * tr * (3f - 2f * tr));
         }
 
         private void EmitCurbsideBayMarkings(
@@ -299,80 +308,92 @@ namespace Zombera.GodotSpike
             curbXf.Add(RoadStrip(tx, top + 0.008f, tz, c.Right, c.Up, c.Fwd, 0.52f, 0.016f, 3.20f)); curbCol.Add(tactile);
         }
 
-        // R34-A2 (08 #13): Two-layer 0.30m beveled concrete perimeter curb (recessed 0.16m dark-shaded vertical riser 0.46 +
-        // projecting 0.14m bright beveled curb cap 0.88) over a crisp 0.24m dark asphalt AO contact-shadow skirt (0.03),
-        // framing a recessed medium-dark concrete interior deck (0.30) & 5-segment rounded nose!
+        // R35-A3 (08 #13): Sculpted 0.34m chamfered two-tier stone refuge island (0.28m stone plinth 0.42 stepping inward to
+        // 0.20m lighter granite bevel cap 0.76) wrapping a 0.30m pale warm-granite paved deck (0.56) with paver seams,
+        // smooth 6-segment tangent semicircular bullnose, grounded AO shadow base, tactile ramp, and square stone bollard collar!
         private void EmitPedestrianRefugeIsland(
             in BoulevardCrossing c,
             List<Transform3D> curbXf, List<Color> curbCol, List<Transform3D> grateXf, List<Color> grateCol)
         {
-            var riserCol = new Color(0.46f, 0.45f, 0.43f);
-            var capCol = new Color(0.88f, 0.87f, 0.82f);
-            var medDarkDeck = new Color(0.30f, 0.29f, 0.28f);
-            var rampConc = new Color(0.34f, 0.33f, 0.32f);
+            var plinthCol = new Color(0.42f, 0.41f, 0.39f);
+            var capCol = new Color(0.76f, 0.75f, 0.71f);
+            var graniteDeck = new Color(0.56f, 0.55f, 0.52f);
+            var seamCol = new Color(0.42f, 0.41f, 0.39f);
+            var rampStone = new Color(0.50f, 0.49f, 0.46f);
+            var cheekCol = new Color(0.72f, 0.71f, 0.67f);
+            var collarCol = new Color(0.74f, 0.73f, 0.70f);
+            var tactileCol = new Color(0.76f, 0.64f, 0.22f);
             var aoSkirt = new Color(0.03f, 0.03f, 0.04f);
             float cg = _ground.Sample(c.Cx, c.Cz);
             float baseY = Mathf.Max(cg + 0.20f, c.DeckY), bot = baseY - 0.06f;
-            float curbTop = baseY + 0.30f, deckTop = curbTop - 0.040f, deckH = deckTop - bot;
+            float deckTop = baseY + 0.30f, deckH = deckTop - bot;
 
             for (int end = -1; end <= 1; end += 2)
             {
                 float r1x = c.Cx + c.Fwd.X * (end * 1.80f), r1z = c.Cz + c.Fwd.Z * (end * 1.80f);
-                curbXf.Add(RoadStrip(r1x, baseY + 0.022f, r1z, c.Right, c.Up, c.Fwd, 1.44f, 0.044f, 0.34f)); curbCol.Add(rampConc);
-                float r2x = c.Cx + c.Fwd.X * (end * 2.14f), r2z = c.Cz + c.Fwd.Z * (end * 2.14f), r2Top = baseY + 0.135f;
-                curbXf.Add(RoadStrip(r2x, (r2Top + bot) * 0.5f, r2z, c.Right, c.Up, c.Fwd, 1.48f, r2Top - bot, 0.36f)); curbCol.Add(rampConc);
+                curbXf.Add(RoadStrip(r1x, baseY + 0.025f, r1z, c.Right, c.Up, c.Fwd, 1.44f, 0.05f, 0.36f)); curbCol.Add(rampStone);
+                float r2x = c.Cx + c.Fwd.X * (end * 2.14f), r2z = c.Cz + c.Fwd.Z * (end * 2.14f), r2Top = baseY + 0.16f;
+                curbXf.Add(RoadStrip(r2x, (r2Top + bot) * 0.5f, r2z, c.Right, c.Up, c.Fwd, 1.48f, r2Top - bot, 0.38f)); curbCol.Add(rampStone);
 
                 float mx = c.Cx + c.Fwd.X * (end * 2.98f), mz = c.Cz + c.Fwd.Z * (end * 2.98f);
-                curbXf.Add(RoadStrip(mx, (deckTop + bot) * 0.5f, mz, c.Right, c.Up, c.Fwd, 1.44f, deckH, 1.38f)); curbCol.Add(medDarkDeck);
+                curbXf.Add(RoadStrip(mx, (deckTop + bot) * 0.5f, mz, c.Right, c.Up, c.Fwd, 1.44f, deckH, 1.38f)); curbCol.Add(graniteDeck);
+                // Crisp brushed-stone paver joints + tactile pedestrian threshold strip on the pale-granite deck
+                curbXf.Add(RoadStrip(mx, deckTop + 0.004f, mz, c.Right, c.Up, c.Fwd, 0.055f, 0.012f, 1.32f)); curbCol.Add(seamCol);
+                float tx = c.Cx + c.Fwd.X * (end * 2.42f), tz = c.Cz + c.Fwd.Z * (end * 2.42f);
+                curbXf.Add(RoadStrip(tx, deckTop + 0.005f, tz, c.Right, c.Up, c.Fwd, 1.32f, 0.014f, 0.24f)); curbCol.Add(tactileCol);
+                float s1x = c.Cx + c.Fwd.X * (end * 2.74f), s1z = c.Cz + c.Fwd.Z * (end * 2.74f);
+                curbXf.Add(RoadStrip(s1x, deckTop + 0.004f, s1z, c.Right, c.Up, c.Fwd, 1.36f, 0.012f, 0.055f)); curbCol.Add(seamCol);
+                float s2x = c.Cx + c.Fwd.X * (end * 3.28f), s2z = c.Cz + c.Fwd.Z * (end * 3.28f);
+                curbXf.Add(RoadStrip(s2x, deckTop + 0.004f, s2z, c.Right, c.Up, c.Fwd, 1.36f, 0.012f, 0.055f)); curbCol.Add(seamCol);
+
                 for (int side = -1; side <= 1; side += 2)
                 {
                     float sx = mx + c.Right.X * (side * 0.80f), sz = mz + c.Right.Z * (side * 0.80f);
-                    AddBeveledCurb(sx, sz, baseY, bot, 0.24f, 1.48f, c.Right, c.Up, c.Fwd, riserCol, capCol, curbXf, curbCol);
-                    float ax = mx + c.Right.X * (side * 1.03f), az = mz + c.Right.Z * (side * 1.03f);
-                    curbXf.Add(RoadStrip(ax, baseY + 0.008f, az, c.Right, c.Up, c.Fwd, 0.24f, 0.016f, 1.66f)); curbCol.Add(aoSkirt);
+                    AddBeveledCurb(sx, sz, baseY, bot, 0.24f, 1.42f, c.Right, c.Up, c.Fwd, plinthCol, capCol, curbXf, curbCol);
+                    float ax = mx + c.Right.X * (side * 1.02f), az = mz + c.Right.Z * (side * 1.02f);
+                    curbXf.Add(RoadStrip(ax, baseY + 0.008f, az, c.Right, c.Up, c.Fwd, 0.26f, 0.016f, 1.66f)); curbCol.Add(aoSkirt);
+                    float cx2 = r2x + c.Right.X * (side * 0.80f), cz2 = r2z + c.Right.Z * (side * 0.80f), ckTop = baseY + 0.21f;
+                    curbXf.Add(RoadStrip(cx2, (ckTop + bot) * 0.5f, cz2, c.Right, c.Up, c.Fwd, 0.22f, ckTop - bot, 0.40f)); curbCol.Add(cheekCol);
                 }
 
-                EmitRoundedRefugeNose(in c, end, baseY, deckTop, bot, deckH, riserCol, capCol, medDarkDeck, aoSkirt, curbXf, curbCol);
-                float bx = c.Cx + c.Fwd.X * (end * 3.92f), bz = c.Cz + c.Fwd.Z * (end * 3.92f);
-                EmitPedestrianBollard(bx, deckTop + 0.004f, bz, c.Right, c.Up, c.Fwd, yellowRefuge: true, grateXf, grateCol);
+                EmitRoundedRefugeNose(in c, end, baseY, deckTop, bot, deckH, plinthCol, capCol, graniteDeck, aoSkirt, curbXf, curbCol);
+                float bx = c.Cx + c.Fwd.X * (end * 3.84f), bz = c.Cz + c.Fwd.Z * (end * 3.84f);
+                curbXf.Add(RoadStrip(bx, deckTop + 0.04f, bz, c.Right, c.Up, c.Fwd, 0.34f, 0.08f, 0.34f)); curbCol.Add(collarCol);
+                EmitPedestrianBollard(bx, deckTop + 0.08f, bz, c.Right, c.Up, c.Fwd, yellowRefuge: true, grateXf, grateCol);
             }
         }
 
         private static void AddBeveledCurb(
             float x, float z, float baseY, float bot, float w, float len, Vector3 r, Vector3 u, Vector3 f,
-            Color riserCol, Color capCol, List<Transform3D> xf, List<Color> col)
+            Color plinthCol, Color capCol, List<Transform3D> xf, List<Color> col)
         {
-            float midY = baseY + 0.16f, topY = baseY + 0.30f;
-            xf.Add(RoadStrip(x, (midY + bot) * 0.5f, z, r, u, f, w - 0.02f, midY - bot, len)); col.Add(riserCol);
-            xf.Add(RoadStrip(x, (topY + midY) * 0.5f, z, r, u, f, w + 0.015f, topY - midY, len + 0.01f)); col.Add(capCol);
+            float midY = baseY + 0.19f, topY = baseY + 0.34f;
+            xf.Add(RoadStrip(x, (midY + bot) * 0.5f, z, r, u, f, w + 0.04f, midY - bot, len)); col.Add(plinthCol);
+            xf.Add(RoadStrip(x, (topY + midY) * 0.5f, z, r, u, f, w - 0.04f, topY - midY, len + 0.01f)); col.Add(capCol);
         }
 
         private static void EmitRoundedRefugeNose(
             in BoulevardCrossing c, int end, float baseY, float deckTop, float bot, float deckH,
-            Color riserCol, Color capCol, Color medDarkDeck, Color aoSkirt,
+            Color plinthCol, Color capCol, Color graniteDeck, Color aoSkirt,
             List<Transform3D> curbXf, List<Color> curbCol)
         {
-            float[] noseAlong = { 3.74f, 3.94f, 4.13f, 4.30f, 4.46f };
-            float[] noseWidth = { 1.82f, 1.66f, 1.42f, 1.08f, 0.66f };
-            float[] noseLen = { 0.22f, 0.21f, 0.20f, 0.19f, 0.18f };
-            for (var s = 0; s < noseAlong.Length; s++)
+            var endR = c.Right * end; var endF = c.Fwd * end; // det(endR, c.Up, endF) = +1
+            float ncx = c.Cx + endF.X * 3.66f, ncz = c.Cz + endF.Z * 3.66f;
+            float[] chordOff = { 0.14f, 0.40f, 0.62f }, chordW = { 1.36f, 1.04f, 0.48f }, chordL = { 0.30f, 0.26f, 0.22f };
+            for (var s = 0; s < chordOff.Length; s++)
             {
-                float nx = c.Cx + c.Fwd.X * (end * noseAlong[s]), nz = c.Cz + c.Fwd.Z * (end * noseAlong[s]);
-                float outerW = noseWidth[s], innerW = outerW - 0.44f;
-                curbXf.Add(RoadStrip(nx, baseY + 0.008f, nz, c.Right, c.Up, c.Fwd, outerW + 0.48f, 0.016f, noseLen[s] + 0.24f));
-                curbCol.Add(aoSkirt);
-                if (innerW > 0.24f)
-                {
-                    curbXf.Add(RoadStrip(nx, (deckTop + bot) * 0.5f, nz, c.Right, c.Up, c.Fwd, innerW, deckH, noseLen[s]));
-                    curbCol.Add(medDarkDeck);
-                    float curbOff = (innerW + 0.22f) * 0.5f;
-                    AddBeveledCurb(nx - c.Right.X * curbOff, nz - c.Right.Z * curbOff, baseY, bot, 0.24f, noseLen[s] + 0.02f, c.Right, c.Up, c.Fwd, riserCol, capCol, curbXf, curbCol);
-                    AddBeveledCurb(nx + c.Right.X * curbOff, nz + c.Right.Z * curbOff, baseY, bot, 0.24f, noseLen[s] + 0.02f, c.Right, c.Up, c.Fwd, riserCol, capCol, curbXf, curbCol);
-                }
-                else
-                {
-                    AddBeveledCurb(nx, nz, baseY, bot, outerW, noseLen[s] + 0.02f, c.Right, c.Up, c.Fwd, riserCol, capCol, curbXf, curbCol);
-                }
+                float dx = ncx + endF.X * chordOff[s], dz = ncz + endF.Z * chordOff[s];
+                curbXf.Add(RoadStrip(dx, (deckTop + bot) * 0.5f, dz, endR, c.Up, endF, chordW[s], deckH, chordL[s])); curbCol.Add(graniteDeck);
+            }
+            const int arcSegs = 6;
+            for (var s = 0; s < arcSegs; s++)
+            {
+                float a = (s + 0.5f) * (MathF.PI / arcSegs), ca = MathF.Cos(a), sa = MathF.Sin(a);
+                var rad = endR * ca + endF * sa; var tan = -endR * sa + endF * ca;
+                float px = ncx + rad.X * 0.80f, pz = ncz + rad.Z * 0.80f;
+                AddBeveledCurb(px, pz, baseY, bot, 0.24f, 0.48f, rad, c.Up, tan, plinthCol, capCol, curbXf, curbCol);
+                float ax = ncx + rad.X * 1.00f, az = ncz + rad.Z * 1.00f;
+                curbXf.Add(RoadStrip(ax, baseY + 0.008f, az, rad, c.Up, tan, 0.28f, 0.016f, 0.56f)); curbCol.Add(aoSkirt);
             }
         }
 
