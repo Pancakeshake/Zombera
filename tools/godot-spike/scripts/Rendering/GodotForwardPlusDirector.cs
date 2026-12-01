@@ -16,7 +16,7 @@ namespace Zombera.GodotSpike
         private static readonly Color NightFog = new(0.06f, 0.08f, 0.13f);
         private static readonly Color StormFog = new(0.36f, 0.40f, 0.45f);
         private static readonly Color DayAmbient = new(0.30f, 0.36f, 0.46f);
-        private static readonly Color GoldenAmbient = new(0.64f, 0.70f, 0.84f);
+        private static readonly Color GoldenAmbient = new(0.72f, 0.78f, 0.90f);
         private static readonly Color NightAmbient = new(0.25f, 0.31f, 0.44f);
         private static readonly Color DaySkyGround = new(0.20f, 0.21f, 0.18f);
         private static readonly Color GoldenSkyGround = new(0.38f, 0.31f, 0.24f);
@@ -108,7 +108,7 @@ namespace Zombera.GodotSpike
             var h = ((simHours % 24f) + 24f) % 24f;
             var elev = Mathf.Sin((h - 6f) / 12f * Mathf.Pi);
             IsDay = elev > -0.05f;
-            var dim = weather == WeatherPreset.Storm ? 0.36f : weather == WeatherPreset.Overcast ? 0.62f : 1f;
+            var dim = weather == WeatherPreset.Storm ? 0.36f : weather == WeatherPreset.Overcast ? 0.80f : 1f;
             var sunset = 1f - Mathf.Clamp(Mathf.Abs(elev) * 2.5f, 0f, 1f);
             if (IsDay) AimSun(h, elev, sunset, dim);
             else AimMoon(dim);
@@ -118,12 +118,20 @@ namespace Zombera.GodotSpike
                 ? StormFog * 0.85f
                 : (IsDay ? DaySkyGround.Lerp(GoldenSkyGround, sunset) : new Color(0.08f, 0.09f, 0.12f));
             _env.AmbientLightColor = IsDay ? DayAmbient.Lerp(GoldenAmbient, sunset) : NightAmbient;
-            // Blend sky contribution with warm-cool indirect twilight fill so golden-hour shadowed foreground walls stay crisp.
-            _env.AmbientLightSkyContribution = IsDay ? Mathf.Lerp(0.84f, 0.22f, sunset) : 0f;
-            _env.AmbientLightEnergy = IsDay ? Mathf.Lerp(1.05f, 2.20f, sunset) : 1.32f;
+            // Golden hour drops the anti-solar sky override to 0 and lifts cool sky bounce so shaded vertical house
+            // walls separate from yards and the boundary wall while sunlit roofs stay golden (not blown out).
+            _env.AmbientLightSkyContribution = IsDay ? Mathf.Lerp(0.84f, 0.0f, sunset) : 0f;
+            _env.AmbientLightEnergy = IsDay ? Mathf.Lerp(1.05f, 2.45f, sunset) : 1.32f;
             // Golden sunlight bouncing off the sunlit street lifts shadowed foreground facades off the dark yards.
             _env.SdfgiBounceFeedback = 0.82f;
-            _env.SdfgiEnergy = IsDay ? 1.0f + 0.65f * sunset : 1.05f;
+            _env.SdfgiEnergy = IsDay ? Mathf.Lerp(1.0f, 1.35f, sunset) : 1.05f;
+            // Overcast melee: crisp close-range directional shadows with a touch less ambient fill so fighters stay grounded.
+            if (IsDay && weather == WeatherPreset.Overcast)
+            {
+                _sun.ShadowOpacity = 0.92f;
+                _sun.ShadowBlur = 1.15f;
+                _env.AmbientLightEnergy *= 0.88f;
+            }
             _rain.Emitting = _splash.Emitting = weather == WeatherPreset.Storm;
         }
 
@@ -133,6 +141,9 @@ namespace Zombera.GodotSpike
             var yaw = Mathf.Lerp(-120f, 120f, Mathf.Clamp((h - 6f) / 12f, 0f, 1f));
             _sun.RotationDegrees = new Vector3(pitch, yaw, 0f);
             _sun.LightColor = new Color(1f, 0.96f, 0.88f).Lerp(new Color(1f, 0.56f, 0.26f), sunset * 0.82f);
+            // Restore crisp day shadow defaults (AimMoon / overcast tuning mutate these and must not carry into clear day).
+            _sun.ShadowBlur = 1.5f;
+            _sun.ShadowOpacity = 1f;
             // Richer golden key so sun-facing ridge slopes model warm against cool slate shadows instead of flat fill.
             _sunEnergy = Mathf.Lerp(1.15f, 2.05f, Mathf.Clamp(elev, 0f, 1f)) * (1f + 0.3f * sunset) * dim;
             _sun.LightEnergy = _sunEnergy;

@@ -92,7 +92,7 @@ namespace Zombera.GodotSpike
             if (_rearPool == null && _lamps.Length > 0 && _lamps[0] != null) {
                 _rearPool = new OmniLight3D { OmniRange = 38f, OmniAttenuation = 1.45f, LightEnergy = 4.6f, LightColor = new Color(1.0f, 0.80f, 0.52f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
                 _lamps[0].GetParent().AddChild(_rearPool);
-                _frontPool = new OmniLight3D { OmniRange = 38f, OmniAttenuation = 1.45f, LightEnergy = 4.2f, LightColor = new Color(0.86f, 0.90f, 1.0f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+                _frontPool = new OmniLight3D { OmniRange = 38f, OmniAttenuation = 1.45f, LightEnergy = 4.2f, LightColor = new Color(0.98f, 0.88f, 0.70f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
                 _lamps[0].GetParent().AddChild(_frontPool);
             }
             if (_rearPool != null) {
