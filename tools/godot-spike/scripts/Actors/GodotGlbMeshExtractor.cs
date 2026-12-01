@@ -87,7 +87,7 @@ namespace Zombera.GodotSpike
                 }
             }
             if (hairCol.HasValue && GodotCharacterHairBuilder.TryComputeHeadRestTransform(bodyRoot, out var headXf))
-                parts.Add(new SurfacePart(GodotCharacterHairBuilder.BuildCrowdHairMesh(isFemale), 0, headXf, null, hairCol.Value, 0f));
+                parts.Add(new SurfacePart(GodotCharacterHairBuilder.BuildCrowdHairMesh(isFemale), 0, headXf, null, hairCol.Value, 0.011f));
             var cullMinY = (hasChest && hasFullLegs) ? 0.24f : (hasChest && hasAnyLegs ? 0.80f : -1f);
             for (var i = 0; i < rawBody.Count; i++)
                 parts.Insert(i, rawBody[i] with { BakedColor = skinCol, BootColor = bootsCol, CullCoreMinY = cullMinY });
@@ -368,7 +368,7 @@ namespace Zombera.GodotSpike
         }
 
         private static bool IsCoveredCoreVert(Vector3 v, float minY) =>
-            v.Y > minY && v.Y < 1.32f && MathF.Abs(v.X) < 0.19f;
+            v.Y > minY && v.Y < 1.22f && MathF.Abs(v.X) < 0.15f;
 
         private static void TransformGeometry(
             Vector3[] verts, Vector3[] normals, Transform3D xform, int armMode, float inflateM, ref Vector3 min, ref Vector3 max)
@@ -392,7 +392,37 @@ namespace Zombera.GodotSpike
         private static void PoseHumanoidVertex(ref Vector3 p, ref Vector3 n, int armMode)
         {
             if (armMode >= 2) armMode = 2 + ((armMode - 2) % 6);
-            // 1. Distinct torso hunch, side tilt, yaw twist, and stride across 6 zombie modes (2..7).
+            // 1. Fold A-pose arms FIRST in symmetric rest pose strictly below neck (Y<=1.44) so head/hair/collar never tear!
+            var absX = MathF.Abs(p.X);
+            if (absX >= 0.19f && p.Y >= 0.54f && p.Y <= 1.44f)
+            {
+                var side = p.X >= 0f ? 1f : -1f;
+                var w = Math.Clamp((absX - 0.19f) / 0.13f, 0f, 1f);
+                var pivot = new Vector3(side * 0.17f, 1.38f, 0f);
+                var foldZ = armMode switch
+                {
+                    1 => -side * 0.66f * w, 2 => -side * 0.68f * w,
+                    3 => side > 0f ? -0.68f * w : 0.56f * w, 4 => -side * 0.74f * w,
+                    5 => side > 0f ? -0.66f * w : 0.70f * w, 6 => -side * 0.68f * w,
+                    7 => side > 0f ? -0.78f * w : 0.64f * w, _ => -side * 0.66f * w
+                };
+                RotateAroundZ(ref p, ref n, pivot, foldZ);
+                if (armMode == 1) RotateAroundX(ref p, ref n, pivot, (side > 0f ? -0.22f : 0.18f) * w);
+                else
+                {
+                    var pitchX = armMode switch
+                    {
+                        2 => (side > 0f ? -0.18f : 0.16f) * w, 3 => (side > 0f ? 0.12f : -1.25f) * w,
+                        4 => (side > 0f ? -0.54f : -0.42f) * w, 5 => (side > 0f ? -0.10f : -0.80f) * w,
+                        6 => (side > 0f ? -0.62f : 0.46f) * w, 7 => (side > 0f ? -0.56f : 0.28f) * w,
+                        _ => -0.20f * w
+                    };
+                    RotateAroundX(ref p, ref n, pivot, pitchX);
+                    if (armMode == 7 && side > 0f) RotateAroundY(ref p, ref n, pivot, -0.38f * w);
+                    else if (armMode == 4) RotateAroundY(ref p, ref n, pivot, -side * 0.22f * w);
+                }
+            }
+            // 2. Apply lower-body stride & unified upper-body hunch/twist/tilt AFTER arm folding so head, hair & shoulders move as one!
             if (armMode >= 2)
             {
                 if (p.Y < 0.88f)
@@ -407,52 +437,16 @@ namespace Zombera.GodotSpike
                 else if (p.Y > 0.90f)
                 {
                     var tw = Math.Clamp((p.Y - 0.90f) / 0.76f, 0f, 1f);
-                    var hunch = armMode switch { 2 => 0.22f, 3 => 0.26f, 4 => 0.42f, 5 => 0.24f, 6 => 0.44f, 7 => 0.28f, _ => 0.24f };
+                    var hunch = armMode switch { 2 => 0.20f, 3 => 0.24f, 4 => 0.36f, 5 => 0.22f, 6 => 0.38f, 7 => 0.24f, _ => 0.22f };
                     RotateAroundX(ref p, ref n, new Vector3(0f, 0.90f, 0f), hunch * tw);
-                    if (armMode == 3) RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), 0.26f * tw);
-                    else if (armMode == 4) { p.Y -= 0.11f * tw; RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), -0.10f * tw); }
-                    else if (armMode == 5) RotateAroundZ(ref p, ref n, new Vector3(0f, 0.90f, 0f), 0.18f * tw);
-                    else if (armMode == 7) RotateAroundZ(ref p, ref n, new Vector3(0f, 0.90f, 0f), -0.16f * tw);
+                    if (armMode == 3) RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), 0.22f * tw);
+                    else if (armMode == 4) { p.Y -= 0.09f * tw; RotateAroundY(ref p, ref n, new Vector3(0f, p.Y, 0f), -0.09f * tw); }
+                    else if (armMode == 5) RotateAroundZ(ref p, ref n, new Vector3(0f, 0.90f, 0f), 0.12f * tw);
+                    else if (armMode == 7) RotateAroundZ(ref p, ref n, new Vector3(0f, 0.90f, 0f), -0.11f * tw);
                 }
             }
             else if (armMode == 1 && p.Y < 0.86f)
                 p.Z += (p.X >= 0f ? 0.10f : -0.08f) * Math.Clamp((0.86f - p.Y) / 0.70f, 0f, 1f);
-
-            // 2. FIRST fold wide 45-deg A-pose arms naturally DOWN & INWARD around Z so zero T/Y-pose wings remain!
-            var absX = MathF.Abs(p.X);
-            if (absX < 0.18f || p.Y < 0.54f || p.Y > 1.62f) return;
-            var side = p.X >= 0f ? 1f : -1f;
-            var w = Math.Clamp((absX - 0.18f) / 0.13f, 0f, 1f);
-            var pivot = new Vector3(side * 0.16f, armMode == 4 ? 1.27f : 1.38f, armMode >= 2 ? 0.08f : 0f);
-
-            var foldZ = armMode switch
-            {
-                1 => -side * 0.66f * w,
-                2 => -side * 0.68f * w,                                 // Slouched Walker: both arms straight down
-                3 => side > 0f ? -0.68f * w : 0.56f * w,                // Single-Arm Reacher: left down, right folded inward
-                4 => -side * 0.74f * w,                                 // Crouched Stalker: narrow tucked chest
-                5 => side > 0f ? -0.66f * w : 0.70f * w,                // Limping Drag-Leg: left dangling, right close
-                6 => -side * 0.68f * w,                                 // Head-Down Charger: elbows tight against ribs
-                7 => side > 0f ? -0.80f * w : 0.66f * w,                // Wounded Clutch: left wrapped across chest
-                _ => -side * 0.66f * w
-            };
-            RotateAroundZ(ref p, ref n, pivot, foldZ);
-            if (armMode == 1) { RotateAroundX(ref p, ref n, pivot, (side > 0f ? -0.22f : 0.18f) * w); return; }
-
-            // 3. Author 6 unmistakable sagittal forward/back arm silhouettes (zero wide outstretched wings!).
-            var pitchX = armMode switch
-            {
-                2 => (side > 0f ? -0.18f : 0.16f) * w,                  // Slouched Walker: relaxed hanging arms
-                3 => (side > 0f ? 0.12f : -1.28f) * w,                  // Single-Arm Reacher: ONLY right arm straight forward
-                4 => (side > 0f ? -0.56f : -0.44f) * w,                 // Crouched Stalker: tight tucked front
-                5 => (side > 0f ? -0.10f : -0.82f) * w,                 // Limping Drag-Leg: left low dangle, right chest-bent
-                6 => (side > 0f ? -0.64f : 0.48f) * w,                  // Head-Down Charger: tight runner pump
-                7 => (side > 0f ? -0.58f : 0.28f) * w,                  // Wounded Clutch: left clutched, right trailing
-                _ => -0.20f * w
-            };
-            RotateAroundX(ref p, ref n, pivot, pitchX);
-            if (armMode == 7 && side > 0f) RotateAroundY(ref p, ref n, pivot, -0.42f * w);
-            else if (armMode == 4) RotateAroundY(ref p, ref n, pivot, -side * 0.24f * w);
         }
 
         private static void RotateAroundZ(ref Vector3 p, ref Vector3 n, Vector3 pivot, float angle)

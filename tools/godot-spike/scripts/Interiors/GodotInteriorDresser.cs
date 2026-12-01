@@ -46,6 +46,8 @@ namespace Zombera.GodotSpike
         private bool _occupantIsRealGlb, _forceCutaway;
         private int _forcedMaxFloor, _hiddenBaselineIdx = -1;
         private float _activeFloorDeckRelY = FloorTopY;
+        private float _kitMinX, _kitMaxX, _kitMinZ, _kitMaxZ;
+        private bool _hasKitBounds;
         private Transform3D _savedWallXform, _savedRoofXform;
 
         public int ResolvedPropCount { get; private set; }
@@ -160,7 +162,7 @@ namespace Zombera.GodotSpike
             var d = Math.Clamp(b.Depth, 9f, 20f);
             var groundY = SampleFootprintMaxTerrain(b.X, b.Z, w * 0.5f, d * 0.5f);
             var groundOrigin = new Vector3(b.X, groundY, b.Z);
-            _activeFloorDeckRelY = ResolveActiveFloorDeckRelY(groundOrigin);
+            _activeFloorDeckRelY = ResolveActiveFloorDeckRelY(groundOrigin, b.YawRad);
             var floorOrigin = groundOrigin + new Vector3(0f, MathF.Max(FloorTopY, _activeFloorDeckRelY - 0.12f), 0f);
             var rects = BuildRoomRectsForBuilding(b, bp.BuildingId, out var centerXZ, out var storeyH);
             _loader.ResolveBuilding(bp, buildingIdx, floorOrigin, b.YawRad, storeyH, rects, centerXZ, _activeProps, _activeSockets);
@@ -170,19 +172,19 @@ namespace Zombera.GodotSpike
             SyncCutawayLighting(groundOrigin, b.YawRad, w, d);
         }
 
-        private float ResolveActiveFloorDeckRelY(Vector3 groundOrigin)
+        private float ResolveActiveFloorDeckRelY(Vector3 groundOrigin, float yawRad)
         {
+            _hasKitBounds = false;
             if (_world == null || _world.LoadedKitCount <= 0) return FloorTopY;
             var cut = FindCutawayMeshNode(_interiorsRoot?.GetParent());
             if (cut == null || cut.Mesh == null) return FloorTopY + 0.135f;
 
             var cutBaseY = cut.GlobalPosition.Y;
-            var minY = cutBaseY - 0.10f;
-            var maxY = cutBaseY + 0.65f;
-            var bestFloorY = cutBaseY + 0.10f;
-            var foundFloor = false;
-            var xf = cut.GlobalTransform;
-            var isId = xf == Transform3D.Identity;
+            var minY = cutBaseY - 0.10f; var maxY = cutBaseY + 0.65f;
+            var bestFloorY = cutBaseY + 0.10f; var foundFloor = false;
+            var xf = cut.GlobalTransform; var isId = xf == Transform3D.Identity;
+            var invRot = Basis.FromEuler(new Vector3(0f, yawRad, 0f));
+            float kMinX = float.MaxValue, kMaxX = float.MinValue, kMinZ = float.MaxValue, kMaxZ = float.MinValue;
 
             for (var s = 0; s < cut.Mesh.GetSurfaceCount(); s++)
             {
@@ -204,9 +206,20 @@ namespace Zombera.GodotSpike
                     var area2 = MathF.Abs((b.X - a.X) * (c.Z - a.Z) - (c.X - a.X) * (b.Z - a.Z));
                     if (area2 < 0.50f) continue;
                     if (!foundFloor || a.Y > bestFloorY) { bestFloorY = a.Y; foundFloor = true; }
+                    ExpandLocalXZ(invRot * (a - groundOrigin), ref kMinX, ref kMaxX, ref kMinZ, ref kMaxZ);
+                    ExpandLocalXZ(invRot * (b - groundOrigin), ref kMinX, ref kMaxX, ref kMinZ, ref kMaxZ);
+                    ExpandLocalXZ(invRot * (c - groundOrigin), ref kMinX, ref kMaxX, ref kMinZ, ref kMaxZ);
                 }
             }
+            if (foundFloor && kMaxX - kMinX >= 4f && kMaxZ - kMinZ >= 4f)
+            { _kitMinX = kMinX; _kitMaxX = kMaxX; _kitMinZ = kMinZ; _kitMaxZ = kMaxZ; _hasKitBounds = true; }
             return bestFloorY - groundOrigin.Y;
+        }
+
+        private static void ExpandLocalXZ(Vector3 p, ref float minX, ref float maxX, ref float minZ, ref float maxZ)
+        {
+            if (p.X < minX) minX = p.X; if (p.X > maxX) maxX = p.X;
+            if (p.Z < minZ) minZ = p.Z; if (p.Z > maxZ) maxZ = p.Z;
         }
 
         private static MeshInstance3D FindCutawayMeshNode(Node node)

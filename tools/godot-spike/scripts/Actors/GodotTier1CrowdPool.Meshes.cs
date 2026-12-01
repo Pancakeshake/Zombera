@@ -22,21 +22,21 @@ namespace Zombera.GodotSpike
 
         private static readonly ZombieVariantSpec[] ZombieVariants =
         {
-            new("zomb_v3_m0", false, 2, new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants" },
+            new("zomb_v5_m0", false, 2, new[] { "G_Chest_Plaid_Jacket", "G_Legs_Police_Pants" },
                 new(0.46f, 0.51f, 0.42f), new(0.36f, 0.19f, 0.18f), new(0.16f, 0.18f, 0.22f), new Color(0.18f, 0.14f, 0.11f)),
-            new("zomb_v3_m1", false, 3, new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants" },
+            new("zomb_v5_m1", false, 3, new[] { "G_Chest_Denim_Jacket", "G_Legs_Suit_Pants" },
                 new(0.44f, 0.48f, 0.44f), new(0.22f, 0.29f, 0.37f), new(0.28f, 0.26f, 0.21f), new Color(0.14f, 0.14f, 0.14f)),
-            new("zomb_v3_m2", false, 4, new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants" },
+            new("zomb_v5_m2", false, 4, new[] { "G_Chest_Long_shirt", "G_Legs_Camo_Pants" },
                 new(0.49f, 0.46f, 0.40f), new(0.26f, 0.31f, 0.22f), new(0.17f, 0.17f, 0.16f), null),
-            new("zomb_v3_m3", false, 5, new[] { "G_Chest_White_Shirt", "G_Legs_Gym_Shorts" },
+            new("zomb_v5_m3", false, 5, new[] { "G_Chest_White_Shirt", "G_Legs_Gym_Shorts" },
                 new(0.43f, 0.47f, 0.40f), new(0.46f, 0.44f, 0.39f), new(0.16f, 0.19f, 0.25f), new Color(0.34f, 0.26f, 0.18f)),
-            new("zomb_v3_f0", true,  6, new[] { "G_Chest_Button_Up_Shirt", "G_Legs_Denim_Shorts" },
+            new("zomb_v5_f0", true,  6, new[] { "G_Chest_Button_Up_Shirt", "G_Legs_Denim_Shorts" },
                 new(0.47f, 0.50f, 0.43f), new(0.21f, 0.32f, 0.31f), new(0.20f, 0.25f, 0.32f), new Color(0.28f, 0.14f, 0.11f)),
-            new("zomb_v3_f1", true,  7, new[] { "G_Chest_Brown_Leather_Jacket", "G_Legs_Leather_Pants" },
+            new("zomb_v5_f1", true,  7, new[] { "G_Chest_Brown_Leather_Jacket", "G_Legs_Leather_Pants" },
                 new(0.45f, 0.46f, 0.41f), new(0.32f, 0.22f, 0.16f), new(0.15f, 0.15f, 0.16f), new Color(0.22f, 0.15f, 0.11f)),
-            new("zomb_v3_f2", true,  2, new[] { "G_Chest_Plaid_Jacket", "G_Legs_Suit_Pants" },
+            new("zomb_v5_f2", true,  2, new[] { "G_Chest_Plaid_Jacket", "G_Legs_Suit_Pants" },
                 new(0.48f, 0.47f, 0.42f), new(0.40f, 0.33f, 0.19f), new(0.16f, 0.18f, 0.23f), new Color(0.46f, 0.39f, 0.26f)),
-            new("zomb_v3_f3", true,  3, new[] { "G_Chest_Singlet_Shirt", "G_Legs_Camo_Pants" },
+            new("zomb_v5_f3", true,  3, new[] { "G_Chest_Singlet_Shirt", "G_Legs_Camo_Pants" },
                 new(0.43f, 0.49f, 0.42f), new(0.34f, 0.22f, 0.25f), new(0.20f, 0.22f, 0.18f), new Color(0.12f, 0.11f, 0.11f))
         };
 

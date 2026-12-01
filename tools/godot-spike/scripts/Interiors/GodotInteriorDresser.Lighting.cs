@@ -190,72 +190,54 @@ namespace Zombera.GodotSpike
             var localRoad = bRot.Inverse() * new Vector3(bestPt.X - groundOrigin.X, 0f, bestPt.Y - groundOrigin.Z);
             var useZFace = MathF.Abs(localRoad.Z) / MathF.Max(1f, d) >= MathF.Abs(localRoad.X) / MathF.Max(1f, w);
             var sign = useZFace ? (localRoad.Z >= 0f ? 1f : -1f) : (localRoad.X >= 0f ? 1f : -1f);
-            var wallHalf = (useZFace ? d : w) * 0.5f;
-            var faceLen = useZFace ? w : d;
-            var faceSpan = faceLen + 4.4f;
-            var distToAsphalt = MathF.Max(2.4f, (useZFace ? MathF.Abs(localRoad.Z) : MathF.Abs(localRoad.X)) - wallHalf - bestHalfW + 1.55f);
-            var apronDepth = Math.Clamp(distToAsphalt, 2.4f, 11.2f);
-            var apronOffset = wallHalf + apronDepth * 0.5f - 0.02f;
+            var faceMin = _hasKitBounds ? (useZFace ? _kitMinX : _kitMinZ) : -(useZFace ? w : d) * 0.5f;
+            var faceMax = _hasKitBounds ? (useZFace ? _kitMaxX : _kitMaxZ) : (useZFace ? w : d) * 0.5f;
+            var wallEdge = _hasKitBounds
+                ? (useZFace ? (sign >= 0f ? _kitMaxZ : _kitMinZ) : (sign >= 0f ? _kitMaxX : _kitMinX))
+                : sign * ((useZFace ? d : w) * 0.5f);
+            var faceCenter = (faceMin + faceMax) * 0.5f;
+            var faceSpan = MathF.Max(3.6f, (faceMax - faceMin) - 0.12f);
+            var roadDistFromWall = (useZFace ? MathF.Abs(localRoad.Z) : MathF.Abs(localRoad.X)) - MathF.Abs(wallEdge);
+            var apronDepth = Math.Clamp(roadDistFromWall - bestHalfW + 0.90f, 1.9f, 7.6f);
+            var apronNormal = wallEdge + sign * (apronDepth * 0.5f - 0.04f);
 
-            PlaceWalkwaySlab(_entryApron, groundOrigin, bRot, useZFace, 0f, sign * apronOffset, faceSpan, apronDepth, 0.42f, 0.055f);
-            PlaceWalkwaySlab(_entryLanding, groundOrigin, bRot, useZFace, 0f, sign * (wallHalf + 0.84f), 3.8f, 1.56f, 0.44f, 0.072f);
-            PlaceWalkwaySlab(_entryCurb, groundOrigin, bRot, useZFace, 0f, sign * (wallHalf + apronDepth - 0.16f), faceSpan + 0.2f, 0.30f, 0.46f, 0.070f);
-            // Place side-approach concrete path ONLY along an open side alley (never clipping an adjacent building).
-            var sideWallHalf = (useZFace ? w : d) * 0.5f;
-            var openSide = PickOpenSideAlleySign(groundOrigin, bRot, useZFace, sideWallHalf, sign * (wallHalf + 1.2f));
-            if (openSide != 0f)
-            {
-                var sideDepth = 2.6f;
-                var sideSpan = apronDepth + 3.8f;
-                var sideAlong = sign * (wallHalf + apronDepth * 0.5f - 1.9f);
-                PlaceWalkwaySlab(_entrySideWalk, groundOrigin, bRot, !useZFace, sideAlong, openSide * (sideWallHalf + sideDepth * 0.5f - 0.02f), sideSpan, sideDepth, 0.42f, 0.058f);
-            }
-            else if (_entrySideWalk != null) _entrySideWalk.Visible = false;
+            PlaceSlopedWalkwaySlab(_entryApron, groundOrigin, bRot, useZFace, sign, faceCenter, apronNormal, faceSpan, apronDepth, 0.56f, 0.085f);
+            PlaceSlopedWalkwaySlab(_entryLanding, groundOrigin, bRot, useZFace, sign, faceCenter, wallEdge + sign * 0.72f, MathF.Min(3.6f, faceSpan * 0.45f), 1.44f, 0.58f, 0.105f);
+            PlaceSlopedWalkwaySlab(_entryCurb, groundOrigin, bRot, useZFace, sign, faceCenter, wallEdge + sign * (apronDepth - 0.16f), faceSpan + 0.04f, 0.28f, 0.60f, 0.095f);
+            if (_entrySideWalk != null) _entrySideWalk.Visible = false;
         }
 
-        private float PickOpenSideAlleySign(Vector3 groundOrigin, Basis bRot, bool useZFace, float sideWallHalf, float roadSideOff)
-        {
-            var clearNeg = IsSideClearOfBuildings(groundOrigin, bRot, useZFace, -(sideWallHalf + 2.2f), roadSideOff);
-            var clearPos = IsSideClearOfBuildings(groundOrigin, bRot, useZFace, sideWallHalf + 2.2f, roadSideOff);
-            if (clearNeg && !clearPos) return -1f;
-            if (clearPos && !clearNeg) return 1f;
-            return clearNeg ? -1f : 0f;
-        }
-
-        private bool IsSideClearOfBuildings(Vector3 groundOrigin, Basis bRot, bool useZFace, float sideOff, float roadOff)
-        {
-            if (_scene?.Buildings == null) return false;
-            var probe = groundOrigin + bRot * (useZFace ? new Vector3(sideOff, 0f, roadOff) : new Vector3(roadOff, 0f, sideOff));
-            for (var i = 0; i < _scene.Buildings.Count; i++)
-            {
-                if (i == ActiveCutawayBuildingIndex) continue;
-                var b = _scene.Buildings[i];
-                var r = MathF.Max(b.Width, b.Depth) * 0.5f + 1.8f;
-                var dx = b.X - probe.X; var dz = b.Z - probe.Z;
-                if (dx * dx + dz * dz < r * r) return false;
-            }
-            return true;
-        }
-
-        private void PlaceWalkwaySlab(
-            MeshInstance3D slab, Vector3 groundOrigin, Basis bRot, bool useZFace,
+        private void PlaceSlopedWalkwaySlab(
+            MeshInstance3D slab, Vector3 groundOrigin, Basis bRot, bool useZFace, float sign,
             float alongOff, float normalOff, float span, float depth, float height, float liftY)
         {
             if (slab == null) return;
             var localOff = useZFace ? new Vector3(alongOff, 0f, normalOff) : new Vector3(normalOff, 0f, alongOff);
             var wPos = groundOrigin + bRot * localOff;
-            var halfS = span * 0.42f; var halfD = depth * 0.42f;
-            var pA = groundOrigin + bRot * (localOff + (useZFace ? new Vector3(-halfS, 0f, -halfD) : new Vector3(-halfD, 0f, -halfS)));
-            var pB = groundOrigin + bRot * (localOff + (useZFace ? new Vector3(halfS, 0f, halfD) : new Vector3(halfD, 0f, halfS)));
-            var pC = groundOrigin + bRot * (localOff + (useZFace ? new Vector3(-halfS, 0f, halfD) : new Vector3(halfD, 0f, -halfS)));
-            var pD = groundOrigin + bRot * (localOff + (useZFace ? new Vector3(halfS, 0f, -halfD) : new Vector3(-halfD, 0f, halfS)));
-            var maxTy = MathF.Max(SampleTerrain(wPos.X, wPos.Z),
-                MathF.Max(MathF.Max(SampleTerrain(pA.X, pA.Z), SampleTerrain(pB.X, pB.Z)),
-                          MathF.Max(SampleTerrain(pC.X, pC.Z), SampleTerrain(pD.X, pD.Z))));
-            var topY = maxTy + liftY;
+            var hs = span * 0.46f; var hd = depth * 0.46f;
+            var pWL = SampleLocalY(groundOrigin, bRot, useZFace, alongOff - hs, normalOff - sign * hd);
+            var pWR = SampleLocalY(groundOrigin, bRot, useZFace, alongOff + hs, normalOff - sign * hd);
+            var pRL = SampleLocalY(groundOrigin, bRot, useZFace, alongOff - hs, normalOff + sign * hd);
+            var pRR = SampleLocalY(groundOrigin, bRot, useZFace, alongOff + hs, normalOff + sign * hd);
+            var yWall = MathF.Max(MathF.Max(pWL, pWR), groundOrigin.Y + 0.02f);
+            var yRoad = MathF.Max(pRL, pRR);
+            var yLeft = (pWL + pRL) * 0.5f; var yRight = (pWR + pRR) * 0.5f;
+            var depthSlope = Math.Clamp(MathF.Atan2(yRoad - yWall, MathF.Max(1.0f, depth)), -0.10f, 0.10f);
+            var spanSlope = Math.Clamp(MathF.Atan2(yRight - yLeft, MathF.Max(1.5f, span)), -0.08f, 0.08f);
+
+            var slopeRot = useZFace
+                ? Basis.FromEuler(new Vector3(-sign * depthSlope, 0f, spanSlope))
+                : Basis.FromEuler(new Vector3(-spanSlope, 0f, sign * depthSlope));
+            var topY = MathF.Max(SampleTerrain(wPos.X, wPos.Z), MathF.Max(yWall, yRoad)) + liftY;
             var scale = useZFace ? new Vector3(span, height, depth) : new Vector3(depth, height, span);
-            slab.GlobalTransform = new Transform3D(bRot * Basis.FromScale(scale), new Vector3(wPos.X, topY - height * 0.5f, wPos.Z));
+            slab.GlobalTransform = new Transform3D(bRot * slopeRot * Basis.FromScale(scale), new Vector3(wPos.X, topY - height * 0.5f, wPos.Z));
             slab.Visible = true;
+        }
+
+        private float SampleLocalY(Vector3 groundOrigin, Basis bRot, bool useZFace, float along, float normal)
+        {
+            var wp = groundOrigin + bRot * (useZFace ? new Vector3(along, 0f, normal) : new Vector3(normal, 0f, along));
+            return SampleTerrain(wp.X, wp.Z);
         }
 
         private void HideWalkwaySlabs()
