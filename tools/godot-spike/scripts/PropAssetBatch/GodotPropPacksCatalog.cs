@@ -24,11 +24,11 @@ namespace Zombera.GodotSpike
 
     public readonly record struct PropPacksStats(int TotalGlbs, int Packs, int DiscoveredSources, int CachedResCount);
 
-    public readonly record struct PropPacksSelfTestResult(bool Ok, int TotalGlbs, int Packs, int DiscoveredSources, bool GlbParseOk)
+    public readonly record struct PropPacksSelfTestResult(bool Ok, int TotalGlbs, int Packs, int DiscoveredSources, bool GlbParseOk, int CachedResCount)
     {
         public string FormatSmokeLine() =>
             $"[PropAssetBatch] SelfTest={(Ok ? "PASS" : "FAIL")} Packs={Packs} ExportedGlbs={TotalGlbs} " +
-            $"DiscoveredSources={DiscoveredSources} GlbParseOk={GlbParseOk}";
+            $"DiscoveredSources={DiscoveredSources} GlbParseOk={GlbParseOk} CachedRes={CachedResCount} LivePackGlbs={TotalGlbs}";
     }
 
     public sealed class GodotPropPacksCatalog
@@ -123,7 +123,7 @@ namespace Zombera.GodotSpike
                 sampled++;
             }
             if (_ordered.Count == 0) parseOk = false;
-            return new PropPacksSelfTestResult(hasEnough && parseOk, _ordered.Count, _packSet.Count, _discovered, parseOk);
+            return new PropPacksSelfTestResult(hasEnough && parseOk, _ordered.Count, _packSet.Count, _discovered, parseOk, _cachedResCount);
         }
 
         public void Dispose() => _meshCache.Clear();

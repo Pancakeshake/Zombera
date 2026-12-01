@@ -5,6 +5,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using Godot;
 
 namespace Zombera.GodotSpike
@@ -18,6 +20,8 @@ namespace Zombera.GodotSpike
         private static readonly HashSet<string> Failed = new(StringComparer.OrdinalIgnoreCase);
 
         public static int CachedMeshCount => Cache.Count;
+        public static int CachedResCount { get; private set; }
+        public static int LivePackGlbs { get; private set; }
 
         public static GroundedPackMesh? TryLoadFirstExisting(string packSubdir, string[] relGlbPaths, ZomberaAssetPaths paths = null)
         {
@@ -38,11 +42,27 @@ namespace Zombera.GodotSpike
             if (Cache.TryGetValue(fullPath, out var cached)) return cached;
             if (Failed.Contains(fullPath)) return null;
 
+            var resPath = ComputeResPath(paths, fullPath);
+            if (!string.IsNullOrEmpty(resPath) && File.Exists(resPath))
+            {
+                try
+                {
+                    var diskMesh = ResourceLoader.Load<ArrayMesh>(resPath, "", ResourceLoader.CacheMode.Ignore);
+                    if (diskMesh != null && diskMesh.GetSurfaceCount() > 0)
+                    {
+                        var diskEntry = new GroundedPackMesh(diskMesh, diskMesh.GetAabb(), fullPath);
+                        Cache[fullPath] = diskEntry; CachedResCount++; return diskEntry;
+                    }
+                }
+                catch { /* fall back to fresh GLB parse */ }
+            }
+
             var mesh = ParseAndGroundGlb(fullPath, out var bounds);
             if (mesh == null || mesh.GetSurfaceCount() == 0) { Failed.Add(fullPath); return null; }
 
             var entry = new GroundedPackMesh(mesh, bounds, fullPath);
-            Cache[fullPath] = entry;
+            SaveCachedRes(mesh, resPath);
+            Cache[fullPath] = entry; LivePackGlbs++;
             return entry;
         }
 
@@ -67,7 +87,36 @@ namespace Zombera.GodotSpike
             return new Vector3(s, s, s);
         }
 
-        public static void ClearCache() { Cache.Clear(); Failed.Clear(); }
+        public static void ClearCache() { Cache.Clear(); Failed.Clear(); CachedResCount = 0; LivePackGlbs = 0; }
+
+        // Cache key is deterministic from source file size + mtime; grounding has no target-height dimension.
+        private static string ComputeResPath(ZomberaAssetPaths paths, string fullPath)
+        {
+            if (!File.Exists(fullPath)) return "";
+            var fi = new FileInfo(fullPath);
+            var sig = $"packnorm1|{fullPath}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}";
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sig))).ToLowerInvariant().Substring(0, 12);
+            var cacheBase = !string.IsNullOrEmpty(paths?.WorldSimCacheDir)
+                ? paths.WorldSimCacheDir
+                : (Directory.Exists(@"A:\ZomberaTemp") ? @"A:\ZomberaTemp\worldsim-cache" : Path.GetTempPath());
+            var safe = Path.GetFileNameWithoutExtension(fullPath);
+            return Path.Combine(cacheBase, "pack-assets-norm-res", $"{safe}_{hash}.res");
+        }
+
+        private static void SaveCachedRes(ArrayMesh mesh, string cachePath)
+        {
+            if (mesh == null || string.IsNullOrEmpty(cachePath)) return;
+            try
+            {
+                var dir = Path.GetDirectoryName(cachePath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                var tmp = $"{cachePath}.{System.Environment.ProcessId}.tmp.res";
+                if (ResourceSaver.Save(mesh, tmp) == Error.Ok && File.Exists(tmp))
+                    File.Move(tmp, cachePath, overwrite: true);
+                else if (File.Exists(tmp)) File.Delete(tmp);
+            }
+            catch { /* non-fatal cache save */ }
+        }
 
         private static string ResolveGlbPath(string packSubdir, string relGlbPath, ZomberaAssetPaths paths)
         {
