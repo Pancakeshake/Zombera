@@ -1,0 +1,286 @@
+// GodotGoreAndRagdollSystem.cs — Milestone G32: 5-zone dismemberment (Head, LeftArm, RightArm,
+// LeftLeg, RightLeg), dynamic blood/wetness/infection shader controller (modular_character_gore.gdshader),
+// pooled severed limb ballistics, persistent arterial blood decals (128 ring-buffer cap), and
+// 16-cap articulated terrain-settling ragdolls that freeze after 2.2s to hold 140+ FPS.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Godot;
+using ZomberaOrchHub.WorldSim;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotGoreAndRagdollSystem
+    {
+        public const int GoreZoneCount = 5;
+        public const int MaxSeveredLimbs = 48;
+        public const int MaxStumpMarkers = 64;
+        public const int MaxBloodDecals = 128;
+        public const int MaxSprayDroplets = 96;
+        public const int MaxActiveRagdolls = 16;
+        private const string GoreShaderResPath = "res://shaders/modular_character_gore.gdshader";
+
+        private readonly Dictionary<int, ActorGoreState> _actorStates = new(128);
+        private readonly SeveredLimbPiece[] _limbs = new SeveredLimbPiece[MaxSeveredLimbs];
+        private readonly ArticulatedRagdoll[] _ragdolls = new ArticulatedRagdoll[MaxActiveRagdolls];
+        private readonly Func<float, float, float> _groundSampler;
+
+        private ZomberaMain _host;
+        private LoadedWorldSimScene _scene;
+        private Node3D _root;
+        private Shader _goreShader;
+        private ShaderMaterial _sharedMaterial;
+        private float _currentWetness;
+        private int _limbCursor;
+        private int _ragdollCursor;
+        private int _totalLimbsSpawned;
+
+        public Shader GoreShader => _goreShader;
+        public ShaderMaterial SharedGoreMaterial => _sharedMaterial;
+        public float CurrentWetness => _currentWetness;
+        public int TrackedActorCount => _actorStates.Count;
+        public int TotalLimbsSpawned => _totalLimbsSpawned;
+
+        public GodotGoreAndRagdollSystem()
+        {
+            _groundSampler = SampleGroundY;
+            for (var i = 0; i < _limbs.Length; i++) _limbs[i] = new SeveredLimbPiece();
+            for (var i = 0; i < _ragdolls.Length; i++) _ragdolls[i] = new ArticulatedRagdoll();
+        }
+
+        public void Initialize(ZomberaMain host, LoadedWorldSimScene scene)
+        {
+            _host = host;
+            _scene = scene;
+            _root = new Node3D { Name = "ZomberaGoreAndRagdollSystem" };
+            host?.AddChild(_root);
+            LoadAndValidateGoreShader();
+            BuildGoreMultiMeshes(_root);
+        }
+
+        public void Update(float dt, WeatherPreset weather)
+        {
+            if (dt <= 0f) return;
+            SyncWeatherWetness(weather);
+            StepSeveredLimbs(dt);
+            TickSprayDroplets(dt);
+            StepArticulatedRagdolls(dt);
+            FlushAllVfxMultiMeshes();
+        }
+
+        public ActorGoreState GetOrCreateActorState(int actorId, float infectedProgress = 0.85f)
+        {
+            if (!_actorStates.TryGetValue(actorId, out var st))
+            {
+                st = new ActorGoreState
+                {
+                    ActorId = actorId,
+                    InfectedProgress = Math.Clamp(infectedProgress, 0f, 1f),
+                    Wetness = _currentWetness
+                };
+                _actorStates[actorId] = st;
+            }
+            return st;
+        }
+
+        public GoreHitResult ApplyHitGore(
+            int actorId, Vector3 worldPos, Vector3 hitDir, float damage,
+            GoreZone targetZone, bool heavyOrExplosive, bool lethal = false, float infectedProgress = 0.85f)
+        {
+            var st = GetOrCreateActorState(actorId, infectedProgress);
+            st.HitCount++;
+            st.Wetness = _currentWetness;
+            st.BloodAmount = Math.Clamp(st.BloodAmount + MathF.Max(0.08f, damage / 115f), 0f, 1f);
+
+            var dir = hitDir.LengthSquared() > 1e-4f ? hitDir.Normalized() : Vector3.Forward;
+            var zone = NormalizeSingleZone(targetZone);
+            var canSever = zone != GoreZone.None && !st.IsZoneSevered(zone) && (lethal || (heavyOrExplosive && damage >= 40f));
+
+            var severedNow = GoreZone.None;
+            var droplets = SpawnArterialBurst(worldPos, dir, canSever ? 14 : 6);
+            if (canSever)
+            {
+                st.SeveredZones |= zone;
+                severedNow = zone;
+                st.BloodAmount = MathF.Max(st.BloodAmount, 0.55f);
+                SpawnSeveredLimb(zone, worldPos, dir, st.InfectedProgress);
+                SpawnStumpMarker(worldPos, zone);
+                RecordBloodDecal(worldPos, zone == GoreZone.Head ? 0.68f : 0.52f);
+            }
+            else
+            {
+                RecordBloodDecal(worldPos, 0.34f);
+            }
+
+            var triggerRagdoll = (lethal || severedNow == GoreZone.Head) && !st.IsRagdolling;
+            if (triggerRagdoll)
+            {
+                st.IsRagdolling = true;
+                SpawnArticulatedRagdoll(actorId, worldPos, dir, st.SeveredZones, st.InfectedProgress);
+                RecordBloodDecal(worldPos + dir * 0.45f, 0.82f);
+            }
+
+            ApplyStateToShaderMaterial(_sharedMaterial, st);
+            return new GoreHitResult(actorId, severedNow, st.SeveredZones, st.BloodAmount, triggerRagdoll, droplets, true);
+        }
+
+        public void SyncWeatherWetness(WeatherPreset weather)
+        {
+            var target = weather switch
+            {
+                WeatherPreset.Storm => 0.85f,
+                WeatherPreset.Overcast => 0.28f,
+                _ => 0f
+            };
+            if (MathF.Abs(target - _currentWetness) < 0.005f) return;
+            _currentWetness = target;
+            foreach (var kv in _actorStates) kv.Value.Wetness = target;
+            _sharedMaterial?.SetShaderParameter("wetness", target);
+        }
+
+        public static void ApplyStateToShaderMaterial(ShaderMaterial mat, ActorGoreState st)
+        {
+            if (mat == null || st == null) return;
+            mat.SetShaderParameter("body_hide_mask", st.BodyHideMask);
+            mat.SetShaderParameter("severed_zone_mask", (uint)st.SeveredZones);
+            mat.SetShaderParameter("blood_amount", st.BloodAmount);
+            mat.SetShaderParameter("infected_progress", st.InfectedProgress);
+            mat.SetShaderParameter("wetness", st.Wetness);
+        }
+
+        public int ActiveSeveredLimbCount
+        {
+            get { var c = 0; for (var i = 0; i < _limbs.Length; i++) if (_limbs[i].Active) c++; return c; }
+        }
+
+        public int ActiveRagdollCount
+        {
+            get { var c = 0; for (var i = 0; i < _ragdolls.Length; i++) if (_ragdolls[i].Active) c++; return c; }
+        }
+
+        public void ClearAll()
+        {
+            _actorStates.Clear();
+            for (var i = 0; i < _limbs.Length; i++) _limbs[i].Active = false;
+            for (var i = 0; i < _ragdolls.Length; i++) _ragdolls[i].Active = false;
+            _limbCursor = _ragdollCursor = _totalLimbsSpawned = 0;
+            ClearVfxArrays();
+        }
+
+        public GoreSelfTestResult RunHeadlessSelfTest()
+        {
+            ClearAll();
+            var shaderOk = ValidateShaderContract();
+            var anchor = _host?.CityCenter ?? Vector2.Zero;
+            var gy = SampleGroundY(anchor.X, anchor.Y);
+            var hitOrigin = new Vector3(anchor.X, gy + 1.35f, anchor.Y);
+
+            // 1. Verify 5-zone sever bitmask accumulation (LeftArm + RightLeg + lethal Head).
+            const int testActor = 9001;
+            var h1 = ApplyHitGore(testActor, hitOrigin, new Vector3(1f, 0.2f, 0.4f), 65f, GoreZone.LeftArm, heavyOrExplosive: true, lethal: false);
+            var h2 = ApplyHitGore(testActor, hitOrigin, new Vector3(-0.6f, 0.1f, 0.8f), 70f, GoreZone.RightLeg, heavyOrExplosive: true, lethal: false);
+            var h3 = ApplyHitGore(testActor, hitOrigin, new Vector3(0.4f, 0.3f, -0.9f), 120f, GoreZone.Head, heavyOrExplosive: true, lethal: true);
+
+            var expectedMask = GoreZone.Head | GoreZone.LeftArm | GoreZone.RightLeg;
+            var st = GetOrCreateActorState(testActor);
+            var severMaskOk = st.SeveredZones == expectedMask && h1.SeveredNow == GoreZone.LeftArm
+                && h2.SeveredNow == GoreZone.RightLeg && h3.SeveredNow == GoreZone.Head && h3.TriggeredRagdoll;
+            var limbsSpawned = _totalLimbsSpawned;
+
+            // 2. Step ballistic physics & articulated ragdoll beyond 2.2s freeze threshold.
+            for (var i = 0; i < 60; i++) Update(0.05f, WeatherPreset.Storm);
+            var limbSettledOk = limbsSpawned >= 3 && _limbs[0].Settled && MathF.Abs(_limbs[0].Position.Y - (SampleGroundY(_limbs[0].Position.X, _limbs[0].Position.Z) + _limbs[0].GroundOffsetY)) < 0.05f;
+            var ragdollFreezeOk = _ragdolls[0].Active && _ragdolls[0].Frozen && _ragdolls[0].AgeSec >= ArticulatedRagdoll.FreezeAfterSec;
+
+            // 3. Verify blood decal ring buffer strictly enforces 128-decal cap.
+            for (var d = 0; d < 140; d++) RecordBloodDecal(new Vector3(anchor.X + (d % 12), gy, anchor.Y + (d / 12)), 0.4f);
+            FlushAllVfxMultiMeshes();
+            var decalsActive = _activeDecalCount;
+            var decalsCapOk = decalsActive == MaxBloodDecals && _decalMm != null && _decalMm.VisibleInstanceCount == MaxBloodDecals;
+
+            ClearAll();
+            var ok = shaderOk && severMaskOk && limbsSpawned >= 3 && limbSettledOk && ragdollFreezeOk && decalsCapOk;
+            return new GoreSelfTestResult(ok, GoreZoneCount, severMaskOk, limbsSpawned, limbSettledOk, decalsActive, ragdollFreezeOk, shaderOk);
+        }
+
+        private void LoadAndValidateGoreShader()
+        {
+            if (ResourceLoader.Exists(GoreShaderResPath))
+                _goreShader = ResourceLoader.Load<Shader>(GoreShaderResPath);
+            if (_goreShader == null)
+            {
+                var absPath = ProjectSettings.GlobalizePath(GoreShaderResPath);
+                if (File.Exists(absPath)) _goreShader = new Shader { Code = File.ReadAllText(absPath) };
+            }
+            if (_goreShader != null)
+            {
+                _sharedMaterial = new ShaderMaterial { Shader = _goreShader };
+                _sharedMaterial.SetShaderParameter("body_hide_mask", 0u);
+                _sharedMaterial.SetShaderParameter("severed_zone_mask", 0u);
+                _sharedMaterial.SetShaderParameter("blood_amount", 0f);
+                _sharedMaterial.SetShaderParameter("infected_progress", 0f);
+                _sharedMaterial.SetShaderParameter("wetness", _currentWetness);
+            }
+        }
+
+        private bool ValidateShaderContract()
+        {
+            var code = _goreShader?.Code;
+            if (string.IsNullOrWhiteSpace(code) || _sharedMaterial == null) return false;
+            return code.Contains("body_hide_mask", StringComparison.Ordinal)
+                && code.Contains("severed_zone_mask", StringComparison.Ordinal)
+                && code.Contains("blood_amount", StringComparison.Ordinal)
+                && code.Contains("infected_progress", StringComparison.Ordinal)
+                && code.Contains("wetness", StringComparison.Ordinal);
+        }
+
+        private void SpawnSeveredLimb(GoreZone zone, Vector3 origin, Vector3 hitDir, float infected)
+        {
+            var slot = _limbCursor++ % MaxSeveredLimbs;
+            var lateral = new Vector3(-hitDir.Z, 0f, hitDir.X) * (((slot & 1) == 0 ? 1f : -1f) * 0.9f);
+            var impulse = hitDir * (zone == GoreZone.Head ? 4.4f : 3.5f) + lateral + new Vector3(0f, zone == GoreZone.Head ? 3.8f : 2.6f, 0f);
+            var tint = new Color(0.62f, 0.49f, 0.42f).Lerp(new Color(0.45f, 0.50f, 0.41f), infected);
+            _limbs[slot].Launch(zone, origin, impulse, tint);
+            _totalLimbsSpawned++;
+            _limbsDirty = true;
+        }
+
+        private void SpawnArticulatedRagdoll(int actorId, Vector3 hitWorldPos, Vector3 hitDir, GoreZone severedMask, float infected)
+        {
+            var slot = _ragdollCursor++ % MaxActiveRagdolls;
+            var gy = SampleGroundY(hitWorldPos.X, hitWorldPos.Z);
+            var rootPos = new Vector3(hitWorldPos.X, gy, hitWorldPos.Z);
+            var skin = new Color(0.64f, 0.50f, 0.42f).Lerp(new Color(0.45f, 0.49f, 0.41f), infected);
+            var outfit = new Color(0.28f + (slot % 3) * 0.06f, 0.25f, 0.22f);
+            _ragdolls[slot].Spawn(actorId, rootPos, hitDir, severedMask, skin, outfit);
+            _ragdollsDirty = true;
+        }
+
+        private void StepSeveredLimbs(float dt)
+        {
+            for (var i = 0; i < _limbs.Length; i++)
+                if (_limbs[i].Active && _limbs[i].Step(dt, SampleGroundY(_limbs[i].Position.X, _limbs[i].Position.Z)))
+                    _limbsDirty = true;
+        }
+
+        private void StepArticulatedRagdolls(float dt)
+        {
+            for (var i = 0; i < _ragdolls.Length; i++)
+                if (_ragdolls[i].Active && !_ragdolls[i].Frozen && _ragdolls[i].Step(dt, _groundSampler))
+                    _ragdollsDirty = true;
+        }
+
+        private static GoreZone NormalizeSingleZone(GoreZone zone)
+        {
+            if ((zone & GoreZone.Head) != 0) return GoreZone.Head;
+            if ((zone & GoreZone.LeftArm) != 0) return GoreZone.LeftArm;
+            if ((zone & GoreZone.RightArm) != 0) return GoreZone.RightArm;
+            if ((zone & GoreZone.LeftLeg) != 0) return GoreZone.LeftLeg;
+            if ((zone & GoreZone.RightLeg) != 0) return GoreZone.RightLeg;
+            return GoreZone.None;
+        }
+
+        private float SampleGroundY(float x, float z) => _scene?.Terrain != null ? _scene.Terrain.Sample(x, z) : 0f;
+    }
+}
