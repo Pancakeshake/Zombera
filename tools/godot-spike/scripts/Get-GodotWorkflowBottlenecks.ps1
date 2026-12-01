@@ -220,12 +220,17 @@ $projTop3 = @($projPhases | Where-Object { $_.ms -gt 0 } | Sort-Object ms -Desce
 $topPhase = if ($projTop3.Count -gt 0) { [string]$projTop3[0].phase } elseif ($top3.Count -gt 0) { [string]$top3[0].phase } else { 'unknown' }
 $topMs = if ($projTop3.Count -gt 0) { [int]$projTop3[0].ms } elseif ($top3.Count -gt 0) { [int]$top3[0].ms } else { 0 }
 $topPct = if ($projTop3.Count -gt 0) { [double]$projTop3[0].pctShare } elseif ($top3.Count -gt 0) { [double]$top3[0].pctShare } else { 0.0 }
+$promotedSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($pidItem in $promotedIds) { [void]$promotedSet.Add([string]$pidItem) }
+$hasColdBootCaches = $promotedSet.Contains('EXP-022') -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'WorldCache\GodotStreetscapeDiskCache.cs'))
+$hasActiveRenderOpt = $promotedSet.Contains('EXP-031') -or $promotedSet.Contains('EXP-036') -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'Ensure-Gate3QaTuning.ps1'))
+$hasFastPlaytestOpt = $promotedSet.Contains('EXP-020')
 $recMap = @{
-    qaColdBootMs     = 'EXP-022: Binary-cache WorldSimSceneLoader.Load() graded terrain + 17-file RoadNetworkConditioner.Condition() output by (scene.json+terrain.bin mtime/size + version) — measured 74.89s of 93.19s cold boot (80.4%)! Cuts qaColdBootMs 93.2s->~18s (-74s/round, Gate 3 -> ~1.8 min!). Then EXP-023: fix 5x/vertex H() + FindNearestRoad in GodotTerrainAndWaterBuilder/GodotLotGrader.'
-    verifyPlaytestMs = 'EXP-020: Enable -FastPlaytest (--fast-playtest) to keep playtest <=10s hidden inside overlapped parallel critic.'
-    qaActiveRenderMs = 'EXP-031 (Track A, path from 80.0s -> ~55s sub-minute Gate 3!): (1) Run Shot 03-commercial-carpark FIRST (already at boot CityCenter) then jump ONCE to DensestCluster for Shots 01,02,04-08 (-9.5s, eliminates 2 of 3 teleport stalls!), (2) Offload 8x 2560x1440 img.SavePng() to Task.Run (-2.5s), (3) Replace per-vertex FindNearestRoad() in GodotLotGrader.Grade() + cache GodotStreetscapeDresser 1.14M placement cells/46 protos (-7.5s across BuildWorldMs & teleport), (4) 24-frame settle on non-teleport shots (-1.8s).'
-    criticMs         = 'Optimize parallel Codex critic worker balance or diff-only shot re-critique.'
-    buildMs          = 'Incremental dotnet build / split hot UI & world assemblies.'
+    qaColdBootMs     = $(if ($hasColdBootCaches) { 'Binary-cache GodotWorldSceneData (scene.json), pre-warm GodotKitLibrary GLB .res caches, and defer non-visible interior/vehicle init to trim remaining BuildWorldMs (<3s target).' } else { 'Binary-cache WorldSimSceneLoader.Load() + Streetscape/Kit/Road disk caches.' })
+    verifyPlaytestMs = $(if ($hasFastPlaytestOpt) { 'FastPlaytest (~6-7s) is already overlapped behind streaming critic tail; keep --fast-playtest active.' } else { 'Enable -FastPlaytest (--fast-playtest) to keep playtest <=10s hidden inside overlapped critic.' })
+    qaActiveRenderMs = $(if ($hasActiveRenderOpt) { 'Pre-warm interior/vehicle .res meshes on disk, trim teleport settle frames (40->24), and profile shot 07 storm rain GPU cost to push qaActiveRenderMs <14s.' } else { 'Reorder shot 03 first, enable async atomic PNG save, and cut non-teleport settle frames to 20.' })
+    criticMs         = 'Use 8-way zero-queue streaming (-StreamWorkers 8 on 16+ thread hosts) and move slowest straggler shot earlier using critique.json meta.streamTimings.'
+    buildMs          = 'Keep --no-restore -m parallel builds; split hot World/UI .csproj assemblies or skip upstream SimCore/WorldSim rebuilds when source hashes match.'
 }
 $recAction = if ($recMap.ContainsKey($topPhase)) { $recMap[$topPhase] } else { 'Profile latest Gate 3 run to identify dominant wall-clock phase.' }
 
@@ -271,7 +276,7 @@ if ([double]$laneADispatch.avgDurationSec -gt 360.0) {
         phase = 'laneAInnerLoop'; scope = 'laneA-e2e'; ms = [int][math]::Round([double]$laneADispatch.avgDurationSec * 1000.0)
         sec = [math]::Round([double]$laneADispatch.avgDurationSec, 2)
         pctOfE2e = $laneADispatch.laneASharePct
-        recommendation = 'EXP-034: Lane A dispatch dominates E2E round wall time (>6 min avg). Gate Capture-GodotSingleShotFast.ps1 on /qa/plan pre-flight, adapt Dispatch-ClaudeLaneA.ps1 Rule 6 dynamically, and sync HTTP /qa/plan into wt-godot-claude.'
+        recommendation = 'Lane A inner loop dominates E2E round wall time (>6 min avg). Feed Build-GodotLaneAWorkpack.ps1 v2 (3-round trajectory + exact file:line anchors) into Dispatch-ClaudeLaneA.ps1 and sync HTTP /qa/plan into wt-godot-claude for <8s warm single-shot checks.'
     })
 }
 foreach ($p in @($projPhases | Where-Object { $_.ms -gt 0 })) {
@@ -341,6 +346,7 @@ $hasCrlfMergeGuard = ($mergeScriptTxt -match 'ignore-cr-at-eol')
 $criticParTxt = if (Test-Path -LiteralPath $criticParPath) { [System.IO.File]::ReadAllText($criticParPath) } else { '' }
 $hasDeltaCritic = ($criticParTxt -match 'DELTA ANCHOR')
 $hasStreamCritic = ($criticParTxt -match '\$CaptureDoneFile')
+$hasEightWayStream = ($criticParTxt -match 'ProcessorCount -ge 16')
 $hasAsymRefResize = ($criticParTxt -match '\$RefUploadMaxWidth')
 $hasFastShotPreflight = (Test-Path -LiteralPath $fastShotPath) -and ([System.IO.File]::ReadAllText($fastShotPath) -match 'http_qa_plan_not_present_in_worktree')
 $hasLaneAWorkpack = (Test-Path -LiteralPath $workpackPath)
@@ -348,6 +354,11 @@ $hasAsyncAtomicPng = (Test-Path -LiteralPath $pngAsyncPath) -and (Test-Path -Lit
 $hasStreetDiskCache = (Test-Path -LiteralPath $streetCacheCs) -and (Test-Path -LiteralPath $streetCachePs)
 $hasParTerrainKit = (Test-Path -LiteralPath $kitCacheCs) -and (Test-Path -LiteralPath $terrainFastCs) -and (Test-Path -LiteralPath $terrainFastPs)
 $hasRoadDiskCache = (Test-Path -LiteralPath $roadCacheCs) -and (Test-Path -LiteralPath $roadCachePs)
+
+$cpuName = try { ([string](Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -ErrorAction Stop).ProcessorNameString).Trim() } catch { 'Unknown CPU' }
+$logicalCores = [Environment]::ProcessorCount
+$ramGb = try { [math]::Round((Get-CimInstance Win32_ComputerSystem -Property TotalPhysicalMemory -ErrorAction Stop).TotalPhysicalMemory / 1GB, 1) } catch { 0.0 }
+$hostHardware = [ordered]@{ cpuName = $cpuName; logicalCores = $logicalCores; ramGb = $ramGb }
 
 $laneADispatchGuard = [ordered]@{
     maxMinutes = $guardMaxMin
@@ -367,6 +378,7 @@ $autonomyGuards = [ordered]@{
     crlfMergeGuard = $hasCrlfMergeGuard
     deltaAnchoredCritic = $hasDeltaCritic
     streamingCriticPipeline = $hasStreamCritic
+    fullEightWayStreamCritic = $hasEightWayStream
     fastShotCapabilityGuard = $hasFastShotPreflight
     e2eBottleneckTelemetry = $true
     laneAContextWorkpack = $hasLaneAWorkpack
@@ -382,6 +394,7 @@ $status = [ordered]@{
     schema = 'zombera-godot-workflow-optimizer-status/2'
     generatedUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     computeMs = [int]$sw.ElapsedMilliseconds
+    hostHardware = $hostHardware
     e2eRoundMin = $e2eRoundMin
     latestGate3 = [ordered]@{
         tag = $latestTag; tsUtc = $latestTs; smokeMode = $latestSmokeMode

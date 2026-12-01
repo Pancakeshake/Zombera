@@ -81,10 +81,12 @@ $agySha = Resolve-Sha $AgyRef
 $effectiveFrames = if ($FastVisualFrames -gt 0) { $FastVisualFrames } else { $BenchmarkFrames }
 $skipSmokeEffective = (-not $ForceSmoke -and $Gate -ge 3)
 $fastPlaytestEffective = (-not $FullWorldPlaytest -and $Gate -ge 3)
+$streamWorkersEffective = if ([Environment]::ProcessorCount -ge 16) { 8 } else { 6 }
 
 $cycleParams = [ordered]@{
     Tag = $RoundTag; Lane = 'integrated'; OutDir = $outDir; QaSuite = $true; FlatQaOut = $true
     VerifyPlaytest = $true; AutoIngestCritique = $true; Gate = $Gate; BenchmarkFrames = $effectiveFrames
+    StreamWorkers = $streamWorkersEffective
 }
 if ($skipSmokeEffective) { $cycleParams.SkipSmoke = $true }
 if ($ForceSmoke) { $cycleParams.ForceSmoke = $true }
@@ -99,7 +101,7 @@ if ($DryRun) {
         dirtyScriptCount = $dirtyScripts.Count; dirtyScripts = @($dirtyScripts)
         crlfOnlyCount = $crlfOnlyScripts.Count; crlfOnlyScripts = @($crlfOnlyScripts)
         readyToRun = ($dirtyScripts.Count -eq 0); benchmarkFrames = $effectiveFrames; fastVisualFrames = $FastVisualFrames
-        skipSmoke = $skipSmokeEffective; forceSmoke = [bool]$ForceSmoke; fastPlaytest = $fastPlaytestEffective
+        streamWorkers = $streamWorkersEffective; skipSmoke = $skipSmokeEffective; forceSmoke = [bool]$ForceSmoke; fastPlaytest = $fastPlaytestEffective
         smokeMode = $(if ($skipSmokeEffective) { 'inline-qa-verified' } else { 'standalone-headless' })
         skipCritic = [bool]$SkipCritic; keepIntegratedBranch = [bool]$KeepIntegratedBranch
     } | ConvertTo-Json -Compress -Depth 4

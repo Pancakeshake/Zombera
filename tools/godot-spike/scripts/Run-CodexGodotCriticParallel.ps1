@@ -19,7 +19,7 @@ param(
     [ValidateSet('low', 'medium', 'high')][string]$Effort = 'low',
     [int]$Gate = 3,
     [int]$Workers = 4,
-    [int]$StreamWorkers = 6,
+    [int]$StreamWorkers = 0,
     [string]$OutCritiquePath = '',
     [int]$UploadMaxWidth = 1280,
     [int]$UploadJpegQuality = 92,
@@ -121,7 +121,7 @@ $uploadDir = Join-Path $scratchDir 'upload'
 $refUploadDir = Join-Path $scratchDir 'upload-ref'
 New-Item -ItemType Directory -Force -Path $emptyCwd, $uploadDir, $refUploadDir | Out-Null
 
-$attachByName = @{}; $refAttachByName = @{}; $canonByStem = @{}
+$attachByName = @{}; $refAttachByName = @{}; $canonByStem = @{}; $resizeMsByShot = @{}
 $prepUploadMs = 0; $currUploadBytes = 0L; $refUploadBytes = 0L; $refImagesAttached = 0
 $currUploadSize = ''; $refUploadSize = ''
 
@@ -178,7 +178,9 @@ function Prepare-UploadFiles([System.IO.FileInfo[]]$FileList) {
             }
         }
     }
-    $pSw.Stop(); $script:prepUploadMs += [int]$pSw.ElapsedMilliseconds
+    $pSw.Stop(); $batchPrepMs = [int]$pSw.ElapsedMilliseconds; $script:prepUploadMs += $batchPrepMs
+    $perFilePrep = if ($FileList.Count -gt 0) { [int][math]::Round($batchPrepMs / [double]$FileList.Count) } else { 0 }
+    foreach ($im in $FileList) { $script:resizeMsByShot[$im.Name] = $perFilePrep }
 }
 
 $jobs = New-Object System.Collections.ArrayList
@@ -187,6 +189,7 @@ function Start-CriticWorker([System.IO.FileInfo[]]$Batch) {
     $idx = $script:workerSeq; $script:workerSeq++
     $shotFiles = @($Batch | ForEach-Object { $_.Name })
     $outJson = Join-Path $scratchDir ("worker-{0}.json" -f $idx)
+    $startUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
     $swW = [System.Diagnostics.Stopwatch]::StartNew()
 
     if ($DryRun) {
@@ -203,6 +206,7 @@ function Start-CriticWorker([System.IO.FileInfo[]]$Batch) {
         [void]$proc.Start()
         return [pscustomobject]@{
             Index = $idx; Proc = $proc; OutJson = $outJson; Sw = $swW; StartedAtMs = [int]$totalSw.ElapsedMilliseconds
+            StartUtc = $startUtc; EndUtc = ''
             ElapsedMs = 0; OutTask = $proc.StandardOutput.ReadToEndAsync(); ErrTask = $proc.StandardError.ReadToEndAsync(); Files = $shotFiles
         }
     }
@@ -269,12 +273,14 @@ $telJson
     $proc.StandardInput.Write($prompt); $proc.StandardInput.Close()
     return [pscustomobject]@{
         Index = $idx; Proc = $proc; OutJson = $outJson; Sw = $swW; StartedAtMs = [int]$totalSw.ElapsedMilliseconds
+        StartUtc = $startUtc; EndUtc = ''
         ElapsedMs = 0; OutTask = $proc.StandardOutput.ReadToEndAsync(); ErrTask = $proc.StandardError.ReadToEndAsync(); Files = $shotFiles
     }
 }
 
 $streamedShots = 0; $streamedBeforeDone = 0; $firstWorkerStartMs = -1; $captureDoneSeenAtMs = -1; $maxConcurrentSeen = 0
-$effectiveReqWorkers = if ($streamMode -and -not $PSBoundParameters.ContainsKey('Workers')) { $StreamWorkers } else { $Workers }
+$resolvedStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } elseif ([Environment]::ProcessorCount -ge 16) { 8 } else { 6 }
+$effectiveReqWorkers = if ($streamMode -and -not $PSBoundParameters.ContainsKey('Workers')) { $resolvedStreamWorkers } else { $Workers }
 $wCount = Clamp-Int $effectiveReqWorkers 1 8
 $pngObs = @{}
 
@@ -290,7 +296,7 @@ try {
             }
             $activeCount = 0
             foreach ($j in $jobs) {
-                if ($j.Proc.HasExited) { if ($j.Sw.IsRunning) { $j.Sw.Stop(); $j.ElapsedMs = [int]$j.Sw.ElapsedMilliseconds } }
+                if ($j.Proc.HasExited) { if ($j.Sw.IsRunning) { $j.Sw.Stop(); $j.ElapsedMs = [int]$j.Sw.ElapsedMilliseconds; $j.EndUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') } }
                 else { $activeCount++ }
             }
             $doneExists = (Test-Path -LiteralPath $CaptureDoneFile)
@@ -344,7 +350,7 @@ try {
         while ($true) {
             $pending = 0
             foreach ($j in $jobs) {
-                if ($j.Proc.HasExited) { if ($j.Sw.IsRunning) { $j.Sw.Stop(); $j.ElapsedMs = [int]$j.Sw.ElapsedMilliseconds } }
+                if ($j.Proc.HasExited) { if ($j.Sw.IsRunning) { $j.Sw.Stop(); $j.ElapsedMs = [int]$j.Sw.ElapsedMilliseconds; $j.EndUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') } }
                 else { $pending++ }
             }
             if ($pending -eq 0) { break }
@@ -354,10 +360,19 @@ try {
     }
 
     $shotMap = @{}; $allDefects = New-Object System.Collections.ArrayList; $workerTimes = New-Object System.Collections.ArrayList
+    $streamTimings = New-Object System.Collections.ArrayList
     foreach ($j in $jobs) {
         $j.Proc.WaitForExit()
         if ($j.Sw.IsRunning) { $j.Sw.Stop(); $j.ElapsedMs = [int]$j.Sw.ElapsedMilliseconds }
+        if ([string]::IsNullOrEmpty($j.EndUtc)) { $j.EndUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') }
         [void]$workerTimes.Add($j.ElapsedMs)
+        foreach ($sf in @($j.Files)) {
+            [void]$streamTimings.Add([ordered]@{
+                image = $sf; streamStartUtc = $j.StartUtc; streamEndUtc = $j.EndUtc
+                criticWallMs = $j.ElapsedMs; resizeMs = $(if ($resizeMsByShot.ContainsKey($sf)) { $resizeMsByShot[$sf] } else { 0 })
+                startedAtMs = $j.StartedAtMs
+            })
+        }
         $errTxt = ''; try { $errTxt = $j.ErrTask.GetAwaiter().GetResult() } catch {}
         if ($j.Proc.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $j.OutJson) -or (Get-Item -LiteralPath $j.OutJson).Length -lt 10) {
             throw "Parallel worker $($j.Index) ($($j.Files -join ',')) failed (exit=$($j.Proc.ExitCode)): $errTxt"
@@ -410,7 +425,18 @@ try {
     $gateVerb = if ($ready) { "Pass Gate $Gate." } else { "Hold Gate $Gate." }
     $summary = "$gateVerb Score $avgScore/100 ($nCrit critical, $nMaj major, $nMin minor across $($mergedShots.Count) shots).$perfClause Weakest: $($worst.image) ($($worst.score)) - $($worst.verdict) Strongest: $($best.image) ($($best.score))."
 
-    $merged = [ordered]@{ overallScore = $avgScore; readyForGate = $ready; summary = $summary; shotScores = $mergedShots; defects = @($finalDefects.ToArray()) }
+    $timingsArr = @($streamTimings.ToArray() | Sort-Object { $_.startedAtMs })
+    $slowestTiming = $timingsArr | Sort-Object { $_.criticWallMs } -Descending | Select-Object -First 1
+    $merged = [ordered]@{
+        overallScore = $avgScore; readyForGate = $ready; summary = $summary
+        shotScores = $mergedShots; defects = @($finalDefects.ToArray())
+        meta = [ordered]@{
+            streamMode = $streamMode; streamWorkers = $resolvedStreamWorkers; effort = $Effort
+            slowestShot = $(if ($null -ne $slowestTiming) { $slowestTiming.image } else { '' })
+            slowestCriticWallMs = $(if ($null -ne $slowestTiming) { $slowestTiming.criticWallMs } else { 0 })
+            streamTimings = $timingsArr
+        }
+    }
     $outParent = Split-Path -Parent $targetCritiquePath
     if ($outParent -and -not (Test-Path -LiteralPath $outParent)) { New-Item -ItemType Directory -Force -Path $outParent | Out-Null }
     [System.IO.File]::WriteAllText($targetCritiquePath, ($merged | ConvertTo-Json -Depth 6), $utf8NoBom)
@@ -425,7 +451,8 @@ try {
         streamMode = $streamMode; streamedShots = $streamedShots; streamedBeforeDone = $streamedBeforeDone
         overlapSavedMs = $overlapSavedMs; postCaptureTailMs = $postCaptureTailMs; maxConcurrentWorkers = $maxConcurrentSeen
         deltaAnchored = $deltaAnchored; prevRoundDir = $resolvedPrevDir; prevRoundTag = $prevRoundTag; passScoreBar = $passScore
-        model = $Model; effort = $Effort; workers = $wCount; streamWorkers = $StreamWorkers
+        model = $Model; effort = $Effort; workers = $wCount; streamWorkers = $resolvedStreamWorkers
+        slowestShot = $(if ($null -ne $slowestTiming) { $slowestTiming.image } else { '' })
         uploadMaxWidth = $UploadMaxWidth; uploadJpegQuality = $UploadJpegQuality; currUploadSize = $currUploadSize; currUploadKb = [math]::Round($currUploadBytes / 1024.0, 1)
         refUploadMaxWidth = $RefUploadMaxWidth; refUploadJpegQuality = $RefUploadJpegQuality; refUploadSize = $refUploadSize; refUploadKb = [math]::Round($refUploadBytes / 1024.0, 1); refImagesAttached = $refImagesAttached
         prepUploadMs = $prepUploadMs; uploadKb = [math]::Round($totalUploadBytes / 1024.0, 1)

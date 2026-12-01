@@ -25,6 +25,7 @@ param(
     [int]$Gate = 3,
     [int]$BenchmarkFrames = 120,
     [int]$FastVisualFrames = 0,
+    [int]$StreamWorkers = 0,
     [int]$MaxFileLines = 500
 )
 
@@ -174,9 +175,10 @@ if ($QaSuite) {
     if (Test-Path -LiteralPath $captureDoneFlag) { Remove-Item -LiteralPath $captureDoneFlag -Force -ErrorAction SilentlyContinue }
     # Remove any stale PNGs from a prior run in same directory so streaming critic only sees fresh captures
     if ($useStreamCritic) {
+        $effectiveStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } elseif ([Environment]::ProcessorCount -ge 16) { 8 } else { 6 }
         Get-ChildItem -LiteralPath $qaOut -Filter '*.png' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-        Write-Host "[STREAM_CRITIC_START] Launching pipelined Codex critic (6w stream + 854px ref) alongside Godot QA capture (flag=$captureDoneFlag)"
-        $streamedCriticJob = Start-AsyncPsJob @($parallelCritic, '-RoundDir', $qaOut, '-Gate', "$Gate", '-StreamWorkers', '6', '-CaptureDoneFile', $captureDoneFlag)
+        Write-Host "[STREAM_CRITIC_START] Launching pipelined Codex critic (${effectiveStreamWorkers}w stream + 854px ref) alongside Godot QA capture (flag=$captureDoneFlag)"
+        $streamedCriticJob = Start-AsyncPsJob @($parallelCritic, '-RoundDir', $qaOut, '-Gate', "$Gate", '-StreamWorkers', "$effectiveStreamWorkers", '-CaptureDoneFile', $captureDoneFlag)
     }
 
     $qaFailed = $false

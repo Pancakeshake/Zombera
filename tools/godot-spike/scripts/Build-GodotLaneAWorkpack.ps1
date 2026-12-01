@@ -1,15 +1,16 @@
 <#
 .SYNOPSIS
-  Zero-Exploration Pre-Packed Lane A Context Workpack Builder (EXP-035).
-  Distills latest Gate 3 critique.json, telemetry.json, live Verify-GodotVisualInvariants.ps1 output,
-  keyword-mapped Track A owner file <500L line budgets, and capability-checked copy-paste commands
-  into a compact (<=180 line) Markdown brief so Lane A starts editing immediately with 0 exploration waste.
+  Zero-Exploration Pre-Packed Lane A Context Workpack Builder v2 (EXP-035 / EXP-041).
+  Distills last 3 Gate 3 rounds (R-2 -> R-1 -> R trajectory + avgFps + gpuP99Ms), weakest Track A
+  defects + Red-Pen bboxes, live Verify-GodotVisualInvariants.ps1 results, exact Track A C# file:line
+  anchors for key methods/constants + <500L line budgets, and capability-checked copy-paste commands
+  into a crisp (<160 line) Markdown brief so Opus starts editing immediately with 0 repo grepping.
   Windows PowerShell 5.1 compatible.
 #>
 [CmdletBinding()]
 param(
     [string]$RoundDir = '',
-    [string]$Worktree = 'A:\ZomberaTemp\wt-godot-claude',
+    [Alias('TrackARepoRoot')][string]$Worktree = 'A:\ZomberaTemp\wt-godot-claude',
     [string]$OutPath = 'A:\Zombera\artifacts\godot-factory\claude\dispatches\auto-next-brief.md',
     [int]$TopWeakShots = 3,
     [int]$FastVisualFrames = 15
@@ -19,26 +20,17 @@ $ErrorActionPreference = 'Stop'
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $integratedRoot = 'A:\Zombera\artifacts\godot-factory\integrated'
 
-if ([string]::IsNullOrWhiteSpace($RoundDir)) {
-    $latest = Get-ChildItem -LiteralPath $integratedRoot -Directory -Filter 'gate-3-r*' -ErrorAction SilentlyContinue |
-        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'critique.json') } |
-        Sort-Object { $m = [regex]::Match($_.Name, '(\d+)$'); if ($m.Success) { [int]$m.Groups[1].Value } else { 0 } } -Descending |
-        Select-Object -First 1
-    if ($null -eq $latest) { throw "No gate-3-r* directory with critique.json found under $integratedRoot" }
-    $RoundDir = $latest.FullName
+function Get-RoundNum([string]$Name) {
+    $m = [regex]::Match($Name, '(\d+)$')
+    if ($m.Success) { return [int]$m.Groups[1].Value }
+    return 0
 }
-$critPath = Join-Path $RoundDir 'critique.json'
-if (-not (Test-Path -LiteralPath $critPath)) { throw "critique.json not found in $RoundDir" }
-$roundTag = Split-Path -Leaf $RoundDir
-$spike = if (Test-Path -LiteralPath (Join-Path $Worktree 'tools\godot-spike')) { Join-Path $Worktree 'tools\godot-spike' } else { $Worktree }
-
 function Trunc-Str([string]$Text, [int]$MaxLen) {
     if ([string]::IsNullOrWhiteSpace($Text)) { return '' }
     $clean = ($Text -replace '\r?\n', ' ' -replace '\s+', ' ').Trim()
     if ($clean.Length -le $MaxLen) { return $clean }
     return $clean.Substring(0, $MaxLen - 3).TrimEnd() + '...'
 }
-
 function Test-SpikeHasHttpQaPlan([string]$SpikeDir) {
     $sDir = Join-Path $SpikeDir 'scripts'
     if (-not (Test-Path -LiteralPath $sDir)) { return $false }
@@ -47,19 +39,45 @@ function Test-SpikeHasHttpQaPlan([string]$SpikeDir) {
     }
     return $false
 }
-
 function Resolve-InvScript([string]$SpikeDir) {
-    foreach ($c in @(
-        (Join-Path $SpikeDir 'scripts\Verify-GodotVisualInvariants.ps1'),
-        (Join-Path $PSScriptRoot 'Verify-GodotVisualInvariants.ps1'),
-        'A:\ZomberaTemp\wt-godot-agy\tools\godot-spike\scripts\Verify-GodotVisualInvariants.ps1'
-    )) { if (Test-Path -LiteralPath $c) { return $c } }
+    foreach ($c in @((Join-Path $SpikeDir 'scripts\Verify-GodotVisualInvariants.ps1'), (Join-Path $PSScriptRoot 'Verify-GodotVisualInvariants.ps1'), 'A:\ZomberaTemp\wt-godot-agy\tools\godot-spike\scripts\Verify-GodotVisualInvariants.ps1')) {
+        if (Test-Path -LiteralPath $c) { return $c }
+    }
     return ''
+}
+
+$allGateDirs = @(Get-ChildItem -LiteralPath $integratedRoot -Directory -Filter 'gate-3-r*' -ErrorAction SilentlyContinue |
+    Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'critique.json') } |
+    Sort-Object { Get-RoundNum $_.Name })
+if ([string]::IsNullOrWhiteSpace($RoundDir)) {
+    if ($allGateDirs.Count -eq 0) { throw "No gate-3-r* directory with critique.json found under $integratedRoot" }
+    $RoundDir = $allGateDirs[$allGateDirs.Count - 1].FullName
+}
+$critPath = Join-Path $RoundDir 'critique.json'
+if (-not (Test-Path -LiteralPath $critPath)) { throw "critique.json not found in $RoundDir" }
+$roundTag = Split-Path -Leaf $RoundDir
+$targetNum = Get-RoundNum $roundTag
+$spike = if (Test-Path -LiteralPath (Join-Path $Worktree 'tools\godot-spike')) { Join-Path $Worktree 'tools\godot-spike' } else { $Worktree }
+
+# Build 3-round trajectory window (R-2 -> R-1 -> R)
+$trajDirs = @($allGateDirs | Where-Object { (Get-RoundNum $_.Name) -le $targetNum } | Select-Object -Last 3)
+if ($trajDirs.Count -eq 0 -or ($trajDirs[$trajDirs.Count - 1].Name -ne $roundTag)) { $trajDirs = @((Get-Item -LiteralPath $RoundDir)) }
+$trajTags = New-Object System.Collections.ArrayList
+$trajOverall = New-Object System.Collections.ArrayList
+$trajMaps = New-Object System.Collections.ArrayList
+foreach ($td in $trajDirs) {
+    $tc = [System.IO.File]::ReadAllText((Join-Path $td.FullName 'critique.json')) | ConvertFrom-Json
+    $shortTag = ($td.Name -replace '^gate-3-', '').ToUpperInvariant()
+    [void]$trajTags.Add($shortTag); [void]$trajOverall.Add([int]$tc.overallScore)
+    $sm = @{}; foreach ($ss in @($tc.shotScores)) { $sm[[string]$ss.image] = [int]$ss.score }
+    [void]$trajMaps.Add($sm)
 }
 
 $crit = [System.IO.File]::ReadAllText($critPath) | ConvertFrom-Json
 $telPath = Join-Path $RoundDir 'telemetry.json'
 $tel = if (Test-Path -LiteralPath $telPath) { try { [System.IO.File]::ReadAllText($telPath) | ConvertFrom-Json } catch { $null } } else { $null }
+$telByShot = @{}
+if ($null -ne $tel -and $null -ne $tel.shots) { foreach ($ts in @($tel.shots)) { $telByShot[[string]$ts.file] = $ts } }
 
 $shotsSorted = @($crit.shotScores | Sort-Object { [int]$_.score }, { [string]$_.image })
 $scoreByImg = @{}; foreach ($s in $shotsSorted) { $scoreByImg[[string]$s.image] = [int]$s.score }
@@ -80,7 +98,6 @@ foreach ($d in @($crit.defects)) {
 }
 $trackADefsSorted = @($trackADefs.ToArray() | Sort-Object Score, Rank, Image, Title)
 
-# Pick weakest shots (preferring shots with Track A defects so Lane B-only shots do not crowd out Track A fixes)
 $weakCap = [math]::Max(1, $TopWeakShots)
 $shotsWithTrackA = @($shotsSorted | Where-Object { $im = [string]$_.image; @($trackADefsSorted | Where-Object { $_.Image -eq $im }).Count -gt 0 })
 $weakShots = if ($shotsWithTrackA.Count -ge $weakCap) { @($shotsWithTrackA | Select-Object -First $weakCap) } else { @($shotsSorted | Select-Object -First $weakCap) }
@@ -97,56 +114,71 @@ $invScript = Resolve-InvScript $spike
 $invOk = $true; $invFailures = @(); $invCheckSummary = 'not-found'
 if ($invScript -ne '') {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = 'powershell.exe'
-    $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$invScript`" -Worktree `"$Worktree`""
-    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
-    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
+    $psi.FileName = 'powershell.exe'; $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$invScript`" -Worktree `"$Worktree`""
+    $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true
     $p = [System.Diagnostics.Process]::Start($psi)
     $invRaw = $p.StandardOutput.ReadToEnd(); [void]$p.StandardError.ReadToEnd(); $p.WaitForExit()
     $jIdx = $invRaw.IndexOf('{')
     if ($jIdx -ge 0) {
         try {
             $invObj = $invRaw.Substring($jIdx) | ConvertFrom-Json
-            $invOk = [bool]$invObj.ok
-            $invFailures = @($invObj.failures)
+            $invOk = [bool]$invObj.ok; $invFailures = @($invObj.failures)
             $invCheckSummary = (@($invObj.checks | ForEach-Object { "$($_.name)=$(if ($_.ok) { 'PASS' } else { 'FAIL' })" }) -join ', ')
         } catch {}
     }
 }
 
-# Map defect keywords + invariant file paths -> verified owner files in $spike with <500L line budgets
+# Single-pass regex line-anchor index over key Track A C# files (eliminates 4-6 min of repo grepping!)
+$anchorTargets = @(
+    'scripts\World\GodotStreetscapeDresser.Shopfronts.cs',
+    'scripts\World\GodotStreetscapeDresser.Carpark.cs',
+    'scripts\World\GodotStreetscapeDresser.cs',
+    'scripts\ZomberaSceneBuilder.cs',
+    'scripts\Qa\GodotQaShotPlan.cs',
+    'scripts\World\GodotLotGrader.cs',
+    'scripts\World\GodotKitBuildingStreamer.cs'
+)
+$symRx = [regex]'^\s*(?:public|private|internal|protected)\s+(?:static\s+)?(?:readonly\s+)?(?:const\s+)?(?:override\s+)?(?:sealed\s+)?[\w<>\[\]\?\.,]+\s+([A-Z][A-Za-z0-9_]+)\s*(?:\(|=|=>)'
+$anchorLines = New-Object System.Collections.ArrayList
+foreach ($relA in $anchorTargets) {
+    $fullA = Join-Path $spike $relA
+    if (-not (Test-Path -LiteralPath $fullA)) { continue }
+    $srcLines = [System.IO.File]::ReadAllLines($fullA)
+    $freeA = 500 - $srcLines.Length
+    $syms = New-Object System.Collections.ArrayList
+    for ($li = 0; $li -lt $srcLines.Length; $li++) {
+        $m = $symRx.Match($srcLines[$li])
+        if ($m.Success -and $syms.Count -lt 8) { [void]$syms.Add("$($m.Groups[1].Value):$($li + 1)") }
+    }
+    $flagA = if ($freeA -lt 50) { ' [NEAR CAP]' } else { '' }
+    [void]$anchorLines.Add("- ``$relA`` (**$($srcLines.Length)/500L**, ${freeA}L free$flagA): $($syms.ToArray() -join ', ')")
+}
+
+# Map defect keywords + invariant failures -> remaining owner files (skipping ones already listed in anchor index)
 $keywordRules = @(
-    @{ Pat = 'shopfront|storefront|sign|awning|facade|window|shutter|door|identity'; Files = @('scripts\World\GodotStreetscapeDresser.Shopfronts.cs', 'scripts\World\GodotKitBuildingStreamer.cs', 'shaders\building_tint.gdshader') }
     @{ Pat = 'night|light|fog|haze|sky|sun|shadow|exposure|golden|rain|storm|atmosphere|omni|glow|depth'; Files = @('scripts\Rendering\GodotForwardPlusDirector.cs', 'scripts\Rendering\GodotForwardPlusDirector.Lights.cs', 'scripts\Rendering\GodotForwardPlusRain.cs') }
-    @{ Pat = 'carpark|parking|lot|bay|parked|vehicle|streetscape|prop|clutter|bench|trash|lamp|pole'; Files = @('scripts\World\GodotStreetscapeDresser.Carpark.cs', 'scripts\World\GodotStreetscapeDresser.cs', 'scripts\World\GodotStreetscapeDresser.Assets.cs') }
-    @{ Pat = 'road|asphalt|wedge|lane|curb|intersection|crosswalk|stripe|marking'; Files = @('shaders\road_asphalt.gdshader', 'scripts\World\GodotStreetscapeDresser.Lines.cs', 'scripts\World\GodotLotGrader.cs') }
+    @{ Pat = 'road|asphalt|wedge|lane|curb|intersection|crosswalk|stripe|marking'; Files = @('shaders\road_asphalt.gdshader', 'scripts\World\GodotStreetscapeDresser.Lines.cs') }
     @{ Pat = 'terrain|ridge|cliff|slope|hill|grass|ground|splat|water|river|seam|podium|plinth|foundation|step|walkable|raised|slit'; Files = @('shaders\terrain_splat.gdshader', 'scripts\World\GodotTerrainAndWaterBuilder.cs', 'scripts\World\ResidentialPodiumGrader.cs', 'scripts\World\GodotKitBuildingStreamer.Plinth.cs') }
+    @{ Pat = 'shopfront|storefront|sign|awning|facade|window|shutter|door|identity'; Files = @('shaders\building_tint.gdshader') }
     @{ Pat = 'tree|foliage|canopy|forest|bush|hedge|vegetation|wind'; Files = @('shaders\foliage_wind.gdshader', 'scripts\World\GodotStreetscapeDresser.Assets.cs') }
-    @{ Pat = 'building|roof|kit|warehouse|house|cutaway|box|repeat'; Files = @('scripts\World\BuildingKitMatcher.cs', 'scripts\World\BuildingKitAssigner.cs', 'scripts\World\GodotKitLibrary.cs') }
+    @{ Pat = 'building|roof|kit|warehouse|house|cutaway|box|repeat'; Files = @('scripts\World\BuildingKitMatcher.cs', 'scripts\World\BuildingKitAssigner.cs') }
 )
 $corpus = (($trackADefsSorted | ForEach-Object { "$($_.Title) $($_.Detail) $($_.Fix)" }) -join ' ').ToLowerInvariant()
 $ownerSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-$ownerList = New-Object System.Collections.ArrayList
+foreach ($at in $anchorTargets) { [void]$ownerSet.Add($at) }
+$extraOwners = New-Object System.Collections.ArrayList
 foreach ($fail in $invFailures) {
     $mf = [regex]::Match([string]$fail, '((?:scripts|shaders)\\[^\s:]+\.(?:cs|gdshader))')
-    if ($mf.Success) {
-        $rf = $mf.Groups[1].Value
-        if ($ownerSet.Add($rf) -and (Test-Path -LiteralPath (Join-Path $spike $rf))) { [void]$ownerList.Add($rf) }
-    }
+    if ($mf.Success -and $ownerSet.Add($mf.Groups[1].Value) -and (Test-Path -LiteralPath (Join-Path $spike $mf.Groups[1].Value))) { [void]$extraOwners.Add($mf.Groups[1].Value) }
 }
 foreach ($rule in $keywordRules) {
     if ($corpus -match $rule.Pat) {
-        foreach ($f in $rule.Files) {
-            if ($ownerSet.Add($f) -and (Test-Path -LiteralPath (Join-Path $spike $f))) { [void]$ownerList.Add($f) }
-        }
+        foreach ($f in $rule.Files) { if ($ownerSet.Add($f) -and (Test-Path -LiteralPath (Join-Path $spike $f))) { [void]$extraOwners.Add($f) } }
     }
 }
-$ownerBudgets = @($ownerList.ToArray() | Select-Object -First 18 | ForEach-Object {
-    $full = Join-Path $spike $_
-    $lnCnt = [System.IO.File]::ReadAllLines($full).Length
-    $free = 500 - $lnCnt
-    $flag = if ($free -lt 50) { ' [NEAR CAP - SPLIT PARTIAL]' } else { '' }
-    [pscustomobject]@{ Rel = $_; Lines = $lnCnt; Free = $free; Flag = $flag }
+$extraBudgets = @($extraOwners.ToArray() | Select-Object -First 8 | ForEach-Object {
+    $lnCnt = [System.IO.File]::ReadAllLines((Join-Path $spike $_)).Length; $free = 500 - $lnCnt
+    [pscustomobject]@{ Rel = $_; Lines = $lnCnt; Free = $free; Flag = $(if ($free -lt 50) { ' [NEAR CAP]' } else { '' }) }
 })
 
 $hasQaPlan = Test-SpikeHasHttpQaPlan $spike
@@ -157,22 +189,29 @@ $vfxMs = if ($null -ne $tel -and $null -ne $tel.vfxSpikeMs) { [math]::Round([dou
 $simMs = if ($null -ne $tel -and $null -ne $tel.p95SimStepMs) { [math]::Round([double]$tel.p95SimStepMs, 2) } else { 0.0 }
 $perfLine = if ($null -ne $tel) {
     $pOk = ($avgFps -ge 90.0 -and $lowFps -ge 60.0 -and $vfxMs -le 2.5 -and $simMs -le 2.0)
-    "**Perf:** **$(if ($pOk) { 'PASS' } else { 'BREACH' })** ($avgFps avg FPS | $lowFps 1% low | ${vfxMs}ms VFX spike | ${simMs}ms p95 sim | $($tel.drawCalls) draws)"
+    "**Perf:** **$(if ($pOk) { 'PASS' } else { 'BREACH' })** ($avgFps avg FPS | $lowFps 1% low | ${vfxMs}ms VFX | ${simMs}ms p95 sim | $($tel.drawCalls) draws)"
 } else { '**Perf:** telemetry.json unavailable' }
+$trajHeadline = (@(for ($i = 0; $i -lt $trajTags.Count; $i++) { "$($trajTags[$i])=$($trajOverall[$i])" }) -join ' -> ')
 
 $md = New-Object System.Collections.ArrayList
-[void]$md.Add("# Lane A Zero-Exploration Workpack (After $roundTag)")
+[void]$md.Add("# Lane A Zero-Exploration Workpack v2 (After $roundTag)")
 [void]$md.Add("Generated: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')) | Worktree: ``$Worktree``")
 [void]$md.Add("")
-[void]$md.Add("## 1. Target & Delta Summary")
-[void]$md.Add("- **Score:** **$($crit.overallScore)/100** vs **95/100** Gate 3 bar (gap: **+$(([math]::Max(0, 95 - [int]$crit.overallScore))) pts**) | Track A Defects: **$($trackADefsSorted.Count)**")
-[void]$md.Add("- $perfLine")
-[void]$md.Add("")
-[void]$md.Add("| Shot | Score | Gap to 95 | Verdict |")
-[void]$md.Add("|---|---:|---:|---|")
+[void]$md.Add("## 1. 3-Round Score Trajectory & Perf ($trajHeadline vs 95/100 Gate 3 Bar)")
+[void]$md.Add("- **Score:** **$($crit.overallScore)/100** (gap: **+$(([math]::Max(0, 95 - [int]$crit.overallScore))) pts**) | Track A Defects: **$($trackADefsSorted.Count)** | $perfLine")
+$hdrCols = '| Shot | ' + ($trajTags.ToArray() -join ' | ') + ' | Delta | Avg FPS | GPU p99 | Verdict |'
+$sepCols = '|---|' + ((@('---:') * $trajTags.Count) -join '|') + '|---:|---:|---:|---|'
+[void]$md.Add($hdrCols); [void]$md.Add($sepCols)
 foreach ($s in $shotsSorted) {
-    $gap = [math]::Max(0, 95 - [int]$s.score)
-    [void]$md.Add("| ``$($s.image)`` | $($s.score) | +$gap | $(Trunc-Str ([string]$s.verdict) 90) |")
+    $im = [string]$s.image
+    $vals = @(for ($i = 0; $i -lt $trajMaps.Count; $i++) { if ($trajMaps[$i].ContainsKey($im)) { $trajMaps[$i][$im] } else { '-' } })
+    $deltaStr = if ($vals.Count -ge 2 -and $vals[0] -is [int] -and $vals[$vals.Count - 1] -is [int]) {
+        $dv = [int]$vals[$vals.Count - 1] - [int]$vals[0]; if ($dv -gt 0) { "+$dv" } else { "$dv" }
+    } else { '0' }
+    $ts = if ($telByShot.ContainsKey($im)) { $telByShot[$im] } else { $null }
+    $fpsS = if ($null -ne $ts) { "$([math]::Round([double]$ts.avgFps, 1))" } else { '-' }
+    $gpuS = if ($null -ne $ts -and $null -ne $ts.gpuP99Ms) { "$([math]::Round([double]$ts.gpuP99Ms, 1))ms" } else { '-' }
+    [void]$md.Add("| ``$im`` | $($vals -join ' | ') | $deltaStr | $fpsS | $gpuS | $(Trunc-Str ([string]$s.verdict) 64) |")
 }
 [void]$md.Add("")
 [void]$md.Add("## 2. Top Weak Shots - Exact Track A Defects & Red-Pen BBoxes")
@@ -181,63 +220,59 @@ foreach ($ws in $weakShots) {
     $im = [string]$ws.image
     $wDefs = @($trackADefsSorted | Where-Object { $_.Image -eq $im })
     [void]$md.Add("### ``$im`` ($($ws.score)/100)")
-    if ($wDefs.Count -eq 0) { [void]$md.Add("- No Track A defects logged on this shot (Track B owned).") }
+    if ($wDefs.Count -eq 0) { [void]$md.Add("- No Track A defects logged (Track B owned).") }
     foreach ($d in $wDefs) {
         $bb = if ($d.Bbox.Count -eq 4) { "[$($d.Bbox -join ',')]" } else { '[n/a]' }
-        [void]$md.Add("- **[$($d.Severity.ToUpperInvariant())]** ``bbox=$bb`` (``$($d.Lane)``): **$(Trunc-Str $d.Title 72)** - $(Trunc-Str $d.Detail 115) *Fix:* $(Trunc-Str $d.Fix 115)")
+        [void]$md.Add("- **[$($d.Severity.ToUpperInvariant())]** ``bbox=$bb`` (``$($d.Lane)``): **$(Trunc-Str $d.Title 68)** - $(Trunc-Str $d.Detail 100) *Fix:* $(Trunc-Str $d.Fix 105)")
         $shownDefs++
     }
 }
 $extraMaj = @($trackADefsSorted | Where-Object { -not $weakImgSet.Contains($_.Image) -and $_.Rank -le 1 } | Select-Object -First 4)
 if ($extraMaj.Count -gt 0) {
-    [void]$md.Add("### Additional High-Impact Track A Defects (Other Shots)")
+    [void]$md.Add("### Additional High-Impact Track A Defects")
     foreach ($d in $extraMaj) {
         $bb = if ($d.Bbox.Count -eq 4) { "[$($d.Bbox -join ',')]" } else { '[n/a]' }
-        [void]$md.Add("- ``$($d.Image)`` **[$($d.Severity.ToUpperInvariant())]** ``bbox=$bb``: **$(Trunc-Str $d.Title 72)** - *Fix:* $(Trunc-Str $d.Fix 115)")
+        [void]$md.Add("- ``$($d.Image)`` **[$($d.Severity.ToUpperInvariant())]** ``bbox=$bb``: **$(Trunc-Str $d.Title 68)** - *Fix:* $(Trunc-Str $d.Fix 105)")
         $shownDefs++
     }
 }
 [void]$md.Add("")
 [void]$md.Add("## 3. Live Static Visual Invariants ($invCheckSummary)")
 if ($invOk -and $invFailures.Count -eq 0) {
-    [void]$md.Add("- **ALL CLEAN** (0 violations across shader float32 wrap, MultiMesh sRGB->Linear, and night OmniLight cap <= 6).")
+    [void]$md.Add("- **ALL CLEAN** (0 violations across float32 wrap, MultiMesh sRGB->Linear, and night OmniLight cap <= 6).")
 } else {
-    [void]$md.Add("- **$($invFailures.Count) violation(s) detected in ``$Worktree``** (fix before commit!):")
-    foreach ($fl in @($invFailures | Select-Object -First 10)) { [void]$md.Add("  - ``$fl``") }
-    if ($invFailures.Count -gt 10) { [void]$md.Add("  - *(+$($invFailures.Count - 10) additional violation(s); run Verify-GodotVisualInvariants.ps1 for full list)*") }
+    [void]$md.Add("- **$($invFailures.Count) violation(s) in ``$Worktree``** (fix before commit!):")
+    foreach ($fl in @($invFailures | Select-Object -First 8)) { [void]$md.Add("  - ``$fl``") }
+    if ($invFailures.Count -gt 8) { [void]$md.Add("  - *(+$($invFailures.Count - 8) more; run Verify-GodotVisualInvariants.ps1)*") }
 }
 [void]$md.Add("")
-[void]$md.Add("## 4. Exact Owner Files & Remaining <500L Line Budgets")
-foreach ($ob in $ownerBudgets) {
-    [void]$md.Add("- ``tools\godot-spike\$($ob.Rel)``: **$($ob.Lines)/500L** ($($ob.Free)L free)$($ob.Flag)")
-}
+[void]$md.Add("## 4. Exact Track A C# Line-Anchor Index & <500L Budgets")
+foreach ($al in $anchorLines) { [void]$md.Add($al) }
+foreach ($eb in $extraBudgets) { [void]$md.Add("- ``$($eb.Rel)`` (**$($eb.Lines)/500L**, $($eb.Free)L free$($eb.Flag))") }
 [void]$md.Add("")
 [void]$md.Add("## 5. Exact Copy-Paste Verification Commands")
 [void]$md.Add("- **Build:** ``dotnet build tools/godot-spike/ZomberaGodotSpike.csproj -c Debug --no-restore -m -p:BuildInParallel=true --nologo --verbosity minimal``")
-if ($invScript -ne '') {
-    [void]$md.Add("- **Invariants:** ``powershell -NoProfile -ExecutionPolicy Bypass -File `"$invScript`" -Worktree $Worktree``")
-}
+if ($invScript -ne '') { [void]$md.Add("- **Invariants:** ``powershell -NoProfile -ExecutionPolicy Bypass -File `"$invScript`" -Worktree $Worktree``") }
 if ($hasQaPlan) {
     [void]$md.Add("- **Fast Visual Check (/qa/plan available, ~5-8s):** ``powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot-spike/scripts/Capture-GodotSingleShotFast.ps1 -Shots $weakIdsCsv -OutDir A:\Zombera\artifacts\godot-factory\claude\fast-check``")
 } else {
-    [void]$md.Add("- **Fast Visual Check (no /qa/plan in worktree - DO NOT call Capture-GodotSingleShotFast.ps1; ~25s):** ``powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot-spike/scripts/Capture-GodotQaSuite.ps1 -NoBuild -Frames $FastVisualFrames -OutDir A:\Zombera\artifacts\godot-factory\claude\fast-check``")
+    [void]$md.Add("- **Fast Visual Check (no /qa/plan - DO NOT call Capture-GodotSingleShotFast.ps1; ~25s):** ``powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot-spike/scripts/Capture-GodotQaSuite.ps1 -NoBuild -Frames $FastVisualFrames -OutDir A:\Zombera\artifacts\godot-factory\claude\fast-check``")
 }
-[void]$md.Add("- **Final Pre-Commit Capture (run ONCE):** ``powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot-spike/scripts/Capture-GodotQaSuite.ps1 -NoBuild -Frames 120 -OutDir A:\Zombera\artifacts\godot-factory\claude\round-next``")
+[void]$md.Add("- **Final Pre-Commit Capture (ONCE):** ``powershell -NoProfile -ExecutionPolicy Bypass -File tools/godot-spike/scripts/Capture-GodotQaSuite.ps1 -NoBuild -Frames 120 -OutDir A:\Zombera\artifacts\godot-factory\claude\round-next``")
 
-if ($md.Count -gt 180) {
-    $trimmed = @($md.ToArray()[0..178]) + @('*(truncated to 180-line workpack budget)*')
+if ($md.Count -ge 160) {
+    $trimmed = @($md.ToArray()[0..157]) + @('*(truncated to <160-line workpack budget)*')
     $md = New-Object System.Collections.ArrayList; [void]$md.AddRange($trimmed)
 }
 $outDirP = Split-Path -Parent $OutPath
 if ($outDirP -and -not (Test-Path -LiteralPath $outDirP)) { New-Item -ItemType Directory -Force -Path $outDirP | Out-Null }
-$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-[System.IO.File]::WriteAllText($OutPath, ($md.ToArray() -join "`n") + "`n", $utf8NoBom)
+[System.IO.File]::WriteAllText($OutPath, ($md.ToArray() -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
 $sw.Stop()
 
 [ordered]@{
     ok = $true; roundTag = $roundTag; roundDir = $RoundDir; outPath = $OutPath
-    lineCount = $md.Count; weakShots = @($weakShots | ForEach-Object { [string]$_.image })
-    defectCount = $trackADefsSorted.Count; shownDefects = $shownDefs
-    invariantFailures = $invFailures.Count; ownerFileCount = $ownerBudgets.Count
+    lineCount = $md.Count; trajectoryRounds = @($trajTags.ToArray()); weakShots = @($weakShots | ForEach-Object { [string]$_.image })
+    defectCount = $trackADefsSorted.Count; shownDefects = $shownDefs; invariantFailures = $invFailures.Count
+    anchorFileCount = $anchorLines.Count; ownerFileCount = ($anchorLines.Count + $extraBudgets.Count)
     worktreeHasHttpQaPlan = $hasQaPlan; elapsedMs = [int]$sw.ElapsedMilliseconds
 } | ConvertTo-Json -Depth 4 -Compress
