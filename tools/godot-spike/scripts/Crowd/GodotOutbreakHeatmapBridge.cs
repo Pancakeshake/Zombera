@@ -31,10 +31,10 @@ namespace Zombera.GodotSpike.Crowd
         int ActiveCells, float PeakHeat, float PeakX, float PeakZ, int TotalEstimatedInfected,
         int SurgeCount, string LastSurgeLabel, List<OutbreakHeatCellDto> Cells, List<OutbreakNoiseEventDto> NoiseEvents);
 
-    public sealed record OutbreakSelfTestResult(bool Ok, int Cells, float PeakHeat, bool MigratedToNoiseOk)
+    public sealed record OutbreakSelfTestResult(bool Ok, int Cells, float PeakHeat, bool MigratedToNoiseOk, bool CrowdPanicOk = true)
     {
         public string FormatSmokeLine() =>
-            $"[Outbreak] SelfTest={(Ok ? "PASS" : "FAIL")} Cells={Cells} PeakHeat={PeakHeat.ToString("F2", CultureInfo.InvariantCulture)} MigratedToNoiseOk={MigratedToNoiseOk}";
+            $"[Outbreak] SelfTest={(Ok ? "PASS" : "FAIL")} Cells={Cells} PeakHeat={PeakHeat.ToString("F2", CultureInfo.InvariantCulture)} MigratedToNoiseOk={MigratedToNoiseOk} CrowdPanicOk={CrowdPanicOk}";
     }
 
     public sealed class GodotOutbreakHeatmapBridge
@@ -46,6 +46,7 @@ namespace Zombera.GodotSpike.Crowd
 
         private readonly float[] _heat = new float[GridCells], _nextHeat = new float[GridCells], _density = new float[GridCells];
         private readonly List<OutbreakNoiseEventDto> _noiseEvents = new(MaxNoiseEvents);
+        private readonly GodotPedestrianCrowdPanicSystem _crowdPanic = new();
 
         private GodotMegaHordeDriver _megaHorde;
         private float _originX, _originZ, _centerX, _centerZ, _stepAccum;
@@ -57,6 +58,7 @@ namespace Zombera.GodotSpike.Crowd
         public int SurgeCount => _surgeCount;
         public ReadOnlySpan<float> HeatCells => _heat;
         public IReadOnlyList<OutbreakNoiseEventDto> NoiseEvents => _noiseEvents;
+        public GodotPedestrianCrowdPanicSystem CrowdPanic => _crowdPanic;
 
         public void Initialize(LoadedWorldSimScene scene, Vector2 cityCenter, GodotMegaHordeDriver megaHorde = null)
         {
@@ -67,6 +69,7 @@ namespace Zombera.GodotSpike.Crowd
             Array.Clear(_heat, 0, GridCells);
             Array.Clear(_density, 0, GridCells);
             _noiseEvents.Clear();
+            _crowdPanic.Reset();
             SeedFromWorldScene(scene);
         }
 
@@ -78,6 +81,7 @@ namespace Zombera.GodotSpike.Crowd
                 _noiseEvents[i].AgeSec += dt;
                 if (_noiseEvents[i].AgeSec >= _noiseEvents[i].MaxAgeSec) _noiseEvents.RemoveAt(i);
             }
+            _crowdPanic.Update(dt, frame?.Pedestrians, frame?.Zombies, _noiseEvents);
             _stepAccum += dt;
             if (_stepAccum >= 0.25f) { StepOutbreak(_stepAccum); _stepAccum = 0f; }
         }
@@ -186,7 +190,8 @@ namespace Zombera.GodotSpike.Crowd
             for (var i = 0; i < 6; i++) probe.StepOutbreak(0.4f);
             var snap = probe.GetHeatmapSnapshot();
             var migrated = probe._heat[targetCell] > before + 0.08f && snap.SurgeCount > 0;
-            return new OutbreakSelfTestResult(snap.ActiveCells > 0 && snap.PeakHeat > 0.15f && migrated, snap.ActiveCells, snap.PeakHeat, migrated);
+            var crowdPanicOk = probe._crowdPanic.RunSelfTest(new Vector2(_centerX, _centerZ));
+            return new OutbreakSelfTestResult(snap.ActiveCells > 0 && snap.PeakHeat > 0.15f && migrated && crowdPanicOk, snap.ActiveCells, snap.PeakHeat, migrated, crowdPanicOk);
         }
 
         private void SeedFromWorldScene(LoadedWorldSimScene scene)

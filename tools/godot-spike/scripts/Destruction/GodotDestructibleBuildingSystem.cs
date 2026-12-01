@@ -25,6 +25,7 @@ namespace Zombera.GodotSpike
         private readonly Dictionary<int, (int MmIdx, Transform3D Wall, Transform3D Roof)> _hiddenBaseline = new(64);
         private readonly HashSet<int> _rubbleIndices = new(64);
         private readonly List<int> _evictScratch = new(16);
+        private readonly GodotDestructionDustAndRubbleVfx _dustRubbleVfx = new();
 
         private ZomberaMain _host;
         private LoadedWorldSimScene _scene;
@@ -44,6 +45,7 @@ namespace Zombera.GodotSpike
         public int ActiveProxyCount => _activeProxies.Count;
         public int CollapsedRubbleCount => _rubbleIndices.Count;
         public int TotalDamageEvents { get; private set; }
+        public GodotDestructionDustAndRubbleVfx DustAndRubbleVfx => _dustRubbleVfx;
 
         public void Initialize(
             ZomberaMain host, LoadedWorldSimScene scene, IGodotWorldBuilder world,
@@ -54,11 +56,13 @@ namespace Zombera.GodotSpike
             host.AddChild(_root);
             BuildSpatialIndex();
             BuildRubbleMultiMesh();
+            _dustRubbleVfx.Initialize(_root, SampleY);
         }
 
         public void Update(Vector2 focusXZ, float dt)
         {
             _clockSec += dt;
+            _dustRubbleVfx.Update(dt);
             if (_activeProxies.Count == 0) return;
             foreach (var kv in _activeProxies)
                 if (kv.Value.HasActiveDebris) kv.Value.TickDebris(dt);
@@ -145,6 +149,7 @@ namespace Zombera.GodotSpike
                 proxy.ApplyVisualState(st);
                 proxy.SpawnDebrisBurst(localCenter, collapsedNow ? 10 : (breached ? 6 : 3), collapsedNow);
             }
+            _dustRubbleVfx.EmitImpact(hitPos, st.Material, breached, collapsedNow);
 
             PlayDestructionFeedback(hitPos, breached, collapsedNow);
             if (breached || collapsedNow)
@@ -215,6 +220,7 @@ namespace Zombera.GodotSpike
             foreach (var idx in _states.Keys) ExcludeStaticBuilding(idx, false);
             _states.Clear();
             _rubbleIndices.Clear();
+            _dustRubbleVfx.Clear();
             if (_rubbleMesh != null) _rubbleMesh.VisibleInstanceCount = 0;
         }
 
@@ -223,7 +229,7 @@ namespace Zombera.GodotSpike
             var bldgs = _scene?.Buildings;
             var bootProxies = _activeProxies.Count;
             if (bldgs == null || bldgs.Count == 0)
-                return new DestructionSelfTestResult(false, 0, bootProxies, false, false, false, false, 0, false);
+                return new DestructionSelfTestResult(false, 0, bootProxies, false, false, false, false, 0, false, false);
 
             var targetIdx = FindNearestBuildingIndex(_host?.CityCenter ?? Vector2.Zero);
             var doorEv = DamageBuildingByIndex(targetIdx, StructuralPartKind.DoorEntry, 500f, BuildingDamageSource.ZombieMelee);
@@ -237,8 +243,16 @@ namespace Zombera.GodotSpike
             var collapseOk = collapseEv.HasValue && collapseEv.Value.BuildingCollapsed
                 && hasSt && st.IsFullyCollapsed && proxy.IsColliderDisabled(StructuralPartKind.Roof);
 
-            // Settle debris & verify distant eviction into the 1-draw-call RubbleMultiMesh.
-            for (var s = 0; s < 40; s++) proxy.TickDebris(0.15f);
+            // Settle debris, rising dust puffs & grounded rubble scatter, then verify distant eviction.
+            for (var s = 0; s < 40; s++)
+            {
+                proxy.TickDebris(0.15f);
+                _dustRubbleVfx.Update(0.08f);
+            }
+            var dustAndRubbleOk = _dustRubbleVfx.MaxDustRadiusSeen > 2.2f
+                && _dustRubbleVfx.ActiveRubbleChunkCount >= 24
+                && _dustRubbleVfx.SettledRubbleChunkCount >= 16;
+
             var farFocus = hasSt ? new Vector2(st.WorldX + 500f, st.WorldZ + 500f) : new Vector2(500f, 500f);
             var evicted = EvictDistantCollapsedProxies(farFocus, EvictDistanceSq);
             var evictOk = evicted == 1 && _activeProxies.Count == 0 && _rubbleIndices.Count == 1;
@@ -249,8 +263,8 @@ namespace Zombera.GodotSpike
             var saveOk = _states.TryGetValue(targetIdx, out var restored) && restored.IsFullyCollapsed && restored.CollapsedWallCount == 4;
 
             ClearAllDestruction();
-            var ok = bootProxies == 0 && zombieBreached && colDisabled && collapseOk && evictOk && saveOk;
-            return new DestructionSelfTestResult(ok, bldgs.Count, bootProxies, zombieBreached, colDisabled, collapseOk, evictOk, 1, saveOk);
+            var ok = bootProxies == 0 && zombieBreached && colDisabled && collapseOk && evictOk && saveOk && dustAndRubbleOk;
+            return new DestructionSelfTestResult(ok, bldgs.Count, bootProxies, zombieBreached, colDisabled, collapseOk, evictOk, 1, saveOk, dustAndRubbleOk);
         }
 
         private BuildingDamageEvent? ApplyBlastToBuilding(int idx, Vector3 blastPos, float damage, BuildingDamageSource source)
