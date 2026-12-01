@@ -112,7 +112,12 @@ namespace Zombera.GodotSpike
                 driveSpeedKmh = drv != null ? Math.Round(drv.SpeedKmh, 1) : 0.0,
                 driveHeadlightsOn = drv?.HeadlightsOn ?? false,
                 drivePosX = drv != null ? Math.Round(drv.Position.X, 2) : 0.0,
-                drivePosZ = drv != null ? Math.Round(drv.Position.Z, 2) : 0.0
+                drivePosZ = drv != null ? Math.Round(drv.Position.Z, 2) : 0.0,
+                activeCombatPopups = ctrl.CombatFeedback?.ActivePopupCount ?? 0,
+                totalCombatPopups = ctrl.CombatFeedback?.TotalPopupsSpawned ?? 0,
+                squadRingsVisible = ctrl.SquadVisuals?.VisibleRingCount ?? 0,
+                formationPreviewActive = ctrl.SquadVisuals?.FormationPreviewActive ?? false,
+                activeFormation = ctrl.SquadVisuals?.ActiveFormation ?? ""
             };
             req.CompleteJson(200, JsonSerializer.Serialize(dto, PlaytestJsonOpts));
         }

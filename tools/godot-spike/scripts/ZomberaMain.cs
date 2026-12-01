@@ -62,6 +62,7 @@ namespace Zombera.GodotSpike
         public GodotMegaHordeDriver MegaHorde => _megaHorde;
         public GodotOutbreakHeatmapBridge OutbreakHeatmap => _outbreakHeatmap;
         public WeatherPreset CurrentWeather => _weather;
+        public bool HideHud => _options?.HideHud == true;
 
         public override void _Ready()
         {
@@ -360,6 +361,13 @@ namespace Zombera.GodotSpike
             GD.Print(mega.FormatSmokeLine());
             var outbreakTest = _outbreakHeatmap.RunSelfTest(_worldScene);
             GD.Print(outbreakTest.FormatSmokeLine());
+            var combatFbOk = true;
+            if (_subsystems.GameplaySystem is GodotPlaytestController playtestCtrl)
+            {
+                var fbReport = playtestCtrl.RunCombatFeedbackSelfTest(_cityCenter);
+                GD.Print(fbReport.FormatSmokeLine());
+                combatFbOk = fbReport.Ok;
+            }
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -367,7 +375,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok ? 0 : 1);
+            GetTree().Quit(coop.Ok && combatFbOk ? 0 : 1);
         }
     }
 }

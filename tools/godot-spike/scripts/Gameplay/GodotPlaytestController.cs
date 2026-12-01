@@ -30,6 +30,8 @@ namespace Zombera.GodotSpike
         private readonly GodotRtsCommandOverlay _rtsOverlay = new();
         private readonly GodotMountedDrivingController _driveCtrl = new();
         private readonly GodotCoopLobbyOverlay _coopLobby = new();
+        private readonly GodotCombatFeedback3D _combatFeedback = new();
+        private readonly GodotSquadFormationVisuals _squadVisuals = new();
 
         private ZomberaMain _main;
         private LoadedWorldSimScene _scene;
@@ -59,6 +61,8 @@ namespace Zombera.GodotSpike
         public GodotAudioBridge AudioBridge => _audio;
         public GodotRtsCommandOverlay RtsOverlay => _rtsOverlay;
         public GodotMountedDrivingController DriveController => _driveCtrl;
+        public GodotCombatFeedback3D CombatFeedback => _combatFeedback;
+        public GodotSquadFormationVisuals SquadVisuals => _squadVisuals;
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
         public bool IsMenuActive => _bootFlow.IsMenuActive;
@@ -84,6 +88,9 @@ namespace Zombera.GodotSpike
             _crimsonUi.Initialize(parent);
             _bootFlow.Initialize(parent, _crimsonUi, _audio);
             _main = parent as ZomberaMain;
+            var hideHud = _main?.HideHud == true;
+            _combatFeedback.Initialize(parent, hideHud);
+            _squadVisuals.Initialize(parent, hideHud);
             _crimsonUi.BindOutbreakHeatmap(_main?.OutbreakHeatmap);
             _coopLobby.Initialize(parent, _main?.CoopSession, () => _main?.LastFrame);
             _bootFlow.CoopLobbyRequested += () => _coopLobby.Open();
@@ -187,6 +194,8 @@ namespace Zombera.GodotSpike
             if (_bootFlow.IsMenuActive)
             {
                 _audio.Spatial3D?.UpdateEngine(false, false, Vector3.Zero, 0f, dt);
+                _combatFeedback.SetHidden(true);
+                _squadVisuals.SetHidden(true);
                 return;
             }
 
@@ -206,6 +215,10 @@ namespace Zombera.GodotSpike
             _worldRenderer.ApplyDrivenPose(_driveCtrl);
             _worldRenderer.Update(dt);
             _rtsOverlay.Update(dt);
+            var hideOverlay = _main?.HideHud == true;
+            _combatFeedback.SetHidden(hideOverlay);
+            _combatFeedback.Update(dt);
+            _squadVisuals.Update(frame, _rtsOverlay.SelectedSquadIndex, SampleWalkableGroundY, hideOverlay, dt);
             var soundPos = new Vector3(anchorXZ.X, SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y) + 1.2f, anchorXZ.Y);
             _audio.Spatial3D?.UpdateWorldSoundscape(frame, soundPos, _main != null ? _main.CurrentWeather : WeatherPreset.Clear, _driveCtrl, dt);
 
@@ -244,6 +257,7 @@ namespace Zombera.GodotSpike
             {
                 var idx = (int)(code - Key.Key1);
                 _lastActionToast = _rtsOverlay.SelectSquadMember(idx, _crimsonUi, _audio);
+                _squadVisuals.NotifySquadSelected(idx);
                 SelectHotbarSlot(idx);
                 return;
             }
