@@ -235,6 +235,7 @@ namespace Zombera.GodotSpike
                 _activeSeedId = cfg.SeedId;
                 _hud?.ConfigureAssets(_repoRoot, cfg.SeedId, cfg);
                 ApplyPlayerDraftFromConfig(cfg);
+                _host?.ApplyNewWorldGameStart(cfg);
                 BeginDeployIntoWorld($"Deploying {cfg.ScenarioTitle} into {cfg.SpawnPinName} ({cfg.SeedId})...");
             };
 

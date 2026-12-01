@@ -75,6 +75,7 @@ namespace Zombera.GodotSpike
         public string TerrainJson { get; set; } = "";
         public SavedFortificationStateDto Fortifications { get; set; } = new();
         public SavedOutbreakStateDto Outbreak { get; set; } = new();
+        public ResolvedGameStart GameStart { get; set; }
     }
 
     public sealed class WorldSaveSlotInfo

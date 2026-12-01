@@ -53,9 +53,43 @@ namespace Zombera.GodotSpike
                 HandlePlaytestProbe(req, simHost);
                 return true;
             }
+            if (req.Path == "/playtest/game-start" && (req.Method == "GET" || req.Method == "POST"))
+            {
+                HandlePlaytestGameStart(req);
+                return true;
+            }
 
             req.CompleteJson(404, "{\"ok\":false,\"error\":\"unknown playtest endpoint\"}");
             return true;
+        }
+
+        private void HandlePlaytestGameStart(PendingRequest req)
+        {
+            if (req.Method == "GET")
+            {
+                var active = _host?.GameStartApplier?.ActiveGameStart;
+                req.CompleteJson(200, JsonSerializer.Serialize(new { ok = active != null, gameStart = active }, PlaytestJsonOpts));
+                return;
+            }
+
+            try
+            {
+                var cfg = new GodotNewWorldConfig();
+                if (!string.IsNullOrWhiteSpace(req.Body))
+                {
+                    using var doc = JsonDocument.Parse(req.Body);
+                    var r = doc.RootElement;
+                    if (r.TryGetProperty("scenario", out var s)) cfg.ScenarioId = s.ValueKind == JsonValueKind.String ? s.GetString() : s.ToString();
+                    if (r.TryGetProperty("wealth", out var w)) cfg.WealthTier = w.ValueKind == JsonValueKind.String ? w.GetString() : w.ToString();
+                    if (r.TryGetProperty("location", out var l)) cfg.LivingLocation = l.ValueKind == JsonValueKind.String ? l.GetString() : l.ToString();
+                }
+                var applied = _host?.ApplyNewWorldGameStart(cfg);
+                req.CompleteJson(applied != null ? 200 : 500, JsonSerializer.Serialize(new { ok = applied != null, gameStart = applied }, PlaytestJsonOpts));
+            }
+            catch (Exception ex)
+            {
+                req.CompleteJson(400, JsonSerializer.Serialize(new { ok = false, error = ex.Message }, PlaytestJsonOpts));
+            }
         }
 
         private static void HandlePlaytestState(PendingRequest req, GameSimWorldHost simHost)

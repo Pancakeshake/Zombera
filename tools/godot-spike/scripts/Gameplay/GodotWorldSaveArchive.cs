@@ -231,7 +231,8 @@ namespace Zombera.GodotSpike
                 Day = Math.Max(1, perf.DayNumber), Clock = string.IsNullOrWhiteSpace(perf.ClockText) ? "10:30" : perf.ClockText,
                 Weather = perf.Weather.ToString().ToLowerInvariant(), SimHours = perf.SimHours,
                 Summary = summary, Playtest = survival, TerrainJson = terrainJson,
-                Fortifications = fortState, Outbreak = outbreakState
+                Fortifications = fortState, Outbreak = outbreakState,
+                GameStart = _host.GameStartApplier?.ActiveGameStart
             };
         }
 
@@ -244,6 +245,8 @@ namespace Zombera.GodotSpike
                     _host.SimHost, ptCtrl?.CrimsonUi, _host.CameraController,
                     doc.Playtest, _host.Subsystems?.ActorSystem, ptCtrl?.WorldConfig);
             }
+            if (doc.GameStart != null)
+                _host.GameStartApplier?.RestoreFromSave(doc.GameStart, _host, ptCtrl);
             if (!string.IsNullOrWhiteSpace(doc.TerrainJson))
                 _host.Landscaping?.ApplyTerrainEditsJson(doc.TerrainJson);
             if (doc.Fortifications != null)
