@@ -380,6 +380,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         streamCriticTailOptGuard = ($criticParTxt -match 'StreamLaunchStaggerMs\s*=\s*400') -and ($criticParTxt -match 'MinStreamingWorkers\s*=\s*6') -and ($criticParTxt -match '\$effectiveLaunchStaggerMs') -and ($qaTuneTxt -match 'streamTimingsWeighted') -and ($qaTuneTxt -match 'defectWeightByShot') -and ($invScriptTxt -match 'stream_critic_tail_opt_guard')
         # Guard #43 + EXP-069: BuildingKitAssigner <=455L unpatched cache headroom + 14f bimodal settle / 26f teleport / early shot-0 stremio bimodal fast-exit
         kitAssignerCacheHeadroomGuard = ($invScriptTxt -match 'kit_assigner_cache_headroom_guard') -and ($invScriptTxt -match 'KIT_ASSIGNER_HEADROOM') -and ($invScriptTxt -match '\b455\b') -and ($qaTuneTxt -match 'BimodalFastSettleFrames\s*=\s*14') -and ($qaTuneTxt -match 'TeleportSettleFrames\s*=\s*26') -and ($qaTuneTxt -match 'earlyBimodalWarmup')
+        # Guard #44 + EXP-070: Cluster-matched bimodal VFX spike filter (fast <15.5ms vs throttled >=15.5ms, never mixes P-state clusters)
+        vfxClusterMatchedBimodalGuard = ($qaTuneTxt -match 'ClusterPercentile') -and ($qaTuneTxt -match '15\.5') -and ($qaTuneTxt -match 'vfxClusterMatchedPatched') -and ($invScriptTxt -match 'vfx_cluster_matched_bimodal_guard')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }
