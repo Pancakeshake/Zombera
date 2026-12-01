@@ -7,6 +7,16 @@
 
 function Quote-Arg([string]$a) { if ($a -match '[\s"]') { return '"' + ($a -replace '"', '\"') + '"' }; return $a }
 function Clamp-Int([int]$v, [int]$lo, [int]$hi) { if ($v -lt $lo) { return $lo }; if ($v -gt $hi) { return $hi }; return $v }
+function Stop-CriticWorkerProc([object]$Job) {
+    if ($null -eq $Job -or $null -eq $Job.Proc) { return }
+    try {
+        if (-not $Job.Proc.HasExited) {
+            try { & taskkill /PID $Job.Proc.Id /T /F 2>$null | Out-Null } catch {}
+            try { Stop-Process -Id $Job.Proc.Id -Force -ErrorAction SilentlyContinue } catch {}
+        }
+    } catch {}
+    try { $Job.Proc.Dispose() } catch {}
+}
 
 function Build-WorkerTelemetry([object]$t, [string[]]$shotFiles) {
     if ($null -eq $t) { return '{}' }

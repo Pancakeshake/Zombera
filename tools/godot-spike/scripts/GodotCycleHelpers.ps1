@@ -11,12 +11,14 @@ function Get-UpstreamLibsState([string]$Root) {
         @{ dir = 'tools\orch-hub\src\ZomberaOrchHub.WorldSim'; dll = 'tools\orch-hub\src\ZomberaOrchHub.WorldSim\bin\Debug\net10.0\ZomberaOrchHub.WorldSim.dll' }
     )
     $allDllsExist = $true
+    $allUpToDate = $true
     $sha = [System.Security.Cryptography.IncrementalHash]::CreateHash([System.Security.Cryptography.HashAlgorithmName]::SHA256)
     try {
         foreach ($d in $deps) {
             $dllPath = Join-Path $Root $d.dll
             $srcDir = Join-Path $Root $d.dir
-            if (-not (Test-Path -LiteralPath $dllPath) -or -not (Test-Path -LiteralPath $srcDir)) { $allDllsExist = $false; continue }
+            if (-not (Test-Path -LiteralPath $dllPath) -or -not (Test-Path -LiteralPath $srcDir)) { $allDllsExist = $false; $allUpToDate = $false; continue }
+            $dllUtc = [System.IO.File]::GetLastWriteTimeUtc($dllPath)
             $files = New-Object System.Collections.Generic.List[string]
             foreach ($f in [System.IO.Directory]::EnumerateFiles($srcDir, '*.cs', [System.IO.SearchOption]::AllDirectories)) {
                 if ($f -like '*\obj\*' -or $f -like '*\bin\*') { continue }
@@ -25,6 +27,7 @@ function Get-UpstreamLibsState([string]$Root) {
             foreach ($f in [System.IO.Directory]::EnumerateFiles($srcDir, '*.csproj', [System.IO.SearchOption]::TopDirectoryOnly)) { $files.Add($f) }
             $files.Sort([System.StringComparer]::OrdinalIgnoreCase)
             foreach ($f in $files) {
+                if ([System.IO.File]::GetLastWriteTimeUtc($f) -gt $dllUtc) { $allUpToDate = $false }
                 $nb = [System.Text.Encoding]::UTF8.GetBytes($f.Substring($Root.Length).ToLowerInvariant() + "`n")
                 $sha.AppendData($nb)
                 $fb = [System.IO.File]::ReadAllBytes($f)
@@ -32,8 +35,50 @@ function Get-UpstreamLibsState([string]$Root) {
             }
         }
         $hashHex = ([System.BitConverter]::ToString($sha.GetHashAndReset()) -replace '-', '').ToLowerInvariant()
-        return [pscustomobject]@{ Ready = $allDllsExist; Hash = $hashHex }
+        return [pscustomobject]@{ Ready = $allDllsExist; DllsUpToDate = ($allDllsExist -and $allUpToDate); Hash = $hashHex }
     } finally { $sha.Dispose() }
+}
+
+function Resolve-PrevGateRoundDir([string]$RoundDir, [string]$ExplicitPrevDir) {
+    if (-not [string]::IsNullOrWhiteSpace($ExplicitPrevDir) -and (Test-Path -LiteralPath (Join-Path $ExplicitPrevDir 'critique.json'))) { return $ExplicitPrevDir }
+    if ([string]::IsNullOrWhiteSpace($RoundDir)) { return '' }
+    $leaf = Split-Path -Leaf $RoundDir; $parent = Split-Path -Parent $RoundDir
+    if ([string]::IsNullOrWhiteSpace($parent) -or -not (Test-Path -LiteralPath $parent)) { return '' }
+    $curN = if ($leaf -match '(\d+)$') { [int]$Matches[1] } else { [int]::MaxValue }
+    $cand = @(Get-ChildItem -LiteralPath $parent -Directory -Filter 'gate-3-r*' -ErrorAction SilentlyContinue |
+        ForEach-Object {
+            if (Test-Path -LiteralPath (Join-Path $_.FullName 'critique.json') -PathType Leaf) {
+                $n = if ($_.Name -match '(\d+)$') { [int]$Matches[1] } else { 0 }
+                [pscustomobject]@{ N = $n; Name = $_.Name; Path = $_.FullName }
+            }
+        } | Where-Object { $_.Name -ne $leaf -and $_.N -lt $curN } | Sort-Object N -Descending | Select-Object -First 1)
+    if ($cand.Count -gt 0) { return $cand[0].Path }
+    return ''
+}
+
+function Invoke-CriticFallback([string]$ParallelCritic, [string]$SerialCritic, [string]$QaOut, [int]$Gate, [string]$PrevRoundDir, [string]$CritiquePath) {
+    $fbSw = [System.Diagnostics.Stopwatch]::StartNew()
+    if (Test-Path -LiteralPath $ParallelCritic) {
+        try {
+            $pArgs = @{ RoundDir = $QaOut; Gate = $Gate; Workers = 2; WorkerTimeoutSeconds = 90; MaxWorkerRetries = 1 }
+            if (-not [string]::IsNullOrWhiteSpace($PrevRoundDir)) { $pArgs.PrevRoundDir = $PrevRoundDir }
+            Write-Host "[CRITIC_FALLBACK] Retrying delta-anchored synchronous batch critic (2w, PrevRoundDir='$PrevRoundDir')..."
+            & $ParallelCritic @pArgs | Out-Null
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $CritiquePath)) { $fbSw.Stop(); return [int]$fbSw.ElapsedMilliseconds }
+        } catch { Write-Host "[CRITIC_FALLBACK_WARN] Sync 2w batch retry failed: $($_.Exception.Message)" }
+    }
+    if (Test-Path -LiteralPath $SerialCritic) {
+        $sArgs = @{ RoundDir = $QaOut; Gate = $Gate }
+        if (-not [string]::IsNullOrWhiteSpace($PrevRoundDir)) {
+            try {
+                if ((Get-Command -Name $SerialCritic).Parameters.ContainsKey('PrevRoundDir')) { $sArgs.PrevRoundDir = $PrevRoundDir }
+            } catch {}
+        }
+        Write-Host "[CRITIC_FALLBACK] Falling back to serial critic (PrevRoundDirForwarded=$($sArgs.ContainsKey('PrevRoundDir')))..."
+        & $SerialCritic @sArgs | Out-Null
+    }
+    $fbSw.Stop()
+    return [int]$fbSw.ElapsedMilliseconds
 }
 
 function Quote-PsArg([string]$a) {

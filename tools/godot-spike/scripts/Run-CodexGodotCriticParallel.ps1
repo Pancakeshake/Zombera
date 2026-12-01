@@ -27,6 +27,8 @@ param(
     [int]$RefUploadJpegQuality = 80,
     [bool]$AttachPrevImage = $true,
     [int]$TimeoutSeconds = 180,
+    [int]$WorkerTimeoutSeconds = 75,
+    [int]$MaxWorkerRetries = 1,
     [switch]$DryRun
 )
 
@@ -114,6 +116,16 @@ function Build-WorkerDeltaContext([string[]]$shotFiles) {
 }
 
 $passScore = if ($Gate -ge 3) { 95 } else { 70 }
+$resolvedStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } else { 6 }
+if ($DryRun -and [string]::IsNullOrWhiteSpace($OutCritiquePath) -and -not $streamMode) {
+    [ordered]@{
+        ok = $true; dryRun = $true; roundDir = $roundDirPath; model = $Model; effort = $Effort; gate = $Gate; passScoreBar = $passScore
+        workers = $Workers; streamWorkers = $resolvedStreamWorkers; workerTimeoutSeconds = $WorkerTimeoutSeconds; maxWorkerRetries = $MaxWorkerRetries
+        deltaAnchored = $deltaAnchored; prevRoundDir = $resolvedPrevDir; prevRoundTag = $prevRoundTag
+        uploadMaxWidth = $UploadMaxWidth; refUploadMaxWidth = $RefUploadMaxWidth
+    } | ConvertTo-Json -Depth 4 -Compress
+    exit 0
+}
 $tempBase = if ($env:LOCALAPPDATA -and (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Temp'))) { Join-Path $env:LOCALAPPDATA 'Temp' } else { [System.IO.Path]::GetTempPath() }
 $scratchDir = Join-Path $tempBase ("codex-godot-par-" + [Guid]::NewGuid().ToString('N').Substring(0, 10))
 $emptyCwd = Join-Path $scratchDir 'cwd'
@@ -185,7 +197,7 @@ function Prepare-UploadFiles([System.IO.FileInfo[]]$FileList) {
 
 $jobs = New-Object System.Collections.ArrayList
 $workerSeq = 0
-function Start-CriticWorker([System.IO.FileInfo[]]$Batch) {
+function Start-CriticWorker([System.IO.FileInfo[]]$Batch, [int]$Attempt = 1) {
     $idx = $script:workerSeq; $script:workerSeq++
     $shotFiles = @($Batch | ForEach-Object { $_.Name })
     $outJson = Join-Path $scratchDir ("worker-{0}.json" -f $idx)
@@ -206,7 +218,7 @@ function Start-CriticWorker([System.IO.FileInfo[]]$Batch) {
         [void]$proc.Start()
         return [pscustomobject]@{
             Index = $idx; Proc = $proc; OutJson = $outJson; Sw = $swW; StartedAtMs = [int]$totalSw.ElapsedMilliseconds
-            StartUtc = $startUtc; EndUtc = ''
+            StartUtc = $startUtc; EndUtc = ''; Attempt = $Attempt; Aborted = $false; FileObjs = $Batch
             ElapsedMs = 0; OutTask = $proc.StandardOutput.ReadToEndAsync(); ErrTask = $proc.StandardError.ReadToEndAsync(); Files = $shotFiles
         }
     }
@@ -273,16 +285,15 @@ $telJson
     $proc.StandardInput.Write($prompt); $proc.StandardInput.Close()
     return [pscustomobject]@{
         Index = $idx; Proc = $proc; OutJson = $outJson; Sw = $swW; StartedAtMs = [int]$totalSw.ElapsedMilliseconds
-        StartUtc = $startUtc; EndUtc = ''
+        StartUtc = $startUtc; EndUtc = ''; Attempt = $Attempt; Aborted = $false; FileObjs = $Batch
         ElapsedMs = 0; OutTask = $proc.StandardOutput.ReadToEndAsync(); ErrTask = $proc.StandardError.ReadToEndAsync(); Files = $shotFiles
     }
 }
 
-$streamedShots = 0; $streamedBeforeDone = 0; $firstWorkerStartMs = -1; $captureDoneSeenAtMs = -1; $maxConcurrentSeen = 0
-$resolvedStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } elseif ([Environment]::ProcessorCount -ge 16) { 8 } else { 6 }
+$streamedShots = 0; $streamedBeforeDone = 0; $firstWorkerStartMs = -1; $captureDoneSeenAtMs = -1; $maxConcurrentSeen = 0; $retriedShots = 0
 $effectiveReqWorkers = if ($streamMode -and -not $PSBoundParameters.ContainsKey('Workers')) { $resolvedStreamWorkers } else { $Workers }
 $wCount = Clamp-Int $effectiveReqWorkers 1 8
-$pngObs = @{}
+$pngObs = @{}; $failedRetries = New-Object System.Collections.ArrayList
 
 try {
     if ($streamMode) {
@@ -291,46 +302,56 @@ try {
         $doneGraceScans = 0
         while ($true) {
             $nowMs = [long]$totalSw.ElapsedMilliseconds
-            if ($totalSw.Elapsed.TotalSeconds -ge $StreamWatchdogSeconds) {
-                throw "Streaming Codex critic exceeded ${StreamWatchdogSeconds}s watchdog"
-            }
+            if ($totalSw.Elapsed.TotalSeconds -ge $StreamWatchdogSeconds) { throw "Streaming Codex critic exceeded ${StreamWatchdogSeconds}s watchdog" }
             $activeCount = 0
             foreach ($j in $jobs) {
-                if ($j.Proc.HasExited) { if ($j.Sw.IsRunning) { $j.Sw.Stop(); $j.ElapsedMs = [int]$j.Sw.ElapsedMilliseconds; $j.EndUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') } }
-                else { $activeCount++ }
+                if ($j.Aborted) { continue }
+                if ($j.Proc.HasExited) {
+                    if ($j.Sw.IsRunning) {
+                        $j.Sw.Stop(); $j.ElapsedMs = [int]$j.Sw.ElapsedMilliseconds; $j.EndUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
+                        $badOut = ($j.Proc.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $j.OutJson) -or (Get-Item -LiteralPath $j.OutJson).Length -lt 10)
+                        if ($badOut -and $j.Attempt -le $MaxWorkerRetries) {
+                            $j.Aborted = $true; $retriedShots++; $nextAtt = $j.Attempt + 1
+                            Write-Host "[STREAM_CRITIC_RETRY] shot=$($j.Files -join ',') exit=$($j.Proc.ExitCode) elapsedSec=$([math]::Round($j.ElapsedMs/1000.0,1)) attempt=$nextAtt"
+                            $readyQueue.Enqueue([pscustomobject]@{ Fi = $j.FileObjs[0]; Attempt = $nextAtt })
+                        }
+                    }
+                } elseif ($WorkerTimeoutSeconds -gt 0 -and $j.Sw.Elapsed.TotalSeconds -ge $WorkerTimeoutSeconds) {
+                    $j.Sw.Stop(); $j.ElapsedMs = [int]$j.Sw.ElapsedMilliseconds; $j.Aborted = $true; Stop-CriticWorkerProc $j
+                    $elSec = [math]::Round($j.ElapsedMs / 1000.0, 1)
+                    if ($j.Attempt -le $MaxWorkerRetries) {
+                        $retriedShots++; $nextAtt = $j.Attempt + 1
+                        Write-Host "[STREAM_CRITIC_RETRY] shot=$($j.Files -join ',') elapsedSec=$elSec attempt=$nextAtt"
+                        $readyQueue.Enqueue([pscustomobject]@{ Fi = $j.FileObjs[0]; Attempt = $nextAtt })
+                    } else { [void]$failedRetries.Add("$($j.Files -join ',') (${elSec}s after $($j.Attempt) attempt(s))") }
+                } else { $activeCount++ }
             }
             $doneExists = (Test-Path -LiteralPath $CaptureDoneFile)
-            if ($doneExists -and $captureDoneSeenAtMs -lt 0) {
-                $captureDoneSeenAtMs = [int]$nowMs
-                $telObj = Load-TelemetryObj $telemetryPath
-            }
+            if ($doneExists -and $captureDoneSeenAtMs -lt 0) { $captureDoneSeenAtMs = [int]$nowMs; $telObj = Load-TelemetryObj $telemetryPath }
             $candPngs = @(Get-ChildItem -LiteralPath $roundDirPath -Filter '*.png' -File -ErrorAction SilentlyContinue |
                 Where-Object { $_.Name -match '^\d{2}-.+\.png$' -and $_.Name -notmatch '-(annotated|redpen)\.png$' } | Sort-Object Name)
             foreach ($fi in $candPngs) {
                 if ($seenNames.Contains($fi.Name)) { continue }
-                if (Test-PngReady $fi $nowMs $pngObs) {
-                    [void]$seenNames.Add($fi.Name)
-                    $readyQueue.Enqueue($fi)
-                }
+                if (Test-PngReady $fi $nowMs $pngObs) { [void]$seenNames.Add($fi.Name); $readyQueue.Enqueue([pscustomobject]@{ Fi = $fi; Attempt = 1 }) }
             }
             while ($activeCount -lt $wCount -and $readyQueue.Count -gt 0) {
-                $nextFi = [System.IO.FileInfo]$readyQueue.Dequeue()
-                Prepare-UploadFiles @($nextFi)
-                $job = Start-CriticWorker @($nextFi)
-                [void]$jobs.Add($job)
-                $activeCount++; $streamedShots++
+                $qItem = $readyQueue.Dequeue()
+                if ($qItem.Attempt -eq 1) { Prepare-UploadFiles @($qItem.Fi) }
+                $job = Start-CriticWorker @($qItem.Fi) $qItem.Attempt
+                [void]$jobs.Add($job); $activeCount++
+                if ($qItem.Attempt -eq 1) { $streamedShots++ }
                 if ($firstWorkerStartMs -lt 0) { $firstWorkerStartMs = $job.StartedAtMs }
-                if ($captureDoneSeenAtMs -lt 0) { $streamedBeforeDone++ }
+                if ($captureDoneSeenAtMs -lt 0 -and $qItem.Attempt -eq 1) { $streamedBeforeDone++ }
                 if ($activeCount -gt $maxConcurrentSeen) { $maxConcurrentSeen = $activeCount }
             }
             if ($doneExists) {
                 if ($readyQueue.Count -eq 0 -and $activeCount -eq 0 -and ($nowMs - $captureDoneSeenAtMs) -ge 900) {
-                    $doneGraceScans++
-                    if ($doneGraceScans -ge 2) { break }
+                    $doneGraceScans++; if ($doneGraceScans -ge 2) { break }
                 } else { $doneGraceScans = 0 }
             }
             Start-Sleep -Milliseconds $PollIntervalMs
         }
+        if ($failedRetries.Count -gt 0) { throw "Streaming Codex critic worker(s) timed out after retries: $($failedRetries -join '; ')" }
         if ($jobs.Count -eq 0) { throw "Streaming critic saw 0 completed PNGs in $roundDirPath before $CaptureDoneFile" }
         if ($null -eq $telObj) { $telObj = Load-TelemetryObj $telemetryPath }
     } else {
@@ -362,6 +383,7 @@ try {
     $shotMap = @{}; $allDefects = New-Object System.Collections.ArrayList; $workerTimes = New-Object System.Collections.ArrayList
     $streamTimings = New-Object System.Collections.ArrayList
     foreach ($j in $jobs) {
+        if ($j.Aborted) { continue }
         $j.Proc.WaitForExit()
         if ($j.Sw.IsRunning) { $j.Sw.Stop(); $j.ElapsedMs = [int]$j.Sw.ElapsedMilliseconds }
         if ([string]::IsNullOrEmpty($j.EndUtc)) { $j.EndUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') }
@@ -431,7 +453,7 @@ try {
         overallScore = $avgScore; readyForGate = $ready; summary = $summary
         shotScores = $mergedShots; defects = @($finalDefects.ToArray())
         meta = [ordered]@{
-            streamMode = $streamMode; streamWorkers = $resolvedStreamWorkers; effort = $Effort
+            streamMode = $streamMode; streamWorkers = $resolvedStreamWorkers; effort = $Effort; retriedShots = $retriedShots
             slowestShot = $(if ($null -ne $slowestTiming) { $slowestTiming.image } else { '' })
             slowestCriticWallMs = $(if ($null -ne $slowestTiming) { $slowestTiming.criticWallMs } else { 0 })
             streamTimings = $timingsArr
@@ -448,10 +470,11 @@ try {
 
     [ordered]@{
         ok = $true; round = $Round; roundDir = $roundDirPath; critiquePath = $targetCritiquePath
-        streamMode = $streamMode; streamedShots = $streamedShots; streamedBeforeDone = $streamedBeforeDone
+        streamMode = $streamMode; streamedShots = $streamedShots; streamedBeforeDone = $streamedBeforeDone; retriedShots = $retriedShots
         overlapSavedMs = $overlapSavedMs; postCaptureTailMs = $postCaptureTailMs; maxConcurrentWorkers = $maxConcurrentSeen
         deltaAnchored = $deltaAnchored; prevRoundDir = $resolvedPrevDir; prevRoundTag = $prevRoundTag; passScoreBar = $passScore
         model = $Model; effort = $Effort; workers = $wCount; streamWorkers = $resolvedStreamWorkers
+        workerTimeoutSeconds = $WorkerTimeoutSeconds; maxWorkerRetries = $MaxWorkerRetries
         slowestShot = $(if ($null -ne $slowestTiming) { $slowestTiming.image } else { '' })
         uploadMaxWidth = $UploadMaxWidth; uploadJpegQuality = $UploadJpegQuality; currUploadSize = $currUploadSize; currUploadKb = [math]::Round($currUploadBytes / 1024.0, 1)
         refUploadMaxWidth = $RefUploadMaxWidth; refUploadJpegQuality = $RefUploadJpegQuality; refUploadSize = $refUploadSize; refUploadKb = [math]::Round($refUploadBytes / 1024.0, 1); refImagesAttached = $refImagesAttached
@@ -460,9 +483,6 @@ try {
         overallScore = $avgScore; readyForGate = $ready; critical = $nCrit; major = $nMaj; minor = $nMin; summary = $summary
     } | ConvertTo-Json -Depth 4
 } finally {
-    foreach ($j in $jobs) {
-        try { if (-not $j.Proc.HasExited) { Stop-Process -Id $j.Proc.Id -Force -ErrorAction SilentlyContinue } } catch {}
-        try { $j.Proc.Dispose() } catch {}
-    }
+    foreach ($j in $jobs) { Stop-CriticWorkerProc $j }
     try { Start-Sleep -Milliseconds 100; if (Test-Path -LiteralPath $scratchDir) { [System.IO.Directory]::Delete($scratchDir, $true) } } catch {}
 }

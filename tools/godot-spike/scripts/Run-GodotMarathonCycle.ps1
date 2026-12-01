@@ -26,6 +26,8 @@ param(
     [int]$BenchmarkFrames = 120,
     [int]$FastVisualFrames = 0,
     [int]$StreamWorkers = 0,
+    [string]$PrevRoundDir = "",
+    [switch]$NoDependencies,
     [int]$MaxFileLines = 500
 )
 
@@ -82,7 +84,7 @@ $upstreamStampPath = Join-Path $spike '.godot\mono\temp\.upstream-hash'
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $upState = Get-UpstreamLibsState $wtRoot
 $prevHash = if (Test-Path -LiteralPath $upstreamStampPath) { ([System.IO.File]::ReadAllText($upstreamStampPath)).Trim() } else { '' }
-$fastNoDeps = ($upState.Ready -and -not [string]::IsNullOrEmpty($prevHash) -and ($upState.Hash -eq $prevHash))
+$fastNoDeps = ($upState.Ready -and ($NoDependencies -or $upState.DllsUpToDate -or (-not [string]::IsNullOrEmpty($prevHash) -and ($upState.Hash -eq $prevHash))))
 $buildArgs = @('build', $csprojPath, '-c', 'Debug', '--no-restore', '-m', '-p:BuildInParallel=true', '-p:UseSharedCompilation=true', '--verbosity', 'minimal')
 if ($fastNoDeps) { $buildArgs += '--no-dependencies' }
 $buildOut = & dotnet @buildArgs 2>&1; $buildExit = $LASTEXITCODE
@@ -102,6 +104,7 @@ if ($buildExit -eq 0 -and -not $fastNoDeps -and -not [string]::IsNullOrEmpty($up
     [System.IO.File]::WriteAllText($upstreamStampPath, $upState.Hash, $utf8NoBom)
 }
 $sw.Stop(); $buildMs = [int]$sw.ElapsedMilliseconds
+Write-Host "[BUILD_MODE] noDeps=$fastNoDeps dllsUpToDate=$($upState.DllsUpToDate) buildMs=$buildMs"
 $buildOut | Out-File (Join-Path $OutDir 'build.log') -Encoding utf8
 if ($buildExit -ne 0) { throw "dotnet build failed (see $OutDir\build.log)" }
 $warnMatch = [regex]::Match(($buildOut -join "`n"), '(\d+)\s+Warning\(s\)')
@@ -166,19 +169,22 @@ $captureResolution = $null
 $wantCritic = ($RunCritic -and $QaSuite)
 $useFastPlaytest = [bool]$FastPlaytest -or ($Gate -ge 3 -and $QaSuite -and $VerifyPlaytest -and -not $FullWorldPlaytest)
 $useStreamCritic = ($wantCritic -and -not $DisableStreamCritic -and (Test-Path -LiteralPath $parallelCritic))
+$resolvedPrevRoundDir = Resolve-PrevGateRoundDir $qaOut $PrevRoundDir
 $streamedCriticJob = $null; $captureDoneFlag = Join-Path $qaOut 'qa-capture-done.flag'
 $streamedShots = 0; $streamOverlapSavedMs = 0; $criticPostCaptureTailMs = 0
 
-# 5. Full 2560x1440 8-shot benchmark under .gpu.lock + EXP-033 Pipelined Streaming Critic!
+# 5. Full 2560x1440 8-shot benchmark under .gpu.lock + EXP-033/043 Pipelined Streaming Critic!
 if ($QaSuite) {
     New-Item -ItemType Directory -Force -Path $qaOut | Out-Null
     if (Test-Path -LiteralPath $captureDoneFlag) { Remove-Item -LiteralPath $captureDoneFlag -Force -ErrorAction SilentlyContinue }
     # Remove any stale PNGs from a prior run in same directory so streaming critic only sees fresh captures
     if ($useStreamCritic) {
-        $effectiveStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } elseif ([Environment]::ProcessorCount -ge 16) { 8 } else { 6 }
+        $effectiveStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } else { 6 }
         Get-ChildItem -LiteralPath $qaOut -Filter '*.png' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-        Write-Host "[STREAM_CRITIC_START] Launching pipelined Codex critic (${effectiveStreamWorkers}w stream + 854px ref) alongside Godot QA capture (flag=$captureDoneFlag)"
-        $streamedCriticJob = Start-AsyncPsJob @($parallelCritic, '-RoundDir', $qaOut, '-Gate', "$Gate", '-StreamWorkers', "$effectiveStreamWorkers", '-CaptureDoneFile', $captureDoneFlag)
+        Write-Host "[STREAM_CRITIC_START] Launching pipelined Codex critic (${effectiveStreamWorkers}w stream + 75s worker timeout/retry + 854px ref) alongside Godot QA capture (flag=$captureDoneFlag)"
+        $scArgs = @($parallelCritic, '-RoundDir', $qaOut, '-Gate', "$Gate", '-StreamWorkers', "$effectiveStreamWorkers", '-CaptureDoneFile', $captureDoneFlag)
+        if ($resolvedPrevRoundDir -ne '') { $scArgs += @('-PrevRoundDir', $resolvedPrevRoundDir) }
+        $streamedCriticJob = Start-AsyncPsJob $scArgs
     }
 
     $qaFailed = $false
@@ -279,10 +285,10 @@ if ($VerifyPlaytest -and $wantCritic) {
                     if ($null -ne $cJson.postCaptureTailMs) { $criticPostCaptureTailMs = [int]$cJson.postCaptureTailMs }
                 }
                 $cOk = ($criticJob.Proc.ExitCode -eq 0 -and (Test-Path -LiteralPath $critiquePath))
-                if (-not $cOk -and $useParallel -and (Test-Path -LiteralPath $serialCritic)) {
+                if (-not $cOk) {
                     $cErr = ''; try { $cErr = $criticJob.ErrTask.GetAwaiter().GetResult() } catch {}
-                    Write-Host "[CRITIC_FALLBACK] Overlapped/streamed parallel critic failed (exit=$($criticJob.Proc.ExitCode)): $cErr; falling back to serial..."
-                    $sw.Restart(); & $serialCritic -RoundDir $qaOut -Gate $Gate | Out-Null; $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
+                    Write-Host "[CRITIC_FALLBACK] Overlapped/streamed parallel critic failed (exit=$($criticJob.Proc.ExitCode)): $cErr"
+                    $criticMs = Invoke-CriticFallback $parallelCritic $serialCritic $qaOut $Gate $resolvedPrevRoundDir $critiquePath
                 }
                 $pc = Invoke-PostCriticSteps $critiquePath $qaOut $annotateScript $ingestScript ([bool]$AutoIngestCritique) $Tag
                 $annotateMs = $pc.AnnotateMs; $codexScore = $pc.Score
@@ -329,11 +335,15 @@ if ($VerifyPlaytest -and $wantCritic) {
                 $cJson = Parse-CriticSummaryJson $streamedCriticJob
                 $criticMs = if ($null -ne $cJson -and $null -ne $cJson.postCaptureTailMs) { [int]$cJson.postCaptureTailMs } else { [int]$streamedCriticJob.Sw.ElapsedMilliseconds }
                 if ($null -ne $cJson) { $streamedShots = [int]$cJson.streamedShots; $streamOverlapSavedMs = [int]$cJson.overlapSavedMs; $criticPostCaptureTailMs = [int]$cJson.postCaptureTailMs }
+                if ($streamedCriticJob.Proc.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $critiquePath)) {
+                    $criticMs = Invoke-CriticFallback $parallelCritic $serialCritic $qaOut $Gate $resolvedPrevRoundDir $critiquePath
+                }
             } finally { Stop-AsyncPsJob $streamedCriticJob }
         } elseif (Test-Path -LiteralPath $parallelCritic) {
-            $sw.Restart(); & $parallelCritic -RoundDir $qaOut -Gate $Gate | Out-Null; $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
+            $pArgs = @{ RoundDir = $qaOut; Gate = $Gate }; if ($resolvedPrevRoundDir -ne '') { $pArgs.PrevRoundDir = $resolvedPrevRoundDir }
+            $sw.Restart(); & $parallelCritic @pArgs | Out-Null; $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
         } elseif (Test-Path -LiteralPath $serialCritic) {
-            $sw.Restart(); & $serialCritic -RoundDir $qaOut -Gate $Gate | Out-Null; $sw.Stop(); $criticMs = [int]$sw.ElapsedMilliseconds
+            $criticMs = Invoke-CriticFallback '' $serialCritic $qaOut $Gate $resolvedPrevRoundDir $critiquePath
         }
         $pc = Invoke-PostCriticSteps $critiquePath $qaOut $annotateScript $ingestScript ([bool]$AutoIngestCritique) $Tag
         $annotateMs = $pc.AnnotateMs; $codexScore = $pc.Score
@@ -344,7 +354,7 @@ if ($VerifyPlaytest -and $wantCritic) {
 $bootProfile = Parse-BootProfileFromLogs @((Join-Path $qaOut 'godot.log'), (Join-Path $OutDir 'smoke.log'))
 $row = [ordered]@{
     tsUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-    tag = $Tag; lane = $Lane; buildMs = $buildMs; smokeMs = $smokeMs; smokeMode = $smokeMode
+    tag = $Tag; lane = $Lane; buildMs = $buildMs; noDepsBuild = $fastNoDeps; smokeMs = $smokeMs; smokeMode = $smokeMode
     benchmarkFrames = $effectiveBenchmarkFrames; gpuLockWaitMs = $gpuLockWaitMs
     qaCaptureMs = $qaCaptureMs; qaColdBootMs = $qaColdBootMs; qaActiveRenderMs = $qaActiveRenderMs
     verifyPlaytestMs = $verifyPlaytestMs; fastPlaytest = $useFastPlaytest

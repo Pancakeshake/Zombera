@@ -13,6 +13,7 @@ param(
     [int]$BenchmarkFrames = 120,
     [int]$FastVisualFrames = 0,
     [int]$Gate = 3,
+    [int]$StreamWorkers = 6,
     [switch]$DryRun,
     [switch]$SkipCritic,
     [switch]$ForceSmoke,
@@ -21,6 +22,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'GodotCycleHelpers.ps1')
 $spike = Split-Path -Parent $PSScriptRoot
 $wt = Split-Path -Parent (Split-Path -Parent $spike)
 $factoryRoot = 'A:\Zombera\artifacts\godot-factory'
@@ -81,7 +83,8 @@ $agySha = Resolve-Sha $AgyRef
 $effectiveFrames = if ($FastVisualFrames -gt 0) { $FastVisualFrames } else { $BenchmarkFrames }
 $skipSmokeEffective = (-not $ForceSmoke -and $Gate -ge 3)
 $fastPlaytestEffective = (-not $FullWorldPlaytest -and $Gate -ge 3)
-$streamWorkersEffective = if ([Environment]::ProcessorCount -ge 16) { 8 } else { 6 }
+$streamWorkersEffective = if ($StreamWorkers -gt 0) { $StreamWorkers } else { 6 }
+$noDepsEligible = (Get-UpstreamLibsState $wt).DllsUpToDate
 $intRoot = Join-Path $factoryRoot 'integrated'
 $curRoundNum = if ($RoundTag -match '(\d+)$') { [int]$Matches[1] } else { [int]::MaxValue }
 $prevCritiquePath = ''
@@ -91,12 +94,15 @@ if (Test-Path -LiteralPath $intRoot) {
         Where-Object { $_.Name -ne $RoundTag -and $_.N -lt $curRoundNum } | Sort-Object N -Descending | Select-Object -First 1)
     if ($prevCand.Count -gt 0) { $prevCritiquePath = $prevCand[0].Path }
 }
+$prevRoundDir = if ($prevCritiquePath -ne '') { Split-Path -Parent $prevCritiquePath } else { '' }
 
 $cycleParams = [ordered]@{
     Tag = $RoundTag; Lane = 'integrated'; OutDir = $outDir; QaSuite = $true; FlatQaOut = $true
     VerifyPlaytest = $true; AutoIngestCritique = $true; Gate = $Gate; BenchmarkFrames = $effectiveFrames
     StreamWorkers = $streamWorkersEffective
 }
+if ($prevRoundDir -ne '') { $cycleParams.PrevRoundDir = $prevRoundDir }
+if ($noDepsEligible) { $cycleParams.NoDependencies = $true }
 if ($skipSmokeEffective) { $cycleParams.SkipSmoke = $true }
 if ($ForceSmoke) { $cycleParams.ForceSmoke = $true }
 if ($fastPlaytestEffective) { $cycleParams.FastPlaytest = $true }
@@ -110,7 +116,7 @@ if ($DryRun) {
         dirtyScriptCount = $dirtyScripts.Count; dirtyScripts = @($dirtyScripts)
         crlfOnlyCount = $crlfOnlyScripts.Count; crlfOnlyScripts = @($crlfOnlyScripts)
         readyToRun = ($dirtyScripts.Count -eq 0); benchmarkFrames = $effectiveFrames; fastVisualFrames = $FastVisualFrames
-        streamWorkers = $streamWorkersEffective; skipSmoke = $skipSmokeEffective; forceSmoke = [bool]$ForceSmoke; fastPlaytest = $fastPlaytestEffective
+        streamWorkers = $streamWorkersEffective; noDepsEligible = $noDepsEligible; skipSmoke = $skipSmokeEffective; forceSmoke = [bool]$ForceSmoke; fastPlaytest = $fastPlaytestEffective
         smokeMode = $(if ($skipSmokeEffective) { 'inline-qa-verified' } else { 'standalone-headless' })
         skipCritic = [bool]$SkipCritic; keepIntegratedBranch = [bool]$KeepIntegratedBranch; prevCritiquePath = $prevCritiquePath
     } | ConvertTo-Json -Compress -Depth 4
@@ -265,6 +271,7 @@ try {
         }
     }
     $global:LASTEXITCODE = 0
+    if ((Get-UpstreamLibsState $wt).DllsUpToDate) { $cycleParams.NoDependencies = $true } else { $cycleParams.Remove('NoDependencies') }
     $cycleScript = Join-Path $PSScriptRoot 'Run-GodotMarathonCycle.ps1'
     & $cycleScript @cycleParams
     if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Run-GodotMarathonCycle.ps1 failed with exit code $LASTEXITCODE" }
@@ -280,6 +287,19 @@ try {
         if (Test-Path -LiteralPath $genScPartial) { Remove-Item -LiteralPath $genScPartial -Force -ErrorAction SilentlyContinue }
         $null = Invoke-Git @('-C', $wt, 'checkout', '--', 'tools/godot-spike/scripts/Qa/', 'tools/godot-spike/scripts/World/GodotStreetscapeDresser.cs', 'tools/godot-spike/scripts/World/BuildingKitAssigner.cs', 'tools/godot-spike/scripts/World/GodotLotGrader.cs', 'tools/godot-spike/scripts/World/GodotTerrainAndWaterBuilder.cs', 'tools/godot-spike/scripts/ZomberaSceneBuilder.cs', 'tools/godot-spike/scripts/Run-CodexGodotCritic.ps1')
         $null = Invoke-Git @('-C', $wt, 'checkout', $AgyRef)
+    } elseif ($switched -and $KeepIntegratedBranch) {
+        # EXP-043: Commit ephemeral post-QA tuning snapshot on godot/integrated-gate3 (0 dirty tracked files on exit!)
+        $postMod = @(Invoke-Git @('-C', $wt, 'status', '--porcelain', '--', 'tools/godot-spike/scripts/') | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        if ($postMod.Count -gt 0) {
+            $null = Invoke-Git @('-C', $wt, 'add', '--', 'tools/godot-spike/scripts/')
+            $null = Invoke-Git @('-C', $wt, 'commit', '--no-verify', '-m', "chore(godot-qa): ephemeral Gate 3 tuning snapshot ($RoundTag)")
+            if ($LASTEXITCODE -ne 0) {
+                $genScPartial = Join-Path $wt 'tools\godot-spike\scripts\World\GodotStreetscapeDresser.DiskCache.cs'
+                if (Test-Path -LiteralPath $genScPartial) { Remove-Item -LiteralPath $genScPartial -Force -ErrorAction SilentlyContinue }
+                $null = Invoke-Git @('-C', $wt, 'checkout', '--', 'tools/godot-spike/scripts/')
+            }
+            Write-Host "[GATE3_KEEP_BRANCH] Clean tree on $integratedBranch (0 dirty tracked files)"
+        }
     }
 }
 

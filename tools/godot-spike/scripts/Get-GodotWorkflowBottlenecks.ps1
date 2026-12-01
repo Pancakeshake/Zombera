@@ -354,7 +354,10 @@ $hasCrlfMergeGuard = ($mergeScriptTxt -match 'ignore-cr-at-eol')
 $criticParTxt = if (Test-Path -LiteralPath $criticParPath) { [System.IO.File]::ReadAllText($criticParPath) } else { '' }
 $hasDeltaCritic = ($criticParTxt -match 'DELTA ANCHOR')
 $hasStreamCritic = ($criticParTxt -match '\$CaptureDoneFile')
-$hasEightWayStream = ($criticParTxt -match 'ProcessorCount -ge 16')
+$hasEightWayStream = ($criticParTxt -match 'Clamp-Int \$effectiveReqWorkers 1 8')
+$hasPerWorkerTimeoutRetry = ($criticParTxt -match '\$WorkerTimeoutSeconds') -and ($criticParTxt -match 'STREAM_CRITIC_RETRY')
+$cycleScriptPath = Join-Path $PSScriptRoot 'Run-GodotMarathonCycle.ps1'
+$hasIncrementalNoDeps = ($mergeScriptTxt -match 'noDepsEligible') -and (Test-Path -LiteralPath $cycleScriptPath) -and ([System.IO.File]::ReadAllText($cycleScriptPath) -match '--no-dependencies')
 $hasAsymRefResize = ($criticParTxt -match '\$RefUploadMaxWidth')
 $hasFastShotPreflight = (Test-Path -LiteralPath $fastShotPath) -and ([System.IO.File]::ReadAllText($fastShotPath) -match 'http_qa_plan_not_present_in_worktree')
 $hasLaneAWorkpack = (Test-Path -LiteralPath $workpackPath)
@@ -398,6 +401,8 @@ $autonomyGuards = [ordered]@{
     roadMeshDiskCache = $hasRoadDiskCache
     selfTuningCriticOrder = $hasSelfTuningOrder
     laneAWorkpackAutoInject = $hasWorkpackAutoInject
+    perWorkerCriticTimeoutRetry = $hasPerWorkerTimeoutRetry
+    incrementalNoDepsBuild = $hasIncrementalNoDeps
 }
 
 $sw.Stop()
