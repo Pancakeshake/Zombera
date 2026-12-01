@@ -43,22 +43,22 @@ namespace Zombera.GodotSpike
         // R31-C4 02 #3: a real delivery van staged +8.5 m down-curb (into the right/foreground) from MARKET's
         // entrance, facing parallel to the curb, with a crate stack + 2 cones at its rear doors so the near-field
         // curbside reads as an active storefront loading bay. Doorway/steps stay clear; clear of 05's combat center.
-        // R33-C4 02 #4: fill the vacant NEAR market bay (just right of MARKET's entrance steps) with one low
-        // abandoned sedan so its silhouette breaks up the asphalt while leaving the doorway, travel lane and
-        // 05's central duel clear. Its anchor suppresses the +8.5 m van in the same bay (no nose-to-tail clip).
+        // R34-C4 02 #3: fill the vacant NEAR market bay with one low abandoned sedan shifted ~6 m from MARKET
+        // toward CAFE (-wRight — the on-camera direction in 02-street-closeup; +wRight is behind that camera),
+        // leaving the doorway, travel lane and 05's central duel clear.
         private void StageMarketNearBaySedan(
             float cx, float cz, float bayOut, Vector3 wRight, Vector3 wOut,
             float townX, float townZ, List<Vector2> vehicleAnchors, ShopfrontBuffers buf)
         {
-            const float nearCurb = 7.0f; // +5.5..8.0 m toward the lower-right foreground, inside the 3.3 m yellow bay
-            float sx = cx + wOut.X * bayOut + wRight.X * nearCurb;
-            float sz = cz + wOut.Z * bayOut + wRight.Z * nearCurb;
+            const float nearCurb = 6.0f; // ~6 m from MARKET toward CAFE (-wRight), inside the 3.3 m yellow bay
+            float sx = cx + wOut.X * bayOut - wRight.X * nearCurb;
+            float sz = cz + wOut.Z * bayOut - wRight.Z * nearCurb;
             float dtx = sx - townX, dtz = sz - townZ;
             if (dtx * dtx + dtz * dtz < 10f * 10f) return; // keep 05's central melee duel unobstructed
             if (HasAnchorWithin(vehicleAnchors, sx, sz, 6f) || InDriveway(sx, sz)) return;
             float roadY = SampleNearestRoadDeckY(sx, sz);
             PlaceCurbParkedSedan(sx, roadY, sz, wRight); // low sedan profile â never blocks the entrance or produce displays
-            EmitTrafficCone(cx, roadY, cz, bayOut + 1.08f, nearCurb - 2.35f, wRight, wOut, buf); // orange cone at the rear bumper
+            EmitTrafficCone(cx, roadY, cz, bayOut + 1.08f, -(nearCurb - 2.35f), wRight, wOut, buf); // orange cone on the MARKET-side approach
             vehicleAnchors.Add(new Vector2(sx, sz));
         }
 
