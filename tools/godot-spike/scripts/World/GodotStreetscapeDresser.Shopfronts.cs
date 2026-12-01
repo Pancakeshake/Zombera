@@ -12,23 +12,25 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotStreetscapeDresser
     {
-        private StandardMaterial3D _shopInteriorMat, _shopWindowGlowMat;
+        private StandardMaterial3D _shopInteriorMat, _shopLitDisplayMat, _shopWindowGlowMat;
 
-        // Daylight: luminous recessed showcase bays behind sky-reflective semi-transparent glass.
+        // Daylight: deep high-contrast interior shadow-box + crisp lit merchandise behind dark low-alpha glass.
         // Night/storm: warm glowing retail interiors illuminating the wet street.
         public void SetNightShopGlow(bool night)
         {
             if (_shopInteriorMat != null)
             {
-                _shopInteriorMat.EmissionEnergyMultiplier = night ? 0.78f : 0.14f;
-                _shopInteriorMat.Roughness = night ? 0.72f : 0.80f;
+                _shopInteriorMat.EmissionEnergyMultiplier = night ? 0.46f : 0.04f;
+                _shopInteriorMat.Roughness = night ? 0.72f : 0.84f;
             }
+            if (_shopLitDisplayMat != null)
+                _shopLitDisplayMat.EmissionEnergyMultiplier = night ? 1.15f : 0.38f;
             if (_shopWindowGlowMat != null)
             {
                 _shopWindowGlowMat.AlbedoColor = night ? new Color(0.92f, 0.80f, 0.62f, 1.0f) : Colors.White;
-                _shopWindowGlowMat.Roughness = night ? 0.14f : 0.06f;
-                _shopWindowGlowMat.Metallic = night ? 0.08f : 0.06f;
-                _shopWindowGlowMat.EmissionEnergyMultiplier = night ? 0.34f : 0.0f;
+                _shopWindowGlowMat.Roughness = night ? 0.12f : 0.05f;
+                _shopWindowGlowMat.Metallic = 0.05f;
+                _shopWindowGlowMat.EmissionEnergyMultiplier = night ? 0.28f : 0.0f;
             }
         }
 
@@ -50,6 +52,7 @@ namespace Zombera.GodotSpike
             if (hasCut) EmitCutawayEntranceWalkway(_scene.Buildings[cutIdx], buf);
 
             int signSeq = 0;
+            int abandonedStaged = 0;
             foreach (var b in _scene.Buildings)
             {
                 if (hasCut && (b.X - cutX) * (b.X - cutX) + (b.Z - cutZ) * (b.Z - cutZ) < 24f * 24f) continue;
@@ -103,6 +106,18 @@ namespace Zombera.GodotSpike
                     EmitBusinessDisplayWindows(cx, gy, cz, w.wide, wRight, wOut, word, in arch, buf);
                     float wallToRoadEdge = (rdx * nx + rdz * nz) - road.HalfWidth - w.half;
                     EmitLowSidewalkAndStairs(cx, gy, cz, w.wide, wallToRoadEdge, wRight, wOut, word, in arch, buf);
+
+                    // Stage 3 grounded abandoned curbside delivery vignettes strictly inside the parking bay (Shot 07 Major #15).
+                    float distFocusSq = (b.X - _focus.X) * (b.X - _focus.X) + (b.Z - _focus.Y) * (b.Z - _focus.Y);
+                    if (abandonedStaged < 3 && (word == 0 || word == 5 || word == 2)
+                        && road.HalfWidth >= 3.8f && wallToRoadEdge >= 1.8f && w.wide >= 7.5f
+                        && distFocusSq >= 16f * 16f && distFocusSq <= 92f * 92f)
+                    {
+                        float bayX = cx + nx * (wallToRoadEdge + 1.28f), bayZ = cz + nz * (wallToRoadEdge + 1.28f);
+                        float bayDeckY = _ground.Sample(bayX, bayZ) + 0.24f;
+                        EmitAbandonedCurbsideDeliveryVignette(cx, bayDeckY, cz, wallToRoadEdge, wRight, wOut, withVan: abandonedStaged < 2, buf);
+                        abandonedStaged++;
+                    }
                 }
                 AddRoofDetails(buf.Roof, b);
             }
@@ -123,7 +138,12 @@ namespace Zombera.GodotSpike
             if (buf.Interior.Count > 0)
             {
                 _shopInteriorMat = AddColoredPool("ShopInteriorDisplays", buf.Interior, buf.InteriorCol,
-                    emissionE: 0.14f, emission: new Color(1.0f, 0.88f, 0.68f), rough: 0.80f, metal: 0.04f);
+                    emissionE: 0.04f, emission: new Color(1.0f, 0.88f, 0.68f), rough: 0.84f, metal: 0.04f);
+            }
+            if (buf.LitDisplay.Count > 0)
+            {
+                _shopLitDisplayMat = AddColoredPool("ShopLitMerchandise", buf.LitDisplay, buf.LitDisplayCol,
+                    emissionE: 0.38f, emission: new Color(1.0f, 0.92f, 0.78f), rough: 0.64f, metal: 0.08f);
             }
             if (buf.Glass.Count > 0)
                 _shopWindowGlowMat = AddColoredGlassPool("ShopWindowGlow", buf.Glass, buf.GlassCol);
@@ -160,36 +180,41 @@ namespace Zombera.GodotSpike
             float walkW = Math.Clamp(w.wide * 0.46f, 3.6f, 5.2f);
             float roadEdgeY = _ground.Sample(cx + nx * (reach + 0.15f), cz + nz * (reach + 0.15f)) + 0.08f;
 
-            // Continuous 6-slice concrete walkway bridging doorway (out=-0.10m) cleanly across the green verge to curb.
+            // Continuous 6-slice LOW ground-hugging concrete path strictly clamped <= +0.34m above raw local ground
+            // (NEVER uses unclamped cb.Y — kills the 5m white stadium bleacher regression in shots 04/07/08 permanently!).
             const int slices = 6;
             float startOut = -0.10f;
             float spanOut = reach - startOut;
             float sliceD = spanOut / slices;
+            float maxLiftAboveGround = 0f;
             for (var s = 0; s < slices; s++)
             {
                 float outMid = startOut + (s + 0.5f) * sliceD;
                 float sx = cx + nx * outMid + wRight.X * doorLat;
                 float sz = cz + nz * outMid + wRight.Z * doorLat;
+                float rawG = _ground.Sample(sx, sz);
                 float gradedVerge = SampleMaxGradedVergeY(sx, sz, wRight, walkW * 0.48f, nearBldgs);
-                float t = (s + 0.5f) / slices;
-                float rampY = Mathf.Lerp(Mathf.Max(gradedVerge, cb.Y != 0f ? cb.Y - 0.10f : gradedVerge), roadEdgeY + 0.02f, t);
-                float topY = Mathf.Max(gradedVerge + 0.055f, rampY + 0.04f);
-                float botY = Mathf.Min(gradedVerge, roadEdgeY) - 0.45f;
+                float topY = Math.Clamp(Mathf.Max(rawG + 0.12f, gradedVerge + 0.05f), rawG + 0.10f, rawG + 0.34f);
+                float botY = rawG - 0.30f;
+                maxLiftAboveGround = Mathf.Max(maxLiftAboveGround, topY - rawG);
                 buf.Sidewalk.Add(WallBox(cx, 0f, cz, wRight, wOut, walkW, topY - botY, sliceD + 0.10f, (topY + botY) * 0.5f, outMid, doorLat));
-                // Clean darker granite edging stones along left & right sides of the walkway bridge
                 for (int side = -1; side <= 1; side += 2)
-                    buf.Kerb.Add(WallBox(cx, 0f, cz, wRight, wOut, 0.18f, (topY + 0.02f) - botY, sliceD + 0.10f, (topY + 0.02f + botY) * 0.5f, outMid, doorLat + side * (walkW * 0.5f + 0.08f)));
+                    buf.Kerb.Add(WallBox(cx, 0f, cz, wRight, wOut, 0.18f, (topY + 0.015f) - botY, sliceD + 0.10f, (topY + 0.015f + botY) * 0.5f, outMid, doorLat + side * (walkW * 0.5f + 0.08f)));
             }
 
-            // Facade concrete forecourt apron tucked along the street-facing wall + clean threshold landing at doorway.
-            float apronG = SampleMaxGradedVergeY(cx + nx * 0.55f, cz + nz * 0.55f, wRight, w.wide * 0.45f, nearBldgs);
-            float apronTop = apronG + 0.06f;
-            buf.Sidewalk.Add(WallBox(cx, 0f, cz, wRight, wOut, w.wide + 0.30f, 0.52f, 1.15f, apronTop - 0.26f, 0.50f));
-            buf.Step.Add(WallBox(cx, 0f, cz, wRight, wOut, walkW + 0.2f, 0.16f, 0.72f, apronTop + 0.05f, 0.34f, doorLat));
+            // Facade concrete forecourt apron tucked along the street-facing wall + low doorway threshold (clamped <= +0.34m).
+            float apronX = cx + nx * 0.55f, apronZ = cz + nz * 0.55f;
+            float rawApronG = _ground.Sample(apronX, apronZ);
+            float apronGraded = SampleMaxGradedVergeY(apronX, apronZ, wRight, w.wide * 0.45f, nearBldgs);
+            float apronTop = Math.Clamp(Mathf.Max(rawApronG + 0.12f, apronGraded + 0.05f), rawApronG + 0.10f, rawApronG + 0.34f);
+            maxLiftAboveGround = Mathf.Max(maxLiftAboveGround, apronTop - rawApronG);
+            buf.Sidewalk.Add(WallBox(cx, 0f, cz, wRight, wOut, w.wide + 0.30f, apronTop - (rawApronG - 0.30f), 1.15f, (apronTop + rawApronG - 0.30f) * 0.5f, 0.50f));
+            buf.Step.Add(WallBox(cx, 0f, cz, wRight, wOut, walkW + 0.2f, 0.12f, 0.72f, apronTop + 0.02f, 0.34f, doorLat));
             buf.StepCol.Add(new Color(0.60f, 0.58f, 0.55f));
-            // Kerb nose flush at road edge where the bridged walkway meets the street curb
-            buf.Kerb.Add(WallBox(cx, 0f, cz, wRight, wOut, walkW + 0.36f, 0.48f, 0.24f, roadEdgeY - 0.10f, reach - 0.06f, doorLat));
-            GD.Print($"[CUTAWAY_WALK] width={walkW:F1}m reach={reach:F2}m wallToKerb={wallToKerb:F2}m");
+            float kerbRawG = _ground.Sample(cx + nx * (reach - 0.06f) + wRight.X * doorLat, cz + nz * (reach - 0.06f) + wRight.Z * doorLat);
+            float kerbTop = Math.Clamp(roadEdgeY + 0.26f, kerbRawG + 0.18f, kerbRawG + 0.35f);
+            buf.Kerb.Add(WallBox(cx, 0f, cz, wRight, wOut, walkW + 0.36f, kerbTop - (kerbRawG - 0.25f), 0.24f, (kerbTop + kerbRawG - 0.25f) * 0.5f, reach - 0.06f, doorLat));
+            GD.Print($"[CUTAWAY_WALK] width={walkW:F1}m reach={reach:F2}m wallToKerb={wallToKerb:F2}m maxLiftAboveGround={maxLiftAboveGround:F2}m");
         }
 
         private List<WorldSimBuildingMeta> CollectBuildingsNear(float x, float z, float radius)
@@ -235,7 +260,8 @@ namespace Zombera.GodotSpike
                 float t = u * u * (3f - 2f * u);
                 if (t <= bestT) continue;
                 bestT = t;
-                float bFloor = b.Y != 0f ? MathF.Min(b.Y, _ground.Sample(b.X, b.Z) + 0.62f) : _ground.Sample(b.X, b.Z);
+                float bg = _ground.Sample(b.X, b.Z);
+                float bFloor = Math.Clamp(b.Y != 0f ? b.Y : bg, bg - 0.30f, bg + 0.62f);
                 bestPad = bFloor - GodotLotGrader.Stem;
             }
             return rawY + (bestPad - rawY) * bestT;
