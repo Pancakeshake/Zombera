@@ -127,17 +127,17 @@ void fragment() {
 			// (mod(v_wpos.xz, 256.0) -> w); a coarse low band biases pooling into curb-gutter strips.
 			float gutter = smoothstep(0.35, 0.70, pnoise(w * 0.05 + vec2(3.0, 9.0), 256.0));
 			float field = pfbm(w * 0.09 + vec2(11.0, 7.0), 64.0) * (0.72 + 0.40 * gutter);
-			float puddle = rain_wetness * smoothstep(0.46, 0.60, field);
-			// Damp travel lanes stay rich dark wet charcoal with only a faint Fresnel sheen (~55% weaker than R31
-			// so lanes no longer wash to pale silver). Glossy cool-grey sky mirror is reserved for curb puddles.
-			vec3 wetBase = asph * 0.58;
+			float puddle = rain_wetness * smoothstep(0.32, 0.56, field); // wider organic soaked-patch/puddle coverage
+			// Exposed lanes read unmistakably rain-soaked: darker wet charcoal base plus a subtle overcast-sky
+			// grazing Fresnel sheen even away from puddles. Glossy cool-grey sky mirror peaks in curb puddles.
+			vec3 wetBase = asph * 0.40;
 			vec3 skyRefl = vec3(0.50, 0.55, 0.60); // muted cool-grey overcast-sky reflection
-			float dampSheen = rain_wetness * (0.08 + 0.10 * fres);
-			float blend = clamp(dampSheen + puddle * (0.40 + 0.30 * fres), 0.0, 0.28);
+			float dampSheen = rain_wetness * (0.10 + 0.22 * fres);
+			float blend = clamp(dampSheen + puddle * (0.42 + 0.34 * fres), 0.0, 0.58);
 			asph = mix(wetBase, skyRefl, blend);
 			// Lift the sky sheen into EMISSION only inside puddles so they stay legible against storm exposure.
 			emit = skyRefl * puddle * (0.06 + 0.16 * fres);
-			r = mix(0.30, 0.08, puddle); // damp lane 0.30, glossy puddle 0.08
+			r = mix(0.15, 0.05, puddle); // damp lane 0.15, pooled puddle 0.05
 			s = mix(0.60, 1.0, puddle);
 			metal = 0.24 * puddle;
 			nWorld = normalize(mix(nWorld, vec3(0.0, 1.0, 0.0), puddle * 0.9));
