@@ -35,17 +35,18 @@ namespace Zombera.GodotSpike
                 _shopShowcaseBackMat.EmissionEnergyMultiplier = night ? 0.24f : 0.10f;
             if (_shopUpperWinMat != null)
             {
-                _shopUpperWinMat.AlbedoColor = trueNight ? new Color(0.90f, 0.76f, 0.52f) : new Color(0.16f, 0.21f, 0.28f);
-                _shopUpperWinMat.Roughness = trueNight ? 0.28f : 0.12f;
-                _shopUpperWinMat.EmissionEnergyMultiplier = trueNight ? 0.50f : 0.0f;
+                _shopUpperWinMat.AlbedoColor = trueNight ? new Color(0.92f, 0.78f, 0.54f) : new Color(0.14f, 0.20f, 0.28f);
+                _shopUpperWinMat.Roughness = trueNight ? 0.26f : 0.08f;
+                _shopUpperWinMat.Metallic = trueNight ? 0.14f : 0.35f;
+                _shopUpperWinMat.EmissionEnergyMultiplier = trueNight ? 0.56f : 0.0f;
             }
             if (_shopUpperTrimMat != null)
-                _shopUpperTrimMat.EmissionEnergyMultiplier = trueNight ? 0.26f : 0.0f;
+                _shopUpperTrimMat.EmissionEnergyMultiplier = trueNight ? 0.28f : 0.0f;
             if (_shopWindowGlowMat != null)
             {
                 _shopWindowGlowMat.AlbedoColor = night ? new Color(0.92f, 0.80f, 0.62f, 1.0f) : Colors.White;
-                _shopWindowGlowMat.Roughness = night ? 0.12f : 0.05f;
-                _shopWindowGlowMat.Metallic = 0.05f;
+                _shopWindowGlowMat.Roughness = night ? 0.12f : 0.08f;
+                _shopWindowGlowMat.Metallic = 0.35f;
                 _shopWindowGlowMat.EmissionEnergyMultiplier = night ? 0.24f : 0.0f;
             }
         }
@@ -79,7 +80,16 @@ namespace Zombera.GodotSpike
             for (int bIdx = 0; bIdx < _scene.Buildings.Count; bIdx++)
             {
                 var b = _scene.Buildings[bIdx];
-                if (hasCut && (b.X - cutX) * (b.X - cutX) + (b.Z - cutZ) * (b.Z - cutZ) < 24f * 24f) continue;
+                if (hasCut)
+                {
+                    float dCutSq = (b.X - cutX) * (b.X - cutX) + (b.Z - cutZ) * (b.Z - cutZ);
+                    if (dCutSq < 24f * 24f)
+                    {
+                        if (bIdx != cutIdx && dCutSq >= 36f)
+                            TryEmitCutawayNeighborUpperRow(b, heightTiers[bIdx], townX, townZ, buf, up);
+                        continue;
+                    }
+                }
                 if (b.Width < 4f || b.Depth < 4f) continue;
                 if (!IsShopfront(b.Use))
                 {
@@ -129,9 +139,9 @@ namespace Zombera.GodotSpike
 
                     float awnAttachY = Mathf.Min(2.74f, signY - signH * 0.5f - 0.16f);
                     EmitSlopedAwning(cx, gy, cz, wRight, wOut, signW + 0.24f, awnDepth, awnAttachY, in arch, buf);
+                    TryEmitGroundedUpperWindowRow(b, heightTiers[bIdx], cx, Mathf.Min(gy, centerGround), cz, w.wide, wRight, wOut, isFront, townX, townZ, buf, up);
                     if (!isFront) continue;
 
-                    TryEmitGroundedUpperWindowRow(b, heightTiers[bIdx], cx, Mathf.Min(gy, centerGround), cz, w.wide, wRight, wOut, buf, up);
                     EmitBusinessEntrance(cx, gy, cz, wRight, wOut, word, in arch, buf);
                     EmitBrightEntranceOverlay(cx, gy, cz, wRight, wOut, in arch, buf, doorLiteXf, doorLiteCol);
                     EmitBusinessDisplayWindows(cx, gy, cz, w.wide, wRight, wOut, word, in arch, buf);
@@ -156,7 +166,7 @@ namespace Zombera.GodotSpike
         {
             float dw = arch.DoorWidth, half = dw * 0.5f;
             var frameCol = new Color(0.76f, 0.74f, 0.70f);
-            var amberLite = new Color(0.86f, 0.74f, 0.50f);
+            var amberLite = new Color(0.74f, 0.62f, 0.42f);
             var steelBar = new Color(0.84f, 0.86f, 0.89f);
             var brassCol = new Color(0.92f, 0.78f, 0.34f);
 
@@ -166,9 +176,10 @@ namespace Zombera.GodotSpike
             AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, dw + 0.28f, 0.15f, 0.09f, 2.47f, 0.225f), frameCol);
             AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, dw + 0.08f, 0.09f, 0.07f, 2.02f, 0.215f), frameCol);
 
-            // Warm amber backlit transom fanlight behind reflective glass
-            doorLiteXf.Add(WallBox(cx, gy, cz, wRight, wOut, dw - 0.18f, 0.28f, 0.04f, 2.22f, 0.135f));
-            doorLiteCol.Add(amberLite.Lightened(0.08f));
+            // Warm amber backlit transom fanlight + dark interior shelving/counter depth & glossy sky streaks behind door glass
+            doorLiteXf.Add(WallBox(cx, gy, cz, wRight, wOut, dw - 0.18f, 0.28f, 0.04f, 2.22f, 0.120f));
+            doorLiteCol.Add(amberLite.Lightened(0.10f));
+            EmitDoorInteriorDepthAndReflections(cx, gy, cz, dw, wRight, wOut, arch.DoubleDoor, buf);
 
             if (arch.DoubleDoor)
             {
@@ -180,10 +191,10 @@ namespace Zombera.GodotSpike
                 for (int s = -1; s <= 1; s += 2)
                 {
                     float leafLat = s * (half * 0.50f + 0.02f);
-                    doorLiteXf.Add(WallBox(cx, gy, cz, wRight, wOut, leafW, 0.88f, 0.04f, 1.50f, 0.135f, leafLat));
+                    doorLiteXf.Add(WallBox(cx, gy, cz, wRight, wOut, leafW, 0.88f, 0.04f, 1.50f, 0.120f, leafLat));
                     doorLiteCol.Add(amberLite);
-                    doorLiteXf.Add(WallBox(cx, gy, cz, wRight, wOut, leafW, 0.44f, 0.04f, 0.68f, 0.135f, leafLat));
-                    doorLiteCol.Add(amberLite.Darkened(0.08f));
+                    doorLiteXf.Add(WallBox(cx, gy, cz, wRight, wOut, leafW, 0.44f, 0.04f, 0.68f, 0.120f, leafLat));
+                    doorLiteCol.Add(amberLite.Darkened(0.10f));
                     AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, leafW - 0.08f, 0.065f, 0.055f, 1.02f, 0.265f, leafLat), steelBar);
                     AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.06f, 0.26f, 0.065f, 1.02f, 0.275f, s * 0.16f), brassCol);
                 }
@@ -193,7 +204,7 @@ namespace Zombera.GodotSpike
                 AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.09f, 1.98f, 0.06f, 1.00f, 0.215f, -half + 0.08f), frameCol);
                 AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.09f, 1.98f, 0.06f, 1.00f, 0.215f, half - 0.08f), frameCol);
                 AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, dw - 0.10f, 0.10f, 0.06f, 1.02f, 0.215f), frameCol);
-                doorLiteXf.Add(WallBox(cx, gy, cz, wRight, wOut, dw - 0.30f, 0.86f, 0.04f, 1.50f, 0.135f));
+                doorLiteXf.Add(WallBox(cx, gy, cz, wRight, wOut, dw - 0.30f, 0.86f, 0.04f, 1.50f, 0.120f));
                 doorLiteCol.Add(amberLite);
                 AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, dw - 0.38f, 0.06f, 0.055f, 1.02f, 0.265f), steelBar);
                 AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.16f, 0.045f, 0.07f, 1.02f, 0.285f, half - 0.24f), brassCol);
@@ -225,8 +236,8 @@ namespace Zombera.GodotSpike
                 _shopShowcaseBackMat = AddColoredPool("ShopShowcaseBacking", up.ShowcaseBack, up.ShowcaseBackCol, emissionE: 0.10f, emission: new Color(0.72f, 0.64f, 0.52f), rough: 0.78f, metal: 0.04f);
             if (up.UpperWin.Count > 0)
             {
-                _shopUpperWinMat = AddChunkedColoredPool("ShopUpperFloorWindows", up.UpperWin, up.UpperWinCol, emissionE: 0.0f, emission: new Color(0.92f, 0.68f, 0.34f), rough: 0.12f, metal: 0.16f, visibleM: 260f);
-                _shopUpperWinMat.AlbedoColor = new Color(0.16f, 0.21f, 0.28f);
+                _shopUpperWinMat = AddChunkedColoredPool("ShopUpperFloorWindows", up.UpperWin, up.UpperWinCol, emissionE: 0.0f, emission: new Color(0.94f, 0.70f, 0.36f), rough: 0.08f, metal: 0.35f, visibleM: 260f);
+                _shopUpperWinMat.AlbedoColor = new Color(0.14f, 0.20f, 0.28f);
             }
             if (up.UpperTrim.Count > 0)
                 _shopUpperTrimMat = AddChunkedColoredPool("ShopUpperTrim", up.UpperTrim, up.UpperTrimCol, emissionE: 0.0f, emission: new Color(0.38f, 0.31f, 0.22f), rough: 0.78f, metal: 0.08f, visibleM: 260f);
@@ -464,7 +475,7 @@ namespace Zombera.GodotSpike
                 AlbedoColor = Colors.White, VertexColorUseAsAlbedo = true,
                 Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
-                Roughness = 0.05f, Metallic = 0.05f, MetallicSpecular = 0.90f,
+                Roughness = 0.08f, Metallic = 0.35f, MetallicSpecular = 0.95f,
                 EmissionEnabled = true, Emission = new Color(1f, 0.78f, 0.46f), EmissionEnergyMultiplier = 0.0f
             };
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = new BoxMesh { Size = Vector3.One, Material = mat }, InstanceCount = xforms.Count };
