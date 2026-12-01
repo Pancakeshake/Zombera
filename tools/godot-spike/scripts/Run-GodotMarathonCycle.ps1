@@ -182,6 +182,7 @@ if ($QaSuite) {
     if ($useStreamCritic) {
         $effectiveStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } else { 4 }
         Get-ChildItem -LiteralPath $qaOut -Filter '*.png' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+        Get-ChildItem -LiteralPath $qaOut -Filter '*.telemetry.json' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
         Write-Host "[STREAM_CRITIC_START] Launching pipelined Codex critic (${effectiveStreamWorkers}w stream + 120s worker timeout/retry + 150s partial rescue + 1500ms stagger + 854px ref) alongside Godot QA capture (flag=$captureDoneFlag)"
         $scArgs = @($parallelCritic, '-RoundDir', $qaOut, '-Gate', "$Gate", '-StreamWorkers', "$effectiveStreamWorkers", '-CaptureDoneFile', $captureDoneFlag)
         if ($resolvedPrevRoundDir -ne '') { $scArgs += @('-PrevRoundDir', $resolvedPrevRoundDir) }

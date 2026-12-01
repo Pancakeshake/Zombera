@@ -18,7 +18,71 @@ function Stop-CriticWorkerProc([object]$Job) {
     try { $Job.Proc.Dispose() } catch {}
 }
 
-function Build-WorkerTelemetry([object]$t, [string[]]$shotFiles) {
+# EXP-057: Load per-shot live telemetry sidecar (<RoundDir>/<shotBase>.telemetry.json) so streamed
+# Codex workers receive exact avgFps, onePctLowFps, gpuP99Ms, vfxSpikeMs, drawCalls & zombies before
+# full telemetry.json lands after shot #8 (falls back to telemetry.json seamlessly when absent).
+function Load-ShotTelemetrySidecar([string]$RoundDirPath, [string]$ShotFileName) {
+    if ([string]::IsNullOrWhiteSpace($RoundDirPath) -or [string]::IsNullOrWhiteSpace($ShotFileName)) { return $null }
+    $stem = [System.IO.Path]::GetFileNameWithoutExtension($ShotFileName)
+    $sidecarPath = Join-Path $RoundDirPath ($stem + '.telemetry.json')
+    if (-not (Test-Path -LiteralPath $sidecarPath -PathType Leaf)) { return $null }
+    try { return ([System.IO.File]::ReadAllText($sidecarPath) | ConvertFrom-Json) } catch { return $null }
+}
+
+function Build-WorkerTelemetry([object]$t, [string[]]$shotFiles, [string]$RoundDirPath = '') {
+    $sidecars = New-Object System.Collections.ArrayList
+    if (-not [string]::IsNullOrWhiteSpace($RoundDirPath)) {
+        foreach ($sf in @($shotFiles)) {
+            $sc = Load-ShotTelemetrySidecar $RoundDirPath $sf
+            if ($null -ne $sc) { [void]$sidecars.Add($sc) }
+        }
+    }
+    if ($sidecars.Count -gt 0) {
+        $shotsOut = New-Object System.Collections.ArrayList
+        $maxGpu = 0.0; $maxVfx = 0.0; $maxDraws = 0; $maxVram = 0.0; $minLow = [double]::MaxValue; $fpsSum = 0.0; $simMax = 0.0
+        $res = ''; $drv = ''; $adp = ''
+        foreach ($sc in $sidecars) {
+            if ($res -eq '' -and $null -ne $sc.resolution) { $res = [string]$sc.resolution }
+            if ($drv -eq '' -and $null -ne $sc.driver) { $drv = [string]$sc.driver }
+            if ($adp -eq '' -and $null -ne $sc.adapter) { $adp = [string]$sc.adapter }
+            $avgF = [math]::Round([double]$sc.avgFps, 1)
+            $lowF = [math]::Round([double]$sc.onePctLowFps, 1)
+            $gpuP = [math]::Round([double]$sc.gpuP99Ms, 2)
+            $vfxS = [math]::Round([double]$sc.vfxSpikeMs, 2)
+            $simP = [math]::Round([double]$sc.p95SimStepMs, 2)
+            $fpsSum += $avgF
+            if ($lowF -lt $minLow) { $minLow = $lowF }
+            if ($gpuP -gt $maxGpu) { $maxGpu = $gpuP }
+            if ($vfxS -gt $maxVfx) { $maxVfx = $vfxS }
+            if ($simP -gt $simMax) { $simMax = $simP }
+            if ([int]$sc.drawCalls -gt $maxDraws) { $maxDraws = [int]$sc.drawCalls }
+            if ([double]$sc.vramMb -gt $maxVram) { $maxVram = [double]$sc.vramMb }
+            [void]$shotsOut.Add([ordered]@{
+                name = [string]$sc.name; file = [string]$sc.file
+                avgFps = $avgF; avgFrameMs = [math]::Round([double]$sc.avgFrameMs, 2)
+                p99FrameMs = [math]::Round([double]$sc.p99FrameMs, 2); onePctLowFps = $lowF
+                maxFrameMs = [math]::Round([double]$sc.maxFrameMs, 2); p95SimStepMs = $simP
+                gpuP99Ms = $gpuP; vfxSpikeMs = $vfxS
+                drawCalls = [int]$sc.drawCalls; vramMb = [math]::Round([double]$sc.vramMb, 1)
+                zombies = [int]$sc.zombies
+            })
+        }
+        $avgOverall = [math]::Round($fpsSum / $sidecars.Count, 1)
+        return ([ordered]@{
+            source = 'per-shot-sidecar'
+            resolution = $(if ($null -ne $t -and $t.resolution) { $t.resolution } else { $res })
+            driver = $(if ($null -ne $t -and $t.driver) { $t.driver } else { $drv })
+            adapter = $(if ($null -ne $t -and $t.adapter) { $t.adapter } else { $adp })
+            avgFps = $(if ($null -ne $t -and $null -ne $t.avgFps) { $t.avgFps } else { $avgOverall })
+            onePctLowFps = $(if ($null -ne $t -and $null -ne $t.onePctLowFps) { $t.onePctLowFps } else { $minLow })
+            p95SimStepMs = $(if ($null -ne $t -and $null -ne $t.p95SimStepMs) { $t.p95SimStepMs } else { $simMax })
+            gpuP99Ms = $(if ($null -ne $t -and $null -ne $t.gpuP99Ms) { $t.gpuP99Ms } else { $maxGpu })
+            vfxSpikeMs = $(if ($null -ne $t -and $null -ne $t.vfxSpikeMs) { $t.vfxSpikeMs } else { $maxVfx })
+            drawCalls = $(if ($null -ne $t -and $null -ne $t.drawCalls) { $t.drawCalls } else { $maxDraws })
+            vramMb = $(if ($null -ne $t -and $null -ne $t.vramMb) { $t.vramMb } else { [math]::Round($maxVram, 1) })
+            shots = @($shotsOut.ToArray())
+        } | ConvertTo-Json -Depth 5 -Compress)
+    }
     if ($null -eq $t) { return '{}' }
     $subset = if ($null -ne $t.shots) { @($t.shots | Where-Object { $shotFiles -contains [string]$_.file }) } else { @() }
     return ([ordered]@{

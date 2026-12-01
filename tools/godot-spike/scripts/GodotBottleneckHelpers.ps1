@@ -182,6 +182,7 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
     $kitCachePath   = Join-Path $ScriptsDir 'WorldCache\GodotKitAssignDiskCache.cs'
     $terrainFastPath = Join-Path $ScriptsDir 'Ensure-Gate3TerrainFast.ps1'
     $cycleHelpersPath = Join-Path $ScriptsDir 'GodotCycleHelpers.ps1'
+    $criticHelpersPath = Join-Path $ScriptsDir 'GodotCriticHelpers.ps1'
 
     $invScriptTxt   = if (Test-Path -LiteralPath $invScriptPath)   { [System.IO.File]::ReadAllText($invScriptPath) }   else { '' }
     $mergeScriptTxt = if (Test-Path -LiteralPath $mergeScriptPath) { [System.IO.File]::ReadAllText($mergeScriptPath) } else { '' }
@@ -193,6 +194,7 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
     $kitCacheTxt    = if (Test-Path -LiteralPath $kitCachePath)    { [System.IO.File]::ReadAllText($kitCachePath) }    else { '' }
     $terrainFastTxt = if (Test-Path -LiteralPath $terrainFastPath) { [System.IO.File]::ReadAllText($terrainFastPath) } else { '' }
     $cycleHelpersTxt = if (Test-Path -LiteralPath $cycleHelpersPath) { [System.IO.File]::ReadAllText($cycleHelpersPath) } else { '' }
+    $criticHelpersTxt = if (Test-Path -LiteralPath $criticHelpersPath) { [System.IO.File]::ReadAllText($criticHelpersPath) } else { '' }
 
     $laneADispatchGuard = [ordered]@{
         maxMinutes = $guardMaxMin; idleBashLimitMinutes = $guardIdleMin
@@ -235,6 +237,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         kitCacheV2FullTransformReady = ($kitCacheTxt -match 'FormatVersion\s*=\s*2') -and ($kitCacheTxt -match '\bWidthMod\b') -and ($kitCacheTxt -match '\bDepthMod\b') -and ($kitCacheTxt -match '\bRoofVariant\b') -and ($kitCacheTxt -match 'HasValidScales') -and ($terrainFastTxt -match '\bWidthMod\b') -and ($terrainFastTxt -match 'unknownFields')
         # EXP-055 critic_delta_anchor_fallback + EXP-056 vfx_clock_step_guard
         criticDeltaAnchorAndVfxClockGuard = ($criticParTxt -match 'LaunchStaggerMs\s*=\s*1500') -and ($criticParTxt -match 'TimeoutSeconds\s*=\s*300') -and ($criticParTxt -match 'WorkerTimeoutSeconds\s*=\s*120') -and ($criticParTxt -match '-RescueTimeoutSec\s+150') -and ($mergeScriptTxt -match 'StreamWorkers\s*=\s*4') -and ($cycleHelpersTxt -match 'Ensure-SerialCriticDeltaAnchor') -and ($cycleHelpersTxt -match 'TimeoutSeconds\s*=\s*300') -and ($qaTuneTxt -match 'QA_VFX_CLOCK_STEP')
+        # EXP-057 per-shot live telemetry sidecar for streamed Codex critics
+        perShotStreamTelemetry = ($qaTuneTxt -match 'WriteShotTelemetrySidecar') -and ($qaTuneTxt -match '\.telemetry\.json') -and ($criticHelpersTxt -match 'Load-ShotTelemetrySidecar') -and ($criticParTxt -match 'Build-WorkerTelemetry\s+\$telObj\s+\$shotFiles\s+\$roundDirPath')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }
