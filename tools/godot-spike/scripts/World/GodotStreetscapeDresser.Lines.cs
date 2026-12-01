@@ -357,6 +357,7 @@ namespace Zombera.GodotSpike
             }
 
             if (hasCrossing) EmitStorefrontBoulevardCrossing(in crossing, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
+            if (_hasCarpark) EmitCarparkDroppedKerbApron(carparkDriveU, curbXf, curbCol, fogXf, fogCol);
             EmitResidentialPathsAndDriveways(townAnchor, curbXf, curbCol);
 
             if (fogXf.Count > 0) AddColoredPool("RoadEdgeFogLines", fogXf, fogCol, rough: 0.78f);
@@ -436,14 +437,8 @@ namespace Zombera.GodotSpike
             for (int side = -1; side <= 1; side += 2)
             {
                 float edgeX = cx + rx * (side * hw), edgeZ = cz + rz * (side * hw);
-                // R31-A2 (03 #5): skip curb/gutter/fog line across carpark driveway mouth & bridge flush with dark-asphalt apron!
-                if (_hasCarpark && IsInCarparkDrivewayMouth(edgeX, edgeZ, carparkDriveU, 2.0f, 3.5f))
-                {
-                    float ax = cx + rx * (side * (hw + 0.15f)), az = cz + rz * (side * (hw + 0.15f));
-                    curbXf.Add(RoadStrip(ax, deckY - 0.045f, az, rightVec, upVec, fwdVec, 1.10f, 0.11f, len3D + 0.06f));
-                    curbCol.Add(new Color(0.20f, 0.20f, 0.22f));
-                    continue;
-                }
+                // R34-A2 (03 #5): skip road curb/gutter/fog across carpark mouth; EmitCarparkDroppedKerbApron bridges seamlessly!
+                if (_hasCarpark && IsInCarparkDrivewayMouth(edgeX, edgeZ, carparkDriveU, 2.0f, 3.5f)) continue;
 
                 float fogOff = hw - 0.36f;
                 float fx = cx + rx * (side * fogOff), fz = cz + rz * (side * fogOff);
