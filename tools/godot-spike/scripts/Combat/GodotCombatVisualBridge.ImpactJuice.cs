@@ -97,6 +97,7 @@ namespace Zombera.GodotSpike
         private MultiMesh _meleeMistMm;
         private MultiMesh _showcaseBloodMm;
         private MultiMesh _showcaseFleckMm;
+        private Node _cachedVehiclesNode;
         private int _meleeSparkCursor;
         private int _meleeMistCursor;
         private float _lastHitImpulseMps;
@@ -416,6 +417,81 @@ namespace Zombera.GodotSpike
                 _swingRibbonMesh.SurfaceAddVertex(outer);
             }
             _swingRibbonMesh.SurfaceEnd();
+        }
+
+        // Substantial warm-oak & brushed-steel leaf spear (local Y=-0.44..+1.53 m, grip origin Y=0, CastShadow=Off, 3 surfaces)
+        // so the right-hand polearm thrust reads clearly as wood+steel at 13 m instead of a thin dark wire/tether.
+        private static Node3D CreateSubstantialShowcasePolearm()
+        {
+            var root = new Node3D { Name = "SculptedOakSteelPolearm" };
+            var oakMat = new StandardMaterial3D { AlbedoColor = new Color(0.56f, 0.37f, 0.20f), Roughness = 0.66f, Metallic = 0.04f };
+            var brassMat = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.70f, 0.30f), Roughness = 0.28f, Metallic = 0.80f };
+            var steelMat = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.89f, 0.94f), Roughness = 0.22f, Metallic = 0.86f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+            var stWood = new SurfaceTool(); stWood.Begin(Mesh.PrimitiveType.Triangles);
+            stWood.AppendFrom(new CylinderMesh { TopRadius = 0.032f, BottomRadius = 0.035f, Height = 1.56f, RadialSegments = 10 }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 0.34f, 0f)));
+            root.AddChild(new MeshInstance3D { Name = "PolearmOakShaft", Mesh = stWood.Commit(), MaterialOverride = oakMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+
+            var stBrass = new SurfaceTool(); stBrass.Begin(Mesh.PrimitiveType.Triangles);
+            stBrass.AppendFrom(new CylinderMesh { TopRadius = 0.046f, BottomRadius = 0.042f, Height = 0.11f, RadialSegments = 10 }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 1.12f, 0f)));
+            stBrass.AppendFrom(new CylinderMesh { TopRadius = 0.038f, BottomRadius = 0.038f, Height = 0.07f, RadialSegments = 8 }, 0, new Transform3D(Basis.Identity, new Vector3(0f, -0.44f, 0f)));
+            root.AddChild(new MeshInstance3D { Name = "PolearmBrassFittings", Mesh = stBrass.Commit(), MaterialOverride = brassMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+
+            // Broad faceted leaf spearhead (wide along local Z = world-up in OrientNodeAlongSegment so full 12.4 cm blade faces camera!) + steel cross-lug.
+            var stSteel = new SurfaceTool(); stSteel.Begin(Mesh.PrimitiveType.Triangles);
+            stSteel.AppendFrom(new BoxMesh { Size = new Vector3(0.036f, 0.032f, 0.175f) }, 0, new Transform3D(Basis.Identity, new Vector3(0f, 1.15f, 0f)));
+            AppendFacetedLeafBlade(stSteel, 1.16f, 1.30f, 1.53f, 0.062f, 0.020f);
+            stSteel.GenerateNormals();
+            root.AddChild(new MeshInstance3D { Name = "PolearmSteelHead", Mesh = stSteel.Commit(), MaterialOverride = steelMat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            return root;
+        }
+
+        private static void AppendFacetedLeafBlade(SurfaceTool st, float baseY, float midY, float tipY, float halfWidthZ, float halfThickX)
+        {
+            var bot = new Vector3(0f, baseY, 0f); var tip = new Vector3(0f, tipY, 0f);
+            var nTop = new Vector3(0f, midY, halfWidthZ); var nBot = new Vector3(0f, midY, -halfWidthZ);
+            var ridgeP = new Vector3(halfThickX, midY, 0f); var ridgeN = new Vector3(-halfThickX, midY, 0f);
+            AddBladeTri(st, bot, nTop, ridgeP); AddBladeTri(st, ridgeP, nTop, tip);
+            AddBladeTri(st, bot, ridgeP, nBot); AddBladeTri(st, ridgeP, tip, nBot);
+            AddBladeTri(st, bot, ridgeN, nTop); AddBladeTri(st, ridgeN, tip, nTop);
+            AddBladeTri(st, bot, nBot, ridgeN); AddBladeTri(st, ridgeN, nBot, tip);
+        }
+
+        private static void AddBladeTri(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c) { st.AddVertex(a); st.AddVertex(b); st.AddVertex(c); }
+
+        private void CullShowcaseIntrudingVehicles(Vector3 anchor, float minDistM)
+        {
+            if (_host == null) return;
+            if (_cachedVehiclesNode == null || !GodotObject.IsInstanceValid(_cachedVehiclesNode))
+                _cachedVehiclesNode = FindNodeByName(_host, "RealVehicles") ?? FindNodeByName(_host, "SimVehicles");
+            if (_cachedVehiclesNode == null) return;
+            var minSq = minDistM * minDistM;
+            if (_cachedVehiclesNode is MultiMeshInstance3D singleMmi) { CullVehicleMultiMesh(singleMmi, anchor, minSq); return; }
+            for (var i = 0; i < _cachedVehiclesNode.GetChildCount(); i++)
+                if (_cachedVehiclesNode.GetChild(i) is MultiMeshInstance3D mmi) CullVehicleMultiMesh(mmi, anchor, minSq);
+        }
+
+        private static void CullVehicleMultiMesh(MultiMeshInstance3D mmi, Vector3 anchor, float minSq)
+        {
+            var mm = mmi?.Multimesh;
+            if (mm == null || mm.VisibleInstanceCount <= 0) return;
+            for (var i = 0; i < mm.VisibleInstanceCount; i++)
+            {
+                var xf = mm.GetInstanceTransform(i);
+                var dx = xf.Origin.X - anchor.X; var dz = xf.Origin.Z - anchor.Z;
+                if (dx * dx + dz * dz < minSq) mm.SetInstanceTransform(i, new Transform3D(Basis.FromScale(Vector3.Zero), xf.Origin));
+            }
+        }
+
+        private static Node FindNodeByName(Node root, string targetName)
+        {
+            if (root == null) return null;
+            if (root.Name.ToString().Equals(targetName, StringComparison.Ordinal)) return root;
+            for (var i = 0; i < root.GetChildCount(); i++)
+            {
+                var found = FindNodeByName(root.GetChild(i), targetName);
+                if (found != null) return found;
+            }
+            return null;
         }
     }
 }
