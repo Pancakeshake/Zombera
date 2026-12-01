@@ -101,6 +101,7 @@ namespace Zombera.GodotSpike
             BuildFlushTopBar(_root);
             BuildPanelsHost(_root);
             BuildBottomDeck(_root);
+            InitFieldManualOverlay(parent);
             SelectHotbarSlot(0);
             ApplyDeckLayout(false);
         }
@@ -114,7 +115,7 @@ namespace Zombera.GodotSpike
             _panels?.Initialize(_repoRoot, _seedId, _config);
         }
 
-        public void SetVisible(bool visible) { if (_layer != null) _layer.Visible = visible; if (visible) EnsureHudArtLoaded(); }
+        public void SetVisible(bool visible) { if (_layer != null) _layer.Visible = visible; SyncFieldManualMenuState(visible); if (visible) EnsureHudArtLoaded(); }
         private void EnsureHudArtLoaded() { if (_hudArtLoaded) return; _hudArtLoaded = true; ApplyTopNavIcons(); ApplyBuildCatalogIcons(); RefreshPortraitCardsStatic(); }
 
         public void TogglePanel(int index)
@@ -198,6 +199,7 @@ namespace Zombera.GodotSpike
             }
             _camBtn = CT.MakeCompactButton("[V] RTS", false, 11, 28);
             _camBtn.Pressed += () => CameraModeToggled?.Invoke(); row.AddChild(_camBtn);
+            AddFieldManualTopBarButton(row);
             var menu = CT.MakeCompactButton("[ESC] MENU", false, 11, 28);
             menu.Pressed += () => PauseRequested?.Invoke(); row.AddChild(menu);
             ApplyTopNavIcons();

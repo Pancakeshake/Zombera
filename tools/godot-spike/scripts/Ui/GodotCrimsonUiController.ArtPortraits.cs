@@ -19,12 +19,33 @@ namespace Zombera.GodotSpike
         };
 
         private ZomberaMain _liveHost;
+        private GodotFieldManualOverlay _fieldManual;
         private bool _buildIconsApplied;
+
+        public GodotFieldManualOverlay FieldManual => _fieldManual;
+
+        private void InitFieldManualOverlay(Node parent)
+        {
+            _fieldManual = new GodotFieldManualOverlay();
+            _fieldManual.Initialize(parent, _liveHost);
+        }
+
+        private void AddFieldManualTopBarButton(HBoxContainer row)
+        {
+            var btn = CT.MakeCompactButton("[F10] ?", false, 10, 28);
+            btn.TooltipText = "Crimson Field Manual & Complete G1-G60 Controls [F10]";
+            btn.Pressed += () => _fieldManual?.Toggle();
+            row.AddChild(btn);
+        }
+
+        private void SyncFieldManualMenuState(bool hudVisible) =>
+            _fieldManual?.SetMenuSuppressed(!hudVisible);
 
         private void BindLiveWorldHost(ZomberaMain host)
         {
             _liveHost = host;
             _panels?.BindLiveWorld(host);
+            _fieldManual?.SetHost(host);
             if (_hudArtLoaded)
             {
                 ApplyBuildCatalogIcons();
