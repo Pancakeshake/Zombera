@@ -15,6 +15,7 @@ namespace Zombera.GodotSpike
         private const int MaxPeds = 160;
         private const int MaxZombies = 512;
         private const int MaxSquad = 24;
+        private const int MaxContactShadows = MaxPeds + MaxZombies + MaxSquad;
 
         private Node3D _playerRoot;
         private MeshInstance3D _targetRing;
@@ -22,6 +23,8 @@ namespace Zombera.GodotSpike
         private MultiMesh _pedMesh;
         private MultiMesh _zombieMesh;
         private MultiMesh _squadMesh;
+        private MultiMesh _contactShadowMesh;
+        private int _contactShadowCount;
 
         public bool PlayerGlbLoaded { get; private set; }
         public int ExtraStressZombies { get; set; }
@@ -50,18 +53,21 @@ namespace Zombera.GodotSpike
 
             _carMesh = CreatePool(parent, "SimVehicles", MaxCars, new BoxMesh { Size = new Vector3(1.95f, 1.45f, 4.3f) }, 0.35f, 0.35f);
             _pedMesh = CreatePool(parent, "SimCivilians", MaxPeds, new CapsuleMesh { Radius = 0.32f, Height = 1.72f }, 0.8f, 0.0f);
-            _zombieMesh = CreatePool(parent, "SimZombies", MaxZombies, new CapsuleMesh { Radius = 0.34f, Height = 1.74f }, 0.85f, 0.0f);
+            _zombieMesh = CreatePool(parent, "SimZombies", MaxZombies, new CapsuleMesh { Radius = 0.34f, Height = 1.74f }, 0.88f, 0.0f);
             _squadMesh = CreatePool(parent, "SimSquad", MaxSquad, new CapsuleMesh { Radius = 0.35f, Height = 1.80f }, 0.75f, 0.1f);
+            _contactShadowMesh = CreateContactShadowPool(parent, MaxContactShadows);
         }
 
         public void SyncFrame(GameSimFrame frame, WorldTerrainSampler terrain, float timeSec)
         {
             if (frame == null) return;
+            _contactShadowCount = 0;
             SyncPlayer(frame.Player, terrain);
             SyncCars(frame.Cars, terrain);
             SyncPeds(frame.Pedestrians, terrain);
             SyncSquad(frame.Squad, terrain);
             SyncZombies(frame.Zombies, frame.FocusX, frame.FocusZ, terrain, timeSec);
+            if (_contactShadowMesh != null) _contactShadowMesh.VisibleInstanceCount = _contactShadowCount;
         }
 
         private Node3D BuildPlayerNode(string glbPath)
@@ -144,7 +150,7 @@ namespace Zombera.GodotSpike
                 var y = (terrain != null ? terrain.Sample(c.X, c.Z) : c.Y) + 0.80f;
                 var basis = Basis.FromEuler(new Vector3(0f, -c.Yaw, 0f));
                 _carMesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(c.X, y, c.Z)));
-                _carMesh.SetInstanceColor(i, PickVehicleColor(c.Id, c.Kind));
+                _carMesh.SetInstanceColor(i, PickVehicleColor(c.Id, c.Kind).SrgbToLinear());
             }
         }
 
@@ -155,10 +161,11 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < count; i++)
             {
                 var p = peds[i];
-                var y = (terrain != null ? terrain.Sample(p.X, p.Z) : p.Y) + 0.86f;
+                var groundY = terrain != null ? terrain.Sample(p.X, p.Z) : p.Y;
                 var basis = Basis.FromEuler(new Vector3(0f, -p.Yaw, 0f));
-                _pedMesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(p.X, y, p.Z)));
-                _pedMesh.SetInstanceColor(i, p.Fleeing ? new Color(0.95f, 0.72f, 0.25f) : new Color(0.74f, 0.78f, 0.84f));
+                _pedMesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(p.X, groundY + 0.86f, p.Z)));
+                _pedMesh.SetInstanceColor(i, (p.Fleeing ? new Color(0.95f, 0.72f, 0.25f) : new Color(0.74f, 0.78f, 0.84f)).SrgbToLinear());
+                EmitContactShadow(p.X, groundY, p.Z);
             }
         }
 
@@ -169,10 +176,11 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < count; i++)
             {
                 var s = squad[i];
-                var y = (terrain != null ? terrain.Sample(s.X, s.Z) : s.Y) + 0.90f;
+                var groundY = terrain != null ? terrain.Sample(s.X, s.Z) : s.Y;
                 var basis = Basis.FromEuler(new Vector3(0f, -s.Yaw, 0f));
-                _squadMesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(s.X, y, s.Z)));
-                _squadMesh.SetInstanceColor(i, new Color(0.18f, 0.68f, 0.95f));
+                _squadMesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(s.X, groundY + 0.90f, s.Z)));
+                _squadMesh.SetInstanceColor(i, new Color(0.18f, 0.68f, 0.95f).SrgbToLinear());
+                EmitContactShadow(s.X, groundY, s.Z);
             }
         }
 
@@ -185,11 +193,12 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < simCount; i++)
             {
                 var z = zombies[i];
-                var y = (terrain != null ? terrain.Sample(z.X, z.Z) : z.Y) + 0.87f;
+                var groundY = terrain != null ? terrain.Sample(z.X, z.Z) : z.Y;
                 var basis = Basis.FromEuler(new Vector3(0f, -z.Yaw, 0f));
-                _zombieMesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(z.X, y, z.Z)));
+                _zombieMesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(z.X, groundY + 0.87f, z.Z)));
                 var chasing = string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase);
-                _zombieMesh.SetInstanceColor(i, chasing ? new Color(0.88f, 0.16f, 0.16f) : new Color(0.42f, 0.56f, 0.26f));
+                _zombieMesh.SetInstanceColor(i, (chasing ? new Color(0.88f, 0.16f, 0.16f) : new Color(0.42f, 0.56f, 0.26f)).SrgbToLinear());
+                EmitContactShadow(z.X, groundY, z.Z);
             }
 
             // Optional 260-cap horde benchmark ring around the active camera focus
@@ -199,11 +208,58 @@ namespace Zombera.GodotSpike
                 var radius = 14f + (k % 18) * 3.8f;
                 var wx = focusX + MathF.Cos(angle) * radius;
                 var wz = focusZ + MathF.Sin(angle) * radius;
-                var wy = (terrain != null ? terrain.Sample(wx, wz) : 0f) + 0.87f;
+                var groundY = terrain != null ? terrain.Sample(wx, wz) : 0f;
                 var basis = Basis.FromEuler(new Vector3(0f, -angle, 0f));
-                _zombieMesh.SetInstanceTransform(simCount + k, new Transform3D(basis, new Vector3(wx, wy, wz)));
-                _zombieMesh.SetInstanceColor(simCount + k, new Color(0.78f, 0.18f, 0.20f));
+                _zombieMesh.SetInstanceTransform(simCount + k, new Transform3D(basis, new Vector3(wx, groundY + 0.87f, wz)));
+                _zombieMesh.SetInstanceColor(simCount + k, new Color(0.78f, 0.18f, 0.20f).SrgbToLinear());
+                EmitContactShadow(wx, groundY, wz);
             }
+        }
+
+        private void EmitContactShadow(float x, float groundY, float z)
+        {
+            if (_contactShadowMesh == null || _contactShadowCount >= MaxContactShadows) return;
+            _contactShadowMesh.SetInstanceTransform(_contactShadowCount, new Transform3D(Basis.Identity, new Vector3(x, groundY + 0.025f, z)));
+            _contactShadowMesh.SetInstanceColor(_contactShadowCount++, Colors.White.SrgbToLinear());
+        }
+
+        private static MultiMesh CreateContactShadowPool(Node3D parent, int capacity)
+        {
+            const int sz = 48;
+            var img = Image.CreateEmpty(sz, sz, false, Image.Format.Rgba8);
+            var half = (sz - 1) * 0.5f;
+            for (var y = 0; y < sz; y++)
+                for (var x = 0; x < sz; x++)
+                {
+                    var nx = (x - half) / half; var ny = (y - half) / half;
+                    var r2 = nx * nx + ny * ny;
+                    var a = r2 >= 1f ? 0f : MathF.Pow(1f - r2, 1.65f) * 0.74f;
+                    img.SetPixel(x, y, new Color(0.01f, 0.01f, 0.015f, a));
+                }
+            var mm = new MultiMesh
+            {
+                TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                UseColors = true,
+                InstanceCount = capacity,
+                VisibleInstanceCount = 0,
+                Mesh = new PlaneMesh { Size = new Vector2(1.36f, 1.36f) }
+            };
+            var mat = new StandardMaterial3D
+            {
+                AlbedoTexture = ImageTexture.CreateFromImage(img),
+                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                CullMode = BaseMaterial3D.CullModeEnum.Disabled
+            };
+            parent.AddChild(new MultiMeshInstance3D
+            {
+                Name = "ContactShadowMM",
+                Multimesh = mm,
+                MaterialOverride = mat,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
+            });
+            return mm;
         }
 
         private static MultiMesh CreatePool(Node3D parent, string name, int capacity, Mesh mesh, float roughness, float metallic)

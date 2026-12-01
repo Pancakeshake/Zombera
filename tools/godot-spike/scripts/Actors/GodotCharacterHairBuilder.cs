@@ -111,7 +111,7 @@ namespace Zombera.GodotSpike
                 Name = HairMeshName,
                 Mesh = isFemale ? BuildFemaleLayeredBobMesh() : BuildMaleShortCropMesh(),
                 MaterialOverride = hairMaterial,
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.On
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
             };
             attach.AddChild(meshInst);
             return meshInst;

@@ -89,6 +89,7 @@ namespace Zombera.GodotSpike
             }
 
             EmitSupplementalRoomFurnishing(ref pCount, bRot, groundOrigin, w, d, maxX, maxZ, rects, centerXZ, archetype);
+            EmitCutawayInteriorDoors(ref pCount, invRot, bRot, groundOrigin, w, d, rects, centerXZ);
             _propLibrary.FlushBatches(out var totalReal, out var glbTypes);
             EnsureRetailDisplayFixtureContrast();
             _realPropsMatched = totalReal;

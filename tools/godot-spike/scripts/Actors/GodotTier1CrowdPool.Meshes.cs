@@ -118,14 +118,14 @@ namespace Zombera.GodotSpike
         private static StandardMaterial3D CreateClothedCrowdMaterial(bool moonlitZombie) => new()
         {
             VertexColorUseAsAlbedo = true,
-            Roughness = moonlitZombie ? 0.84f : 0.76f,
-            Metallic = 0.02f,
+            Roughness = moonlitZombie ? 0.90f : 0.78f,
+            Metallic = 0.01f,
             RimEnabled = moonlitZombie,
-            Rim = moonlitZombie ? 0.44f : 0f,
-            RimTint = 0.28f,
+            Rim = moonlitZombie ? 0.14f : 0f,
+            RimTint = 0.48f,
             EmissionEnabled = moonlitZombie,
-            Emission = moonlitZombie ? new Color(0.06f, 0.09f, 0.11f) : Colors.Black,
-            EmissionEnergyMultiplier = moonlitZombie ? 0.32f : 0f
+            Emission = moonlitZombie ? new Color(0.022f, 0.028f, 0.034f) : Colors.Black,
+            EmissionEnergyMultiplier = moonlitZombie ? 0.11f : 0f
         };
 
         private static void ComputeOrganicHordeSlot(

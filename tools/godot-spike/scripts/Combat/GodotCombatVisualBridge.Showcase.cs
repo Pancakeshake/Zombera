@@ -37,8 +37,8 @@ namespace Zombera.GodotSpike
 
         private Mesh _fallbackHumanMesh;
         private Mesh _fallbackZombieMesh;
-        private Node3D _showcaseKatanaWeapon, _showcaseStruckZombie, _showcaseStruckZombieB, _showcaseSpearImpact, _showcaseKatanaImpact;
-        private Vector3 _showcaseHeroLocal, _showcaseTargetLocal, _showcasePoleLocal, _showcaseZombieBLocal;
+        private Node3D _showcaseKatanaWeapon, _showcaseStruckZombie, _showcaseStruckZombieB;
+        private Vector3 _showcaseHeroLocal, _showcaseTargetLocal, _showcasePoleLocal, _showcaseZombieBLocal, _showcaseSupineLocal;
         private float _showcaseStruckYaw, _showcaseZombieBYaw, _showcaseBurstCooldown;
         private int _lastIndexedRoadTris = -1;
 
@@ -53,12 +53,19 @@ namespace Zombera.GodotSpike
             ClearChildren(_showcaseRoot);
             ClearMeleeImpactJuice();
             _showcaseMountedWeapon = null; _showcasePolearmWeapon = null; _showcaseKatanaWeapon = null;
-            _showcaseStruckZombie = null; _showcaseStruckZombieB = null; _showcaseSpearImpact = null; _showcaseKatanaImpact = null;
+            _showcaseStruckZombie = null; _showcaseStruckZombieB = null;
             _swingRibbonMesh?.ClearSurfaces(); _trajRibbonMesh?.ClearSurfaces();
 
+            var rigPool = (_actors as GodotRealActorSystem)?.Characters;
             if (_activeShowcase != "melee" && _activeShowcase != "combat" && _activeShowcase != "mounted" && _activeShowcase != "elevation")
-            { _activeShowcase = ""; _showcaseRoot.Visible = false; return; }
+            {
+                _activeShowcase = "";
+                _showcaseRoot.Visible = false;
+                if (rigPool != null) rigPool.SuppressTier0ForShowcase = false;
+                return;
+            }
 
+            if (rigPool != null) rigPool.SuppressTier0ForShowcase = true;
             _showcaseRoot.Visible = true; _showcaseRoot.GlobalPosition = _showcaseAnchor;
             switch (_activeShowcase)
             {
@@ -106,6 +113,8 @@ namespace Zombera.GodotSpike
             _swingRibbonMesh?.ClearSurfaces();
             ClearMeleeImpactJuice();
             RegroundShowcaseActors();
+            if (_activeShowcase == "melee")
+                UploadBatchedShowcaseBlood(_showcaseAnchor + _showcaseTargetLocal, _showcaseAnchor + _showcaseZombieBLocal, _showcaseAnchor + _showcaseSupineLocal);
         }
 
         private void RegroundShowcaseActors()
@@ -123,14 +132,16 @@ namespace Zombera.GodotSpike
 
         private void BuildMeleeShowcase()
         {
-            // Camera-perpendicular (yaw=118 deg) melee exchanges with katana & polearm flush at torso contact
-            // (StandingZombieA front chest anchored right at local (0.74, 1.18, 0.14) — zero detached gap).
-            _showcaseHeroLocal = new Vector3(-0.48f, 0f, -0.46f);
-            _showcaseTargetLocal = new Vector3(0.68f, 0f, 0.12f);
-            var allyShieldPos = new Vector3(-0.34f, 0f, -2.42f);
-            _showcasePoleLocal = new Vector3(-0.92f, 0f, -4.16f);
-            _showcaseZombieBLocal = new Vector3(0.38f, 0f, -3.52f);
-            var supinePos = new Vector3(0.55f, 0f, 3.05f);
+            // Camera-perpendicular (yaw=118 deg) silhouette separation >= 1.37 m across EVERY pair of actors:
+            // Center: Hero katana duel (1.43 m pure horizontal open-air strike right into StandingZombieA's chest).
+            // Left-rear flank: FrontShieldAlly (2.5+ m off-axis, zero overlap with either strike!).
+            // Right flank: clean 1v1 polearm lunge (2.01 m pure horizontal profile, zero third silhouette!).
+            _showcaseHeroLocal = new Vector3(-0.32f, 0f, -0.88f);
+            _showcaseTargetLocal = new Vector3(0.68f, 0f, 0.14f);
+            var allyShieldPos = new Vector3(-1.65f, 0f, 2.70f);
+            _showcasePoleLocal = new Vector3(-0.55f, 0f, -4.95f);
+            _showcaseZombieBLocal = new Vector3(0.35f, 0f, -3.15f);
+            _showcaseSupineLocal = new Vector3(0.85f, 0f, 3.25f);
 
             var heroYaw = FaceYaw(_showcaseHeroLocal, _showcaseTargetLocal);
             _showcaseStruckYaw = FaceYaw(_showcaseTargetLocal, _showcaseHeroLocal);
@@ -139,23 +150,18 @@ namespace Zombera.GodotSpike
             _showcaseKatanaWeapon = AddDressedShowcaseActor("PlayerKatana", _showcaseHeroLocal,
                 HeroOutfit, null, false, false, "katana", HeroSlashClips, 0.45f, heroYaw, 0.10f, 0f, out _);
             AddDressedShowcaseActor("FrontShieldAlly", allyShieldPos,
-                ShieldAllyOutfit, null, false, false, "shield", ShieldGuardClips, 0.35f, FaceYaw(allyShieldPos, _showcaseZombieBLocal), 0.08f, 0f, out _);
+                ShieldAllyOutfit, null, false, false, "shield", ShieldGuardClips, 0.35f, FaceYaw(allyShieldPos, _showcaseTargetLocal), 0.06f, 0f, out _);
             _showcasePolearmWeapon = AddDressedShowcaseActor("SecondRankPolearm", _showcasePoleLocal,
                 PolearmAllyOutfit, null, false, false, "polearm", PolearmClips, 0.50f, FaceYaw(_showcasePoleLocal, _showcaseZombieBLocal), 0.12f, 0f, out _);
 
             AddDressedShowcaseActor("StandingZombieA", _showcaseTargetLocal,
                 ZombieAOutfit, new Color(0.24f, 0.36f, 0.35f), true, false, null, ZombieHitClips, 0.38f, _showcaseStruckYaw, -0.15f, 0.08f, out _showcaseStruckZombie, isFemale: true);
             AddDressedShowcaseActor("StandingZombieB", _showcaseZombieBLocal,
-                ZombieBOutfit, new Color(0.32f, 0.26f, 0.21f), true, false, null, ZombieHitClips, 0.42f, _showcaseZombieBYaw, -0.24f, 0.10f, out _showcaseStruckZombieB);
-            AddDressedShowcaseActor("SupineKnockdownZombie", supinePos,
+                ZombieBOutfit, new Color(0.32f, 0.26f, 0.21f), true, false, null, ZombieHitClips, 0.42f, _showcaseZombieBYaw, -0.22f, 0.09f, out _showcaseStruckZombieB);
+            AddDressedShowcaseActor("SupineKnockdownZombie", _showcaseSupineLocal,
                 ZombieDownOutfit, new Color(0.25f, 0.28f, 0.30f), true, true, null, ZombieDeathClips, 0.85f, 0.55f, 0f, 0f, out _);
 
-            AddOrganicGroundedBlood(_showcaseStruckZombie, Vector3.Zero, false);
-            AddOrganicGroundedBlood(_showcaseStruckZombieB, Vector3.Zero, false);
-            _showcaseKatanaImpact = CreateShowcaseSlashImpactRig("KatanaSlashImpact", isSpear: false);
-            _showcaseRoot.AddChild(_showcaseKatanaImpact);
-            _showcaseSpearImpact = CreateShowcaseSlashImpactRig("SpearImpactBurst", isSpear: true);
-            _showcaseRoot.AddChild(_showcaseSpearImpact);
+            UploadBatchedShowcaseBlood(_showcaseAnchor + _showcaseTargetLocal, _showcaseAnchor + _showcaseZombieBLocal, _showcaseAnchor + _showcaseSupineLocal);
             TickShowcaseScenario(0.56f);
             StepMeleeImpactJuice(0.05f);
             StepMeleeImpactJuice(0.04f);
@@ -226,23 +232,22 @@ namespace Zombera.GodotSpike
             var right = new Vector3(-strikeDir.Z, 0f, strikeDir.X);
             var slashWave = Mathf.Sin(phase01 * Mathf.Tau);
             var targetContact = new Vector3(targetW.X + strikeDir.X * 0.06f, targetW.Y + 1.18f, targetW.Z + strikeDir.Z * 0.06f);
-            var b = heroW + new Vector3(0f, 1.14f, 0f) + strikeDir * 0.30f + right * (0.14f - 0.08f * slashWave);
-            var cutTip = targetContact + right * (0.10f * slashWave) + new Vector3(0f, 0.07f * slashWave, 0f);
+            var b = heroW + new Vector3(0f, 1.15f, 0f) + strikeDir * 0.36f + right * (0.12f - 0.06f * slashWave);
+            var cutTip = targetContact + right * (0.08f * slashWave) + new Vector3(0f, 0.05f * slashWave, 0f);
             var bladeDir = (cutTip - b).Normalized();
-            var t = b + bladeDir * 0.98f;
-            // Keep melee showcase 100% clear of opaque ribbon wedges so real katana, polearm thrust, and struck targets read cleanly.
-            _swingRibbonMesh?.ClearSurfaces();
+            var t = b + bladeDir * 1.04f;
             OrientNodeAlongSegment(_showcaseKatanaWeapon, b, t);
+            RebuildKatanaShowcaseArc(heroW, strikeDir, right, targetContact, phase01);
 
-            var slashTangent = (right * 0.88f + new Vector3(0f, 0.24f, 0f) + strikeDir * 0.36f).Normalized();
-            if (_showcaseKatanaImpact != null)
-                OrientNodeAlongSegment(_showcaseKatanaImpact, targetContact - slashTangent * 0.05f, targetContact + slashTangent * 0.14f);
+            var slashTangent = (right * 0.88f + new Vector3(0f, 0.22f, 0f) + strikeDir * 0.36f).Normalized();
             if (_showcaseBurstCooldown <= 0f)
             {
                 _showcaseBurstCooldown = 0.13f;
                 TriggerShowcaseSlashImpact(targetContact, slashTangent, strikeDir);
             }
 
+            var pTipOut = targetContact;
+            var pDirOut = strikeDir;
             if (_showcasePolearmWeapon != null)
             {
                 var poleW = _showcaseAnchor + _showcasePoleLocal; var zBW = _showcaseAnchor + _showcaseZombieBLocal;
@@ -254,9 +259,10 @@ namespace Zombera.GodotSpike
                 OrientNodeAlongSegment(_showcasePolearmWeapon, (pBase + pTip) * 0.5f, pTip);
                 if (_showcaseStruckZombieB != null)
                     _showcaseStruckZombieB.Rotation = new Vector3(-(0.20f + 0.14f * pulse), _showcaseZombieBYaw, 0.06f + 0.08f * pulse);
-                if (_showcaseSpearImpact != null)
-                    OrientNodeAlongSegment(_showcaseSpearImpact, pTip - pDir * 0.03f, pTip + pDir * 0.14f);
+                pTipOut = pTip;
+                pDirOut = pDir;
             }
+            UploadBatchedShowcaseImpactFlecks(targetContact, slashTangent, pTipOut, pDirOut);
 
             if (_showcaseStruckZombie != null)
             {
@@ -353,17 +359,17 @@ namespace Zombera.GodotSpike
                 }
             }
 
-            if (isZombie && supine)
-                AddOrganicGroundedBlood(root, new Vector3(0f, 0f, playedDeathClip ? 0f : -0.95f), true);
+            if (dressedRig != null && supine) DisableShadowCastingRecursive(dressedRig);
 
             if (string.IsNullOrEmpty(weaponKey)) return null;
             var weaponNode = CreateShowcaseWeapon(weaponKey);
+            DisableShadowCastingRecursive(weaponNode);
             weaponNode.Position = supine ? new Vector3(0.22f, 0.28f, 0.45f)
-                : (weaponKey == "shield" ? new Vector3(-0.34f, 1.06f, 0.36f) : new Vector3(0.26f, 1.08f, 0.42f));
+                : (weaponKey == "shield" ? new Vector3(-0.30f, 0.94f, 0.34f) : new Vector3(0.26f, 1.08f, 0.42f));
             if (weaponKey == "shield")
             {
-                weaponNode.Position = new Vector3(0.32f, 1.06f, 0.40f);
-                weaponNode.Rotation = new Vector3(0.06f, -0.32f, 0f);
+                weaponNode.Position = new Vector3(-0.30f, 0.94f, 0.34f);
+                weaponNode.Rotation = new Vector3(0.10f, 0.28f, 0f);
             }
             root.AddChild(weaponNode);
             return weaponNode;
@@ -443,6 +449,12 @@ namespace Zombera.GodotSpike
                     if (mi.GetActiveMaterial(s) is StandardMaterial3D sm && sm.EmissionEnabled)
                     { var clone = (StandardMaterial3D)sm.Duplicate(); clone.EmissionEnabled = false; mi.SetSurfaceOverrideMaterial(s, clone); }
             for (var i = 0; i < node.GetChildCount(); i++) StripWeaponEmission(node.GetChild(i));
+        }
+
+        private static void DisableShadowCastingRecursive(Node node)
+        {
+            if (node is GeometryInstance3D gi) gi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+            for (var i = 0; i < node.GetChildCount(); i++) DisableShadowCastingRecursive(node.GetChild(i));
         }
 
         private static float FaceYaw(Vector3 from, Vector3 to) => MathF.Atan2(to.X - from.X, to.Z - from.Z);

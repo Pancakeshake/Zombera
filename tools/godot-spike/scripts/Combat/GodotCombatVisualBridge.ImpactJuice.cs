@@ -1,6 +1,7 @@
 // GodotCombatVisualBridge.ImpactJuice.cs — Pooled zero-GC melee radial slash-impact sparks
-// + fine arterial mist droplets (CastShadow = Off, .SrgbToLinear() inline), deterministic
-// 1 -> 2 -> 3 melee combo cadence tracker, and flush directional showcase impact rigs.
+// + fine arterial mist droplets, batched 1-draw-call showcase blood puddles & impact flecks
+// (CastShadow = Off, .SrgbToLinear() inline), curved katana showcase slash ribbon, and
+// deterministic 1 -> 2 -> 3 melee combo cadence tracker.
 
 using System;
 using Godot;
@@ -69,6 +70,8 @@ namespace Zombera.GodotSpike
     {
         public const int MaxMeleeSparks = 64;
         public const int MaxMeleeMist = 96;
+        private const int MaxShowcaseBloodPuddles = 16;
+        private const int MaxShowcaseFlecks = 24;
 
         private struct MeleeSparkParticle
         {
@@ -85,12 +88,15 @@ namespace Zombera.GodotSpike
         private static readonly Color ColFinisherCrimson = new(0.92f, 0.22f, 0.24f, 0.92f);
         private static readonly Color ColMistArterial = new(0.42f, 0.045f, 0.052f, 0.86f);
         private static readonly Color ColMistDark = new(0.24f, 0.028f, 0.034f, 0.80f);
+        private static readonly Color ColGroundBlood = new(0.20f, 0.028f, 0.034f, 1.00f);
 
         private readonly MeleeSparkParticle[] _meleeSparks = new MeleeSparkParticle[MaxMeleeSparks];
         private readonly MeleeSparkParticle[] _meleeMist = new MeleeSparkParticle[MaxMeleeMist];
         private readonly MeleeComboCadenceTracker _comboTracker = new();
         private MultiMesh _meleeSparkMm;
         private MultiMesh _meleeMistMm;
+        private MultiMesh _showcaseBloodMm;
+        private MultiMesh _showcaseFleckMm;
         private int _meleeSparkCursor;
         private int _meleeMistCursor;
         private float _lastHitImpulseMps;
@@ -106,13 +112,19 @@ namespace Zombera.GodotSpike
             if (_combatRoot == null || _meleeSparkMm != null) return;
             _meleeSparkMm = CreateImpactParticleBatch(
                 "CombatMeleeImpactSparksMM", MaxMeleeSparks,
-                new BoxMesh { Size = new Vector3(0.014f, 0.014f, 0.13f) }, additive: true);
+                new BoxMesh { Size = new Vector3(0.014f, 0.014f, 0.13f) }, additive: true, unshaded: true);
             _meleeMistMm = CreateImpactParticleBatch(
                 "CombatMeleeBloodMistMM", MaxMeleeMist,
-                new BoxMesh { Size = new Vector3(0.020f, 0.015f, 0.068f) }, additive: false);
+                new BoxMesh { Size = new Vector3(0.020f, 0.015f, 0.068f) }, additive: false, unshaded: true);
+            _showcaseBloodMm = CreateImpactParticleBatch(
+                "ShowcaseBloodPuddlesMM", MaxShowcaseBloodPuddles,
+                new CylinderMesh { TopRadius = 0.50f, BottomRadius = 0.54f, Height = 0.010f, RadialSegments = 12 }, additive: false, unshaded: false);
+            _showcaseFleckMm = CreateImpactParticleBatch(
+                "ShowcaseImpactFlecksMM", MaxShowcaseFlecks,
+                new BoxMesh { Size = Vector3.One }, additive: false, unshaded: true);
         }
 
-        private MultiMesh CreateImpactParticleBatch(string name, int capacity, Mesh mesh, bool additive)
+        private MultiMesh CreateImpactParticleBatch(string name, int capacity, Mesh mesh, bool additive, bool unshaded)
         {
             var mm = new MultiMesh
             {
@@ -126,11 +138,13 @@ namespace Zombera.GodotSpike
             var mat = new StandardMaterial3D
             {
                 VertexColorUseAsAlbedo = true,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+                Roughness = unshaded ? 1f : 0.34f,
+                Metallic = unshaded ? 0f : 0.04f,
+                ShadingMode = unshaded ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel,
+                Transparency = unshaded ? BaseMaterial3D.TransparencyEnum.Alpha : BaseMaterial3D.TransparencyEnum.Disabled,
                 BlendMode = additive ? BaseMaterial3D.BlendModeEnum.Add : BaseMaterial3D.BlendModeEnum.Mix,
-                DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
-                CullMode = BaseMaterial3D.CullModeEnum.Disabled
+                DepthDrawMode = unshaded ? BaseMaterial3D.DepthDrawModeEnum.Disabled : BaseMaterial3D.DepthDrawModeEnum.OpaqueOnly,
+                CullMode = unshaded ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back
             };
             _combatRoot.AddChild(new MultiMeshInstance3D
             {
@@ -170,7 +184,6 @@ namespace Zombera.GodotSpike
             var dir = awayDir.LengthSquared() > 1e-4f ? awayDir.Normalized() : Vector3.Right;
             var tan = slashTangent.LengthSquared() > 1e-4f ? slashTangent.Normalized() : new Vector3(-dir.Z, 0f, dir.X);
 
-            // Tight horizontal/diagonal steel slash sparks anchored directly at weapon-torso contact (zero vertical column).
             for (var i = 0; i < 6; i++)
             {
                 var fan = (i - 2.5f) * 0.28f + ((_meleeSparkCursor % 3) - 1) * 0.09f;
@@ -208,6 +221,8 @@ namespace Zombera.GodotSpike
             ActiveMeleeMistCount = 0;
             if (_meleeSparkMm != null) _meleeSparkMm.VisibleInstanceCount = 0;
             if (_meleeMistMm != null) _meleeMistMm.VisibleInstanceCount = 0;
+            if (_showcaseBloodMm != null) _showcaseBloodMm.VisibleInstanceCount = 0;
+            if (_showcaseFleckMm != null) _showcaseFleckMm.VisibleInstanceCount = 0;
         }
 
         private void StepMeleeImpactJuice(float dt)
@@ -275,87 +290,104 @@ namespace Zombera.GodotSpike
             return (idx & 1) == 0 ? ColBoneChip : ColMetalSparkAmber;
         }
 
-        private static Node3D CreateShowcaseSlashImpactRig(string name, bool isSpear)
+        private void UploadBatchedShowcaseBlood(Vector3 posA, Vector3 posB, Vector3 posSupine)
         {
-            var burst = new Node3D { Name = name };
-            var bloodMat = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(0.34f, 0.032f, 0.038f, 0.90f),
-                Roughness = 0.48f,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha
-            };
-            var sparkMat = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(1.00f, 0.88f, 0.56f, 0.92f),
-                EmissionEnabled = true,
-                Emission = new Color(0.96f, 0.68f, 0.28f),
-                EmissionEnergyMultiplier = 0.85f,
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
-            };
-
-            // Fan fine directional droplets & tapered metallic spark needles horizontally across the contact point (zero vertical marbles).
-            var dropletPts = isSpear
-                ? new[] { new Vector3(0.03f, 0.02f, 0.04f), new Vector3(-0.05f, 0.04f, -0.02f), new Vector3(0.07f, 0.06f, -0.04f), new Vector3(-0.04f, 0.08f, 0.05f) }
-                : new[] { new Vector3(0.05f, 0.01f, 0.03f), new Vector3(-0.07f, 0.03f, -0.02f), new Vector3(0.11f, -0.02f, 0.05f), new Vector3(-0.09f, 0.04f, 0.04f), new Vector3(0.04f, -0.04f, -0.05f) };
-            for (var i = 0; i < dropletPts.Length; i++)
-            {
-                var p = dropletPts[i];
-                var len = 0.038f + (i % 3) * 0.016f;
-                var w = 0.011f + (i % 2) * 0.005f;
-                burst.AddChild(new MeshInstance3D
-                {
-                    Mesh = new BoxMesh { Size = new Vector3(w, len, w) },
-                    Position = p,
-                    Rotation = new Vector3(0.35f * (i - 2), i * 0.85f, 1.15f + (i % 3) * 0.24f),
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                    MaterialOverride = bloodMat
-                });
-            }
-
-            var sparkCount = isSpear ? 3 : 4;
-            for (var i = 0; i < sparkCount; i++)
-            {
-                var ang = (i - (sparkCount - 1) * 0.5f) * 0.55f;
-                burst.AddChild(new MeshInstance3D
-                {
-                    Mesh = new BoxMesh { Size = new Vector3(0.007f, 0.085f + (i % 2) * 0.035f, 0.007f) },
-                    Position = new Vector3(MathF.Cos(ang) * 0.07f, 0.02f * (i % 2 == 0 ? 1f : -1f), MathF.Sin(ang) * 0.06f),
-                    Rotation = new Vector3(0.22f * ang, ang, 1.35f + ang * 0.4f),
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                    MaterialOverride = sparkMat
-                });
-            }
-            return burst;
+            if (_showcaseBloodMm == null) return;
+            var vis = 0;
+            AppendBloodCluster(ref vis, posA, isSupine: false, yaw: -0.35f);
+            AppendBloodCluster(ref vis, posB, isSupine: false, yaw: 0.48f);
+            AppendBloodCluster(ref vis, posSupine, isSupine: true, yaw: 0.42f);
+            _showcaseBloodMm.VisibleInstanceCount = vis;
         }
 
-        private static void AddOrganicGroundedBlood(Node3D host, Vector3 localCenter, bool isSupine)
+        private void AppendBloodCluster(ref int vis, Vector3 worldPos, bool isSupine, float yaw)
         {
-            if (host == null) return;
-            var bloodMat = new StandardMaterial3D { AlbedoColor = new Color(0.20f, 0.028f, 0.034f), Roughness = 0.34f, Metallic = 0.04f };
-            var mainR = isSupine ? 0.42f : 0.21f;
-            host.AddChild(new MeshInstance3D
-            {
-                Mesh = new CylinderMesh { TopRadius = mainR, BottomRadius = mainR + 0.02f, Height = 0.009f, RadialSegments = 12 },
-                Position = new Vector3(localCenter.X, 0.011f, localCenter.Z),
-                Rotation = new Vector3(0f, isSupine ? 0.42f : -0.35f, 0f),
-                Scale = new Vector3(1.22f, 1f, 0.78f),
-                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                MaterialOverride = bloodMat
-            });
+            if (vis >= MaxShowcaseBloodPuddles) return;
+            var mainScale = isSupine ? 0.84f : 0.42f;
+            var baseRot = Basis.FromEuler(new Vector3(0f, yaw, 0f));
+            var y = SampleWalkableY(worldPos.X, worldPos.Z, worldPos.Y) + 0.013f;
+            _showcaseBloodMm.SetInstanceTransform(vis, new Transform3D(baseRot * Basis.FromScale(new Vector3(mainScale * 1.22f, 1f, mainScale * 0.78f)), new Vector3(worldPos.X, y, worldPos.Z)));
+            _showcaseBloodMm.SetInstanceColor(vis++, ColGroundBlood.SrgbToLinear());
+
             var drops = isSupine
-                ? new[] { new Vector3(-0.30f, 0.009f, 0.18f), new Vector3(0.32f, 0.009f, -0.14f), new Vector3(0.14f, 0.009f, 0.28f) }
-                : new[] { new Vector3(-0.20f, 0.009f, 0.13f), new Vector3(0.22f, 0.009f, 0.16f), new Vector3(-0.11f, 0.009f, -0.18f) };
-            for (var i = 0; i < drops.Length; i++)
-                host.AddChild(new MeshInstance3D
-                {
-                    Mesh = new CylinderMesh { TopRadius = 0.055f + (i % 2) * 0.028f, BottomRadius = 0.065f + (i % 2) * 0.028f, Height = 0.008f, RadialSegments = 8 },
-                    Position = localCenter + drops[i],
-                    Scale = new Vector3(1.30f, 1f, 0.72f),
-                    Rotation = new Vector3(0f, i * 1.1f, 0f),
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                    MaterialOverride = bloodMat
-                });
+                ? new[] { new Vector3(-0.30f, 0f, 0.18f), new Vector3(0.32f, 0f, -0.14f), new Vector3(0.14f, 0f, 0.28f) }
+                : new[] { new Vector3(-0.20f, 0f, 0.13f), new Vector3(0.22f, 0f, 0.16f), new Vector3(-0.11f, 0f, -0.18f) };
+            for (var i = 0; i < drops.Length && vis < MaxShowcaseBloodPuddles; i++)
+            {
+                var dp = worldPos + baseRot * drops[i];
+                var dy = SampleWalkableY(dp.X, dp.Z, worldPos.Y) + 0.011f;
+                var ds = 0.11f + (i % 2) * 0.055f;
+                var rot = Basis.FromEuler(new Vector3(0f, yaw + i * 1.1f, 0f));
+                _showcaseBloodMm.SetInstanceTransform(vis, new Transform3D(rot * Basis.FromScale(new Vector3(ds * 1.3f, 1f, ds * 0.72f)), new Vector3(dp.X, dy, dp.Z)));
+                _showcaseBloodMm.SetInstanceColor(vis++, ColGroundBlood.SrgbToLinear());
+            }
+        }
+
+        private void UploadBatchedShowcaseImpactFlecks(Vector3 katanaPos, Vector3 katanaTan, Vector3 spearPos, Vector3 spearDir)
+        {
+            if (_showcaseFleckMm == null) return;
+            var vis = 0;
+            AppendImpactFleckBurst(ref vis, katanaPos, katanaTan, isSpear: false);
+            AppendImpactFleckBurst(ref vis, spearPos, spearDir, isSpear: true);
+            _showcaseFleckMm.VisibleInstanceCount = vis;
+        }
+
+        private void AppendImpactFleckBurst(ref int vis, Vector3 origin, Vector3 dir, bool isSpear)
+        {
+            var up = dir.LengthSquared() > 1e-4f ? dir.Normalized() : Vector3.Right;
+            var refVec = Mathf.Abs(up.Y) < 0.92f ? Vector3.Up : Vector3.Right;
+            var side = refVec.Cross(up).Normalized();
+            var fwd = up.Cross(side).Normalized();
+            var frame = new Basis(side, up, fwd);
+
+            var dropCount = isSpear ? 4 : 5;
+            for (var i = 0; i < dropCount && vis < MaxShowcaseFlecks; i++)
+            {
+                var u = (i - (dropCount - 1) * 0.5f) * 0.045f;
+                var local = new Vector3(u * 1.4f, 0.02f + (i % 3) * 0.025f, ((i & 1) == 0 ? 1f : -1f) * 0.035f);
+                var rot = frame * Basis.FromEuler(new Vector3(0.35f * (i - 2), i * 0.85f, 1.15f + (i % 3) * 0.24f));
+                var sc = new Vector3(0.012f + (i % 2) * 0.005f, 0.042f + (i % 3) * 0.016f, 0.012f);
+                _showcaseFleckMm.SetInstanceTransform(vis, new Transform3D(rot * Basis.FromScale(sc), origin + frame * local));
+                _showcaseFleckMm.SetInstanceColor(vis++, ColMistArterial.SrgbToLinear());
+            }
+
+            var sparkCount = isSpear ? 3 : 5;
+            for (var i = 0; i < sparkCount && vis < MaxShowcaseFlecks; i++)
+            {
+                var ang = (i - (sparkCount - 1) * 0.5f) * 0.52f;
+                var local = new Vector3(MathF.Cos(ang) * 0.075f, 0.02f * ((i & 1) == 0 ? 1f : -1f), MathF.Sin(ang) * 0.065f);
+                var rot = frame * Basis.FromEuler(new Vector3(0.22f * ang, ang, 1.35f + ang * 0.4f));
+                var sc = new Vector3(0.008f, 0.095f + (i % 2) * 0.040f, 0.008f);
+                _showcaseFleckMm.SetInstanceTransform(vis, new Transform3D(rot * Basis.FromScale(sc), origin + frame * local));
+                _showcaseFleckMm.SetInstanceColor(vis++, ((i & 1) == 0 ? ColMetalSparkHot : ColMetalSparkAmber).SrgbToLinear());
+            }
+        }
+
+        private void RebuildKatanaShowcaseArc(Vector3 heroPos, Vector3 strikeDir, Vector3 right, Vector3 contactPos, float phase01)
+        {
+            if (_swingRibbonMesh == null) return;
+            _swingRibbonMesh.ClearSurfaces();
+            var pivot = heroPos + new Vector3(0f, 1.16f, 0f) + strikeDir * 0.26f;
+            var toContact = contactPos - pivot;
+            var radius = Math.Clamp(toContact.Length(), 0.82f, 1.12f);
+            var endDir = toContact.Normalized();
+            var sweepRad = 0.78f + 0.16f * Mathf.Sin(phase01 * Mathf.Tau);
+
+            _swingRibbonMesh.SurfaceBegin(Mesh.PrimitiveType.TriangleStrip);
+            const int segs = 8;
+            for (var i = 0; i <= segs; i++)
+            {
+                var u = i / (float)segs;
+                var ang = -sweepRad * (1f - u);
+                var dir = endDir.Rotated(Vector3.Up, ang);
+                var yLift = (1f - u) * 0.16f - 0.04f * MathF.Sin(u * MathF.PI);
+                var outer = pivot + dir * radius + new Vector3(0f, yLift, 0f);
+                var width = 0.03f + 0.10f * u; // Sleek tapered arc widest right at blade contact!
+                var inner = pivot + dir * (radius - width) + new Vector3(0f, yLift * 0.85f, 0f);
+                _swingRibbonMesh.SurfaceAddVertex(inner);
+                _swingRibbonMesh.SurfaceAddVertex(outer);
+            }
+            _swingRibbonMesh.SurfaceEnd();
         }
     }
 }

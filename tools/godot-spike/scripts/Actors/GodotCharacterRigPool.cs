@@ -70,6 +70,7 @@ namespace Zombera.GodotSpike
         public int CombatClipCount { get; private set; }
         public int ActiveTier0Count { get; private set; }
         public int ActiveTier1Count => _tier1.ActiveCount;
+        public bool SuppressTier0ForShowcase { get; set; }
         public void CopyRenderedZombieXZ(List<Vector2> dest) => _tier1.CopyZombieXZ(dest);
 
         public void Initialize(Node3D parent, ZomberaAssetPaths paths)
@@ -219,7 +220,7 @@ namespace Zombera.GodotSpike
             _modularShader = ResourceLoader.Exists("res://shaders/modular_character.gdshader")
                 ? GD.Load<Shader>("res://shaders/modular_character.gdshader") : null;
             _squadBodyMat = CreateModularMaterial(new Color(0.84f, 0.94f, 1.0f), 0.62f, 0f, 0.05f, 0.08f, 0u);
-            _zombieBodyMat = CreateModularMaterial(new Color(0.76f, 0.82f, 0.72f), 0.76f, 0.78f, 0.34f, 0.14f, 0u);
+            _zombieBodyMat = CreateModularMaterial(new Color(0.68f, 0.73f, 0.64f), 0.84f, 0.78f, 0.34f, 0.10f, 0u);
         }
 
         private ShaderMaterial CreateModularMaterial(Color baseColor, float roughness, float infected, float blood, float wetness, uint hideMask)
@@ -360,7 +361,7 @@ namespace Zombera.GodotSpike
 
         private int CollectNearestTier0Candidates(GameSimFrame frame)
         {
-            if (_maleTemplate == null) return 0;
+            if (_maleTemplate == null || SuppressTier0ForShowcase) return 0;
             var count = 0; var fx = frame.FocusX; var fz = frame.FocusZ;
             if (frame.Squad != null)
                 for (var i = 0; i < frame.Squad.Count; i++)

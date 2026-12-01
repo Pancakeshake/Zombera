@@ -160,9 +160,9 @@ namespace Zombera.GodotSpike
 
         private void BuildPreallocatedRibbonMeshes()
         {
-            // Razor-thin translucent steel-white tip trail (zero opaque yellow wedge obscuring hero/target).
+            // Sleek translucent curved steel-white tip trail (reads crisply against asphalt without obscuring figures).
             _swingRibbonMesh = CreateRibbonNode("CombatSwingRibbon",
-                new Color(0.88f, 0.92f, 0.96f, 0.14f), new Color(0.86f, 0.90f, 0.96f), 0.05f);
+                new Color(0.94f, 0.96f, 1.00f, 0.42f), new Color(0.92f, 0.95f, 1.00f), 0.45f);
             _trajRibbonMesh = CreateRibbonNode("CombatTrajectoryArc",
                 new Color(0.32f, 0.84f, 0.96f, 0.55f), new Color(0.28f, 0.78f, 0.94f), 0.55f);
         }

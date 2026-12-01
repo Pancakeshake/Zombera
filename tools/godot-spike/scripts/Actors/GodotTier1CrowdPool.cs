@@ -76,7 +76,7 @@ namespace Zombera.GodotSpike
             for (var v = 0; v < ZombieVariantCount; v++)
                 _zombieBatches[v] = CreateBatch(parent, $"Tier1Zombies_{(char)('A' + v)}", MaxZombiesPerVariant, zombieMeshes[v], moonlitZombieMat, false);
 
-            var shadowQuad = new PlaneMesh { Size = new Vector2(0.58f, 0.58f) };
+            var shadowQuad = new PlaneMesh { Size = new Vector2(1.42f, 1.42f) };
             var shadowMat = new StandardMaterial3D
             {
                 AlbedoTexture = CreateSoftRadialShadowTexture(),
@@ -90,7 +90,7 @@ namespace Zombera.GodotSpike
 
         private static ImageTexture CreateSoftRadialShadowTexture()
         {
-            const int size = 32;
+            const int size = 64;
             var img = Image.CreateEmpty(size, size, false, Image.Format.Rgba8);
             var half = (size - 1) * 0.5f;
             for (var y = 0; y < size; y++)
@@ -98,8 +98,8 @@ namespace Zombera.GodotSpike
                 {
                     var nx = (x - half) / half; var ny = (y - half) / half;
                     var r2 = nx * nx + ny * ny;
-                    var a = r2 >= 1f ? 0f : MathF.Exp(-r2 * 4.5f) * 0.44f;
-                    img.SetPixel(x, y, new Color(0.03f, 0.03f, 0.04f, a));
+                    var a = r2 >= 1f ? 0f : MathF.Pow(1f - r2, 1.65f) * 0.80f;
+                    img.SetPixel(x, y, new Color(0.01f, 0.01f, 0.015f, a));
                 }
             return ImageTexture.CreateFromImage(img);
         }
@@ -450,10 +450,12 @@ namespace Zombera.GodotSpike
             if (_contactShadowBatch == null || _contactShadowCount >= MaxContactShadows) return;
             var so = _contactShadowCount++ * FloatsPerInstance;
             var sb = _contactShadowBatch.Buffer;
-            sb[so + 0] = scaleXZ; sb[so + 1] = 0f; sb[so + 2] = 0f;      sb[so + 3] = x;
-            sb[so + 4] = 0f;      sb[so + 5] = 1f; sb[so + 6] = 0f;      sb[so + 7] = groundY + 0.014f;
-            sb[so + 8] = 0f;      sb[so + 9] = 0f; sb[so + 10] = scaleXZ; sb[so + 11] = z;
-            sb[so + 12] = 1f;     sb[so + 13] = 1f; sb[so + 14] = 1f;    sb[so + 15] = 1f;
+            var sxFoot = scaleXZ * 0.94f;
+            var szFoot = scaleXZ * 1.08f;
+            sb[so + 0] = cy * sxFoot;  sb[so + 1] = 0f; sb[so + 2] = sy * szFoot;  sb[so + 3] = x;
+            sb[so + 4] = 0f;           sb[so + 5] = 1f; sb[so + 6] = 0f;           sb[so + 7] = groundY + 0.032f;
+            sb[so + 8] = -sy * sxFoot; sb[so + 9] = 0f; sb[so + 10] = cy * szFoot; sb[so + 11] = z;
+            sb[so + 12] = 1f;          sb[so + 13] = 1f; sb[so + 14] = 1f;         sb[so + 15] = 1f;
         }
 
         private static Color PickHordeZombieTint(int id, bool chasing)
