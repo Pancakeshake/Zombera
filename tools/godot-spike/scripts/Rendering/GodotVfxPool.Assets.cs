@@ -18,8 +18,8 @@ namespace Zombera.GodotSpike
         private static EmitterDef Def(Fx fx) => fx switch
         {
             Fx.Muzzle => new(10, 0.07f, 1f, 3f, 40f, Vector3.Up, 0f, 0.16f, new Color(1f, 0.85f, 0.5f), new Color(1f, 0.4f, 0.1f, 0f), true, true),
-            Fx.Spark => new(26, 0.35f, 4f, 9f, 180f, Vector3.Up, -9.8f, 0.05f, new Color(1f, 0.9f, 0.55f), new Color(1f, 0.4f, 0.1f, 0f), true, true),
-            Fx.Blood => new(30, 0.6f, 1.5f, 4f, 70f, Vector3.Up, -9.8f, 0.08f, new Color(0.45f, 0.02f, 0.02f, 0.95f), new Color(0.25f, 0f, 0f, 0f), false, true),
+            Fx.Spark => new(3, 0.25f, 0.4f, 1.0f, 45f, Vector3.Up, -9.8f, 0.05f, new Color(0.35f, 0.26f, 0.10f), new Color(0.30f, 0.12f, 0.03f, 0f), true, true),
+            Fx.Blood => new(5, 0.4f, 0.3f, 1.0f, 50f, Vector3.Up, -9.8f, 0.08f, new Color(0.45f, 0.02f, 0.02f, 0.95f), new Color(0.25f, 0f, 0f, 0f), false, true),
             Fx.Fire => new(56, 0.9f, 1f, 2.5f, 15f, Vector3.Up, 1.5f, 0.6f, new Color(1f, 0.75f, 0.3f), new Color(0.8f, 0.15f, 0.05f, 0f), true, false),
             Fx.Splash => new(12, 0.25f, 1f, 2f, 60f, Vector3.Up, -9.8f, 0.06f, new Color(0.85f, 0.9f, 1f, 0.6f), new Color(0.85f, 0.9f, 1f, 0f), false, true),
             _ => new(40, 1.6f, 1f, 3f, 50f, Vector3.Up, 0.8f, 1.1f, new Color(0.25f, 0.23f, 0.22f, 0.7f), new Color(0.4f, 0.4f, 0.4f, 0f), false, true),

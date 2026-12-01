@@ -30,6 +30,39 @@ namespace Zombera.GodotSpike
                 var dz = H(t, grader, x, z + step) - H(t, grader, x, z - step);
                 normals[gz * n + gx] = new Vector3(-dx, 2f * step, -dz).Normalized();
             }
+            // gate3-r10 #2: soften abrupt rectangular bank shelves. Blur interior heights only; the
+            // outer two rings stay at raw sampled height so adjacent chunk edges remain identical.
+            for (var bpass = 0; bpass < 3; bpass++)
+            {
+                var src = new float[verts.Length];
+                for (var k = 0; k < verts.Length; k++) src[k] = verts[k].Y;
+                for (var gz = 2; gz < n - 2; gz++)
+                for (var gx = 2; gx < n - 2; gx++)
+                {
+                    int c = gz * n + gx;
+                    float lo = src[c], hi = src[c];
+                    for (var dz = -1; dz <= 1; dz++)
+                    for (var dx = -1; dx <= 1; dx++)
+                    {
+                        float v = src[(gz + dz) * n + gx + dx];
+                        if (v < lo) lo = v;
+                        if (v > hi) hi = v;
+                    }
+                    if (hi - lo < 1.2f) continue; // only real shelves, leave gentle slopes untouched
+                    float sum = 0f; int cnt = 0;
+                    for (var dz = -2; dz <= 2; dz++)
+                    for (var dx = -2; dx <= 2; dx++) { sum += src[(gz + dz) * n + gx + dx]; cnt++; }
+                    verts[c].Y = sum / cnt;
+                }
+            }
+            for (var gz = 1; gz < n - 1; gz++)
+            for (var gx = 1; gx < n - 1; gx++)
+            {
+                int c = gz * n + gx;
+                float hdx = verts[c + 1].Y - verts[c - 1].Y;
+                float hdz = verts[c + n].Y - verts[c - n].Y;
+                normals[c] = new Vector3(-hdx, 2f * step, -hdz).Normalized();
+            }
             return MakeMesh(verts, normals, GridIndices(n));
         }
 

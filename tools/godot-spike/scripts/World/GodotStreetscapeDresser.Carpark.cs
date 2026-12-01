@@ -72,14 +72,16 @@ namespace Zombera.GodotSpike
             var gy = _ground.Sample(cx.X, cx.Y) + 0.02f; // sit the slab just above terrain to avoid z-fight
             var rot = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y); // Y-rotation of the +X axis to U
 
-            AddApronSlab(cx, gy, rot);
+            AddApronSlab(cx, new Vector2(_carparkLenU, _carparkLenV), gy, rot);
+            var cut = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f) + _carparkAxisV * (_carparkLenV + 1.0f);
+            AddApronSlab(cut, new Vector2(5.0f, 4.0f), _ground.Sample(cut.X, cut.Y) + 0.015f, rot);
             AddBayStripes(gy + 0.01f, rot);
             ParkCars(gy);
         }
 
-        private void AddApronSlab(Vector2 center, float y, float rotY)
+        private void AddApronSlab(Vector2 center, Vector2 size, float y, float rotY)
         {
-            var mesh = new PlaneMesh { Size = new Vector2(_carparkLenU, _carparkLenV) };
+            var mesh = new PlaneMesh { Size = size };
             mesh.Material = new StandardMaterial3D { AlbedoColor = new Color(0.07f, 0.07f, 0.08f), Roughness = 0.9f };
             var mi = new MeshInstance3D { Name = "CarparkApron", Mesh = mesh };
             mi.Transform = new Transform3D(new Basis(Vector3.Up, rotY), new Vector3(center.X, y, center.Y));
@@ -93,7 +95,7 @@ namespace Zombera.GodotSpike
             var lens = new List<float>();      // stripe length along U
             for (var side = 0; side < 2; side++)
             {
-                var v = BaySetback + (side == 0 ? StallD * 0.5f : _carparkLenV - BaySetback - StallD * 0.5f);
+                var v = BaySetback - 2.6f + (side == 0 ? StallD * 0.5f : _carparkLenV - BaySetback - StallD * 0.5f);
                 for (var i = 0; i <= StallsPerRow; i++)
                 {
                     var u = i * StallW;
@@ -130,7 +132,7 @@ namespace Zombera.GodotSpike
             var n = 0;
             for (var side = 0; side < 2; side++)
             {
-                var v = BaySetback + (side == 0 ? StallD * 0.5f : _carparkLenV - BaySetback - StallD * 0.5f);
+                var v = BaySetback - 2.6f + (side == 0 ? StallD * 0.5f : _carparkLenV - BaySetback - StallD * 0.5f);
                 var yaw = side == 0 ? faceRow0 : faceRow1;
             var rowMid = _carparkOrigin + _carparkAxisU * (StallsPerRow * 0.5f * StallW) + _carparkAxisV * v;
             if (ResidentialPodiumGrader.FindNearestRoad(_scene, rowMid.X, rowMid.Y) is { } rd && rd.Dist < rd.HalfWidth + 3.0f) continue;

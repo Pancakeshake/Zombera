@@ -22,6 +22,7 @@ namespace Zombera.GodotSpike
         private int[] _lampIdx = Array.Empty<int>();
         private const int SpillPoolSize = 4;
         private OmniLight3D[] _spill = Array.Empty<OmniLight3D>();
+        private OmniLight3D _rearPool;
         private Vector2 _spillFocus = new Vector2(float.MaxValue, float.MaxValue);
         private double[] _spillD2 = Array.Empty<double>();
         private int[] _spillIdx = Array.Empty<int>();
@@ -77,13 +78,28 @@ namespace Zombera.GodotSpike
             PlaceHeadlights(focus);
             if ((_lampTimer -= dt) > 0) return;
             _lampTimer = LampRefreshS;
-            var n = _lightsOn ? Math.Min(NearestLamps(focus), 6) : 0;
+            var n = _lightsOn ? Math.Min(NearestLamps(focus), 5) : 0;
             for (var i = 0; i < _lamps.Length; i++)
             {
                 _lamps[i].Visible = i < n;
                 if (i < n) _lamps[i].Position = _lampSources[_lampIdx[i]];
             }
             PlaceWindowSpill(focus, !IsDay);
+            if (_rearPool == null && _lamps.Length > 0 && _lamps[0] != null) {
+            	_rearPool = new OmniLight3D { OmniRange = 22f, LightEnergy = 1.5f, LightColor = new Color(0.95f, 0.80f, 0.62f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+            	_lamps[0].GetParent().AddChild(_rearPool);
+            }
+            if (_rearPool != null) {
+            	_rearPool.Visible = _lightsOn && n > 0;
+            	if (_lightsOn && n > 0) {
+            		var far = new Vector2(_lampSources[_lampIdx[n - 1]].X, _lampSources[_lampIdx[n - 1]].Z);
+            		var rdir = far - focus;
+            		rdir = rdir.LengthSquared() > 0.01f ? rdir.Normalized() : new Vector2(0f, 1f);
+            		var rp = focus + rdir * 24f;
+            		var ry = (_ground?.Sample(rp.X, rp.Y) ?? 0f) + 3.2f;
+            		_rearPool.Position = new Vector3(rp.X, ry, rp.Y);
+            	}
+            }
         }
 
         // Lit windows alone read flat at night; drop a few warm shadowless pools at the

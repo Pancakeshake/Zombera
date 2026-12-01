@@ -59,6 +59,7 @@ namespace Zombera.GodotSpike
             _carparkRect = PlanCommercialCarpark();
             LoadAll(placementsDir);
             RenderCommercialCarpark();
+            RenderShopfronts();
             foreach (var cell in _cells.Values) cell.Props.Sort((a, b) => a.Proto.CompareTo(b.Proto));
             GD.Print($"[STREET] fields {t1 - t0} ms, load {Time.GetTicksMsec() - t1} ms, props={PropCount} protos={_protos.Count} " +
                      $"cells={_cells.Count} tally={SkippedSummary()}");

@@ -14,7 +14,7 @@ namespace Zombera.GodotSpike
         private static readonly Color DayFog = new(0.66f, 0.75f, 0.86f);
         private static readonly Color LowSunFog = new(0.93f, 0.70f, 0.48f);
         private static readonly Color NightFog = new(0.06f, 0.08f, 0.13f);
-        private static readonly Color StormFog = new(0.28f, 0.33f, 0.40f);
+        private static readonly Color StormFog = new(0.46f, 0.48f, 0.50f);
 
         private readonly Godot.Environment _env;
         private readonly PhysicalSkyMaterial _sky;
@@ -75,7 +75,7 @@ namespace Zombera.GodotSpike
             Name = "SunLight",
             ShadowEnabled = true,
             DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel4Splits,
-            DirectionalShadowSplit1 = 0.05f, DirectionalShadowSplit2 = 0.15f, DirectionalShadowSplit3 = 0.4f,
+            DirectionalShadowSplit1 = 0.055f, DirectionalShadowSplit2 = 0.15f, DirectionalShadowSplit3 = 0.4f,
             DirectionalShadowBlendSplits = true,
             DirectionalShadowMaxDistance = 300f,
             DirectionalShadowPancakeSize = 20f,
@@ -106,9 +106,9 @@ namespace Zombera.GodotSpike
             if (IsDay) AimSun(h, elev, sunset, dim);
             else AimMoon(dim);
             ApplyFog(sunset, weather);
-            _env.AmbientLightSkyContribution = IsDay ? 0.85f + 0.12f * sunset : 0f;
+            _env.AmbientLightSkyContribution = IsDay ? 0.85f + 0.16f * sunset : 0f;
             // Golden-hour fill: lift ambient so foreground shaded facades/streets separate from the long shadows.
-            _env.AmbientLightEnergy = IsDay ? 1f + 0.5f * sunset : 1f;
+            _env.AmbientLightEnergy = IsDay ? 1f + 0.9f * sunset : 1f;
             _rain.Emitting = _splash.Emitting = weather == WeatherPreset.Storm;
         }
 
@@ -139,8 +139,8 @@ namespace Zombera.GodotSpike
         {
             var storm = weather == WeatherPreset.Storm;
             var overcast = weather == WeatherPreset.Overcast;
-            _env.FogDensity = storm ? 0.0022f : overcast ? 0.0018f : 0.00045f;
-            _env.VolumetricFogDensity = storm ? 0.0025f : overcast ? 0.005f : 0.0022f;
+            _env.FogDensity = storm ? 0.0022f : overcast ? 0.0018f : (IsDay ? 0.0013f : 0.0022f);
+            _env.VolumetricFogDensity = storm ? 0.0025f : overcast ? 0.005f : (IsDay ? 0.0013f : 0.0022f);
             var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.6f) : NightFog;
             _env.FogLightColor = storm ? StormFog : col;
             // Night froxel pass is the 08-horde cost: keep volumetric fog only by day or for storm god-rays.

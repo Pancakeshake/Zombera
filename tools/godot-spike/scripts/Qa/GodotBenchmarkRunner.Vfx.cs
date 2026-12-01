@@ -33,12 +33,12 @@ namespace Zombera.GodotSpike
             if (t == 0)
             {
                 // Compact grounded metal-clash spark; the old fire+explosion put giant smoke/light discs over the combatants.
-                world.TriggerVfxEvent("hit_spark", Ground(shot, 0f, 0f) + new Vector3(0f, 1.0f, 0f), 0.22f);
+                world.TriggerVfxEvent("hit_spark", Ground(shot, 0f, 0f) + new Vector3(0.74f, 1.18f, 0.14f), 0.22f);
             }
             if (t % VfxEveryFrames != 0) return;
             // Anchor a compact spark + blood burst at the contact point; the old diagonal muzzle/blood sweep
             // left a detached red trail 3.5m off the fight and spiked VFX ms over the streamed road mesh.
-            var hit = Ground(shot, 0f, 0f) + new Vector3(0.35f, 1.32f, 0.10f);
+            var hit = Ground(shot, 0f, 0f) + new Vector3(0.74f, 1.18f, 0.14f);
             world.TriggerVfxEvent("hit_spark", hit, 0.10f);
             world.TriggerVfxEvent("blood", hit, 0.12f);
         }
