@@ -25,6 +25,7 @@ namespace Zombera.GodotSpike
         private readonly GodotOutbreakHeatmapBridge _outbreakHeatmap = new();
         private readonly GodotWorldSaveArchive _worldSaveArchive = new();
         private GodotTacticalMinimap _tacticalMinimap;
+        private GodotCompassBarWidget _compassBar;
 
         private GodotSubsystemRegistry _subsystems;
         private GodotRuntimeOptions _options;
@@ -65,6 +66,7 @@ namespace Zombera.GodotSpike
         public GodotOutbreakHeatmapBridge OutbreakHeatmap => _outbreakHeatmap;
         public GodotWorldSaveArchive WorldSaveArchive => _worldSaveArchive;
         public GodotTacticalMinimap TacticalMinimap => _tacticalMinimap;
+        public GodotCompassBarWidget CompassBar => _compassBar;
 
         public override void _Ready()
         {
@@ -110,6 +112,8 @@ namespace Zombera.GodotSpike
                 _outbreakHeatmap.Initialize(_worldScene, _cityCenter, _megaHorde);
                 _tacticalMinimap = new GodotTacticalMinimap();
                 _tacticalMinimap.Initialize(this);
+                _compassBar = new GodotCompassBarWidget();
+                _compassBar.Initialize(this);
             });
 
             if (!string.IsNullOrWhiteSpace(_options.Scenario)) SetScenario(_options.Scenario);
@@ -182,6 +186,7 @@ namespace Zombera.GodotSpike
             _landscaping.SetRainWetness(_weather == WeatherPreset.Storm ? 0.92f : _weather == WeatherPreset.Overcast ? 0.28f : 0f);
             _landscaping.Update(_camera.TargetXZ, _camera.Distance);
             _tacticalMinimap?.Tick(dt);
+            _compassBar?.Tick(dt);
 
             _hudAccum += dt;
             if (_hudAccum >= 0.15f)
@@ -372,6 +377,8 @@ namespace Zombera.GodotSpike
             GD.Print(saveTest.FormatSmokeLine());
             var minimapTest = _tacticalMinimap.RunHeadlessSelfTest();
             GD.Print(minimapTest.FormatSmokeLine());
+            var compassTest = _compassBar.RunHeadlessSelfTest();
+            GD.Print(compassTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -379,7 +386,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok ? 0 : 1);
+            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok ? 0 : 1);
         }
     }
 }
