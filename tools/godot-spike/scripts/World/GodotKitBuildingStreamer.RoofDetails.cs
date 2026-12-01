@@ -72,7 +72,10 @@ namespace Zombera.GodotSpike
             {
                 var list = _perKit[k];
                 for (var j = 0; j < list.Count; j++)
+                {
                     AddCommercialRoofDressing(list[j]);
+                    AddResidentialDetails(list[j]);
+                }
             }
 
             FlushRoofPool(_penthousePool.Multimesh, _penthouseBoxes);
@@ -109,32 +112,36 @@ namespace Zombera.GodotSpike
 
             var isClinicCutout = e.Name.Equals("clinic", StringComparison.OrdinalIgnoreCase)
                                  || e.Name.Equals("hardware-store", StringComparison.OrdinalIgnoreCase);
-            var isDeepCutout = isClinicCutout
+            var isRecessedFamily = BuildingKitMatcher.KitSilhouetteFamily(e.Name) == "recessed_corner";
+            var isDeepCutout = isClinicCutout || isRecessedFamily
                                || e.Name.Equals("bank-2", StringComparison.OrdinalIgnoreCase)
-                               || e.Name.Equals("post-office", StringComparison.OrdinalIgnoreCase)
-                               || e.Name.Equals("pharmacy", StringComparison.OrdinalIgnoreCase)
-                               || e.Name.Equals("bottle-shop", StringComparison.OrdinalIgnoreCase);
+                               || e.Name.Equals("post-office", StringComparison.OrdinalIgnoreCase);
             var masonryTone = PickMasonryTone(i);
             var metalTone = PickMetalTone(i);
             var cladTone = PickRoofCladTone(i);
+            var minDim = MathF.Min(effW, effD);
+            var maxDim = MathF.Max(effW, effD);
 
-            // Deep L-cutout clinic/hardware kits get a compact grounded rear skylight pavilion (>= 2 m clear inside all parapets).
-            if (isClinicCutout)
+            var slot = ((a.RoofVariant % BuildingKitMatcher.CommercialRoofVariants) + BuildingKitMatcher.CommercialRoofVariants)
+                       % BuildingKitMatcher.CommercialRoofVariants;
+
+            // Large deep L-cutout / recessed-corner kits (and any large 20x17m store in slot 3 like 03's CLINIC) get a compact
+            // grounded skylight pavilion (>= 2.2 m clear inside ALL FOUR parapets, ZERO overhanging eaves!).
+            if (isClinicCutout || (isDeepCutout && minDim >= 14.8f) || (b.UseId != 0 && minDim >= 14.8f && maxDim <= 25.0f && slot == 3))
             {
                 EmitClinicCutoutMonitor(origin, rot, effW, effD, sideSign, masonryTone, metalTone);
                 return;
             }
 
-            var slot = ((a.RoofVariant % BuildingKitMatcher.CommercialRoofVariants) + BuildingKitMatcher.CommercialRoofVariants)
-                       % BuildingKitMatcher.CommercialRoofVariants;
-            // Narrow Main Avenue stores (10.3x18.6, 7.7x14.0, 5.7x10.2) get full-well 92% 3D roofs capping dark inset flat wells!
-            if (b.UseId != 0 && !isDeepCutout && MathF.Min(effW, effD) <= 14.0f)
+            // Compact Main Avenue shops (NW & SE sides, including b.UseId == 0, Min <= 14.5m & Max <= 24m) get bold 3D roofs!
+            if (minDim <= 14.5f && maxDim <= 24.0f)
             {
-                EmitHighStreetAvenueRoof(slot, origin, rot, effW, effD, sideSign, masonryTone, metalTone, cladTone);
+                var coverScale = isDeepCutout ? 0.72f : 0.92f;
+                EmitHighStreetAvenueRoof(slot, origin, rot, effW * coverScale, effD * coverScale, sideSign, masonryTone, metalTone, cladTone);
                 return;
             }
 
-            var inset = isDeepCutout ? 0.60f : 0.84f;
+            var inset = isDeepCutout ? 0.56f : 0.84f;
             EmitRoofArchetype(slot, b.UseId == 0 && !isDeepCutout, isDeepCutout, origin, rot, effW, effD, effW * inset, effD * inset, wallH, sideSign, masonryTone, metalTone, cladTone);
         }
 
@@ -142,29 +149,26 @@ namespace Zombera.GodotSpike
         private void EmitClinicCutoutMonitor(
             Vector3 origin, Basis rot, float effW, float effD, float sideSign, Color masonryTone, Color metalTone)
         {
-            var pw = MathF.Min(effW * 0.34f, 6.8f);
-            var pd = MathF.Min(effD * 0.32f, 5.6f);
+            var pw = MathF.Min(effW * 0.32f, 6.2f);
+            var pd = MathF.Min(effD * 0.30f, 5.2f);
             var baseH = 1.15f;
-            var capH = 0.92f;
+            var capH = 0.88f;
             var silver = new Color(0.75f, 0.77f, 0.80f);
             var dark = new Color(0.22f, 0.24f, 0.27f);
             // Solid masonry supporting curb + flush-fitted low pitched monitor (ZERO overhanging eaves!).
             AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(0f, baseH * 0.5f, 0f), new Vector3(pw, baseH, pd), masonryTone);
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, baseH + 0.05f, 0f), new Vector3(pw + 0.08f, 0.10f, pd + 0.08f), silver);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(0f, baseH + 0.05f, 0f), new Vector3(pw + 0.06f, 0.10f, pd + 0.06f), silver);
             AddLocalBox(_pitchedPrisms, origin, rot, new Vector3(0f, baseH + 0.10f + capH * 0.5f, 0f), new Vector3(pw, capH, pd), new Color(0.34f, 0.38f, 0.43f));
             AddLocalBox(_skylightBoxes, origin, rot, new Vector3(0f, baseH * 0.65f, pd * 0.50f + 0.02f), new Vector3(pw * 0.66f, 0.34f, 0.06f), new Color(0.26f, 0.34f, 0.42f));
-            // Pair of low compact HVAC condensers tucked squarely beside the monitor inside the solid roof well.
-            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * (pw * 0.5f + 1.15f), 0.34f, -0.55f), new Vector3(1.15f, 0.68f, 1.05f), metalTone);
-            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * (pw * 0.5f + 1.15f), 0.71f, -0.55f), new Vector3(0.74f, 0.08f, 0.68f), dark);
+            AddLocalBox(_hvacBoxes, origin, rot, new Vector3(sideSign * (pw * 0.5f + 1.05f), 0.34f, -0.45f), new Vector3(1.10f, 0.68f, 1.00f), metalTone);
+            AddLocalBox(_penthouseBoxes, origin, rot, new Vector3(sideSign * (pw * 0.5f + 1.05f), 0.71f, -0.45f), new Vector3(0.70f, 0.08f, 0.64f), dark);
         }
 
-        // Full-well (92%) 3D architectural rooflines capping Main Avenue stores so consecutive shops never repeat flat wells at 320 m.
+        // Full-well 3D architectural rooflines capping NW & SE Main Avenue shops so consecutive buildings never repeat flat wells.
         private void EmitHighStreetAvenueRoof(
-            int slot, Vector3 origin, Basis rot, float effW, float effD, float sideSign,
+            int slot, Vector3 origin, Basis rot, float fw, float fd, float sideSign,
             Color masonryTone, Color metalTone, Color cladTone)
         {
-            var fw = effW * 0.92f;
-            var fd = effD * 0.92f;
             var silver = new Color(0.76f, 0.78f, 0.81f);
             switch (slot)
             {
