@@ -231,6 +231,11 @@ try {
         $qtOut = (& $qaTuneScript -WorktreeDir $wt -NoCommit:(-not $KeepIntegratedBranch) | Out-String).Trim()
         Write-Host "[GATE3_QA_TUNE] $qtOut"
     }
+    $scTuneScript = Join-Path $PSScriptRoot 'Ensure-Gate3StreetCache.ps1'
+    if (Test-Path -LiteralPath $scTuneScript) {
+        $scOut = (& $scTuneScript -WorktreeDir $wt -NoCommit:(-not $KeepIntegratedBranch) | Out-String).Trim()
+        Write-Host "[GATE3_STREET_CACHE] $scOut"
+    }
     $tuneMs = [int]$stepSw.ElapsedMilliseconds
     $mergeSw.Stop()
     Write-Host "[GATE3_MERGE_TIME] mergeMs=$($mergeSw.ElapsedMilliseconds) checkoutMs=$checkoutMs mergeCmdMs=$mergeCmdMs resolveMs=$resolveMs tuneMs=$tuneMs"
@@ -257,7 +262,9 @@ try {
         } catch {}
     }
     if ($switched -and -not $KeepIntegratedBranch) {
-        $null = Invoke-Git @('-C', $wt, 'checkout', '--', 'tools/godot-spike/scripts/Qa/', 'tools/godot-spike/scripts/Run-CodexGodotCritic.ps1')
+        $genScPartial = Join-Path $wt 'tools\godot-spike\scripts\World\GodotStreetscapeDresser.DiskCache.cs'
+        if (Test-Path -LiteralPath $genScPartial) { Remove-Item -LiteralPath $genScPartial -Force -ErrorAction SilentlyContinue }
+        $null = Invoke-Git @('-C', $wt, 'checkout', '--', 'tools/godot-spike/scripts/Qa/', 'tools/godot-spike/scripts/World/GodotStreetscapeDresser.cs', 'tools/godot-spike/scripts/Run-CodexGodotCritic.ps1')
         $null = Invoke-Git @('-C', $wt, 'checkout', $AgyRef)
     }
 }

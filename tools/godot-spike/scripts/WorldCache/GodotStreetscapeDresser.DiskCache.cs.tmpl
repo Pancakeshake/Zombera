@@ -1,0 +1,115 @@
+// GodotStreetscapeDresser.DiskCache.cs — Auto-generated on integrated Gate 3 branch (EXP-038).
+// Bridges GodotStreetscapeDresser cells/protos/fence-styles/lamps with ZSTR1 binary cache.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Godot;
+
+namespace Zombera.GodotSpike
+{
+    public sealed partial class GodotStreetscapeDresser
+    {
+        private bool TryRestoreFromDiskCache(string cacheDir, string fp, out long hitMs)
+        {
+            hitMs = 0;
+            if (!GodotStreetscapeDiskCache.TryLoad(cacheDir, fp, out var snap, out hitMs)) return false;
+            foreach (var fName in snap.FenceStyleNames) FenceStyle(fName);
+
+            var remap = new int[snap.ProtoNames.Length];
+            for (var i = 0; i < snap.ProtoNames.Length; i++)
+            {
+                remap[i] = ResolveCachedProto(snap.ProtoNames[i]);
+                if (remap[i] < 0)
+                {
+                    _cells.Clear(); LampHeads.Clear(); PropCount = 0;
+                    _fenceStyles.Clear(); _protos.Clear(); _protoByKey.Clear(); _foliage.Clear();
+                    return false;
+                }
+            }
+
+            foreach (var sc in snap.Cells)
+            {
+                var cell = new Cell();
+                cell.Props.Capacity = sc.Props.Length;
+                for (var i = 0; i < sc.Props.Length; i++)
+                {
+                    var p = sc.Props[i];
+                    cell.Props.Add(new Prop { Proto = remap[p.Proto], X = p.X, Y = p.Y, Z = p.Z, Yaw = p.Yaw, Sx = p.Sx, Sy = p.Sy, Sz = p.Sz });
+                }
+                cell.Panels.Capacity = sc.Panels.Length;
+                for (var i = 0; i < sc.Panels.Length; i++)
+                {
+                    var pn = sc.Panels[i];
+                    cell.Panels.Add(new Panel { Style = pn.Style, A = new Vector3(pn.Ax, pn.Ay, pn.Az), B = new Vector3(pn.Bx, pn.By, pn.Bz) });
+                }
+                cell.WirePoints.Capacity = sc.WireFloats.Length / 3;
+                for (var i = 0; i + 2 < sc.WireFloats.Length; i += 3)
+                    cell.WirePoints.Add(new Vector3(sc.WireFloats[i], sc.WireFloats[i + 1], sc.WireFloats[i + 2]));
+                _cells[sc.Key] = cell;
+                PropCount += sc.Props.Length;
+            }
+            LampHeads.AddRange(snap.LampHeads);
+            GD.Print($"[StreetCache] HIT street-{fp.Substring(0, 16)}.zstr1 ({snap.FileBytes / 1048576.0:F2} MB) in {hitMs} ms " +
+                     $"(props={PropCount} protos={_protos.Count} cells={_cells.Count} lamps={LampHeads.Count})");
+            return true;
+        }
+
+        private void SaveToDiskCache(string cacheDir, string fp, string fpSummary)
+        {
+            var fenceNames = new string[_fenceStyles.Count];
+            for (var i = 0; i < _fenceStyles.Count; i++) fenceNames[i] = _fenceStyles[i].Name;
+            var protoNames = new string[_protos.Count];
+            for (var i = 0; i < _protos.Count; i++) protoNames[i] = _protos[i].Name;
+
+            var cells = new List<StreetCacheCell>(_cells.Count);
+            foreach (var kv in _cells)
+            {
+                var c = kv.Value;
+                var props = new StreetCacheProp[c.Props.Count];
+                for (var i = 0; i < c.Props.Count; i++)
+                {
+                    var p = c.Props[i];
+                    props[i] = new StreetCacheProp { Proto = p.Proto, X = p.X, Y = p.Y, Z = p.Z, Yaw = p.Yaw, Sx = p.Sx, Sy = p.Sy, Sz = p.Sz };
+                }
+                var panels = new StreetCachePanel[c.Panels.Count];
+                for (var i = 0; i < c.Panels.Count; i++)
+                {
+                    var pn = c.Panels[i];
+                    panels[i] = new StreetCachePanel { Style = pn.Style, Ax = pn.A.X, Ay = pn.A.Y, Az = pn.A.Z, Bx = pn.B.X, By = pn.B.Y, Bz = pn.B.Z };
+                }
+                var wf = new float[c.WirePoints.Count * 3];
+                for (var i = 0; i < c.WirePoints.Count; i++)
+                {
+                    var w = c.WirePoints[i];
+                    wf[i * 3] = w.X; wf[i * 3 + 1] = w.Y; wf[i * 3 + 2] = w.Z;
+                }
+                cells.Add(new StreetCacheCell { Key = kv.Key, Props = props, Panels = panels, WireFloats = wf });
+            }
+
+            var snap = new StreetCacheSnapshot
+            {
+                FenceStyleNames = fenceNames, ProtoNames = protoNames,
+                LampHeads = LampHeads.ToArray(), Cells = cells.ToArray(), TotalProps = PropCount,
+            };
+            if (GodotStreetscapeDiskCache.Save(cacheDir, fp, snap, out var saveMs, out var bytes))
+                GD.Print($"[StreetCache] MISS ({fpSummary}) SAVED street-{fp.Substring(0, 16)}.zstr1 ({bytes / 1048576.0:F2} MB) in {saveMs} ms");
+        }
+
+        private int ResolveCachedProto(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return -1;
+            if (name.StartsWith("FencePost_", StringComparison.Ordinal))
+            {
+                var fIdx = FenceStyle(name.Substring("FencePost_".Length));
+                return fIdx >= 0 ? _fenceStyles[fIdx].Post : -1;
+            }
+            if (name.StartsWith("svp_", StringComparison.Ordinal))
+            {
+                if (_protoByKey.TryGetValue(name, out var existing)) return existing;
+                var mesh = LoadMergedGlb(Path.Combine(_vehiclesDir ?? "", name + ".glb"));
+                return _protoByKey[name] = mesh == null ? -1 : AddProto(new ProtoMesh { Name = name, Mesh = mesh, VisibleM = 450f, BaseH = 1.5f });
+            }
+            return Resolve(name);
+        }
+    }
+}

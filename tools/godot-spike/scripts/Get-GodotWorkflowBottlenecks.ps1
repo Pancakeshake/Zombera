@@ -327,6 +327,8 @@ $fastShotPath = Join-Path $PSScriptRoot 'Capture-GodotSingleShotFast.ps1'
 $workpackPath = Join-Path $PSScriptRoot 'Build-GodotLaneAWorkpack.ps1'
 $pngAsyncPath = Join-Path $PSScriptRoot 'ZomberaMain.PngAsync.cs'
 $qaTunePath = Join-Path $PSScriptRoot 'Ensure-Gate3QaTuning.ps1'
+$streetCacheCs = Join-Path $PSScriptRoot 'WorldCache\GodotStreetscapeDiskCache.cs'
+$streetCachePs = Join-Path $PSScriptRoot 'Ensure-Gate3StreetCache.ps1'
 $hasVisualInvGate = (Test-Path -LiteralPath $invScriptPath)
 $mergeScriptTxt = if (Test-Path -LiteralPath $mergeScriptPath) { [System.IO.File]::ReadAllText($mergeScriptPath) } else { '' }
 $hasPerfRegGuard = ($mergeScriptTxt -match 'gate3-baseline\.json')
@@ -338,6 +340,7 @@ $hasAsymRefResize = ($criticParTxt -match '\$RefUploadMaxWidth')
 $hasFastShotPreflight = (Test-Path -LiteralPath $fastShotPath) -and ([System.IO.File]::ReadAllText($fastShotPath) -match 'http_qa_plan_not_present_in_worktree')
 $hasLaneAWorkpack = (Test-Path -LiteralPath $workpackPath)
 $hasAsyncAtomicPng = (Test-Path -LiteralPath $pngAsyncPath) -and (Test-Path -LiteralPath $qaTunePath)
+$hasStreetDiskCache = (Test-Path -LiteralPath $streetCacheCs) -and (Test-Path -LiteralPath $streetCachePs)
 
 $laneADispatchGuard = [ordered]@{
     maxMinutes = $guardMaxMin
@@ -362,6 +365,7 @@ $autonomyGuards = [ordered]@{
     laneAContextWorkpack = $hasLaneAWorkpack
     asyncAtomicPngSave = $hasAsyncAtomicPng
     asymmetricRefResize = $hasAsymRefResize
+    streetscapeDiskCache = $hasStreetDiskCache
 }
 
 $sw.Stop()
