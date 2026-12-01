@@ -21,12 +21,10 @@ $full = Join-Path $WorktreeDir ($rel -replace '/', '\')
 if (Test-Path -LiteralPath $full) {
     $norm = ([System.IO.File]::ReadAllText($full)).Replace("`r`n", "`n")
     $orig = $norm
-    $startAnchor = "        public MeshInstance3D BuildRoadNetworkMesh(Node3D parent, LoadedWorldSimScene scene, Vector2 focus, float radius = 2200f)`n        {`n            var bin = RoadMeshStreamBuilder.BuildBinary(scene, focus.X, focus.Y, radius, out var tris, out var juncs, out _);"
+    $binAnchor = "            var bin = RoadMeshStreamBuilder.BuildBinary(scene, focus.X, focus.Y, radius, out var tris, out var juncs, out _);"
     $arrAnchor = "            var arrays = new Godot.Collections.Array();"
-    if ($norm -notmatch 'GodotRoadMeshDiskCache' -and $norm.Contains($startAnchor) -and $norm.Contains($arrAnchor)) {
+    if ($norm -notmatch 'GodotRoadMeshDiskCache' -and $norm.Contains($binAnchor) -and $norm.Contains($arrAnchor)) {
         $hitBlock = @'
-        public MeshInstance3D BuildRoadNetworkMesh(Node3D parent, LoadedWorldSimScene scene, Vector2 focus, float radius = 2200f)
-        {
             var node = new MeshInstance3D { Name = "ZomberaRoads", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             var rdCacheDir = GodotRoadMeshDiskCache.ResolveCacheDirectory();
             var rdFp = GodotRoadMeshDiskCache.ComputeFingerprint(scene, focus, radius, out var rdFpSum);
@@ -41,7 +39,7 @@ if (Test-Path -LiteralPath $full) {
             else
             {
             var bin = RoadMeshStreamBuilder.BuildBinary(scene, focus.X, focus.Y, radius, out tris, out juncs, out _);
-'@.Replace("`r`n", "`n")
+'@.Replace("`r`n", "`n").TrimEnd("`n")
         $oldNodeBlock = "            var node = new MeshInstance3D { Name = `"ZomberaRoads`", CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };`n            if (tris <= 0 || bin.Length < 16 + tris * 27 * 4)"
         $newNodeBlock = "            if (tris <= 0 || bin.Length < 16 + tris * 27 * 4)"
         $oldDecls = "            var verts = new Vector3[vertCount];`n            var norms = new Vector3[vertCount];`n            var cols = new Color[vertCount];"
@@ -52,8 +50,8 @@ if (Test-Path -LiteralPath $full) {
             }
 
             var arrays = new Godot.Collections.Array();
-'@.Replace("`r`n", "`n")
-        $norm = $norm.Replace($startAnchor, $hitBlock).Replace($oldNodeBlock, $newNodeBlock).Replace($oldDecls, $newDecls).Replace($arrAnchor, $saveClose)
+'@.Replace("`r`n", "`n").TrimEnd("`n")
+        $norm = $norm.Replace($binAnchor, $hitBlock).Replace($oldNodeBlock, $newNodeBlock).Replace($oldDecls, $newDecls).Replace($arrAnchor, $saveClose)
     }
     if ($norm -ne $orig) {
         [System.IO.File]::WriteAllText($full, $norm.Replace("`n", "`r`n"), $utf8NoBom)

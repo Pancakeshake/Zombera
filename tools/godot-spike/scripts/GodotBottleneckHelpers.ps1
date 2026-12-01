@@ -225,6 +225,7 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         oneCommandFleetGate3Ready = (Test-Path -LiteralPath $fleetGate3Path -PathType Leaf) -and ([System.IO.File]::ReadAllText($fleetGate3Path) -match 'Merge-GodotMarathonFleet\.ps1')
         liveParityHealthVerified = ($playtestTxt -match '/parity/health') -and ($playtestTxt -match 'audioClipsTotal') -and ($playtestTxt -match 'parityHealth\s*=')
         diagnosticWarningFilterClean = ($invScriptTxt -match 'ignoredQaDiagWarnings') -and ($cycleScriptTxt -match 'qaWarnFiltered')
+        criticPartialPreservationReady = ($criticParTxt -match 'Invoke-CriticPartialRescue') -and ($criticParTxt -match 'WorkerTimeoutSeconds\s*=\s*90')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }
