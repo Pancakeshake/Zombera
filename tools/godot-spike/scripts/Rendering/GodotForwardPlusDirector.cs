@@ -139,9 +139,9 @@ namespace Zombera.GodotSpike
         // Moonlight: cool, low, angled across street facades so night horde shoulders & far-side silhouettes separate cleanly.
         private void AimMoon(float dim)
         {
-            _sun.RotationDegrees = new Vector3(-42f, -52f, 0f);
+            _sun.RotationDegrees = new Vector3(-32f, -52f, 0f);
             _sun.LightColor = new Color(0.62f, 0.72f, 0.96f);
-            _sunEnergy = 0.46f * dim;
+            _sunEnergy = 0.54f * dim;
             // Night moon shadows: 2 splits / 160m is plenty for the horde and far cheaper than the day 4-split 300m cascade.
             _sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
             _sun.DirectionalShadowMaxDistance = 160f;
@@ -155,14 +155,14 @@ namespace Zombera.GodotSpike
             var overcast = weather == WeatherPreset.Overcast;
             // Thin base fog so distant ridges stay crisp; warm valley haze is carried by the height layer below.
             var clearDayFog = Mathf.Lerp(0.00014f, 0.00010f, sunset);
-            _env.FogDensity = storm ? 0.00088f : overcast ? 0.0018f : (IsDay ? clearDayFog : 0.0022f);
+            _env.FogDensity = storm ? 0.00066f : overcast ? 0.0018f : (IsDay ? clearDayFog : 0.0022f);
             _env.VolumetricFogDensity = storm ? 0.0025f : overcast ? 0.005f : (IsDay ? Mathf.Lerp(0.0006f, 0.00032f, sunset) : 0.0022f);
             var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.72f) : NightFog;
             _env.FogLightColor = storm ? StormFog : col;
-            _env.FogSkyAffect = storm ? 0.14f : overcast ? 0.70f : 0.35f;
+            _env.FogSkyAffect = storm ? 0.12f : overcast ? 0.70f : 0.35f;
             // Height-stratified mist: luscious warm amber on the valley floor, upper ridges (y>140m) stand clear above it.
-            _env.FogHeight = storm ? 145f : 105f;
-            _env.FogHeightDensity = storm ? 0.0032f : (IsDay ? Mathf.Lerp(0.0010f, 0.0072f, sunset) : 0.0015f);
+            _env.FogHeight = storm ? 130f : 105f;
+            _env.FogHeightDensity = storm ? 0.0030f : (IsDay ? Mathf.Lerp(0.0010f, 0.0072f, sunset) : 0.0015f);
             // Night froxel pass is the 08-horde cost: keep volumetric fog only by day or for storm god-rays.
             _env.VolumetricFogEnabled = IsDay || storm;
             if (!storm && !overcast)

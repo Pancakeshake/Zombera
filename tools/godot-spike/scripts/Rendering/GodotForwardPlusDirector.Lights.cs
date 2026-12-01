@@ -90,7 +90,7 @@ namespace Zombera.GodotSpike
             }
             PlaceWindowSpill(focus, !IsDay);
             if (_rearPool == null && _lamps.Length > 0 && _lamps[0] != null) {
-                _rearPool = new OmniLight3D { OmniRange = 24f, LightEnergy = 2.25f, LightColor = new Color(0.90f, 0.84f, 0.76f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+                _rearPool = new OmniLight3D { OmniRange = 24f, LightEnergy = 2.45f, LightColor = new Color(1f, 0.80f, 0.58f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
                 _lamps[0].GetParent().AddChild(_rearPool);
                 _frontPool = new OmniLight3D { OmniRange = 22f, LightEnergy = 2.05f, LightColor = new Color(0.98f, 0.86f, 0.68f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
                 _lamps[0].GetParent().AddChild(_frontPool);
@@ -106,8 +106,8 @@ namespace Zombera.GodotSpike
                     var toCam = new Vector2(camV.X, camV.Z) - focus;
                     toCam = toCam.LengthSquared() > 0.01f ? toCam.Normalized() : new Vector2(0f, -1f);
                     var leftSide = new Vector2(toCam.Y, -toCam.X);
-                    var rp = focus + rdir * 22f + leftSide * 5.5f;
-                    var ry = (_ground?.Sample(rp.X, rp.Y) ?? 0f) + 3.8f;
+                    var rp = focus + rdir * 25f + leftSide * 5.5f;
+                    var ry = (_ground?.Sample(rp.X, rp.Y) ?? 0f) + 4.8f;
                     _rearPool.Position = new Vector3(rp.X, ry, rp.Y);
                     var fp = focus + toCam * 16f;
                     var fy = (_ground?.Sample(fp.X, fp.Y) ?? 0f) + 4.0f;
