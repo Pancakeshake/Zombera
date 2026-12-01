@@ -44,7 +44,9 @@ namespace Zombera.GodotSpike
         private MeshInstance3D _generatorLed;
         private GameSimWorldHost _simHost;
         private GodotLandscapingController _landscaping;
-        private StandardMaterial3D _matSteel, _matGenYellow, _matLensOn, _matLensOff, _matLedOn, _matLedOff, _matPlank, _matCleat;
+        private StandardMaterial3D _matSteel, _matGenYellow, _matLensOn, _matLensOff, _matLedOn, _matLedOff, _matPlank, _matCleat, _matCone;
+    private readonly GodotBaseDebrisChunks _debris = new();
+    private readonly GodotBaseBuildPreviewGhost _ghost = new();
 
         private string _generatorNodeId = "";
         private bool _isPowered = true, _powerToggleOk, _stakeDamageOk, _hasDeployedPerimeter;
@@ -77,6 +79,8 @@ namespace Zombera.GodotSpike
             _root = new Node3D { Name = "BaseFortifications" };
             parent.AddChild(_root);
             EnsureMaterials(); SyncFromPowerGrid();
+            _debris.Initialize(_root);
+            _ghost.Initialize(_root, new Vector3(2.5f, 1.4f, 0.5f));
         }
 
         public void ClearAll()
@@ -172,8 +176,10 @@ namespace Zombera.GodotSpike
         {
             if (_barricades.Count == 0) return 0f;
             var b = _barricades[_barricades.Count - 1];
+            var prevVis = b.VisiblePlanks;
             b.Hp = Math.Clamp(b.Hp - MathF.Max(0f, damage), 0f, 100f);
             var vis = b.VisiblePlanks;
+            if (vis < prevVis) { var gy = SampleY(b.X, b.Z); _debris.SpawnBurst(new Vector3(b.X, gy + 1.0f, b.Z), gy); }
             for (var i = 0; i < b.Planks.Length; i++) b.Planks[i].Visible = i < vis;
             if (b.Collider != null) b.Collider.Disabled = vis == 0;
             return b.Hp;
@@ -250,12 +256,15 @@ namespace Zombera.GodotSpike
             _powerToggleOk = initOn && !afterOff && spotOff && afterOn && spotOn;
 
             var siege = RunSiegeTest(tx, tz);
-            var pass = _towers.Count >= 3 && _powerToggleOk && siege.Ok && _stakeDamageOk && siege.BarricadePlanks == 3;
+            var ghostOk = _ghost.SelfCheck(_root);
+            var debrisOk = _debris.SelfCheck(_root);
+            var pass = _towers.Count >= 3 && _powerToggleOk && siege.Ok && _stakeDamageOk && siege.BarricadePlanks == 3 && ghostOk && debrisOk;
             GD.Print(
                 $"[Fortification] SelfTest={(pass ? "PASS" : "FAIL")} Floodlights={_towers.Count} " +
                 $"PowerToggleOk={_powerToggleOk} TrenchSlowFactor={siege.TrenchSlowFactor:F2} " +
                 $"StakeDamageOk={_stakeDamageOk} (Hits={siege.StakeHits},Dmg={siege.TotalStakeDamage:F0},Dur={siege.StakeDurability:F0}) " +
-                $"Barricades={_barricades.Count} Planks={siege.BarricadePlanks}/4 CoverBonus={siege.SandbagCoverBonus:F2}");
+                $"Barricades={_barricades.Count} Planks={siege.BarricadePlanks}/4 CoverBonus={siege.SandbagCoverBonus:F2} " +
+                $"GhostOk={ghostOk} DebrisOk={debrisOk}");
             return pass;
         }
 
@@ -293,6 +302,8 @@ namespace Zombera.GodotSpike
             };
             tower.AddChild(spot);
             spot.LookAt(new Vector3(aimX, aimY, aimZ), Vector3.Up);
+            var cone = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 3.4f, BottomRadius = 0.12f, Height = 8f, RadialSegments = 12 }, MaterialOverride = _matCone, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Transform = new Transform3D(new Basis(Vector3.Right, -Mathf.Pi / 2f), new Vector3(0f, 0f, -4f)) };
+            spot.AddChild(cone);
             _towers.Add(new FloodlightTower { Root = tower, LensA = lensA, LensB = lensB, Spot = spot });
         }
 
@@ -321,6 +332,7 @@ namespace Zombera.GodotSpike
             _matLedOff = new StandardMaterial3D { AlbedoColor = new Color(0.76f, 0.16f, 0.16f), EmissionEnabled = true, Emission = new Color(0.76f, 0.16f, 0.16f), EmissionEnergyMultiplier = 1.6f };
             _matPlank = new StandardMaterial3D { AlbedoColor = new Color(0.42f, 0.30f, 0.18f), Roughness = 0.88f, Metallic = 0.02f };
             _matCleat = new StandardMaterial3D { AlbedoColor = new Color(0.26f, 0.18f, 0.11f), Roughness = 0.90f, Metallic = 0.02f };
+            _matCone = new StandardMaterial3D { AlbedoColor = new Color(1.0f, 0.94f, 0.80f, 0.06f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
         }
     }
 }
