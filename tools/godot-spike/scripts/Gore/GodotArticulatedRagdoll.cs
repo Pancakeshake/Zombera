@@ -1,6 +1,6 @@
-// GodotArticulatedRagdoll.cs — Milestone G32: 6-part articulated corpse collapse
+// GodotArticulatedRagdoll.cs — Milestone G32/A11: 6-part articulated corpse collapse
 // (Pelvis, Torso, Head, LeftArm, RightArm, Legs) honoring 5-zone SeveredMask, with
-// 2-iteration joint length constraints, terrain grounding, and 2.2s automatic static freeze.
+// 2-iteration joint length constraints, smooth prone settling, and 2.2s automatic static freeze.
 
 using System;
 using Godot;
@@ -14,6 +14,7 @@ namespace Zombera.GodotSpike
 
         public bool Active;
         public bool Frozen;
+        public bool SettledPoolSpawned;
         public int ActorId;
         public GoreZone SeveredMask;
         public float AgeSec;
@@ -42,10 +43,15 @@ namespace Zombera.GodotSpike
             new(0.13f, 0.52f, 0.13f), new(0.13f, 0.52f, 0.13f), new(0.30f, 0.68f, 0.18f)
         };
 
-        public void Spawn(int actorId, Vector3 rootWorldPos, Vector3 hitDir, GoreZone severedMask, Color skin, Color outfit)
+        public void Spawn(
+            int actorId, Vector3 rootWorldPos, Vector3 hitDir, GoreZone severedMask,
+            Color skin, Color outfit, Color? pants = null)
         {
-            Active = true; Frozen = false; ActorId = actorId; SeveredMask = severedMask; AgeSec = 0f;
+            Active = true; Frozen = false; SettledPoolSpawned = false;
+            ActorId = actorId; SeveredMask = severedMask; AgeSec = 0f;
             SkinColor = skin; OutfitColor = outfit;
+            if (pants.HasValue) PantsColor = pants.Value;
+
             var dir = hitDir.LengthSquared() > 1e-4f ? hitDir.Normalized() : Vector3.Forward;
             var yaw = MathF.Atan2(dir.X, dir.Z);
             var rotY = Basis.FromEuler(new Vector3(0f, yaw, 0f));
@@ -65,12 +71,21 @@ namespace Zombera.GodotSpike
         {
             if (!Active || Frozen) return false;
             AgeSec += dt;
+            var settleLerp = Math.Clamp((AgeSec - 1.2f) / (FreezeAfterSec - 1.2f), 0f, 1f);
+
             for (var i = 0; i < PartCount; i++)
             {
                 if (!PartVisible[i]) continue;
                 PartVel[i].Y -= SeveredLimbPiece.GravityMps2 * dt;
                 PartPos[i] += PartVel[i] * dt;
                 PartRot[i] += PartAngVel[i] * dt;
+                if (settleLerp > 0f)
+                {
+                    var targetPitch = Mathf.Pi * 0.5f;
+                    var splayZ = i == 3 ? 0.28f : (i == 4 ? -0.28f : 0f);
+                    PartRot[i].X = Mathf.Lerp(PartRot[i].X, targetPitch, settleLerp * Math.Min(1f, dt * 6f));
+                    PartRot[i].Z = Mathf.Lerp(PartRot[i].Z, splayZ, settleLerp * Math.Min(1f, dt * 6f));
+                }
             }
             for (var iter = 0; iter < 2; iter++) SolveLinkConstraints(sampleGroundY);
 
@@ -79,7 +94,8 @@ namespace Zombera.GodotSpike
                 for (var i = 0; i < PartCount; i++)
                 {
                     PartVel[i] = Vector3.Zero; PartAngVel[i] = Vector3.Zero;
-                    PartRot[i] = new Vector3(Mathf.Pi * 0.5f, PartRot[i].Y, 0f);
+                    var splayZ = i == 3 ? 0.28f : (i == 4 ? -0.28f : 0f);
+                    PartRot[i] = new Vector3(Mathf.Pi * 0.5f, PartRot[i].Y, splayZ);
                 }
                 Frozen = true;
             }

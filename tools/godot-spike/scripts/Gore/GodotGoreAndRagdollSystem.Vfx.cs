@@ -1,7 +1,7 @@
-// GodotGoreAndRagdollSystem.Vfx.cs — Milestone G32 zero-GC batched MultiMesh VFX pools
-// for severed limbs, closed bone-cap gore stumps, 128-cap persistent blood decal ring buffer,
-// 96-droplet crimson arterial spray bursts, and 16-cap articulated corpse ragdoll parts.
-// All MultiMeshInstance3D nodes use CastShadow=Off and .SrgbToLinear() color conversion.
+// GodotGoreAndRagdollSystem.Vfx.cs — Milestone G32/A11 zero-GC batched MultiMesh VFX pools
+// for severed limbs, dark arterial gore stumps, 128-cap expanding ground blood pools,
+// 96-droplet velocity-stretched arterial spray bursts, and 16-cap articulated corpse ragdolls.
+// All MultiMeshInstance3D nodes use CastShadow=Off and inline .SrgbToLinear() color conversion.
 
 using System;
 using Godot;
@@ -30,15 +30,21 @@ namespace Zombera.GodotSpike
         {
             public bool Active;
             public Vector3 Pos;
+            public float StartRadius;
+            public float TargetRadius;
             public float Radius;
+            public float ExpandSec;
+            public float AgeSec;
             public float Yaw;
-            public Color Tint;
+            public Color FreshTint;
+            public Color CoagTint;
         }
 
         private static readonly Aabb WorldBoundsAabb = new(new Vector3(-20000f, -500f, -20000f), new Vector3(40000f, 3000f, 40000f));
-        private static readonly Color ArterialRed = new(0.42f, 0.03f, 0.035f);
-        private static readonly Color DarkBloodPool = new(0.24f, 0.025f, 0.03f);
-        private static readonly Color BoneStumpColor = new(0.56f, 0.14f, 0.14f);
+        private static readonly Color ArterialRed = new(0.46f, 0.026f, 0.032f);
+        private static readonly Color FreshBloodPool = new(0.36f, 0.022f, 0.026f);
+        private static readonly Color DarkBloodPool = new(0.18f, 0.015f, 0.020f);
+        private static readonly Color DarkStumpColor = new(0.38f, 0.045f, 0.050f);
 
         private readonly SprayDroplet[] _sprays = new SprayDroplet[MaxSprayDroplets];
         private readonly StumpMarker[] _stumps = new StumpMarker[MaxStumpMarkers];
@@ -53,15 +59,15 @@ namespace Zombera.GodotSpike
         private void BuildGoreMultiMeshes(Node3D root)
         {
             _limbMm = CreateBatchedPool(root, "GoreSeveredLimbsMM", MaxSeveredLimbs,
-                new CapsuleMesh { Radius = 0.46f, Height = 1.0f, RadialSegments = 8, Rings = 3 }, 0.72f, 0.04f);
+                new CapsuleMesh { Radius = 0.46f, Height = 1.0f, RadialSegments = 8, Rings = 3 }, 0.62f, 0.04f);
             _stumpMm = CreateBatchedPool(root, "GoreStumpCapsMM", MaxStumpMarkers,
-                new CylinderMesh { TopRadius = 0.5f, BottomRadius = 0.5f, Height = 0.16f, RadialSegments = 8 }, 0.35f, 0.04f);
+                new CylinderMesh { TopRadius = 0.5f, BottomRadius = 0.5f, Height = 0.16f, RadialSegments = 8 }, 0.20f, 0.05f);
             _decalMm = CreateBatchedPool(root, "GoreBloodDecalsMM", MaxBloodDecals,
-                new CylinderMesh { TopRadius = 0.5f, BottomRadius = 0.54f, Height = 0.018f, RadialSegments = 12 }, 0.22f, 0.06f);
+                new CylinderMesh { TopRadius = 0.5f, BottomRadius = 0.55f, Height = 0.016f, RadialSegments = 14 }, 0.14f, 0.08f);
             _sprayMm = CreateBatchedPool(root, "GoreArterialSprayMM", MaxSprayDroplets,
-                new SphereMesh { Radius = 0.5f, Height = 1.0f, RadialSegments = 6, Rings = 4 }, 0.24f, 0.04f);
+                new CapsuleMesh { Radius = 0.42f, Height = 1.6f, RadialSegments = 6, Rings = 2 }, 0.18f, 0.05f);
             _ragdollMm = CreateBatchedPool(root, "GoreRagdollPartsMM", MaxActiveRagdolls * ArticulatedRagdoll.PartCount,
-                new BoxMesh { Size = Vector3.One }, 0.78f, 0.03f);
+                new BoxMesh { Size = Vector3.One }, 0.74f, 0.03f);
         }
 
         private static MultiMesh CreateBatchedPool(
@@ -100,12 +106,19 @@ namespace Zombera.GodotSpike
                     Active = true,
                     Pos = origin + new Vector3(0f, 0.05f, 0f),
                     Vel = dir * (2.6f + (i % 3) * 0.9f) + spread,
-                    Radius = 0.032f + (i % 3) * 0.014f,
+                    Radius = 0.030f + (i % 3) * 0.013f,
                     Age = 0f
                 };
             }
             _spraysDirty = true;
             return n;
+        }
+
+        private void SpawnSingleDroplet(Vector3 origin, Vector3 vel)
+        {
+            var slot = _sprayCursor++ % MaxSprayDroplets;
+            _sprays[slot] = new SprayDroplet { Active = true, Pos = origin, Vel = vel, Radius = 0.028f, Age = 0f };
+            _spraysDirty = true;
         }
 
         private void SpawnStumpMarker(Vector3 pos, GoreZone zone)
@@ -120,22 +133,44 @@ namespace Zombera.GodotSpike
             _stumpsDirty = true;
         }
 
-        private void RecordBloodDecal(Vector3 worldPos, float radius)
+        private void RecordBloodDecal(Vector3 worldPos, float targetRadius, float expandSec = 1.4f)
         {
             var slot = _decalCursor % MaxBloodDecals;
             if (!_decals[slot].Active) _activeDecalCount = Math.Min(MaxBloodDecals, _activeDecalCount + 1);
             var gy = SampleGroundY(worldPos.X, worldPos.Z);
             var shade = 0.86f + (_decalCursor % 4) * 0.06f;
+            var clampedTarget = Math.Clamp(targetRadius, 0.24f, 1.25f);
+            var startRad = clampedTarget * 0.36f;
             _decals[slot] = new BloodDecal
             {
                 Active = true,
-                Pos = new Vector3(worldPos.X, gy + 0.025f, worldPos.Z),
-                Radius = Math.Clamp(radius, 0.24f, 1.15f),
+                Pos = new Vector3(worldPos.X, gy + 0.022f, worldPos.Z),
+                StartRadius = startRad,
+                TargetRadius = clampedTarget,
+                Radius = startRad,
+                ExpandSec = MathF.Max(0.25f, expandSec),
+                AgeSec = 0f,
                 Yaw = (_decalCursor * 1.37f) % Mathf.Tau,
-                Tint = new Color(DarkBloodPool.R * shade, DarkBloodPool.G * shade, DarkBloodPool.B * shade)
+                FreshTint = new Color(FreshBloodPool.R * shade, FreshBloodPool.G * shade, FreshBloodPool.B * shade),
+                CoagTint = new Color(DarkBloodPool.R * shade, DarkBloodPool.G * shade, DarkBloodPool.B * shade)
             };
             _decalCursor++;
             _decalsDirty = true;
+        }
+
+        private void TickExpandingBloodPools(float dt)
+        {
+            var any = false;
+            for (var i = 0; i < _decals.Length; i++)
+            {
+                if (!_decals[i].Active || _decals[i].AgeSec >= _decals[i].ExpandSec) continue;
+                _decals[i].AgeSec = MathF.Min(_decals[i].ExpandSec, _decals[i].AgeSec + dt);
+                var t = _decals[i].AgeSec / _decals[i].ExpandSec;
+                var eased = 1f - (1f - t) * (1f - t);
+                _decals[i].Radius = Mathf.Lerp(_decals[i].StartRadius, _decals[i].TargetRadius, eased);
+                any = true;
+            }
+            if (any) _decalsDirty = true;
         }
 
         private void TickSprayDroplets(float dt)
@@ -152,7 +187,7 @@ namespace Zombera.GodotSpike
                 if (_sprays[i].Pos.Y <= gy + 0.02f || _sprays[i].Age >= 1.35f)
                 {
                     if ((i & 3) == 0 && _sprays[i].Pos.Y <= gy + 0.04f)
-                        RecordBloodDecal(_sprays[i].Pos, 0.28f);
+                        RecordBloodDecal(_sprays[i].Pos, 0.30f, expandSec: 0.9f);
                     _sprays[i].Active = false;
                 }
             }
@@ -193,7 +228,7 @@ namespace Zombera.GodotSpike
                 if (!_stumps[i].Active) continue;
                 var r = _stumps[i].Radius;
                 _stumpMm.SetInstanceTransform(n, new Transform3D(Basis.FromScale(new Vector3(r * 2f, 1f, r * 2f)), _stumps[i].Pos));
-                _stumpMm.SetInstanceColor(n, BoneStumpColor.SrgbToLinear());
+                _stumpMm.SetInstanceColor(n, DarkStumpColor.SrgbToLinear());
                 n++;
             }
             _stumpMm.VisibleInstanceCount = n;
@@ -207,9 +242,11 @@ namespace Zombera.GodotSpike
             {
                 if (!_decals[i].Active) continue;
                 var d = _decals[i];
-                var basis = Basis.FromEuler(new Vector3(0f, d.Yaw, 0f)) * Basis.FromScale(new Vector3(d.Radius * 2f, 1f, d.Radius * 2f));
+                var t = d.ExpandSec > 0.01f ? Math.Clamp(d.AgeSec / d.ExpandSec, 0f, 1f) : 1f;
+                var tint = d.FreshTint.Lerp(d.CoagTint, t * (1f - _currentWetness * 0.35f));
+                var basis = Basis.FromEuler(new Vector3(0f, d.Yaw, 0f)) * Basis.FromScale(new Vector3(d.Radius * 2f, 1f, d.Radius * 2.15f));
                 _decalMm.SetInstanceTransform(n, new Transform3D(basis, d.Pos));
-                _decalMm.SetInstanceColor(n, d.Tint.SrgbToLinear());
+                _decalMm.SetInstanceColor(n, tint.SrgbToLinear());
                 n++;
             }
             _decalMm.VisibleInstanceCount = n;
@@ -223,7 +260,14 @@ namespace Zombera.GodotSpike
             {
                 if (!_sprays[i].Active) continue;
                 var s = _sprays[i];
-                _sprayMm.SetInstanceTransform(n, new Transform3D(Basis.FromScale(Vector3.One * (s.Radius * 2f)), s.Pos));
+                var speed = s.Vel.Length();
+                var stretch = Math.Clamp(1.0f + speed * 0.28f, 1.0f, 3.2f);
+                var yAxis = speed > 0.05f ? s.Vel / speed : Vector3.Up;
+                var xRef = MathF.Abs(yAxis.Y) < 0.92f ? Vector3.Up : Vector3.Right;
+                var zAxis = xRef.Cross(yAxis).Normalized();
+                var xAxis = yAxis.Cross(zAxis).Normalized();
+                var basis = new Basis(xAxis, yAxis, zAxis) * Basis.FromScale(new Vector3(s.Radius * 2f, s.Radius * 2f * stretch, s.Radius * 2f));
+                _sprayMm.SetInstanceTransform(n, new Transform3D(basis, s.Pos));
                 _sprayMm.SetInstanceColor(n, ArterialRed.SrgbToLinear());
                 n++;
             }

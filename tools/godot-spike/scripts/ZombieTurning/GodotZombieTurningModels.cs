@@ -1,5 +1,5 @@
-// GodotZombieTurningModels.cs — G50 owned Modular-Rig (UMA port) district zombie archetype catalog.
-// Pure data + resolver (zero Godot, zero GPU). Zombies are built strictly from the owned
+// GodotZombieTurningModels.cs — G50/A11 owned Modular-Rig (UMA port) 8-district zombie
+// wardrobe catalog + animated turning state models. Zombies are built strictly from the owned
 // Base_Male/Base_Female rig + real ModularCharacters/Garments IDs — NEVER legacy Retopo/ FBXs.
 using System;
 using System.Collections.Generic;
@@ -7,12 +7,25 @@ using System.Linq;
 
 namespace Zombera.GodotSpike.ZombieTurning
 {
-    public enum RigGender { Male, Female, Mixed }
+    public enum RigGender : byte { Male, Female, Mixed }
 
-    // One owned Modular-Rig district zombie preset. GarmentSlots are substrings resolved
-    // against real garment IDs on disk at build time; ResolvedGarments holds the matches.
+    public enum ZombieDistrictKind : byte
+    {
+        Downtown = 0,
+        Suburb = 1,
+        Industrial = 2,
+        Hospital = 3,
+        Military = 4,
+        Harbor = 5,
+        Rural = 6,
+        Highway = 7
+    }
+
+    public enum TurningPhase : byte { Dormant = 0, Twitching = 1, Rising = 2, Risen = 3 }
+
     public sealed record DistrictZombieArchetype(
         string Name,
+        ZombieDistrictKind District,
         RigGender Gender,
         string[] DistrictUses,
         string[] GarmentSlots,
@@ -20,7 +33,11 @@ namespace Zombera.GodotSpike.ZombieTurning
         float Speed,
         float ArmorMitigation,
         bool HeadshotBypassesArmor,
-        string[] LootTags)
+        string[] LootTags,
+        float OutfitR, float OutfitG, float OutfitB,
+        float NecroticR, float NecroticG, float NecroticB,
+        float BloodMin, float BloodMax,
+        float WetnessBias)
     {
         public string[] ResolvedGarments { get; init; } = Array.Empty<string>();
         public string Base => Gender == RigGender.Female
@@ -28,9 +45,24 @@ namespace Zombera.GodotSpike.ZombieTurning
             : GodotZombieTurningModels.BaseMale;
     }
 
+    public readonly record struct ResolvedZombieWardrobe(
+        string ArchetypeName,
+        ZombieDistrictKind District,
+        string BaseRig,
+        RigGender Gender,
+        string[] Garments,
+        float OutfitR, float OutfitG, float OutfitB,
+        float NecroticR, float NecroticG, float NecroticB,
+        float BloodAmount,
+        float WetnessBias);
+
     // Appearance a reanimated corpse inherits verbatim from the deceased survivor.
     public readonly record struct ReanimationRecord(
         string UnitId, RigGender Gender, string Hair, string[] Garments, int PersonId);
+
+    public readonly record struct TurningCorpseSnapshot(
+        string UnitId, TurningPhase Phase, float TwitchAmplitude, float RiseProgress01,
+        float InfectedProgress, bool GroanTriggered, string AudioKey);
 
     public static class GodotZombieTurningModels
     {
@@ -38,48 +70,111 @@ namespace Zombera.GodotSpike.ZombieTurning
         public const string BaseFemale = "Base_Female";
         public const string RiseAudioKey = "Zombie.Rise";
 
-        // District "use" tags that may spawn the rare security/police archetypes.
-        private static readonly string[] CheckpointUses = { "police", "military", "checkpoint", "bank" };
+        private static readonly string[] CheckpointUses = { "police", "military", "checkpoint", "bunker", "armory" };
+        private static readonly string[] CivilianForbidden = { "Backpack", "Tactical", "Swat", "Police", "Camo" };
 
-        // 8 district presets. Civilians carry NO tactical/backpack slots by design.
-        private static readonly (string name, RigGender g, string[] uses, string[] slots,
-            int hp, float spd, float mit, bool bypass, string[] loot)[] Defs =
+        private sealed record PresetDef(
+            string Name, ZombieDistrictKind District, RigGender Gender, string[] Uses, string[] Slots,
+            int Hp, float Speed, float Mit, bool Bypass, string[] Loot,
+            float OR, float OG, float OB, float NR, float NG, float NB,
+            float BMin, float BMax, float Wet);
+
+        // 8 explicit Modular-Rig district presets mapped to verified on-disk ModularCharacters/Garments IDs.
+        private static readonly PresetDef[] Defs =
         {
-            ("Civilian_Male", RigGender.Male, new[]{"residential","retail","park","office"},
-                new[]{"Tee","Shirt","Jeans","Hoodie","Sneakers","Canvas_Shoes"}, 70, 1.30f, 0f, true, new[]{"wallet","phone"}),
-            ("Civilian_Female", RigGender.Female, new[]{"residential","retail","park","office"},
-                new[]{"Dress","Tee","Jeans","Hoodie","Canvas_Shoes","Thongs"}, 65, 1.35f, 0f, true, new[]{"wallet","phone"}),
-            ("Industrial_Worker", RigGender.Male, new[]{"industrial","warehouse","factory"},
-                new[]{"Coveralls","Workwear","Hi_Vis","Boots","Gloves"}, 90, 1.10f, 0.15f, true, new[]{"tools","keycard"}),
-            ("Farm_Rural", RigGender.Mixed, new[]{"farm","rural","barn"},
-                new[]{"Flannel","Denim","Cowboy_Boots","Overalls","Hat"}, 85, 1.15f, 0.05f, true, new[]{"seeds","rope"}),
-            ("Clinic_Nurse", RigGender.Female, new[]{"medical","clinic","hospital"},
-                new[]{"Scrubs","Coat","Clinic","Sneakers"}, 60, 1.20f, 0f, true, new[]{"meds","bandage"}),
-            ("Clinic_Doctor", RigGender.Male, new[]{"medical","hospital"},
-                new[]{"Coat","Scrubs","Shirt","Shoes"}, 65, 1.15f, 0f, true, new[]{"meds","syringe"}),
-            ("Security_Guard", RigGender.Male, CheckpointUses,
-                new[]{"Tactical","Vest","Boots","Cargo","Gloves"}, 120, 1.00f, 0.45f, true, new[]{"baton","keycard"}),
-            ("Police_Military", RigGender.Mixed, CheckpointUses,
-                new[]{"Tactical","Vest","Helmet","Boots","Gloves","Cargo"}, 140, 1.05f, 0.55f, true, new[]{"ammo","sidearm"}),
+            new("Downtown_Commuter", ZombieDistrictKind.Downtown, RigGender.Mixed,
+                new[] { "downtown", "office", "retail", "bank", "commercial" },
+                new[] { "Button_Up_Shirt", "High_Collared_Jacket", "Suit_Pants", "Black_Dress_Shoes", "Hair_Short" },
+                72, 1.28f, 0f, true, new[] { "wallet", "keycard", "watch" },
+                0.22f, 0.25f, 0.30f, 0.44f, 0.50f, 0.40f, 0.24f, 0.52f, 0.15f),
+
+            new("Suburb_Civilian", ZombieDistrictKind.Suburb, RigGender.Mixed,
+                new[] { "suburb", "residential", "park", "house", "neighborhood" },
+                new[] { "Long_shirt", "Plaid_Jacket", "Denim_Shorts", "Red_Joggers", "Black_Canvas_Shoes", "Hair_Long" },
+                66, 1.34f, 0f, true, new[] { "wallet", "phone", "snack" },
+                0.42f, 0.36f, 0.32f, 0.46f, 0.51f, 0.42f, 0.18f, 0.46f, 0.10f),
+
+            new("Industrial_Worker", ZombieDistrictKind.Industrial, RigGender.Male,
+                new[] { "industrial", "warehouse", "factory", "construction", "depot" },
+                new[] { "Hi_Vis_Jacket", "Hi_Vis_Pants", "Fire_Mans_Gloves", "Fire_Man_Helmet", "Camo_Boots" },
+                95, 1.10f, 0.18f, true, new[] { "tools", "duct_tape", "keycard" },
+                0.76f, 0.62f, 0.14f, 0.42f, 0.46f, 0.37f, 0.34f, 0.66f, 0.20f),
+
+            new("Hospital_Medical", ZombieDistrictKind.Hospital, RigGender.Female,
+                new[] { "hospital", "clinic", "medical", "pharmacy", "triage" },
+                new[] { "White_Shirt", "Suit_Pants", "Surgical_Gloves", "Black_Canvas_Shoes", "Hair_LongScrunchi" },
+                62, 1.22f, 0f, true, new[] { "meds", "bandage", "syringe" },
+                0.78f, 0.84f, 0.82f, 0.41f, 0.48f, 0.43f, 0.52f, 0.88f, 0.28f),
+
+            new("Military_Tactical", ZombieDistrictKind.Military, RigGender.Mixed,
+                CheckpointUses,
+                new[] { "Swat_Armour", "Camo_Pants", "Swat_Helmet", "Swat_Boots", "Black_Tactical_Gloves", "Police_Shirt" },
+                145, 1.04f, 0.55f, true, new[] { "ammo", "sidearm", "armor_plate" },
+                0.24f, 0.28f, 0.22f, 0.39f, 0.46f, 0.36f, 0.42f, 0.76f, 0.18f),
+
+            new("Harbor_Dockworker", ZombieDistrictKind.Harbor, RigGender.Male,
+                new[] { "harbor", "port", "dock", "marina", "waterfront", "pier" },
+                new[] { "High_Collared_Jacket", "Hi_Vis_Pants", "Rubber_Gloves", "Camo_Boots", "Beard_Full" },
+                88, 1.12f, 0.10f, true, new[] { "rope", "flare", "wrench" },
+                0.68f, 0.56f, 0.18f, 0.38f, 0.47f, 0.44f, 0.28f, 0.58f, 0.68f),
+
+            new("Rural_Rancher", ZombieDistrictKind.Rural, RigGender.Mixed,
+                new[] { "rural", "farm", "barn", "ranch", "homestead", "orchard" },
+                new[] { "Plaid_Jacket", "Denim_Jacket", "Leather_Pants", "Brown_Cowboy_Boots", "Brown_Leather_Gloves", "Camo_Hat" },
+                86, 1.16f, 0.06f, true, new[] { "seeds", "rope", "shells" },
+                0.50f, 0.32f, 0.22f, 0.45f, 0.49f, 0.38f, 0.26f, 0.56f, 0.16f),
+
+            new("Highway_Drifter", ZombieDistrictKind.Highway, RigGender.Mixed,
+                new[] { "highway", "road", "gas", "motel", "diner", "truckstop", "interstate" },
+                new[] { "Brown_Leather_Jacket", "Leather_Pants", "Brown_Cowboy_Boots", "Brown_Leather_Gloves", "Hair_BuzzCut" },
+                82, 1.24f, 0.12f, true, new[] { "fuel_can", "knife", "canned_food" },
+                0.30f, 0.22f, 0.18f, 0.44f, 0.46f, 0.39f, 0.36f, 0.72f, 0.22f),
         };
 
         public static bool IsCheckpointUse(string buildingUse) =>
             !string.IsNullOrEmpty(buildingUse) &&
             CheckpointUses.Any(u => buildingUse.Contains(u, StringComparison.OrdinalIgnoreCase));
 
-        // Build the 8 presets, resolving each garment slot substring against real on-disk IDs.
+        public static bool IsCivilianDistrict(ZombieDistrictKind d) =>
+            d == ZombieDistrictKind.Downtown || d == ZombieDistrictKind.Suburb;
+
+        public static bool HasForbiddenCivilianGarment(IEnumerable<string> garments) =>
+            garments.Any(g => CivilianForbidden.Any(f => g.Contains(f, StringComparison.OrdinalIgnoreCase)));
+
         public static DistrictZombieArchetype[] BuildDistrictPresets(IReadOnlyList<string> garmentIds)
         {
             var ids = garmentIds ?? Array.Empty<string>();
             return Defs.Select(d => new DistrictZombieArchetype(
-                    d.name, d.g, d.uses, d.slots, d.hp, d.spd, d.mit, d.bypass, d.loot)
-                { ResolvedGarments = ResolveGarments(d.g, d.slots, ids) })
+                    d.Name, d.District, d.Gender, d.Uses, d.Slots, d.Hp, d.Speed, d.Mit, d.Bypass, d.Loot,
+                    d.OR, d.OG, d.OB, d.NR, d.NG, d.NB, d.BMin, d.BMax, d.Wet)
+                { ResolvedGarments = ResolveGarments(d.Gender, d.Slots, ids) })
                 .ToArray();
+        }
+
+        public static ResolvedZombieWardrobe ResolveWardrobeForSeed(
+            DistrictZombieArchetype arch, IReadOnlyList<string> allGarments, uint seed)
+        {
+            var gender = arch.Gender == RigGender.Mixed
+                ? ((seed & 1u) == 0u ? RigGender.Male : RigGender.Female)
+                : arch.Gender;
+            var resolved = ResolveGarments(gender, arch.GarmentSlots, allGarments ?? Array.Empty<string>());
+            if (resolved.Length == 0) resolved = arch.ResolvedGarments;
+
+            var h1 = ((seed * 2654435761u) & 0xFFFFu) / 65535f;
+            var h2 = (((seed ^ 0x9E3779B9u) * 2246822519u) & 0xFFFFu) / 65535f;
+            var tintShift = (h1 - 0.5f) * 0.18f;
+            var blood = arch.BloodMin + (arch.BloodMax - arch.BloodMin) * h2;
+            return new ResolvedZombieWardrobe(
+                arch.Name, arch.District, gender == RigGender.Female ? BaseFemale : BaseMale, gender, resolved,
+                Math.Clamp(arch.OutfitR + tintShift, 0.05f, 0.96f),
+                Math.Clamp(arch.OutfitG + tintShift * 0.8f, 0.05f, 0.96f),
+                Math.Clamp(arch.OutfitB - tintShift * 0.6f, 0.05f, 0.96f),
+                arch.NecroticR, arch.NecroticG, arch.NecroticB, blood, arch.WetnessBias);
         }
 
         private static string[] ResolveGarments(RigGender gender, string[] slots, IReadOnlyList<string> ids)
         {
-            var picked = new List<string>();
+            var picked = new List<string>(slots.Length);
             foreach (var slot in slots)
             {
                 var match = ids.FirstOrDefault(id =>
@@ -90,7 +185,6 @@ namespace Zombera.GodotSpike.ZombieTurning
             return picked.ToArray();
         }
 
-        // Garment IDs are suffixed _M / _F; Mixed accepts either.
         private static bool GenderFits(RigGender gender, string id) => gender switch
         {
             RigGender.Male => id.EndsWith("_M", StringComparison.OrdinalIgnoreCase),

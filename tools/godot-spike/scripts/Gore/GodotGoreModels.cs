@@ -1,5 +1,5 @@
-// GodotGoreModels.cs — Milestone G32 data models for 5-zone gore dismemberment,
-// actor gore/wetness/infection shader state, pooled ballistic severed limbs,
+// GodotGoreModels.cs — Milestone G32/A11 data models for 5-zone gore dismemberment,
+// actor gore/wetness/infection shader state, pooled ballistic severed limbs with blood trail,
 // and 6-part articulated terrain-settling ragdolls with automatic static freeze.
 
 using System;
@@ -60,21 +60,25 @@ namespace Zombera.GodotSpike
         public Color TintColor = new(0.46f, 0.48f, 0.42f);
         public float GroundOffsetY = 0.09f;
         public float AgeSec;
+        public float TrailAccumSec;
         public float MaxLifeSec = 45f;
+        public bool LandedDecalEmitted;
 
         public void Launch(GoreZone zone, Vector3 startPos, Vector3 impulse, Color tint)
         {
-            Active = true; Settled = false; Zone = zone;
+            Active = true; Settled = false; LandedDecalEmitted = false; Zone = zone;
             Position = startPos; Velocity = impulse; TintColor = tint;
             RotationEuler = new Vector3(0.25f, MathF.Atan2(impulse.X, impulse.Z), 0.15f);
             AngularVelocity = new Vector3(5.8f, 4.2f, -6.4f);
             Scale = ResolveLimbScale(zone);
             GroundOffsetY = Scale.X * 0.52f;
             AgeSec = 0f;
+            TrailAccumSec = 0f;
         }
 
-        public bool Step(float dt, float groundY)
+        public bool Step(float dt, float groundY, out bool bouncedOnGround, out bool emitTrailDroplet)
         {
+            bouncedOnGround = false; emitTrailDroplet = false;
             if (!Active) return false;
             AgeSec += dt;
             if (AgeSec >= MaxLifeSec) { Active = false; return true; }
@@ -83,11 +87,18 @@ namespace Zombera.GodotSpike
             Velocity.Y -= GravityMps2 * dt;
             Position += Velocity * dt;
             RotationEuler += AngularVelocity * dt;
+            TrailAccumSec += dt;
+            if (TrailAccumSec >= 0.08f && Velocity.LengthSquared() > 1.2f)
+            {
+                TrailAccumSec = 0f;
+                emitTrailDroplet = true;
+            }
 
             var minY = groundY + GroundOffsetY;
             if (Position.Y <= minY)
             {
                 Position.Y = minY;
+                if (!LandedDecalEmitted) { LandedDecalEmitted = true; bouncedOnGround = true; }
                 Velocity = new Vector3(Velocity.X * 0.42f, MathF.Abs(Velocity.Y) * 0.24f, Velocity.Z * 0.42f);
                 AngularVelocity *= 0.45f;
                 if (Velocity.Y < 0.45f && Velocity.X * Velocity.X + Velocity.Z * Velocity.Z < 0.14f)
@@ -115,10 +126,10 @@ namespace Zombera.GodotSpike
 
     public sealed record GoreSelfTestResult(
         bool Ok, int Zones, bool SeverMaskOk, int LimbsSpawned, bool LimbSettledOk,
-        int DecalsActive, bool RagdollFreezeOk, bool ShaderOk)
+        int DecalsActive, bool RagdollFreezeOk, bool ShaderOk, bool PoolsExpandOk = true)
     {
         public string FormatSmokeLine() =>
             $"[GoreRagdoll] SelfTest={(Ok ? "PASS" : "FAIL")} Zones={Zones} SeverMaskOk={SeverMaskOk} " +
-            $"LimbsSpawned={LimbsSpawned} RagdollFreezeOk={RagdollFreezeOk} ShaderOk={ShaderOk}";
+            $"LimbsSpawned={LimbsSpawned} RagdollFreezeOk={RagdollFreezeOk} ShaderOk={ShaderOk} PoolsExpandOk={PoolsExpandOk}";
     }
 }
