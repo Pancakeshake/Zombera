@@ -44,7 +44,7 @@ namespace Zombera.GodotSpike
         private CrowdBatch _contactShadowBatch;
         private float _humanBottomY;
         private int _contactShadowCount;
-        private bool _lastCastDirShadows;
+        private bool _lastCastDirShadows = true;
 
         public int ActiveCount { get; private set; }
 
@@ -71,10 +71,10 @@ namespace Zombera.GodotSpike
             var civilianMat = CreateClothedCrowdMaterial(false);
             var moonlitZombieMat = CreateClothedCrowdMaterial(true);
 
-            _pedBatch = CreateBatch(parent, "Tier1Civilians", MaxTier1Peds, humanMesh, civilianMat, false);
+            _pedBatch = CreateBatch(parent, "Tier1Civilians", MaxTier1Peds, humanMesh, civilianMat, true);
             _squadBatch = CreateBatch(parent, "Tier1Squad", MaxTier1Squad, squadMesh, civilianMat, true);
             for (var v = 0; v < ZombieVariantCount; v++)
-                _zombieBatches[v] = CreateBatch(parent, $"Tier1Zombies_{(char)('A' + v)}", MaxZombiesPerVariant, zombieMeshes[v], moonlitZombieMat, false);
+                _zombieBatches[v] = CreateBatch(parent, $"Tier1Zombies_{(char)('A' + v)}", MaxZombiesPerVariant, zombieMeshes[v], moonlitZombieMat, true);
 
             var shadowQuad = new PlaneMesh { Size = new Vector2(1.42f, 1.42f) };
             var shadowMat = new StandardMaterial3D
@@ -104,29 +104,19 @@ namespace Zombera.GodotSpike
             return ImageTexture.CreateFromImage(img);
         }
 
+        public void BeginContactShadows() => _contactShadowCount = 0;
+
         public void SyncAll(
-            GameSimFrame frame,
-            HashSet<int> tier0ActiveKeys,
-            int roleSquad,
-            int rolePed,
-            int roleZombie,
-            WorldTerrainSampler terrain,
-            GodotWalkableSurfaceSampler surface,
-            IReadOnlyList<WorldSimBuildingMeta> buildings,
-            float timeSec,
-            int extraStressZombies)
+            GameSimFrame frame, HashSet<int> tier0ActiveKeys, int roleSquad, int rolePed, int roleZombie,
+            WorldTerrainSampler terrain, GodotWalkableSurfaceSampler surface, IReadOnlyList<WorldSimBuildingMeta> buildings,
+            float timeSec, int extraStressZombies)
         {
-            _contactShadowCount = 0;
             CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 75f, _nearbyBuildings);
             var pedCount = WritePeds(frame.Pedestrians, tier0ActiveKeys, rolePed, frame.FocusX, frame.FocusZ, terrain, surface, timeSec);
             var squadCount = WriteSquad(frame.Squad, tier0ActiveKeys, roleSquad, terrain, surface, timeSec);
-            var zombieCount = WriteZombies(
-                frame.Zombies, tier0ActiveKeys, roleZombie,
-                frame.FocusX, frame.FocusZ, terrain, surface, timeSec, extraStressZombies);
-            var useDirShadows = zombieCount <= 65;
-            SyncDirectionalShadowMode(useDirShadows);
-            // Hide contact-shadow quads when real directional shadows are active (zero duplicate ground polygons!).
-            FlushBatch(_contactShadowBatch, useDirShadows ? 0 : _contactShadowCount);
+            var zombieCount = WriteZombies(frame.Zombies, tier0ActiveKeys, roleZombie, frame.FocusX, frame.FocusZ, terrain, surface, timeSec, extraStressZombies);
+            SyncDirectionalShadowMode(zombieCount <= 65);
+            FlushBatch(_contactShadowBatch, _contactShadowCount);
             ActiveCount = pedCount + squadCount + zombieCount;
         }
 
@@ -456,14 +446,18 @@ namespace Zombera.GodotSpike
             buf[o + 10] = (-sy * sz * sx + cy * cx) * scaleXZ;
             buf[o + 11] = z;
             buf[o + 12] = col.R; buf[o + 13] = col.G; buf[o + 14] = col.B; buf[o + 15] = col.A;
+            AppendContactShadow(x, groundY, z, yaw, scaleXZ);
+        }
 
+        public void AppendContactShadow(float x, float groundY, float z, float yaw, float scaleXZ)
+        {
             if (_contactShadowBatch == null || _contactShadowCount >= MaxContactShadows) return;
             var so = _contactShadowCount++ * FloatsPerInstance;
             var sb = _contactShadowBatch.Buffer;
-            var sxFoot = scaleXZ * 0.94f;
-            var szFoot = scaleXZ * 1.08f;
+            var cy = MathF.Cos(yaw); var sy = MathF.Sin(yaw);
+            var sxFoot = scaleXZ * 0.94f; var szFoot = scaleXZ * 1.12f;
             sb[so + 0] = cy * sxFoot;  sb[so + 1] = 0f; sb[so + 2] = sy * szFoot;  sb[so + 3] = x;
-            sb[so + 4] = 0f;           sb[so + 5] = 1f; sb[so + 6] = 0f;           sb[so + 7] = groundY + 0.032f;
+            sb[so + 4] = 0f;           sb[so + 5] = 1f; sb[so + 6] = 0f;           sb[so + 7] = groundY + 0.024f;
             sb[so + 8] = -sy * sxFoot; sb[so + 9] = 0f; sb[so + 10] = cy * szFoot; sb[so + 11] = z;
             sb[so + 12] = 1f;          sb[so + 13] = 1f; sb[so + 14] = 1f;         sb[so + 15] = 1f;
         }

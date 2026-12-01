@@ -13,7 +13,7 @@ namespace Zombera.GodotSpike
     public sealed partial class GodotCharacterRigPool
     {
         private const int MaxTier0Slots = 10;
-        private const int MaxShowcaseTier0Zombies = 5;
+        private const int MaxShowcaseTier0Zombies = 6;
         private const int PrewarmTier0Slots = 6;
         private const float Tier0RadiusSq = 28f * 28f;
         private const int RoleSquad = 1, RolePed = 2, RoleZombie = 3;
@@ -122,6 +122,7 @@ namespace Zombera.GodotSpike
         {
             if (frame == null) return;
             GodotTier1CrowdPool.CollectNearbyBuildings(buildings, frame.FocusX, frame.FocusZ, 48f, _nearbyBuildings);
+            _tier1.BeginContactShadows();
             SyncPlayer(frame.Player, terrain, surface);
             var candCount = CollectNearestTier0Candidates(frame, extraStressZombies, timeSec);
             SyncTier0Slots(candCount, frame.FocusX, frame.FocusZ, terrain, surface);
@@ -335,7 +336,12 @@ namespace Zombera.GodotSpike
             {
                 var n = meshes[i].Name.ToString();
                 if (n.Contains("Backpack", StringComparison.OrdinalIgnoreCase)) backpack = meshes[i];
-                else if (!n.StartsWith("G_", StringComparison.OrdinalIgnoreCase) && bodyMesh == null) bodyMesh = meshes[i];
+                else if (!n.StartsWith("G_", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (bodyMesh == null) bodyMesh = meshes[i];
+                    if (n.Contains("Foot", StringComparison.OrdinalIgnoreCase) || n.Contains("Feet", StringComparison.OrdinalIgnoreCase))
+                        meshes[i].CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
+                }
             }
             var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(clone);
             var slot = new SkinnedSlot { Root = clone, Skeleton = skel, Anim = anim, BodyMesh = bodyMesh, BackpackMesh = backpack, IsFemale = isFemale, AssignedKey = -1 };
@@ -422,6 +428,7 @@ namespace Zombera.GodotSpike
             slot.Root.GlobalPosition = new Vector3(cx, y, cz);
             slot.Root.Rotation = new Vector3(0f, -cand.Yaw, 0f);
             slot.Root.Visible = true;
+            _tier1.AppendContactShadow(cx, y, cz, -cand.Yaw, 1.12f);
             if (slot.CurrentRole != cand.Role || cand.Role == RoleZombie)
             {
                 ApplyTier0RoleOutfit(slot, cand.Role, cand.Key);
