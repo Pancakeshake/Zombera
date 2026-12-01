@@ -65,8 +65,15 @@ void fragment() {
 		vec2 fw = mod(v_world_pos.xz, 256.0) * (1.0 / 256.0);
 		float macro = fbm_tile(fw, vec2(1.0));
 		float ridge_lit = clamp(lit * mix(0.80, 1.20, macro), 0.0, 1.0);
+		// R36-C1: steep high far slopes must read through golden-hour haze — dark slate cliff
+		// facets in shadow, warm sunlit scree on lit crests, contrast sharpened by steepness.
+		float slope = clamp(1.0 - normalize(v_world_norm).y, 0.0, 1.0);
+		float facet = smoothstep(0.35, 0.80, slope) * alp;
+		ridge_lit = clamp(mix(ridge_lit, ridge_lit * ridge_lit * (3.0 - 2.0 * ridge_lit), facet), 0.0, 1.0);
 		vec3 fcol = mix(far_forest, mix(far_shadow, far_sunlit, ridge_lit), alp);
+		vec3 cliff = mix(alpine_rock * 0.62, far_sunlit * 1.12, ridge_lit);
 		fcol = mix(fcol, rock_color, alp * macro * 0.18);
+		fcol = mix(fcol, cliff, facet * mix(0.35, 0.85, macro));
 		fcol *= mix(1.0, 0.68, wetness * 0.65);
 		ALBEDO = fcol;
 		ROUGHNESS = mix(0.90, 0.55, wetness * 0.65);

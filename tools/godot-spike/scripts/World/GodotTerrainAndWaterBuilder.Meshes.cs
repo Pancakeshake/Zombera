@@ -114,7 +114,11 @@ namespace Zombera.GodotSpike
             float r0 = 1f - MathF.Abs(Noise2(ax * (1f / 720f), az * (1f / 720f)) * 2f - 1f);
             float r1 = 1f - MathF.Abs(Noise2(ax * (1f / 360f), az * (1f / 360f)) * 2f - 1f);
             float ridge = r0 * r0 * 0.70f + r1 * r1 * 0.30f;
-            return baseH + (ridge - 0.5f) * 70f * t; // ~ -75..+40 m serrated crests & saddles
+            // R36-C1: one BOLD diagonal buttress spur + an adjacent incised shadow gully per far face,
+            // ~750 m period at high amplitude so they read through golden-hour haze (720/360 m ridges washed out).
+            float spur = MathF.Sin(az * (1f / 120f));
+            float bold = spur >= 0f ? spur * spur : -(spur * spur) * 1.2f; // gully carved deeper than the spur rises
+            return baseH + (ridge - 0.5f) * 70f * t + bold * 40f * t;
         }
 
         private static float Noise2(float x, float z)
