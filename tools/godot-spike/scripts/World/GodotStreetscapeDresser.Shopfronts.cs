@@ -12,7 +12,7 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotStreetscapeDresser
     {
-        private StandardMaterial3D _shopInteriorMat, _shopLitDisplayMat, _shopWindowGlowMat;
+        private StandardMaterial3D _shopInteriorMat, _shopLitDisplayMat, _shopWindowGlowMat, _shopDoorLiteMat;
 
         // Daylight: 0.0 additive emission on ShopLitMerchandise so vivid red/green/orange/blue vertex colors stay 100% punchy!
         // Night/storm: warm interior retail glow illuminates the wet commercial street.
@@ -25,6 +25,8 @@ namespace Zombera.GodotSpike
             }
             if (_shopLitDisplayMat != null)
                 _shopLitDisplayMat.EmissionEnergyMultiplier = night ? 0.65f : 0.0f;
+            if (_shopDoorLiteMat != null)
+                _shopDoorLiteMat.EmissionEnergyMultiplier = night ? 0.72f : 0.24f;
             if (_shopWindowGlowMat != null)
             {
                 _shopWindowGlowMat.AlbedoColor = night ? new Color(0.92f, 0.80f, 0.62f, 1.0f) : Colors.White;
@@ -51,6 +53,8 @@ namespace Zombera.GodotSpike
             RenderUrbanRoadEdgeDetails(new Vector2(townX, townZ));
 
             var buf = new ShopfrontBuffers();
+            var doorLiteXf = new List<Transform3D>(128);
+            var doorLiteCol = new List<Color>(128);
             var abandonedAnchors = new List<Vector2>(16);
             var cartAnchors = new List<Vector2>(8);
             // Cutaway building already has its own entrance porch meeting the continuous gray sidewalk (kills 04 #9 detached slab!).
@@ -106,6 +110,7 @@ namespace Zombera.GodotSpike
                     if (!isFront) continue;
 
                     EmitBusinessEntrance(cx, gy, cz, wRight, wOut, word, in arch, buf);
+                    EmitBrightEntranceOverlay(cx, gy, cz, wRight, wOut, in arch, buf, doorLiteXf, doorLiteCol);
                     EmitBusinessDisplayWindows(cx, gy, cz, w.wide, wRight, wOut, word, in arch, buf);
                     float wallToRoadEdge = (rdx * nx + rdz * nz) - road.HalfWidth - w.half;
                     EmitLowSidewalkAndStairs(cx, gy, cz, w.wide, wallToRoadEdge, wRight, wOut, word, in arch, buf);
@@ -115,10 +120,69 @@ namespace Zombera.GodotSpike
             }
 
             GD.Print($"[SHOPFRONTS] placedSigns={buf.Plaque.Count} windows={buf.Glass.Count} roofs={buf.Roof.Count} abandonedVignettes={abandonedAnchors.Count}");
-            FlushShopfrontPools(buf, signQuads, tex);
+            FlushShopfrontPools(buf, signQuads, tex, doorLiteXf, doorLiteCol);
         }
 
-        private void FlushShopfrontPools(ShopfrontBuffers buf, List<Transform3D>[] signQuads, Texture2D[] tex)
+        // R29-C4 (05 #9): Crisp pale cream/brushed-aluminum outer door frame + center mullion, warm amber backlit
+        // upper door glass lites, bright brushed-steel push-bars & brass levers at 1.02m, and pale granite sill
+        // so CAFE and all recessed storefront entrances above steps read clearly even under awning shade.
+        private static void EmitBrightEntranceOverlay(
+            float cx, float gy, float cz, Vector3 wRight, Vector3 wOut, in ShopArchetype arch,
+            ShopfrontBuffers buf, List<Transform3D> doorLiteXf, List<Color> doorLiteCol)
+        {
+            float dw = arch.DoorWidth, half = dw * 0.5f;
+            var frameCol = new Color(0.76f, 0.74f, 0.70f);
+            var amberLite = new Color(0.86f, 0.74f, 0.50f);
+            var steelBar = new Color(0.84f, 0.86f, 0.89f);
+            var brassCol = new Color(0.92f, 0.78f, 0.34f);
+
+            // Crisp pale cream / brushed-aluminum outer jambs, cornice header & transom bar (proud of dark recess)
+            AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.13f, 2.46f, 0.07f, 1.23f, 0.215f, -half - 0.055f), frameCol);
+            AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.13f, 2.46f, 0.07f, 1.23f, 0.215f, half + 0.055f), frameCol);
+            AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, dw + 0.28f, 0.15f, 0.09f, 2.47f, 0.225f), frameCol);
+            AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, dw + 0.08f, 0.09f, 0.07f, 2.02f, 0.215f), frameCol);
+
+            // Warm amber backlit transom fanlight behind reflective glass
+            doorLiteXf.Add(WallBox(cx, gy, cz, wRight, wOut, dw - 0.18f, 0.28f, 0.04f, 2.22f, 0.135f));
+            doorLiteCol.Add(amberLite.Lightened(0.08f));
+
+            if (arch.DoubleDoor)
+            {
+                float leafW = half - 0.15f;
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.10f, 2.00f, 0.07f, 1.00f, 0.215f), frameCol);
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, dw - 0.06f, 0.10f, 0.06f, 1.02f, 0.215f), frameCol);
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, dw - 0.12f, 0.045f, 0.05f, 1.50f, 0.215f), frameCol);
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, dw - 0.06f, 0.36f, 0.05f, 0.22f, 0.215f), new Color(0.60f, 0.57f, 0.52f));
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    float leafLat = s * (half * 0.50f + 0.02f);
+                    doorLiteXf.Add(WallBox(cx, gy, cz, wRight, wOut, leafW, 0.88f, 0.04f, 1.50f, 0.135f, leafLat));
+                    doorLiteCol.Add(amberLite);
+                    doorLiteXf.Add(WallBox(cx, gy, cz, wRight, wOut, leafW, 0.44f, 0.04f, 0.68f, 0.135f, leafLat));
+                    doorLiteCol.Add(amberLite.Darkened(0.08f));
+                    AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, leafW - 0.08f, 0.065f, 0.055f, 1.02f, 0.265f, leafLat), steelBar);
+                    AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.06f, 0.26f, 0.065f, 1.02f, 0.275f, s * 0.16f), brassCol);
+                }
+            }
+            else
+            {
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.09f, 1.98f, 0.06f, 1.00f, 0.215f, -half + 0.08f), frameCol);
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.09f, 1.98f, 0.06f, 1.00f, 0.215f, half - 0.08f), frameCol);
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, dw - 0.10f, 0.10f, 0.06f, 1.02f, 0.215f), frameCol);
+                doorLiteXf.Add(WallBox(cx, gy, cz, wRight, wOut, dw - 0.30f, 0.86f, 0.04f, 1.50f, 0.135f));
+                doorLiteCol.Add(amberLite);
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, dw - 0.38f, 0.06f, 0.055f, 1.02f, 0.265f), steelBar);
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.16f, 0.045f, 0.07f, 1.02f, 0.285f, half - 0.24f), brassCol);
+            }
+
+            // Crisp pale stone/granite threshold sill at the top of the entrance stairs
+            buf.Step.Add(WallBox(cx, gy, cz, wRight, wOut, dw + 0.44f, 0.13f, 0.54f, 0.065f, 0.30f));
+            buf.StepCol.Add(new Color(0.76f, 0.75f, 0.71f));
+        }
+
+        private void FlushShopfrontPools(
+            ShopfrontBuffers buf, List<Transform3D>[] signQuads, Texture2D[] tex,
+            List<Transform3D> doorLiteXf, List<Color> doorLiteCol)
         {
             if (buf.Plaque.Count == 0 && buf.Sidewalk.Count == 0) return;
             if (buf.Plaque.Count > 0) AddColoredPool("ShopSigns", buf.Plaque, buf.PlaqueCol, rough: 0.62f);
@@ -137,11 +201,16 @@ namespace Zombera.GodotSpike
                 _shopLitDisplayMat = AddColoredPool("ShopLitMerchandise", buf.LitDisplay, buf.LitDisplayCol,
                     emissionE: 0.0f, emission: new Color(1.0f, 0.90f, 0.72f), rough: 0.56f, metal: 0.06f);
             }
+            if (doorLiteXf.Count > 0)
+            {
+                _shopDoorLiteMat = AddColoredPool("ShopEntranceDoorLites", doorLiteXf, doorLiteCol,
+                    emissionE: 0.24f, emission: new Color(0.92f, 0.78f, 0.52f), rough: 0.42f, metal: 0.04f);
+            }
             if (buf.Glass.Count > 0)
                 _shopWindowGlowMat = AddColoredGlassPool("ShopWindowGlow", buf.Glass, buf.GlassCol);
             if (buf.Step.Count > 0) AddColoredPool("ShopStep", buf.Step, buf.StepCol, rough: 0.86f);
-            if (buf.Sidewalk.Count > 0) AddBoxPool("ShopSidewalk", buf.Sidewalk, new Color(0.50f, 0.49f, 0.46f), 0.92f, 0f, null, 0f);
-            if (buf.Kerb.Count > 0) AddBoxPool("ShopKerb", buf.Kerb, new Color(0.44f, 0.43f, 0.41f), 0.90f, 0f, null, 0f);
+            if (buf.Sidewalk.Count > 0) AddBoxPool("ShopSidewalk", buf.Sidewalk, new Color(0.52f, 0.51f, 0.48f), 0.92f, 0f, null, 0f);
+            if (buf.Kerb.Count > 0) AddBoxPool("ShopKerb", buf.Kerb, new Color(0.56f, 0.55f, 0.52f), 0.92f, 0f, null, 0f);
             if (buf.Plinth.Count > 0) AddColoredPool("ShopPlinth", buf.Plinth, buf.PlinthCol, rough: 0.88f);
             if (buf.Props.Count > 0) AddColoredPool("ShopSidewalkProps", buf.Props, buf.PropsCol, rough: 0.78f, metal: 0.12f);
             if (buf.Roof.Count > 0) AddBoxPool("ShopRoofKit", buf.Roof, new Color(0.36f, 0.37f, 0.39f), 0.72f, 0.22f, null, 0f);
@@ -173,6 +242,7 @@ namespace Zombera.GodotSpike
 
             buf.Sidewalk.Add(WallBox(cx, 0f, cz, wRight, wOut, walkW, walkTop - walkBot, walkDepth, (walkTop + walkBot) * 0.5f, walkMid));
             buf.Kerb.Add(WallBox(cx, 0f, cz, wRight, wOut, walkW, (walkTop + 0.02f) - walkBot, 0.26f, (walkTop + 0.02f + walkBot) * 0.5f, maxWalkOut - 0.12f));
+            EmitShopSidewalkEndDropRetaining(cx, walkTop, cz, walkW, walkInner, walkDepth, wRight, wOut, buf);
 
             float rise = gy - walkTop;
             if (rise > 0.05f)
@@ -216,6 +286,52 @@ namespace Zombera.GodotSpike
 
             EmitBusinessSidewalkProps(cx, walkTop, cz, wide, walkMid, wRight, wOut, wordIdx, in arch, buf);
             EmitEntranceDeliveryProps(cx, walkTop, cz, wide, maxWalkOut, wRight, wOut, wordIdx, in arch, buf);
+        }
+
+        // Architectural light-grey concrete retaining end-cap + pale beveled coping + galvanized guardrail when a
+        // standalone shopfront sidewalk ends in a >0.35m sheer drop beside a building (never blocks adjacent shops).
+        private void EmitShopSidewalkEndDropRetaining(
+            float cx, float walkTop, float cz, float walkW, float walkInner, float walkDepth,
+            Vector3 wRight, Vector3 wOut, ShopfrontBuffers buf)
+        {
+            float halfW = walkW * 0.5f;
+            float walkMid = walkInner + walkDepth * 0.5f;
+            var wallCol = new Color(0.56f, 0.55f, 0.52f);
+            var copingCol = new Color(0.66f, 0.65f, 0.62f);
+            var steelDark = new Color(0.24f, 0.26f, 0.29f);
+            var steelCap = new Color(0.32f, 0.35f, 0.38f);
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float adjX = cx + wRight.X * (side * (halfW + 1.4f)) - wOut.X * 1.2f;
+                float adjZ = cz + wRight.Z * (side * (halfW + 1.4f)) - wOut.Z * 1.2f;
+                if (_fields != null && _fields.InsideBuilding(adjX, adjZ, 2.2f)) continue;
+
+                float dropX = cx + wRight.X * (side * (halfW + 0.45f)) + wOut.X * walkMid;
+                float dropZ = cz + wRight.Z * (side * (halfW + 0.45f)) + wOut.Z * walkMid;
+                if (InDriveway(dropX, dropZ)) continue;
+                float dropG = _ground.Sample(dropX, dropZ);
+                if (walkTop - dropG <= 0.35f) continue;
+
+                float wallBot = dropG - 0.35f;
+                float wallTop = walkTop - 0.08f;
+                buf.Plinth.Add(WallBox(cx, 0f, cz, wRight, wOut, 0.26f, wallTop - wallBot, walkDepth, (wallTop + wallBot) * 0.5f, walkMid, side * (halfW - 0.10f)));
+                buf.PlinthCol.Add(wallCol);
+                buf.Step.Add(WallBox(cx, walkTop, cz, wRight, wOut, 0.24f, 0.10f, walkDepth + 0.06f, -0.03f, walkMid, side * (halfW - 0.06f)));
+                buf.StepCol.Add(copingCol);
+
+                float railDepth = MathF.Max(0.8f, walkDepth - 0.38f);
+                float railMid = walkInner + railDepth * 0.5f;
+                float railLat = side * (halfW - 0.08f);
+                AddTrim(buf, WallBox(cx, walkTop, cz, wRight, wOut, 0.06f, 0.055f, railDepth, 0.98f, railMid, railLat), steelCap);
+                AddTrim(buf, WallBox(cx, walkTop, cz, wRight, wOut, 0.045f, 0.045f, railDepth, 0.50f, railMid, railLat), steelDark);
+                int posts = Math.Max(2, (int)MathF.Ceiling(railDepth / 2.0f) + 1);
+                for (int p = 0; p < posts; p++)
+                {
+                    float outP = walkInner + 0.08f + ((float)p / (posts - 1)) * (railDepth - 0.16f);
+                    AddTrim(buf, WallBox(cx, walkTop, cz, wRight, wOut, 0.055f, 1.02f, 0.055f, 0.51f, outP, railLat), steelDark);
+                }
+            }
         }
 
         private static (float nx, float nz, float half, float wide)[] BuildWalls(WorldSimBuildingMeta b)
