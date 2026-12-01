@@ -25,7 +25,7 @@ namespace Zombera.GodotSpike
     {
         private const string CacheDir = @"A:\ZomberaTemp\worldsim-cache";
         private const string CacheFile = CacheDir + @"\audio-catalog-index.json";
-        private const int SchemaVersion = 1;
+        private const int SchemaVersion = 2;
         private static readonly string[] AudioExt = { ".wav", ".ogg", ".mp3" };
 
         // Relative to the Unity Assets/ parent (the worktree root).
@@ -91,6 +91,8 @@ namespace Zombera.GodotSpike
 
         private static string AssetsRoot()
         {
+            if (Directory.Exists(@"A:\Zombera\Assets\03_ThirdParty\Universal Sound FX"))
+                return @"A:\Zombera";
             var dir = ProjectSettings.GlobalizePath("res://").Replace('/', '\\').TrimEnd('\\');
             for (var i = 0; i < 8 && !string.IsNullOrEmpty(dir); i++)
             {
