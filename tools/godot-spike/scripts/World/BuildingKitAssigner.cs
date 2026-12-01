@@ -115,6 +115,47 @@ namespace Zombera.GodotSpike
             return pullbackM >= 0.5f;
         }
 
+        // Deterministic front-locked rear loading-court recession on ~35% of elongated commercial avenue stores
+        // (breaks NW/SE Main Avenue domino repetition by stepping rear walls 4.2..5.8 m inward while keeping
+        // the road-facing front wall at 0.00 m offset so Shopfronts.cs signs/awnings stay 100% flush!).
+        public static bool ComputeCommercialRearLoadingCourt(
+            float cx, float cz, float w, float d, float yawRad, int district, int useId, float h,
+            LoadedWorldSimScene scene, out Vector2 axisToRoad, out float courtDepthM, out bool facesWidthAxis)
+        {
+            axisToRoad = Vector2.Zero;
+            courtDepthM = 0f;
+            facesWidthAxis = false;
+            if (district == 0 || useId != 1 || h >= BuildingKitMatcher.TowerMinH || scene == null) return false;
+            float maxDim = MathF.Max(w, d), minDim = MathF.Min(w, d);
+            if (maxDim < 15.5f || minDim > 13.5f) return false;
+            var hash = BuildingKitMatcher.SpatialHash(cx * 1.93 + 31.7, cz * 2.17 - 19.3);
+            if ((hash % 3u) != 0u) return false;
+            var near = ResidentialPodiumGrader.FindNearestRoad(scene, cx, cz);
+            if (near == null) return false;
+
+            var toRoad = new Vector2(near.Value.X - cx, near.Value.Z - cz);
+            float c = MathF.Cos(yawRad), s = MathF.Sin(yawRad);
+            var localX = new Vector2(c, -s);
+            var localZ = new Vector2(s, c);
+            float dotX = toRoad.Dot(localX), dotZ = toRoad.Dot(localZ);
+            float depthSpan;
+            if (MathF.Abs(dotX) >= MathF.Abs(dotZ))
+            {
+                axisToRoad = dotX >= 0f ? localX : -localX;
+                depthSpan = w;
+                facesWidthAxis = true;
+            }
+            else
+            {
+                axisToRoad = dotZ >= 0f ? localZ : -localZ;
+                depthSpan = d;
+            }
+            if (depthSpan < 15.0f) return false;
+            float rawDepth = 4.2f + (((hash >> 8) & 0xFFu) / 255f) * 1.6f;
+            courtDepthM = MathF.Min(rawDepth, depthSpan * 0.31f);
+            return courtDepthM >= 3.2f;
+        }
+
         private static KitAssignment BuildAssignment(
             int index, in SceneBuildingRec b, string name, int tint, int roofVar, int heightTier,
             Dictionary<string, KitEntry> byName, Dictionary<string, int> indexOf, LoadedWorldSimScene scene)
@@ -144,6 +185,19 @@ namespace Zombera.GodotSpike
                 else dMod *= shrink;
                 offX -= foreAxisV.X * (pullbackM * 0.5f);
                 offZ -= foreAxisV.Y * (pullbackM * 0.5f);
+            }
+            else if (ComputeCommercialRearLoadingCourt(b.Cx, b.Cz, b.W, b.D, b.YawRad, b.District, b.UseId, b.H, scene,
+                out var rearAxisToRoad, out var courtDepthM, out var rearFacesWidth))
+            {
+                // Front-locked rear recession: front wall stays 0.00m shifted for Shopfronts.cs while rear steps in 4.2..5.8m.
+                var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
+                var axisSpan = rearFacesWidth ? b.W : b.D;
+                var shrink = Math.Clamp((axisSpan - courtDepthM) / MathF.Max(1f, axisSpan), 0.67f, 0.80f);
+                var actualCourt = axisSpan * (1f - shrink);
+                if (rearFacesWidth ? !qt : qt) wMod *= shrink;
+                else dMod *= shrink;
+                offX += rearAxisToRoad.X * (actualCourt * 0.5f);
+                offZ += rearAxisToRoad.Y * (actualCourt * 0.5f);
             }
             else if (!isDetachedRes && b.District != 0 && b.UseId == 0 && b.H < BuildingKitMatcher.TowerMinH && heightTier != 2)
             {
@@ -252,19 +306,19 @@ namespace Zombera.GodotSpike
             else if (sz > sx * maxRatio) dMod = MathF.Max(0.72f, dMod * (sx * maxRatio / sz));
         }
 
-        // Break up uniform commercial avenue envelopes: narrow infill (0.72..0.82x) vs wide anchor (1.30x) + recessed depths.
+        // Break up uniform commercial avenue envelopes: narrow infill (0.72..0.82x) vs wide anchor (1.34x) + recessed depths.
         private static void ApplyCommercialMassingRhythm(
             in SceneBuildingRec b, int heightTier, float yawOff, ref float wMod, ref float dMod)
         {
             var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
             var h = BuildingKitMatcher.SpatialHash(b.Cx * 2.13 + 7.3, b.Cz * 1.77 - 15.1);
-            var tierWidthBias = heightTier == 2 ? 1.28f : heightTier == 0 ? 0.76f : 1.02f;
+            var tierWidthBias = heightTier == 2 ? 1.32f : heightTier == 0 ? 0.78f : 1.02f;
             var wJitter = tierWidthBias * (0.96f + ((h & 0xFFu) / 255f) * 0.08f);
             var minW = b.UseId == 0 ? 0.72f : 0.82f; // >= 0.82 keeps Shopfronts.cs signs (<= 0.82*wide) cleanly on wall
             if (b.W < 24f && b.D < 24f)
             {
-                if (qt) dMod = Math.Clamp(dMod * wJitter, minW, 1.30f);
-                else wMod = Math.Clamp(wMod * wJitter, minW, 1.30f);
+                if (qt) dMod = Math.Clamp(dMod * wJitter, minW, 1.34f);
+                else wMod = Math.Clamp(wMod * wJitter, minW, 1.34f);
             }
             if (heightTier == 0 && b.UseId == 0)
             {

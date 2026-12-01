@@ -56,8 +56,52 @@ namespace Zombera.GodotSpike
             var shapeSlot = (int)((h >> 2) % 4u);
 
             EmitResidentialFootprintShape(shapeSlot, floorOrigin, rot, effW, effD, totalH, sideSign, wallColor, roofColor);
+            EmitResidentialOutbuilding((int)((h >> 9) % 3u), floorOrigin, rot, effW, effD, sideSign, wallColor, roofColor);
             if (((h >> 6) % 5u) < 4u)
                 EmitResidentialCrossGableAndChimney(floorOrigin, rot, effW, effD, totalH, sideSign, roofColor, (h & 16u) != 0u);
+        }
+
+        // Detached backyard/side timber garden sheds, freestanding single-car garages & shaded timber pergolas
+        // clamped strictly within parcel side bounds (<= 9.2 m from lot center) for zero neighbor clipping.
+        private void EmitResidentialOutbuilding(
+            int outSlot, Vector3 floorOrigin, Basis rot, float effW, float effD,
+            float sideSign, Color wallColor, Color roofColor)
+        {
+            var outSide = -sideSign; // opposite side from main L-wing for balanced asymmetrical yard composition
+            var maxSideOut = 9.2f - effW * 0.5f;
+            if (outSlot == 0 && maxSideOut >= 2.6f)
+            {
+                // Freestanding pitched-roof timber garden shed tucked neatly into the side-rear yard corner.
+                float sw = 2.6f, sd = 2.2f, sh = 2.10f, rh = 0.85f;
+                float sx = outSide * MathF.Min(effW * 0.5f + 1.55f, 9.2f - sw * 0.5f);
+                float sz = -effD * 0.30f;
+                var shedWall = new Color(0.46f, 0.34f, 0.24f);
+                AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(sx, sh * 0.5f, sz), new Vector3(sw, sh, sd), shedWall);
+                AddLocalBox(_pitchedPrisms, floorOrigin, rot, new Vector3(sx, sh + rh * 0.5f, sz), new Vector3(sw + 0.32f, rh, sd + 0.32f), roofColor);
+                AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(sx, 0.95f, sz + sd * 0.50f + 0.03f), new Vector3(0.95f, 1.80f, 0.06f), new Color(0.76f, 0.73f, 0.68f));
+                return;
+            }
+            if (outSlot == 1 && maxSideOut >= 3.6f)
+            {
+                // Detached single-car pitched-roof garage set cleanly beside the house along the side-entry driveway.
+                float gw = 3.35f, gd = 5.10f, gh = 2.55f, rh = 1.25f;
+                float gx = outSide * MathF.Min(effW * 0.5f + 2.35f, 9.2f - gw * 0.5f);
+                float gz = -effD * 0.06f;
+                AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(gx, gh * 0.5f, gz), new Vector3(gw, gh, gd), wallColor);
+                AddLocalBox(_pitchedPrisms, floorOrigin, rot, new Vector3(gx, gh + rh * 0.5f, gz), new Vector3(gw + 0.38f, rh, gd + 0.34f), roofColor);
+                AddLocalBox(_hvacBoxes, floorOrigin, rot, new Vector3(gx, 1.12f, gz + gd * 0.50f + 0.04f), new Vector3(gw * 0.74f, 2.05f, 0.08f), new Color(0.82f, 0.80f, 0.76f));
+                return;
+            }
+            if (maxSideOut >= 2.2f)
+            {
+                // Warm timber patio pergola / side shade arbor with corner posts & slatted cedar roof.
+                float pw = MathF.Min(2.8f, maxSideOut - 0.15f), pd = MathF.Min(4.4f, effD * 0.58f), ph = 2.55f;
+                float px = outSide * (effW * 0.5f + pw * 0.5f - 0.10f);
+                var cedar = new Color(0.42f, 0.28f, 0.18f);
+                AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(px, ph, -effD * 0.08f), new Vector3(pw, 0.16f, pd), cedar);
+                AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(px + outSide * (pw * 0.44f), ph * 0.5f, -effD * 0.08f + pd * 0.44f), new Vector3(0.16f, ph, 0.16f), cedar);
+                AddLocalBox(_penthouseBoxes, floorOrigin, rot, new Vector3(px + outSide * (pw * 0.44f), ph * 0.5f, -effD * 0.08f - pd * 0.44f), new Vector3(0.16f, ph, 0.16f), cedar);
+            }
         }
 
         // Four distinct suburban L-, T-, and courtyard-shaped footprints clearly legible from 320 m overview
