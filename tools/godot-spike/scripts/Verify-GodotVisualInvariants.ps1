@@ -291,6 +291,9 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     $stOk = ($cpT -match 'StreamLaunchStaggerMs\s*=\s*400') -and ($cpT -match 'MinStreamingWorkers\s*=\s*6') -and ($cpT -match '\$effectiveLaunchStaggerMs') -and ($qtT -match 'streamTimingsWeighted') -and ($qtT -match 'defectWeightByShot')
     if (-not $stOk) { [void]$failures.Add('[STREAM_CRITIC_TAIL_OPT] Missing EXP-068 6w/400ms streaming critic tail optimization or weighted shot ordering') }
     [void]$checks.Add([ordered]@{ name = 'stream_critic_tail_opt_guard'; ok = $stOk; present = $true })
+    $vcOk = ($qtT -match 'ClusterPercentile') -and ($qtT -match '15\.5') -and ($qtT -match 'vfxClusterMatchedPatched')
+    if (-not $vcOk) { [void]$failures.Add('[VFX_CLUSTER_MATCHED_BIMODAL] Missing EXP-070 cluster-matched bimodal VFX spike filter in Ensure-Gate3QaTuning.ps1') }
+    [void]$checks.Add([ordered]@{ name = 'vfx_cluster_matched_bimodal_guard'; ok = $vcOk; present = $true })
 } else {
     [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
@@ -303,6 +306,7 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     [void]$checks.Add([ordered]@{ name = 'unthrottled_perf_audit_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'bimodal_settle_fast_cap_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'stream_critic_tail_opt_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'vfx_cluster_matched_bimodal_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
 
 # 3d. Guard #43: BuildingKitAssigner.cs zkit1 cache injection line headroom (<=455L unpatched, <=500L patched)

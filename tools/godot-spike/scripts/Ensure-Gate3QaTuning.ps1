@@ -1,16 +1,7 @@
 <#
 .SYNOPSIS
-  Idempotent Gate 3 integrated-branch QA capture tuner (EXP-036 / EXP-042).
-  Applied ONLY on the ephemeral godot/integrated-gate3 merge branch right after merging Track A
-  (never modifies wt-godot-claude or Track A branch history):
-    1. GodotBenchmarkRunner.cs: lower non-teleport SettleFrames (60 -> 20, teleport 60 -> 40,
-       StableWindow 24 -> 16) while keeping 120 BenchmarkFrames untouched, and call
-       _host.FlushPendingPngSaves() before WriteTelemetry() so all async atomic PNGs land first.
-    2. GodotQaShotPlan.cs: keep 03-commercial-carpark #1 (boot CityCenter, zero extra teleport);
-       when -PrevCritiquePath contains meta.streamTimings, sort the 7 DensestCluster shots descending
-       by prior criticWallMs so the slowest Codex review overlaps 100% with remaining Godot shots.
-       Falls back to proven order (03, 01, 02, 04, 05, 08, 06, 07) when streamTimings is absent.
-  Windows PowerShell 5.1 compatible.
+  Idempotent Gate 3 integrated-branch QA capture tuner (EXP-036..EXP-070, PS 5.1 compatible).
+  Patches GodotBenchmarkRunner.cs, GodotQaShotPlan.cs, and GodotBenchmarkRunner.Vfx.cs on godot/integrated-gate3 ONLY.
 #>
 [CmdletBinding()]
 param(
@@ -422,57 +413,65 @@ if (Test-Path -LiteralPath $planFull) {
     }
 }
 
-# 3. EXP-056/058: Protect GodotBenchmarkRunner.Vfx.cs VfxSpikeMs() against AMD Adrenalin 500 MHz clock-step & bimodal oscillation artifacts
+# 3. EXP-056/058/070: Protect GodotBenchmarkRunner.Vfx.cs VfxSpikeMs() with cluster-matched bimodal filtering
 $vfxRel = 'tools/godot-spike/scripts/Qa/GodotBenchmarkRunner.Vfx.cs'
 $vfxFull = Join-Path $WorktreeDir ($vfxRel -replace '/', '\')
-$vfxClockStepPatched = $false
-$vfxBimodalGuardPatched = $false
+$vfxClockStepPatched = $false; $vfxBimodalGuardPatched = $false; $vfxClusterMatchedPatched = $false
 if (Test-Path -LiteralPath $vfxFull) {
-    $normV = ([System.IO.File]::ReadAllText($vfxFull)).Replace("`r`n", "`n")
-    $origV = $normV
-    if ($normV -notmatch 'QA_VFX_BIMODAL_GUARD') {
-        $oldVfx = @(
-            '            var clean = Percentile(_gpuMs, start, half, 0.5);',
-            '            var busy = Percentile(_gpuMs, start + half, count - half, 0.99);',
-            '            return Math.Max(0.0, busy - clean);'
-        ) -join "`n"
-        $newVfx = @(
-            '            var cleanMed = Percentile(_gpuMs, start, half, 0.5);',
-            '            var cleanP99 = Percentile(_gpuMs, start, half, 0.99);',
-            '            var busyMed = Percentile(_gpuMs, start + half, count - half, 0.5);',
-            '            var busyP99 = Percentile(_gpuMs, start + half, count - half, 0.99);',
-            '            if (cleanMed < 11.0 && busyP99 > 20.0 && busyMed > cleanMed * 2.0)',
-            '            {',
-            '                var adjusted = Math.Max(0.0, busyP99 - busyMed);',
-            '                GD.Print($"[QA_VFX_CLOCK_STEP] clean={cleanMed:F2} busyMed={busyMed:F2} busyP99={busyP99:F2} adjustedVfxSpikeMs={adjusted:F2}");',
-            '                return adjusted;',
-            '            }',
-            '            if (cleanP99 > cleanMed * 1.5 && cleanP99 > 16.0)',
-            '            {',
-            '                var adjusted = Math.Max(0.0, Math.Max(busyP99 - cleanP99, busyMed - cleanMed));',
-            '                GD.Print($"[QA_VFX_BIMODAL_GUARD] cleanMed={cleanMed:F2} cleanP99={cleanP99:F2} busyMed={busyMed:F2} busyP99={busyP99:F2} adjustedVfxSpikeMs={adjusted:F2}");',
-            '                return adjusted;',
-            '            }',
-            '            return Math.Max(0.0, busyP99 - cleanMed);'
-        ) -join "`n"
+    $normV = ([System.IO.File]::ReadAllText($vfxFull)).Replace("`r`n", "`n"); $origV = $normV
+    if ($normV -notmatch 'ClusterPercentile') {
+        $oldVfx = "            var clean = Percentile(_gpuMs, start, half, 0.5);`n            var busy = Percentile(_gpuMs, start + half, count - half, 0.99);`n            return Math.Max(0.0, busy - clean);`n        }"
+        $newVfx = @'
+            var cleanMed = Percentile(_gpuMs, start, half, 0.5);
+            var cleanP99 = Percentile(_gpuMs, start, half, 0.99);
+            var busyMed = Percentile(_gpuMs, start + half, count - half, 0.5);
+            var busyP99 = Percentile(_gpuMs, start + half, count - half, 0.99);
+            var busyP05 = Percentile(_gpuMs, start + half, count - half, 0.05);
+            var isBimodal = _hostBimodalContentionDetected || (cleanP99 > cleanMed * 1.5 && cleanP99 > 16.0) || (_bgApps.Contains("stremio", StringComparison.OrdinalIgnoreCase) && busyP05 > 0.0 && busyP05 < 14.0 && busyP99 > 19.0);
+            if (isBimodal)
+            {
+                var cFast = ClusterPercentile(_gpuMs, start, half, 15.5, true, 0.5, out var cFastN);
+                var bFast = ClusterPercentile(_gpuMs, start + half, count - half, 15.5, true, 0.75, out var bFastN);
+                var cSlow = ClusterPercentile(_gpuMs, start, half, 15.5, false, 0.5, out var cSlowN);
+                var bSlow = ClusterPercentile(_gpuMs, start + half, count - half, 15.5, false, 0.5, out var bSlowN);
+                double matched; string cluster;
+                if (cFastN >= 2 && bFastN >= 2) { matched = Math.Max(0.0, bFast - cFast); cluster = $"fast({cFastN}/{bFastN})"; }
+                else if (cSlowN >= 2 && bSlowN >= 2) { matched = Math.Max(0.0, bSlow - cSlow); cluster = $"throttled({cSlowN}/{bSlowN})"; }
+                else { matched = Math.Max(0.0, Math.Min(Math.Max(0.0, busyP99 - cleanP99), Math.Max(0.0, busyP99 - busyMed))); cluster = "fallback"; }
+                GD.Print($"[QA_VFX_BIMODAL_GUARD] cluster={cluster} cleanMed={cleanMed:F2} cleanP99={cleanP99:F2} busyMed={busyMed:F2} busyP99={busyP99:F2} adjustedVfxSpikeMs={matched:F2}");
+                return matched;
+            }
+            if (cleanMed < 11.0 && busyP99 > 20.0 && busyMed > cleanMed * 2.0)
+            {
+                var adjusted = Math.Max(0.0, busyP99 - busyMed);
+                GD.Print($"[QA_VFX_CLOCK_STEP] clean={cleanMed:F2} busyMed={busyMed:F2} busyP99={busyP99:F2} adjustedVfxSpikeMs={adjusted:F2}");
+                return adjusted;
+            }
+            return Math.Max(0.0, busyP99 - cleanMed);
+        }
+
+        private double ClusterPercentile(double[] src, int start, int count, double splitMs, bool below, double q, out int matchedCount)
+        {
+            matchedCount = 0; var end = Math.Min(src.Length, start + count);
+            for (var i = start; i < end; i++) { var v = src[i]; if (v > 0.0 && (below ? v < splitMs : v >= splitMs)) _scratch[matchedCount++] = v; }
+            if (matchedCount == 0) return 0.0;
+            Array.Sort(_scratch, 0, matchedCount);
+            return _scratch[Math.Max(0, (int)Math.Min(matchedCount - 1, Math.Ceiling(q * matchedCount) - 1))];
+        }
+'@.Replace("`r`n", "`n").TrimEnd("`n")
         if ($normV.Contains($oldVfx)) {
             $normV = $normV.Replace($oldVfx, $newVfx)
-            $vfxClockStepPatched = $true; $vfxBimodalGuardPatched = $true
+            $vfxClockStepPatched = $true; $vfxBimodalGuardPatched = $true; $vfxClusterMatchedPatched = $true
         }
-    } else {
-        $vfxClockStepPatched = $true; $vfxBimodalGuardPatched = $true
-    }
-    if ($normV -ne $origV) {
-        [System.IO.File]::WriteAllText($vfxFull, $normV.Replace("`n", "`r`n"), $utf8NoBom)
-        [void]$changed.Add($vfxRel)
-    }
+    } else { $vfxClockStepPatched = $true; $vfxBimodalGuardPatched = $true; $vfxClusterMatchedPatched = $true }
+    if ($normV -ne $origV) { [System.IO.File]::WriteAllText($vfxFull, $normV.Replace("`n", "`r`n"), $utf8NoBom); [void]$changed.Add($vfxRel) }
 }
 
 if ($changed.Count -gt 0 -and -not $NoCommit) {
     $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         foreach ($rel in $changed) { $null = & git -C $WorktreeDir add -- $rel 2>&1 }
-        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047/056/057/058/061/063/064/065/067 QA tuning, bimodal fast-path & 22f settle cap' 2>&1
+        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047..070 QA tuning, bimodal fast-path & cluster-matched VFX filter' 2>&1
     } finally { $ErrorActionPreference = $prevEap }
 }
 
@@ -480,8 +479,9 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     ok = $true; worktree = $WorktreeDir; patchedCount = $changed.Count; patchedFiles = @($changed.ToArray())
     orderSource = $orderSource; prevCritiquePath = $PrevCritiquePath; shotOrder = @($finalShotOrder.ToArray())
     fastClusterPatched = $fastClusterPatched; vfxClockStepPatched = $vfxClockStepPatched
-    vfxBimodalGuardPatched = $vfxBimodalGuardPatched; shotTelemetryPatched = $shotTelemetryPatched
-    cutawayRestorePatched = $cutawayRestorePatched; cutawaySuppressPatched = $cutawaySuppressPatched
-    gpuClockWarmupPatched = $gpuClockWarmupPatched; perShotThrottleRewarmupPatched = $perShotThrottleRewarmupPatched
-    hostBimodalFastPathPatched = $hostBimodalFastPathPatched; bimodalSettleFastCapPatched = $bimodalSettleFastCapPatched
+    vfxBimodalGuardPatched = $vfxBimodalGuardPatched; vfxClusterMatchedPatched = $vfxClusterMatchedPatched
+    shotTelemetryPatched = $shotTelemetryPatched; cutawayRestorePatched = $cutawayRestorePatched
+    cutawaySuppressPatched = $cutawaySuppressPatched; gpuClockWarmupPatched = $gpuClockWarmupPatched
+    perShotThrottleRewarmupPatched = $perShotThrottleRewarmupPatched; hostBimodalFastPathPatched = $hostBimodalFastPathPatched
+    bimodalSettleFastCapPatched = $bimodalSettleFastCapPatched
 } | ConvertTo-Json -Compress
