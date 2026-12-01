@@ -234,7 +234,7 @@ namespace Zombera.GodotSpike
                 if (_fenceStyles[i].Name == prefab) return i;
             var (h, col, alpha) = prefab.Contains("Chainlink") ? (1.5f, new Color(0.55f, 0.57f, 0.58f), 0.42f)
                 : prefab.Contains("Paling") ? (1.6f, new Color(0.47f, 0.36f, 0.25f), 1f)
-                : (1.8f, new Color(0.36f, 0.39f, 0.36f), 1f);
+                : (1.8f, new Color(0.34f, 0.30f, 0.25f), 1f);
             var panelMat = new StandardMaterial3D { AlbedoColor = new Color(col.R, col.G, col.B, alpha), Roughness = 0.8f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
             if (alpha < 1f) panelMat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
             var postMat = new StandardMaterial3D { AlbedoColor = prefab.Contains("Paling") ? new Color(0.36f, 0.27f, 0.18f) : new Color(0.42f, 0.43f, 0.44f), Roughness = 0.6f };
