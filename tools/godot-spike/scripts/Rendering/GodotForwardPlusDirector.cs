@@ -25,12 +25,14 @@ namespace Zombera.GodotSpike
         private readonly PhysicalSkyMaterial _sky;
         private readonly ShaderMaterial _stormSky;
         private readonly DirectionalLight3D _sun;
+        private readonly DirectionalLight3D _skyFill;
         private readonly GpuParticles3D _rain;
         private readonly GpuParticles3D _splash;
         private readonly RandomNumberGenerator _rng = new();
         private WorldTerrainSampler _ground;
         private WeatherPreset _weather;
         private float _sunEnergy;
+        private float _sunYaw;
         private double _flash;
         private double _nextStrike = 5;
 
@@ -48,6 +50,12 @@ namespace Zombera.GodotSpike
             parent.AddChild(new WorldEnvironment { Name = "WorldEnvironment", Environment = _env });
             _sun = BuildSun();
             parent.AddChild(_sun);
+            _skyFill = new DirectionalLight3D
+            {
+                Name = "SkyFillLight", ShadowEnabled = false,
+                LightColor = new Color(0.64f, 0.74f, 0.94f), LightEnergy = 0f, Visible = false,
+            };
+            parent.AddChild(_skyFill);
             RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
             _rain = GodotForwardPlusRain.BuildRain(parent);
             _splash = GodotForwardPlusRain.BuildSplash(parent);
@@ -112,6 +120,13 @@ namespace Zombera.GodotSpike
             var sunset = 1f - Mathf.Clamp(Mathf.Abs(elev) * 2.5f, 0f, 1f);
             if (IsDay) AimSun(h, elev, sunset, dim);
             else AimMoon(dim);
+            // Anti-solar cool sky-bounce fill: SDFGI overrides AmbientLightColor on shaded opaque walls, so a
+            // zero-shadow directional from the opposite hemisphere is what actually lights the golden-hour house
+            // fronts and inner boundary wall without washing the sunlit golden roofs or softening the sun shadows.
+            var skyFillOn = IsDay && weather != WeatherPreset.Storm && sunset > 0.05f;
+            _skyFill.Visible = skyFillOn;
+            _skyFill.LightEnergy = skyFillOn ? 0.56f * sunset : 0f;
+            if (skyFillOn) _skyFill.RotationDegrees = new Vector3(-38f, _sunYaw + 180f, 0f);
             ApplyFog(sunset, weather);
             _env.Sky.SkyMaterial = weather == WeatherPreset.Storm ? _stormSky : _sky;
             _sky.GroundColor = weather == WeatherPreset.Storm
@@ -139,6 +154,7 @@ namespace Zombera.GodotSpike
         {
             var pitch = Mathf.Lerp(-8f, -68f, Mathf.Clamp(elev, 0f, 1f));
             var yaw = Mathf.Lerp(-120f, 120f, Mathf.Clamp((h - 6f) / 12f, 0f, 1f));
+            _sunYaw = yaw;
             _sun.RotationDegrees = new Vector3(pitch, yaw, 0f);
             _sun.LightColor = new Color(1f, 0.96f, 0.88f).Lerp(new Color(1f, 0.56f, 0.26f), sunset * 0.82f);
             // Restore crisp day shadow defaults (AimMoon / overcast tuning mutate these and must not carry into clear day).

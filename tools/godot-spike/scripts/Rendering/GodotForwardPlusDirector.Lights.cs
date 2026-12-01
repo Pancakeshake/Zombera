@@ -152,7 +152,7 @@ namespace Zombera.GodotSpike
             PlaceSpillAtBuilding(_spill[0], buildings[picked0], focus);
             if (_spill.Length > 1)
             {
-                if (picked1 >= 0) PlaceSpillAtBuilding(_spill[1], buildings[picked1], focus, 6.8f);
+                if (picked1 >= 0) PlaceSpillAtBuilding(_spill[1], buildings[picked1], focus, 8.4f);
                 else _spill[1].Visible = false;
             }
         }
@@ -187,8 +187,9 @@ namespace Zombera.GodotSpike
                 toStreet = toStreet.Normalized() * (Mathf.Max(b.Width, b.Depth) * 0.5f + 3.6f);
             if (yOff > 3.6f)
             {
-                // Elevated warm-amber awning spill: lifts the right-hand boulevard facade so upper storefront bays separate.
-                light.OmniRange = 54f; light.OmniAttenuation = 1.35f; toStreet *= 0.55f;
+                // Elevated warm-amber awning spill: lifts the right-hand boulevard facade so upper storefront bays
+                // separate; range reaches the upper-row windows while attenuation keeps the roof edge dark.
+                light.OmniRange = 60f; light.OmniAttenuation = 1.55f; toStreet *= 0.55f;
                 light.LightEnergy = 2.6f; light.LightColor = new Color(0.95f, 0.78f, 0.54f);
             }
             // Pool sits low near the road so the pavement under the horde catches the warm amber spill the zombies reflect.
