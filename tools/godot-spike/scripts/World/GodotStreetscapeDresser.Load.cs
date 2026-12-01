@@ -40,6 +40,51 @@ namespace Zombera.GodotSpike
             foreach (var f in Seat(ParseMany(dir, "placements-wilderness-nature-*.json"))) AddVegetation(f.Items, residential: false);
             foreach (var pattern in new[] { "placements-street-lamps.json", "placements-traffic-lights.json", "placements-street-signs.json" })
                 foreach (var f in Seat(ParseMany(dir, pattern))) AddPlain(f.Items);
+            EmitDownhillRoadsideCanopy();
+        }
+
+        // 02: carry the street into the descending distance. Staggered roadside shade trees on open verges (no building
+        // within 14 m) near the densest town cluster, so the canopy no longer drops away past the last shop.
+        private void EmitDownhillRoadsideCanopy()
+        {
+            int hubIdx = GodotQaShotPlan.FindCutaway(_scene.Buildings, _focus);
+            var hub = hubIdx < 0 ? _focus : new Vector2(_scene.Buildings[hubIdx].X, _scene.Buildings[hubIdx].Z);
+            const float reachM = 350f, cellM = 16f;
+            int cells = (int)(reachM / cellM);
+            for (var ci = -cells; ci <= cells; ci++)
+            for (var cj = -cells; cj <= cells; cj++)
+            {
+                float cx = hub.X + ci * cellM, cz = hub.Y + cj * cellM;
+                if (Hash2(cx * 0.13f + 2.7f, cz * 0.11f - 1.3f) > 0.68f) continue; // rhythmic 10-18 m view gaps
+                if (TryRoadsideVergePoint(cx, cz, cellM, out float tx, out float tz)) EmitRoadsideCanopyTree(tx, tz);
+            }
+        }
+
+        // First point in the cell sitting on the outer road verge: RoadEdgeDist in [pad+1.2, ~5 m) (it saturates at 5.1,
+        // so this band is the footpath edge), with no building within 14 m. One tree per 16 m cell keeps the verge open.
+        private bool TryRoadsideVergePoint(float cx, float cz, float cellM, out float tx, out float tz)
+        {
+            const float lo = TreeRoadPadM + 1.2f, hi = 5.0f, step = 4f;
+            for (float ox = 0f; ox < cellM; ox += step)
+            for (float oz = 0f; oz < cellM; oz += step)
+            {
+                tx = cx + ox; tz = cz + oz;
+                float d = _fields.RoadEdgeDist(tx, tz);
+                if (d >= lo && d < hi && !_fields.InsideBuilding(tx, tz, 14f)) return true;
+            }
+            tx = tz = 0f;
+            return false;
+        }
+
+        // Mature dark-green verge tree: broadleaf/pine mix, 1.05..1.55x height, 1.0..1.35x crown, seated on terrain.
+        private void EmitRoadsideCanopyTree(float tx, float tz)
+        {
+            int proto = Hash2(tx * 1.7f, tz * 2.3f) < 0.5f ? EnsureWildBroadleafProto() : EnsureWildPineProto();
+            var p = _protos[proto];
+            float sy = 1.05f + Hash2(tx * 0.5f, tz * 0.5f) * 0.50f;
+            float w = 1.00f + Hash2(tx * 0.9f + 1f, tz * 0.3f) * 0.35f;
+            if (sy * p.BaseH > OpenZoneMaxH) { float k = OpenZoneMaxH / (sy * p.BaseH); w *= k; sy *= k; }
+            AddProp(proto, tx, _ground.Sample(tx, tz), tz, Hash2(tx * 1.1f, tz * 1.7f) * (2f * MathF.PI), w, sy, w);
         }
 
         // Placement Y comes from the viewer's terrain; re-seat on the rendered terrain so trees and hedges never float.
@@ -183,25 +228,50 @@ namespace Zombera.GodotSpike
         }
 
         private const float WildJitterM = 4.8f;
-        private const float OpenHillJitterM = 11.5f;  // > half the 12-16 m WorldSim row spacing: kills the grid (06)
+        private const float OpenHillJitterM = 17.5f;  // polar radius: fills the inter-row gaps so the hillside reads organic (06)
         private const float RoadsideJitterM = 1.8f;
+        private const float RoadSatM = 5.0f;          // RoadEdgeDist saturates at 5.1 m; >= this means "far from any road"
 
-        // Wild hillside trees: jitter scaled to the zone breaks the grid rows (06), a ~55 m clearing mask opens
-        // meadows (but never within 28 m of a road, so the roadside canopy frames the descending approach — 02),
-        // a ~48 m stand-species field mixes pine/broadleaf/GLB, and open-hill survivors seed grove companions.
+        // Wild trees: near a road keep a tight jitter; open hillside gets a polar ±17.5 m scatter that fills the
+        // WorldSim contour-row gaps (06). A domain-warped clearing mask opens undulating meadows and seeds groves.
         private void AddWildTree(RawItem it, int streetProto)
         {
-            float roadDist0 = _fields.RoadEdgeDist(it.X, it.Z);
-            bool roadside = roadDist0 < 24.0f;
-            float jit = roadside ? RoadsideJitterM : roadDist0 >= 26.0f ? OpenHillJitterM : WildJitterM;
-            float jx = it.X + (Hash2(it.X * 1.3f, it.Z * 0.7f) - 0.5f) * 2f * jit;
-            float jz = it.Z + (Hash2(it.Z * 1.9f + 4.1f, it.X * 1.1f - 2.3f) - 0.5f) * 2f * jit;
+            bool open = _fields.RoadEdgeDist(it.X, it.Z) >= RoadSatM;
+            float jx, jz;
+            if (open) OpenHillJitter(it.X, it.Z, out jx, out jz);
+            else RoadsideJitter(it.X, it.Z, out jx, out jz);
             if (!SeatClear(ref jx, ref jz, it.X, it.Z)) { Skip("wild-jitter-blocked"); return; }
-            float roadDist = _fields.RoadEdgeDist(jx, jz);
-            float macro = ValueNoise(jx, jz, 55f);
-            if (roadDist >= 28.0f && macro < 0.38f && Hash2(jx * 2.3f, jz * 2.9f) < 0.62f) { Skip("wild-clearing"); return; }
-            EmitWildTree(jx, jz, WildSpeciesProto(jx, jz, streetProto), roadside);
-            if (!roadside && roadDist >= 26.0f && macro > 0.55f) EmitGroveCompanions(jx, jz);
+            bool openSeated = _fields.RoadEdgeDist(jx, jz) >= RoadSatM;
+            float mask = WarpedClearingMask(jx, jz);
+            if (openSeated && mask < 0.38f && Hash2(jx * 2.3f, jz * 2.9f) < 0.62f) { Skip("wild-clearing"); return; }
+            EmitWildTree(jx, jz, WildSpeciesProto(jx, jz, streetProto), roadside: !openSeated);
+            if (openSeated && mask > 0.55f) EmitGroveCompanions(jx, jz, streetProto);
+        }
+
+        // Polar offset (angle, sqrt radius) fills the row gaps uniformly instead of clustering on the square grid lines.
+        private void OpenHillJitter(float x, float z, out float jx, out float jz)
+        {
+            float ang = Hash2(x * 1.3f, z * 0.7f) * (2f * MathF.PI);
+            float rad = MathF.Sqrt(Hash2(z * 1.9f + 4.1f, x * 1.1f - 2.3f)) * OpenHillJitterM;
+            jx = x + MathF.Cos(ang) * rad;
+            jz = z + MathF.Sin(ang) * rad;
+        }
+
+        private void RoadsideJitter(float x, float z, out float jx, out float jz)
+        {
+            jx = x + (Hash2(x * 1.3f, z * 0.7f) - 0.5f) * 2f * RoadsideJitterM;
+            jz = z + (Hash2(z * 1.9f + 4.1f, x * 1.1f - 2.3f) - 0.5f) * 2f * RoadsideJitterM;
+        }
+
+        // Domain-warped two-octave mask (90 m warp, rotated 70 m + 32 m octaves) so clearings undulate as organic
+        // meadows instead of parallel contour bands (06). Returns ~[0,1).
+        private float WarpedClearingMask(float x, float z)
+        {
+            float wx = x + (ValueNoise(x, z, 90f) - 0.5f) * 36f;
+            float wz = z + (ValueNoise(z + 120f, x - 80f, 90f) - 0.5f) * 36f;
+            const float c = 0.843f, s = 0.537f;  // ~32.5 deg: non-axis-aligned so bands can't align to the row grid
+            float rx = wx * c - wz * s, rz = wx * s + wz * c;
+            return ValueNoise(rx, rz, 70f) * 0.64f + ValueNoise(rz + 50f, rx - 30f, 32f) * 0.36f;
         }
 
         // Keep a jittered point off roads/carparks/buildings; try one alternate offset before giving up.
@@ -227,23 +297,32 @@ namespace Zombera.GodotSpike
             AddProp(proto, jx, _ground.Sample(jx, jz), jz, Hash2(jx * 1.1f, jz * 1.7f) * (2f * MathF.PI), sx, sy, sz);
         }
 
-        // 1-2 companions (3.5..7.5 m off, mixed species/height) so grove clusters read as irregular woodland, not rows.
-        private void EmitGroveCompanions(float cx, float cz)
+        // 1-2 companions (4..10 m off; pine/broadleaf/eucalyptus-GLB mix, 0.65..1.55x) so groves read as woodland, not rows.
+        private void EmitGroveCompanions(float cx, float cz, int streetProto)
         {
             int n = Hash2(cx * 3.3f, cz * 2.7f) < 0.5f ? 1 : 2;
             for (var i = 0; i < n; i++)
             {
                 float ang = Hash2(cx * (1.3f + i), cz * (2.1f - i)) * (2f * MathF.PI);
-                float rad = 3.5f + Hash2(cz * (0.9f + i), cx * (1.7f + i)) * 4.0f;
+                float rad = 4.0f + Hash2(cz * (0.9f + i), cx * (1.7f + i)) * 6.0f;
                 float gx = cx + MathF.Cos(ang) * rad, gz = cz + MathF.Sin(ang) * rad;
                 if (!Clear(gx, gz)) continue;
-                int proto = Hash2(gx * 2.2f, gz * 1.4f) < 0.5f ? EnsureWildPineProto() : EnsureWildBroadleafProto();
+                int proto = GroveSpecies(gx, gz, streetProto);
                 var p = _protos[proto];
-                float h = 0.60f + Hash2(gx * 0.5f, gz * 0.5f) * 0.85f;  // 0.60x..1.45x
+                float h = 0.65f + Hash2(gx * 0.5f, gz * 0.5f) * 0.90f;  // 0.65x..1.55x
                 float w = 0.75f + Hash2(gx * 0.8f, gz * 0.6f) * 0.55f;
                 if (h * p.BaseH > OpenZoneMaxH) { float k = OpenZoneMaxH / (h * p.BaseH); w *= k; h *= k; }
                 AddProp(proto, gx, _ground.Sample(gx, gz), gz, Hash2(gx, gz) * (2f * MathF.PI), w, h, w);
             }
+        }
+
+        // Pine / broadleaf / GLB street tree (the eucalyptus-type crown) so a grove mixes three silhouettes.
+        private int GroveSpecies(float x, float z, int streetProto)
+        {
+            float s = Hash2(x * 2.2f, z * 1.4f);
+            if (s < 0.40f) return EnsureWildPineProto();
+            if (s < 0.72f) return EnsureWildBroadleafProto();
+            return streetProto;
         }
 
         // ~42% conical dark pine, ~33% rounded broadleaf, ~25% GLB street tree, in coherent ~48 m stands.
