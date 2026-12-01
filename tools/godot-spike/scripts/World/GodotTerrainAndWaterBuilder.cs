@@ -189,7 +189,7 @@ namespace Zombera.GodotSpike
             return MakeMesh(verts, normals, indices);
         }
 
-        // ~ -49..+29 m of relief on high peaks: an asymmetric spur on a 60-degree axis plus downward-cut ridged gullies.
+        // ~ -80..+93 m of relief on high peaks: asymmetric spur + ridged gullies, a bold summit/saddle, and a stepped sunlit buttress.
         private static float ShoulderGully(float x, float z)
         {
             float sa = x * 0.50f - z * 0.866f;
@@ -197,7 +197,15 @@ namespace Zombera.GodotSpike
             float g0 = 1f - MathF.Abs(Noise2(x * (1f / 300f), z * (1f / 300f)) * 2f - 1f);
             float g1 = 1f - MathF.Abs(Noise2(x * (1f / 150f), z * (1f / 150f)) * 2f - 1f);
             float gully = -(g0 * g0 * 0.6f + g1 * g1 * 0.4f) * 28f;
-            return shoulder + gully;
+            // R35-C1 Defect #9: bold secondary summit + deep carved saddle so the far crest
+            // reads as two peaks with a clear notch even through golden-hour haze.
+            float crest = 1f - MathF.Abs(Noise2(sa * (1f / 430f), (x - z) * (1f / 480f)) * 2f - 1f);
+            float summitSaddle = (crest * crest - 0.33f) * 96f;
+            // Stepped sunlit spur jutting camera-left: floor() gives crisp buttress steps, so the
+            // low sun catches a bright ridge above the shaded gully face.
+            float spurAxis = x * 0.866f + z * 0.50f;
+            float spur = MathF.Floor(MathF.Max(0f, Noise2(spurAxis * (1f / 360f), (x + z) * (1f / 900f)) - 0.46f) * 5f) * 15f;
+            return shoulder + gully + summitSaddle + spur;
         }
     }
 }
