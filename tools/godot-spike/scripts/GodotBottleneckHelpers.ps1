@@ -181,6 +181,7 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
     $playtestPath   = Join-Path $ScriptsDir 'Verify-GodotLivePlaytest.ps1'
     $kitCachePath   = Join-Path $ScriptsDir 'WorldCache\GodotKitAssignDiskCache.cs'
     $terrainFastPath = Join-Path $ScriptsDir 'Ensure-Gate3TerrainFast.ps1'
+    $streetCachePath = Join-Path $ScriptsDir 'Ensure-Gate3StreetCache.ps1'
     $cycleHelpersPath = Join-Path $ScriptsDir 'GodotCycleHelpers.ps1'
     $criticHelpersPath = Join-Path $ScriptsDir 'GodotCriticHelpers.ps1'
 
@@ -193,6 +194,7 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
     $playtestTxt    = if (Test-Path -LiteralPath $playtestPath)    { [System.IO.File]::ReadAllText($playtestPath) }    else { '' }
     $kitCacheTxt    = if (Test-Path -LiteralPath $kitCachePath)    { [System.IO.File]::ReadAllText($kitCachePath) }    else { '' }
     $terrainFastTxt = if (Test-Path -LiteralPath $terrainFastPath) { [System.IO.File]::ReadAllText($terrainFastPath) } else { '' }
+    $streetCacheTxt = if (Test-Path -LiteralPath $streetCachePath) { [System.IO.File]::ReadAllText($streetCachePath) } else { '' }
     $cycleHelpersTxt = if (Test-Path -LiteralPath $cycleHelpersPath) { [System.IO.File]::ReadAllText($cycleHelpersPath) } else { '' }
     $criticHelpersTxt = if (Test-Path -LiteralPath $criticHelpersPath) { [System.IO.File]::ReadAllText($criticHelpersPath) } else { '' }
 
@@ -247,6 +249,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         kitCacheContentHashGuard = ($terrainFastTxt -match 'ComputeKitSourceContentHash') -and ($terrainFastTxt -match 'ProjectSettings\.GlobalizePath') -and ($terrainFastTxt -match 'GodotKitBuildingStreamer\.RoofDetails\.cs') -and ($qaTuneTxt -match 'SetBuildingRoofCutaway\(-1,\s*int\.MaxValue\)') -and ($invScriptTxt -match 'cutaway_restore_guard')
         # EXP-061 cold-GPU shot-0 boost warm-up (90f / >=1.8s) + 2-frame lead transition trim
         gpuClockWarmupGuard = ($qaTuneTxt -match 'FirstShotWarmupFrames\s*=\s*90') -and ($qaTuneTxt -match 'FirstShotMinWarmupSec\s*=\s*1\.8') -and ($qaTuneTxt -match 'MeasureTrimLeadFrames\s*=\s*2') -and ($qaTuneTxt -match 'QA_GPU_WARMUP') -and ($invScriptTxt -match 'gpu_clock_warmup_guard')
+        # EXP-062 wildcard SHA256 street-cache hash (all GodotStreetscapeDresser*.cs) + EXP-063 QA auto-cutaway suppression
+        streetCacheWildcardHashGuard = ($streetCacheTxt -match 'GodotStreetscapeDresser\*\.cs') -and ($streetCacheTxt -match 'Directory\.GetFiles') -and ($streetCacheTxt -match 'ProjectSettings\.GlobalizePath') -and ($streetCacheTxt -match 'CombineWildcardStreetFingerprint') -and ($qaTuneTxt -match 'SetCutawaySuppressed') -and ($invScriptTxt -match 'street_cache_wildcard_hash')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }

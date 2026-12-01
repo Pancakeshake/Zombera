@@ -106,6 +106,29 @@ if (Test-Path -LiteralPath $runnerFull) {
     } else {
         $cutawayRestorePatched = $true
     }
+    $cutawaySuppressPatched = $false
+    if ($norm -notmatch 'SetCutawaySuppressed') {
+        $mApplyCut = [regex]::Match($norm, '(?s)(private void ApplyShot\([^\)]*\)\s*\{.*?)([ \t]*if\s*\(shot\.CutawayBuilding\s*>=\s*0\))')
+        if ($mApplyCut.Success -and $norm.Contains('        private void Record(')) {
+            $indent = ([regex]::Match($mApplyCut.Groups[2].Value, '^[ \t]*')).Value
+            $norm = $norm.Substring(0, $mApplyCut.Groups[2].Index) + "${indent}SetInteriorCutawaySuppressed(shot.CutawayBuilding < 0);`n" + $norm.Substring($mApplyCut.Groups[2].Index)
+            $suppressHelper = @'
+        // EXP-063: Suppress GodotInteriorDresser auto-cutaway on non-cutaway QA shots (shot.CutawayBuilding < 0)
+        // so close-range street/combat/dusk shots never get auto-sliced open by camera proximity; re-enable for cutaway shots.
+        private void SetInteriorCutawaySuppressed(bool suppressed)
+        {
+            var inter = _host?.Subsystems?.InteriorSystem;
+            inter?.GetType().GetMethod("SetCutawaySuppressed", new[] { typeof(bool) })?.Invoke(inter, new object[] { suppressed });
+        }
+
+        private void Record(
+'@.Replace("`r`n", "`n").TrimEnd("`n")
+            $norm = $norm.Replace('        private void Record(', $suppressHelper)
+            $cutawaySuppressPatched = $true
+        }
+    } else {
+        $cutawaySuppressPatched = $true
+    }
     $shotTelemetryPatched = $false
     if ($norm -notmatch 'WriteShotTelemetrySidecar') {
         $finishRx = '(?s)(            var shot = _shots\[_shotIndex\];\n            var file = shot\.Name \+ "\.png";\n)(            var captured = _host\.CaptureViewportPng\(Path\.Combine\(_outDir, file\)\);\n)(.*?)(            var start = _sampleCount - _measureFrames;\n            _stats\[_shotIndex\] = Summarize\(shot\.Name, captured \? file : "", start, _measureFrames, snapshot\)\n                with \{ VfxSpikeMs = VfxSpikeMs\(shot, start, _measureFrames\) \};)'
@@ -340,7 +363,7 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         foreach ($rel in $changed) { $null = & git -C $WorktreeDir add -- $rel 2>&1 }
-        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047/056/057/058 DensestCluster, wobble cap, sidecar telemetry, VFX clock-step & bimodal guard' 2>&1
+        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047/056/057/058/061/063 QA tuning, GPU warmup & auto-cutaway suppression' 2>&1
     } finally { $ErrorActionPreference = $prevEap }
 }
 
@@ -349,5 +372,6 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     orderSource = $orderSource; prevCritiquePath = $PrevCritiquePath; shotOrder = @($finalShotOrder.ToArray())
     fastClusterPatched = $fastClusterPatched; vfxClockStepPatched = $vfxClockStepPatched
     vfxBimodalGuardPatched = $vfxBimodalGuardPatched; shotTelemetryPatched = $shotTelemetryPatched
-    cutawayRestorePatched = $cutawayRestorePatched; gpuClockWarmupPatched = $gpuClockWarmupPatched
+    cutawayRestorePatched = $cutawayRestorePatched; cutawaySuppressPatched = $cutawaySuppressPatched
+    gpuClockWarmupPatched = $gpuClockWarmupPatched
 } | ConvertTo-Json -Compress
