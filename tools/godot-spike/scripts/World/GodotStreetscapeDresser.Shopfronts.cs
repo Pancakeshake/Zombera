@@ -37,20 +37,22 @@ namespace Zombera.GodotSpike
         private void RenderShopfronts()
         {
             if (_scene?.Buildings == null) return;
-            RenderUrbanRoadEdgeDetails();
 
             var tex = WordTextures;
             var signQuads = new List<Transform3D>[tex.Length];
             for (var q = 0; q < tex.Length; q++) signQuads[q] = new List<Transform3D>();
 
+            // Compute DensestCluster town anchor FIRST so RenderUrbanRoadEdgeDetails covers the actual town (3.6km from _focus)!
             int cutIdx = GodotQaShotPlan.FindCutaway(_scene.Buildings, _focus);
             float cutX = 0f, cutZ = 0f;
             bool hasCut = cutIdx >= 0;
             if (hasCut) { var cb = _scene.Buildings[cutIdx]; cutX = cb.X; cutZ = cb.Z; }
             float townX = hasCut ? cutX : _focus.X, townZ = hasCut ? cutZ : _focus.Y;
+            RenderUrbanRoadEdgeDetails(new Vector2(townX, townZ));
 
             var buf = new ShopfrontBuffers();
-            var abandonedAnchors = new List<Vector2>(8);
+            var abandonedAnchors = new List<Vector2>(16);
+            var cartAnchors = new List<Vector2>(8);
             // Cutaway building already has its own entrance porch meeting the continuous gray sidewalk (kills 04 #9 detached slab!).
 
             int signSeq = 0;
@@ -107,7 +109,7 @@ namespace Zombera.GodotSpike
                     EmitBusinessDisplayWindows(cx, gy, cz, w.wide, wRight, wOut, word, in arch, buf);
                     float wallToRoadEdge = (rdx * nx + rdz * nz) - road.HalfWidth - w.half;
                     EmitLowSidewalkAndStairs(cx, gy, cz, w.wide, wallToRoadEdge, wRight, wOut, word, in arch, buf);
-                    TryStageAbandonedCurbsideVignette(cx, cz, w.wide, wallToRoadEdge, road.HalfWidth, wRight, wOut, townX, townZ, abandonedAnchors, buf);
+                    TryStageAbandonedCurbsideVignette(cx, cz, w.wide, wallToRoadEdge, road.HalfWidth, wRight, wOut, word, townX, townZ, abandonedAnchors, cartAnchors, buf);
                 }
                 AddRoofDetails(buf.Roof, b);
             }
@@ -164,8 +166,8 @@ namespace Zombera.GodotSpike
             float minG = Mathf.Min(gL, Mathf.Min(gC, gR));
             float maxG = Mathf.Max(gL, Mathf.Max(gC, gR));
             float roadDeckY = SampleNearestRoadDeckY(edgeX, edgeZ);
-            // Clear ZomberaRoads' +0.31m green verge across the full shopfront width while staying <= doorway threshold!
-            float walkTop = Mathf.Min(Mathf.Max(maxG + 0.34f, roadDeckY + 0.16f), gy - 0.02f);
+            // Clear ZomberaRoads' +0.31m green verge across the full shopfront width & align flush with boulevard concrete apron!
+            float walkTop = Mathf.Min(Mathf.Max(maxG + 0.395f, roadDeckY + 0.175f), gy - 0.02f);
             float walkBot = minG - 0.38f;
             float walkW = wide + 3.8f;
 

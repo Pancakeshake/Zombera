@@ -35,7 +35,7 @@ namespace Zombera.GodotSpike
         {
             new(new(0.18f, 0.48f, 0.24f), new(0.16f, 0.46f, 0.24f), new(0.92f, 0.90f, 0.84f),
                 new(0.68f, 0.72f, 0.76f), new(0.76f, 0.79f, 0.82f), new(0.20f, 0.58f, 0.28f),
-                new(0.75f, 0.72f, 0.66f), new(0.09f, 0.11f, 0.10f), new(0.88f, 0.14f, 0.12f), new(0.18f, 0.68f, 0.22f),
+                new(0.75f, 0.72f, 0.66f), new(0.09f, 0.11f, 0.10f), new(0.60f, 0.17f, 0.15f), new(0.24f, 0.44f, 0.21f),
                 2.04f, 0.38f, true),
             new(new(0.72f, 0.19f, 0.14f), new(0.74f, 0.18f, 0.16f), new(0.94f, 0.94f, 0.92f),
                 new(0.88f, 0.90f, 0.91f), new(0.78f, 0.80f, 0.84f), new(0.76f, 0.18f, 0.16f),
@@ -204,20 +204,8 @@ namespace Zombera.GodotSpike
             float q = spanW * 0.32f;
             switch (wordIdx)
             {
-                case 0: // MARKET — stepped diagonal/vertical produce pyramids (ZERO uniform horizontal bars!)
-                    // Left tall red-apple produce stand
-                    AddInterior(buf, WallBox(cx, gy, cz, wRight, wOut, spanW * 0.30f, 0.56f, 0.28f, 0.94f, 0.22f, lat - q), wood);
-                    AddLit(buf, WallBox(cx, gy, cz, wRight, wOut, spanW * 0.28f, 0.40f, 0.26f, 1.38f, 0.24f, lat - q), new Color(0.88f, 0.14f, 0.12f));
-                    AddLit(buf, WallBox(cx, gy, cz, wRight, wOut, spanW * 0.18f, 0.22f, 0.22f, 1.66f, 0.24f, lat - q), new Color(0.94f, 0.24f, 0.16f));
-                    // Center staggered orange citrus pyramid + yellow banana box
-                    AddInterior(buf, WallBox(cx, gy, cz, wRight, wOut, spanW * 0.28f, 0.32f, 0.26f, 0.82f, 0.24f, lat), wood.Darkened(0.10f));
-                    AddLit(buf, WallBox(cx, gy, cz, wRight, wOut, spanW * 0.26f, 0.34f, 0.24f, 1.12f, 0.26f, lat), new Color(0.95f, 0.48f, 0.08f));
-                    AddLit(buf, WallBox(cx, gy, cz, wRight, wOut, spanW * 0.16f, 0.22f, 0.20f, 1.38f, 0.26f, lat + 0.06f), new Color(0.96f, 0.84f, 0.14f));
-                    // Right tall emerald-green veggie bin stack + vertical corner FRESH pennant
-                    AddInterior(buf, WallBox(cx, gy, cz, wRight, wOut, spanW * 0.30f, 0.68f, 0.28f, 1.00f, 0.22f, lat + q), wood);
-                    AddLit(buf, WallBox(cx, gy, cz, wRight, wOut, spanW * 0.28f, 0.44f, 0.26f, 1.52f, 0.24f, lat + q), new Color(0.16f, 0.68f, 0.22f));
-                    if (sideSign < 0)
-                        AddLit(buf, WallBox(cx, gy, cz, wRight, wOut, 0.36f, 0.48f, 0.08f, 1.78f, 0.30f, lat), new Color(0.14f, 0.62f, 0.26f));
+                case 0: // MARKET — authentic dark-oak slatted produce bins with organic small fruit/veg clusters + chalkboard sign
+                    EmitMarketProduceShowcase(cx, gy, cz, wRight, wOut, lat, spanW, sideSign, buf);
                     break;
 
                 case 1: // CLINIC
@@ -302,7 +290,7 @@ namespace Zombera.GodotSpike
                 case 0:
                     EmitProduceCrate(cx, walkTopY, cz, wRight, wOut, propOut - 0.15f, sideLat, wood, arch.MerchA, buf);
                     EmitProduceCrate(cx, walkTopY, cz, wRight, wOut, propOut - 0.15f, sideLat - 0.86f, wood, arch.MerchB, buf);
-                    EmitProduceCrate(cx, walkTopY, cz, wRight, wOut, propOut - 0.15f, -sideLat, wood, new Color(0.94f, 0.56f, 0.10f), buf);
+                    EmitProduceCrate(cx, walkTopY, cz, wRight, wOut, propOut - 0.15f, -sideLat, wood, new Color(0.74f, 0.46f, 0.16f), buf);
                     break;
                 case 2:
                     EmitPlanterBox(cx, walkTopY, cz, wRight, wOut, propOut - 0.18f, sideLat, wood, buf);
@@ -331,10 +319,62 @@ namespace Zombera.GodotSpike
             AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.06f, 0.44f, 0.42f, 0.66f, outM, lat + (lat >= 0f ? 0.18f : -0.18f)), frame);
         }
 
+        private static void EmitMarketProduceShowcase(
+            float cx, float gy, float cz, Vector3 wRight, Vector3 wOut, float lat, float spanW, int sideSign, ShopfrontBuffers buf)
+        {
+            var oakDark = new Color(0.28f, 0.18f, 0.10f);
+            var oakRail = new Color(0.46f, 0.31f, 0.17f);
+            var burlap = new Color(0.64f, 0.56f, 0.40f);
+            float binW = MathF.Min(0.76f, spanW * 0.30f);
+            float q = spanW * 0.32f;
+
+            // 3 distinct framed timber produce stands (left orchard apples, center burlap/citrus, right leafy greens)
+            Color[] toneA = { new(0.56f, 0.14f, 0.13f), new(0.74f, 0.44f, 0.14f), new(0.22f, 0.42f, 0.20f) };
+            Color[] toneB = { new(0.68f, 0.24f, 0.15f), new(0.80f, 0.62f, 0.20f), new(0.32f, 0.50f, 0.24f) };
+            float[] standH = { 0.48f, 0.36f, 0.54f };
+            float[] xOffs = { lat - q, lat, lat + q };
+
+            for (int b = 0; b < 3; b++)
+            {
+                float bx = xOffs[b], h = standH[b], topY = 0.66f + h;
+                // Recessed dark stand core + timber corner legs + slatted front lip rim
+                AddInterior(buf, WallBox(cx, gy, cz, wRight, wOut, binW - 0.06f, h, 0.26f, 0.66f + h * 0.5f, 0.22f, bx), oakDark);
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, binW + 0.02f, 0.065f, 0.30f, topY, 0.24f, bx), oakRail);
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.045f, h + 0.12f, 0.29f, 0.66f + h * 0.5f + 0.04f, 0.23f, bx - binW * 0.48f), oakRail);
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.045f, h + 0.12f, 0.29f, 0.66f + h * 0.5f + 0.04f, 0.23f, bx + binW * 0.48f), oakRail);
+                AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, binW - 0.02f, 0.05f, 0.04f, 0.66f + h * 0.45f, 0.36f, bx), oakRail.Lightened(0.08f));
+
+                // Multi-piece varied-height organic fruit/veg mounds resting inside timber rim (ZERO solid neon blocks!)
+                float subW = MathF.Max(0.12f, binW * 0.28f);
+                AddLit(buf, WallBox(cx, gy, cz, wRight, wOut, subW, 0.15f, 0.16f, topY + 0.08f, 0.24f, bx - subW * 0.95f), toneA[b]);
+                AddLit(buf, WallBox(cx, gy, cz, wRight, wOut, subW * 1.1f, 0.21f, 0.18f, topY + 0.11f, 0.22f, bx - subW * 0.10f), toneB[b]);
+                AddLit(buf, WallBox(cx, gy, cz, wRight, wOut, subW * 0.95f, 0.14f, 0.16f, topY + 0.07f, 0.26f, bx + subW * 0.88f), toneA[b].Darkened(0.08f));
+                AddLit(buf, WallBox(cx, gy, cz, wRight, wOut, subW * 0.78f, 0.13f, 0.14f, topY + 0.23f, 0.21f, bx + subW * 0.22f), b == 1 ? burlap : toneA[b].Lightened(0.06f));
+            }
+
+            // Wooden-framed dark slate chalkboard price sign mounted above the center produce stand
+            float boardY = sideSign < 0 ? 1.66f : 1.58f;
+            AddTrim(buf, WallBox(cx, gy, cz, wRight, wOut, 0.52f, 0.36f, 0.05f, boardY, 0.24f, lat), oakRail);
+            AddInterior(buf, WallBox(cx, gy, cz, wRight, wOut, 0.44f, 0.28f, 0.06f, boardY, 0.25f, lat), new Color(0.12f, 0.14f, 0.13f));
+            AddLit(buf, WallBox(cx, gy, cz, wRight, wOut, 0.30f, 0.035f, 0.065f, boardY + 0.06f, 0.26f, lat), new Color(0.86f, 0.84f, 0.76f));
+            AddLit(buf, WallBox(cx, gy, cz, wRight, wOut, 0.22f, 0.03f, 0.065f, boardY - 0.04f, 0.26f, lat - 0.03f), new Color(0.76f, 0.74f, 0.66f));
+        }
+
         private static void EmitProduceCrate(float cx, float y, float cz, Vector3 r, Vector3 o, float outM, float lat, Color wood, Color produce, ShopfrontBuffers buf)
         {
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.74f, 0.48f, 0.52f, 0.24f, outM, lat), wood);
-            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.64f, 0.22f, 0.42f, 0.54f, outM, lat), produce);
+            var darkWood = wood.Darkened(0.32f);
+            var rimWood = wood.Lightened(0.08f);
+            // Slatted timber box: dark recessed cavity + horizontal side slats + corner posts
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.68f, 0.40f, 0.46f, 0.20f, outM, lat), darkWood);
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.74f, 0.08f, 0.52f, 0.06f, outM, lat), wood);
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.74f, 0.08f, 0.52f, 0.22f, outM, lat), rimWood);
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.74f, 0.08f, 0.52f, 0.38f, outM, lat), wood);
+            for (int sx = -1; sx <= 1; sx += 2)
+                AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.06f, 0.44f, 0.53f, 0.22f, outM, lat + sx * 0.34f), rimWood);
+            // Small multi-piece organic produce mounds (replaces single flat neon cuboid!)
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.20f, 0.14f, 0.18f, 0.46f, outM - 0.05f, lat - 0.16f), produce);
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.22f, 0.18f, 0.20f, 0.48f, outM + 0.04f, lat + 0.02f), produce.Lightened(0.08f));
+            AddPropBox(buf, WallBox(cx, y, cz, r, o, 0.18f, 0.13f, 0.18f, 0.45f, outM - 0.03f, lat + 0.18f), produce.Darkened(0.10f));
         }
 
         private static void EmitPlanterBox(float cx, float y, float cz, Vector3 r, Vector3 o, float outM, float lat, Color boxCol, ShopfrontBuffers buf)
