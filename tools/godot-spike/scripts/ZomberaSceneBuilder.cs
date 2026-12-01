@@ -260,11 +260,11 @@ namespace Zombera.GodotSpike
                 var rot = Basis.FromEuler(new Vector3(0f, -b.YawRad, 0f));
                 var wallBasis = rot * Basis.FromScale(new Vector3(w, h, d));
                 wallMm.SetInstanceTransform(i, new Transform3D(wallBasis, new Vector3(b.X, baseY + h * 0.5f, b.Z)));
-                wallMm.SetInstanceColor(i, PickWallColor(b, i));
+                wallMm.SetInstanceColor(i, PickWallColor(b, i).SrgbToLinear());
 
                 var roofBasis = rot * Basis.FromScale(new Vector3(w + 0.5f, 0.55f, d + 0.5f));
                 roofMm.SetInstanceTransform(i, new Transform3D(roofBasis, new Vector3(b.X, baseY + h + 0.25f, b.Z)));
-                roofMm.SetInstanceColor(i, PickRoofColor(b, i));
+                roofMm.SetInstanceColor(i, PickRoofColor(b, i).SrgbToLinear());
             }
 
             var mat = new StandardMaterial3D { VertexColorUseAsAlbedo = true, Roughness = 0.82f };

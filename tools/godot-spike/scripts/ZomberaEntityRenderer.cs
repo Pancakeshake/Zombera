@@ -144,7 +144,7 @@ namespace Zombera.GodotSpike
                 var y = (terrain != null ? terrain.Sample(c.X, c.Z) : c.Y) + 0.80f;
                 var basis = Basis.FromEuler(new Vector3(0f, -c.Yaw, 0f));
                 _carMesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(c.X, y, c.Z)));
-                _carMesh.SetInstanceColor(i, PickVehicleColor(c.Id, c.Kind));
+                _carMesh.SetInstanceColor(i, PickVehicleColor(c.Id, c.Kind).SrgbToLinear());
             }
         }
 
@@ -158,7 +158,7 @@ namespace Zombera.GodotSpike
                 var y = (terrain != null ? terrain.Sample(p.X, p.Z) : p.Y) + 0.86f;
                 var basis = Basis.FromEuler(new Vector3(0f, -p.Yaw, 0f));
                 _pedMesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(p.X, y, p.Z)));
-                _pedMesh.SetInstanceColor(i, p.Fleeing ? new Color(0.95f, 0.72f, 0.25f) : new Color(0.74f, 0.78f, 0.84f));
+                _pedMesh.SetInstanceColor(i, (p.Fleeing ? new Color(0.95f, 0.72f, 0.25f) : new Color(0.74f, 0.78f, 0.84f)).SrgbToLinear());
             }
         }
 
@@ -172,7 +172,7 @@ namespace Zombera.GodotSpike
                 var y = (terrain != null ? terrain.Sample(s.X, s.Z) : s.Y) + 0.90f;
                 var basis = Basis.FromEuler(new Vector3(0f, -s.Yaw, 0f));
                 _squadMesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(s.X, y, s.Z)));
-                _squadMesh.SetInstanceColor(i, new Color(0.18f, 0.68f, 0.95f));
+                _squadMesh.SetInstanceColor(i, new Color(0.18f, 0.68f, 0.95f).SrgbToLinear());
             }
         }
 
@@ -189,7 +189,7 @@ namespace Zombera.GodotSpike
                 var basis = Basis.FromEuler(new Vector3(0f, -z.Yaw, 0f));
                 _zombieMesh.SetInstanceTransform(i, new Transform3D(basis, new Vector3(z.X, y, z.Z)));
                 var chasing = string.Equals(z.State, "chasing", StringComparison.OrdinalIgnoreCase);
-                _zombieMesh.SetInstanceColor(i, chasing ? new Color(0.88f, 0.16f, 0.16f) : new Color(0.42f, 0.56f, 0.26f));
+                _zombieMesh.SetInstanceColor(i, (chasing ? new Color(0.88f, 0.16f, 0.16f) : new Color(0.42f, 0.56f, 0.26f)).SrgbToLinear());
             }
 
             // Optional 260-cap horde benchmark ring around the active camera focus
@@ -202,7 +202,7 @@ namespace Zombera.GodotSpike
                 var wy = (terrain != null ? terrain.Sample(wx, wz) : 0f) + 0.87f;
                 var basis = Basis.FromEuler(new Vector3(0f, -angle, 0f));
                 _zombieMesh.SetInstanceTransform(simCount + k, new Transform3D(basis, new Vector3(wx, wy, wz)));
-                _zombieMesh.SetInstanceColor(simCount + k, new Color(0.78f, 0.18f, 0.20f));
+                _zombieMesh.SetInstanceColor(simCount + k, new Color(0.78f, 0.18f, 0.20f).SrgbToLinear());
             }
         }
 

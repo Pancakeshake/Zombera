@@ -31,11 +31,11 @@ namespace Zombera.GodotSpike
             var glass = new List<Transform3D>();
             var step = new List<Transform3D>();
             var roof = new List<Transform3D>();
+            var sidewalk = new List<Transform3D>();
+            var glow = new List<Transform3D>();
             foreach (var b in _scene.Buildings)
             {
                 if (!IsShopfront(b.Use)) continue;
-                float df = (b.X - _focus.X) * (b.X - _focus.X) + (b.Z - _focus.Y) * (b.Z - _focus.Y);
-                if (df > 2600f * 2600f) continue;
                 var near = ResidentialPodiumGrader.FindNearestRoad(_scene, b.X, b.Z);
                 if (near == null) continue;
                 var road = near.Value;
@@ -89,6 +89,8 @@ namespace Zombera.GodotSpike
                     frame.Add(Box(1.45f, 2.35f, 0.12f, 1.18f, 0.04f));
                     glass.Add(Box(1.15f, 2.05f, 0.10f, 1.08f, 0.10f));
                     step.Add(Box(1.90f, 0.22f, 1.20f, 0.11f, 0.60f));
+                    sidewalk.Add(Box(w.wide + 2.0f, 0.12f, 2.6f, 0.06f, 1.3f));
+                    glow.Add(Box(w.wide * 0.8f, 1.45f, 0.06f, 1.35f, 0.06f));
                 }
                 AddRoofDetails(roof, b);
             }
@@ -101,6 +103,8 @@ namespace Zombera.GodotSpike
             AddBoxPool("ShopDoorFrame", frame, new Color(0.72f, 0.74f, 0.78f), 0.4f, 0.4f, null, 0f);
             AddBoxPool("ShopDoorGlass", glass, new Color(0.95f, 0.78f, 0.45f), 0.3f, 0f, new Color(0.9f, 0.62f, 0.26f), 0.55f);
             AddBoxPool("ShopStep", step, new Color(0.62f, 0.61f, 0.58f), 0.9f, 0f, null, 0f);
+            if (sidewalk.Count > 0) AddBoxPool("ShopSidewalk", sidewalk, new Color(0.68f, 0.67f, 0.66f), 0.9f, 0f, null, 0f);
+            if (glow.Count > 0) AddBoxPool("ShopWindowGlow", glow, new Color(1f, 0.93f, 0.78f), 0.5f, 0f, new Color(1f, 0.82f, 0.55f), 0.45f);
             if (roof.Count > 0) AddBoxPool("ShopRoofKit", roof, new Color(0.34f, 0.35f, 0.37f), 0.7f, 0.2f, null, 0f);
         }
 
