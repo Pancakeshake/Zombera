@@ -27,8 +27,8 @@ namespace Zombera.GodotSpike
     {
         private const float RoadCorridorOutsideAsphaltM = 2.61f;
         private const float ForecourtPullbackM = 3.80f;
-        // Bold 1-storey infill, 2-storey retail, and 3-storey anchor skyline stepping along commercial avenues.
-        private static readonly float[] CommercialTierScales = { 0.68f, 1.15f, 1.72f };
+        // High-contrast 1-storey infill (0.62x), 2-storey retail (1.15x), and 3-storey anchor (1.80x) skyline stepping.
+        private static readonly float[] CommercialTierScales = { 0.62f, 1.15f, 1.80f };
 
         public static KitAssignment[] Assign(SceneBuildingRec[] buildings, IReadOnlyList<KitEntry> kits,
             LoadedWorldSimScene scene)
@@ -145,9 +145,9 @@ namespace Zombera.GodotSpike
                 offX -= foreAxisV.X * (pullbackM * 0.5f);
                 offZ -= foreAxisV.Y * (pullbackM * 0.5f);
             }
-            else if (!isDetachedRes && b.District != 0 && b.UseId == 0 && b.H < BuildingKitMatcher.TowerMinH)
+            else if (!isDetachedRes && b.District != 0 && b.UseId == 0 && b.H < BuildingKitMatcher.TowerMinH && heightTier != 2)
             {
-                // Organic inward setback on ~35% of non-storefront commercial blocks breaks up ruler-straight frontages.
+                // Distinct 2.0..2.75 m inward setback on every 3rd non-anchor commercial block breaks up ruler-straight frontages.
                 ComputeCommercialInwardSetback(in b, scene, out offX, out offZ);
             }
 
@@ -197,7 +197,7 @@ namespace Zombera.GodotSpike
             return bestTier;
         }
 
-        // Pull ~35% of non-sign commercial blocks 0.95..1.35 m inward away from the road so adjacent facades stagger naturally.
+        // Pull every 3rd non-anchor non-sign commercial block 2.00..2.75 m inward away from the road for visible block rhythm.
         private static void ComputeCommercialInwardSetback(
             in SceneBuildingRec b, LoadedWorldSimScene scene, out float offX, out float offZ)
         {
@@ -212,7 +212,7 @@ namespace Zombera.GodotSpike
             var dz = road.Z - b.Cz;
             var len = MathF.Sqrt(dx * dx + dz * dz);
             if (len < 1f) return;
-            var pullback = 0.95f + (((h >> 8) & 0xFFu) / 255f) * 0.40f;
+            var pullback = 2.00f + (((h >> 8) & 0xFFu) / 255f) * 0.75f;
             offX = -(dx / len) * pullback;
             offZ = -(dz / len) * pullback;
         }
@@ -251,24 +251,24 @@ namespace Zombera.GodotSpike
             else if (sz > sx * maxRatio) dMod = MathF.Max(0.72f, dMod * (sx * maxRatio / sz));
         }
 
-        // Break up uniform commercial avenue envelopes: narrow infill (0.82x) vs wide anchor (1.22x) + recessed non-sign depths.
+        // Break up uniform commercial avenue envelopes: narrow infill (0.78..0.82x) vs wide anchor (1.26x) + recessed depths.
         private static void ApplyCommercialMassingRhythm(
             in SceneBuildingRec b, int heightTier, float yawOff, ref float wMod, ref float dMod)
         {
             var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
             var h = BuildingKitMatcher.SpatialHash(b.Cx * 2.13 + 7.3, b.Cz * 1.77 - 15.1);
-            var tierWidthBias = heightTier == 2 ? 1.18f : heightTier == 0 ? 0.83f : 1.00f;
-            var wJitter = tierWidthBias * (0.95f + ((h & 0xFFu) / 255f) * 0.10f);
-            var minW = b.UseId == 0 ? 0.78f : 0.82f; // >= 0.82 keeps Shopfronts.cs signs (<= 0.82*wide) cleanly on wall
+            var tierWidthBias = heightTier == 2 ? 1.24f : heightTier == 0 ? 0.78f : 1.02f;
+            var wJitter = tierWidthBias * (0.96f + ((h & 0xFFu) / 255f) * 0.08f);
+            var minW = b.UseId == 0 ? 0.74f : 0.82f; // >= 0.82 keeps Shopfronts.cs signs (<= 0.82*wide) cleanly on wall
             if (b.W < 24f && b.D < 24f)
             {
-                if (qt) dMod = Math.Clamp(dMod * wJitter, minW, 1.22f);
-                else wMod = Math.Clamp(wMod * wJitter, minW, 1.22f);
+                if (qt) dMod = Math.Clamp(dMod * wJitter, minW, 1.26f);
+                else wMod = Math.Clamp(wMod * wJitter, minW, 1.26f);
             }
             if (heightTier == 0 && b.UseId == 0)
             {
-                if (qt) wMod = MathF.Max(0.76f, wMod * 0.80f);
-                else dMod = MathF.Max(0.76f, dMod * 0.80f);
+                if (qt) wMod = MathF.Max(0.72f, wMod * 0.78f);
+                else dMod = MathF.Max(0.72f, dMod * 0.78f);
             }
         }
 
@@ -281,10 +281,10 @@ namespace Zombera.GodotSpike
             var sx = ((qt ? b.D : b.W) * wMod) / MathF.Max(0.5f, kit.Width);
             var sz = ((qt ? b.W : b.D) * dMod) / MathF.Max(0.5f, kit.Depth);
             var naturalH = kit.Height * (sx + sz) * 0.5f;
-            var tierMinH = heightTier == 2 ? 11.4f : heightTier == 1 ? 7.4f : 4.0f;
-            var tierMaxH = heightTier == 2 ? 17.5f : heightTier == 1 ? 10.8f : 5.4f;
+            var tierMinH = heightTier == 2 ? 12.0f : heightTier == 1 ? 7.5f : 3.8f;
+            var tierMaxH = heightTier == 2 ? 18.2f : heightTier == 1 ? 10.8f : 5.1f;
             var targetH = Math.Clamp(b.H * baseMod, tierMinH, tierMaxH);
-            return Math.Clamp(targetH / MathF.Max(2.5f, naturalH), 0.50f, 2.25f);
+            return Math.Clamp(targetH / MathF.Max(2.5f, naturalH), 0.48f, 2.35f);
         }
 
         private static float StretchRatio(float a, float b)
