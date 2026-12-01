@@ -269,6 +269,9 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     } else {
         [void]$checks.Add([ordered]@{ name = 'street_cache_wildcard_hash'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
     }
+    $rwOk = ($qtT -match 'TryStartThrottleRewarmup') -and ($qtT -match 'QA_GPU_REWARMUP') -and ($qtT -match 'ThrottleRewarmupFrames\s*=\s*45') -and ($qtT -match '_throttleRetryUsedForShot') -and ($qtT -match 'perShotThrottleRewarmupPatched')
+    if (-not $rwOk) { [void]$failures.Add('[PER_SHOT_THROTTLE_REWARMUP] Missing EXP-064 per-shot transient GPU throttle re-warmup guard in Ensure-Gate3QaTuning.ps1') }
+    [void]$checks.Add([ordered]@{ name = 'per_shot_throttle_rewarmup_guard'; ok = $rwOk; present = $true })
 } else {
     [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
@@ -276,6 +279,7 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     [void]$checks.Add([ordered]@{ name = 'kit_cache_content_hash'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'gpu_clock_warmup_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'street_cache_wildcard_hash'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'per_shot_throttle_rewarmup_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
 
 # 4. Optional Runtime Log Check (-LogPath)

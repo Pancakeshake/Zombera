@@ -50,16 +50,17 @@ if (Test-Path -LiteralPath $runnerFull) {
     if ($norm -notmatch 'MaxGpuWobbleSettleFrames') {
         $norm = $norm.Replace(
             'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot',
-            'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot' + "`n        " + 'private const int MaxGpuWobbleSettleFrames = 240; // cap non-streaming GPU wobble wait (EXP-047)' + "`n        " + 'private int _lastSettleFrames; private bool _lastSettleStable; private double _lastSettleMinGpu, _lastSettleMaxGpu;' + "`n        " + 'private double _settleElapsedSec; private int _measureLeadSkipped;'
+            'private const int MaxSettleFrames = 900; // streaming after a camera jump must not hang a shot' + "`n        " + 'private const int MaxGpuWobbleSettleFrames = 240; // cap non-streaming GPU wobble wait (EXP-047)' + "`n        " + 'private const int ThrottleRewarmupFrames = 45; // EXP-064: continuous GPU frames to nudge AMD out of 500 MHz' + "`n        " + 'private const int ThrottleRewarmupMaxSettleFrames = 75; // EXP-064: bound retry settle strictly <= ~2s' + "`n        " + 'private int _lastSettleFrames; private bool _lastSettleStable; private double _lastSettleMinGpu, _lastSettleMaxGpu;' + "`n        " + 'private double _settleElapsedSec; private int _measureLeadSkipped;' + "`n        " + 'private bool _throttleRetryUsedForShot; private bool _inThrottleRewarmup;'
         )
         $settleReplacement = @'
                     _settleElapsedSec += delta;
-                    var isFirstShot = (_shotIndex == 0);
-                    var minSettle = isFirstShot ? FirstShotWarmupFrames : ((_shotIndex < 2 || _shots[_shotIndex].Horde >= 100) ? TeleportSettleFrames : NonTeleportSettleFrames);
+                    var isFirstShot = (_shotIndex == 0 && !_inThrottleRewarmup);
+                    var minSettle = _inThrottleRewarmup ? ThrottleRewarmupFrames : (isFirstShot ? FirstShotWarmupFrames : ((_shotIndex < 2 || _shots[_shotIndex].Horde >= 100) ? TeleportSettleFrames : NonTeleportSettleFrames));
+                    var maxWobble = _inThrottleRewarmup ? ThrottleRewarmupMaxSettleFrames : MaxGpuWobbleSettleFrames;
                     var warmupReady = !isFirstShot || (_phaseFrame >= FirstShotWarmupFrames && _settleElapsedSec >= FirstShotMinWarmupSec);
                     var streaming = StreamingBusy();
                     var stable = !streaming && GpuStable();
-                    if (_phaseFrame >= MaxSettleFrames || (!streaming && warmupReady && _phaseFrame >= MaxGpuWobbleSettleFrames) || (_phaseFrame >= minSettle && warmupReady && stable))
+                    if (_phaseFrame >= MaxSettleFrames || (!streaming && warmupReady && _phaseFrame >= maxWobble) || (_phaseFrame >= minSettle && warmupReady && stable))
                     {
                         _lastSettleFrames = _phaseFrame; _lastSettleStable = stable;
                         double gMin = double.MaxValue, gMax = 0.0;
@@ -75,7 +76,7 @@ if (Test-Path -LiteralPath $runnerFull) {
         )
         $norm = $norm.Replace(
             "            _phase = phase;`n            _phaseFrame = 0;",
-            "            _phase = phase;`n            _phaseFrame = 0;`n            _settleElapsedSec = 0.0;`n            _measureLeadSkipped = 0;"
+            "            _phase = phase;`n            _phaseFrame = 0;`n            _settleElapsedSec = 0.0;`n            _measureLeadSkipped = 0;`n            if (phase == Phase.Measure) _inThrottleRewarmup = false;"
         )
         $norm = $norm.Replace(
             "        private void Record(double delta, in GodotPerfSnapshot snapshot)`n        {`n            _frameMs[_sampleCount] = delta * 1000.0;",
@@ -129,11 +130,38 @@ if (Test-Path -LiteralPath $runnerFull) {
     } else {
         $cutawaySuppressPatched = $true
     }
+    if ($norm -notmatch '_throttleRetryUsedForShot\s*=\s*false;') {
+        $mApplyStart = [regex]::Match($norm, '(?m)(private void ApplyShot\([^\)]*\)\s*\n[ \t]*\{\n)')
+        if ($mApplyStart.Success) {
+            $norm = $norm.Substring(0, $mApplyStart.Index + $mApplyStart.Length) + "            _throttleRetryUsedForShot = false; _inThrottleRewarmup = false;`n" + $norm.Substring($mApplyStart.Index + $mApplyStart.Length)
+        }
+    }
     $shotTelemetryPatched = $false
     if ($norm -notmatch 'WriteShotTelemetrySidecar') {
         $finishRx = '(?s)(            var shot = _shots\[_shotIndex\];\n            var file = shot\.Name \+ "\.png";\n)(            var captured = _host\.CaptureViewportPng\(Path\.Combine\(_outDir, file\)\);\n)(.*?)(            var start = _sampleCount - _measureFrames;\n            _stats\[_shotIndex\] = Summarize\(shot\.Name, captured \? file : "", start, _measureFrames, snapshot\)\n                with \{ VfxSpikeMs = VfxSpikeMs\(shot, start, _measureFrames\) \};)'
         $mFin = [regex]::Match($norm, $finishRx)
         $sidecarMethod = @'
+        // EXP-064: Per-shot 1-time transient AMD 500 MHz throttle re-warmup guard (bounded <= ~2s overhead).
+        private bool TryStartThrottleRewarmup(in GodotQaShot shot, int start, in ShotStats st, in GodotPerfSnapshot snapshot)
+        {
+            if (_throttleRetryUsedForShot || snapshot.DrawCalls >= 2000) return false;
+            var gpuSum = 0.0; var gpuCount = 0;
+            for (var gi = start; gi < start + _measureFrames && gi < _gpuMs.Length; gi++)
+                if (_gpuMs[gi] > 0.0) { gpuSum += _gpuMs[gi]; gpuCount++; }
+            var avgGpuMs = gpuCount > 0 ? gpuSum / gpuCount : 0.0;
+            if (st.OnePctLowFps >= 48.0 && avgGpuMs <= 18.0) return false;
+            GD.Print($"[QA_GPU_REWARMUP] shot={shot.Name} prevAvgFps={st.AvgFps:F1} prevOnePctLow={st.OnePctLowFps:F1} avgGpuMs={avgGpuMs:F2} gpuP99={st.GpuP99Ms:F2} -> retrying after {ThrottleRewarmupFrames}f boost warmup");
+            _throttleRetryUsedForShot = true;
+            _inThrottleRewarmup = true;
+            _sampleCount = start;
+            Array.Clear(_frameMs, start, _measureFrames);
+            Array.Clear(_gpuMs, start, _measureFrames);
+            Array.Clear(_simMs, start, _measureFrames);
+            Array.Clear(_settleGpu, 0, _settleGpu.Length);
+            BeginPhase(Phase.Settle);
+            return true;
+        }
+
         // EXP-057/059b: Atomic per-shot telemetry sidecar written BEFORE CaptureViewportPng so streamed Codex
         // workers receive live avgFps, onePctLowFps, gpuP99Ms, vfxSpikeMs, drawCalls, zombies & host GPU throttle context.
         private void WriteShotTelemetrySidecar(in ShotStats st)
@@ -159,6 +187,7 @@ if (Test-Path -LiteralPath $runnerFull) {
                     settleOk = _lastSettleStable,
                     gpuBoostMinMs = Math.Round(gpuBoostMin, 2),
                     gpuOscillationDetected = gpuOsc,
+                    throttleRewarmupRetried = _throttleRetryUsedForShot,
                     avgFps = st.AvgFps, avgFrameMs = st.AvgFrameMs, p99FrameMs = st.P99FrameMs,
                     onePctLowFps = st.OnePctLowFps, maxFrameMs = st.MaxFrameMs, p95SimStepMs = st.P95SimStepMs,
                     gpuP99Ms = st.GpuP99Ms, vfxSpikeMs = st.VfxSpikeMs,
@@ -180,6 +209,7 @@ if (Test-Path -LiteralPath $runnerFull) {
                 "            var start = _sampleCount - _measureFrames;`n" +
                 "            _stats[_shotIndex] = Summarize(shot.Name, file, start, _measureFrames, snapshot)`n" +
                 "                with { VfxSpikeMs = VfxSpikeMs(shot, start, _measureFrames) };`n" +
+                "            if (TryStartThrottleRewarmup(in shot, start, in _stats[_shotIndex], in snapshot)) return;`n" +
                 "            WriteShotTelemetrySidecar(in _stats[_shotIndex]);`n" +
                 $mFin.Groups[2].Value +
                 "            if (!captured) _stats[_shotIndex] = _stats[_shotIndex] with { File = `"`" };`n" +
@@ -190,6 +220,7 @@ if (Test-Path -LiteralPath $runnerFull) {
     } else {
         $shotTelemetryPatched = $true
     }
+    $perShotThrottleRewarmupPatched = ($norm -match 'TryStartThrottleRewarmup') -and ($norm -match 'QA_GPU_REWARMUP') -and ($norm -match 'ThrottleRewarmupFrames') -and ($norm -match '_throttleRetryUsedForShot\s*=\s*false;')
 
     if ($norm -ne $orig) {
         [System.IO.File]::WriteAllText($runnerFull, $norm.Replace("`n", "`r`n"), $utf8NoBom)
@@ -363,7 +394,7 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
         foreach ($rel in $changed) { $null = & git -C $WorktreeDir add -- $rel 2>&1 }
-        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047/056/057/058/061/063 QA tuning, GPU warmup & auto-cutaway suppression' 2>&1
+        $null = & git -C $WorktreeDir commit -m 'chore(godot-qa): EXP-047/056/057/058/061/063/064 QA tuning, GPU warmup, cutaway suppress & throttle re-warmup' 2>&1
     } finally { $ErrorActionPreference = $prevEap }
 }
 
@@ -373,5 +404,5 @@ if ($changed.Count -gt 0 -and -not $NoCommit) {
     fastClusterPatched = $fastClusterPatched; vfxClockStepPatched = $vfxClockStepPatched
     vfxBimodalGuardPatched = $vfxBimodalGuardPatched; shotTelemetryPatched = $shotTelemetryPatched
     cutawayRestorePatched = $cutawayRestorePatched; cutawaySuppressPatched = $cutawaySuppressPatched
-    gpuClockWarmupPatched = $gpuClockWarmupPatched
+    gpuClockWarmupPatched = $gpuClockWarmupPatched; perShotThrottleRewarmupPatched = $perShotThrottleRewarmupPatched
 } | ConvertTo-Json -Compress
