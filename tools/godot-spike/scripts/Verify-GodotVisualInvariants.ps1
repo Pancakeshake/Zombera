@@ -285,8 +285,8 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     } else {
         [void]$checks.Add([ordered]@{ name = 'unthrottled_perf_audit_guard'; ok = $true; present = $false; note = 'Gate 3 merge/helper scripts not on this branch' })
     }
-    $bsOk = ($qtT -match 'BimodalFastSettleFrames\s*=\s*22') -and ($qtT -match '_hostBimodalContentionDetected\s*&&\s*_shotIndex\s*>\s*0') -and ($qtT -match 'bimodalSettleFastCapPatched')
-    if (-not $bsOk) { [void]$failures.Add('[BIMODAL_SETTLE_FAST_CAP] Missing EXP-067 BimodalFastSettleFrames=22 fast settle cap in Ensure-Gate3QaTuning.ps1') }
+    $bsOk = ($qtT -match 'BimodalFastSettleFrames\s*=\s*(14|22)') -and ($qtT -match '_hostBimodalContentionDetected\s*&&\s*_shotIndex\s*>\s*0') -and ($qtT -match 'bimodalSettleFastCapPatched')
+    if (-not $bsOk) { [void]$failures.Add('[BIMODAL_SETTLE_FAST_CAP] Missing EXP-067/069 BimodalFastSettleFrames fast settle cap in Ensure-Gate3QaTuning.ps1') }
     [void]$checks.Add([ordered]@{ name = 'bimodal_settle_fast_cap_guard'; ok = $bsOk; present = $true })
     $stOk = ($cpT -match 'StreamLaunchStaggerMs\s*=\s*400') -and ($cpT -match 'MinStreamingWorkers\s*=\s*6') -and ($cpT -match '\$effectiveLaunchStaggerMs') -and ($qtT -match 'streamTimingsWeighted') -and ($qtT -match 'defectWeightByShot')
     if (-not $stOk) { [void]$failures.Add('[STREAM_CRITIC_TAIL_OPT] Missing EXP-068 6w/400ms streaming critic tail optimization or weighted shot ordering') }
@@ -303,6 +303,20 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     [void]$checks.Add([ordered]@{ name = 'unthrottled_perf_audit_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'bimodal_settle_fast_cap_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'stream_critic_tail_opt_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+}
+
+# 3d. Guard #43: BuildingKitAssigner.cs zkit1 cache injection line headroom (<=455L unpatched, <=500L patched)
+$bkaInv = Join-Path $scriptsDir 'World\BuildingKitAssigner.cs'
+if (Test-Path -LiteralPath $bkaInv -PathType Leaf) {
+    $bkaTxt = [System.IO.File]::ReadAllText($bkaInv)
+    $bkaLines = ([System.IO.File]::ReadAllLines($bkaInv)).Length
+    $bkaPatched = ($bkaTxt -match 'GodotKitAssignDiskCache')
+    $bkaLimit = if ($bkaPatched) { 500 } else { 455 }
+    $bkaOk = ($bkaLines -le $bkaLimit)
+    if (-not $bkaOk) { [void]$failures.Add("[KIT_ASSIGNER_HEADROOM] BuildingKitAssigner.cs is ${bkaLines}L (> ${bkaLimit}L limit; patched=$bkaPatched) - zkit1 cache injection would exceed 500L guardrail") }
+    [void]$checks.Add([ordered]@{ name = 'kit_assigner_cache_headroom_guard'; ok = $bkaOk; present = $true; lines = $bkaLines; limit = $bkaLimit; patched = $bkaPatched })
+} else {
+    [void]$checks.Add([ordered]@{ name = 'kit_assigner_cache_headroom_guard'; ok = $true; present = $false; limitUnpatched = 455; limitPatched = 500; note = 'BuildingKitAssigner.cs not on this branch' })
 }
 
 # 4. Optional Runtime Log Check (-LogPath)

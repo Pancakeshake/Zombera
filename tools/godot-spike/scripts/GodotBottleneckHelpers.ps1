@@ -374,10 +374,12 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         hostBimodalFastPathGuard = ($qaTuneTxt -match '_hostBimodalContentionDetected') -and ($qaTuneTxt -match 'QA_HOST_BIMODAL_FASTPATH') -and ($qaTuneTxt -match 'unthrottledGpuP50Ms') -and ($qaTuneTxt -match 'unthrottledAvgFps') -and ($qaTuneTxt -match 'hostBimodalFastPathPatched') -and ($invScriptTxt -match 'host_bimodal_fastpath_guard')
         # EXP-066 unthrottled perf audit gate (stremio-runtime bimodal P-state aware, strict raw gate preserved on clean hosts)
         unthrottledPerfAuditGuard = ($mergeScriptTxt -match 'Resolve-Gate3EffectivePerfAudit') -and ($mergeScriptTxt -match 'gate3-status\.json') -and ($invScriptTxt -match 'unthrottled_perf_audit_guard') -and ((Get-Command Resolve-Gate3EffectivePerfAudit -ErrorAction SilentlyContinue) -ne $null)
-        # EXP-067 bimodal settle fast-cap (22f on shots 1-7 once host bimodal contention is proven -> saves ~24s/round)
-        bimodalSettleFastCapGuard = ($qaTuneTxt -match 'BimodalFastSettleFrames\s*=\s*22') -and ($qaTuneTxt -match '_hostBimodalContentionDetected\s*&&\s*_shotIndex\s*>\s*0') -and ($qaTuneTxt -match 'bimodalSettleFastCapPatched') -and ($invScriptTxt -match 'bimodal_settle_fast_cap_guard')
+        # EXP-067/069 bimodal settle fast-cap (14f on shots 1-7 once host bimodal contention is proven -> saves ~24-35s/round)
+        bimodalSettleFastCapGuard = ($qaTuneTxt -match 'BimodalFastSettleFrames\s*=\s*(14|22)') -and ($qaTuneTxt -match '_hostBimodalContentionDetected\s*&&\s*_shotIndex\s*>\s*0') -and ($qaTuneTxt -match 'bimodalSettleFastCapPatched') -and ($invScriptTxt -match 'bimodal_settle_fast_cap_guard')
         # EXP-068 streaming critic tail optimization (6w min streaming concurrency + 400ms stream stagger + multi-round/defect-weighted heavy-first shot ordering)
         streamCriticTailOptGuard = ($criticParTxt -match 'StreamLaunchStaggerMs\s*=\s*400') -and ($criticParTxt -match 'MinStreamingWorkers\s*=\s*6') -and ($criticParTxt -match '\$effectiveLaunchStaggerMs') -and ($qaTuneTxt -match 'streamTimingsWeighted') -and ($qaTuneTxt -match 'defectWeightByShot') -and ($invScriptTxt -match 'stream_critic_tail_opt_guard')
+        # Guard #43 + EXP-069: BuildingKitAssigner <=455L unpatched cache headroom + 14f bimodal settle / 26f teleport / early shot-0 stremio bimodal fast-exit
+        kitAssignerCacheHeadroomGuard = ($invScriptTxt -match 'kit_assigner_cache_headroom_guard') -and ($invScriptTxt -match 'KIT_ASSIGNER_HEADROOM') -and ($invScriptTxt -match '\b455\b') -and ($qaTuneTxt -match 'BimodalFastSettleFrames\s*=\s*14') -and ($qaTuneTxt -match 'TeleportSettleFrames\s*=\s*26') -and ($qaTuneTxt -match 'earlyBimodalWarmup')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }
