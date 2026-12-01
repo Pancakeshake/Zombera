@@ -9,8 +9,12 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotCharacterRigPool
     {
+        private static readonly Color[] HairTints =
+            { new(0.12f, 0.10f, 0.09f), new(0.32f, 0.20f, 0.12f), new(0.68f, 0.56f, 0.34f), new(0.52f, 0.22f, 0.14f), new(0.56f, 0.58f, 0.62f) };
+
         private CharacterAppearanceProfile _activeProfile = new();
         private AnimationLibrary _femaleCombatLibrary;
+        private StandardMaterial3D _playerHairMat;
 
         public CharacterAppearanceProfile ActiveAppearanceProfile => _activeProfile;
         public bool PlayerIsFemale => _playerIsFemale;
@@ -75,6 +79,16 @@ namespace Zombera.GodotSpike
             ApplyExplicitProfileTints(_activeProfile);
         }
 
+        private void ApplyPlayerOutfitPolish(GodotSurvivorDraft draft)
+        {
+            if (_playerSkeleton == null) return;
+            var isFemale = draft?.IsFemale ?? _playerIsFemale;
+            GodotCharacterHairBuilder.EnsureUndershirtAttached(_playerSkeleton, _garments, isFemale, _playerGarments);
+            var hairIdx = draft != null ? Math.Abs(draft.HairTintIdx) % HairTints.Length : 0;
+            var hairTint = HairTints[hairIdx];
+            GodotCharacterHairBuilder.AttachHairToSkeleton(_playerSkeleton, isFemale, hairTint, out _playerHairMat);
+        }
+
         private void ApplyExplicitProfileTints(CharacterAppearanceProfile profile)
         {
             if (_playerRoot == null || profile == null) return;
@@ -84,6 +98,7 @@ namespace Zombera.GodotSpike
             var hairTint = GodotCharacterCreatorBridge.ParseHexOrDefault(profile.HairTintHex, new Color(0.12f, 0.10f, 0.09f));
 
             TintChestGarments(_playerGarments, clothTint);
+            if (_playerHairMat != null) _playerHairMat.AlbedoColor = hairTint;
             TintNamedGarments(_playerGarments, "G_Hair", hairTint, 0.65f);
             TintBodySkinMeshes(_playerRoot, skinTint);
         }

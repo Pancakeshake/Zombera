@@ -31,6 +31,7 @@ namespace Zombera.GodotSpike
         private readonly GodotMountedDrivingController _driveCtrl = new();
         private readonly GodotCoopLobbyOverlay _coopLobby = new();
 
+        private ZomberaMain _main;
         private LoadedWorldSimScene _scene;
         private GameSimWorldHost _simHost;
         private ZomberaCameraController _camera;
@@ -82,9 +83,9 @@ namespace Zombera.GodotSpike
             _rtsOverlay.Initialize(parent);
             _crimsonUi.Initialize(parent);
             _bootFlow.Initialize(parent, _crimsonUi, _audio);
-            var main = parent as ZomberaMain;
-            _crimsonUi.BindOutbreakHeatmap(main?.OutbreakHeatmap);
-            _coopLobby.Initialize(parent, main?.CoopSession, () => main?.LastFrame);
+            _main = parent as ZomberaMain;
+            _crimsonUi.BindOutbreakHeatmap(_main?.OutbreakHeatmap);
+            _coopLobby.Initialize(parent, _main?.CoopSession, () => _main?.LastFrame);
             _bootFlow.CoopLobbyRequested += () => _coopLobby.Open();
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
@@ -183,7 +184,11 @@ namespace Zombera.GodotSpike
         {
             _bootFlow.Update(dt);
             _coopLobby.Tick(dt);
-            if (_bootFlow.IsMenuActive) return;
+            if (_bootFlow.IsMenuActive)
+            {
+                _audio.Spatial3D?.UpdateEngine(false, false, Vector3.Zero, 0f, dt);
+                return;
+            }
 
             if (_camera != null)
             {
@@ -201,6 +206,8 @@ namespace Zombera.GodotSpike
             _worldRenderer.ApplyDrivenPose(_driveCtrl);
             _worldRenderer.Update(dt);
             _rtsOverlay.Update(dt);
+            var soundPos = new Vector3(anchorXZ.X, SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y) + 1.2f, anchorXZ.Y);
+            _audio.Spatial3D?.UpdateWorldSoundscape(frame, soundPos, _main != null ? _main.CurrentWeather : WeatherPreset.Clear, _driveCtrl, dt);
 
             _playtestAccum += dt;
             if (_playtestAccum >= PlaytestPollIntervalSec)

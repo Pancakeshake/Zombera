@@ -178,6 +178,7 @@ namespace Zombera.GodotSpike
                 _playerOutfitScratch[2] = PlayerGarments[2]; _playerOutfitScratch[3] = PlayerGarments[3]; _playerOutfitScratch[4] = PlayerGarments[4];
                 _garments.AttachOutfit(_playerSkeleton, draft.IsFemale, _playerOutfitScratch, _playerGarments);
                 TintChestGarments(_playerGarments, jacketTint);
+                ApplyPlayerOutfitPolish(draft);
                 return;
             }
             if (_playerRoot.GetNodeOrNull<MeshInstance3D>("FallbackPlayer")?.MaterialOverride is StandardMaterial3D fm) fm.AlbedoColor = jacketTint;
@@ -197,6 +198,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < attached.Count; i++)
             {
                 var mi = attached[i];
+                if (GodotCharacterHairBuilder.IsUndershirtMesh(mi)) continue;
                 if (!mi.Name.ToString().StartsWith("G_Chest", StringComparison.OrdinalIgnoreCase) || mi.Mesh == null || mi.Mesh.GetSurfaceCount() == 0) continue;
                 if ((mi.GetSurfaceOverrideMaterial(0) ?? mi.GetActiveMaterial(0)) is StandardMaterial3D sm)
                 {
@@ -266,7 +268,7 @@ namespace Zombera.GodotSpike
             }
             root.AddChild(model); PlayerGlbLoaded = true;
             _playerSkeleton = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(model);
-            if (_playerSkeleton != null) _garments.AttachOutfit(_playerSkeleton, isFemale: false, PlayerGarments, _playerGarments);
+            if (_playerSkeleton != null) { _garments.AttachOutfit(_playerSkeleton, isFemale: false, PlayerGarments, _playerGarments); ApplyPlayerOutfitPolish(null); }
             BindPlayerAnimation(model);
             return root;
         }

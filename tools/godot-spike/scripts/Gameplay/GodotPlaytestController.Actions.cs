@@ -203,6 +203,14 @@ namespace Zombera.GodotSpike
                 "combat_attack" => res.State?.Combat?.IsMelee == true ? "melee_hit" : "gunshot",
                 _ => "ui_click"
             };
+            var isSpatial = cue is "build_place" or "loot_open" or "fire_extinguish" or "melee_hit" or "gunshot";
+            if (isSpatial)
+            {
+                var anchor = ResolveActionAnchorXZ();
+                var worldPos = new Vector3(anchor.X, SampleWalkableGroundY(anchor.X, anchor.Y) + 1.2f, anchor.Y);
+                _audio.PlaySpatialCue(cue, worldPos);
+                return;
+            }
             _audio.PlayCue(cue);
         }
 

@@ -61,6 +61,7 @@ namespace Zombera.GodotSpike
         public GodotCoopSessionManager CoopSession => _coop;
         public GodotMegaHordeDriver MegaHorde => _megaHorde;
         public GodotOutbreakHeatmapBridge OutbreakHeatmap => _outbreakHeatmap;
+        public WeatherPreset CurrentWeather => _weather;
 
         public override void _Ready()
         {
