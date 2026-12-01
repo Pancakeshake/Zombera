@@ -74,6 +74,11 @@ namespace Zombera.GodotSpike
             return list;
         }
 
+        public void CopyBunkerPositions(List<Vector2> dest)
+        {
+            for (var i = 0; i < _bunkers.Count; i++) dest.Add(new Vector2(_bunkers[i].Spec.X, _bunkers[i].Spec.Z));
+        }
+
         public void RestoreBunkers(IReadOnlyList<SavedBunkerDto> saved)
         {
             ClearAll();

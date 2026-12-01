@@ -64,6 +64,13 @@ namespace Zombera.GodotSpike
         public float LastBarricadeHp => _barricades.Count > 0 ? _barricades[_barricades.Count - 1].Hp : 0f;
         public int LastBarricadePlanks => _barricades.Count > 0 ? _barricades[_barricades.Count - 1].VisiblePlanks : 0;
 
+        public void CopyFloodlightPositions(List<Vector2> dest)
+        {
+            for (var i = 0; i < _towers.Count; i++)
+                if (_towers[i].Root != null && GodotObject.IsInstanceValid(_towers[i].Root))
+                    dest.Add(new Vector2(_towers[i].Root.Position.X, _towers[i].Root.Position.Z));
+        }
+
         public void Initialize(Node3D parent, GameSimWorldHost simHost, GodotLandscapingController landscaping)
         {
             _simHost = simHost; _landscaping = landscaping;

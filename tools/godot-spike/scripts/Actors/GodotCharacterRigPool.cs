@@ -69,6 +69,7 @@ namespace Zombera.GodotSpike
         public int CombatClipCount { get; private set; }
         public int ActiveTier0Count { get; private set; }
         public int ActiveTier1Count => _tier1.ActiveCount;
+        public void CopyRenderedZombieXZ(List<Vector2> dest) => _tier1.CopyZombieXZ(dest);
 
         public void Initialize(Node3D parent, ZomberaAssetPaths paths)
         {
