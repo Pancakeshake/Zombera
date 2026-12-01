@@ -11,17 +11,20 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotStreetscapeDresser
     {
-        private static readonly Color HedgeDark = new(0.14f, 0.25f, 0.12f);
-        private static readonly Color HedgeMid = new(0.18f, 0.30f, 0.15f);
-        private static readonly Color PathConcrete = new(0.58f, 0.57f, 0.54f);
-        private static readonly Color DriveConcreteA = new(0.52f, 0.51f, 0.49f);
-        private static readonly Color DriveConcreteB = new(0.48f, 0.47f, 0.45f);
-        private static readonly Color GravelA = new(0.57f, 0.52f, 0.44f);
-        private static readonly Color GravelB = new(0.53f, 0.48f, 0.40f);
-        private static readonly Color CedarDeck = new(0.45f, 0.30f, 0.19f);
-        private static readonly Color Flagstone = new(0.56f, 0.51f, 0.44f);
-        private static readonly Color GardenSoil = new(0.24f, 0.18f, 0.13f);
-        private static readonly Color GardenBorder = new(0.40f, 0.28f, 0.18f);
+        private static readonly Color HedgeDark = new(0.11f, 0.23f, 0.10f);
+        private static readonly Color HedgeMid = new(0.15f, 0.28f, 0.13f);
+        private static readonly Color WallCedar = new(0.56f, 0.38f, 0.24f);
+        private static readonly Color WallCream = new(0.76f, 0.74f, 0.69f);
+        private static readonly Color PathConcrete = new(0.68f, 0.67f, 0.63f);
+        private static readonly Color DriveConcreteA = new(0.65f, 0.64f, 0.60f);
+        private static readonly Color DriveConcreteB = new(0.60f, 0.59f, 0.55f);
+        private static readonly Color GravelA = new(0.66f, 0.60f, 0.49f);
+        private static readonly Color GravelB = new(0.61f, 0.55f, 0.44f);
+        private static readonly Color CedarDeck = new(0.52f, 0.34f, 0.21f);
+        private static readonly Color Flagstone = new(0.68f, 0.62f, 0.53f);
+        private static readonly Color GardenSoil = new(0.20f, 0.14f, 0.10f);
+        private static readonly Color GardenCrop = new(0.20f, 0.38f, 0.15f);
+        private static readonly Color GardenBorder = new(0.46f, 0.32f, 0.20f);
 
         private void EmitResidentialPathsAndDriveways(
             Vector2 townAnchor, List<Transform3D> curbXf, List<Color> curbCol)
@@ -68,100 +71,105 @@ namespace Zombera.GodotSpike
         {
             float pathEnd = MathF.Max(1.2f, wallToRoad - 1.30f);
             float driveEnd = MathF.Max(1.5f, wallToRoad - 0.16f);
-            float driveLat = sideSign * MathF.Min(wide * 0.5f - 1.2f, 6.2f);
+            // Align driveway center cleanly with ResidentialDetails' detached side garage/outbuilding bay!
+            float driveLat = sideSign * MathF.Min(wide * 0.5f + 0.55f, 7.25f);
             float pathLat = -sideSign * MathF.Min(1.65f, wide * 0.20f);
 
             switch (yardType)
             {
-                case 0: // Wide double-car concrete apron + straight stone walkway + front stoop
-                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat, -0.45f, 1.15f, 2.20f, Flagstone, Flagstone, curbXf, curbCol);
-                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat, 1.05f, pathEnd, 1.35f, PathConcrete, PathConcrete.Darkened(0.03f), curbXf, curbCol);
-                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, driveLat, -0.55f, driveEnd, 4.00f, DriveConcreteA, DriveConcreteB, curbXf, curbCol);
+                case 0: // Wide 4.2m bright double-car concrete driveway straight to detached garage + stone front walk
+                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat, -0.45f, 1.35f, 2.50f, Flagstone, Flagstone, curbXf, curbCol);
+                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat, 1.25f, pathEnd, 1.45f, PathConcrete, PathConcrete.Darkened(0.03f), curbXf, curbCol);
+                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, driveLat, -3.60f, driveEnd, 4.15f, DriveConcreteA, DriveConcreteB, curbXf, curbCol);
                     break;
-                case 1: // Warm crushed-gravel side-entry driveway reaching past house side + L-bend concrete walk
-                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, driveLat + sideSign * 0.85f, -3.60f, driveEnd, 3.20f, GravelA, GravelB, curbXf, curbCol);
+                case 1: // Warm crushed-gravel 3.8m side-entry driveway directly into detached garage + L-bend concrete walk
+                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, driveLat, -4.40f, driveEnd, 3.80f, GravelA, GravelB, curbXf, curbCol);
                     float midOut = MathF.Min(pathEnd * 0.52f, 3.2f);
-                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat, -0.45f, midOut + 0.4f, 1.30f, PathConcrete, PathConcrete, curbXf, curbCol);
-                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat * 0.25f, midOut, pathEnd, 1.30f, PathConcrete, PathConcrete.Darkened(0.03f), curbXf, curbCol);
+                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat, -0.45f, midOut + 0.4f, 1.45f, PathConcrete, PathConcrete, curbXf, curbCol);
+                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat * 0.20f, midOut, pathEnd, 1.45f, PathConcrete, PathConcrete.Darkened(0.03f), curbXf, curbCol);
                     break;
-                case 2: // Twin concrete wheel-track driveway (grass median) + sandstone front entry pad + side path
-                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, driveLat - 0.82f, -0.45f, driveEnd, 0.85f, DriveConcreteA, DriveConcreteB, curbXf, curbCol);
-                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, driveLat + 0.82f, -0.45f, driveEnd, 0.85f, DriveConcreteA, DriveConcreteB, curbXf, curbCol);
-                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat, -0.45f, 1.85f, 2.80f, Flagstone, Flagstone, curbXf, curbCol);
-                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat, 1.75f, pathEnd, 1.25f, Flagstone, PathConcrete, curbXf, curbCol);
+                case 2: // Wide 3.6m concrete driveway + bold sandstone front patio terrace + side garden stone path
+                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, driveLat - sideSign * 0.55f, -0.65f, driveEnd, 3.60f, DriveConcreteA, DriveConcreteB, curbXf, curbCol);
+                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat, -0.45f, 2.25f, 3.40f, Flagstone, Flagstone, curbXf, curbCol);
+                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat, 2.15f, pathEnd, 1.40f, Flagstone, PathConcrete, curbXf, curbCol);
                     break;
-                default: // Paved warm flagstone front entry courtyard + side pedestrian garden path wrapping back
-                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, 0f, -0.45f, MathF.Min(2.75f, pathEnd), MathF.Min(wide * 0.48f, 4.80f), Flagstone, GravelA, curbXf, curbCol);
-                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat, MathF.Min(2.4f, pathEnd - 0.4f), pathEnd, 1.45f, PathConcrete, PathConcrete.Darkened(0.03f), curbXf, curbCol);
-                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, -sideSign * MathF.Min(wide * 0.5f + 1.15f, 8.2f), -4.2f, 2.2f, 1.15f, GravelA, GravelB, curbXf, curbCol);
+                default: // Paved warm flagstone front entry courtyard + bright stone garden walkway wrapping around to rear
+                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, 0f, -0.45f, MathF.Min(3.15f, pathEnd), MathF.Min(wide * 0.52f, 5.40f), Flagstone, GravelA, curbXf, curbCol);
+                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, pathLat, MathF.Min(2.7f, pathEnd - 0.4f), pathEnd, 1.55f, PathConcrete, PathConcrete.Darkened(0.03f), curbXf, curbCol);
+                    EmitSlopedConcreteStrip(cx, cz, wRight, wOut, -sideSign * MathF.Min(wide * 0.5f + 1.15f, 8.2f), -5.4f, 2.4f, 1.45f, PathConcrete, Flagstone, curbXf, curbCol);
                     break;
             }
         }
 
-        // Clipped dark-green perimeter yard hedges subdividing open grass into rich, varied residential plots.
+        // Bold 320 m-legible clipped dark-green hedges & cedar/cream boundary walls enclosing varied suburban yards.
         private void EmitPerimeterYardHedges(
             int yardType, WorldSimBuildingMeta b, float cx, float cz, Vector3 wRight, Vector3 wOut,
             float wide, float halfD, float wallToRoad, float sideSign, List<Transform3D> curbXf, List<Color> curbCol)
         {
-            float lotHalfW = MathF.Min(wide * 0.5f + 2.4f, 9.35f);
+            float lotHalfW = MathF.Min(wide * 0.5f + 2.5f, 9.45f);
             float frontHedgeOut = MathF.Min(wallToRoad - 1.95f, 6.2f);
-            float rearOut = -halfD * 2f - 2.35f;
+            float rearOut = -halfD * 2f - 2.65f;
+            float sA = sideSign * lotHalfW, sB = -sideSign * lotHalfW;
 
-            if (yardType == 0 || yardType == 2)
+            if (yardType == 0)
             {
-                // Front street-side boundary hedge split cleanly on the pedestrian side of the lot
+                // Front clipped dark-green street hedge + full-length dark-green side privacy hedge + rear cedar enclosure wall
                 if (frontHedgeOut >= 1.8f)
-                {
-                    float hx0 = -sideSign * 0.6f, hx1 = -sideSign * lotHalfW;
-                    EmitClippedHedgeRun(cx, cz, wRight, wOut, MathF.Min(hx0, hx1), MathF.Max(hx0, hx1), frontHedgeOut, frontHedgeOut, 0.82f, 1.15f, curbXf, curbCol);
-                }
-                // Side-lot privacy hedge separating adjacent houses along the street
-                float sideX = -sideSign * lotHalfW;
-                EmitClippedHedgeRun(cx, cz, wRight, wOut, sideX, sideX, -halfD * 1.45f, MathF.Max(0.8f, frontHedgeOut - 0.5f), 0.78f, 1.25f, curbXf, curbCol);
+                    EmitClippedHedgeRun(cx, cz, wRight, wOut, MathF.Min(-sideSign * 0.6f, sB), MathF.Max(-sideSign * 0.6f, sB), frontHedgeOut, frontHedgeOut, 1.15f, 1.32f, HedgeDark, HedgeMid, curbXf, curbCol);
+                EmitClippedHedgeRun(cx, cz, wRight, wOut, sB, sB, rearOut, MathF.Max(0.8f, frontHedgeOut - 0.4f), 1.10f, 1.38f, HedgeDark, HedgeMid, curbXf, curbCol);
+                EmitClippedHedgeRun(cx, cz, wRight, wOut, -lotHalfW * 0.90f, lotHalfW * 0.90f, rearOut, rearOut, 0.44f, 1.38f, WallCedar, WallCedar.Darkened(0.06f), curbXf, curbCol);
             }
-            if (yardType == 1 || yardType == 3)
+            else if (yardType == 1)
             {
-                // L-shaped / U-shaped side + rear garden hedge framing the backyard patio & lawn
-                float sA = sideSign * lotHalfW, sB = -sideSign * lotHalfW;
-                EmitClippedHedgeRun(cx, cz, wRight, wOut, sA, sA, rearOut, -0.4f, 0.78f, 1.28f, curbXf, curbCol);
-                if (yardType == 3)
-                    EmitClippedHedgeRun(cx, cz, wRight, wOut, sB, sB, rearOut, 0.8f, 0.78f, 1.22f, curbXf, curbCol);
-                EmitClippedHedgeRun(cx, cz, wRight, wOut, -lotHalfW * 0.82f, lotHalfW * 0.82f, rearOut, rearOut, 0.82f, 1.25f, curbXf, curbCol);
+                // Crisp warm-cedar rectangular backyard fence enclosure + front garden hedge bed
+                EmitClippedHedgeRun(cx, cz, wRight, wOut, sA, sA, rearOut, -0.4f, 0.44f, 1.38f, WallCedar, WallCedar.Darkened(0.06f), curbXf, curbCol);
+                EmitClippedHedgeRun(cx, cz, wRight, wOut, sB, sB, rearOut, 0.6f, 0.44f, 1.38f, WallCedar, WallCedar.Darkened(0.06f), curbXf, curbCol);
+                EmitClippedHedgeRun(cx, cz, wRight, wOut, -lotHalfW * 0.92f, lotHalfW * 0.92f, rearOut, rearOut, 1.12f, 1.36f, HedgeDark, HedgeMid, curbXf, curbCol);
             }
-            if (yardType == 2 && frontHedgeOut >= 1.6f)
+            else if (yardType == 2)
             {
-                // Opposite side hedge for twin-bordered suburban parcel read
-                float sideX = sideSign * lotHalfW;
-                EmitClippedHedgeRun(cx, cz, wRight, wOut, sideX, sideX, -halfD * 1.35f, MathF.Max(0.5f, frontHedgeOut - 1.2f), 0.76f, 1.18f, curbXf, curbCol);
+                // Twin dark-green lot-line hedges framing the whole parcel + pale-cream front boundary garden wall
+                if (frontHedgeOut >= 1.6f)
+                    EmitClippedHedgeRun(cx, cz, wRight, wOut, MathF.Min(-sideSign * 0.5f, sB), MathF.Max(-sideSign * 0.5f, sB), frontHedgeOut, frontHedgeOut, 0.48f, 1.05f, WallCream, WallCream.Darkened(0.04f), curbXf, curbCol);
+                EmitClippedHedgeRun(cx, cz, wRight, wOut, sB, sB, rearOut, MathF.Max(0.6f, frontHedgeOut - 0.5f), 1.12f, 1.36f, HedgeDark, HedgeMid, curbXf, curbCol);
+                EmitClippedHedgeRun(cx, cz, wRight, wOut, sA, sA, rearOut, MathF.Max(0.4f, frontHedgeOut - 1.2f), 1.08f, 1.32f, HedgeDark, HedgeMid, curbXf, curbCol);
+            }
+            else
+            {
+                // Crisp pale-cream walled U-courtyard rear garden + lush dark-green front shrub hedge
+                EmitClippedHedgeRun(cx, cz, wRight, wOut, sA, sA, rearOut, 0.4f, 0.44f, 1.36f, WallCream, WallCream.Darkened(0.04f), curbXf, curbCol);
+                EmitClippedHedgeRun(cx, cz, wRight, wOut, sB, sB, rearOut, 0.8f, 0.44f, 1.36f, WallCream, WallCream.Darkened(0.04f), curbXf, curbCol);
+                EmitClippedHedgeRun(cx, cz, wRight, wOut, -lotHalfW * 0.92f, lotHalfW * 0.92f, rearOut, rearOut, 0.46f, 1.38f, WallCream, WallCream.Darkened(0.04f), curbXf, curbCol);
+                if (frontHedgeOut >= 1.8f)
+                    EmitClippedHedgeRun(cx, cz, wRight, wOut, sA * 0.35f, sA * 0.92f, frontHedgeOut, frontHedgeOut, 1.12f, 1.25f, HedgeDark, HedgeMid, curbXf, curbCol);
             }
             _ = b;
         }
 
-        // Backyard warm cedar decks, flagstone patios & raised dark-earth vegetable garden planter beds.
+        // High-contrast backyard cedar decks, bright sandstone patios, stone paths & dark-loam veggie plots.
         private void EmitBackyardDeckOrPatio(
             int yardType, WorldSimBuildingMeta b, Vector3 wRight, Vector3 wOut,
             float wide, float halfD, float sideSign, List<Transform3D> curbXf, List<Color> curbCol)
         {
             float bx = b.X - wOut.X * halfD, bz = b.Z - wOut.Z * halfD;
             var backOut = -wOut;
-            // Verify clear backyard behind the house before emitting deck/patio (never clip rear shops!)
             float probeX = bx + backOut.X * 2.2f, probeZ = bz + backOut.Z * 2.2f;
             if (_fields != null && (_fields.InsideBuilding(probeX, probeZ, 0.35f) || _fields.RoadEdgeDist(probeX, probeZ) < 1.2f))
                 return;
 
-            float lat = -sideSign * MathF.Min(wide * 0.16f, 2.0f);
+            float lat = -sideSign * MathF.Min(wide * 0.16f, 2.2f);
             if (yardType == 0 || yardType == 2)
             {
-                // Warm cedar timber garden deck with subtle board contrast
-                EmitSlopedConcreteStrip(bx, bz, wRight, backOut, lat, -0.35f, 2.55f, MathF.Min(wide * 0.38f, 4.8f), CedarDeck, CedarDeck.Darkened(0.08f), curbXf, curbCol);
+                // Warm cedar timber garden deck + bright stone garden stepping path extending into the yard
+                EmitSlopedConcreteStrip(bx, bz, wRight, backOut, lat, -0.35f, 3.15f, MathF.Min(wide * 0.42f, 5.6f), CedarDeck, CedarDeck.Darkened(0.08f), curbXf, curbCol);
+                EmitSlopedConcreteStrip(bx, bz, wRight, backOut, sideSign * MathF.Min(wide * 0.24f, 3.2f), 0.25f, 3.45f, 1.25f, PathConcrete, Flagstone, curbXf, curbCol);
             }
             else
             {
-                // Warm sandstone/flagstone backyard patio + pair of dark-soil raised timber veggie beds beside it
-                EmitSlopedConcreteStrip(bx, bz, wRight, backOut, lat, -0.35f, 2.75f, MathF.Min(wide * 0.42f, 5.2f), Flagstone, GravelA, curbXf, curbCol);
-                float bedLat = sideSign * MathF.Min(wide * 0.28f, 3.8f);
-                EmitRaisedGardenBed(bx, bz, wRight, backOut, bedLat, 1.35f, 2.15f, 1.05f, curbXf, curbCol);
-                EmitRaisedGardenBed(bx, bz, wRight, backOut, bedLat, 2.75f, 2.15f, 1.05f, curbXf, curbCol);
+                // Bright warm sandstone backyard patio + rich dark-loam raised vegetable garden plot with lush crop rows!
+                EmitSlopedConcreteStrip(bx, bz, wRight, backOut, lat, -0.35f, 3.35f, MathF.Min(wide * 0.44f, 6.0f), Flagstone, GravelA, curbXf, curbCol);
+                float bedLat = sideSign * MathF.Min(wide * 0.26f, 3.8f);
+                EmitRaisedGardenBed(bx, bz, wRight, backOut, bedLat, 1.95f, 3.80f, 2.45f, curbXf, curbCol);
             }
         }
 
@@ -173,16 +181,22 @@ namespace Zombera.GodotSpike
             float mz = originZ + wRight.Z * lat + wOut.Z * outDist;
             if (_fields != null && (_fields.InsideBuilding(mx, mz, 0.25f) || _fields.RoadEdgeDist(mx, mz) < 1.1f)) return;
             float gy = _ground.Sample(mx, mz);
-            curbXf.Add(RoadStrip(mx, gy + 0.14f, mz, wRight, Vector3.Up, wOut, bedW + 0.22f, 0.36f, bedD + 0.22f));
+            curbXf.Add(RoadStrip(mx, gy + 0.14f, mz, wRight, Vector3.Up, wOut, bedW + 0.30f, 0.36f, bedD + 0.30f));
             curbCol.Add(GardenBorder);
             curbXf.Add(RoadStrip(mx, gy + 0.24f, mz, wRight, Vector3.Up, wOut, bedW, 0.20f, bedD));
             curbCol.Add(GardenSoil);
+            for (int r = -1; r <= 1; r++)
+            {
+                float rx = mx + wOut.X * (r * bedD * 0.28f), rz = mz + wOut.Z * (r * bedD * 0.28f);
+                curbXf.Add(RoadStrip(rx, gy + 0.36f, rz, wRight, Vector3.Up, wOut, bedW * 0.86f, 0.22f, 0.38f));
+                curbCol.Add(GardenCrop);
+            }
         }
 
         private void EmitClippedHedgeRun(
             float originX, float originZ, Vector3 wRight, Vector3 wOut,
             float lat0, float lat1, float out0, float out1, float thickM, float heightM,
-            List<Transform3D> curbXf, List<Color> curbCol)
+            Color colA, Color colB, List<Transform3D> curbXf, List<Color> curbCol)
         {
             float ax = originX + wRight.X * lat0 + wOut.X * out0;
             float az = originZ + wRight.Z * lat0 + wOut.Z * out0;
@@ -210,7 +224,7 @@ namespace Zombera.GodotSpike
                 var up3 = fwd3.Cross(side2).Normalized();
                 float cy = (g0 + g1) * 0.5f + heightM * 0.5f - 0.22f;
                 curbXf.Add(RoadStrip(mx, cy, mz, side2, up3, fwd3, thickM, heightM + 0.22f, len3 + 0.06f));
-                curbCol.Add((k & 1) == 0 ? HedgeDark : HedgeMid);
+                curbCol.Add((k & 1) == 0 ? colA : colB);
             }
         }
 
