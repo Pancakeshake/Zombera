@@ -17,7 +17,11 @@ namespace Zombera.GodotSpike
         partial void InitParityG36()
         {
             _factionsWanted.Initialize(this, _worldScene, _simHost, _cityCenter);
-            _npcDialogueOverlay.Initialize(this, _factionsWanted, _paths?.RepoRoot ?? @"A:\Zombera");
+            _npcDialogueOverlay.Initialize(
+                this,
+                _factionsWanted,
+                _paths?.RepoRoot ?? @"A:\Zombera",
+                factionId => NpcSocialOverlay?.OpenForFaction(factionId));
         }
 
         partial void TickParityG36(float dt)

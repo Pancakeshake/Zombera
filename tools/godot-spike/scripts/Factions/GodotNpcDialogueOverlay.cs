@@ -8,20 +8,21 @@ using Zombera.Economy;
 
 namespace Zombera.GodotSpike
 {
-    public sealed class GodotNpcDialogueOverlay
+    public sealed partial class GodotNpcDialogueOverlay
     {
         private const float DefaultTalkRadiusM = 16f;
         private const int MaxChoiceButtons = 4;
 
         private GodotFactionPatrolAndWantedSystem _system;
         private string _repoRoot = @"A:\Zombera";
+        private Action<string> _onOpenSocialForFaction;
 
         private CanvasLayer _layer;
-        private PanelContainer _modal, _promptBar, _wantedBox, _factionPill, _portraitFrame;
+        private PanelContainer _modal, _promptBar, _factionPill, _portraitFrame;
         private TextureRect _portraitImg;
-        private Label _portraitMonogram, _npcNameLbl, _npcRoleLbl, _factionLbl, _repLbl, _bodyLbl, _outcomeLbl, _promptLbl, _wantedStarsLbl, _wantedMetaLbl;
+        private Label _portraitMonogram, _npcNameLbl, _npcRoleLbl, _factionLbl, _repLbl, _bodyLbl, _outcomeLbl, _promptLbl;
         private ProgressBar _repBar;
-        private Button _bailBtn, _surrenderBtn, _escapeBtn;
+        private Button _socialBridgeBtn;
         private readonly Button[] _choiceBtns = new Button[MaxChoiceButtons];
 
         private DialogueNpcProfile _activeNpc;
@@ -33,11 +34,16 @@ namespace Zombera.GodotSpike
         public string ActiveNodeId => _activeNode?.NodeId ?? "";
         public string LastOutcomeSummary { get; private set; } = "";
 
-        public void Initialize(Node3D parent, GodotFactionPatrolAndWantedSystem system, string repoRoot)
+        public void Initialize(
+            Node3D parent,
+            GodotFactionPatrolAndWantedSystem system,
+            string repoRoot,
+            Action<string> onOpenSocialForFaction = null)
         {
             if (parent == null || system == null || _layer != null) return;
             _system = system;
             _repoRoot = string.IsNullOrWhiteSpace(repoRoot) ? @"A:\Zombera" : repoRoot;
+            _onOpenSocialForFaction = onOpenSocialForFaction;
 
             _layer = new CanvasLayer { Name = "CrimsonFactionDialogueLayer", Layer = 13 };
             _layer.TreeExiting += DisposeUiRefs;
@@ -103,7 +109,8 @@ namespace Zombera.GodotSpike
                 if (idx >= 0) { SelectChoice(idx); return true; }
                 return false;
             }
-            return isPlaying && (key.Keycode == Key.T || key.Keycode == Key.N) && TryOpenNearestNpc(playerPos);
+            return isPlaying && !key.ShiftPressed && !key.CtrlPressed && !key.AltPressed
+                && (key.Keycode == Key.T || key.Keycode == Key.N) && TryOpenNearestNpc(playerPos);
         }
 
         public void UpdateHud(float dt, Vector3 playerPos, bool isPlaying, bool hideHud)
@@ -119,7 +126,7 @@ namespace Zombera.GodotSpike
             {
                 Name = "NpcDialogueModal", Visible = false,
                 AnchorLeft = 0.5f, AnchorRight = 0.5f, AnchorTop = 1.0f, AnchorBottom = 1.0f,
-                OffsetLeft = -340, OffsetRight = 340, OffsetTop = -390, OffsetBottom = -36
+                OffsetLeft = -340, OffsetRight = 340, OffsetTop = -426, OffsetBottom = -36
             };
             _modal.AddThemeStyleboxOverride("panel",
                 GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.PanelDeep, GodotCrimsonTheme.Crimson, 1, 2, 16, 14, leftSlashW: 4));
@@ -151,7 +158,27 @@ namespace Zombera.GodotSpike
                 _choiceBtns[i] = btn;
                 choicesBox.AddChild(btn);
             }
+
+            var footer = new HBoxContainer();
+            footer.AddThemeConstantOverride("separation", 8);
+            _socialBridgeBtn = GodotCrimsonTheme.MakeCompactButton("SOCIAL CHECKS & RECRUITMENT [SHIFT+N]", false, 11, 26);
+            _socialBridgeBtn.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+            _socialBridgeBtn.Pressed += () => OpenSocialForActiveFaction();
+            var escLbl = GodotCrimsonTheme.MakeLabel("[1-4] CHOOSE · [ESC] CLOSE", 10, GodotCrimsonTheme.Muted, HorizontalAlignment.Right);
+            escLbl.VerticalAlignment = VerticalAlignment.Center;
+            footer.AddChild(_socialBridgeBtn);
+            footer.AddChild(escLbl);
+            vbox.AddChild(footer);
             parent.AddChild(_modal);
+        }
+
+        public bool OpenSocialForActiveFaction()
+        {
+            if (_activeNpc == null || _onOpenSocialForFaction == null) return false;
+            var faction = _activeNpc.FactionId;
+            Close();
+            _onOpenSocialForFaction(faction);
+            return true;
         }
 
         private HBoxContainer BuildHeaderRow()
@@ -213,43 +240,6 @@ namespace Zombera.GodotSpike
             parent.AddChild(_promptBar);
         }
 
-        private void BuildWantedStarHud(CanvasLayer parent)
-        {
-            _wantedBox = new PanelContainer
-            {
-                Name = "WantedStarHud", Visible = false,
-                AnchorLeft = 1.0f, AnchorRight = 1.0f, AnchorTop = 0.0f, AnchorBottom = 0.0f,
-                OffsetLeft = -274, OffsetRight = -16, OffsetTop = 64, OffsetBottom = 152
-            };
-            _wantedBox.AddThemeStyleboxOverride("panel", GodotCrimsonTheme.MakeBox(GodotCrimsonTheme.PanelDeep, GodotCrimsonTheme.Crimson, 1, 2, 10, 8, leftSlashW: 3));
-
-            var vbox = new VBoxContainer();
-            vbox.AddThemeConstantOverride("separation", 4);
-            _wantedBox.AddChild(vbox);
-
-            _wantedStarsLbl = GodotCrimsonTheme.MakeLabel("☆☆☆☆☆", 18, GodotCrimsonTheme.CrimsonBright, HorizontalAlignment.Right);
-            _wantedMetaLbl = GodotCrimsonTheme.MakeLabel("CLEAR", 11, GodotCrimsonTheme.Bone, HorizontalAlignment.Right);
-            vbox.AddChild(_wantedStarsLbl);
-            vbox.AddChild(_wantedMetaLbl);
-
-            var btns = new HBoxContainer();
-            btns.AddThemeConstantOverride("separation", 6);
-            _surrenderBtn = GodotCrimsonTheme.MakeCompactButton("SURRENDER", false, 11, 24);
-            _surrenderBtn.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            _surrenderBtn.Pressed += () => _system?.SurrenderOrArrest();
-            _escapeBtn = GodotCrimsonTheme.MakeCompactButton("ESCAPE", false, 11, 24);
-            _escapeBtn.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            _escapeBtn.Pressed += () => _system?.AttemptPrisonEscape();
-            _bailBtn = GodotCrimsonTheme.MakeCompactButton("PAY BAIL", true, 11, 24);
-            _bailBtn.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-            _bailBtn.Pressed += () => _system?.PayBail();
-            btns.AddChild(_surrenderBtn);
-            btns.AddChild(_escapeBtn);
-            btns.AddChild(_bailBtn);
-            vbox.AddChild(btns);
-            parent.AddChild(_wantedBox);
-        }
-
         private void RefreshModalContent()
         {
             if (_activeNpc == null || _activeNode == null || _modal == null || !GodotObject.IsInstanceValid(_modal)) return;
@@ -293,26 +283,6 @@ namespace Zombera.GodotSpike
             if (near == null) { _promptBar.Visible = false; return; }
             _promptLbl.Text = $"[T]/[N] Talk to {near.Name} [{near.FactionId.ToUpperInvariant()}]";
             _promptBar.Visible = true;
-        }
-
-        private void UpdateWantedBadge(bool allowVisible)
-        {
-            if (_wantedBox == null || !GodotObject.IsInstanceValid(_wantedBox) || _system == null) return;
-            var w = _system.WantedState;
-            var show = allowVisible && (w.WantedLevel > 0 || w.IsImprisoned);
-            _wantedBox.Visible = show;
-            if (!show) return;
-
-            var stars = Math.Clamp(w.WantedLevel, 0, 5);
-            _wantedStarsLbl.Text = new string('★', stars) + new string('☆', 5 - stars);
-            var flash = w.HasLineOfSight && ((int)(_pulseAccum * 3.5f) % 2 == 0);
-            _wantedStarsLbl.AddThemeColorOverride("font_color", flash ? GodotCrimsonTheme.AmberWarn : GodotCrimsonTheme.CrimsonBright);
-            _wantedMetaLbl.Text = w.IsImprisoned
-                ? $"IN CUSTODY · {w.SentenceSec:F0}s · BAIL {w.FormatBailCash()}"
-                : $"{w.ResponseTier.ToString().ToUpperInvariant()} · BOUNTY {w.FormatBountyCash()} · {(w.HasLineOfSight ? "LOS" : $"EVADE {w.LosCooldownSec:F0}s")}";
-            _surrenderBtn.Visible = !w.IsImprisoned && w.WantedLevel > 0;
-            _escapeBtn.Visible = w.IsImprisoned;
-            _bailBtn.Text = w.IsImprisoned ? $"PAY BAIL ({w.FormatBailCash()})" : $"PAY BOUNTY ({w.FormatBountyCash()})";
         }
 
         private static int MapChoiceKey(Key code) => code switch { Key.Key1 => 0, Key.Key2 => 1, Key.Key3 => 2, Key.Key4 => 3, _ => -1 };

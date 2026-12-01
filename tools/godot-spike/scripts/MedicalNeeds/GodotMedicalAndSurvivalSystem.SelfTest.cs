@@ -8,13 +8,16 @@ namespace Zombera.GodotSpike
 {
     public sealed partial class GodotMedicalAndSurvivalSystem
     {
-        public MedicalNeedsSelfTestResult RunHeadlessSelfTest()
+        public MedicalNeedsSelfTestResult RunHeadlessSelfTest(
+            GodotMedicalNeedsOverlay overlay = null,
+            GodotCampfireCookingVfx cookingVfx = null)
         {
             bool treatmentsOk = VerifyZoneInjuriesAndTreatments();
             bool needsSleepOk = VerifyNeedsThermalAndSleep();
             bool cookBoilOk = VerifyCookingAndBoiling();
             bool fridgeSpoilOk = VerifyPowerLinkedFridgeSpoilage();
-            bool ok = ZoneCount == 6 && treatmentsOk && needsSleepOk && cookBoilOk && fridgeSpoilOk;
+            bool uiVfxOk = VerifyMedicalHudAndCookingVfx(overlay, cookingVfx);
+            bool ok = ZoneCount == 6 && treatmentsOk && needsSleepOk && cookBoilOk && fridgeSpoilOk && uiVfxOk;
 
             return new MedicalNeedsSelfTestResult
             {
@@ -25,6 +28,35 @@ namespace Zombera.GodotSpike
                 CookBoilOk = cookBoilOk,
                 FridgePowerSpoilOk = fridgeSpoilOk
             };
+        }
+
+        private bool VerifyMedicalHudAndCookingVfx(GodotMedicalNeedsOverlay overlay, GodotCampfireCookingVfx cookingVfx)
+        {
+            bool ok = true;
+            if (cookingVfx != null)
+            {
+                cookingVfx.NotifyCookingBurst(Vector3.Zero, isWaterBoil: false);
+                cookingVfx.NotifyCookingBurst(new Vector3(2f, 0f, 0f), isWaterBoil: true);
+                cookingVfx.Tick(0.25f);
+                ok &= cookingVfx.ActivePipCount >= 28 && cookingVfx.IsShadowless;
+            }
+            if (overlay != null)
+            {
+                overlay.Open();
+                ApplyZoneInjury(MedicalZone.LeftLeg, MedicalCondition.Fracture, 18f);
+                overlay.SelectZone(MedicalZone.LeftLeg);
+                bool splintedUi = overlay.TryApplyTreatmentFromUi(MedicalItemKind.Splint);
+                bool cookedUi = overlay.TryCookFirstRawMeat(forceHeat: true);
+                bool boiledUi = overlay.TryBoilFirstDirtyWater(forceHeat: true);
+                overlay.Update(0.1f, Vector3.Zero, isPlaying: true, hideHud: false);
+                bool fridgeLabelOk = overlay.FridgeStatusSummary.Contains("G38 FRIDGE GRID");
+                overlay.Close();
+                ok &= splintedUi && cookedUi && boiledUi && fridgeLabelOk && !overlay.IsOpen;
+                // Restore clean starter state after live overlay verification
+                ResetState();
+                SeedStarterPantry();
+            }
+            return ok;
         }
 
         private static bool VerifyZoneInjuriesAndTreatments()
