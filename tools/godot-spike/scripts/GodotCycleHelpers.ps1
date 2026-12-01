@@ -173,3 +173,67 @@ function Parse-BootProfileFromLogs([string[]]$LogPaths) {
     }
     return $null
 }
+
+function Get-GodotHostHardwareWarnings() {
+    $warns = New-Object System.Collections.ArrayList
+    $amdProfile = ''; $afmfOn = $false; $gpuWorkload = ''; $minFreqMhz = $null; $ramMhz = $null
+    $raPath = Join-Path $env:LOCALAPPDATA 'AMD\CN\Analytics\RadeonAnalytics.JSON'
+    if (-not [string]::IsNullOrWhiteSpace($raPath) -and (Test-Path -LiteralPath $raPath -PathType Leaf)) {
+        try {
+            $ra = [System.IO.File]::ReadAllText($raPath) | ConvertFrom-Json
+            $gmCards = @($ra.GameManager)
+            $primaryGm = @($gmCards | Where-Object { [string]$_.VideocardID -match '6800|6900|7800|7900|9070' } | Select-Object -First 1)
+            if ($primaryGm.Count -eq 0 -and $gmCards.Count -gt 0) { $primaryGm = @($gmCards[0]) }
+            if ($primaryGm.Count -gt 0) {
+                $gp = @($primaryGm[0].Profiles | Where-Object { $_.ProfileName -eq 'GlobalProfile' } | Select-Object -First 1)
+                if ($gp.Count -gt 0 -and $null -ne $gp[0].Features) {
+                    $ft = $gp[0].Features
+                    $pProf = $ft.PSObject.Properties['GamerProfile']; if ($pProf) { $amdProfile = (@($pProf.Value.Value) -join ',') }
+                    $pAfmf = $ft.PSObject.Properties['Radeon Frame Generation']
+                    if ($pAfmf -and (@($pAfmf.Value.Value) -contains 'On')) {
+                        $afmfOn = $true
+                        [void]$warns.Add('AMD Fluid Motion Frames (Radeon Frame Generation=On) active globally; disable for Godot to prevent 22.5ms static-shot stalls.')
+                    }
+                    $pWl = $ft.PSObject.Properties['GPU Workload']
+                    if ($pWl) {
+                        $gpuWorkload = (@($pWl.Value.Value) -join ',')
+                        if (@($pWl.Value.Value) -contains 'Compute') {
+                            [void]$warns.Add('AMD GPU Workload is set to Compute instead of Graphics.')
+                        }
+                    }
+                }
+            }
+            $wmCards = @($ra.Wattman)
+            $primaryWm = @($wmCards | Where-Object { [string]$_.VideocardID -match '6800|6900|7800|7900|9070' } | Select-Object -First 1)
+            if ($primaryWm.Count -eq 0 -and $wmCards.Count -gt 0) { $primaryWm = @($wmCards[0]) }
+            if ($primaryWm.Count -gt 0) {
+                $wp = @($primaryWm[0].Profiles | Where-Object { $_.ProfileName -eq 'GlobalProfile' } | Select-Object -First 1)
+                if ($wp.Count -gt 0 -and $null -ne $wp[0].Features -and $null -ne $wp[0].Features.PSObject.Properties['GPU_CLOCK_MINFREQ']) {
+                    $mfRaw = @($wp[0].Features.GPU_CLOCK_MINFREQ.Value | Select-Object -First 1)
+                    $mfInt = 0
+                    if ($mfRaw.Count -gt 0 -and [int]::TryParse([string]$mfRaw[0], [ref]$mfInt) -and $mfInt -gt 0) {
+                        $minFreqMhz = $mfInt
+                        if ($mfInt -le 800) {
+                            [void]$warns.Add("AMD GPU_CLOCK_MINFREQ=${mfInt}MHz (<=800MHz allows 3x DPM downclocking to ~22.5ms during QA settle).")
+                        }
+                    }
+                }
+            }
+        } catch {}
+    }
+    try {
+        $dimms = @(Get-CimInstance Win32_PhysicalMemory -Property ConfiguredClockSpeed,Speed -ErrorAction Stop)
+        $speeds = @($dimms | ForEach-Object { if ($_.ConfiguredClockSpeed -gt 0) { [int]$_.ConfiguredClockSpeed } elseif ($_.Speed -gt 0) { [int]$_.Speed } } | Where-Object { $_ -gt 0 })
+        if ($speeds.Count -gt 0) {
+            $ramMhz = [int](($speeds | Measure-Object -Minimum).Minimum)
+            if ($ramMhz -le 2400) {
+                [void]$warns.Add("System RAM running at ${ramMhz}MHz (<=2400MHz JEDEC; re-enable XMP/DOCP + ReBAR in BIOS).")
+            }
+        }
+    } catch {}
+    return [ordered]@{
+        count = $warns.Count; warnings = @($warns.ToArray())
+        amdProfile = $amdProfile; afmfOn = $afmfOn; gpuWorkload = $gpuWorkload
+        gpuMinFreqMhz = $minFreqMhz; ramMhz = $ramMhz
+    }
+}

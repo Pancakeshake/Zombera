@@ -110,6 +110,58 @@ if (Test-Path -LiteralPath $lightsFile) {
     [void]$checks.Add([ordered]@{ name = 'night_light_budget'; ok = $true; present = $false; note = 'GodotForwardPlusDirector.Lights.cs not on this branch' })
 }
 
+# 3b. Static SignAtlas Array Bounds & Glyph Coverage Check (EXP-048: prevents IndexOutOfRangeException on SignWordBg[k])
+$signAtlasFile = Join-Path $spike 'scripts\World\GodotStreetscapeDresser.SignAtlas.cs'
+if (Test-Path -LiteralPath $signAtlasFile -PathType Leaf) {
+    $saTxt = [System.IO.File]::ReadAllText($signAtlasFile)
+    $words = @()
+    $mWords = [regex]::Match($saTxt, '(?s)SignWords\s*=\s*\{(.*?)\};')
+    if ($mWords.Success) {
+        $words = @([regex]::Matches($mWords.Groups[1].Value, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+    }
+    $bgCount = 0
+    $mBg = [regex]::Match($saTxt, '(?s)SignWordBg\s*=\s*\{(.*?)\};')
+    if ($mBg.Success) {
+        $bgCount = ([regex]::Matches($mBg.Groups[1].Value, 'new(?:\s+Color)?\s*\(')).Count
+    }
+    $bgModuloGuarded = ($saTxt -match 'SignWordBg\s*\[[^\]]*%')
+    $boundsOk = ($words.Count -eq 0) -or ($bgCount -ge $words.Count) -or $bgModuloGuarded
+    $saIssues = New-Object System.Collections.ArrayList
+    if (-not $boundsOk) {
+        $msg = "SignWords has $($words.Count) entries but SignWordBg only has $bgCount without modulo guard (IndexOutOfRangeException on k=$bgCount)"
+        [void]$saIssues.Add($msg)
+        [void]$failures.Add("[SIGN_ATLAS_BOUNDS] $msg")
+    }
+    $missingGlyphs = New-Object System.Collections.ArrayList
+    $mGlyph = [regex]::Match($saTxt, '(?s)Glyphs\s*=\s*new[^{]*\{(.*?)\};')
+    if ($mGlyph.Success -and $words.Count -gt 0) {
+        $glyphSet = New-Object 'System.Collections.Generic.HashSet[char]'
+        foreach ($gm in [regex]::Matches($mGlyph.Groups[1].Value, "\['([A-Z0-9])'\]")) {
+            [void]$glyphSet.Add([char]$gm.Groups[1].Value[0])
+        }
+        $seenMissing = New-Object 'System.Collections.Generic.HashSet[char]'
+        foreach ($w in $words) {
+            foreach ($ch in $w.ToUpperInvariant().ToCharArray()) {
+                if ($ch -ge 'A' -and $ch -le 'Z' -and -not $glyphSet.Contains($ch) -and $seenMissing.Add($ch)) {
+                    [void]$missingGlyphs.Add([string]$ch)
+                }
+            }
+        }
+        if ($missingGlyphs.Count -gt 0) {
+            $gMsg = "SignWords require missing glyph(s) in SignAtlas.Glyphs: $($missingGlyphs -join ', ')"
+            [void]$saIssues.Add($gMsg)
+            [void]$failures.Add("[SIGN_ATLAS_GLYPHS] $gMsg")
+        }
+    }
+    [void]$checks.Add([ordered]@{
+        name = 'sign_atlas_bounds'; ok = ($saIssues.Count -eq 0); present = $true
+        signWordsCount = $words.Count; signWordBgCount = $bgCount; moduloGuarded = $bgModuloGuarded
+        missingGlyphs = @($missingGlyphs.ToArray()); violations = @($saIssues.ToArray())
+    })
+} else {
+    [void]$checks.Add([ordered]@{ name = 'sign_atlas_bounds'; ok = $true; present = $false; note = 'GodotStreetscapeDresser.SignAtlas.cs not on this branch' })
+}
+
 # 4. Optional Runtime Log Check (-LogPath)
 if (-not [string]::IsNullOrWhiteSpace($LogPath)) {
     if (Test-Path -LiteralPath $LogPath) {
