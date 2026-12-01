@@ -47,15 +47,16 @@ namespace Zombera.GodotSpike
             public int[] JobPriorities { get; set; } public int[] ShiftSchedule { get; set; }
         }
 
-        private readonly record struct BrowserEntry(string SeedId, string SaveFile, string Title, string Subtitle, bool IsUserSave);
+        private readonly record struct BrowserEntry(string SeedId, string SaveFile, string ArchiveSlot, string Title, string Subtitle, bool IsUserSave);
 
         private readonly List<BrowserEntry> _entries = new(16);
         private readonly List<Button> _entryButtons = new(16);
 
         private string _repoRoot = "";
+        private GodotWorldSaveArchive _archive;
         private Control _pauseView, _loadView, _loadingView;
         private TextureRect _pauseArt, _loadArt, _loadingArt;
-        private Label _pauseMetaLabel, _saveToastLabel, _loadCountLabel;
+        private Label _pauseMetaLabel, _saveToastLabel, _loadCountLabel, _loadToastLabel;
         private VBoxContainer _slotListBox;
         private Button _loadSelectedBtn, _deleteSaveBtn;
         private Label _loadingTitleLabel, _loadingStageLabel, _loadingPctLabel;
@@ -71,9 +72,11 @@ namespace Zombera.GodotSpike
         public event Action MainMenuRequested;
         public event Action QuitRequested;
         public event Action<string, string> LoadSlotRequested;
+        public event Action<string> LoadArchiveSlotRequested;
         public event Action CloseLoadRequested;
 
         public bool LoadReturnToPause => _loadReturnToPause;
+        public void BindWorldSaveArchive(GodotWorldSaveArchive archive) => _archive = archive;
 
         public void Initialize(string repoRoot)
         {
@@ -123,6 +126,7 @@ namespace Zombera.GodotSpike
 
         public bool HasAnySavedWorld()
         {
+            if (_archive != null && _archive.ListSlots().Count > 0) return true;
             var dir = ProjectSettings.GlobalizePath(SaveFolderVirtual);
             return Directory.Exists(dir) && Directory.GetFiles(dir, "*.json", SearchOption.TopDirectoryOnly).Length > 0;
         }
@@ -254,7 +258,7 @@ namespace Zombera.GodotSpike
 
             var hdr = new HBoxContainer();
             root.AddChild(hdr);
-            var title = GodotCrimsonTheme.MakeLabel("LOAD WORLD", 26, GodotCrimsonTheme.Bone);
+            var title = GodotCrimsonTheme.MakeLabel("LOAD SAVE // WORLD ARCHIVE", 26, GodotCrimsonTheme.Bone);
             title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             hdr.AddChild(title);
             _loadCountLabel = GodotCrimsonTheme.MakeLabel("0 SAVES · 5 SEEDS", 12, GodotCrimsonTheme.Muted);
@@ -266,15 +270,19 @@ namespace Zombera.GodotSpike
             _slotListBox = CreateVBox(scroll, 6);
             _slotListBox.SizeFlagsHorizontal = SizeFlags.ExpandFill;
 
+            _loadToastLabel = GodotCrimsonTheme.MakeLabel("", 12, GodotCrimsonTheme.HpGood);
+            root.AddChild(_loadToastLabel);
+
             root.AddChild(GodotCrimsonTheme.MakeHairline());
             var footer = new HBoxContainer();
             footer.AddThemeConstantOverride("separation", 10);
             root.AddChild(footer);
 
             AddCompactBtn(footer, "BACK", false, () => CloseLoadRequested?.Invoke());
+            AddCompactBtn(footer, "SAVE CURRENT", false, SaveCurrentArchiveSlot);
             footer.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-            _deleteSaveBtn = AddCompactBtn(footer, "DELETE SAVE", false, DeleteSelectedSave);
-            _loadSelectedBtn = AddCompactBtn(footer, "LOAD SELECTED", true, TriggerLoadSelected);
+            _deleteSaveBtn = AddCompactBtn(footer, "DELETE", false, DeleteSelectedSave);
+            _loadSelectedBtn = AddCompactBtn(footer, "LOAD", true, TriggerLoadSelected);
         }
 
         private void BuildLoadingView(Texture2D peaceTex)
@@ -317,15 +325,16 @@ namespace Zombera.GodotSpike
 
             var saveCount = LoadUserSaveEntries();
             for (var i = 0; i < BuiltInSeeds.Length; i++)
-                _entries.Add(new BrowserEntry(BuiltInSeeds[i].SeedId, "", BuiltInSeeds[i].Label, BuiltInSeeds[i].Desc, false));
+                _entries.Add(new BrowserEntry(BuiltInSeeds[i].SeedId, "", "", BuiltInSeeds[i].Label, BuiltInSeeds[i].Desc, false));
 
             _loadCountLabel.Text = $"{saveCount} SAVES · {BuiltInSeeds.Length} SEEDS";
             for (var i = 0; i < _entries.Count; i++)
             {
                 var idx = i;
                 var e = _entries[i];
-                var btn = GodotCrimsonTheme.MakeNavButton($"{(e.IsUserSave ? "[SAVE]" : "[SEED]")}  {e.Title}\n{e.Subtitle}", false, null, 13);
-                btn.CustomMinimumSize = new Vector2(0, 52);
+                var tag = !string.IsNullOrEmpty(e.ArchiveSlot) ? "[ARCHIVE]" : (e.IsUserSave ? "[SAVE]" : "[SEED]");
+                var btn = GodotCrimsonTheme.MakeNavButton($"{tag}  {e.Title}\n{e.Subtitle}", false, null, 13);
+                btn.CustomMinimumSize = new Vector2(0, 56);
                 btn.Pressed += () => SelectEntry(idx);
                 _slotListBox.AddChild(btn);
                 _entryButtons.Add(btn);
@@ -335,12 +344,29 @@ namespace Zombera.GodotSpike
 
         private int LoadUserSaveEntries()
         {
+            var added = 0;
+            if (_archive != null)
+            {
+                var slots = _archive.ListSlots();
+                for (var i = 0; i < slots.Count; i++)
+                {
+                    var s = slots[i];
+                    var sm = s.Summary ?? new WorldSaveSummaryDto();
+                    var peakPct = Mathf.RoundToInt(sm.OutbreakPeakHeat * 100f);
+                    var kb = MathF.Max(0.1f, s.Bytes / 1024f);
+                    _entries.Add(new BrowserEntry(
+                        s.Seed, s.Path, s.Slot,
+                        $"{s.Slot.ToUpperInvariant()} // {s.Seed.ToUpperInvariant()}  ·  DAY {s.Day} {s.Clock}  ·  {s.Weather.ToUpperInvariant()}",
+                        $"{s.SavedUtc} · Base {sm.BasePieces} pcs · Terrain {sm.CarvedTerrainChunks} ch ({sm.Bunkers} bnk) · Outbreak Peak {peakPct}% · {kb:F1} KB",
+                        true));
+                    added++;
+                }
+            }
             var dir = ProjectSettings.GlobalizePath(SaveFolderVirtual);
-            if (!Directory.Exists(dir)) return 0;
+            if (!Directory.Exists(dir)) return added;
 
             var files = Directory.GetFiles(dir, "*.json", SearchOption.TopDirectoryOnly);
             Array.Sort(files, (a, b) => File.GetLastWriteTimeUtc(b).CompareTo(File.GetLastWriteTimeUtc(a)));
-            var added = 0;
             for (var i = 0; i < files.Length; i++)
             {
                 try
@@ -349,7 +375,7 @@ namespace Zombera.GodotSpike
                     if (rec == null) continue;
                     var seed = string.IsNullOrWhiteSpace(rec.SeedId) ? "seed-1" : rec.SeedId;
                     var fTag = FormTags[Math.Clamp(rec.FormationPreset, 0, FormTags.Length - 1)];
-                    _entries.Add(new BrowserEntry(seed, files[i],
+                    _entries.Add(new BrowserEntry(seed, files[i], "",
                         $"{rec.ScenarioTitle.ToUpperInvariant()} // {seed.ToUpperInvariant()} (DAY {rec.DayNumber} {rec.ClockText} · {fTag})",
                         $"{Path.GetFileName(files[i])} · {rec.SavedUtc}", true));
                     added++;
@@ -357,6 +383,18 @@ namespace Zombera.GodotSpike
                 catch { /* Skip malformed user save */ }
             }
             return added;
+        }
+
+        private void SaveCurrentArchiveSlot()
+        {
+            if (_archive == null) { SaveRequested?.Invoke(); return; }
+            var res = _archive.SaveSlot($"slot_{DateTime.UtcNow:yyyyMMdd_HHmmss}");
+            if (_loadToastLabel != null)
+            {
+                _loadToastLabel.Text = res.Ok ? $"ARCHIVED // {res.Slot}.zombera.json ({res.Bytes / 1024.0:F1} KB)" : $"SAVE FAILED: {res.Error}";
+                _loadToastLabel.AddThemeColorOverride("font_color", res.Ok ? GodotCrimsonTheme.HpGood : GodotCrimsonTheme.CrimsonBright);
+            }
+            RebuildBrowserEntries();
         }
 
         private void SelectEntry(int idx)
@@ -373,14 +411,19 @@ namespace Zombera.GodotSpike
         private void DeleteSelectedSave()
         {
             if (_selectedIndex < 0 || _selectedIndex >= _entries.Count || !_entries[_selectedIndex].IsUserSave) return;
-            try { if (File.Exists(_entries[_selectedIndex].SaveFile)) File.Delete(_entries[_selectedIndex].SaveFile); } catch { }
+            var e = _entries[_selectedIndex];
+            if (!string.IsNullOrEmpty(e.ArchiveSlot) && _archive != null) _archive.DeleteSlot(e.ArchiveSlot);
+            else try { if (File.Exists(e.SaveFile)) File.Delete(e.SaveFile); } catch { }
+            if (_loadToastLabel != null) _loadToastLabel.Text = $"DELETED // {(string.IsNullOrEmpty(e.ArchiveSlot) ? Path.GetFileName(e.SaveFile) : e.ArchiveSlot)}";
             RebuildBrowserEntries();
         }
 
         private void TriggerLoadSelected()
         {
-            if (_selectedIndex >= 0 && _selectedIndex < _entries.Count)
-                LoadSlotRequested?.Invoke(_entries[_selectedIndex].SeedId, _entries[_selectedIndex].SaveFile);
+            if (_selectedIndex < 0 || _selectedIndex >= _entries.Count) return;
+            var e = _entries[_selectedIndex];
+            if (!string.IsNullOrEmpty(e.ArchiveSlot)) LoadArchiveSlotRequested?.Invoke(e.ArchiveSlot);
+            else LoadSlotRequested?.Invoke(e.SeedId, e.SaveFile);
         }
 
         private Control CreateSubRoot(string name, Texture2D bg, float leftA, float midA, out TextureRect artRect)

@@ -126,7 +126,9 @@ namespace Zombera.GodotSpike
                 var r = _recordScratch[i];
                 tiles.Add(new SavedTerrainTileDto(r.tileX, r.tileZ, r.seed, r.format, r.fingerprint ?? _fingerprint, r.payload ?? ""));
             }
-            return JsonSerializer.Serialize(new SavedTerrainEditsDto(1, _worldSeed, MathF.Round(TotalCutM3, 3), MathF.Round(TotalFillM3, 3), tiles, _bunkers.ExportBunkers()));
+            return JsonSerializer.Serialize(new SavedTerrainEditsDto(
+                1, _worldSeed, MathF.Round(TotalCutM3, 3), MathF.Round(TotalFillM3, 3),
+                tiles, _bunkers.ExportBunkers(), _fortifier.ExportZones()));
         }
 
         public bool ApplyTerrainEditsJson(string json) => ApplyTerrainEditsJsonInternal(json, preserveHistory: false);
@@ -161,6 +163,8 @@ namespace Zombera.GodotSpike
                     var b = dto.Bunkers[i];
                     SyncDirtyChunksInWorldRect(b.X - b.Width, b.Z - b.Length, b.X + b.Width, b.Z + b.Length);
                 }
+            if (dto.FortifyZones != null && dto.FortifyZones.Count > 0)
+                _fortifier.RestoreZones(dto.FortifyZones, SampleSurface, SampleModifiedHeight);
 
             RecomputeGlobalDeltaBounds();
             if (_chunks.Count > 0) RequestRegionRebake(new WorldAabb(-32f, -10f, -32f, 32f, 40f, 32f));

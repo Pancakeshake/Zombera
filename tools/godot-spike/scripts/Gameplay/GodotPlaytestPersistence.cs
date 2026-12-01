@@ -136,7 +136,7 @@ namespace Zombera.GodotSpike
             }
         }
 
-        private static void RestoreFromRecord(
+        public static void RestoreFromRecord(
             GameSimWorldHost simHost, GodotCrimsonUiController crimsonUi,
             ZomberaCameraController camera, GodotSurvivalSaveRecord rec,
             IGodotActorSystem actors, GodotNewWorldConfig worldConfig)

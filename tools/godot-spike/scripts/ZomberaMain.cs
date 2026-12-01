@@ -23,6 +23,9 @@ namespace Zombera.GodotSpike
         private readonly GodotCoopSessionManager _coop = new();
         private readonly GodotMegaHordeDriver _megaHorde = new();
         private readonly GodotOutbreakHeatmapBridge _outbreakHeatmap = new();
+        private readonly GodotWorldSaveArchive _worldSaveArchive = new();
+        private GodotTacticalMinimap _tacticalMinimap;
+        private GodotCompassBarWidget _compassBar;
 
         private GodotSubsystemRegistry _subsystems;
         private GodotRuntimeOptions _options;
@@ -61,6 +64,9 @@ namespace Zombera.GodotSpike
         public GodotCoopSessionManager CoopSession => _coop;
         public GodotMegaHordeDriver MegaHorde => _megaHorde;
         public GodotOutbreakHeatmapBridge OutbreakHeatmap => _outbreakHeatmap;
+        public GodotWorldSaveArchive WorldSaveArchive => _worldSaveArchive;
+        public GodotTacticalMinimap TacticalMinimap => _tacticalMinimap;
+        public GodotCompassBarWidget CompassBar => _compassBar;
 
         public override void _Ready()
         {
@@ -94,6 +100,7 @@ namespace Zombera.GodotSpike
             var interiorsMs = TimeStage(stageSw, () => _subsystems.InteriorSystem.Initialize(this, _worldScene, _paths, _subsystems.WorldBuilder));
             var combatMs = TimeStage(stageSw, () => _subsystems.CombatSystem.Initialize(this, _paths, _subsystems.ActorSystem, _subsystems.WorldBuilder));
             var gameplayMs = TimeStage(stageSw, () => {
+                _worldSaveArchive.Initialize(this);
                 _subsystems.GameplaySystem.Initialize(this, _worldScene, _simHost, _camera, _subsystems.ActorSystem);
                 _landscaping.Initialize(
                     this, _worldScene, _camera,
@@ -103,6 +110,10 @@ namespace Zombera.GodotSpike
                 _coop.Initialize(_simHost);
                 _megaHorde.Initialize(this, _worldScene, _paths, _cityCenter);
                 _outbreakHeatmap.Initialize(_worldScene, _cityCenter, _megaHorde);
+                _tacticalMinimap = new GodotTacticalMinimap();
+                _tacticalMinimap.Initialize(this);
+                _compassBar = new GodotCompassBarWidget();
+                _compassBar.Initialize(this);
             });
 
             if (!string.IsNullOrWhiteSpace(_options.Scenario)) SetScenario(_options.Scenario);
@@ -134,6 +145,7 @@ namespace Zombera.GodotSpike
         public override void _UnhandledInput(InputEvent @event)
         {
             var isPlaying = (_subsystems?.GameplaySystem as GodotPlaytestController)?.IsMenuActive != true;
+            if (_tacticalMinimap != null && _tacticalMinimap.HandleInput(@event, isPlaying)) return;
             if (_landscaping.HandleInput(@event, isPlaying)) return;
             _camera.HandleInput(@event);
             _subsystems?.GameplaySystem.HandleInput(@event);
@@ -173,6 +185,8 @@ namespace Zombera.GodotSpike
                 _lastFrame?.SimHours ?? _simHourOverride, _weather, new Vector3(_camera.TargetXZ.X, focusY, _camera.TargetXZ.Y));
             _landscaping.SetRainWetness(_weather == WeatherPreset.Storm ? 0.92f : _weather == WeatherPreset.Overcast ? 0.28f : 0f);
             _landscaping.Update(_camera.TargetXZ, _camera.Distance);
+            _tacticalMinimap?.Tick(dt);
+            _compassBar?.Tick(dt);
 
             _hudAccum += dt;
             if (_hudAccum >= 0.15f)
@@ -359,6 +373,12 @@ namespace Zombera.GodotSpike
             GD.Print(mega.FormatSmokeLine());
             var outbreakTest = _outbreakHeatmap.RunSelfTest(_worldScene);
             GD.Print(outbreakTest.FormatSmokeLine());
+            var saveTest = _worldSaveArchive.RunHeadlessSelfTest();
+            GD.Print(saveTest.FormatSmokeLine());
+            var minimapTest = _tacticalMinimap.RunHeadlessSelfTest();
+            GD.Print(minimapTest.FormatSmokeLine());
+            var compassTest = _compassBar.RunHeadlessSelfTest();
+            GD.Print(compassTest.FormatSmokeLine());
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -366,7 +386,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok ? 0 : 1);
+            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok ? 0 : 1);
         }
     }
 }

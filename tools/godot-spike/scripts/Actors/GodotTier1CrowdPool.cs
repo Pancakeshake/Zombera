@@ -47,6 +47,18 @@ namespace Zombera.GodotSpike
 
         public int ActiveCount { get; private set; }
 
+        public void CopyZombieXZ(List<Vector2> dest)
+        {
+            if (dest == null) return;
+            for (var v = 0; v < ZombieVariantCount; v++)
+            {
+                var buf = _zombieBatches[v]?.Buffer;
+                var cnt = _variantCounts[v];
+                if (buf == null || cnt <= 0) continue;
+                for (var i = 0; i < cnt; i++) { var o = i * FloatsPerInstance; dest.Add(new Vector2(buf[o + 3], buf[o + 11])); }
+            }
+        }
+
         public void Initialize(
             Node3D parent,
             Node3D maleSourceScene,

@@ -58,9 +58,12 @@ namespace Zombera.GodotSpike
         public GodotAudioBridge AudioBridge => _audio;
         public GodotRtsCommandOverlay RtsOverlay => _rtsOverlay;
         public GodotMountedDrivingController DriveController => _driveCtrl;
+        public GodotNewWorldConfig WorldConfig => _bootFlow.WorldConfig;
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
         public bool IsMenuActive => _bootFlow.IsMenuActive;
+
+        public void SyncWorldRendererNow() { _cachedPlaytest = TryFetchPlaytestState(); _worldRenderer.SyncFromSnapshot(_cachedPlaytest, _scene); }
 
         public void Initialize(
             Node3D parent, LoadedWorldSimScene scene, GameSimWorldHost simHost,
@@ -108,6 +111,12 @@ namespace Zombera.GodotSpike
             {
                 _crimsonUi.ClosePanel();
                 _bootFlow.OpenPauseMenu();
+                return true;
+            }
+            if (key == "load_save" || key == "load")
+            {
+                _crimsonUi.ClosePanel();
+                _bootFlow.OpenLoadSaveBrowser(true);
                 return true;
             }
             if (key == "creator")

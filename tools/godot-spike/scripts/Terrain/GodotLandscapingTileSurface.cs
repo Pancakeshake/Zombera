@@ -28,7 +28,9 @@ namespace Zombera.GodotSpike
     }
 
     internal sealed record SavedTerrainTileDto(int TileX, int TileZ, int Seed, int Format, string Fingerprint, string Payload);
-    internal sealed record SavedTerrainEditsDto(int Version, int Seed, float CutM3, float FillM3, List<SavedTerrainTileDto> Tiles, List<SavedBunkerDto> Bunkers = null);
+    internal sealed record SavedTerrainEditsDto(
+        int Version, int Seed, float CutM3, float FillM3,
+        List<SavedTerrainTileDto> Tiles, List<SavedBunkerDto> Bunkers = null, List<SavedFortifyZoneDto> FortifyZones = null);
 
     internal sealed class GodotLandscapingTileSurface : ITerrainTileSurface
     {

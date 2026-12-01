@@ -33,7 +33,8 @@ namespace Zombera.GodotSpike
         private sealed class FloodlightTower { public Node3D Root; public MeshInstance3D LensA, LensB; public SpotLight3D Spot; }
         private sealed class PlankBarricade
         {
-            public Node3D Root; public MeshInstance3D[] Planks; public CollisionShape3D Collider; public float Hp = 100f;
+            public Node3D Root; public MeshInstance3D[] Planks; public CollisionShape3D Collider;
+            public float X, Z, YawDeg, Hp = 100f;
             public int VisiblePlanks => Math.Clamp((int)MathF.Ceiling(Hp / 25f), 0, 4);
         }
 
@@ -46,8 +47,9 @@ namespace Zombera.GodotSpike
         private StandardMaterial3D _matSteel, _matGenYellow, _matLensOn, _matLensOff, _matLedOn, _matLedOff, _matPlank, _matCleat;
 
         private string _generatorNodeId = "";
-        private bool _isPowered = true, _powerToggleOk, _stakeDamageOk;
+        private bool _isPowered = true, _powerToggleOk, _stakeDamageOk, _hasDeployedPerimeter;
         private float _stakeDurability = 100f, _lastSupplyWatts, _lastDemandWatts;
+        private float _depTrenchX, _depTrenchZ, _depBunkerX, _depBunkerZ;
 
         public bool IsInitialized => _root != null;
         public int FloodlightCount => _towers.Count;
@@ -61,6 +63,13 @@ namespace Zombera.GodotSpike
         public bool StakeDamageOk => _stakeDamageOk;
         public float LastBarricadeHp => _barricades.Count > 0 ? _barricades[_barricades.Count - 1].Hp : 0f;
         public int LastBarricadePlanks => _barricades.Count > 0 ? _barricades[_barricades.Count - 1].VisiblePlanks : 0;
+
+        public void CopyFloodlightPositions(List<Vector2> dest)
+        {
+            for (var i = 0; i < _towers.Count; i++)
+                if (_towers[i].Root != null && GodotObject.IsInstanceValid(_towers[i].Root))
+                    dest.Add(new Vector2(_towers[i].Root.Position.X, _towers[i].Root.Position.Z));
+        }
 
         public void Initialize(Node3D parent, GameSimWorldHost simHost, GodotLandscapingController landscaping)
         {
@@ -77,13 +86,51 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < _barricades.Count; i++)
                 if (_barricades[i].Root != null && GodotObject.IsInstanceValid(_barricades[i].Root)) _barricades[i].Root.QueueFree();
             if (_generatorNode != null && GodotObject.IsInstanceValid(_generatorNode)) _generatorNode.QueueFree();
-            _towers.Clear(); _barricades.Clear(); _generatorNode = null; _generatorLed = null; _stakeDurability = 100f;
+            _towers.Clear(); _barricades.Clear(); _generatorNode = null; _generatorLed = null; _stakeDurability = 100f; _hasDeployedPerimeter = false;
+        }
+
+        public SavedFortificationStateDto ExportState()
+        {
+            var dto = new SavedFortificationStateDto
+            {
+                HasDeployedPerimeter = _hasDeployedPerimeter, TrenchX = _depTrenchX, TrenchZ = _depTrenchZ,
+                BunkerX = _depBunkerX, BunkerZ = _depBunkerZ, IsPowered = _isPowered, StakeDurability = _stakeDurability
+            };
+            for (var i = 0; i < _barricades.Count; i++)
+                dto.Barricades.Add(new SavedBarricadeDto { X = _barricades[i].X, Z = _barricades[i].Z, YawDeg = _barricades[i].YawDeg, Hp = _barricades[i].Hp });
+            return dto;
+        }
+
+        public void RestoreState(SavedFortificationStateDto state)
+        {
+            if (state == null || _root == null) return;
+            ClearAll();
+            if (state.HasDeployedPerimeter)
+            {
+                _hasDeployedPerimeter = true;
+                _depTrenchX = state.TrenchX; _depTrenchZ = state.TrenchZ; _depBunkerX = state.BunkerX; _depBunkerZ = state.BunkerZ;
+                SpawnGeneratorUnit(_depBunkerX - 5.2f, _depBunkerZ - 2.2f);
+                SpawnFloodlightTower(_depTrenchX - 5.2f, _depTrenchZ - 7.2f, _depTrenchX + 1.0f, _depTrenchZ - 0.5f);
+                SpawnFloodlightTower(_depTrenchX + 11.2f, _depTrenchZ - 9.0f, _depTrenchX + 6.5f, _depTrenchZ - 5.0f);
+                SpawnFloodlightTower(_depBunkerX - 4.6f, _depBunkerZ + 5.6f, _depBunkerX + 0.5f, _depBunkerZ - 0.2f);
+            }
+            if (state.Barricades != null)
+                for (var i = 0; i < state.Barricades.Count; i++)
+                {
+                    var b = state.Barricades[i];
+                    DeployBarricade(b.X, b.Z, b.YawDeg);
+                    if (b.Hp < 100f) DamageLastBarricade(100f - b.Hp);
+                }
+            _stakeDurability = Math.Clamp(state.StakeDurability, 0f, 100f);
+            SyncFromPowerGrid();
+            if (_isPowered != state.IsPowered) ToggleGeneratorPower();
         }
 
         public int DeployPerimeterDefense(float trenchX, float trenchZ, float bunkerX, float bunkerZ)
         {
             if (_root == null) return 0;
             ClearAll();
+            _hasDeployedPerimeter = true; _depTrenchX = trenchX; _depTrenchZ = trenchZ; _depBunkerX = bunkerX; _depBunkerZ = bunkerZ;
             SpawnGeneratorUnit(bunkerX - 5.2f, bunkerZ - 2.2f);
             SpawnFloodlightTower(trenchX - 5.2f, trenchZ - 7.2f, trenchX + 1.0f, trenchZ - 0.5f);
             SpawnFloodlightTower(trenchX + 11.2f, trenchZ - 9.0f, trenchX + 6.5f, trenchZ - 5.0f);
@@ -117,7 +164,7 @@ namespace Zombera.GodotSpike
             var body = new StaticBody3D { Name = "BarricadeBody", CollisionLayer = 1, CollisionMask = 1, Position = new Vector3(0f, 0.68f, 0f) };
             var col = new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(2.25f, 1.36f, 0.24f) } };
             body.AddChild(col); node.AddChild(body);
-            _barricades.Add(new PlankBarricade { Root = node, Planks = planks, Collider = col, Hp = 100f });
+            _barricades.Add(new PlankBarricade { Root = node, Planks = planks, Collider = col, X = x, Z = z, YawDeg = yawDeg, Hp = 100f });
             return _barricades.Count;
         }
 
