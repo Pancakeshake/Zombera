@@ -27,11 +27,11 @@ namespace Zombera.GodotSpike.UrbanAssetBatch
     }
 
     public sealed record UrbanPacksSelfTestResult(
-        bool Ok, int Packs, int ExportedGlbs, int DiscoveredSources, bool GlbParseOk)
+        bool Ok, int Packs, int ExportedGlbs, int DiscoveredSources, bool GlbParseOk, int CachedResCount)
     {
         public string FormatSmokeLine() =>
             $"[UrbanAssetBatch] SelfTest={(Ok ? "PASS" : "FAIL")} Packs={Packs} " +
-            $"ExportedGlbs={ExportedGlbs} DiscoveredSources={DiscoveredSources} GlbParseOk={GlbParseOk}";
+            $"ExportedGlbs={ExportedGlbs} DiscoveredSources={DiscoveredSources} GlbParseOk={GlbParseOk} CachedRes={CachedResCount} LivePackGlbs={ExportedGlbs}";
     }
 
     public sealed class GodotUrbanPacksCatalog
@@ -143,7 +143,7 @@ namespace Zombera.GodotSpike.UrbanAssetBatch
             var roadOk = TryGetRoadPropMesh("", out var rm) && rm != null && rm.GetSurfaceCount() > 0;
             var bldgOk = TryGetUrbanBuildingMesh("", out var bm) && bm != null && bm.GetSurfaceCount() > 0;
             var parseOk = doorOk && contOk && ladOk && roadOk && bldgOk;
-            return new UrbanPacksSelfTestResult(countsOk && parseOk, _packCounts.Count, _ordered.Count, _discoveredSources, parseOk);
+            return new UrbanPacksSelfTestResult(countsOk && parseOk, _packCounts.Count, _ordered.Count, _discoveredSources, parseOk, _cachedResCount);
         }
 
         public void Dispose() => _meshCache.Clear();
