@@ -71,31 +71,45 @@ namespace Zombera.GodotSpike
         private void LayFenceSegment(int style, Vector3 a, Vector3 b, float piece, ref bool lastKept, ref Vector3 lastB)
         {
             var len = new Vector2(b.X - a.X, b.Z - a.Z).Length();
-            var n = Math.Max(1, (int)MathF.Round(len / piece));
+            if (len < 0.85f)
+            {
+                if (lastKept) { AddPost(style, lastB); lastKept = false; }
+                return;
+            }
+            var n = Math.Max(1, (int)MathF.Floor(len / MathF.Max(0.85f, piece)));
+            var panelLen = len / n;
             for (var k = 0; k < n; k++)
             {
                 var pa = a.Lerp(b, (float)k / n);
                 var pb = a.Lerp(b, (float)(k + 1) / n);
-                var keep = KeepPanel(pa, pb, len / n);
+                float ga = _ground.Sample(pa.X, pa.Z), gb = _ground.Sample(pb.X, pb.Z);
+                var gaPt = new Vector3(pa.X, ga, pa.Z);
+                var gbPt = new Vector3(pb.X, gb, pb.Z);
+                var keep = KeepPanel(gaPt, gbPt, panelLen);
                 if (!keep && lastKept) AddPost(style, lastB);
                 if (keep)
                 {
-                    AddPost(style, pa);
+                    // Step each fence panel strictly horizontally (levelY = min(ga, gb)) -> ZERO basis shearing/spiking!
+                    float levelY = MathF.Min(ga, gb);
+                    AddPost(style, gaPt);
                     Skip("kept-fence-panel");
-                    CellAt((pa.X + pb.X) * 0.5f, (pa.Z + pb.Z) * 0.5f).Panels.Add(new Panel { Style = style, A = pa, B = pb });
+                    CellAt((pa.X + pb.X) * 0.5f, (pa.Z + pb.Z) * 0.5f).Panels.Add(
+                        new Panel { Style = style, A = new Vector3(pa.X, levelY, pa.Z), B = new Vector3(pb.X, levelY, pb.Z) });
                 }
                 lastKept = keep;
-                lastB = pb;
+                lastB = gbPt;
             }
         }
 
         private bool KeepPanel(Vector3 a, Vector3 b, float len)
         {
+            if (len < 0.85f) { Skip("fence-sliver"); return false; }
             var dy = MathF.Abs(b.Y - a.Y);
-            if (dy > FenceMaxDy || dy > FenceMaxSlope * MathF.Max(0.1f, len)) { Skip("fence-slope"); return false; }
+            if (dy > FenceMaxDy || dy > FenceMaxSlope * len) { Skip("fence-slope"); return false; }
             float mx = (a.X + b.X) * 0.5f, mz = (a.Z + b.Z) * 0.5f;
             if (_fields.RoadEdgeDist(mx, mz) < FenceRoadPadM) { Skip("fence-road"); return false; }
             if (InDriveway(mx, mz)) { Skip("fence-driveway"); return false; }
+            if (_fields.InsideBuilding(mx, mz, 0.25f)) { Skip("fence-building"); return false; }
             return true;
         }
 
@@ -143,65 +157,6 @@ namespace Zombera.GodotSpike
                 if (alias[i] == i) AddProp(Resolve(poles[i].Prefab), poles[i].X, _ground.Sample(poles[i].X, poles[i].Z), poles[i].Z, poles[i].Yaw * Deg, poles[i].Sx, poles[i].Sy, poles[i].Sz);
             var spans = new HashSet<long>();
             for (var w = 0; w < f.Lines.Count; w++) AddSpan(f.Lines[w], poles, alias, ends[w * 2], ends[w * 2 + 1], spans);
-        }
-
-        // R28-A2 (01 #2): Pull orphan switchback V-tip poles left off-road after hairpin rounding back onto the new road outer verge.
-        private void SnapOrphanSwitchbackPoles(List<RawItem> poles, int[] alias, int[] ends)
-        {
-            var adj = new Dictionary<int, List<int>>();
-            for (var w = 0; w + 1 < ends.Length; w += 2)
-            {
-                if (ends[w] < 0 || ends[w + 1] < 0) continue;
-                int ka = alias[ends[w]], kb = alias[ends[w + 1]];
-                if (ka == kb) continue;
-                if (!adj.TryGetValue(ka, out var la)) adj[ka] = la = new List<int>(3);
-                if (!la.Contains(kb)) la.Add(kb);
-                if (!adj.TryGetValue(kb, out var lb)) adj[kb] = lb = new List<int>(3);
-                if (!lb.Contains(ka)) lb.Add(ka);
-            }
-            for (var pass = 0; pass < 2; pass++)
-                foreach (var kv in adj)
-                    TrySnapOrphanPole(poles, kv.Key, kv.Value);
-        }
-
-        private void TrySnapOrphanPole(List<RawItem> poles, int k, List<int> nbrs)
-        {
-            var p = poles[k];
-            var near = ResidentialPodiumGrader.FindNearestRoad(_scene, p.X, p.Z);
-            if (near == null) return;
-            var road = near.Value;
-            float edgeDist = road.Dist - road.HalfWidth;
-            if (edgeDist <= 5.5f) return;
-
-            int roadNbrs = 0;
-            for (var i = 0; i < nbrs.Count; i++)
-            {
-                var n = poles[nbrs[i]];
-                var nn = ResidentialPodiumGrader.FindNearestRoad(_scene, n.X, n.Z);
-                if (nn != null && nn.Value.Dist - nn.Value.HalfWidth <= 8.5f) roadNbrs++;
-            }
-            bool acuteV = IsAcuteWireSpike(poles, p, nbrs);
-            if ((edgeDist > 7.0f && roadNbrs >= 2) || (acuteV && roadNbrs >= 1))
-            {
-                float inv = 1f / MathF.Max(0.01f, road.Dist);
-                float target = road.HalfWidth + 1.85f;
-                p.X = road.X + (p.X - road.X) * inv * target;
-                p.Z = road.Z + (p.Z - road.Z) * inv * target;
-                poles[k] = p;
-            }
-        }
-
-        private static bool IsAcuteWireSpike(List<RawItem> poles, RawItem p, List<int> nbrs)
-        {
-            for (var i = 0; i < nbrs.Count; i++)
-            for (var j = i + 1; j < nbrs.Count; j++)
-            {
-                var a = new Vector2(poles[nbrs[i]].X - p.X, poles[nbrs[i]].Z - p.Z);
-                var b = new Vector2(poles[nbrs[j]].X - p.X, poles[nbrs[j]].Z - p.Z);
-                if (a.LengthSquared() < 1f || b.LengthSquared() < 1f) continue;
-                if (a.Normalized().Dot(b.Normalized()) > 0.20f) return true;
-            }
-            return false;
         }
 
         // Critic DEFECT #6: shove a pole out of the carriageway (half-width + 1.5 m verge) along the road normal, so it sits on the verge; wires follow the moved X/Z.
@@ -356,6 +311,8 @@ namespace Zombera.GodotSpike
                 }
             }
 
+            EmitStorefrontBoulevardCrossing(townAnchor, fogXf, fogCol, curbXf, curbCol, grateXf, grateCol);
+
             if (fogXf.Count > 0) AddColoredPool("RoadEdgeFogLines", fogXf, fogCol, rough: 0.78f);
             if (curbXf.Count > 0) AddColoredPool("RoadCurbsAndGutters", curbXf, curbCol, rough: 0.90f);
             if (grateXf.Count > 0) AddColoredPool("RoadStormDrainGrates", grateXf, grateCol, rough: 0.42f, metal: 0.62f);
@@ -392,7 +349,7 @@ namespace Zombera.GodotSpike
                 fwd3D /= len3D;
                 var rightVec = new Vector3(rx, 0f, rz);
                 var upVec = fwd3D.Cross(rightVec).Normalized();
-                float deckY = (y0 + y1) * 0.5f + 0.22f; // clears ZomberaRoads +0.215m crown cleanly with zero z-fight!
+                float deckY = (y0 + y1) * 0.5f + 0.215f; // exact ZomberaRoads crown surface (+0.10 + 0.035 + 0.08)!
 
                 EmitRoadStepDetails(
                     selfRoad, cx, cz, deckY, rx, rz, rightVec, upVec, fwd3D, len3D, hw, townAnchor, k, accumDist, stepLen,
@@ -425,23 +382,27 @@ namespace Zombera.GodotSpike
             int bayTickSlot = (int)MathF.Floor(accumDist / tickStep), prevBayTick = (int)MathF.Floor((accumDist - stepLen) / tickStep);
             for (int side = -1; side <= 1; side += 2)
             {
-                float fx = cx + rx * (side * (hw - 0.36f)), fz = cz + rz * (side * (hw - 0.36f));
+                float fogOff = hw - 0.36f;
+                float fx = cx + rx * (side * fogOff), fz = cz + rz * (side * fogOff);
                 if (IsInsideIntersectingRoad(selfRoad, fx, fz)) continue;
-                float fy = Mathf.Max(_ground.Sample(fx, fz) + 0.20f, deckY) + 0.022f;
-                fogXf.Add(RoadStrip(fx, fy, fz, rightVec, upVec, fwdVec, 0.14f, 0.024f, len3D + 0.06f));
+                float fy = RoadPaintY(fx, fz, deckY, fogOff, hw);
+                fogXf.Add(RoadStrip(fx, fy, fz, rightVec, upVec, fwdVec, 0.14f, 0.012f, len3D + 0.06f));
                 fogCol.Add(colFog);
 
                 if (hasParkingBay)
                 {
-                    float px = cx + rx * (side * (hw - bayW)), pz = cz + rz * (side * (hw - bayW));
-                    float py = Mathf.Max(_ground.Sample(px, pz) + 0.20f, deckY) + 0.022f;
-                    fogXf.Add(RoadStrip(px, py, pz, rightVec, upVec, fwdVec, 0.12f, 0.022f, len3D + 0.06f));
+                    float bayOff = hw - bayW;
+                    float px = cx + rx * (side * bayOff), pz = cz + rz * (side * bayOff);
+                    float py = RoadPaintY(px, pz, deckY, bayOff, hw);
+                    fogXf.Add(RoadStrip(px, py, pz, rightVec, upVec, fwdVec, 0.12f, 0.012f, len3D + 0.06f));
                     fogCol.Add(colFog);
                     if (bayTickSlot != prevBayTick)
                     {
                         float tickLen = isBoulevard ? 0.96f : 0.76f;
-                        float tx2 = cx + rx * (side * (hw - bayW + tickLen * 0.5f)), tz2 = cz + rz * (side * (hw - bayW + tickLen * 0.5f));
-                        fogXf.Add(RoadStrip(tx2, py, tz2, rightVec, upVec, fwdVec, tickLen, 0.022f, 0.12f));
+                        float tickOff = bayOff + tickLen * 0.5f;
+                        float tx2 = cx + rx * (side * tickOff), tz2 = cz + rz * (side * tickOff);
+                        float ty2 = RoadPaintY(tx2, tz2, deckY, tickOff, hw);
+                        fogXf.Add(RoadStrip(tx2, ty2, tz2, rightVec, upVec, fwdVec, tickLen, 0.012f, 0.12f));
                         fogCol.Add(colFog);
                     }
                 }
