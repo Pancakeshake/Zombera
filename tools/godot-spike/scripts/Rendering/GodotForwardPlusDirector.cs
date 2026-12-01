@@ -108,7 +108,7 @@ namespace Zombera.GodotSpike
             ApplyFog(sunset, weather);
             _env.AmbientLightSkyContribution = IsDay ? 0.85f + 0.16f * sunset : 0f;
             // Golden-hour fill: lift ambient so foreground shaded facades/streets separate from the long shadows.
-            _env.AmbientLightEnergy = IsDay ? 1f + 0.9f * sunset : 1f;
+            _env.AmbientLightEnergy = IsDay ? 1f + 1.02f * sunset : 1f;
             _rain.Emitting = _splash.Emitting = weather == WeatherPreset.Storm;
         }
 

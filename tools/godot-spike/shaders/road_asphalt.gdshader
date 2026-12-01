@@ -1,5 +1,6 @@
 // road_asphalt.gdshader — procedural asphalt over the vertex-coloured road ribbon:
-// isotropic pedestrian aggregate grain + tar-repair patches (kills flat #4, streaks #5 & dark banding #13),
+// STRICTLY isotropic world-XZ aggregate grain + tar-repair patches, with the asphalt albedo DECOUPLED
+// from the striped road-mesh vertex colour (kills flat #4, parallel stripes #5 & dark banding #13),
 // plus storm wetness + broken sky-reflecting puddles with Fresnel sheen (kills dry-in-rain #10/#13).
 // Lane paint/curbs read from COLOR stay crisp; surface normal is forced world-up (R7's proven flat-road fix).
 shader_type spatial;
@@ -27,22 +28,27 @@ void fragment() {
 	float mx = max(base.r, max(base.g, base.b)); float mn = min(base.r, min(base.g, base.b));
 	float sat = mx <= 0.0 ? 0.0 : (mx - mn) / mx;
 	// asphalt = low saturation + mid/dark luminance; paint, crosswalks, arrows and curbs pass through untouched
-	float isAsphalt = (1.0 - smoothstep(0.50, 0.56, lum)) * (1.0 - smoothstep(0.12, 0.22, sat));
+	// wide thresholds: ALL true asphalt (dark, low-sat) maps uniformly to 1.0 so per-strip micro-variation in the
+	// road-mesh vertex colour can't modulate the blend into parallel bands; only bright/coloured paint passes through
+	float isAsphalt = (1.0 - smoothstep(0.52, 0.62, lum)) * (1.0 - smoothstep(0.30, 0.45, sat));
 	vec3 col = base; float rough = 0.86; float spec = 0.5; float metal = 0.0;
 	if (isAsphalt > 0.001) {
 		vec2 w = v_wpos.xz;
-		// ISOTROPIC multi-scale aggregate speckle (zero directional streaks) + broad isotropic mottling
+		// ISOTROPIC multi-scale aggregate speckle (equal X/Z frequency, zero directional streaks) + broad mottling
 		float grain = fbm(w * 2.6) * 0.72 + noise2(w * 6.5) * 0.28;
 		float mottle = fbm(w * 0.24);
 		float patch = smoothstep(0.62, 0.75, fbm(w * 0.12)); // darker tar-repair patches
 		float micro = noise2(w * 7.0); // micro-dither breaks 8-bit banding
-		vec3 asph = base * (0.80 + 0.34 * grain);
+		// CONSTANT asphalt tone decoupled from the striped vertex colour -> no parallel lane bands at grazing angles
+		vec3 aspTone = srgb2lin(vec3(0.40));
+		vec3 asph = aspTone * (0.88 + 0.28 * grain);
 		asph *= 0.94 + 0.12 * mottle;
-		asph = mix(asph, asph * 0.78, patch);
+		asph = mix(asph, asph * 0.82, patch);
 		asph += (micro - 0.5) * 0.012;
+		asph = max(asph, srgb2lin(vec3(0.30))); // dark asphalt albedo floor >= 0.30 sRGB
 		float r = 0.86; float s = 0.5;
 		if (rain_wetness > 0.1) {
-			// broken rain puddles mirror the overcast sky via restrained Fresnel sheen
+			// broken rain puddles mirror the overcast sky via restrained Fresnel sheen (isotropic fbm field)
 			float puddle = smoothstep(0.38, 0.66, fbm(w * 0.30 + vec2(11.0, 7.0))) * rain_wetness;
 			asph *= mix(1.0, 0.55, rain_wetness); // darker wet asphalt
 			float fres = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0);

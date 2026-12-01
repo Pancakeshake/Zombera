@@ -23,6 +23,7 @@ namespace Zombera.GodotSpike
         private const int SpillPoolSize = 4;
         private OmniLight3D[] _spill = Array.Empty<OmniLight3D>();
         private OmniLight3D _rearPool;
+        private OmniLight3D _frontPool;
         private Vector2 _spillFocus = new Vector2(float.MaxValue, float.MaxValue);
         private double[] _spillD2 = Array.Empty<double>();
         private int[] _spillIdx = Array.Empty<int>();
@@ -88,9 +89,12 @@ namespace Zombera.GodotSpike
             if (_rearPool == null && _lamps.Length > 0 && _lamps[0] != null) {
             	_rearPool = new OmniLight3D { OmniRange = 22f, LightEnergy = 1.5f, LightColor = new Color(0.95f, 0.80f, 0.62f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
             	_lamps[0].GetParent().AddChild(_rearPool);
+                _frontPool = new OmniLight3D { OmniRange = 26f, LightEnergy = 2.1f, LightColor = new Color(0.98f, 0.86f, 0.66f), LightVolumetricFogEnergy = 0f, ShadowEnabled = false, Visible = false };
+                _lamps[0].GetParent().AddChild(_frontPool);
             }
             if (_rearPool != null) {
             	_rearPool.Visible = _lightsOn && n > 0;
+            if (_frontPool != null) _frontPool.Visible = _lightsOn && n > 0;
             	if (_lightsOn && n > 0) {
             		var far = new Vector2(_lampSources[_lampIdx[n - 1]].X, _lampSources[_lampIdx[n - 1]].Z);
             		var rdir = far - focus;
@@ -98,6 +102,12 @@ namespace Zombera.GodotSpike
             		var rp = focus + rdir * 24f;
             		var ry = (_ground?.Sample(rp.X, rp.Y) ?? 0f) + 3.2f;
             		_rearPool.Position = new Vector3(rp.X, ry, rp.Y);
+                // one shadowless low pool on the near-camera roadway so foreground zombie limbs separate from the asphalt
+                var camV = _host?.CameraController?.Camera?.GlobalPosition ?? Vector3.Zero;
+                var toCam = new Vector2(camV.X, camV.Z) - focus;
+                toCam = toCam.LengthSquared() > 0.01f ? toCam.Normalized() : new Vector2(0f, -1f);
+                var fp = focus + toCam * 16f; var fy = (_ground?.Sample(fp.X, fp.Y) ?? 0f) + 4.0f;
+                if (_frontPool != null) _frontPool.Position = new Vector3(fp.X, fy, fp.Y);
             	}
             }
         }

@@ -1,7 +1,8 @@
-// GodotStreetscapeDresser.Shopfronts.cs — gate3-r10 #4: each commercial shopfront near the camera
-// gets a distinct coloured tenant signboard, a framed warm-lit entrance door, and a concrete step
-// landing to the sidewalk, so a row of shops no longer reads as one repeated blank storefront.
-// All elements batch into one MultiMesh per type (5 draw calls total, shadows off) so FPS is unaffected.
+// GodotStreetscapeDresser.Shopfronts.cs — gate3-r12 #2: each commercial shopfront near the camera
+// gets a distinct coloured tenant signboard, a per-unit coloured awning (varied accent + depth), a framed
+// warm-lit entrance door with a concrete step landing, plus batched rooftop silhouette details (HVAC /
+// vent / hatch) so a row of shops no longer reads as one repeated blank grey box.
+// All elements batch into one MultiMesh per type (shadows off) so FPS is unaffected.
 using System.Collections.Generic;
 using Godot;
 using ZomberaOrchHub.WorldSim;
@@ -25,9 +26,11 @@ namespace Zombera.GodotSpike
             if (_scene?.Buildings == null) return;
             var plaque = new List<Transform3D>(); var plaqueCol = new List<Color>();
             var trim = new List<Transform3D>();
+            var awning = new List<Transform3D>(); var awningCol = new List<Color>();
             var frame = new List<Transform3D>();
             var glass = new List<Transform3D>();
             var step = new List<Transform3D>();
+            var roof = new List<Transform3D>();
             foreach (var b in _scene.Buildings)
             {
                 if (!IsShopfront(b.Use)) continue;
@@ -54,7 +57,10 @@ namespace Zombera.GodotSpike
                     float d = walls[i].nx * rdx + walls[i].nz * rdz;
                     if (d > bestDot) { bestDot = d; door = i; }
                 }
-                var col = ShopSignPalette[(int)(Hash2(b.X, b.Z) * ShopSignPalette.Length) % ShopSignPalette.Length];
+                int idx = (int)(Hash2(b.X, b.Z) * ShopSignPalette.Length) % ShopSignPalette.Length;
+                var col = ShopSignPalette[idx];
+                var awnCol = ShopSignPalette[(idx + 3) % ShopSignPalette.Length]; // contrasting awning accent
+                float awnDepth = 0.75f + 0.5f * Hash2(b.Z, b.X); // per-unit canopy projection
                 float bigWide = Mathf.Max(b.Width, b.Depth); // only sign the two long facades, to spare the heavy night/storm shots
                 for (var i = 0; i < 4; i++)
                 {
@@ -76,20 +82,44 @@ namespace Zombera.GodotSpike
                         trim.Add(Box(signW + 0.3f, 0.84f, 0.10f, 2.2f, 0.34f));
                         plaque.Add(Box(signW, 0.70f, 0.16f, 2.2f, 0.40f));
                         plaqueCol.Add(col);
+                        awning.Add(Box(signW + 0.2f, 0.13f, awnDepth, 1.72f, 0.30f + 0.5f * awnDepth));
+                        awningCol.Add(awnCol);
                     }
                     if (i != door) continue;
                     frame.Add(Box(1.45f, 2.35f, 0.12f, 1.18f, 0.04f));
                     glass.Add(Box(1.15f, 2.05f, 0.10f, 1.08f, 0.10f));
                     step.Add(Box(1.90f, 0.22f, 1.20f, 0.11f, 0.60f));
                 }
+                AddRoofDetails(roof, b);
             }
 
             if (plaque.Count == 0) return;
             AddColoredPool("ShopSigns", plaque, plaqueCol);
             AddBoxPool("ShopSignTrim", trim, new Color(0.86f, 0.86f, 0.82f), 0.6f, 0f, null, 0f);
+            AddColoredPool("ShopAwnings", awning, awningCol);
             AddBoxPool("ShopDoorFrame", frame, new Color(0.72f, 0.74f, 0.78f), 0.4f, 0.4f, null, 0f);
             AddBoxPool("ShopDoorGlass", glass, new Color(0.95f, 0.78f, 0.45f), 0.3f, 0f, new Color(0.9f, 0.62f, 0.26f), 0.55f);
             AddBoxPool("ShopStep", step, new Color(0.62f, 0.61f, 0.58f), 0.9f, 0f, null, 0f);
+            if (roof.Count > 0) AddBoxPool("ShopRoofKit", roof, new Color(0.34f, 0.35f, 0.37f), 0.7f, 0.2f, null, 0f);
+        }
+
+        // Batch a few flat-roof details per commercial building so adjacent box silhouettes break up.
+        private void AddRoofDetails(List<Transform3D> roof, WorldSimBuildingMeta b)
+        {
+            float roofY = _ground.Sample(b.X, b.Z) + b.Height;
+            float u0 = Mathf.Cos(b.YawRad), u1 = Mathf.Sin(b.YawRad);
+            float v0 = -u1, v1 = u0;
+            float hu = 0.3f * b.Width, hv = 0.3f * b.Depth; // keep details inset from the roof edge
+            Transform3D RoofBox(float du, float dv, float sx, float sy, float sz)
+            {
+                float px = b.X + u0 * du + v0 * dv, pz = b.Z + u1 * du + v1 * dv;
+                var basis = new Basis(Vector3.Up, b.YawRad) * Basis.FromScale(new Vector3(sx, sy, sz));
+                return new Transform3D(basis, new Vector3(px, roofY + sy * 0.5f, pz));
+            }
+            float h = Hash2(b.X + 3.1f, b.Z - 1.7f);
+            roof.Add(RoofBox(-hu, hv, 1.6f, 1.0f, 1.6f));            // HVAC condenser
+            roof.Add(RoofBox(hu, -hv, 0.6f, 0.8f + 0.6f * h, 0.6f)); // exhaust vent box (varied height)
+            roof.Add(RoofBox(hu * 0.2f, hv * 0.4f, 0.9f, 0.35f, 0.9f)); // roof access hatch
         }
 
         private static bool IsShopfront(string use)

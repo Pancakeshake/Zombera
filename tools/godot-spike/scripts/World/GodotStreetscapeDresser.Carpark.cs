@@ -73,8 +73,8 @@ namespace Zombera.GodotSpike
             var rot = Mathf.Atan2(_carparkAxisU.X, _carparkAxisU.Y); // Y-rotation of the +X axis to U
 
             AddApronSlab(cx, new Vector2(_carparkLenU, _carparkLenV), gy, rot);
-            var cut = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f) + _carparkAxisV * (_carparkLenV + 1.0f);
-            AddApronSlab(cut, new Vector2(5.0f, 4.0f), _ground.Sample(cut.X, cut.Y) + 0.015f, rot);
+            var cut = _carparkOrigin + _carparkAxisU * (_carparkLenU * 0.5f) + _carparkAxisV * (_carparkLenV + 4.0f);
+            AddApronSlab(cut, new Vector2(5.0f, 9.0f), _ground.Sample(cut.X, cut.Y) + 0.015f, rot);
             AddBayStripes(gy + 0.01f, rot);
             ParkCars(gy);
         }
