@@ -50,6 +50,7 @@ namespace Zombera.GodotSpike
         public int ActiveSparkCount { get; private set; }
         public int ActiveDecalCount { get; private set; }
         public bool ReticleReady => _reticle != null;
+        public void SpawnHitmarker() { if (_reticle != null) _reticle.FlashHit(); }
         public bool WarFxBound { get; private set; }
 
         public void Initialize(ZomberaMain host)
@@ -360,7 +361,8 @@ namespace Zombera.GodotSpike
 
     internal sealed partial class BallisticsReticleOverlay : Control
     {
-        private float _coneDeg = 2.0f, _reloadProgress01;
+        private float _coneDeg = 2.0f, _reloadProgress01, _hitFlash;
+        private const float HitFlashSec = 0.18f;
         private string _weaponTag = "9MM";
         private int _magRounds = 15, _reserve = 60;
         private bool _isReloading, _isJammed, _dryFlash;
@@ -376,6 +378,14 @@ namespace Zombera.GodotSpike
             if (Visible) QueueRedraw();
         }
 
+        public void FlashHit() => _hitFlash = 1f;
+        public override void _Process(double delta)
+        {
+            if (_hitFlash <= 0f) return;
+            _hitFlash = MathF.Max(0f, _hitFlash - (float)delta / HitFlashSec);
+            if (Visible) QueueRedraw();
+        }
+
         public override void _Draw()
         {
             var c = GetViewportRect().Size * 0.5f;
@@ -388,6 +398,15 @@ namespace Zombera.GodotSpike
             DrawLine(c + new Vector2(0f, gap), c + new Vector2(0f, gap + arm), stroke, 1.8f, true);
             DrawCircle(c, 1.8f, CT.CrimsonBright);
             if (_isReloading) DrawArc(c, gap + 6f, -Mathf.Pi * 0.5f, -Mathf.Pi * 0.5f + Mathf.Tau * Math.Clamp(_reloadProgress01, 0f, 1f), 20, CT.Crimson, 2.2f, true);
+            if (_hitFlash > 0f)
+            {
+                var hc = new Color(CT.CrimsonBright, _hitFlash);
+                var d = 7f + (1f - _hitFlash) * 4f;
+                DrawLine(c + new Vector2(-d, -d), c + new Vector2(-d * 0.42f, -d * 0.42f), hc, 2f, true);
+                DrawLine(c + new Vector2(d, -d), c + new Vector2(d * 0.42f, -d * 0.42f), hc, 2f, true);
+                DrawLine(c + new Vector2(-d, d), c + new Vector2(-d * 0.42f, d * 0.42f), hc, 2f, true);
+                DrawLine(c + new Vector2(d, d), c + new Vector2(d * 0.42f, d * 0.42f), hc, 2f, true);
+            }
             if (ThemeDB.FallbackFont == null) return;
             var status = _isJammed ? "JAM [R]" : _isReloading ? "RELOAD" : _magRounds == 0 ? "EMPTY [R]" : $"{_magRounds}/{_reserve}";
             DrawString(ThemeDB.FallbackFont, c + new Vector2(gap + 14f, 5f), $"{_weaponTag} {status}", HorizontalAlignment.Left, -1f, 12, stroke);

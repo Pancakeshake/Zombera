@@ -333,7 +333,7 @@ namespace Zombera.GodotSpike
                 var zone = BallisticsCoverRules.ResolveHitZone(hitPos.Y, z.Y, DefaultZombieHeightM);
                 var falloff = FirearmDamageFalloff.Multiplier(pr.DistanceTraveledM + dist, pr.EffectiveRangeM, pr.MaxRangeM, pr.MinFalloffMult);
                 LastHitDamage = pr.BaseDamage * pr.DamageScale * falloff * BallisticsCoverRules.HitZoneMultiplier(zone);
-                LastHitZone = zone; TotalZombieHits++;
+                LastHitZone = zone; TotalZombieHits++; _vfx.SpawnHitmarker();
                 _vfx.SpawnImpactBurst(hitPos, -dir, CoverMaterialKind.None);
                 return true;
             }
