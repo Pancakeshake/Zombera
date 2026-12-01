@@ -13,12 +13,15 @@ namespace Zombera.GodotSpike
         {
             new(0.18f, 0.48f, 0.24f), new(0.72f, 0.19f, 0.14f), new(0.80f, 0.60f, 0.16f),
             new(0.16f, 0.55f, 0.56f), new(0.36f, 0.40f, 0.46f), new(0.17f, 0.32f, 0.66f),
+            new(0.42f, 0.22f, 0.52f), new(0.78f, 0.42f, 0.12f),
         };
 
         // 5x7 glyphs, row-major, bit 4 = leftmost column. Only the letters the six words need.
         private static readonly Dictionary<char, byte[]> Glyphs = new()
         {
             ['A'] = new byte[] { 0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001 },
+            ['D'] = new byte[] { 0b11110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11110 },
+            ['W'] = new byte[] { 0b10001, 0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b01010 },
             ['B'] = new byte[] { 0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110 },
             ['C'] = new byte[] { 0b01111, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b01111 },
             ['E'] = new byte[] { 0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111 },
@@ -47,7 +50,7 @@ namespace Zombera.GodotSpike
             for (var k = 0; k < SignWords.Length; k++)
             {
                 var img = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
-                img.Fill(SignWordBg[k]);
+                img.Fill(SignWordBg[k % SignWordBg.Length]);
                 var word = SignWords[k];
                 int cell = 5 * s + s; // 5 cols + one-cell space
                 int totalW = word.Length * 5 * s + (word.Length - 1) * s;

@@ -176,7 +176,7 @@ namespace Zombera.GodotSpike
             AddColoredPool("ShopAwnings", awning, awningCol);
             AddBoxPool("ShopDoorFrame", frame, new Color(0.16f, 0.17f, 0.19f), 0.5f, 0.55f, null, 0f);
             _shopDoorGlassMat = AddBoxPool("ShopDoorGlass", glass, new Color(0.09f, 0.14f, 0.20f), 0.08f, 0.35f, new Color(1f, 0.70f, 0.40f), 0f);
-            AddBoxPool("ShopStep", step, new Color(0.22f, 0.22f, 0.21f), 0.9f, 0f, null, 0f);
+            AddBoxPool("ShopStep", step, new Color(0.50f, 0.49f, 0.46f), 0.9f, 0f, null, 0f);
             if (sidewalk.Count > 0) AddBoxPool("ShopSidewalk", sidewalk, new Color(0.62f, 0.60f, 0.57f), 0.92f, 0f, null, 0f);
             if (win.Count > 0)
             {
