@@ -151,6 +151,7 @@ namespace Zombera.GodotSpike
             var groundY = SampleSafeGroundY(WorldPos.X, WorldPos.Z);
             var target = new Vector3(WorldPos.X, groundY, WorldPos.Z);
             rts.IssueMoveOrder(target, "MoveTo", rts.SelectedSquadIndex, _host.SimHost, pt.AudioBridge);
+            pt.SquadVisuals?.NotifyWaypointPulse(target, isAttack: false);
             var origin = GetLiveOriginXZ();
             toast = $"Squad rallying to {Label} ({FormatDistance(ComputeDistanceMetersXZ(origin))})";
             return true;

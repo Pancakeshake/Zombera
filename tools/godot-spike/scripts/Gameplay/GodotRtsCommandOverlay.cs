@@ -12,8 +12,8 @@ namespace Zombera.GodotSpike
         private const float RightClickDragLimitPx = 6.0f;
         private const float PulseDurationSec = 1.6f;
 
-        private static readonly Color MoveRingColor = new(0.18f, 0.92f, 0.56f, 0.92f);
-        private static readonly Color AttackRingColor = new(0.92f, 0.20f, 0.24f, 0.92f);
+        private static readonly Color MoveRingColor = new(0.96f, 0.74f, 0.24f, 0.94f);
+        private static readonly Color AttackRingColor = new(0.94f, 0.22f, 0.28f, 0.96f);
 
         private Node3D _markerRoot;
         private MeshInstance3D _outerRing, _innerDisc, _beaconPin;

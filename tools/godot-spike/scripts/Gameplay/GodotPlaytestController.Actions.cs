@@ -44,7 +44,7 @@ namespace Zombera.GodotSpike
                 "apply_creator_profile" => ExecuteApplyCreatorProfile(args),
                 "drive_vehicle_step" => ExecuteDriveVehicleStep(args),
                 "save_and_reload" => ExecuteSaveAndReload(args),
-                _ => ExecuteRawTier1(rawAction, args)
+                _ => TryExecuteExpandedParityAction(rawAction, args, out var expanded) ? expanded : ExecuteRawTier1(rawAction, args)
             };
 
             TriggerAudioForAction(rawAction, result);

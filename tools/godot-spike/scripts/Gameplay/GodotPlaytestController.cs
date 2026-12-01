@@ -141,6 +141,7 @@ namespace Zombera.GodotSpike
                 if (_crimsonUi.ActivePanelIndex < 0 && _rtsOverlay.TryHandleRightClick(ev, _camera, _physicsNav, SampleWalkableGroundY, out var hitPos))
                 {
                     _rtsOverlay.IssueMoveOrder(hitPos, "MoveTo", _rtsOverlay.SelectedSquadIndex, _simHost, _audio);
+                    _squadVisuals.NotifyWaypointPulse(hitPos, isAttack: false);
                     _lastActionToast = $"RTS Move Squad [{_rtsOverlay.SelectedSquadIndex + 1}] -> ({hitPos.X:F0}, {hitPos.Z:F0})";
                     return;
                 }
@@ -197,6 +198,7 @@ namespace Zombera.GodotSpike
             var hideOverlay = _main?.HideHud == true;
             _combatFeedback.SetHidden(hideOverlay);
             _combatFeedback.Update(dt);
+            _squadVisuals.SyncGpsWaypointBeacon(_main?.Waypoints, SampleWalkableGroundY);
             _squadVisuals.Update(frame, _rtsOverlay.SelectedSquadIndex, SampleWalkableGroundY, hideOverlay, dt);
             UpdateUnitBars(frame, hideOverlay, dt);
             var soundPos = new Vector3(anchorXZ.X, SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y) + 1.2f, anchorXZ.Y);
