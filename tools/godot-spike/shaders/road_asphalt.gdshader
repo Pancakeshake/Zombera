@@ -126,11 +126,17 @@ void fragment() {
 			r = mix(r, 0.14, rain_wetness);
 			s = mix(0.30, 0.85, rain_wetness);
 			float fres = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0);
-			// Broad organic shallow puddles: mirror-glossy with a cool overcast-sky reflection tint and flat specular glints.
-			float puddle = rain_wetness * smoothstep(0.46, 0.64, pfbm(w * 0.25 + vec2(11.0, 7.0), 64.0));
-			vec3 skyGlint = vec3(0.34, 0.38, 0.44) * fres * puddle * 0.92;
-			asph += skyGlint;
-			r = mix(r, 0.03, puddle);
+			// Broken shallow puddles. No lane coord exists on this mesh (no UV/u_edge), so puddles are driven
+			// by wrapped world noise; a coarser low band biases pooling into gutter/wheel-path strips.
+			float gutter = smoothstep(0.35, 0.70, pnoise(w * 0.07 + vec2(3.0, 9.0), 256.0));
+			float field = pfbm(w * 0.25 + vec2(11.0, 7.0), 64.0) * (0.75 + 0.35 * gutter);
+			float puddle = rain_wetness * smoothstep(0.42, 0.62, field);
+			// Darken the wet asphalt hard inside puddles so the gleam reads against the drier margins.
+			asph *= mix(1.0, mix(0.72, 0.60, puddle), puddle);
+			// Crisp Fresnel-modulated overcast-sky reflection sheen + faint warm amber curb bounce.
+			asph = mix(asph, vec3(0.46, 0.51, 0.57), fres * puddle * rain_wetness * 0.48);
+			asph += vec3(0.10, 0.07, 0.03) * fres * puddle * rain_wetness * 0.30;
+			r = mix(r, 0.05, puddle);
 			s = mix(s, 0.95, puddle);
 			metal = 0.24 * puddle;
 			nWorld = normalize(mix(nWorld, vec3(0.0, 1.0, 0.0), puddle * 0.9));

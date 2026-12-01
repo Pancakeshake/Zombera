@@ -16,8 +16,8 @@ namespace Zombera.GodotSpike
         private static readonly Color NightFog = new(0.06f, 0.08f, 0.13f);
         private static readonly Color StormFog = new(0.36f, 0.40f, 0.45f);
         private static readonly Color DayAmbient = new(0.30f, 0.36f, 0.46f);
-        private static readonly Color GoldenAmbient = new(0.60f, 0.58f, 0.68f);
-        private static readonly Color NightAmbient = new(0.19f, 0.23f, 0.33f);
+        private static readonly Color GoldenAmbient = new(0.66f, 0.70f, 0.80f);
+        private static readonly Color NightAmbient = new(0.25f, 0.31f, 0.44f);
         private static readonly Color DaySkyGround = new(0.20f, 0.21f, 0.18f);
         private static readonly Color GoldenSkyGround = new(0.38f, 0.31f, 0.24f);
 
@@ -120,9 +120,9 @@ namespace Zombera.GodotSpike
             _env.AmbientLightColor = IsDay ? DayAmbient.Lerp(GoldenAmbient, sunset) : NightAmbient;
             // Blend sky contribution with warm-cool indirect twilight fill so golden-hour shadowed foreground walls stay crisp.
             _env.AmbientLightSkyContribution = IsDay ? Mathf.Lerp(0.84f, 0.78f, sunset) : 0f;
-            _env.AmbientLightEnergy = IsDay ? Mathf.Lerp(1.05f, 2.75f, sunset) : 0.95f;
+            _env.AmbientLightEnergy = IsDay ? Mathf.Lerp(1.05f, 3.15f, sunset) : 1.32f;
             // Golden sunlight bouncing off the sunlit street lifts shadowed foreground facades off the dark yards.
-            _env.SdfgiBounceFeedback = 0.78f;
+            _env.SdfgiBounceFeedback = 0.82f;
             _env.SdfgiEnergy = IsDay ? 1.0f + 0.65f * sunset : 1.05f;
             _rain.Emitting = _splash.Emitting = weather == WeatherPreset.Storm;
         }
@@ -147,7 +147,8 @@ namespace Zombera.GodotSpike
             // Night moon shadows: 2 splits / 160m is plenty for the horde and far cheaper than the day 4-split 300m cascade.
             _sun.DirectionalShadowMode = DirectionalLight3D.ShadowMode.Parallel2Splits;
             _sun.DirectionalShadowMaxDistance = 160f;
-            _sun.ShadowBlur = 1.0f;
+            _sun.ShadowBlur = 4.2f;
+            _sun.ShadowOpacity = 0.55f;
             _sun.LightEnergy = _sunEnergy;
         }
 

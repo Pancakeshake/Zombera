@@ -54,7 +54,7 @@ void sky() {
 	float broad = fbm(uv_high * 0.8 + vec2(TIME * 0.006, 4.0));
 
 	// Clouds ramp in smoothly above the ridgeline: up=0.0..0.04 stays horizon_color, zero pale stripe.
-	float vis = smoothstep(0.03, 0.13, up);
+	float vis = smoothstep(0.015, 0.055, up);
 	// Diagonal storm front: darkens one side, drives silver breaks on the other.
 	float front = 0.5 + 0.5 * (EYEDIR.x * 0.7 + EYEDIR.z * 0.3);
 
@@ -79,6 +79,9 @@ void sky() {
 	col = mix(col, cloud_base * 0.8, virga * 0.5);
 
 	col += vec3(0.55, 0.57, 0.62) * flash_boost * (0.4 + belly);
+	// Bold storm structure across the visible strip: dark bellies vs silver breaks, broken by the low fbm.
+	vec3 storm_struct = mix(vec3(0.14, 0.17, 0.22), vec3(0.46, 0.50, 0.55), smoothstep(0.35, 0.78, low));
+	col = mix(col, storm_struct, vis * 0.55);
 	// Roll the dark slate-indigo thunderheads organically down into horizon_color (matches StormFog)
 	// with a noise-modulated falloff: no straight bright stripe, no dark horizon seam. up=0 -> horizon_color.
 	float horizon_fall = smoothstep(0.0, 0.22 + 0.12 * low, up);
