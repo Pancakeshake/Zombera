@@ -28,7 +28,14 @@ float triplanar_rock(vec3 p, vec3 n) { vec3 w = pow(abs(n), vec3(4.0)); w /= (w.
 void vertex() { v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; v_world_norm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
 
 void fragment() {
-	if (far_ground && texture(near_cells, (v_world_pos.xz - near_bounds.xy) * near_bounds.zw).r > 0.82) discard;
+	if (far_ground) {
+		vec2 uv = (v_world_pos.xz - near_bounds.xy) * near_bounds.zw;
+		vec2 pad = vec2(16.0) * near_bounds.zw;
+		float inside = min(
+			min(texture(near_cells, uv + vec2(pad.x, 0.0)).r, texture(near_cells, uv - vec2(pad.x, 0.0)).r),
+			min(texture(near_cells, uv + vec2(0.0, pad.y)).r, texture(near_cells, uv - vec2(0.0, pad.y)).r));
+		if (inside > 0.5) discard;
+	}
 	float macro = fbm(mod(v_world_pos.xz, 256.0) * 0.018);
 	float biome = fbm(mod(v_world_pos.xz, 256.0) * 0.006 + 11.3);
 	float mid = fbm(mod(v_world_pos.xz, 256.0) * 0.11);

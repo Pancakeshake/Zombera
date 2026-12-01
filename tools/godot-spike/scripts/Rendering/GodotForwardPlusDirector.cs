@@ -111,7 +111,9 @@ namespace Zombera.GodotSpike
             if (IsDay) AimSun(h, elev, sunset, dim);
             else AimMoon(dim);
             ApplyFog(sunset, weather);
-            _sky.GroundColor = IsDay ? DaySkyGround.Lerp(GoldenSkyGround, sunset) : new Color(0.08f, 0.09f, 0.12f);
+            _sky.GroundColor = weather == WeatherPreset.Storm
+                ? StormFog * 0.85f
+                : (IsDay ? DaySkyGround.Lerp(GoldenSkyGround, sunset) : new Color(0.08f, 0.09f, 0.12f));
             _env.AmbientLightColor = IsDay ? DayAmbient.Lerp(GoldenAmbient, sunset) : NightAmbient;
             // Blend sky contribution with warm-cool indirect twilight fill so golden-hour shadowed foreground walls stay crisp.
             _env.AmbientLightSkyContribution = IsDay ? Mathf.Lerp(0.84f, 0.54f, sunset) : 0f;
@@ -152,6 +154,7 @@ namespace Zombera.GodotSpike
             _env.VolumetricFogDensity = storm ? 0.0025f : overcast ? 0.005f : (IsDay ? Mathf.Lerp(0.0006f, 0.00032f, sunset) : 0.0022f);
             var col = IsDay ? DayFog.Lerp(LowSunFog, sunset * 0.72f) : NightFog;
             _env.FogLightColor = storm ? StormFog : col;
+            _env.FogSkyAffect = storm ? 0.92f : overcast ? 0.70f : 0.35f;
             // Night froxel pass is the 08-horde cost: keep volumetric fog only by day or for storm god-rays.
             _env.VolumetricFogEnabled = IsDay || storm;
             if (!storm && !overcast)

@@ -191,19 +191,16 @@ namespace Zombera.GodotSpike
         {
             var d = _data;
             float maxY = float.NaN, minY = float.NaN;
-            int wetCount = 0;
             for (var gz = bz; gz < Math.Min(bz + block, d.GridH); gz++)
             for (var gx = bx; gx < Math.Min(bx + block, d.GridW); gx++)
             {
                 if (d.WaterMask[gz * d.GridW + gx] == 0) continue;
-                wetCount++;
                 var y = SurfaceY(gx, gz);
                 if (float.IsNaN(maxY) || y > maxY) maxY = y;
                 if (float.IsNaN(minY) || y < minY) minY = y;
             }
-            // Skip blocks straddling a steep mountain stream or isolated inland speckles on dry hillsides.
-            if (maxY - minY > 0.8f) return float.NaN;
-            if (maxY > 2.5f && wetCount < 3) return float.NaN;
+            // Skip blocks straddling a steep mountain stream or any elevated highland creek (EXP-053: prevents dark slits on distant hills).
+            if (maxY - minY > 0.8f || maxY > 2.5f) return float.NaN;
             return maxY;
         }
 
