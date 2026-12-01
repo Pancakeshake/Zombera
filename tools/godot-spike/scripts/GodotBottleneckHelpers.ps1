@@ -251,6 +251,8 @@ function Get-GodotAutonomyGuardsReport([string]$ScriptsDir, [object]$FastLoop) {
         gpuClockWarmupGuard = ($qaTuneTxt -match 'FirstShotWarmupFrames\s*=\s*90') -and ($qaTuneTxt -match 'FirstShotMinWarmupSec\s*=\s*1\.8') -and ($qaTuneTxt -match 'MeasureTrimLeadFrames\s*=\s*2') -and ($qaTuneTxt -match 'QA_GPU_WARMUP') -and ($invScriptTxt -match 'gpu_clock_warmup_guard')
         # EXP-062 wildcard SHA256 street-cache hash (all GodotStreetscapeDresser*.cs) + EXP-063 QA auto-cutaway suppression
         streetCacheWildcardHashGuard = ($streetCacheTxt -match 'GodotStreetscapeDresser\*\.cs') -and ($streetCacheTxt -match 'Directory\.GetFiles') -and ($streetCacheTxt -match 'ProjectSettings\.GlobalizePath') -and ($streetCacheTxt -match 'CombineWildcardStreetFingerprint') -and ($qaTuneTxt -match 'SetCutawaySuppressed') -and ($invScriptTxt -match 'street_cache_wildcard_hash')
+        # EXP-064 per-shot 1-time transient host-GPU 500 MHz throttle re-warmup guard (45f boost retry, bounded <= ~2s)
+        perShotThrottleRewarmupGuard = ($qaTuneTxt -match 'TryStartThrottleRewarmup') -and ($qaTuneTxt -match 'QA_GPU_REWARMUP') -and ($qaTuneTxt -match 'ThrottleRewarmupFrames\s*=\s*45') -and ($qaTuneTxt -match '_throttleRetryUsedForShot') -and ($qaTuneTxt -match 'perShotThrottleRewarmupPatched') -and ($invScriptTxt -match 'per_shot_throttle_rewarmup_guard')
     }
     return [pscustomobject]@{ LaneADispatchGuard = $laneADispatchGuard; AutonomyGuards = $autonomyGuards }
 }
