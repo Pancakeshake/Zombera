@@ -118,7 +118,7 @@ namespace Zombera.GodotSpike
         int DecalsActive, bool RagdollFreezeOk, bool ShaderOk)
     {
         public string FormatSmokeLine() =>
-            $"[GoreSystem] SelfTest={(Ok ? "PASS" : "FAIL")} Zones={Zones} SeverMaskOk={SeverMaskOk} " +
+            $"[GoreRagdoll] SelfTest={(Ok ? "PASS" : "FAIL")} Zones={Zones} SeverMaskOk={SeverMaskOk} " +
             $"LimbsSpawned={LimbsSpawned} RagdollFreezeOk={RagdollFreezeOk} ShaderOk={ShaderOk}";
     }
 }
