@@ -48,8 +48,15 @@ namespace Zombera.GodotSpike
             };
 
             TriggerAudioForAction(rawAction, result);
+            EmitCombatFeedbackForAction(rawAction, result);
             ApplyPlaytestActionResult(rawAction, result);
             return result;
+        }
+
+        public CombatFeedbackSelfTestReport RunCombatFeedbackSelfTest(Vector2 centerXZ)
+        {
+            var anchor = new Vector3(centerXZ.X, SampleWalkableGroundY(centerXZ.X, centerXZ.Y), centerXZ.Y);
+            return _combatFeedback.RunHeadlessSelfTest(_squadVisuals, anchor);
         }
 
         private PlaytestActionResult ExecutePlaceWall(Dictionary<string, JsonElement> args)
@@ -203,7 +210,84 @@ namespace Zombera.GodotSpike
                 "combat_attack" => res.State?.Combat?.IsMelee == true ? "melee_hit" : "gunshot",
                 _ => "ui_click"
             };
+            var isSpatial = cue is "build_place" or "loot_open" or "fire_extinguish" or "melee_hit" or "gunshot";
+            if (isSpatial)
+            {
+                var anchor = ResolveActionAnchorXZ();
+                var worldPos = new Vector3(anchor.X, SampleWalkableGroundY(anchor.X, anchor.Y) + 1.2f, anchor.Y);
+                _audio.PlaySpatialCue(cue, worldPos);
+                return;
+            }
             _audio.PlayCue(cue);
+        }
+
+        private void EmitCombatFeedbackForAction(string action, PlaytestActionResult res)
+        {
+            if (res == null || !res.Ok || _main?.HideHud == true) return;
+            var anchor = ResolveActionAnchorXZ();
+            var groundY = SampleWalkableGroundY(anchor.X, anchor.Y);
+            var headPos = new Vector3(anchor.X, groundY + 2.25f, anchor.Y);
+
+            switch (action)
+            {
+                case "combat_attack" or "combat.melee" or "combat.fire":
+                    EmitCombatAttackPopup(headPos, res);
+                    _unitBars.TriggerLeaderAction(res.State?.Combat?.IsMelee == true ? "STRIKE" : "FIRING", 1.8f, new Color(0.98f, 0.44f, 0.24f, 0.96f));
+                    break;
+                case "combat.block":
+                    _combatFeedback.SpawnDefense(headPos + new Vector3(1.5f, 0.2f, 0f), blocked: true);
+                    _unitBars.TriggerLeaderAction("BLOCKING", 1.6f, new Color(0.45f, 0.78f, 0.98f, 0.96f));
+                    break;
+                case "combat.dodge":
+                    _combatFeedback.SpawnDefense(headPos + new Vector3(1.5f, 0.2f, 0f), blocked: false);
+                    _unitBars.TriggerLeaderAction("DODGING", 1.2f, new Color(0.75f, 0.86f, 0.96f, 0.96f));
+                    break;
+                case "combat.reload":
+                    _unitBars.TriggerLeaderAction("RELOADING", 1.8f, new Color(0.98f, 0.78f, 0.24f, 0.96f));
+                    break;
+                case "heal_wound" or "health.heal":
+                    _combatFeedback.SpawnHeal(headPos + new Vector3(-2.3f, 0.1f, -0.6f), "+35 HP BANDAGED");
+                    _combatFeedback.SpawnHeal(headPos + new Vector3(-2.4f, 1.15f, -0.4f), "BLEED STOPPED");
+                    _unitBars.TriggerLeaderAction("BANDAGING", 2.0f, new Color(0.22f, 0.92f, 0.54f, 0.96f));
+                    break;
+                case "loot_container" or "inventory.loot":
+                    _combatFeedback.SpawnLootOrCraft(headPos + new Vector3(1.4f, 0.2f, -0.8f), "+1 Bandage");
+                    break;
+                case "craft_item" or "craft.execute":
+                    _combatFeedback.SpawnLootOrCraft(headPos + new Vector3(-1.4f, 0.2f, 0.8f), "CRAFTED");
+                    break;
+                case "squad_order_formation":
+                    var formTag = string.IsNullOrWhiteSpace(_squadVisuals.ActiveFormation) ? "HOLD" : _squadVisuals.ActiveFormation.ToUpperInvariant();
+                    _combatFeedback.SpawnOrder(headPos + new Vector3(0.2f, 1.55f, -1.1f), formTag);
+                    break;
+                case "rts_move_order":
+                    var movePos = _rtsOverlay.MarkerActive
+                        ? _rtsOverlay.ActiveTargetWorld + new Vector3(0f, 1.50f, 0f)
+                        : headPos;
+                    _combatFeedback.SpawnOrder(movePos, "MOVE ORDER");
+                    break;
+            }
+        }
+
+        private void EmitCombatAttackPopup(Vector3 headPos, PlaytestActionResult res)
+        {
+            var isMelee = res.State?.Combat?.IsMelee == true;
+            var sum = res.Summary ?? "";
+            var dmgPos = headPos + new Vector3(2.3f, 0.15f, 0.45f);
+            if (sum.Contains("block", StringComparison.OrdinalIgnoreCase))
+            {
+                _combatFeedback.SpawnDefense(dmgPos, blocked: true);
+                return;
+            }
+            if (sum.Contains("dodge", StringComparison.OrdinalIgnoreCase) || sum.Contains("miss", StringComparison.OrdinalIgnoreCase))
+            {
+                _combatFeedback.SpawnDefense(dmgPos, blocked: false);
+                return;
+            }
+
+            var isCrit = isMelee || (_combatFeedback.TotalPopupsSpawned % 2 == 1);
+            var dmg = isCrit ? 64 : 28;
+            _combatFeedback.SpawnDamage(dmgPos, dmg, isCrit);
         }
 
         private PlaytestActionResult ExecuteAlias(string canonicalAction, Dictionary<string, JsonElement> args) =>

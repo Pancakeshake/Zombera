@@ -30,7 +30,10 @@ namespace Zombera.GodotSpike
         private readonly GodotRtsCommandOverlay _rtsOverlay = new();
         private readonly GodotMountedDrivingController _driveCtrl = new();
         private readonly GodotCoopLobbyOverlay _coopLobby = new();
+        private readonly GodotCombatFeedback3D _combatFeedback = new();
+        private readonly GodotSquadFormationVisuals _squadVisuals = new();
 
+        private ZomberaMain _main;
         private LoadedWorldSimScene _scene;
         private GameSimWorldHost _simHost;
         private ZomberaCameraController _camera;
@@ -59,6 +62,8 @@ namespace Zombera.GodotSpike
         public GodotRtsCommandOverlay RtsOverlay => _rtsOverlay;
         public GodotMountedDrivingController DriveController => _driveCtrl;
         public GodotNewWorldConfig WorldConfig => _bootFlow.WorldConfig;
+        public GodotCombatFeedback3D CombatFeedback => _combatFeedback;
+        public GodotSquadFormationVisuals SquadVisuals => _squadVisuals;
         public bool IsBuildModeActive => _buildModeActive;
         public bool IsFollowCameraActive => _followPlayerCamera;
         public bool IsMenuActive => _bootFlow.IsMenuActive;
@@ -85,9 +90,13 @@ namespace Zombera.GodotSpike
             _rtsOverlay.Initialize(parent);
             _crimsonUi.Initialize(parent);
             _bootFlow.Initialize(parent, _crimsonUi, _audio);
-            var main = parent as ZomberaMain;
-            _crimsonUi.BindOutbreakHeatmap(main?.OutbreakHeatmap);
-            _coopLobby.Initialize(parent, main?.CoopSession, () => main?.LastFrame);
+            _main = parent as ZomberaMain;
+            var hideHud = _main?.HideHud == true;
+            _combatFeedback.Initialize(parent, hideHud);
+            _squadVisuals.Initialize(parent, hideHud);
+            InitializeUnitBars(parent, hideHud);
+            _crimsonUi.BindOutbreakHeatmap(_main?.OutbreakHeatmap);
+            _coopLobby.Initialize(parent, _main?.CoopSession, () => _main?.LastFrame);
             _bootFlow.CoopLobbyRequested += () => _coopLobby.Open();
             WireUiEvents();
             _cachedPlaytest = TryFetchPlaytestState();
@@ -192,7 +201,14 @@ namespace Zombera.GodotSpike
         {
             _bootFlow.Update(dt);
             _coopLobby.Tick(dt);
-            if (_bootFlow.IsMenuActive) return;
+            if (_bootFlow.IsMenuActive)
+            {
+                _audio.Spatial3D?.UpdateEngine(false, false, Vector3.Zero, 0f, dt);
+                _combatFeedback.SetHidden(true);
+                _squadVisuals.SetHidden(true);
+                _unitBars.SetHidden(true);
+                return;
+            }
 
             if (_camera != null)
             {
@@ -210,6 +226,13 @@ namespace Zombera.GodotSpike
             _worldRenderer.ApplyDrivenPose(_driveCtrl);
             _worldRenderer.Update(dt);
             _rtsOverlay.Update(dt);
+            var hideOverlay = _main?.HideHud == true;
+            _combatFeedback.SetHidden(hideOverlay);
+            _combatFeedback.Update(dt);
+            _squadVisuals.Update(frame, _rtsOverlay.SelectedSquadIndex, SampleWalkableGroundY, hideOverlay, dt);
+            UpdateUnitBars(frame, hideOverlay, dt);
+            var soundPos = new Vector3(anchorXZ.X, SampleWalkableGroundY(anchorXZ.X, anchorXZ.Y) + 1.2f, anchorXZ.Y);
+            _audio.Spatial3D?.UpdateWorldSoundscape(frame, soundPos, _main != null ? _main.CurrentWeather : WeatherPreset.Clear, _driveCtrl, dt);
 
             _playtestAccum += dt;
             if (_playtestAccum >= PlaytestPollIntervalSec)
@@ -246,6 +269,7 @@ namespace Zombera.GodotSpike
             {
                 var idx = (int)(code - Key.Key1);
                 _lastActionToast = _rtsOverlay.SelectSquadMember(idx, _crimsonUi, _audio);
+                _squadVisuals.NotifySquadSelected(idx);
                 SelectHotbarSlot(idx);
                 return;
             }
@@ -278,6 +302,7 @@ namespace Zombera.GodotSpike
                     break;
                 case Key.H: if (!_buildModeActive) ExecuteSimplePlaytestAction("health.heal|bandage"); break;
                 case Key.V: ToggleCameraMode(); break;
+                case Key.U: _lastActionToast = ToggleUnitBars(); break;
                 case Key.T: _crimsonUi.ToggleTradePanel(); break;
                 case Key.Escape:
                     if (_buildModeActive) SetBuildMode(false);

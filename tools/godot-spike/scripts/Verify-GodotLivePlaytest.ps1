@@ -187,9 +187,9 @@ $verifyAction = {
         }
         $state.driveStep = $drvDetail
 
-        # Verify Godot AudioServer buses & played SFX cues via GET /audio/status
+        # Verify Godot AudioServer buses, spatial 3D soundscape & played SFX cues via GET /audio/status
         $audio = Invoke-RestMethod -Uri "$base/audio/status" -Method Get -TimeoutSec 5
-        if ($null -eq $audio -or -not $audio.ok -or -not $audio.audioBusesReady -or [int]$audio.playedSfxCount -lt 19 -or [int]$audio.registeredCues -lt 11) {
+        if ($null -eq $audio -or -not $audio.ok -or -not $audio.audioBusesReady -or [int]$audio.playedSfxCount -lt 19 -or [int]$audio.registeredCues -lt 11 -or [int]$audio.spatialPlayers -le 0 -or [string]::IsNullOrWhiteSpace([string]$audio.activeWeatherAmbience) -or -not $audio.engineActive -or [double]$audio.enginePitchScale -lt 0.75) {
             throw "Audio bridge check failed: $($audio | ConvertTo-Json -Compress)"
         }
         $state.audioBusesReady = [bool]$audio.audioBusesReady
@@ -200,6 +200,11 @@ $verifyAction = {
             registeredCues = [int]$audio.registeredCues
             playedSfxCount = [int]$audio.playedSfxCount
             lastCue = [string]$audio.lastCue
+            spatialPlayers = [int]$audio.spatialPlayers
+            playedSpatialCount = [int]$audio.playedSpatialCount
+            activeWeatherAmbience = [string]$audio.activeWeatherAmbience
+            engineActive = [bool]$audio.engineActive
+            enginePitchScale = [double]$audio.enginePitchScale
         }
 
         # Verify 3D world visuals + RTS ground marker + restored Character Creator rig + driven vehicle

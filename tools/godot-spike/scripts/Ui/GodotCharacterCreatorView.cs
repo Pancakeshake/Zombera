@@ -28,6 +28,7 @@ namespace Zombera.GodotSpike
         private readonly Label[] _skillLevels = new Label[8];
         private readonly Label[] _skillPassions = new Label[8];
         private readonly List<StandardMaterial3D> _previewMats = new(8);
+        private readonly List<StandardMaterial3D> _hairMats = new(2);
         private readonly Random _rng = new();
 
         private string _repoRoot = "";
@@ -337,17 +338,26 @@ namespace Zombera.GodotSpike
 
         private void ReloadPreviewModel(bool isFemale)
         {
-            _loadedIsFemale = isFemale; _previewMats.Clear(); ClearChildren(_turntablePivot);
+            _loadedIsFemale = isFemale; _previewMats.Clear(); _hairMats.Clear(); ClearChildren(_turntablePivot);
             var glbPath = isFemale ? _paths?.FemaleGlbPath : _paths?.PlayerGlbPath;
             _previewActor = GodotGlbMeshExtractor.LoadScene(glbPath);
             if (_previewActor != null)
             {
                 PlayIdleIfAvailable(_previewActor);
                 var skel = GodotGlbMeshExtractor.FindFirst<Skeleton3D>(_previewActor);
-                var attached = new List<MeshInstance3D>(6);
-                if (skel != null) _garments.AttachOutfit(skel, isFemale, PreviewOutfit, attached);
+                var attached = new List<MeshInstance3D>(8);
+                if (skel != null)
+                {
+                    _garments.AttachOutfit(skel, isFemale, PreviewOutfit, attached);
+                    GodotCharacterHairBuilder.EnsureUndershirtAttached(skel, _garments, isFemale, attached);
+                    var hairTint = HairColors[CurrentDraft.HairTintIdx % HairColors.Length];
+                    GodotCharacterHairBuilder.AttachHairToSkeleton(skel, isFemale, hairTint, out var hairMat);
+                    if (hairMat != null) _hairMats.Add(hairMat);
+                }
                 ApplySkinToneToBodyMeshes(_previewActor, new Color(0.84f, 0.67f, 0.56f));
-                for (var i = 0; i < attached.Count; i++) CollectPreviewMaterials(attached[i]);
+                for (var i = 0; i < attached.Count; i++)
+                    if (!GodotCharacterHairBuilder.IsUndershirtMesh(attached[i]))
+                        CollectPreviewMaterials(attached[i]);
             }
             else
             {
@@ -387,8 +397,10 @@ namespace Zombera.GodotSpike
             var wScale = 0.86f + (d.BodyDna[1] * 0.6f + d.BodyDna[2] * 0.4f) * 0.28f;
             _previewActor.Scale = new Vector3(wScale, hScale, wScale);
             _previewActor.Rotation = new Vector3((d.BodyDna[8] - 0.5f) * 0.14f, 0f, 0f);
-            var tint = Colors.White.Lerp(JacketColors[d.JacketIdx % JacketColors.Length].Lerp(HairColors[d.HairTintIdx % HairColors.Length], 0.25f), 0.35f);
-            for (var i = 0; i < _previewMats.Count; i++) _previewMats[i].AlbedoColor = tint;
+            var jacketTint = Colors.White.Lerp(JacketColors[d.JacketIdx % JacketColors.Length], 0.42f);
+            for (var i = 0; i < _previewMats.Count; i++) _previewMats[i].AlbedoColor = jacketTint;
+            var hairTint = HairColors[d.HairTintIdx % HairColors.Length];
+            for (var i = 0; i < _hairMats.Count; i++) _hairMats[i].AlbedoColor = hairTint;
         }
 
         private void AddHouseholdMember()

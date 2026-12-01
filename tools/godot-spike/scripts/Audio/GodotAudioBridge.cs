@@ -19,15 +19,17 @@ namespace Zombera.GodotSpike
         private readonly Dictionary<string, AudioStreamWav> _cues = new(StringComparer.OrdinalIgnoreCase);
         private readonly AudioStreamPlayer[] _sfxPool = new AudioStreamPlayer[SfxPoolSize];
         private readonly AudioStreamPlayer[] _uiPool = new AudioStreamPlayer[UiPoolSize];
+        private readonly GodotSpatialAudio3D _spatial = new();
 
         private Node _root;
         private AudioStreamPlayer _ambiencePlayer;
         private int _sfxCursor, _uiCursor, _playedCueCount;
         private string _lastCueName = "none";
 
+        public GodotSpatialAudio3D Spatial3D => _spatial;
         public int PlayedCueCount => _playedCueCount;
         public string LastCueName => _lastCueName;
-        public int RegisteredCueCount => _cues.Count;
+        public int RegisteredCueCount => _cues.Count + _spatial.RegisteredCueCount;
 
         public bool BusesReady
         {
@@ -56,16 +58,12 @@ namespace Zombera.GodotSpike
                 _uiPool[i] = CreatePlayer($"UiPlayer_{i}", "UI", -6f);
 
             _ambiencePlayer = CreatePlayer("AmbienceRainPlayer", "Ambience", -18f);
-            if (!string.Equals(DisplayServer.GetName(), "headless", StringComparison.OrdinalIgnoreCase)
-                && _cues.TryGetValue("rain_bed", out var rain))
-            {
-                _ambiencePlayer.Stream = rain;
-                _ambiencePlayer.Play();
-            }
+            _spatial.Initialize(_root);
         }
 
         public void Shutdown()
         {
+            _spatial.Shutdown();
             StopAndReleasePlayer(_ambiencePlayer);
             for (var i = 0; i < SfxPoolSize; i++) StopAndReleasePlayer(_sfxPool[i]);
             for (var i = 0; i < UiPoolSize; i++) StopAndReleasePlayer(_uiPool[i]);
@@ -120,6 +118,18 @@ namespace Zombera.GodotSpike
             return true;
         }
 
+        public bool PlaySpatialCue(string cueName, Vector3 worldPos, float pitchScale = 1.0f)
+        {
+            if (_root == null || string.IsNullOrWhiteSpace(cueName)) return false;
+            var key = cueName.Trim().ToLowerInvariant();
+            if (!_spatial.PlaySpatialCue(key, worldPos, pitchScale))
+                return PlayCue(key);
+
+            _playedCueCount++;
+            _lastCueName = key;
+            return true;
+        }
+
         public object BuildStatusDto()
         {
             var buses = new List<object>(RequiredBuses.Length);
@@ -143,9 +153,14 @@ namespace Zombera.GodotSpike
                 driver = AudioServer.GetDriverName(),
                 busCount = AudioServer.BusCount,
                 buses,
-                registeredCues = _cues.Count,
+                registeredCues = RegisteredCueCount,
                 playedSfxCount = _playedCueCount,
-                lastCue = _lastCueName
+                lastCue = _lastCueName,
+                spatialPlayers = _spatial.SpatialPlayerCount,
+                playedSpatialCount = _spatial.PlayedSpatialCount,
+                activeWeatherAmbience = _spatial.ActiveWeatherAmbience,
+                engineActive = _spatial.EngineActive,
+                enginePitchScale = Math.Round(_spatial.EnginePitchScale, 2)
             };
         }
 

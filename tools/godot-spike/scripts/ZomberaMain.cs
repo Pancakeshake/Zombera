@@ -67,6 +67,8 @@ namespace Zombera.GodotSpike
         public GodotWorldSaveArchive WorldSaveArchive => _worldSaveArchive;
         public GodotTacticalMinimap TacticalMinimap => _tacticalMinimap;
         public GodotCompassBarWidget CompassBar => _compassBar;
+        public WeatherPreset CurrentWeather => _weather;
+        public bool HideHud => _options?.HideHud == true;
 
         public override void _Ready()
         {
@@ -379,6 +381,17 @@ namespace Zombera.GodotSpike
             GD.Print(minimapTest.FormatSmokeLine());
             var compassTest = _compassBar.RunHeadlessSelfTest();
             GD.Print(compassTest.FormatSmokeLine());
+            var combatFbOk = true;
+            var unitBarsOk = true;
+            if (_subsystems.GameplaySystem is GodotPlaytestController playtestCtrl)
+            {
+                var fbReport = playtestCtrl.RunCombatFeedbackSelfTest(_cityCenter);
+                GD.Print(fbReport.FormatSmokeLine());
+                combatFbOk = fbReport.Ok;
+                var barsReport = playtestCtrl.RunUnitBarsSelfTest(_cityCenter);
+                GD.Print(barsReport.FormatSmokeLine());
+                unitBarsOk = barsReport.Ok;
+            }
             GD.Print(
                 $"[SMOKE_OK] Tick={s.FixedTick} StepMs={s.SimStepMs:F2} " +
                 $"Buildings={s.Buildings} Kits={s.LoadedKits} RoadTris={s.RoadTris} " +
@@ -386,7 +399,7 @@ namespace Zombera.GodotSpike
                 $"Props={s.InteriorProps} Sockets={s.InteriorSockets} Jolt={s.JoltColliders} " +
                 $"NavMs={s.LastNavBakeMs:F1} PlayerGlb={s.PlayerGlbLoaded}");
             _coop.Dispose();
-            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok ? 0 : 1);
+            GetTree().Quit(coop.Ok && saveTest.Ok && minimapTest.Ok && compassTest.Ok && combatFbOk && unitBarsOk ? 0 : 1);
         }
     }
 }

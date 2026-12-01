@@ -203,10 +203,13 @@ namespace Zombera.GodotSpike
 
         private void TickMovementAudio(GodotAudioBridge audio, float dt)
         {
-            if (audio == null || MathF.Abs(_speedMps) < 0.8f) return;
+            if (audio == null) return;
+            audio.Spatial3D?.UpdateEngine(_active && !_isHorse, _isHorse, Position, SpeedKmh, dt);
+            if (MathF.Abs(_speedMps) < 0.8f) return;
             _audioCooldown -= dt;
             if (_audioCooldown > 0f) return;
-            audio.PlayCue(_isHorse ? "hoof_step" : "engine_hum");
+            if (_isHorse) audio.PlaySpatialCue("hoof_step", Position);
+            else audio.PlayCue("engine_hum");
             _audioCooldown = _isHorse ? Math.Clamp(0.45f - SpeedKmh * 0.005f, 0.18f, 0.45f) : 0.38f;
         }
 

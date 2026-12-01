@@ -81,8 +81,8 @@ namespace Zombera.GodotSpike
         {
             profile ??= new CharacterAppearanceProfile();
             var jIdx = ResolveOutfitIndex(profile.OutfitPreset, profile.JacketIdx);
-            var sIdx = Math.Clamp(profile.SkinTintIdx, 0, SkinPaletteHex.Length - 1);
-            var hIdx = Math.Clamp(profile.HairTintIdx, 0, HairPaletteHex.Length - 1);
+            var sIdx = ResolvePaletteIndex(SkinPaletteHex, profile.SkinTintHex, profile.SkinTintIdx);
+            var hIdx = ResolvePaletteIndex(HairPaletteHex, profile.HairTintHex, profile.HairTintIdx);
             var isFemale = string.Equals(profile.Gender, "Female", StringComparison.OrdinalIgnoreCase);
 
             return new CharacterAppearanceProfile
@@ -162,6 +162,18 @@ namespace Zombera.GodotSpike
                         return i;
             }
             return Math.Abs(fallbackIdx) % OutfitPresets.Length;
+        }
+
+        private static int ResolvePaletteIndex(string[] palette, string hex, int fallbackIdx)
+        {
+            if (!string.IsNullOrWhiteSpace(hex))
+            {
+                var norm = NormalizeHex(hex, "");
+                for (var i = 0; i < palette.Length; i++)
+                    if (palette[i].Equals(norm, StringComparison.OrdinalIgnoreCase))
+                        return i;
+            }
+            return Math.Clamp(fallbackIdx, 0, palette.Length - 1);
         }
 
         private static string NormalizeHex(string raw, string fallback)

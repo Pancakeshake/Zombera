@@ -15,6 +15,30 @@ namespace Zombera.GodotSpike
         private static readonly string[] SimFormationsByPreset =
             { "DefensiveCircle", "Spread", "Wedge", "DefensiveCircle", "SpearWall" };
 
+        private readonly GodotUnitHealthBars3D _unitBars = new();
+        public GodotUnitHealthBars3D UnitBars => _unitBars;
+
+        private void InitializeUnitBars(Godot.Node3D parent, bool hideHud) => _unitBars.Initialize(parent, hideHud);
+
+        private void UpdateUnitBars(GameSimFrame frame, bool hideOverlay, float dt)
+        {
+            _unitBars.SetHidden(hideOverlay);
+            _unitBars.Update(frame, _cachedPlaytest, _camera?.Camera, SampleWalkableGroundY, hideOverlay, dt);
+        }
+
+        public string ToggleUnitBars()
+        {
+            _unitBars.ShowUnitBars = !_unitBars.ShowUnitBars;
+            _audio.PlayCue("ui_click");
+            return _unitBars.ShowUnitBars ? "Unit Health Bars: ON" : "Unit Health Bars: OFF";
+        }
+
+        public UnitBarsSelfTestReport RunUnitBarsSelfTest(Godot.Vector2 centerXZ)
+        {
+            var anchor = new Godot.Vector3(centerXZ.X, SampleWalkableGroundY(centerXZ.X, centerXZ.Y), centerXZ.Y);
+            return _unitBars.RunHeadlessSelfTest(anchor);
+        }
+
         private PlaytestActionResult ExecuteNpcTalk(Dictionary<string, JsonElement> args)
         {
             var speaker = ReadStrArg(args, "speaker", "Mara Chen");
@@ -138,8 +162,10 @@ namespace Zombera.GodotSpike
                 tac.JobPriorities[0] = (tac.JobPriorities[0] % 4) + 1;
             _crimsonUi?.ApplyTacticalState(tac);
 
-            var simFormation = SimFormationsByPreset[Math.Clamp(nextForm, 0, SimFormationsByPreset.Length - 1)];
+            var simFormation = ReadStrArg(args, "formationName",
+                SimFormationsByPreset[Math.Clamp(nextForm, 0, SimFormationsByPreset.Length - 1)]);
             var simOrder = ReadStrArg(args, "order", "Hold");
+            var squadIdx = ReadIntArg(args, "squadIdx", _rtsOverlay.SelectedSquadIndex);
             var anchor = ResolveActionAnchorXZ();
             var frame = _simHost.Step(new GameSimStepRequest
             {
@@ -158,6 +184,15 @@ namespace Zombera.GodotSpike
             var ok = squadCount > 0
                 && string.Equals(activeForm, simFormation, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(leadOrder, simOrder, StringComparison.OrdinalIgnoreCase);
+
+            if (ok)
+            {
+                _squadVisuals.NotifySquadSelected(squadIdx);
+                var formPos = new Godot.Vector3(anchor.X, SampleWalkableGroundY(anchor.X, anchor.Y), anchor.Y);
+                var yaw = _actors?.PlayerRoot != null ? _actors.PlayerRoot.Rotation.Y : 0f;
+                var spacingM = 2.4f + nextSpacing * 1.0f;
+                _squadVisuals.ActivateFormationPreview(activeForm, leadOrder, formPos, yaw, spacingM, SampleWalkableGroundY);
+            }
 
             return new PlaytestActionResult
             {
@@ -193,6 +228,13 @@ namespace Zombera.GodotSpike
             var leadOrder = squadCount > 0 ? frame.Squad[0].Order : "";
             var ok = _rtsOverlay.MarkerActive && squadCount > 0
                 && string.Equals(leadOrder, order, StringComparison.OrdinalIgnoreCase);
+            if (ok)
+            {
+                _squadVisuals.NotifySquadSelected(squadIdx);
+                var yaw = MathF.Atan2(tx - anchor.X, tz - anchor.Y);
+                _squadVisuals.ActivateFormationPreview(
+                    _squadVisuals.ActiveFormation, leadOrder, new Godot.Vector3(tx, ty, tz), yaw, 3.0f, SampleWalkableGroundY);
+            }
 
             return new PlaytestActionResult
             {
