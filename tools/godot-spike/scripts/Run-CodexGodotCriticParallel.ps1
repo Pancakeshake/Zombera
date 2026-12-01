@@ -27,7 +27,7 @@ param(
     [int]$RefUploadJpegQuality = 80,
     [bool]$AttachPrevImage = $true,
     [int]$TimeoutSeconds = 180,
-    [int]$WorkerTimeoutSeconds = 55,
+    [int]$WorkerTimeoutSeconds = 90,
     [int]$MaxWorkerRetries = 1,
     [int]$LaunchStaggerMs = 750,
     [switch]$DryRun
@@ -63,45 +63,13 @@ if (-not $DryRun) {
 }
 
 $telemetryPath = Join-Path $roundDirPath 'telemetry.json'
-function Load-TelemetryObj([string]$Path) {
-    if (Test-Path -LiteralPath $Path) { try { return (Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json) } catch {} }
-    return $null
-}
 $telObj = Load-TelemetryObj $telemetryPath
 
 # EXP-032 Upgrade #4: Delta-Anchored Critic — auto-discover previous gate-3-r<N-1> critique.json when omitted
-$resolvedPrevDir = ''; $prevRoundTag = ''; $prevScoreByImg = @{}; $prevDefsByImg = @{}
-if (-not [string]::IsNullOrWhiteSpace($PrevRoundDir) -and (Test-Path -LiteralPath (Join-Path $PrevRoundDir 'critique.json'))) {
-    $resolvedPrevDir = $PrevRoundDir
-} else {
-    $leaf = Split-Path -Leaf $roundDirPath; $parentDir = Split-Path -Parent $roundDirPath
-    $mPrev = [regex]::Match($leaf, '^(gate-3-r)(\d+)$')
-    if ($mPrev.Success -and $parentDir) {
-        for ($n = ([int]$mPrev.Groups[2].Value) - 1; $n -ge 1; $n--) {
-            $cand = Join-Path $parentDir ("$($mPrev.Groups[1].Value)$n")
-            if (Test-Path -LiteralPath (Join-Path $cand 'critique.json')) { $resolvedPrevDir = $cand; break }
-        }
-    }
-}
-if ($resolvedPrevDir -ne '') {
-    try {
-        $prevRoundTag = Split-Path -Leaf $resolvedPrevDir
-        $pc = [System.IO.File]::ReadAllText((Join-Path $resolvedPrevDir 'critique.json')) | ConvertFrom-Json
-        foreach ($ss in @($pc.shotScores)) {
-            if ($null -ne $ss -and -not [string]::IsNullOrWhiteSpace($ss.image)) {
-                $prevScoreByImg[[string]$ss.image] = [ordered]@{ score = [int]$ss.score; verdict = [string]$ss.verdict }
-            }
-        }
-        foreach ($df in @($pc.defects)) {
-            if ($null -ne $df -and -not [string]::IsNullOrWhiteSpace($df.image)) {
-                $k = [string]$df.image
-                if (-not $prevDefsByImg.ContainsKey($k)) { $prevDefsByImg[$k] = New-Object System.Collections.ArrayList }
-                [void]$prevDefsByImg[$k].Add("[$(([string]$df.severity).ToUpperInvariant())] $($df.title)")
-            }
-        }
-    } catch { $resolvedPrevDir = ''; $prevRoundTag = '' }
-}
-$deltaAnchored = ($prevScoreByImg.Count -gt 0)
+$prevBase = Resolve-CriticPrevBaseline $roundDirPath $PrevRoundDir
+$resolvedPrevDir = $prevBase.PrevDir; $prevRoundTag = $prevBase.PrevTag
+$prevScoreByImg = $prevBase.Scores; $prevDefsByImg = $prevBase.Defects
+$deltaAnchored = [bool]$prevBase.DeltaAnchored
 
 function Build-WorkerDeltaContext([string[]]$shotFiles) {
     if (-not $deltaAnchored) { return '' }
@@ -291,10 +259,10 @@ $telJson
     }
 }
 
-$streamedShots = 0; $streamedBeforeDone = 0; $firstWorkerStartMs = -1; $captureDoneSeenAtMs = -1; $maxConcurrentSeen = 0; $retriedShots = 0
+$streamedShots = 0; $streamedBeforeDone = 0; $firstWorkerStartMs = -1; $captureDoneSeenAtMs = -1; $maxConcurrentSeen = 0; $retriedShots = 0; $rescuedShots = 0
 $effectiveReqWorkers = if ($streamMode -and -not $PSBoundParameters.ContainsKey('Workers')) { $resolvedStreamWorkers } else { $Workers }
 $wCount = Clamp-Int $effectiveReqWorkers 1 8
-$pngObs = @{}; $failedRetries = New-Object System.Collections.ArrayList
+$pngObs = @{}; $failedRetries = New-Object System.Collections.ArrayList; $failedShotFiles = New-Object System.Collections.ArrayList
 
 try {
     if ($streamMode) {
@@ -311,10 +279,13 @@ try {
                     if ($j.Sw.IsRunning) {
                         $j.Sw.Stop(); $j.ElapsedMs = [int]$j.Sw.ElapsedMilliseconds; $j.EndUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ')
                         $badOut = ($j.Proc.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $j.OutJson) -or (Get-Item -LiteralPath $j.OutJson).Length -lt 10)
-                        if ($badOut -and $j.Attempt -le $MaxWorkerRetries) {
-                            $j.Aborted = $true; $retriedShots++; $nextAtt = $j.Attempt + 1
-                            Write-Host "[STREAM_CRITIC_RETRY] shot=$($j.Files -join ',') exit=$($j.Proc.ExitCode) elapsedSec=$([math]::Round($j.ElapsedMs/1000.0,1)) attempt=$nextAtt"
-                            $readyQueue.Enqueue([pscustomobject]@{ Fi = $j.FileObjs[0]; Attempt = $nextAtt })
+                        if ($badOut) {
+                            $j.Aborted = $true
+                            if ($j.Attempt -le $MaxWorkerRetries) {
+                                $retriedShots++; $nextAtt = $j.Attempt + 1
+                                Write-Host "[STREAM_CRITIC_RETRY] shot=$($j.Files -join ',') exit=$($j.Proc.ExitCode) elapsedSec=$([math]::Round($j.ElapsedMs/1000.0,1)) attempt=$nextAtt"
+                                $readyQueue.Enqueue([pscustomobject]@{ Fi = $j.FileObjs[0]; Attempt = $nextAtt })
+                            } else { [void]$failedRetries.Add("$($j.Files -join ',') (exit=$($j.Proc.ExitCode))"); [void]$failedShotFiles.Add($j.FileObjs[0]) }
                         }
                     }
                 } elseif ($WorkerTimeoutSeconds -gt 0 -and $j.Sw.Elapsed.TotalSeconds -ge $WorkerTimeoutSeconds) {
@@ -324,7 +295,7 @@ try {
                         $retriedShots++; $nextAtt = $j.Attempt + 1
                         Write-Host "[STREAM_CRITIC_RETRY] shot=$($j.Files -join ',') elapsedSec=$elSec attempt=$nextAtt"
                         $readyQueue.Enqueue([pscustomobject]@{ Fi = $j.FileObjs[0]; Attempt = $nextAtt })
-                    } else { [void]$failedRetries.Add("$($j.Files -join ',') (${elSec}s after $($j.Attempt) attempt(s))") }
+                    } else { [void]$failedRetries.Add("$($j.Files -join ',') (${elSec}s after $($j.Attempt) attempt(s))"); [void]$failedShotFiles.Add($j.FileObjs[0]) }
                 } else { $activeCount++ }
             }
             $doneExists = (Test-Path -LiteralPath $CaptureDoneFile)
@@ -354,7 +325,16 @@ try {
             }
             Start-Sleep -Milliseconds $PollIntervalMs
         }
-        if ($failedRetries.Count -gt 0) { throw "Streaming Codex critic worker(s) timed out after retries: $($failedRetries -join '; ')" }
+        if ($failedShotFiles.Count -gt 0) {
+            $completedOk = @($jobs | Where-Object { -not $_.Aborted }).Count
+            if ($failedShotFiles.Count -le 3 -and $completedOk -ge 5) {
+                $rRes = Invoke-CriticPartialRescue -FailedFiles $failedShotFiles -JobsList $jobs -StartWorkerSb { param($b, $a) Start-CriticWorker $b $a } -RescueWorkers 2 -RescueTimeoutSec 120
+                $rescuedShots = [int]$rRes.Rescued
+                if (@($rRes.StillFailed).Count -gt 0) { throw "Streaming Codex critic rescue failed for: $($rRes.StillFailed -join '; ')" }
+            } else {
+                throw "Streaming Codex critic worker(s) timed out after retries: $($failedRetries -join '; ')"
+            }
+        }
         if ($jobs.Count -eq 0) { throw "Streaming critic saw 0 completed PNGs in $roundDirPath before $CaptureDoneFile" }
         if ($null -eq $telObj) { $telObj = Load-TelemetryObj $telemetryPath }
     } else {
@@ -456,7 +436,7 @@ try {
         overallScore = $avgScore; readyForGate = $ready; summary = $summary
         shotScores = $mergedShots; defects = @($finalDefects.ToArray())
         meta = [ordered]@{
-            streamMode = $streamMode; streamWorkers = $resolvedStreamWorkers; effort = $Effort; retriedShots = $retriedShots
+            streamMode = $streamMode; streamWorkers = $resolvedStreamWorkers; effort = $Effort; retriedShots = $retriedShots; rescuedShots = $rescuedShots
             slowestShot = $(if ($null -ne $slowestTiming) { $slowestTiming.image } else { '' })
             slowestCriticWallMs = $(if ($null -ne $slowestTiming) { $slowestTiming.criticWallMs } else { 0 })
             streamTimings = $timingsArr

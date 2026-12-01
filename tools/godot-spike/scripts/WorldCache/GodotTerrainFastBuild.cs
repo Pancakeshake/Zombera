@@ -11,7 +11,7 @@ using ZomberaOrchHub.WorldSim;
 
 namespace Zombera.GodotSpike
 {
-    public readonly record struct TerrainTileCpu(Vector3[] Verts, Vector3[] Normals);
+    public readonly record struct TerrainTileCpu(Vector3[] Verts, Vector3[] Normals, int[] Indices);
 
     public readonly record struct TerrainFastBuildSelfTestReport(bool Ok, int Tiles, int RoadChecks, bool ShoreMatch, string Error)
     {
@@ -133,7 +133,40 @@ namespace Zombera.GodotSpike
                 var c = gz * n + gx;
                 normals[c] = new Vector3(-(verts[c + 1].Y - verts[c - 1].Y), 2f * step, -(verts[c + n].Y - verts[c - n].Y)).Normalized();
             }
-            return new TerrainTileCpu(verts, normals);
+            return AppendPerimeterSkirts(verts, normals, n, 24f);
+        }
+
+        // EXP-053: Mirror Track A's 24m double-sided downward perimeter skirts so prebaked Gate 3 near tiles
+        // never bypass skirt seam closure against FarGround (fixes 07-storm-rain dark horizon slits).
+        private static TerrainTileCpu AppendPerimeterSkirts(Vector3[] verts, Vector3[] normals, int n, float dropM)
+        {
+            var edgeSegs = (n - 1) * 4;
+            var gridIdxCount = (n - 1) * (n - 1) * 6;
+            var outVerts = new Vector3[verts.Length + edgeSegs * 2];
+            var outNorms = new Vector3[normals.Length + edgeSegs * 2];
+            var outIdx = new int[gridIdxCount + edgeSegs * 12];
+            Array.Copy(verts, outVerts, verts.Length);
+            Array.Copy(normals, outNorms, normals.Length);
+            var ip = 0;
+            for (var gz = 0; gz < n - 1; gz++)
+            for (var gx = 0; gx < n - 1; gx++)
+            {
+                var i0 = gz * n + gx;
+                outIdx[ip++] = i0; outIdx[ip++] = i0 + 1; outIdx[ip++] = i0 + n;
+                outIdx[ip++] = i0 + 1; outIdx[ip++] = i0 + n + 1; outIdx[ip++] = i0 + n;
+            }
+            var vp = verts.Length;
+            var down = new Vector3(0f, dropM, 0f);
+            void AddSkirt(int a, int b)
+            {
+                var aa = vp++; outVerts[aa] = verts[a] - down; outNorms[aa] = normals[a];
+                var bb = vp++; outVerts[bb] = verts[b] - down; outNorms[bb] = normals[b];
+                outIdx[ip++] = a; outIdx[ip++] = b; outIdx[ip++] = bb; outIdx[ip++] = a; outIdx[ip++] = bb; outIdx[ip++] = aa;
+                outIdx[ip++] = a; outIdx[ip++] = bb; outIdx[ip++] = b; outIdx[ip++] = a; outIdx[ip++] = aa; outIdx[ip++] = bb;
+            }
+            for (var gx = 0; gx < n - 1; gx++) { AddSkirt(gx, gx + 1); AddSkirt((n - 1) * n + gx + 1, (n - 1) * n + gx); }
+            for (var gz = 0; gz < n - 1; gz++) { AddSkirt((gz + 1) * n, gz * n); AddSkirt(gz * n + (n - 1), (gz + 1) * n + (n - 1)); }
+            return new TerrainTileCpu(outVerts, outNorms, outIdx);
         }
 
         public static Dictionary<long, TerrainTileCpu> BuildTerrainBatchParallel(

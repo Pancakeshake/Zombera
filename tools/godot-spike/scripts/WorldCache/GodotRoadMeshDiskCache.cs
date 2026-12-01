@@ -36,7 +36,7 @@ namespace Zombera.GodotSpike
     {
         private const uint CacheMagic = 0x3144525Au; // "ZRD1"
         private const uint CacheEndMagic = 0x444E455Au; // "ZEND"
-        private const int FormatVersion = 1;
+        private const int FormatVersion = 2; // EXP-053: bump v1->v2 to invalidate pre-RoadHairpinFilletPass caches
         private const int MaxCacheFiles = 8;
 
         public static bool IsDisabled() =>
@@ -184,6 +184,13 @@ namespace Zombera.GodotSpike
             var count = 0;
             var builderPath = string.IsNullOrEmpty(scriptsDir) ? null : Path.Combine(scriptsDir, "ZomberaSceneBuilder.cs");
             if (!string.IsNullOrEmpty(builderPath) && File.Exists(builderPath)) { AppendRoadMethodHash(sha, "ZomberaSceneBuilder.BuildRoadNetworkMesh", builderPath); count++; }
+            var worldScriptsDir = string.IsNullOrEmpty(scriptsDir) ? null : Path.Combine(scriptsDir, "World");
+            if (!string.IsNullOrEmpty(worldScriptsDir) && Directory.Exists(worldScriptsDir))
+            {
+                var roadPasses = Directory.GetFiles(worldScriptsDir, "*Road*.cs");
+                Array.Sort(roadPasses, StringComparer.OrdinalIgnoreCase);
+                foreach (var rp in roadPasses) { AppendFileHash(sha, $"World/{Path.GetFileName(rp)}", rp); count++; }
+            }
             var wsDir = string.IsNullOrEmpty(toolsDir) ? null : Path.Combine(toolsDir, "orch-hub", "src", "ZomberaOrchHub.WorldSim");
             if (!string.IsNullOrEmpty(wsDir) && Directory.Exists(wsDir))
             {

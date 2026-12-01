@@ -96,3 +96,92 @@ function Test-PngReady([System.IO.FileInfo]$Fi, [long]$NowMs, [hashtable]$ObsMap
     } catch { return $false }
     finally { if ($null -ne $fs) { $fs.Dispose() } }
 }
+
+# EXP-053: Preserve all completed streaming shot critiques (5+) and rescue only the 1..3 failed shots
+# with a calm 2w/1w delta-anchored retry at 120s timeout (never discard completed shots for a 400s serial fallback!).
+function Invoke-CriticPartialRescue(
+    [System.Collections.ArrayList]$FailedFiles,
+    [System.Collections.ArrayList]$JobsList,
+    [scriptblock]$StartWorkerSb,
+    [int]$RescueWorkers = 2,
+    [int]$RescueTimeoutSec = 120
+) {
+    $stillFailed = New-Object System.Collections.ArrayList
+    $rescued = 0
+    $queue = New-Object System.Collections.Queue
+    foreach ($fi in @($FailedFiles.ToArray())) { $queue.Enqueue($fi) }
+    $active = New-Object System.Collections.ArrayList
+    $maxW = Clamp-Int $RescueWorkers 1 2
+    Write-Host "[STREAM_CRITIC_RESCUE] Preserving completed shots; rescuing $($queue.Count) failed shot(s) (${maxW}w, timeout=${RescueTimeoutSec}s)..."
+    while ($queue.Count -gt 0 -or $active.Count -gt 0) {
+        while ($active.Count -lt $maxW -and $queue.Count -gt 0) {
+            $fi = $queue.Dequeue()
+            $rj = & $StartWorkerSb @($fi) 99
+            [void]$JobsList.Add($rj)
+            [void]$active.Add($rj)
+            if ($queue.Count -gt 0) { Start-Sleep -Milliseconds 750 }
+        }
+        $nextActive = New-Object System.Collections.ArrayList
+        foreach ($rj in $active) {
+            if ($rj.Proc.HasExited) {
+                if ($rj.Sw.IsRunning) { $rj.Sw.Stop(); $rj.ElapsedMs = [int]$rj.Sw.ElapsedMilliseconds; $rj.EndUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') }
+                $okOut = ($rj.Proc.ExitCode -eq 0 -and (Test-Path -LiteralPath $rj.OutJson) -and (Get-Item -LiteralPath $rj.OutJson).Length -ge 10)
+                if ($okOut) {
+                    $rescued++
+                    Write-Host "[STREAM_CRITIC_RESCUE_OK] shot=$($rj.Files -join ',') elapsedSec=$([math]::Round($rj.ElapsedMs/1000.0,1))"
+                } else {
+                    $rj.Aborted = $true
+                    [void]$stillFailed.Add("$($rj.Files -join ',') (rescue exit=$($rj.Proc.ExitCode))")
+                }
+            } elseif ($rj.Sw.Elapsed.TotalSeconds -ge $RescueTimeoutSec) {
+                $rj.Sw.Stop(); $rj.ElapsedMs = [int]$rj.Sw.ElapsedMilliseconds; $rj.Aborted = $true; Stop-CriticWorkerProc $rj
+                [void]$stillFailed.Add("$($rj.Files -join ',') (rescue timeout ${RescueTimeoutSec}s)")
+            } else {
+                [void]$nextActive.Add($rj)
+            }
+        }
+        $active = $nextActive
+        if ($active.Count -gt 0) { Start-Sleep -Milliseconds 200 }
+    }
+    return [pscustomobject]@{ Rescued = $rescued; StillFailed = @($stillFailed.ToArray()) }
+}
+
+function Load-TelemetryObj([string]$Path) {
+    if (Test-Path -LiteralPath $Path) { try { return (Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json) } catch {} }
+    return $null
+}
+
+function Resolve-CriticPrevBaseline([string]$RoundDirPath, [string]$ExplicitPrevDir) {
+    $resolvedPrevDir = ''; $prevRoundTag = ''; $prevScoreByImg = @{}; $prevDefsByImg = @{}
+    if (-not [string]::IsNullOrWhiteSpace($ExplicitPrevDir) -and (Test-Path -LiteralPath (Join-Path $ExplicitPrevDir 'critique.json'))) {
+        $resolvedPrevDir = $ExplicitPrevDir
+    } else {
+        $leaf = Split-Path -Leaf $RoundDirPath; $parentDir = Split-Path -Parent $RoundDirPath
+        $mPrev = [regex]::Match($leaf, '^(gate-3-r)(\d+)$')
+        if ($mPrev.Success -and $parentDir) {
+            for ($n = ([int]$mPrev.Groups[2].Value) - 1; $n -ge 1; $n--) {
+                $cand = Join-Path $parentDir ("$($mPrev.Groups[1].Value)$n")
+                if (Test-Path -LiteralPath (Join-Path $cand 'critique.json')) { $resolvedPrevDir = $cand; break }
+            }
+        }
+    }
+    if ($resolvedPrevDir -ne '') {
+        try {
+            $prevRoundTag = Split-Path -Leaf $resolvedPrevDir
+            $pc = [System.IO.File]::ReadAllText((Join-Path $resolvedPrevDir 'critique.json')) | ConvertFrom-Json
+            foreach ($ss in @($pc.shotScores)) {
+                if ($null -ne $ss -and -not [string]::IsNullOrWhiteSpace($ss.image)) {
+                    $prevScoreByImg[[string]$ss.image] = [ordered]@{ score = [int]$ss.score; verdict = [string]$ss.verdict }
+                }
+            }
+            foreach ($df in @($pc.defects)) {
+                if ($null -ne $df -and -not [string]::IsNullOrWhiteSpace($df.image)) {
+                    $k = [string]$df.image
+                    if (-not $prevDefsByImg.ContainsKey($k)) { $prevDefsByImg[$k] = New-Object System.Collections.ArrayList }
+                    [void]$prevDefsByImg[$k].Add("[$(([string]$df.severity).ToUpperInvariant())] $($df.title)")
+                }
+            }
+        } catch { $resolvedPrevDir = ''; $prevRoundTag = '' }
+    }
+    return [pscustomobject]@{ PrevDir = $resolvedPrevDir; PrevTag = $prevRoundTag; Scores = $prevScoreByImg; Defects = $prevDefsByImg; DeltaAnchored = ($prevScoreByImg.Count -gt 0) }
+}

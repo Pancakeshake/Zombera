@@ -182,7 +182,7 @@ if ($QaSuite) {
     if ($useStreamCritic) {
         $effectiveStreamWorkers = if ($StreamWorkers -gt 0) { $StreamWorkers } else { 6 }
         Get-ChildItem -LiteralPath $qaOut -Filter '*.png' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-        Write-Host "[STREAM_CRITIC_START] Launching pipelined Codex critic (${effectiveStreamWorkers}w stream + 55s worker timeout/retry + 750ms burst stagger + 854px ref) alongside Godot QA capture (flag=$captureDoneFlag)"
+        Write-Host "[STREAM_CRITIC_START] Launching pipelined Codex critic (${effectiveStreamWorkers}w stream + 90s worker timeout/retry + partial rescue + 750ms stagger + 854px ref) alongside Godot QA capture (flag=$captureDoneFlag)"
         $scArgs = @($parallelCritic, '-RoundDir', $qaOut, '-Gate', "$Gate", '-StreamWorkers', "$effectiveStreamWorkers", '-CaptureDoneFile', $captureDoneFlag)
         if ($resolvedPrevRoundDir -ne '') { $scArgs += @('-PrevRoundDir', $resolvedPrevRoundDir) }
         $streamedCriticJob = Start-AsyncPsJob $scArgs

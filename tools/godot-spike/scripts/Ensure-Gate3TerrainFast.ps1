@@ -84,7 +84,7 @@ if (Test-Path -LiteralPath $terFull) {
         $norm = $norm.Replace('        private readonly GodotLotGrader _grader;', "        private readonly GodotLotGrader _grader;`n        private System.Collections.Generic.Dictionary<long, TerrainTileCpu> _prebaked;`n        private float _worldX, _worldZ;")
         $norm = $norm.Replace('            BuildFarGround(worldX, worldZ);', "            _worldX = worldX; _worldZ = worldZ;`n            BuildFarGround(worldX, worldZ);")
         $norm = $norm.Replace("        public void Update(Vector2 focus, bool buildAll = false)`n        {`n            _streamer.Update(focus, buildAll);", "        public void Update(Vector2 focus, bool buildAll = false)`n        {`n            if (buildAll) PrebakeMissingTilesParallel(focus);`n            _streamer.Update(focus, buildAll);`n            _prebaked = null;")
-        $norm = $norm.Replace('                Mesh = BuildTerrainGrid(_scene.Terrain, x0, z0, TileM, StepM, 0f, _grader),', '                Mesh = (_prebaked != null && _prebaked.TryGetValue(((long)gx << 32) | (uint)gz, out var pre)) ? MakeMesh(pre.Verts, pre.Normals, GridIndices((int)MathF.Round(TileM / StepM) + 1)) : BuildTerrainGrid(_scene.Terrain, x0, z0, TileM, StepM, 0f, _grader),')
+        $norm = $norm.Replace('                Mesh = BuildTerrainGrid(_scene.Terrain, x0, z0, TileM, StepM, 0f, _grader),', '                Mesh = (_prebaked != null && _prebaked.TryGetValue(((long)gx << 32) | (uint)gz, out var pre)) ? MakeMesh(pre.Verts, pre.Normals, pre.Indices) : BuildTerrainGrid(_scene.Terrain, x0, z0, TileM, StepM, 0f, _grader),')
         $prebakeHelper = @'
         private void PrebakeMissingTilesParallel(Vector2 focus)
         {
