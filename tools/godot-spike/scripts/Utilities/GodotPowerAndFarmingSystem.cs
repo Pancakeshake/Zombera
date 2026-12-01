@@ -20,7 +20,7 @@ namespace Zombera.GodotSpike
         readonly UtilityState _state = new();
 
         Node3D _root;
-        MultiMesh _nodeMM, _wireMM, _soilMM, _cropMM;
+        MultiMesh _nodeMM, _wireMM, _soilMM, _cropMM, _ledMM;
         bool _dirty;
         float _lastSimHours = -1f;
 
@@ -37,6 +37,7 @@ namespace Zombera.GodotSpike
             _wireMM = CreatePool("Wires", new BoxMesh { Size = Vector3.One }, 256);
             _soilMM = CreatePool("Soil", new BoxMesh { Size = new Vector3(1.4f, 0.1f, 1.4f) }, 64);
             _cropMM = CreatePool("Crops", new BoxMesh { Size = new Vector3(0.6f, 0.8f, 0.6f) }, 64);
+    _ledMM = CreatePool("Status", new BoxMesh { Size = new Vector3(0.22f, 0.22f, 0.22f) }, 64);
 
             _nodes.Add(new PowerNode { Kind = PowerNodeKind.Generator, Pos = origin, Fuel = 100f, Capacity = 6f });
             _nodes.Add(new PowerNode { Kind = PowerNodeKind.SolarPanel, Pos = origin + new Vector3(3f, 0f, 0f), Capacity = 3f });
@@ -168,15 +169,26 @@ namespace Zombera.GodotSpike
             return yield;
         }
 
+        static Color StatusColor(PowerNode n)
+        {
+            if (!n.Powered) return new Color(0.9f, 0.1f, 0.08f);
+            if (n.Kind == PowerNodeKind.Generator && n.Fuel < UtilitiesTuning.GeneratorBurnPerHour * 4f) return new Color(0.95f, 0.65f, 0.08f);
+            return new Color(0.1f, 0.9f, 0.2f);
+        }
+
         void RebuildVisuals()
         {
             _dirty = false;
             for (int i = 0; i < _nodes.Count; i++)
             {
-                _nodeMM.SetInstanceTransform(i, new Transform3D(Basis.Identity, _nodes[i].Pos + new Vector3(0f, 0.7f, 0f)));
+                var tilt = _nodes[i].Kind == PowerNodeKind.SolarPanel ? Basis.Identity.Rotated(Vector3.Right, -0.6f) : Basis.Identity;
+                _nodeMM.SetInstanceTransform(i, new Transform3D(tilt, _nodes[i].Pos + new Vector3(0f, 0.7f, 0f)));
                 _nodeMM.SetInstanceColor(i, UtilitiesTuning.PowerColor(_nodes[i].Kind).SrgbToLinear());
+                _ledMM.SetInstanceTransform(i, new Transform3D(Basis.Identity, _nodes[i].Pos + new Vector3(0f, 1.55f, 0f)));
+                _ledMM.SetInstanceColor(i, StatusColor(_nodes[i]).SrgbToLinear());
             }
             _nodeMM.VisibleInstanceCount = _nodes.Count;
+            _ledMM.VisibleInstanceCount = _nodes.Count;
 
             int w = 0;
             foreach (var wire in _wires)
@@ -194,8 +206,9 @@ namespace Zombera.GodotSpike
             for (int i = 0; i < _crops.Count; i++)
             {
                 _soilMM.SetInstanceTransform(i, new Transform3D(Basis.Identity, _crops[i].Pos));
-                _soilMM.SetInstanceColor(i, new Color(0.28f, 0.2f, 0.12f).SrgbToLinear());
-                _cropMM.SetInstanceTransform(i, new Transform3D(Basis.Identity, _crops[i].Pos + new Vector3(0f, 0.45f, 0f)));
+                _soilMM.SetInstanceColor(i, new Color(0.3f, 0.22f, 0.13f).Lerp(new Color(0.11f, 0.08f, 0.05f), Mathf.Clamp(_crops[i].Hydration, 0f, 1f)).SrgbToLinear());
+                var grow = Mathf.Clamp((float)(int)_crops[i].Stage / (int)CropStage.Mature, 0.12f, 1f);
+                _cropMM.SetInstanceTransform(i, new Transform3D(Basis.Identity.Scaled(new Vector3(1f, grow, 1f)), _crops[i].Pos + new Vector3(0f, 0.45f * grow, 0f)));
                 _cropMM.SetInstanceColor(i, UtilitiesTuning.CropColor(_crops[i].Stage).SrgbToLinear());
             }
             _soilMM.VisibleInstanceCount = _crops.Count;
