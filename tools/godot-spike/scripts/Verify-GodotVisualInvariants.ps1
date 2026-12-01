@@ -257,11 +257,15 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
         if (-not $khOk) { [void]$failures.Add('[KIT_CACHE_CONTENT_HASH] Missing EXP-060 active-worktree SHA256 kit source hash in Ensure-Gate3TerrainFast.ps1') }
         [void]$checks.Add([ordered]@{ name = 'kit_cache_content_hash'; ok = $khOk; present = $true })
     }
+    $wuOk = ($qtT -match 'FirstShotWarmupFrames') -and ($qtT -match 'FirstShotMinWarmupSec') -and ($qtT -match 'MeasureTrimLeadFrames') -and ($qtT -match 'QA_GPU_WARMUP')
+    if (-not $wuOk) { [void]$failures.Add('[GPU_CLOCK_WARMUP] Missing EXP-061 cold-GPU shot-0 warm-up + lead-frame trim in Ensure-Gate3QaTuning.ps1') }
+    [void]$checks.Add([ordered]@{ name = 'gpu_clock_warmup_guard'; ok = $wuOk; present = $true })
 } else {
     [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'cutaway_restore_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'kit_cache_content_hash'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'gpu_clock_warmup_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
 
 # 4. Optional Runtime Log Check (-LogPath)
