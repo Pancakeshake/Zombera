@@ -46,6 +46,12 @@ namespace Zombera.GodotSpike
             return loader;
         }
 
+        public string ResolvePropId(string propKey) =>
+            !string.IsNullOrWhiteSpace(propKey) && _props.TryGetValue(propKey, out var d) ? d.PropId : (propKey ?? "");
+
+        public GodotInteriorPropDef TryGetPropDef(string propKey) =>
+            !string.IsNullOrWhiteSpace(propKey) && _props.TryGetValue(propKey, out var d) ? d : null;
+
         public bool TryResolveBlueprint(string keyOrUse, out GodotBuildingBlueprintDef bp)
         {
             bp = null;
@@ -110,7 +116,8 @@ namespace Zombera.GodotSpike
             var localPos = new Vector3(lx - centerXZ.X, floorY, -(lz - centerXZ.Y));
             return new GodotResolvedInteriorProp
             {
-                Id = item.Id, PropKey = item.PropKey, Role = def.Role, RoomId = item.RoomId, FloorLevel = item.FloorIndex,
+                Id = item.Id, PropKey = item.PropKey, PropId = def.PropId, PropYawOffsetDeg = def.YawOffsetDeg,
+                Role = def.Role, RoomId = item.RoomId, FloorLevel = item.FloorIndex,
                 LayoutX = lx, LayoutZ = lz, LocalYawRad = yaw, Face = face, EffectiveSize = size,
                 LocalPosition = localPos, WorldPosition = bOrigin + bRot * localPos,
                 WorldBasis = bRot * Basis.FromEuler(new Vector3(0f, yaw, 0f))
@@ -135,7 +142,8 @@ namespace Zombera.GodotSpike
                 var localPos = new Vector3(lx, ly, lz);
                 outProps.Add(new GodotResolvedInteriorProp
                 {
-                    Id = $"{parent.Id}_ch_{i}", PropKey = ch.PropKey, Role = chDef.Role,
+                    Id = $"{parent.Id}_ch_{i}", PropKey = ch.PropKey, PropId = chDef.PropId, PropYawOffsetDeg = chDef.YawOffsetDeg,
+                    Role = chDef.Role,
                     RoomId = parent.RoomId, FloorLevel = parent.FloorLevel, LocalYawRad = chYaw, Face = parent.Face,
                     EffectiveSize = chDef.EffectiveSize, LocalPosition = localPos,
                     WorldPosition = bOrigin + bRot * localPos, WorldBasis = bRot * Basis.FromEuler(new Vector3(0f, chYaw, 0f))

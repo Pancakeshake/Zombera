@@ -117,6 +117,8 @@ namespace Zombera.GodotSpike
     {
         public string Id = "";
         public string PropKey = "";
+        public string PropId = "";
+        public float PropYawOffsetDeg;
         public string Role = "";
         public string RoomId = "";
         public int FloorLevel;
