@@ -251,11 +251,11 @@ namespace Zombera.GodotSpike
                 if (_fenceStyles[i].Name == prefab) return i;
             var (h, col, alpha) = prefab.Contains("Chainlink") ? (1.5f, new Color(0.55f, 0.57f, 0.58f), 0.42f)
                 : prefab.Contains("Paling") ? (1.18f, new Color(0.68f, 0.58f, 0.46f), 1f)
-                : (1.8f, new Color(0.76f, 0.73f, 0.67f), 1f);  // pale cream-limestone perimeter wall reads clear of shaded house fronts (06 #10)
+                : (1.8f, new Color(0.52f, 0.44f, 0.35f), 1f);  // pale cream-limestone perimeter wall reads clear of shaded house fronts (06 #10)
             var panelMat = new StandardMaterial3D { AlbedoColor = new Color(col.R, col.G, col.B, alpha), Roughness = 0.8f, CullMode = alpha < 1f ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back };
             if (alpha < 1f) panelMat.Transparency = BaseMaterial3D.TransparencyEnum.AlphaDepthPrePass;
-            var postMat = new StandardMaterial3D { AlbedoColor = prefab.Contains("Paling") ? new Color(0.36f, 0.27f, 0.18f) : new Color(0.42f, 0.43f, 0.44f), Roughness = 0.6f };
-            var post = AddProto(new ProtoMesh { Name = "FencePost_" + prefab, Mesh = new BoxMesh { Size = Vector3.One, Material = postMat }, VisibleM = 650f, BaseH = 1f });
+            var postMat = new StandardMaterial3D { AlbedoColor = prefab.Contains("Paling") ? new Color(0.36f, 0.27f, 0.18f) : new Color(0.50f, 0.48f, 0.45f), Roughness = 0.6f };
+            var post = AddProto(new ProtoMesh { Name = "FencePost_" + prefab, Mesh = new BoxMesh { Size = Vector3.One, Material = postMat }, VisibleM = 460f, BaseH = 1f });
             _fenceStyles.Add(new FenceStyleDef { Name = prefab, H = h, Panel = CapPanelMesh(panelMat), Post = post });
             return _fenceStyles.Count - 1;
         }
@@ -271,8 +271,8 @@ namespace Zombera.GodotSpike
         private int FencePostCapProto()
         {
             if (_fencePostCap >= 0) return _fencePostCap;
-            var cap = new StandardMaterial3D { AlbedoColor = new Color(0.76f, 0.73f, 0.67f), Roughness = 0.85f, ResourceName = "FenceCap" };
-            _fencePostCap = AddProto(new ProtoMesh { Name = "FenceCap", Mesh = new BoxMesh { Size = Vector3.One, Material = cap }, VisibleM = 650f, BaseH = 1f });
+            var cap = new StandardMaterial3D { AlbedoColor = new Color(0.50f, 0.48f, 0.45f), Roughness = 0.85f, ResourceName = "FenceCap" };
+            _fencePostCap = AddProto(new ProtoMesh { Name = "FenceCap", Mesh = new BoxMesh { Size = Vector3.One, Material = cap }, VisibleM = 460f, BaseH = 1f });
             return _fencePostCap;
         }
         private int _fencePostCap = -1;
@@ -281,7 +281,7 @@ namespace Zombera.GodotSpike
         // (a clean rail overhead in 04, and a crisp cap separating the perimeter boundary wall from shaded house fronts in 06).
         private static ArrayMesh CapPanelMesh(Material body)
         {
-            var cap = new StandardMaterial3D { AlbedoColor = new Color(0.88f, 0.85f, 0.79f), Roughness = 0.85f, ResourceName = "FenceRail" };  // crisp light coping cap tops the pale wall (06 #10)
+            var cap = new StandardMaterial3D { AlbedoColor = new Color(0.52f, 0.44f, 0.35f), Roughness = 0.85f, ResourceName = "FenceRail" };  // weathered warm-timber coping cap, no distant white glare (06 #11)
             var mesh = new ArrayMesh();
             // Build the pale body box from BoxMesh arrays and tilt the 4 vertical side-face normals toward the sky
             // (n + Up*0.5): from a 62 deg overhead pitch the sun-shaded west side renders pitch-black with a flat
@@ -326,7 +326,7 @@ namespace Zombera.GodotSpike
                     WriteRow(buf, j++ * 12, basis, (p.A + p.B) * 0.5f + new Vector3(0f, def.H * 0.5f, 0f));
                 }
                 var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = def.Panel, InstanceCount = count, Buffer = buf };
-                node.AddChild(NewPool("Fence_" + def.Name, mm, new ProtoMesh { VisibleM = 650f }));
+                node.AddChild(NewPool("Fence_" + def.Name, mm, new ProtoMesh { VisibleM = 460f }));
             }
         }
 

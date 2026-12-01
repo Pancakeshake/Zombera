@@ -17,7 +17,7 @@ namespace Zombera.GodotSpike
         {
             float dtx = cx - townX, dtz = cz - townZ;
             float dTownSq = dtx * dtx + dtz * dtz;
-            if (dTownSq < 12f * 12f || dTownSq > 140f * 140f) return;
+            if (dTownSq < 12f * 12f || dTownSq > 185f * 185f) return;
 
             // Guaranteed foreground market life (07 #16 & 02): 3 angled wire shopping carts + spilled slatted crates on sidewalk
             if (wordIdx == 0 && wide >= 5.5f && wallToRoadEdge >= 1.5f && cartAnchors.Count < 6)
@@ -31,23 +31,22 @@ namespace Zombera.GodotSpike
                     EmitMarketCartCluster(cx, walkY, cz, wide, cartOut, wRight, wOut, buf);
                     cartAnchors.Add(new Vector2(cartX, cartZ));
                 }
-                return;
             }
 
-            if (vehicleAnchors.Count >= 22 || roadHalfW < 3.7f || wallToRoadEdge < 1.1f || wide < 6.0f) return;
+            if (vehicleAnchors.Count >= 42 || roadHalfW < 3.7f || wallToRoadEdge < 1.1f || wide < 6.0f) return;
             // R32-C4 02 #3: CAFE (wordIdx 3) gets its own near-side curb-bay van — fills 02's empty near field.
             if (wordIdx == 3) { StageCafeCurbBay(cx, cz, wallToRoadEdge, roadHalfW, wRight, wOut, townX, townZ, vehicleAnchors, buf); return; }
+            // R37-C2 02 #4: MARKET stages its foreground loading-bay van BEFORE the bay-spacing gate so its own
+            // sidewalk cart cluster never blocks it; StageMarketLoadingBay self-spaces against vehicleAnchors.
+            if (wordIdx == 0) { StageMarketLoadingBay(cx, cz, wallToRoadEdge, roadHalfW, wRight, wOut, townX, townZ, vehicleAnchors, buf); return; }
             // Keep DELI directly behind 05-combat-action's central duel clean of extra parked vehicles
             if ((wordIdx == 3 || wordIdx == 6) && dTownSq < 34f * 34f) return;
             float bayOut = wallToRoadEdge + (roadHalfW >= 7.5f ? 1.72f : 1.32f);
             float bayX = cx + wOut.X * bayOut, bayZ = cz + wOut.Z * bayOut;
-            if (HasAnchorWithin(vehicleAnchors, bayX, bayZ, 13.5f) || InDriveway(bayX, bayZ)) return;
+            if (HasAnchorWithin(vehicleAnchors, bayX, bayZ, 8.5f) || InDriveway(bayX, bayZ)) return;
 
             float roadY = SampleNearestRoadDeckY(bayX, bayZ);
             // Real GLB vehicles: svp_microbus1..5 delivery vans & svp_sedan1..5 curb sedans (eliminates 08 #16 blockout van!)
-            // R31-C4 02 #3: MARKET's van is staged down-curb (not across its doorway) so its steps/windows stay clear.
-            // R33-C4 02 #4: a low abandoned sedan also fills the vacant NEAR bay just right of MARKET's steps.
-            if (wordIdx == 0) { StageMarketLoadingBay(cx, cz, wallToRoadEdge, roadHalfW, wRight, wOut, townX, townZ, vehicleAnchors, buf); return; }
             int mode = wordIdx == 2 ? 0 : wordIdx == 5 ? 1 : (vehicleAnchors.Count % 3);
             if (mode == 0)
             {
