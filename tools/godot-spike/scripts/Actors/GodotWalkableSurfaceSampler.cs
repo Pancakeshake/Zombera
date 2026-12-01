@@ -1,7 +1,7 @@
 // GodotWalkableSurfaceSampler.cs — Zero-GC 4 m XZ spatial hash grid over the rendered
 // RoadNetwork/ZomberaRoads mesh triangles plus road-marking MultiMesh paint strips
-// (RoadEdgeFogLines, CarparkStripes, CarparkYellowMarkings, CarparkEntryArrow) with exact
-// 2D barycentric height sampling and elevated-paint clearance nudging for actors.
+// (RoadEdgeFogLines, CarparkStripes, CarparkYellowMarkings, CarparkEntryArrow) and raised
+// walkable sidewalk slabs (RoadCurbsAndGutters, ShopSidewalk) with exact 2D height sampling.
 
 using System;
 using System.Collections.Generic;
@@ -16,24 +16,26 @@ namespace Zombera.GodotSpike
         private const float BaryEps = -1e-4f;
         private const float PaintGridPad = 1.05f;
         private const float MaxPaintHalfHeight = 0.08f;
+        private const float MinSidewalkHalfSpan = 0.425f; // >= 0.85 m full width & length (excludes poles/curbs/rails)
+        private const float MaxSidewalkHalfHeight = 1.25f; // <= 2.50 m full height (includes sloped retaining skirts)
 
         private static readonly float[] NudgeRadii = { 1.55f, 2.45f, 3.40f };
         private static readonly float[] NudgeAngleOffsets = { 0f, 0.7854f, -0.7854f, 1.5708f, -1.5708f, 2.3562f, -2.3562f, 3.1416f };
 
         private struct RoadTri { public float Ax, Ay, Az, Bx, By, Bz, Cx, Cy, Cz; }
-        private struct PaintStrip { public float Cx, Cy, Cz, Ux, Uz, Vx, Vz, HalfW, HalfL, SlopeU, SlopeV; }
+        private struct PaintStrip { public float Cx, Cy, Cz, Ux, Uz, Vx, Vz, HalfW, HalfL, SlopeU, SlopeV; public bool IsSidewalk; }
 
         private readonly List<RoadTri> _tris = new(4096);
         private readonly Dictionary<long, List<int>> _grid = new(2048);
-        private readonly List<PaintStrip> _paintStrips = new(2048);
-        private readonly Dictionary<long, List<int>> _paintGrid = new(1024);
-        private readonly List<MultiMeshInstance3D> _paintNodes = new(6);
+        private readonly List<PaintStrip> _paintStrips = new(3072);
+        private readonly Dictionary<long, List<int>> _paintGrid = new(1536);
+        private readonly List<MultiMeshInstance3D> _paintNodes = new(8);
 
         private MeshInstance3D _roadNode;
         private Rid _cachedMeshRid;
         private int _cachedSurfaceCount = -1, _scanThrottle, _paintScanThrottle;
         private ulong _cachedPaintSig;
-        private bool _hasFogLines;
+        private bool _hasFogLines, _hasSidewalks;
         private Aabb _cachedAabb;
         private Transform3D _cachedXform;
         private Func<float, float, float> _modifiedTerrainSampler;
@@ -55,7 +57,7 @@ namespace Zombera.GodotSpike
         public float SampleGroundY(WorldTerrainSampler terrain, float x, float z)
         {
             var roadY = SampleRoadOnlyY(terrain, x, z);
-            if (TrySamplePaintTopY(x, z, 0.08f, roadY - 0.05f, roadY + 0.08f, out var py) && py + 0.010f > roadY)
+            if (TrySampleStripTopY(x, z, 0.08f, roadY - 0.05f, roadY + 0.08f, sidewalksOnly: false, out var py) && py + 0.010f > roadY)
                 return py + 0.010f;
             return roadY;
         }
@@ -63,9 +65,12 @@ namespace Zombera.GodotSpike
         public float SampleActorGroundY(WorldTerrainSampler terrain, float x, float z)
         {
             var roadY = SampleRoadOnlyY(terrain, x, z);
-            if (TrySamplePaintTopY(x, z, 0.42f, roadY - 0.06f, roadY + 0.55f, out var py) && py + 0.014f > roadY)
-                return py + 0.014f;
-            return roadY;
+            var bestY = roadY;
+            if (TrySampleStripTopY(x, z, 0.42f, roadY - 0.06f, roadY + 0.55f, sidewalksOnly: false, out var py) && py + 0.014f > bestY)
+                bestY = py + 0.014f;
+            if (TrySampleStripTopY(x, z, 0.22f, roadY - 0.15f, roadY + 1.85f, sidewalksOnly: true, out var sy) && sy + 0.014f > bestY)
+                bestY = sy + 0.014f;
+            return bestY;
         }
 
         public bool TryNudgeOffElevatedPaint(
@@ -75,7 +80,7 @@ namespace Zombera.GodotSpike
         {
             if (_paintStrips.Count == 0) return false;
             var roadY = SampleRoadOnlyY(terrain, wx, wz);
-            if (!TrySamplePaintTopY(wx, wz, 0.95f, roadY + elevatedThreshold, roadY + 0.65f, out _)) return false;
+            if (!TrySampleStripTopY(wx, wz, 0.95f, roadY + elevatedThreshold, roadY + 0.65f, sidewalksOnly: false, out _)) return false;
 
             var toFx = focusX - wx; var toFz = focusZ - wz;
             var baseAng = toFx * toFx + toFz * toFz > 1e-4f ? MathF.Atan2(toFz, toFx) : 0f;
@@ -115,17 +120,21 @@ namespace Zombera.GodotSpike
 
         private void SyncPaintNodes(Node3D worldRoot)
         {
-            var needScan = !_hasFogLines || _paintNodes.Count == 0 || HasInvalidPaintNode();
+            var needScan = !_hasFogLines || !_hasSidewalks || _paintNodes.Count == 0 || HasInvalidPaintNode();
             if (needScan)
             {
                 var tick = _paintScanThrottle++;
                 var stride = _paintNodes.Count == 0 ? 10 : 30;
                 if (tick > 2 && tick % stride != 0) return;
                 _paintNodes.Clear();
-                _hasFogLines = false;
+                _hasFogLines = false; _hasSidewalks = false;
                 CollectPaintMultiMeshes(worldRoot, _paintNodes);
                 for (var i = 0; i < _paintNodes.Count; i++)
-                    if (_paintNodes[i].Name.ToString().Equals("RoadEdgeFogLines", StringComparison.OrdinalIgnoreCase)) _hasFogLines = true;
+                {
+                    var n = _paintNodes[i].Name.ToString();
+                    if (n.Equals("RoadEdgeFogLines", StringComparison.OrdinalIgnoreCase)) _hasFogLines = true;
+                    if (IsWalkableSidewalkNodeName(n)) _hasSidewalks = true;
+                }
             }
 
             var sig = ComputePaintSignature();
@@ -172,7 +181,7 @@ namespace Zombera.GodotSpike
             return bestY;
         }
 
-        private bool TrySamplePaintTopY(float x, float z, float pad, float minY, float maxY, out float bestY)
+        private bool TrySampleStripTopY(float x, float z, float pad, float minY, float maxY, bool sidewalksOnly, out float bestY)
         {
             bestY = float.NegativeInfinity;
             if (_paintStrips.Count == 0) return false;
@@ -182,6 +191,7 @@ namespace Zombera.GodotSpike
             for (var i = 0; i < cell.Count; i++)
             {
                 var s = _paintStrips[cell[i]];
+                if (s.IsSidewalk != sidewalksOnly) continue;
                 var dx = x - s.Cx; var dz = z - s.Cz;
                 var du = dx * s.Ux + dz * s.Uz;
                 if (MathF.Abs(du) > s.HalfW + pad) continue;
@@ -202,7 +212,7 @@ namespace Zombera.GodotSpike
             if (IsInsideAnyBuilding(buildings, cx, cz, 1.9f)) return false;
             if (IsNearOccupied(occupied, occupiedCount, cx, cz, 1.85f)) return false;
             var candRoadY = SampleRoadOnlyY(terrain, cx, cz);
-            return !TrySamplePaintTopY(cx, cz, 0.95f, candRoadY - 0.15f, candRoadY + 0.65f, out _);
+            return !TrySampleStripTopY(cx, cz, 0.95f, candRoadY - 0.15f, candRoadY + 0.65f, sidewalksOnly: false, out _);
         }
 
         private void RebuildPaintGrid()
@@ -216,25 +226,33 @@ namespace Zombera.GodotSpike
         {
             var mm = node.Multimesh;
             if (mm == null || mm.InstanceCount <= 0) return;
+            var isSidewalk = IsWalkableSidewalkNodeName(node.Name.ToString());
             var count = mm.VisibleInstanceCount >= 0 ? Math.Min(mm.VisibleInstanceCount, mm.InstanceCount) : mm.InstanceCount;
             var nodeXform = node.GlobalTransform;
             var isId = nodeXform == Transform3D.Identity;
             for (var i = 0; i < count; i++)
             {
                 var xf = isId ? mm.GetInstanceTransform(i) : nodeXform * mm.GetInstanceTransform(i);
-                TryIndexPaintBox(in xf);
+                TryIndexSurfaceBox(in xf, isSidewalk);
             }
         }
 
-        private void TryIndexPaintBox(in Transform3D xf)
+        private void TryIndexSurfaceBox(in Transform3D xf, bool isSidewalk)
         {
             var hy = xf.Basis.Y * 0.5f;
-            if (hy.LengthSquared() > MaxPaintHalfHeight * MaxPaintHalfHeight) return;
+            var hyLenSq = hy.LengthSquared();
+            if (isSidewalk)
+            {
+                if (hyLenSq < 1e-6f || hyLenSq > MaxSidewalkHalfHeight * MaxSidewalkHalfHeight) return;
+                if (MathF.Abs(hy.Y) < MathF.Sqrt(hyLenSq) * 0.85f) return;
+            }
+            else if (hyLenSq > MaxPaintHalfHeight * MaxPaintHalfHeight) return;
+
             var hx = xf.Basis.X * 0.5f;
             var hz = xf.Basis.Z * 0.5f;
             var w = MathF.Sqrt(hx.X * hx.X + hx.Z * hx.Z);
             var l = MathF.Sqrt(hz.X * hz.X + hz.Z * hz.Z);
-            if (w < 1e-3f || l < 1e-3f) return;
+            if (isSidewalk ? (w < MinSidewalkHalfSpan || l < MinSidewalkHalfSpan) : (w < 1e-3f || l < 1e-3f)) return;
 
             var top = xf.Origin + (hy.Y >= 0f ? hy : -hy);
             var idx = _paintStrips.Count;
@@ -242,11 +260,13 @@ namespace Zombera.GodotSpike
             {
                 Cx = top.X, Cy = top.Y, Cz = top.Z,
                 Ux = hx.X / w, Uz = hx.Z / w, Vx = hz.X / l, Vz = hz.Z / l,
-                HalfW = w, HalfL = l, SlopeU = hx.Y / w, SlopeV = hz.Y / l
+                HalfW = w, HalfL = l, SlopeU = hx.Y / w, SlopeV = hz.Y / l,
+                IsSidewalk = isSidewalk
             });
 
-            var ex = MathF.Abs(hx.X) + MathF.Abs(hz.X) + PaintGridPad;
-            var ez = MathF.Abs(hx.Z) + MathF.Abs(hz.Z) + PaintGridPad;
+            var gridPad = isSidewalk ? 0.35f : PaintGridPad;
+            var ex = MathF.Abs(hx.X) + MathF.Abs(hz.X) + gridPad;
+            var ez = MathF.Abs(hx.Z) + MathF.Abs(hz.Z) + gridPad;
             var minX = (int)MathF.Floor((top.X - ex) * InvCellSize);
             var maxX = (int)MathF.Floor((top.X + ex) * InvCellSize);
             var minZ = (int)MathF.Floor((top.Z - ez) * InvCellSize);
@@ -350,10 +370,17 @@ namespace Zombera.GodotSpike
 
         private static void CollectPaintMultiMeshes(Node node, List<MultiMeshInstance3D> dst)
         {
-            if (node is MultiMeshInstance3D mmi && mmi.Multimesh != null && IsRoadPaintNodeName(mmi.Name.ToString()))
-                dst.Add(mmi);
+            if (node is MultiMeshInstance3D mmi && mmi.Multimesh != null)
+            {
+                var n = mmi.Name.ToString();
+                if (IsRoadPaintNodeName(n) || IsWalkableSidewalkNodeName(n)) dst.Add(mmi);
+            }
             for (var i = 0; i < node.GetChildCount(); i++) CollectPaintMultiMeshes(node.GetChild(i), dst);
         }
+
+        private static bool IsWalkableSidewalkNodeName(string n) =>
+            n.Equals("RoadCurbsAndGutters", StringComparison.OrdinalIgnoreCase)
+            || n.Equals("ShopSidewalk", StringComparison.OrdinalIgnoreCase);
 
         private static bool IsRoadPaintNodeName(string n) =>
             n.Equals("RoadEdgeFogLines", StringComparison.OrdinalIgnoreCase)

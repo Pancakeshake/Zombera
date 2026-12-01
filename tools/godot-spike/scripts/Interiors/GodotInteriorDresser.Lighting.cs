@@ -91,24 +91,24 @@ namespace Zombera.GodotSpike
                 for (var x = 0; x < dim; x++)
                 {
                     var cx = x / cellPx; var lx = x % cellPx;
-                    // Tight architectural ceramic grout joint (~1.7 cm at 0.55 m tile pitch) in soft warm-alabaster so details pop cleanly!
+                    // Crisp architectural ceramic grout joint (~1.7 cm at 0.55 m tile pitch) on warm matte stone-ivory so midday sun never clips detail!
                     var isGrout = lx == 0 || ly == 0 || lx == cellPx - 1 || ly == cellPx - 1;
                     var isBevel = !isGrout && (lx == 1 || ly == 1 || lx == cellPx - 2 || ly == cellPx - 2);
-                    if (isGrout) { img.SetPixel(x, y, new Color(0.64f, 0.63f, 0.60f)); continue; }
-                    var checker = ((cx + cy) & 1) == 0 ? 0.016f : -0.016f;
-                    var speck = (((x * 37 + y * 91) ^ (x * 13 - y * 29)) & 15) * (0.016f / 15f) - 0.008f;
-                    var delta = cellShade[cy * cells + cx] * 0.55f + checker + speck + (isBevel ? -0.014f : 0f);
+                    if (isGrout) { img.SetPixel(x, y, new Color(0.48f, 0.47f, 0.44f)); continue; }
+                    var checker = ((cx + cy) & 1) == 0 ? 0.020f : -0.020f;
+                    var speck = (((x * 37 + y * 91) ^ (x * 13 - y * 29)) & 15) * (0.018f / 15f) - 0.009f;
+                    var delta = cellShade[cy * cells + cx] * 0.60f + checker + speck + (isBevel ? -0.022f : 0f);
                     img.SetPixel(x, y, new Color(
-                        Math.Clamp(0.75f + delta, 0.64f, 0.83f),
-                        Math.Clamp(0.74f + delta, 0.63f, 0.82f),
-                        Math.Clamp(0.71f + delta, 0.60f, 0.79f)));
+                        Math.Clamp(0.66f + delta, 0.55f, 0.72f),
+                        Math.Clamp(0.65f + delta, 0.54f, 0.71f),
+                        Math.Clamp(0.61f + delta, 0.50f, 0.68f)));
                 }
             }
             img.GenerateMipmaps();
             return new StandardMaterial3D
             {
                 AlbedoTexture = ImageTexture.CreateFromImage(img),
-                Roughness = 0.72f, Metallic = 0.02f,
+                Roughness = 0.84f, Metallic = 0.01f,
                 TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
                 TextureRepeat = true
             };
