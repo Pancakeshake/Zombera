@@ -133,7 +133,7 @@ namespace Zombera.GodotSpike
                 case 2: EmitDepletedMelonCrateBay(cx, gy, cz, r, o, bx, topY, binW, darkWood, buf, stock); break;
                 case 3: EmitCabbageAndSquashBay(cx, gy, cz, r, o, bx, topY, binW, stock); break;
                 case 4: EmitCitrusAndLemonsBay(cx, gy, cz, r, o, bx, topY, binW, darkWood, buf, stock); break;
-                default: EmitSacksAndBakeryBasketBay(cx, gy, cz, r, o, bx, topY, binW, darkWood, buf, stock); break;
+                default: EmitOpenCartonAndJarBay(cx, gy, cz, r, o, bx, topY, binW, buf, stock); break;
             }
         }
 
@@ -211,17 +211,50 @@ namespace Zombera.GodotSpike
                 AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.12f, 0.09f, 0.10f, topY + ly[i], 0.32f - (i & 1) * 0.03f, bx + lx[i] * binW), lem);
         }
 
-        // Bay 6: Plump cylindrical burlap grain sacks + golden bread basket with rounded loaves & glass jars.
-        private static void EmitSacksAndBakeryBasketBay(
-            float cx, float gy, float cz, Vector3 r, Vector3 o, float bx, float topY, float binW, Color darkWood, ShopfrontBuffers buf, MarketStockBuffers stock)
+        // Bay 6 (02 #6): Open-topped corrugated shipping carton (hollow 4-wall rim + angled folded-out lid flaps)
+        // packed with a tight row of bright 3D glass preserve jars, colorful tins & round fruits peeking above the rim!
+        private static void EmitOpenCartonAndJarBay(
+            float cx, float gy, float cz, Vector3 r, Vector3 o, float bx, float topY, float binW, ShopfrontBuffers buf, MarketStockBuffers stock)
         {
-            AddCylinder(stock, WallBox(cx, gy, cz, r, o, 0.24f, 0.36f, 0.20f, topY + 0.19f, 0.30f, bx - binW * 0.24f), new Color(0.68f, 0.58f, 0.40f));
-            AddCylinder(stock, WallBox(cx, gy, cz, r, o, 0.14f, 0.06f, 0.14f, topY + 0.38f, 0.30f, bx - binW * 0.24f), darkWood);
-            AddCylinder(stock, WallBox(cx, gy, cz, r, o, 0.20f, 0.26f, 0.18f, topY + 0.14f, 0.33f, bx - binW * 0.02f), new Color(0.58f, 0.48f, 0.32f));
-            AddLit(buf, WallBox(cx, gy, cz, r, o, binW * 0.38f, 0.16f, 0.20f, topY + 0.10f, 0.31f, bx + binW * 0.24f), new Color(0.84f, 0.64f, 0.28f));
-            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.18f, 0.13f, 0.14f, topY + 0.22f, 0.32f, bx + binW * 0.20f), new Color(0.80f, 0.50f, 0.20f));
-            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.16f, 0.12f, 0.14f, topY + 0.24f, 0.28f, bx + binW * 0.30f), new Color(0.86f, 0.60f, 0.24f));
-            EmitGlassBottle(cx, gy, cz, r, o, topY, 0.35f, bx + binW * 0.10f, new Color(0.76f, 0.26f, 0.18f), stock);
+            float boxW = binW * 0.88f, boxH = 0.24f, boxD = 0.20f, outC = 0.31f;
+            var kraft = new Color(0.68f, 0.54f, 0.36f);
+            var flapCol = new Color(0.74f, 0.60f, 0.42f);
+            var darkIn = new Color(0.16f, 0.12f, 0.08f);
+
+            // Hollow 4-wall open shipping carton rim + dark recessed interior floor
+            AddInterior(buf, WallBox(cx, gy, cz, r, o, boxW - 0.05f, boxH - 0.06f, boxD - 0.05f, topY + 0.09f, outC, bx), darkIn);
+            AddLit(buf, WallBox(cx, gy, cz, r, o, boxW, boxH, 0.025f, topY + boxH * 0.5f, outC + boxD * 0.5f, bx), kraft);
+            AddLit(buf, WallBox(cx, gy, cz, r, o, boxW, boxH, 0.025f, topY + boxH * 0.5f, outC - boxD * 0.5f, bx), kraft.Darkened(0.14f));
+            for (int s = -1; s <= 1; s += 2)
+            {
+                AddLit(buf, WallBox(cx, gy, cz, r, o, 0.025f, boxH, boxD, topY + boxH * 0.5f, outC, bx + s * (boxW * 0.5f - 0.012f)), kraft.Darkened(0.08f));
+                // Angled folded-out cardboard lid flaps splaying outward ~38 deg at top rim
+                var flapUp = (Vector3.Up * 0.62f + r * (s * 0.78f)).Normalized();
+                var flapRight = (r * 0.62f - Vector3.Up * (s * 0.78f)).Normalized();
+                var flapPos = new Vector3(cx + o.X * outC + r.X * (bx + s * (boxW * 0.50f + 0.06f)), gy + topY + boxH + 0.055f, cz + o.Z * outC + r.Z * (bx + s * (boxW * 0.50f + 0.06f)));
+                AddLit(buf, new Transform3D(new Basis(flapRight * 0.022f, flapUp * 0.16f, o * (boxD - 0.02f)), flapPos), flapCol);
+            }
+            // Folded-down front lip flap catching daylight cleanly
+            var frontFlapUp = (o * 0.84f - Vector3.Up * 0.54f).Normalized();
+            var frontFlapOut = (Vector3.Up * 0.84f + o * 0.54f).Normalized();
+            var frontPos = new Vector3(cx + o.X * (outC + boxD * 0.5f + 0.05f) + r.X * bx, gy + topY + boxH - 0.03f, cz + o.Z * (outC + boxD * 0.5f + 0.05f) + r.Z * bx);
+            AddLit(buf, new Transform3D(new Basis(r * (boxW - 0.04f), frontFlapUp * 0.12f, frontFlapOut * 0.020f), frontPos), flapCol.Lightened(0.05f));
+
+            // Tight row of bright 3D preserve jars, colorful soup tins & round fruits peeking boldly ABOVE the open carton rim!
+            EmitPreserveJar(cx, gy, cz, r, o, topY + 0.12f, outC - 0.02f, bx - boxW * 0.30f, new Color(0.86f, 0.14f, 0.16f), new Color(0.86f, 0.88f, 0.90f), stock);
+            EmitPreserveJar(cx, gy, cz, r, o, topY + 0.13f, outC - 0.01f, bx - boxW * 0.08f, new Color(0.18f, 0.62f, 0.22f), new Color(0.92f, 0.80f, 0.26f), stock);
+            AddCylinder(stock, WallBox(cx, gy, cz, r, o, 0.11f, 0.20f, 0.11f, topY + 0.28f, outC - 0.02f, bx + boxW * 0.14f), new Color(0.14f, 0.58f, 0.72f));
+            AddCylinder(stock, WallBox(cx, gy, cz, r, o, 0.114f, 0.08f, 0.114f, topY + 0.30f, outC - 0.02f, bx + boxW * 0.14f), new Color(0.88f, 0.20f, 0.14f));
+            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.14f, 0.13f, 0.14f, topY + 0.28f, outC + 0.04f, bx - boxW * 0.18f), new Color(0.88f, 0.14f, 0.12f));
+            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.14f, 0.13f, 0.14f, topY + 0.29f, outC + 0.04f, bx + boxW * 0.04f), new Color(0.96f, 0.50f, 0.08f));
+            AddSphere(stock, WallBox(cx, gy, cz, r, o, 0.13f, 0.11f, 0.12f, topY + 0.27f, outC + 0.03f, bx + boxW * 0.28f), new Color(0.96f, 0.88f, 0.16f));
+        }
+
+        private static void EmitPreserveJar(
+            float cx, float gy, float cz, Vector3 r, Vector3 o, float baseY, float outM, float lat, Color jamCol, Color lidCol, MarketStockBuffers stock)
+        {
+            AddCylinder(stock, WallBox(cx, gy, cz, r, o, 0.11f, 0.20f, 0.11f, baseY + 0.14f, outM, lat), jamCol);
+            AddCylinder(stock, WallBox(cx, gy, cz, r, o, 0.095f, 0.045f, 0.095f, baseY + 0.26f, outM, lat), lidCol);
         }
 
         private static void EmitGlassBottle(

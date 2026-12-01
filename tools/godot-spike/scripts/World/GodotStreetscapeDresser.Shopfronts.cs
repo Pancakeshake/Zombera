@@ -20,8 +20,8 @@ namespace Zombera.GodotSpike
         // True night (AmbientLightSkyContribution < 0.05): selective warm-amber upper windows + subtle warm trim spill.
         public void SetNightShopGlow(bool night)
         {
-            var worldEnv = _root?.GetParent()?.GetNodeOrNull<WorldEnvironment>("WorldEnvironment");
-            bool trueNight = night && (worldEnv?.Environment == null || worldEnv.Environment.AmbientLightSkyContribution < 0.05f);
+            var worldEnv = FindWorldEnvironment();
+            bool trueNight = night && worldEnv?.Environment != null && worldEnv.Environment.AmbientLightSkyContribution < 0.05f;
             if (_shopInteriorMat != null)
             {
                 _shopInteriorMat.EmissionEnergyMultiplier = night ? 0.38f : 0.0f;
@@ -91,12 +91,7 @@ namespace Zombera.GodotSpike
                         continue;
                     }
                 }
-                if (b.Width < 4f || b.Depth < 4f) continue;
-                if (!IsShopfront(b.Use))
-                {
-                    TryEmitNonRecessedCommercialCornerUpperRow(b, heightTiers[bIdx], townX, townZ, buf, up);
-                    continue;
-                }
+                if (!IsShopfront(b.Use) || b.Width < 4f || b.Depth < 4f) continue;
                 var near = ResidentialPodiumGrader.FindNearestRoad(_scene, b.X, b.Z);
                 if (near == null) continue;
                 var road = near.Value;
