@@ -260,12 +260,22 @@ if ((Test-Path -LiteralPath $qaTuneInv -PathType Leaf) -and (Test-Path -LiteralP
     $wuOk = ($qtT -match 'FirstShotWarmupFrames') -and ($qtT -match 'FirstShotMinWarmupSec') -and ($qtT -match 'MeasureTrimLeadFrames') -and ($qtT -match 'QA_GPU_WARMUP')
     if (-not $wuOk) { [void]$failures.Add('[GPU_CLOCK_WARMUP] Missing EXP-061 cold-GPU shot-0 warm-up + lead-frame trim in Ensure-Gate3QaTuning.ps1') }
     [void]$checks.Add([ordered]@{ name = 'gpu_clock_warmup_guard'; ok = $wuOk; present = $true })
+    $stCacheInv = Join-Path $scriptsDir 'Ensure-Gate3StreetCache.ps1'
+    if (Test-Path -LiteralPath $stCacheInv -PathType Leaf) {
+        $scT = [System.IO.File]::ReadAllText($stCacheInv)
+        $swOk = ($scT -match 'GodotStreetscapeDresser\*\.cs') -and ($scT -match 'Directory\.GetFiles') -and ($scT -match 'ProjectSettings\.GlobalizePath') -and ($scT -match 'CombineWildcardStreetFingerprint') -and ($qtT -match 'SetCutawaySuppressed')
+        if (-not $swOk) { [void]$failures.Add('[STREET_CACHE_WILDCARD_HASH] Missing EXP-062 wildcard streetscape SHA256 hash or EXP-063 SetCutawaySuppressed wiring') }
+        [void]$checks.Add([ordered]@{ name = 'street_cache_wildcard_hash'; ok = $swOk; present = $true })
+    } else {
+        [void]$checks.Add([ordered]@{ name = 'street_cache_wildcard_hash'; ok = $true; present = $false; note = 'Ensure-Gate3StreetCache.ps1 not on this branch' })
+    }
 } else {
     [void]$checks.Add([ordered]@{ name = 'per_shot_stream_telemetry'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'bimodal_vfx_spike_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'cutaway_restore_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'kit_cache_content_hash'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
     [void]$checks.Add([ordered]@{ name = 'gpu_clock_warmup_guard'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
+    [void]$checks.Add([ordered]@{ name = 'street_cache_wildcard_hash'; ok = $true; present = $false; note = 'Lane D critic scripts not on this branch' })
 }
 
 # 4. Optional Runtime Log Check (-LogPath)
