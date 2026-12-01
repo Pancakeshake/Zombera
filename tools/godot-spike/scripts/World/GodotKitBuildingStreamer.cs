@@ -142,11 +142,14 @@ namespace Zombera.GodotSpike
             ref readonly var a = ref _assign[i];
             var e = _lib.Entries[a.Kit];
             var quarterTurn = MathF.Abs(MathF.Sin(a.YawOffsetRad)) > 0.5f;
-            var targetW = (quarterTurn ? b.D : b.W) * a.WidthMod;
-            var targetD = (quarterTurn ? b.W : b.D) * a.DepthMod;
+            var wMod = MathF.Max(0.55f, a.WidthMod);
+            var dMod = MathF.Max(0.55f, a.DepthMod);
+            var hMod = MathF.Max(0.45f, a.HeightMod);
+            var targetW = (quarterTurn ? b.D : b.W) * wMod;
+            var targetD = (quarterTurn ? b.W : b.D) * dMod;
             var sx = targetW / MathF.Max(0.1f, e.Width);
             var sz = targetD / MathF.Max(0.1f, e.Depth);
-            var sy = (sx + sz) * 0.5f * a.HeightMod;
+            var sy = (sx + sz) * 0.5f * hMod;
             var basis = new Basis(Vector3.Up, b.YawRad + MathF.PI + a.YawOffsetRad) * Basis.FromScale(new Vector3(sx, sy, sz));
             return new Transform3D(basis, new Vector3(b.Cx + a.OffsetX, a.FloorY, b.Cz + a.OffsetZ));
         }
@@ -155,9 +158,9 @@ namespace Zombera.GodotSpike
         {
             ref readonly var b = ref _recs[i];
             ref readonly var a = ref _assign[i];
-            var h = Math.Clamp(b.H * a.HeightMod, 3f, 160f);
+            var h = Math.Clamp(b.H * MathF.Max(0.45f, a.HeightMod), 3f, 160f);
             var basis = new Basis(Vector3.Up, b.YawRad + a.YawOffsetRad) *
-                        Basis.FromScale(new Vector3(MathF.Max(2f, b.W * a.WidthMod), h, MathF.Max(2f, b.D * a.DepthMod)));
+                        Basis.FromScale(new Vector3(MathF.Max(2f, b.W * MathF.Max(0.55f, a.WidthMod)), h, MathF.Max(2f, b.D * MathF.Max(0.55f, a.DepthMod))));
             return new Transform3D(basis, new Vector3(b.Cx + a.OffsetX, a.FloorY, b.Cz + a.OffsetZ));
         }
     }

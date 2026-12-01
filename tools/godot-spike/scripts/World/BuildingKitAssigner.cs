@@ -41,11 +41,11 @@ namespace Zombera.GodotSpike
             {
                 ref readonly var b = ref buildings[i];
                 var useName = b.UseId >= 0 && b.UseId < BuildingKitMatcher.UseNames.Length ? BuildingKitMatcher.UseNames[b.UseId] : "house";
-                var pool = BuildingKitMatcher.CandidatePoolFor(useName, b.W, b.D, b.H, kits, poolCache);
+                var pool = BuildingKitMatcher.CandidatePoolForBuilding(useName, b.District, b.W, b.D, b.H, kits, poolCache);
                 CollectNearby(grid, buildings, names, tints, b.Cx, b.Cz, b.H, avoid, avoidTints);
                 names[i] = BuildingKitMatcher.PickLayoutForBuilding(pool, byName, b.Cx, b.Cz, b.W, b.D, b.H, avoid);
                 tints[i] = BuildingKitMatcher.PickResidentialTintIndex(b.Cx, b.Cz, b.UseId, b.H, avoidTints);
-                result[i] = BuildAssignment(i, in b, names[i], tints[i], indexOf, scene);
+                result[i] = BuildAssignment(i, in b, names[i], tints[i], byName, indexOf, scene);
                 if (string.IsNullOrEmpty(names[i])) continue;
                 Bucket(grid, b.Cx, b.Cz).Add(i);
             }
@@ -54,9 +54,11 @@ namespace Zombera.GodotSpike
 
         private static KitAssignment BuildAssignment(
             int index, in SceneBuildingRec b, string name, int tint,
-            Dictionary<string, int> indexOf, LoadedWorldSimScene scene)
+            Dictionary<string, KitEntry> byName, Dictionary<string, int> indexOf, LoadedWorldSimScene scene)
         {
             var isDetachedRes = b.District == 0 && b.H < BuildingKitMatcher.TowerMinH;
+            KitEntry kit = default;
+            var hasKit = !string.IsNullOrEmpty(name) && byName.TryGetValue(name, out kit);
             var hMod = ComputeHeightMod(in b);
             var wMod = 1f;
             var dMod = 1f;
@@ -65,8 +67,14 @@ namespace Zombera.GodotSpike
             var offZ = 0f;
 
             if (isDetachedRes)
-            {
                 ComputeResidentialVariation(in b, scene, out wMod, out dMod, out yawOff, out offX, out offZ);
+            else if (hasKit)
+                ComputeCommercialOrientation(index, in b, in kit, out yawOff);
+
+            if (hasKit)
+            {
+                ClampGabledStretch(in b, in kit, name, yawOff, ref wMod, ref dMod);
+                hMod = NormalizeCommercialHeightMod(in b, in kit, yawOff, wMod, dMod, hMod);
             }
 
             var shifted = b;
@@ -80,13 +88,60 @@ namespace Zombera.GodotSpike
                 Tint = tint,
                 FloorY = GradedY(in shifted, scene),
                 HeightMod = hMod,
-                WidthMod = wMod,
-                DepthMod = dMod,
+                WidthMod = MathF.Max(0.65f, wMod),
+                DepthMod = MathF.Max(0.65f, dMod),
                 YawOffsetRad = yawOff,
                 OffsetX = offX,
                 OffsetZ = offZ,
                 RoofVariant = roofVar,
             };
+        }
+
+        // Align elongated commercial/mixed-use kits along the lot's long axis via a 90° quarter-turn when it cuts distortion.
+        private static void ComputeCommercialOrientation(int index, in SceneBuildingRec b, in KitEntry kit, out float yawOff)
+        {
+            yawOff = 0f;
+            var lotLong = MathF.Max(b.W, b.D);
+            var lotShort = MathF.Max(1f, MathF.Min(b.W, b.D));
+            if (lotLong / lotShort <= 1.25f) return;
+            if ((b.W < b.D) == (kit.Width < kit.Depth)) return;
+
+            var directStretch = StretchRatio(b.W / MathF.Max(0.5f, kit.Width), b.D / MathF.Max(0.5f, kit.Depth));
+            var rotStretch = StretchRatio(b.D / MathF.Max(0.5f, kit.Width), b.W / MathF.Max(0.5f, kit.Depth));
+            if (rotStretch < directStretch * 0.92f)
+                yawOff = ((index & 1) == 0 ? 1f : -1f) * (MathF.PI * 0.5f);
+        }
+
+        // Prevent any gabled house/shed kit from stretching > 1.35x along one axis (keeps mods >= 0.72f for zkit1 cache safety).
+        private static void ClampGabledStretch(
+            in SceneBuildingRec b, in KitEntry kit, string name, float yawOff, ref float wMod, ref float dMod)
+        {
+            if (!BuildingKitMatcher.IsGabledKitName(name)) return;
+            var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
+            var sx = ((qt ? b.D : b.W) * wMod) / MathF.Max(0.5f, kit.Width);
+            var sz = ((qt ? b.W : b.D) * dMod) / MathF.Max(0.5f, kit.Depth);
+            const float maxRatio = 1.35f;
+            if (sx > sz * maxRatio) wMod = MathF.Max(0.72f, wMod * (sz * maxRatio / sx));
+            else if (sz > sx * maxRatio) dMod = MathF.Max(0.72f, dMod * (sx * maxRatio / sz));
+        }
+
+        // Keep non-tower commercial kits near the parcel's authored b.H instead of ballooning with (sx + sz)/2 stretch.
+        private static float NormalizeCommercialHeightMod(
+            in SceneBuildingRec b, in KitEntry kit, float yawOff, float wMod, float dMod, float baseMod)
+        {
+            if (b.District == 0 || b.H <= 0f || b.H >= 18f || kit.Height <= 0.5f) return baseMod;
+            var qt = MathF.Abs(MathF.Sin(yawOff)) > 0.5f;
+            var sx = ((qt ? b.D : b.W) * wMod) / MathF.Max(0.5f, kit.Width);
+            var sz = ((qt ? b.W : b.D) * dMod) / MathF.Max(0.5f, kit.Depth);
+            var naturalH = kit.Height * (sx + sz) * 0.5f;
+            var targetH = Math.Clamp(b.H * baseMod, 4.4f, 14.2f);
+            return Math.Clamp(targetH / MathF.Max(2.5f, naturalH), 0.58f, 1.32f);
+        }
+
+        private static float StretchRatio(float a, float b)
+        {
+            var lo = MathF.Max(0.05f, MathF.Min(a, b));
+            return MathF.Max(a, b) / lo;
         }
 
         private static void ComputeResidentialVariation(
