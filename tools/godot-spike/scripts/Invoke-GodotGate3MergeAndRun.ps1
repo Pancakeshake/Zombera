@@ -204,11 +204,28 @@ try {
     Ensure-CriticRoundDirSupport $wt
     $mergeSw.Stop()
     Write-Host "[GATE3_MERGE_TIME] mergeMs=$($mergeSw.ElapsedMilliseconds)"
+    $priorityScript = Join-Path $PSScriptRoot 'Set-GodotContenderPriority.ps1'
+    $priorityLowered = $false
+    if (Test-Path -LiteralPath $priorityScript) {
+        try {
+            $pOut = & $priorityScript
+            $priorityLowered = $true
+            Write-Host "[CONTENDER_PRIORITY] $pOut"
+        } catch {
+            Write-Warning "Set-GodotContenderPriority failed: $($_.Exception.Message)"
+        }
+    }
     $global:LASTEXITCODE = 0
     $cycleScript = Join-Path $PSScriptRoot 'Run-GodotMarathonCycle.ps1'
     & $cycleScript @cycleParams
     if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Run-GodotMarathonCycle.ps1 failed with exit code $LASTEXITCODE" }
 } finally {
+    if ($priorityLowered -and (Test-Path -LiteralPath $priorityScript)) {
+        try {
+            $pRestore = & $priorityScript -Restore
+            Write-Host "[CONTENDER_PRIORITY] $pRestore"
+        } catch {}
+    }
     if ($switched -and -not $KeepIntegratedBranch) {
         $null = Invoke-Git @('-C', $wt, 'checkout', $AgyRef)
     }
