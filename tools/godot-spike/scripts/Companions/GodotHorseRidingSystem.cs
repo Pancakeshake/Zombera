@@ -303,10 +303,11 @@ namespace Zombera.GodotSpike
 
         private void UpdateHorseAudio(float dt)
         {
+            if (!ActiveHorse.IsMounted) return;
             var pt = _host?.Subsystems?.GameplaySystem as GodotPlaytestController;
             var spatial = pt?.AudioBridge?.Spatial3D;
             if (spatial == null) return;
-            spatial.UpdateEngine(ActiveHorse.IsMounted && ActiveHorse.Speed > 0.3f, true, ActiveHorse.Position, ActiveHorse.Speed * 3.6f, dt);
+            spatial.UpdateEngine(ActiveHorse.Speed > 0.3f, true, ActiveHorse.Position, ActiveHorse.Speed * 3.6f, dt);
             if (ActiveHorse.Speed < 0.5f) return;
             _hoofAudioAccum += dt * (1.2f + ActiveHorse.Speed * 0.28f);
             if (_hoofAudioAccum < 1f) return;

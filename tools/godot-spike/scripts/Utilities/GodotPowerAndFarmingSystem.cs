@@ -179,7 +179,6 @@ namespace Zombera.GodotSpike
             _nodeMM.VisibleInstanceCount = _nodes.Count;
 
             int w = 0;
-            var wireCol = new Color(0.08f, 0.08f, 0.09f).SrgbToLinear();
             foreach (var wire in _wires)
             {
                 var a = _nodes[wire.From].Pos + new Vector3(0f, 1.4f, 0f);
@@ -187,7 +186,7 @@ namespace Zombera.GodotSpike
                 for (int k = 0; k < WireSegs && w < 256; k++, w++)
                 {
                     _wireMM.SetInstanceTransform(w, SegTransform(SagPoint(a, b, k), SagPoint(a, b, k + 1)));
-                    _wireMM.SetInstanceColor(w, wireCol);
+                    _wireMM.SetInstanceColor(w, new Color(0.08f, 0.08f, 0.09f).SrgbToLinear());
                 }
             }
             _wireMM.VisibleInstanceCount = w;
