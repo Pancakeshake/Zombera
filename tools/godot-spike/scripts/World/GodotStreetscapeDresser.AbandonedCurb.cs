@@ -43,6 +43,8 @@ namespace Zombera.GodotSpike
 
             float roadY = SampleNearestRoadDeckY(bayX, bayZ);
             // Real GLB vehicles: svp_microbus1..5 delivery vans & svp_sedan1..5 curb sedans (eliminates 08 #16 blockout van!)
+            // R31-C4 02 #3: MARKET's van is staged down-curb (not across its doorway) so its steps/windows stay clear.
+            if (wordIdx == 0) { StageMarketLoadingBay(cx, cz, bayOut, wRight, wOut, townX, townZ, vehicleAnchors, buf); return; }
             int mode = wordIdx == 2 ? 0 : wordIdx == 5 ? 1 : (vehicleAnchors.Count % 3);
             if (mode == 0)
             {
