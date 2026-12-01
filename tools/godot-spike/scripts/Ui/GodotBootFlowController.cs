@@ -202,6 +202,7 @@ namespace Zombera.GodotSpike
             _settingsView.Initialize(_repoRoot, _settings);
             _scenarioView.Initialize(_repoRoot, _worldConfig);
             _seedView.Initialize(_repoRoot, _worldConfig);
+            _seedView.BindLiveWorld(_host?.WorldScene, _host?.AssetPaths?.SeedLabel);
             _creatorView.Initialize(_repoRoot, _host?.AssetPaths, _worldConfig);
             _hud?.ConfigureAssets(_repoRoot, _worldConfig.SeedId, _worldConfig);
         }
